@@ -7,7 +7,8 @@
    as the boards draw it; `?theme=light` draws the light one. The Normal
    look is the default too; `?skin=custom` applies a custom look with a
    green accent, as Settings does, and `accent` sets another. `?view=sidebar`
-   draws the Inbox's side bar groups `width` px wide (300 by default).
+   draws the Inbox's side bar groups `width` px wide (300 by default), and
+   `?view=send-queue` a hosted tab's send queue at two widths (queue.tsx).
    body[data-ready] is set once the parts show. */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -19,6 +20,7 @@ import '../../src/renderer/cowork/styles/globals.css';
 import { applyCustomTheme, DEFAULT_CUSTOM_THEME } from '../../src/renderer/lib/customTheme';
 import { Bar } from './bar';
 import { Gallery } from './gallery';
+import { SendQueue } from './queue';
 import { SideBar } from './sidebar';
 
 const params = new URLSearchParams(location.search);
@@ -33,7 +35,8 @@ const view = params.get('view');
 const page = view === 'bar'
   ? <Bar width={Number(params.get('width') ?? 590)} split={params.get('split') === '1'}
     modeSwitch={params.get('switch') === '1'} inbox={params.get('route') === 'inbox'} />
-  : view === 'sidebar' ? <SideBar width={Number(params.get('width') ?? 300)} /> : <Gallery />;
+  : view === 'sidebar' ? <SideBar width={Number(params.get('width') ?? 300)} />
+    : view === 'send-queue' ? <SendQueue /> : <Gallery />;
 
 createRoot(document.getElementById('root')!).render(page);
 if (view !== 'bar' && view !== 'sidebar') requestAnimationFrame(() => document.body.setAttribute('data-ready', '1'));

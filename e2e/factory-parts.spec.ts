@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { axeViolations } from './helpers/axe';
 import { workItemUuid } from '../src/renderer/cowork/factory/inbox/inboxFixtures';
+import { QUEUE_ITEMS } from './factory-parts/queueFixture';
 
 /* Factory's shared parts at the boards' sizes, and the pane bar's search
    field, left edge and breadcrumb. happy-dom has no layout, so the sizes and
@@ -301,6 +302,124 @@ test.describe('the side bar rows', () => {
   test('the side bar rows have no accessibility violations', async ({ page }) => {
     await open(page, '?view=sidebar');
     expect(await axeViolations(page, '[data-testid="sidebar"]')).toEqual([]);
+  });
+});
+
+/* A hosted tab's queue of input_not_clear items (queue.tsx), in a pane as
+   narrow as a row of the tray's Sent tab and in the coordinator's panel's
+   column: each item's line under its words, its buttons, and the line that
+   says what keeps Send now off. */
+test.describe('the send queue', () => {
+  const SEND_NOW_LINE = 'Cowork can’t tell what a key left in Build’s input. If the input is empty, Send now types this. '
+    + 'If not, use Copy as Markdown.';
+  const HELD_LINE = 'Cowork can’t follow what’s in Build’s input. This types once Cowork can follow it again, as after you send '
+    + 'a message in Build’s tab. Or use Copy as Markdown.';
+  const INPUT_LINE = 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.';
+  /* Each item's line, and whether its Send now is on. */
+  const LINES = [
+    [QUEUE_ITEMS.sendNow, SEND_NOW_LINE, true],
+    [QUEUE_ITEMS.boxText, SEND_NOW_LINE, false],
+    [QUEUE_ITEMS.recentKey, SEND_NOW_LINE, false],
+    [QUEUE_ITEMS.writerBusy, SEND_NOW_LINE, false],
+    [QUEUE_ITEMS.held, HELD_LINE, false],
+    [QUEUE_ITEMS.dialogCause, HELD_LINE, false],
+    [QUEUE_ITEMS.screenMenu, INPUT_LINE, false],
+  ] as const;
+  /* Each item whose Send now stays off with a line of its own, and that line. */
+  const OFF_LINES = [
+    [QUEUE_ITEMS.boxText, 'Send now stays off while Build’s input shows text.'],
+    [QUEUE_ITEMS.recentKey, 'Send now stays off for 5 seconds after a key in Build’s tab.'],
+    [QUEUE_ITEMS.writerBusy, 'Send now stays off until Build is idle.'],
+    [QUEUE_ITEMS.dialogCause, 'Send now stays off until Cowork can follow Build’s input again.'],
+  ] as const;
+  const PANES = ['narrow', 'wide'] as const;
+  const pane = (page: Page, name: (typeof PANES)[number]) => page.getByTestId(`send-queue-${name}`);
+  const item = (page: Page, name: (typeof PANES)[number], id: string) => pane(page, name).locator(`li[data-queued-id="${id}"]`);
+
+  async function openQueue(page: Page) {
+    await open(page, '?view=send-queue');
+    await expect(page.locator('li[data-queued-id]')).toHaveCount(2 * LINES.length);
+  }
+
+  test('the send queue has no accessibility violations', async ({ page }) => {
+    await openQueue(page);
+    await shot(page, 'send-queue', page.getByTestId('send-queue'));
+    expect(await axeViolations(page, '[data-testid="send-queue"]')).toEqual([]);
+  });
+
+  test('each item reads the line of its hold, and Send now is on only where nothing keeps it off', async ({ page }) => {
+    await openQueue(page);
+    for (const name of PANES) {
+      for (const [id, line, on] of LINES) {
+        const row = item(page, name, id);
+        await expect.soft(row.locator('p.factory-send-queue__line'), `${name} ${id}`).toHaveText(line);
+        expect.soft(await row.getByRole('button', { name: 'Send now' }).isEnabled(), `${name} ${id}`).toBe(on);
+      }
+    }
+  });
+
+  test('in the 283px pane every line and button stays inside its item, and a long off line wraps', async ({ page }) => {
+    await openQueue(page);
+    expect((await box(pane(page, 'narrow'))).width).toBe(283);
+    for (const [id] of LINES) {
+      const row = item(page, 'narrow', id);
+      const bounds = await box(row);
+      expect.soft(await row.evaluate(element => element.scrollWidth <= element.clientWidth), id).toBe(true);
+      /* The words, the line, and Send now, Copy as Markdown, Edit and Remove;
+         an empty notice line draws nothing. */
+      const parts = row.locator('p, button, .factory-send-queue__off').filter({ visible: true });
+      expect(await parts.count()).toBeGreaterThanOrEqual(6);
+      for (const part of await parts.all()) {
+        const { x, width } = await box(part);
+        expect.soft(x, id).toBeGreaterThanOrEqual(bounds.x);
+        expect.soft(x + width, id).toBeLessThanOrEqual(bounds.x + bounds.width);
+      }
+    }
+    /* An off line wider than its item takes a second line within it. */
+    for (const id of [QUEUE_ITEMS.recentKey, QUEUE_ITEMS.dialogCause]) {
+      const off = item(page, 'narrow', id).locator('.factory-send-queue__off');
+      const lines = await off.evaluate(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
+      });
+      expect.soft(lines, id).toBeGreaterThanOrEqual(2);
+      expect.soft(await off.evaluate(element => element.scrollWidth <= element.clientWidth), id).toBe(true);
+    }
+  });
+
+  /* The item keeps the code composer's PromptQueue row (code.css, which
+     the gallery's modules load as the app's do): its words, then its
+     buttons at the row's end. */
+  test('in the 720px pane an item whose buttons fit beside its words ends its first row with them', async ({ page }) => {
+    await openQueue(page);
+    const row = item(page, 'wide', QUEUE_ITEMS.sendNow);
+    const bounds = await box(row);
+    const words = await box(row.locator('.code-prompt-queue__item > p'));
+    const remove = await box(row.getByRole('button', { name: 'Remove' }));
+    expect(remove.y).toBeLessThan(words.y + words.height);
+    expect(remove.x + remove.width).toBeCloseTo(bounds.x + bounds.width, 0);
+  });
+
+  test('a Send now that an off line holds off names that line as its description', async ({ page }) => {
+    await openQueue(page);
+    for (const name of PANES) {
+      for (const [id, line] of OFF_LINES) {
+        const row = item(page, name, id);
+        const off = row.locator('.factory-send-queue__off');
+        await expect(off).toHaveText(line);
+        const sendNow = row.getByRole('button', { name: 'Send now' });
+        await expect(sendNow).toBeDisabled();
+        await expect(sendNow).toHaveAttribute('aria-describedby', (await off.getAttribute('id'))!);
+        await expect(sendNow).toHaveAccessibleDescription(line);
+      }
+      /* Send now that is on, or off for the reason the item's own line
+         gives, has no off line to name. */
+      for (const id of [QUEUE_ITEMS.sendNow, QUEUE_ITEMS.held, QUEUE_ITEMS.screenMenu]) {
+        await expect(item(page, name, id).locator('.factory-send-queue__off')).toHaveCount(0);
+        await expect(item(page, name, id).getByRole('button', { name: 'Send now' })).not.toHaveAttribute('aria-describedby');
+      }
+    }
   });
 });
 
