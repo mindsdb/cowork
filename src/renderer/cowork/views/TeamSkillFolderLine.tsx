@@ -56,9 +56,9 @@ export function TeamSkillFolderLine({ source, read, onOpenProjectSettings, onRet
     return (
       <ListNotice>
         <p className="m-0 flex items-center gap-3 font-body text-[12.5px] text-ink-3" data-testid="team-folder-status">
-          <span>{t('skills.team.status.readFailed', {
-            error: failure === 'other' ? reason : t(folderRefusalKey(failure, 'read')),
-          })}</span>
+          <span>{failure === 'other'
+            ? t('skills.team.status.readFailed', { error: reason })
+            : t(folderRefusalKey(failure, 'read'))}</span>
           {RETRY_CAN_LAND.has(failure) && (
             <Button size="sm" variant="subtle" onClick={onRetry}>{t('skills.team.status.retry')}</Button>
           )}

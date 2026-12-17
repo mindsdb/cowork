@@ -238,7 +238,7 @@ describe('The team skill editor', () => {
     ['skill_item_not_found', 404, 'This skill is no longer in its source.', false],
     ['skill_source_not_folder', 409, 'This source comes from a Git URL, whose files can’t be edited here.', false],
     ['skill_folder_unavailable', 409, 'The source’s folder can’t be read: it moved, isn’t a Git working tree, or its history lacks the applied commit.', true],
-    ['skill_folder_unreadable', 409, 'Cowork can’t read this folder. Check that you can open it, then reopen the editor.', false],
+    ['skill_folder_unreadable', 409, 'Cowork can’t read this folder. Check that you can open it, then save again.', false],
     ['skill_folder_git_unreadable', 503, 'Cowork couldn’t read this folder’s Git state.', true],
     ['skill_file_not_listed', 404, 'This file isn’t one of the skill folder’s editable files.', false],
     ['skill_file_invalid', 422, 'The text can’t be saved: a skill file holds UTF-8 text with no NUL character, up to 512,000 bytes.', false],
@@ -267,6 +267,24 @@ describe('The team skill editor', () => {
     expect(codingApi.teamSkillFolder).toHaveBeenLastCalledWith(ITEM.id, 'SKILL.md');
     expect(codingApi.writeTeamSkillFolder).toHaveBeenCalledTimes(2);
     expect(codingApi.writeTeamSkillFolder).toHaveBeenLastCalledWith(expect.objectContaining({ base_sha256: SHA.read }));
+  });
+
+  it('keeps the text and Save on when the folder refuses a save it can no longer read, so Save sends again', async () => {
+    const user = userEvent.setup();
+    codingApi.writeTeamSkillFolder.mockRejectedValueOnce(refusal('skill_folder_unreadable', 'skill_folder_unreadable', 409));
+    renderEditor();
+    const view = await editorView();
+    typeAtLineEnd(view, 3, ' Twice.');
+    await user.click(saveButton());
+
+    expect(await within(dialog()).findByText(
+      'Not saved: Cowork can’t read this folder. Check that you can open it, then save again.',
+    )).toBeInTheDocument();
+    expect(view.state.doc.toString()).toBe('# Deploy check\n\nRun the checks. Twice.\n');
+    expect(saveButton()).toBeEnabled();
+    await user.click(saveButton());
+    expect(await within(dialog()).findByText('Saved')).toBeInTheDocument();
+    expect(codingApi.writeTeamSkillFolder).toHaveBeenCalledTimes(2);
   });
 
   it('counts a save as saved when Retry finds its text on disk, after the answer was lost', async () => {
@@ -389,6 +407,17 @@ describe('The team skill editor', () => {
     await user.click(within(ask).getByRole('button', { name: 'Discard' }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onOpenProjectSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("says a folder the read can't open needs its access fixed, then a reopen, with no Retry", async () => {
+    codingApi.teamSkillFolder.mockRejectedValueOnce(refusal('skill_folder_unreadable', 'skill_folder_unreadable', 409));
+    renderEditor();
+    expect(await within(dialog()).findByText(
+      'Cowork can’t read this folder. Check that you can open it, then reopen the editor.',
+    )).toBeInTheDocument();
+    expect(within(dialog()).queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(within(dialog()).queryByRole('button', { name: 'Reload' })).toBeNull();
+    expect(saveButton()).toBeDisabled();
   });
 
   it("says a file the read can't open isn't UTF-8, in the read's own words", async () => {

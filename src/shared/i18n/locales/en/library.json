@@ -297,7 +297,7 @@
         "team_skill_not_found": "This team skill is no longer in the Skills Library.",
         "team_skill_gone": "Cowork can’t read this source’s copy. Reconnect it in Project settings.",
         "team_skill_busy": "The team’s skill source is changing or can’t be read right now. Try again in a moment.",
-        "team_skill_invalid": "The team’s SKILL.md isn’t text Cowork can read, or has no frontmatter. Fix it in its source first.",
+        "team_skill_invalid": "The team’s skill can’t be copied: its SKILL.md isn’t text Cowork can read or has no frontmatter, or one of its files has a name Cowork can’t copy. Fix it in its source first.",
         "team_name_unusable": "A skill name holds only lowercase letters, digits and single hyphens, so this team skill can’t be adapted under its name. Rename it in its source first.",
         "team_skill_too_large": "This team skill’s folder is too large to copy into your skills.",
         "skill_name_taken": "You already have a skill named {name}. Rename or delete it to adapt the team’s."
@@ -357,7 +357,8 @@
         "skill_file_invalid_read": "This file can’t be opened here: it isn’t UTF-8 text, holds a NUL character or passes 512,000 bytes.",
         "skill_file_invalid_save": "The text can’t be saved: a skill file holds UTF-8 text with no NUL character, up to 512,000 bytes.",
         "skill_file_unwritable": "Cowork couldn’t write the file in the folder. Check that you can write there and that the disk has room, then try again.",
-        "skill_folder_unreadable": "Cowork can’t read this folder. Check that you can open it, then reopen the editor.",
+        "skill_folder_unreadable_read": "Cowork can’t read this folder. Check that you can open it, then reopen the editor.",
+        "skill_folder_unreadable_save": "Cowork can’t read this folder. Check that you can open it, then save again.",
         "skill_folder_git_unreadable": "Cowork couldn’t read this folder’s Git state."
       }
     }

@@ -62,7 +62,8 @@ export const ADAPT_FORM_UNAVAILABLE = 'adapt_form_unavailable';
  *  - team_skill_unavailable: 409 when the source's clone is gone; 503 while
  *    an Apply moves the clone, or when the catalog or the skill can't be read.
  *  - team_skill_invalid: the team's SKILL.md isn't text Cowork can read, or
- *    has no frontmatter.
+ *    has no frontmatter, or a full copy meets a file whose path it can't
+ *    take, which the sidecar's detail names.
  *  - team_skill_too_large: the team skill's folder passes a cap a full copy
  *    holds (its bytes or its file count).
  *  - skill_name_taken: Skills already holds a skill of that name. */

@@ -297,7 +297,7 @@
         "team_skill_not_found": "Esta skill del equipo ya no está en la biblioteca de skills.",
         "team_skill_gone": "Cowork no puede leer la copia de esta fuente. Vuelve a conectarla en la configuración del proyecto.",
         "team_skill_busy": "La fuente de skills del equipo está cambiando o no se puede leer ahora. Vuelve a intentarlo en un momento.",
-        "team_skill_invalid": "El SKILL.md del equipo no es texto que Cowork pueda leer o no tiene frontmatter. Corrígelo primero en su fuente.",
+        "team_skill_invalid": "No se puede copiar la skill del equipo: su SKILL.md no es texto que Cowork pueda leer o no tiene frontmatter, o uno de sus archivos tiene un nombre que Cowork no puede copiar. Corrígelo primero en su fuente.",
         "team_name_unusable": "Un nombre de skill solo contiene minúsculas, dígitos y guiones sueltos, así que esta skill del equipo no se puede adaptar con su nombre. Cámbiale el nombre en su fuente primero.",
         "team_skill_too_large": "La carpeta de esta skill del equipo es demasiado grande para copiarla a tus skills.",
         "skill_name_taken": "Ya tienes una skill llamada {name}. Cámbiale el nombre o elimínala para adaptar la del equipo."
@@ -357,7 +357,8 @@
         "skill_file_invalid_read": "Este archivo no se puede abrir aquí: no es texto UTF-8, contiene un carácter NUL o supera los 512.000 bytes.",
         "skill_file_invalid_save": "El texto no se puede guardar: un archivo de skill contiene texto UTF-8 sin caracteres NUL, de hasta 512.000 bytes.",
         "skill_file_unwritable": "Cowork no pudo escribir el archivo en la carpeta. Comprueba que puedes escribir ahí y que el disco tiene espacio, y vuelve a intentarlo.",
-        "skill_folder_unreadable": "Cowork no puede leer esta carpeta. Comprueba que puedes abrirla y vuelve a abrir el editor.",
+        "skill_folder_unreadable_read": "Cowork no puede leer esta carpeta. Comprueba que puedes abrirla y vuelve a abrir el editor.",
+        "skill_folder_unreadable_save": "Cowork no puede leer esta carpeta. Comprueba que puedes abrirla y vuelve a guardar.",
         "skill_folder_git_unreadable": "Cowork no pudo leer el estado de Git de esta carpeta."
       }
     }

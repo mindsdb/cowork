@@ -659,7 +659,7 @@ describe("Adapt on a Git URL source's team skill", () => {
     ['skill_name_taken', 409, 'You already have a skill named deploy-check. Rename or delete it to adapt the team’s.'],
     ['team_skill_mismatch', 422, 'This team skill isn’t named deploy-check anymore. Open the Skills page again and adapt it from there.'],
     ['team_skill_not_found', 404, 'This team skill is no longer in the Skills Library.'],
-    ['team_skill_invalid', 422, 'The team’s SKILL.md isn’t text Cowork can read, or has no frontmatter. Fix it in its source first.'],
+    ['team_skill_invalid', 422, 'The team’s skill can’t be copied: its SKILL.md isn’t text Cowork can read or has no frontmatter, or one of its files has a name Cowork can’t copy. Fix it in its source first.'],
     ['team_skill_too_large', 422, 'This team skill’s folder is too large to copy into your skills.'],
     ['team_name_unusable', 422, 'A skill name holds only lowercase letters, digits and single hyphens, so this team skill can’t be adapted under its name. Rename it in its source first.'],
     ['adapt_form_unavailable', 422, 'Start from the team’s version works only for a team skill that replaces a Factory skill. Choose Full copy instead.'],
@@ -775,6 +775,7 @@ describe("A folder source's status line", () => {
     ['skill_folder_unavailable', 409, 'The source’s folder can’t be read: it moved, isn’t a Git working tree, or its history lacks the applied commit.', true],
     ['skill_folder_git_unreadable', 503, 'Cowork couldn’t read this folder’s Git state.', true],
     ['skill_source_not_found', 404, 'This skill’s source is no longer in the Skills Library.', false],
+    ['skill_folder_unreadable', 409, 'Cowork can’t read this folder. Check that you can open it, then reopen the editor.', false],
   ])('says a %s refusal of the status read in its own words, with Retry only where a later read can answer', async (code, status, words, retry) => {
     const refused = Object.assign(new Error(`The sidecar's English for ${code}.`), { status, code });
     mocks.skillSourceFolder.mockRejectedValue(refused);
@@ -782,7 +783,8 @@ describe("A folder source's status line", () => {
     renderPage();
     const group = await statusLine();
     const line = await within(group).findByTestId('team-folder-status');
-    expect(line).toHaveTextContent(`The folder’s status couldn’t be read: ${words}`);
+    // A coded refusal says what failed itself, so the line doesn't lead with a second "couldn't be read".
+    expect(line.textContent).toBe(`${words}${retry ? 'Retry' : ''}`);
     expect(line).not.toHaveTextContent('English');
     expect(within(line).queryByRole('button', { name: 'Retry' }) !== null).toBe(retry);
     expect(within(group).getByRole('article', { name: 'kickoff-ticket' })).toBeInTheDocument();

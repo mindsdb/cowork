@@ -89,7 +89,8 @@ export type TeamSkillFolderFailure = SkillFolderRefusal | 'other';
    start. Every other refusal answers the same to a resend.
    skill_file_changed takes Reload, not Retry, skill_source_unavailable takes
    Project settings (reconnectsInProjectSettings), and skill_folder_unreadable
-   says to reopen the editor once the person can open the folder. */
+   says to fix the folder's access and then reopen the editor, for a read, or
+   save again, for a save, whose Save stays on and keeps the person's text. */
 export const RETRY_CAN_LAND: ReadonlySet<TeamSkillFolderFailure> = new Set<TeamSkillFolderFailure>([
   'skill_folder_unavailable', 'skill_file_unwritable', 'skill_folder_git_unreadable', 'other',
 ]);
@@ -105,12 +106,18 @@ export function reconnectsInProjectSettings(failure: TeamSkillFolderFailure): bo
   return failure === 'skill_source_unavailable';
 }
 
+/* The refusals whose sentence names the next step of the call it answered,
+   so a read and a save each get their own. */
+const SENTENCE_PER_CALL: ReadonlySet<SkillFolderRefusal> = new Set<SkillFolderRefusal>([
+  'skill_file_invalid', 'skill_folder_unreadable',
+]);
+
 /* The library namespace's key for a folder refusal's sentence. A source
    whose clone is gone says what the group of such a source says. */
 export function folderRefusalKey(failure: SkillFolderRefusal, call: TeamSkillFolderCall): string {
   if (failure === 'skill_source_unavailable') return 'skills.team.sourceUnavailable';
-  return failure === 'skill_file_invalid'
-    ? `skills.team.refusal.skill_file_invalid_${call}` : `skills.team.refusal.${failure}`;
+  return SENTENCE_PER_CALL.has(failure)
+    ? `skills.team.refusal.${failure}_${call}` : `skills.team.refusal.${failure}`;
 }
 
 export function teamSkillFolderFailure(reason: unknown): TeamSkillFolderFailure {

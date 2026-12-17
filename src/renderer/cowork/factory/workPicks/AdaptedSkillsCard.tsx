@@ -147,7 +147,7 @@ function ReviewUpdateDialog({
             <p role="alert">{t('workPicks.accessError')}</p>
           ) : readFailure ? (
             <p role="alert">
-              {readRefusal ? t(readRefusal) : t('workPicks.copies.reviewError')}
+              {readRefusal ? t(readRefusal, { name }) : t('workPicks.copies.reviewError')}
               <ReconnectButton error={readRefusal} onOpenProjectSettings={onOpenProjectSettings} />
               {readFailure === 'retryable' && <>
                 {' '}
@@ -165,7 +165,7 @@ function ReviewUpdateDialog({
             </>
           )}
           {writeError && <p className="work-picks-error" role="alert">
-            {t(writeError)}
+            {t(writeError, { name })}
             <ReconnectButton error={writeError} onOpenProjectSettings={onOpenProjectSettings} />
           </p>}
         </div>
@@ -266,7 +266,7 @@ function AdaptedSkillRow({ skill, reload, cardHeading, onResetDone, onChanged, o
           {t('library:skills.reset.action')}
         </button>
         {writeError && !reviewing && <p className="work-picks-error" role="alert">
-          {t(writeError)}
+          {t(writeError, { name })}
           <ReconnectButton error={writeError} onOpenProjectSettings={onOpenProjectSettings} />
         </p>}
       </div>

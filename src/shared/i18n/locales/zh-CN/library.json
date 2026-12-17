@@ -297,7 +297,7 @@
         "team_skill_not_found": "此团队技能已不在技能库中。",
         "team_skill_gone": "Cowork 无法读取此来源的副本。请在项目设置中重新连接。",
         "team_skill_busy": "团队的技能来源正在更改或暂时无法读取。请稍后重试。",
-        "team_skill_invalid": "团队的 SKILL.md 不是 Cowork 可读取的文本，或缺少 frontmatter。请先在其来源中修正。",
+        "team_skill_invalid": "无法复制团队的技能：其 SKILL.md 不是 Cowork 可读取的文本或缺少 frontmatter，或者其中某个文件的名称 Cowork 无法复制。请先在其来源中修正。",
         "team_name_unusable": "技能名称只能包含小写字母、数字和单个连字符，因此无法以此名称调整该团队技能。请先在其来源中重命名。",
         "team_skill_too_large": "此团队技能的文件夹太大，无法复制到你的技能中。",
         "skill_name_taken": "你已有一个名为 {name} 的技能。要调整团队的技能，请先重命名或删除你的技能。"
@@ -357,7 +357,8 @@
         "skill_file_invalid_read": "无法在此打开此文件：它不是 UTF-8 文本、包含 NUL 字符，或超过 512,000 字节。",
         "skill_file_invalid_save": "无法保存文本：技能文件只能包含不含 NUL 字符、不超过 512,000 字节的 UTF-8 文本。",
         "skill_file_unwritable": "Cowork 无法将文件写入该文件夹。请确认你有写入权限且磁盘空间充足，然后重试。",
-        "skill_folder_unreadable": "Cowork 无法读取此文件夹。请确认你可以打开它，然后重新打开编辑器。",
+        "skill_folder_unreadable_read": "Cowork 无法读取此文件夹。请确认你可以打开它，然后重新打开编辑器。",
+        "skill_folder_unreadable_save": "Cowork 无法读取此文件夹。请确认你可以打开它，然后再次保存。",
         "skill_folder_git_unreadable": "Cowork 无法读取此文件夹的 Git 状态。"
       }
     }

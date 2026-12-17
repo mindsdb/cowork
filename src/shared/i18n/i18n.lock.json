@@ -243543,36 +243543,36 @@
   },
   "library:skills.adapt.refusal.team_skill_invalid": {
     "de": {
-      "from": "8e343c2aa040",
-      "text": "c38878f3edf7"
+      "from": "76f7842ff989",
+      "text": "f79e88347b07"
     },
     "es": {
-      "from": "8e343c2aa040",
-      "text": "ba8587312b3c"
+      "from": "76f7842ff989",
+      "text": "245b77a4e375"
     },
     "fr": {
-      "from": "8e343c2aa040",
-      "text": "5dd38920fdf8"
+      "from": "76f7842ff989",
+      "text": "e290358d88d3"
     },
     "it": {
-      "from": "8e343c2aa040",
-      "text": "8aa207d5657d"
+      "from": "76f7842ff989",
+      "text": "e6a6172ee7e7"
     },
     "ja": {
-      "from": "8e343c2aa040",
-      "text": "d848f87f594b"
+      "from": "76f7842ff989",
+      "text": "d4019c76e6b6"
     },
     "ko": {
-      "from": "8e343c2aa040",
-      "text": "9ee95e4244f4"
+      "from": "76f7842ff989",
+      "text": "7f9ccb837e8b"
     },
     "pt-BR": {
-      "from": "8e343c2aa040",
-      "text": "0908c29763b3"
+      "from": "76f7842ff989",
+      "text": "1a17c1e0be01"
     },
     "zh-CN": {
-      "from": "8e343c2aa040",
-      "text": "ad1bdd2e494b"
+      "from": "76f7842ff989",
+      "text": "414033d946dd"
     }
   },
   "library:skills.adapt.refusal.team_skill_mismatch": {
@@ -246907,7 +246907,7 @@
       "text": "476565923903"
     }
   },
-  "library:skills.team.refusal.skill_folder_unreadable": {
+  "library:skills.team.refusal.skill_folder_unreadable_read": {
     "de": {
       "from": "4cd3eb07e0b3",
       "text": "0bd4e52df0c7"
@@ -246939,6 +246939,40 @@
     "zh-CN": {
       "from": "4cd3eb07e0b3",
       "text": "5f4a0d76baeb"
+    }
+  },
+  "library:skills.team.refusal.skill_folder_unreadable_save": {
+    "de": {
+      "from": "45990a7ae37a",
+      "text": "01ca8c9c81b7"
+    },
+    "es": {
+      "from": "45990a7ae37a",
+      "text": "5a41fca67c3a"
+    },
+    "fr": {
+      "from": "45990a7ae37a",
+      "text": "343b2afe0034"
+    },
+    "it": {
+      "from": "45990a7ae37a",
+      "text": "f2e28d033ebc"
+    },
+    "ja": {
+      "from": "45990a7ae37a",
+      "text": "9502272eb041"
+    },
+    "ko": {
+      "from": "45990a7ae37a",
+      "text": "c3ba5b1510dc"
+    },
+    "pt-BR": {
+      "from": "45990a7ae37a",
+      "text": "b30b6e63bc0d"
+    },
+    "zh-CN": {
+      "from": "45990a7ae37a",
+      "text": "8b1982cf68df"
     }
   },
   "library:skills.team.refusal.skill_item_not_found": {

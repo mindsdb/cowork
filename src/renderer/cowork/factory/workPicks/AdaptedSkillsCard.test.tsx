@@ -347,6 +347,16 @@ describe('Your copies in Kinds of work', () => {
     expect(screen.queryByRole('button', { name: OPEN_SETTINGS })).toBeNull();
   });
 
+  it("names the skill in a refusal sentence that takes its name, so no placeholder shows", async () => {
+    const user = userEvent.setup();
+    writes.keepMine.mockRejectedValueOnce(refused(409, { header_code: 'skill_name_taken' }));
+    render(<AdaptedSkillsCard onOpenProjectSettings={vi.fn()} />);
+    await user.click(row('small-fix').getByRole('button', { name: 'Keep mine for small-fix' }));
+    const alert = await row('small-fix').findByRole('alert');
+    expect(alert).toHaveTextContent('You already have a skill named small-fix. Rename or delete it to adapt the team’s.');
+    expect(alert).not.toHaveTextContent('{name}');
+  });
+
   it('shows the gone-clone sentence alone where nothing opens Project settings', async () => {
     const user = userEvent.setup();
     writes.keepMine.mockRejectedValueOnce(refused(409, { header_code: 'team_skill_unavailable' }));

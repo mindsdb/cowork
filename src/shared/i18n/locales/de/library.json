@@ -297,7 +297,7 @@
         "team_skill_not_found": "Dieser Team-Skill ist nicht mehr in der Skills-Bibliothek.",
         "team_skill_gone": "Cowork kann die Kopie dieser Quelle nicht lesen. Verbinden Sie sie in den Projekteinstellungen neu.",
         "team_skill_busy": "Die Skill-Quelle des Teams ändert sich gerade oder kann nicht gelesen werden. Versuchen Sie es gleich noch einmal.",
-        "team_skill_invalid": "Die SKILL.md des Teams ist kein Text, den Cowork lesen kann, oder hat keinen Frontmatter-Block. Korrigieren Sie sie zuerst in ihrer Quelle.",
+        "team_skill_invalid": "Der Skill des Teams lässt sich nicht kopieren: Seine SKILL.md ist kein Text, den Cowork lesen kann, oder hat keinen Frontmatter-Block, oder eine seiner Dateien hat einen Namen, den Cowork nicht kopieren kann. Korrigieren Sie ihn zuerst in seiner Quelle.",
         "team_name_unusable": "Ein Skill-Name enthält nur Kleinbuchstaben, Ziffern und einzelne Bindestriche, daher kann dieser Team-Skill nicht unter seinem Namen angepasst werden. Benennen Sie ihn zuerst in seiner Quelle um.",
         "team_skill_too_large": "Der Ordner dieses Team-Skills ist zu groß, um ihn in Ihre Skills zu kopieren.",
         "skill_name_taken": "Sie haben bereits einen Skill namens {name}. Benennen Sie ihn um oder löschen Sie ihn, um den des Teams anzupassen."
@@ -357,7 +357,8 @@
         "skill_file_invalid_read": "Diese Datei kann hier nicht geöffnet werden: Sie ist kein UTF-8-Text, enthält ein NUL-Zeichen oder ist größer als 512.000 Byte.",
         "skill_file_invalid_save": "Der Text kann nicht gespeichert werden: Eine Skill-Datei enthält UTF-8-Text ohne NUL-Zeichen und höchstens 512.000 Byte.",
         "skill_file_unwritable": "Cowork konnte die Datei nicht in den Ordner schreiben. Prüfen Sie, ob Sie dort schreiben dürfen und die Festplatte Platz hat, und versuchen Sie es dann erneut.",
-        "skill_folder_unreadable": "Cowork kann diesen Ordner nicht lesen. Prüfen Sie, ob Sie ihn öffnen können, und öffnen Sie dann den Editor erneut.",
+        "skill_folder_unreadable_read": "Cowork kann diesen Ordner nicht lesen. Prüfen Sie, ob Sie ihn öffnen können, und öffnen Sie dann den Editor erneut.",
+        "skill_folder_unreadable_save": "Cowork kann diesen Ordner nicht lesen. Prüfen Sie, ob Sie ihn öffnen können, und speichern Sie dann erneut.",
         "skill_folder_git_unreadable": "Cowork konnte den Git-Status dieses Ordners nicht lesen."
       }
     }
