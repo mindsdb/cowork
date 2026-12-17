@@ -606,8 +606,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
      the text just above the month; a row of 7 short words above it gives
      the weekday columns. */
   const DAY_CELL = /^([1-9]|[12]\d|3[01])(?:\s+(.*))?$/;
-  /* What may follow the day: a price, with its currency and a word for thousands. */
-  const PRICE_REST = /^(?:[\d\s.,]|\p{Sc}|тыс\.?|млн\.?|[kKmM]\b|[A-Z]{3}\b)+$/u;
+  /* What may follow the day: a price, with its currency as a symbol or a
+     short word ("kr", "zł", "US$", "EUR") and a word for thousands. */
+  const PRICE_REST = /^(?=\D*\d)(?:[\d\s.,]|\p{Sc}|\p{L}{1,3}\.?(?!\p{L}))+$/u;
   const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})/;
   const MIN_DAY_CELLS = 7;
   const MAX_MONTH_LABEL = 40;

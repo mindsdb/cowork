@@ -773,6 +773,14 @@ describe('months of day buttons without a table', () => {
     expect(page.text).not.toContain('П В С');
   });
 
+  it.each(['1 234 kr', '1234 zł', 'US$408', 'R$ 1.234'])('reads a day with a price in %s as a day', (price) => {
+    expect(render([{ ...JANUARY, price: () => price }]).grids).toHaveLength(1);
+  });
+
+  it.each(['adults', 'March'])('leaves days followed by a word, %s, as a list', (word) => {
+    expect(render([{ ...JANUARY, price: () => word }]).grids).toEqual([]);
+  });
+
   it('finds the name and weekdays in the box that holds the week rows too', () => {
     const page = render([{ ...JANUARY, flat: true }]);
     expect(page.grids).toEqual([{ id: 1, label: 'январь 2027 г.', columns: WEEKDAYS }]);
