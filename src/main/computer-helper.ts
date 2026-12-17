@@ -39,14 +39,33 @@ export function helperBinaryPath(opts: {
 }): string | null {
   if (opts.platform !== 'darwin') return null;
   const exists = opts.exists ?? ((file: string) => fs.existsSync(file));
-  const candidates = opts.packaged
-    ? [path.join(opts.resourcesPath, 'computer-helper', HELPER_BINARY_NAME)]
-    : [
-        path.join(opts.appPath, 'build', 'computer-helper', HELPER_BINARY_NAME),
-        path.join(opts.appPath, 'native', 'computer-helper', '.build', 'release', HELPER_BINARY_NAME),
-        path.join(opts.appPath, 'native', 'computer-helper', '.build', 'debug', HELPER_BINARY_NAME),
-      ];
+  if (opts.packaged) {
+    const file = path.join(opts.resourcesPath, 'computer-helper', HELPER_BINARY_NAME);
+    return exists(file) ? file : null;
+  }
+  /* A run from the repository: `electron dist/main/main/index.js` makes
+     app.getAppPath() that script's folder, not the repository, so look up
+     from it for the folder holding package.json. The SwiftPM outputs come
+     first: `build/computer-helper` is the packaging step's copy and goes
+     stale as soon as the helper is rebuilt. */
+  const root = repositoryRoot(opts.appPath, exists);
+  const candidates = [
+    path.join(root, 'native', 'computer-helper', '.build', 'release', HELPER_BINARY_NAME),
+    path.join(root, 'native', 'computer-helper', '.build', 'debug', HELPER_BINARY_NAME),
+    path.join(root, 'build', 'computer-helper', HELPER_BINARY_NAME),
+  ];
   return candidates.find((file) => exists(file)) ?? null;
+}
+
+/** The nearest folder at or above `from` that holds a package.json, or `from`. */
+function repositoryRoot(from: string, exists: (file: string) => boolean): string {
+  let dir = path.resolve(from);
+  for (;;) {
+    if (exists(path.join(dir, 'package.json'))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return path.resolve(from);
+    dir = parent;
+  }
 }
 
 /** The backoff before the `n`th restart (n from 1). */

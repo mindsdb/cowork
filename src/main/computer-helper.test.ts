@@ -18,6 +18,22 @@ describe('where the helper binary is', () => {
       .toBe('/repo/native/computer-helper/.build/debug/CoworkComputerHelper');
   });
 
+  it('is found from the compiled main folder, the app path of `npm run dev`', () => {
+    const files = new Set([
+      '/repo/package.json',
+      '/repo/build/computer-helper/CoworkComputerHelper',
+      '/repo/native/computer-helper/.build/release/CoworkComputerHelper',
+    ]);
+    expect(helperBinaryPath({ platform: 'darwin', packaged: false, resourcesPath: '/r', appPath: '/repo/dist/main/main', exists: (f) => files.has(f) }))
+      .toBe('/repo/native/computer-helper/.build/release/CoworkComputerHelper');
+  });
+
+  it('falls back to the packaging copy when SwiftPM built nothing', () => {
+    const files = new Set(['/repo/package.json', '/repo/build/computer-helper/CoworkComputerHelper']);
+    expect(helperBinaryPath({ platform: 'darwin', packaged: false, resourcesPath: '/r', appPath: '/repo/dist/main/main', exists: (f) => files.has(f) }))
+      .toBe('/repo/build/computer-helper/CoworkComputerHelper');
+  });
+
   it('is nowhere off macOS, or when nothing was built', () => {
     expect(helperBinaryPath({ platform: 'linux', packaged: true, resourcesPath: '/r', appPath: '/a', exists: () => true })).toBeNull();
     expect(helperBinaryPath({ platform: 'darwin', packaged: true, resourcesPath: '/r', appPath: '/a', exists: () => false })).toBeNull();
