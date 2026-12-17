@@ -1,0 +1,1 @@
+GET and PUT /api/v1/factory/projects/{project_id}/claude-trust read and save whether Claude Code agents may work in each of the project's repositories and extra folders. The PUT takes a batch of answers, refuses a target the project doesn't hold, and needs the window's proof. The go check's and the relaunch's answers carry the answers in `claude_trust` for a Claude Code tab.

@@ -346,6 +346,8 @@ import {
   type SkillLayerWinner, type SkillSourceUpdate, type SkillSourceUpdateRefusal, type WorkKind,
   CARD_CHANGED, DRAFT_PR_AGENTS, DRAFT_PR_MISSING, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
   type DraftPr, type WorkItemChangeRefusal, parsePlanRestart,
+  CLAUDE_TRUST_TARGET_KINDS, CLAUDE_TRUST_TARGET_UNKNOWN, FACTORY_PROJECT_CLAUDE_TRUST_PATH, NO_CLAUDE_TRUST,
+  type ClaudeTrust, type ClaudeTrustAnswers, type ClaudeTrustRefusalDetail, type ClaudeTrustWrite,
 } from './factory-contract';
 import {
   parseLibraryFolder, parseLibraryFolderListing, parseLibraryFolderPlan, parseRefusal, parseRun,
@@ -1383,12 +1385,14 @@ describe('the factory launch contract with the sidecar', () => {
       cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [{ path: 'references/lint.md', text: '# Lint\n' }] }], sideload_locked: false, tab_open: true,
       ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], plugin_skills_next: 1, factory_plugin_enabled: true,
+      claude_trust: NO_CLAUDE_TRUST,
     } as const;
     const answer = {
       ...shared, harness: 'claude_code', claude_config_dir: process.cwd(), harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
       launch_mode: 'own_login', memory_without_plugin: 'Follow the approved work item.\n\n# Memory\n',
       ultracode: true, resume_effort: 'xhigh', resume_model: 'claude-sonnet-5-5', permission_pick: 'acceptEdits', permission_mode: 'default',
       start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
+      claude_trust: { trusted_resources: ['repo-a'], declined_resources: ['repo-b'], trusted_folders: ['/Users/me/notes'], declined_folders: ['/Users/me/scratch'] },
     } satisfies ClaudeRelaunchAnswer;
     const codexResume = {
       ...shared, harness: 'codex_tab', harness_session_id: codexId, model: 'gpt-6-astra', effort: 'ultra', resume_effort: 'high',
@@ -1558,6 +1562,13 @@ describe('the factory launch contract with the sidecar', () => {
     ]);
   }, 30_000);
 
+  it("pins the Claude Code folder trust route, its refusal and the launch answers' field", () => {
+    expect(FACTORY_PROJECT_CLAUDE_TRUST_PATH).toBe('/api/v1/factory/projects/{project_id}/claude-trust');
+    expect([CLAUDE_TRUST_TARGET_UNKNOWN, [...CLAUDE_TRUST_TARGET_KINDS]]).toEqual(['claude_trust_target_unknown', ['repository', 'extra_folder']]);
+    expectTypeOf<GoCheckAnswer['claude_trust']>().toEqualTypeOf<ClaudeTrust>();
+    expectTypeOf<RelaunchAnswer['claude_trust']>().toEqualTypeOf<ClaudeTrust>();
+  });
+
   it("pins the Project's Shared context route", () => {
     expect(FACTORY_PROJECT_SHARED_CONTEXT_PATH).toBe('/api/v1/factory/projects/{project_id}/shared-context');
   });
@@ -1723,6 +1734,35 @@ describe('the factory launch contract with the sidecar', () => {
     ].join('\n')], { input: JSON.stringify([listed, write, refused]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([
       FACTORY_PROJECT_EXTRA_FOLDERS_PATH, EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS, [...EXTRA_FOLDER_REFUSAL_CODES], ERROR_FOLDER_HEADER,
+    ]);
+  }, 30_000);
+
+  /* The Claude Code folder trust read, its PUT's body, its refusal and the
+     launch answers' field, each validated by the sidecar model that takes it,
+     with the route, the refusal code and the target kinds read from the
+     paired sidecar. */
+  it.skipIf(!sidecar)("matches the paired sidecar's Claude Code folder trust route, refusal and models", () => {
+    const listed = {
+      project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
+      answers: [{ kind: 'repository', target: 'repo-a', trusted: true }, { kind: 'extra_folder', target: '/Users/me/notes', trusted: false }],
+    } satisfies ClaudeTrustAnswers;
+    const write = { answers: [{ kind: 'repository', target: 'repo-b', trusted: false }] } satisfies ClaudeTrustWrite;
+    const refused = { code: CLAUDE_TRUST_TARGET_UNKNOWN, kind: 'extra_folder', target: '/Users/me' } satisfies ClaudeTrustRefusalDetail;
+    const launch = { trusted_resources: ['repo-a'], declined_resources: ['repo-b'], trusted_folders: ['/Users/me/notes'], declined_folders: [] };
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory import contract',
+      'listed, write, refused, launch = json.load(sys.stdin)',
+      'for model, body in [(contract.ClaudeTrustAnswers, listed), (contract.ClaudeTrustWrite, write),',
+      '                    (contract.ClaudeTrustRefusalDetail, refused), (contract.ClaudeTrust, launch)]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'assert set(listed["answers"][0]) == set(contract.ClaudeTrustAnswer.model_fields)',
+      'print(json.dumps([contract.FACTORY_PROJECT_CLAUDE_TRUST_PATH, contract.CLAUDE_TRUST_TARGET_UNKNOWN,',
+      '    [kind.value for kind in contract.ClaudeTrustTargetKind], contract.ClaudeTrust().model_dump(mode="json")]))',
+    ].join('\n')], { input: JSON.stringify([listed, write, refused, launch]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      FACTORY_PROJECT_CLAUDE_TRUST_PATH, CLAUDE_TRUST_TARGET_UNKNOWN, [...CLAUDE_TRUST_TARGET_KINDS], NO_CLAUDE_TRUST,
     ]);
   }, 30_000);
 
@@ -2530,6 +2570,7 @@ describe('the factory launch contract with the sidecar', () => {
       start_line_without_plugin: 'Coordinate the work for alpha.', memory_without_plugin: 'Use the project notes.',
       memory_md: '', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings', files: [] }], sideload_locked: false,
       extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], plugin_skills_next: 1, factory_plugin_enabled: true,
+      claude_trust: { trusted_resources: ['repo-a'], declined_resources: [], trusted_folders: [], declined_folders: ['/Users/me/notes'] },
     } satisfies GoCheckAnswer;
     expect(parseGoCheckAnswer(go, go.session_id)).toMatchObject({
       start_line_without_plugin: go.start_line_without_plugin, memory_without_plugin: go.memory_without_plugin,

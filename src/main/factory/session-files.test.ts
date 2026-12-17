@@ -9,7 +9,7 @@ import { buildAskRules } from './ask-rules';
 import { buildClaudeArgs } from './launch-args';
 import { buildRelaunchArgs } from './resume-args';
 import { buildSessionSettings } from './session-settings';
-import { COWORK_MCP_SERVER, type PluginSkill } from '../../shared/factory-contract';
+import { COWORK_MCP_SERVER, NO_CLAUDE_TRUST, type PluginSkill } from '../../shared/factory-contract';
 import {
   COWORK_PLUGIN_NAME,
   buildMcpConfig,
@@ -499,6 +499,7 @@ describe('rewriteSessionFolder', () => {
       effort: 'high', ultracode: true, resume_effort: 'high', resume_model: null, permission_pick: null, permission_mode: null,
       conversation_empty: false, memory_md: '', auto_memory_directory: null, plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},
       start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, extra_folders: [], library_folders: [],
+      claude_trust: NO_CLAUDE_TRUST,
     } as const;
     for (const [resumeEffort, carried] of [['high', true], [null, false]] as const) {
       const args = buildRelaunchArgs({

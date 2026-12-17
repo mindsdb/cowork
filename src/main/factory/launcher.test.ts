@@ -1,3 +1,5 @@
+import type { GitRoots, TrustWrite } from './claude-trust';
+import type { ClaudeTrust } from '../../shared/factory-contract';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
@@ -11,7 +13,7 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 
 import type { BranchCheckAnswer, BranchCreateAnswer, BranchTarget } from '../../shared/factory-branch';
 import {
-  AGENT_VIEW_PATH, CODEX_HOME_MAX_CHARS, CODEX_START_LINE_SHELL, FLOW_AGENTS, STOP_OBSERVATION_PATH, type AgentViewRequest, type FlowAgent, type GoCheckAnswer,
+  AGENT_VIEW_PATH, CODEX_HOME_MAX_CHARS, CODEX_START_LINE_SHELL, FLOW_AGENTS, NO_CLAUDE_TRUST, STOP_OBSERVATION_PATH, type AgentViewRequest, type FlowAgent, type GoCheckAnswer,
   type GoCheckPick, type HostedTraySendAnswer, type NoCodeFlowAgent, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer, type RelaunchRequest,
   type TrayReopenRequest,
 } from '../../shared/factory-contract';
@@ -177,6 +179,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }],
     sideload_locked: false,
     extra_folders: [],
+    claude_trust: NO_CLAUDE_TRUST,
     library_folders: [],
     ...overrides,
   } as GoCheckAnswer;
@@ -239,6 +242,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     worktree: 'wt_1',
     extra_dirs: [OTHER_WORKTREE],
     extra_folders: [],
+    claude_trust: NO_CLAUDE_TRUST,
     library_folders: [],
     model: 'claude-sonnet-5-5',
     effort: 'high',
@@ -309,6 +313,8 @@ interface HarnessOptions {
   readonly relaunch?: (sessionId: string, body: RelaunchRequest, launchSeq: number) => RelaunchResult;
   readonly reopen?: (sessionId: string, body: TrayReopenRequest, launchSeq: number) => ReopenResult;
   readonly overrides?: Partial<FactoryLauncherDeps>;
+  readonly gitRoots?: (folder: string) => GitRoots | null;
+  readonly trustWrite?: TrustWrite;
 }
 
 function harness(options: HarnessOptions = {}): Harness {
@@ -376,6 +382,13 @@ function harness(options: HarnessOptions = {}): Harness {
     releaseWorktrees: vi.fn(async () => { order.push('releaseWorktrees'); return { skipped: null, removed: ['wt_1'], error: null }; }),
     /* As mainCheckoutRoot() in launch-wiring.ts: null for the main checkout itself. */
     mainCheckoutRoot: vi.fn(async (folder: string) => (folder === '/Users/me/src/repo' ? null : '/Users/me/src/repo')),
+    claudeTrust: {
+      gitRoots: vi.fn<FactoryLauncherDeps['claudeTrust']['gitRoots']>(async (folder: string) => (options.gitRoots ? options.gitRoots(folder) : { kind: 'not_repository' })),
+      record: vi.fn<FactoryLauncherDeps['claudeTrust']['record']>(async (_file: string, roots: readonly string[]) => {
+        order.push('recordTrust');
+        return options.trustWrite ?? { kind: 'recorded', roots };
+      }),
+    },
     readPermissionKeys: vi.fn(async () => options.keys ?? NO_KEYS),
     telemetryChoice: vi.fn(async () => 'cowork' as const),
     writeFolder: vi.fn(async () => { order.push('writeFolder'); return { ok: true as const }; }),
@@ -445,6 +458,16 @@ describe('Claude Code on MindsHub', () => {
     }));
     return { lease, prepare };
   }
+  it("records Claude Code folder trust in the hosted tab's own config file, never the user's", async () => {
+    const { prepare } = hosted();
+    const h = harness({
+      answer: { launch_mode: 'mindshub', project_id: 'project-1', claude_trust: { ...NO_CLAUDE_TRUST, trusted_resources: ['res_2'] } },
+      gitRoots: (folder) => ({ kind: 'repository', topLevel: folder, commonDir: '/Users/me/src/repo/.git' }),
+      overrides: { prepareHostedClaude: prepare },
+    });
+    expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+    expect(h.deps.claudeTrust.record).toHaveBeenCalledExactlyOnceWith(`${configDir}/.claude.json`, ['/Users/me/src/repo']);
+  });
   it.each(['claude-fable-5-2', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', null])(
     'passes the saved model %s and scopes permission settings to its project', async (model) => {
       const { prepare } = hosted();
@@ -1343,6 +1366,105 @@ describe('a launch on a yes', () => {
     ];
     expect(await launched(yes(SESSION, { extra_folders: [] }))).toEqual(today);
     expect(await launched(absent)).toEqual(today);
+  });
+
+  describe('Claude Code folder trust', () => {
+    const REPO_ROOT = '/Users/me/src/repo';
+    /* Each worktree is a checkout's root in the repository at REPO_ROOT, and
+       each extra folder is in no repository, as git answers them. */
+    const gitRoots = (folder: string): GitRoots => (folder === WORKTREE || folder === OTHER_WORKTREE
+      ? { kind: 'repository', topLevel: folder, commonDir: `${REPO_ROOT}/.git` }
+      : { kind: 'not_repository' });
+    const trust = (overrides: Partial<ClaudeTrust>): ClaudeTrust => ({ ...NO_CLAUDE_TRUST, ...overrides });
+
+    it("leaves a declined repository's worktree and a declined extra folder off --add-dir and the row, and changes nothing else", async () => {
+      const launched = async (claudeTrust: ClaudeTrust) => {
+        const h = harness({ answer: { extra_folders: [NOTES, PROMPTS], claude_trust: claudeTrust }, gitRoots });
+        expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+        return { args: h.hosts[0].started[0].args, row: vi.mocked(h.client.putHostedTab).mock.calls[0][1].extra_dirs, h };
+      };
+      const before = await launched(NO_CLAUDE_TRUST);
+      const after = await launched(trust({ declined_resources: ['res_2'], declined_folders: [NOTES] }));
+      expect(after.args).toEqual(before.args.filter((arg, i) => ![OTHER_WORKTREE, NOTES].includes(arg)
+        && !(arg === '--add-dir' && [OTHER_WORKTREE, NOTES].includes(before.args[i + 1]))));
+      expect(after.args.slice(after.args.indexOf('--add-dir'))).toEqual(['--add-dir', PROMPTS, '--', 'Start work item 00000012.']);
+      expect(after.row).toEqual([]);
+      expect(after.h.deps.folderExists).not.toHaveBeenCalledWith(NOTES);
+      for (const run of [before, after]) expect(run.h.deps.claudeTrust.record).not.toHaveBeenCalled();
+    });
+
+    it('never drops the working folder, whose repository the person declined: Claude Code asks for it in the tab', async () => {
+      const h = harness({ answer: { claude_trust: trust({ declined_resources: ['res_1'] }) }, gitRoots });
+      expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+      const { args, cwd } = h.hosts[0].started[0];
+      expect(cwd).toBe(WORKTREE);
+      expect(args.slice(args.indexOf('--add-dir'))).toEqual(['--add-dir', OTHER_WORKTREE, '--', 'Start work item 00000012.']);
+      expect(h.deps.claudeTrust.record).not.toHaveBeenCalled();
+    });
+
+    it("records trust for each trusted folder's root in the tab's own config file, before the spawn", async () => {
+      const h = harness({
+        preflight: MOVED_CONFIG, gitRoots,
+        answer: { extra_folders: [NOTES, PROMPTS], claude_trust: trust({ trusted_resources: ['res_1', 'res_2'], trusted_folders: [NOTES], declined_folders: [PROMPTS] }) },
+      });
+      expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+      expect(h.deps.claudeTrust.record).toHaveBeenCalledExactlyOnceWith(`${TAB_CLAUDE_CONFIG}/.claude.json`, [REPO_ROOT, REPO_ROOT, NOTES]);
+      expect(h.deps.claudeTrust.gitRoots).toHaveBeenCalledWith(WORKTREE, expect.objectContaining({ CLAUDE_CONFIG_DIR: TAB_CLAUDE_CONFIG }));
+      expect(h.order.indexOf('recordTrust')).toBeLessThan(h.order.indexOf('fork'));
+      const { args } = h.hosts[0].started[0];
+      expect(args).not.toContain(PROMPTS);
+      expect(args.some((arg) => arg.startsWith('--dangerously') || arg === '--permission-mode')).toBe(false);
+    });
+
+    it("records no trust for the home folder, a folder inside a repository or one git can't place, and still starts", async () => {
+      const inside = '/Users/me/src/repo/docs';
+      const unknown = '/Users/me/unknown';
+      const h = harness({
+        gitRoots: (folder) => (folder === inside ? { kind: 'repository', topLevel: REPO_ROOT, commonDir: `${REPO_ROOT}/.git` }
+          : folder === unknown ? null : gitRoots(folder)),
+        answer: { extra_folders: ['/Users/me', inside, unknown], claude_trust: trust({ trusted_folders: ['/Users/me', inside, unknown] }) },
+      });
+      expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+      expect(h.deps.claudeTrust.record).not.toHaveBeenCalled();
+      expect(h.hosts[0].started[0].args).toEqual(expect.arrayContaining(['/Users/me', inside, unknown]));
+    });
+
+    it('starts the tab and records the other roots when reading one folder fails', async () => {
+      const broken = '/Users/me/broken';
+      const h = harness({
+        gitRoots,
+        answer: { extra_folders: [broken, NOTES], claude_trust: trust({ trusted_folders: [broken, NOTES] }) },
+        overrides: { realpath: vi.fn(async (path: string) => {
+          if (path === broken && h.deps.claudeTrust.gitRoots.mock.calls.some(([folder]) => folder === broken)) {
+            throw Object.assign(new Error('EIO'), { code: 'EIO' });
+          }
+          return path;
+        }) },
+      });
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+      expect(h.deps.claudeTrust.record).toHaveBeenCalledExactlyOnceWith(expect.any(String), [NOTES]);
+    });
+
+    it('starts the tab with no trust written when the write is skipped', async () => {
+      const h = harness({ gitRoots, trustWrite: { kind: 'skipped', reason: 'lock_busy' }, answer: { claude_trust: trust({ trusted_resources: ['res_2'] }) } });
+      expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+      expect(h.deps.claudeTrust.record).toHaveBeenCalledExactlyOnceWith(expect.any(String), [REPO_ROOT]);
+      expect(h.hosts[0].started).toHaveLength(1);
+    });
+
+    it('leaves a declined extra folder off a relaunch, records the trusted one, and keeps the worktrees on the row', async () => {
+      const h = harness({
+        gitRoots,
+        relaunch: (id) => ({ ok: true, answer: relaunched({
+          session_id: id, extra_folders: [NOTES, PROMPTS], claude_trust: trust({ trusted_folders: [NOTES], declined_folders: [PROMPTS] }),
+        }) }),
+      });
+      expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: true });
+      const { args } = h.hosts[0].started[0];
+      expect(args.slice(args.indexOf('--add-dir'))).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES]);
+      expect(h.deps.claudeTrust.record).toHaveBeenCalledExactlyOnceWith(expect.any(String), [NOTES]);
+    });
   });
 
   it('asks the sidecar with a fresh session id and registers its tokens against the launch seq', async () => {

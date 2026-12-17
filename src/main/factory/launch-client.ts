@@ -67,6 +67,7 @@ import {
 } from '../../shared/factory-launch';
 export { refusedSkill } from '../../shared/factory-launch';
 import { SESSION_RESUME_MISSING_TRANSCRIPT_PATH } from '../../shared/factory-resume';
+import { parseClaudeTrust } from './claude-trust';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { UI_LOCALE_HEADER, type SupportedLocale } from '../../shared/i18n/locales';
 
@@ -380,7 +381,8 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
   const libraryFolders = parseLibraryFolders(b.library_folders);
-  if (!extraFolders || !libraryFolders) return null;
+  const claudeTrust = parseClaudeTrust(b.claude_trust);
+  if (!extraFolders || !libraryFolders || !claudeTrust) return null;
   return {
     session_id: sessionId,
     launch_seq: b.launch_seq,
@@ -405,6 +407,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     ...(typeof b.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: b.factory_plugin_enabled }),
     sideload_locked: b.sideload_locked,
     extra_folders: extraFolders,
+    claude_trust: claudeTrust,
     library_folders: libraryFolders,
   };
 }
@@ -531,7 +534,8 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
   const libraryFolders = parseLibraryFolders(b.library_folders);
-  if (!extraFolders || !libraryFolders) return null;
+  const claudeTrust = parseClaudeTrust(b.claude_trust);
+  if (!extraFolders || !libraryFolders || !claudeTrust) return null;
   const startLine = b.start_line ?? null;
   const trustStep = b.trust_step ?? false;
   const askFirst = b.ask_first ?? false;
@@ -540,7 +544,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (typeof trustStep !== 'boolean' || typeof askFirst !== 'boolean' || typeof planApproved !== 'boolean' || !stringOrNull(pickHint)) return null;
   const fields = {
     session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, cwd: b.cwd, worktree: b.worktree,
-    extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, library_folders: libraryFolders, model: b.model,
+    extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, claude_trust: claudeTrust, library_folders: libraryFolders, model: b.model,
     conversation_empty: b.conversation_empty,
     memory_md: b.memory_md, auto_memory_directory: b.auto_memory_directory, plugin_skills: pluginSkills,
     ...(typeof b.plugin_skills_next === 'number' && { plugin_skills_next: b.plugin_skills_next }),

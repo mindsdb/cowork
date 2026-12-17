@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
   CODEX_HOME_MAX_CHARS, ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, ERROR_FOLDER_HEADER, ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER,
-  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, RELAUNCH_REFUSALS, type TrayReopenRequest, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
+  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, NO_CLAUDE_TRUST, RELAUNCH_REFUSALS, type TrayReopenRequest, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
   type RestorableTab,
 } from '../../shared/factory-contract';
 import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
@@ -46,6 +46,7 @@ function yes(overrides: GoCheckFields = {}): GoCheckAnswer {
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }],
     sideload_locked: false,
     extra_folders: [],
+    claude_trust: NO_CLAUDE_TRUST,
     library_folders: [],
     ...overrides,
   } as GoCheckAnswer;
@@ -459,6 +460,20 @@ describe('parseGoCheckAnswer', () => {
     expect(parseGoCheckAnswer(older, SESSION)).toEqual(yes({ extra_folders: [] }));
   });
 
+  it("takes the Project's Claude Code folder trust, reads an answer without it as none, and refuses one out of shape", () => {
+    const trust = { trusted_resources: ['repo-a'], declined_resources: ['repo-b'], trusted_folders: ['/Users/me/notes'], declined_folders: ['/Users/me/scratch'] };
+    expect(parseGoCheckAnswer(yes({ claude_trust: trust }), SESSION)?.claude_trust).toEqual(trust);
+    const older: Record<string, unknown> = { ...yes() };
+    delete older.claude_trust;
+    expect(parseGoCheckAnswer(older, SESSION)?.claude_trust).toEqual(NO_CLAUDE_TRUST);
+    for (const bad of [null, [], { ...trust, trusted_folders: ['notes'] }, { ...trust, declined_folders: ['/a\0b'] },
+      { ...trust, trusted_resources: [''] }, { ...trust, declined_resources: 'repo-b' }]) {
+      expect(parseGoCheckAnswer({ ...yes(), claude_trust: bad }, SESSION)).toBeNull();
+      expect(parseRelaunchAnswer({ ...relaunched(), claude_trust: bad }, SESSION)).toBeNull();
+    }
+    expect(parseRelaunchAnswer(relaunched({ claude_trust: trust }), SESSION)).toEqual(relaunched({ claude_trust: trust }));
+  });
+
   it('takes a coordinator with no work item, and only the coordinator', () => {
     const coordinator = yes({ flow_agent: 'coordinator', work_item_id: null, name: 'coord-auth' });
     expect(parseGoCheckAnswer(coordinator, SESSION)).toEqual(coordinator);
@@ -812,7 +827,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
   return {
     session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code',
     harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], extra_folders: [],
-    library_folders: [], model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
+    claude_trust: NO_CLAUDE_TRUST, library_folders: [], model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },
     start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, ...overrides,

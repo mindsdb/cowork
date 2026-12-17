@@ -28,7 +28,7 @@ import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 
 import { diagnostic } from '../../shared/diagnostics';
 import {
-  ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, EXTRA_FOLDER_MAX_CHARS, EXTRA_FOLDERS_MAX, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
+  ASK_ID_MAX_CHARS, CLAUDE_TRUST_ANSWERS_MAX, CLAUDE_TRUST_TARGET_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, EXTRA_FOLDER_MAX_CHARS, EXTRA_FOLDERS_MAX, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
   parsePlanRestart, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type KeptOnQuit, type RestorableTab, type SendRecordState,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
@@ -36,7 +36,7 @@ import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
 import type { NotificationSession } from '../../shared/factory-notifications';
 import {
   CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, parseCoordinatorBringLog, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult,
-  type ExtraFolderCheck, type LaunchOptions, type LaunchResult, type LibraryFolderConfigRefusal, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent,
+  type ClaudeTrustReading, type ExtraFolderCheck, type LaunchOptions, type LaunchResult, type LibraryFolderConfigRefusal, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent,
   type QuitAskAgents, type RestoreCard, type RestoreStopNotice,
   type ResumeResult, type StartAgainRow, type StoppedLaunch,
 } from '../../shared/factory-launch';
@@ -111,6 +111,7 @@ import {
 import { createTrayReopen, readTrayReopenCheckRequest, readTrayReopenRequest, type TrayReopenCalls } from './tray-reopen';
 import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
+import { readClaudeTrustFolders, recordClaudeTrust, type GitRoots } from './claude-trust';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
 
 /* The sidecar this app started and handed its app secret, or null. */
@@ -154,6 +155,30 @@ export function mainCheckoutRoot(workingFolder: string, env: Readonly<Record<str
         if (!commonDir || path.basename(commonDir) !== '.git') return resolve(null);
         const root = path.dirname(commonDir);
         resolve(path.resolve(root) === path.resolve(workingFolder) ? null : root);
+      },
+    );
+  });
+}
+
+/* What git says of `folder` for Claude Code folder trust (claude-trust.ts):
+   its checkout's root and the repository's shared git folder, or that it is
+   in no repository. null when git couldn't say, as when it is missing, timed
+   out or refused the folder for another reason, such as an owner it
+   distrusts. */
+export function gitRoots(folder: string, env: Readonly<Record<string, string>>): Promise<GitRoots | null> {
+  return new Promise((resolve) => {
+    execFile(
+      'git',
+      ['-C', folder, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'],
+      { env, timeout: GIT_TIMEOUT_MS },
+      (error, stdout, stderr) => {
+        if (error) {
+          const notRepository = error.code === 128 && /not a git repository/i.test(String(stderr));
+          return resolve(notRepository ? { kind: 'not_repository' } : null);
+        }
+        const [topLevel, commonDir] = String(stdout).split('\n');
+        if (!topLevel || !commonDir || !path.isAbsolute(topLevel) || !path.isAbsolute(commonDir)) return resolve(null);
+        resolve({ kind: 'repository', topLevel, commonDir });
       },
     );
   });
@@ -839,6 +864,7 @@ export function createAppFactoryLauncher(
       return releaseFactoryWorktrees(sessionId, () => scope !== null && scope === currentScope() && launchSidecarTarget() !== null, launchSeq);
     },
     mainCheckoutRoot,
+    claudeTrust: { gitRoots, record: (configFile, roots) => recordClaudeTrust(configFile, roots) },
     sideload: createSideloadDelivery({
       coworkMcp: () => {
         const home = runningAccountHome();
@@ -1061,6 +1087,15 @@ function extraFoldersToCheck(folders: unknown): folders is string[] {
       && !folder.includes('\0') && path.isAbsolute(folder));
 }
 
+/* The folders a Claude Code trust read may ask about: 1 to
+   CLAUDE_TRUST_ANSWERS_MAX absolute paths, each NUL-free and at most
+   CLAUDE_TRUST_TARGET_MAX_CHARS long. */
+function claudeTrustFoldersToRead(folders: unknown): folders is string[] {
+  return Array.isArray(folders) && folders.length > 0 && folders.length <= CLAUDE_TRUST_ANSWERS_MAX
+    && folders.every((folder) => typeof folder === 'string' && folder.length <= CLAUDE_TRUST_TARGET_MAX_CHARS
+      && !folder.includes('\0') && path.isAbsolute(folder));
+}
+
 /* The window's calls. A call from anywhere but the main window's top frame
    gets the empty answer, and launches nothing. */
 export function registerFactoryLaunchHandlers(
@@ -1118,6 +1153,25 @@ export function registerFactoryLaunchHandlers(
     const origin = documents.get(window);
     const checks = await checkExtraFolders(folders, await tabEnv(), homedir());
     return trusted(event) && documents.get(window) === origin ? checks : null;
+  });
+  /* The Project's question about Claude Code folder trust reads which
+     folders Claude Code already trusts, in the config file the login shell's
+     environment names, so it can say so beside each one. A call from
+     anywhere but the main window's top frame, or with folders
+     claudeTrustFoldersToRead() refuses, gets null. */
+  ipcMain.handle(IPC.FACTORY_CLAUDE_TRUST_READ, async (event, folders: unknown): Promise<ClaudeTrustReading[] | null> => {
+    if (!trusted(event) || !claudeTrustFoldersToRead(folders)) return null;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const env = await tabEnv();
+    const { home, globalConfigFile } = claudeConfigLocations(env, homedir());
+    const readings = await readClaudeTrustFolders(folders, globalConfigFile, {
+      gitRoots: (folder) => gitRoots(folder, env), realpath: spelledRealpath, home,
+    }).catch((error: unknown) => {
+      diagnostic('main.factory.launch', 'WARNING', 'factory_claude_trust_read_failed', error);
+      return null;
+    });
+    return trusted(event) && documents.get(window) === origin ? readings : null;
   });
   /* A Codex tab's checkouts come only with its harness. */
   ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event, harness?: unknown, checkouts?: unknown) => {
