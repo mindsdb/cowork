@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
-  ASK_OVER_TEXT_WORDS, SCREEN_MANIFEST, askOverTextScreen, fixtureScreen, fixtureScreens, inputScreen, renderScreen, tallBoxScreen,
-  transcriptScreen,
+  ASK_OVER_TEXT_WORDS, SCREEN_MANIFEST, SUGGESTION_DRAFT, SUGGESTION_SIZES, SUGGESTION_TEXT, askOverTextScreen, fixtureScreen, fixtureScreens,
+  inputScreen, renderScreen, suggestionScreen, tallBoxScreen, transcriptScreen,
 } from '../../../tests/helpers/claudeScreens';
 import {
   DIALOG_MARKERS,
@@ -980,5 +980,40 @@ describe("Claude Code 2.1.348's permission dialog over a box that holds text", (
     const drawn = transcriptScreen([OVER_TEXT, ''], 'my draft', 120);
     expect(dialogOverTextShows(drawn)).toBe(true);
     expect(dialogShows(drawn)).toBe(true);
+  });
+});
+
+/* Claude Code 2.1.350 draws a prompt suggestion in the empty box after a
+   turn, dim, as it draws its "Try ..." placeholder. Tab takes it into the
+   box as the user's text. */
+describe("Claude Code 2.1.350's prompt suggestion", () => {
+  it.each(SUGGESTION_SIZES.map((size) => [size]))('reads the box that shows only the suggestion as clear at %s', async (size) => {
+    const screen = await suggestionScreen(size, 'suggestion');
+    expect(readInputArea(screen)).toMatchObject({ text: '', drawn: SUGGESTION_TEXT });
+    expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'clear' });
+    expect(screenClear(screen, 'normal')).toBe(true);
+    expect(dialogShows(screen)).toBe(false);
+    expect(readScreenTurn(screen, 'normal')).toBe('idle');
+  });
+
+  it.each(SUGGESTION_SIZES.map((size) => [size]))('reads the suggestion again as clear once Ctrl+U cleared the box or closed the file list at %s', async (size) => {
+    for (const state of ['tab_cleared', 'at_cleared'] as const) {
+      const screen = await suggestionScreen(size, state);
+      expect(readInputArea(screen)).toMatchObject({ text: '', drawn: SUGGESTION_TEXT });
+      expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'clear' });
+    }
+  });
+
+  it.each(SUGGESTION_SIZES.map((size) => [size]))('reads the suggestion Tab took into the box as text at %s', async (size) => {
+    const screen = await suggestionScreen(size, 'tab_accepted');
+    expect(readInputArea(screen)?.text).toBe(SUGGESTION_TEXT);
+    expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'text', glyphShown: true });
+  });
+
+  it.each(SUGGESTION_SIZES.map((size) => [size]))("reads the file list that @ opened as a menu, and the user's draft as text, at %s", async (size) => {
+    expect(readScreenVerdict(await suggestionScreen(size, 'at_menu'), 'normal')).toEqual({ kind: 'blocked', blocker: 'menu' });
+    const draft = await suggestionScreen(size, 'draft');
+    expect(readInputArea(draft)?.text).toBe(SUGGESTION_DRAFT);
+    expect(readScreenVerdict(draft, 'normal')).toEqual({ kind: 'text', glyphShown: true });
   });
 });

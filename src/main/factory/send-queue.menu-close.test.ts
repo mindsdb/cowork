@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
-import { ASK_OVER_TEXT_WORDS, askOverTextScreen, fixtureScreen, inputScreen } from '../../../tests/helpers/claudeScreens';
+import {
+  ASK_OVER_TEXT_WORDS, SUGGESTION_TEXT, askOverTextScreen, fixtureScreen, inputScreen, suggestionScreen,
+} from '../../../tests/helpers/claudeScreens';
 import { FACTORY_TRAY_NOTES_PATH, type HostedTraySendAnswer, type SendRecordWrite } from '../../shared/factory-contract';
 import type { ScreenRead, ScreenSnapshot } from './claude-screen';
 import type { ClaudeHookSeen } from './cowork-hook';
@@ -150,13 +152,13 @@ interface Rig {
   held(): string;
 }
 
-async function rig(first: string): Promise<Rig> {
+async function rig(first: string | ScreenSnapshot): Promise<Rig> {
   const clock = new ManualClock();
   const counter = createRedirectCounter({
     fetch: async () => json(200, { recorded: true }), origin: () => 'http://127.0.0.1:26866', headers: () => ({ Authorization: 'Bearer s' }),
     now: () => new Date(clock.at), timeoutMs: 1_000,
   });
-  const tab = new MenuTab(counter, (await fixtureScreen(first)).screen);
+  const tab = new MenuTab(counter, typeof first === 'string' ? (await fixtureScreen(first)).screen : first);
   const sidecar = new IdleSidecar();
   let queue: SendQueue | null = null;
   const typingClock: TypingClock = { now: () => clock.at, sleep: async (ms) => { clock.at += ms; } };
@@ -475,6 +477,67 @@ describe('a Chat message typed while a tool call is on its way to its ask', () =
       expect(await typedWithin(r, 3_000)).not.toBeNull();
       expect(r.tab.written).toEqual([ASK_OVER_TEXT_WORDS, '\x15', ASK_OVER_TEXT_WORDS, '\r']);
       expect(r.held()).toBe('left');
+    } finally {
+      r.queue.stop();
+    }
+  });
+});
+
+/* Claude Code 2.1.350 draws a prompt suggestion, dim, in the empty box after
+   a turn. The box is empty, so a Chat message types at once, and only the
+   message goes: Cowork never sends the Tab that would take the suggestion. */
+describe("a Chat message to a Claude Code 2.1.350 tab that shows its prompt suggestion", () => {
+  it('types at once over the suggestion, and sends only the message', async () => {
+    const r = await rig(await suggestionScreen('120x32', 'suggestion'));
+    try {
+      r.hook('Stop');
+      const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: TEXT });
+      expect(outcome).not.toMatchObject({ kind: 'queued' });
+      expect(await typedWithin(r, SEND_QUEUE_POLL_MS)).not.toBeNull();
+      expect(r.tab.written.join('')).toBe(`${TEXT}\r`);
+      expect(r.tab.written.join('')).not.toContain(SUGGESTION_TEXT);
+      expect(r.held()).toBe('left');
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  it('waits while the file list that @ opened shows, types nothing on Send anyway, and types once Ctrl+U closed it', async () => {
+    const r = await rig(await suggestionScreen('120x32', 'suggestion'));
+    try {
+      r.hook('Stop');
+      await r.key('@');
+      r.tab.shown = await suggestionScreen('120x32', 'at_menu');
+      const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: TEXT });
+      expect(outcome).toMatchObject({ kind: 'queued' });
+      await r.clock.advance(SEND_QUEUE_POLL_MS * 5);
+      expect(r.held()).toMatch(/^held:/);
+      await r.queue.act({ action: 'send_anyway', id: RECORD_ID });
+      await r.clock.advance(SEND_QUEUE_POLL_MS);
+      expect(r.tab.written).toEqual([]);
+      expect(r.held()).toMatch(/^held:/);
+      await r.key('\x15');
+      r.tab.shown = await suggestionScreen('120x32', 'at_cleared');
+      expect(await typedWithin(r, SEND_QUEUE_INPUT_RECHECK_MS + 5_000)).not.toBeNull();
+      expect(r.tab.written.join('')).toBe(`${TEXT}\r`);
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  it('holds the suggestion that Tab took into the box', async () => {
+    const r = await rig(await suggestionScreen('120x32', 'suggestion'));
+    try {
+      r.hook('Stop');
+      await r.key('\t');
+      r.tab.shown = await suggestionScreen('120x32', 'tab_accepted');
+      const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: TEXT });
+      expect(outcome).toMatchObject({ kind: 'queued' });
+      for (let check = 0; check < 4; check += 1) {
+        await r.clock.advance(SEND_QUEUE_POLL_MS);
+        expect(r.held()).toBe('held:input_not_clear');
+      }
+      expect(r.tab.written).toEqual([]);
     } finally {
       r.queue.stop();
     }

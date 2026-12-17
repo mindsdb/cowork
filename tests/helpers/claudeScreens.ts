@@ -59,6 +59,10 @@ import type { TrayScreenTurn } from '../../src/shared/factory-contract';
  * draft and on an empty line, closed with Ctrl+C and with Esc. Its query went
  * in one chunk, so no other history entry matched on the way.
  *
+ * suggestion-2.1.350-100x30.ansi and suggestion-2.1.350-120x32.ansi hold
+ * Claude Code 2.1.350's prompt suggestion, the dim text it draws in an empty
+ * box after a turn (suggestionScreen).
+ *
  * The .txt fixtures are tmux's captured text from round 6's live runs, for
  * layouts the recording didn't reach in its time: a teammate's dialog, a
  * labeled top rule, a recalled prompt, a question's review, vim's normal mode
@@ -219,6 +223,31 @@ const ASK_OVER_TEXT_OFFSETS = { words: 6953, cleared: 7641 } as const;
 export function askOverTextScreen(state: keyof typeof ASK_OVER_TEXT_OFFSETS): Promise<ScreenSnapshot> {
   const raw = readFileSync(join(DIR, 'claude-screens', 'ask-over-text-2.1.348.ansi'));
   return renderScreen(120, 32, raw.subarray(0, ASK_OVER_TEXT_OFFSETS[state]));
+}
+
+/* Claude Code 2.1.350's prompt suggestion (suggestionScreen), from one launch
+   at each size, recorded through a Python pty with
+   CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=1 in a folder of five one-word files.
+   Claude Code drew no suggestion after the first turns, and drew
+   SUGGESTION_TEXT dim after the fourth: `suggestion`. Then Tab took it into
+   the box (`tab_accepted`), Ctrl+U cleared the box and the suggestion showed
+   again (`tab_cleared`), `@` opened the file list (`at_menu`), Ctrl+U
+   closed it (`at_cleared`), and the user typed SUGGESTION_DRAFT (`draft`).
+   Each file is cut after `draft`. */
+export const SUGGESTION_TEXT = 'show me how to create one on a new branch';
+export const SUGGESTION_DRAFT = 'fix the';
+const SUGGESTION_OFFSETS = {
+  '100x30': { suggestion: 43355, tab_accepted: 43485, tab_cleared: 43654, at_menu: 45019, at_cleared: 45446, draft: 45847 },
+  '120x32': { suggestion: 45808, tab_accepted: 45938, tab_cleared: 46107, at_menu: 47475, at_cleared: 47918, draft: 48319 },
+} as const;
+export type SuggestionSize = keyof typeof SUGGESTION_OFFSETS;
+export type SuggestionState = keyof (typeof SUGGESTION_OFFSETS)['100x30'];
+export const SUGGESTION_SIZES = Object.keys(SUGGESTION_OFFSETS) as SuggestionSize[];
+
+export function suggestionScreen(size: SuggestionSize, state: SuggestionState): Promise<ScreenSnapshot> {
+  const [cols, rows] = size.split('x').map(Number);
+  const raw = readFileSync(join(DIR, 'claude-screens', `suggestion-2.1.350-${size}.ansi`));
+  return renderScreen(cols, rows, raw.subarray(0, SUGGESTION_OFFSETS[size][state]));
 }
 
 /* A take-back key round 10 recorded, replayed: the screen right before it
