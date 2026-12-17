@@ -595,13 +595,15 @@ it('lists the unpushed branches first, with their commits or why Cowork could no
   expect(dialog).toHaveTextContent('These commits are only on this computer. Closing keeps the branches and removes their worktrees.');
   const rows = within(dialog).getAllByRole('listitem');
   expect(rows.map(row => row.textContent)).toEqual([
-    'fix/foo · mindsdb/x · 1 commit GitHub doesn’t have',
-    'fix/bar · mindsdb/x · 3 commits GitHub doesn’t have',
-    'fix/offline · mindsdb/x · Couldn’t compare with GitHubCowork couldn’t reach GitHub.',
-    'fix/stale · mindsdb/x · Couldn’t compare with GitHubGitHub didn’t send its newest commits.',
+    'fix/foo · mindsdb/x1 commit GitHub doesn’t have',
+    'fix/bar · mindsdb/x3 commits GitHub doesn’t have',
+    'fix/offline · mindsdb/xCouldn’t compare with GitHubCowork couldn’t reach GitHub.',
+    'fix/stale · mindsdb/xCouldn’t compare with GitHubGitHub didn’t send its newest commits.',
     'mindsdb/x · fix/foo · scratch.txt',
   ]);
   expect(within(rows[0]).getByText('fix/foo').tagName).toBe('CODE');
+  /* Each branch sits in its own box, as the board draws it. */
+  expect(rows[0]).toHaveClass('rounded-lg', 'border-line', 'bg-bg');
   expect(within(rows[2]).getByText('Cowork couldn’t reach GitHub.')).toHaveClass('text-ink-3');
   const heading = within(dialog).getByRole('heading', { name: 'Uncommitted files' });
   expect(rows[3].compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -616,6 +618,8 @@ it('words one unpushed branch in the singular, and a Drop as a Drop', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
   const dialog = await screen.findByRole('dialog', { name: 'Keep the unpushed branch?' });
   expect(dialog).toHaveTextContent('These commits are only on this computer. Dropping keeps the branch and removes its worktree.');
+  /* One work item's branches go without its title, as the board draws them. */
+  expect(within(dialog).queryByText(items[0].title)).toBeNull();
   expect(within(dialog).getByRole('button', { name: 'Drop and keep the branch' })).toHaveClass('primary');
   expect(within(dialog).queryByRole('heading', { name: 'Uncommitted files' })).toBeNull();
 });

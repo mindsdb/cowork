@@ -104,14 +104,18 @@ export function WorkItemCloseDialog({ state, busy, live, snapshot, titleOf, choo
               {files.map(file => <li key={JSON.stringify([file.repo, file.branch, file.path])}><code>{file.repo} · {file.branch} · {file.path}</code></li>)}
             </ul>;
             return <section key={id} className="grid gap-2">
-              {(ids.length > 1 || changes) && <strong>{titleOf(id)}</strong>}
+              {(ids.length > 1 || changes && !keeping) && <strong>{titleOf(id)}</strong>}
               {changes ? <>
-                {itemBranches.length > 0 && <ul className="m-0 grid list-disc gap-1 ps-5">
-                  {itemBranches.map(row => <li key={JSON.stringify([row.repo, row.branch])}>
-                    <code>{row.branch}</code> · {row.repo} · {row.compare_error === null
+                {/* Each unpushed branch in its own box: the branch and its repository, then its count or why
+                    Cowork couldn't compare it, as the canvas's R10-Close-unpushed board draws it. */}
+                {itemBranches.length > 0 && <ul className="m-0 grid list-none gap-1.5 p-0">
+                  {itemBranches.map(row => <li key={JSON.stringify([row.repo, row.branch])}
+                    className="grid gap-0.5 rounded-lg border border-solid border-line bg-bg px-3 py-2.5 text-[13px]">
+                    <span className="min-w-0 [overflow-wrap:anywhere]"><code>{row.branch}</code><span className="text-[12px] text-ink-2"> · {row.repo}</span></span>
+                    <span>{row.compare_error === null
                       ? t('lifecycle.branches.commits', { count: row.commits })
                       : <>{t('lifecycle.branches.compareFailed')}
-                        <small className="block text-[12px] text-ink-3">{t(COMPARE_REASONS[row.compare_error])}</small></>}
+                        <small className="block text-[12px] text-ink-3">{t(COMPARE_REASONS[row.compare_error])}</small></>}</span>
                   </li>)}
                 </ul>}
                 {files.length > 0 && (keeping ? <>
