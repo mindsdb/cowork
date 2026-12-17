@@ -252,7 +252,8 @@ export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow):
   const shownUnder = named ? textUnderOneLine(summary) : null;
   return {
     ended, summary, asked, anton, grant,
-    next: proposed ? t('handoff.startNext', { agent: writer(proposed.flow_agent) }) : null,
+    next: proposed ? t(handoff?.sent_back ? (proposed.flow_agent === 'start_work' ? 'handoff.sentBackDraft' : 'handoff.sentBackWork') : 'handoff.startNext',
+      { agent: writer(proposed.flow_agent) }) : null,
     question: named ? oneLine(summary) : question,
     questionText: questionWords !== null ? textUnderOneLine(questionWords) : null,
     handoffText: ask.proposal ? null : shownUnder,

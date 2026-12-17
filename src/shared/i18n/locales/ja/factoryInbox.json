@@ -738,6 +738,7 @@
       "next_agent": "{agent} が完了しました。次は {other_agent} です。",
       "next_agent_final": "{agent} が完了しました",
       "next_agent_ended": "{agent} は引き継ぎを行わずに終了しました",
+      "next_agent_sent_back": "{agent} は修正中です",
       "sign_off": "{agent} があなたの最終承認を求めています",
       "reaches_people": "{agent} が次の操作を求めています: {target}",
       "draft_pr": "{agent} が {target} をプッシュし、{repo} に下書き PR を作成することを求めています",

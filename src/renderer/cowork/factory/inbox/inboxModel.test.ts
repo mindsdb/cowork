@@ -486,6 +486,13 @@ describe('New and reminded entries', () => {
 });
 
 describe('the snapshot', () => {
+  it("reads a Send back's mark on its redo, and one this build can't read as absent, so the redo waits on the user", () => {
+    const redo = (sentBack: unknown) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [ask('redo', {
+      kind: 'next_agent', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true, redo_of: 'sign-1', sent_back: sentBack as 'starts' },
+    })] }).open_asks[0].handoff?.sent_back;
+    expect([redo('starts'), redo('waits'), redo(null), redo(undefined), redo('later'), redo(1)]).toEqual(['starts', 'waits', null, null, null, null]);
+  });
+
   it('reads optional measurement fields from a snapshot and rejects malformed values', () => {
     const state = { epoch: 1, as_of_seq: 3 };
     const item = workItem(1);
@@ -1029,6 +1036,14 @@ describe('a kept card', () => {
     expect(titles(sideBarGroups(buildEntries(body)).needs_you)).not.toContain('B runs');
     body.open_asks = [...body.open_asks, keptAsk('kept-1', {}, { session_id: 'b1', work_item_id: workItemUuid(2) })];
     expect(titles(sideBarGroups(buildEntries(body)).needs_you)).toEqual(['A asks', 'B runs']);
+  });
+
+  it("times its row from the original ask's opening, not the card's", () => {
+    const body = fourGroups();
+    body.open_asks = [...body.open_asks, keptAsk('kept-1', { original_opened_at: minutesAgo(25) },
+      { session_id: 'b1', work_item_id: workItemUuid(2), opened_at: minutesAgo(1) })];
+    const entry = buildEntries(body).find(row => row.item.id === workItemUuid(2))!;
+    expect(entry.since).toBe(minutesAgo(25));
   });
 });
 

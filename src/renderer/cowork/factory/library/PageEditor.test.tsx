@@ -121,6 +121,10 @@ const pastedThenDiscarded = shownTwice('p37');
 const outlined = shownTwice('p38');
 const outlineRevealed = shownTwice('p39');
 const outlineUnderDiff = shownTwice('p40');
+/* Findings pages for the tests of the title row's Save: one saved from it,
+   and one whose save from it fails. */
+const savedByButton = shownTwice('p41');
+const failedByButton = shownTwice('p42');
 /* A note whose line breaks are mixed, for a merge no earlier test saved. */
 const mixedBreaks: PageSummary = { ...note, page_id: 'note-2', path: 'note/2026-12-06-fix-login-note-2.md' };
 /* A note whose pasted image is still on its way as Merge takes in a newer version. */
@@ -480,6 +484,57 @@ it('marks a change unsaved, and says Saved only after the save returns', async (
   pressSave();
   await settle();
   expect(state.saves).toHaveLength(1);
+});
+
+it('shows Save with its Cmd-S hint in the title row only while the draft holds unsaved edits, and a click saves a version as Cmd-S does', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(savedByButton, [PAGE_1]);
+  render(<LibraryPage {...pageProps} summary={savedByButton} />);
+  await screen.findByText('Version 1 of the page.');
+  const save = () => screen.queryByRole('button', { name: 'Save' });
+  /* Read has nothing to save, and neither has Edit before a change. */
+  expect(save()).toBeNull();
+  await user.click(option('Edit'));
+  const view = await openEditor();
+  expect(save()).toBeNull();
+
+  append(view, 'A second line.\n');
+  const button = await screen.findByRole('button', { name: 'Save' });
+  expect(button).toBeEnabled();
+  expect(button).toHaveTextContent(MAC ? 'Save⌘S' : 'SaveCtrl+S');
+  expect(button).toHaveAttribute('aria-keyshortcuts', MAC ? 'Meta+S' : 'Control+S');
+  /* It sits in the title row, before the Read and Edit switch. */
+  expect(button.compareDocumentPosition(screen.getByRole('group', { name: 'View' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  let release = () => {};
+  state.saveWait = new Promise(resolve => { release = resolve; });
+  await user.click(button);
+  /* The save is on its way: Save stays, held back, and the editor has focus. */
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'A second line.\n' }]));
+  expect(save()).toBeDisabled();
+  expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus();
+  await act(async () => { release(); });
+  expect(await screen.findByText('Saved, version 2')).toBeInTheDocument();
+  expect(save()).toBeNull();
+  expect(state.versions.map(version => version.version)).toEqual([1, 2]);
+  expect(state.saves).toHaveLength(1);
+});
+
+it('keeps Save after its save fails, beside the reason and Retry, and saves again from it', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(failedByButton, [PAGE_1]);
+  state.failures = [500];
+  render(<LibraryPage {...pageProps} summary={failedByButton} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  append(await openEditor(), 'Kept.\n');
+  await user.click(await screen.findByRole('button', { name: 'Save' }));
+  expect(await screen.findByText('Not saved: something went wrong')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText('Saved, version 2')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  expect(state.saves).toHaveLength(2);
 });
 
 it('saves once on Read and shows the reader again, on the text it saved', async () => {

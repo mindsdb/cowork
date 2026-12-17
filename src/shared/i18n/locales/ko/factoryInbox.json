@@ -738,6 +738,7 @@
       "next_agent": "{agent}이(가) 완료했습니다. 다음은 {other_agent}입니다.",
       "next_agent_final": "{agent}이(가) 완료했습니다",
       "next_agent_ended": "{agent}이(가) 인계 없이 종료되었습니다",
+      "next_agent_sent_back": "{agent}이(가) 수정 중입니다",
       "sign_off": "{agent}이(가) 최종 승인을 요청합니다",
       "reaches_people": "{agent}이(가) 다음을 요청합니다: {target}",
       "draft_pr": "{agent}이(가) {target}을(를) 푸시하고 {repo}에 초안 PR을 열도록 요청합니다",

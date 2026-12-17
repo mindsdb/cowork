@@ -27,6 +27,14 @@
  * each wait of AUTO_LOCAL_RETRY_MS in turn. A Start a busy holder's folder
  * keeps back goes on after the last wait, at that wait, until the holder
  * frees it.
+ *
+ * The sender starts a Send back's redo the same way: the next-agent ask a
+ * Send back opened, while the sidecar marks it `starts` (handoff.sent_back),
+ * on the picks the sent-back attempt ran on. The person's Send back is the
+ * go, so that Start is marked `by_send_back`, not `by_auto`, and asks in the
+ * Inbox as a card's Start would (readRememberedAskFirst). The sidecar
+ * refuses it with 409 `go_changed` once it no longer holds, and the redo then
+ * waits on the person's Start, as Auto's does.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makesBranch, type BranchTarget } from '../../../../shared/factory-branch';
@@ -39,6 +47,7 @@ import { launchGate, type LaunchGate } from '../launch/LaunchChecks';
 import { skillPreviewGate } from '../skills/DependencyChecks';
 import { readSkillPreview, skillDependenciesServed } from '../skills/skillDependencies';
 import { proposalPick } from '../start/firstStart';
+import { readRememberedAskFirst } from '../start/rememberedAskFirst';
 import { codexTrustCheckouts, readRepositoryCheck } from '../start/HostedStartComposer';
 import { keepSpawnChecks } from '../start/spawnChecks';
 import { shellRunsLaunchMode, startHold, type StartHold } from '../start/startGate';
@@ -103,6 +112,19 @@ const HOLD_OUTCOMES = {
   shell: 'waits', folder_unread: 'unsendable', holder_busy: 'busy', settings_unknown: 'unsendable',
 } as const satisfies Record<StartHold, NoCall>;
 
+/* What the sender sends for one opening: the sidecar's Auto answer, or the
+   Start of a Send back's redo the sidecar marks `starts`. */
+export type SenderAnswer = AutoAnswer | { readonly decision: 'send_back_start' };
+
+const SEND_BACK_START: SenderAnswer = { decision: 'send_back_start' };
+
+/* What the sender sends for `ask`, or null when the ask waits on the user. */
+export function senderAnswer(ask: FactoryAsk): SenderAnswer | null {
+  if (ask.state !== 'open') return null;
+  if (ask.auto) return ask.auto;
+  return ask.handoff?.sent_back === 'starts' ? SEND_BACK_START : null;
+}
+
 /* The key Auto sends once for: the ask and the opening it answers. */
 export function autoKey(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>): string {
   return `${ask.ask_id}:${ask.opened_seq ?? ''}`;
@@ -133,8 +155,10 @@ async function memoryLevel(): Promise<MemoryLevel | null> {
    harness, or a MindsHub pick on a shell without the MindsHub launch, which a
    click's submit refuses too, `busy` while the writer's folder is busy, and
    `unsendable` for the rest. A writer's folder follows the preview the card's
-   Start reads. */
-async function startCall(ask: FactoryAsk): Promise<AutoAnswerCall | NoCall> {
+   Start reads. A Send back's redo (`sendBack`) is the person's go, so its
+   Start asks in the Inbox as a card's Start would: by the remembered
+   setting on Claude Code, which an unread setting reads as on. */
+async function startCall(ask: FactoryAsk, sendBack = false): Promise<AutoAnswerCall | NoCall> {
   const proposal = ask.proposal;
   if (!proposal || !hasOpeningSequence(ask.opened_seq)) return 'unsendable';
   const opened = proposalPick(proposal);
@@ -195,7 +219,9 @@ async function startCall(ask: FactoryAsk): Promise<AutoAnswerCall | NoCall> {
     diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_gate', { hold });
     return HOLD_OUTCOMES[hold];
   }
-  const body: LaunchAnswer = { decision: 'start', opened_seq: ask.opened_seq, pick, memory_level: await memoryLevel(), by_auto: true };
+  const askFirst = sendBack && hosted === 'claude_code' && (await readRememberedAskFirst() ?? true);
+  const body: LaunchAnswer = { decision: 'start', opened_seq: ask.opened_seq, pick: askFirst ? { ...pick, ask_first: true } : pick,
+    memory_level: await memoryLevel(), ...(sendBack ? { by_send_back: true } : { by_auto: true }) };
   /* No check is left to start past, so the Start acknowledges none. */
   const shownChecks = shownStartChecks(context, opened.launch_mode, []);
   return { body, shownChecks, ...(hosted && { hosted }), ...(codexCheckouts.length > 0 && { codexCheckouts }),
@@ -204,15 +230,17 @@ async function startCall(ask: FactoryAsk): Promise<AutoAnswerCall | NoCall> {
 
 /* The answer `auto` names for `ask`, in the body each card's click sends, or
    why this window can't send it now. */
-export async function autoAnswerCall(ask: FactoryAsk, auto: AutoAnswer): Promise<AutoAnswerCall | NoCall> {
+export async function autoAnswerCall(ask: FactoryAsk, auto: SenderAnswer): Promise<AutoAnswerCall | NoCall> {
   switch (auto.decision) {
     case 'start':
       return startCall(ask);
+    case 'send_back_start':
+      return startCall(ask, true);
     case 'sign_off':
     case 'approve_review_edits':
       return hasOpeningSequence(ask.opened_seq) ? { body: { decision: auto.decision, opened_seq: ask.opened_seq, by_auto: true } } : 'unsendable';
     case 'plan_accepted':
-      return { body: { decision: 'plan_accepted', by_auto: true, ...(auto.restart && { restart: auto.restart }) } };
+      return { body: { decision: 'plan_accepted', by_auto: true } };
     case 'answer':
       return { body: { answers: [{ index: 0, values: [auto.option], text: null }], by_auto: true } };
   }
@@ -270,7 +298,7 @@ function launchAnswered(ask: FactoryAsk, call: AutoAnswerCall, result: LaunchRes
 /* Sends `ask`'s Auto answer through the click path, again after a network
    failure, at most AUTO_RETRIES times. Each send reads the Start's checks and
    folder anew. It answers what became of the try and never throws. */
-export async function sendAutoAnswer(ask: FactoryAsk, auto: AutoAnswer, deps: AutoSendDeps): Promise<AutoSendOutcome> {
+export async function sendAutoAnswer(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSendDeps): Promise<AutoSendOutcome> {
   for (let attempt = 0; ; attempt += 1) {
     let call: AutoAnswerCall | NoCall;
     try {
@@ -281,7 +309,7 @@ export async function sendAutoAnswer(ask: FactoryAsk, auto: AutoAnswer, deps: Au
       return 'unsendable';
     }
     if (call === 'waits' || call === 'unsendable' || call === 'busy') return call;
-    const start = auto.decision === 'start';
+    const start = auto.decision === 'start' || auto.decision === 'send_back_start';
     try {
       const result = await deps.answer(ask.ask_id, call.body, call.shownChecks, call.branch, call.worktree,
         ...(call.codexCheckouts ? [call.codexCheckouts] as const : []));
@@ -382,14 +410,15 @@ export function useAutoAnswers(asks: readonly FactoryAsk[], answer: AnswerPath, 
       openings.current.delete(key);
     }
     for (const ask of asks) {
-      if (!ask.auto || ask.state !== 'open') continue;
+      const sent = senderAnswer(ask);
+      if (!sent) continue;
       const key = autoKey(ask);
       const opening = openings.current.get(key) ?? { due: true, sending: false, retries: 0, timer: null };
       openings.current.set(key, opening);
       if (!opening.due || opening.sending) continue;
       opening.due = false;
       opening.sending = true;
-      void sendAutoAnswer(ask, ask.auto, { answer, wait, keep: setKept }).then((outcome) => {
+      void sendAutoAnswer(ask, sent, { answer, wait, keep: setKept }).then((outcome) => {
         opening.sending = false;
         if (outcome !== 'unsendable' && outcome !== 'not_sent' && outcome !== 'busy') return;
         const delay = AUTO_LOCAL_RETRY_MS[opening.retries] ?? (outcome === 'busy' ? AUTO_LOCAL_RETRY_MS.at(-1) : undefined);

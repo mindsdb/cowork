@@ -738,6 +738,7 @@
       "next_agent": "{agent} terminó. Sigue {other_agent}.",
       "next_agent_final": "{agent} terminó",
       "next_agent_ended": "{agent} terminó sin hacer el traspaso",
+      "next_agent_sent_back": "{agent} está revisando",
       "sign_off": "{agent} pide tu visto bueno",
       "reaches_people": "{agent} pide: {target}",
       "draft_pr": "{agent} pide hacer push de {target} y abrir una PR en borrador en {repo}",

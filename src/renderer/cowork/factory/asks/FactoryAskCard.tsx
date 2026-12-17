@@ -1495,8 +1495,12 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     </div>;
     /* The row's kind column reads a sign-off as Sign-off, as History's does
        and the boards draw it. */
+    /* A Send back's redo says "Sent back" in the row's narrow kind column,
+       and its Start names the agent ("Start Plan again"); its card and
+       Details keep the whole "Plan's draft is sent back". */
     const rowKind = errorMessage !== null ? t('asks.rows.error')
-      : headings.next ?? (ask.kind === 'sign_off' ? t('asks.kinds.sign_off') : kind);
+      : handoff?.sent_back && headings.next ? t('handoff.sentBackRow')
+        : headings.next ?? (ask.kind === 'sign_off' ? t('asks.kinds.sign_off') : kind);
     /* A Claude Code agent's own plan and question name their tool in the
        summary, so the row says what is ready, or asks the question. */
     const hookLine = planWords ? planWords.ready : hookQuestion ? hookQuestionHeading(ask, t) ?? summary : null;
@@ -1552,7 +1556,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         {answerable && !rowChoices && <Button size="sm" variant="primary" aria-describedby={describedBy} onClick={openDetails}>{t('asks.rows.answer')}</Button>}
         {showTerminal && <Button size="sm" onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
         {showAgent && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
-        {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent} />}
+        {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent}
+          label={handoff?.sent_back ? t('handoff.startAgain', { agent: t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) }) : undefined} />}
       </>;
     /* The note that says why the answers are off, or what Allow lets Codex
        do, shows in place of a Claude Code plan's input state. */
