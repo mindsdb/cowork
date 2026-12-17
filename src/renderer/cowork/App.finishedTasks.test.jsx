@@ -19,8 +19,9 @@ vi.mock('./api');
 
 vi.mock('../platform/host');
 
+import { host } from '../platform/host';
 import App from './App';
-import { fetchSessions, fetchSession, fetchSkills, streamMessage } from './api';
+import { fetchSessions, fetchSession, fetchSkills, streamMessage, streamNewSession, uploadAttachments } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { FINISHED_SEEN_KEY } from './lib/finishedTasks';
 
@@ -29,11 +30,13 @@ fetchSession.mockImplementation((...args) => spies.fetchSession(...args));
 fetchSkills.mockImplementation(async () => []);
 
 const streams = [];
-streamMessage.mockImplementation((...args) => {
+function captureStream(...args) {
   const handle = { opts: args[args.length - 1], abort: vi.fn() };
   streams.push(handle);
   return handle;
-});
+}
+streamMessage.mockImplementation(captureStream);
+streamNewSession.mockImplementation(captureStream);
 
 const HOUR = 60 * 60 * 1000;
 const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
@@ -59,6 +62,7 @@ beforeEach(() => {
   window.localStorage.setItem(FINISHED_SEEN_KEY, JSON.stringify({ baseline: iso(48 * HOUR), seen: {} }));
   __resetDraftsForTests();
   streams.length = 0;
+  streamNewSession.mockClear();
   spies.fetchSessions.mockReset().mockResolvedValue([...scheduledRuns, ownTask]);
   spies.fetchSession.mockReset().mockImplementation(async (id) => (id === 'own' ? {
     ...ownTask,
@@ -181,9 +185,14 @@ describe('a task whose turn ends in this window', () => {
     spies.fetchSessions.mockReset().mockResolvedValue([read]);
   });
 
-  async function startTurn() {
+  async function startTurn(id = 'own') {
     render(<App />);
     fireEvent.click(await screen.findByText('Quarterly budget review'));
+    // Re-enter Home after startup so the composer skips the intro.
+    if (id !== 'own') {
+      await waitFor(() => expect(document.querySelector('textarea')).not.toBeNull());
+      await goHome();
+    }
     const composer = await waitFor(() => {
       const box = document.querySelector('textarea');
       expect(box).not.toBeNull();
@@ -192,21 +201,76 @@ describe('a task whose turn ends in this window', () => {
     fireEvent.change(composer, { target: { value: 'And next quarter?' } });
     fireEvent.keyDown(composer, { key: 'Enter' });
     await waitFor(() => expect(streams).toHaveLength(1));
+    if (id !== 'own') expect(streamNewSession).toHaveBeenCalledTimes(1);
     await act(async () => {
-      streams[0].opts.onEvent({ type: 'response.created', response: { id: 'resp_1' }, conversation_id: 'own' });
+      streams[0].opts.onEvent({ type: 'response.created', response: { id: 'resp_1' }, conversation_id: id });
     });
   }
 
-  async function finishTurn() {
+  async function finishTurn(sid) {
     await act(async () => {
       streams[0].opts.onEvent({ type: 'response.output_text.delta', delta: 'Next quarter looks fine.' });
       streams[0].opts.onEvent({ type: 'response.completed', response: { id: 'resp_1' } });
-      streams[0].opts.onDone?.();
+      streams[0].opts.onDone(sid);
     });
     await wait(100);
   }
 
   const goHome = async () => fireEvent.click(await screen.findByRole('button', { name: /new task/i }));
+
+  it.each(['web', 'desktop'])('lists a new task after the server assigns its id on %s', async (platform) => {
+    const original = { isElectron: host.isElectron, isWeb: host.isWeb };
+    try {
+      host.isElectron = platform === 'desktop';
+      host.isWeb = platform === 'web';
+      await startTurn('new-task');
+      await goHome();
+      await finishTurn('new-task');
+      expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Next quarter looks fine.');
+    } finally {
+      Object.assign(host, original);
+    }
+  }, 20_000);
+
+  it('lists the answer on return from Projects', async () => {
+    await startTurn('new-task');
+    fireEvent.click(await screen.findByLabelText('Projects', { selector: 'button' }));
+    await finishTurn('new-task');
+    await goHome();
+    expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Next quarter looks fine.');
+  }, 20_000);
+
+  it('does not mark an answer seen behind Settings', async () => {
+    await startTurn();
+    fireEvent.click(await screen.findByRole('button', { name: /^(Open )?Settings$/ }));
+    await screen.findByRole('dialog', { name: 'Settings' });
+    const seen = () => JSON.parse(localStorage.getItem(FINISHED_SEEN_KEY)).seen.own;
+    const before = seen();
+    expect(before).toBeTruthy();
+    await finishTurn();
+    expect(seen()).toBe(before);
+  }, 20_000);
+
+  it('does not resurface a previous answer when an upload fails after leaving', async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByText('Quarterly budget review'));
+    await waitFor(() => expect(document.querySelector('textarea')).not.toBeNull());
+    let rejectUpload;
+    uploadAttachments.mockImplementationOnce(() => new Promise((_, reject) => { rejectUpload = reject; }));
+    fireEvent.change(document.querySelector('input[type="file"]'), {
+      target: { files: [new File(['hello'], 'notes.txt', { type: 'text/plain' })] },
+    });
+    await screen.findByText('notes.txt');
+    const composer = document.querySelector('textarea');
+    fireEvent.change(composer, { target: { value: 'Read this' } });
+    fireEvent.keyDown(composer, { key: 'Enter' });
+    await waitFor(() => expect(rejectUpload).toBeDefined());
+    await goHome();
+    await act(async () => { rejectUpload(new Error('Upload failed')); });
+    await screen.findByText(/upload failed/i);
+    expect(streams).toHaveLength(0);
+    expect(screen.queryByTestId('home-finished-task')).toBeNull();
+  }, 20_000);
 
   it('lists it when it finishes while the person is on Home', async () => {
     await startTurn();
