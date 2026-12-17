@@ -35,7 +35,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { CirclePlay } from 'lucide-react';
 import type {
-  FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryCoordinatorStartRequest, FactoryStartPick, HostedHarness, MemoryLevel,
+  FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryStartPick, HostedHarness, MemoryLevel,
 } from '../../../../shared/factory-contract';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from '../../../../shared/factory-contract';
 import { isHeldRefusal, type CodexCheckout, type FactoryAgentInfo, type LaunchResult, type SetupAction } from '../../../../shared/factory-launch';
@@ -69,7 +69,7 @@ import { SendRecordList } from '../queue/SendRecordList';
 import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import './coordinator-panel.css';
-import { launchHarness, menuPick, validPick } from '../start/firstStart';
+import { launchHarness, menuPick, samePick, validPick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { StartPicks, useCodexModels, type StartCatalog } from '../start/StartPicks';
 import { useStartPrefill } from '../start/useStartPrefill';
@@ -77,8 +77,11 @@ import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
 import { changedComposerPick, readComposerPick, shownComposerPick, storeComposerPick } from './composerPick';
 import { startCoordinator } from './coordinatorApi';
-import { heldCoordinatorStart, onHeldCoordinatorStart, releaseCoordinatorStart, type HeldCoordinatorStart } from './heldStart';
-import { coordinatorBringing, onCoordinatorBringing, startAsCoordinatorBring, takeUnansweredCoordinatorStart } from './coordinatorOnStart';
+import { heldCoordinatorStart, holdCoordinatorStart, onHeldCoordinatorStart, releaseCoordinatorStart, type HeldCoordinatorStart } from './heldStart';
+import {
+  coordinatorBringing, dropUnansweredCoordinatorStart, keepUnansweredCoordinatorStart, onCoordinatorBringing,
+  startAsCoordinatorBring, unansweredCoordinatorStart,
+} from './coordinatorOnStart';
 import { useCoordinator, type CoordinatorView } from './useCoordinator';
 import { SignInLine } from '../account/FactorySignIn';
 
@@ -219,7 +222,6 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
   /* A bring for the project runs outside this card (coordinatorOnStart). */
   const bringing = useSyncExternalStore(onCoordinatorBringing, () => coordinatorBringing(projectId));
   /* The start whose answer hasn't come, sent again with its request_id. */
-  const pending = useRef<FactoryCoordinatorStartRequest | null>(null);
   /* A click in this chat started the coordinator, so focus may follow it. */
   const startedHere = useRef(false);
   /* The agent the last start click launched, which the box's text goes to;
@@ -385,7 +387,6 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
     function adopt() {
       const start = heldCoordinatorStart(projectId);
       if (!start) return;
-      pending.current = null;
       setHeld(start);
     }
     adopt();
@@ -400,6 +401,8 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
       /* A held go launches again as recorded, as ProposalStart's does. */
       const stillHeld = !result.ok && isHeldRefusal(result.refusal);
       setHeld(stillHeld ? { askId, pick: startPick } : null);
+      /* The project's held go, which the next Start of any kind launches. */
+      if (stillHeld) holdCoordinatorStart(projectId, { askId, pick: startPick });
       if (result.ok) {
         launched.current = result.agent;
         setStartedOn({ sessionId: result.agent.sessionId, pick: startPick });
@@ -422,15 +425,19 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
     setStarting(true);
     try {
       const result = await startAsCoordinatorBring(projectId, async () => {
-        /* A go the bring it waited for held is this click's go too. */
-        const go = held ?? heldCoordinatorStart(projectId);
+        /* The project's held go, this panel's or one the bring it waited for
+           held, is this click's go too. A go another launch used is gone. */
+        const go = heldCoordinatorStart(projectId);
         if (go) return await launch(go.askId, go.pick, action, shownChecks, codexCheckouts);
         if (action) throw new Error(failureMessage);
-        const request = pending.current ?? await takeUnansweredCoordinatorStart(projectId)
-          ?? { request_id: crypto.randomUUID(), project_id: projectId, pick: startPick, memory_level: memory };
-        pending.current = request;
+        /* A start whose answer was lost is sent again with its request_id
+           while the card shows its pick. */
+        const waiting = await unansweredCoordinatorStart(projectId);
+        const request = waiting && samePick(waiting.pick, startPick) ? waiting
+          : { request_id: crypto.randomUUID(), project_id: projectId, pick: startPick, memory_level: memory };
+        keepUnansweredCoordinatorStart(projectId, request);
         const started = await startCoordinator(request);
-        pending.current = null;
+        dropUnansweredCoordinatorStart(projectId);
         return started.kind === 'running' ? null : await launch(started.receipt.proposal_ask_id, request.pick, undefined, shownChecks, codexCheckouts);
       });
       /* The coordinator runs, as the sidecar or the bring this click waited for left it. */
@@ -474,7 +481,8 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
       && !(loaded?.lifecycle?.kind === 'coordinator_replace' && loaded.lifecycle.stage !== 'offer'));
 
   function changePick(next: FactoryStartPick) {
-    pending.current = null;
+    /* A new pick is a new start: a lost answer's start goes no more. */
+    dropUnansweredCoordinatorStart(projectId);
     const change = changedComposerPick(kept, shownPick, next);
     storeComposerPick(storeKey, projectId, change);
     setKept(change);

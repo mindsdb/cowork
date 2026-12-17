@@ -659,6 +659,79 @@ describe('with no coordinator', () => {
     expect(vi.mocked(startCoordinator).mock.calls[1][0].request_id).toBe(lost.request_id);
   });
 
+  /* A changed pick is a new start: the lost one's pick goes no more. */
+  it('sends a new start on the card’s pick after the user changed the pick a lost start went on', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    vi.mocked(startCoordinator).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } });
+    await act(async () => { await bringCoordinator('p1', { kind: 'start' }); });
+    const lost = vi.mocked(startCoordinator).mock.calls[0][0];
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: /^High/ }));
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    await userEvent.click(startButton());
+    await runs();
+    expect(startCoordinator).toHaveBeenCalledTimes(2);
+    const sent = vi.mocked(startCoordinator).mock.calls[1][0];
+    expect(sent.request_id).not.toBe(lost.request_id);
+    expect(sent.pick).toEqual(expect.objectContaining({ effort: 'high' }));
+  });
+
+  /* The card's pick decides: a lost start on another pick isn't sent again. */
+  it('sends a new start when a lost start went on a pick the card doesn’t show', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    /* The card keeps the effort the user set in this window. */
+    storeComposerPick(props.storeKey, 'p1', { pick: { ...DEFAULT_START_PICK, effort: 'high' }, own: true });
+    render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    vi.mocked(startCoordinator).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } });
+    /* The Start box's start goes on its own untouched pick. */
+    await act(async () => { await bringCoordinator('p1', { kind: 'start' }); });
+    const lost = vi.mocked(startCoordinator).mock.calls[0][0];
+    expect(lost.pick.effort).not.toBe('high');
+    await userEvent.click(startButton());
+    await waitFor(() => expect(startCoordinator).toHaveBeenCalledTimes(2));
+    const sent = vi.mocked(startCoordinator).mock.calls[1][0];
+    expect(sent.request_id).not.toBe(lost.request_id);
+    expect(sent.pick.effort).toBe('high');
+  });
+
+  /* A pick change drops a lost start, so a later bring with no click goes on
+     the card's new pick rather than the lost one's. */
+  it('lets a bring with no click go on the card’s new pick after the user changed a lost start’s pick', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    vi.mocked(startCoordinator).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } });
+    await act(async () => { await bringCoordinator('p1', { kind: 'start' }); });
+    await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    await userEvent.click(within(await screen.findByRole('menu', { name: 'Who runs Coordinator' }))
+      .getAllByRole('menuitemradio').find(item => item.textContent?.includes('your MindsHub credits'))!);
+    let brought!: Promise<NoClickBring>;
+    await act(async () => { brought = bringCoordinatorWithNoClick('p1', props.storeKey, {}, new AbortController().signal); await brought; });
+    await expect(brought).resolves.toBe('start');
+    expect(vi.mocked(startCoordinator).mock.calls[1][0].pick.launch_mode).toBe('mindshub');
+  });
+
+  /* A held go another launch used is gone: the card's Start sends its own. */
+  it('launches no held go that another launch used meanwhile', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    act(() => holdCoordinatorStart('p1', { askId: 'used-elsewhere', pick: DEFAULT_START_PICK }));
+    render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    act(() => releaseCoordinatorStart('p1', 'used-elsewhere'));
+    vi.mocked(startCoordinator).mockResolvedValue({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } });
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    await userEvent.click(startButton());
+    await runs();
+    expect(host.launch).not.toHaveBeenCalledWith('used-elsewhere', expect.anything(), expect.anything());
+    expect(host.launch).toHaveBeenCalledWith('ask7', undefined, expect.anything());
+  });
+
   it('reads the coordinator again when one already runs, and launches nothing', async () => {
     vi.mocked(readCoordinator).mockResolvedValueOnce(none).mockResolvedValue(running);
     vi.mocked(startCoordinator).mockResolvedValue({ kind: 'running' });

@@ -137,12 +137,23 @@ export async function readCoordinatorOnStart(projectId: string, signal: AbortSig
    here before it waits on anything, so its request_id is the only one. */
 const unanswered = new Map<string, Promise<FactoryCoordinatorStartRequest>>();
 
-/* Hands the page's own start the start a bring sent and got no answer to,
-   so the page sends it again with its request_id rather than a new one. */
-export function takeUnansweredCoordinatorStart(projectId: string): Promise<FactoryCoordinatorStartRequest> | undefined {
-  const kept = unanswered.get(projectId);
+/* The start the project's last bring, or the page's own Start, sent and got
+   no answer to, or undefined. The page's Start sends it again with its
+   request_id when its pick is the card's. */
+export function unansweredCoordinatorStart(projectId: string): Promise<FactoryCoordinatorStartRequest | undefined> {
+  return (unanswered.get(projectId) ?? Promise.resolve(undefined)).catch(() => undefined);
+}
+
+/* Keeps the page's own start before it is sent, so a bring after a lost
+   answer sends it again rather than a second start. */
+export function keepUnansweredCoordinatorStart(projectId: string, request: FactoryCoordinatorStartRequest): void {
+  unanswered.set(projectId, Promise.resolve(request));
+}
+
+/* Drops the project's unanswered start: its answer came, or the user changed
+   the card's pick, which a new start sends. */
+export function dropUnansweredCoordinatorStart(projectId: string): void {
   unanswered.delete(projectId);
-  return kept;
 }
 
 /* What a bring ended in: the coordinator runs or is on its way (`running`),
@@ -364,7 +375,7 @@ async function bringOnceWithNoClick(projectId: string, storeKey: string, catalog
 export async function bringCoordinatorWithNoClick(projectId: string, storeKey: string, catalog: StartCatalog,
   signal: AbortSignal): Promise<NoClickBring> {
   const done = await oneBring<NoClickResult>(projectId, () => bringOnceWithNoClick(projectId, storeKey, catalog, signal),
-    result => result.outcome, joined => joined === 'dropped', () => ({ did: 'joined', outcome: 'running' }));
+    result => result.outcome, joined => joined === 'dropped', joined => ({ did: 'joined', outcome: joined }));
   return done.did;
 }
 
