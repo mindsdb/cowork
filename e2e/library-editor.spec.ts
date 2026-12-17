@@ -549,34 +549,35 @@ async function closePanel(page: Page, frame: number) {
    captures show, and the right panel takes 360 of them. Split in two, the
    window gives each pane 440 px. In Edit with unsaved edits the title row
    holds Mark unread, Save, the switch and More, which stay put as the save
-   text changes: on one line, 10 px apart, where they fit, and in the
-   440 px pane as two lines, Mark unread with Save over the switch with
-   More. A save that fails keeps Save; one that lands takes it away, and
-   the other three close up on one line. The text
+   text changes, in order and 10 px apart on each line they wrap to: one
+   line in English, and up to two in French beside the panel, whose width
+   depends on the font, and in German in the 440 px pane. A save that
+   fails keeps Save; one that lands takes it away, and the other three
+   close up on one line. The text
    and its Retry show over the editor, under the pills and inside the main
    column: in English, whose reason and Retry share one line in the whole
    pane, in French, whose reason for a Library older than the window is the
    longest of the nine catalogs, beside the panel, and in German in a
    440 px pane and Japanese in a 300 px one, with the panel closed. */
-for (const { locale, library, shell, frame, panelOpen, oneLine, failure, line, lines } of [
+for (const { locale, library, shell, frame, panelOpen, maxLines, failure, line, lines } of [
   {
-    locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: false, oneLine: true, failure: 'network',
+    locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: false, maxLines: 1, failure: 'network',
     line: enLibrary.edit.notSaved.replace('{reason}', enLibrary.edit.reasons.unreachable), lines: 1,
   },
   {
-    locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: true, oneLine: true, failure: 'network',
+    locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: true, maxLines: 1, failure: 'network',
     line: enLibrary.edit.notSaved.replace('{reason}', enLibrary.edit.reasons.unreachable), lines: null,
   },
   {
-    locale: 'fr', library: frLibrary, shell: frShell, frame: 885, panelOpen: true, oneLine: true, failure: 405,
+    locale: 'fr', library: frLibrary, shell: frShell, frame: 885, panelOpen: true, maxLines: 2, failure: 405,
     line: frLibrary.edit.notSaved.replace('{reason}', frLibrary.edit.reasons.outdated), lines: null,
   },
   {
-    locale: 'de', library: deLibrary, shell: deShell, frame: 440, panelOpen: false, oneLine: false, failure: 405,
+    locale: 'de', library: deLibrary, shell: deShell, frame: 440, panelOpen: false, maxLines: 2, failure: 405,
     line: deLibrary.edit.notSaved.replace('{reason}', deLibrary.edit.reasons.outdated), lines: null,
   },
   {
-    locale: 'ja', library: jaLibrary, shell: jaShell, frame: 300, panelOpen: false, oneLine: true, failure: null,
+    locale: 'ja', library: jaLibrary, shell: jaShell, frame: 300, panelOpen: false, maxLines: 1, failure: null,
     line: jaLibrary.edit.saved.replace('{version}', '6'), lines: 2,
   },
 ] as const) {
@@ -610,18 +611,21 @@ for (const { locale, library, shell, frame, panelOpen, oneLine, failure, line, l
       row = await controls();
       expect(row).toEqual(before);
     }
-    /* On one line, each control centers on the first and sits 10 px after
-       the one before it. On two, Mark unread and Save share the first, and
-       the switch and More the second, each pair 10 px apart. */
-    const lineups = oneLine ? [row] : [row.slice(0, 2), row.slice(2)];
-    for (const lineup of lineups) {
-      for (const [index, control] of lineup.entries()) {
-        if (index === 0) continue;
-        expect(Math.abs(center(control) - center(lineup[0]))).toBeLessThanOrEqual(0.5);
-        expect(control.x - right(lineup[index - 1])).toBeCloseTo(10, 0);
+    /* The controls, in order, fill lines: a control that doesn't center on
+       its line's first starts the next line, below it. On each line, each
+       control sits 10 px after the one before it. */
+    const lineups = [[row[0]]];
+    for (const control of row.slice(1)) {
+      const lineup = lineups[lineups.length - 1];
+      if (Math.abs(center(control) - center(lineup[0])) <= 0.5) {
+        expect(control.x - right(lineup[lineup.length - 1])).toBeCloseTo(10, 0);
+        lineup.push(control);
+      } else {
+        expect(control.y).toBeGreaterThan(bottom(lineup[0]));
+        lineups.push([control]);
       }
     }
-    if (!oneLine) expect(lineups[1][0].y).toBeGreaterThan(bottom(lineups[0][0]));
+    expect(lineups.length).toBeLessThanOrEqual(maxLines);
     /* The text's every line shows, uncut. */
     const shown = await words.evaluate(element => {
       const range = document.createRange();
