@@ -222,8 +222,10 @@ describe('ShareDialog, for the owner', () => {
     expect(within(dialog()).getByRole('region', { name: 'Advanced settings' })).toHaveTextContent('Link settings here');
     // The people stay: the settings fold out under them, not in their place.
     expect(within(dialog()).getByTestId('share-people')).toBeInTheDocument();
+    // Folds back, then leaves.
     await user.click(toggle);
-    expect(within(dialog()).queryByText('Link settings here')).toBeNull();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(within(dialog()).queryByText('Link settings here')).toBeNull());
   });
 
   it('offers More settings where there is no link, and puts the header action beside close', async () => {

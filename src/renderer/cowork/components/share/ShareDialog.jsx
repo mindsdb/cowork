@@ -32,6 +32,7 @@ import { Button, Tooltip } from '../ui';
 import { LoadStatus } from '../LoadStatus';
 import { LOAD_STATUS } from '../../lib/sharingContract';
 import { addedIndividuals } from '../../lib/shareState';
+import { GENTLE_FOLD_MS, useFold } from '../../hooks/useFold';
 import { ShareFields } from './ShareFields';
 import { NotifyConfirm } from './NotifyConfirm';
 import { useTranslation } from '../../../lib/i18n';
@@ -118,6 +119,9 @@ export function ShareDialog({
   };
 
   const ready = status === LOAD_STATUS.READY && shown;
+  // Advanced settings unfold and fold back (the app's `.fold`), so the
+  // dialog grows and shrinks rather than jumping.
+  const advancedFold = useFold(advanced && ready && !!settings, { durationMs: GENTLE_FOLD_MS });
   // The chevron that folds Advanced settings out: joined to Copy link as one
   // split button (as the viewer's Open ⌄ is), or a button of its own where
   // there is no link (a project or a skill).
@@ -189,11 +193,17 @@ export function ShareDialog({
               onRetry={onRetry}
             />
           )}
-          {ready && advanced && settings && (
-            <section className="flex min-w-0 flex-col gap-3 border-0 border-t border-solid border-line pt-3" aria-label={t('shareDialog.advancedSettings')} data-testid="share-advanced">
-              <h3 className="m-0 px-2 font-body text-[12px] font-medium text-ink-3">{t('shareDialog.advancedSettings')}</h3>
-              {settings}
-            </section>
+          {advancedFold.mounted && settings && (
+            // The column's gap above it folds with it (-mt-3 out, mt-3 in),
+            // so nothing snaps when it unmounts.
+            <div className={`fold fold--gentle -mt-3${advancedFold.folded ? ' is-folded' : ''}`}>
+              <div className="fold__inner">
+                <section className="mt-3 flex min-w-0 flex-col gap-3 border-0 border-t border-solid border-line pt-3" aria-label={t('shareDialog.advancedSettings')} data-testid="share-advanced">
+                  <h3 className="m-0 px-2 font-body text-[12px] font-medium text-ink-3">{t('shareDialog.advancedSettings')}</h3>
+                  {settings}
+                </section>
+              </div>
+            </div>
           )}
           {notices}
         </div>
