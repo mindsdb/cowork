@@ -1037,6 +1037,14 @@ describe('a kept card', () => {
     body.open_asks = [...body.open_asks, keptAsk('kept-1', {}, { session_id: 'b1', work_item_id: workItemUuid(2) })];
     expect(titles(sideBarGroups(buildEntries(body)).needs_you)).toEqual(['A asks', 'B runs']);
   });
+
+  it("times its row from the original ask's opening, not the card's", () => {
+    const body = fourGroups();
+    body.open_asks = [...body.open_asks, keptAsk('kept-1', { original_opened_at: minutesAgo(25) },
+      { session_id: 'b1', work_item_id: workItemUuid(2), opened_at: minutesAgo(1) })];
+    const entry = buildEntries(body).find(row => row.item.id === workItemUuid(2))!;
+    expect(entry.since).toBe(minutesAgo(25));
+  });
 });
 
 describe("the asks only a Claude Code or Codex tab agent's Terminal shows", () => {

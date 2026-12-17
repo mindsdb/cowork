@@ -9,7 +9,7 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askProjectionKey, askSource, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
+  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askProjectionKey, askSource, askWaitingSince, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
   parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
   SENT_BACK_MARKS, WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type KeptAsk, type KeptShown, type MemoryChange,
   type SentBack,
@@ -1120,9 +1120,10 @@ function earliest(stamps: string[]): string {
   return stamps.reduce((a, b) => (time(a) <= time(b) ? a : b));
 }
 
-/* When a wait began: an ask's opening, or the agent's entry into its state. */
+/* When a wait began: an ask's opening (a kept card's original's), or the
+   agent's entry into its state. */
 function waitStart(wait: EntryWait): string {
-  return wait.kind === 'ask' ? wait.ask.opened_at : wait.agent.state_since;
+  return wait.kind === 'ask' ? askWaitingSince(wait.ask) : wait.agent.state_since;
 }
 
 /* A Needs you entry waits from its first wait's start (InboxEntry.wait). */
@@ -1158,7 +1159,7 @@ function longestWaiting(agents: InboxAgent[]): InboxAgent | undefined {
 function firstWait(asks: FactoryAsk[], waiting: InboxAgent[]): EntryWait | null {
   const ask = asks.at(0);
   const agent = longestWaiting(waiting);
-  if (agent && (!ask || time(agent.state_since) < time(ask.opened_at))) return { kind: 'agent', agent };
+  if (agent && (!ask || time(agent.state_since) < time(askWaitingSince(ask)))) return { kind: 'agent', agent };
   return ask ? { kind: 'ask', ask } : null;
 }
 
