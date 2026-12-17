@@ -9,13 +9,13 @@ Every Factory pull request targets `factory-m0` in each repository it touches. A
 | Repository | Folder | What it holds |
 | :-- | :-- | :-- |
 | [mindsdb/cowork](https://github.com/mindsdb/cowork/tree/factory-m0) | `src/renderer/cowork/factory/` | Factory's screens, one folder per area, such as `start`, `inbox`, `agents`, `coordinator`, `library`, `projectSettings` and `skills` |
-| | `src/main/factory/` | The desktop side: it launches agents in Claude Code and Codex tabs, writes their settings and hooks, and makes their worktrees |
+| | `src/main/factory/` | The desktop side: it launches agents in Claude Code and Codex tabs, writes their settings and hooks, and asks the sidecar for their worktrees |
 | | `src/shared/factory-*.ts` | Types that both sides share. `factory-contract.ts` types the sidecar's Factory API |
 | | `src/renderer/cowork/factory/api-markers/` | One marker file per Factory API change, as [API changes](#api-changes) says |
 | [mindsdb/cowork-server](https://github.com/mindsdb/cowork-server/tree/factory-m0) | `cowork/factory/` | The sidecar's Factory routes, its store, agent launches, the Library and the coordinator |
 | | `cowork/factory/alembic/` | Factory's own migration lineage, as [Migrations](#migrations) says |
 | | `cowork/coding/` | Projects, skills and team skill sources, which Code mode shares |
-| | `cowork/skills_builtin/` | The built-in skill that each Factory role loads, such as `kickoff-ticket` for Build |
+| | `cowork/skills_builtin/` | Cowork's built-in skills, Factory's among them: one for each role, such as `kickoff-ticket` for Build, and one for each kind of work |
 | | `tests/factory/` | The sidecar's Factory tests |
 | [mindsdb/anton](https://github.com/mindsdb/anton/tree/factory-m0) | | Anton, one of the agent harnesses Factory runs |
 
@@ -30,6 +30,7 @@ mkdir -p ~/factory && cd ~/factory
 git clone -b factory-m0 git@github.com:mindsdb/cowork.git cowork
 git clone -b factory-m0 git@github.com:mindsdb/cowork-server.git cowork-server
 git clone -b factory-m0 git@github.com:mindsdb/anton.git anton
+mkdir -p ~/.cowork-dev && touch ~/.cowork-dev/.env && chmod 600 ~/.cowork-dev/.env
 cd cowork && make dev
 ```
 
@@ -45,11 +46,11 @@ cd cowork && make dev
 
 ### API changes
 
-A change to the Factory API adds one marker file, `<marker>.md`, to cowork-server's `cowork/factory/api_markers/`, and a file of the same name to cowork's `src/renderer/cowork/factory/api-markers/`. Name it after the change, in lowercase words joined by hyphens, and write one or two sentences on what the change adds. Two pull requests that each add a marker merge in either order, since neither edits a shared line. The paired `factory-contract` job fails when the two folders differ, and **Settings › Factory › Health** names a marker that the app or the sidecar lacks.
+A change to the Factory API adds one marker file, `<marker>.md`, to cowork-server's `cowork/factory/api_markers/`, and a file of the same name to cowork's `src/renderer/cowork/factory/api-markers/`. Name it after the change, in lowercase words joined by hyphens, and write one or two sentences on what the change adds. Two pull requests that each add a marker merge in either order, since neither edits a shared line. The paired `factory-contract` job fails when the two folders name different markers, and **Settings › Factory › Health** names a marker that the app or the sidecar lacks.
 
 ### Built-in skills
 
-A pull request onto `factory-m0` never raises `BUILTIN_SKILLS_VERSION` in cowork-server's `cowork/services/skills.py`. Each store records what its last seeding brought it, and it seeds again when the packaged built-ins differ from that record.
+A pull request onto `factory-m0` never raises `BUILTIN_SKILLS_VERSION` or `CODE_BUILTIN_SKILLS_VERSION` in cowork-server's `cowork/services/skills.py`. Each store records what its last seeding brought it, and it seeds again when the packaged built-ins differ from that record.
 
 ### Migrations
 
@@ -63,4 +64,4 @@ uv run alembic -c cowork/factory/alembic.ini merge heads -m "<what the join join
 
 ### Screens
 
-A pull request that adds or changes a Factory screen shows the screen at the pull request's head commit in its Test plan, beside the screen before the change.
+When a pull request adds or changes a Factory screen, put a screenshot of the screen at the pull request's head commit in its Screenshots section, beside one of the screen before the change. No check enforces this, but reviewers look for it.
