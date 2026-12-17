@@ -31,8 +31,8 @@ export function roleOptions(kind) {
   return (SHARE_ROLES[kind] || []).map((role) => ({ value: role, label: roleLabel(kind, role) }));
 }
 
-/** A general access choice: its icon and title. */
-export function generalAccessLabel(general, { orgName = null } = {}) {
+/** A general access choice: its icon, title and, for Restricted and a link, what it means. */
+export function generalAccessLabel(general, { kind, orgName = null } = {}) {
   if (general === GENERAL_ACCESS.ORG) {
     return {
       icon: Ico.building,
@@ -43,9 +43,10 @@ export function generalAccessLabel(general, { orgName = null } = {}) {
     return {
       icon: Ico.globe,
       title: tr('general.link'),
+      info: tr(SHARED_TOKEN_PUBLISH ? 'general.linkInfoShared' : 'general.linkInfo'),
     };
   }
-  return { icon: Ico.lock, title: tr('general.restricted') };
+  return { icon: Ico.lock, title: tr('general.restricted'), info: tr(`general.restrictedInfo.${kind}`) };
 }
 
 /** Everyone's role on a skill: "Can use", shown and never changed, since

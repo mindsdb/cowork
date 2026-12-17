@@ -970,7 +970,14 @@
       "org": "Chiunque in {org}",
       "orgGeneric": "Chiunque nella tua organizzazione",
       "link": "Chiunque abbia il link",
-      "restrictedNeedsPeople": "Aggiungi prima qualcuno: questa installazione non pubblica un link che solo tu puoi aprire."
+      "restrictedNeedsPeople": "Aggiungi prima qualcuno: questa installazione non pubblica un link che solo tu puoi aprire.",
+      "restrictedInfo": {
+        "artifact": "Solo tu e le persone qui sopra potete aprirlo.",
+        "project": "Solo tu e le persone qui sopra potete aprire questo progetto.",
+        "skill": "Solo tu e le persone qui sopra potete usare questa skill."
+      },
+      "linkInfo": "Chiunque su internet abbia il link può vederlo, senza accedere.",
+      "linkInfoShared": "Chiunque abbia il link può vederlo."
     },
     "linkSettingsHint": "Password e altre impostazioni del link",
     "moreSettings": "Altre impostazioni",

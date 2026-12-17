@@ -970,7 +970,14 @@
       "org": "Anyone at {org}",
       "orgGeneric": "Anyone in your organization",
       "link": "Anyone with the link",
-      "restrictedNeedsPeople": "Add someone first: this deployment doesn't publish a link only you can open."
+      "restrictedNeedsPeople": "Add someone first: this deployment doesn't publish a link only you can open.",
+      "restrictedInfo": {
+        "artifact": "Only you and the people above can open it.",
+        "project": "Only you and the people above can open this project.",
+        "skill": "Only you and the people above can use this skill."
+      },
+      "linkInfo": "Anyone on the internet with the link can view it, without signing in.",
+      "linkInfoShared": "Anyone with the link can view it."
     },
     "linkSettingsHint": "Password and other link settings",
     "moreSettings": "More settings",

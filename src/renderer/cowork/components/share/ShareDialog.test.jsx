@@ -157,14 +157,23 @@ describe('ShareDialog, for the owner', () => {
     expect(await within(dialog()).findByRole('combobox', { name: 'Role for Anyone at MindsDB' })).toHaveTextContent('Commenter');
   });
 
-  it('shows Anyone with the link as Viewer, with no role to pick and nobody to add', async () => {
+  it('says what Anyone with the link means, with no role to pick and nobody to add', async () => {
     render(<Harness initial={{ ...emptyShareState(), general: GENERAL_ACCESS.LINK }} copyLink={<button type="button">Copy link</button>} />);
-    expect(within(dialog()).getByTestId('share-link-role')).toHaveTextContent('Viewer');
+    expect(within(dialog()).getByTestId('share-general-info')).toHaveTextContent('Anyone on the internet with the link can view it');
     expect(within(dialog()).queryByRole('combobox', { name: /^Role for/ })).toBeNull();
     expect(within(dialog()).queryByRole('combobox', { name: 'Add teams, people or emails' })).toBeNull();
     // As in Google Docs, Copy link sits in the footer, not in the general access row.
     expect(within(dialog()).getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
     expect(within(dialog().querySelector('[data-testid="share-general-access"]')).queryByRole('button', { name: 'Copy link' })).toBeNull();
+  });
+
+  it('says what Restricted means under the choice, and the org choice shows its role instead', () => {
+    const { unmount } = render(<Harness />);
+    expect(within(dialog()).getByTestId('share-general-info')).toHaveTextContent('Only you and the people above can open it.');
+    unmount();
+    render(<Harness initial={{ ...shared(), general: GENERAL_ACCESS.ORG, roles: { ...shared().roles, org: 'commenter' } }} />);
+    expect(within(dialog()).queryByTestId('share-general-info')).toBeNull();
+    expect(within(dialog()).getByRole('combobox', { name: /^Role for Anyone at/ })).toHaveTextContent('Commenter');
   });
 
   it('closes with Done', async () => {

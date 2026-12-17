@@ -970,7 +970,14 @@
       "org": "Alle bei {org}",
       "orgGeneric": "Alle in Ihrer Organisation",
       "link": "Jeder mit dem Link",
-      "restrictedNeedsPeople": "Fügen Sie zuerst jemanden hinzu: Diese Bereitstellung veröffentlicht keinen Link, den nur Sie öffnen können."
+      "restrictedNeedsPeople": "Fügen Sie zuerst jemanden hinzu: Diese Bereitstellung veröffentlicht keinen Link, den nur Sie öffnen können.",
+      "restrictedInfo": {
+        "artifact": "Nur Sie und die Personen oben können es öffnen.",
+        "project": "Nur Sie und die Personen oben können dieses Projekt öffnen.",
+        "skill": "Nur Sie und die Personen oben können diesen Skill nutzen."
+      },
+      "linkInfo": "Jeder im Internet mit dem Link kann es ansehen, ohne sich anzumelden.",
+      "linkInfoShared": "Jeder mit dem Link kann es ansehen."
     },
     "linkSettingsHint": "Passwort und weitere Link-Einstellungen",
     "moreSettings": "Weitere Einstellungen",

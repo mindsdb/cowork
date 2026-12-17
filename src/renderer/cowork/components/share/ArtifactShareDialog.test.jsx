@@ -91,7 +91,7 @@ describe('ArtifactShareDialog', () => {
     const pub = controller({ accessMode: 'public', allowedTeamIds: [], roles: null });
     render(<ArtifactShareDialog pub={pub} title="Weather" onClose={vi.fn()} />);
     expect(within(dialog()).getByRole('combobox', { name: 'General access' })).toHaveTextContent('Anyone with the link');
-    expect(within(dialog()).getByTestId('share-link-role')).toHaveTextContent('Viewer');
+    expect(within(dialog()).getByTestId('share-general-info')).toHaveTextContent('can view it');
     expect(within(dialog()).getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
 
     await user.click(within(dialog()).getByTestId('share-advanced-toggle'));

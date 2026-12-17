@@ -28049,6 +28049,74 @@
       "text": "86818c94103f"
     }
   },
+  "artifacts:shareDialog.general.linkInfo": {
+    "de": {
+      "from": "739a668c4a1e",
+      "text": "93e050eca8f2"
+    },
+    "es": {
+      "from": "739a668c4a1e",
+      "text": "31e99f44bfb3"
+    },
+    "fr": {
+      "from": "739a668c4a1e",
+      "text": "3f1d814b32db"
+    },
+    "it": {
+      "from": "739a668c4a1e",
+      "text": "2d8138964bee"
+    },
+    "ja": {
+      "from": "739a668c4a1e",
+      "text": "2e62c5920aa6"
+    },
+    "ko": {
+      "from": "739a668c4a1e",
+      "text": "d6a2843c204b"
+    },
+    "pt-BR": {
+      "from": "739a668c4a1e",
+      "text": "334ba2a16935"
+    },
+    "zh-CN": {
+      "from": "739a668c4a1e",
+      "text": "0c86ef3400e2"
+    }
+  },
+  "artifacts:shareDialog.general.linkInfoShared": {
+    "de": {
+      "from": "23492fb7c1bf",
+      "text": "3c83e36f91a8"
+    },
+    "es": {
+      "from": "23492fb7c1bf",
+      "text": "4c114e036c09"
+    },
+    "fr": {
+      "from": "23492fb7c1bf",
+      "text": "529b7ef5ebad"
+    },
+    "it": {
+      "from": "23492fb7c1bf",
+      "text": "64ba9b5d92cd"
+    },
+    "ja": {
+      "from": "23492fb7c1bf",
+      "text": "2e8bd08b7b27"
+    },
+    "ko": {
+      "from": "23492fb7c1bf",
+      "text": "87eeccb070b5"
+    },
+    "pt-BR": {
+      "from": "23492fb7c1bf",
+      "text": "b4b97039a48e"
+    },
+    "zh-CN": {
+      "from": "23492fb7c1bf",
+      "text": "95fcf53ef0e8"
+    }
+  },
   "artifacts:shareDialog.general.org": {
     "de": {
       "from": "ebdeacf67950",
@@ -28149,6 +28217,108 @@
     "zh-CN": {
       "from": "a00571bcb257",
       "text": "878363589f71"
+    }
+  },
+  "artifacts:shareDialog.general.restrictedInfo.artifact": {
+    "de": {
+      "from": "3ea6fb515753",
+      "text": "02e15bad9041"
+    },
+    "es": {
+      "from": "3ea6fb515753",
+      "text": "a5ccd032655b"
+    },
+    "fr": {
+      "from": "3ea6fb515753",
+      "text": "ddd1a928a70c"
+    },
+    "it": {
+      "from": "3ea6fb515753",
+      "text": "2f8a779f12d5"
+    },
+    "ja": {
+      "from": "3ea6fb515753",
+      "text": "a9cef5ab5472"
+    },
+    "ko": {
+      "from": "3ea6fb515753",
+      "text": "a3c39017c88f"
+    },
+    "pt-BR": {
+      "from": "3ea6fb515753",
+      "text": "82d75d40d56d"
+    },
+    "zh-CN": {
+      "from": "3ea6fb515753",
+      "text": "6f3397e1cc84"
+    }
+  },
+  "artifacts:shareDialog.general.restrictedInfo.project": {
+    "de": {
+      "from": "99be17aa0b3e",
+      "text": "88130b2504af"
+    },
+    "es": {
+      "from": "99be17aa0b3e",
+      "text": "6cb3368f761b"
+    },
+    "fr": {
+      "from": "99be17aa0b3e",
+      "text": "1d9b49219ed4"
+    },
+    "it": {
+      "from": "99be17aa0b3e",
+      "text": "8ea9187a3f1c"
+    },
+    "ja": {
+      "from": "99be17aa0b3e",
+      "text": "5f3589f1208e"
+    },
+    "ko": {
+      "from": "99be17aa0b3e",
+      "text": "d20cc537ab33"
+    },
+    "pt-BR": {
+      "from": "99be17aa0b3e",
+      "text": "3a29957c8ce0"
+    },
+    "zh-CN": {
+      "from": "99be17aa0b3e",
+      "text": "c863034457c8"
+    }
+  },
+  "artifacts:shareDialog.general.restrictedInfo.skill": {
+    "de": {
+      "from": "1ebf082e9f5d",
+      "text": "1125f6cb7e58"
+    },
+    "es": {
+      "from": "1ebf082e9f5d",
+      "text": "aaef8f15f647"
+    },
+    "fr": {
+      "from": "1ebf082e9f5d",
+      "text": "9a9dc334447f"
+    },
+    "it": {
+      "from": "1ebf082e9f5d",
+      "text": "29ddc3323886"
+    },
+    "ja": {
+      "from": "1ebf082e9f5d",
+      "text": "3e5044ef1972"
+    },
+    "ko": {
+      "from": "1ebf082e9f5d",
+      "text": "2e7d2a40dbe9"
+    },
+    "pt-BR": {
+      "from": "1ebf082e9f5d",
+      "text": "8225ce8ebb69"
+    },
+    "zh-CN": {
+      "from": "1ebf082e9f5d",
+      "text": "643a1a0c29e6"
     }
   },
   "artifacts:shareDialog.general.restrictedNeedsPeople": {

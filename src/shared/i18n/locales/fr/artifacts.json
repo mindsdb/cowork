@@ -970,7 +970,14 @@
       "org": "Tout le monde chez {org}",
       "orgGeneric": "Tout le monde dans votre organisation",
       "link": "Toute personne disposant du lien",
-      "restrictedNeedsPeople": "Ajoutez d’abord quelqu’un : ce déploiement ne publie pas de lien que vous seul pouvez ouvrir."
+      "restrictedNeedsPeople": "Ajoutez d’abord quelqu’un : ce déploiement ne publie pas de lien que vous seul pouvez ouvrir.",
+      "restrictedInfo": {
+        "artifact": "Seuls vous et les personnes ci-dessus pouvez l’ouvrir.",
+        "project": "Seuls vous et les personnes ci-dessus pouvez ouvrir ce projet.",
+        "skill": "Seuls vous et les personnes ci-dessus pouvez utiliser cette compétence."
+      },
+      "linkInfo": "Toute personne sur Internet disposant du lien peut le consulter, sans se connecter.",
+      "linkInfoShared": "Toute personne disposant du lien peut le consulter."
     },
     "linkSettingsHint": "Mot de passe et autres paramètres du lien",
     "moreSettings": "Plus de paramètres",

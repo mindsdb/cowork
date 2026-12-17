@@ -970,7 +970,14 @@
       "org": "{org} 的所有人",
       "orgGeneric": "你所在组织的所有人",
       "link": "任何拿到链接的人",
-      "restrictedNeedsPeople": "请先添加人员：此部署不会发布只有你能打开的链接。"
+      "restrictedNeedsPeople": "请先添加人员：此部署不会发布只有你能打开的链接。",
+      "restrictedInfo": {
+        "artifact": "只有你和上方的人可以打开。",
+        "project": "只有你和上方的人可以打开此项目。",
+        "skill": "只有你和上方的人可以使用此技能。"
+      },
+      "linkInfo": "互联网上任何拿到链接的人都能查看，无需登录。",
+      "linkInfoShared": "任何拿到链接的人都能查看。"
     },
     "linkSettingsHint": "密码和其他链接设置",
     "moreSettings": "更多设置",

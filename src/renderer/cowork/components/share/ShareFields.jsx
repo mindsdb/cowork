@@ -146,7 +146,7 @@ function GeneralAccessRow({
   kind, state, readOnly, rolesOn, orgName, options, orgLockReason, restrictedLock, orgRoleFixed, onChange, status,
 }) {
   const { t } = useTranslation('artifacts');
-  const label = generalAccessLabel(state.general, { orgName });
+  const label = generalAccessLabel(state.general, { kind, orgName });
   const offered = options.includes(state.general) ? options : [...options, state.general];
   // Restricted with nobody on it, where the deployment refuses that.
   const nobodyListed = state.teamIds.length + state.userIds.length + state.emails.length === 0;
@@ -182,10 +182,9 @@ function GeneralAccessRow({
         onChange={(next) => onChange(withRole(state, ORG_PRINCIPAL, next), GENERAL_KEY)}
       />
     );
-  } else if (state.general === GENERAL_ACCESS.LINK) {
-    // Anyone with the link only ever views.
-    role = <span className="font-body text-[12.5px] text-ink-3" data-testid="share-link-role">{roleLabel('artifact', SHARE_ROLE.VIEWER)}</span>;
   }
+  // Restricted and a link have no role to pick (a link only ever views), so
+  // they say what they mean under the choice instead.
   // As Google Docs lays it out: who can open it, and what they may do on the
   // right of the row.
   return (
@@ -206,6 +205,7 @@ function GeneralAccessRow({
               disabled={busy || state.website}
             />
           )}
+          {label.info && <span className="font-body text-[12px] leading-[16px] text-ink-3" data-testid="share-general-info">{label.info}</span>}
         </div>
         <span className="flex shrink-0 items-center gap-1">
           <RowStatus rowKey={GENERAL_KEY} status={status} />
