@@ -63,6 +63,25 @@ describe('ServerOfflineHelpModal with a data store the backend would not open', 
     expect(screen.getByRole('button', { name: 'Quit' })).toBeInTheDocument();
   });
 
+  it('puts the reason and the actions above the log, which is long', async () => {
+    host.serverDiagnostics.mockResolvedValue({ ...unstampedStore(), recentLog: 'a line the server printed' });
+    render(<ServerOfflineHelpModal open onClose={() => {}} onStart={() => {}} onStop={() => {}} />);
+
+    const log = await screen.findByText('a line the server printed');
+    const isAboveTheLog = (node) => Boolean(node.compareDocumentPosition(log) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(isAboveTheLog(screen.getByText("Cowork couldn't open your local data."))).toBe(true);
+    expect(isAboveTheLog(screen.getByRole('button', { name: 'Upgrade this data' }))).toBe(true);
+  });
+
+  it('keeps the explanation of any other failed start below the log', async () => {
+    host.serverDiagnostics.mockResolvedValue(failedStart({ recentLog: 'a line the server printed' }));
+    render(<ServerOfflineHelpModal open onClose={() => {}} onStart={() => {}} onStop={() => {}} />);
+
+    const log = await screen.findByText('a line the server printed');
+    const headline = screen.getByText('The backend started and then exited before it finished booting.');
+    expect(Boolean(log.compareDocumentPosition(headline) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+
   it('tells the app the backend runs once an action started it', async () => {
     const onStart = vi.fn();
     render(<ServerOfflineHelpModal open onClose={() => {}} onStart={onStart} onStop={() => {}} />);
