@@ -271,12 +271,21 @@ for (const language of ['en', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'pt-BR', 'zh-C
   });
 }
 
-test("keeps the boards' rows of up to three chips on one 40px line at 1,920", async ({ page }) => {
+/* Build's three chips start with "Claude · your sign-in · Opus 5.5", the
+   harness menu's name for its path. Beside "Build" they fill the 785px list
+   to the pixel with macOS's Inter, and Linux draws them a little wider, so
+   that row may move its chips under its name, as any row does when they
+   don't fit. */
+test("keeps the boards' rows of up to two chips on one 40px line at 1,920, and moves three that don't fit under the name", async ({ page }) => {
   await open(page, 1920, 1200);
   const rows = await agentRows(page);
   expect(Math.max(...rows.map(row => row.chips))).toBe(3);
   expectWholeRows(rows, 'at 1,920');
-  expect(rows.map(row => [row.chipsUnder, row.height])).toEqual(Array(5).fill([false, 40]));
+  for (const row of rows) {
+    if (row.chips < 3) expect([row.chipsUnder, row.height], row.name).toEqual([false, 40]);
+    else if (row.chipsUnder) expect(row.chipsIndent, row.name).toBeCloseTo(0, 0);
+    else expect(row.height, row.name).toBe(40);
+  }
 });
 
 test('moves every row\'s chips to a line of their own under 660px of list, whatever their number', async ({ page }) => {
