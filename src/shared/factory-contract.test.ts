@@ -1,5 +1,6 @@
 import {
-  COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE, coordinatorLine, FACTORY_MAIL_DELIVERY_TEXT, SIGN_OFF_LINE,
+  COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE, coordinatorLine, FACTORY_MAIL_DELIVERY_TEXT, KEEP_PLANNING_LINE, PLAN_APPROVED_LINE,
+  SIGN_OFF_LINE,
 } from './factory-send-queue';
 import { INACTIVE_SESSION_STATES } from '../renderer/cowork/factory/inbox/inboxModel';
 import type { CloseCheck as WorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
@@ -619,7 +620,7 @@ describe('the factory contract with the sidecar', () => {
 
   it("pins an agent's states as cowork/factory/contract.py's SessionState names them", () => {
     expect(SESSION_STATES).toEqual([
-      'starting', 'waiting_on_trust', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
+      'starting', 'waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
       'limit_reached', 'idle', 'stopping', 'stopped', 'interrupted', 'failed', 'done',
     ]);
   });
@@ -1271,7 +1272,7 @@ describe('the factory launch contract with the sidecar', () => {
       'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
       'reopen_unavailable', 'go_used', 'stale_passage', 'page_check_failed', 'checkout_unavailable',
     ]);
-    expectTypeOf<keyof TrayReopenRequest>().toEqualTypeOf<'send_id' | 'harness_version' | 'telemetry' | 'shell_effort_override' | 'notes'>();
+    expectTypeOf<keyof TrayReopenRequest>().toEqualTypeOf<'send_id' | 'harness_version' | 'telemetry' | 'shell_effort_override' | 'first_run_setup' | 'notes'>();
     expectTypeOf<TrayReopenRequest['notes']>().toEqualTypeOf<readonly TrayRetryNote[]>();
     expectTypeOf<keyof TrayReopenAnswer>().toEqualTypeOf<'launch' | 'send'>();
     expectTypeOf<TrayReopenAnswer['launch']>().toEqualTypeOf<RelaunchAnswer>();
@@ -1342,7 +1343,7 @@ describe('the factory launch contract with the sidecar', () => {
       ...tab, session_id: '5d1e7a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b', name: 'build-13', harness: 'codex_tab', harness_session_id: codexId,
     } satisfies RestorableTab;
     const list = { tabs: [tab, coordinator, codexTab] } satisfies RestorableTabs;
-    const request = { intent: 'resume', skill_paging: true, launch_mode: 'own_login', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high' } satisfies RelaunchRequest;
+    const request = { intent: 'resume', skill_paging: true, launch_mode: 'own_login', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high', first_run_setup: true } satisfies RelaunchRequest;
     const bare = { intent: 'restore', harness_version: null, telemetry: 'user_exporter' } satisfies RelaunchRequest;
     const hostedRestore = { ...bare, launch_mode: 'mindshub' } satisfies RelaunchRequest;
     const shared = {
@@ -1444,7 +1445,7 @@ describe('the factory launch contract with the sidecar', () => {
       harness: 'codex_tab', trust_step: true, skill_paging: true, skill_warning_revision: 'a'.repeat(64),
       expected_opened_seq: 17, allow_failed_setup: false,
     } satisfies GoCheckRequest;
-    const claudeGo = { ...go, harness: 'claude_code', trust_step: false, shell_effort_override: 'high' } satisfies GoCheckRequest;
+    const claudeGo = { ...go, harness: 'claude_code', trust_step: false, shell_effort_override: 'high', first_run_setup: true } satisfies GoCheckRequest;
     const homeless = {
       harness_session_id: null, pid: 4242, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
       resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
@@ -3762,7 +3763,7 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.reopen_off).toEqual([...TRAY_REOPEN_OFFS]);
     expect(contract.reopen).toEqual(['ask_id', 'opened_seq', 'go', 'off', 'held_by']);
     expect(contract.reopen_go_answer).toEqual(['decision', 'opened_seq']);
-    expect(contract.reopen_request).toEqual(['send_id', 'harness_version', 'telemetry', 'shell_effort_override', 'notes']);
+    expect(contract.reopen_request).toEqual(['send_id', 'harness_version', 'telemetry', 'shell_effort_override', 'first_run_setup', 'notes']);
     expect(contract.reopen_answer).toEqual(['launch', 'send']);
   }, 30_000);
 
@@ -3906,7 +3907,10 @@ describe('the send record contract with the sidecar', () => {
     });
     expect(SEND_RECORD_ID_PATTERN.source).toBe('^rec_[0-9a-f]{32}$');
     expect(TRAY_RELEASE_ATTEMPT_ID_PATTERN.source).toBe('^ra_[0-9a-f]{32}$');
-    expect(SEND_BOXES).toEqual(['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'coordinator_prepare', 'coordinator_suggest', 'kept_ask']);
+    expect(SEND_BOXES).toEqual([
+      'chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'plan_delivery', 'coordinator_prepare', 'coordinator_suggest',
+      'kept_ask',
+    ]);
     expect(SEND_RECORD_WRITE_STATES).toEqual(['queued', 'written', 'tab_gone', 'removed']);
     expect(SEND_RECORD_STATES).toEqual([
       'queued', 'written', 'tab_gone', 'removed', 'read', 'answered', 'needs_attention', 'finished_unanswered', 'resolved',
@@ -3918,7 +3922,7 @@ describe('the send record contract with the sidecar', () => {
     expect(SEND_RECORD_ATTENTION_REASONS).toEqual(
       TRAY_ATTENTION_REASONS.filter((reason) => reason !== 'tab_gone' && reason !== 'reopen_unconfirmed'));
     expect(SEND_RECORD_REASONS).toEqual([
-      ...TRAY_HOLD_REASONS, ...TRAY_REMOVED_REASONS, 'not_delivered', ...SEND_RECORD_ATTENTION_REASONS,
+      ...TRAY_HOLD_REASONS, 'writer_working', ...TRAY_REMOVED_REASONS, 'not_delivered', 'not_due', ...SEND_RECORD_ATTENTION_REASONS,
     ]);
     expect(SEND_RECORD_REFUSALS).toEqual([
       'not_found', 'send_record_closed', 'invalid_argument', 'harness_not_supported', 'send_record_queued', 'send_record_not_open',
@@ -4007,6 +4011,9 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, ask_id: 'ask-1' },
       { ...queuedWrite, box: 'sign_off_delivery', text: SIGN_OFF_LINE },
       { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'ask-1' },
+      { ...queuedWrite, box: 'plan_delivery', text: PLAN_APPROVED_LINE },
+      { ...queuedWrite, box: 'plan_delivery', ask_id: 'ask-1', text: SIGN_OFF_LINE },
+      { ...queuedWrite, box: 'plan_delivery', ask_id: 'ask-1', text: 'Your plan is approved.' },
       { ...queuedWrite, work_item_id: WORK_ITEM },
       { ...queuedWrite, box: 'coordinator_prepare', text: coordinatorLine('coordinator_prepare', WORK_ITEM) },
       { ...queuedWrite, box: 'coordinator_prepare', work_item_id: WORK_ITEM, text: 'Prepare work item 3f9a1c2e: Fix the flaky login test' },
@@ -4028,6 +4035,9 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'ask-1', text: SIGN_OFF_LINE },
       { ...writtenWrite, box: 'sign_off_delivery' },
       { ...removedWrite, box: 'sign_off_delivery', reason: 'removed_by_user' },
+      { ...queuedWrite, box: 'plan_delivery', ask_id: 'ask-1', text: PLAN_APPROVED_LINE },
+      { ...queuedWrite, box: 'plan_delivery', ask_id: 'ask-1', text: KEEP_PLANNING_LINE },
+      { ...writtenWrite, box: 'plan_delivery' },
       { ...queuedWrite, box: 'coordinator_prepare', work_item_id: WORK_ITEM, text: coordinatorLine('coordinator_prepare', WORK_ITEM) },
       { ...queuedWrite, box: 'coordinator_suggest', work_item_id: WORK_ITEM, text: coordinatorLine('coordinator_suggest', WORK_ITEM) },
       { ...writtenWrite, box: 'coordinator_suggest' },
@@ -4067,6 +4077,7 @@ describe('the send record contract with the sidecar', () => {
       '  "boxes": list(get_args(records.SendBox)),',
       '  "mail_delivery_text": records.FACTORY_MAIL_DELIVERY_TEXT,',
       '  "sign_off_line": records.SIGN_OFF_LINE,',
+      '  "plan_lines": records.PLAN_LINES,',
       '  "coordinator_lines": [records.COORDINATOR_PREPARE_LINE, records.COORDINATOR_SUGGEST_LINE],',
       '  "mail_badges": list(get_args(events.MailWakeReason)),',
       '  "states": list(get_args(records.SendRecordState)),',
@@ -4094,6 +4105,7 @@ describe('the send record contract with the sidecar', () => {
     expect(contract.boxes).toEqual([...SEND_BOXES]);
     expect(contract.mail_delivery_text).toBe(FACTORY_MAIL_DELIVERY_TEXT);
     expect(contract.sign_off_line).toBe(SIGN_OFF_LINE);
+    expect(contract.plan_lines).toEqual({ approve_review_edits: PLAN_APPROVED_LINE, send_back: KEEP_PLANNING_LINE });
     expect(contract.coordinator_lines).toEqual([COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE]);
     expect(contract.mail_badges.sort()).toEqual([...MAIL_BADGES].sort());
     expect(contract.states).toEqual([...SEND_RECORD_STATES]);

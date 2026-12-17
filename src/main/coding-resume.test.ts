@@ -12,6 +12,7 @@ import {
   prepareMindsHubConfig,
   managedSettingsDir,
   mindshubConfigDir,
+  hostedClaudeSetupUnfinished,
   ownClaudeConfig,
   planRelaunch,
   readSessionIds,
@@ -131,7 +132,7 @@ beforeEach(() => {
   root =fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coding-resume-')));
   folders = {
     legacy: path.join(root, 'project', '.claude-mindshub', 'config'),
-    mindshub: path.join(root, 'cowork-home', 'claude-mindshub', 'project-1'),
+    mindshub: path.join(root, 'cowork-home', 'claude-mindshub-config'),
     own: path.join(root, 'own-claude'),
     repaired: path.join(root, 'cowork-home', 'accounts', 'a', 'claude-code'),
   };
@@ -141,23 +142,23 @@ afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe('Factory Claude per-project settings and transcripts', () => {
+describe('Factory Claude hosted settings and transcripts', () => {
   it('refreshes retention while preserving project permissions, plugins, and other preferences', async () => {
     const home = path.join(root, 'cowork-home');
     const cwd = path.join(root, 'repo');
     fs.mkdirSync(cwd);
     fs.mkdirSync(folders.own);
     fs.writeFileSync(path.join(folders.own, 'settings.json'), JSON.stringify({ cleanupPeriodDays: 45, permissions: { defaultMode: 'acceptEdits' } }));
-    const dir = await prepareMindsHubConfig(home, 'project-1', cwd, folders.own);
+    const dir = await prepareMindsHubConfig(home, cwd, folders.own);
     const settings = path.join(dir, 'settings.json');
     expect(JSON.parse(fs.readFileSync(settings, 'utf8'))).toEqual({ cleanupPeriodDays: 45 });
     const preferences = { permissions: { defaultMode: 'plan', disableAutoMode: 'disable' }, enabledPlugins: { example: true }, theme: 'dark' };
     fs.writeFileSync(settings, JSON.stringify(preferences));
-    await prepareMindsHubConfig(home, 'project-1', cwd, folders.own);
+    await prepareMindsHubConfig(home, cwd, folders.own);
     expect(JSON.parse(fs.readFileSync(settings, 'utf8'))).toEqual({ cleanupPeriodDays: 45, ...preferences });
     const conflicting = { ...preferences, env: { ANTHROPIC_BASE_URL: 'https://different.example.invalid' } };
     fs.writeFileSync(settings, JSON.stringify(conflicting));
-    await expect(prepareMindsHubConfig(home, 'project-1', cwd, folders.own)).rejects.toThrow('specific sign-in or provider');
+    await expect(prepareMindsHubConfig(home, cwd, folders.own)).rejects.toThrow('specific sign-in or provider');
     expect(JSON.parse(fs.readFileSync(settings, 'utf8'))).toEqual(conflicting);
   });
 
@@ -170,21 +171,23 @@ describe('Factory Claude per-project settings and transcripts', () => {
     const file = path.join(folders.mindshub!, 'settings.json');
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, content);
-    await prepareMindsHubConfig(home, 'project-1', path.join(root, 'repo'), folders.own);
+    await prepareMindsHubConfig(home, path.join(root, 'repo'), folders.own);
     expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual(expected);
   });
 
-  it('imports only the selected project’s conversation on personal resume and keeps any later personal turns', async () => {
+  it('imports only the selected folder’s conversation on personal resume and keeps any later personal turns', async () => {
     const cwd = path.join(root, 'repo');
+    const other = path.join(root, 'other-repo');
     const file = transcript(folders.mindshub!, transcriptFolderName(cwd), SESSION_A, 0);
     const home = path.join(root, 'cowork-home');
     const ownFile = repairedTranscriptPath(folders.own, cwd, SESSION_A);
-    await expect(importHostedClaudeTranscript(home, 'other', cwd, SESSION_A, folders.own, () => false)).rejects.toThrow();
-    expect(fs.existsSync(ownFile)).toBe(false);
-    await importHostedClaudeTranscript(home, 'project-1', cwd, SESSION_A, folders.own, () => false);
+    fs.mkdirSync(other);
+    await expect(importHostedClaudeTranscript(home, other, SESSION_A, folders.own, () => false)).rejects.toThrow();
+    expect(fs.existsSync(repairedTranscriptPath(folders.own, other, SESSION_A))).toBe(false);
+    await importHostedClaudeTranscript(home, cwd, SESSION_A, folders.own, () => false);
     expect(fs.readFileSync(ownFile, 'utf8')).toBe(fs.readFileSync(file, 'utf8'));
     fs.appendFileSync(ownFile, 'personal turn\n');
-    await importHostedClaudeTranscript(home, 'project-1', cwd, SESSION_A, folders.own, () => false);
+    await importHostedClaudeTranscript(home, cwd, SESSION_A, folders.own, () => false);
     expect(fs.readFileSync(ownFile, 'utf8')).toContain('personal turn');
   });
 });
@@ -757,12 +760,53 @@ describe("the user's own model", () => {
 });
 
 describe("the MindsHub-backed mode's folder", () => {
-  it("sits in Cowork's home under the project id", () => {
-    expect(mindshubConfigDir('/Users/someone/.cowork', 'project-1')).toBe('/Users/someone/.cowork/claude-mindshub/project-1');
+  it("is one folder in the account's Cowork home, whatever the project", () => {
+    expect(mindshubConfigDir('/Users/someone/.cowork')).toBe('/Users/someone/.cowork/claude-mindshub-config');
+  });
+});
+
+describe("whether Claude Code's first-run setup is still to come in the MindsHub-backed folder", () => {
+  const configFile = () => path.join(folders.mindshub!, '.claude.json');
+  const writeConfig = (content: string) => {
+    fs.mkdirSync(folders.mindshub!, { recursive: true });
+    fs.writeFileSync(configFile(), content);
+  };
+  const home = () => path.join(root, 'cowork-home');
+
+  it("is still to come before the account's first MindsHub launch makes the folder", async () => {
+    await expect(hostedClaudeSetupUnfinished(home())).resolves.toBe(true);
   });
 
-  it.each([null, undefined, '', '../escape', 'a/b'])('is unknown for the project id %s', (projectId) => {
-    expect(mindshubConfigDir('/Users/someone/.cowork', projectId)).toBeNull();
+  it('is still to come while the folder has no .claude.json', async () => {
+    fs.mkdirSync(folders.mindshub!, { recursive: true });
+    await expect(hostedClaudeSetupUnfinished(home())).resolves.toBe(true);
+  });
+
+  it.each([
+    ['records no answer', '{"firstStartTime":"2026-12-16T19:42:00.000Z"}'],
+    ['records it unfinished', '{"hasCompletedOnboarding":false}'],
+    ['records something other than true', '{"hasCompletedOnboarding":"true"}'],
+  ])('is still to come when .claude.json %s', async (_name, content) => {
+    writeConfig(content);
+    await expect(hostedClaudeSetupUnfinished(home())).resolves.toBe(true);
+  });
+
+  it('is done once Claude Code records hasCompletedOnboarding, as 2.1.349 writes it after its security notes', async () => {
+    writeConfig('{"hasCompletedOnboarding":true,"lastOnboardingVersion":"2.1.349","projects":{}}');
+    await expect(hostedClaudeSetupUnfinished(home())).resolves.toBe(false);
+  });
+
+  it('answers false, the trust wait, for a .claude.json it cannot parse', async () => {
+    writeConfig('{ not json');
+    await expect(hostedClaudeSetupUnfinished(home())).resolves.toBe(false);
+  });
+
+  it('answers false for a .claude.json that is a link, and reads nothing through it', async () => {
+    const elsewhere = path.join(root, 'elsewhere.json');
+    fs.writeFileSync(elsewhere, '{}');
+    fs.mkdirSync(folders.mindshub!, { recursive: true });
+    fs.symlinkSync(elsewhere, configFile());
+    await expect(hostedClaudeSetupUnfinished(home())).resolves.toBe(false);
   });
 });
 

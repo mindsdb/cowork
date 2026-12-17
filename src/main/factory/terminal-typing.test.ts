@@ -17,6 +17,7 @@ import {
   type TypingClock,
   type TypingHarness,
   type TypingStep,
+  type TypeMessageInput,
   type TypingTarget,
   type WrittenPart,
 } from './terminal-typing';
@@ -122,8 +123,8 @@ function typing(parts: TrayPart[], harness: TypingHarness = 'claude_code', clock
   const holdEnterUntil = clock.at + holdMs;
   return {
     target, clock, screen,
-    run: () => typeMessage({
-      parts, harness, target, clock, screenAllows: screen.allows, wallClock, holdEnterUntil, ...(mark === undefined ? {} : { mark }),
+    run: (extra: Pick<TypeMessageInput, 'ownCommand'> = {}) => typeMessage({
+      parts, harness, target, clock, screenAllows: screen.allows, wallClock, holdEnterUntil, ...(mark === undefined ? {} : { mark }), ...extra,
     }),
   };
 }
@@ -334,6 +335,19 @@ describe('a Codex tab', () => {
       expect(target.data).toEqual([]);
     },
   );
+
+  /* Only Cowork's own command (codex-args.ts's codexPermissionsCommand). */
+  it('types its own command into a Codex tab as one paste, and still refuses a command anywhere else', async () => {
+    const command = '/permissions :workspace --approval-policy=on-request --reviewer=user ';
+    const codex = typing([typed(command)], 'codex_tab');
+    expect(await codex.run({ ownCommand: true })).toEqual(expect.objectContaining({ kind: 'submitted' }));
+    expect(codex.target.data).toEqual([`${PASTE_START}${command}${PASTE_END}`, '\r']);
+    const claude = typing([typed(command)], 'claude_code');
+    expect(await claude.run({ ownCommand: true })).toEqual({ kind: 'refused', reason: 'command' });
+    expect(claude.target.data).toEqual([]);
+    const empty = typing([typed('  ')], 'codex_tab');
+    expect(await empty.run({ ownCommand: true })).toEqual({ kind: 'refused', reason: 'empty' });
+  });
 });
 
 /* Claude Code 2.1.337 opens its file list for the @ token at the cursor, its

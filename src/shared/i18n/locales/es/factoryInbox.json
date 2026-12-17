@@ -291,6 +291,7 @@
   "agentStates": {
     "starting": "Iniciando",
     "waiting_on_trust": "Esperando confianza",
+    "waiting_on_setup": "Esperando configuración",
     "waiting_on_approval": "Esperando aprobación",
     "working": "Trabajando",
     "needs_you": "Te necesita",
@@ -590,6 +591,10 @@
       "kindChanged": "El tipo de trabajo cambió a {kind}, así que no se inició nada. Revisa las opciones y haz clic en Iniciar trabajo.",
       "kindCleared": "Se quitó el tipo de trabajo, así que no se inició nada. Revisa las opciones y haz clic en Iniciar trabajo.",
       "noReopen": "La tarjeta no se volvió a abrir con el nuevo tipo de trabajo, así que no se inició nada. Inténtalo de nuevo."
+    },
+    "planLine": {
+      "approved": "{agent} aún no ha recibido tu aprobación de su plan.",
+      "keepPlanning": "{agent} aún no ha recibido tu Seguir planificando."
     }
   },
   "todoPage": {
@@ -741,6 +746,7 @@
       "linear_update": "{agent} pide actualizar {target} en Linear"
     },
     "trust_pending": "Responde a la solicitud de confianza en la terminal de {agent}",
+    "setup_pending": "Completa la configuración de Claude Code en la terminal de {agent}",
     "waiting": "{agent} te está esperando",
     "report": {
       "findings": "Nuevo hallazgo: {summary}",
@@ -778,6 +784,7 @@
       "answer": "Nueva respuesta",
       "ciFailing": "CI falla",
       "trustPending": "Responde a la solicitud de confianza en la terminal del agente",
+      "setupPending": "Completa la configuración de Claude Code en la terminal del agente",
       "loopStopped": "{agent} y otro agente se escribieron {count, plural, one {# vez} other {# veces}} seguidas, así que sus mensajes se detuvieron"
     }
   },

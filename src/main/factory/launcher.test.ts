@@ -411,7 +411,7 @@ const HUNG_UP_AT = '2026-12-16T19:30:00.000Z';
 const GO_LINE = 'Your plan is approved. Go on to Code.';
 
 describe('Claude Code on MindsHub', () => {
-  const configDir = '/Users/me/.cowork/claude-mindshub/project-1';
+  const configDir = '/Users/me/.cowork/claude-mindshub-config';
   function hosted() {
     const lease = { token: 'session-only', baseUrl: 'http://127.0.0.1:47311/api/v1/coding/anthropic',
       access: async () => 'active' as const, revoke: vi.fn(async () => {}) };
@@ -427,20 +427,62 @@ describe('Claude Code on MindsHub', () => {
       const launcher = createFactoryLauncher(h.deps);
       expect((await launcher.launch('ask_1')).ok).toBe(true);
       const [{ args, env }] = h.hosts[0].started;
-      expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ sessionId: SESSION, projectId: 'project-1', cwd: WORKTREE }));
+      expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ sessionId: SESSION, cwd: WORKTREE }));
       expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: configDir, ANTHROPIC_AUTH_TOKEN: 'session-only' });
       expect(h.client.putHostedTab.mock.calls[0][1].claude_config_dir).toBe(configDir);
       expect(h.deps.readPermissionKeys).toHaveBeenCalledWith(expect.objectContaining({ env: expect.objectContaining({ CLAUDE_CONFIG_DIR: configDir }) }));
       if (model === null) expect(args).not.toContain('--model');
       else expect(args[args.indexOf('--model') + 1]).toBe(model);
     });
+  it.each([
+    { name: 'a hosted go while setup is still to come', hostedProjectId: 'project-1', unfinished: true, sent: true },
+    { name: 'a hosted go once setup is done', hostedProjectId: 'project-1', unfinished: false, sent: false },
+    { name: 'a go on the user\'s own sign-in', hostedProjectId: undefined, unfinished: true, sent: false },
+  ])('says first_run_setup only for $name', async ({ hostedProjectId, unfinished, sent }) => {
+    const { prepare } = hosted();
+    const setup = vi.fn(async () => unfinished);
+    const answer = hostedProjectId ? { launch_mode: 'mindshub', project_id: hostedProjectId } as const : {};
+    const h = harness({ answer, overrides: { prepareHostedClaude: prepare, hostedSetupUnfinished: setup } });
+    expect((await createFactoryLauncher(h.deps).launch('ask_1', undefined, { hostedProjectId })).ok).toBe(true);
+    const body = h.client.goCheck.mock.calls[0][0];
+    if (sent) expect(body.first_run_setup).toBe(true);
+    else expect(body).not.toHaveProperty('first_run_setup');
+    expect(setup).toHaveBeenCalledTimes(hostedProjectId ? 1 : 0);
+  });
+
+  it.each([
+    { intent: 'restore' as const, unfinished: true },
+    { intent: 'resume' as const, unfinished: true },
+    { intent: 'restore' as const, unfinished: false },
+  ])('says first_run_setup on a hosted $intent only while setup is still to come ($unfinished)', async ({ intent, unfinished }) => {
+    const { prepare } = hosted();
+    const answer = { launch_mode: 'mindshub', project_id: 'project-1' } as const;
+    const h = harness({ answer, relaunch: () => ({ ok: true, answer: relaunched(answer) }),
+      overrides: { prepareHostedClaude: prepare, hostedSetupUnfinished: async () => unfinished } });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.relaunch(SESSION, { intent, seq: 41, announce: false, hostedProjectId: 'project-1' })).ok).toBe(true);
+    const body = h.client.relaunch.mock.calls[0][1];
+    if (unfinished) expect(body.first_run_setup).toBe(true);
+    else expect(body).not.toHaveProperty('first_run_setup');
+  });
+
+  it('asks nothing about setup on a relaunch that switches to the user\'s own sign-in', async () => {
+    const setup = vi.fn(async () => true);
+    const answer = { launch_mode: 'own_login', project_id: 'project-1', conversation_empty: true } as const;
+    const h = harness({ answer, relaunch: () => ({ ok: true, answer: relaunched(answer) }), overrides: { hostedSetupUnfinished: setup } });
+    const launcher = createFactoryLauncher(h.deps);
+    await launcher.relaunch(SESSION, { intent: 'resume', seq: 41, announce: false, launchMode: 'own_login', hostedProjectId: 'project-1' });
+    expect(h.client.relaunch.mock.calls[0][1]).not.toHaveProperty('first_run_setup');
+    expect(setup).not.toHaveBeenCalled();
+  });
+
   it.each(['shell', 'personal profile', 'hosted profile', 'default'] as const)(
     'preserves the %s telemetry route on Start, cold Restore, and a stopped coordinator resume', async (source) => {
       const root = await realpath(await mkdtemp(join(tmpdir(), 'factory-hosted-telemetry-')));
       try {
         const projectId = 'project-1';
         const personalDir = join(root, 'personal');
-        const hostedDir = hostedClaudeConfigDir(root, projectId)!;
+        const hostedDir = hostedClaudeConfigDir(root);
         const projectDir = join(root, 'checkout');
         await Promise.all([personalDir, hostedDir, projectDir].map(dir => mkdir(dir, { recursive: true })));
         const exporter = { CLAUDE_CODE_ENABLE_TELEMETRY: '1', OTEL_LOGS_EXPORTER: 'otlp',
@@ -468,7 +510,7 @@ describe('Claude Code on MindsHub', () => {
                 return personal.choice;
               },
               prepareHostedClaude: async ({ env }) => {
-                const dir = await prepareMindsHubConfig(root, projectId, projectDir, personalDir);
+                const dir = await prepareMindsHubConfig(root, projectDir, personalDir);
                 const prepared = await read(env);
                 applyMindsHubEnvironment(prepared.env, lease, dir, true);
                 return { lease, env: prepared.env, telemetryChoice: prepared.choice };
@@ -862,7 +904,7 @@ describe('Claude Code on MindsHub', () => {
     const answer = relaunched({ launch_mode: 'own_login', project_id: 'project-1' });
     const h = harness({ relaunch: () => ({ ok: true, answer }), overrides: { prepareHostedClaude: prepare, importHostedTranscript: imported } });
     expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'resume', seq: 41, announce: true })).toEqual({ ok: true });
-    expect(imported).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-1', harnessSessionId: answer.harness_session_id }));
+    expect(imported).toHaveBeenCalledWith(expect.objectContaining({ cwd: answer.cwd, harnessSessionId: answer.harness_session_id }));
     expect(prepare).not.toHaveBeenCalled();
     expect(h.hosts[0].started[0].env).not.toHaveProperty('ANTHROPIC_BASE_URL');
     expect(flagValue(h.hosts[0].started[0].args, '--resume')).toBe(answer.harness_session_id);
@@ -943,10 +985,10 @@ describe('Claude Code on MindsHub', () => {
      and a hosted restore over it stop before the MindsHub lease. */
   it.each([
     { name: 'the account home', folder: ACCOUNT_HOME },
-    { name: "the project's hosted config folder", folder: `${ACCOUNT_HOME}/claude-mindshub/project-1` },
+    { name: "the account's hosted config folder", folder: `${ACCOUNT_HOME}/claude-mindshub-config` },
   ])('stops a hosted go and a hosted restore when a Library folder is $name', async ({ folder }) => {
     const { prepare } = hosted();
-    const overlap = { libraryFolder: folder, configFolder: mindshubConfigDir(ACCOUNT_HOME, 'project-1') };
+    const overlap = { libraryFolder: folder, configFolder: mindshubConfigDir(ACCOUNT_HOME) };
     const hostedAnswer = { launch_mode: 'mindshub', project_id: 'project-1', library_folders: [folder] } as const;
     const go = harness({ answer: hostedAnswer, overrides: { prepareHostedClaude: prepare } });
     expect(await createFactoryLauncher(go.deps).launch('ask_1')).toEqual({ ok: false, refusal: { code: 'library_folder_overlaps_config', overlap } });
@@ -3710,6 +3752,12 @@ describe('a relaunch', () => {
       expect(args.slice(-2)).toEqual(['--', 'Notes on the intro (ts_1):\n> the intro']);
     });
 
+    it('says first_run_setup on a Claude · MindsHub reopen while setup is still to come', async () => {
+      const { h, launcher } = await exitedAlone({ overrides: { hostedSetupUnfinished: async () => true } });
+      await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen: reopenWith(), hostedProjectId: 'project-1' });
+      expect(h.client.reopen.mock.calls[0][1]).toMatchObject({ first_run_setup: true });
+    });
+
     it('starts nothing when the restore route refuses to put the folder back', async () => {
       const { h, launcher } = await exitedAlone({ overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE) } });
       vi.mocked(h.deps.restoreWorktrees).mockResolvedValueOnce({ ok: false, status: 409, error: 'checkout_failed', git: null, detail: null });
@@ -6254,6 +6302,14 @@ describe('a Codex tab', () => {
     };
   }
 
+  it('asks nothing about Claude Code setup on a Codex go, even one that names a hosted project', async () => {
+    const setup = vi.fn(async () => true);
+    const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'trusted' }), overrides: { hostedSetupUnfinished: setup } });
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab', hostedProjectId: 'project-1' });
+    expect(h.client.goCheck.mock.calls[0][0]).not.toHaveProperty('first_run_setup');
+    expect(setup).not.toHaveBeenCalled();
+  });
+
   it('delivers the complete bundle before opening the trust step and rewrites it from the resume receipt', async () => {
     const skills = [{ name: 'build', markdown: '# Build', files: [] }, { name: 'helper', markdown: '# Helper', files: [] }];
     const updated = [{ ...skills[0], markdown: '# Updated Build' }, skills[1]];
@@ -7220,6 +7276,35 @@ describe('a Codex tab', () => {
     expect(await restore.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     const { args } = restore.h.hosts[0].started[0];
     expect(args.slice(args.indexOf('--sandbox'), args.indexOf('--sandbox') + 4)).toEqual(ASK_FIRST);
+  });
+
+  /* The approval's line types it first (tray-send.ts's switchForPlanGo). */
+  it('gives a writer that starts in its ask-first setting the command that moves it on at the plan’s approval, until it is typed', async () => {
+    const part: WorktreeTarget = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', expectedHolder: null, partLabel: 'api' };
+    const branch: BranchTarget = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-api' };
+    const go = codexHarness({ answer: { flow_agent: 'build', ask_first: true } });
+    expect(await go.launcher.launch('ask_1', undefined, {
+      harness: 'codex_tab', expectedOpenedSeq: 7, worktree: part, branch, branchApproval: 'approved',
+    })).toMatchObject({ ok: true });
+    const terminal = go.launcher.typingTerminal(SESSION);
+    expect(terminal?.planGoCommand()).toBe('/permissions :workspace --approval-policy=on-request --reviewer=user ');
+    terminal?.planGoTyped();
+    expect(go.launcher.typingTerminal(SESSION)?.planGoCommand()).toBeNull();
+  });
+
+  it('gives no such command to a writer that starts approved, to an agent with no after-approval setting, or with ask first off', async () => {
+    const approved = codexHarness({
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, flow_agent: 'build', harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31', ask_first: true, plan_approved: true,
+      }) }),
+    });
+    expect(await approved.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(approved.launcher.typingTerminal(SESSION)?.planGoCommand()).toBeNull();
+    for (const answer of [{ flow_agent: 'start_work', ask_first: true }, { flow_agent: 'start_work', ask_first: false }] as const) {
+      const { launcher } = codexHarness({ answer });
+      await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+      expect(launcher.typingTerminal(SESSION)?.planGoCommand()).toBeNull();
+    }
   });
 
   it.each([

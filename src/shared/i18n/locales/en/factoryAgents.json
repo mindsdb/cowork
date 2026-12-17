@@ -105,6 +105,7 @@
     "starting": "Starting…",
     "wrotePage": "Wrote a page: {title}",
     "waitingOnTrust": "Answer the trust prompt in its terminal",
+    "waitingOnSetup": "Finish Claude Code’s setup in its terminal",
     "waitingOnApproval": "Approve your organization’s managed settings in its terminal",
     "waitingOutside": "Waits for {reason}",
     "waitingOutsideUntil": "Waits for {reason} · up to {time}",

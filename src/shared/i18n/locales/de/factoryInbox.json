@@ -291,6 +291,7 @@
   "agentStates": {
     "starting": "Startet",
     "waiting_on_trust": "Wartet auf Vertrauen",
+    "waiting_on_setup": "Wartet auf Einrichtung",
     "waiting_on_approval": "Wartet auf Genehmigung",
     "working": "Arbeitet",
     "needs_you": "Braucht Sie",
@@ -590,6 +591,10 @@
       "kindChanged": "Die Art der Arbeit wurde zu {kind} geändert, daher wurde nichts gestartet. Prüfen Sie die Auswahl und klicken Sie dann auf „Arbeit starten“.",
       "kindCleared": "Die Art der Arbeit wurde entfernt, daher wurde nichts gestartet. Prüfen Sie die Auswahl und klicken Sie dann auf „Arbeit starten“.",
       "noReopen": "Die Karte wurde für die neue Art der Arbeit nicht erneut geöffnet, daher wurde nichts gestartet. Versuchen Sie es erneut."
+    },
+    "planLine": {
+      "approved": "{agent} hat Ihre Genehmigung seines Plans noch nicht erhalten.",
+      "keepPlanning": "{agent} hat Ihr „Weiter planen“ noch nicht erhalten."
     }
   },
   "todoPage": {
@@ -741,6 +746,7 @@
       "linear_update": "{agent} möchte {target} in Linear aktualisieren"
     },
     "trust_pending": "Beantworte die Vertrauensabfrage im Terminal von {agent}",
+    "setup_pending": "Schließe die Einrichtung von Claude Code im Terminal von {agent} ab",
     "waiting": "{agent} wartet auf dich",
     "report": {
       "findings": "Neuer Befund: {summary}",
@@ -778,6 +784,7 @@
       "answer": "Neue Antwort",
       "ciFailing": "CI schlägt fehl",
       "trustPending": "Beantworte die Vertrauensabfrage im Terminal des Agenten",
+      "setupPending": "Schließe die Einrichtung von Claude Code im Terminal des Agenten ab",
       "loopStopped": "{agent} und ein anderer Agent haben sich {count, plural, one {# Mal} other {# Mal}} hintereinander Nachrichten geschickt, deshalb wurden ihre Nachrichten gestoppt"
     }
   },

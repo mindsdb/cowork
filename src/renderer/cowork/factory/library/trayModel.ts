@@ -177,6 +177,7 @@ export type TrayRecipient =
 export const STATE_ANSWERS: Readonly<Record<SessionState, TrayRowAnswer>> = {
   starting: 'no_input_state',
   waiting_on_trust: 'needs_you',
+  waiting_on_setup: 'needs_you',
   waiting_on_approval: 'needs_you',
   working: 'working',
   needs_you: 'needs_you',

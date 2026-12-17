@@ -565,6 +565,7 @@
     "questionCount": "{count, plural, one {# Frage} other {# Fragen}}",
     "plan": {
       "keepPlanning": "Weiter planen",
+      "keepPlanningNote": "Was soll der Plan ändern?",
       "approveFix": "Korrekturplan genehmigen",
       "approveBuild": "Umsetzungsplan genehmigen",
       "fixQuestion": "Korrekturplan von {agent} genehmigen?",
@@ -987,7 +988,16 @@
       "failed": "Fortfahren hat {agent} nicht erreicht. Versuchen Sie es erneut.",
       "notDue": "{agent} hat nach Ihrer Freigabe bereits weitergemacht, daher hat Fortfahren nichts zu senden.",
       "onItsWay": "Die Freigabezeile ist unterwegs zu {agent}. Wenn {agent} nicht bald beginnt, versuchen Sie es erneut.",
-      "queued": "Die Freigabezeile wartet in der Warteschlange von {agent}, unter seinem Terminal."
+      "queued": "Die Freigabezeile wartet in der Warteschlange von {agent}, unter seinem Terminal.",
+      "plan": {
+        "approvedHead": "Sie haben den Plan genehmigt ({time}), und {agent} hat seinen nächsten Zug noch nicht begonnen.",
+        "sentBackHead": "Sie haben „Weiter planen“ gewählt ({time}), und {agent} hat seinen nächsten Zug noch nicht begonnen.",
+        "approvedLine": "Fortfahren sendet {agent} die Zeile, die Ihre Genehmigung sendet, damit es mit seinem Plan weitermacht.",
+        "sentBackLine": "Fortfahren sendet {agent} die Zeile, die „Weiter planen“ sendet, damit es seinen Plan nach Ihrem Hinweis überarbeitet.",
+        "queued": "Die Zeile Ihrer Antwort wartet in der Warteschlange von {agent}, unter seinem Terminal.",
+        "notDue": "{agent} hat nach Ihrer Antwort auf seinen Plan bereits weitergemacht, daher hat Fortfahren nichts zu senden.",
+        "onItsWay": "Die Zeile Ihrer Antwort ist unterwegs zu {agent}. Wenn {agent} nicht bald beginnt, versuchen Sie es erneut."
+      }
     },
     "messages": "Nachrichten",
     "terminalUnavailable": "Das Terminal dieses Agenten ist nicht verfügbar.",
@@ -1512,6 +1522,7 @@
       "no_input_state": "Wartet, bis {agent} Text annehmen kann.",
       "stopped": "Wartet, bis {agent} fortgesetzt wird.",
       "writer_paused": "Wartet, solange Factory {agent} pausiert.",
+      "writer_working": "Wartet, bis der Zug von {agent} endet.",
       "unsent_text": "{agent} hat vielleicht Ihren nicht gesendeten Text oder ein offenes Menü: Trotzdem senden oder Als Markdown kopieren.",
       "input_not_clear": "In der Eingabe von {agent} steht ein Menü, ein Befehl oder eingefügter Text. Dies wird eingegeben, sobald sie frei ist, oder Als Markdown kopieren."
     },

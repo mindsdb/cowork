@@ -291,6 +291,7 @@
   "agentStates": {
     "starting": "시작 중",
     "waiting_on_trust": "신뢰 대기 중",
+    "waiting_on_setup": "설정 대기 중",
     "waiting_on_approval": "승인 대기 중",
     "working": "작업 중",
     "needs_you": "응답 필요",
@@ -590,6 +591,10 @@
       "kindChanged": "작업 종류가 {kind}(으)로 바뀌어 아무것도 시작되지 않았습니다. 선택 항목을 확인한 뒤 ‘작업 시작’을 클릭하세요.",
       "kindCleared": "작업 종류가 지워져 아무것도 시작되지 않았습니다. 선택 항목을 확인한 뒤 ‘작업 시작’을 클릭하세요.",
       "noReopen": "카드가 새 작업 종류로 다시 열리지 않아 아무것도 시작되지 않았습니다. 다시 시도하세요."
+    },
+    "planLine": {
+      "approved": "{agent}이(가) 아직 계획 승인을 받지 못했습니다.",
+      "keepPlanning": "{agent}이(가) 아직 계속 계획하기를 받지 못했습니다."
     }
   },
   "todoPage": {
@@ -741,6 +746,7 @@
       "linear_update": "{agent}이(가) Linear에서 {target} 업데이트를 요청합니다"
     },
     "trust_pending": "{agent}의 터미널에서 신뢰 확인에 답하세요",
+    "setup_pending": "{agent}의 터미널에서 Claude Code 설정을 완료하세요",
     "waiting": "{agent}이(가) 기다리고 있습니다",
     "report": {
       "findings": "새 발견: {summary}",
@@ -778,6 +784,7 @@
       "answer": "새 답변",
       "ciFailing": "CI 실패",
       "trustPending": "에이전트의 터미널에서 신뢰 확인에 답하세요",
+      "setupPending": "에이전트의 터미널에서 Claude Code 설정을 완료하세요",
       "loopStopped": "{agent}와(과) 다른 에이전트가 연속으로 {count, plural, other {#번}} 메시지를 주고받아 메시지가 중지되었습니다"
     }
   },

@@ -565,6 +565,7 @@
     "questionCount": "{count, plural, one {# question} other {# questions}}",
     "plan": {
       "keepPlanning": "Continuer la planification",
+      "keepPlanningNote": "Que doit changer le plan ?",
       "approveFix": "Approuver le plan de correction",
       "approveBuild": "Approuver le plan de réalisation",
       "fixQuestion": "Approuver le plan de correction de {agent} ?",
@@ -987,7 +988,16 @@
       "failed": "Continuer n’a pas atteint {agent}. Réessayez.",
       "notDue": "{agent} a déjà continué après votre validation, donc Continuer n’a rien à envoyer.",
       "onItsWay": "La ligne de validation est en route vers {agent}. Si {agent} ne démarre pas bientôt, réessayez.",
-      "queued": "La ligne de validation attend dans la file de {agent}, sous son Terminal."
+      "queued": "La ligne de validation attend dans la file de {agent}, sous son Terminal.",
+      "plan": {
+        "approvedHead": "Vous avez approuvé le plan ({time}), et {agent} n’a pas encore commencé son tour suivant.",
+        "sentBackHead": "Vous avez choisi Continuer la planification ({time}), et {agent} n’a pas encore commencé son tour suivant.",
+        "approvedLine": "Continuer envoie à {agent} la ligne qu’envoie votre approbation, pour qu’il poursuive à partir de son plan.",
+        "sentBackLine": "Continuer envoie à {agent} la ligne qu’envoie Continuer la planification, pour qu’il révise son plan selon votre note.",
+        "queued": "La ligne de votre réponse attend dans la file de {agent}, sous son Terminal.",
+        "notDue": "{agent} a déjà continué après votre réponse à son plan, donc Continuer n’a rien à envoyer.",
+        "onItsWay": "La ligne de votre réponse est en route vers {agent}. Si {agent} ne démarre pas bientôt, réessayez."
+      }
     },
     "messages": "Messages",
     "terminalUnavailable": "Le Terminal de cet agent est indisponible.",
@@ -1512,6 +1522,7 @@
       "no_input_state": "Attend que {agent} puisse recevoir du texte.",
       "stopped": "Attend la reprise de {agent}.",
       "writer_paused": "Attend tant que Factory met {agent} en pause.",
+      "writer_working": "Attend la fin du tour de {agent}.",
       "unsent_text": "{agent} contient peut-être du texte non envoyé ou un menu ouvert : Envoyer quand même, ou Copier en Markdown.",
       "input_not_clear": "La saisie de {agent} contient un menu, une commande ou un collage. Ceci sera saisi dès qu’elle sera libre, ou Copier en Markdown."
     },

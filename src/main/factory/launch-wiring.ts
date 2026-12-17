@@ -53,7 +53,9 @@ import { claudeLoginPinned } from '../coding-managed-login';
 import { getAccessToken } from '../token-store';
 import { desktopIdentityFromToken } from '../jwt';
 import { factoryInferenceIdentityReady } from '../minds-credential';
-import { hostedClaudeConfigDir, importHostedClaudeTranscript, managedSettingsDir, prepareMindsHubConfig } from '../coding-resume';
+import {
+  hostedClaudeConfigDir, hostedClaudeSetupUnfinished, importHostedClaudeTranscript, managedSettingsDir, prepareMindsHubConfig,
+} from '../coding-resume';
 import { accountDataRoot } from '../cowork-home';
 import { authHeader } from '../server-auth';
 import {
@@ -210,16 +212,16 @@ const claudeVersions = createClaudeVersionCache(readTabClaudeVersion);
    holds only the line's reading, never the user's rules. */
 export async function readAskPermission(request: PermissionReadRequest): Promise<PermissionReading | null> {
   if (!hostedAgentsRun(process.platform, process.arch)) return null;
-  const sources = await askPermissionSources(request.launchMode === 'mindshub' ? request.projectId : undefined);
+  const sources = await askPermissionSources(request.launchMode === 'mindshub');
   return sources ? readPermissionReading(request, sources) : null;
 }
 
-async function askPermissionSources(projectId?: string) {
+async function askPermissionSources(hosted: boolean) {
   let env = buildTabEnv(await readLoginShellEnv()).env;
-  if (projectId !== undefined) {
+  if (hosted) {
     const home = activeAccountDataRoot();
     try {
-      const dir = home && hostedClaudeConfigDir(home, projectId);
+      const dir = home && hostedClaudeConfigDir(home);
       if (!dir) return null;
       env = { ...env, CLAUDE_CONFIG_DIR: dir };
     } catch {
@@ -469,7 +471,7 @@ export function forkFactoryPtyHost(): PtyHost {
 }
 
 async function checkFactoryPlugin(context: LaunchCheckContext): Promise<boolean> {
-  const sources = await askPermissionSources(context.launchMode === 'mindshub' ? context.projectId : undefined);
+  const sources = await askPermissionSources(context.launchMode === 'mindshub');
   if (!sources) return false;
   const [checkout] = expandCheckouts(context.checkouts ?? [], homedir());
   const { keys } = await readAskClaudeKeys({ workingFolder: checkout?.path ?? null, baseRef: checkout?.baseRef ?? null }, sources);
@@ -855,7 +857,7 @@ export function createAppFactoryLauncher(
       if (projectId) {
         try {
           const home = activeAccountDataRoot();
-          const dir = home && hostedClaudeConfigDir(home, projectId);
+          const dir = home && hostedClaudeConfigDir(home);
           return dir ? (await hostedTelemetryEnvironment(sources, dir)).choice : TELEMETRY_WHEN_UNREADABLE;
         } catch {
           return TELEMETRY_WHEN_UNREADABLE;
@@ -874,23 +876,27 @@ export function createAppFactoryLauncher(
       harnessSessionId, configDir: claudeConfigLocations(env, homedir()).configDir,
     }),
     mintTokens: () => mintCapabilityTokens(),
-    importHostedTranscript: async ({ projectId, cwd, harnessSessionId, env, stopped }) => {
+    hostedSetupUnfinished: async () => {
+      const home = activeAccountDataRoot();
+      return home !== null && await hostedClaudeSetupUnfinished(home);
+    },
+    importHostedTranscript: async ({ cwd, harnessSessionId, env, stopped }) => {
       const home = activeAccountDataRoot();
       try {
         if (!home) throw new Error();
-        await importHostedClaudeTranscript(home, projectId, cwd, harnessSessionId, claudeConfigLocations(env, homedir()).configDir, stopped);
+        await importHostedClaudeTranscript(home, cwd, harnessSessionId, claudeConfigLocations(env, homedir()).configDir, stopped);
       } catch {
         throw new MindsHubLaunchError('The saved Claude Code conversation could not be opened on your sign-in.');
       }
     },
     inferenceIdentityReady: factoryInferenceIdentityReady,
-    prepareHostedClaude: async ({ sessionId, projectId, cwd, env }) => {
+    prepareHostedClaude: async ({ sessionId, cwd, env }) => {
       const home = activeAccountDataRoot();
-      if (!home || !projectId) throw new MindsHubLaunchError('The project is unavailable.');
+      if (!home) throw new MindsHubLaunchError('Your Cowork account folder is unavailable.');
       const proxyPort = hosted.proxyPort();
       if (await claudeLoginPinned({ projectDir: cwd, proxyPort })) throw new MindsHubLaunchError('Claude Code settings require a specific sign-in or provider.');
       const personalDir = claudeConfigLocations(env, homedir()).configDir;
-      const configDir = await prepareMindsHubConfig(home, projectId, cwd, personalDir, proxyPort);
+      const configDir = await prepareMindsHubConfig(home, cwd, personalDir, proxyPort);
       const { env: hostedEnv, choice: telemetryChoice } = await hostedTelemetryEnvironment({
         tabEnv: env, configDir: personalDir, managedDir: managedSettingsDir(),
       }, configDir);

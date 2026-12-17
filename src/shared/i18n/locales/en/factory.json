@@ -565,6 +565,7 @@
     "questionCount": "{count, plural, one {# question} other {# questions}}",
     "plan": {
       "keepPlanning": "Keep planning",
+      "keepPlanningNote": "What should the plan change?",
       "approveFix": "Approve fix plan",
       "approveBuild": "Approve build plan",
       "fixQuestion": "Approve {agent}’s fix plan?",
@@ -987,7 +988,16 @@
       "failed": "Continue didn’t reach {agent}. Try again.",
       "notDue": "{agent} already went on after your sign-off, so Continue has nothing to send.",
       "onItsWay": "The sign-off line is on its way to {agent}. If {agent} doesn’t start soon, try again.",
-      "queued": "The sign-off line waits in {agent}’s queue, under its Terminal."
+      "queued": "The sign-off line waits in {agent}’s queue, under its Terminal.",
+      "plan": {
+        "approvedHead": "You approved the plan {time}, and {agent} has not started its next turn.",
+        "sentBackHead": "You chose Keep planning {time}, and {agent} has not started its next turn.",
+        "approvedLine": "Continue sends {agent} the line that your approval sends, so it goes on from its plan.",
+        "sentBackLine": "Continue sends {agent} the line that Keep planning sends, so it revises its plan to your note.",
+        "queued": "The line of your answer waits in {agent}’s queue, under its Terminal.",
+        "notDue": "{agent} already went on after your answer to its plan, so Continue has nothing to send.",
+        "onItsWay": "The line of your answer is on its way to {agent}. If {agent} doesn’t start soon, try again."
+      }
     },
     "messages": "Messages",
     "terminalUnavailable": "This agent’s Terminal is unavailable.",
@@ -1512,6 +1522,7 @@
       "no_input_state": "Waits until {agent} can take text.",
       "stopped": "Waits until {agent} resumes.",
       "writer_paused": "Waits while Factory pauses {agent}.",
+      "writer_working": "Waits until {agent}’s turn ends.",
       "unsent_text": "{agent} may have your unsent text or an open menu: Send anyway, or Copy as Markdown.",
       "input_not_clear": "{agent}’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown."
     },

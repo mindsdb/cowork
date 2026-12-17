@@ -911,6 +911,23 @@ describe("a Codex writer's plan", () => {
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('codex-plan-1', { decision: 'approve_review_edits', opened_seq: 31 });
   });
 
+  /* Keep planning's note stays in plan_review, which the agent reads at the
+     line Cowork types (`plan_line` in cowork-server). */
+  it('offers Keep planning with its note on a Codex tab writer’s plan, and only there', async () => {
+    const tabPlan: FactoryAsk = { ...codexPlan, harness: 'codex_tab' };
+    const view = render(cards([tabPlan], { agentRow: () => row('build', 'high') }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep planning' }));
+    const note = screen.getByRole('textbox', { name: 'What should the plan change?' });
+    expect(note).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Keep planning' })).toBeDisabled();
+    fireEvent.change(note, { target: { value: 'Split the migration first.' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Keep planning' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('codex-plan-1', { decision: 'send_back', opened_seq: 31, note: 'Split the migration first.' });
+    view.rerender(cards([{ ...codexPlan, ask_id: 'codex-plan-2' }], { agentRow: () => row('build', 'high') }));
+    expect(screen.queryByRole('button', { name: 'Keep planning' })).toBeNull();
+  });
+
   it('says no effort once the plan is answered, and names Codex on the user’s sign-in by its path', () => {
     const debugPlan: FactoryAsk = { ...codexPlan, harness: 'codex_tab', handoff: { kind: 'plan', flow_agent: 'debug', report_written: false } };
     const view = render(cards([debugPlan], { agentRow: () => row('debug', 'medium') }));
