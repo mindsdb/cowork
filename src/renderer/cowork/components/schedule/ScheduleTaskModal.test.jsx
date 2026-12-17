@@ -286,8 +286,9 @@ describe('ScheduleTaskModal — connections', () => {
     renderModal({ connectors: [own, shared] });
     await openList();
 
-    expect(screen.getAllByRole('checkbox', { name: /Sales/ })).toHaveLength(2);
-    expect(screen.getAllByRole('checkbox', { name: /Shared with you/ })).toHaveLength(1);
+    const [ownBox, sharedBox] = screen.getAllByRole('checkbox', { name: /Sales/ });
+    expect(ownBox).not.toHaveAccessibleName(/Shared with you/);
+    expect(sharedBox).toHaveAccessibleName(/Shared with you/);
     expect(warn.mock.calls.some(([message]) => String(message).includes('same key'))).toBe(false);
     warn.mockRestore();
   });
