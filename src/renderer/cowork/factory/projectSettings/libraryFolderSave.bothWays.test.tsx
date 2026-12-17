@@ -11,7 +11,7 @@
  * Each column is this file, as it is now, run on that commit's code: the base
  * commit's and the last commit that changed the row's Save. Otherwise it
  * checks this build against the head column, and the head column against the
- * base's. An earlier head column stays beside them as a record.
+ * base's. Earlier head columns stay beside them as a record.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -246,7 +246,7 @@ const CASES: readonly Case[] = [
 
 const FIXTURES = join(__dirname, '__fixtures__');
 const fixture = (sha: string) => join(FIXTURES, `library-folder-save-both-ways-${sha}.json`);
-const HEAD = '6e577fbaa';
+const HEAD = '025db3bb9';
 const BASE = '6e5afa0e7';
 
 interface Column {
