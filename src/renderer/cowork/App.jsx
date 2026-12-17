@@ -36,6 +36,7 @@ import { usePageUpdateStart } from './factory/start/pageUpdateStart';
 import { useTodoStart } from './factory/start/todoStart';
 import { CaptureDialog } from './factory/capture/CaptureDialog';
 import { useModelMenuSync } from './factory/start/modelMenuSync';
+import { useCoordinatorOnEntry } from './factory/coordinator/useCoordinatorOnEntry';
 import { ConfirmModal } from './components/ConfirmModal';
 import { DeleteTaskWork, confirmedTaskWork, hasTaskWorkNote, removalWarning } from './components/DeleteTaskWork';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
@@ -4037,7 +4038,9 @@ function AppCore() {
     view: activeFactoryView, itemId: factoryItemId, notificationsUnavailable: factoryNotificationsUnavailable,
     navigationKey: factoryNavigationKey, openAsk } = useFactoryWindow({
     scope: codeSkillScopeKey, enabled: factoryModeEnabled, selectedMode: localWorkspaceMode, active: factoryKeysActive,
-    bringToFront: () => { setSettingsOpen(false); changeWorkspace('factory'); },
+    // A notification, an ask or an agent's open brings Factory forward on a
+    // place of its own, which the coordinator's entry leaves on screen.
+    bringToFront: () => { coordinatorEntry.arriveWithDestination(); setSettingsOpen(false); changeWorkspace('factory'); },
     dismissDrawer: () => { if (sidebarPopout) setNavPopoutOpen(false); },
     revealSidebar: () => sidebarPopout ? setNavPopoutOpen(true) : setSidebarCollapsed(false),
   });
@@ -7902,6 +7905,17 @@ function AppCore() {
   // sidecar hears the menu as it loads or changes, and at each stream open.
   useModelMenuSync({ enabled: factoryModeEnabled, models: factoryModels, modelMeta: factoryModelMeta,
     streamOpens: factoryInbox.load.streamOpens });
+  // Entering Factory, a launch straight into it included, or picking a
+  // project there opens the project's Coordinator page and starts or resumes
+  // its coordinator (useCoordinatorOnEntry).
+  const coordinatorEntry = useCoordinatorOnEntry({
+    storeKey: codeSkillScopeKey,
+    ready: effectiveWorkspaceMode === 'factory' && factoryRestore.ready && factoryInbox.load.snapshot !== null,
+    projectId: coordinatorProjectId ?? null,
+    catalog: { models: factoryModels, modelMeta: factoryModelMeta },
+    route: workspacePanes.route,
+    open: workspacePanes.open,
+  });
   const modelOptions = selectedModel && selectedModel.id !== MODEL_ROUTER_ID && !models.some((m) => m.id === selectedModel.id)
     ? [selectedModel, ...models]
     : models;

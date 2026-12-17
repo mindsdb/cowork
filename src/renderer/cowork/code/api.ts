@@ -4,6 +4,7 @@ import { getApiOrigin, isElectron, serverStart, type ServerControlResult } from 
 import { getCodeFixtureApi } from './fixtures';
 import { skillSourceFolderPath, TEAM_SKILL_FOLDER_PATH, type SkillSourceKind } from './skillFolderContract';
 import type { RepositoryStatus, TaskRepositorySetup } from './repositorySetupModels';
+import { readErrorHeaders } from '../lib/httpRefusal';
 import { workspaceReasonText } from './workspaceMode';
 import type {
   CodeComputer,
@@ -939,25 +940,14 @@ export async function requestJson<T>(path: string, init?: RequestInit, policy: R
     // The server names actionable failures in a header so the UI can offer a
     // fix (a missing Git identity, a sign-in that no longer matches), and
     // names a refused workspace mode so its reason reads in the UI's language.
-    const code = response.headers?.get?.('X-MindsHub-Error-Code');
-    const error = new Error(workspaceReasonText(code, errorFolder(response), detail)) as CodingRequestError;
+    const { code, folder } = readErrorHeaders(response.headers);
+    const error = new Error(workspaceReasonText(code, folder, detail)) as CodingRequestError;
     error.status = response.status;
     if (code) error.code = code;
     throw error;
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
-}
-
-// The folder is percent-encoded because a header carries only Latin-1.
-function errorFolder(response: Response): string | null {
-  const encoded = response.headers?.get?.('X-MindsHub-Error-Folder');
-  if (!encoded) return null;
-  try {
-    return decodeURIComponent(encoded);
-  } catch {
-    return null;
-  }
 }
 
 async function ensureCodeService(): Promise<void> {

@@ -930,6 +930,11 @@
     "locationHelpDefault": "默认情况下，Cowork 会为项目创建一个新文件夹。",
     "changeFolder": "更改文件夹",
     "useExistingFolder": "使用现有文件夹",
+    "locationRefused": {
+      "location_agent_config": "Cowork 无法将 {folder} 用作此项目的位置。该文件夹是存放你的智能体设置或密钥的文件夹（例如 ~/.ssh 或 ~/.claude），或包含这类文件夹，或位于其中。项目的智能体会直接编辑其位置中的文件，不会先询问。请选择其他文件夹。",
+      "location_cowork_data": "Cowork 无法将 {folder} 用作此项目的位置。该文件夹是 Cowork 存放自身数据和密钥的文件夹（例如 ~/.anton），或包含这类文件夹，或位于其中。请选择其他文件夹。",
+      "location_project_folder": "Cowork 无法将 {folder} 用作此项目的位置。该文件夹是另一个项目的文件夹或额外文件夹，或包含这类文件夹，或位于其中，两个项目的智能体会编辑相同的文件。请选择其他文件夹。"
+    },
     "clear": "清除",
     "filesLabel": "文件",
     "optional": "（可选）",

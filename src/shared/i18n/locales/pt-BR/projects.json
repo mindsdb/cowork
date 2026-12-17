@@ -930,6 +930,11 @@
     "locationHelpDefault": "Por padrão, o Cowork cria uma pasta nova para o projeto.",
     "changeFolder": "Trocar pasta",
     "useExistingFolder": "Usar uma pasta existente",
+    "locationRefused": {
+      "location_agent_config": "O Cowork não pode usar {folder} como local deste projeto. A pasta é, contém ou está dentro de uma pasta com as configurações ou as chaves dos seus agentes, como ~/.ssh ou ~/.claude, e os agentes de um projeto editam os arquivos do local dele sem perguntar. Escolha outra pasta.",
+      "location_cowork_data": "O Cowork não pode usar {folder} como local deste projeto. A pasta é, contém ou está dentro de uma pasta onde o Cowork guarda os próprios dados e chaves, como ~/.anton. Escolha outra pasta.",
+      "location_project_folder": "O Cowork não pode usar {folder} como local deste projeto. A pasta é, contém ou está dentro da pasta ou de uma pasta extra de outro projeto, e os agentes dos dois projetos editariam os mesmos arquivos. Escolha outra pasta."
+    },
     "clear": "Limpar",
     "filesLabel": "Arquivos",
     "optional": "(opcional)",

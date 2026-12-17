@@ -17,7 +17,7 @@ import { FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_ATTEMPT_HEADER } from '.
 import { withQuickEditGroup } from './lib/quickEditGroup';
 import { isAntonConfigError } from './lib/antonErrors';
 import { ADDON_REQUEST_TIMEOUT_MS, foldAddonMessages, isValidLocalKey } from './lib/addons';
-import { NO_SERVER_ANSWER_CODE, readRefusalBody, readRefusalObject, readRetryAfter, refusalMessage } from './lib/httpRefusal';
+import { NO_SERVER_ANSWER_CODE, readErrorHeaders, readRefusalBody, readRefusalObject, readRetryAfter, refusalMessage } from './lib/httpRefusal';
 import { host } from '../platform/host';
 import { refusedUploadsSentence, splitRefusedUploads } from './lib/uploadFileTypes';
 import { withoutNotionPageNotes, stripNotionPageNoteFromTitle } from './lib/notionPageNote';
@@ -228,10 +228,14 @@ function dedupe(key, factory, { forceFresh = false } = {}) {
 }
 
 /**
- * A refused request, with what its body and headers said about it.
+ * A refused request, with what its body and headers said about it. `code` is
+ * the body's code; `header_code` and `header_folder` are the code and folder
+ * the X-MindsHub-Error-Code and X-MindsHub-Error-Folder headers name.
  * @typedef {Error & {
  *   status: number,
  *   code: string|null,
+ *   header_code: string|null,
+ *   header_folder: string|null,
  *   retry_after: number|null,
  *   retry_at: string|null,
  *   body: Record<string, unknown>|null,
@@ -290,10 +294,11 @@ async function responseError(res, fallback, { fileUpload = false } = {}) {
   const { message, code } = readRefusalBody(text);
   const { retry_after, retry_at } = readRetryAfter(res.headers?.get?.('Retry-After'));
   const err = /** @type {RefusalError} */ (new Error(refusalMessage({ status: res.status, message, fallback, fileUpload })));
+  const named = readErrorHeaders(res.headers);
   err.status = res.status;
-  /* A route that sends its code only in X-MindsHub-Error-Code, beside a
-     sentence in the body, such as the adapt route's refusals, still names it. */
-  err.code = code ?? res.headers?.get?.('X-MindsHub-Error-Code') ?? null;
+  err.code = code;
+  err.header_code = named.code;
+  err.header_folder = named.folder;
   err.retry_after = retry_after;
   err.retry_at = retry_at;
   err.body = readRefusalObject(text);

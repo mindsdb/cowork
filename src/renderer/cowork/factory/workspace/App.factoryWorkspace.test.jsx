@@ -39,6 +39,14 @@ const spies = vi.hoisted(() => ({
   endAgent: vi.fn(),
   stopNow: vi.fn(),
   stopAllNow: vi.fn(),
+  /* Whether the shell runs Claude Code tabs, which a coordinator starts on. */
+  hostedClaude: false,
+  /* The coordinator's start, and main's launch and resume of its tab. */
+  startCoordinator: vi.fn(),
+  launch: vi.fn(),
+  resumeStopped: vi.fn(),
+  /* The coordinator start card's kept pick, or null for the card's own. */
+  composerPick: null,
 }));
 
 // The Inbox's two reads, answered from the test's snapshot, and a project's
@@ -102,11 +110,25 @@ vi.mock('../../../platform/host', async (importOriginal) => {
     },
     getAccessToken: vi.fn(async () => spies.account && ('header.' + btoa(JSON.stringify({ sub: spies.account, activate_organization: spies.organization && { id: spies.organization } })) + '.sig')),
     factoryLaunch: { ...actual.factoryLaunch, agents: async () => spies.hostedAgents,
-      endAgent: spies.endAgent, stopNow: spies.stopNow, stopAllNow: spies.stopAllNow },
+      endAgent: spies.endAgent, stopNow: spies.stopNow, stopAllNow: spies.stopAllNow,
+      supportsHostedClaude: () => spies.hostedClaude, launch: spies.launch, resumeStopped: spies.resumeStopped },
     factoryWorkspace: { read: spies.readWorkspace, save: spies.saveWorkspace, captureClose: vi.fn(async () => {}), onClosePane: () => () => {} },
     getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
     isElectron: false,
   };
+});
+
+// The coordinator's start, which entering Factory sends; its read answers
+// from the snapshot through authFetch above.
+vi.mock('../coordinator/coordinatorApi', async (importOriginal) => ({
+  ...(await importOriginal()),
+  startCoordinator: (...args) => spies.startCoordinator(...args),
+}));
+
+// The coordinator start card's kept pick, which a start with no click goes on.
+vi.mock('../coordinator/composerPick', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, readComposerPick: (...args) => spies.composerPick ?? actual.readComposerPick(...args) };
 });
 
 vi.mock('../../code/codeModeAccess', async (importOriginal) => ({
@@ -272,6 +294,11 @@ beforeEach(() => {
   spies.endAgent.mockReset();
   spies.stopNow.mockReset();
   spies.stopAllNow.mockReset();
+  spies.hostedClaude = false;
+  spies.startCoordinator.mockReset().mockRejectedValue(new Error('No coordinator start in this test'));
+  spies.launch.mockReset().mockResolvedValue({ ok: false, refusal: { code: 'unsupported' } });
+  spies.resumeStopped.mockReset().mockResolvedValue({ ok: false, reason: 'not_found' });
+  spies.composerPick = null;
   window.localStorage.clear();
   /* The window's stream opens on a later tick, as a connected Cowork's does,
      so Close and Drop can start. A test of a down stream installs its own. */
@@ -1845,5 +1872,69 @@ describe('the Factory connection', () => {
     } finally {
       Object.assign(host, real);
     }
+  });
+});
+
+describe('the coordinator on entering Factory', { timeout: 30_000 }, () => {
+  beforeEach(() => {
+    /* A signed-in home whose Factory window has no saved layout yet. */
+    spies.account = 'alice';
+    spies.readWorkspace.mockResolvedValue({ scope: 'alice-store', layout: null });
+    spies.hostedClaude = true;
+    /* A start with no click runs on a MindsHub pick alone. */
+    spies.composerPick = { pick: { model: null, effort: null, ultracode: false, launch_mode: 'mindshub' }, own: false };
+    spies.startCoordinator.mockResolvedValue({ kind: 'started', receipt: { proposal_ask_id: 'coord-ask', name: 'coord-general' } });
+    spies.launch.mockResolvedValue({ ok: true, agent: { sessionId: 'coord-1', workItemId: null } });
+  });
+  const settled = () => act(() => new Promise(resolve => { setTimeout(resolve, 0); }));
+
+  it('opens the Coordinator page and starts its coordinator once on a click into Factory, and nothing more on focus', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await waitFor(() => expect(spies.launch).toHaveBeenCalledOnce());
+    expect(spies.startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ project_id: general.id }));
+    expect(spies.launch).toHaveBeenCalledWith('coord-ask', undefined, { checkContext: { projectId: general.id, flowAgent: 'coordinator' } });
+    expect(await waitFor(() => shownView('Coordinator'))).toBeVisible();
+    expect(welcome()).toBeNull();
+    fireEvent.focus(window);
+    await settled();
+    expect(spies.startCoordinator).toHaveBeenCalledOnce();
+  });
+
+  it('does the same on a launch straight into Factory, once its window is restored', async () => {
+    spies.account = 'alice';
+    let finishRead;
+    spies.readWorkspace.mockImplementation(() => new Promise(resolve => { finishRead = resolve; }));
+    render(<App />);
+    await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
+    await settled();
+    expect(spies.startCoordinator).not.toHaveBeenCalled();
+    await act(async () => finishRead({ scope: 'alice-store', layout: { ...initialWorkspace(), mode: 'factory' } }));
+    await waitFor(() => expect(spies.startCoordinator).toHaveBeenCalledOnce());
+    expect(await waitFor(() => shownView('Coordinator'))).toBeVisible();
+  });
+
+  it("brings nothing more when the user opens another project's work item", async () => {
+    spies.inboxState = fourGroups();
+    spies.inboxState.work_items[1].project_id = other.id;
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await waitFor(() => expect(spies.startCoordinator).toHaveBeenCalledOnce());
+    await user.click(await within(groups()).findByText('B runs'));
+    await screen.findByRole('heading', { name: 'B runs' });
+    await settled();
+    expect(spies.startCoordinator).toHaveBeenCalledOnce();
+  });
+
+  it('opens Welcome and brings nothing in a shell that runs no Claude Code tab', async () => {
+    spies.hostedClaude = false;
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    expect(await screen.findByRole('heading', { name: 'Start in general-id' }, BOOT)).toBeVisible();
+    await settled();
+    expect(spies.startCoordinator).not.toHaveBeenCalled();
   });
 });

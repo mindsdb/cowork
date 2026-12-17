@@ -328,7 +328,8 @@ import {
   COWORK_TOOLS, SIDELOAD_PATH, type AgentLatestPage, type SideloadAnswer,
   FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
   LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, PROJECT_PAGE_KINDS,
-  LIBRARY_FOLDER_CLASH_KINDS, type LibraryFolderClashKind, type LibraryFolderRefusal, type LibraryFolderRefused,
+  LIBRARY_FOLDER_CLASH_KINDS, LIBRARY_SKIP_REASONS, LIBRARY_SKIPPED_FILES_LIMIT, type LibraryFolderClashKind,
+  type LibraryFolderRefusal, type LibraryFolderRefused, type SkippedFile,
   type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderSave,
   type ProjectLibraryFolderPlan, type ProjectLibraryFolderPlanRequest, type ProjectPageFile, type ProjectPageFileOffer,
   type ProjectPageHandOver,
@@ -699,7 +700,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       readonly coordinator: {
         readonly session_id: string; readonly name: string; readonly state: SessionState; readonly launched_at: string;
         readonly launch_seq: number; readonly harness: 'claude_code' | 'codex_tab';
-        readonly launch_mode?: 'own_login' | 'mindshub' | null;
+        readonly launch_mode?: 'own_login' | 'mindshub' | null; readonly left_stopped: boolean;
       } | null;
       readonly replies: readonly {
         readonly id: string; readonly sender: string; readonly subject: string; readonly body: string; readonly sent_at: string;
@@ -2229,7 +2230,8 @@ describe('the factory launch contract with the sidecar', () => {
     const notNow = { decision: 'not_now', opened_seq: 18, memory_level: 'warning' } satisfies FactoryProposalAnswer;
     const panel = {
       project_id: request.project_id, name: 'coord-alpha',
-      coordinator: { session_id: 's1', name: 'coord-alpha', state: 'stopped', launched_at: '2026-12-04T11:00:00Z', launch_seq: 4, harness: 'claude_code', launch_mode: 'mindshub' },
+      coordinator: { session_id: 's1', name: 'coord-alpha', state: 'stopped', launched_at: '2026-12-04T11:00:00Z', launch_seq: 4, harness: 'claude_code', launch_mode: 'mindshub',
+        left_stopped: true },
       lifecycle: { session_id: 's1', ask_id: 'ask-1', kind: 'coordinator_replace', stage: 'review', stopped_at: '2026-12-04T12:00:00Z',
         note: { page_id: 'note-1', version: 1, markdown: 'Build the tests', written_at: '2026-12-04T11:59:00Z',
           writer_kind: 'session', writer_name: 'coord-alpha', changed_since_stop: false } },
@@ -2565,7 +2567,7 @@ describe('the factory launch contract with the sidecar', () => {
   it.skipIf(!sidecar)("accepts the coordinator's session in the paired sidecar, which serves no new-work coordinator setting", () => {
     const session = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', name: 'coord-alpha', state: 'stopped',
-      launched_at: '2026-12-13T02:00:00Z', launch_seq: 3, harness: 'codex_tab', launch_mode: null,
+      launched_at: '2026-12-13T02:00:00Z', launch_seq: 3, harness: 'codex_tab', launch_mode: null, left_stopped: false,
     } satisfies FactoryCoordinatorSession;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
@@ -4222,18 +4224,20 @@ describe('the send record contract with the sidecar', () => {
 describe('the Library folder contract with the sidecar', () => {
   const folderValues = {
     FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
-    LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+    LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_SKIPPED_FILES_LIMIT,
   };
 
-  it('pins the routes, the limits, the over-limit kinds and the refusal codes', () => {
+  it('pins the routes, the limits, the over-limit kinds, the skip reasons and the refusal codes', () => {
     expect(folderValues).toEqual({
       FACTORY_PROJECT_LIBRARY_FOLDER_PATH: '/api/v1/factory/projects/{project_id}/library-folder',
       FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH: '/api/v1/factory/projects/{project_id}/library-folder/listing',
       FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH: '/api/v1/factory/projects/{project_id}/library-folder/plan',
       LIBRARY_FOLDER_FILE_LIMIT: 50_000,
       LIBRARY_FOLDER_WALK_ENTRY_LIMIT: 1_000_000,
+      LIBRARY_SKIPPED_FILES_LIMIT: 1000,
     });
     expect(LIBRARY_FOLDER_LIMITS).toEqual(['markdown_files', 'entries']);
+    expect(LIBRARY_SKIP_REASONS).toEqual(['too_large', 'not_utf8', 'unreadable', 'name']);
     expect(LIBRARY_FOLDER_REFUSALS).toEqual([
       'library_folder_not_found', 'library_folder_link', 'library_folder_data_folder', 'library_folder_project_folder',
       'library_folder_in_use', 'library_folder_too_large', 'library_folder_file_exists', 'library_folder_already_set',
@@ -4303,7 +4307,8 @@ describe('the Library folder contract with the sidecar', () => {
       | 'project_page_files'>();
     expectTypeOf<keyof ProjectPageFile>().toEqualTypeOf<'path' | 'kind'>();
     expectTypeOf<Exclude<keyof ProjectLibraryFolderListing, keyof ProjectLibraryFolder>>().toEqualTypeOf<
-      'listed' | 'unlisted_files' | 'unread_folders'>();
+      'listed' | 'unlisted_files' | 'unread_folders' | 'skipped_files'>();
+    expectTypeOf<keyof SkippedFile>().toEqualTypeOf<'path' | 'reason'>();
     expectTypeOf<keyof ProjectLibraryFolderSave>().toEqualTypeOf<'folder' | 'hand_over'>();
     expectTypeOf<keyof ProjectPageHandOver>().toEqualTypeOf<'path' | 'sha256'>();
     expectTypeOf<keyof ProjectLibraryFolderPlanRequest>().toEqualTypeOf<'folder'>();
@@ -4321,9 +4326,10 @@ describe('the Library folder contract with the sidecar', () => {
     } satisfies ProjectLibraryFolder;
     /* A listing that found the folder over the entry limit, so the sidecar
        validates a named over-limit kind as well as none, with counts of the
-       files and folders it skipped. */
+       files and folders it skipped and a skipped file for each reason. */
     const listing = {
-      ...saved, over_limit_at: '2026-12-09T20:00:01Z', over_limit: 'entries', listed: 0, unlisted_files: 2, unread_folders: 1,
+      ...saved, over_limit_at: '2026-12-09T20:00:01Z', over_limit: 'entries', listed: 0, unlisted_files: 5, unread_folders: 1,
+      skipped_files: LIBRARY_SKIP_REASONS.map((reason) => ({ path: `skipped/${reason}.md`, reason })),
     } satisfies ProjectLibraryFolderListing;
     const sha256 = 'a'.repeat(64);
     const save = { folder: '/Users/me/notes', hand_over: [{ path: 'log.md', sha256 }] } satisfies ProjectLibraryFolderSave;
@@ -4375,6 +4381,7 @@ describe('the Library folder contract with the sidecar', () => {
       'print(json.dumps({',
       '  "values": {k: getattr(contract, k) for k in sys.argv[1:]},',
       '  "limits": list(get_args(contract.LibraryFolderLimit)),',
+      '  "skip_reasons": list(get_args(contract.LibrarySkipReason)),',
       '  "refusals": list(get_args(contract.LibraryFolderRefusal)),',
       '  "clash_kinds": list(get_args(contract.LibraryFolderClashKind)),',
       '  "routes": sorted([m, FACTORY_PREFIX + r.path, r.response_model.__name__] for r in router.routes for m in r.methods),',
@@ -4394,6 +4401,7 @@ describe('the Library folder contract with the sidecar', () => {
     const contract = JSON.parse(output);
     expect(contract.values).toEqual(folderValues);
     expect(contract.limits).toEqual([...LIBRARY_FOLDER_LIMITS]);
+    expect(contract.skip_reasons).toEqual([...LIBRARY_SKIP_REASONS]);
     expect(contract.refusals).toEqual([...LIBRARY_FOLDER_REFUSALS]);
     expect(contract.clash_kinds).toEqual([...LIBRARY_FOLDER_CLASH_KINDS]);
     expect(contract.routes).toEqual([

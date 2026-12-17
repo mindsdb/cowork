@@ -171,7 +171,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
       handleClose();
       await onSaved(saved, { adapted: true });
     } catch (err) {
-      const refusal = adaptTeamItemId ? adaptRefusalKey(err?.code, err?.status) : null;
+      const refusal = adaptTeamItemId ? adaptRefusalKey(err?.code ?? err?.header_code, err?.status) : null;
       onError?.(refusal ? t(refusal, { name: draft.label }) : err?.message || t('skillCard.saveFailed'));
     } finally {
       setBusy(false);

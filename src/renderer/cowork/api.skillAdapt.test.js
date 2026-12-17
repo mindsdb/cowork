@@ -51,17 +51,17 @@ describe('adapting a Factory built-in', () => {
       .catch((e) => e);
 
     expect(err.message).toBe('The clone is gone.');
-    expect([err.status, err.code]).toEqual([409, 'team_skill_unavailable']);
+    expect([err.status, err.code, err.header_code]).toEqual([409, null, 'team_skill_unavailable']);
   });
 
-  it("keeps the body's own code over the header's", async () => {
+  it("keeps the body's own code apart from the header's", async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ detail: { message: 'No.', code: 'body_code' } }), {
       status: 409, headers: { 'Content-Type': 'application/json', 'X-MindsHub-Error-Code': 'header_code' },
     }));
 
     const err = await adaptSkill('deploy-check', { form: 'copy', declarative: 'Run.' }).catch((e) => e);
 
-    expect(err.code).toBe('body_code');
+    expect([err.code, err.header_code]).toEqual(['body_code', 'header_code']);
   });
 
   it('forwards only the named Factory references and preserves an explicit empty or inherited value', async () => {

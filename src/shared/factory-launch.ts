@@ -444,6 +444,39 @@ export const RESUME_FAILURES = [
 ] as const;
 export type ResumeFailure = (typeof RESUME_FAILURES)[number];
 
+/* What makes a bring of a project's coordinator with no click: entering
+   Factory, or the user's pick of a project there. */
+export const COORDINATOR_BRING_TRIGGERS = ['entry', 'pick'] as const;
+export type CoordinatorBringTrigger = (typeof COORDINATOR_BRING_TRIGGERS)[number];
+
+/* What such a bring did: the step it brought (start, resume), or why it
+   brought none. Its desktop.log line names it (coordinator_bring in
+   diagnostics.ts). */
+export const COORDINATOR_BRINGS = [
+  'start', 'resume', 'read_failed', 'replace_open', 'left_stopped', 'running', 'failed_already_resumed', 'own_sign_in',
+  'joined', 'dropped', 'held', 'not_ready',
+] as const;
+export type CoordinatorBring = (typeof COORDINATOR_BRINGS)[number];
+
+/* A Factory project's id, which the sidecar makes: a lowercase UUID. */
+export const PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/* One bring of a project's coordinator with no click, for desktop.log. */
+export interface CoordinatorBringLog {
+  readonly trigger: CoordinatorBringTrigger;
+  readonly projectId: string;
+  readonly bring: CoordinatorBring;
+}
+
+/* The line the window sent, or null for anything else. */
+export function parseCoordinatorBringLog(value: unknown): CoordinatorBringLog | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { trigger, projectId, bring } = value as Record<string, unknown>;
+  if (!(COORDINATOR_BRING_TRIGGERS as readonly unknown[]).includes(trigger) || !(COORDINATOR_BRINGS as readonly unknown[]).includes(bring)
+    || typeof projectId !== 'string' || !PROJECT_ID_PATTERN.test(projectId)) return null;
+  return { trigger: trigger as CoordinatorBringTrigger, projectId, bring: bring as CoordinatorBring };
+}
+
 /* Resume's outcome. `reason` says why nothing launched. A relaunch that one
    of the Project's extra folders stopped, by the sidecar's refusal or by
    desktop main's own check, names that folder, or null when the sidecar's
@@ -708,6 +741,9 @@ export interface FactoryLaunchBridge {
      session without a tab. The sidecar decides the rest, and refuses a launch
      that doesn't take a resume, as one End ruled out. */
   resumeStopped?(sessionId: string, launch: StoppedLaunch): Promise<ResumeResult>;
+  /* Writes one line to desktop.log for a bring of a project's coordinator
+     with no click. Desktop main keeps only a line it reads. */
+  logCoordinatorBring?(line: CoordinatorBringLog): void;
   /* The restore card for the current store, or null when none shows. */
   restoreCard?(): Promise<RestoreCard | null>;
   /* Closes the card until Cowork closes unexpectedly again. */

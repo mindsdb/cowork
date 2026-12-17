@@ -3,7 +3,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { utilityProcess, type BrowserWindow } from 'electron';
 
 const electron = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>() }));
@@ -63,6 +63,7 @@ import { WorkspaceStore } from './workspace';
 import type { AgentStops } from './agent-stop';
 import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import { IPC } from '../../shared/ipc-channels';
+import { setDiagnosticSink } from '../../shared/diagnostics';
 import { WORKTREE_INVALID_REQUEST, WORKTREE_UNREACHABLE } from '../../shared/factory-worktree';
 import type { FactoryLauncher, FactoryLauncherDeps, LaunchRecovery } from './launcher';
 import type { LaunchPreflight } from './launch-checks';
@@ -1683,6 +1684,27 @@ describe('the restore IPC', () => {
       expect(await call(IPC.FACTORY_RESUME_STOPPED, fromTop, AGENT, launch)).toEqual({ ok: false, reason: 'not_found' });
     }
     expect(fake.resumeStopped).not.toHaveBeenCalled();
+  });
+
+  /* A coordinator's bring with no click writes one desktop.log line, of a
+     fixed shape, for the top frame alone. */
+  it('writes a bring line for the top frame alone, and only of its fixed shape', async () => {
+    const lines: string[] = [];
+    setDiagnosticSink(line => { lines.push(line); });
+    onTestFinished(() => setDiagnosticSink(null));
+    let access = true;
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => access, undefined, undefined, cards());
+    const line = { trigger: 'entry', projectId: AGENT, bring: 'own_sign_in' };
+    await call(IPC.FACTORY_COORDINATOR_BRING_LOG, fromTop, line);
+    for (const refused of [undefined, null, 'entry', [line], { ...line, trigger: 'focus' }, { ...line, bring: 'started' },
+      { ...line, projectId: 'my project' }, { ...line, projectId: AGENT.toUpperCase() }, { ...line, projectId: undefined }]) {
+      await call(IPC.FACTORY_COORDINATOR_BRING_LOG, fromTop, refused);
+    }
+    await call(IPC.FACTORY_COORDINATOR_BRING_LOG, fromSubframe, line);
+    access = false;
+    await call(IPC.FACTORY_COORDINATOR_BRING_LOG, fromTop, line);
+    const brings = lines.map(text => JSON.parse(text)).filter(entry => entry.event === 'factory_coordinator_bring');
+    expect(brings).toEqual([expect.objectContaining({ log_level: 'INFO', bring_trigger: 'entry', project_id: AGENT, bring: 'own_sign_in' })]);
   });
 
   it("drops a stopped agent's resume answer once the document changed during the relaunch", async () => {
