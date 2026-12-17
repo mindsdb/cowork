@@ -1,0 +1,1 @@
+In a project that shares its pages, `library_read` answers a path, a file name or a title that opens nothing with `not_found` and `nearest`: at most five of the pages `project_context` lists for the caller, each with its title, path and page ID. The list is reference data and holds no page the caller can't read.
