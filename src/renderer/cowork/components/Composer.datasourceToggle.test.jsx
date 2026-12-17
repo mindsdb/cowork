@@ -54,6 +54,19 @@ describe('the connector toggles', () => {
     expect(screen.getByText('Postgres')).toBeInTheDocument();
   });
 
+  it('tells your own database from a shared one with the same name', async () => {
+    const own = { engine: 'postgres', name: 'Sales', datasourceId: 80 };
+    const shared = { engine: 'postgres', name: 'Sales', datasourceId: 69, sharedWithYou: true };
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderComposer({ connectors: [own, shared] });
+    await openTheConnectorsMenu();
+
+    const names = (await screen.findAllByRole('switch')).map((s) => s.getAttribute('aria-label'));
+    expect(names).toEqual(['Disable Postgres · Sales for this chat', 'Disable Postgres · Sales · Shared with you for this chat']);
+    expect(warn.mock.calls.some(([message]) => String(message).includes('same key'))).toBe(false);
+    warn.mockRestore();
+  });
+
   it('lists a cloud database connection beside the OAuth ones', async () => {
     renderComposer();
     await openTheConnectorsMenu();

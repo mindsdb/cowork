@@ -352,7 +352,8 @@
       "noConnectors": "아직 커넥터가 없습니다. {link}에서 추가하세요.",
       "connectAppsAndData": "앱 및 데이터 연결",
       "enableConnector": "이 채팅에서 {name} 사용",
-      "disableConnector": "이 채팅에서 {name} 사용 안 함"
+      "disableConnector": "이 채팅에서 {name} 사용 안 함",
+      "sharedWithYou": "나와 공유됨"
     },
     "stop": "생성 중지",
     "send": "보내기",

@@ -632,9 +632,9 @@
     "cloudConnector": {
       "editTitle": "{name} bearbeiten",
       "maxConcurrent": "Gleichzeitige Abfragen",
-      "maxConcurrentHelp": "Wie viele Abfragen dieser Verbindung gleichzeitig laufen dürfen, für alle, die sie nutzen. Leer lassen für kein eigenes Limit.",
+      "maxConcurrentHelp": "Wie viele Abfragen dieser Verbindung gleichzeitig laufen dürfen, für alle, die sie nutzen. Leer gelassen erlaubt eine neue Verbindung 2, und eine gespeicherte behält ihr aktuelles Limit.",
       "maxPerMinute": "Abfragen pro Minute",
-      "maxPerMinuteHelp": "Wie viele Abfragen pro Minute starten dürfen, für alle, die sie nutzen. Leer lassen für kein eigenes Limit."
+      "maxPerMinuteHelp": "Wie viele Abfragen pro Minute starten dürfen, für alle, die sie nutzen. Leer gelassen erlaubt eine neue Verbindung 60, und eine gespeicherte behält ihr aktuelles Limit."
     },
     "artifactRepair": {
       "queued": "Änderungen werden vorgenommen",

@@ -632,9 +632,9 @@
     "cloudConnector": {
       "editTitle": "Modifier {name}",
       "maxConcurrent": "Requêtes simultanées",
-      "maxConcurrentHelp": "Combien de requêtes de cette connexion peuvent s'exécuter en même temps, pour toutes les personnes qui l'utilisent. Laissez vide pour ne pas fixer de limite propre.",
+      "maxConcurrentHelp": "Combien de requêtes de cette connexion peuvent s'exécuter en même temps, pour toutes les personnes qui l'utilisent. Laissé vide, une nouvelle connexion en autorise 2 et une connexion enregistrée garde sa limite actuelle.",
       "maxPerMinute": "Requêtes par minute",
-      "maxPerMinuteHelp": "Combien de requêtes peuvent démarrer chaque minute, pour toutes les personnes qui l'utilisent. Laissez vide pour ne pas fixer de limite propre."
+      "maxPerMinuteHelp": "Combien de requêtes peuvent démarrer chaque minute, pour toutes les personnes qui l'utilisent. Laissé vide, une nouvelle connexion en autorise 60 et une connexion enregistrée garde sa limite actuelle."
     },
     "artifactRepair": {
       "queued": "Modifications en cours",

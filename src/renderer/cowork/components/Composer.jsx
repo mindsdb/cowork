@@ -1608,11 +1608,11 @@ export default function Composer({
                         ) : (
                           connectors.map((c) => {
                             const muted = isConnectionDisabled(c);
-                            const { title, subtitle } = listedConnectionIdentity(c, connectors);
+                            const { title, subtitle } = listedConnectionIdentity(c, connectors, t('composer.menu.sharedWithYou'));
                             const named = subtitle ? `${title} · ${subtitle}` : title;
                             return (
                               <div
-                                key={`${c.engine}:${c.name}`}
+                                key={c.datasourceId != null ? `datasource:${c.datasourceId}` : `${c.engine}:${c.name}`}
                                 className="menu-item flex-nowrap"
                                 style={{
                                   // cascade-forced: legacy .menu-item sets

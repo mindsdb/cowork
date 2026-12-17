@@ -352,7 +352,8 @@
       "noConnectors": "Ainda não há conectores. Adicione um em {link}.",
       "connectAppsAndData": "Conectar apps e dados",
       "enableConnector": "Ativar {name} neste chat",
-      "disableConnector": "Desativar {name} neste chat"
+      "disableConnector": "Desativar {name} neste chat",
+      "sharedWithYou": "Compartilhado com você"
     },
     "stop": "Parar geração",
     "send": "Enviar",

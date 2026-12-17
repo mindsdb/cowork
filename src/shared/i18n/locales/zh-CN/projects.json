@@ -632,9 +632,9 @@
     "cloudConnector": {
       "editTitle": "编辑 {name}",
       "maxConcurrent": "同时查询数",
-      "maxConcurrentHelp": "所有使用此连接的人可同时运行的查询数量。留空表示不设置单独的上限。",
+      "maxConcurrentHelp": "所有使用此连接的人可同时运行的查询数量。留空时，新连接允许 2 个，已保存的连接保留当前上限。",
       "maxPerMinute": "每分钟查询数",
-      "maxPerMinuteHelp": "所有使用此连接的人每分钟可开始的查询数量。留空表示不设置单独的上限。"
+      "maxPerMinuteHelp": "所有使用此连接的人每分钟可开始的查询数量。留空时，新连接允许 60 个，已保存的连接保留当前上限。"
     },
     "artifactRepair": {
       "queued": "正在修改",

@@ -632,9 +632,9 @@
     "cloudConnector": {
       "editTitle": "Modifica {name}",
       "maxConcurrent": "Query simultanee",
-      "maxConcurrentHelp": "Quante query di questa connessione possono essere eseguite contemporaneamente, per tutti quelli che la usano. Lascia vuoto per nessun limite proprio.",
+      "maxConcurrentHelp": "Quante query di questa connessione possono essere eseguite contemporaneamente, per tutti quelli che la usano. Se lo lasci vuoto, una nuova connessione ne consente 2 e una salvata mantiene il limite attuale.",
       "maxPerMinute": "Query al minuto",
-      "maxPerMinuteHelp": "Quante query possono iniziare ogni minuto, per tutti quelli che la usano. Lascia vuoto per nessun limite proprio."
+      "maxPerMinuteHelp": "Quante query possono iniziare ogni minuto, per tutti quelli che la usano. Se lo lasci vuoto, una nuova connessione ne consente 60 e una salvata mantiene il limite attuale."
     },
     "artifactRepair": {
       "queued": "Modifiche in corso",

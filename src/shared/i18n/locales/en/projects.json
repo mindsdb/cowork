@@ -632,9 +632,9 @@
     "cloudConnector": {
       "editTitle": "Edit {name}",
       "maxConcurrent": "Queries at once",
-      "maxConcurrentHelp": "How many of this connection's queries may run at the same time, for everyone who uses it. Leave empty for no limit of its own.",
+      "maxConcurrentHelp": "How many of this connection's queries may run at the same time, for everyone who uses it. Left empty, a new connection allows 2 and a saved one keeps its current limit.",
       "maxPerMinute": "Queries per minute",
-      "maxPerMinuteHelp": "How many queries may start each minute, for everyone who uses it. Leave empty for no limit of its own."
+      "maxPerMinuteHelp": "How many queries may start each minute, for everyone who uses it. Left empty, a new connection allows 60 and a saved one keeps its current limit."
     },
     "artifactRepair": {
       "queued": "Making changes",

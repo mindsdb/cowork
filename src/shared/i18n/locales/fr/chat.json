@@ -352,7 +352,8 @@
       "noConnectors": "Aucun connecteur pour l’instant. Ajoutez-en un dans {link}.",
       "connectAppsAndData": "Connecter des apps et des données",
       "enableConnector": "Activer {name} pour cette conversation",
-      "disableConnector": "Désactiver {name} pour cette conversation"
+      "disableConnector": "Désactiver {name} pour cette conversation",
+      "sharedWithYou": "Partagé avec vous"
     },
     "stop": "Arrêter la génération",
     "send": "Envoyer",

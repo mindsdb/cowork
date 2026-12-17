@@ -632,9 +632,9 @@
     "cloudConnector": {
       "editTitle": "Editar {name}",
       "maxConcurrent": "Consultas a la vez",
-      "maxConcurrentHelp": "Cuántas consultas de esta conexión pueden ejecutarse al mismo tiempo, para todas las personas que la usan. Déjalo vacío para no fijar un límite propio.",
+      "maxConcurrentHelp": "Cuántas consultas de esta conexión pueden ejecutarse al mismo tiempo, para todas las personas que la usan. Si lo dejas vacío, una conexión nueva permite 2 y una guardada mantiene su límite actual.",
       "maxPerMinute": "Consultas por minuto",
-      "maxPerMinuteHelp": "Cuántas consultas pueden empezar cada minuto, para todas las personas que la usan. Déjalo vacío para no fijar un límite propio."
+      "maxPerMinuteHelp": "Cuántas consultas pueden empezar cada minuto, para todas las personas que la usan. Si lo dejas vacío, una conexión nueva permite 60 y una guardada mantiene su límite actual."
     },
     "artifactRepair": {
       "queued": "Haciendo cambios",

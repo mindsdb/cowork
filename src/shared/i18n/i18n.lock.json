@@ -49027,6 +49027,40 @@
       "text": "9288831a88b5"
     }
   },
+  "chat:composer.menu.sharedWithYou": {
+    "de": {
+      "from": "b447129c6d6b",
+      "text": "c1ef44880ec1"
+    },
+    "es": {
+      "from": "b447129c6d6b",
+      "text": "90326a6ca304"
+    },
+    "fr": {
+      "from": "b447129c6d6b",
+      "text": "ee3b067a1f4a"
+    },
+    "it": {
+      "from": "b447129c6d6b",
+      "text": "70a3c1e84cf9"
+    },
+    "ja": {
+      "from": "b447129c6d6b",
+      "text": "4102f60cf19b"
+    },
+    "ko": {
+      "from": "b447129c6d6b",
+      "text": "e1d16c519cb2"
+    },
+    "pt-BR": {
+      "from": "b447129c6d6b",
+      "text": "1955ad044e67"
+    },
+    "zh-CN": {
+      "from": "b447129c6d6b",
+      "text": "631a1eeb9017"
+    }
+  },
   "chat:composer.menu.writeAsDoc": {
     "de": {
       "from": "503ecce0879c",
@@ -141407,36 +141441,36 @@
   },
   "projects:messages.cloudConnector.maxConcurrentHelp": {
     "de": {
-      "from": "c63aba4b24ce",
-      "text": "97d3017923b2"
+      "from": "d2df2ff16fb3",
+      "text": "a14985b286da"
     },
     "es": {
-      "from": "c63aba4b24ce",
-      "text": "27c7be3bac5b"
+      "from": "d2df2ff16fb3",
+      "text": "9323476a3c70"
     },
     "fr": {
-      "from": "c63aba4b24ce",
-      "text": "f027e3bd075e"
+      "from": "d2df2ff16fb3",
+      "text": "d95e12b055a7"
     },
     "it": {
-      "from": "c63aba4b24ce",
-      "text": "f0ffaf499dda"
+      "from": "d2df2ff16fb3",
+      "text": "0e45c4504c3b"
     },
     "ja": {
-      "from": "c63aba4b24ce",
-      "text": "691dddd11d48"
+      "from": "d2df2ff16fb3",
+      "text": "2d5c8c906c33"
     },
     "ko": {
-      "from": "c63aba4b24ce",
-      "text": "34e3b468455d"
+      "from": "d2df2ff16fb3",
+      "text": "7c89e1a6a515"
     },
     "pt-BR": {
-      "from": "c63aba4b24ce",
-      "text": "f2964808452e"
+      "from": "d2df2ff16fb3",
+      "text": "dd90f7315923"
     },
     "zh-CN": {
-      "from": "c63aba4b24ce",
-      "text": "8dc81437c9af"
+      "from": "d2df2ff16fb3",
+      "text": "a6f54472b668"
     }
   },
   "projects:messages.cloudConnector.maxPerMinute": {
@@ -141475,36 +141509,36 @@
   },
   "projects:messages.cloudConnector.maxPerMinuteHelp": {
     "de": {
-      "from": "2a9e6a60926e",
-      "text": "a99ea36b3f5a"
+      "from": "e634a17de880",
+      "text": "5d4920c5a9ac"
     },
     "es": {
-      "from": "2a9e6a60926e",
-      "text": "c50bd8a783f5"
+      "from": "e634a17de880",
+      "text": "ac51565f0dc2"
     },
     "fr": {
-      "from": "2a9e6a60926e",
-      "text": "cc007f1dc279"
+      "from": "e634a17de880",
+      "text": "dcc654c2a1e2"
     },
     "it": {
-      "from": "2a9e6a60926e",
-      "text": "6f41c050b2d0"
+      "from": "e634a17de880",
+      "text": "3bcfba63665f"
     },
     "ja": {
-      "from": "2a9e6a60926e",
-      "text": "f67a6755ef1b"
+      "from": "e634a17de880",
+      "text": "643a3068a358"
     },
     "ko": {
-      "from": "2a9e6a60926e",
-      "text": "544dacf7c522"
+      "from": "e634a17de880",
+      "text": "df530d1fdcd3"
     },
     "pt-BR": {
-      "from": "2a9e6a60926e",
-      "text": "a27afbe2eb13"
+      "from": "e634a17de880",
+      "text": "d847ba564ce7"
     },
     "zh-CN": {
-      "from": "2a9e6a60926e",
-      "text": "3d1ce2614a29"
+      "from": "e634a17de880",
+      "text": "a9f7364c9e98"
     }
   },
   "projects:messages.compare.block.balanceOffBoth": {

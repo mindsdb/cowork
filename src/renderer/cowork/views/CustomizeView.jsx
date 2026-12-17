@@ -538,7 +538,10 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
 // ─── Composed view ───────────────────────────────────────────────────────
 
 // One connection among all three lists, as the page keys its cards.
-export const connectionKey = (connection) => `${connection.engine}-${connection.name}`;
+// A database by its id: two colleagues may each share a Postgres called "Sales".
+export const connectionKey = (connection) => (
+  connection.datasourceId != null ? `datasource-${connection.datasourceId}` : `${connection.engine}-${connection.name}`
+);
 
 // How long a connection just made glows on the page (the CSS animation's length).
 const JUST_CONNECTED_MS = 3200;
