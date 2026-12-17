@@ -1,6 +1,7 @@
 /*
  * A work item page's controls, as the approved boards draw them: the Start
- * card (WI-Linear-a5-Start), a Draft's "No agent yet." frame
+ * card (WI-Linear-a5-Start), the Close card in its place once the flow's
+ * last agent is through (WI-Linear-a5-Rerun's close), a Draft's "No agent yet." frame
  * (WI-Linear-a5-Draft), the Remind me later bell and the More menu at the
  * title row's end (WI-Linear-a5-More) and the account line
  * (WI-Linear-a5-Account), and the line that takes the Start card's place
@@ -11,7 +12,7 @@
  * (focusAskOnceMounted). A refusal shows its own line; a failure that a
  * later try can fix shows its line with Retry.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Bell, Ellipsis } from 'lucide-react';
 import { firstAgentFor, type FlowAgent, type WorkKind } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
@@ -27,7 +28,7 @@ import { CheckRow } from '../start/PermissionLine';
 import type { WorkItemRepository } from '../workItems';
 import type { InboxAgent, InboxSnapshot } from './inboxModel';
 import type { SavedStartOpeners } from './savedStartFrame';
-import type { StartCardView } from './workItemControlView';
+import type { CloseCardView, StartCardView } from './workItemControlView';
 import {
   gateOpenAsk, readDraftStart, requestSignOff, startNextAgent, type DraftStartOutcome, type NextAgentOutcome, type SignOffOutcome,
 } from './workItemStart';
@@ -298,6 +299,20 @@ function startLabel(t: Translate, view: StartCardView): string {
     : t('workItemPage.start.button', { agent });
 }
 
+/* The Start card's box, which the Close card shares: one ask row in the ask
+   rows' box, with its two lines and its button at the row's end. */
+function CardRow({ label, head, line, button }: { label: string; head: string; line: string; button: ReactNode }) {
+  return <div role="group" aria-label={label} className="factory-ask-rows__list factory-wi-start">
+    <div className="factory-ask-row">
+      <p className="factory-wi-start__text">
+        <span className="factory-wi-start__head" title={head}>{head}</span>
+        <span className="factory-wi-start__line" title={line}>{line}</span>
+      </p>
+      {button}
+    </div>
+  </div>;
+}
+
 /** The Start card: "Build is done. Review is next." or "Review ended
     without a hand-off.", the line under it, and its Start, laid out as one
     ask row in the ask rows' box. */
@@ -311,18 +326,26 @@ export function StartCard({ view, live, busy, notice, onStart }: {
   const { t } = useTranslation('factoryInbox');
   const { head, line } = startLines(t, view);
   return <>
-    <div role="group" aria-label={t('workItemPage.start.label')} className="factory-ask-rows__list factory-wi-start">
-      <div className="factory-ask-row">
-        <p className="factory-wi-start__text">
-          <span className="factory-wi-start__head" title={head}>{head}</span>
-          <span className="factory-wi-start__line" title={line}>{line}</span>
-        </p>
-        <Button size="sm" variant="primary" disabled={!live || busy} aria-busy={busy || undefined}
-          onClick={onStart}>{startLabel(t, view)}</Button>
-      </div>
-    </div>
+    <CardRow label={t('workItemPage.start.label')} head={head} line={line}
+      button={<Button size="sm" variant="primary" disabled={!live || busy} aria-busy={busy || undefined}
+        onClick={onStart}>{startLabel(t, view)}</Button>} />
     {notice && <NoticeLine text={notice.text} retry={notice.retry ? onStart : undefined} />}
   </>;
+}
+
+/** The Close card in the Start card's place: "Review is signed off." or
+    "Review ended." over "Close the work item when you're ready.", and a
+    Close that runs the More menu's Close (`onClose`), whose checks and
+    dialog the lifecycle host owns. Close waits while the stream is down,
+    as the menu's does. */
+export function CloseCard({ view, live, onClose }: { view: CloseCardView; live: boolean; onClose: () => void }) {
+  const { t } = useTranslation('factoryInbox');
+  const agent = agentTitle(t, view.current);
+  return <CardRow label={t('workItemPage.close.label')}
+    head={t(view.signedOff ? 'workItemPage.close.signedOff' : 'workItemPage.close.ended', { agent })}
+    line={t('workItemPage.close.line')}
+    button={<Button size="sm" variant="primary" disabled={!live} title={live ? undefined : t('lifecycle.closeWaits')}
+      onClick={onClose}>{t('keys.close')}</Button>} />;
 }
 
 /** The line that takes the Start card's place while the next agent waits for

@@ -4,6 +4,7 @@ import {
 } from './factory-send-queue';
 import { INACTIVE_SESSION_STATES } from '../renderer/cowork/factory/inbox/inboxModel';
 import type { CloseCheck as WorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
+import type { LifecycleOperation } from '../renderer/cowork/factory/inbox/workItemLifecycleJournal';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -60,6 +61,7 @@ import {
   LINEAR_DESCRIPTION_MAX_CHARS,
   LINEAR_TITLE_MAX_CHARS,
   LINEAR_WRITE_KINDS,
+  BRANCH_COMPARE_ERRORS,
   CLAUDE_EFFORT_LEVELS,
   isOneOf,
   CODEX_EFFORT_LEVELS,
@@ -357,7 +359,7 @@ import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agents
 import { ASK_TERMINAL_REASONS, REPLACE_REASONS } from '../renderer/cowork/factory/asks/types';
 import { parseSessionCloseCheck, type CloseCheck, type CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
 import { closeCheckAskLine } from '../renderer/cowork/factory/asks/askHeading';
-import { parseWorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
+import { parseWorkItemCloseCheck, transitionConfirmation } from '../renderer/cowork/factory/inbox/workItemLifecycle';
 import { sourceTranslator } from './i18n/translate';
 import {
   AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, parseLinearWrite,
@@ -3262,7 +3264,8 @@ describe('the factory launch contract with the sidecar', () => {
         { work_item_id, ask_id: 'linear', summary: 'Write to Linear', linear_kind: 'ticket' }],
       running_agents: [{ work_item_id, session_id: 'build', name: 'Build', harness: 'claude_code', launch_seq: 42, stop_capability: 'graceful' }],
       uncommitted_files: [{ work_item_id, repo: 'sync', branch: 'retry-sync', path: 'draft.txt' }],
-      unpushed_branches: [{ work_item_id, repo: 'sync', branch: 'alex/fix' }],
+      unpushed_branches: [{ work_item_id, repo: 'sync', branch: 'alex/fix', commits: 2, compare_error: null },
+        ...BRANCH_COMPARE_ERRORS.map(compare_error => ({ work_item_id, repo: 'sync', branch: 'alex/' + compare_error, commits: 0, compare_error }))],
       unavailable: [{ work_item_id, reason: 'git_unavailable' }],
     } satisfies WorkItemCloseCheck;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
@@ -3273,6 +3276,34 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(result))',
     ].join('\n')], { input: JSON.stringify(check), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual({ ...check, results: [work_item_id] });
+    /* The script swaps each result for its id; parse the sidecar's answer with the work items put back. */
+    expect(parseWorkItemCloseCheck({ ...JSON.parse(output), results: check.results }).unpushed_branches).toEqual(check.unpushed_branches);
+  }, 30_000);
+
+  /* A Done or Drop request's confirmation, single and bulk, as the window
+     sends it: Keep and Delete each name keep_branches, and a preview and a
+     replay of a preview leave it off. The sidecar's Confirmation and
+     BulkChange take each body as sent and read keep_branches as the window
+     meant it. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("sends a close's keep_branches under the paired sidecar's Confirmation field names", () => {
+    const operation: LifecycleOperation = { operation_id: 'e8a7195a-2103-43f3-85b2-e4ac954421d8', action: 'done', ids: ['item-1', 'item-2'],
+      pending: { reason: 'cleanup', changed_seq: 4 }, confirmation_token: 'checked-1', keep_branches: true, stops: [] };
+    const bodies = [
+      transitionConfirmation(operation, false),
+      transitionConfirmation({ ...operation, keep_branches: false }, false),
+      transitionConfirmation({ ...operation, keep_branches: false }, true),
+      transitionConfirmation({ ...operation, confirmation_token: null }, false),
+    ];
+    expect(bodies.map(body => body.keep_branches)).toEqual([true, false, false, undefined]);
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.lifecycle_contracts import BulkChange, Confirmation',
+      'bodies = json.load(sys.stdin)',
+      'single = [Confirmation.model_validate(body).model_dump(mode="json", exclude_unset=True) for body in bodies]',
+      'bulk = [BulkChange.model_validate({**body, "ids": ["item-1", "item-2"], "action": "done"}).keep_branches for body in bodies]',
+      'print(json.dumps([single, bulk]))',
+    ].join('\n')], { input: JSON.stringify(bodies), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([JSON.parse(JSON.stringify(bodies)), [true, false, false, true]]);
   }, 30_000);
   const windowPageSummary = {
     page_id: 'pg_0123456789abcdef0123456789abcdef', project_id: windowWorkItem.project_id, project_name: 'Auth', kind: 'findings',

@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, one {# Arbeitselement schließen?} other {# Arbeitselemente schließen?}}",
     "dropMany": "{count, plural, one {# Arbeitselement verwerfen?} other {# Arbeitselemente verwerfen?}}",
     "changesTitle": "Lokale Änderungen verwerfen?",
-    "changesHelp": "Factory nimmt den verwalteten Arbeitsbaum außer Betrieb und bewahrt seine Arbeitsdateien im Wiederherstellungsordner retained-worktrees auf. Bei der Bereinigung kann der lokale Branch auch dann gelöscht werden, wenn er noch nicht gepushte Commits enthält. Remote-Branches werden nie geändert.",
+    "changesHelp": "Factory nimmt den verwalteten Arbeitsbaum außer Betrieb und bewahrt seine Arbeitsdateien im Wiederherstellungsordner retained-worktrees auf. Remote-Branches werden nie geändert.",
     "stopAgent": "{name} stoppen",
     "keep": "Weiterlaufen lassen",
     "closeAnyway": "Trotzdem schließen",
@@ -36,7 +36,26 @@
     "closeHelp": "Beim Schließen werden die offenen Anfragen zurückgezogen. Das Arbeitselement wird als erledigt markiert und kann wieder geöffnet werden.",
     "dropHelp": "Das Arbeitselement wird verworfen. Sie können das Verwerfen rückgängig machen.",
     "closeWaits": "Schließen ist möglich, sobald Cowork wieder verbunden ist.",
-    "dropWaits": "Verwerfen ist möglich, sobald Cowork wieder verbunden ist."
+    "dropWaits": "Verwerfen ist möglich, sobald Cowork wieder verbunden ist.",
+    "branches": {
+      "title": "{count, plural, one {Den nicht gepushten Branch behalten?} other {Die nicht gepushten Branches behalten?}}",
+      "closeLead": "{count, plural, one {Diese Commits gibt es nur auf diesem Computer. Beim Schließen bleibt der Branch erhalten und sein Arbeitsbaum wird entfernt.} other {Diese Commits gibt es nur auf diesem Computer. Beim Schließen bleiben die Branches erhalten und ihre Arbeitsbäume werden entfernt.}}",
+      "dropLead": "{count, plural, one {Diese Commits gibt es nur auf diesem Computer. Beim Verwerfen bleibt der Branch erhalten und sein Arbeitsbaum wird entfernt.} other {Diese Commits gibt es nur auf diesem Computer. Beim Verwerfen bleiben die Branches erhalten und ihre Arbeitsbäume werden entfernt.}}",
+      "commits": "{count, plural, one {# Commit, den GitHub nicht hat} other {# Commits, die GitHub nicht hat}}",
+      "compareFailed": "Vergleich mit GitHub nicht möglich",
+      "unreachable": "Cowork konnte GitHub nicht erreichen.",
+      "fetchFailed": "GitHub hat seine neuesten Commits nicht gesendet.",
+      "filesHeading": "Nicht committete Dateien",
+      "discard": "Löschen…",
+      "closeKeep": "{count, plural, one {Schließen und Branch behalten} other {Schließen und Branches behalten}}",
+      "dropKeep": "{count, plural, one {Verwerfen und Branch behalten} other {Verwerfen und Branches behalten}}",
+      "deleteTitle": "{count, plural, one {Den nicht gepushten Branch löschen?} other {Die nicht gepushten Branches löschen?}}",
+      "deletes": "{count, plural, =0 {Dadurch wird {branch} in {repo} gelöscht.} one {Dadurch werden {branch} in {repo} und sein # Commit gelöscht, den GitHub nicht hat.} other {Dadurch werden {branch} in {repo} und seine # Commits gelöscht, die GitHub nicht hat.}}",
+      "cannotUndo": "Das lässt sich nicht rückgängig machen.",
+      "onlyCopy": "Cowork konnte nicht mit GitHub vergleichen, daher sind dies möglicherweise die einzigen Kopien der Commits.",
+      "back": "Zurück",
+      "delete": "Löschen"
+    }
   },
   "keys": {
     "title": "Tastenkürzel",
@@ -556,6 +575,12 @@
       "linearTicketDue": "{agent} wartet auf das Linear-Ticket. Bitten Sie {first} in seinem Tab oder Chat, das Ticket erneut anzuzeigen, oder führen Sie {first} erneut aus.",
       "draftPrDue": "{agent} öffnet zuerst seinen PR-Entwurf.",
       "refused": "Cowork hat {agent} nicht gestartet."
+    },
+    "close": {
+      "label": "Letzter Agent",
+      "signedOff": "{agent} ist freigegeben.",
+      "ended": "{agent} wurde beendet.",
+      "line": "Schließen Sie das Arbeitselement, wenn Sie bereit sind."
     },
     "signOff": {
       "open": "Freigabe von {agent} öffnen",

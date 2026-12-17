@@ -10,7 +10,7 @@ import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 import { buildEntries, type InboxSnapshot } from './inboxModel';
 import { MalformedBody } from '../health/parseHelpers';
 import { agent, DRAFT_PR, minutesAgo, snapshot, workItem } from './inboxFixtures';
-import { parseWorkItemCloseCheck, type CloseCheck } from './workItemLifecycle';
+import { parseWorkItemCloseCheck, type CloseCheck, type UnpushedBranch } from './workItemLifecycle';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
 vi.mock('../start/todoStart', () => ({ requestTodoStart: vi.fn() }));
@@ -41,7 +41,7 @@ const findings: Partial<CloseCheck> = {
     { work_item_id: ids[1], session_id: 'answer-14', name: 'Answer', harness: 'anton', launch_seq: 34, stop_capability: 'graceful' },
   ],
   uncommitted_files: ['part-a', 'part-b'].map(branch => ({ work_item_id: ids[0], repo: 'sync', branch, path: 'scratch.txt' })),
-  unpushed_branches: [{ work_item_id: ids[1], repo: 'queue', branch: 'retry-a' }],
+  unpushed_branches: [{ work_item_id: ids[1], repo: 'queue', branch: 'retry-a', commits: 1, compare_error: null }],
 };
 
 function Single() {
@@ -176,7 +176,7 @@ it('rechecks changed findings, then stops only the selected agents after the fin
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
   fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Discard and continue' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close and keep the branch' }));
   expect(await screen.findByText('The checks changed. Review them again.')).toBeVisible();
   expect(factoryLaunch.stop).not.toHaveBeenCalled();
   fireEvent.click(within(screen.getByRole('radiogroup', { name: /Build/ })).getByRole('radio', { name: /Keep it running/ }));
@@ -186,8 +186,8 @@ it('rechecks changed findings, then stops only the selected agents after the fin
   const operation_id = vi.mocked(factoryLaunch.stop).mock.calls[0][3];
   expect(vi.mocked(authFetch).mock.calls.map(([url, request]) => [url, JSON.parse(String(request?.body))])).toEqual([
     ['/api/v1/factory/work-items/bulk', { ids, action: 'done', operation_id }],
-    ['/api/v1/factory/work-items/bulk', { ids, action: 'done', operation_id, confirm: true, confirmation_token: 'checked-1' }],
-    ['/api/v1/factory/work-items/bulk', { ids, action: 'done', operation_id, confirm: true, confirmation_token: 'changed-2' }],
+    ['/api/v1/factory/work-items/bulk', { ids, action: 'done', operation_id, confirm: true, confirmation_token: 'checked-1', keep_branches: true }],
+    ['/api/v1/factory/work-items/bulk', { ids, action: 'done', operation_id, confirm: true, confirmation_token: 'changed-2', keep_branches: true }],
   ]);
 });
 
@@ -333,15 +333,18 @@ it('checks restored cleanup on the original dropped item and asks again about it
   const entries = buildEntries(snapshot({ work_items: [{ ...items[0], state: 'dropped', pending_close: 'cleanup' }] }));
   mount(entries, true);
   expect(await screen.findByText('sync · retry-sync · after-close.txt')).toBeVisible();
-  expect(screen.getByRole('dialog')).toHaveTextContent(items[0].title);
+  expect(screen.getByRole('dialog', { name: 'Discard local changes?' })).toHaveTextContent(items[0].title);
   expect(screen.getByRole('dialog')).toHaveTextContent('retained-worktrees recovery folder');
+  expect(screen.queryByText('Uncommitted files')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Discard…' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Discard and continue' })).toHaveClass('danger');
   fireEvent.click(screen.getByRole('button', { name: 'Discard and continue' }));
   await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
   const operation_id = JSON.parse(String(vi.mocked(authFetch).mock.calls[0][1]?.body)).operation_id;
   const pending = { reason: 'cleanup', changed_seq: items[0].changed_seq };
   expect(vi.mocked(authFetch).mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([
     ['/api/v1/factory/work-items/' + id + '/drop', { operation_id, pending }],
-    ['/api/v1/factory/work-items/' + id + '/drop', { operation_id, pending, confirm: true, confirmation_token: 'new-local-contents' }],
+    ['/api/v1/factory/work-items/' + id + '/drop', { operation_id, pending, confirm: true, confirmation_token: 'new-local-contents', keep_branches: true }],
   ]);
   expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   expect(factoryLaunch.stop).not.toHaveBeenCalled();
@@ -431,7 +434,7 @@ it('preserves a Keep choice when only the checked files change', async () => {
   const build = await screen.findByRole('radiogroup', { name: /Build/ });
   fireEvent.click(within(build).getByRole('radio', { name: /Keep it running/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Discard and continue' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close and keep the branch' }));
   expect(await screen.findByText('The checks changed. Review them again.')).toBeVisible();
   expect(within(screen.getByRole('radiogroup', { name: /Build/ })).getByRole('radio', { name: /Keep it running/ })).toBeChecked();
   fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
@@ -551,6 +554,164 @@ it('waits for the first window to finish its clean Drop before attempting recove
     if (original) Object.defineProperty(navigator, 'locks', original);
     else Reflect.deleteProperty(navigator, 'locks');
   }
+});
+
+/* A branch with commits GitHub doesn't have, on the first work item. */
+const branch = (fields: Partial<UnpushedBranch> = {}): UnpushedBranch =>
+  ({ work_item_id: ids[0], repo: 'mindsdb/x', branch: 'fix/foo', commits: 2, compare_error: null, ...fields });
+function changesCheck(unpushed: UnpushedBranch[], files = true): Partial<CloseCheck> {
+  return { needs_confirm: true, confirmation_token: 'checked-1', unpushed_branches: unpushed,
+    uncommitted_files: files ? [{ work_item_id: ids[0], repo: 'mindsdb/x', branch: 'fix/foo', path: 'scratch.txt' }] : [] };
+}
+const sent = () => vi.mocked(authFetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+
+it("reads each unpushed branch's commits and why Cowork could not compare it, and reads a missing reason as none", async () => {
+  const rows = [branch(), branch({ branch: 'fix/bar', commits: 0, compare_error: 'remote_unreachable' }),
+    branch({ branch: 'fix/baz', compare_error: 'fetch_failed' })];
+  const body = await response({ unpushed_branches: rows }).json() as Record<string, unknown>;
+  expect(parseWorkItemCloseCheck(body).unpushed_branches).toEqual(rows);
+  expect(parseWorkItemCloseCheck({ ...body, unpushed_branches: [{ ...rows[0], compare_error: undefined }] }).unpushed_branches)
+    .toEqual([rows[0]]);
+});
+
+it.each([
+  ['no commits', { commits: undefined }],
+  ['a negative count', { commits: -1 }],
+  ['a fractional count', { commits: 1.5 }],
+  ['a count as text', { commits: '2' }],
+  ['an unknown reason', { compare_error: 'offline' }],
+  ['a branch that is not text', { branch: 7 }],
+])('reads an unpushed branch with %s as a failed check', async (_, fields) => {
+  const body = await response({ unpushed_branches: [branch()] }).json() as Record<string, unknown>;
+  expect(() => parseWorkItemCloseCheck({ ...body, unpushed_branches: [{ ...branch(), ...fields }] })).toThrow(MalformedBody);
+});
+
+it('lists the unpushed branches first, with their commits or why Cowork could not compare, then the uncommitted files', async () => {
+  reply(changesCheck([branch({ commits: 1 }), branch({ branch: 'fix/bar', commits: 3 }),
+    branch({ branch: 'fix/offline', commits: 0, compare_error: 'remote_unreachable' }), branch({ branch: 'fix/stale', compare_error: 'fetch_failed' })]));
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = await screen.findByRole('dialog', { name: 'Keep the unpushed branches?' });
+  expect(dialog).toHaveTextContent('These commits are only on this computer. Closing keeps the branches and removes their worktrees.');
+  const rows = within(dialog).getAllByRole('listitem');
+  expect(rows.map(row => row.textContent)).toEqual([
+    'fix/foo · mindsdb/x1 commit GitHub doesn’t have',
+    'fix/bar · mindsdb/x3 commits GitHub doesn’t have',
+    'fix/offline · mindsdb/xCouldn’t compare with GitHubCowork couldn’t reach GitHub.',
+    'fix/stale · mindsdb/xCouldn’t compare with GitHubGitHub didn’t send its newest commits.',
+    'mindsdb/x · fix/foo · scratch.txt',
+  ]);
+  expect(within(rows[0]).getByText('fix/foo').tagName).toBe('CODE');
+  /* Each branch sits in its own box, as the board draws it. */
+  expect(rows[0]).toHaveClass('rounded-lg', 'border-line', 'bg-bg');
+  expect(within(rows[2]).getByText('Cowork couldn’t reach GitHub.')).toHaveClass('text-ink-3');
+  const heading = within(dialog).getByRole('heading', { name: 'Uncommitted files' });
+  expect(rows[3].compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(heading.compareDocumentPosition(rows[4]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(dialog).getByRole('button', { name: 'Close and keep the branches' })).toBeVisible();
+  expect(dialog).not.toHaveTextContent('retained-worktrees');
+});
+
+it('words one unpushed branch in the singular, and a Drop as a Drop', async () => {
+  reply(changesCheck([branch({ commits: 1 })], false));
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Keep the unpushed branch?' });
+  expect(dialog).toHaveTextContent('These commits are only on this computer. Dropping keeps the branch and removes its worktree.');
+  /* One work item's branches go without its title, as the board draws them. */
+  expect(within(dialog).queryByText(items[0].title)).toBeNull();
+  expect(within(dialog).getByRole('button', { name: 'Drop and keep the branch' })).toHaveClass('primary');
+  expect(within(dialog).queryByRole('heading', { name: 'Uncommitted files' })).toBeNull();
+});
+
+it('makes Keep the focused primary choice, and closes with keep_branches true', async () => {
+  reply(changesCheck([branch()]));
+  reply();
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const keep = await screen.findByRole('button', { name: 'Close and keep the branch' });
+  expect(keep).toHaveClass('primary');
+  expect(keep).not.toHaveClass('danger');
+  await waitFor(() => expect(keep).toHaveFocus());
+  fireEvent.click(keep);
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  expect(sent()).toEqual([
+    { ids, action: 'done', operation_id: sent()[0].operation_id },
+    { ids, action: 'done', operation_id: sent()[0].operation_id, confirm: true, confirmation_token: 'checked-1', keep_branches: true },
+  ]);
+});
+
+it('moves focus to Keep when the changes follow the open asks', async () => {
+  reply({ ...changesCheck([branch()]), running_agents: findings.running_agents });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close anyway' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Close and keep the branch' })).toHaveFocus());
+  expect(authFetch).toHaveBeenCalledTimes(1);
+});
+
+it('deletes the unpushed branches only from their own confirm, and its Back returns to Keep without sending', async () => {
+  reply(changesCheck([branch(), branch({ work_item_id: ids[1], repo: 'mindsdb/y', branch: 'fix/one', commits: 1 })]));
+  reply();
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard…' }));
+  const confirm = await screen.findByRole('dialog', { name: 'Delete the unpushed branches?' });
+  expect(authFetch).toHaveBeenCalledTimes(1);
+  expect(confirm).toHaveTextContent('This deletes fix/foo in mindsdb/x and its 2 commits that GitHub doesn’t have.');
+  expect(confirm).toHaveTextContent('This deletes fix/one in mindsdb/y and its 1 commit that GitHub doesn’t have.');
+  expect(confirm).toHaveTextContent('You can’t undo this.');
+  expect(confirm).not.toHaveTextContent('may be the only copy');
+  expect(within(confirm).getByText('fix/foo').tagName).toBe('CODE');
+  expect(within(confirm).queryByRole('button', { name: /keep/ })).toBeNull();
+  const back = within(confirm).getByRole('button', { name: 'Back' });
+  await waitFor(() => expect(back).toHaveFocus());
+  expect(within(confirm).getByRole('button', { name: 'Delete' })).toHaveClass('danger-solid');
+  fireEvent.click(back);
+  expect(await screen.findByRole('dialog', { name: 'Keep the unpushed branches?' })).toBeVisible();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Close and keep the branches' })).toHaveFocus());
+  expect(authFetch).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Discard…' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  expect(sent()).toEqual([
+    { ids, action: 'done', operation_id: sent()[0].operation_id },
+    { ids, action: 'done', operation_id: sent()[0].operation_id, confirm: true, confirmation_token: 'checked-1', keep_branches: false },
+  ]);
+});
+
+it('lets the user close on an offline answer, and warns on Delete that the commits may have no other copy', async () => {
+  reply(changesCheck([branch({ commits: 0, compare_error: 'remote_unreachable' })], false));
+  reply({ closed: false, dropped: true, results: [items[0]] });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Keep the unpushed branch?' });
+  expect(within(dialog).queryByRole('alert')).toBeNull();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Discard…' }));
+  const confirm = await screen.findByRole('dialog', { name: 'Delete the unpushed branch?' });
+  expect(confirm).toHaveTextContent('This deletes fix/foo in mindsdb/x.');
+  expect(confirm).toHaveTextContent('Cowork couldn’t compare with GitHub, so these may be the only copy of the commits.');
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Back' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Drop and keep the branch' }));
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  expect(sent()[1]).toEqual({ operation_id: sent()[0].operation_id, confirm: true, confirmation_token: 'checked-1', keep_branches: true });
+});
+
+it("replays a Delete whose answer was lost with keep_branches false", async () => {
+  reply(changesCheck([branch()], false));
+  vi.mocked(authFetch).mockRejectedValueOnce(new TypeError('Connection lost'));
+  const first = mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard…' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+  await screen.findByText(/Could not update the work item/);
+  const original = sent()[1];
+  expect(original).toMatchObject({ confirm: true, keep_branches: false });
+  first.unmount();
+  reply({ closed: false, dropped: true, results: [items[0]] });
+  mount();
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(3));
+  expect(sent()[2]).toEqual({ ...original, replay_only: true });
 });
 
 const todo = workItem(16, { item_type: 'todo', state: 'draft', title: 'Check the flaky login test' });
