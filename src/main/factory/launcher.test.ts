@@ -1369,7 +1369,7 @@ describe('a launch on a yes', () => {
     }, 41);
     const agent = { sessionId: SESSION, launchSeq: 41, name: 'start-work-12', flowAgent: 'start_work', workItemId: '00000012-0000-4000-8000-000000000012', cliVersion: '2.1.335',
       model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, permissionMode: null, cwd: WORKTREE, commit: 'abc1234',
-      running: true, exitCode: null };
+      launchMode: 'own_login', running: true, exitCode: null };
     expect(result).toEqual({ ok: true, agent });
     expect(h.events).toEqual([{ type: 'opened', agent }]);
   });
