@@ -348,3 +348,32 @@ test("a hosted agent's long Chat keeps what its transcript positions inside the 
   const pane = page.getByTestId('chat-pane');
   expect(await pane.evaluate(element => element.scrollHeight - element.clientHeight), 'the pane has nothing to scroll').toBe(0);
 });
+
+/* The side bar's project switcher, at the side bar's narrowest (240px). */
+for (const [query, label] of [['sidebar&name=long&elsewhere=1', 'the longest name and a wait elsewhere'], ['sidebar', 'a short name']] as const) {
+  test(`The side bar's project switcher keeps its tile, name, dot and chevron inside the side bar, with ${label}`, async ({ page }) => {
+    await open(page, query, 240);
+    const sidebar = page.getByTestId('sidebar');
+    const trigger = sidebar.locator('[data-factory-project-switcher]');
+    await expect(trigger).toBeVisible();
+    await expectInside(sidebar);
+    const chevron = await box(trigger.locator('svg').last());
+    expect(right(chevron)).toBeLessThanOrEqual(right(await box(trigger)));
+    if (query.includes('elsewhere')) {
+      const dot = await box(trigger.locator('[data-factory-project-elsewhere]'));
+      expect(right(dot)).toBeLessThanOrEqual(chevron.x);
+    }
+    /* The switcher sits above Start work. */
+    expect(bottom(await box(trigger))).toBeLessThanOrEqual((await box(sidebar.getByRole('button', { name: /^Start work/ }))).y);
+    const dir = process.env.FACTORY_FIT_SHOTS;
+    if (dir) await sidebar.screenshot({ path: `${dir}/sidebar-${query.includes('long') ? 'long' : 'short'}.png` });
+
+    await trigger.click();
+    const menu = page.getByRole('menu', { name: 'Project' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: /settings$/ })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Settings', exact: true })).toBeVisible();
+    for (const item of await menu.getByRole('menuitem').all()) expect(right(await box(item))).toBeLessThanOrEqual(right(await box(menu)) + 0.5);
+    if (dir) await page.screenshot({ path: `${dir}/sidebar-menu-${query.includes('long') ? 'long' : 'short'}.png`, clip: { x: 0, y: 0, width: 560, height: 420 } });
+  });
+}
