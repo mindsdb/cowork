@@ -39,9 +39,9 @@ export function useClaudeTrust(projectId: string, { active, revision = 0 }: { ac
   save: (answers: readonly ClaudeTrustAnswer[]) => Promise<void>;
   reread: () => void;
 } {
-  const runs = active && host.isElectron && host.getPlatform() !== 'win32';
+  const runs = active && host.isElectron;
   const version = useFactoryVersion({ enabled: runs });
-  const on = runs && servesFactoryApiMarker(version.result, CLAUDE_TRUST_MARKER);
+  const on = runs && servesFactoryApiMarker(version.result, CLAUDE_TRUST_MARKER) && host.getPlatform() !== 'win32';
   const [changes, setChanges] = useState(0);
   const [read, setRead] = useState<Read | null>(null);
 

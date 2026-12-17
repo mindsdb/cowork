@@ -711,6 +711,7 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
       model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
       permission_mode: null, conversation_empty: false, memory_md: '', auto_memory_directory: null, plugin_skills: SIDELOAD_SKILLS, sideload_locked: cell.locked,
       tab_open: true, ports: {}, start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, extra_folders: [], library_folders: [],
+      claude_trust: { trusted_resources: [], declined_resources: [], trusted_folders: [], declined_folders: [] },
     };
   };
   const client = {
