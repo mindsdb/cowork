@@ -1373,6 +1373,7 @@
     },
     "inputAriaLabel": "追加の指示",
     "whenBuilding": "ビルド時：",
+    "pendingPermission": "現在のターン：{current} · 次のターン：{next}",
     "permissionsLocked": "権限は現在のターンが終わってから変更できます",
     "stopAriaLabel": "コーディングエージェントを停止",
     "stop": "停止",

@@ -1373,6 +1373,7 @@
     },
     "inputAriaLabel": "Instrucción de seguimiento",
     "whenBuilding": "Al construir:",
+    "pendingPermission": "Turno actual: {current} · Próximo turno: {next}",
     "permissionsLocked": "Los permisos se pueden cambiar cuando termine el turno actual",
     "stopAriaLabel": "Detener el agente de código",
     "stop": "Detener",
