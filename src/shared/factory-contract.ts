@@ -2293,7 +2293,7 @@ export type LibraryFolderRefusal = (typeof LIBRARY_FOLDER_REFUSALS)[number];
 
 /* What kind of folder a Library folder Save's overlap refusal clashed with,
    as cowork-server's LibraryFolderClashKind names them: a project's own
-   folder (its Location), a folder a project lists, a checkout with no remote
+   folder (its working folder), a folder a project lists, a checkout with no remote
    that a project names, another project's extra folder, or another project's
    Library folder. */
 export const LIBRARY_FOLDER_CLASH_KINDS = ['location', 'listed', 'repository', 'extra', 'library'] as const;
@@ -2313,14 +2313,15 @@ interface LibraryFolderClash {
    or a relative path: where an earlier page or a pasted image would be
    copied, the page whose file Save can't copy, or a handed-over file that
    changed since the plan. The sidecar saves a folder that overlaps the
-   project's own extra folder, so only another project's extra folder
-   refuses, and only library_folder_in_use names a Library folder
+   project's own working folder or its own extra folder, so only another project's
+   Location or extra folder refuses, and only library_folder_in_use names a
+   Library folder
    (LibraryFolderRefusal's comments in cowork-server's
    cowork/factory/contract.py). */
 export type LibraryFolderRefused =
   | LibraryFolderClash & {
     readonly error: 'library_folder_project_folder';
-    readonly folder_kind: 'location' | 'listed' | 'repository';
+    readonly folder_kind: 'listed' | 'repository';
     readonly this_project: true;
   }
   | LibraryFolderClash & {
@@ -2356,13 +2357,78 @@ export interface ProjectPageFile {
   readonly kind: ProjectPageKind;
 }
 
-/* GET's answer, the sidecar's ProjectLibraryFolder. `folder` is null while
-   the project keeps its pages in Cowork's data folder, else the absolute path
-   as saved. The times are ISO 8601: when the folder was saved, last listed,
-   and found over a limit, which a later listing under both limits clears.
-   `over_limit` names that limit: `markdown_files` for more than `file_limit`
-   Markdown files, `entries` for more than `entry_limit` entries of any kind.
-   It is null exactly when `over_limit_at` is. */
+/* What started a run over a project's own Library folder: the Save of a
+   picked folder, Look for new files, or the sidecar's listing of each saved
+   folder at its start. Mirrored in cowork-server's cowork/factory/contract.py. */
+export const LIBRARY_FOLDER_RUN_KINDS = ['save', 'look', 'start'] as const;
+export type LibraryFolderRunKind = (typeof LIBRARY_FOLDER_RUN_KINDS)[number];
+
+/* Where a run over a project's own Library folder stands. Mirrored in
+   cowork-server's cowork/factory/contract.py. */
+export const LIBRARY_FOLDER_RUN_PHASES = [
+  /* The walk counts the folder's Markdown files (`found`). */
+  'finding',
+  /* The listing writes a page for each new file (`done` of `total`). */
+  'listing',
+  /* A Save waits for the file watcher to watch the folder's pages. */
+  'watches',
+  /* The run ended, with what it listed and left out. */
+  'listed',
+  /* The run stopped on an error, after `listed` pages, in the phase
+     `failed_in` names. */
+  'failed',
+] as const;
+export type LibraryFolderRunPhase = (typeof LIBRARY_FOLDER_RUN_PHASES)[number];
+
+/* The counts every run carries. `id` is a number the sidecar gives each run
+   in the order they start. `found` counts the Markdown files the walk found
+   so far, `done` the files of `total` the listing has read, and `listed` the
+   pages it wrote; a failed run counts only the pages its writes committed.
+   `done` counts every file the listing took up, read, skipped or gone, so it
+   reaches `total`. `unlisted_files`, `unread_folders` and `skipped_files` are
+   set once the run ends, as ProjectLibraryFolderListing names them, and
+   `skipped_files` is empty while it goes. */
+interface LibraryFolderRunCounts {
+  readonly id: number;
+  readonly kind: LibraryFolderRunKind;
+  readonly found: number;
+  readonly done: number;
+  readonly listed: number;
+  readonly unlisted_files: number;
+  readonly unread_folders: number;
+  readonly skipped_files: readonly SkippedFile[];
+}
+
+/* A run over the project's Library folder, the sidecar's LibraryFolderRun in
+   cowork/factory/library_folder_runs.py. `total` is the count of files the
+   listing reads, known once the walk ends, so it is null while the run finds
+   files and set while it lists or waits for the watches. A failed run names
+   the phase it stopped in as `failed_in`, and the refusal it stopped on as
+   `reason`, or null for an error no refusal names, such as a full disk. */
+export type LibraryFolderRun = LibraryFolderRunCounts & (
+  | { readonly phase: 'finding'; readonly total: null; readonly failed_in: null; readonly reason: null }
+  | { readonly phase: 'listing' | 'watches'; readonly total: number; readonly failed_in: null; readonly reason: null }
+  | { readonly phase: 'listed'; readonly total: number | null; readonly failed_in: null; readonly reason: null }
+  | {
+    readonly phase: 'failed';
+    readonly total: number | null;
+    readonly failed_in: LibraryFolderRunPhase;
+    readonly reason: LibraryFolderRefusal | null;
+  }
+);
+
+/* The answer of GET and PATCH, the sidecar's ProjectLibraryFolder. `folder`
+   is null while the project keeps its pages in Cowork's data folder, else the
+   absolute path as saved. The times are ISO 8601: when the folder was saved,
+   last listed, and found over a limit, which a later listing under both
+   limits clears. `over_limit` names that limit: `markdown_files` for more
+   than `file_limit` Markdown files, `entries` for more than `entry_limit`
+   entries of any kind. It is null exactly when `over_limit_at` is. `run` is
+   the run over the folder that goes now, or the last one that ended in this
+   sidecar, null before the first. A PATCH answers once the folder is saved,
+   and the sidecar lists the folder in a run of its own, which the GET
+   reports. A Save or a Look while a run goes starts nothing and answers
+   that run. */
 export interface ProjectLibraryFolder {
   readonly project_id: string;
   readonly folder: string | null;
@@ -2374,6 +2440,7 @@ export interface ProjectLibraryFolder {
   readonly entry_limit: number;
   /* Each project page whose file came from the folder, in PROJECT_PAGE_KINDS order. */
   readonly project_page_files: readonly ProjectPageFile[];
+  readonly run: LibraryFolderRun | null;
 }
 
 /* One file the person makes the project's page of its kind, as the plan
@@ -2417,9 +2484,10 @@ export interface ProjectLibraryFolderPlan {
   readonly project_page_files: readonly ProjectPageFileOffer[];
 }
 
-/* The answer of a PATCH and of a listing, the sidecar's
+/* The answer of a listing (Look for new files), the sidecar's
    ProjectLibraryFolderListing: the folder after it, with the count of files the
-   listing added as pages. `unlisted_files` counts the Markdown files the
+   listing added as pages. A Look while another run goes lists nothing and
+   answers 0 with that run. `unlisted_files` counts the Markdown files the
    listing found and couldn't list: not valid UTF-8, over
    LIBRARY_MAX_BODY_BYTES, a name a page can't hold, or unreadable.
    `unread_folders` counts the folders below the Library folder the sidecar
