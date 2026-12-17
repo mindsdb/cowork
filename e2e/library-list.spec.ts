@@ -268,18 +268,18 @@ async function switchTab(page: Page, name: RegExp) {
    one line counts them in place of a line and two buttons per page. */
 for (const missing of [false, true]) {
   const which = missing ? ' whose folder files are all missing' : '';
-  test(`opens 10,000 pages${which} and switches to each tab in under 2 seconds, drawing only the rows in view`, async ({ page }) => {
+  test(`opens 50,000 pages${which} and switches to each tab in under 2 seconds, drawing only the rows in view`, async ({ page }) => {
     test.setTimeout(60_000);
-    await open(page, '?n=10000' + (missing ? '&missing=1' : ''));
+    await open(page, '?n=50000' + (missing ? '&missing=1' : ''));
     await page.waitForFunction(() => performance.getEntriesByName('library-opened').length > 0);
     const opened = await page.evaluate(() => performance.getEntriesByName('library-opened')[0].duration);
-    await expect(page.getByRole('tab', { name: 'All 10,000' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'All 50,000' })).toBeVisible();
     if (missing) {
-      await expect(page.getByText('9,400 pages’ files are missing on disk.')).toBeVisible();
+      await expect(page.getByText('47,000 pages’ files are missing on disk.')).toBeVisible();
       await expect(page.getByRole('button', { name: /^Restore file/ })).toHaveCount(0);
     }
     const timings: [string, number][] = [['open', opened]];
-    for (const name of [/^Findings 200$/, /^Plans 200$/, /^Answers 200$/, /^Project notes 4$/, /^Sources 9,396$/, /^Archived 500$/, /^All 10,000$/]) {
+    for (const name of [/^Findings 1,000$/, /^Plans 1,000$/, /^Answers 1,000$/, /^Project notes 4$/, /^Sources 46,996$/, /^Archived 500$/, /^All 50,000$/]) {
       timings.push([name.source.slice(1, -1), await switchTab(page, name)]);
       const drawn = await page.locator('[role="tabpanel"] [data-page-id]').count();
       expect(drawn, `${name.source} draws only the rows in view`).toBeLessThan(60);
@@ -294,7 +294,7 @@ for (const missing of [false, true]) {
     expect(await panel.locator('[data-page-id]').count(), 'the end of All draws only the rows in view').toBeLessThan(60);
     test.info().annotations.push({
       type: 'timing',
-      description: `Library at 10,000 pages${which} (ms): ` + timings.map(([step, ms]) => `${step} ${ms.toFixed(0)}`).join(', '),
+      description: `Library at 50,000 pages${which} (ms): ` + timings.map(([step, ms]) => `${step} ${ms.toFixed(0)}`).join(', '),
     });
     for (const [step, ms] of timings) expect(ms, step).toBeLessThan(2000);
   });

@@ -22,7 +22,7 @@ vi.mock('../../factory/projectSettings/libraryFolder', async importOriginal => (
   ...await importOriginal(),
   readLibraryFolder: vi.fn(async () => ({
     project_id: 'p1', folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
-    file_limit: 10_000, entry_limit: 200_000, project_page_files: [],
+    file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, project_page_files: [],
   })),
   /* The plan Save folder… asks before its dialog opens: a folder with no file to ask about. */
   planLibraryFolder: vi.fn(async () => ({ project_page_files: [] })),
@@ -50,7 +50,9 @@ vi.mock('../../../platform/host', () => ({
 
 import ProjectRepositories from './ProjectRepositories';
 import { host } from '../../../platform/host';
-import { FACTORY_PROJECT_EXTRA_FOLDERS_PATH } from '../../../../shared/factory-contract';
+import {
+  FACTORY_PROJECT_EXTRA_FOLDERS_PATH, LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+} from '../../../../shared/factory-contract';
 import { listKindPicks } from '../../factory/workPicks/api';
 import { FACTORY_API_MARKERS, fetchFactoryVersion } from '../../factory/factoryVersion';
 import { saveSharedContext } from '../../factory/projectSettings/sharedContext';
