@@ -838,7 +838,7 @@
         "clash": {
           "thisListed": "This folder overlaps {folder}, a folder this project lists, where its agents edit files without asking. Remove it from this project’s folders in this dialog, or pick a folder outside it.",
           "thisRepository": "This folder overlaps {folder}, one of this project’s repositories with no remote, where its agents edit files without asking. Remove it from this project’s repositories in this dialog, or pick a folder outside it.",
-          "otherLocation": "This folder overlaps {folder}, the Location of {project}, whose agents edit files there without asking. Pick a folder outside it.",
+          "otherLocation": "This folder overlaps {folder}, the working folder of {project}, whose agents edit files there without asking. Pick a folder outside it.",
           "otherListed": "This folder overlaps {folder}, a folder that {project} lists, whose agents edit files there without asking. Remove it from the folders of {project} in its Project settings, or pick a folder outside it.",
           "otherRepository": "This folder overlaps {folder}, a repository of {project} with no remote, whose agents edit files there without asking. Remove it from the repositories of {project} in its Project settings, or pick a folder outside it.",
           "otherExtra": "This folder overlaps {folder}, an extra folder of {project}, whose agents read and write there without asking. Remove it from the Extra folders of {project} in its Project settings, or pick a folder outside it."

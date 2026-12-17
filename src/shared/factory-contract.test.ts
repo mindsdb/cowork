@@ -4274,7 +4274,7 @@ describe('the Library folder contract with the sidecar', () => {
     ['library_folder_project_folder', 'repository', true,
       'This folder overlaps /Users/me/code/auth, one of this project’s repositories with no remote, where its agents edit files without asking. Remove it from this project’s repositories in this dialog, or pick a folder outside it.'],
     ['library_folder_project_folder', 'location', false,
-      'This folder overlaps /Users/me/code/auth, the Location of billing, whose agents edit files there without asking. Pick a folder outside it.'],
+      'This folder overlaps /Users/me/code/auth, the working folder of billing, whose agents edit files there without asking. Pick a folder outside it.'],
     ['library_folder_project_folder', 'listed', false,
       'This folder overlaps /Users/me/code/auth, a folder that billing lists, whose agents edit files there without asking. Remove it from the folders of billing in its Project settings, or pick a folder outside it.'],
     ['library_folder_project_folder', 'repository', false,

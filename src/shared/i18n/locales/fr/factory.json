@@ -838,7 +838,7 @@
         "clash": {
           "thisListed": "Ce dossier chevauche {folder}, un dossier que ce projet liste, où ses agents modifient des fichiers sans demander. Retirez-le des dossiers de ce projet dans cette boîte de dialogue, ou choisissez un dossier en dehors de celui-ci.",
           "thisRepository": "Ce dossier chevauche {folder}, l’un des dépôts sans distant de ce projet, où ses agents modifient des fichiers sans demander. Retirez-le des dépôts de ce projet dans cette boîte de dialogue, ou choisissez un dossier en dehors de celui-ci.",
-          "otherLocation": "Ce dossier chevauche {folder}, l’emplacement de {project}, dont les agents y modifient des fichiers sans demander. Choisissez un dossier en dehors de celui-ci.",
+          "otherLocation": "Ce dossier chevauche {folder}, le dossier de travail de {project}, dont les agents y modifient des fichiers sans demander. Choisissez un dossier en dehors de celui-ci.",
           "otherListed": "Ce dossier chevauche {folder}, un dossier que {project} liste, dont les agents y modifient des fichiers sans demander. Retirez-le des dossiers de {project} dans ses Paramètres du projet, ou choisissez un dossier en dehors de celui-ci.",
           "otherRepository": "Ce dossier chevauche {folder}, un dépôt sans distant de {project}, dont les agents y modifient des fichiers sans demander. Retirez-le des dépôts de {project} dans ses Paramètres du projet, ou choisissez un dossier en dehors de celui-ci.",
           "otherExtra": "Ce dossier chevauche {folder}, un dossier supplémentaire de {project}, dont les agents y lisent et écrivent sans demander. Retirez-le des Dossiers supplémentaires de {project} dans ses Paramètres du projet, ou choisissez un dossier en dehors de celui-ci."

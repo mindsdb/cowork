@@ -207,7 +207,7 @@ describe("the Library folder's answers", () => {
     ['a project refusal without whether it is this project', { ...OWN_LISTED, this_project: undefined }],
     ['a project refusal whose this_project is not a boolean', { ...OWN_LISTED, this_project: 'true' }],
     ["a project refusal for this project's own extra folder, which the sidecar saves", { ...OTHER_EXTRA, this_project: true }],
-    ["a project refusal for this project's own Location, which the sidecar saves", { ...OWN_LISTED, folder_kind: 'location' }],
+    ["a project refusal for this project's own working folder, which the sidecar saves", { ...OWN_LISTED, folder_kind: 'location' }],
     ['a project refusal for a Library folder', { ...OWN_LISTED, folder_kind: 'library', this_project: false }],
     ['an in-use refusal without its project', { ...IN_USE, project_name: undefined }],
     ['an in-use refusal without its folder', { ...IN_USE, folder: undefined }],

@@ -838,7 +838,7 @@
         "clash": {
           "thisListed": "Esta carpeta se superpone con {folder}, una carpeta que incluye este proyecto, donde sus agentes editan archivos sin preguntar. Quítala de las carpetas de este proyecto en este cuadro de diálogo, o elige una carpeta fuera de ella.",
           "thisRepository": "Esta carpeta se superpone con {folder}, uno de los repositorios sin remoto de este proyecto, donde sus agentes editan archivos sin preguntar. Quítalo de los repositorios de este proyecto en este cuadro de diálogo, o elige una carpeta fuera de él.",
-          "otherLocation": "Esta carpeta se superpone con {folder}, la ubicación de {project}, cuyos agentes editan archivos allí sin preguntar. Elige una carpeta fuera de ella.",
+          "otherLocation": "Esta carpeta se superpone con {folder}, la carpeta de trabajo de {project}, cuyos agentes editan archivos allí sin preguntar. Elige una carpeta fuera de ella.",
           "otherListed": "Esta carpeta se superpone con {folder}, una carpeta que incluye {project}, cuyos agentes editan archivos allí sin preguntar. Quítala de las carpetas de {project} en su Configuración del proyecto, o elige una carpeta fuera de ella.",
           "otherRepository": "Esta carpeta se superpone con {folder}, un repositorio sin remoto de {project}, cuyos agentes editan archivos allí sin preguntar. Quítalo de los repositorios de {project} en su Configuración del proyecto, o elige una carpeta fuera de él.",
           "otherExtra": "Esta carpeta se superpone con {folder}, una carpeta adicional de {project}, cuyos agentes leen y escriben allí sin preguntar. Quítala de las Carpetas adicionales de {project} en su Configuración del proyecto, o elige una carpeta fuera de ella."

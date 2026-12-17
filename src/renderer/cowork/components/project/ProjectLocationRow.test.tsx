@@ -11,7 +11,7 @@ vi.mock('../../../lib/orgMode', () => ({ useOrgMode: () => orgMode.value }));
 
 import { ProjectLocationRow } from './ProjectLocationRow';
 
-const FIXED = 'You can’t change or clear the Location after you create the project. To use another folder, make a new project and move this project’s chats to it with Move to project.';
+const FIXED = 'You can’t change or clear the working folder after you create the project. To use another folder, make a new project and move this project’s chats to it with Move to project.';
 const chosen = { id: 'p1', name: 'notes', path: '/Users/me/Documents/notes', capabilities: { directoryIsExternal: true } };
 const own = { id: 'p2', name: 'billing', path: '/Users/me/.cowork/projects/billing', capabilities: { directoryIsExternal: false } };
 
@@ -25,7 +25,7 @@ describe('ProjectLocationRow', () => {
 
   it('shows a chosen folder read-only, with the line that names Move to project', async () => {
     render(<ProjectLocationRow projectId="p1" />);
-    const field = await screen.findByLabelText('Location');
+    const field = await screen.findByLabelText('Working folder');
     expect((field as HTMLInputElement).value).toBe('/Users/me/Documents/notes');
     expect((field as HTMLInputElement).readOnly).toBe(true);
     expect(field.getAttribute('aria-describedby')).toBe(screen.getByText(FIXED).id);
@@ -34,14 +34,14 @@ describe('ProjectLocationRow', () => {
 
   it('says Cowork’s own folder for a project whose folder Cowork made, never its path', async () => {
     render(<ProjectLocationRow projectId="p2" />);
-    const field = await screen.findByLabelText('Location');
+    const field = await screen.findByLabelText('Working folder');
     expect((field as HTMLInputElement).value).toBe('Cowork’s own folder');
     expect(screen.queryByDisplayValue(own.path)).toBeNull();
   });
 
   it('uses the row the caller holds and reads nothing', () => {
     render(<ProjectLocationRow projectId="p1" project={chosen} />);
-    expect((screen.getByLabelText('Location') as HTMLInputElement).value).toBe(chosen.path);
+    expect((screen.getByLabelText('Working folder') as HTMLInputElement).value).toBe(chosen.path);
     expect(api.fetchProjectsStrict).not.toHaveBeenCalled();
   });
 
@@ -50,7 +50,7 @@ describe('ProjectLocationRow', () => {
     const { container, rerender } = render(<ProjectLocationRow projectId="p2" project={own} />);
     expect(container.textContent).toBe('');
     rerender(<ProjectLocationRow projectId="p1" project={chosen} />);
-    expect((screen.getByLabelText('Location') as HTMLInputElement).value).toBe(chosen.path);
+    expect((screen.getByLabelText('Working folder') as HTMLInputElement).value).toBe(chosen.path);
   });
 
   it('draws nothing in org mode', () => {
