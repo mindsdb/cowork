@@ -32,11 +32,12 @@ describe("Factory's project", () => {
     expect(heard).toHaveBeenCalledTimes(1);
   });
 
-  it('tells its readers a pick that followed the work on screen', () => {
+  it("tells its readers a follow from the user's own pick", () => {
     const heard = vi.fn();
     onFactoryProjectPicked('account-a', heard);
     pickFactoryProject('account-a', 'p2', { source: 'follow' });
-    expect(heard).toHaveBeenCalledExactlyOnceWith('p2', { source: 'follow' });
+    pickFactoryProject('account-a', 'p3');
+    expect(heard.mock.calls).toEqual([['p2', { source: 'follow' }], ['p3', {}]]);
   });
 
   it('rerenders its hook on a pick', () => {

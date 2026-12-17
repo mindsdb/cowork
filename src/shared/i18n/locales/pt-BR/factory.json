@@ -1673,6 +1673,7 @@
     "startFailed": "Não foi possível iniciar o coordenador. Tente novamente.",
     "checkRepositories": "Confira as configurações dos repositórios do projeto e tente novamente.",
     "placeholder": "Pergunte ao coordenador",
+    "placeholderStart": "Enviar inicia o coordenador de {project}",
     "noMessages": "Ainda não há mensagens.",
     "terminalWaits": "O terminal do coordenador aparece aqui assim que ele inicia.",
     "started": "{agent} iniciado em {title}, após a sua aprovação",
@@ -2006,7 +2007,7 @@
       "effort": "Esforço",
       "openFor": "Aberto há"
     },
-    "pickProject": "Escolha um projeto para ver o coordenador dele."
+    "pickProject": "Escolha um projeto na barra lateral para ver o coordenador dele."
   },
   "mindsHubLaunch": {
     "title": "Não foi possível iniciar o Claude · MindsHub",
@@ -2145,5 +2146,15 @@
     "retryClosed": "Esta mensagem não pode ser enviada de novo. Resolva-a.",
     "resolveFailed": "Não foi possível resolver a mensagem. Tente outra vez em instantes.",
     "reconnecting": "Reconectando… suas mensagens atualizadas às {time}"
+  },
+  "projectSwitcher": {
+    "label": "Projeto",
+    "projects": "Projetos",
+    "none": "Nenhum projeto",
+    "trigger": "Projeto: {name}. Trocar de projeto",
+    "triggerElsewhere": "Projeto: {name}. {count, plural, one {# solicitação espera} other {# solicitações esperam}} em outros projetos. Trocar de projeto",
+    "needsYou": "{count, plural, one {# solicitação precisa de você} other {# solicitações precisam de você}}",
+    "projectSettings": "Configurações de {name}",
+    "settings": "Configurações"
   }
 }

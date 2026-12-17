@@ -191,7 +191,8 @@ const runs = async () => expect(await screen.findByText('No messages yet.')).toB
 const cardTitle = () => screen.queryByRole('heading', { name: 'Start a coordinator for alpha?' });
 const startButton = () => screen.getByRole('button', { name: 'Start the coordinator' });
 const send = () => screen.getByRole('button', { name: 'Send' });
-const box = () => screen.getByPlaceholderText('Ask the coordinator');
+/* The box, which names the project it starts in while the project has no coordinator. */
+const box = () => screen.getByPlaceholderText(/^(Ask the coordinator|Send starts the coordinator for alpha)$/);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -373,6 +374,8 @@ describe('with no coordinator', () => {
     vi.mocked(startCoordinator).mockResolvedValue({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } });
     render(<CoordinatorPanel {...props} />);
     await waitFor(() => expect(startButton()).toBeEnabled());
+    /* With no coordinator, the box says Send starts this project's coordinator, and the start is this project's (ENG-5719). */
+    expect(screen.getByPlaceholderText('Send starts the coordinator for alpha')).toBeVisible();
     await userEvent.click(startButton());
     await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { checkContext: { projectId: 'p1', flowAgent: 'coordinator' } }));
     /* The go records the memory level the panel read. */
@@ -380,8 +383,8 @@ describe('with no coordinator', () => {
       request_id: expect.any(String), project_id: 'p1', pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
     });
     await runs();
-    /* The coordinator runs, so focus goes to its box. */
-    expect(box()).toHaveFocus();
+    /* The coordinator runs, so focus goes to its box, which asks it again. */
+    expect(screen.getByPlaceholderText('Ask the coordinator')).toHaveFocus();
     expect(cardTitle()).toBeNull();
   });
 

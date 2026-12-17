@@ -21,7 +21,7 @@ function ReadsSnapshot() {
   return null;
 }
 vi.mock('../agent/FactoryAgentTab', () => ({ FactoryAgentTab: () => <ReadsSnapshot /> }));
-type CoordinatorProps = { onOpenMemories?: () => void; onPickProject: (projectId: string) => void; projects: unknown[] };
+type CoordinatorProps = { onOpenMemories?: () => void; projectId?: string };
 const coordinatorPage = vi.hoisted(() => vi.fn<(props: CoordinatorProps) => null>(() => null));
 const noProjectPage = vi.hoisted(() => vi.fn<(props: CoordinatorProps) => null>(() => null));
 vi.mock('../coordinator/CoordinatorPage', () => ({
@@ -124,16 +124,15 @@ describe("the coordinator's page and its project", () => {
   ])('asks for a project when the route %s, never drawing a blank pane', (_, route, canOpen) => {
     coordinatorView(route, canOpen);
     expect(coordinatorPage).not.toHaveBeenCalled();
-    expect(noProjectPage.mock.calls[0][0].projects).toBe(projects);
+    expect(noProjectPage).toHaveBeenCalled();
   });
 
-  it("offers Cowork's runnable projects in the switcher, and a pick opens that coordinator and becomes Factory's project", () => {
-    const { open } = coordinatorView({ kind: 'coordinator', projectId: 'p1' }, () => true);
+  it("shows the route's project's coordinator, and offers no picker of its own", () => {
+    coordinatorView({ kind: 'coordinator', projectId: 'p1' }, () => true);
     const page = coordinatorPage.mock.calls[0][0];
-    expect(page.projects).toBe(projects);
-    page.onPickProject('p2');
-    expect(open).toHaveBeenCalledExactlyOnceWith({ kind: 'coordinator', projectId: 'p2' });
-    expect(localStorage.getItem('factory.project.one')).toBe('p2');
+    expect(page.projectId).toBe('p1');
+    expect(page).not.toHaveProperty('projects');
+    expect(page).not.toHaveProperty('onPickProject');
   });
 });
 

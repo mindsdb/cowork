@@ -1737,6 +1737,7 @@
     "startFailed": "コーディネーターを開始できませんでした。もう一度お試しください。",
     "checkRepositories": "プロジェクトのリポジトリ設定を確認して、もう一度お試しください。",
     "placeholder": "コーディネーターに質問",
+    "placeholderStart": "送信すると {project} のコーディネーターが起動します",
     "noMessages": "メッセージはまだありません。",
     "terminalWaits": "コーディネーターを開始すると、そのターミナルがここに表示されます。",
     "started": "あなたの承認を受けて、{title}で{agent}を開始しました",
@@ -2006,7 +2007,7 @@
       "effort": "エフォート",
       "openFor": "開いている時間"
     },
-    "pickProject": "プロジェクトを選ぶと、そのコーディネーターが表示されます。"
+    "pickProject": "サイドバーでプロジェクトを選ぶと、そのコーディネーターが表示されます。"
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub を起動できませんでした",
@@ -2145,5 +2146,15 @@
     "retryClosed": "このメッセージはもう一度送れません。解決済みにしてください。",
     "resolveFailed": "メッセージを解決済みにできませんでした。少し待ってから再試行してください。",
     "reconnecting": "再接続中… {time} 時点のメッセージ"
+  },
+  "projectSwitcher": {
+    "label": "プロジェクト",
+    "projects": "プロジェクト",
+    "none": "プロジェクトなし",
+    "trigger": "プロジェクト: {name}。プロジェクトを切り替え",
+    "triggerElsewhere": "プロジェクト: {name}。ほかのプロジェクトで {count, plural, other {# 件のリクエスト}}が待っています。プロジェクトを切り替え",
+    "needsYou": "{count, plural, other {# 件の対応待ち}}",
+    "projectSettings": "{name} の設定",
+    "settings": "設定"
   }
 }

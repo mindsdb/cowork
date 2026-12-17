@@ -1673,6 +1673,7 @@
     "startFailed": "无法启动协调者。请重试。",
     "checkRepositories": "请检查项目的代码仓库设置，然后重试。",
     "placeholder": "向协调者提问",
+    "placeholderStart": "发送将启动 {project} 的协调者",
     "noMessages": "还没有消息。",
     "terminalWaits": "协调者启动后，其终端会显示在这里。",
     "started": "经你批准，已在 {title} 上启动 {agent}",
@@ -2006,7 +2007,7 @@
       "effort": "投入程度",
       "openFor": "已开启"
     },
-    "pickProject": "选择一个项目以查看其协调者。"
+    "pickProject": "在侧边栏中选择一个项目，即可查看其协调员。"
   },
   "mindsHubLaunch": {
     "title": "无法启动 Claude · MindsHub",
@@ -2145,5 +2146,15 @@
     "retryClosed": "此消息无法再次发送。请将其标为已解决。",
     "resolveFailed": "无法将此消息标为已解决。请稍后重试。",
     "reconnecting": "正在重新连接… 消息截至 {time}"
+  },
+  "projectSwitcher": {
+    "label": "项目",
+    "projects": "项目",
+    "none": "无项目",
+    "trigger": "项目：{name}。切换项目",
+    "triggerElsewhere": "项目：{name}。其他项目中有 {count, plural, other {# 个请求}}在等待。切换项目",
+    "needsYou": "{count, plural, other {# 个请求需要你处理}}",
+    "projectSettings": "{name} 设置",
+    "settings": "设置"
   }
 }
