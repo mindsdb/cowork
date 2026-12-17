@@ -167,6 +167,7 @@ const NO_COMPUTER: ComputerControlBridge = {
   turnEnded: () => {},
   turnActivity: () => {},
   setTrayLabels: () => {},
+  orbMenu: () => {},
 };
 
 /** The computer-control bridge, or one that does nothing where there is none. */

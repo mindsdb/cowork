@@ -25,7 +25,8 @@
   },
   "orb": {
     "type": "输入请求",
-    "closeType": "关闭请求输入框"
+    "closeType": "关闭请求输入框",
+    "dragHint": "点击输入，拖动移动，右键查看更多"
   },
   "tray": {
     "title": "和你的 Mac 对话",
@@ -33,7 +34,10 @@
     "stopListening": "停止聆听",
     "type": "输入请求…",
     "stop": "停止",
-    "settings": "电脑控制设置…"
+    "settings": "电脑控制设置…",
+    "showWidget": "显示小组件",
+    "hideWidget": "隐藏小组件",
+    "turnOff": "关闭“和你的 Mac 对话”"
   },
   "settings": {
     "title": "电脑控制",

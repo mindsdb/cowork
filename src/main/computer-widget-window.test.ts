@@ -47,6 +47,29 @@ describe('the widget window', () => {
     return win;
   }
 
+  it('sends the brand again after every load, and hides and pops menus', () => {
+    const win = Object.assign(fakeWindow(), { hide: vi.fn() });
+    const widget = new ComputerWidgetWindow({
+      create: () => win as unknown as BrowserWindow,
+      webPreferences: () => ({}),
+      load: vi.fn(),
+      displayBounds: () => ({ x: 0, y: 0, width: 10, height: 10 }),
+      cursor: () => ({ x: 0, y: 0 }),
+    });
+    widget.show();
+    widget.setSticky({ kind: 'brand', icon: 'data:x' });
+    win.webContents.emit('did-finish-load');
+    expect(win.webContents.send).toHaveBeenCalledTimes(1);
+    win.webContents.emit('did-finish-load');
+    expect(win.webContents.send).toHaveBeenCalledTimes(2);
+    expect(win.webContents.send).toHaveBeenLastCalledWith(IPC.COMPUTER_WIDGET_STATE, { kind: 'brand', icon: 'data:x' });
+    widget.hide();
+    expect(win.hide).toHaveBeenCalled();
+    const menu = { popup: vi.fn() };
+    widget.popup(menu as never, 10.4, 20.6);
+    expect(menu.popup).toHaveBeenCalledWith({ window: win, x: 10, y: 21 });
+  });
+
   it('reports the window\'s real focus, and its end', () => {
     const win = fakeWindow();
     const onFocus = vi.fn();

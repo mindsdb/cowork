@@ -1,6 +1,7 @@
 /* The "Talk to your Mac" widget. The window is transparent and covers the
    display; only the shell (orb, pill, cards) takes the pointer. */
 html, body, #root { margin: 0; height: 100%; background: transparent !important; overflow: hidden; }
+/* The rings reach past the orb; with the orb 5 px from the edge they are cut there, which is fine. */
 body {
   --accent: #ff6233;
   --surface: rgba(24, 24, 32, 0.92);
@@ -23,6 +24,12 @@ body[data-theme="light"] {
   max-width: min(420px, calc(100vw - 56px)); pointer-events: auto;
 }
 .cw-row { display: flex; align-items: center; gap: 10px; }
+/* Near the left edge the pill opens to the orb's right; near the top the cards open below it. */
+.cw-shell.is-left { align-items: flex-start; }
+.cw-shell.is-left .cw-row { flex-direction: row-reverse; }
+.cw-shell.is-top { flex-direction: column-reverse; }
+/* While the orb flies to a target its home slot stays, empty. */
+.cw-shell.is-away .cw-orb { visibility: hidden; }
 .cw-pill, .cw-answer, .cw-confirm {
   background: var(--surface); color: var(--ink); border: 1px solid var(--line);
   border-radius: 16px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
@@ -57,16 +64,29 @@ body[data-theme="light"] {
   padding: 5px 12px; font: inherit; cursor: pointer;
 }
 .cw-btn--go { background: var(--accent); border-color: var(--accent); color: #fff; }
-.cw-orb { position: relative; overflow: visible; }
-.cw-orb .voice-orb__fill { overflow: hidden; }
+.cw-orb { position: relative; overflow: visible; touch-action: none; }
+/* The orb's border is white in every state. */
+.cw-orb.voice-orb { border: 1.5px solid #fff; }
+/* The brand, centred in the dot: a white silhouette (CSS mask), about half
+   the orb, above the fill so the listening, working and done visuals still
+   show around it. */
+.cw-orb-icon {
+  position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px;
+  display: flex; align-items: center; justify-content: center; pointer-events: none;
+}
+.cw-orb-mark {
+  width: 26px; height: 26px; background: #fff;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-position: center; mask-position: center;
+  -webkit-mask-size: contain; mask-size: contain;
+}
 .cw-ring {
-  position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--accent); opacity: 0;
+  position: absolute; inset: -6px; border-radius: 50%; border: 2px solid #fff; opacity: 0;
   transform: scale(calc(1 + var(--orb-level) * 0.5)); pointer-events: none;
 }
 .cw-ring--2 { inset: -14px; transform: scale(calc(1 + var(--orb-level) * 0.9)); }
-.cw-orb[data-phase="listening"] .cw-ring { opacity: calc(0.25 + var(--orb-level) * 0.75); }
-.cw-orb[data-phase="listening"] .cw-ring--2 { opacity: calc(var(--orb-level) * 0.6); }
-.cw-orb[data-phase="error"] { border-color: #e5484d; }
+.cw-orb[data-phase="listening"] .cw-ring { opacity: calc(0.2 + var(--orb-level) * 0.5); }
+.cw-orb[data-phase="listening"] .cw-ring--2 { opacity: calc(var(--orb-level) * 0.35); }
 .cw-orb[data-phase="done"] .voice-orb__fill { transform: scale(0.5); }
 .cw-orb-flying { position: absolute; display: flex; align-items: center; gap: 8px; pointer-events: none; }
 .cw-orb-flying .voice-orb { display: block; cursor: default; }

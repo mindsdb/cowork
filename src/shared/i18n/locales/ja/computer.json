@@ -25,7 +25,8 @@
   },
   "orb": {
     "type": "リクエストを入力",
-    "closeType": "リクエスト欄を閉じる"
+    "closeType": "リクエスト欄を閉じる",
+    "dragHint": "クリックで入力、ドラッグで移動、右クリックでその他"
   },
   "tray": {
     "title": "Mac と話す",
@@ -33,7 +34,10 @@
     "stopListening": "聞き取りを停止",
     "type": "リクエストを入力…",
     "stop": "停止",
-    "settings": "コンピューター操作の設定…"
+    "settings": "コンピューター操作の設定…",
+    "showWidget": "ウィジェットを表示",
+    "hideWidget": "ウィジェットを隠す",
+    "turnOff": "「Mac と話す」をオフにする"
   },
   "settings": {
     "title": "コンピューター操作",

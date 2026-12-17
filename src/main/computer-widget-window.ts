@@ -9,7 +9,7 @@
  * of screen captures (setContentProtection), anton's included.
  */
 
-import type { BrowserWindow, BrowserWindowConstructorOptions, Rectangle, WebContents, WebPreferences } from 'electron';
+import type { BrowserWindow, BrowserWindowConstructorOptions, Menu, Rectangle, WebContents, WebPreferences } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import type { PillRect, TalkEdge, WidgetEvent } from '../shared/computer-contract';
 
@@ -44,7 +44,7 @@ export interface WidgetWindowDeps {
   webPreferences(): WebPreferences;
   /** Loads the widget page into the window. */
   load(win: BrowserWindow): void;
-  /** The bounds of the display under the pointer, and the pointer, in screen DIP. */
+  /** The work area (the display less the menu bar and the Dock) under the pointer, in screen DIP. */
   displayBounds(): Rectangle;
   cursor(): { x: number; y: number };
   onClosed?(): void;
@@ -64,6 +64,8 @@ export class ComputerWidgetWindow {
   private follow: NodeJS.Timeout | null = null;
   private ready = false;
   private queued: Array<[string, unknown]> = [];
+  /* Sent again after every load of the page (a reload, a crash): the brand icon. */
+  private sticky: WidgetEvent | null = null;
 
   constructor(private readonly deps: WidgetWindowDeps) {}
 
@@ -73,6 +75,28 @@ export class ComputerWidgetWindow {
 
   get open(): boolean {
     return !!this.win && !this.win.isDestroyed();
+  }
+
+  /** Open and showing (not hidden from its menu or the tray). */
+  get visible(): boolean {
+    return this.open && this.win!.isVisible();
+  }
+
+  /** Hides the window; show() (the talk key, the tray) brings it back. */
+  hide(): void {
+    if (this.open) this.win!.hide();
+  }
+
+  /** An event the page gets now and again after every load. */
+  setSticky(event: WidgetEvent): void {
+    this.sticky = event;
+    this.sendEvent(event);
+  }
+
+  /** Pops a native menu at a point of the page (CSS pixels). */
+  popup(menu: Menu, x: number, y: number): void {
+    if (!this.open) return;
+    menu.popup({ window: this.win!, x: Math.round(x), y: Math.round(y) });
   }
 
   /** Window-local CSS pixels of a global point (screen DIP equals Quartz points on macOS). */
@@ -110,7 +134,9 @@ export class ComputerWidgetWindow {
     win.webContents.on('will-navigate', (event) => event.preventDefault());
     win.webContents.on('did-finish-load', () => {
       this.ready = true;
-      for (const [channel, payload] of this.queued.splice(0)) win.webContents.send(channel, payload);
+      const queued = this.queued.splice(0);
+      if (this.sticky && !queued.some(([, p]) => p === this.sticky)) queued.unshift([IPC.COMPUTER_WIDGET_STATE, this.sticky]);
+      for (const [channel, payload] of queued) win.webContents.send(channel, payload);
     });
     win.on('focus', () => this.deps.onFocus?.(true));
     win.on('blur', () => this.deps.onFocus?.(false));

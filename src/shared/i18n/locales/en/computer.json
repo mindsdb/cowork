@@ -25,7 +25,8 @@
   },
   "orb": {
     "type": "Type a request",
-    "closeType": "Close the request field"
+    "closeType": "Close the request field",
+    "dragHint": "Click to type, drag to move, right-click for more"
   },
   "tray": {
     "title": "Talk to your Mac",
@@ -33,7 +34,10 @@
     "stopListening": "Stop listening",
     "type": "Type a request…",
     "stop": "Stop",
-    "settings": "Computer control settings…"
+    "settings": "Computer control settings…",
+    "showWidget": "Show widget",
+    "hideWidget": "Hide widget",
+    "turnOff": "Turn off Talk to your Mac"
   },
   "settings": {
     "title": "Computer control",

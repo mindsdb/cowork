@@ -28,7 +28,7 @@
 
 import * as fs from 'fs';
 import { randomBytes } from 'crypto';
-import type { BrowserWindow, IpcMain, IpcMainEvent, IpcMainInvokeEvent } from 'electron';
+import type { BrowserWindow, IpcMain, IpcMainEvent, IpcMainInvokeEvent, Menu, MenuItemConstructorOptions } from 'electron';
 import type { ChildProcess } from 'child_process';
 import { diagnostic } from '../shared/diagnostics';
 import { IPC } from '../shared/ipc-channels';
@@ -53,7 +53,7 @@ import { type ComputerBridge, type OverlayCommand, startComputerBridge } from '.
 import { ComputerHelper, type HelperEvent } from './computer-helper';
 import { RuntimeCredentialRegistration, type RegistrationDeps } from './browser-register';
 import type { ComputerWidgetWindow } from './computer-widget-window';
-import { type ComputerTray, parseTrayLabels } from './computer-tray';
+import { type ComputerTray, orbMenuTemplate, parseTrayLabels } from './computer-tray';
 
 const PERMISSION_POLL_MS = 5000;
 const STATUS_TIMEOUT_MS = 10_000;
@@ -116,7 +116,11 @@ export interface ComputerHostDeps extends RegistrationDeps {
   unregisterShortcut(accelerator: string): void;
   /** Brings the main window up on Settings > Computer control. */
   showSettings(): void;
+  buildMenu(template: MenuItemConstructorOptions[]): Menu;
 }
+
+/** Where the Settings switch saves: the same bulk settings write (api.js updateSettings). */
+export const SETTINGS_PATH = '/api/v1/settings/';
 
 interface PendingConfirm {
   id: string;
@@ -143,6 +147,8 @@ export class ComputerHost {
   private turnIdle: NodeJS.Timeout | null = null;
   /* A widget turn runs (from its submit to its end), whether or not the idle clock counts it busy. */
   private turnOpen = false;
+  /* The org's icon (a data: URI) for the orb and the menu-bar item; null is the stock bear. */
+  private brandIcon: string | null = null;
   private shortcut = DEFAULT_TALK_SHORTCUT;
   private fallbackAccelerator: string | null = null;
   private talking = false;
@@ -243,7 +249,10 @@ export class ComputerHost {
       acting: (busy) => this.setActing(busy),
     });
     this.deps.widget.show();
+    this.deps.widget.setSticky({ kind: 'brand', icon: this.brandIcon });
+    this.deps.tray.setBrand(this.brandIcon);
     this.deps.tray.show();
+    this.deps.tray.setWidgetShown(true);
     this.poll = setInterval(() => void this.pollHelper(), PERMISSION_POLL_MS);
     this.poll.unref?.();
     await this.register();
@@ -390,7 +399,8 @@ export class ComputerHost {
   private talk(edge: TalkEdge): void {
     this.talking = edge === 'down';
     this.deps.tray.setListening(this.talking);
-    this.deps.widget.show();
+    // Holding the talk key brings a hidden widget back.
+    this.showWidget();
     this.deps.widget.sendTalk(edge);
   }
 
@@ -445,7 +455,8 @@ export class ComputerHost {
   private overlay(command: OverlayCommand): void {
     this.touchTurn();
     const widget = this.deps.widget;
-    widget.show();
+    // A widget the person hid stays hidden; the talk key or the tray brings it back.
+    if (!widget.open || widget.visible) widget.show();
     switch (command.op) {
       case 'preview': {
         const at = widget.toLocal(command.gx, command.gy);
@@ -659,15 +670,82 @@ export class ComputerHost {
     ipc.handle(IPC.COMPUTER_SUBMIT_TEXT, (event, value) => (this.fromWidget(event) ? this.onSubmit(value) : false));
     widget(IPC.COMPUTER_TURN_ENDED, () => this.endTurn());
     widget(IPC.COMPUTER_TURN_ACTIVITY, () => this.turnActivity());
+    widget(IPC.COMPUTER_ORB_MENU, (value) => {
+      const v = (value ?? {}) as { x?: unknown; y?: unknown };
+      if (typeof v.x === 'number' && typeof v.y === 'number' && Number.isFinite(v.x) && Number.isFinite(v.y)) this.orbMenu(v.x, v.y);
+    });
     widget(IPC.COMPUTER_TRAY_LABELS, (value) => {
       const labels = parseTrayLabels(value);
       if (labels) this.deps.tray.setLabels(labels);
     });
   }
 
+  /** The organization's icon changed (a data: URI), or went back to the stock bear (null). */
+  setBrandIcon(icon: string | null): void {
+    this.brandIcon = icon;
+    this.deps.tray.setBrand(icon);
+    if (this.enabled) this.deps.widget.setSticky({ kind: 'brand', icon });
+  }
+
+  /** Shows the widget again, or hides it (the tray's Show/Hide widget, the orb's Hide). */
+  toggleWidget(): void {
+    if (this.deps.widget.visible) this.hideWidget();
+    else this.showWidget();
+  }
+
+  hideWidget(): void {
+    this.deps.widget.hide();
+    this.deps.tray.setWidgetShown(false);
+  }
+
+  private showWidget(): void {
+    this.deps.widget.show();
+    this.deps.tray.setWidgetShown(true);
+  }
+
+  openSettings(): void {
+    this.deps.showSettings();
+  }
+
+  /** "Turn off Talk to your Mac": saves computer_control_enabled = false the
+      way the Settings switch does, then follows the switch, which tears
+      everything down. Re-enabled from Settings. */
+  async turnOffFeature(): Promise<boolean> {
+    const port = this.deps.serverPort();
+    if (!port) return false;
+    try {
+      const res = await this.deps.fetch(`http://127.0.0.1:${port}${SETTINGS_PATH}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...this.deps.authHeader() },
+        body: JSON.stringify({ values: { computer_control_enabled: false } }),
+        signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        diagnostic('main.computer-host', 'WARNING', 'computer_host_turn_off_refused', { status: res.status });
+        return false;
+      }
+    } catch (error) {
+      diagnostic('main.computer-host', 'WARNING', 'computer_host_turn_off_failed', error);
+      return false;
+    }
+    await this.refresh();
+    return true;
+  }
+
+  /** The orb's right-click menu, at a point of the widget's page. */
+  orbMenu(x: number, y: number): void {
+    const menu = this.deps.buildMenu(orbMenuTemplate(this.deps.tray.currentLabels, {
+      hide: () => this.hideWidget(),
+      type: () => this.trayType(),
+      settings: () => this.openSettings(),
+      turnOff: () => void this.turnOffFeature(),
+    }));
+    this.deps.widget.popup(menu, x, y);
+  }
+
   /** The tray's actions. */
   trayType(): void {
-    this.deps.widget.show();
+    this.showWidget();
     this.deps.widget.sendEvent({ kind: 'type' });
   }
 

@@ -25,7 +25,8 @@
   },
   "orb": {
     "type": "Digitar um pedido",
-    "closeType": "Fechar o campo de pedido"
+    "closeType": "Fechar o campo de pedido",
+    "dragHint": "Clique para digitar, arraste para mover, clique com o botão direito para mais"
   },
   "tray": {
     "title": "Fale com seu Mac",
@@ -33,7 +34,10 @@
     "stopListening": "Parar de ouvir",
     "type": "Digitar um pedido…",
     "stop": "Parar",
-    "settings": "Configurações do controle do computador…"
+    "settings": "Configurações do controle do computador…",
+    "showWidget": "Mostrar widget",
+    "hideWidget": "Ocultar widget",
+    "turnOff": "Desativar Fale com seu Mac"
   },
   "settings": {
     "title": "Controle do computador",

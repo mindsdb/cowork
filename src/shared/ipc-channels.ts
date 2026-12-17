@@ -228,6 +228,8 @@ export const IPC = {
   COMPUTER_TURN_ENDED: 'computer:turn-ended',
   // The widget's turn streamed something (text, progress, a tool result): its idle clock starts over.
   COMPUTER_TURN_ACTIVITY: 'computer:turn-activity',
+  // Right-click on the widget's orb: main pops up its native menu there.
+  COMPUTER_ORB_MENU: 'computer:orb-menu',
   COMPUTER_TRAY_LABELS: 'computer:tray-labels',
   COMPUTER_OPEN_SETTINGS: 'computer:open-settings',
 } as const;

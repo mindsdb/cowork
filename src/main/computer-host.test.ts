@@ -30,6 +30,10 @@ describe('the server switch', () => {
 function fakeWidget() {
   return {
     open: true,
+    visible: true,
+    hide: vi.fn(),
+    setSticky: vi.fn(),
+    popup: vi.fn(),
     show: vi.fn(),
     close: vi.fn(),
     sendEvent: vi.fn(),
@@ -41,7 +45,10 @@ function fakeWidget() {
   };
 }
 
-const fakeTray = () => ({ show: vi.fn(), destroy: vi.fn(), setBusy: vi.fn(), setListening: vi.fn(), setLabels: vi.fn() });
+const fakeTray = () => ({
+  show: vi.fn(), destroy: vi.fn(), setBusy: vi.fn(), setListening: vi.fn(), setLabels: vi.fn(),
+  setBrand: vi.fn(), setWidgetShown: vi.fn(), currentLabels: { hideWidget: 'Hide widget', type: 'Type', settings: 'Settings', turnOff: 'Turn off' },
+});
 
 let dir: string;
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'computer-host-')); });
@@ -83,6 +90,7 @@ function host(switchBody: unknown = { enabled: true, reason: 'not_registered' },
     registerShortcut: vi.fn(() => true),
     unregisterShortcut: vi.fn(),
     showSettings: vi.fn(),
+    buildMenu: vi.fn((template) => template as never),
   });
   return { h, spawned, calls, widget, tray, setSwitch: (next: unknown) => { body = next; } };
 }
@@ -135,6 +143,50 @@ describe('turning the feature on and off', () => {
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'computer-control.json'), 'utf-8'))).toEqual({ talkShortcut: 'alt+space' });
     expect(host().h.status().shortcut).toBe('alt+space');
     await expect(h.setShortcut('cmd+q')).rejects.toThrow();
+  });
+});
+
+describe('the brand, the widget\'s visibility and turning off', () => {
+  it('sends the org\'s icon to the widget and the tray, and the stock bear as null', async () => {
+    const { h, widget, tray } = host();
+    await h.serverStarted();
+    expect(widget.setSticky).toHaveBeenCalledWith({ kind: 'brand', icon: null });
+    h.setBrandIcon('data:image/png;base64,AAAA');
+    expect(widget.setSticky).toHaveBeenLastCalledWith({ kind: 'brand', icon: 'data:image/png;base64,AAAA' });
+    expect(tray.setBrand).toHaveBeenLastCalledWith('data:image/png;base64,AAAA');
+    await h.stop();
+  });
+
+  it('hides and shows the widget, and the talk key brings it back', async () => {
+    const { h, widget, tray, spawned } = host();
+    await h.serverStarted();
+    h.toggleWidget();
+    expect(widget.hide).toHaveBeenCalled();
+    expect(tray.setWidgetShown).toHaveBeenLastCalledWith(false);
+    widget.visible = false;
+    widget.show.mockClear();
+    spawned[0].emit({ event: 'talk_down' });
+    await vi.waitFor(() => expect(widget.show).toHaveBeenCalled());
+    expect(tray.setWidgetShown).toHaveBeenLastCalledWith(true);
+    await h.stop();
+  });
+
+  it('turns itself off through the settings write the Settings switch uses', async () => {
+    const { h, calls, setSwitch, widget, tray } = host();
+    await h.serverStarted();
+    setSwitch({ enabled: false, reason: 'disabled' });
+    expect(await h.turnOffFeature()).toBe(true);
+    const put = calls.find((c) => c.url.endsWith('/api/v1/settings/'))!;
+    expect(put).toMatchObject({ method: 'PUT', body: { values: { computer_control_enabled: false } } });
+    expect(put.headers).toMatchObject({ Authorization: 'Bearer sidecar', 'X-Cowork-Window-Proof': 'proof' });
+    expect(widget.close).toHaveBeenCalled();
+    expect(tray.destroy).toHaveBeenCalled();
+  });
+
+  it('pops the orb\'s menu at the click', async () => {
+    const { h, widget } = host();
+    h.orbMenu(10, 20);
+    expect(widget.popup).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ label: 'Hide widget' })]), 10, 20);
   });
 });
 

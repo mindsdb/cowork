@@ -25,7 +25,8 @@
   },
   "orb": {
     "type": "Anfrage tippen",
-    "closeType": "Anfragefeld schließen"
+    "closeType": "Anfragefeld schließen",
+    "dragHint": "Klicken zum Tippen, ziehen zum Verschieben, Rechtsklick für mehr"
   },
   "tray": {
     "title": "Mit Ihrem Mac sprechen",
@@ -33,7 +34,10 @@
     "stopListening": "Zuhören beenden",
     "type": "Anfrage tippen…",
     "stop": "Stoppen",
-    "settings": "Einstellungen der Computersteuerung…"
+    "settings": "Einstellungen der Computersteuerung…",
+    "showWidget": "Widget einblenden",
+    "hideWidget": "Widget ausblenden",
+    "turnOff": "„Mit Ihrem Mac sprechen“ ausschalten"
   },
   "settings": {
     "title": "Computersteuerung",

@@ -9,6 +9,7 @@ import VoiceWaves from '../cowork/components/VoiceWaves';
 import { CONFIRM_ARM_MS, ConfirmClock } from '../../shared/computer-contract';
 import { INITIAL_WIDGET, SETTLING, widgetReducer } from './widgetState';
 import { planFlight, pointAt } from './flight';
+import { clampHome, isDrag, ORB, placement, readHome, writeHome } from './home';
 import { postComputerTurn, widgetVoiceAvailable } from './widgetTurn';
 import './computer-widget.css';
 
@@ -25,12 +26,28 @@ import './computer-widget.css';
    provider, not under ZDR); elsewhere the shortcut and the orb open the typed
    field. */
 
-const HOME_MARGIN = 28;
-const ORB = 52;
 const SETTLE_MS = 2600;
+/* The stock bear, beside this page in every renderer build (public/). */
+const STOCK_ICON = './minds-icon.svg';
 
-function homePoint() {
-  return { x: window.innerWidth - HOME_MARGIN - ORB / 2, y: window.innerHeight - HOME_MARGIN - ORB / 2 };
+const storage = () => {
+  try { return window.localStorage; } catch { return null; }
+};
+
+function savedHome() {
+  return readHome(storage(), window.innerWidth, window.innerHeight);
+}
+
+/* The brand in the orb, in white: the organization's icon, else the bear,
+   drawn as a white silhouette through a CSS mask, so any logo reads on the
+   orb. */
+function OrbIcon({ icon }) {
+  const url = `url("${icon || STOCK_ICON}")`;
+  return (
+    <span className="cw-orb-icon" aria-hidden="true">
+      <span className="cw-orb-mark" data-icon={icon ? 'org' : 'stock'} style={{ WebkitMaskImage: url, maskImage: url }} />
+    </span>
+  );
 }
 
 function reducedMotion() {
@@ -92,7 +109,12 @@ export default function ComputerWidget() {
   const [voiceOk, setVoiceOk] = useState(false);
   const [draft, setDraft] = useState('');
   const [notice, setNotice] = useState('');
-  const [orbAt, setOrbAtState] = useState(homePoint);
+  const [home, setHome] = useState(savedHome);
+  const [brandIcon, setBrandIcon] = useState(null);
+  const homeRef = useRef(home);
+  const drag = useRef(null);
+  const dragged = useRef(false);
+  const [orbAt, setOrbAtState] = useState(savedHome);
   const orbAtRef = useRef(null);
   const setOrbAt = useCallback((p) => {
     orbAtRef.current = p;
@@ -125,6 +147,7 @@ export default function ComputerWidget() {
     computerControl.setTrayLabels({
       title: t('tray.title'), listen: t('tray.listen'), stopListening: t('tray.stopListening'),
       type: t('tray.type'), stop: t('tray.stop'), settings: t('tray.settings'),
+      showWidget: t('tray.showWidget'), hideWidget: t('tray.hideWidget'), turnOff: t('tray.turnOff'),
     });
   }, [t]);
 
@@ -202,7 +225,20 @@ export default function ComputerWidget() {
   }), [voiceOk, submit, keep]);
 
   // ---- Main's events. ----
-  useEffect(() => computerControl.onWidgetEvent((event) => dispatch({ type: 'event', event })), []);
+  useEffect(() => computerControl.onWidgetEvent((event) => {
+    if (event.kind === 'brand') setBrandIcon(event.icon || null);
+    else dispatch({ type: 'event', event });
+  }), []);
+
+  // ---- Home: where the person put the orb, kept on screen when the window changes size. ----
+  useEffect(() => {
+    homeRef.current = home;
+  }, [home]);
+  useEffect(() => {
+    const resized = () => setHome(savedHome());
+    window.addEventListener('resize', resized);
+    return () => window.removeEventListener('resize', resized);
+  }, []);
 
   useEffect(() => {
     if (!model.stops) return;
@@ -221,8 +257,9 @@ export default function ComputerWidget() {
   // The flight starts from wherever the orb is when the target changes.
   const preview = model.preview;
   useEffect(() => {
-    const target = preview ?? homePoint();
-    const plan = planFlight(orbAtRef.current ?? homePoint(), target, reducedMotion());
+    const target = preview ?? home;
+    // While the person drags the orb it follows the pointer, no flight.
+    const plan = planFlight(orbAtRef.current ?? home, target, reducedMotion() || drag.current?.moving === true);
     const started = performance.now();
     const step = (now) => {
       const f = plan.duration === 0 ? 1 : Math.min(1, (now - started) / (plan.duration * 1000));
@@ -231,7 +268,7 @@ export default function ComputerWidget() {
     };
     flight.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(flight.current);
-  }, [preview, setOrbAt]);
+  }, [preview, home, setOrbAt]);
 
   // ---- Mic-level rings. ----
   useEffect(() => {
@@ -271,7 +308,7 @@ export default function ComputerWidget() {
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(report) : null;
     observer?.observe(el);
     return () => observer?.disconnect();
-  }, [focusWanted, orbAt, model.phase, model.answer, model.confirm, model.typing]);
+  }, [focusWanted, orbAt, home, model.phase, model.answer, model.confirm, model.typing]);
 
   useEffect(() => {
     if (model.typing) inputRef.current?.focus();
@@ -301,17 +338,61 @@ export default function ComputerWidget() {
   if (!line && model.phase === 'error') line = model.error || t('error.generic');
   if (!line && model.phase === 'done' && !model.answer) line = t('state.done');
 
-  const atHome = !model.preview;
+  // The orb flies to a target, and back home: until it lands, the flying one shows.
+  const atHome = !model.preview && Math.hypot(orbAt.x - home.x, orbAt.y - home.y) < 1;
+  const place = placement(home, window.innerWidth, window.innerHeight);
+
+  /* Drag the orb anywhere: a press that moves 4 px or more is a drag, which
+     never toggles the typed field; the new home is saved for this display. */
+  const onOrbPointerDown = (e) => {
+    if (e.button !== 0) return;
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: homeRef.current, moving: false };
+    dragged.current = false;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const onOrbPointerMove = (e) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.moving && !isDrag(dx, dy)) return;
+    d.moving = true;
+    setHome(clampHome({ x: d.from.x + dx, y: d.from.y + dy }, window.innerWidth, window.innerHeight));
+  };
+  const onOrbPointerUp = (e) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (!d.moving) return;
+    dragged.current = true;
+    writeHome(storage(), window.innerWidth, window.innerHeight, homeRef.current);
+  };
+  const onOrbClick = () => {
+    // The click that ends a drag is not a click.
+    if (dragged.current) {
+      dragged.current = false;
+      return;
+    }
+    dispatch({ type: model.typing ? 'type_close' : 'type_open' });
+  };
+  const onOrbContextMenu = (e) => {
+    e.preventDefault();
+    computerControl.orbMenu(e.clientX, e.clientY);
+  };
 
   return (
     <div className="cw-root" data-phase={model.phase}>
       {!atHome && (
         <div className="cw-orb-flying" style={{ left: orbAt.x - ORB / 2, top: orbAt.y - ORB / 2 }} aria-hidden="true">
-          <span className="voice-orb is-working"><span className="voice-orb__fill" /></span>
-          {model.preview.label && <span className="cw-preview-label">{model.preview.label}</span>}
+          <span className="voice-orb is-working"><span className="voice-orb__fill" /><OrbIcon icon={brandIcon} /></span>
+          {model.preview?.label && <span className="cw-preview-label">{model.preview.label}</span>}
         </div>
       )}
-      <div ref={shellRef} className={`cw-shell${atHome ? ' is-home' : ''}`} style={{ right: HOME_MARGIN, bottom: HOME_MARGIN }}>
+      <div
+        ref={shellRef}
+        className={`cw-shell${atHome ? ' is-home' : ''}${place.orbLeft ? ' is-left' : ''}${place.cardsBelow ? ' is-top' : ''}${atHome ? '' : ' is-away'}`}
+        style={place.style}
+      >
         {model.answer && model.phase !== 'listening' && (
           <section className="cw-answer" aria-live="polite" aria-label={t('answer.label')}>{model.answer}</section>
         )}
@@ -345,11 +426,18 @@ export default function ComputerWidget() {
             className={`voice-orb cw-orb${model.phase === 'thinking' || model.phase === 'working' ? ' is-working' : ''}`}
             data-phase={model.phase}
             aria-label={model.typing ? t('orb.closeType') : t('orb.type')}
-            onClick={() => dispatch({ type: model.typing ? 'type_close' : 'type_open' })}
+            title={t('orb.dragHint')}
+            onClick={onOrbClick}
+            onPointerDown={onOrbPointerDown}
+            onPointerMove={onOrbPointerMove}
+            onPointerUp={onOrbPointerUp}
+            onPointerCancel={() => { drag.current = null; }}
+            onContextMenu={onOrbContextMenu}
           >
             <span className="cw-ring" aria-hidden="true" />
             <span className="cw-ring cw-ring--2" aria-hidden="true" />
             <span className="voice-orb__fill" aria-hidden="true" />
+            <OrbIcon icon={brandIcon} />
           </button>
         </div>
       </div>

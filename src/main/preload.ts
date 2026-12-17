@@ -74,6 +74,7 @@ const computerControl: ComputerControlBridge = {
   turnEnded: () => ipcRenderer.send(IPC.COMPUTER_TURN_ENDED),
   turnActivity: () => ipcRenderer.send(IPC.COMPUTER_TURN_ACTIVITY),
   setTrayLabels: (labels: Record<string, string>) => ipcRenderer.send(IPC.COMPUTER_TRAY_LABELS, labels),
+  orbMenu: (x: number, y: number) => ipcRenderer.send(IPC.COMPUTER_ORB_MENU, { x, y }),
 };
 
 // ENG-439: main resolves a per-OS-user server port and passes it to the

@@ -25,7 +25,8 @@
   },
   "orb": {
     "type": "Escribir una solicitud",
-    "closeType": "Cerrar el campo de solicitud"
+    "closeType": "Cerrar el campo de solicitud",
+    "dragHint": "Haz clic para escribir, arrastra para mover, clic derecho para más"
   },
   "tray": {
     "title": "Habla con tu Mac",
@@ -33,7 +34,10 @@
     "stopListening": "Dejar de escuchar",
     "type": "Escribir una solicitud…",
     "stop": "Detener",
-    "settings": "Configuración del control de la computadora…"
+    "settings": "Configuración del control de la computadora…",
+    "showWidget": "Mostrar widget",
+    "hideWidget": "Ocultar widget",
+    "turnOff": "Desactivar Habla con tu Mac"
   },
   "settings": {
     "title": "Control de la computadora",

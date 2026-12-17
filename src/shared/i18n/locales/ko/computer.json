@@ -25,7 +25,8 @@
   },
   "orb": {
     "type": "요청 입력",
-    "closeType": "요청 입력란 닫기"
+    "closeType": "요청 입력란 닫기",
+    "dragHint": "클릭하여 입력, 드래그하여 이동, 오른쪽 클릭으로 더 보기"
   },
   "tray": {
     "title": "Mac과 대화하기",
@@ -33,7 +34,10 @@
     "stopListening": "듣기 중지",
     "type": "요청 입력…",
     "stop": "중지",
-    "settings": "컴퓨터 제어 설정…"
+    "settings": "컴퓨터 제어 설정…",
+    "showWidget": "위젯 보기",
+    "hideWidget": "위젯 숨기기",
+    "turnOff": "Mac과 대화하기 끄기"
   },
   "settings": {
     "title": "컴퓨터 제어",

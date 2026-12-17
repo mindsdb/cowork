@@ -4,7 +4,7 @@ import { diagnostic } from '../shared/diagnostics';
 // then starts the crash reporter so a native crash while the rest loads leaves
 // a minidump.
 import './app-identity';
-import { app, autoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, screen, session, shell, systemPreferences, Tray } from 'electron';
+import { app, autoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, systemPreferences, Tray } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { httpRequest } from './http-request';
@@ -120,7 +120,7 @@ import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
 import { ComputerHost } from './computer-host';
 import { helperBinaryPath } from './computer-helper';
-import { ComputerTray } from './computer-tray';
+import { ComputerTray, TRAY_PX, type TrayIcon } from './computer-tray';
 import { ComputerWidgetWindow } from './computer-widget-window';
 import { COMPUTER_WIDGET_PAGE, computerControlArgument } from './main-window-preferences';
 import { spawn as spawnProcess } from 'child_process';
@@ -201,22 +201,33 @@ const computerWidget = new ComputerWidgetWindow({
   create: (options) => new BrowserWindow(options),
   webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported())),
   load: (win) => loadComputerWidget(win),
-  displayBounds: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds,
+  displayBounds: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
   cursor: () => screen.getCursorScreenPoint(),
   onFocus: (focused) => computerControl.widgetWindowFocus(focused),
   onGone: () => computerControl.widgetGone(),
 });
+/* The menu-bar item's icon at TRAY_PX: the org's, else the stock bear as a template. */
+function computerTrayIcon(brand: string | null): TrayIcon {
+  const size = { width: TRAY_PX, height: TRAY_PX };
+  if (brand) {
+    const image = nativeImage.createFromDataURL(brand);
+    if (!image.isEmpty()) return { bitmap: image.resize({ ...size, quality: 'best' }).toBitmap(), template: false };
+  }
+  const bear = nativeImage.createFromPath(path.join(path.dirname(getIconPath()), 'tray', 'bearTemplate@2x.png'));
+  return { bitmap: bear.isEmpty() ? Buffer.alloc(TRAY_PX * TRAY_PX * 4) : bear.resize(size).toBitmap(), template: true };
+}
 const computerTray = new ComputerTray({
   createTray: (image) => new Tray(image),
   createImage: (bitmap, size) => nativeImage.createFromBitmap(bitmap, { width: size, height: size, scaleFactor: 2 }),
   buildMenu: (template) => Menu.buildFromTemplate(template),
+  icon: computerTrayIcon,
+  menuBarDark: () => nativeTheme.shouldUseDarkColors,
+  onToggleWidget: () => computerControl.toggleWidget(),
+  onTurnOff: () => void computerControl.turnOffFeature(),
   onListen: () => computerControl.toggleTalk(),
   onType: () => computerControl.trayType(),
   onStop: () => void computerControl.trayStop(),
-  onSettings: () => {
-    focusMainWindow();
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.COMPUTER_OPEN_SETTINGS);
-  },
+  onSettings: () => computerControl.openSettings(),
 });
 const computerControl: ComputerHost = new ComputerHost({
   platform: process.platform,
@@ -237,7 +248,11 @@ const computerControl: ComputerHost = new ComputerHost({
     try { return globalShortcut.register(accelerator, run); } catch { return false; }
   },
   unregisterShortcut: (accelerator) => globalShortcut.unregister(accelerator),
-  showSettings: () => focusMainWindow(),
+  showSettings: () => {
+    focusMainWindow();
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.COMPUTER_OPEN_SETTINGS);
+  },
+  buildMenu: (template) => Menu.buildFromTemplate(template),
 });
 
 /* The widget's page sits beside the main window's index.html. An OTA cache
@@ -1559,10 +1574,15 @@ function setupIPC() {
   // from org-branding; the renderer's CSP loads no remote images, so main
   // downloads them (auth host only, cached on disk) and returns data: URIs,
   // setting the app icon on the way. null puts the stock icon back.
-  ipcMain.handle(IPC.MINDSHUB_BRAND_IMAGES, (_e, urls: unknown) => loadDesktopBrandImages(
-    urls && typeof urls === 'object' ? urls as Record<string, unknown> : null,
-    { stockIconPath: getIconPath(), cacheRoot: path.join(coworkHome(), 'org-branding') },
-  ));
+  ipcMain.handle(IPC.MINDSHUB_BRAND_IMAGES, async (_e, urls: unknown) => {
+    const images = await loadDesktopBrandImages(
+      urls && typeof urls === 'object' ? urls as Record<string, unknown> : null,
+      { stockIconPath: getIconPath(), cacheRoot: path.join(coworkHome(), 'org-branding') },
+    );
+    // "Talk to your Mac" shows the same icon in its orb and menu-bar item; null is the stock bear.
+    if (images !== null || !urls) computerControl.setBrandIcon(images?.iconUrl ?? null);
+    return images;
+  });
 
   // Each org's switcher icon, the same way: URLs in, data: URIs out.
   ipcMain.handle(IPC.MINDSHUB_ORG_ICON_URIS, (_e, urls: unknown) => loadOrgIconDataUris(

@@ -535,7 +535,9 @@ export type WidgetEvent =
   | { kind: 'confirm'; confirm: WidgetConfirm }
   | { kind: 'confirm_closed'; id: string }
   | { kind: 'stop' }
-  | { kind: 'type' };
+  | { kind: 'type' }
+  /** The orb's icon: the organization's (a data: URI), or null for the stock bear. */
+  | { kind: 'brand'; icon: string | null };
 
 /** The talk key, pushed on `computer:talk`. */
 export type TalkEdge = 'down' | 'up';
@@ -606,4 +608,6 @@ export interface ComputerControlBridge {
   /** The turn's stream showed life; main's idle clock for the turn starts over. */
   turnActivity(): void;
   setTrayLabels(labels: Record<string, string>): void;
+  /** Right-click on the orb: main shows its menu at this point (widget CSS pixels). */
+  orbMenu(x: number, y: number): void;
 }

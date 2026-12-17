@@ -25,7 +25,8 @@
   },
   "orb": {
     "type": "Taper une demande",
-    "closeType": "Fermer le champ de demande"
+    "closeType": "Fermer le champ de demande",
+    "dragHint": "Cliquez pour taper, faites glisser pour déplacer, clic droit pour plus"
   },
   "tray": {
     "title": "Parlez à votre Mac",
@@ -33,7 +34,10 @@
     "stopListening": "Arrêter l'écoute",
     "type": "Taper une demande…",
     "stop": "Arrêter",
-    "settings": "Réglages du contrôle de l'ordinateur…"
+    "settings": "Réglages du contrôle de l'ordinateur…",
+    "showWidget": "Afficher le widget",
+    "hideWidget": "Masquer le widget",
+    "turnOff": "Désactiver Parlez à votre Mac"
   },
   "settings": {
     "title": "Contrôle de l'ordinateur",
