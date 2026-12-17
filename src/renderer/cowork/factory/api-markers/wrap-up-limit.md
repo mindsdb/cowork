@@ -1,0 +1,1 @@
+A Stop's wrap-up text that doesn't go within 45 seconds of becoming ready moves the agent's row to stop_wrap_up_unfinished with line_args.cause dialog, no_row or not_typed, and keeps action_code stop_now. A Stop now on a wrap-up whose text was granted or typed 45 seconds ago with no turn opened since stops the agent with no key.

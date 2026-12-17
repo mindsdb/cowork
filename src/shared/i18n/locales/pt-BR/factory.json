@@ -1404,7 +1404,10 @@
     "wrapUpCauses": {
       "background_tasks": "Encerramento não concluído: deixou tarefas em segundo plano em execução antes de escrever sua nota",
       "recurring_crons": "Encerramento não concluído: agendou uma tarefa recorrente antes de escrever sua nota",
-      "waiting_set": "Encerramento não concluído: definiu uma espera antes de escrever sua nota"
+      "waiting_set": "Encerramento não concluído: definiu uma espera antes de escrever sua nota",
+      "dialog": "Encerramento não concluído: uma caixa de diálogo no terminal do agente impede o Cowork de pedir sua nota",
+      "no_row": "Encerramento não concluído: o Cowork não encontra o terminal do agente para pedir sua nota",
+      "not_typed": "Encerramento não concluído: o Cowork não conseguiu pedir a nota ao agente"
     }
   },
   "tray": {

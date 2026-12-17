@@ -1404,7 +1404,10 @@
     "wrapUpCauses": {
       "background_tasks": "Abschluss nicht beendet: Er hat Hintergrundaufgaben laufen lassen, bevor er seine Notiz schrieb",
       "recurring_crons": "Abschluss nicht beendet: Er hat eine wiederkehrende Aufgabe geplant, bevor er seine Notiz schrieb",
-      "waiting_set": "Abschluss nicht beendet: Er hat eine Wartezeit gesetzt, bevor er seine Notiz schrieb"
+      "waiting_set": "Abschluss nicht beendet: Er hat eine Wartezeit gesetzt, bevor er seine Notiz schrieb",
+      "dialog": "Abschluss nicht beendet: Ein Dialog im Terminal des Agenten hindert Cowork daran, nach seiner Notiz zu fragen",
+      "no_row": "Abschluss nicht beendet: Cowork findet das Terminal des Agenten nicht, um nach seiner Notiz zu fragen",
+      "not_typed": "Abschluss nicht beendet: Cowork konnte ihn nicht nach seiner Notiz fragen"
     }
   },
   "tray": {

@@ -15,6 +15,7 @@ import type { AgentLatestPage, SessionState } from '../../../../shared/factory-c
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
 import { ANTON_NAME, dateTitle, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, waitsElsewhere, type Translate } from '../inbox/inboxLabels';
+import type { StopNowOptions } from '../useStopNow';
 import type { RowStep, WorkItemOption } from './agentsModel';
 
 const MICRO_USD = 1_000_000;
@@ -188,6 +189,30 @@ const STOP_UNDER_WAY_LINES: ReadonlySet<LineCode> = new Set([
 const STOP_TAKEN_LINES: ReadonlySet<LineCode> = new Set([
   ...STOP_UNDER_WAY_LINES, 'stop_wrap_up_unfinished', 'stop_wrap_up_waits_outside',
 ]);
+
+/* The lines of a stop that hasn't finished, which the coordinator's row and
+   its page draw with the action beside them: every line of a row that took
+   Stop (STOP_TAKEN_LINES), and the three a Stop now leaves when Cowork can't
+   end the turn or see it end, which name the terminal's Esc, its open dialog
+   or a stop the agent hasn't confirmed. A line that says how a stop ended
+   (stopped_then_sent, stopped_wrote_note, stopped_no_note) is none of them. */
+export const STOP_LINES: ReadonlySet<LineCode> = new Set([
+  ...STOP_TAKEN_LINES, 'stop_no_row', 'stop_dialog', 'stop_unconfirmed',
+]);
+
+/* The button beside a row's line, by the row's action_code alone: Stop now,
+   which also interrupts a stop that waits, or Force stop once the sidecar
+   offers it. `labelKey` is a `factory` key. Null for any other action. */
+export interface StopLineAction {
+  labelKey: string;
+  options: StopNowOptions;
+}
+
+export function stopLineAction(actionCode: string | null): StopLineAction | null {
+  if (actionCode === 'stop_now') return { labelKey: 'stop.actions.stop_now', options: { interruptPending: true } };
+  if (actionCode === 'force_stop') return { labelKey: 'stop.actions.force_stop', options: { force: true } };
+  return null;
+}
 
 /* Whether the row's menu offers Stop now. */
 export function offersStopNow(agent: InboxAgent): boolean {

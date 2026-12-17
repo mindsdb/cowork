@@ -13,6 +13,14 @@ const right = ({ x, width }: { x: number; width: number }) => x + width;
 const bottom = ({ y, height }: { y: number; height: number }) => y + height;
 /* Whether the text shows whole: nothing of it is wider than its box. */
 const whole = (locator: Locator) => locator.evaluate(element => element.scrollWidth <= element.clientWidth);
+/* Whether a button's words show whole on its one line: nothing of them is
+   wider than the button, and they draw as one line box. */
+const onOneLine = (locator: Locator) => locator.evaluate(element => {
+  const words = document.createRange();
+  words.selectNodeContents(element);
+  const tops = new Set([...words.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round(rect.top)));
+  return element.scrollWidth <= element.clientWidth && tops.size === 1;
+});
 /* Whether two boxes share any area. */
 const overlap = (a: Awaited<ReturnType<typeof box>>, b: Awaited<ReturnType<typeof box>>) =>
   a.x < right(b) && b.x < right(a) && a.y < bottom(b) && b.y < bottom(a);
@@ -168,6 +176,23 @@ test("the Agents list shows a limited agent's whole state, and keeps the other r
   expect((await box(other)).width).toBe(190);
 });
 
+/* The longest line a stop shows: Cowork couldn't ask for the note because of a dialog. */
+const LONGEST_STOP_LINE = 'Wrap-up not finished: a dialog in its terminal keeps Cowork from asking for its note';
+
+for (const width of [WIDE, SPLIT]) {
+  test(`a stopping coordinator's row in a ${width}px Agents list keeps its longest line and Stop now inside the row`, async ({ page }) => {
+    await open(page, 'agents&coordinator=stopping', width);
+    await shot(page, `agents-coordinator-stopping-${width}`);
+    const row = page.locator('.factory-agents__coordinator');
+    const detail = row.locator('.factory-row__detail');
+    await expect(detail.getByText(LONGEST_STOP_LINE)).toBeVisible();
+    const button = detail.getByRole('button', { name: 'Stop now' });
+    await expect(button).toBeVisible();
+    expect(await onOneLine(button)).toBe(true);
+    await expectInside(row);
+  });
+}
+
 test("Settings' Projects draws its 22px heading over one bordered box, and a long name stays inside it", async ({ page }) => {
   await open(page, 'projects', SPLIT);
   await shot(page, 'projects-520');
@@ -246,7 +271,7 @@ async function expectCoordinatorFits(page: Page) {
 
 for (const width of [WIDE, SPLIT]) {
   for (const height of [800, 1200]) {
-    for (const state of ['none', 'running', 'stopped'] as const) {
+    for (const state of ['none', 'running', 'stopped', 'stopping'] as const) {
       const asks = state === 'running' ? '&ask=1' : '';
       test(`the coordinator's page ${state === 'none' ? 'with no coordinator' : `with its coordinator ${state}`} fits a ${width} by ${height}px pane, with its composer at the foot${asks ? ' under an open question' : ''}`, async ({ page }) => {
         await openCoordinator(page, `state=${state}&height=${height}${state === 'none' ? '' : '&turns=40'}${asks}`, width);
@@ -255,6 +280,26 @@ for (const width of [WIDE, SPLIT]) {
       });
     }
   }
+
+  /* A stop's longest line shows whole on its own row under the title row,
+     inside the main column, and Stop now, the title row's last part, shows
+     whole inside the row's padding. */
+  test(`the coordinator's page in a ${width}px pane shows a stop's longest line whole under the title row, and Stop now inside that row`, async ({ page }) => {
+    await openCoordinator(page, 'state=stopping&height=800&turns=40', width);
+    const title = page.locator('.factory-coordinator-page__title');
+    await expect(title.locator('.factory-coordinator-page__state')).toHaveText('Stopping');
+    const line = page.locator('.factory-coordinator-page__stop-line');
+    await expect(line).toHaveText(LONGEST_STOP_LINE);
+    expect(await whole(line)).toBe(true);
+    expect((await box(line)).y).toBeGreaterThanOrEqual(bottom(await box(title)) - 0.5);
+    expect(right(await box(line))).toBeLessThanOrEqual(right(await box(title)) + 0.5);
+    const button = title.getByRole('button', { name: 'Stop now' });
+    await expect(button).toBeVisible();
+    expect(await onOneLine(button)).toBe(true);
+    const padding = await title.evaluate(element => parseFloat(getComputedStyle(element).paddingRight));
+    expect(right(await box(button))).toBeLessThanOrEqual(right(await box(title)) - padding + 0.5);
+    await expectInside(title);
+  });
 }
 
 test("the wheel over the coordinator's composer and its right panel moves nothing while a question is open at the end of a long chat", async ({ page }) => {

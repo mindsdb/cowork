@@ -43,9 +43,17 @@ export function useStopNow(sessionId: string) {
   return { state, stop: stopNow };
 }
 
-export function StopNowResult({ state, className }: { state: StopNowState; className?: string }) {
+export interface StopNowResultProps {
+  state: StopNowState;
+  className?: string;
+  /* The caller's box may cut the line, so its hover holds it whole. */
+  hover?: boolean;
+}
+
+export function StopNowResult({ state, className, hover = false }: StopNowResultProps) {
   const { t } = useTranslation('factory');
-  if (state === 'accepted') return <span role="status" className={className}>{t('stop.requested')}</span>;
-  if (state === 'failed') return <span role="alert" className={className}>{t('stop.requestFailed')}</span>;
+  const title = (text: string) => hover ? text : undefined;
+  if (state === 'accepted') return <span role="status" className={className} title={title(t('stop.requested'))}>{t('stop.requested')}</span>;
+  if (state === 'failed') return <span role="alert" className={className} title={title(t('stop.requestFailed'))}>{t('stop.requestFailed')}</span>;
   return null;
 }
