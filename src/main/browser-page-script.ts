@@ -471,8 +471,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
      with role grid, or a data table (not role presentation or none), of at
      least 2 rows and 2 columns. A listed control is a cell of it when its
      cell holds no other listed element and shows a short text; a grid of
-     fewer than MIN_GRID_CELLS such cells is left as a list. Grids built of
-     divs are not read. */
+     fewer than MIN_GRID_CELLS such cells is left as a list. So is a table
+     with a body cell that shows text and holds no such control, since the
+     grid would drop that text. Grids built of divs are not read. */
   const GRID_CELL_ROLES = new Set([
     'button', 'link', 'checkbox', 'radio', 'switch', 'option', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio',
     'treeitem', 'clickable',
@@ -528,6 +529,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const rows = Array.from(table.rows).filter((row) => !header.includes(row));
       const width = Math.max(0, ...rows.map((row) => row.cells.length));
       if (indexes.length < MIN_GRID_CELLS || rows.length < 2 || width < 2) continue;
+      const gridCells = new Set(indexes.map((index) => cellOf.get(listed[index])));
+      if (rows.some((row) => Array.from(row.cells).some((cell) => !gridCells.has(cell) && clean(textOf(cell), 1)))) continue;
       const id = grids.length + 1;
       const columns = header.length ? Array.from(header[header.length - 1].cells).map((cell) => clean(textOf(cell), MAX_CELL_TEXT)) : [];
       const { label, from } = gridLabel(table);

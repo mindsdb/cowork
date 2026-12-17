@@ -603,6 +603,19 @@ describe('grids', () => {
     expect(page.elements.every((e) => e.cell === undefined && e.text === undefined)).toBe(true);
     expect(pageAnswer(page, [])).not.toHaveProperty('grids');
   });
+
+  it('leaves as text a data table with one link per row, and its heading', () => {
+    const names = ['Ada Lovelace', 'Alan Turing', 'Grace Hopper', 'Edsger Dijkstra', 'Barbara Liskov'];
+    const rows = names.map((n, i) => `<tr><td>${n}</td><td>USD ${100 + i}</td><td><a href="/e/${i}">Edit</a></td></tr>`).join('');
+    document.body.innerHTML = `<h2>Users</h2><table><thead><tr><th>Name</th><th>Price</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
+    placeAll();
+    const page = snapshot(freshWorld());
+    expect(page.grids).toEqual([]);
+    expect(page.text).toContain('Users');
+    expect(page.text).toContain('Ada Lovelace');
+    expect(page.text).toContain('USD 100');
+    expect(page.elements.filter((e) => e.name === 'Edit').every((e) => e.cell === undefined)).toBe(true);
+  });
 });
 
 describe('zones', () => {
