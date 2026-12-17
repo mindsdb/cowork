@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   autoModeDisabled,
+  hooksMayBeOff,
   claudeConfigDirFromEnv,
   claudeConfigLocations,
   diskConfigFiles,
@@ -70,7 +71,7 @@ function names(servers: readonly McpServerKey[]): string[] {
 /* A settings file's keys as the reader returns them. */
 function settingsKeys(scope: SettingsFileKeys['scope'], path: string, permissions: Partial<SettingsFileKeys['permissions']> = {},
   fields: Partial<Omit<SettingsFileKeys, 'scope' | 'path' | 'permissions'>> = {}): SettingsFileKeys {
-  return { scope, path, permissions: { defaultMode: null, allow: [], ask: [], deny: [], ...permissions }, disablesAutoMode: false, enabledPlugins: {}, ...fields };
+  return { scope, path, permissions: { defaultMode: null, allow: [], ask: [], deny: [], ...permissions }, disablesAutoMode: false, disablesHooks: false, enabledPlugins: {}, ...fields };
 }
 
 describe('readClaudePermissionKeys', () => {
@@ -137,6 +138,23 @@ describe('readClaudePermissionKeys', () => {
       expect(autoModeDisabled(keys.settings)).toBe(true);
       expect(autoModeDisabled(keys.settings.filter((file) => file.scope === 'managed'))).toBe(true);
       expect(autoModeDisabled([])).toBe(false);
+    });
+
+    /* The read gate is a hook, so a file that can keep the launch's hooks
+       from running keeps the Linear and GitHub rules in auto mode. */
+    it('reads disableAllHooks from any file, and allowManagedHooksOnly from a managed one only', async () => {
+      const keys = await readClaudePermissionKeys(sources({
+        [`${MANAGED}/managed-settings.json`]: json({ allowManagedHooksOnly: true }),
+        [`${MAIN}/.claude/settings.local.json`]: json({ disableAllHooks: true }),
+        [`${WORKTREE}/.claude/settings.json`]: json({ allowManagedHooksOnly: true, disableAllHooks: 'yes' }),
+        [`${HOME}/.claude/settings.json`]: json({ disableAllHooks: false }),
+      }));
+      expect(keys.settings.map((file) => [file.scope, file.disablesHooks])).toEqual([
+        ['managed', true], ['local', true], ['project', false], ['user', false],
+      ]);
+      expect(hooksMayBeOff(keys.settings)).toBe(true);
+      expect(hooksMayBeOff(keys.settings.filter((file) => file.scope === 'project' || file.scope === 'user'))).toBe(false);
+      expect(hooksMayBeOff([])).toBe(false);
     });
   });
 

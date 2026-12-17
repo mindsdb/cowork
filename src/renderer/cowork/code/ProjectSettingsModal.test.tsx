@@ -777,7 +777,7 @@ describe('ProjectSettingsModal', () => {
       pickCodeFolder.mockResolvedValueOnce({ ok: true, path: '/work/elsewhere' });
       await user.click(screen.getByRole('button', { name: 'Change folder… · Library folder' }));
       expect(await screen.findByText('/work/elsewhere')).toBeVisible();
-      expect(saveChanges()).toBeEnabled();
+      await waitFor(() => expect(saveChanges()).toBeEnabled());
     });
 
     it('turns Save changes back on when the dialog closes, which drops the pick, and opens again', async () => {
@@ -789,7 +789,7 @@ describe('ProjectSettingsModal', () => {
       view.rerender(dialog(true));
       expect(await screen.findByRole('button', { name: 'Change folder… · Library folder' })).toBeVisible();
       expect(screen.queryByText(OVERLAP)).toBeNull();
-      expect(saveChanges()).toBeEnabled();
+      await waitFor(() => expect(saveChanges()).toBeEnabled());
     });
 
     it("turns Save changes back on when the project's folders change in the dialog, so the change can be saved", async () => {
