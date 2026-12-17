@@ -423,7 +423,9 @@ describe('SettingsView usage events', () => {
         modelLabels: { 'gpt-codex': 'GPT 5.3 Codex', opus: 'Claude Opus 5' },
         modelEnabled: { 'gpt-codex': true, opus: true },
       }} />);
-      await user.click(screen.getByText('Copilot'));
+      // factory-m0 saves Memory mode the moment it's picked, so the Agent
+      // section's edit in this save is the continuation budget.
+      editBudget();
       await user.click(screen.getByRole('button', { name: 'Coding agent' }));
       const picker = await screen.findByRole('combobox', { name: 'Coding agent model' });
       await waitFor(() => expect(picker).toBeEnabled());
@@ -432,8 +434,8 @@ describe('SettingsView usage events', () => {
       clickSave();
 
       await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledTimes(2));
-      expect(onSave).toHaveBeenCalledExactlyOnceWith({ memoryMode: 'copilot', codingAgentModel: 'opus' });
-      expect(trackSettingsChanged).toHaveBeenCalledWith('agent', ['memoryMode']);
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({ maxContinuations: expect.anything(), codingAgentModel: 'opus' });
+      expect(trackSettingsChanged).toHaveBeenCalledWith('agent', ['maxContinuations']);
       expect(trackSettingsChanged).toHaveBeenCalledWith('codingAgent', ['codingAgentModel']);
     } finally {
       codeMode.on = false;

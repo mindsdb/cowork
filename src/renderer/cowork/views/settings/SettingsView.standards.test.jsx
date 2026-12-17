@@ -21,7 +21,10 @@ vi.mock('../../../platform/host', () => ({
   isElectron: true,
   getAccessToken: vi.fn(async () => ''),
 }));
-vi.mock('../../lib/analytics', () => ({ resetDeviceIdentity: vi.fn(), trackBillingOpened: vi.fn() }));
+vi.mock('../../lib/analytics', () => ({
+  resetDeviceIdentity: vi.fn(), trackBillingOpened: vi.fn(),
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
+}));
 vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-stub" /> }));
 vi.mock('../../factory/standards/standardsApi', async importOriginal => ({
   ...(await importOriginal()),
