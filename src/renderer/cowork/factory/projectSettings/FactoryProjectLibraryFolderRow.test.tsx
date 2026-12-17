@@ -920,7 +920,7 @@ describe('the Save dialog', () => {
   it('prevents the repeats of a held Enter on its Save folder, not a press of its own', async () => {
     sidecar({ get: () => Response.json(setting()) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await user.click(screen.getByRole('button', { name: SAVE }));
@@ -1057,7 +1057,11 @@ describe("the Save dialog's project page files", () => {
     expect(within(dialog).getAllByText('holds text')).toHaveLength(2);
     expect(within(dialog).getByText('empty')).toBeVisible();
     expect(within(dialog).queryByRole('radiogroup', { name: /^context\.md/ }), 'a kept file offers no choice').toBeNull();
-    expect(within(dialog).getByText('Cowork keeps it an ordinary page, since auth’s Context already holds what you or an agent wrote. That page stays at projects/auth/context.md.')).toBeVisible();
+    const kept = within(dialog).getByText('projects/auth/context.md');
+    expect(kept.tagName, 'the page that stays reads as a path').toBe('CODE');
+    expect(kept.parentElement).toHaveTextContent('Cowork keeps it an ordinary page, since auth’s Context already holds what you or an agent wrote. That page stays at projects/auth/context.md.');
+    const files = [...dialog.querySelectorAll('code')].map((code) => code.textContent).filter((text) => text?.endsWith('.md') && !text.includes('/'));
+    expect(files, 'the files to choose about come first, the kept one last').toEqual(['README.md', 'state.md', 'log.md', 'context.md']);
     expect(within(dialog).getByText(ONCE)).toBeVisible();
   });
 

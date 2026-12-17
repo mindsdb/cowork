@@ -4,6 +4,7 @@ import { useId } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import type { ProjectPageFileOffer, ProjectPageHandOver, ProjectPageKind } from '../../../../shared/factory-contract';
 import { Icon } from '../../components/ui/Icon';
+import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
 import { Radio, RadioGroup } from '../../components/ui/RadioGroup';
 
 /* What the person picked for one offered file: make it the project's page of
@@ -56,7 +57,7 @@ function OfferedFile({ offer, choice, onChoose, disabled }: {
   return <div className="grid gap-1.5 rounded-lg border border-solid border-line bg-surface-2 px-3 py-2.5">
     <span id={nameId} className="flex items-center gap-2 text-ink">
       <code className={PATH}>{offer.path}</code>
-      <small className="text-xs text-ink-3">
+      <small className="text-[11px] leading-[18.75px] text-ink-3">
         {offer.holds_text ? t('projectSettings.libraryFolder.pages.holdsText') : t('projectSettings.libraryFolder.pages.empty')}
       </small>
     </span>
@@ -79,17 +80,19 @@ function KeptFile({ offer, projectName }: { offer: ProjectPageFileOffer; project
   const kindName = useKindName();
   return <div className="grid gap-1.5 rounded-lg border border-solid border-line bg-surface-2 px-3 py-2.5">
     <code className={`${PATH} text-ink`}>{offer.path}</code>
-    <span className="text-xs text-ink-3">
-      {t('projectSettings.libraryFolder.pages.kept', {
-        project: projectName, kind: kindName(offer.kind), path: offer.project_page_path ?? '',
-      })}
+    <span className="text-[12px] leading-[18px] text-ink-3">
+      {withTextSlot(
+        t('projectSettings.libraryFolder.pages.kept', { project: projectName, kind: kindName(offer.kind), path: TEXT_SLOT }),
+        <code className="break-all font-mono text-[12px]">{offer.project_page_path}</code>,
+      )}
     </span>
   </div>;
 }
 
 /*
  * The Save dialog's list of the folder's own README.md, context.md, state.md
- * and log.md, as the sidecar's plan offers them, one of each kind. Each file
+ * and log.md, as the sidecar's plan offers them, one of each kind: the files
+ * to choose about first, in the plan's order, then the files kept. Each file
  * the Save may take asks Make it the project's {kind} or Keep it as an
  * ordinary page. A file whose kind's page somebody already wrote shows as an
  * ordinary page, with the page that stays named. While any file can be made
@@ -105,13 +108,14 @@ export function LibraryFolderProjectPageFiles({ offers, choices, onChoose, proje
 }) {
   const { t } = useTranslation('factory');
   if (offers.length === 0) return null;
+  const listed = [...offers.filter((offer) => offer.may_take), ...offers.filter((offer) => !offer.may_take)];
   return <div className="grid gap-2">
-    <p className="m-0 text-xs font-semibold text-ink-3">{t('projectSettings.libraryFolder.pages.title')}</p>
-    {offers.map((offer) => offer.may_take
+    <p className="m-0 text-[12px] font-semibold leading-[18.75px] text-ink-3">{t('projectSettings.libraryFolder.pages.title')}</p>
+    {listed.map((offer) => offer.may_take
       ? <OfferedFile key={offer.path} offer={offer} choice={choices[offer.path] ?? 'keep'} disabled={disabled}
         onChoose={(choice) => onChoose(offer.path, choice)} />
       : <KeptFile key={offer.path} offer={offer} projectName={projectName} />)}
-    {offers.some((offer) => offer.may_take) && <p className="m-0 flex items-start gap-1.5 text-xs text-warning-text">
+    {offers.some((offer) => offer.may_take) && <p className="m-0 flex items-start gap-1.5 text-[12px] leading-[18px] text-warning-text">
       <Icon of={TriangleAlert} size={14} className="mt-px shrink-0" />
       <span>{t('projectSettings.libraryFolder.pages.final')}</span>
     </p>}
