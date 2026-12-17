@@ -157,6 +157,18 @@ describe('runStep', () => {
     expect(mouse.at(-1)).toMatchObject({ type: 'mouseReleased', clickCount: 1 });
   });
 
+  it('clicks inside the part the page found the element in, a line of a link that wraps', async () => {
+    const box = { x: 100, y: 100, width: 250, height: 40 };
+    const part = { x: 280, y: 100, width: 70, height: 20 };
+    const { dbg, stepHost } = host({ locate: vi.fn(async () => located({ box, part })) });
+    await runStep(stepHost, step({ action: 'click', element: 7 }));
+    const pressed = events(dbg.sent, 'Input.dispatchMouseEvent').find((e) => e.type === 'mousePressed')!;
+    expect(pressed.x).toBeGreaterThan(280);
+    expect(pressed.x).toBeLessThan(350);
+    expect(pressed.y).toBeGreaterThan(100);
+    expect(pressed.y).toBeLessThan(120);
+  });
+
   it("refuses a middle click on Linux before it attaches, since it pastes the person's selection there", async () => {
     const linux = host();
     await expect(runStep(linux.stepHost, step({ action: 'click', element: 7, button: 'middle' }), 'linux')).rejects.toMatchObject({ code: 'bad_request', status: 400 });

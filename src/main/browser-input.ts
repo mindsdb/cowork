@@ -486,7 +486,8 @@ async function elementPoint(
   if (scrolled) located = await afterScroll(host, id, refuseCovered);
   if (!located.found) throw stale(id, 'is no longer on the page');
   if (!located.shown) throw stale(id, 'is not visible');
-  const { box, viewport } = located;
+  const { viewport } = located;
+  const box = located.part ?? located.box;
   const left = Math.max(box.x, 0);
   const top = Math.max(box.y, 0);
   const right = Math.min(box.x + box.width, viewport.width);

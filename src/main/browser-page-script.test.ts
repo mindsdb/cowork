@@ -820,6 +820,30 @@ describe('covered elements', () => {
     expect(boxed(page, 'Show all results')).toBe(true);
   });
 
+  it('keeps a link that wraps onto two lines visible and gives a step the line it is hit in', () => {
+    document.body.innerHTML = '<span id="para">Read the <a id="terms" href="/terms">full terms and conditions of the booking service</a> first.</span>';
+    place(byId('para'), 10, 100, 250, 40);
+    // Starts mid first line and ends mid second: the box's midline is plain text.
+    place(byId('terms'), 10, 100, 250, 40);
+    const lines = [{ left: 210, top: 100, width: 50, height: 20 }, { left: 10, top: 120, width: 50, height: 20 }];
+    Object.defineProperty(byId('terms'), 'getClientRects', { configurable: true, value: () => lines });
+    const inLine = (x: number, y: number) => lines.some((r) => x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height);
+    const before = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: (x: number, y: number) => (inLine(x, y) ? byId('terms') : byId('para')) });
+    restore = () => {
+      if (before) Object.defineProperty(document, 'elementFromPoint', before);
+      else delete (document as unknown as Record<string, unknown>).elementFromPoint;
+    };
+    const world = freshWorld();
+    const page = snapshot(world);
+    const link = entry(page, 'full terms and conditions of the booking service');
+    expect(link.offscreen).toBeUndefined();
+    expect(boxed(page, link.name)).toBe(true);
+    expect(pageWorld(document, world, { kind: 'locate', id: link.id, reveal: false })).toMatchObject({
+      found: true, covered: false, part: { x: 210, y: 100, width: 50, height: 20 },
+    });
+  });
+
   it('tells an element in an open shadow root from what covers it', () => {
     document.body.innerHTML = '<div id="host"></div><div id="sheet"></div>';
     const root = byId('host').attachShadow({ mode: 'open' });

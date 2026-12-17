@@ -138,6 +138,9 @@ export type LocateResult =
     inViewport: boolean;
     /** Something else is on top of its visible part (B), as `covered` finds. */
     covered: boolean;
+    /** The part in view where the hit test finds it, when not covered: one
+        line of a link that wraps. A click aims there. */
+    part?: Box;
     secret: boolean;
     disabled: boolean;
     tag: string;
@@ -379,35 +382,53 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return el;
   };
 
-  /* Whether another element covers `el` where it is in the viewport: the hit
-     test misses it at the centre of that part and at two more points along
-     it. A hit in one of its labels is a hit, since custom check boxes hide the
-     real input under a styled label. No element at a point means the document
-     has no layout, so nothing counts as covered. */
-  const covered = (el: Element, box: Box): boolean => {
-    if (typeof doc.elementFromPoint !== 'function' || win.getComputedStyle(el).pointerEvents === 'none') return false;
-    const left = Math.max(box.x, 0);
-    const top = Math.max(box.y, 0);
-    const right = Math.min(box.x + box.width, viewport.width);
-    const bottom = Math.min(box.y + box.height, viewport.height);
-    const x = (left + right) / 2;
-    const y = (top + bottom) / 2;
-    const points = right - left >= bottom - top
-      ? [[x, y], [left + (right - left) / 4, y], [right - (right - left) / 4, y]]
-      : [[x, y], [x, top + (bottom - top) / 4], [x, bottom - (bottom - top) / 4]];
+  /* The parts of `el` in the viewport: one box per line of an element that
+     wraps (a link can start and end mid-line), else its box. */
+  const MAX_HIT_PARTS = 4;
+  const partsInView = (el: Element, box: Box): Box[] => {
+    const rects = typeof el.getClientRects === 'function' ? Array.from(el.getClientRects()) : [];
+    const boxes = rects.length > 1 ? rects.map((r) => ({ x: r.left, y: r.top, width: r.width, height: r.height })) : [box];
+    const parts: Box[] = [];
+    for (const part of boxes) {
+      const x = Math.max(part.x, 0);
+      const y = Math.max(part.y, 0);
+      const width = Math.min(part.x + part.width, viewport.width) - x;
+      const height = Math.min(part.y + part.height, viewport.height) - y;
+      if (width > 0 && height > 0) parts.push({ x, y, width, height });
+    }
+    return parts.slice(0, MAX_HIT_PARTS);
+  };
+
+  /* The part of `el` in the viewport that the hit test finds it in, at the
+     centre of the part or at two more points along it; null when another
+     element covers every part. A hit in one of its labels is a hit, since
+     custom check boxes hide the real input under a styled label. No element
+     at a point means the document has no layout, so nothing counts as
+     covered. */
+  const hitPart = (el: Element, box: Box): Box | null => {
+    const parts = partsInView(el, box);
+    if (typeof doc.elementFromPoint !== 'function' || win.getComputedStyle(el).pointerEvents === 'none') return parts[0] ?? box;
     const enclosing = el.parentElement?.closest('label') ?? null;
     const isOwn = (at: Node): boolean => at === el || at === enclosing
       || (at.nodeType === 1 && tagOf(at as Element) === 'label' && (at as HTMLLabelElement).control === el);
-    for (const [px, py] of points) {
-      const hit = deepAt(px, py);
-      if (!hit) return false;
-      // Through the slot a node is drawn in: a web component's icon sits in its button there.
-      for (let at: Node | null = hit; at; at = (at as Element).assignedSlot ?? parentAcross(at)) {
-        if (isOwn(at)) return false;
+    for (const part of parts) {
+      const x = part.x + part.width / 2;
+      const y = part.y + part.height / 2;
+      const points = part.width >= part.height
+        ? [[x, y], [part.x + part.width / 4, y], [part.x + (part.width * 3) / 4, y]]
+        : [[x, y], [x, part.y + part.height / 4], [x, part.y + (part.height * 3) / 4]];
+      for (const [px, py] of points) {
+        const hit = deepAt(px, py);
+        if (!hit) return part;
+        // Through the slot a node is drawn in: a web component's icon sits in its button there.
+        for (let at: Node | null = hit; at; at = (at as Element).assignedSlot ?? parentAcross(at)) {
+          if (isOwn(at)) return part;
+        }
       }
     }
-    return true;
+    return null;
   };
+  const covered = (el: Element, box: Box): boolean => hitPart(el, box) === null;
 
   /* A check box or radio a page hides and draws in its label (a styled box
      there): what a person sees and clicks is the label, so its box stands in
@@ -962,12 +983,14 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (request.reveal) drawn.scrollIntoView({ block: 'center', inline: 'center' });
       const box = boxOf(drawn);
       const isShown = shown(drawn, box);
+      const part = isShown && inView(box) ? hitPart(drawn, box) : undefined;
       return {
         found: true,
         box,
         shown: isShown,
         inViewport: box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height,
-        covered: isShown && inView(box) && covered(drawn, box),
+        covered: part === null,
+        ...(part ? { part } : {}),
         secret: isSecret(el),
         disabled: isDisabled(el),
         tag: tagOf(el),
