@@ -15,7 +15,8 @@ import {
   EXTRA_FOLDER_REFUSAL_CODES, LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, type ExtraFolderRefusalCode,
   type ProjectLibraryFolder, type SessionEvent,
 } from '../../shared/factory-contract';
-import { useTranslation } from '../lib/i18n';
+import { changeLocale, useTranslation } from '../lib/i18n';
+import { normalizeLocale } from '../../shared/i18n/locales';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import { FactoryAskCards, type FactoryAskCardsProps } from '../cowork/factory/asks/FactoryAskCards';
 import type { FactoryAsk } from '../cowork/factory/asks/types';
@@ -38,6 +39,7 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    7b clicks Add anyway),
    ?case=library-folder the Library folder row before a pick and after one
    (a capture picks, and presses Save folder… for its Save dialog),
+   ?lang=<code> any case in that language, as a saved language choice draws it,
    ?case=plan-restart Build's page while Cowork starts it again on the rows
    its plan's approval changed: the Restarting chip, whose title is the
    restart line, and the Terminal's note,
@@ -64,6 +66,8 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.skin = 'normal';
 document.body.dataset.theme = params.get('theme') === 'dark' || signOffCase ? 'dark' : 'light';
+const lang = normalizeLocale(params.get('lang'));
+if (lang) void changeLocale(lang);
 document.body.style.background = 'var(--bg)';
 document.documentElement.style.overflow = 'auto';
 document.body.style.overflow = 'auto';
@@ -659,7 +663,7 @@ function ExtraFolderStates() {
     <main data-shot="extra-folders" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 682px)', gap: '16px 16px', padding: 30, alignItems: 'start' }}>
       {EXTRA_FOLDER_STATES.map(state => <section key={state.id} data-state={state.id} style={{ display: 'grid', gap: 6 }}>
         <p className="font-body text-xs text-ink-3 m-0">{state.label}</p>
-        <div className="divide-y divide-line rounded-md border border-solid border-line px-3">
+        <div className="divide-y divide-line rounded-md border border-solid border-line bg-surface px-3">
           <FactoryProjectExtraFoldersRow projectId={state.id} />
         </div>
       </section>)}
@@ -719,11 +723,12 @@ const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('c
   </main>
 );
 
+/* Each row sits on Project settings' surface, as it does in the dialog. */
 function LibraryFolderStates() {
   return <main data-shot="library-folder" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 682px)', gap: '16px 16px', padding: 30, alignItems: 'start' }}>
     {LIBRARY_FOLDER_STATES.map(state => <section key={state.id} data-state={state.id} style={{ display: 'grid', gap: 6 }}>
       <p className="font-body text-xs text-ink-3 m-0">{state.label}</p>
-      <div className="divide-y divide-line rounded-md border border-solid border-line px-3">
+      <div className="divide-y divide-line rounded-md border border-solid border-line bg-surface px-3">
         <FactoryProjectLibraryFolderRow projectId={state.id} />
       </div>
     </section>)}
