@@ -564,6 +564,12 @@ export interface SkillLibraryItem {
   enabled: boolean;
   enabled_project_ids: string[];
   supersedes?: SkillLibraryItem[];
+  /* Whether the Skills page can edit the team skill in its folder source's
+     folder, or adapt it from its Git URL source. False when a folder on its
+     path has a name the sidecar's no-follow folder walk refuses, such as
+     one with a backslash on macOS or Linux. Absent from a sidecar that
+     doesn't send it, which counts as true. */
+  actionable?: boolean;
 }
 
 export interface SkillLibrarySource {

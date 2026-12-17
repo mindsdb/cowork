@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 
-import { fetchSkillUpdate } from '../../api';
+import { fetchSkillUpdate, type RefusalError } from '../../api';
 import { DiffPatchView } from '../../code/DiffPatchView';
 import { ResetSkillDialog } from '../../components/SkillAdaptDialogs';
 import Button from '../../components/ui/Button';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
-import { builtinSkillName, canAdaptSkill } from '../../lib/skillAdaptContract';
+import { adaptRefusalKey, builtinSkillName, canAdaptSkill } from '../../lib/skillAdaptContract';
 import {
   keepMySkillAndSync, resetSkillAndSync, useSkills,
   type CoworkSkill, type SkillAdaptation, type SkillAdaptationState, type SkillUpdate,
@@ -50,6 +50,23 @@ function copyFailure(cause: unknown): CopyFailure {
   return 'refused';
 }
 
+/** The refusal's code, as api.js's responseError sets it: the body's code,
+ *  else the X-MindsHub-Error-Code header's. */
+function refusalCode(cause: unknown): string | null {
+  if (!(cause instanceof Error)) return null;
+  const { code, header_code: headerCode } = cause as Partial<RefusalError>;
+  return code ?? headerCode ?? null;
+}
+
+/** The catalog key of an adapt refusal's own sentence (adaptRefusalKey),
+ *  such as a team copy whose source's clone is gone, or null for any other
+ *  failure. The sentences live in the library namespace and take the
+ *  skill's `name`. */
+function adaptRefusal(cause: unknown): string | null {
+  const key = adaptRefusalKey(refusalCode(cause), refusalStatus(cause));
+  return key === null ? null : `library:${key}`;
+}
+
 /* The update's hunks without the unified diff's `---` and `+++` file lines,
    because the dialog's title already names the one file, SKILL.md. The diff's
    final newline goes too: the diff view would draw it as an empty line. */
@@ -63,7 +80,7 @@ export function hunksOnly(diff: string): string {
 interface ReviewUpdateDialogProps {
   skill: AdaptedSkill;
   busy: boolean;
-  /** The Keep mine write's error, as a factory catalog key. */
+  /** The Keep mine write's error, as a catalog key that may take the skill's `name`. */
   writeError: string | null;
   reload: ReloadSkills;
   /** Where focus goes when the dialog goes away. */
@@ -80,6 +97,9 @@ function ReviewUpdateDialog({ skill, busy, writeError, reload, finalFocus, onKee
   const titleId = useId();
   const [update, setUpdate] = useState<SkillUpdate | null>(null);
   const [readFailure, setReadFailure] = useState<CopyFailure | null>(null);
+  /* The read's adapt refusal sentence (adaptRefusal), shown in place of the
+     dialog's own words. */
+  const [readRefusal, setReadRefusal] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
@@ -89,6 +109,7 @@ function ReviewUpdateDialog({ skill, busy, writeError, reload, finalFocus, onKee
         if (!live) return;
         const failure = copyFailure(cause);
         setReadFailure(failure);
+        setReadRefusal(adaptRefusal(cause));
         if (failure === 'stale') void reload({ afterCurrent: true });
       },
     );
@@ -105,7 +126,7 @@ function ReviewUpdateDialog({ skill, busy, writeError, reload, finalFocus, onKee
             <p role="alert">{t('workPicks.accessError')}</p>
           ) : readFailure ? (
             <p role="alert">
-              {t('workPicks.copies.reviewError')}
+              {readRefusal ? t(readRefusal, { name }) : t('workPicks.copies.reviewError')}
               {readFailure === 'retryable' && <>
                 {' '}
                 <Button size="xs" onClick={() => { setReadFailure(null); setAttempt((count) => count + 1); }}>{t('startBox.retry')}</Button>
@@ -121,7 +142,7 @@ function ReviewUpdateDialog({ skill, busy, writeError, reload, finalFocus, onKee
               <pre className="work-picks-review-current">{update.current}</pre>
             </>
           )}
-          {writeError && <p className="work-picks-error" role="alert">{t(writeError)}</p>}
+          {writeError && <p className="work-picks-error" role="alert">{t(writeError, { name })}</p>}
         </div>
       </ModalBody>
       <ModalFooter cancel={<Button variant="subtle" onClick={onClose} disabled={busy}>{t('workPicks.copies.close')}</Button>}>
@@ -169,9 +190,13 @@ function AdaptedSkillRow({ skill, reload, cardHeading, onResetDone, onChanged }:
       onChanged?.();
       return true;
     } catch (cause) {
+      /* A stale copy reads the list again, and the row follows it. An adapt
+         refusal says its own sentence, stale or not. */
       const failure = copyFailure(cause);
+      const refusal = adaptRefusal(cause);
       if (failure === 'stale') void reload({ afterCurrent: true });
-      else setWriteError(failure === 'access' ? 'workPicks.accessError' : 'workPicks.saveError');
+      if (refusal) setWriteError(refusal);
+      else if (failure !== 'stale') setWriteError(failure === 'access' ? 'workPicks.accessError' : 'workPicks.saveError');
       return false;
     } finally {
       setBusy(false);
@@ -214,7 +239,7 @@ function AdaptedSkillRow({ skill, reload, cardHeading, onResetDone, onChanged }:
           aria-label={t('workPicks.copies.resetNamed', { name })}>
           {t('library:skills.reset.action')}
         </button>
-        {writeError && !reviewing && <p className="work-picks-error" role="alert">{t(writeError)}</p>}
+        {writeError && !reviewing && <p className="work-picks-error" role="alert">{t(writeError, { name })}</p>}
       </div>
       <div className="work-picks-copy-controls">
         {state === 'update_available' && <>

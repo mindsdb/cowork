@@ -86,7 +86,8 @@ export type TeamSkillFolderFailure = SkillFolderRefusal | 'other';
    history regain the applied commit, the person can fix a folder Cowork
    couldn't write (permission, a read-only volume, a full disk), and an
    unreachable sidecar can start. Every other refusal answers the same to a
-   resend, and skill_file_changed takes Reload, not Retry. */
+   resend. skill_file_changed takes Reload, not Retry, and
+   skill_source_unavailable takes Project settings (reconnectsInProjectSettings). */
 export const RETRY_CAN_LAND: ReadonlySet<TeamSkillFolderFailure> = new Set<TeamSkillFolderFailure>([
   'skill_folder_unavailable', 'skill_file_unwritable', 'other',
 ]);
@@ -95,8 +96,17 @@ export const RETRY_CAN_LAND: ReadonlySet<TeamSkillFolderFailure> = new Set<TeamS
    save. skill_file_invalid says a different thing for each. */
 export type TeamSkillFolderCall = 'read' | 'save';
 
-/* The library namespace's key for a folder refusal's sentence. */
+/* Whether the failure is fixed in Project settings, where the person
+   reconnects a source whose clone in Cowork is gone. Such a failure offers
+   Open Project settings in place of Retry. */
+export function reconnectsInProjectSettings(failure: TeamSkillFolderFailure): boolean {
+  return failure === 'skill_source_unavailable';
+}
+
+/* The library namespace's key for a folder refusal's sentence. A source
+   whose clone is gone says what the group of such a source says. */
 export function folderRefusalKey(failure: SkillFolderRefusal, call: TeamSkillFolderCall): string {
+  if (failure === 'skill_source_unavailable') return 'skills.team.sourceUnavailable';
   return failure === 'skill_file_invalid'
     ? `skills.team.refusal.skill_file_invalid_${call}` : `skills.team.refusal.${failure}`;
 }

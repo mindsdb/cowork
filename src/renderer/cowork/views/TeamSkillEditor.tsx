@@ -10,10 +10,14 @@
  * the file's bytes except where the user typed. A leading YAML frontmatter
  * block draws as plain text. Agents keep running the source's applied
  * revision until Project settings applies a commit, as the footer says.
+ * A read or save that finds the source's clone gone offers Open Project
+ * settings, where the person reconnects the source. The sub-line names the
+ * folder with the home folder as "~".
  */
 import { Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { useTranslation } from '../../lib/i18n';
+import { host } from '../../platform/host';
 import { codingApi, type SkillLibraryItem, type SkillLibrarySource, type TeamSkillFolderDocument } from '../code/api';
 import '../code/skill-detail.css';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -26,9 +30,10 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Mod
 import Select from '../components/ui/Select';
 import { EditNotice } from '../factory/library/EditNotice';
 import { shortRevision } from '../lib/gitRevision';
+import { displayFolder } from '../terminal/userTerminalLabels';
 import {
-  folderRefusalKey, noteTeamSkillFolderWritten, RETRY_CAN_LAND, reasonText, teamSkillFolderFailure,
-  teamSkillFolderPath, writeTeamSkillFile, type TeamSkillFolderCall, type TeamSkillFolderFailure,
+  folderRefusalKey, noteTeamSkillFolderWritten, reconnectsInProjectSettings, RETRY_CAN_LAND, reasonText,
+  teamSkillFolderFailure, teamSkillFolderPath, writeTeamSkillFile, type TeamSkillFolderCall, type TeamSkillFolderFailure,
 } from './teamSkillFolder';
 
 export interface TeamSkillEditorProps {
@@ -37,6 +42,10 @@ export interface TeamSkillEditorProps {
   /* The item's source, whose folder and applied revision the editor names. */
   source: Pick<SkillLibrarySource, 'name' | 'repository' | 'current_revision'>;
   onClose: () => void;
+  /* Opens the picked Project's settings at Skills, where the person
+     reconnects a source whose clone is gone, or null where none can open.
+     The editor closes first. */
+  onOpenProjectSettings: (() => void) | null;
   /* A save that failed after the editor closed or opened another file, so
      the editor can no longer show it: the page shows the sentence. */
   onLostSave: (message: string) => void;
@@ -77,10 +86,12 @@ type SaveState =
   | { readonly kind: 'failed'; readonly sent: string; readonly call: TeamSkillFolderCall } & Failure;
 
 /* An action the user asked for while the text holds changes no save has
-   sent, which waits for their word that the changes may go. */
-type Discarding = { readonly kind: 'close' } | { readonly kind: 'switch'; readonly path: string };
+   sent, which waits for their word that the changes may go. `settings`
+   closes the editor and opens Project settings. */
+type Discarding =
+  | { readonly kind: 'close' } | { readonly kind: 'settings' } | { readonly kind: 'switch'; readonly path: string };
 
-export function TeamSkillEditor({ item, source, onClose, onLostSave }: TeamSkillEditorProps) {
+export function TeamSkillEditor({ item, source, onClose, onOpenProjectSettings, onLostSave }: TeamSkillEditorProps) {
   const { t } = useTranslation('library');
   const { t: tArtifacts } = useTranslation('artifacts');
   const titleId = useId();
@@ -217,6 +228,17 @@ export function TeamSkillEditor({ item, source, onClose, onLostSave }: TeamSkill
     if (dirty) setDiscarding({ kind: 'close' });
     else onClose();
   };
+  const closeToSettings = (open: () => void) => {
+    onClose();
+    open();
+  };
+  /* Open Project settings, for a source whose clone is gone, where the
+     person reconnects it. A save can't land meanwhile, so unsaved text
+     waits for the word that it may go. */
+  const requestSettings = onOpenProjectSettings && (() => {
+    if (dirty) setDiscarding({ kind: 'settings' });
+    else closeToSettings(onOpenProjectSettings);
+  });
   const pickFile = (path: string) => {
     if (open === null || path === open.document.selected_path) return;
     if (dirty) setDiscarding({ kind: 'switch', path });
@@ -226,6 +248,7 @@ export function TeamSkillEditor({ item, source, onClose, onLostSave }: TeamSkill
     const action = discarding;
     setDiscarding(null);
     if (action?.kind === 'close') onClose();
+    else if (action?.kind === 'settings' && onOpenProjectSettings) closeToSettings(onOpenProjectSettings);
     else if (action?.kind === 'switch') void read(action.path);
   };
 
@@ -236,6 +259,12 @@ export function TeamSkillEditor({ item, source, onClose, onLostSave }: TeamSkill
   const selectedPath = open?.document.selected_path ?? '';
   const loading = <div className="code-skill-detail__state" role="status">{t('skills.team.editor.loading')}</div>;
   const revision = source.current_revision ? shortRevision(source.current_revision) : null;
+  /* Open Project settings beside a failure that only reconnecting fixes. */
+  const settingsButton = (failure: TeamSkillFolderFailure) => (
+    requestSettings && reconnectsInProjectSettings(failure) ? (
+      <Button size="sm" variant="subtle" onClick={requestSettings}>{t('skills.team.status.openSettings')}</Button>
+    ) : null
+  );
 
   return (
     <>
@@ -244,7 +273,8 @@ export function TeamSkillEditor({ item, source, onClose, onLostSave }: TeamSkill
           id={titleId}
           title={t('skills.team.editor.title', { name: item.name })}
           subtitle={open ? t('skills.team.editor.subtitle', {
-            source: source.name, folder: teamSkillFolderPath(source.repository, open.document.skill_path),
+            source: source.name,
+            folder: displayFolder(teamSkillFolderPath(source.repository, open.document.skill_path), host.homeDir),
           }) : source.name}
           onClose={requestClose}
         />
@@ -270,6 +300,7 @@ export function TeamSkillEditor({ item, source, onClose, onLostSave }: TeamSkill
               {save.kind === 'failed' && RETRY_CAN_LAND.has(save.failure) && (
                 <Button size="sm" variant="subtle" onClick={() => { void retrySave(); }}>{t('skills.team.editor.retry')}</Button>
               )}
+              {save.kind === 'failed' && settingsButton(save.failure)}
             </span>
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-3 p-[18px]">
@@ -292,6 +323,7 @@ export function TeamSkillEditor({ item, source, onClose, onLostSave }: TeamSkill
                     {t(body.failure === 'skill_file_changed' ? 'skills.team.editor.reload' : 'skills.team.editor.retry')}
                   </Button>
                 )}
+                {settingsButton(body.failure)}
               </div>
             ) : (
               <Suspense fallback={loading}>

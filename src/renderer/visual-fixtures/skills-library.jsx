@@ -19,11 +19,13 @@ import { AUTH, BILLING, SCENARIO_LAYERS, skillLayerRoute } from './skill-layers-
    billing, a weekly-report of your own, and the Built-in section folded
    open, with the organization's managed security beside the packaged one.
    Factory's picked project is auth, and two team sources are switched on
-   there. factory-skills is a folder at ~/code/factory-skills on main at
+   there. factory-skills is a folder at /Users/alex/code/factory-skills on main at
    3f2a91c with coordinator, kickoff-ticket and release-notes; its
    coordinator and kickoff-ticket replace those built-ins in auth, and it
    holds 2 uncommitted files. review-skills is a Git URL source at
    github.com/northwind/review-skills on main at 8c04d7e with standup-notes.
+   The home folder is /Users/alex, so factory-skills' folder reads
+   ~/code/factory-skills.
 
    Query flags:
    - ?folder= picks factory-skills' status line: `uncommitted` (the
@@ -32,6 +34,10 @@ import { AUTH, BILLING, SCENARIO_LAYERS, skillLayerRoute } from './skill-layers-
      another branch), `gone` (the clone is gone: the error line and no
      rows) or `failed` (a status read that failed).
    - ?git=update gives review-skills a fetched update (Update available).
+   - ?adapted=standup-notes adds your full copy of review-skills'
+     standup-notes, which is in effect in auth: the library lists the copy
+     in the team skill's place, with the team's item in its `supersedes`,
+     so the team row reads "Replaced by yours" with "Open yours".
    - ?project=none draws the page with no picked project.
    - ?editor=open opens kickoff-ticket's editor on its SKILL.md;
      ?editor=changed then saves an edit another writer beat, so the
@@ -50,6 +56,7 @@ const theme = parameters.get('theme') === 'dark' ? 'dark' : 'light';
 const dependencyEditor = parameters.get('scene') === 'dependency-editor';
 const folderScene = parameters.get('folder') ?? 'uncommitted';
 const gitUpdate = parameters.get('git') === 'update';
+const adaptedStandup = parameters.get('adapted') === 'standup-notes';
 const noProject = parameters.get('project') === 'none';
 const editorScene = parameters.get('editor');
 document.body.dataset.theme = theme;
@@ -106,13 +113,23 @@ const PROJECTS = [AUTH, BILLING];
 
 const APPLIED = '3f2a91c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6';
 const REVIEW_APPLIED = '8c04d7e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7';
+const STANDUP = 'Draft the team’s standup notes from yesterday’s commits and reviews.';
+
+/* ?adapted=standup-notes: your full copy of review-skills' standup-notes,
+   adapted at its applied revision. */
+const YOUR_STANDUP = {
+  label: 'standup-notes', description: STANDUP, declarative: 'List yesterday’s merged PRs, then today’s plan.', enabled: true,
+  isBuiltin: false, canEdit: true, projects: [], capabilities: OWN, updatedAt: daysAgo(0),
+  adaptation: { form: 'copy', state: 'up_to_date', adaptedFrom: `team:src_8c04d7e1@${REVIEW_APPLIED}`, current: REVIEW_APPLIED },
+};
+if (adaptedStandup) SKILLS.push(YOUR_STANDUP);
 const GONE = folderScene === 'gone';
 
 /* factory-skills, a folder on this computer. Its id is the one auth's
    skill layer answer names, so its coordinator and kickoff-ticket replace
    those built-ins there. */
 const FACTORY_SKILLS = {
-  id: 'src_3f9a1c2e', name: 'factory-skills', kind: 'folder', repository: '~/code/factory-skills', branch: 'main',
+  id: 'src_3f9a1c2e', name: 'factory-skills', kind: 'folder', repository: '/Users/alex/code/factory-skills', branch: 'main',
   current_revision: APPLIED, available_revision: APPLIED, update_available: false, last_checked_at: '2026-12-17T09:00:00Z',
   item_count: GONE ? 0 : 3, enabled_project_count: 1, diff: '',
   error: GONE ? "the skill source's clone is missing; reconnect it" : null,
@@ -135,9 +152,18 @@ const FACTORY_ITEMS = GONE ? [] : [
   teamItem(FACTORY_SKILLS, 'skills/release-notes', 'release-notes', 'Draft the release notes from the PRs merged since the last tag.'),
 ];
 const REVIEW_ITEMS = [
-  teamItem(REVIEW_SKILLS, 'standup-notes', 'standup-notes', 'Draft the team’s standup notes from yesterday’s commits and reviews.'),
+  teamItem(REVIEW_SKILLS, 'standup-notes', 'standup-notes', STANDUP),
 ];
-const TEAM_LIBRARY = { sources: [FACTORY_SKILLS, REVIEW_SKILLS], items: [...FACTORY_ITEMS, ...REVIEW_ITEMS] };
+/* Your copy as Code mode's catalog lists it while it is in effect: one of
+   yours, under its `adapted:` id, with the team's item it replaces. */
+const ADAPTED_STANDUP = {
+  id: 'adapted:standup-notes', kind: 'skill', name: 'standup-notes', description: STANDUP, origin: 'personal',
+  source_id: null, source_name: 'Yours', path: 'standup-notes', version: YOUR_STANDUP.updatedAt, enabled: true,
+  enabled_project_ids: [], supersedes: REVIEW_ITEMS,
+};
+const TEAM_LIBRARY = {
+  sources: [FACTORY_SKILLS, REVIEW_SKILLS], items: [...FACTORY_ITEMS, ...(adaptedStandup ? [ADAPTED_STANDUP] : REVIEW_ITEMS)],
+};
 
 /* The skill layer read: the skill layer boards' answer, with auth's
    coordinator won by factory-skills too. */

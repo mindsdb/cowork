@@ -308,15 +308,22 @@ function SkillRow({ skill, title, layer, onOpenYours = null, onOpenTeam = null, 
 /* A team skill's row: tile, name, one line of description, and the Team
    badge under it; the picked Project at the right, then the row's Edit or
    Adapt button (`action`, or null for none). It has no switch, since the
-   Project settings switch a team skill on or off for a Project. */
-function TeamSkillRow({ item, projectName, action }) {
+   Project settings switch a team skill on or off for a Project. A team
+   skill whose adapted copy is in effect (`entry.adaptedCopy`) shows muted,
+   as a replaced built-in does, with "Replaced by yours" in place of Team
+   and, when `onOpenYours` is set, "Open yours", which opens the copy. Its
+   group gives it no Edit or Adapt. */
+function TeamSkillRow({ entry, projectName, action, onOpenYours = null }) {
   const { t } = useTranslation('library');
+  const { item } = entry;
+  const replaced = entry.adaptedCopy !== null;
+  const yoursLabels = replaced ? replacedByYoursLabels() : null;
   return (
     <ListItem
       as="article"
-      aria-label={item.name}
+      aria-label={yoursLabels ? t('skills.replacedRowName', { name: item.name, line: yoursLabels.row }) : item.name}
       leading={<SkillTile />}
-      title={item.name}
+      title={replaced ? <span className="text-ink-3">{item.name}</span> : item.name}
       description={item.description || '—'}
       meta={projectName ? (
         <span className="inline-flex min-w-0 items-center gap-1" data-testid="team-skill-project">
@@ -327,7 +334,8 @@ function TeamSkillRow({ item, projectName, action }) {
       actions={action ?? undefined}
     >
       <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5" data-testid="skill-badges">
-        <Badge variant="muted" size="sm">{t('skills.team.chip')}</Badge>
+        {yoursLabels ? <ReplacedLine labels={yoursLabels} onOpen={onOpenYours} />
+          : <Badge variant="muted" size="sm">{t('skills.team.chip')}</Badge>}
       </div>
     </ListItem>
   );
@@ -339,10 +347,11 @@ function TeamSkillRow({ item, projectName, action }) {
    the box. A source whose copy can't be read shows one line that says so,
    with "Open Project settings", in place of the status line and the rows.
    `editOrAdaptAction(item, source)` gives each row's Edit or Adapt button,
-   or null. */
-function TeamSkillGroup({ group, statusLine = null, projectName, onOpenProjectSettings, editOrAdaptAction }) {
+   or null. `openAdaptedCopy(copy)` gives the "Open yours" action of a row
+   whose adapted copy is in effect, or null. */
+function TeamSkillGroup({ group, statusLine = null, projectName, onOpenProjectSettings, editOrAdaptAction, openAdaptedCopy }) {
   const { t } = useTranslation('library');
-  const { source, items } = group;
+  const { source, entries } = group;
   const revision = source.current_revision ? shortRevision(source.current_revision) : null;
   return (
     <ListGroup
@@ -357,13 +366,19 @@ function TeamSkillGroup({ group, statusLine = null, projectName, onOpenProjectSe
           </small>
         </span>
       )}
-      meta={items.length > 0 ? <span data-testid="section-count">{t('skills.count', { count: items.length })}</span> : undefined}
+      meta={entries.length > 0 ? <span data-testid="section-count">{t('skills.count', { count: entries.length })}</span> : undefined}
     >
-      {items.length > 0 ? (
+      {entries.length > 0 ? (
         <>
           {statusLine}
-          {items.map((item) => (
-            <TeamSkillRow key={item.id} item={item} projectName={projectName} action={editOrAdaptAction(item, source)} />
+          {entries.map((entry) => (
+            <TeamSkillRow
+              key={entry.item.id}
+              entry={entry}
+              projectName={projectName}
+              action={entry.adaptedCopy ? null : editOrAdaptAction(entry.item, source)}
+              onOpenYours={entry.adaptedCopy ? openAdaptedCopy(entry.adaptedCopy) : null}
+            />
           ))}
         </>
       ) : <TeamSkillSourceGoneLine onOpenProjectSettings={onOpenProjectSettings} />}
@@ -1079,8 +1094,11 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
      edits, or Adapt for a Git URL source. Adapt offers both forms only when
      the picked Project's layer answer gives the Factory name to this
      source's skill, and only Full copy for any other skill, and while that
-     read hasn't answered. A source that doesn't say its kind gets neither. */
+     read hasn't answered. A source that doesn't say its kind gets neither,
+     and so does an item the sidecar marks as not actionable, whose folder
+     the sidecar can't walk, so either action could only fail. */
   const editOrAdaptAction = (item, source) => {
+    if (item.actionable === false) return null;
     if (source.kind === 'folder') {
       return (
         <Button size="xs" variant="default" aria-label={t('skills.team.editLabel', { name: item.name })}
@@ -1108,16 +1126,24 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
   );
   /* "Open the team’s" on a built-in a team skill replaces: the team skill of
      that source under the built-in's name, in its editor for a folder
-     source, or read-only for a Git URL source. Null when the page doesn't
-     list it. */
+     source, or read-only for a Git URL source, or for a folder source's
+     item the editor can't open (not actionable). Null when the page
+     doesn't list it. */
   const openTeams = (skill, sourceId) => {
     const name = builtinSkillName(skill.label);
     const group = teamGroups.find((candidate) => candidate.source.id === sourceId);
-    const item = group?.items.find((candidate) => candidate.name === name);
+    const item = group?.entries.find((candidate) => candidate.item.name === name)?.item;
     if (!group || !item) return null;
-    return group.source.kind === 'folder'
+    return group.source.kind === 'folder' && item.actionable !== false
       ? () => setEditingTeamItem({ item, source: group.source })
       : () => setViewingTeamItem(item);
+  };
+  /* "Open yours" on a team skill whose adapted copy is in effect: the
+     person's own skill that the copy is, by its name (the copy's `path`),
+     in the page's detail view. Null when the page doesn't list it. */
+  const openAdaptedCopy = (copy) => {
+    const own = (skills ?? []).find((candidate) => !candidate.isBuiltin && candidate.label === copy.path);
+    return own ? () => setSelected(own) : null;
   };
   /* The team groups, before the person's own skills. With no picked
      Project, a line says to pick one in their place. */
@@ -1134,6 +1160,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
           projectName={team.projectName}
           onOpenProjectSettings={openSkillSettings}
           editOrAdaptAction={editOrAdaptAction}
+          openAdaptedCopy={openAdaptedCopy}
         />
       ))}
     </>
@@ -1385,6 +1412,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
       )}
       {editingTeamItem && (
         <TeamSkillEditor key={editingTeamItem.item.id} item={editingTeamItem.item} source={editingTeamItem.source}
+          onOpenProjectSettings={openSkillSettings}
           onClose={() => setEditingTeamItem(null)} onLostSave={(message) => showToast(message)} />
       )}
       <SkillDetailModal item={viewingTeamItem} onClose={() => setViewingTeamItem(null)} />

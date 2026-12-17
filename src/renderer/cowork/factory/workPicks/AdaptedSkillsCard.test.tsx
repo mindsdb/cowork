@@ -52,10 +52,15 @@ function adapted(label: string, adaptation: Omit<SkillAdaptation, 'adaptedFrom' 
   return { label, declarative: 'Mine.', isBuiltin: false, capabilities: OWN, adaptation: { adaptedFrom: 'v1', current: 'v2', ...adaptation } };
 }
 
-/* An api.js refusal: responseError sets the HTTP status on the Error. */
-function refused(status: number): Error {
-  return Object.assign(new Error(`API returned ${status}`), { status });
+/* An api.js refusal: responseError sets the HTTP status on the Error, the
+   body's code as `code` and the X-MindsHub-Error-Code header's as `header_code`. */
+function refused(status: number, codes: { code?: string; header_code?: string } = {}): Error {
+  return Object.assign(new Error(`API returned ${status}`), { status, code: null, header_code: null, ...codes });
 }
+
+const TEAM_GONE = 'Cowork can’t read this source’s copy. Reconnect it in Project settings.';
+const TEAM_BUSY = 'The team’s skill source is changing or can’t be read right now. Try again in a moment.';
+const TEAM_NOT_FOUND = 'This team skill is no longer in the Skills Library.';
 
 const smallFix = adapted('small-fix', { form: 'copy', state: 'update_available' });
 const kickoff = adapted('kickoff-ticket', { form: 'thin', state: 'source_changed' });
@@ -278,6 +283,36 @@ describe('Your copies in Kinds of work', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it.each([
+    ['the header', { header_code: 'team_skill_unavailable' }],
+    ['the body', { code: 'team_skill_unavailable', header_code: 'skill_not_found' }],
+  ])("says a team copy's source clone is gone, from %s's code, and still reads the list again on 409", async (_where, codes) => {
+    const user = userEvent.setup();
+    writes.keepMine.mockRejectedValueOnce(refused(409, codes));
+    render(<AdaptedSkillsCard />);
+    await user.click(row('small-fix').getByRole('button', { name: 'Keep mine for small-fix' }));
+    expect(await row('small-fix').findByRole('alert')).toHaveTextContent(TEAM_GONE);
+    expect(writes.reload).toHaveBeenCalledExactlyOnceWith({ afterCurrent: true });
+  });
+
+  it('says the save failed when Keep mine rejects with no Error', async () => {
+    const user = userEvent.setup();
+    writes.keepMine.mockRejectedValueOnce(undefined);
+    render(<AdaptedSkillsCard />);
+    await user.click(row('small-fix').getByRole('button', { name: 'Keep mine for small-fix' }));
+    expect(await row('small-fix').findByRole('alert')).toHaveTextContent(SAVE_ERROR);
+    expect(writes.reload).not.toHaveBeenCalled();
+  });
+
+  it("says a team copy's source is busy when Keep mine answers 503, and reads nothing again", async () => {
+    const user = userEvent.setup();
+    writes.keepMine.mockRejectedValueOnce(refused(503, { header_code: 'team_skill_unavailable' }));
+    render(<AdaptedSkillsCard />);
+    await user.click(row('small-fix').getByRole('button', { name: 'Keep mine for small-fix' }));
+    expect(await row('small-fix').findByRole('alert')).toHaveTextContent(TEAM_BUSY);
+    expect(writes.reload).not.toHaveBeenCalled();
+  });
+
   it('reviews the update as a read-only diff, and Keep mine there keeps the copy, closes and focuses the row', async () => {
     const user = userEvent.setup();
     render(<AdaptedSkillsCard />);
@@ -365,6 +400,43 @@ describe('Your copies in Kinds of work', () => {
     expect(within(dialog).queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(writes.reload).toHaveBeenCalledExactlyOnceWith({ afterCurrent: true });
     expect(writes.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the team skill is gone when the update read finds it gone, with no Retry, and reads the list again", async () => {
+    const user = userEvent.setup();
+    writes.update.mockRejectedValueOnce(refused(409, { header_code: 'team_skill_not_found' }));
+    render(<AdaptedSkillsCard />);
+    await user.click(row('small-fix').getByRole('button', { name: 'Review the update for small-fix' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'What changed in small-fix' });
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert).toHaveTextContent(TEAM_NOT_FOUND);
+    expect(alert).not.toHaveTextContent('Couldn’t load the update.');
+    expect(within(dialog).queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(writes.reload).toHaveBeenCalledExactlyOnceWith({ afterCurrent: true });
+  });
+
+  it("says the team's source is busy when the update read answers 503, with Retry", async () => {
+    const user = userEvent.setup();
+    writes.update.mockRejectedValueOnce(refused(503, { code: 'team_skill_unavailable' }));
+    render(<AdaptedSkillsCard />);
+    await user.click(row('small-fix').getByRole('button', { name: 'Review the update for small-fix' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'What changed in small-fix' });
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(TEAM_BUSY);
+    await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    expect(await within(dialog).findByRole('table', { name: 'File diff' })).toBeInTheDocument();
+  });
+
+  it("says a Keep mine refusal in the update view in the refusal's own words", async () => {
+    const user = userEvent.setup();
+    writes.keepMine.mockRejectedValueOnce(refused(503, { header_code: 'team_skill_unavailable' }));
+    render(<AdaptedSkillsCard />);
+    await user.click(row('small-fix').getByRole('button', { name: 'Review the update for small-fix' }));
+    const dialog = await screen.findByRole('dialog', { name: 'What changed in small-fix' });
+    await within(dialog).findByRole('table', { name: 'File diff' });
+    await user.click(within(dialog).getByRole('button', { name: 'Keep mine' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(TEAM_BUSY);
   });
 
   it('asks before Reset, returns focus to Reset on Cancel, and resets only once confirmed', async () => {

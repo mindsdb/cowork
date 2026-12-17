@@ -9,14 +9,15 @@
  * fails with no status held says why, in the words each folder refusal
  * has, with Retry where a later read can answer, and the group keeps its
  * rows. TeamSkillSourceGoneLine is the line of a source whose copy Cowork
- * can't read.
+ * can't read. A status read that finds the clone gone shows it too, in
+ * place of any status an earlier read holds.
  */
 import { useTranslation } from '../../lib/i18n';
 import type { SkillLibrarySource } from '../code/api';
 import { ListNotice } from '../components/collection';
 import Button from '../components/ui/Button';
 import '../factory/workPicks/work-picks.css';
-import { folderRefusalKey, folderStatusLine, RETRY_CAN_LAND } from './teamSkillFolder';
+import { folderRefusalKey, folderStatusLine, reconnectsInProjectSettings, RETRY_CAN_LAND } from './teamSkillFolder';
 import type { SourceFolderRead } from './useSourceFolderStatus';
 
 export interface TeamSkillFolderLineProps {
@@ -44,6 +45,12 @@ function OpenSettingsLink({ onOpen }: { onOpen: () => void }) {
 export function TeamSkillFolderLine({ source, read, onOpenProjectSettings, onRetry }: TeamSkillFolderLineProps) {
   const { t } = useTranslation('library');
   const status = read?.status ?? null;
+  /* The source's clone went after the library listed it: the line of a
+     source whose copy Cowork can't read, in place of the status, even one
+     an earlier read holds, since that status is of a clone that's gone. */
+  if (read?.error && reconnectsInProjectSettings(read.error.failure)) {
+    return <TeamSkillSourceGoneLine onOpenProjectSettings={onOpenProjectSettings} />;
+  }
   if (status === null && read?.error) {
     const { failure, reason } = read.error;
     return (

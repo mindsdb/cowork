@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import type {
-  SkillLibrarySource, SkillSourceFolderStatus, TeamSkillFolderDocument, TeamSkillFolderFile, TeamSkillFolderWrite,
+  SkillLibraryItem, SkillLibrarySource, SkillSourceFolderStatus, TeamSkillFolderDocument, TeamSkillFolderFile,
+  TeamSkillFolderWrite,
 } from './api';
 import {
   isSkillFolderRefusal, SKILL_FOLDER_REFUSAL_STATUS, SKILL_FOLDER_REFUSALS, SKILL_SOURCE_FOLDER_PATH, SKILL_SOURCE_KINDS,
@@ -40,6 +41,7 @@ describe('the team skill folder contract', () => {
   it('pins each refusal code to its status', () => {
     expect(SKILL_FOLDER_REFUSAL_STATUS).toEqual({
       skill_source_not_found: 404,
+      skill_source_unavailable: 409,
       skill_item_not_found: 404,
       skill_source_not_folder: 409,
       skill_folder_unavailable: 409,
@@ -50,8 +52,8 @@ describe('the team skill folder contract', () => {
     });
     expect(SKILL_FOLDER_REFUSALS).toEqual(Object.keys(SKILL_FOLDER_REFUSAL_STATUS));
     expectTypeOf<SkillFolderRefusal>().toEqualTypeOf<
-      'skill_source_not_found' | 'skill_item_not_found' | 'skill_source_not_folder' | 'skill_folder_unavailable'
-      | 'skill_file_not_listed' | 'skill_file_changed' | 'skill_file_invalid' | 'skill_file_unwritable'
+      'skill_source_not_found' | 'skill_source_unavailable' | 'skill_item_not_found' | 'skill_source_not_folder'
+      | 'skill_folder_unavailable' | 'skill_file_not_listed' | 'skill_file_changed' | 'skill_file_invalid' | 'skill_file_unwritable'
     >();
   });
 
@@ -69,6 +71,10 @@ describe('the team skill folder contract', () => {
     expectTypeOf<SkillLibrarySource['kind']>().toEqualTypeOf<SkillSourceKind | undefined>();
   });
 
+  it("types a library item's `actionable` as a flag a sidecar may leave out", () => {
+    expectTypeOf<SkillLibraryItem['actionable']>().toEqualTypeOf<boolean | undefined>();
+  });
+
   it("pins the routes as the sidecar's coding router names them, and encodes a source id", () => {
     expect(SKILL_SOURCE_FOLDER_PATH).toBe('/skills/sources/{source_id}/folder');
     expect(TEAM_SKILL_FOLDER_PATH).toBe('/skills/library/folder');
@@ -84,8 +90,9 @@ describe('the team skill folder contract', () => {
 /* FACTORY_SIDECAR_CHECKOUT names a cowork-server checkout. The run checks
    the codes and statuses against its SkillFolderRefusal and
    SKILL_FOLDER_REFUSAL_STATUS, each body against its model, the source kind
-   against SkillLibrarySource's `kind`, and the routes and their methods
-   against the coding router. */
+   against SkillLibrarySource's `kind`, SkillLibraryItem's `actionable` as a
+   flag that defaults to true, and the routes and their methods against the
+   coding router. */
 const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
 
 it.skipIf(!sidecar)("matches the paired sidecar's folder refusals, models, source kinds and routes", () => {
@@ -94,8 +101,10 @@ it.skipIf(!sidecar)("matches the paired sidecar's folder refusals, models, sourc
     'from cowork.api.v1.endpoints import coding',
     'from cowork.coding.skill_folder_contract import SKILL_FOLDER_REFUSAL_STATUS, SkillFolderRefusal',
     'from cowork.coding.skill_models import (',
-    '    SkillLibrarySource, SkillSourceFolderStatus, TeamSkillFolderDocument, TeamSkillFolderFile, TeamSkillFolderWrite,',
+    '    SkillLibraryItem, SkillLibrarySource, SkillSourceFolderStatus, TeamSkillFolderDocument, TeamSkillFolderFile,',
+    '    TeamSkillFolderWrite,',
     ')',
+    'actionable = SkillLibraryItem.model_fields["actionable"]',
     'payload = json.load(sys.stdin)',
     'for body in payload["statuses"]:',
     '    SkillSourceFolderStatus.model_validate(body)',
@@ -113,6 +122,7 @@ it.skipIf(!sidecar)("matches the paired sidecar's folder refusals, models, sourc
     '        "write": sorted(TeamSkillFolderWrite.model_fields),',
     '    },',
     '    "kinds": list(typing.get_args(SkillLibrarySource.model_fields["kind"].annotation)),',
+    '    "actionable": [actionable.annotation.__name__, actionable.default],',
     '    "routes": routes,',
     '}))',
   ].join('\n')], {
@@ -131,6 +141,7 @@ it.skipIf(!sidecar)("matches the paired sidecar's folder refusals, models, sourc
       write: Object.keys(WRITE_FIELDS).sort(),
     },
     kinds: [...SKILL_SOURCE_KINDS],
+    actionable: ['bool', true],
     routes: [
       [TEAM_SKILL_FOLDER_PATH, ['GET']],
       [TEAM_SKILL_FOLDER_PATH, ['PUT']],

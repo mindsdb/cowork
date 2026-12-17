@@ -5,18 +5,43 @@
  * sources and the items, each item with the Projects it is switched on in.
  * The Project's own bindings (CodeProject.skill_sources) keep a source
  * whose clone is gone, which lists no items, on the page with its error.
+ * Where the person's adapted copy of a team skill is the one a Code task in
+ * the Project loads, the library lists that copy in the team skill's place,
+ * under an `adapted:` id, with the team's item in its `supersedes`
+ * (cowork-server's SkillLibraryService.catalog). The group keeps that team
+ * skill, with the copy beside it.
  */
 import type { ProjectSkillSource, SkillLibraryItem, SkillLibraryPage, SkillLibrarySource } from '../code/api';
+
+/* One team skill of a group. */
+export interface TeamSkillEntry {
+  readonly item: SkillLibraryItem;
+  /* The person's adapted copy that a Code task in the Project loads in the
+     team skill's place, whose `path` is its name in their skills; null
+     while the team's skill is the one in effect. */
+  readonly adaptedCopy: SkillLibraryItem | null;
+}
 
 export interface TeamSkillGroup {
   readonly source: SkillLibrarySource;
   /* The source's team skills (kind `skill`) switched on for the Project,
      by name. Empty for a source whose clone is gone. */
-  readonly items: readonly SkillLibraryItem[];
+  readonly entries: readonly TeamSkillEntry[];
 }
 
-function byName(a: SkillLibraryItem, b: SkillLibraryItem): number {
-  return a.name.localeCompare(b.name);
+function byName(a: TeamSkillEntry, b: TeamSkillEntry): number {
+  return a.item.name.localeCompare(b.item.name);
+}
+
+/* Every team item the page lists: each one in effect, and each one an
+   adapted copy holds in its `supersedes`, with that copy. */
+function teamEntries(page: SkillLibraryPage): TeamSkillEntry[] {
+  return page.items
+    .flatMap((item): TeamSkillEntry[] => [
+      { item, adaptedCopy: null },
+      ...(item.supersedes ?? []).map((held) => ({ item: held, adaptedCopy: item })),
+    ])
+    .filter(({ item }) => item.origin === 'team');
 }
 
 /* Whether the Project switches on any of the source's items. A binding
@@ -32,15 +57,15 @@ function bound(bindings: readonly ProjectSkillSource[], sourceId: string): boole
 export function teamSkillGroups(
   page: SkillLibraryPage, bindings: readonly ProjectSkillSource[] | null, projectId: string,
 ): TeamSkillGroup[] {
+  const team = teamEntries(page);
   return page.sources.flatMap((source) => {
-    const items = page.items
-      .filter((item) => (
-        item.origin === 'team' && item.source_id === source.id && item.kind === 'skill'
-        && item.enabled_project_ids.includes(projectId)
+    const entries = team
+      .filter(({ item }) => (
+        item.source_id === source.id && item.kind === 'skill' && item.enabled_project_ids.includes(projectId)
       ))
       .sort(byName);
-    if (items.length > 0) return [{ source, items }];
-    return source.error && bindings !== null && bound(bindings, source.id) ? [{ source, items }] : [];
+    if (entries.length > 0) return [{ source, entries }];
+    return source.error && bindings !== null && bound(bindings, source.id) ? [{ source, entries }] : [];
   });
 }
 
@@ -56,12 +81,12 @@ export function teamSkillMatches(item: SkillLibraryItem, query: string): boolean
 export function searchTeamSkillGroups(groups: readonly TeamSkillGroup[], query: string): TeamSkillGroup[] {
   if (!query) return [...groups];
   return groups.flatMap((group) => {
-    const items = group.items.filter((item) => teamSkillMatches(item, query));
-    return items.length > 0 ? [{ ...group, items }] : [];
+    const entries = group.entries.filter(({ item }) => teamSkillMatches(item, query));
+    return entries.length > 0 ? [{ ...group, entries }] : [];
   });
 }
 
 /* The number of team skill rows the groups hold. */
 export function teamSkillCount(groups: readonly TeamSkillGroup[]): number {
-  return groups.reduce((count, group) => count + group.items.length, 0);
+  return groups.reduce((count, group) => count + group.entries.length, 0);
 }

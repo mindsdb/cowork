@@ -25,8 +25,9 @@ const mocks = vi.hoisted(() => ({
   openProjectSettings: vi.fn(),
 }));
 const skillState = vi.hoisted(() => ({ skills: [] }));
-/* isMac: the Markdown editor and the skill editor name their shortcuts by it. */
-const hostState = vi.hoisted(() => ({ isWeb: false, isMac: () => true }));
+/* isMac: the Markdown editor and the skill editor name their shortcuts by
+   it. homeDir: the team skill editor names a folder under it with "~". */
+const hostState = vi.hoisted(() => ({ isWeb: false, isMac: () => true, homeDir: '/Users/me' }));
 const layerRead = vi.hoisted(() => ({ load: { status: 'unavailable' } }));
 
 vi.mock('../api', () => ({
@@ -439,6 +440,24 @@ describe("A built-in's line when a team skill holds its name in the picked proje
     expect(mocks.teamSkillFolder).not.toHaveBeenCalled();
   });
 
+  it("opens a folder source's skill read-only when the sidecar marks it as not actionable", async () => {
+    const user = userEvent.setup();
+    const kickoff = { ...FACTORY_ITEMS[1], actionable: false };
+    mocks.skillDocument.mockResolvedValue({
+      item: kickoff, files: ['kickoff-ticket/SKILL.md'], selected_path: 'kickoff-ticket/SKILL.md', content: 'Run it.\n',
+    });
+    serve({
+      sources: [FACTORY_SKILLS], items: [FACTORY_ITEMS[0], kickoff, ...FACTORY_ITEMS.slice(2)],
+      bindings: [{ source_id: FACTORY_SKILLS.id, enabled_paths: ['kickoff-ticket/SKILL.md'] }],
+    });
+    renderPage();
+    await screen.findByRole('region', { name: 'Team skills from factory-skills' });
+    await user.click(within(builtInRow('kickoff-ticket')).getByRole('button', { name: 'Open the team’s' }));
+    await waitFor(() => expect(mocks.skillDocument).toHaveBeenCalledWith(kickoff.id, undefined));
+    expect(mocks.teamSkillFolder).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Edit kickoff-ticket' })).toBeNull();
+  });
+
   it("offers no link where the page doesn't list the team's skill", async () => {
     serve({ sources: [FACTORY_SKILLS], items: [], bindings: [] });
     renderPage();
@@ -532,6 +551,21 @@ describe("A team row's action", () => {
       expect(within(gitRow).getByRole('button', { name: `Adapt ${name}` })).toHaveTextContent('Adapt');
       expect(within(gitRow).queryByRole('button', { name: /Edit/ })).toBeNull();
     }
+  });
+
+  it("is neither for an item the sidecar marks as not actionable, whose folder it can't walk", async () => {
+    const [review, kickoff, ...rest] = FACTORY_ITEMS;
+    const [deploy] = PLATFORM_ITEMS;
+    serve({
+      ...TEAM_PAGE,
+      items: [review, { ...kickoff, actionable: false }, ...rest, { ...deploy, actionable: false }, PLATFORM_KICKOFF],
+    });
+    renderPage();
+    await screen.findByRole('region', { name: 'Team skills from platform-skills' });
+    expect(within(teamRow('factory-skills', 'kickoff-ticket')).queryByRole('button')).toBeNull();
+    expect(within(teamRow('platform-skills', 'deploy-check')).queryByRole('button')).toBeNull();
+    expect(badges(teamRow('platform-skills', 'deploy-check'))).toEqual(['Team']);
+    expect(within(teamRow('platform-skills', 'kickoff-ticket')).getByRole('button', { name: 'Adapt kickoff-ticket' })).toBeInTheDocument();
   });
 
   it('is neither for a source whose listing names no kind', async () => {
@@ -753,6 +787,41 @@ describe("A folder source's status line", () => {
     expect(within(group).getByRole('article', { name: 'kickoff-ticket' })).toBeInTheDocument();
   });
 
+  it("shows the clone-gone line with Open Project settings and no Retry when the status read finds the source's clone gone", async () => {
+    const user = userEvent.setup();
+    const refused = Object.assign(new Error('The clone is gone.'), { status: 409, code: 'skill_source_unavailable' });
+    mocks.skillSourceFolder.mockRejectedValue(refused);
+    serve(TEAM_PAGE);
+    renderPage();
+    const group = await statusLine();
+    const line = await within(group).findByTestId('team-source-gone');
+    expect(line).toHaveTextContent('Cowork can’t read this source’s copy. Reconnect it in Project settings.');
+    expect(within(group).queryByTestId('team-folder-status')).toBeNull();
+    expect(within(line).queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(within(group).getByRole('article', { name: 'kickoff-ticket' })).toBeInTheDocument();
+    await user.click(within(line).getByRole('button', { name: 'Open Project settings' }));
+    expect(mocks.openProjectSettings).toHaveBeenCalledExactlyOnceWith(AUTH_PROJECT_ID, expect.objectContaining({ section: 'skills' }));
+  });
+
+  it("shows the clone-gone line in place of a status an earlier read holds once a read finds the clone gone", async () => {
+    mocks.skillSourceFolder.mockImplementation(async (id) => folderStatus(id, { unapplied_commit: true }));
+    serve(TEAM_PAGE);
+    renderPage();
+    const group = await statusLine();
+    expect(await within(group).findByText('Update available')).toBeInTheDocument();
+
+    mocks.skillSourceFolder.mockRejectedValue(
+      Object.assign(new Error('The clone is gone.'), { status: 409, code: 'skill_source_unavailable' }),
+    );
+    act(() => { fireEvent.focus(window); });
+    expect(await within(group).findByTestId('team-source-gone')).toHaveTextContent(
+      'Cowork can’t read this source’s copy. Reconnect it in Project settings.',
+    );
+    expect(within(group).queryByTestId('team-folder-status')).toBeNull();
+    expect(within(group).queryByText('Update available')).toBeNull();
+    expect(within(group).getByRole('article', { name: 'kickoff-ticket' })).toBeInTheDocument();
+  });
+
   it('reads the folder again when the window takes the focus', async () => {
     serve(TEAM_PAGE);
     renderPage();
@@ -804,7 +873,7 @@ describe("Edit on a folder source's team skill", () => {
     await user.click(within(teamRow('factory-skills', 'kickoff-ticket')).getByRole('button', { name: 'Edit kickoff-ticket' }));
 
     const editor = await screen.findByRole('dialog', { name: 'Edit kickoff-ticket' });
-    expect(within(editor).getByText('factory-skills · /Users/me/src/factory-skills/kickoff-ticket')).toBeInTheDocument();
+    expect(within(editor).getByText('factory-skills · ~/src/factory-skills/kickoff-ticket')).toBeInTheDocument();
     await within(editor).findByRole('textbox', { name: 'Text of SKILL.md' }, { timeout: 3000 });
     expect(mocks.teamSkillFolder).toHaveBeenCalledExactlyOnceWith(FACTORY_ITEMS[1].id, undefined);
     const view = EditorView.findFromDOM(editor.querySelector('.cm-editor'));
@@ -821,5 +890,75 @@ describe("Edit on a folder source's team skill", () => {
     // Saved, so Cancel asks nothing, and the group's line shows the read after the save.
     await user.click(within(editor).getByRole('button', { name: 'Cancel' }));
     expect(await within(teamGroup('factory-skills')).findByText('Edits not committed · 1 file')).toBeInTheDocument();
+  });
+});
+
+/* Code mode's catalog, where the person's adapted copy of platform-skills'
+   deploy-check is the one a Code task in auth loads: the copy in the team
+   skill's place, under its `adapted:` id, with the team's item in its
+   `supersedes` (cowork-server's SkillLibraryService.catalog). */
+const YOUR_DEPLOY = {
+  label: 'deploy-check', description: 'My deploy check.', declarative: 'Mine.', enabled: true,
+  isBuiltin: false, canEdit: true, projects: [], capabilities: OWN,
+  adaptation: { form: 'copy', state: 'up_to_date', adaptedFrom: `team:${PLATFORM.id}@${PLATFORM.current_revision}`, current: PLATFORM.current_revision },
+};
+/* The copy's `name` is its display name, which its frontmatter may set apart
+   from its slug; its `path` is the slug, the person's skill's label. */
+const adaptedCopy = (teamItem) => ({
+  id: `adapted:${teamItem.name}`, kind: 'skill', name: `My ${teamItem.name}`, description: 'My deploy check.', origin: 'personal',
+  source_id: null, source_name: 'Yours', path: teamItem.name, version: '2026-12-17T09:00:00+00:00', enabled: true,
+  enabled_project_ids: [], supersedes: [teamItem],
+});
+
+describe('A team skill whose adapted copy is in effect in the picked project', () => {
+  it('keeps its row, muted, with Replaced by yours and Open yours, and no Team badge, Edit or Adapt', async () => {
+    const user = userEvent.setup();
+    skillState.skills = [...SKILLS, YOUR_DEPLOY];
+    serve({ ...TEAM_PAGE, items: [...FACTORY_ITEMS, adaptedCopy(PLATFORM_ITEMS[0]), PLATFORM_KICKOFF] });
+    renderPage();
+    const group = await screen.findByRole('region', { name: 'Team skills from platform-skills' });
+    const row = within(group).getByRole('article', { name: 'deploy-check, Replaced by yours' });
+    expect(badges(row)).toEqual(['Replaced by yours', 'Open yours']);
+    expect(within(row).getByText('deploy-check')).toHaveClass('text-ink-3');
+    expect(within(row).getByTestId('team-skill-project')).toHaveTextContent('auth');
+    expect(within(row).queryByRole('button', { name: /Adapt|Edit/ })).toBeNull();
+    // The team's other skill keeps its Team badge and Adapt, and the group counts both.
+    expect(badges(teamRow('platform-skills', 'kickoff-ticket'))).toEqual(['Team']);
+    expect(within(teamRow('platform-skills', 'kickoff-ticket')).getByRole('button', { name: 'Adapt kickoff-ticket' })).toBeInTheDocument();
+    expect(within(group).getByTestId('section-count')).toHaveTextContent('2 skills');
+
+    await user.click(within(row).getByRole('button', { name: 'Open yours' }));
+    // The detail of the person's own copy, which edits.
+    expect(await screen.findByRole('button', { name: 'Edit deploy-check' })).toBeInTheDocument();
+  });
+
+  it("keeps a folder source's row with no Edit", async () => {
+    skillState.skills = [...SKILLS, { ...YOUR_DEPLOY, label: 'kickoff-ticket' }];
+    const [review, kickoff, ...rest] = FACTORY_ITEMS;
+    serve({ ...TEAM_PAGE, items: [review, adaptedCopy(kickoff), ...rest, ...PLATFORM_ITEMS, PLATFORM_KICKOFF] });
+    renderPage();
+    const group = await screen.findByRole('region', { name: 'Team skills from factory-skills' });
+    const row = within(group).getByRole('article', { name: 'kickoff-ticket, Replaced by yours' });
+    expect(within(row).queryByRole('button', { name: /Edit/ })).toBeNull();
+  });
+
+  it("opens the person's own skill, not a built-in under the copy's name", async () => {
+    const user = userEvent.setup();
+    const builtin = { ...packaged('deploy-check'), label: 'deploy-check', description: 'The packaged deploy-check.' };
+    skillState.skills = [...SKILLS, builtin, YOUR_DEPLOY];
+    serve({ ...TEAM_PAGE, items: [...FACTORY_ITEMS, adaptedCopy(PLATFORM_ITEMS[0]), PLATFORM_KICKOFF] });
+    renderPage();
+    const group = await screen.findByRole('region', { name: 'Team skills from platform-skills' });
+    const row = within(group).getByRole('article', { name: 'deploy-check, Replaced by yours' });
+    await user.click(within(row).getByRole('button', { name: 'Open yours' }));
+    expect(await screen.findByRole('button', { name: 'Edit deploy-check' })).toBeInTheDocument();
+  });
+
+  it("offers no Open yours where the person's skills don't list the copy", async () => {
+    serve({ ...TEAM_PAGE, items: [...FACTORY_ITEMS, adaptedCopy(PLATFORM_ITEMS[0]), PLATFORM_KICKOFF] });
+    renderPage();
+    const group = await screen.findByRole('region', { name: 'Team skills from platform-skills' });
+    const row = within(group).getByRole('article', { name: 'deploy-check, Replaced by yours' });
+    expect(badges(row)).toEqual(['Replaced by yours']);
   });
 });

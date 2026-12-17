@@ -16,6 +16,12 @@ const { codingApi } = vi.hoisted(() => ({
   },
 }));
 
+/* The home folder, which the editor's sub-line shows as "~". */
+vi.mock('../../platform/host', async (original) => {
+  const actual = await original<typeof import('../../platform/host')>();
+  return { ...actual, host: { ...actual.host, homeDir: '/Users/me' } };
+});
+
 /* The folder read and write answer what each test sets; codingErrorCode stays real. */
 vi.mock('../code/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('../code/api')>(),
@@ -64,18 +70,26 @@ function deferred<T>() {
 }
 
 /* The page as it holds the editor: open until the editor closes. */
-function Page({ onClose, onLostSave }: { onClose: () => void; onLostSave: (message: string) => void }) {
+interface PageProps {
+  onClose: () => void;
+  onLostSave: (message: string) => void;
+  onOpenProjectSettings: (() => void) | null;
+}
+
+function Page({ onClose, onLostSave, onOpenProjectSettings }: PageProps) {
   const [open, setOpen] = useState(true);
   return open ? (
-    <TeamSkillEditor item={ITEM} source={SOURCE} onLostSave={onLostSave} onClose={() => { onClose(); setOpen(false); }} />
+    <TeamSkillEditor item={ITEM} source={SOURCE} onLostSave={onLostSave} onOpenProjectSettings={onOpenProjectSettings}
+      onClose={() => { onClose(); setOpen(false); }} />
   ) : null;
 }
 
-function renderEditor() {
+function renderEditor({ settings = true }: { settings?: boolean } = {}) {
   const onClose = vi.fn();
   const onLostSave = vi.fn();
-  render(<Page onClose={onClose} onLostSave={onLostSave} />);
-  return { onClose, onLostSave };
+  const onOpenProjectSettings = vi.fn();
+  render(<Page onClose={onClose} onLostSave={onLostSave} onOpenProjectSettings={settings ? onOpenProjectSettings : null} />);
+  return { onClose, onLostSave, onOpenProjectSettings };
 }
 
 async function editorView(file = 'SKILL.md'): Promise<EditorView> {
@@ -119,7 +133,7 @@ describe('The team skill editor', () => {
     expect(view.state.doc.toString()).toBe('# Deploy check\n\nRun the checks.\n');
     expect(codingApi.teamSkillFolder).toHaveBeenCalledExactlyOnceWith(ITEM.id, undefined);
     expect(codingApi.skillDocument).not.toHaveBeenCalled();
-    expect(within(dialog()).getByText('platform-skills · /Users/me/code/platform-skills/deploy-check')).toBeInTheDocument();
+    expect(within(dialog()).getByText('platform-skills · ~/code/platform-skills/deploy-check')).toBeInTheDocument();
     expect(within(dialog()).getByText('Agents keep running 5b7e0c9 until you commit this folder and click Apply.')).toBeInTheDocument();
     expect(saveButton()).toBeDisabled();
   });
@@ -128,7 +142,14 @@ describe('The team skill editor', () => {
     codingApi.teamSkillFolder.mockResolvedValue(folderDocument({ skill_path: '.' }));
     renderEditor();
     await editorView();
-    expect(within(dialog()).getByText('platform-skills · /Users/me/code/platform-skills')).toBeInTheDocument();
+    expect(within(dialog()).getByText('platform-skills · ~/code/platform-skills')).toBeInTheDocument();
+  });
+
+  it('keeps the shared Markdown toolbar above the text', async () => {
+    renderEditor();
+    await editorView();
+    const toolbar = within(dialog()).getByRole('toolbar', { name: 'Format' });
+    expect(within(toolbar).getByRole('button', { name: 'Bold' })).toBeInTheDocument();
   });
 
   it("reads SKILL.md's leading frontmatter as plain text, not as a heading", async () => {
@@ -213,6 +234,7 @@ describe('The team skill editor', () => {
   /* skill_file_changed has its own notice, above. */
   it.each([
     ['skill_source_not_found', 404, 'This skill’s source is no longer in the Skills Library.', false],
+    ['skill_source_unavailable', 409, 'Cowork can’t read this source’s copy. Reconnect it in Project settings.', false],
     ['skill_item_not_found', 404, 'This skill is no longer in its source.', false],
     ['skill_source_not_folder', 409, 'This source comes from a Git URL, whose files can’t be edited here.', false],
     ['skill_folder_unavailable', 409, 'The source’s folder can’t be read: it moved, isn’t a Git working tree, or its history lacks the applied commit.', true],
@@ -229,6 +251,9 @@ describe('The team skill editor', () => {
 
     expect(await within(dialog()).findByText(`Not saved: ${message}`)).toBeInTheDocument();
     expect(codingApi.writeTeamSkillFolder).toHaveBeenCalledTimes(1);
+    // Only a source whose clone is gone sends the person to Project settings.
+    expect(within(dialog()).queryByRole('button', { name: 'Open Project settings' }) !== null)
+      .toBe(code === 'skill_source_unavailable');
     const retry = within(dialog()).queryByRole('button', { name: 'Retry' });
     if (!retries) {
       expect(retry).toBeNull();
@@ -327,6 +352,41 @@ describe('The team skill editor', () => {
     expect(await within(dialog()).findByText('This skill is no longer in its source.')).toBeInTheDocument();
     expect(within(dialog()).queryByRole('button', { name: 'Retry' })).toBeNull();
     expect(saveButton()).toBeDisabled();
+  });
+
+  it("sends the person to Project settings when the read finds the source's clone gone, with no Retry", async () => {
+    const user = userEvent.setup();
+    codingApi.teamSkillFolder.mockRejectedValueOnce(refusal('skill_source_unavailable', 'The clone is gone.', 409));
+    const { onClose, onOpenProjectSettings } = renderEditor();
+    expect(await within(dialog()).findByText('Cowork can’t read this source’s copy. Reconnect it in Project settings.'))
+      .toBeInTheDocument();
+    expect(within(dialog()).queryByRole('button', { name: 'Retry' })).toBeNull();
+    await user.click(within(dialog()).getByRole('button', { name: 'Open Project settings' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onOpenProjectSettings).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: 'Edit deploy-check' })).toBeNull();
+  });
+
+  it('offers no Open Project settings where the page can open none', async () => {
+    codingApi.teamSkillFolder.mockRejectedValueOnce(refusal('skill_source_unavailable', 'The clone is gone.', 409));
+    renderEditor({ settings: false });
+    await within(dialog()).findByText('Cowork can’t read this source’s copy. Reconnect it in Project settings.');
+    expect(within(dialog()).queryByRole('button', { name: 'Open Project settings' })).toBeNull();
+  });
+
+  it('asks before Open Project settings drops text a save to a gone clone could not write', async () => {
+    const user = userEvent.setup();
+    codingApi.writeTeamSkillFolder.mockRejectedValueOnce(refusal('skill_source_unavailable', 'The clone is gone.', 409));
+    const { onClose, onOpenProjectSettings } = renderEditor();
+    typeAtLineEnd(await editorView(), 3, ' Twice.');
+    await user.click(saveButton());
+    await user.click(await within(dialog()).findByRole('button', { name: 'Open Project settings' }));
+
+    const ask = await screen.findByRole('dialog', { name: 'Discard your changes to SKILL.md?' });
+    expect(onOpenProjectSettings).not.toHaveBeenCalled();
+    await user.click(within(ask).getByRole('button', { name: 'Discard' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onOpenProjectSettings).toHaveBeenCalledTimes(1);
   });
 
   it("says a file the read can't open isn't UTF-8, in the read's own words", async () => {

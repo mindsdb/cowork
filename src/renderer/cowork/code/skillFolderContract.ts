@@ -34,6 +34,9 @@ export type SkillSourceKind = (typeof SKILL_SOURCE_KINDS)[number];
 export const SKILL_FOLDER_REFUSAL_STATUS = {
   /* No team source has that id. */
   skill_source_not_found: 404,
+  /* The source's clone in Cowork is gone, so Cowork can't read the source
+     until the person reconnects it in Project settings. */
+  skill_source_unavailable: 409,
   /* No library item has that id, or it isn't a team skill. */
   skill_item_not_found: 404,
   /* The source is a Git URL source, whose clone Cowork never edits. */
