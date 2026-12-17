@@ -95,7 +95,7 @@ import {
   OTLP_PATH,
   TRAY_CODEX_TAB_PROMPT_MAX_BYTES,
 } from '../../shared/factory-contract';
-import type { CodexSetting } from '../../shared/factory-permission';
+import { CODEX_PROFILES, type CodexSetting } from '../../shared/factory-permission';
 import { isRefusedCodexStartLine, LONE_SURROGATE } from '../../shared/factory-start-line';
 import type { CodexApp, CodexAskServer } from './codex-config';
 import { CODEX_SHELL_TOOL } from './codex-shell-check';
@@ -471,6 +471,20 @@ export function codexAskFirstArgs(setting: CodexSetting | null): string[] {
     : setting.kind === 'sandbox' ? ['--sandbox', setting.sandboxMode]
       : config('default_permissions', tomlString(setting.defaultPermissions));
   return [...sandbox, '--ask-for-approval', 'on-request'];
+}
+
+/* The command that moves a running Codex 0.178.0 to `setting`, as a launch
+   with codexAskFirstArgs(setting) starts it: `/permissions` with the
+   default_permissions profile that the setting names, or the one its
+   sandbox maps to, its approval policy, and the user as the reviewer of its
+   asks. It ends with a space, which closes the value list Codex opens at
+   the cursor and which would take the Enter (codex-screens.json's
+   permissions-line and permissions-line-space). Cowork types it into a
+   Codex tab that started in its agent's ask-first setting once the user
+   approves the agent's plan, before the approval's line (tray-send.ts). */
+export function codexPermissionsCommand(setting: CodexSetting): string {
+  const profile = setting.kind === 'profile' ? setting.defaultPermissions : CODEX_PROFILES[setting.sandboxMode];
+  return `/permissions ${profile} --approval-policy=${setting.approvalPolicy} --reviewer=user `;
 }
 
 /* The `-c` value that names the session's folder to Cowork's MCP server.

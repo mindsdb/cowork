@@ -3,7 +3,8 @@ import type { FlowAgent, WorkItemEvent } from '../../../../shared/factory-contra
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxWorkItem } from './inboxModel';
 import {
-  continueAsk, externalWriteDue, endedWithoutHandoff, goPending, handOffSignedOff, showsDraftFrame, signedOff, signedOffAt, signOffAgent, startCard,
+  continueAsk, continueLine, externalWriteDue, endedWithoutHandoff, goPending, handOffSignedOff, showsDraftFrame, signedOff, signedOffAt, signOffAgent,
+  startCard,
   waitsForTicket, type ContinueAgent, type HandOffAgent,
 } from './workItemControlView';
 import type { FactoryAsk } from '../asks/types';
@@ -639,6 +640,43 @@ describe("a signed-off agent's time and its Continue", () => {
     expect(continueAsk(events, review, null, [], false)).toBeNull();
     expect(continueAsk(events, { ...review, harness: 'anton' }, 'sign_off', [], false)).toBeNull();
     expect(continueAsk(events, { ...review, harness: null }, 'sign_off', [], false)).toBeNull();
+  });
+});
+
+/* A Codex tab writer's plan, answered with `decision`, which the sidecar
+   marks `continue_line` (`_decide` in cowork-server's handoff_answers.py). */
+function planAnswer(sessionId: string, askId: string, decision: string | null, continueLine = true): WorkItemEvent[] {
+  const opened = event('ask.opened', sessionId, { ask_id: askId, kind: 'plan_review' });
+  return decision === null ? [opened]
+    : [opened, event('ask.answered', sessionId, { ask_id: askId, decision, ...(continueLine ? { continue_line: true } : {}) })];
+}
+
+describe("the line of a Codex tab writer's plan, which Continue sends", () => {
+  const build: ContinueAgent = { session_id: 'build', harness: 'codex_tab', state: 'idle' };
+
+  it('names the answered plan and its line, Approve build plan’s or Keep planning’s, at any step', () => {
+    const approved = planAnswer('build', 'plan-1', 'approve_review_edits');
+    expect(continueLine(approved, build, 'plan', [], false)).toEqual({ askId: 'plan-1', line: 'plan_approved', at: approved[1].at });
+    const sentBack = planAnswer('build', 'plan-1', 'send_back');
+    expect(continueLine(sentBack, build, null, [], false)).toEqual({ askId: 'plan-1', line: 'keep_planning', at: sentBack[1].at });
+  });
+
+  it('names the Sign off’s line first while the agent stands at its Sign-off step', () => {
+    const events = [...planAnswer('build', 'plan-1', 'approve_review_edits'), ...signOff('build', 'so-1', 'sign_off', true)];
+    expect(continueLine(events, build, 'sign_off', [], false)).toEqual({ askId: 'so-1', line: 'sign_off', at: events[3].at });
+    expect(continueLine(events, build, 'build', [], false)?.askId).toBe('plan-1');
+  });
+
+  it('names none for an answer with no line, a newer plan, an open plan, or an agent that isn’t idle', () => {
+    expect(continueLine(planAnswer('build', 'plan-1', 'approve_review_edits', false), build, 'plan', [], false)).toBeNull();
+    const events = planAnswer('build', 'plan-1', 'approve_review_edits');
+    expect(continueLine([...events, ...planAnswer('build', 'plan-2', null)], build, 'plan', [], false)).toBeNull();
+    const waiting = ask('plan-3', { kind: 'plan_review', session_id: 'build', work_item_id: ID });
+    expect(continueLine(events, build, 'plan', [waiting], false)).toBeNull();
+    expect(continueLine(events, build, 'plan', [{ ...waiting, session_id: 'other' }], false)?.askId).toBe('plan-1');
+    expect(continueLine(events, { ...build, state: 'working' }, 'plan', [], false)).toBeNull();
+    expect(continueLine(events, { ...build, harness: 'anton' }, 'plan', [], false)).toBeNull();
+    expect(continueLine(events, { ...build, session_id: 'other' }, 'plan', [], false)).toBeNull();
   });
 });
 

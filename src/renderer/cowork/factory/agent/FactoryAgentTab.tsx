@@ -12,6 +12,7 @@ import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
 import { GROUP_TONES } from '../agents/AgentRow';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle, terminalPromptLine } from '../agents/agentsLabels';
+import { planRestartingLine } from './agentPage';
 import { agentStep, workItemAgents, writesCode } from '../../../../shared/factory-worktree';
 import { shownStep, stepsFor } from '../agentSteps';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
@@ -165,7 +166,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     };
   }, [running, sessionId]);
   /* While the agent runs, main says `relaunched` when it changed what the
-     page shows of the running launch, such as a plan's go it didn't type
+     page shows of the running launch, such as a plan's restart
+     (HostedAgentInfo.planRestart) or a plan's go it didn't type
      (HostedAgentInfo.untypedPlanGo), and the tab reads the registry again. */
   useEffect(() => {
     if (!running) return;
@@ -300,7 +302,12 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   /* The agent runs or can come back: End agent shows, and the Chat's
      composer sends and keeps its unsent text. */
   const live = (!ends || exitedAlone) && row?.group !== 'ended';
-  const state = row?.line_code === 'ended_by_user' ? t('agent.ended')
+  /* While desktop main starts the agent again for its plan, from before it
+     ends the process until the new launch's go typed
+     (HostedAgentInfo.planRestart), the chip reads Restarting in place of
+     Ended, with the restart line as its title. */
+  const restarting = hosted?.planRestart ? planRestartingLine(t, title, hosted.planRestart) : null;
+  const state = restarting !== null ? t('agent.restarting') : row?.line_code === 'ended_by_user' ? t('agent.ended')
     : ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
     : row?.state === 'needs_you' ? translateAgents('state.needs_you') : row?.state ? translateInbox('agentStates.' + row.state)
       : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
@@ -323,14 +330,16 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const livePrompt = prompts.filter(ask => ask.state === 'open').reduce<FactoryAsk | undefined>((newest, ask) =>
     !newest || (ask.opened_seq ?? 0) > (newest.opened_seq ?? 0) ? ask : newest, undefined);
   /* An Anton agent's open questions and write approvals, whose session is
-     its chat, then its waiting sign-off, which its Sign-off step opens;
-     History keeps the closed ones. The tab's answers send no source, so the
-     sidecar records them as answered in the agent's tab. */
+     its chat, show as cards; History keeps the closed ones. The tab's
+     answers send no source, so the sidecar records them as answered in the
+     agent's tab. Its open hand-offs, the sign-off its Sign-off step opens and
+     the next agent's start card after it, show as rows, as a Claude Code
+     agent's page shows them, so a row's Details holds Sign off and Send back. */
   const antonQuestions = row?.harness === 'anton'
     ? inbox.asks.filter(isAntonAsk).filter(ask => ask.session_id === sessionId && ask.state === 'open') : [];
-  const antonCards = row?.harness === 'anton'
-    ? [...antonQuestions, ...pageCards.filter(ask => ask.linear_write), ...(signOff.waitingAsk ? [signOff.waitingAsk] : [])] : [];
-  const stepAsk = openedAsk ? [...(cards || []), ...antonCards].find(ask => ask.ask_id === openedAsk && ask.state === 'open') : undefined;
+  const antonCards = row?.harness === 'anton' ? [...antonQuestions, ...pageCards.filter(ask => ask.linear_write)] : [];
+  const antonHandoffs = row?.harness === 'anton' ? pageCards.filter(ask => ask.handoff) : [];
+  const stepAsk = openedAsk ? [...(cards || []), ...antonCards, ...antonHandoffs].find(ask => ask.ask_id === openedAsk && ask.state === 'open') : undefined;
   const openTerminal = () => setSelected('terminal');
   /* The cards sit right above a hosted agent's Terminal while it shows, so
      they offer no Open Terminal there. Only a Claude Code card also says the
@@ -346,7 +355,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {!terminalAlone && <h1 className="factory-agent-tab__title">{title}</h1>}
       {!terminalAlone && harness === 'anton' && <span className="factory-agent-tab__harness">{t('harnessMenu.anton')}</span>}
       {!terminalAlone && position >= 0 && <span className="factory-agent-tab__position">{t('agent.position', { position: position + 1, total })}</span>}
-      {!terminalAlone && <span role="status"><StatusDot tone={ends ? (exitedAlone ? 'warning' : 'muted') : row ? GROUP_TONES[row.group] : 'accent'}>{state}</StatusDot></span>}
+      {!terminalAlone && <span role="status" title={restarting ?? undefined}>
+        <StatusDot tone={restarting !== null ? 'accent' : ends ? (exitedAlone ? 'warning' : 'muted') : row ? GROUP_TONES[row.group] : 'accent'}>{state}</StatusDot>
+      </span>}
       <div className="factory-agent-tab__actions">
         {item && <span className="factory-agent-tab__mode">{translateInbox('modes.' + item.mode)}</span>}
         {exitResume && resume.failed && !resume.dependency && <span className="factory-agent-tab__resume-failed" role="alert">{resumeFailedLine(resume, t)}</span>}
@@ -399,6 +410,12 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
             footer={<HostedAgentComposer sessionId={sessionId} harness={hostedChat} agentName={title} live={live}
               picksHeld={flowAgent === 'coordinator' && running} row={row} hosted={hosted} models={models} modelMeta={modelMeta} />} />
           : <>
+            {antonHandoffs.length > 0 && <div className="mx-[22px] mb-3">
+              <FactoryAskCards layout="rows" retainStarts inAgentView asks={antonHandoffs} revealedAsk={stepAsk} agentName={() => title}
+                agentRow={() => row && { ...row, step: currentStep }} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
+                onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
+                workItemMode={() => item?.mode} models={models} modelMeta={modelMeta} announce={focused && view === 'chat'} />
+            </div>}
             {antonCards.length > 0 && <div className="mx-[22px] mb-3">
               <FactoryAskCards asks={antonCards} revealedAsk={stepAsk} onAnswer={inbox.answer} onOpenTerminal={openTerminal} onOpenPage={onOpenPage}
                 agentName={() => title} workItemTitle={() => item?.title} workItemMode={() => item?.mode} announce={focused && view === 'chat'} />

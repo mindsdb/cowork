@@ -5,7 +5,9 @@ import { once } from 'node:events';
 import { PassThrough, Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UNCHECKED_DENY } from './codex-shell-check';
-import { type ClaudeHookSeen, MAX_HOOK_BYTES, runClaudeHook, runCodexHook, runCodexShellHook } from './cowork-hook';
+import {
+  type ClaudeHookSeen, MAX_HOOK_BYTES, OBSERVATION_DEADLINE_MS, PLAN_STOP_DEADLINE_MS, runClaudeHook, runCodexHook, runCodexShellHook,
+} from './cowork-hook';
 
 /* The checkout's own modules a module loads at run time, followed through
    each: every relative import but an `import type` or one that names only
@@ -128,6 +130,56 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     writeFileSync(join(factory, 'cowork.sock.path'), socket + '\n', { mode: 0o600 });
     const reply = await runClaudeHook(folder, Readable.from(['{"hook_event_name":"PermissionRequest"}']));
     expect(reply).toBe('{"hookSpecificOutput":{"decision":{"behavior":"allow"}}}');
+  });
+
+  /* A plan approval that restarts the agent stops it at the plan's
+     PostToolUse: Claude Code reads the stop from the hook's stdout
+     (cowork-server's PostToolUse answer). */
+  it("returns a PostToolUse's answer for Claude Code to read, and nothing for an empty one or another observational hook's", async () => {
+    const stop = '{"continue":false,"stopReason":"Restarting Build on effort high with Ultracode off."}';
+    let answer = stop;
+    await listen(join(factory, 'cowork.sock'), async (req, res) => {
+      await once(req.resume(), 'end'); // Read the whole body.
+      res.end(answer);
+    });
+    const postToolUse = JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'ExitPlanMode', tool_use_id: 'toolu_1', tool_input: {}, tool_response: {} });
+    expect(await runClaudeHook(folder, Readable.from([postToolUse]))).toBe(stop);
+    expect(await runClaudeHook(folder, Readable.from(['{"hook_event_name":"Stop"}']))).toBeUndefined();
+    expect(await runClaudeHook(folder, Readable.from(['{"hook_event_name":"PostToolUseFailure"}']))).toBeUndefined();
+    for (const quiet of ['{}', '[]', 'null', 'not json']) {
+      answer = quiet;
+      expect(await runClaudeHook(folder, Readable.from([postToolUse]))).toBeUndefined();
+    }
+  });
+
+  /* The sidecar answers ExitPlanMode's PostToolUse once the store commits
+     the closed ask, so that answer may come after an observational hook's
+     deadline. The hook waits PLAN_STOP_DEADLINE_MS for it, and every other
+     PostToolUse still OBSERVATION_DEADLINE_MS. Each run starts 2.4 s before
+     the call, and the listener answers 300 ms in. */
+  it("waits past 2.5 s for ExitPlanMode's PostToolUse answer and returns it late, while another tool's gives up at 2.5 s", async () => {
+    const stop = '{"continue":false,"stopReason":"Restarting Build on effort high with Ultracode off."}';
+    await listen(join(factory, 'cowork.sock'), async (req, res) => {
+      await once(req.resume(), 'end'); // Read the whole body.
+      setTimeout(() => res.end(stop), 300);
+    });
+    const postToolUse = (tool_name: string) => JSON.stringify({ hook_event_name: 'PostToolUse', tool_name, tool_use_id: 'toolu_1', tool_input: {}, tool_response: {} });
+    const planStart = performance.now() - 2_400;
+    expect(await runClaudeHook(folder, Readable.from([postToolUse('ExitPlanMode')]), planStart)).toBe(stop);
+    expect(performance.now() - planStart).toBeGreaterThan(OBSERVATION_DEADLINE_MS);
+    const otherStart = performance.now() - 2_400;
+    expect(await runClaudeHook(folder, Readable.from([postToolUse('Bash')]), otherStart)).toBeUndefined();
+    expect(performance.now() - otherStart).toBeLessThan(OBSERVATION_DEADLINE_MS + 500);
+  });
+
+  it("gives up on ExitPlanMode's PostToolUse at PLAN_STOP_DEADLINE_MS", async () => {
+    let received = false;
+    await listen(join(factory, 'cowork.sock'), () => { received = true; });
+    const input = JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'ExitPlanMode', tool_input: {}, tool_response: {} });
+    const start = performance.now() - (PLAN_STOP_DEADLINE_MS - 200);
+    expect(await runClaudeHook(folder, Readable.from([input]), start)).toBeUndefined();
+    expect(received).toBe(true);
+    expect(performance.now() - start).toBeLessThan(PLAN_STOP_DEADLINE_MS + 500);
   });
 
   it('stays silent on missing listeners, refused credentials, and invalid input', async () => {
@@ -254,7 +306,8 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     ];
     const answers = [];
     for (const hook of hooks) answers.push(await runClaudeHook(folder, Readable.from([JSON.stringify(hook)]), undefined, undefined, tap));
-    expect(answers).toEqual([undefined, undefined, undefined, undefined]);
+    /* The PostToolUse goes to the sidecar, whose answer Claude Code reads. */
+    expect(answers).toEqual([undefined, undefined, undefined, '{"hookSpecificOutput":{"permissionDecision":"deny"}}']);
     expect(received.map((body) => JSON.parse(body).hook_event_name)).toEqual(['PostToolUse']);
     expect(seen.map((hook) => [hook.event, hook.toolUseId, hook.agentId])).toEqual([
       ['PreToolUse', 'toolu_1', null], ['PreToolUse', null, 'a1'], ['PermissionDenied', 'toolu_1', null], ['PostToolUse', 'toolu_2', null],

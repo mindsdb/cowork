@@ -10,6 +10,8 @@ const api = vi.hoisted(() => ({
   resumeSchedule: vi.fn(),
 }));
 vi.mock('../api', () => api);
+const analytics = vi.hoisted(() => ({ trackScheduleCreated: vi.fn() }));
+vi.mock('../lib/analytics', () => analytics);
 
 import { useSchedules } from './useSchedules';
 
@@ -79,5 +81,26 @@ describe('useSchedules', () => {
     expect(api.resumeSchedule).toHaveBeenCalledWith('s1');
     // every mutation refreshes so the list reflects the server
     expect(api.fetchSchedules).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('useSchedules usage event', () => {
+  it('counts a created schedule with where it started and its cadence, never its prompt', async () => {
+    analytics.trackScheduleCreated.mockClear();
+    const { result } = renderHook(() => useSchedules());
+    await act(async () => {
+      await result.current.handleCreateSchedule({ title: 'Morning brief', prompt: 'Summarize my inbox', cadence: 'weekdays' }, 'scheduled_page');
+    });
+    expect(analytics.trackScheduleCreated).toHaveBeenCalledExactlyOnceWith({ from: 'scheduled_page', cadence: 'weekdays' });
+  });
+
+  it('counts nothing when the server refuses the schedule', async () => {
+    analytics.trackScheduleCreated.mockClear();
+    api.createSchedule.mockRejectedValue(new Error('next run is in the past'));
+    const { result } = renderHook(() => useSchedules());
+    await act(async () => {
+      await expect(result.current.handleCreateSchedule({ cadence: 'once' }, 'answer')).rejects.toThrow('next run is in the past');
+    });
+    expect(analytics.trackScheduleCreated).not.toHaveBeenCalled();
   });
 });

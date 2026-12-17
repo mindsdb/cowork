@@ -738,8 +738,14 @@ const RUNS: Pick<PlanPicks, 'running_effort' | 'running_ultracode'> = { running_
 const suggestsHigh = { ...plan, plan_picks: { ...RUNS, suggested_effort: 'high', suggested_ultracode: false } } satisfies FactoryAsk;
 const suggestsSame = { ...plan, plan_picks: { ...RUNS, suggested_effort: 'xhigh', suggested_ultracode: true } } satisfies FactoryAsk;
 const RESTART_HIGH = 'Build runs at Xhigh with Ultracode on. Approve restarts it at High with Ultracode off, in the same conversation.';
+const HINT_HIGH = 'Build’s plan suggests High with Ultracode off.';
 const effortPill = () => screen.getByRole('button', { name: 'Effort for the build' });
 const ultracodeSwitch = () => screen.getByRole('switch', { name: 'Ultracode for the build' });
+const useSuggestion = () => screen.getByRole('button', { name: 'Use the suggestion' });
+const noSuggestion = () => {
+  expect(screen.queryByRole('button', { name: 'Use the suggestion' })).toBeNull();
+  expect(screen.queryByText(/plan suggests/)).toBeNull();
+};
 
 async function pickEffort(level: string) {
   await userEvent.click(effortPill());
@@ -747,8 +753,25 @@ async function pickEffort(level: string) {
 }
 
 describe("the plan's Effort and Ultracode rows", () => {
-  it("open on the plan's suggestion, each with its Suggested tag, and say Approve restarts the agent", () => {
+  it("open on what the agent runs at, with the plan's suggestion under them, and an untouched Approve sends no restart", async () => {
     agentPage(suggestsHigh);
+    expect(effortPill()).toHaveTextContent(/^Xhigh$/);
+    expect(effortPill()).toHaveAccessibleDescription('Selected: Xhigh');
+    expect(ultracodeSwitch()).toBeChecked();
+    expect(screen.getByText('On')).toBeVisible();
+    expect(screen.queryByText('Suggested')).toBeNull();
+    expect(screen.getByText(HINT_HIGH)).toBeVisible();
+    expect(useSuggestion()).toHaveClass('factory-ask__link');
+    expect(screen.queryByText(/Approve restarts/)).toBeNull();
+    /* The rows take the place of the one line. */
+    expect(screen.queryByText(/^Effort for the build:/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve build plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted' });
+  });
+
+  it('move to the suggestion on Use the suggestion, each with its Suggested tag, and say Approve restarts the agent, which Approve then sends', async () => {
+    agentPage(suggestsHigh);
+    await userEvent.click(useSuggestion());
     expect(effortPill()).toHaveTextContent(/^HighSuggested$/);
     expect(within(effortPill()).getByText('Suggested')).toHaveClass('factory-start__suggested');
     expect(effortPill()).toHaveAccessibleDescription('Selected: High · Suggested');
@@ -757,8 +780,56 @@ describe("the plan's Effort and Ultracode rows", () => {
     expect(screen.getByText('Off')).toBeVisible();
     expect(screen.getAllByText('Suggested')).toHaveLength(2);
     expect(screen.getByText(RESTART_HIGH)).toBeVisible();
-    /* The rows take the place of the one line. */
-    expect(screen.queryByText(/^Effort for the build:/)).toBeNull();
+    noSuggestion();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve build plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted', restart: { effort: 'high', ultracode: false } });
+  });
+
+  it('offers the suggestion again once a row moves off it, beside the restart line', async () => {
+    agentPage(suggestsHigh);
+    await userEvent.click(useSuggestion());
+    await pickEffort('Medium');
+    expect(screen.getByText('Build runs at Xhigh with Ultracode on. Approve restarts it at Medium with Ultracode off, in the same conversation.'))
+      .toBeVisible();
+    expect(screen.getByText(HINT_HIGH)).toBeVisible();
+    await userEvent.click(useSuggestion());
+    expect(effortPill()).toHaveTextContent(/^HighSuggested$/);
+    expect(screen.getByText(RESTART_HIGH)).toBeVisible();
+  });
+
+  /* The hint names only what the plan suggested, never what the agent runs
+     at in a row the plan left open, and Use the suggestion moves only that
+     row. */
+  it("names only the effort where the plan names only the effort, and Use the suggestion keeps Ultracode as it is", async () => {
+    agentPage({ ...plan, plan_picks: { ...RUNS, suggested_effort: 'high', suggested_ultracode: null } });
+    expect(screen.getByText('Build’s plan suggests High.')).toBeVisible();
+    expect(screen.queryByText(/Ultracode o(n|ff)\./)).toBeNull();
+    await userEvent.click(useSuggestion());
+    expect(effortPill()).toHaveTextContent(/^HighSuggested$/);
+    expect(ultracodeSwitch()).toBeChecked();
+    expect(ultracodeSwitch()).not.toHaveAccessibleDescription('Suggested');
+    noSuggestion();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve build plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted', restart: { effort: 'high', ultracode: true } });
+  });
+
+  it("names only Ultracode where the plan names only Ultracode, and Use the suggestion keeps the effort as it is", async () => {
+    agentPage({ ...plan, plan_picks: { ...RUNS, suggested_effort: null, suggested_ultracode: false } });
+    expect(screen.getByText('Build’s plan suggests Ultracode off.')).toBeVisible();
+    await pickEffort('Medium');
+    expect(screen.getByText('Build’s plan suggests Ultracode off.')).toBeVisible();
+    await userEvent.click(useSuggestion());
+    expect(effortPill()).toHaveTextContent(/^Medium$/);
+    expect(ultracodeSwitch()).not.toBeChecked();
+    expect(ultracodeSwitch()).toHaveAccessibleDescription('Suggested');
+    await userEvent.click(screen.getByRole('button', { name: 'Approve build plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted', restart: { effort: 'medium', ultracode: false } });
+  });
+
+  it('keeps Use the suggestion off while an earlier ask holds the plan, as the rows are', () => {
+    agentPage({ ...suggestsHigh, queue_blocked: true });
+    expect(useSuggestion()).toBeDisabled();
+    expect(effortPill()).toBeDisabled();
   });
 
   /* Debug's plan and Review's Fix plan carry plan_picks as Build's does: the
@@ -768,16 +839,26 @@ describe("the plan's Effort and Ultracode rows", () => {
     ["Debug's plan", row('debug'), 'Approve Debug’s plan?', 'Debug'],
     ["Review's Fix plan", row('review', 'xhigh', 'fix_plan'), 'Approve Review’s fix plan?', 'Review'],
   ] as const;
-  it.each(FIXERS)('shows the rows on %s, under its own Approve button, and sends them as the restart', async (_plan, agent, heading, name) => {
+  it.each(FIXERS)('shows the rows on %s, on what it runs at under its own Approve button, which sends no restart untouched', async (_plan, agent, heading, name) => {
     agentPage(suggestsHigh, { agentRow: () => agent });
     expect(screen.getByRole('heading', { name: heading })).toBeVisible();
+    expect(effortPill()).toHaveTextContent(/^Xhigh$/);
+    expect(ultracodeSwitch()).toBeChecked();
+    expect(screen.getByText(`${name}’s plan suggests High with Ultracode off.`)).toBeVisible();
+    expect(screen.queryByText(/Approve restarts/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Approve build plan' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Keep planning' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve fix plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted' });
+  });
+
+  it.each(FIXERS)('sends the suggestion as the restart on %s once Use the suggestion moves the rows', async (_plan, agent, _heading, name) => {
+    agentPage(suggestsHigh, { agentRow: () => agent });
+    await userEvent.click(useSuggestion());
     expect(effortPill()).toHaveTextContent(/^HighSuggested$/);
-    expect(ultracodeSwitch()).not.toBeChecked();
     expect(ultracodeSwitch()).toHaveAccessibleDescription('Suggested');
     expect(screen.getByText(`${name} runs at Xhigh with Ultracode on. Approve restarts it at High with Ultracode off, in the same conversation.`))
       .toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Approve build plan' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Keep planning' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Approve fix plan' }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted', restart: { effort: 'high', ultracode: false } });
   });
@@ -786,21 +867,29 @@ describe("the plan's Effort and Ultracode rows", () => {
     agentPage(plan, { agentRow: () => agent });
     expect(screen.queryByRole('button', { name: 'Effort for the build' })).toBeNull();
     expect(screen.queryByRole('switch', { name: 'Ultracode for the build' })).toBeNull();
+    noSuggestion();
     await userEvent.click(screen.getByRole('button', { name: 'Approve fix plan' }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted' });
   });
 
-  it('opens on what the agent runs at where the plan suggests nothing, with no tag and no restart line', () => {
+  /* The sidecar sends no suggestion while the plan names none, and while
+     "Suggest each agent's picks" is off. */
+  it('opens on what the agent runs at where the plan suggests nothing, with no tag, no suggestion and no restart line', async () => {
     agentPage({ ...plan, plan_picks: { ...RUNS, suggested_effort: null, suggested_ultracode: null } });
     expect(effortPill()).toHaveTextContent(/^Xhigh$/);
     expect(ultracodeSwitch()).toBeChecked();
     expect(screen.queryByText('Suggested')).toBeNull();
+    noSuggestion();
     expect(screen.queryByText(/Approve restarts/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve build plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted' });
   });
 
   it('moves the tag off the effort a pick changes and shows the restart line, and both come back with the suggestion', async () => {
     agentPage(suggestsSame);
     expect(screen.getAllByText('Suggested')).toHaveLength(2);
+    /* A suggestion equal to what the agent runs at offers nothing to use. */
+    noSuggestion();
     expect(screen.queryByText(/Approve restarts/)).toBeNull();
     await pickEffort('Medium');
     expect(effortPill()).toHaveTextContent(/^Medium$/);
@@ -808,6 +897,7 @@ describe("the plan's Effort and Ultracode rows", () => {
     expect(ultracodeSwitch()).toHaveAccessibleDescription('Suggested');
     expect(screen.getByText('Build runs at Xhigh with Ultracode on. Approve restarts it at Medium with Ultracode on, in the same conversation.'))
       .toBeVisible();
+    noSuggestion();
     await pickEffort('Xhigh');
     expect(screen.getAllByText('Suggested')).toHaveLength(2);
     expect(screen.queryByText(/Approve restarts/)).toBeNull();
@@ -821,7 +911,7 @@ describe("the plan's Effort and Ultracode rows", () => {
     await userEvent.click(effortPill());
     const menu = await screen.findByRole('menu');
     expect(within(menu).getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Low', 'Medium', 'High', 'Xhigh']);
-    expect(within(menu).getByRole('menuitemradio', { name: 'High' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(menu).getByRole('menuitemradio', { name: 'Xhigh' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('sends no restart with Approve while both rows hold what the agent runs at', async () => {
@@ -832,6 +922,7 @@ describe("the plan's Effort and Ultracode rows", () => {
 
   it('sends the rows as the restart once either differs, and Keep planning sends none', async () => {
     const view = agentPage(suggestsHigh);
+    await userEvent.click(useSuggestion());
     await userEvent.click(screen.getByRole('button', { name: 'Keep planning' }));
     expect(onAnswer).toHaveBeenLastCalledWith(plan.ask_id, { decision: 'send_back' });
     await userEvent.click(screen.getByRole('button', { name: 'Approve build plan' }));
@@ -858,13 +949,38 @@ describe("the plan's Effort and Ultracode rows", () => {
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted', restart: { effort: 'low', ultracode: true } });
   });
 
-  it('says on the row what Approve restarts, and the row’s Approve sends it', async () => {
+  it('follows Use the suggestion in a second copy, so Approve on it sends the suggestion', async () => {
+    render(<><div data-testid="overview">{cards([suggestsHigh], { inAgentView: true })}</div>
+      <div data-testid="activity">{cards([suggestsHigh], { inAgentView: true })}</div></>);
+    const overview = within(screen.getByTestId('overview'));
+    const activity = within(screen.getByTestId('activity'));
+    expect(activity.getByText(HINT_HIGH)).toBeVisible();
+    await userEvent.click(overview.getByRole('button', { name: 'Use the suggestion' }));
+    expect(activity.getByRole('button', { name: 'Effort for the build' })).toHaveTextContent(/^HighSuggested$/);
+    expect(activity.getByRole('switch', { name: 'Ultracode for the build' })).not.toBeChecked();
+    expect(activity.getByText(RESTART_HIGH)).toBeVisible();
+    expect(activity.queryByRole('button', { name: 'Use the suggestion' })).toBeNull();
+    await userEvent.click(activity.getByRole('button', { name: 'Approve build plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted', restart: { effort: 'high', ultracode: false } });
+  });
+
+  it('says nothing of a restart on an untouched row, and says what Approve restarts once Details uses the suggestion', async () => {
     render(rows([suggestsHigh], { inAgentView: true }));
     const group = askRow('Plan approval Build’s plan is ready');
+    expect(within(group).queryByText(/Approve restarts/)).toBeNull();
+    const details = await openDetails('Plan approval Build’s plan is ready');
+    await userEvent.click(details.getByRole('button', { name: 'Use the suggestion' }));
+    await closeDetails();
     const note = within(group).getByText('Approve restarts Build at High, Ultracode off');
     expect(note).toHaveAttribute('title', RESTART_HIGH);
     await userEvent.click(within(group).getByRole('button', { name: /Approve build plan/ }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted', restart: { effort: 'high', ultracode: false } });
+  });
+
+  it('sends no restart with the row’s Approve while the rows are untouched', async () => {
+    render(rows([suggestsHigh], { inAgentView: true }));
+    await userEvent.click(within(askRow('Plan approval Build’s plan is ready')).getByRole('button', { name: /Approve build plan/ }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted' });
   });
 
   it('keeps the card as it was where the ask carries no plan_picks: one effort line, no rows', () => {
@@ -873,6 +989,7 @@ describe("the plan's Effort and Ultracode rows", () => {
     expect(screen.queryByRole('button', { name: 'Effort for the build' })).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByText(/Approve restarts/)).toBeNull();
+    noSuggestion();
   });
 
   it('names Approve by the plan its agent’s step makes, with its chord beside it on the card', () => {
@@ -906,9 +1023,27 @@ describe("a Codex writer's plan", () => {
     expect(screen.getByText('Effort for the build: High')).toBeVisible();
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Effort for the build' })).toBeNull();
+    noSuggestion();
     expect(screen.getByRole('button', { name: 'Build · Add retry to the sync job · Codex · MindsHub', expanded: true })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Approve build plan' }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('codex-plan-1', { decision: 'approve_review_edits', opened_seq: 31 });
+  });
+
+  /* Keep planning's note stays in plan_review, which the agent reads at the
+     line Cowork types (`plan_line` in cowork-server). */
+  it('offers Keep planning with its note on a Codex tab writer’s plan, and only there', async () => {
+    const tabPlan: FactoryAsk = { ...codexPlan, harness: 'codex_tab' };
+    const view = render(cards([tabPlan], { agentRow: () => row('build', 'high') }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep planning' }));
+    const note = screen.getByRole('textbox', { name: 'What should the plan change?' });
+    expect(note).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Keep planning' })).toBeDisabled();
+    fireEvent.change(note, { target: { value: 'Split the migration first.' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Keep planning' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('codex-plan-1', { decision: 'send_back', opened_seq: 31, note: 'Split the migration first.' });
+    view.rerender(cards([{ ...codexPlan, ask_id: 'codex-plan-2' }], { agentRow: () => row('build', 'high') }));
+    expect(screen.queryByRole('button', { name: 'Keep planning' })).toBeNull();
   });
 
   it('says no effort once the plan is answered, and names Codex on the user’s sign-in by its path', () => {

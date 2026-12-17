@@ -105,6 +105,7 @@
     "starting": "起動中…",
     "wrotePage": "ページを書きました: {title}",
     "waitingOnTrust": "ターミナルで信頼の確認に回答してください",
+    "waitingOnSetup": "ターミナルで Claude Code のセットアップを完了してください",
     "waitingOnApproval": "ターミナルで所属組織の管理設定を承認してください",
     "waitingOutside": "{reason}を待っています",
     "waitingOutsideUntil": "{reason}を待っています・最大{time}",

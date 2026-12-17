@@ -29,7 +29,7 @@ import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
-  PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type KeptOnQuit, type RestorableTab, type SendRecordState,
+  parsePlanRestart, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type KeptOnQuit, type RestorableTab, type SendRecordState,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
@@ -53,7 +53,9 @@ import { claudeLoginPinned } from '../coding-managed-login';
 import { getAccessToken } from '../token-store';
 import { desktopIdentityFromToken } from '../jwt';
 import { factoryInferenceIdentityReady } from '../minds-credential';
-import { hostedClaudeConfigDir, importHostedClaudeTranscript, managedSettingsDir, prepareMindsHubConfig } from '../coding-resume';
+import {
+  hostedClaudeConfigDir, hostedClaudeSetupUnfinished, importHostedClaudeTranscript, managedSettingsDir, prepareMindsHubConfig,
+} from '../coding-resume';
 import { accountDataRoot } from '../cowork-home';
 import { authHeader } from '../server-auth';
 import {
@@ -90,7 +92,7 @@ import { terminalInputCounter } from './redirects';
 import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
 import { createAgentResume } from './agent-resume';
-import { createPlanRestart, HELD_GO_HOOK_WAIT_MS, type PlanRestart } from './plan-restart';
+import { createPlanRestart, HELD_GO_HOOK_WAIT_MS, type PlanRestartService } from './plan-restart';
 import { deliverNonterminalResume, launchNoteContinuation } from './resume-delivery';
 import { isCoordinatorReplacement, isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
@@ -210,16 +212,16 @@ const claudeVersions = createClaudeVersionCache(readTabClaudeVersion);
    holds only the line's reading, never the user's rules. */
 export async function readAskPermission(request: PermissionReadRequest): Promise<PermissionReading | null> {
   if (!hostedAgentsRun(process.platform, process.arch)) return null;
-  const sources = await askPermissionSources(request.launchMode === 'mindshub' ? request.projectId : undefined);
+  const sources = await askPermissionSources(request.launchMode === 'mindshub');
   return sources ? readPermissionReading(request, sources) : null;
 }
 
-async function askPermissionSources(projectId?: string) {
+async function askPermissionSources(hosted: boolean) {
   let env = buildTabEnv(await readLoginShellEnv()).env;
-  if (projectId !== undefined) {
+  if (hosted) {
     const home = activeAccountDataRoot();
     try {
-      const dir = home && hostedClaudeConfigDir(home, projectId);
+      const dir = home && hostedClaudeConfigDir(home);
       if (!dir) return null;
       env = { ...env, CLAUDE_CONFIG_DIR: dir };
     } catch {
@@ -469,7 +471,7 @@ export function forkFactoryPtyHost(): PtyHost {
 }
 
 async function checkFactoryPlugin(context: LaunchCheckContext): Promise<boolean> {
-  const sources = await askPermissionSources(context.launchMode === 'mindshub' ? context.projectId : undefined);
+  const sources = await askPermissionSources(context.launchMode === 'mindshub');
   if (!sources) return false;
   const [checkout] = expandCheckouts(context.checkouts ?? [], homedir());
   const { keys } = await readAskClaudeKeys({ workingFolder: checkout?.path ?? null, baseRef: checkout?.baseRef ?? null }, sources);
@@ -855,7 +857,7 @@ export function createAppFactoryLauncher(
       if (projectId) {
         try {
           const home = activeAccountDataRoot();
-          const dir = home && hostedClaudeConfigDir(home, projectId);
+          const dir = home && hostedClaudeConfigDir(home);
           return dir ? (await hostedTelemetryEnvironment(sources, dir)).choice : TELEMETRY_WHEN_UNREADABLE;
         } catch {
           return TELEMETRY_WHEN_UNREADABLE;
@@ -874,23 +876,27 @@ export function createAppFactoryLauncher(
       harnessSessionId, configDir: claudeConfigLocations(env, homedir()).configDir,
     }),
     mintTokens: () => mintCapabilityTokens(),
-    importHostedTranscript: async ({ projectId, cwd, harnessSessionId, env, stopped }) => {
+    hostedSetupUnfinished: async () => {
+      const home = activeAccountDataRoot();
+      return home !== null && await hostedClaudeSetupUnfinished(home);
+    },
+    importHostedTranscript: async ({ cwd, harnessSessionId, env, stopped }) => {
       const home = activeAccountDataRoot();
       try {
         if (!home) throw new Error();
-        await importHostedClaudeTranscript(home, projectId, cwd, harnessSessionId, claudeConfigLocations(env, homedir()).configDir, stopped);
+        await importHostedClaudeTranscript(home, cwd, harnessSessionId, claudeConfigLocations(env, homedir()).configDir, stopped);
       } catch {
         throw new MindsHubLaunchError('The saved Claude Code conversation could not be opened on your sign-in.');
       }
     },
     inferenceIdentityReady: factoryInferenceIdentityReady,
-    prepareHostedClaude: async ({ sessionId, projectId, cwd, env }) => {
+    prepareHostedClaude: async ({ sessionId, cwd, env }) => {
       const home = activeAccountDataRoot();
-      if (!home || !projectId) throw new MindsHubLaunchError('The project is unavailable.');
+      if (!home) throw new MindsHubLaunchError('Your Cowork account folder is unavailable.');
       const proxyPort = hosted.proxyPort();
       if (await claudeLoginPinned({ projectDir: cwd, proxyPort })) throw new MindsHubLaunchError('Claude Code settings require a specific sign-in or provider.');
       const personalDir = claudeConfigLocations(env, homedir()).configDir;
-      const configDir = await prepareMindsHubConfig(home, projectId, cwd, personalDir, proxyPort);
+      const configDir = await prepareMindsHubConfig(home, cwd, personalDir, proxyPort);
       const { env: hostedEnv, choice: telemetryChoice } = await hostedTelemetryEnvironment({
         tabEnv: env, configDir: personalDir, managedDir: managedSettingsDir(),
       }, configDir);
@@ -1294,18 +1300,19 @@ export function registerFactoryLaunchHandlers(
 }
 
 /* The window's request to start an agent again for its plan's held
-   approval: the agent and the launch its row named, or null for one out of
-   shape. */
+   approval: the agent, the launch its row named and the picks the row's
+   plan_restart named, or null for one out of shape. */
 export function parsePlanRestartRequest(value: unknown): PlanRestartRequest | null {
   if (!record(value) || typeof value.sessionId !== 'string' || !SESSION_ID_PATTERN.test(value.sessionId)
     || !positive(value.launchSeq)) return null;
-  return { sessionId: value.sessionId, launchSeq: value.launchSeq };
+  const picks = parsePlanRestart(value);
+  return picks ? { sessionId: value.sessionId, launchSeq: value.launchSeq, effort: picks.effort, ultracode: picks.ultracode } : null;
 }
 
 /* Only the main window's top frame, on a document that can reach the
    store, asks for a plan's restart. */
 export function registerFactoryPlanRestartHandler(
-  restart: PlanRestart, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
+  restart: PlanRestartService, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
 ): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   ipcMain.handle(IPC.FACTORY_PLAN_RESTART, (event, value: unknown): Promise<PlanRestartOutcome> | PlanRestartOutcome => {
@@ -1463,7 +1470,7 @@ let agentProcesses: AgentProcesses | undefined;
 let agentList: AgentList | undefined;
 let sendQueue: SendQueue | undefined;
 /* The start again of a writer whose plan's approval the sidecar holds. */
-let planRestart: PlanRestart | undefined;
+let planRestart: PlanRestartService | undefined;
 /* The signed-in store's unsent Chat text. */
 const chatDrafts = new ChatDraftStore(() => factoryEditScope()?.storeRoot ?? null);
 
@@ -1546,8 +1553,9 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   });
   registerFactoryResumeHandlers(resume, mainWindow);
   planRestart = createPlanRestart({
-    restart: (sessionId, launchSeq) => currentLauncher.restartAgent(sessionId, launchSeq),
+    restart: (request) => currentLauncher.restartAgent(request.sessionId, request.launchSeq, { effort: request.effort, ultracode: request.ultracode }),
     typeWhenReady: (sessionId, launchSeq, text) => resume.typeWhenReady(sessionId, launchSeq, text, HELD_GO_HOOK_WAIT_MS),
+    typed: (sessionId, launchSeq) => currentLauncher.planGoTyped(sessionId, launchSeq),
     untyped: (sessionId, launchSeq, text) => currentLauncher.planGoUntyped(sessionId, launchSeq, text),
   });
   registerFactoryPlanRestartHandler(planRestart, mainWindow);

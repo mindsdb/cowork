@@ -1,7 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { SEND_RECORD_TEXT_MAX_CHARS, TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES } from './factory-contract';
 import {
-  COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE, SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, coordinatorLine, readKeptLine, readSendQueueAction, readSendTypeRequest,
+  COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE, KEEP_PLANNING_LINE, PLAN_APPROVED_LINE, SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, coordinatorLine,
+  readKeptLine, readSendQueueAction, readSendTypeRequest,
   type CoordinatorLineBox, type QueuedItem, type SendQueueActionOutcome, type SendReturnCause, type SendTypeOutcome, type SendTypeRequest,
 } from './factory-send-queue';
 
@@ -96,6 +97,26 @@ describe('readSendTypeRequest for a line to the coordinator', () => {
     expectTypeOf<Extract<SendTypeRequest, { readonly box: CoordinatorLineBox }>>().not.toHaveProperty('askId');
     expectTypeOf<Extract<SendTypeRequest, { readonly box: 'chat_view' | 'dock' }>>().not.toHaveProperty('workItemId');
     expectTypeOf<Extract<SendTypeRequest, { readonly box: 'sign_off_delivery' }>>().not.toHaveProperty('workItemId');
+  });
+});
+
+describe('readSendTypeRequest for the answer to a Codex tab writer’s plan', () => {
+  it.each([['plan_approved', PLAN_APPROVED_LINE], ['keep_planning', KEEP_PLANNING_LINE]] as const)(
+    'reads the plan and its line (%s) and supplies the fixed line itself', (line, text) => {
+      expect(readSendTypeRequest({ sessionId: SESSION, box: 'plan_delivery', askId: 'plan-1', line, mailBatchId: 'a'.repeat(64) }))
+        .toEqual({ sessionId: SESSION, box: 'plan_delivery', text, askId: 'plan-1', line });
+    });
+
+  /* A Keep planning note never types: the agent reads it in plan_review. */
+  it.each<[string, unknown]>([
+    ['text of its own', { sessionId: SESSION, box: 'plan_delivery', askId: 'plan-1', line: 'keep_planning', text: 'Split the migration first.' }],
+    ['no plan', { sessionId: SESSION, box: 'plan_delivery', line: 'plan_approved' }],
+    ['no line', { sessionId: SESSION, box: 'plan_delivery', askId: 'plan-1' }],
+    ['the Sign off’s line', { sessionId: SESSION, box: 'plan_delivery', askId: 'plan-1', line: 'sign_off' }],
+    ['a plan past the bound', { sessionId: SESSION, box: 'plan_delivery', askId: 'a'.repeat(257), line: 'plan_approved' }],
+    ['a lone surrogate in the plan', { sessionId: SESSION, box: 'plan_delivery', askId: `plan ${LONE_HIGH}`, line: 'plan_approved' }],
+  ])('refuses %s', (_name, value) => {
+    expect(readSendTypeRequest(value)).toBeNull();
   });
 });
 

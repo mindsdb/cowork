@@ -570,6 +570,7 @@
     "questionCount": "{count, plural, one {# question} other {# questions}}",
     "plan": {
       "keepPlanning": "Continuer la planification",
+      "keepPlanningNote": "Que doit changer le plan ?",
       "approveFix": "Approuver le plan de correction",
       "approveBuild": "Approuver le plan de réalisation",
       "fixQuestion": "Approuver le plan de correction de {agent} ?",
@@ -585,6 +586,10 @@
       "defaultEffort": "son effort par défaut",
       "restart": "{agent} s’exécute à {running} avec Ultracode {runningUltracode, select, on {activé} other {désactivé}}. Approuver le redémarre à {effort} avec Ultracode {ultracode, select, on {activé} other {désactivé}}, dans la même conversation.",
       "restartNote": "Approuver redémarre {agent} à {effort}, Ultracode {ultracode, select, on {activé} other {désactivé}}",
+      "suggestion": "Le plan de {agent} suggère {effort} avec Ultracode {ultracode, select, on {activé} other {désactivé}}.",
+      "suggestionEffort": "Le plan de {agent} suggère {effort}.",
+      "suggestionUltracode": "Le plan de {agent} suggère Ultracode {ultracode, select, on {activé} other {désactivé}}.",
+      "useSuggestion": "Utiliser la suggestion",
       "picksUnavailable": "Impossible d’appliquer les choix pour le build : le plan n’est donc pas approuvé. Réessayez.",
       "estimate": "Estimation : {text}",
       "input": "Ajoutez votre remarque (facultatif)",
@@ -992,7 +997,16 @@
       "failed": "Continuer n’a pas atteint {agent}. Réessayez.",
       "notDue": "{agent} a déjà continué après votre validation, donc Continuer n’a rien à envoyer.",
       "onItsWay": "La ligne de validation est en route vers {agent}. Si {agent} ne démarre pas bientôt, réessayez.",
-      "queued": "La ligne de validation attend dans la file de {agent}, sous son Terminal."
+      "queued": "La ligne de validation attend dans la file de {agent}, sous son Terminal.",
+      "plan": {
+        "approvedHead": "Vous avez approuvé le plan ({time}), et {agent} n’a pas encore commencé son tour suivant.",
+        "sentBackHead": "Vous avez choisi Continuer la planification ({time}), et {agent} n’a pas encore commencé son tour suivant.",
+        "approvedLine": "Continuer envoie à {agent} la ligne qu’envoie votre approbation, pour qu’il poursuive à partir de son plan.",
+        "sentBackLine": "Continuer envoie à {agent} la ligne qu’envoie Continuer la planification, pour qu’il révise son plan selon votre note.",
+        "queued": "La ligne de votre réponse attend dans la file de {agent}, sous son Terminal.",
+        "notDue": "{agent} a déjà continué après votre réponse à son plan, donc Continuer n’a rien à envoyer.",
+        "onItsWay": "La ligne de votre réponse est en route vers {agent}. Si {agent} ne démarre pas bientôt, réessayez."
+      }
     },
     "messages": "Messages",
     "terminalUnavailable": "Le Terminal de cet agent est indisponible.",
@@ -1020,6 +1034,7 @@
     "running": "En cours",
     "exited": "Terminé avec le code {code}",
     "ended": "Clôturé",
+    "restarting": "Redémarrage",
     "resume": "Reprendre",
     "resumeAgent": "Reprendre {agent}",
     "resumeFailed": "Impossible de reprendre cet agent.",
@@ -1035,6 +1050,7 @@
     "startAgainUnread": "Cowork n’a pas pu demander à Codex s’il approuve les hooks de Cowork. Réessayez.",
     "pickHint": "Dans le sélecteur de Codex, la conversation de cet agent est celle qui commence par cette ligne. Si aucune ne commence ainsi, la ligne de départ de cet agent n’a jamais été exécutée : appuyez sur Esc et collez-la.",
     "planGoNotTyped": "Cowork a relancé {agent} avec son plan approuvé, mais n’a pas saisi l’approbation dans son terminal. Si {agent} attend encore à son invite, collez-y cette ligne.",
+    "restartingForPlan": "Redémarrage de {agent} avec l’effort {effort} et Ultracode {ultracode, select, on {activé} other {désactivé}}.",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",
@@ -1517,6 +1533,7 @@
       "no_input_state": "Attend que {agent} puisse recevoir du texte.",
       "stopped": "Attend la reprise de {agent}.",
       "writer_paused": "Attend tant que Factory met {agent} en pause.",
+      "writer_working": "Attend la fin du tour de {agent}.",
       "unsent_text": "{agent} contient peut-être du texte non envoyé ou un menu ouvert : Envoyer quand même, ou Copier en Markdown.",
       "input_not_clear": "La saisie de {agent} contient un menu, une commande ou un collage. Ceci sera saisi dès qu’elle sera libre, ou Copier en Markdown."
     },

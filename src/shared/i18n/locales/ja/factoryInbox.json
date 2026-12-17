@@ -291,6 +291,7 @@
   "agentStates": {
     "starting": "起動中",
     "waiting_on_trust": "信頼の確認待ち",
+    "waiting_on_setup": "セットアップ待ち",
     "waiting_on_approval": "承認待ち",
     "working": "作業中",
     "needs_you": "対応が必要",
@@ -590,6 +591,10 @@
       "kindChanged": "作業の種類が{kind}に変わったため、何も開始されませんでした。選択内容を確認してから、「作業開始」をクリックしてください。",
       "kindCleared": "作業の種類が解除されたため、何も開始されませんでした。選択内容を確認してから、「作業開始」をクリックしてください。",
       "noReopen": "カードが新しい作業の種類で開き直されなかったため、何も開始されませんでした。もう一度お試しください。"
+    },
+    "planLine": {
+      "approved": "{agent} はまだプランの承認を受け取っていません。",
+      "keepPlanning": "{agent} はまだ「計画を続ける」を受け取っていません。"
     }
   },
   "todoPage": {
@@ -742,6 +747,7 @@
       "linear_update": "{agent} が Linear での {target} の更新を求めています"
     },
     "trust_pending": "{agent} のターミナルで信頼の確認に答えてください",
+    "setup_pending": "{agent} のターミナルで Claude Code のセットアップを完了してください",
     "waiting": "{agent} があなたを待っています",
     "report": {
       "findings": "新しい調査結果: {summary}",
@@ -779,6 +785,7 @@
       "answer": "新しい回答",
       "ciFailing": "CI が失敗しています",
       "trustPending": "エージェントのターミナルで信頼の確認に答えてください",
+      "setupPending": "エージェントのターミナルで Claude Code のセットアップを完了してください",
       "loopStopped": "{agent} と別のエージェントが {count, plural, other {# 回}}続けてメッセージを送り合ったため、メッセージを停止しました"
     }
   },

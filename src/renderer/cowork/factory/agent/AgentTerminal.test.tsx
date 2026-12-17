@@ -281,6 +281,32 @@ describe('AgentTerminal', () => {
     expect(launch.write.mock.calls).toEqual([[SESSION, 'h', 7]]);
   });
 
+  /* A plan's restart: the process that ends and the one that starts take
+     none of the user's keys, pastes or clicks, but the starting one still
+     gets xterm's answers to its queries. */
+  it("sends none of the user's input with keys off, but passes xterm's answers to the program's queries on", async () => {
+    launch.page.mockResolvedValue(page([], 0));
+    const { rerender } = render(<AgentTerminal sessionId={SESSION} launchSeq={7} keysOff />);
+    await waitFor(() => expect(xterm.onData).not.toBeNull());
+    const type = (key: string) => {
+      xterm.onKey?.({ key, domEvent: { isTrusted: true } as KeyboardEvent });
+      xterm.onData?.(key);
+    };
+    type('y');
+    type('\r');
+    /* Ctrl+F3 carries a cursor position's bytes, but its key is the user's. */
+    type('\x1b[1;5R');
+    /* A click and a focus change in Claude Code's view are the user's too. */
+    xterm.onData?.('\x1b[<0;10;5M');
+    xterm.onData?.('\x1b[I');
+    xterm.onData?.('\x1b[?62;22c');
+    xterm.onData?.('\x1b[12;1R');
+    expect(launch.write.mock.calls).toEqual([[SESSION, '\x1b[?62;22c', 7], [SESSION, '\x1b[12;1R', 7]]);
+    rerender(<AgentTerminal sessionId={SESSION} launchSeq={7} />);
+    type('y');
+    expect(launch.write.mock.calls.at(-1)).toEqual([SESSION, 'y', 7]);
+  });
+
   it('sizes a shared PTY from the focused pane, including when the panes swap focus', async () => {
     launch.page.mockResolvedValue(page([], 0));
     const pane = (columns: number, focused: boolean) =>

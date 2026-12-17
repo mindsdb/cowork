@@ -960,6 +960,8 @@ class ReplayTerminal implements TypingTerminal {
   userKeysSince(mark: number): boolean { return this.counter.userKeysSince(SESSION, mark); }
   toolPending(): boolean { return this.counter.toolPending(SESSION); }
   running(): boolean { return true; }
+  planGoCommand(): string | null { return null; }
+  planGoTyped(): void {}
   async inputHold(): Promise<InputHold | null> { return null; }
 
   /* The pty host's restore watch, fed the screen before a recorded key and

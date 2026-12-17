@@ -7,6 +7,7 @@ import {
   CODEX_HOOK_EVENTS,
   CODEX_TOKEN_ENV_NAMES,
   codexAskFirstArgs,
+  codexPermissionsCommand,
   codexHookDefinitions,
   codexUrlMayHoldSecret,
   codexSessionArg,
@@ -360,6 +361,14 @@ describe('ask first', () => {
   it('passes the profile when the user’s config uses default_permissions', () => {
     expect(codexAskFirstArgs({ kind: 'profile', defaultPermissions: ':workspace', approvalPolicy: 'on-request' }))
       .toEqual(['-c', 'default_permissions=":workspace"', '--ask-for-approval', 'on-request']);
+  });
+
+  /* As codex-screens.json's permissions recordings typed it. */
+  it('names the command that moves a running Codex to a setting, in the setting’s form, closed by a space', () => {
+    expect(codexPermissionsCommand({ kind: 'sandbox', sandboxMode: 'workspace-write', approvalPolicy: 'on-request' }))
+      .toBe('/permissions :workspace --approval-policy=on-request --reviewer=user ');
+    expect(codexPermissionsCommand({ kind: 'profile', defaultPermissions: ':workspace', approvalPolicy: 'on-request' }))
+      .toBe('/permissions :workspace --approval-policy=on-request --reviewer=user ');
   });
 
   it('passes on-request alone where Cowork recommends no setting', () => {

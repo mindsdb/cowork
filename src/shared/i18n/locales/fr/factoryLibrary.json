@@ -160,6 +160,7 @@
     "view": "Affichage",
     "read": "Lire",
     "edit": "Modifier",
+    "save": "Enregistrer",
     "loadingEditor": "Chargement de l’éditeur…",
     "editorLabel": "Markdown",
     "hint": "Vous modifiez « {title} ». Appuyez sur Échap, puis sur Tab, pour quitter l’éditeur.",

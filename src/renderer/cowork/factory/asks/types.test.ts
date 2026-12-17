@@ -440,14 +440,15 @@ describe("an open ask's plan picks, Auto answer and suggested option", () => {
     expect(row).not.toHaveProperty('plan_picks');
   });
 
-  it("reads each Auto decision, with a plan's restart and an answer's option", () => {
+  it("reads each Auto decision, with an answer's option, and a plan's approval as shown", () => {
     expect(parseAutoAnswer({ decision: 'start' })).toEqual({ decision: 'start' });
     expect(parseAutoAnswer({ decision: 'sign_off' })).toEqual({ decision: 'sign_off' });
     expect(parseAutoAnswer({ decision: 'approve_review_edits', option: 'ignored' })).toEqual({ decision: 'approve_review_edits' });
     expect(parseAutoAnswer({ decision: 'plan_accepted' })).toEqual({ decision: 'plan_accepted' });
     expect(parseAutoAnswer({ decision: 'plan_accepted', restart: null })).toEqual({ decision: 'plan_accepted' });
-    expect(parseAutoAnswer({ decision: 'plan_accepted', restart: { effort: 'max', ultracode: true } }))
-      .toEqual({ decision: 'plan_accepted', restart: { effort: 'max', ultracode: true } });
+    /* Auto never restarts a plan's agent: a restart an older sidecar sends beside the approval reads as none. */
+    expect(parseAutoAnswer({ decision: 'plan_accepted', restart: { effort: 'max', ultracode: true } })).toEqual({ decision: 'plan_accepted' });
+    expect(parseAutoAnswer({ decision: 'plan_accepted', restart: { effort: 'ultra' } })).toEqual({ decision: 'plan_accepted' });
     expect(parseAutoAnswer({ decision: 'answer', option: 'Streaming' })).toEqual({ decision: 'answer', option: 'Streaming' });
   });
 
@@ -458,8 +459,6 @@ describe("an open ask's plan picks, Auto answer and suggested option", () => {
     ['no decision', { option: 'Streaming' }],
     ['an answer that names no option', { decision: 'answer' }],
     ['an answer whose option is empty', { decision: 'answer', option: '' }],
-    ['a restart at a level no Claude Code effort names', { decision: 'plan_accepted', restart: { effort: 'ultra', ultracode: false } }],
-    ['a restart with no Ultracode', { decision: 'plan_accepted', restart: { effort: 'high' } }],
   ])('reads %s as no Auto answer, and the ask waits on the user', (_case, value) => {
     expect(parseAutoAnswer(value)).toBeUndefined();
     const [row] = snapshotOf(ask('auto', { kind: 'sign_off', auto: value as AutoAnswer }));

@@ -3,7 +3,7 @@ import {
   ANTON_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
   WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type KeptAction,
-  type KeptCut, type KeptDismiss, type LinearWriteKind, type MemoryLevel, type SendRecordReason,
+  type KeptCut, type KeptDismiss, type LinearWriteKind, type MemoryLevel, type PlanRestart, type SendRecordReason,
   type ProposalLaunchMode, type StandardKind, type StartHarness, type StartOwnPicks, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -436,13 +436,7 @@ export interface FactoryAsk {
   announcementState?: { opened: boolean; minute: boolean; minuteDeadline?: string };
 }
 
-/** The effort and Ultracode an approved plan's build runs at, where they
- * differ from what the agent's process runs at. Mirrored as PlanRestart in
- * cowork-server's cowork/factory/ask_records.py. */
-export interface PlanRestart {
-  readonly effort: ClaudeEffortLevel;
-  readonly ultracode: boolean;
-}
+export type { PlanRestart };
 
 /** What a Claude Code writer's own plan shows in its Effort and Ultracode
  * rows: the level and Ultracode its process runs at (a null level when its
@@ -467,12 +461,11 @@ export const AUTO_DECISIONS = ['start', 'sign_off', 'plan_accepted', 'approve_re
 export type AutoDecision = typeof AUTO_DECISIONS[number];
 
 /** The answer Auto gives one open ask. Mirrored as AutoAnswer in
- * cowork-server's cowork/factory/ask_records.py: `restart` rides only on
- * `plan_accepted`, with the effort and Ultracode the plan suggested where the
- * process runs at others, and `option` only on `answer`. */
+ * cowork-server's cowork/factory/ask_records.py: `option` rides only on
+ * `answer`. Auto approves a plan as shown, on the picks its agent runs at,
+ * so its `plan_accepted` never restarts the agent. */
 export type AutoAnswer =
-  | { readonly decision: 'start' | 'sign_off' | 'approve_review_edits' }
-  | { readonly decision: 'plan_accepted'; readonly restart?: PlanRestart }
+  | { readonly decision: 'start' | 'sign_off' | 'approve_review_edits' | 'plan_accepted' }
   | { readonly decision: 'answer'; readonly option: string };
 
 /* A JSON object's fields, or null for any other value. */
@@ -484,12 +477,6 @@ function fields(value: unknown): Record<string, unknown> | null {
 function effortOrNull(value: unknown): ClaudeEffortLevel | null | undefined {
   if (value === null || value === undefined) return null;
   return CLAUDE_EFFORT_LEVELS.find(level => level === value);
-}
-
-function planRestart(value: unknown): PlanRestart | undefined {
-  const row = fields(value);
-  const effort = row ? CLAUDE_EFFORT_LEVELS.find(level => level === row.effort) : undefined;
-  return row && effort && typeof row.ultracode === 'boolean' ? { effort, ultracode: row.ultracode } : undefined;
 }
 
 /** An open ask's `plan_picks`, or undefined for an ask that carries none or
@@ -507,18 +494,16 @@ export function parsePlanPicks(value: unknown): PlanPicks | undefined {
 }
 
 /** An open ask's `auto`, or undefined for an ask that waits on the user: one
- * that carries none, a decision this build doesn't know, a restart out of
- * shape, or an answer that names no option. Auto then sends nothing, and the
- * ask waits for a click. */
+ * that carries none, a decision this build doesn't know, or an answer that
+ * names no option. Auto then sends nothing, and the ask waits for a click.
+ * A plan's approval from a sidecar that still sends a `restart` beside it
+ * reads as the approval alone, as shown. */
 export function parseAutoAnswer(value: unknown): AutoAnswer | undefined {
   const row = fields(value);
   const decision = row ? AUTO_DECISIONS.find(known => known === row.decision) : undefined;
   if (!row || decision === undefined) return undefined;
   if (decision === 'answer') return typeof row.option === 'string' && row.option ? { decision, option: row.option } : undefined;
-  if (decision !== 'plan_accepted') return { decision };
-  if (row.restart === undefined || row.restart === null) return { decision };
-  const restart = planRestart(row.restart);
-  return restart ? { decision, restart } : undefined;
+  return { decision };
 }
 
 /** A next-agent ask's suggested picks, which the user keeps or changes before Start. */
@@ -1022,7 +1007,8 @@ export type { LaunchAnswer } from '../../../../shared/factory-launch';
     each answer at its level. The level is null when the window had no
     reading. `by_auto` marks the window's Auto sender's Sign off and plan
     approval (useAutoAnswers), which the sidecar checks against the answer
-    Auto gives the ask. */
+    Auto gives the ask. `send_back` with its note is a sign-off's Send back,
+    or Keep planning on a Codex tab writer's plan. */
 export type HandoffDecision = { decision: 'not_now' | 'start' | 'rerun'; opened_seq: number; memory_level: MemoryLevel | null }
   | { decision: 'sign_off' | 'approve_review_edits'; opened_seq: number; by_auto?: true }
   | { decision: 'send_back'; opened_seq: number; note: string };
@@ -1042,7 +1028,7 @@ export interface PlanAnswer {
   /** Approve plan only: the effort and Ultracode the build runs at, where
       they differ from what the agent's process runs at (planRestart). The
       receipt then says `restart`, the sidecar holds the approval, and the
-      agent's row says `plan_go_held`, which starts the agent again on them
+      agent's row says `plan_restart`, which starts the agent again on them
       (usePlanRestarts). */
   restart?: PlanRestart;
   /** Approve plan only: the window's Auto sender's approval, which carries no note. */
