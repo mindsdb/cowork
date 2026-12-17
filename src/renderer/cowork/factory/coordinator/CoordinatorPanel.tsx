@@ -210,16 +210,17 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
   /* The opens for a request the chat showed its end for. Back and Forward
      give the kept page an earlier open again, which shows nothing new. */
   const shownFor = useRef(new WeakSet<WorkspaceRoute>());
-  const reconnecting = !serverOnline || streamDown;
+  /* Signed out, the panel reads no coordinator and offers the start, which
+     waits until the user signs in, as the foot says. */
+  const signedOut = view.load.status === 'signedOut';
+  /* Signed out, the stream's drop says nothing of Cowork's service. */
+  const reconnecting = !serverOnline || (streamDown && !signedOut);
   const loaded = view.load.status === 'loaded' ? view.load.coordinator : null;
   const session = loaded?.coordinator ?? null;
   const sessionId = session?.session_id ?? null;
   const sessionRow = writerSession(snapshot, sessionId);
   const harness = sessionRow?.harness;
   const hosted: HostedHarness | null = harness === 'claude_code' || harness === 'codex_tab' ? harness : null;
-  /* Signed out, the panel reads no coordinator and offers the start, which
-     waits until the user signs in, as the foot says. */
-  const signedOut = view.load.status === 'signedOut';
   /* The checks before a launch, the memory reading and the project read run
      only while the project has no coordinator. */
   const startable = (loaded !== null && !session) || signedOut;

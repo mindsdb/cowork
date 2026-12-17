@@ -107,6 +107,23 @@ describe('a session whose tokens lapse with no auth transition', () => {
     expect(pushed(open)).toHaveLength(3);
   });
 
+  /* A timer's clock stops while the machine sleeps: the wall clock passes
+     the lapse with the timer still pending, and app.ts pushes on 'resume'. */
+  it('reads a lapse that passed during sleep by the wall clock when pushed on wake', () => {
+    const open = openWindow();
+    vi.mocked(factoryEditScope).mockReturnValue(SCOPE);
+    vi.mocked(factorySessionAccountChangesAt).mockReturnValue(Date.now() + 2 * 60 * 60_000);
+    pushFactoryAccountState();
+    vi.setSystemTime(Date.now() + 10 * 60 * 60_000);
+    vi.mocked(factoryEditScope).mockReturnValue(null);
+    vi.mocked(factorySessionAccountChangesAt).mockReturnValue(null);
+    expect(pushed(open)).toEqual(['signed_in']);
+    pushFactoryAccountState();
+    expect(pushed(open)).toEqual(['signed_in', 'signed_out']);
+    vi.advanceTimersByTime(2 * 60 * 60_000);
+    expect(pushed(open)).toEqual(['signed_in', 'signed_out']);
+  });
+
   it('waits out a lapse past the longest timer setTimeout takes instead of pushing at once', () => {
     const open = openWindow();
     vi.mocked(factoryEditScope).mockReturnValue(SCOPE);

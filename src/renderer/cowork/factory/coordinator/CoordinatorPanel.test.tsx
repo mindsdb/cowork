@@ -249,6 +249,26 @@ describe('while Factory is signed out', () => {
     expect(vi.mocked(readCoordinator).mock.calls.length).toBe(reads);
   });
 
+  /* Signed out, the stream's drop says nothing of Cowork's service, and
+     the stream tries again on its own (useFactoryAsks). */
+  it("says no Reconnecting when the stream drops while signed out and Cowork's service answers", async () => {
+    Object.assign(platformHost, fakeFactoryAccount('signed_out').host);
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    const panel = render(<FactorySignInProvider signIn={vi.fn()}><CoordinatorPanel {...props} /></FactorySignInProvider>);
+    await waitFor(() => expect(signInLine()).toHaveTextContent(LINE + ' Sign in'));
+    asksState.error = true;
+    panel.rerender(<FactorySignInProvider signIn={vi.fn()}><CoordinatorPanel {...props} /></FactorySignInProvider>);
+    expect(screen.queryByText('Reconnecting…')).toBeNull();
+    expect(screen.queryByText('Send waits until Cowork reconnects.')).toBeNull();
+    expect(signInLine()).toHaveTextContent(LINE + ' Sign in');
+
+    /* Down, the service's state comes first: Reconnecting, and no Sign in. */
+    act(() => setFactoryServiceAnswering(false));
+    panel.rerender(<FactorySignInProvider signIn={vi.fn()}><CoordinatorPanel {...props} serverOnline={false} /></FactorySignInProvider>);
+    expect(await screen.findByText('Reconnecting…')).toBeVisible();
+    expect(signInLine()).toBeNull();
+  });
+
   it.each([['signed in', 'signed_in' as const], ['not known yet', null]])('offers no Sign in while the account is %s', async (_case, state) => {
     Object.assign(platformHost, fakeFactoryAccount(state).host);
     vi.mocked(readCoordinator).mockResolvedValue(none);

@@ -470,16 +470,13 @@ function countedOnce(counts: ReadonlyMap<string, number>, ids: ReadonlySet<strin
  * any Library file may differ, and `libraryWrites` the reads after a
  * `report.written` frame, by the page it named and by the work item it
  * named for a page other than a note (LibraryWrites).
- * While Factory is signed out (useFactorySignedOut), a dropped stream or a
- * failed read waits instead of trying again every second, and signing in
- * reads again at once. */
+ * The snapshot and the stream answer with no owner, so a dropped stream
+ * tries again every second whether or not Factory is signed out, and
+ * signing in (useFactorySignedOut) reads again at once. */
 export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox = false, onStoreMoved }: FactoryAsksOptions = {}) {
   const storeMoved = useRef(onStoreMoved);
   useLayoutEffect(() => { storeMoved.current = onStoreMoved; }, [onStoreMoved]);
   const signedOut = useFactorySignedOut();
-  /* The reconnect reads it when the stream drops, after the render that set it. */
-  const waitsForSignIn = useRef(signedOut);
-  useLayoutEffect(() => { waitsForSignIn.current = signedOut; }, [signedOut]);
   const [snapshot, setSnapshot] = useState<InboxSnapshot | null>(null);
   const [fileRead, setFileRead] = useState(0);
   const [libraryWrites, setLibraryWrites] = useState(NO_LIBRARY_WRITES);
@@ -710,12 +707,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (signal.aborted) return;
       show();
       setError(true);
-      /* Signed out, nothing answers until the user signs in, which reads again. */
-      if (retry !== undefined || waitsForSignIn.current) return;
+      if (retry !== undefined) return;
       retry = setTimeout(() => {
         retry = undefined;
-        /* A retry that comes due after a sign-out waits for the sign-in too. */
-        if (!waitsForSignIn.current) void read();
+        void read();
       }, 1000);
     }
 
@@ -1027,7 +1022,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     };
   }, [store, workItemChanges]);
 
-  /* Signing in reads again at once, in place of the retries that waited. */
+  /* Signing in reads again at once: the sidecar starts again with the owner. */
   const wasSignedOut = useRef(signedOut);
   useEffect(() => {
     if (wasSignedOut.current && !signedOut) refresh.current();

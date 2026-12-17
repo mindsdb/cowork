@@ -1742,8 +1742,9 @@ describe('the Factory connection', () => {
   });
 
   /* Desktop main says Factory is signed out (useFactoryAccount): the stream's
-     drop says nothing of Cowork's service then, so neither the side bar nor
-     the footer says Reconnecting, and the stream waits for the sign-in. */
+     drop says nothing of Cowork's service then, so nothing says Reconnecting,
+     neither the side bar, the footer nor the Work items list. The snapshot and
+     the stream answer with no owner, so the stream tries again each second. */
   it('asks to sign in in the side bar, with no Reconnecting line there or in the footer, while main says Factory is signed out', { timeout: 60_000 }, async () => {
     const streams = [];
     vi.stubGlobal('EventSource', class extends EventTarget {
@@ -1771,15 +1772,18 @@ describe('the Factory connection', () => {
       expect(sidebar.queryByText('B runs')).toBeNull();
 
       await act(async () => { streams[0].onerror(); });
-      expect(sidebar.queryByText('Reconnecting to Cowork…')).toBeNull();
+      expect(screen.queryAllByText(/^Reconnecting/)).toHaveLength(0);
       expect(footer.queryByRole('status')).toBeNull();
-      await act(() => new Promise(resolve => { setTimeout(resolve, 1_200); }));
-      expect(streams).toHaveLength(1);
+      await waitFor(() => expect(streams).toHaveLength(2), { timeout: 5_000 });
+      await act(async () => { streams[1].onopen(); });
+      expect(screen.queryAllByText(/^Reconnecting/)).toHaveLength(0);
+      expect(sidebar.getByText('Signed out of Cowork. Sign in to see your work items.')).toBeVisible();
 
       /* Signing in reads again at once, and a later drop says Reconnecting as before. */
+      const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state')).length;
+      const readsBefore = reads();
       await act(async () => { account.push('signed_in'); });
-      await waitFor(() => expect(streams).toHaveLength(2));
-      await act(async () => { streams[1].onopen(); });
+      await waitFor(() => expect(reads()).toBeGreaterThan(readsBefore));
       expect(await sidebar.findByText('B runs')).toBeVisible();
       await act(async () => { streams[1].onerror(); });
       expect(await footer.findByText(/^Reconnecting to Cowork’s service/)).toBeVisible();

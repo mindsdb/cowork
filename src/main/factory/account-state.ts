@@ -51,8 +51,10 @@ function pushAgainWhenSessionLapses(): void {
 
 /* Sends the state to every window, changed or not; the window drops a
    value it already holds. app.ts calls it after each auth transition
-   (token-store's setAuthChangedListener) and each sidecar state change, and
-   it calls itself when the session's tokens lapse. */
+   (token-store's setAuthChangedListener), each sidecar state change and
+   each wake from sleep, and it calls itself when the session's tokens
+   lapse. A timer's clock stops while the machine sleeps, so the wake's push
+   reads the lapse by the wall clock and arms the next timer from now. */
 export function pushFactoryAccountState(): void {
   pushAgainWhenSessionLapses();
   let state: FactoryAccountState;

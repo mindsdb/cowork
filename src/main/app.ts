@@ -2034,6 +2034,9 @@ app.whenReady().then(async () => {
   powerMonitor.on('resume', () => {
     void refreshMindsCredentialAfterResume();
     checkCustomMcpRefreshesAfterResume();
+    /* The lapse timer's clock stops during sleep, so a session that lapsed
+       meanwhile is pushed now, by the wall clock (factory/account-state.ts). */
+    pushFactoryAccountState();
   });
   /* The system restarts, shuts down or logs out, so its quit skips the
      hosted agents' question (quit-confirm.ts). On macOS, Electron's

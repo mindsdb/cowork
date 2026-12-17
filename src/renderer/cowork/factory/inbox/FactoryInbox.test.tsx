@@ -3145,8 +3145,8 @@ describe("the coordinators' requests", () => {
 });
 
 /* Desktop main says whether Factory has an account (useFactoryAccount). The
-   side bar asks the user to sign in only while main says signed out, and
-   the stream waits for the sign-in rather than trying again each second. */
+   side bar asks the user to sign in only while main says signed out and
+   Cowork's service answers, and a dropped stream says no Reconnecting. */
 describe('the side bar while Factory is signed out', () => {
   const realRead = host.getFactoryAccountState;
   const realFollow = host.onFactoryAccountChanged;
@@ -3156,10 +3156,10 @@ describe('the side bar while Factory is signed out', () => {
   });
   const sidebar = () => within(screen.getByRole('navigation', { name: 'Test sidebar' }));
   const SIGNED_OUT = 'Signed out of Cowork. Sign in to see your work items.';
-  /* Longer than the stream's one-second retry. */
-  const pastRetry = () => act(() => new Promise(resolve => setTimeout(resolve, 1_200)));
 
-  it('asks the user to sign in in place of the lists and the Reconnecting line, and waits for the sign-in to read again', async () => {
+  /* The snapshot and the stream answer with no owner, so a dropped stream
+     tries again each second while signed out too, with no Reconnecting. */
+  it('asks the user to sign in in place of the lists and the Reconnecting line, and reads again at once on the sign-in', async () => {
     const account = fakeFactoryAccount('signed_out');
     Object.assign(host, account.host);
     const signIn = vi.fn();
@@ -3174,16 +3174,15 @@ describe('the side bar while Factory is signed out', () => {
     await userEvent.click(sidebar().getByRole('button', { name: 'Sign in' }));
     expect(signIn).toHaveBeenCalledOnce();
 
+    await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
+    await act(async () => { Stream.instances[1].onopen?.(); });
+    expect(sidebar().queryByText(/^Reconnecting/)).toBeNull();
+    expect(sidebar().getByText(SIGNED_OUT)).toBeVisible();
+
     const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state')).length;
     const readsBefore = reads();
-    await pastRetry();
-    expect(Stream.instances).toHaveLength(1);
-    expect(reads()).toBe(readsBefore);
-
     await act(async () => { account.push('signed_in'); });
-    await waitFor(() => expect(Stream.instances[1]).toBeDefined());
-    expect(reads()).toBeGreaterThan(readsBefore);
-    await act(async () => { Stream.instances[1].onopen?.(); });
+    await waitFor(() => expect(reads()).toBeGreaterThan(readsBefore));
     expect(await sidebar().findByRole('list', { name: 'Needs you' })).toBeVisible();
     expect(sidebar().queryByText(SIGNED_OUT)).toBeNull();
   });

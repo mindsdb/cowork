@@ -340,6 +340,14 @@ describe('the factory hooks in app.ts', () => {
     expect(source.match(/systemShuttingDown\(\)/g)).toHaveLength(1);
   });
 
+  /* The account state's lapse timer stops while the machine sleeps
+     (factory/account-state.test.ts), so a wake pushes the state again. */
+  it("pushes the window's Factory account state again on powerMonitor's 'resume'", () => {
+    const start = source.indexOf("powerMonitor.on('resume', () => {");
+    const end = start < 0 ? -1 : source.indexOf('\n  });\n', start);
+    expect(end > start ? source.slice(start, end) : '').toContain('\n    pushFactoryAccountState();');
+  });
+
   /* A sign-out ends the hosted agents as a quit does; sign-out.test.ts runs
      the order. */
   it('hands sign-out the stop that keeps the hosted agents\' rows', () => {
