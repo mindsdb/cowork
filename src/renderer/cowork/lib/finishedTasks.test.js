@@ -7,6 +7,7 @@ import {
   finishedSummary,
   forgetContinueCard,
   pickFinishedTasks,
+  touchedAtTurnEnd,
 } from './finishedTasks';
 
 const NOW = Date.parse('2026-12-01T12:00:00Z');
@@ -18,6 +19,21 @@ const user = (content, extra = {}) => ({ role: 'user', content, ...extra });
 const answer = (content, extra = {}) => ({ role: 'assistant', content, steps: [], ...extra });
 const loaded = (messages, extra = {}) => task('t1', daysAgo(1), { messages, ...extra });
 const ids = (tasks) => tasks.map((t) => t.id);
+
+describe('touchedAtTurnEnd', () => {
+  it('moves the last change to the end of the turn', () => {
+    expect(touchedAtTurnEnd(task('t1', daysAgo(1)), NOW).updatedAt).toBe(daysAgo(0));
+  });
+
+  it('is later than a stamp from a server clock ahead of this one', () => {
+    const ahead = daysAgo(-1);
+    expect(Date.parse(touchedAtTurnEnd(task('t1', ahead), NOW).updatedAt)).toBeGreaterThan(Date.parse(ahead));
+  });
+
+  it('stamps a task that had no time', () => {
+    expect(touchedAtTurnEnd(task('t1', null), NOW).updatedAt).toBe(daysAgo(0));
+  });
+});
 
 describe('pickFinishedTasks', () => {
   it('lists the finished tasks newest first', () => {

@@ -36,7 +36,7 @@ import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
-import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks } from './lib/finishedTasks';
+import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks, touchedAtTurnEnd } from './lib/finishedTasks';
 import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import { homeGalleryInputs, homeGalleryProps } from './components/gallery/homeGalleryWiring';
@@ -1596,6 +1596,7 @@ function AppCore() {
       next.delete(cid);
       return next;
     });
+    setTasks((prev) => prev.map((t) => (t.id === cid ? touchedAtTurnEnd(t) : t)));
   }, []);
 
   // Boot-time hydration of the in-flight set + focus-event refresh.
@@ -6402,6 +6403,7 @@ function AppCore() {
         if (superseded) return;
         if (sid) adoptServerId(sid);
         if (activeStreamCtrlRef.current === vaultCtrl) activeStreamCtrlRef.current = null;
+        markInFlightDone(resolvedId || id);
         releaseSlotClaim(resolvedId, id);
         releaseLiveSteps([resolvedId, id]);
         // Turn done → conversation persisted; drop the optimistic flag.
@@ -6474,6 +6476,7 @@ function AppCore() {
         releaseStream(resolvedId || id, vaultCtrl);
         if (superseded) return;
         if (activeStreamCtrlRef.current === vaultCtrl) activeStreamCtrlRef.current = null;
+        markInFlightDone(resolvedId || id);
         releaseSlotClaim(resolvedId, id);
         releaseLiveSteps([resolvedId, id]);
         // Only a completed response clears the form's spinner, so a failed
