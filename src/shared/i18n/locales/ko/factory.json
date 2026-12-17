@@ -870,6 +870,20 @@
       "looking": "찾는 중…",
       "listed": "{count, plural, =0 {새 파일이 없습니다.} other {새 파일 #개를 목록에 추가했습니다.}}",
       "unlistedFiles": "{count, plural, other {Markdown 파일 #개를 목록에 추가하지 못했습니다. UTF-8 텍스트가 아니거나, {limit}MB를 넘거나, Cowork가 읽을 수 없는 파일입니다.}}",
+      "unlistedCount": "{count, plural, other {Markdown 파일 #개를 목록에 추가하지 못했습니다:}}",
+      "skipped": {
+        "file": "{path} · {reason}",
+        "reasons": {
+          "tooLarge": "{limit}MB 초과",
+          "notUtf8": "UTF-8 텍스트가 아님",
+          "unreadable": "Cowork가 읽을 수 없음",
+          "name": "Cowork가 이름을 사용할 수 없음"
+        },
+        "showAll": "{count, number}개 모두 보기",
+        "title": "Cowork가 목록에 추가하지 않은 Markdown 파일",
+        "more": "{count, plural, other {파일 #개는 더 표시되지 않습니다.}}",
+        "close": "닫기"
+      },
       "unreadFolders": "{count, plural, other {폴더 #개를 열 수 없어서 그 안의 파일을 목록에 추가하지 못했습니다.}}",
       "overLimit": "이 폴더의 Markdown 파일이 {limit, number}개를 넘어서 Cowork가 새 파일을 목록에 추가하지 않습니다.",
       "overEntryLimit": "이 폴더의 파일과 폴더가 {limit, number}개를 넘어서 Cowork가 새 파일을 목록에 추가하지 않습니다.",
