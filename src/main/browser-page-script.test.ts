@@ -631,6 +631,18 @@ describe('zones', () => {
     expect(page.elements.filter((e) => e.name.startsWith('Filter')).every((e) => e.card === undefined)).toBe(true);
   });
 
+  it('gives a card place to a badge that sits deeper in its card than the ancestors searched for groups', () => {
+    const deep = (n: number) => `${'<div>'.repeat(12)}<button aria-label="Guest favourite ${n}">★</button>${'</div>'.repeat(12)}`;
+    const card = (n: number) => `<div class="card hotel"><h3>Hotel ${n}</h3><a href="/h/${n}">Hotel ${n}</a><input type="checkbox" aria-label="Compare">${deep(n)}</div>`;
+    document.body.innerHTML = `<h2 id="results">Search results</h2><div id="list">${Array.from({ length: 5 }, (_, i) => card(i + 1)).join('')}</div>`;
+    place(document.body, 0, 0, 800, 10 * vh());
+    placeAt('#results', 0);
+    placeAt('.card h3, .card a, .card input, .card button', vh() + 10);
+    const page = snapshot(freshWorld());
+    const badges = page.elements.filter((e) => e.name.startsWith('Guest favourite'));
+    expect(badges.map((e) => e.card)).toEqual(Array.from({ length: 5 }, (_, i) => ({ group: 1, item: i })));
+  });
+
   it('keeps filter groups out of cards and takes far hotels that list only a "Compare" into the hotels', () => {
     const group = (g: number) => `<div class="group"><fieldset><legend>Group ${g}</legend><h2 class="dup">Group ${g}</h2>${
       [1, 2, 3].map((n) => `<input type="checkbox" class="filter" aria-label="Filter ${g}.${n}">`).join('')}</fieldset></div>`;

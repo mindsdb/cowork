@@ -596,8 +596,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
      groups (a heading and check boxes) have none, so their controls keep
      their numbers. A group found takes every such sibling, a far one whose
      only listed element is a "Compare" too. An element's card is the
-     largest group around it, the outer one on a tie. Grid cells are never
-     in cards: a month's rows would look like them. */
+     largest group around it at any depth (a card's badge may sit deeper
+     than CARD_DEPTH), the outer one on a tie. Grid cells are never in
+     cards: a month's rows would look like them. */
   const findCards = (listed: Element[], entries: Record<string, unknown>[]) => {
     const holds = new Map<Element, number>();
     listed.forEach((el, index) => {
@@ -629,8 +630,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     listed.forEach((el, index) => {
       if (entries[index].cell) return;
       let best: Element[] | null = null;
-      let up = el.parentElement;
-      for (let depth = 0; up && depth < CARD_DEPTH; depth += 1, up = up.parentElement) {
+      for (let up = el.parentElement; up; up = up.parentElement) {
         if (!up.parentElement || !holds.has(up)) continue;
         const items = groupOf(up);
         if (items && (!best || items.length >= best.length)) best = items;
