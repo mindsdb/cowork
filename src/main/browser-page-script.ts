@@ -1250,7 +1250,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (focusOnSecret()) return { ok: false, reason: 'secret' };
       if (focusIn(el)) return { ok: true, id: request.id, selected: readyToType(el, request.select) };
       const active = deepActive();
-      if (!active || active === doc.body || !isTextField(active)) return focusField(request.id, request.select);
+      if (!active || active === doc.body || !isTextField(active)) {
+        const field = focusField(request.id, request.select);
+        return field.ok ? { ok: true, id: request.id, selected: field.selected } : field;
+      }
       const mark = world.marked?.id === request.id ? world.marked : null;
       const box = boxOf(active);
       const opened = !!mark && !mark.fields.has(active) && shown(active, box) && (overlap(box, mark.box) || inDialog(active));

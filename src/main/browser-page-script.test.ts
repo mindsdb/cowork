@@ -520,11 +520,11 @@ describe('the isolated-world page read', () => {
     });
 
     it('is refused when the focus is on a secret field, and focuses the field when the focus is nowhere', () => {
-      const { target } = setUp();
+      const { ids, target } = setUp();
       document.getElementById('pw')!.focus();
       expect(target()).toEqual({ ok: false, reason: 'secret' });
       (document.activeElement as HTMLElement).blur();
-      expect(target()).toEqual({ ok: true, selected: false });
+      expect(target()).toEqual({ ok: true, id: ids['Where to?'], selected: false });
       expect(document.activeElement).toBe(document.getElementById('to'));
     });
   });
