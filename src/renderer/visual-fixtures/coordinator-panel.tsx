@@ -15,6 +15,7 @@ import { undoChange } from '../cowork/factory/asks/changeUndo';
 import { parseInboxSnapshot } from '../cowork/factory/inbox/inboxModel';
 import { InboxSnapshotProvider } from '../cowork/factory/inbox/inboxSnapshot';
 import { LOGIN_TEST_ID } from './factory-sample-ids';
+import { useAgentResume } from '../cowork/factory/resume/AgentResume';
 
 /* The coordinator's panel at the canvas's width, with the sidecar's answers
    supplied by the fixture's bridge.
@@ -24,7 +25,10 @@ import { LOGIN_TEST_ID } from './factory-sample-ids';
    ?case=asks-expired draws once its wait ran out;
    ?case=restart and ?case=replace draw the coordinator's Restart and Replace
    cards, and ?case=restart-long the Restart card under a long transcript and
-   an answered question; ?case=none shows the start card, ?case=states the first load, the start
+   an answered question; ?case=restart&note=markdown adds a Resume button
+   that opens the stopped coordinator's note in its Resume popover, with the
+   note in Markdown, and ?note=long a note the popover folds behind Details;
+   ?case=none shows the start card, ?case=states the first load, the start
    card, the load error and Reconnecting side by side, and ?theme=light the
    light pass. ?width=1440 sets the panel's width in px, where 440 is the
    default, ?height=600 its height, 920 by default, and ?style=normal draws
@@ -66,6 +70,15 @@ function Panel({ projectId, height = panelHeight, serverOnline = true }: { proje
   </div></InboxSnapshotProvider>;
 }
 
+/* Opens the stopped coordinator's Resume popover, as an agent's row or page
+   does, over the note the bridge's ?note= case holds. */
+function ResumeTrigger() {
+  const { requestResume, popover } = useAgentResume();
+  return <><button type="button" style={{ margin: 16 }} onClick={event => { void requestResume('coord-1', { origin: 'agents', anchor: event.currentTarget }); }}>
+    Open the Resume popover
+  </button>{popover}</>;
+}
+
 const page = fixtureCase === 'states' ? (
   <main data-shot="coordinator-states" style={{ display: 'inline-flex', gap: 16, padding: 16 }}>
     <Panel projectId="p-loading" height={520} />
@@ -74,7 +87,10 @@ const page = fixtureCase === 'states' ? (
     <Panel projectId="p-stale" height={520} serverOnline={false} />
   </main>
 ) : (
-  <main data-shot="coordinator-panel" style={{ display: "inline-block" }}><Panel projectId={fixtureCase === 'none' ? 'p-none' : 'p1'} /></main>
+  <main data-shot="coordinator-panel" style={{ display: "inline-block" }}>
+    {params.get('note') && <InboxSnapshotProvider value={INBOX}><ResumeTrigger /></InboxSnapshotProvider>}
+    <Panel projectId={fixtureCase === 'none' ? 'p-none' : 'p1'} />
+  </main>
 );
 
 /* The bridge's answered card made the flaky login test high priority from medium. */

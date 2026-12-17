@@ -70,7 +70,6 @@ export function Coordinator() {
       <div className="factory-workspace__panel" data-testid="coordinator-pane">
         <SendQueueStoreProvider value={QUEUE}>
           <CoordinatorPage route={{ kind: 'coordinator', projectId: 'p1' }} projectId="p1" projectName="general" storeKey="account"
-            projects={[{ id: 'p1', name: 'general' }]} onPickProject={() => undefined}
             serverOnline inbox={{ load, latest: [], asks: [], answer: () => undefined } as never} models={undefined} active focused
             onOpenHarness={() => undefined} onBack={() => undefined} onOutcome={() => undefined} onOpenPage={() => undefined} />
         </SendQueueStoreProvider>

@@ -44,6 +44,11 @@ export interface AskRowProps {
   kind: string;
   /* What it asks, in one line. */
   text: ReactNode;
+  /* The line's words in one run, where the line is laid out in parts, as a
+     path drawn in two is. They name the row and its Details in the line's
+     place, since Chromium puts a space at each part of such a line when it
+     names an element from it. */
+  label?: string;
   /* The whole line for hover, when the row cuts it. Without one, hover
      shows the line's own text, such as a permission's command. */
   title?: string;
@@ -64,11 +69,13 @@ export interface AskRowProps {
   live?: ReactNode;
 }
 
-export function AskRow({ tone, icon, kind, text, title, description, note, supplement, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
+export function AskRow({ tone, icon, kind, text, label, title, description, note, supplement, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
   const { t } = useTranslation('factory');
   /* The row reads as its kind and its line, such as "Permission Run touch
-     probe.txt?", so rows of one kind stay apart. */
+     probe.txt?", so rows of one kind stay apart. A line laid out in parts
+     is named by its words in one run (label), which no one sees. */
   const id = useId();
+  const lineName = label === undefined ? `${id}-text` : `${id}-label`;
   const textElement = useRef<HTMLSpanElement>(null);
   /* A line drawn from nodes, such as a permission's command as code, takes
      its own words as its hint, read as the hint opens. */
@@ -77,7 +84,7 @@ export function AskRow({ tone, icon, kind, text, title, description, note, suppl
   /* The wrapper takes the keys of the row and its buttons, such as ⌘↵, as
      the card's wrapper does. */
   return <div role="presentation" onKeyDown={onKeyDown}>
-    <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${id}-text`} aria-describedby={describedBy || undefined} tabIndex={-1} data-tone={tone} data-has-supplement={supplement ? '' : undefined} className="factory-ask-row" {...data}>
+    <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${lineName}`} aria-describedby={describedBy || undefined} tabIndex={-1} data-tone={tone} data-has-supplement={supplement ? '' : undefined} className="factory-ask-row" {...data}>
       {live}
       {icon}
       <span id={`${id}-kind`} className="factory-ask-row__kind">{kind}</span>
@@ -93,6 +100,7 @@ export function AskRow({ tone, icon, kind, text, title, description, note, suppl
         onOpenChange={open => { if (open && title === undefined) setOwnWords(textElement.current?.textContent ?? ''); }}>
         <span ref={textElement} id={`${id}-text`} className="factory-ask-row__text">{text}</span>
       </Tooltip>
+      {label !== undefined && <span id={`${id}-label`} hidden>{label}</span>}
       {description && <Tooltip content={description} side="top" align="start" className="break-words">
         <span id={`${id}-description`} className="factory-ask-row__description">{description}</span>
       </Tooltip>}
@@ -103,7 +111,7 @@ export function AskRow({ tone, icon, kind, text, title, description, note, suppl
             carries the row's kind and line, as "Details Permission Run touch
             probe.txt?". */}
         {onDetails && <Button id={`${id}-details`} size="sm" className="factory-ask-row__details" onClick={onDetails}
-          aria-labelledby={`${id}-details ${id}-kind ${id}-text`}>{t('asks.rows.details')}</Button>}
+          aria-labelledby={`${id}-details ${id}-kind ${lineName}`}>{t('asks.rows.details')}</Button>}
       </div>
       {supplement && <div id={`${id}-supplement`} className="factory-ask-row__supplement">{supplement}</div>}
     </div>

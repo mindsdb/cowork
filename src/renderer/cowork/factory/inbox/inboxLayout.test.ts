@@ -1,8 +1,9 @@
 /* The Work items list's time column and the work item page's title row.
    happy-dom does no layout, so lock the source invariants: a row with Reopen
    and a to-do's "added" time take the room their words need while every other
-   row keeps the 112px column, and a long title wraps while the buttons drop
-   to their own line in a narrow page. */
+   row keeps the 112px column, a long title wraps while the buttons drop
+   to their own line in a narrow page, and a coordinator request's held line
+   takes a cell of the request's row. */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,6 +26,7 @@ const list = readCss('WorkItemsList.css');
 const page = readCss('work-item-page.css');
 const controls = readCss('work-item-controls.css');
 const todo = readCss('todo-page.css');
+const askCards = readCss('../asks/ask-cards.css');
 
 describe("the Work items list's time column", () => {
   const GROWS = '.factory-work-row .factory-row__time:has(.factory-work-took, .factory-time--words, .btn)';
@@ -77,5 +79,83 @@ describe("the work item page's title row", () => {
     expect(declarations(page, '.factory-wi').get('container')).toBe('factory-wi / inline-size');
     const actions = declarations(controls, '.factory-wi-title__actions');
     expect([actions.get('flex'), actions.get('margin-inline-start')]).toEqual(['none', 'auto']);
+  });
+});
+
+describe("a coordinator request's row", () => {
+  const SUPPLEMENT = '.factory-request-row .factory-ask-row > .factory-ask-row__supplement';
+  const NARROW = '@container factory-request-row (max-width: 760px) {';
+  const wide = list.slice(0, list.indexOf(NARROW));
+  const narrow = list.slice(list.indexOf(NARROW));
+
+  /* The request's AskRow lays its parts into the row's columns as a subgrid,
+     and the grid puts a part with no cell in the first free one, the name's,
+     where the held line would draw over the request's name. With the note's
+     cell it sits on the second line, between what it asks and the buttons,
+     where a note is. */
+  it("gives a held permission's line the note's cell, beside what it asks", () => {
+    expect(list).toContain(NARROW);
+    const row = declarations(wide, '.factory-request-row .factory-ask-row');
+    expect([row.get('display'), row.get('grid-template-columns')]).toEqual(['grid', 'subgrid']);
+    const note = declarations(wide, `.factory-request-row .factory-ask-row > :is(.factory-ask-row__description, .factory-ask-row__note, .factory-ask-row__state, .factory-ask-row__off,
+  .factory-ask__auto-tag, .factory-ask__plan-input-state)`);
+    const held = declarations(wide, SUPPLEMENT);
+    expect([held.get('grid-column'), held.get('grid-row')]).toEqual([note.get('grid-column'), note.get('grid-row')]);
+    expect([held.get('grid-column'), held.get('grid-row'), held.get('margin-inline-start')]).toEqual(['3', '2', '10px']);
+    /* The rows of open asks indent the line under a row's kind, and the cell needs none. */
+    const line = declarations(wide, '.factory-request-row .factory-ask-row__held');
+    expect([line.get('padding-inline-start'), line.get('line-height')]).toEqual(['0', 'inherit']);
+    /* No other rule places the supplement in a grid: the card's own gives it
+       only a flex line, and the list's two rules for the supplement itself
+       are this one and the narrow pane's. */
+    expect([...askCards.matchAll(/[^{}]*\.factory-ask-row__supplement[^{]*\{[^}]*\}/g)].filter(([rule]) => /grid-(?:column|row|area)/.test(rule))).toEqual([]);
+    expect(list.match(/[^\n]*\.factory-ask-row__supplement \{/g)).toEqual([SUPPLEMENT + ' {', '  ' + SUPPLEMENT + ' {']);
+  });
+
+  /* In a row of open asks each of a path's two parts is a box of its own in
+     the line's row, which keeps the path on one line (ask-cards.css). A
+     request's line wraps, so its path's parts run inline in it, and the
+     tail's end padding is plain padding, where a row of open asks draws it
+     as a spacer. Measured in headless Chromium, every box and text run of a
+     request row is where it was with the path's parts as plain spans, at
+     226 to 1000 px. */
+  it("runs a path's two parts inline in the request's line, which wraps", () => {
+    expect(declarations(askCards, '.factory-ask-row__text code.factory-ask-path').get('display')).toBe('contents');
+    expect([declarations(askCards, '.factory-ask-path__head').get('display'), declarations(askCards, '.factory-ask-path__tail').get('display')]).toEqual(['grid', 'flex']);
+    expect(declarations(list, '.factory-request-row :is(.factory-ask-path__head, .factory-ask-path__tail)').get('display')).toBe('inline');
+    expect(declarations(askCards, '.factory-ask-path__tail::after').get('width')).toBe('4px');
+    expect(declarations(list, '.factory-request-row .factory-ask-path__tail').get('padding-inline-end')).toBe('4px');
+    expect(declarations(list, '.factory-request-row .factory-ask-path__tail::after').get('content')).toBe('none');
+    const line = declarations(wide, '.factory-request-row .factory-ask-row__text');
+    expect([line.get('display'), line.get('white-space'), line.get('overflow-wrap')]).toEqual(['-webkit-box', 'normal', 'anywhere']);
+  });
+
+  /* Under 760 px the request's AskRow is a wrapping flex row. The card's own
+     rule gives the supplement a whole line, and the AskRow draws the buttons
+     before it, so the held line would sit under the buttons. Here it takes a
+     note's place instead: it follows what it asks, which stops at its own
+     length, on the same line when both fit, and the row places the buttons
+     after it. */
+  it('puts the held line after what it asks and before the buttons in a narrow pane', () => {
+    const TEXT = '.factory-request-row .factory-ask-row__text:has(~ .factory-ask-row__supplement)';
+    const CONTROLS = '.factory-request-row .factory-ask-row:has(> .factory-ask-row__supplement) > .factory-ask-row__controls';
+    const row = declarations(narrow, '.factory-request-row .factory-ask-row');
+    expect([row.get('display'), row.get('flex-wrap')]).toEqual(['flex', 'wrap']);
+    expect(declarations(askCards, '.factory-ask-row__supplement').get('flex')).toBe('0 0 100%');
+    /* The line takes the room what it asks leaves, as a note does there. */
+    const note = declarations(narrow, `.factory-request-row .factory-ask-row > :is(.factory-ask-row__description, .factory-ask-row__note, .factory-ask-row__state, .factory-ask-row__off,
+    .factory-ask__auto-tag, .factory-ask__plan-input-state)`);
+    const held = declarations(narrow, SUPPLEMENT);
+    expect([held.get('flex'), held.get('margin')]).toEqual(['1 1 auto', '0']);
+    expect([held.get('flex'), held.get('margin')]).toEqual([note.get('flex'), note.get('margin')]);
+    /* What it asks stops at its own length beside the line, as the rows of open asks stop it beside a note. */
+    expect(declarations(narrow, TEXT).get('max-width')).toBe('max-content');
+    expect(declarations(askCards, ':where(.factory-ask-rows) .factory-ask-row__text:has(~ :is(.factory-ask__auto-tag, .factory-ask-row__note))').get('max-width')).toBe('max-content');
+    /* Only a row with the line moves its buttons, in the one rule of the sheet that sets an order. */
+    expect(declarations(narrow, CONTROLS).get('order')).toBe('1');
+    expect(list.match(/[^\n]*[\s{;]order:/g)).toHaveLength(1);
+    /* The narrow pane names the supplement in these three rules alone. */
+    expect(narrow.match(/[^\n]*\.factory-ask-row__supplement[^\n]*\{/g)).toEqual([TEXT, SUPPLEMENT, CONTROLS].map(rule => '  ' + rule + ' {'));
+    expect(wide.match(/[^\n]*\.factory-ask-row__supplement[^\n]*\{/g)).toEqual([SUPPLEMENT + ' {']);
   });
 });

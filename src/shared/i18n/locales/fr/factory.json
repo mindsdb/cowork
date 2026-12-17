@@ -501,7 +501,8 @@
       "workItemClosed": "Non démarré : l’élément de travail a été fermé",
       "answeredOnPage": "Retirée · répondue sur la page",
       "dismissed": "Ignorée",
-      "requestCanceled": "La demande a été annulée"
+      "requestCanceled": "La demande a été annulée",
+      "deniedByAnotherHook": "Un autre hook d’autorisation a refusé la demande"
     },
     "repeatedUnknown": "Un agent envoie des demandes répétées",
     "openTerminal": "Ouvrir le terminal",
@@ -1673,6 +1674,7 @@
     "startFailed": "Impossible de démarrer le coordinateur. Réessayez.",
     "checkRepositories": "Vérifiez les paramètres des dépôts du projet, puis réessayez.",
     "placeholder": "Demandez au coordinateur",
+    "placeholderStart": "Envoyer démarre le coordinateur de {project}",
     "noMessages": "Aucun message pour l’instant.",
     "terminalWaits": "Le terminal du coordinateur s’affiche ici dès qu’il démarre.",
     "started": "{agent} démarré sur {title}, après votre approbation",
@@ -2006,7 +2008,7 @@
       "effort": "Effort",
       "openFor": "Ouvert depuis"
     },
-    "pickProject": "Choisissez un projet pour voir son coordinateur."
+    "pickProject": "Choisissez un projet dans la barre latérale pour voir son coordinateur."
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub n’a pas pu démarrer",
@@ -2145,5 +2147,15 @@
     "retryClosed": "Ce message ne peut plus être renvoyé. Résolvez-le.",
     "resolveFailed": "Impossible de résoudre le message. Réessayez dans un instant.",
     "reconnecting": "Reconnexion… vos messages à jour à {time}"
+  },
+  "projectSwitcher": {
+    "label": "Projet",
+    "projects": "Projets",
+    "none": "Aucun projet",
+    "trigger": "Projet : {name}. Changer de projet",
+    "triggerElsewhere": "Projet : {name}. {count, plural, one {# demande attend} other {# demandes attendent}} dans d’autres projets. Changer de projet",
+    "needsYou": "{count, plural, one {# demande vous attend} other {# demandes vous attendent}}",
+    "projectSettings": "Réglages de {name}",
+    "settings": "Réglages"
   }
 }

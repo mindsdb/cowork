@@ -501,7 +501,8 @@
       "workItemClosed": "Non avviato: l’attività è stata chiusa",
       "answeredOnPage": "Ritirata · risposta data sulla pagina",
       "dismissed": "Ignorata",
-      "requestCanceled": "La richiesta è stata annullata"
+      "requestCanceled": "La richiesta è stata annullata",
+      "deniedByAnotherHook": "Un altro hook di autorizzazione ha negato la richiesta"
     },
     "repeatedUnknown": "Un agente sta inviando richieste ripetute",
     "openTerminal": "Apri il terminale",
@@ -1673,6 +1674,7 @@
     "startFailed": "Impossibile avviare il coordinatore. Riprova.",
     "checkRepositories": "Controlla le impostazioni dei repository del progetto, poi riprova.",
     "placeholder": "Chiedi al coordinatore",
+    "placeholderStart": "Invia avvia il coordinatore di {project}",
     "noMessages": "Ancora nessun messaggio.",
     "terminalWaits": "Il terminale del coordinatore compare qui appena si avvia.",
     "started": "{agent} avviato su {title}, dopo la tua approvazione",
@@ -2006,7 +2008,7 @@
       "effort": "Impegno",
       "openFor": "Aperto da"
     },
-    "pickProject": "Scegli un progetto per vederne il coordinatore."
+    "pickProject": "Scegli un progetto nella barra laterale per vederne il coordinatore."
   },
   "mindsHubLaunch": {
     "title": "Impossibile avviare Claude · MindsHub",
@@ -2145,5 +2147,15 @@
     "retryClosed": "Questo messaggio non può essere inviato di nuovo. Risolvilo.",
     "resolveFailed": "Impossibile risolvere il messaggio. Riprova tra un momento.",
     "reconnecting": "Riconnessione… i tuoi messaggi aggiornati alle {time}"
+  },
+  "projectSwitcher": {
+    "label": "Progetto",
+    "projects": "Progetti",
+    "none": "Nessun progetto",
+    "trigger": "Progetto: {name}. Cambia progetto",
+    "triggerElsewhere": "Progetto: {name}. {count, plural, one {# richiesta attende} other {# richieste attendono}} in altri progetti. Cambia progetto",
+    "needsYou": "{count, plural, one {# richiesta ha bisogno di te} other {# richieste hanno bisogno di te}}",
+    "projectSettings": "Impostazioni di {name}",
+    "settings": "Impostazioni"
   }
 }

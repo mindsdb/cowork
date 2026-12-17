@@ -565,7 +565,8 @@
       "workItemClosed": "시작 안 함: 작업 항목이 종료됨",
       "answeredOnPage": "철회됨 · 페이지에서 답변됨",
       "dismissed": "닫음",
-      "requestCanceled": "요청이 취소되었습니다"
+      "requestCanceled": "요청이 취소되었습니다",
+      "deniedByAnotherHook": "다른 권한 훅이 요청을 거부했습니다"
     },
     "repeatedUnknown": "한 에이전트가 반복해서 요청하고 있습니다",
     "openTerminal": "터미널 열기",
@@ -1737,6 +1738,7 @@
     "startFailed": "코디네이터를 시작할 수 없습니다. 다시 시도하세요.",
     "checkRepositories": "프로젝트의 저장소 설정을 확인한 후 다시 시도하세요.",
     "placeholder": "코디네이터에게 질문하기",
+    "placeholderStart": "보내면 {project}의 코디네이터가 시작됩니다",
     "noMessages": "아직 메시지가 없습니다.",
     "terminalWaits": "코디네이터가 시작되면 터미널이 여기에 표시됩니다.",
     "started": "승인 후 {title}에서 {agent}을(를) 시작했습니다",
@@ -2006,7 +2008,7 @@
       "effort": "노력 수준",
       "openFor": "열린 시간"
     },
-    "pickProject": "프로젝트를 선택하면 해당 코디네이터가 표시됩니다."
+    "pickProject": "사이드바에서 프로젝트를 선택하면 해당 코디네이터가 표시됩니다."
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub를 시작할 수 없습니다",
@@ -2145,5 +2147,15 @@
     "retryClosed": "이 메시지는 다시 보낼 수 없습니다. 해결하세요.",
     "resolveFailed": "메시지를 해결할 수 없습니다. 잠시 후 다시 시도하세요.",
     "reconnecting": "다시 연결하는 중… {time} 기준 메시지"
+  },
+  "projectSwitcher": {
+    "label": "프로젝트",
+    "projects": "프로젝트",
+    "none": "프로젝트 없음",
+    "trigger": "프로젝트: {name}. 프로젝트 전환",
+    "triggerElsewhere": "프로젝트: {name}. 다른 프로젝트에서 {count, plural, other {요청 #개}}가 기다리고 있습니다. 프로젝트 전환",
+    "needsYou": "{count, plural, other {응답이 필요한 요청 #개}}",
+    "projectSettings": "{name} 설정",
+    "settings": "설정"
   }
 }

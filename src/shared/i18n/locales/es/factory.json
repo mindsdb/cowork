@@ -501,7 +501,8 @@
       "workItemClosed": "No iniciado: el elemento de trabajo se cerró",
       "answeredOnPage": "Retirada · respondida en la página",
       "dismissed": "Descartada",
-      "requestCanceled": "Se canceló la solicitud"
+      "requestCanceled": "Se canceló la solicitud",
+      "deniedByAnotherHook": "Otro hook de permisos denegó la solicitud"
     },
     "repeatedUnknown": "Un agente está enviando solicitudes repetidas",
     "openTerminal": "Abrir Terminal",
@@ -1673,6 +1674,7 @@
     "startFailed": "No se pudo iniciar el coordinador. Inténtalo de nuevo.",
     "checkRepositories": "Revisa la configuración de los repositorios del proyecto y vuelve a intentarlo.",
     "placeholder": "Pregunta al coordinador",
+    "placeholderStart": "Enviar inicia el coordinador de {project}",
     "noMessages": "Todavía no hay mensajes.",
     "terminalWaits": "El terminal del coordinador aparece aquí cuando se inicia.",
     "started": "{agent} iniciado en {title}, tras tu aprobación",
@@ -2006,7 +2008,7 @@
       "effort": "Esfuerzo",
       "openFor": "Abierto desde hace"
     },
-    "pickProject": "Elige un proyecto para ver su coordinador."
+    "pickProject": "Elige un proyecto en la barra lateral para ver su coordinador."
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub no pudo iniciarse",
@@ -2145,5 +2147,15 @@
     "retryClosed": "Este mensaje no se puede volver a enviar. Resuélvelo.",
     "resolveFailed": "No se pudo resolver el mensaje. Inténtalo otra vez en un momento.",
     "reconnecting": "Reconectando… tus mensajes a las {time}"
+  },
+  "projectSwitcher": {
+    "label": "Proyecto",
+    "projects": "Proyectos",
+    "none": "Sin proyecto",
+    "trigger": "Proyecto: {name}. Cambiar de proyecto",
+    "triggerElsewhere": "Proyecto: {name}. {count, plural, one {# solicitud espera} other {# solicitudes esperan}} en otros proyectos. Cambiar de proyecto",
+    "needsYou": "{count, plural, one {# solicitud te necesita} other {# solicitudes te necesitan}}",
+    "projectSettings": "Ajustes de {name}",
+    "settings": "Ajustes"
   }
 }
