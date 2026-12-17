@@ -130,6 +130,19 @@ export function withoutAllowedStyle(draft, slug) {
 }
 
 /**
+ * The allowed styles with `slug` added. The first style added to an empty
+ * list (every style allowed) brings the house style along when it is
+ * another one, so the house style stays allowed: the server refuses a house
+ * style outside a non-empty list.
+ */
+export function withAllowedStyle(draft, slug) {
+  const allowed = draft.allowedStyles ?? [];
+  const house = draft.houseStyle;
+  const carried = allowed.length === 0 && house && house !== slug ? [house] : [];
+  return { allowedStyles: [...allowed, ...carried, slug] };
+}
+
+/**
  * Whether the house style picker offers `slug`: every style while all are
  * allowed, else only the allowed ones.
  */
@@ -205,7 +218,7 @@ function StyleFields({ draft, edit, locked, sub }) {
           {!locked && allowed.length < ALLOWED_STYLES_MAX && (
             <Combobox
               value={null}
-              onValueChange={(v) => v && edit({ allowedStyles: [...allowed, v] })}
+              onValueChange={(v) => v && edit(withAllowedStyle(draft, v))}
               groups={styleGroups(styles, (slug) => !allowed.includes(slug))}
               placeholder={t('branding.allowedStyles.add')}
               searchPlaceholder={t('branding.styles.search')}

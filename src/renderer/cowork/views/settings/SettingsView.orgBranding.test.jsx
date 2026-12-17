@@ -34,7 +34,7 @@ vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSetti
 
 import { trackSettingsChanged } from '../../lib/analytics';
 import SettingsView, { APPEARANCE_ANCHORS } from './SettingsView';
-import { appearanceToSave, changedFields, withoutAllowedStyle } from './OrgBrandingFields';
+import { appearanceToSave, changedFields, withAllowedStyle, withoutAllowedStyle } from './OrgBrandingFields';
 import { navItemsForHost } from './settingsNavigation';
 import { stockBackground } from '../../../lib/stockThemeTokens';
 import { AUTH_IMAGE_HOST, parseOrgAppearance, parseOrgBranding, resolveLook, withBrandingDraft } from '../../../lib/orgBranding';
@@ -507,7 +507,8 @@ describe('Settings → Branding → Advanced: house style and allowed styles', (
     await user.click(screen.getByRole('option', { name: /Teal Desktop/ }));
     expect(within(screen.getByRole('list', { name: 'Allowed styles' })).getByText('Teal Desktop')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save branding' }));
-    await waitFor(() => expect(api.updateOrgAppearance).toHaveBeenCalledWith({ house_style: 'swiss', allowed_styles: ['windows95'] }));
+    // The house style comes into the list with the first style added.
+    await waitFor(() => expect(api.updateOrgAppearance).toHaveBeenCalledWith({ house_style: 'swiss', allowed_styles: ['swiss', 'windows95'] }));
   });
 
   it('shows saved allowed styles as chips, and removing the last one allows all again', async () => {
@@ -525,6 +526,26 @@ describe('Settings → Branding → Advanced: house style and allowed styles', (
     expect(within(screen.getByRole('list', { name: 'Allowed styles' })).getByText('All styles')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save branding' }));
     await waitFor(() => expect(api.updateOrgAppearance).toHaveBeenCalledWith({ allowed_styles: [] }));
+  });
+
+  it('keeps the house style allowed when the first allowed style is another one', async () => {
+    const user = userEvent.setup();
+    api.fetchStyles.mockResolvedValue(CATALOG);
+    api.updateOrgAppearance.mockResolvedValue({ enabled: true, canEdit: true, appearance: {} });
+    renderSettings({
+      orgBranding: branding({ appearance: { houseStyle: 'swiss', allowedStyles: [] } }),
+      hostedMindsHub: true,
+      section: 'branding',
+      onOrgBrandingSaved: vi.fn(),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Advanced' }));
+    await user.click(screen.getByRole('combobox', { name: 'Add a style' }));
+    await user.click(screen.getByRole('option', { name: /Teal Desktop/ }));
+    const chips = within(screen.getByRole('list', { name: 'Allowed styles' })).getAllByRole('listitem').map((li) => li.textContent);
+    expect(chips).toEqual(['Swiss', 'Teal Desktop']);
+    expect(screen.getByRole('combobox', { name: 'House style' })).toHaveTextContent('Swiss');
+    fireEvent.click(screen.getByRole('button', { name: 'Save branding' }));
+    await waitFor(() => expect(api.updateOrgAppearance).toHaveBeenCalledWith({ allowed_styles: ['swiss', 'windows95'] }));
   });
 
   it('offers only the allowed styles as the house style, and clears it when it stops being allowed', async () => {
@@ -545,6 +566,16 @@ describe('Settings → Branding → Advanced: house style and allowed styles', (
     expect(screen.getByRole('combobox', { name: 'House style' })).toHaveTextContent('None');
     fireEvent.click(screen.getByRole('button', { name: 'Save branding' }));
     await waitFor(() => expect(api.updateOrgAppearance).toHaveBeenCalledWith({ house_style: null, allowed_styles: ['swiss'] }));
+  });
+});
+
+describe('withAllowedStyle', () => {
+  it('brings the house style into a list that was empty, so it stays allowed', () => {
+    expect(withAllowedStyle({ houseStyle: 'swiss', allowedStyles: [] }, 'editorial')).toEqual({ allowedStyles: ['swiss', 'editorial'] });
+    expect(withAllowedStyle({ houseStyle: 'swiss', allowedStyles: [] }, 'swiss')).toEqual({ allowedStyles: ['swiss'] });
+    expect(withAllowedStyle({ houseStyle: null, allowedStyles: [] }, 'editorial')).toEqual({ allowedStyles: ['editorial'] });
+    // A list that already has styles is the admin's own: only the new one is added.
+    expect(withAllowedStyle({ houseStyle: 'swiss', allowedStyles: ['swiss'] }, 'editorial')).toEqual({ allowedStyles: ['swiss', 'editorial'] });
   });
 });
 
