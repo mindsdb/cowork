@@ -239,7 +239,7 @@ const sideBarFoot = () => factoryNav().closest('aside');
 // The lists show the window's project alone, so a row of another project needs the side bar's switcher first.
 async function switchProject(user, name) {
   await user.click(within(sideBarFoot()).getByRole('button', { name: /^Project: / }));
-  await user.click(await screen.findByRole('menuitem', { name: new RegExp(`^${name}(?! settings)`) }));
+  await user.click(await screen.findByRole('menuitem', { name: new RegExp(`^${name}`) }));
 }
 const welcome = () => screen.queryByRole('heading', { name: 'Start your first work item' });
 /* The view the workspace shows, by its name. A view kept hidden behind another step has no role. */
@@ -1983,7 +1983,7 @@ describe("the side bar's project switcher", { timeout: 30_000 }, () => {
     await user.click(await factorySwitch());
     await switchProject(user, other.name);
     await user.click(switcherNames(other.name));
-    await user.click(await screen.findByRole('menuitem', { name: `${other.name} settings` }));
+    await user.click(await screen.findByRole('menuitem', { name: "Project settings" }));
     expect(await screen.findByRole('dialog', { name: 'Project settings' })).toBeVisible();
   });
 });

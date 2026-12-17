@@ -8047,8 +8047,7 @@ function AppCore() {
     else if (kind === 'workItem' || kind === 'agent' || kind === 'page') factoryInbox.showList();
   };
   const factoryProjectSwitcher = <FactoryProjectSwitcher projects={runnableProjects} projectId={factoryWindowProjectId}
-      needs={openAsksByProject(factoryInbox.load.snapshot, factoryNow)} onPick={switchFactoryProject}
-      onOpenSettings={() => openSettings()} />;
+      needs={openAsksByProject(factoryInbox.load.snapshot, factoryNow)} onPick={switchFactoryProject} />;
   const factorySideBar = {
     view: factorySidebarView,
     views: { inbox: true, agents: true, library: true },

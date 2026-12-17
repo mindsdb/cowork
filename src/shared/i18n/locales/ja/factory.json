@@ -2154,7 +2154,6 @@
     "trigger": "プロジェクト: {name}。プロジェクトを切り替え",
     "triggerElsewhere": "プロジェクト: {name}。ほかのプロジェクトで {count, plural, other {# 件のリクエスト}}が待っています。プロジェクトを切り替え",
     "needsYou": "{count, plural, other {# 件の対応待ち}}",
-    "projectSettings": "{name} の設定",
-    "settings": "設定"
+    "projectSettings": "プロジェクト設定"
   }
 }

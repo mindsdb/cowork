@@ -2154,7 +2154,6 @@
     "trigger": "프로젝트: {name}. 프로젝트 전환",
     "triggerElsewhere": "프로젝트: {name}. 다른 프로젝트에서 {count, plural, other {요청 #개}}가 기다리고 있습니다. 프로젝트 전환",
     "needsYou": "{count, plural, other {응답이 필요한 요청 #개}}",
-    "projectSettings": "{name} 설정",
-    "settings": "설정"
+    "projectSettings": "프로젝트 설정"
   }
 }
