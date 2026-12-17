@@ -2,26 +2,40 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryMemoryReading } from '../../../../shared/factory-launch';
+import { factoryLaunch } from '../../../platform/host';
 import type { FactoryAsk } from '../asks/types';
 import { agent, ask, minutesAgo, NOW, snapshot } from '../inbox/inboxFixtures';
 import type { InboxAgent } from '../inbox/inboxModel';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
-import { CoordinatorPage, coordinatorOf, type CoordinatorPageProps } from './CoordinatorPage';
+import { CoordinatorNoProject, CoordinatorPage, coordinatorOf, type CoordinatorPageProps } from './CoordinatorPage';
 import { harnessLine } from './LoadCard';
 
 /* The session that owns the project's coordinator; null while the project has none. */
-const owner = vi.hoisted(() => ({ id: 'coord' as string | null, loading: false }));
+const owner = vi.hoisted(() => ({ id: 'coord' as string | null, loading: false, lifecycle: null as { kind: string } | null }));
 vi.mock('./useCoordinator', () => ({
   useCoordinator: () => ({ load: owner.loading ? { status: 'loading' }
-    : { status: 'loaded', coordinator: { coordinator: owner.id ? { session_id: owner.id } : null } } }),
+    : { status: 'loaded', coordinator: { coordinator: owner.id ? { session_id: owner.id } : null, lifecycle: owner.lifecycle } } }),
 }));
 const memory = vi.hoisted(() => ({ reading: null as FactoryMemoryReading | null }));
 vi.mock('../useFactoryMemorySample', () => ({ useFactoryMemorySample: () => memory.reading }));
 /* The Chat and the Terminal have their own suites (CoordinatorPanel.test.tsx,
    FactoryAgentTab's); here they say only what they were given. */
+const chat = vi.hoisted(() => ({ openedFor: undefined as unknown }));
 vi.mock('./CoordinatorPanel', () => ({
-  CoordinatorChat: ({ projectName }: { projectName: string }) => <p>Chat for {projectName}</p>,
+  CoordinatorChat: ({ projectName, openedFor }: { projectName: string; openedFor: unknown }) => {
+    chat.openedFor = openedFor;
+    return <p>Chat for {projectName}</p>;
+  },
 }));
+/* Cowork's project pill has its own suite (ProjectPicker.test.jsx); here it
+   is a select over the projects it was given. */
+vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
+  project: { id: string } | null; projects: { id: string; name: string }[]; onChange: (project: { id: string } | undefined) => void;
+}) => <select aria-label="Project" value={project?.id ?? ''} onChange={event => onChange(projects.find(row => row.id === event.target.value))}>
+  {!project && <option value="">No project</option>}
+  {projects.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+</select> }));
+const PROJECTS = [{ id: 'p1', name: 'general' }, { id: 'p2', name: 'auth' }];
 vi.mock('../agent/AgentMessages', () => ({
   AgentMessages: ({ name, openConversation }: { name: string; openConversation: () => void }) =>
     <button type="button" onClick={openConversation}>Peer history of {name}</button>,
@@ -55,6 +69,7 @@ function page(props: Partial<CoordinatorPageProps> & { rows?: InboxAgent[]; asks
   const load = { snapshot: snapshot({ sessions: rows, open_asks: asks }), loading: false, failed: false, stale: false, retry: vi.fn() };
   const all: CoordinatorPageProps = {
     route: { kind: 'coordinator', projectId: 'p1' }, projectId: 'p1', projectName: 'general', storeKey: 'account', serverOnline: true,
+    projects: PROJECTS, onPickProject: vi.fn(),
     inbox: { load, latest: [], asks: [], answer: vi.fn() } as unknown as CoordinatorPageProps['inbox'],
     models: undefined, active: true, focused: true, onOpenHarness: vi.fn(), onBack: vi.fn(), onOutcome: vi.fn(), ...rest,
   };
@@ -68,6 +83,7 @@ beforeEach(() => {
   terminal.props = [];
   owner.id = 'coord';
   owner.loading = false;
+  owner.lifecycle = null;
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -75,7 +91,8 @@ describe("the coordinator's page", () => {
   it('names the coordinator, its project and its state once, with no effort chip in the title row', () => {
     page();
     const title = screen.getByRole('heading', { level: 1, name: 'Coordinator' }).parentElement!;
-    expect(title).toHaveTextContent(/^CoordinatorThe general projectNeeds you$/);
+    expect(within(title).getByRole('combobox', { name: 'Project' })).toHaveDisplayValue('general');
+    expect(title).toHaveTextContent(/^CoordinatorgeneralauthNeeds you$/);
     expect(within(title).getByRole('status')).toHaveTextContent('Needs you');
     expect(title.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
   });
@@ -128,6 +145,20 @@ describe("the coordinator's page", () => {
     const chat: WorkspaceRoute = { kind: 'coordinator', projectId: 'p1', section: 'chat' };
     view.rerender(<CoordinatorPage {...props} route={chat} />);
     expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('tells its Chat which open came for a request: the chat section or a notification, never a plain open or a Terminal one', () => {
+    const notification = { kind: 'coordinator' as const, projectId: 'p1', askId: 'replace' };
+    const request: WorkspaceRoute = { kind: 'coordinator', projectId: 'p1', section: 'chat' };
+    const view = page({ route: request });
+    expect(chat.openedFor).toBe(request);
+    const notified: WorkspaceRoute = { kind: 'coordinator', projectId: 'p1', notification };
+    view.rerender(<CoordinatorPage {...view.props} route={notified} />);
+    expect(chat.openedFor).toBe(notified);
+    for (const other of [{}, { section: 'terminal' as const }, { section: 'terminal' as const, notification }]) {
+      view.rerender(<CoordinatorPage {...view.props} route={{ kind: 'coordinator', projectId: 'p1', ...other }} />);
+      expect(chat.openedFor).toBeNull();
+    }
   });
 
   it('offers no Terminal pill for a running coordinator with no terminal, such as an Anton one, or before its row loads', () => {
@@ -190,6 +221,37 @@ describe("the coordinator's page", () => {
     await user.click(toggle);
     expect(screen.queryByRole('complementary', { name: 'Details' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+describe("the coordinator's page's project switcher", () => {
+  it("opens the picked project's coordinator, and nothing for the project already shown", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { props } = page();
+    const switcher = screen.getByRole('combobox', { name: 'Project' });
+    await user.selectOptions(switcher, 'p1');
+    expect(props.onPickProject).not.toHaveBeenCalled();
+    await user.selectOptions(switcher, 'p2');
+    expect(props.onPickProject).toHaveBeenCalledExactlyOnceWith('p2');
+  });
+
+  it('says No coordinator yet with its start card for a project with none, never a blank page', () => {
+    owner.id = null;
+    page({ rows: [], route: { kind: 'coordinator', projectId: 'p2' }, projectId: 'p2', projectName: 'auth' });
+    expect(screen.getByRole('combobox', { name: 'Project' })).toHaveDisplayValue('auth');
+    expect(screen.getByText('Chat for auth')).toBeVisible();
+  });
+});
+
+describe('the coordinator page with no project Cowork can run', () => {
+  it('asks for a project with the switcher, and opens the one picked', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const onPickProject = vi.fn();
+    render(<CoordinatorNoProject projects={PROJECTS} onPickProject={onPickProject} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Coordinator' })).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent('Pick a project to see its coordinator.');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'p2');
+    expect(onPickProject).toHaveBeenCalledExactlyOnceWith('p2');
   });
 });
 
@@ -286,5 +348,58 @@ describe("a project's coordinator", () => {
     expect(coordinatorOf([ended, other, runs], 'p1')?.session_id).toBe('now');
     expect(coordinatorOf([ended, other], 'p1')?.session_id).toBe('old');
     expect(coordinatorOf([other], 'p1')).toBeUndefined();
+  });
+});
+
+describe("the coordinator's note Resume in the title row", () => {
+  const stopped = () => board(coordinator({ group: 'stopped', state: 'stopped', line_code: null, action_code: 'resume' }));
+  const resume = () => within(screen.getByRole('heading', { level: 1, name: 'Coordinator' }).parentElement!)
+    .queryByRole('button', { name: 'Resume Coordinator' });
+  const pill = (name: string) => userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('tab', { name }));
+
+  it('shows on every pill while no Restart card is on screen, and opens the note before anything continues', async () => {
+    const read = vi.spyOn(factoryLaunch, 'previewStoppedAgent').mockResolvedValue({ revision: 'one', coordinator: null, agent: {
+      session_id: 'coord', work_item_id: null, project_id: 'p1', flow_agent: 'coordinator', harness: 'claude_code', state: 'stopped',
+      launch_seq: 5, turn_seq: 4, name: 'coordinator', hook_ready: true, harness_session_id: 'same', stopped_at: minutesAgo(10), pid: null,
+      launch_mode: 'own_login', conversation_empty: false, input: 'continue', note: null } });
+    const send = vi.spyOn(factoryLaunch, 'continueStoppedAgent').mockResolvedValue({ ok: true });
+    try {
+      page({ rows: stopped() });
+      expect(resume()).toBeVisible();
+      await pill('Terminal');
+      expect(resume()).toBeVisible();
+      await pill('Messages');
+      expect(resume()).toBeVisible();
+      await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(resume()!);
+      expect(await screen.findByRole('dialog', { name: 'Resume Coordinator' })).toBeVisible();
+      expect(read).toHaveBeenCalledExactlyOnceWith('coord');
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("leaves Chat to the Restart card while it is on screen, and keeps Resume on the other pills", async () => {
+    owner.lifecycle = { kind: 'coordinator_restart' };
+    page({ rows: stopped() });
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    expect(resume()).toBeNull();
+    await pill('Terminal');
+    expect(resume()).toBeVisible();
+    await pill('Messages');
+    expect(resume()).toBeVisible();
+    await pill('Chat');
+    expect(resume()).toBeNull();
+  });
+
+  it('shows on Chat beside a replacement card, which is no Restart card', () => {
+    owner.lifecycle = { kind: 'coordinator_replace' };
+    page({ rows: stopped() });
+    expect(resume()).toBeVisible();
+  });
+
+  it('offers none while the coordinator runs', () => {
+    page();
+    expect(resume()).toBeNull();
   });
 });

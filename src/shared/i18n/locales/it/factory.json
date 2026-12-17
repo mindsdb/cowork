@@ -410,9 +410,6 @@
     "minute": "Resta circa un minuto per {ask}",
     "allow": "Consenti una volta",
     "deny": "Nega",
-    "remember": "Consenti e ricorda",
-    "confirmRule": "Conferma questa regola",
-    "cancelRule": "Annulla regola",
     "sendAnswer": "Invia risposta",
     "yourAnswer": "La tua risposta",
     "timeLeft": "Tempo rimasto: {time}",
@@ -437,7 +434,10 @@
       "rule_proposal": "Regola proposta",
       "work_item_change": "Modifica dell’attività",
       "memory_change": "Modifica della memoria",
-      "session_close": "Termina agente"
+      "session_close": "Termina agente",
+      "kept_ask": "Richiesta interrotta",
+      "coordinator_replace": "Sostituzione",
+      "coordinator_restart": "Riavvio"
     },
     "draftPr": {
       "question": "Eseguire il push di {head} e aprire una bozza di PR su {repo} verso {base}?",
@@ -472,7 +472,7 @@
       "create_sub_issues": "Sottoticket approvati da te",
       "update_issue": "Aggiornamento approvato da te",
       "not_now": "Hai scelto «Non ora»",
-      "remembered": "Regola approvata da te",
+      "remembered": "Consentito da te d’ora in poi",
       "timeUp": "Tempo scaduto",
       "conversationEnded": "Conversazione terminata",
       "agentEnded": "L’agente ha terminato",
@@ -493,7 +493,9 @@
       "notStarted": "Non avviato",
       "workItemChanged": "Non avviato: l’attività è cambiata",
       "workItemClosed": "Non avviato: l’attività è stata chiusa",
-      "answeredOnPage": "Ritirata · risposta data sulla pagina"
+      "answeredOnPage": "Ritirata · risposta data sulla pagina",
+      "dismissed": "Ignorata",
+      "requestCanceled": "La richiesta è stata annullata"
     },
     "repeatedUnknown": "Un agente sta inviando richieste ripetute",
     "openTerminal": "Apri il terminale",
@@ -618,6 +620,69 @@
     "autoTag": {
       "answers": "Auto risponde a questa",
       "waits": "Ti aspetta"
+    },
+    "kept": {
+      "cut": {
+        "restart": "L’agente si è riavviato prima della tua risposta, quindi ha smesso di aspettare.",
+        "quit": "L’agente è stato fermato da Cowork prima della tua risposta, quindi ha smesso di aspettare.",
+        "timeout": "L’agente ha smesso di aspettare dopo dieci minuti."
+      },
+      "heading": {
+        "plan": "L’approvazione del piano è stata interrotta",
+        "draft_pr": "La richiesta della PR in bozza è stata interrotta",
+        "linear_write": "La richiesta Linear è stata interrotta"
+      },
+      "offer": {
+        "plan": "Chiedi di nuovo chiede all’agente di mostrare il piano attuale, e tu approvi quel piano come al solito.",
+        "answer": "Invia risposta dà all’agente la tua risposta come messaggio. Chiedi di nuovo gli chiede di rifare la domanda.",
+        "askAgain": "Chiedi di nuovo chiede all’agente di rifare la sua domanda.",
+        "draft_pr": "Chiedi di nuovo chiede all’agente di richiedere di nuovo la PR in bozza. Nulla arriva su GitHub finché non lo consenti.",
+        "linear_write": "Chiedi di nuovo chiede all’agente di rifare la sua richiesta Linear. Nulla arriva su Linear finché non lo consenti."
+      },
+      "mayHaveReached": "Hai risposto prima dell’interruzione, e la tua risposta potrebbe essere arrivata all’agente.",
+      "planCut": "Questa copia del piano potrebbe essere tagliata. Chiedi di nuovo per vederlo tutto.",
+      "askAgain": "Chiedi di nuovo",
+      "dismiss": "Ignora",
+      "roomLeft": "{count, plural, one {# carattere rimasto} other {# caratteri rimasti}}",
+      "overLimit": "{count, plural, one {# carattere di troppo} other {# caratteri di troppo}}",
+      "draftPrHead": "{head} in {base} su {repo}"
+    },
+    "permission": {
+      "lasting": "Consenti d’ora in poi",
+      "scope": {
+        "session": "Fino alla fine della sessione di questo agente, per lui e per i suoi agenti ausiliari, come nel suo terminale.",
+        "task": "Per il resto di questa attività."
+      },
+      "codexTab": "Codex continua dopo un rifiuto. Le sue scelte durature sono nel suo terminale.",
+      "choices": {
+        "allow_rule": "Non chiedere più per {values}",
+        "allow_session": "Consenti sempre i comandi che iniziano con {values}",
+        "allow_reads": "Consenti la lettura da {values}",
+        "allow_folder": "Consenti l’accesso a {values}",
+        "allow_edits": "Accetta tutte le modifiche",
+        "allow_edits_folder": "Accetta tutte le modifiche e consenti {values}",
+        "allow_auto": "Passa alla modalità automatica, che risponde a queste richieste per te"
+      },
+      "and": " e ",
+      "confirm": "Fai di nuovo clic per consentire",
+      "warnings": {
+        "any_code": "Così l’agente può eseguire qualsiasi codice, non solo questo comando.",
+        "editable_scripts": "Così vengono eseguiti script che l’agente può modificare, quindi può eseguire qualsiasi codice tramite essi.",
+        "whole_disk": "È l’intero disco.",
+        "home_folder": "È l’intera cartella home."
+      },
+      "withheld": {
+        "credential": "Questo comando potrebbe contenere una password, quindi la scheda lo nasconde.",
+        "credentialProgram": "Questo comando esegue {program} e potrebbe contenere una password, quindi la scheda nasconde il resto.",
+        "too_long": "Questa richiesta è troppo lunga per mostrarla qui.",
+        "too_longProgram": "Questo comando {program} è troppo lungo per mostrarlo qui.",
+        "unprintable": "Questa richiesta contiene caratteri che la scheda non può mostrare.",
+        "unprintableProgram": "Questo comando {program} contiene caratteri che la scheda non può mostrare."
+      },
+      "patch": "Patch",
+      "denyWithNote": "Nega con una nota",
+      "sendNote": "Nega e invia la nota",
+      "note": "Di’ all’agente cosa fare invece"
     }
   },
   "reader": {
@@ -1047,7 +1112,11 @@
     "body": "{count, plural, one {# agente è aperto. Torna quando riapri Cowork.} other {# agenti sono aperti. Tornano quando riapri Cowork.}}",
     "cancel": "Annulla",
     "quit": "Esci",
-    "stopped": "{count, plural, one {# agente arrestato resta arrestato.} other {# agenti arrestati restano arrestati.}}"
+    "stopped": "{count, plural, one {# agente arrestato resta arrestato.} other {# agenti arrestati restano arrestati.}}",
+    "keptPlans": "{count, plural, one {un piano} other {# piani}}",
+    "keptQuestions": "{count, plural, one {una domanda} other {# domande}}",
+    "keptRequests": "{count, plural, one {una richiesta di PR in bozza o Linear} other {# richieste di PR in bozza o Linear}}",
+    "kept": "{items} {count, plural, one {ti aspetta. Resterà nella tua Posta in arrivo.} other {ti aspettano. Resteranno nella tua Posta in arrivo.}}"
   },
   "launch": {
     "before": "Prima che {agent} parta",
@@ -1490,7 +1559,8 @@
       "empty": "Non c’è niente da inviare.",
       "too_long": "È troppo lungo perché Cowork lo digiti in {agent}. Accorcialo, poi invialo di nuovo.",
       "no_agent": "{agent} non è in esecuzione in una scheda di Cowork, quindi Cowork non può digitare lì.",
-      "not_queued": "Questo ha già lasciato la coda."
+      "not_queued": "Questo ha già lasciato la coda.",
+      "not_due": "Questo è già stato inviato, oppure è chiuso."
     },
     "failures": {
       "not_main_frame": "Cowork accetta questa azione solo dalla sua finestra.",
@@ -1508,15 +1578,27 @@
   "coordinator": {
     "afterStopped": "Dopo l’arresto",
     "contextFull": "Quando è bloccato o il contesto è pieno",
+    "replaceReasons": {
+      "four_hours": "È in esecuzione da 4 ore o più.",
+      "compacted": "Il suo contesto si è riempito ed è stato compattato.",
+      "second_start": "Un secondo avvio ha trovato il coordinatore di questo progetto già in esecuzione.",
+      "proposed": "Il coordinatore ha chiesto di essere sostituito."
+    },
     "waitsOnYou": "Coordinatore in attesa di una risposta",
     "restartTitle": "Riavviare il coordinatore dalla sua nota?",
-    "restartBody": "Si è fermato ({time}) e ha annotato dove era arrivato. Al riavvio riprenderà da quella nota.",
+    "restartBody": "Si è fermato ({time}). Al riavvio riprenderà dalla sua ultima nota.",
+    "stoppedAt": "Si è fermato ({time})",
     "replaceTitle": "Sostituire il coordinatore?",
     "replaceBody": "Il nuovo coordinatore parte dalla nota del precedente, che viene terminato. Gli elementi di lavoro non cambiano.",
     "replace": "Sostituisci",
+    "keepThisOne": "Mantieni questo",
     "openNote": "Apri la sua nota",
+    "leaveStopped": "Lascialo fermo",
+    "reviewNote": "Rivedi la sua nota",
     "writing": "In attesa che il coordinatore scriva la nota e si fermi.",
     "actionFailed": "Impossibile completare l’azione. Controlla la scheda attuale e riprova.",
+    "rowFailed": "Impossibile completare l’azione. Riprova.",
+    "noteChanged": "La nota è cambiata. Controllala e riprova.",
     "loading": "Caricamento…",
     "loadFailed": "Impossibile caricare il coordinatore.",
     "retry": "Riprova",
@@ -1821,7 +1903,10 @@
     "untrustedSystem": "Codex non supporta più {setting}, impostato da {file}, e non si avvia con esso. Imposta {key} in {userFile}, che ha la precedenza su quel file.",
     "untrustedManaged": "Codex non supporta più {setting}, impostato da {file}, e non si avvia con esso. Solo un amministratore può modificare quel file.",
     "askInInbox": "Chiedi nella posta in arrivo per questo agente",
-    "askInInboxClaude": "Così {agent} funziona con autorizzazioni che chiedono prima, solo per questo agente. Le tue impostazioni di Claude Code restano come le hai impostate.",
+    "askInInboxClaude": "{agent} si avvia nella modalità predefinita di Claude Code, quindi le sue richieste di autorizzazione arrivano nella Posta in arrivo. I nuovi agenti Claude Code si avviano così finché non lo disattivi, e le tue impostazioni di Claude Code restano come le hai impostate.",
+    "askOffClaude": "{agent} si avvia in modalità {mode}, dalle tue impostazioni di Claude Code. I nuovi agenti Claude Code si avviano così finché non riattivi “Chiedi nella posta in arrivo per questo agente”.",
+    "askOffClaudeBuiltin": "{agent} si avvia con l’impostazione predefinita integrata di Claude Code, la modalità automatica da v2.1.283. I nuovi agenti Claude Code si avviano così finché non riattivi “Chiedi nella posta in arrivo per questo agente”.",
+    "askSaveFailed": "Cowork non è riuscito a salvare questa scelta per i nuovi agenti. {agent} si avvia comunque come mostra questa scheda.",
     "askInInboxCodex": "Così {agent} funziona con autorizzazioni che chiedono prima, solo per questo agente. Le tue impostazioni di Codex restano come le hai impostate.",
     "askInInboxEngine": "Così {agent} funziona con «{mode}», solo per questo agente. La modalità del progetto Code resta come l’hai impostata.",
     "copySetting": "Copia impostazione",
@@ -1858,7 +1943,8 @@
       "harness": "Harness",
       "effort": "Impegno",
       "openFor": "Aperto da"
-    }
+    },
+    "pickProject": "Scegli un progetto per vederne il coordinatore."
   },
   "mindsHubLaunch": {
     "title": "Impossibile avviare Claude · MindsHub",
@@ -1886,7 +1972,7 @@
       "allow": "Consentito",
       "own": "La tua risposta",
       "allow_once": "Consentito una volta",
-      "allow_rule": "Sempre consentito",
+      "allow_rule": "Non più chiesto",
       "deny": "Negato",
       "start": "Avviato",
       "not_now": "Non ora",
@@ -1904,7 +1990,17 @@
       "drop": "Scartato",
       "create_ticket": "Ticket approvato",
       "create_sub_issues": "Sottoticket approvati",
-      "update_issue": "Aggiornamento approvato"
+      "update_issue": "Aggiornamento approvato",
+      "dismiss": "Ignorata",
+      "ask_again": "Richiesta di nuovo",
+      "answer": "Risposta inviata",
+      "allow_session": "Sempre consentito in questa attività",
+      "allow_reads": "Lettura consentita",
+      "allow_folder": "Cartella consentita",
+      "allow_edits": "Modifiche accettate",
+      "allow_edits_folder": "Modifiche e cartella consentite",
+      "allow_auto": "Modalità automatica attiva",
+      "denyWithNote": "Negato con una nota"
     }
   },
   "skillLayers": {

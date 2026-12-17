@@ -17,7 +17,7 @@ import english from '../../../../shared/i18n/locales/en/factory.json';
 const base: FactoryAsk = {
   ask_id: 'first', kind: 'permission', project_id: 'demo', session_id: 'start-12', agent_name: 'Start work',
   work_item_id: '12', summary: 'Create probe-1.txt?', opened_at: '2026-12-01T09:30:00Z',
-  state: 'open', grant: { type: 'command', command: 'touch probe-1.txt', paths: [], hosts: [], remember: null },
+  state: 'open', grant: { type: 'command', command: 'touch probe-1.txt', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] },
   questions: [], secret: false, answerable_in: ['inbox', 'tab'], expires_at: null, decision: null,
   sent_at: null, refused_at: null, repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
 };
@@ -158,7 +158,7 @@ describe('Factory ask cards', () => {
     expect(reopen).toHaveFocus();
     await userEvent.click(reopen);
     await act(() => fireEvent.keyDown(screen.getByRole('region'), { key: 'Enter', metaKey: true }));
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'allow_once', rule: null });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'allow_once' });
   });
 
   it('shows all pending decisions oldest first before earlier receipts', () => {
@@ -224,7 +224,8 @@ describe('Factory ask cards', () => {
     expect(allow).toBeDisabled();
     expect(allow).toHaveAccessibleDescription(EARLIER);
     const link = within(row).getByRole('button', { name: EARLIER });
-    expect(link).toHaveAttribute('title', EARLIER);
+    /* Its hover shows it whole in the app's hint, never in a native title. */
+    expect(link).not.toHaveAttribute('title');
     /* In the row's Details, the buttons point at the line under the question. */
     const details = await openDetails(/touch probe-1\.txt/);
     expect(details.getByRole('button', { name: 'Allow once' })).toHaveAccessibleDescription(EARLIER);
@@ -362,13 +363,57 @@ describe('Factory ask cards', () => {
     expect(screen.queryByRole('button', { name: 'Send answer' })).not.toBeInTheDocument();
   });
 
-  it('requires a separate confirmation of the exact proposed rule', async () => {
-    render(list([{ ...base, grant: { ...base.grant!, command: 'git status', remember: 'Bash(git status)' } }]));
-    await userEvent.click(screen.getByRole('button', { name: 'Allow and remember' }));
-    expect(screen.getByText('Bash(git status)')).toBeVisible();
+  it("offers the agent's own lasting choices, each sending only its decision", async () => {
+    render(list([{ ...base, harness: 'claude_code', grant: { ...base.grant!, command: 'git status', choices: [
+      { decision: 'allow_rule', keeps: ['git status *'], warning: null }, { decision: 'allow_auto', keeps: [], warning: null }] } }]));
+    const lasting = screen.getByRole('group', { name: 'Allow from now on' });
+    expect(within(lasting).getByText(/Until this agent’s session ends, for it and its helper agents/)).toBeVisible();
+    expect(within(lasting).getByText('git status *').tagName).toBe('CODE');
+    await userEvent.click(within(lasting).getByRole('button', { name: 'Don’t ask again for git status *' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(base.ask_id, { decision: 'allow_rule' });
+  });
+
+  it('asks a second click for a choice wider than its words, and names why', async () => {
+    render(list([{ ...base, harness: 'claude_code', grant: { ...base.grant!, command: "python3 -c 'print(1)'", choices: [
+      { decision: 'allow_rule', keeps: ['python3 *'], warning: 'any_code' }] } }]));
+    const choice = screen.getByRole('button', { name: 'Don’t ask again for python3 *' });
+    expect(choice).toHaveAccessibleDescription('This lets the agent run any code, not only this command.');
+    await userEvent.click(choice);
     expect(onAnswer).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Confirm this rule' }));
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(base.ask_id, { decision: 'allow_rule', rule: 'Bash(git status)' });
+    await userEvent.click(screen.getByRole('button', { name: 'Don’t ask again for python3 * · Click again to allow' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(base.ask_id, { decision: 'allow_rule' });
+  });
+
+  it('sends a Deny with a note, and a plain Deny with none', async () => {
+    const view = render(list([base]));
+    await userEvent.click(screen.getByRole('button', { name: 'Deny with a note' }));
+    const send = screen.getByRole('button', { name: 'Deny and send the note' });
+    expect(send).toBeDisabled();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Tell the agent what to do instead' }), 'Run the unit tests only.');
+    await userEvent.click(send);
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(base.ask_id, { decision: 'deny', note: 'Run the unit tests only.' });
+    view.unmount();
+    onAnswer.mockClear();
+    render(list([{ ...base, ask_id: 'second' }]));
+    await userEvent.click(screen.getByRole('button', { name: 'Deny' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('second', { decision: 'deny' });
+  });
+
+  it("shows a tool's every argument, a patch, and why a withheld request is hidden", () => {
+    const view = render(list([{ ...base, summary: 'mcp__linear__save_issue', grant: { ...base.grant!, type: 'mcp_tool', command: null,
+      tool_name: 'mcp__linear__save_issue', arguments: [{ name: 'title', value: 'Retry the sync' }, { name: 'priority', value: '2' }] } }]));
+    expect(screen.getByText('title')).toBeVisible();
+    expect(screen.getByText('Retry the sync')).toBeVisible();
+    expect(screen.getByText('priority')).toBeVisible();
+    const patch = '*** Begin Patch\n*** Update File: notes.md\n@@\n-old\n+new\n*** End Patch\n';
+    view.rerender(list([{ ...base, harness: 'codex_tab', summary: 'apply_patch', grant: { ...base.grant!, type: 'file_write', command: null,
+      paths: ['notes.md'], patch } }]));
+    expect(screen.getByLabelText('Patch')).toHaveTextContent('+new');
+    expect(screen.getByText('Codex goes on after a Deny. Its lasting choices are in its Terminal.')).toBeVisible();
+    view.rerender(list([{ ...base, grant: { ...base.grant!, command: null, withheld: 'credential', program: 'mysql' } }]));
+    expect(screen.getByRole('note')).toHaveTextContent('This command runs mysql and may hold a password, so the card hides the rest.');
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('Run mysql?');
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
   });
 
   it("names a lone question once, in the card's heading, and keeps the legend for screen readers", () => {
@@ -414,7 +459,7 @@ describe('shared ask outcomes and controls', () => {
     view.rerender(copies({ ...base, state: 'answered', decision: 'deny' }));
     expect(screen.getAllByText(/· Denied by you$/)).toHaveLength(2);
     view.rerender(copies({ ...base, state: 'answered', decision: 'allow_rule' }));
-    expect(screen.getAllByText(/· Rule approved by you$/)).toHaveLength(2);
+    expect(screen.getAllByText(/· Allowed from now on by you$/)).toHaveLength(2);
   });
 
   it('preserves a focused draft and prioritizes the waiting ask when the rate fold changes', async () => {
@@ -444,7 +489,7 @@ describe('shared ask outcomes and controls', () => {
     view.rerender(list([{ ...ask, grant: null }]));
     expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
     expect(screen.getByText(/· Answer in its terminal$/)).toBeVisible();
-    const grant = { type: 'network', command: null, hosts: ['  '], paths: [], remember: null };
+    const grant = { type: 'network', command: null, hosts: ['  '], paths: [], arguments: [], patch: null, withheld: null, program: null, choices: [] };
     view.rerender(list([{ ...ask, grant }]));
     expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
     view.rerender(list([{ ...ask, grant: { ...grant, type: 'command', command: 'read [redacted]' } }]));
@@ -452,26 +497,58 @@ describe('shared ask outcomes and controls', () => {
     view.rerender(list([{ ...ask, grant: { ...grant, hosts: ['example.org'] } }]));
     expect(screen.getByText('example.org')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+    /* A tool's card names at least one argument or path, so a call that left them out never reads as whole. */
     view.rerender(list([{ ...ask, grant: { ...grant, type: 'mcp_tool', tool_name: 'read_page', hosts: ['example.org'] } }]));
+    expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
+    view.rerender(list([{ ...ask, grant: { ...grant, type: 'mcp_tool', tool_name: 'read_page', hosts: [],
+      arguments: [{ name: 'url', value: 'https://example.org' }] } }]));
     expect(screen.getByText('read_page')).toBeVisible();
+    expect(screen.getByText('https://example.org')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
   });
 
-  it('says Claude Code still asks in its Terminal above Open Terminal while the ignored allow stays open', () => {
-    /* The shape the sidecar sends: tab_only_in_transaction (cowork-server's
+  it('says Claude Code still asks in its Terminal above Open Terminal while the allowed prompt stays on screen', () => {
+    /* The shape the sidecar sends: return_to_tab_in_transaction (cowork-server's
        cowork/factory/ask_broker.py) leaves the ask open for its Terminal alone
-       and clears its sent_at. */
-    const ignored: FactoryAsk = { ...base, harness: 'claude_code', sent_at: null, answerable_in: ['tab'], terminal_reason: 'still_asks' };
-    const view = render(list([ignored]));
+       and keeps the Allow the Inbox sent on it. */
+    const returned: FactoryAsk = { ...base, harness: 'claude_code', sent_at: base.opened_at, decision: 'allow_once', answerable_in: ['tab'], terminal_reason: 'still_asks' };
+    const view = render(list([returned]));
     const line = screen.getByText('Claude Code still asks in its Terminal.');
     const open = screen.getByRole('button', { name: 'Open Terminal' });
     expect(line.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByText('Sent')).toBeNull();
-    view.rerender(list([{ ...ignored, terminal_reason: null }]));
+    expect(screen.getByText(/· Answer in its terminal$/)).toBeVisible();
+    expect(screen.queryByText(/Sent$/)).toBeNull();
+    for (const answer of ['Allow once', 'Deny']) expect(screen.queryByRole('button', { name: answer })).toBeNull();
+    /* A tool that only a person may approve opens for the Terminal with no answer sent. */
+    view.rerender(list([{ ...returned, sent_at: null, decision: null }]));
+    expect(screen.getByText('Claude Code still asks in its Terminal.')).toBeVisible();
+    view.rerender(list([{ ...returned, sent_at: null, decision: null, terminal_reason: null }]));
     expect(screen.queryByText('Claude Code still asks in its Terminal.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Open Terminal' })).toBeVisible();
-    view.rerender(list([{ ...ignored, state: 'answered_in_tab' }]));
+    view.rerender(list([{ ...returned, state: 'answered_in_tab' }]));
     expect(screen.queryByText('Claude Code still asks in its Terminal.')).toBeNull();
+  });
+
+  it("says Sent once the returned ask's prompt is gone, with the Inbox's answer still on it", () => {
+    const returned: FactoryAsk = { ...base, harness: 'claude_code', sent_at: base.opened_at, decision: 'allow_once', answerable_in: ['tab'], terminal_reason: 'still_asks' };
+    const view = render(list([returned]));
+    view.rerender(list([{ ...returned, answerable_in: ['inbox', 'tab'], terminal_reason: null }]));
+    expect(screen.getByText(/· Sent$/)).toBeVisible();
+    expect(screen.queryByText('Claude Code still asks in its Terminal.')).toBeNull();
+    for (const answer of screen.queryAllByRole('button', { name: /^(Allow once|Deny)$/ })) expect(answer).toBeDisabled();
+  });
+
+  it("says in a returned ask's row to answer in the terminal, with Open Terminal and no Allow", async () => {
+    const returned: FactoryAsk = { ...base, harness: 'claude_code', sent_at: base.opened_at, decision: 'allow_once', answerable_in: ['tab'], terminal_reason: 'still_asks' };
+    render(<FactoryAskCards layout="rows" asks={[returned]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+    const row = within(askRow(/touch probe-1\.txt/));
+    expect(row.getByText('Answer in its terminal')).toBeVisible();
+    expect(row.queryByText('Sent')).toBeNull();
+    for (const answer of ['Allow once', 'Deny']) expect(row.queryByRole('button', { name: answer })).toBeNull();
+    await userEvent.click(row.getByRole('button', { name: 'Open Terminal' }));
+    expect(onOpenTerminal).toHaveBeenCalledExactlyOnceWith(base.session_id, base.project_id);
+    expect((await openDetails()).getByText('Claude Code still asks in its Terminal.')).toBeVisible();
+    expect(onAnswer).not.toHaveBeenCalled();
   });
 
   it('removes the pending refusal when a plan closes and shows the known withdrawal reason', () => {
@@ -588,25 +665,24 @@ describe('shared ask outcomes and controls', () => {
 describe('Codex · MindsHub engine asks', () => {
   /* As the sidecar's snapshot carries it: cowork-server's engine_asks.py
      names the tool "command" only on the opening event, and prepare_opening
-     copies a tool name into an mcp_tool or other grant only. The rule is here
-     to show the card never offers one; the sidecar writes none. */
+     copies a tool name into an mcp_tool or other grant only. */
   const engine: FactoryAsk = { ...base, source: 'engine', harness: 'codex_engine', summary: 'Run curl?', expiry_effect: 'deny',
-    grant: { type: 'command', command: 'curl -sI https://example.com', paths: [], hosts: [], remember: 'curl -sI' } };
+    grant: { ...base.grant!, command: 'curl -sI https://example.com' } };
   const engineQuestion: FactoryAsk = { ...engine, kind: 'question', grant: null, expiry_effect: 'no_answer', summary: 'Before I plan',
     questions: [{ text: 'Which parser?', options: choices('peg', 'lalr'), multi_select: false, is_other: false }] };
   function cards(asks: FactoryAsk[], onOpenAgent = vi.fn()) {
     return <FactoryAskCards asks={asks} onAnswer={onAnswer} onOpenAgent={onOpenAgent} onOpenTerminal={onOpenTerminal} />;
   }
 
-  it('offers Allow once and Deny on a command, never a rule, and ends allowed once by you', async () => {
+  it('offers Allow once and Deny on a command, no note, and ends allowed once by you', async () => {
     const view = render(cards([{ ...engine, expires_at: new Date(Date.now() + 3_600_000).toISOString() }]));
     expect(screen.getByText('curl -sI https://example.com')).toBeVisible();
     expect(screen.getByText(/Time left: 60 min/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Deny' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Allow and remember' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Deny with a note' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Allow once' }));
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(engine.ask_id, { decision: 'allow_once', rule: null });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(engine.ask_id, { decision: 'allow_once' });
     view.rerender(cards([{ ...engine, sent_at: base.opened_at }]));
     expect(screen.getByText(/· Sent$/)).toBeVisible();
     view.rerender(cards([{ ...engine, state: 'answered', decision: 'allow_once' }]));
@@ -614,9 +690,18 @@ describe('Codex · MindsHub engine asks', () => {
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
   });
 
+  it("offers the engine's own session choice for the task", async () => {
+    render(cards([{ ...engine, grant: { ...engine.grant!, command: 'npm test', choices: [
+      { decision: 'allow_session', keeps: ['npm test'], warning: 'editable_scripts' }] } }]));
+    expect(screen.getByText('For the rest of this task.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Always allow commands that start with npm test' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Always allow commands that start with npm test · Click again to allow' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(engine.ask_id, { decision: 'allow_session' });
+  });
+
   it('sends a page-only permission and a secret question to the agent’s Chat, never its terminal', async () => {
     const onOpenAgent = vi.fn();
-    const fileChange = { ...engine, grant: { type: 'file_write', command: null, paths: [], hosts: [], remember: null }, answerable_in: ['tab' as const] };
+    const fileChange = { ...engine, grant: { type: 'file_write', command: null, paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] }, answerable_in: ['tab' as const] };
     const view = render(cards([fileChange], onOpenAgent));
     expect(screen.getByText(/· Answer this on the agent’s page$/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
@@ -777,7 +862,7 @@ describe('Codex · MindsHub engine asks', () => {
     expect(within(otherCard).getByText(/· Time is up$/)).toBeVisible();
     expect(within(otherCard).getByRole('button', { name: 'Allow once' })).toBeDisabled();
     await act(async () => { fireEvent.click(within(engineCard).getByRole('button', { name: 'Allow once' })); });
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(engine.ask_id, { decision: 'allow_once', rule: null });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(engine.ask_id, { decision: 'allow_once' });
   });
 
   it('reads moved_on as the agent’s own answer, says so, and drops the engine’s deadline until its record closes the ask', async () => {
@@ -866,7 +951,7 @@ describe('Codex · MindsHub engine asks', () => {
 describe('Codex tab asks', () => {
   const SANDBOX = 'Codex may run it outside its sandbox.';
   const BELOW = 'Or answer in the Terminal below. The first answer counts.';
-  const curl = { type: 'command', command: 'curl -sI https://api.github.com', paths: [], hosts: [], remember: null };
+  const curl = { type: 'command', command: 'curl -sI https://api.github.com', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] };
   /* A Codex tab's permission as the sidecar opens it from Codex's
      PermissionRequest hook: held for the Inbox for 30 seconds from its
      opening, while Codex's Terminal shows only a status line, and then left
@@ -901,7 +986,7 @@ describe('Codex tab asks', () => {
     expect(screen.getByRole('button', { name: 'Deny' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Allow once' }));
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'allow_once', rule: null });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'allow_once' });
     /* A turn that ends in Codex closes the ask as answered in its tab, and
        Codex then runs nothing more for it. */
     view.rerender(list([held({ state: 'answered_in_tab' })]));
@@ -953,6 +1038,18 @@ describe('Codex tab asks', () => {
     }
   });
 
+  /* macOS can draw a native title at the window's top left, far from the
+     row, so the row's note shows whole in the app's hint beside it. */
+  it("shows a row's sandbox note whole in the app's hint, with no native title", async () => {
+    render(<FactoryAskCards layout="rows" asks={[held()]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+    const note = document.querySelector<HTMLElement>('.factory-ask-row__note')!;
+    expect(note).toHaveTextContent(SANDBOX);
+    expect(note).not.toHaveAttribute('title');
+    await userEvent.hover(note);
+    await waitFor(() => expect(Array.from(document.querySelectorAll('[data-side]'), element => element.textContent)).toContain(SANDBOX));
+    expect(screen.getByRole('button', { name: 'Allow once' })).toHaveAccessibleDescription(SANDBOX);
+  });
+
   it('says nothing about the Terminal below while the Inbox holds it, where a Claude Code card does', () => {
     const below = (ask: FactoryAsk) => <FactoryAskCards asks={[ask]} terminalBelow onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />;
     const view = render(below(held()));
@@ -984,9 +1081,9 @@ describe('Codex tab asks', () => {
     const row = askRow(/curl -sI/);
     const note = within(row).getByText(SANDBOX);
     expect(note).toBeVisible();
-    /* The note gives way before the command (ask-cards.css), and its hover shows it whole. */
+    /* The note gives way before the command (ask-cards.css), and its hover shows it whole in the app's hint. */
     expect(note).toHaveClass('factory-ask-row__note');
-    expect(note).toHaveAttribute('title', SANDBOX);
+    expect(note).not.toHaveAttribute('title');
     expect(within(row).getByRole('button', { name: /Allow once/ })).toBeEnabled();
     expect(within(row).getByRole('button', { name: /Allow once/ })).toHaveAccessibleDescription(SANDBOX);
     expect(within(row).getByRole('button', { name: 'Deny' })).toBeEnabled();
@@ -1567,7 +1664,7 @@ describe('the one-box card', () => {
   });
 
   it('keeps the summary when a grant names nothing to ask about', () => {
-    render(list([{ ...base, summary: 'Use a tool?', grant: { type: 'other', command: null, tool_name: null, paths: [], hosts: [], remember: null } }]));
+    render(list([{ ...base, summary: 'Use a tool?', grant: { type: 'other', command: null, tool_name: null, paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } }]));
     expect(heading()).toHaveTextContent('Use a tool?');
   });
 
@@ -1987,6 +2084,20 @@ describe('a History row', () => {
     expect(chip({ ...question, state: 'answered_in_tab', decision: null })).toHaveTextContent(/^Agent reports it moved on$/);
     cleanup();
     expect(chip({ ...antonQuestion, state: 'answered_in_tab', decision: null })).toHaveTextContent(/^Answered in the agent’s chat$/);
+  });
+
+  it.each([
+    ['allow_rule', null, 'Not asked again', 'go'],
+    ['allow_edits', null, 'Edits accepted', 'go'],
+    ['allow_auto', null, 'Auto mode on', 'go'],
+    ['deny', 24, 'Denied with a note', 'refused'],
+    ['deny', null, 'Denied', 'refused'],
+  ] as const)("names a permission's answer by its choice: %s with a note of %s characters", (decision, answerChars, text, tone) => {
+    const answer = chip(closed({ decision, answer_chars: answerChars }));
+    expect(answer).toHaveTextContent(new RegExp(`^${text}$`));
+    expect(answer).toHaveClass('factory-answer__chip--' + tone);
+    /* History keeps only that a note was sent, never its words. */
+    expect(screen.getByRole('listitem')).not.toHaveTextContent('Run the unit tests only.');
   });
 
   const rule: RuleItem = { slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', scope: 'project', quote: null, quote_turn_id: null,

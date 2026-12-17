@@ -24,6 +24,7 @@ import type { FactoryNotificationBridge } from '../../shared/factory-notificatio
 import type { FactoryHealthBridge } from '../../shared/factory-cli';
 import type { FactoryRecordsBridge } from '../../shared/factory-records';
 import type { CoordinatorLineBox } from '../../shared/factory-send-queue';
+import type { KeptLine } from '../../shared/factory-contract';
 import type { UserTerminalBridge } from '../../shared/user-terminal';
 import type { CodeFolderPickOptions, CodeFolderPickResult } from '../../shared/code-folder-pick';
 import type {
@@ -863,6 +864,13 @@ export const factoryChatDrafts = factoryChatDraftsHost(isElectron ? bridge.facto
    person's Sign off on the answered sign-off `askId`. */
 export async function deliverFactorySignOff(sessionId: string, askId: string) {
   return factorySendQueue.deliverSignOff?.(sessionId, askId) ?? { kind: 'failed', failure: 'unavailable' } as const;
+}
+
+/* Types a kept card's Ask again or Answer (`kept`) into the hosted tab of
+   `sessionId`, for the kept card `askId`. The sidecar builds the line when
+   desktop main writes the send record. */
+export async function answerFactoryKeptAsk(sessionId: string, askId: string, kept: KeptLine) {
+  return factorySendQueue.answerKept?.(sessionId, askId, kept) ?? { kind: 'failed', failure: 'unavailable' } as const;
 }
 
 /* Types the coordinator line of `box` for the work item or to-do

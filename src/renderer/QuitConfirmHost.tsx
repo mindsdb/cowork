@@ -1,17 +1,35 @@
 import { useEffect, useRef, useState } from 'react';
 import { diagnostic } from '../shared/diagnostics';
+import type { KeptOnQuit } from '../shared/factory-contract';
 import type { QuitAsk } from '../shared/factory-launch';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './cowork/components/ui/Modal';
 import Button from './cowork/components/ui/Button';
 import { agentTitle } from './cowork/factory/agents/agentsLabels';
-import { useTranslation } from './lib/i18n';
+import type { TFunction } from 'i18next';
+import { currentLocale, useTranslation } from './lib/i18n';
 import { factoryLaunch } from './platform/host';
+
+/* The line that counts what waits for the user after the quit: "2 plans
+   and a question are waiting for you. They'll still be in your Inbox." Its
+   parts are the non-zero counts, in the order plans, questions, requests,
+   joined as the locale joins a list, with the first letter upper-cased. */
+function keptLine(t: TFunction, kept: KeptOnQuit, locale: string): string {
+  const parts = [
+    kept.plans > 0 && t('quitDialog.keptPlans', { count: kept.plans }),
+    kept.questions > 0 && t('quitDialog.keptQuestions', { count: kept.questions }),
+    kept.requests > 0 && t('quitDialog.keptRequests', { count: kept.requests }),
+  ].filter((part): part is string => typeof part === 'string');
+  const listed = new Intl.ListFormat(locale, { type: 'conjunction' }).format(parts);
+  const items = listed.charAt(0).toLocaleUpperCase(locale) + listed.slice(1);
+  return t('quitDialog.kept', { items, count: kept.plans + kept.questions + kept.requests });
+}
 
 /*
  * The question desktop main asks before a quit while hosted agents run. Each
  * agent that comes back at the next open is named by its kind, with its work
  * item's title or, for the coordinator, its project, and one line counts the
- * stopped agents, which stay stopped. Once the dialog is drawn it tells main
+ * stopped agents, which stay stopped. Another counts the plans, questions,
+ * and draft PR or Linear requests that wait for the user as kept cards. Once the dialog is drawn it tells main
  * so, and main waits for Quit, which lets the quit go on, or Cancel, which
  * keeps Cowork running. Main quits on its own only when no dialog says it was
  * drawn, and withdraws the ask, which closes the dialog. Mounted by App.tsx
@@ -60,6 +78,10 @@ export default function QuitConfirmHost() {
         </>}
         {ask.stoppedCount > 0 && <p className="s-body" style={{ margin: ask.agents.length > 0 ? '12px 0 0' : 0 }}>
           {t('quitDialog.stopped', { count: ask.stoppedCount })}
+        </p>}
+        {/* An older shell's ask carries no count, which reads as none. */}
+        {ask.kept && <p className="s-body" style={{ margin: ask.agents.length > 0 || ask.stoppedCount > 0 ? '12px 0 0' : 0 }}>
+          {keptLine(t, ask.kept, currentLocale())}
         </p>}
       </ModalBody>
       <ModalFooter cancel={<Button variant="subtle" onClick={cancel}>{t('quitDialog.cancel')}</Button>}>

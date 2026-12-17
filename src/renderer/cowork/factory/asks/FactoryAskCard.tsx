@@ -12,22 +12,23 @@ import { useOpenFactoryProjectKinds } from '../projectSettings/FactoryProjectSet
 import { DecisionTray } from '../../code/DecisionTray';
 import { effortLabel } from '../../code/reasoning';
 import { ActionBar, shortcutHint, type ActionBarProps } from '../../components/ui/ActionBar';
-import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
+import { Tooltip } from '../../components/ui/Tooltip';
 import { Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
-import { oneLineText, textUnderOneLine } from '../../../../shared/factory-one-line';
+import { oneLineText } from '../../../../shared/factory-one-line';
 import {
   FINAL_HANDOFF_WITHDRAWAL, LIBRARY_MAX_BODY_BYTES, LINEAR_ANSWER_REFUSALS, LINEAR_DECISIONS, LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS,
   PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type WorkItemMode,
 } from '../../../../shared/factory-contract';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
-  isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type AutoStartHold, type FactoryAsk, type PlanAnswer,
+  isHookPlan, isHookQuestion, isPageQuestion, LASTING_ALLOWS, optionValue, takesTypedAnswer, type AskAnswer, type AutoStartHold, type FactoryAsk, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
 import { LinearTicketForm, LinearWritePreview } from './LinearWritePreview';
 import { DraftPrFailureText, DraftPrLines } from './DraftPrLines';
+import { PermissionChoices, PermissionRequest } from './PermissionChoices';
 import { AutoTag, autoTagKind, TaggedLine } from './AutoTag';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { formatMegabytes } from '../library/sourcePages';
@@ -44,6 +45,8 @@ import {
 } from './AskRow';
 import { PlanBox, PlanLineWait, planFirstLine, PlanPickRows, planRestartLine, UntypedNoteAlert } from './PlanAsk';
 import { ScrollBox } from './ScrollBox';
+import { AskText, LegendText, OptionText, optionNaming } from './AskText';
+import { KeptAskCard } from './KeptAskCard';
 import { useAskDraft, useLinearTicketDraft, usePlanRowsDraft } from './askDrafts';
 import { openingPlanRows, planRestart } from './planRestart';
 import { openFactoryAgentPage } from '../agent/agentPage';
@@ -190,6 +193,13 @@ const withdrawalLabels = new Map([
      covers the conversation the plan was reported in (cowork-server's
      withdraw_hosted_plan_on_conversation_change, cowork/factory/handoffs.py). */
   ['Conversation changed', 'conversationChanged'],
+  /* The tab's MCP client canceled a draft PR or Linear call while its card
+     was open, as the user's Esc does (REQUEST_CANCELED in cowork-server's
+     cowork/factory/ask_broker.py). */
+  ['Request canceled', 'requestCanceled'],
+  /* Dismiss closed a kept card whose line was already queued
+     (DISMISSED_WHILE_SENT in cowork-server's cowork/factory/ask_broker.py). */
+  ['Dismissed', 'dismissed'],
   /* The sidecar closes a flow's last agent's hand-off as it records it, so
      its closing note asks nothing and waits only in History. */
   [FINAL_HANDOFF_WITHDRAWAL, 'workDone'],
@@ -317,7 +327,7 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   if (ask.state === 'answered' && ask.linear_write) return linearDecision(ask) ?? 'answered';
   if (ask.state === 'answered' && (ask.kind === 'permission' || isDraftPrAsk(ask))) {
     if (ask.decision === 'allow_once') return 'allowed';
-    if (ask.decision === 'allow_rule') return 'remembered';
+    if (isOneOf(LASTING_ALLOWS, ask.decision)) return 'remembered';
     if (ask.decision === 'deny') return 'denied';
   }
   /* A coordinator's proposal closed with Not now; a hand-off's Not now holds its work. */
@@ -329,7 +339,9 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
      did not move on without them. */
   if (ask.state === 'answered_in_tab' && isAntonAsk(ask)) return 'answeredInChat';
   if (ask.state === 'open') {
-    if (ask.sent_at) return 'sent';
+    /* An ask whose prompt still shows after its Allow keeps `sent_at`, and it
+       waits on the user in the Terminal. */
+    if (ask.sent_at && ask.terminal_reason !== 'still_asks') return 'sent';
     if (tabOnly && (isEngineAsk(ask) || isAntonAsk(ask))) return 'onAgentPage';
     /* A hook's draft PR or Linear ask: the Terminal's allow only lets the
        call reach the tool, which then takes the ask over and waits for the
@@ -346,11 +358,14 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
    color its answer takes: green for a go, amber for an answer that
    holds or redoes the work, and red for a refusal. */
 const HISTORY_DECISIONS: Readonly<Record<string, AnswerTone>> = {
-  allow_once: 'go', allow_rule: 'go', allow: 'go', deny: 'refused', start: 'go', not_now: 'held', sign_off: 'go', send_back: 'held',
+  allow_once: 'go', allow: 'go', deny: 'refused', start: 'go', not_now: 'held', sign_off: 'go', send_back: 'held',
+  ...Object.fromEntries(LASTING_ALLOWS.map(decision => [decision, 'go'])),
   plan_accepted: 'go',
   rerun: 'held', approve_review_edits: 'go', keep: 'go', revert: 'refused', end_agent: 'refused', keep_running: 'held',
   save: 'go', edit: 'go', drop: 'refused',
   create_ticket: 'go', create_sub_issues: 'go', update_issue: 'go',
+  /* A kept card's: Dismiss, and the line Ask again or Answer typed. */
+  dismiss: 'refused', ask_again: 'held', answer: 'go',
 };
 export type AnswerTone = 'go' | 'held' | 'refused' | 'neutral';
 
@@ -388,6 +403,8 @@ export function historyAnswer(ask: FactoryAsk, t: Translate, models?: AskCardPro
     answer = { text: decision || t(ask.answer_text || ask.answer_chars ? 'history.answers.own' : 'asks.states.answered'), tone: 'neutral' };
   } else if (ask.state !== 'answered') answer = { text: t('asks.states.' + stateLabel(ask, false, false)), tone: 'neutral' };
   else if (decision === 'start' && ask.go_pick) answer = { text: pickAnswer(ask.go_pick, t, models), tone: 'neutral' };
+  /* A Deny's note stays with the agent: History keeps only that one was sent. */
+  else if (decision === 'deny' && ask.kind === 'permission' && ask.answer_chars) answer = { text: t('history.answers.denyWithNote'), tone: 'refused' };
   else if (Object.hasOwn(HISTORY_DECISIONS, decision)) answer = { text: t('history.answers.' + decision), tone: HISTORY_DECISIONS[decision] };
   else answer = { text: t('asks.states.answered'), tone: 'neutral' };
   return ask.answered_in === 'auto' ? { ...answer, text: t('history.byAuto', { answer: answer.text }) } : answer;
@@ -447,45 +464,10 @@ function commandFirstLine(command: string): [line: string, more: boolean] {
   return [line, rest.length > 0];
 }
 
-/* An option's label, with the Codex engine's description of it on a second
-   line. The control takes its accessible name from the label alone
-   (optionNaming), and the description becomes its accessible description. */
-function OptionText({ id, option, suggested }: { id: string; option: AskOption; suggested: boolean }) {
-  const { t } = useTranslation('factory');
-  return <span className="factory-ask__option">
-    {suggested
-      ? <span><span id={id}>{option.label}</span><span id={id + '-suggested'} className="factory-start__suggested">{t('startBox.suggested')}</span></span>
-      : <span id={id}>{option.label}</span>}
-    {option.description && <small id={id + '-description'}>{option.description}</small>}
-  </span>;
-}
-
-/* The control's accessible name is the option's label alone; the Suggested
-   tag the agent's question put on it and the option's description describe it. */
-function optionNaming(id: string, option: AskOption, suggested: boolean) {
-  const described = [suggested && id + '-suggested', option.description && id + '-description'].filter(Boolean).join(' ');
-  return { 'aria-labelledby': id, 'aria-describedby': described || undefined };
-}
-
 /* Whether `text` holds more than `max` code points, as the sidecar's models
    count them. */
 function overLimit(text: string, max: number): boolean {
   return text.length > max && Array.from(text).length > max;
-}
-
-/* A hand-off's, a plan's or a question's text as Markdown, with its line
-   breaks as written: in a row's Details, in History's, and on the card under
-   the one line of a hand-off or a question. Sign off adds a hand-off's text to
-   the work item's description as written, so the words Markdown would hide
-   show as text (MarkdownContent's asWritten): raw HTML, link definitions,
-   footnotes, images, link targets and titles, code fence labels, every table
-   cell and formulas as text. A code line past the box's edge is marked.
-   `headingShift` moves the text's headings under the view's own: 3 on the
-   card, under its h3 question, and 1 in a Details popup, under its h2
-   title. */
-function AskText({ text, headingShift }: { text: string; headingShift: number }) {
-  return <MarkdownContent text={text} softBreaks neutralizeLoopback enableForms={false} enableCharts={false}
-    asWritten codeOverflowCue headingShift={headingShift} />;
 }
 
 /* A card's link to its whole summary or question in a popup, as a row's
@@ -542,13 +524,6 @@ function DetailsQuestion({ headings, id }: { headings: AskHeadings; id?: string 
   </>;
 }
 
-/* The text under the legend of one question in a set, as the card draws it
-   under its own heading. Null when the legend says all of it. */
-function LegendText({ text }: { text: string }) {
-  const under = textUnderOneLine(text);
-  return under && <div className="factory-ask-details__text"><AskText text={under} headingShift={3} /></div>;
-}
-
 /* The input added to a Claude Code plan as Approve plan and Keep planning
    send it, and whether it runs past the sidecar's bound. */
 interface PlanInput {
@@ -582,7 +557,19 @@ function AutoStartHoldLine({ reason, agent, kind, projectId }: {
 /* The most choices a Claude Code agent's own question offers on its row. */
 const ROW_CHOICES_MAX = 4;
 
-export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
+/** An ask's card, row or History line. A kept card (`kept_ask`) draws
+ * with KeptAskCard while it shows as a card or a row, with its line's
+ * state in History's words once it closes; History draws it as any other
+ * ask. */
+export function FactoryAskCard(props: AskCardProps) {
+  const { t } = useTranslation('factory');
+  const { ask, layout = 'card' } = props;
+  if (ask.kind !== 'kept_ask' || layout === 'history') return <LiveAskCard {...props} />;
+  return <KeptAskCard ask={ask} agent={props.agent} workItem={props.workItem} onAnswer={props.onAnswer} onErrorChange={props.onErrorChange}
+    layout={layout} closedLine={ask.state === 'open' ? null : historyAnswer(ask, t).text} />;
+}
+
+function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
   layout = 'card', keptError = null, keptNote, onErrorChange }: AskCardProps) {
   const { t } = useTranslation('factory');
   const row = layout === 'row';
@@ -599,7 +586,6 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   const rowElement = useRef<HTMLDivElement>(null);
   /* The answer Retry sends again after it failed to send. */
   const lastAnswer = useRef<AskAnswer | null>(null);
-  const [remember, setRemember] = useState(false);
   /* Every copy of the card shares its note (askDrafts). */
   const [note, setNote] = useAskDraft(ask);
   const [editingNote, setEditingNote] = useState(false);
@@ -648,9 +634,6 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
      engine ask's deadline to the engine, which counts its own and takes an
      answer past this clock's, as after a sleep, until its record closes the ask. */
   const elapsed = seconds === 0 && !engine;
-  /* The engine keeps whatever command prefix it proposes, so its card never
-     offers a rule even when a grant names one. */
-  const rule = engine ? null : ask.grant?.remember ?? null;
   const tabOnly = askTabOnly(ask);
   const canAnswer = answerableNow(ask) && !movedOn && !tabOnly && !elapsed && !busy;
   /* The sidecar holds an ask behind an older one of its agent that the Inbox
@@ -754,7 +737,6 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     setDraftFor({ open, sentAt: ask.sent_at });
     if (!open || ask.sent_at) {
       setReplies([]);
-      setRemember(false);
       setFailure(null);
     }
   }
@@ -859,6 +841,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   const actions: ActionBarProps = {};
   /* Whether the secondary action sends a sign-off back, so the note box shows. */
   let sendsBack = false;
+  /* Whether the third action denies with a note, so the note box shows. */
+  let deniesWithNote = false;
   const openedSeq = ask.opened_seq;
   /* Every launch failure but go_check_unanswered comes after the go check
      wrote the go, and a first agent's go moves its work item to In progress.
@@ -878,16 +862,24 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     actions.secondary = { label: t('asks.notNow'), disabled: !canAnswer,
       onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq, memory_level: memoryLevel }) };
   } else if (open && !tabOnly && !ask.secret && ask.kind === 'permission') {
+    /* ⌘↵ is always Allow once. A plain Deny stops a Claude Code agent, as
+       its Terminal's No does, and Deny with a note lets it go on with the
+       note. The lasting choices are in the card's body (PermissionChoices).
+       The engine takes no note. */
     const describedBy = queued ? queuedLineId : outsideSandbox ? sandboxLineId : undefined;
     actions.primary = {
-      label: t(remember ? 'asks.confirmRule' : 'asks.allow'), shortcut: 'Meta+Enter', disabled: !canAnswer, describedBy,
-      onClick: () => void send(remember && rule
-        ? { decision: 'allow_rule', rule } : { decision: 'allow_once', rule: null }),
+      label: t('asks.allow'), shortcut: 'Meta+Enter', disabled: !canAnswer, describedBy,
+      onClick: () => void send({ decision: 'allow_once' }),
     };
-    actions.secondary = { label: t('asks.deny'), disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny', rule: null }) };
-    if (rule) actions.tertiary = {
-      label: t(remember ? 'asks.cancelRule' : 'asks.remember'), disabled: !canAnswer, onClick: () => setRemember(!remember),
-    };
+    actions.secondary = { label: t('asks.deny'), disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
+    if (!engine) {
+      deniesWithNote = true;
+      actions.tertiary = {
+        label: t(editingNote ? 'asks.permission.sendNote' : 'asks.permission.denyWithNote'),
+        disabled: !canAnswer || (editingNote && (!note.trim() || noteTooLong)),
+        onClick: () => editingNote ? void send({ decision: 'deny', note }) : setEditingNote(true),
+      };
+    }
   } else if (open && !tabOnly && !ask.secret && linear) {
     const describedBy = queued ? queuedLineId : undefined;
     actions.primary = {
@@ -1302,10 +1294,10 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
                 aria-describedby={planNoteTooLong ? radioGroupId + '-note-limit' : undefined} />
               {planNoteTooLong && <p role="alert" id={radioGroupId + '-note-limit'}>{t('handoff.noteLimit')}</p>}
             </>}
-            {editingNote && sendsBack && <>
-              <label className="factory-ask__question">{t('handoff.note')}
-                <textarea ref={noteInput} rows={2} aria-invalid={noteTooLong} aria-describedby={noteTooLong ? radioGroupId + '-note-limit' : undefined}
-                  disabled={!canAnswer} value={note} onChange={event => setNote(event.target.value)} />
+            {editingNote && (sendsBack || deniesWithNote) && <>
+              <label className="factory-ask__question">{t(deniesWithNote ? 'asks.permission.note' : 'handoff.note')}
+                <Textarea ref={noteInput} className="text-sm" rows={2} aria-invalid={noteTooLong}
+                  aria-describedby={noteTooLong ? radioGroupId + '-note-limit' : undefined} disabled={!canAnswer} value={note} onChange={setNote} />
               </label>
               {noteTooLong && <p role="alert" id={radioGroupId + '-note-limit'}>{t('handoff.noteLimit')}</p>}
             </>}
@@ -1319,10 +1311,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
             {/* A draft PR card's question and lines already say what Allow
                 once runs, so the tool grant that every draft PR ask carries
                 draws no box of its own. */}
-            {ask.grant && !headings.grant && !draftPr && !linear && <div className="code-decision-tray__detail">
-              {[ask.grant.tool_name, ask.grant.command, ...ask.grant.paths, ...ask.grant.hosts].filter(Boolean).map((value, index) => <pre key={index}>{value}</pre>)}
-            </div>}
-            {remember && rule && <div className="code-decision-tray__detail"><code>{rule}</code></div>}
+            {ask.grant && !draftPr && !linear && <PermissionRequest grant={ask.grant} named={Boolean(headings.grant)} />}
+            {ask.grant && ask.kind === 'permission' && open && !tabOnly && !ask.secret && <PermissionChoices ask={ask} grant={ask.grant}
+              disabled={!canAnswer} onChoose={choice => void send({ decision: choice.decision })} />}
             {agentQuestion && open && !ask.secret && ask.files && ask.files.length > 0 &&
               <QuestionHunks key={JSON.stringify([ask.project_id, ask.storeEpoch, askProjectionKey(ask), ask.ask_id])} askId={ask.ask_id} paths={ask.files} />}
             {ask.kind === 'question' && !pageQuestion && open && !ask.sent_at && !tabOnly && ask.questions.map((question, index) => {
@@ -1532,7 +1523,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
        buttons what the card says under the question: why its answers are
        off behind an earlier ask, with a link to that ask's row, else that a
        Codex tab may run the command outside its sandbox. The note gives way
-       before the line does (ask-cards.css) and shows whole on hover, and the
+       before the line does (ask-cards.css) and shows whole in the app's hint
+       on hover, which opens beside it, and the
        buttons point at it. */
     const rowNoteText = errorMessage === null && !startOff && status === 'open'
       ? (queued ? earlierAskFirst : outsideSandbox ? t('asks.codexOutsideSandbox') : null) : null;
@@ -1553,9 +1545,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
        do, shows in place of a Claude Code plan's input state. */
     const rowNote = errorMessage !== null ? null : startOff ? <StartOffNote />
       : status !== 'open' ? <span className="factory-ask-row__state">{t('asks.states.' + status)}</span>
-      : rowNoteText ? (queued && onShowEarlierAsk
-        ? <button type="button" id={rowNoteId} className="factory-ask-row__note" title={rowNoteText} onClick={onShowEarlierAsk}>{rowNoteText}</button>
-        : <span id={rowNoteId} className="factory-ask-row__note" title={rowNoteText}>{rowNoteText}</span>) : planInputState;
+      : rowNoteText ? <Tooltip content={rowNoteText} side="top" align="start" className="break-words">{queued && onShowEarlierAsk
+        ? <button type="button" id={rowNoteId} className="factory-ask-row__note" onClick={onShowEarlierAsk}>{rowNoteText}</button>
+        : <span id={rowNoteId} className="factory-ask-row__note">{rowNoteText}</span>}</Tooltip> : planInputState;
     /* ⌘↵ presses the row's Start or primary. A Claude Code agent's plan
        takes the platform's chord, as its Details does. */
     function rowKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -1658,7 +1650,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
         {planLive && !folded && <Button size="sm" className="factory-ask__terminal" disabled={planAnswerOff}
           aria-describedby={queued ? queuedLineId : undefined}
           onClick={() => void send(planAnswer('send_back'))}>{t('asks.plan.keepPlanning')}</Button>}
-        {/* Beside the ActionBar, which holds three buttons: the permission card's Allow once, Deny and Allow and remember. */}
+        {/* Beside the ActionBar, which holds three buttons: the permission card's Allow once, Deny and Deny with a note. */}
         {showTerminal && !folded && <Button size="sm" className="factory-ask__terminal"
           onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
         {showAgent && !folded && <Button size="sm" className="factory-ask__terminal"

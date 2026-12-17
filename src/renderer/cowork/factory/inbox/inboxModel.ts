@@ -9,20 +9,21 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, askSource, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
+  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askProjectionKey, askSource, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
   parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
-  WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
-  type LinearChange, type LinearTicketDraft, type LinearWrite, type WorkItemChange, type WorkItemPriority,
+  WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type KeptAsk, type KeptShown, type MemoryChange,
+  type LinearChange, type LinearTicketDraft, type LinearWrite, type PermissionGrant, type WorkItemChange, type WorkItemPriority,
 } from '../asks/types';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
-  FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS, isOneOf, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
+  ASK_ID_MAX_CHARS, FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, KEPT_ACTIONS, KEPT_CUTS, KEPT_SHOWS, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS,
+  isOneOf, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
   type InboxNewLineCode, type InboxNewLineParams, type SessionState, type StartSignOff, type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
-import { isRemindedLater } from '../../../../shared/factory-notifications';
+import { isCoordinatorRequest, isRemindedLater } from '../../../../shared/factory-notifications';
 import { workItemAgents } from '../../../../shared/factory-worktree';
 import { diagnostic } from '../../../../shared/diagnostics';
 import type { WorkItem, WorkItemRepository } from '../workItems';
@@ -31,15 +32,17 @@ import { parseSuggestion } from '../start/coordinatorSuggestion';
 
 const LOGGER = 'renderer.factory';
 
-/* The seven ask kinds that put a work item under Needs you. An agent's own
+/* The eight ask kinds that put a work item under Needs you. An agent's own
    request to end (`session_close`) counts, so its work item waits on the
    user, while the agent's row stays where the sidecar puts it: SessionRow's
    group counts only the asks in WAITING_ASK_KINDS (cowork-server's
-   cowork/factory/session_state.py), never that request. A rule card
-   (`rule_proposal`), an outside-edit card (`memory_change`) and the
-   coordinator's change card (`work_item_change`) block nothing. */
+   cowork/factory/session_state.py), never that request. So does a kept card
+   (`kept_ask`): the sidecar counts it among NONBLOCKING_ASK_KINDS, since no
+   agent waits on it, and the window counts it because it waits on the user.
+   A rule card (`rule_proposal`), an outside-edit card (`memory_change`) and
+   the coordinator's change card (`work_item_change`) block nothing. */
 export const BLOCKING_ASK_KINDS: ReadonlySet<FactoryAsk['kind']> = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'session_close',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'session_close', 'kept_ask',
 ]);
 
 /* The literals a SessionRow carries, as cowork-server's
@@ -805,6 +808,60 @@ export function parseLinearWrite(value: unknown): LinearWrite | undefined {
   }
 }
 
+/* What a kept card shows, read as the branch of KeptShown its `shows`
+   names. */
+function keptShown(value: unknown): KeptShown {
+  const row = record(value);
+  const shows = oneOf(KEPT_SHOWS, row.shows);
+  switch (shows) {
+    case 'plan':
+      return { shows, plan: textOrEmpty(row.plan), plan_truncated: boolean(row.plan_truncated) };
+    case 'questions': {
+      const questions = askQuestions(row.questions);
+      if (!questions.length) throw new MalformedBody();
+      return { shows, questions };
+    }
+    case 'draft_pr': {
+      const head = record(row.draft_pr);
+      return { shows, draft_pr: {
+        repo: textOrEmpty(head.repo), head: textOrEmpty(head.head), base: textOrEmpty(head.base), title: textOrEmpty(head.title),
+      } };
+    }
+    case 'linear_write':
+      return { shows, linear_kind: oneOf(LINEAR_WRITE_KINDS, row.linear_kind), summary: textOrEmpty(row.summary) };
+  }
+}
+
+/** A `kept_ask` card's `kept` (KeptAsk in cowork-server's
+ * cowork/factory/ask_records.py), read strictly: a field out of shape, or a
+ * `shows`, `cut` or action this build doesn't know, throws MalformedBody, so
+ * a contract drift shows as a load error, never as a card whose buttons
+ * type a line it doesn't show. An Answer needs the questions it answers and
+ * the bound its box shows. */
+export function parseKeptAsk(value: unknown): KeptAsk {
+  const row = record(value);
+  const keptFrom = text(row.kept_from);
+  if (keptFrom.length > ASK_ID_MAX_CHARS) throw new MalformedBody();
+  const shown = keptShown(row.shown);
+  const actions = list(row.actions).map(action => oneOf(KEPT_ACTIONS, action));
+  /* Every kept card offers Dismiss. */
+  if (!actions.includes('dismiss')) throw new MalformedBody();
+  const answerMaxChars = row.answer_max_chars === null ? null : count(row.answer_max_chars);
+  if (answerMaxChars === 0) throw new MalformedBody();
+  if (actions.includes('answer') && (shown.shows !== 'questions' || answerMaxChars === null)) throw new MalformedBody();
+  return {
+    kept_from: keptFrom,
+    original_kind: oneOf(['plan_review', 'question', 'reaches_people'] as const, row.original_kind),
+    original_opened_at: stamp(row.original_opened_at),
+    cut: oneOf(KEPT_CUTS, row.cut),
+    shown,
+    actions,
+    answer_max_chars: answerMaxChars,
+    answer_may_have_reached: boolean(row.answer_may_have_reached),
+    ...(row.send_hold != null && { send_hold: oneOf(SEND_RECORD_REASONS, row.send_hold) }),
+  };
+}
+
 /* One row of a change card, read as the branch its action names. The
    answer's fields are missing or null until the card is answered. A refusal
    this build doesn't know reads as null, so the row still says it couldn't
@@ -844,6 +901,34 @@ function changeCard(row: Record<string, unknown>): Pick<FactoryAsk, 'changes' | 
   return { changes, undo_available: undo };
 }
 
+/* What a permission's Allow lets run. A choice this build doesn't know is
+   left out, so the card offers only what it can name, and Allow once and Deny
+   stay. A warning or a hidden-request reason it doesn't know fails the read:
+   dropping either would show a wide choice with no warning, or a request that
+   hides part of itself as whole. */
+function permissionGrant(value: unknown): PermissionGrant {
+  const grant = record(value);
+  stringFields(grant, ['type']);
+  return {
+    type: text(grant.type), tool_name: optionalText(grant.tool_name), command: optionalText(grant.command),
+    paths: texts(grant.paths), hosts: texts(grant.hosts),
+    arguments: list(grant.arguments).map(item => {
+      const argument = record(item);
+      stringFields(argument, ['name', 'value']);
+      return { name: argument.name as string, value: argument.value as string };
+    }),
+    patch: optionalText(grant.patch), program: optionalText(grant.program),
+    withheld: grant.withheld == null ? null : oneOf(WITHHELD_REASONS, grant.withheld),
+    choices: list(grant.choices).map(record).flatMap(choice => {
+      const decision = known(LASTING_ALLOWS, typeof choice.decision === 'string' ? choice.decision : null);
+      return decision ? [{
+        decision, keeps: texts(choice.keeps),
+        warning: choice.warning == null ? null : oneOf(CHOICE_WARNINGS, choice.warning),
+      }] : [];
+    }),
+  };
+}
+
 function ask(value: unknown): FactoryAsk {
   const row = record(value);
   text(row.ask_id);
@@ -878,13 +963,7 @@ function ask(value: unknown): FactoryAsk {
   }
   if (row.answered_at != null) stamp(row.answered_at);
   if (row.closed_at != null) stamp(row.closed_at);
-  if (row.grant != null) {
-    const grant = record(row.grant);
-    stringFields(grant, ['type']);
-    for (const key of ['command', 'tool_name', 'remember']) optionalText(grant[key]);
-    texts(grant.paths);
-    texts(grant.hosts);
-  }
+  const grant = row.grant == null ? null : permissionGrant(row.grant);
   const terminalReason = known(ASK_TERMINAL_REASONS, optionalText(row.terminal_reason));
   /* A page question's card names its page and opens it at the item's line,
      counted from 1. An Anton ask names the chat and question its answer goes to,
@@ -895,21 +974,30 @@ function ask(value: unknown): FactoryAsk {
   const draftPr = parseDraftPr(row.draft_pr);
   const linearWrite = parseLinearWrite(row.linear_write);
   if (linearWrite && (draftPr || row.kind !== 'reaches_people')) throw new MalformedBody();
+  /* Only a kept card carries `kept`, and it carries its copy there alone:
+     never a plan, questions, parts, a draft PR or a Linear write of its
+     own, which its card would show as the live ask's and answer as one. */
+  const kept = row.kind === 'kept_ask' ? parseKeptAsk(row.kept) : undefined;
+  if (row.kind !== 'kept_ask' && row.kept != null) throw new MalformedBody();
+  if (kept && (row.plan != null || questions.length > 0 || (row.parts != null && list(row.parts).length > 0) || draftPr || linearWrite)) {
+    throw new MalformedBody();
+  }
   /* The producer decides which card renders the ask. A sidecar from before
      `source` names none, and a newer one may name a producer this build
      doesn't know, so neither the MCP question card nor the engine card
      claims it. */
   /* Auto's answer and a plan's rows read as absent when this build can't
-     read them, so the ask waits on the user and shows no rows. */
+     read them, so the ask waits on the user and shows no rows. A kept
+     card's `kept` goes on as parsed above, never as sent. */
   const { plan_picks: planPicks, auto, auto_start_hold: startHold, auto_start_hold_personal_row: personalRow,
-    anton_write_approval: approval, launch_failure_reason: reopenReason, ...rest } = row;
+    anton_write_approval: approval, launch_failure_reason: reopenReason, kept: _sentKept, ...rest } = row;
   const shownPicks = parsePlanPicks(planPicks);
   const autoAnswer = parseAutoAnswer(auto);
   /* A write approval this build can't read is left out, as the sidecar
      leaves out one it can't read. */
   const writeApproval = parseAntonWriteApproval(approval);
   return {
-    ...(rest as unknown as FactoryAsk), questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
+    ...(rest as unknown as FactoryAsk), grant, questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
     agent_folder: parseAskAgentFolder(row.agent_folder),
     ...(writeApproval && { anton_write_approval: writeApproval }),
     ...(shownPicks && { plan_picks: shownPicks }),
@@ -919,6 +1007,7 @@ function ask(value: unknown): FactoryAsk {
     }),
     ...(draftPr && { draft_pr: draftPr }),
     ...(linearWrite && { linear_write: linearWrite }),
+    ...(kept && { kept }),
     /* Why the sidecar reopened the ask, read as the reasons this build
        names, and any other as `other`. */
     ...(reopenReason !== undefined && { launch_failure_reason: parseReopenReason(reopenReason) }),
@@ -1115,8 +1204,9 @@ export interface AgentPageAsks {
   /* Its terminal prompts. The newest open one is the dialog its Terminal shows. */
   prompts: FactoryAsk[];
   /* Every card the page shows: those prompts first, then its open hand-offs,
-     its open draft PR and Linear asks, the questions on the pages it wrote
-     and, on a Claude Code page, its open `ask_user` questions. */
+     its open draft PR and Linear asks, its open kept cards, the questions on
+     the pages it wrote and, on a Claude Code page, its open `ask_user`
+     questions. */
   cards: FactoryAsk[];
 }
 
@@ -1131,7 +1221,8 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
     projectId, workItemId, epoch, agent: id => (id === sessionId ? agent : undefined),
   }).filter(ask => ask.session_id === sessionId) : [];
   const own = asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask)
-    || (hostedClaude && isAgentQuestion(ask) && ask.state === 'open') || (isExternalWriteAsk(ask) && ask.state === 'open'))
+    || (hostedClaude && isAgentQuestion(ask) && ask.state === 'open') || (isExternalWriteAsk(ask) && ask.state === 'open')
+    || (ask.kind === 'kept_ask' && ask.state === 'open'))
     && ask.project_id === projectId && ask.work_item_id === workItemId && ask.session_id === sessionId);
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
 }
@@ -1338,4 +1429,27 @@ export function countUpdates(shown: InboxEntry[], latest: InboxEntry[]): number 
   }
   for (const gone of before.values()) if (isOpen(gone)) changed++;
   return changed;
+}
+
+/* What a coordinator request's entry in the Inbox's list shows and offers,
+   as the sidecar changes it: a sent answer, a prompt left to the Terminal,
+   a queue, a deadline, a Replace whose note is being written. While the list
+   holds, a change here turns the entry's buttons off. */
+export function requestRevision(ask: FactoryAsk): string {
+  return JSON.stringify([ask.state, ask.sent_at, ask.decision, ask.terminal_reason ?? null, ask.answerable_in, ask.queue_blocked,
+    ask.expires_at, ask.coordinator_writing ?? false]);
+}
+
+/* How many coordinator requests (isCoordinatorRequest) differ between what a
+   held list shows and the latest snapshot: come, gone or changed. */
+export function countRequestUpdates(held: InboxSnapshot, latest: InboxSnapshot): number {
+  const requests = (snapshot: InboxSnapshot) => new Map(snapshot.open_asks.filter(ask => isCoordinatorRequest(ask, snapshot.sessions))
+    .map(ask => [askProjectionKey(ask), requestRevision(ask)]));
+  const before = requests(held);
+  let changed = 0;
+  for (const [key, revision] of requests(latest)) {
+    if (before.get(key) !== revision) changed++;
+    before.delete(key);
+  }
+  return changed + before.size;
 }

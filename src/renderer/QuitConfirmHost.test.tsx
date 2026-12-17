@@ -35,6 +35,7 @@ const ASK: QuitAsk = {
     { flowAgent: 'coordinator', name: 'coord-engineering', workItemTitle: null, projectLabel: 'engineering' },
   ],
   stoppedCount: 0,
+  kept: null,
 };
 
 function push(ask: QuitAsk) {
@@ -76,7 +77,7 @@ describe('QuitConfirmHost', () => {
 
   it('says one agent in the singular', async () => {
     render(<QuitConfirmHost />);
-    push({ id: 'quit-1', agents: [ASK.agents[0]], stoppedCount: 0 });
+    push({ id: 'quit-1', agents: [ASK.agents[0]], stoppedCount: 0, kept: null });
     expect(await screen.findByText('1 agent is open. It comes back when you reopen Cowork.')).toBeVisible();
   });
 
@@ -94,11 +95,32 @@ describe('QuitConfirmHost', () => {
 
   it('promises no return when every agent is stopped', async () => {
     render(<QuitConfirmHost />);
-    push({ id: 'quit-1', agents: [], stoppedCount: 2 });
+    push({ id: 'quit-1', agents: [], stoppedCount: 2, kept: null });
     const dialog = within(await screen.findByRole('dialog', { name: 'Quit Cowork?' }));
     expect(dialog.getByText('2 stopped agents stay stopped.')).toBeVisible();
     expect(dialog.queryByText(/come back/)).toBeNull();
     expect(dialog.queryByRole('list')).toBeNull();
+  });
+
+  it('counts what waits in the Inbox after the quit, with only its non-zero parts, in the singular and the plural', async () => {
+    render(<QuitConfirmHost />);
+    push({ ...ASK, kept: { plans: 2, questions: 1, requests: 0 } });
+    const dialog = within(await screen.findByRole('dialog', { name: 'Quit Cowork?' }));
+    expect(dialog.getByText('2 plans and a question are waiting for you. They’ll still be in your Inbox.')).toBeVisible();
+
+    push({ ...ASK, id: 'quit-8', kept: { plans: 0, questions: 0, requests: 1 } });
+    expect(await dialog.findByText('A draft PR or Linear request is waiting for you. It’ll still be in your Inbox.')).toBeVisible();
+
+    push({ ...ASK, id: 'quit-9', kept: { plans: 1, questions: 3, requests: 2 } });
+    expect(await dialog.findByText(
+      'A plan, 3 questions, and 2 draft PR or Linear requests are waiting for you. They’ll still be in your Inbox.')).toBeVisible();
+  });
+
+  it('shows no count line when main sends none', async () => {
+    render(<QuitConfirmHost />);
+    push(ASK);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Quit Cowork?' }));
+    expect(dialog.queryByText(/waiting for you/)).toBeNull();
   });
 
   it('tells main it drew the dialog, by the ask id, each time main pushes the ask', async () => {

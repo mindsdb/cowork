@@ -292,11 +292,14 @@ export type SidecarAnswer<T> =
   | { readonly kind: 'refused'; readonly status: number; readonly refusal: TrayRefusal | SendRecordRefusal | null }
   | { readonly kind: 'unavailable' };
 
-/* A send record write's answer (SendRecordAnswer), as desktop main reads it. */
+/* A send record write's answer (SendRecordAnswer), as desktop main reads it.
+   `text` is the record's text, which a kept card's record gets from the
+   sidecar's claim: the line desktop main types for it. */
 export interface RecordAnswer {
   readonly state: SendRecordState;
   readonly reason: SendRecordReason | null;
   readonly agentName: string;
+  readonly text: string | null;
   readonly delivered: 'to_type' | 'queued' | null;
   readonly harness: TrayWriterHarness;
   readonly writerState: 'idle' | 'working' | null;
@@ -456,12 +459,13 @@ export function parseRecordAnswer(body: unknown): RecordAnswer | null {
   const recentPrompts = isRecord(body) ? readRecentPrompts(body.recent_prompts) : null;
   if (!isRecord(body) || !isRecord(record) || !isOneOf(SEND_RECORD_STATES, record.state)
     || !(record.reason === null || isOneOf(SEND_RECORD_REASONS, record.reason)) || typeof record.agent_name !== 'string'
+    || !(record.text === null || typeof record.text === 'string')
     || !(body.delivered === null || body.delivered === 'to_type' || body.delivered === 'queued')
     || (body.harness !== 'claude_code' && body.harness !== 'codex_tab')
     || !(body.writer_state === null || body.writer_state === 'idle' || body.writer_state === 'working')
     || typeof body.asked_since_prompt !== 'boolean' || !recentPrompts) return null;
   return {
-    state: record.state, reason: record.reason, agentName: record.agent_name, delivered: body.delivered, harness: body.harness,
+    state: record.state, reason: record.reason, agentName: record.agent_name, text: record.text, delivered: body.delivered, harness: body.harness,
     writerState: body.writer_state, askedSincePrompt: body.asked_since_prompt, recentPrompts,
   };
 }
@@ -954,15 +958,26 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   }
 
   /* The body of a `queued` record write: the first write, a release check
-     or an Edit. */
+     or an Edit. A kept card's record carries the card and its line's
+     decision instead of text: the sidecar builds the line. */
   function queuedWrite(entry: TextEntry, screen: TrayScreenRead | null, sendNow: boolean, retry = false): SendRecordWrite {
     return {
-      state: 'queued', session_id: entry.sessionId, box: entry.box, text: entry.text, reason: null, screen, send_now: sendNow, entered_at: null,
-      retry,
+      state: 'queued', session_id: entry.sessionId, box: entry.box, text: entry.box === 'kept_ask' ? null : entry.text, reason: null, screen,
+      send_now: sendNow, entered_at: null, retry,
       ...(entry.box === 'mail_delivery' ? { mail_batch_id: entry.mailBatchId } : {}),
       ...(entry.box === 'sign_off_delivery' ? { ask_id: entry.askId } : {}),
+      ...(entry.box === 'kept_ask' ? { ask_id: entry.askId, kept: entry.kept } : {}),
       ...(entry.box === 'coordinator_prepare' || entry.box === 'coordinator_suggest' ? { work_item_id: entry.workItemId } : {}),
     };
+  }
+
+  /* Takes a kept card's line from the record's answer, the sidecar's text,
+     and answers whether the entry has a line to type. Any other box's entry
+     carries its own text. */
+  function takesKeptLine(entry: TextEntry, answer: RecordAnswer): boolean {
+    if (entry.box !== 'kept_ask') return true;
+    if (answer.text !== null) entry.text = answer.text;
+    return entry.text !== '';
   }
 
   /* A record write that closes the record, or marks it written. */
@@ -1361,6 +1376,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     if (stopped || entry.scope !== deps.scope()) return UNAVAILABLE;
     if (!holds(entry)) return LEFT;
     entry.agentName = answer.agentName;
+    const lined = takesKeptLine(entry, answer);
     if (answer.delivered === null) {
       /* The writer's terminal is gone, and the record moved to `tab_gone`,
          or the record closed elsewhere. A record the sidecar flagged while
@@ -1377,6 +1393,13 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       const reason = holdReasonOf(answer.reason) ?? entry.reason;
       update(entry, reason, null, null, null);
       return sendsNow(mode) && reason === 'needs_you' ? DIALOG : { kind: 'held', reason, screen: null, cause: null, sendNowOff: null };
+    }
+    /* A kept card's record answered with no line to type: nothing types,
+       and the record closes, so the card takes another click. */
+    if (!lined) {
+      leave(entry);
+      await closeRecord(entry, 'removed', 'not_delivered');
+      return LEFT;
     }
     const { result, typing } = await typeAs(entry, (cancelled, writing) => typeText(
       entry, answer, answered.target,
@@ -1504,12 +1527,16 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       if (gone) return NO_AGENT;
       /* A new Sign off record's claim refused: the line already went, or
          isn't due (`claim_typed_line` in cowork-server's
-         cowork/factory/sign_off_line.py). */
-      return entry.box === 'sign_off_delivery' && answered.refusal === 'send_record_closed' ? NOT_DUE : TYPE_UNAVAILABLE;
+         cowork/factory/sign_off_line.py). So is a kept card's claim: the
+         card is no longer open or already sent, or doesn't offer the line
+         (`claim_kept_line` in cowork/factory/kept_asks.py). */
+      const claimRefused = (entry.box === 'sign_off_delivery' || entry.box === 'kept_ask') && answered.refusal === 'send_record_closed';
+      return claimRefused ? NOT_DUE : TYPE_UNAVAILABLE;
     }
     const answer = answered.value;
     entry.agentName = answer.agentName;
     const named = { id, agentName: answer.agentName };
+    const lined = takesKeptLine(entry, answer);
     /* The writer's terminal is gone, and the record closed `tab_gone`: the
        box keeps the text. */
     if (answer.delivered === null) {
@@ -1525,6 +1552,12 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       entry.reason = answer.delivered === 'queued' ? holdReasonOf(answer.reason) ?? entry.reason : ahead?.reason ?? entry.reason;
       add(entry);
       return { kind: 'queued', ...named, reason: entry.reason };
+    }
+    /* A kept card's record answered with no line to type: nothing types,
+       and the record closes, so the card takes another click. */
+    if (!lined) {
+      await closeRecord(entry, 'removed', 'not_delivered');
+      return TYPE_UNAVAILABLE;
     }
     const result = await typeText(entry, answer, answered.target, {
       sendAnyway: false, sendNow: false, screenOverKeys: false, cancelled: () => broken(since, request.sessionId) !== null,
@@ -1783,7 +1816,9 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   return {
     async type(request) {
       if (stopped) return TYPE_UNAVAILABLE;
-      const refusal = textRefusal(request.text);
+      /* The sidecar builds and bounds a kept card's line, so the request
+         carries no text to refuse. */
+      const refusal = request.box === 'kept_ask' ? null : textRefusal(request.text);
       if (refusal) return { kind: 'refused', refusal };
       /* A tab that exited and offers Resume takes the text into its queue. */
       if (!deps.terminal(request.sessionId) && !deps.resumable(request.sessionId)) return NO_AGENT;

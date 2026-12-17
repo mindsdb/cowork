@@ -132,6 +132,18 @@ describe('stateLine for an Anton agent whose turn was cut off', () => {
   });
 });
 
+describe('stateLine for an agent whose quit cut its step', () => {
+  const cut = (fields: Partial<InboxAgent>) => agent('s1', '00000001-0000-4000-8000-000000000001', {
+    line_code: 'interrupted_step', action_code: 'resume', state_since: minutesAgo(5), ...fields,
+  });
+
+  it('asks to continue once the restored agent reads Idle, and says it was interrupted while it reads Interrupted', () => {
+    expect(stateLine(t, inbox, cut({ group: 'idle', state: 'idle' }), NOW, 'en')).toBe('It was mid-turn. Continue?');
+    expect(stateLine(t, inbox, cut({ group: 'stopped', state: 'interrupted' }), NOW, 'en'))
+      .toBe('Interrupted when Cowork closed, in the middle of a step');
+  });
+});
+
 describe('stateLine for a Codex tab', () => {
   const tab = agent('c1', '00000001-0000-4000-8000-000000000001', { harness: 'codex_tab' });
 

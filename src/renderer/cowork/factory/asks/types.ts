@@ -2,7 +2,8 @@ import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
   ANTON_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
   WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
-  type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type MemoryLevel,
+  type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type KeptAction,
+  type KeptCut, type KeptDismiss, type LinearWriteKind, type MemoryLevel, type SendRecordReason,
   type ProposalLaunchMode, type StandardKind, type StartHarness, type StartOwnPicks, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -16,18 +17,27 @@ import type { SuggestedPick } from '../start/suggestedPick';
 
 /** The card's fields from the sidecar's open_asks projection. */
 export type AskKind = 'permission' | 'question' | 'plan_review' | 'next_agent' | 'sign_off'
-  | 'reaches_people' | 'rule_proposal' | 'work_item_change' | 'memory_change' | 'session_close' | CoordinatorLifecycleKind;
+  | 'reaches_people' | 'rule_proposal' | 'work_item_change' | 'memory_change' | 'session_close' | 'kept_ask' | CoordinatorLifecycleKind;
 export type AskState = 'open' | 'answered' | 'answered_in_tab' | 'withdrawn' | 'expired';
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
  * TerminalReason. Why an open ask still needs the agent's Terminal.
- * `still_asks`: Claude Code ignored an Inbox allow and still asks in its own
- * Terminal, or asks there whatever the hook answers: an MCP tool whose
- * PermissionRequest carries an empty `permission_suggestions` list reads as
- * a requiresUserInteraction tool, whose hook allow Claude Code ignores, so
- * its ask opens for the Terminal alone (cowork-server's
+ * `still_asks`: Claude Code's prompt still shows in its Terminal after an
+ * Inbox allow, as while another PermissionRequest hook holds it. The ask
+ * keeps the allow's `sent_at` and `decision`, so it closes as answered in the
+ * Inbox once Claude Code applies it. Or Claude Code asks there whatever the
+ * hook answers: an MCP tool whose PermissionRequest carries an empty
+ * `permission_suggestions` list reads as a requiresUserInteraction tool,
+ * whose hook allow Claude Code ignores, so its ask opens for the Terminal
+ * alone, with no `sent_at` (cowork-server's
  * cowork/factory/claude_permission_asks.py). */
 export const ASK_TERMINAL_REASONS = ['still_asks'] as const;
 export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
+/** Mirrored in cowork-server's cowork/factory/ask_records.py as
+ * ReplaceReason. Why a coordinator's Replace is offered: it ran for four
+ * hours, its context was compacted, the user started a coordinator while it
+ * ran, or it proposed its own replacement. */
+export const REPLACE_REASONS = ['four_hours', 'compacted', 'second_start', 'proposed'] as const;
+export type ReplaceReason = typeof REPLACE_REASONS[number];
 /** Why the sidecar reopened a next-agent ask, for the reasons its card
  * names: a launch that ended after its go (LAUNCH_FAILED_REASONS, which
  * stays paired with the launch failures desktop main posts), an unused
@@ -213,6 +223,68 @@ export type WorkItemChange = WorkItemChangeFields & (
 
 export type WorkItemPriority = WorkItem['priority'];
 
+/** Mirrored as KeptDraftPrHead in cowork-server's
+ * cowork/factory/ask_records.py: what a cut-off draft PR request named. It
+ * holds no body and no commit, so nothing on a kept card can be allowed. */
+export interface KeptDraftPrHead {
+  repo: string;
+  head: string;
+  base: string;
+  title: string;
+}
+
+/** Mirrored as KeptShown: what a kept card copies of the ask a cut closed,
+ * by KEPT_SHOWS. A plan's `plan_truncated` says the stored plan reached the
+ * bound its opening cut at, so the card says it may be cut. */
+export type KeptShown =
+  | { shows: 'plan'; plan: string; plan_truncated: boolean }
+  | { shows: 'questions'; questions: AskQuestion[] }
+  | { shows: 'draft_pr'; draft_pr: KeptDraftPrHead }
+  | { shows: 'linear_write'; linear_kind: LinearWriteKind; summary: string };
+
+/** Mirrored as KeptAsk in cowork-server's cowork/factory/ask_records.py: a
+ * `kept_ask` card's copy of the ask a restart, a quit or the ten-minute
+ * limit cut off, and what the card offers. `actions` always holds
+ * `dismiss`; `answer` comes only with a question the agent can still take an
+ * answer for, and then `answer_max_chars` bounds the typed text of all
+ * answers together, in code points. `answer_may_have_reached` says the user
+ * sent the original an Inbox answer that its agent never confirmed.
+ * `send_hold` is the hold reason of the card's queued send while it is Sent,
+ * and only the snapshot carries it. */
+export interface KeptAsk {
+  kept_from: string;
+  original_kind: 'plan_review' | 'question' | 'reaches_people';
+  original_opened_at: string;
+  cut: KeptCut;
+  shown: KeptShown;
+  actions: KeptAction[];
+  answer_max_chars: number | null;
+  answer_may_have_reached: boolean;
+  send_hold?: SendRecordReason | null;
+}
+
+/* The kind of ask whose words and icon a kept card takes, by what it shows. */
+const KEPT_SHOWN_KINDS: Readonly<Record<KeptShown['shows'], AskKind>> = {
+  plan: 'plan_review', questions: 'question', draft_pr: 'reaches_people', linear_write: 'reaches_people',
+};
+
+/** The kind whose words and icon `ask` takes: a kept card's, by what it
+ * shows (a kept plan reads as a plan), and any other ask's own. A kept card's
+ * stream preview, which carries no `kept`, keeps its own kind. */
+export function shownKind(ask: Pick<FactoryAsk, 'kind' | 'kept'>): AskKind {
+  return ask.kind === 'kept_ask' && ask.kept ? KEPT_SHOWN_KINDS[ask.kept.shown.shows] : ask.kind;
+}
+
+/** The ask ids that the kept cards in `asks` copy, open or closed. The
+ * window hides a closed original beside its card. */
+export function keptOriginalIds(asks: Iterable<FactoryAsk>): Set<string> {
+  const ids = new Set<string>();
+  for (const ask of asks) {
+    if (ask.kind === 'kept_ask' && ask.kept) ids.add(ask.kept.kept_from);
+  }
+  return ids;
+}
+
 export interface FactoryAsk {
   ask_id: string;
   /** The durable opening's position, available for stores with structural event correlation. */
@@ -303,7 +375,7 @@ export interface FactoryAsk {
   answer_chars?: number | null;
   undoAvailable?: boolean;
   files?: string[];
-  grant: { type: string; tool_name?: string | null; command: string | null; paths: string[]; hosts: string[]; remember: string | null } | null;
+  grant: PermissionGrant | null;
   secret: boolean;
   state: AskState;
   opened_at: string;
@@ -343,6 +415,9 @@ export interface FactoryAsk {
       every copy of the card says so and shows the words. */
   untypedNote?: UntypedNote;
   disconnected?: boolean;
+  /** A `kept_ask` card's copy and offer (KeptAsk); absent on every other
+   * ask, and on a kept card's stream preview, which offers no action. */
+  kept?: KeptAsk;
   /** Restore starts another stream epoch, which may reuse opening sequences. */
   storeEpoch?: number;
   /** Shared by every view until this ask closes or its store is replaced.
@@ -439,6 +514,9 @@ export function parseAutoAnswer(value: unknown): AutoAnswer | undefined {
 /** A next-agent ask's suggested picks, which the user keeps or changes before Start. */
 export type AskProposal = HarnessEffort & {
   replaces?: string | null;
+  /** Why a coordinator's Replace is offered; missing on every other proposal,
+   * and for a reason this build doesn't know. */
+  replace_reason?: ReplaceReason;
   part_label?: string;
   flow_agent: FlowAgent;
   /** The work item's kind of work, which decides with the agent whether its
@@ -742,6 +820,7 @@ export function parseAskProposal(value: unknown): AskProposal | null {
     ...proposalRepositories(row.repositories),
     ...(row.part_label != null && { part_label: text(row.part_label) }),
     ...(row.replaces !== undefined && { replaces: stringOrNull(row.replaces) }),
+    ...(isOneOf(REPLACE_REASONS, row.replace_reason) && { replace_reason: row.replace_reason }),
     proposed_by_session_id: stringOrNull(row.proposed_by_session_id),
     proposed_by_name: stringOrNull(row.proposed_by_name),
     ...proposalSuggestion(row),
@@ -1015,6 +1094,56 @@ export interface ChangeAnswer {
   items: ChangeChoice[];
 }
 
+/** An allow that outlasts its request, until the agent's session ends.
+ * Mirrors LastingAllow in cowork-server's cowork/factory/permission_choices.py. */
+export const LASTING_ALLOWS = [
+  'allow_rule', 'allow_session', 'allow_reads', 'allow_folder', 'allow_edits', 'allow_edits_folder', 'allow_auto',
+] as const;
+export type LastingAllow = typeof LASTING_ALLOWS[number];
+
+/** Why a choice allows more than its words suggest, so the card warns and
+ * asks for a second click. Mirrors ChoiceWarning in cowork-server's
+ * cowork/factory/permission_choices.py. */
+export const CHOICE_WARNINGS = ['any_code', 'editable_scripts', 'whole_disk', 'home_folder'] as const;
+export type ChoiceWarning = typeof CHOICE_WARNINGS[number];
+
+/** One lasting allow a permission card offers. Mirrors PermissionChoice in
+ * cowork-server's cowork/factory/permission_choices.py. */
+export interface PermissionChoice {
+  decision: LastingAllow;
+  /** What the choice allows from then on: each rule, folder or site. Empty for a mode. */
+  keeps: string[];
+  warning: ChoiceWarning | null;
+}
+
+/** Why a card can't show a request, which only the agent's own prompt then
+ * answers. Mirrors Withheld in cowork-server's cowork/factory/ask_records.py. */
+export const WITHHELD_REASONS = ['credential', 'too_long', 'unprintable'] as const;
+export type WithheldReason = typeof WITHHELD_REASONS[number];
+
+/** What a permission's Allow lets run. Mirrors Grant in cowork-server's
+ * cowork/factory/ask_records.py. */
+export interface PermissionGrant {
+  type: string;
+  tool_name?: string | null;
+  command: string | null;
+  paths: string[];
+  hosts: string[];
+  /** Every argument of a tool call that the fields above don't name. */
+  arguments: { name: string; value: string }[];
+  /** The whole patch of a Codex file change. */
+  patch: string | null;
+  withheld: WithheldReason | null;
+  /** The program a withheld command runs. */
+  program: string | null;
+  choices: PermissionChoice[];
+}
+
+/** A permission's answer: Allow once, Deny, or a choice its card offers. The
+ * note tells the agent what to do instead, and only a Deny carries one.
+ * Mirrors PermissionAnswer in cowork-server's cowork/factory/ask_answers.py. */
+export type PermissionAnswer = { decision: 'allow_once' | LastingAllow } | { decision: 'deny'; note?: string };
+
 /** A draft PR ask's answer: Allow once pushes and opens the PR, and Deny
  * refuses it. It carries no rule and no note. Mirrors ReachesPeopleAnswer in
  * cowork-server's cowork/factory/ask_answers.py, whose validate_answer
@@ -1022,7 +1151,7 @@ export interface ChangeAnswer {
 export interface DraftPrAnswer { decision: 'allow_once' | 'deny' }
 
 /** What the Factory's answer route takes. */
-export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'; rule: string | null }
+export type FactoryAnswerBody = PermissionAnswer
   | DraftPrAnswer | ({ decision: 'allow_once' } & LinearTicketDraft)
   | QuestionAnswer | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }
@@ -1030,7 +1159,10 @@ export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'
   | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] }
   | ChangeAnswer
   /* A Proposed tray send's Reopen, the go its writer_reopen ask records. */
-  | TrayReopenGoAnswer;
+  | TrayReopenGoAnswer
+  /* Dismiss on a kept card. Its Ask again and Answer go through desktop
+     main's send instead (KeptLine). */
+  | KeptDismiss;
 
 /** A change card's answer, told from a rule card's by its rows' `apply`. */
 export function isChangeAnswer(body: AskAnswer): body is ChangeAnswer {

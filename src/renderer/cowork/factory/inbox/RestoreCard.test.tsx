@@ -108,6 +108,21 @@ describe('RestoreCard', () => {
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
   });
 
+  /* A restored agent whose quit cut its step reads Idle with line
+     `interrupted_step`, and its Continue stays; an Idle row with another
+     line resumed its turn elsewhere. */
+  it.each([
+    ['interrupted_step', true],
+    [null, false],
+  ] as const)('keeps Continue for a listed Idle row with line %s: %s', async (lineCode, offered) => {
+    launch.restoreCard.mockResolvedValue({ ...CARD, agents: [{ ...CARD.agents[0], interrupted: true }] });
+    render(<RestoreCard noticeAgent={() => ({
+      name: 'build-12', flowAgent: 'build', workItemTitle: 'Fix invoice rounding', projectLabel: null, projectId: 'p', state: 'idle', lineCode,
+    })} />);
+    expect(await screen.findByText('Build')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Continue' }) !== null).toBe(offered);
+  });
+
   it('hides on Dismiss and tells main, which changes no agent', async () => {
     launch.restoreCard.mockResolvedValue(CARD);
     const { container } = render(<RestoreCard />);

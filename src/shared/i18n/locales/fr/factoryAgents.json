@@ -115,6 +115,7 @@
     "limitReached": "Limite d’utilisation atteinte. Il peut reprendre seul à la réinitialisation.",
     "limitReachedAt": "Limite d’utilisation atteinte. Réessayez à partir de {time}.",
     "interrupted": "Interrompu au milieu d’une étape à la fermeture de Cowork",
+    "interruptedIdle": "Il était en plein tour. Continuer ?",
     "turnCut": "Son tour a été interrompu avant la fin. Envoyez un message pour continuer.",
     "failed": "Échec",
     "failedExit": "Échec : il s’est arrêté avec le code {code}",

@@ -75,6 +75,9 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Approval / approve (what you give a plan; "your go" is retired) | Aprobación / aprobar | Aprovação / aprovar | FR *approbation / approuver*, DE *Genehmigung / genehmigen*, IT *approvazione / approvare*, JA 承認, KO 승인, ZH 批准 |
 | Run again (the ended agent's button that makes a new attempt) | Volver a ejecutar | Executar novamente | FR *Relancer*, DE *Erneut ausführen*, IT *Esegui di nuovo*, JA 再実行, KO 다시 실행, ZH 重新运行 |
 | Ended (an agent) / Done (a work item) | Finalizado / Hecho | Encerrado / Concluído | Two words in every locale: an agent ends, a work item is done. FR *Clôturé / Terminé*, DE *Beendet / Erledigt*, IT *Terminato / Completato*, JA 終了済み / 完了, KO 종료됨 / 완료, ZH 已结束 / 已完成 |
+| Replace (the coordinator: a new one starts from its note, and it ends) | Reemplazar | Substituir | FR *Remplacer*, DE *Ersetzen*, IT *Sostituire* (button *Sostituisci*), JA 交代 (never 置換, which reads as replacing text), KO 교체, ZH 替换. "Asked to be replaced": ES *pidió que lo reemplacen*, PT *pediu para ser substituído*, DE *gebeten, ersetzt zu werden*, JA 交代を求めました |
+| Keep this one / Leave it stopped (the buttons that close a coordinator's Replace and Restart offers: the running one goes on, the stopped one stays stopped) | Mantener este / Dejarlo detenido | Manter este / Deixar parado | FR *Garder celui-ci / Le laisser arrêté*, DE *Diesen behalten / Angehalten lassen*, IT *Mantieni questo / Lascialo fermo*, JA このまま続ける / 停止したままにする, KO 이대로 유지 / 중지된 상태로 두기, ZH 保留这个 / 保持停止 |
+| Compacted (an agent's context, once it filled up) | Compactado | Compactado | The word of the chat's "Context compacted" mark. FR *compacté*, DE *komprimiert*, IT *compattato*, JA 圧縮, KO 압축, ZH 压缩 |
 
 ## Japanese (`ja`)
 

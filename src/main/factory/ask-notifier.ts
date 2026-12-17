@@ -105,7 +105,7 @@ export class FactoryAskNotifier {
   }
 
   refreshBadge(force = false): void {
-    const count = this.failed || !this.options.badgeEnabled() ? 0 : countOpenFactoryAsks(this.openAsks.values(), this.reminded);
+    const count = this.failed || !this.options.badgeEnabled() ? 0 : countOpenFactoryAsks(this.openAsks.values(), this.snapshot?.sessions ?? [], this.reminded);
     if (force || this.badge !== count) {
       this.options.setBadge(count);
       this.badge = count;
@@ -157,7 +157,9 @@ export class FactoryAskNotifier {
     const legacy = typeof event.data.ask_id === 'string' ? this.openAsks.get(event.data.ask_id) : undefined;
     const ask = this.byOpening.get(event.seq) ?? (legacy && !legacy.opened_seq && legacy.opened_at
       && legacy.opened_at === event.data.opened_at ? legacy : undefined);
-    if (!ask || !countsAsOpenFactoryAsk(ask)) return;
+    /* A kept card copies an ask whose banner already showed, and no agent
+       waits on it, so it counts on the badge but shows no banner. */
+    if (!ask || !countsAsOpenFactoryAsk(ask) || ask.kind === 'kept_ask') return;
     const notice = this.describeOpening(ask, event);
     this.showOpening(notice);
   }

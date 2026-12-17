@@ -13,7 +13,11 @@ const test = vi.hoisted(() => ({
   appEvents: new Map<string, (...args: unknown[]) => unknown>(),
   permissionRestored: vi.fn(),
   dropDone: vi.fn(),
-  stream: undefined as { onSnapshot(snapshot: FactoryNotificationSnapshot, after: number): void } | undefined,
+  workItemClosed: vi.fn(),
+  stream: undefined as {
+    onSnapshot(snapshot: FactoryNotificationSnapshot, after: number): void;
+    onEvent(event: unknown, readBefore: unknown, readProjectLabel: () => Promise<string | null>): Promise<void>;
+  } | undefined,
 }));
 vi.mock('electron', () => ({
   app: {
@@ -34,6 +38,7 @@ vi.mock('./worktrees', () => ({ factoryRunEnabled: () => true }));
 vi.mock('./launch-wiring', () => ({
   launchSidecarTarget: () => ({ origin: 'http://127.0.0.1:8000', generation: 'one' }),
   dropDoneFactoryChatDrafts: test.dropDone,
+  factoryWorkItemClosed: test.workItemClosed,
 }));
 vi.mock('./notifier-stream', () => ({ startFactoryNotifierStream: (options: NonNullable<typeof test.stream>) => {
   test.stream = options;
@@ -43,6 +48,7 @@ vi.mock('./ask-notifier', () => ({ FactoryAskNotifier: class {
   constructor(options: FactoryAskNotifierOptions) { test.options = options; }
   permissionRestored() { test.permissionRestored(); }
   onSnapshot() {}
+  onEvent() {}
 } }));
 vi.mock('./sender-frame', () => ({ fromMainWindowTopFrame: () => true }));
 
@@ -52,6 +58,7 @@ beforeEach(() => {
   test.appEvents.clear();
   test.permissionRestored.mockClear();
   test.dropDone.mockClear();
+  test.workItemClosed.mockClear();
 });
 
 const unknown = async () => 'unknown' as const;
@@ -202,4 +209,21 @@ it("hands each snapshot's agents to the Chat drafts' Done drop, for the store th
   test.store = null;
   test.stream!.onSnapshot({ epoch: 1, as_of_seq: 5, open_asks: [], sessions, work_items: [] }, 5);
   expect(test.dropDone).toHaveBeenCalledOnce();
+});
+
+it("asks the Stop poll for the closed item's agents when a work item closes, and only then", async () => {
+  registerFactoryNotifications(() => null, vi.fn(), unknown);
+  const event = (data: Record<string, unknown>, kind = 'work_item.changed') => ({
+    kind, seq: 9, project_id: 'project', work_item_id: 'wi_1', session_id: null, at: '2026-12-16T00:00:00Z', data,
+  });
+  const send = (data: Record<string, unknown>, kind?: string) => test.stream!.onEvent(event(data, kind), vi.fn(), async () => null);
+  for (const closed of ['done', 'dropped', 'combined']) await send({ state: { old: 'in_progress', new: closed } });
+  expect(test.workItemClosed).toHaveBeenCalledTimes(3);
+  test.workItemClosed.mockClear();
+  await send({ state: { old: 'done', new: 'in_progress' } });
+  await send({ state: { old: null, new: 'draft' } });
+  await send({ title: { old: 'a', new: 'b' } });
+  await send({ state: 'done' });
+  await send({ state: { old: 'in_progress', new: 'done' } }, 'work_item.created');
+  expect(test.workItemClosed).not.toHaveBeenCalled();
 });

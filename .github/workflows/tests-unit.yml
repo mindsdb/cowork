@@ -42,6 +42,24 @@ jobs:
       - run: node --test --test-name-pattern="signature inventory" scripts/windows-setup-contract.test.mjs
       - run: npm exec -- vitest run src/main/packaging-version.invariant.test.ts src/main/ui-file-protocol.test.ts
 
+  # The unit shards run on Ubuntu. Factory's agent process tree reads macOS's
+  # BSD ps, and its writer freeze reads the session through the
+  # writer-session helper, so these files' real-process tests run here too.
+  macos-process-tree:
+    if: ${{ !inputs.reuse-staging }}
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm exec -- vitest run --maxWorkers=2 src/main/server-os.test.ts src/main/factory/agent-processes.test.ts
+
   locked-server-install:
     if: ${{ !inputs.reuse-staging }}
     runs-on: ubuntu-latest

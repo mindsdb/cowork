@@ -19,6 +19,7 @@ import { trayMarkdown } from '../library/trayMarkdown';
 import { writerWatchCause } from '../library/trayModel';
 import { listTraySends } from '../library/trayRequests';
 import { NoticeLine, QueuedActions, QueuedNotesEditor, QueuedTextEditor, ReasonLine, useEditButton } from './QueuedItem';
+import { NoteResumeButton, offersNoteResume, type NoteResumeRow } from '../resume/NoteResumeButton';
 import { queuedWords } from './queueModel';
 import { queueOf, useSendQueue, type SendQueueStore } from './sendQueueStore';
 import './send-queue.css';
@@ -80,8 +81,10 @@ function useShownNotes(item: QueuedItemRecord): readonly TraySendRowNote[] | nul
   return notes;
 }
 
-function QueueRow({ item, agent, store, watchCause }: {
+function QueueRow({ item, agent, store, watchCause, resume }: {
   item: QueuedItemRecord; agent: string; store: SendQueueStore; watchCause: WatchCause | null;
+  /* The agent's row when its note Resume applies (offersNoteResume), else null. */
+  resume: NoteResumeRow | null;
 }) {
   const { t } = useTranslation('factory');
   /* Edit's state: closed, a text send's editor, or a tray send's editor
@@ -124,7 +127,12 @@ function QueueRow({ item, agent, store, watchCause }: {
     </div>
     {typing
       ? <p className="factory-send-queue__line">{t('sendQueue.sending')}</p>
-      : <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} screen={item.screen} cause={item.cause} />}
+      : item.reason === 'stopped' && resume
+        ? <div className="factory-send-queue__hold">
+          <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} screen={item.screen} cause={item.cause} />
+          <NoteResumeButton agent={resume} name={agent} size="xs" />
+        </div>
+        : <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} screen={item.screen} cause={item.cause} />}
     {editing === 'text' && item.kind === 'text'
       && <QueuedTextEditor id={item.id} text={item.text} agent={agent} onDone={() => setEditing(null)} />}
     {editing !== null && editing !== 'text'
@@ -138,10 +146,14 @@ interface SendQueueListProps {
   /* The agent's row in the Inbox snapshot, whose watch cause an item's line
      names. Null or undefined while the snapshot doesn't list the agent. */
   session: InboxAgent | null | undefined;
+  /* An item held until the agent resumes offers the agent's note Resume
+     beside its line (NoteResumeButton). Off where the view offers its own
+     way back, as the coordinator's Restart card does. */
+  offersResume?: boolean;
   className?: string;
 }
 
-export function SendQueueList({ sessionId, session, className }: SendQueueListProps) {
+export function SendQueueList({ sessionId, session, offersResume = true, className }: SendQueueListProps) {
   const { t } = useTranslation('factory');
   const { store, state } = useSendQueue();
   const headingId = useId();
@@ -149,11 +161,12 @@ export function SendQueueList({ sessionId, session, className }: SendQueueListPr
   if (!queue) return null;
   const watchCause = writerWatchCause(session ?? null);
   const agent = session ? agentTitle(t, session) : queue.agentName;
+  const resume = offersResume && offersNoteResume(session) ? session : null;
   return <section className={className ? `factory-send-queue ${className}` : 'factory-send-queue'} aria-labelledby={headingId}
     data-send-queue={queue.sessionId}>
     <h3 id={headingId} className="factory-send-queue__heading">{t('sendQueue.heading', { agent })}</h3>
     <ol className="factory-send-queue__items">
-      {queue.items.map(item => <QueueRow key={item.id} item={item} agent={agent} store={store} watchCause={watchCause} />)}
+      {queue.items.map(item => <QueueRow key={item.id} item={item} agent={agent} store={store} watchCause={watchCause} resume={resume} />)}
     </ol>
   </section>;
 }

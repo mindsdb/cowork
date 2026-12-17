@@ -53,7 +53,9 @@ import {
   type RelaunchRefusal,
   type RelaunchRequest,
   type TrayReopenRequest,
+  type KeptOnQuit,
   type RestorableTab,
+  type SessionCloseEnd,
   type SessionEndRequest,
 } from '../../shared/factory-contract';
 import {
@@ -219,8 +221,9 @@ export interface LaunchClient {
   hostedTabExit(sessionId: string, body: HostedTabExit, launchSeq?: number): Promise<CallResult>;
   /* Records the user's End agent: the sidecar ends the agent and withdraws its
      asks. `askIds` are the asks the confirm named; null ends without
-     comparing them with the asks the end withdraws. */
-  endSession(sessionId: string, askIds: readonly string[] | null): Promise<EndSessionResult>;
+     comparing them with the asks the end withdraws. `close` ends the agent
+     for its work item's close instead, once that close's end is due. */
+  endSession(sessionId: string, askIds: readonly string[] | null, close?: SessionCloseEnd): Promise<EndSessionResult>;
   /* The signed-in owner's hosted agents a start brings back. */
   restorableTabs(includeStopped?: boolean): Promise<RestorableTabsResult>;
   /* Appends a new launch of the session. `launchSeq` names its newest
@@ -406,7 +409,19 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   };
 }
 
-/* One restorable row, only when every field has the contract's type. */
+/* What a quit keeps of the row's agent, only when each count is a
+   non-negative safe integer, else null. The count only words the quit
+   dialog's line, so a count out of shape leaves the row whole without it,
+   and never stops the agent's restore. */
+function readKeptOnQuit(value: unknown): KeptOnQuit | null {
+  if (!isRecord(value)) return null;
+  const { plans, questions, requests } = value;
+  const counted = (count: unknown): count is number => typeof count === 'number' && Number.isSafeInteger(count) && count >= 0;
+  return counted(plans) && counted(questions) && counted(requests) ? { plans, questions, requests } : null;
+}
+
+/* One restorable row, only when every field has the contract's type. Its
+   `kept_on_quit` is the exception: it reads leniently (readKeptOnQuit). */
 function parseRestorableTab(row: unknown): RestorableTab | null {
   if (!isRecord(row)) return null;
   if (!isSessionId(row.session_id) || !isPositiveInteger(row.launch_seq)) return null;
@@ -423,6 +438,7 @@ function parseRestorableTab(row: unknown): RestorableTab | null {
   if (row.interrupted_step !== undefined && typeof row.interrupted_step !== 'boolean') return null;
   if (row.pid !== null && !isPositiveInteger(row.pid)) return null;
   if (!isOneOf(HOSTED_HARNESSES, row.harness) || !conversationIdOrNull(row.harness, row.harness_session_id)) return null;
+  const keptOnQuit = readKeptOnQuit(row.kept_on_quit);
   return {
     session_id: row.session_id,
     ...(row.cwd !== undefined && { cwd: row.cwd }),
@@ -444,6 +460,7 @@ function parseRestorableTab(row: unknown): RestorableTab | null {
     pid: row.pid,
     harness: row.harness,
     harness_session_id: row.harness_session_id,
+    ...(keptOnQuit && { kept_on_quit: keptOnQuit }),
   };
 }
 
@@ -941,8 +958,8 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       return { ok: false, status, launchEnded: status === 404 && detail === 'launch_ended' };
     },
     hostedTabExit: (sessionId, body, seq) => call('POST', sessionPath(HOSTED_TAB_EXIT_PATH, sessionId), body, launchHeaders(seq)),
-    async endSession(sessionId, askIds) {
-      const body: SessionEndRequest = { ask_ids: askIds };
+    async endSession(sessionId, askIds, close) {
+      const body: SessionEndRequest = { ask_ids: askIds, ...(close && { close }) };
       const response = await send('POST', sessionPath(SESSION_END_PATH, sessionId), body);
       if (!response) return { ok: false, reason: 'failed', status: null };
       if (response.ok) return { ok: true };

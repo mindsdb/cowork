@@ -183,9 +183,10 @@ export const REFUSAL_LINES: Readonly<Record<SendRefusal, string>> = {
   no_agent: 'sendQueue.refusals.no_agent',
   dialog_open: 'sendQueue.sendNowOff',
   not_queued: 'sendQueue.refusals.not_queued',
-  /* Only the Sign off line gets `not_due`, and the window logs it rather
-     than show it (sendSignOffLine in useFactoryAsks.ts). */
-  not_due: 'sendQueue.refusals.not_queued',
+  /* Only the fixed lines get `not_due`. The window logs the Sign off
+     line's (sendSignOffLine in useFactoryAsks.ts), and a kept card shows
+     its own. */
+  not_due: 'sendQueue.refusals.not_due',
 };
 
 /* Why a text send or an action failed: the type IPC's failures, which hold

@@ -14,7 +14,7 @@ import { agentStep, plansAFix, writesCode } from '../../../../shared/factory-wor
 import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent, InboxEntry } from '../inbox/inboxModel';
 import type { Translate } from '../inbox/inboxLabels';
-import { isAntonAsk, isCodexTabQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, type FactoryAsk } from './types';
+import { isAntonAsk, isCodexTabQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, type FactoryAsk, type KeptShown } from './types';
 
 function usableDetails(values: string[]) {
   return values.length > 0 && values.every(value => value.trim() && !value.includes('[redacted]') && !value.includes('[truncated]'));
@@ -22,16 +22,15 @@ function usableDetails(values: string[]) {
 
 // Mirror the sidecar's actionable_grant when rendering a cached or
 // mixed-version snapshot. The broker independently checks the stored grant.
+// A tool's grant names at least one argument or path, so one that left them
+// out never reads as the whole call.
 function hasGrantDetails(grant: FactoryAsk['grant']) {
-  if (!grant) return false;
+  if (!grant || grant.withheld) return false;
   switch (grant.type) {
     case 'command': return usableDetails([grant.command ?? '']);
     case 'file_write': return usableDetails(grant.paths);
     case 'network': return usableDetails(grant.hosts);
-    case 'mcp_tool':
-    case 'other': return usableDetails([grant.tool_name ?? ''])
-      && usableDetails([...(grant.command ? [grant.command] : []), ...grant.paths, ...grant.hosts]);
-    default: return false;
+    default: return usableDetails([grant.tool_name ?? '']) && (grant.arguments.length > 0 || usableDetails(grant.paths));
   }
 }
 
@@ -72,6 +71,12 @@ type Grant = NonNullable<FactoryAsk['grant']>;
    Claude Code ask's summary is only its tool's name. Null when the grant
    names nothing to ask about. */
 function grantQuestion(grant: Grant, t: Translate): ReactNode {
+  /* A hidden command asks about the program it runs, which the line under it
+     names with the reason the rest is hidden. */
+  if (grant.withheld) {
+    return grant.program
+      ? withSlots(t('asks.grantQuestion.command', { values: slot('values') }), { values: <code>{grant.program}</code> }) : null;
+  }
   const values = (grant.type === 'command' ? [grant.command]
     : grant.type === 'file_write' ? grant.paths
       : grant.type === 'network' ? grant.hosts
@@ -275,6 +280,7 @@ export function sessionCloseTitle(t: Translate, ask: FactoryAsk, agent: AskAgent
  */
 export function askCardHeading(ask: FactoryAsk, agent: AskAgentRow | undefined, t: Translate): ReactNode {
   if (ask.kind === 'session_close') return sessionCloseTitle(t, ask, agent);
+  if (ask.kind === 'kept_ask' && ask.kept) return keptHeading(ask.kept.shown, t);
   if (isHookPlan(ask)) return hookPlanWords(t, agent).ready;
   const { next, question } = askHeadings(ask, t, agent);
   return next ?? question;
@@ -325,6 +331,15 @@ export function oneLine(text: string): ReactNode {
 
 /** What names `text`: its one line as nodes when the text is long, else the
     text as written (shortText). */
+/* A kept card's heading: a lone question's text, the number of questions,
+   or what was cut off. */
+export function keptHeading(shown: KeptShown, t: Translate): ReactNode {
+  if (shown.shows === 'questions') {
+    return shown.questions.length === 1 ? shortLine(shown.questions[0].text) : t('asks.questionCount', { count: shown.questions.length });
+  }
+  return t('asks.kept.heading.' + shown.shows);
+}
+
 export function shortLine(text: string): ReactNode {
   return isLongText(text) ? oneLine(text) : text;
 }

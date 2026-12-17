@@ -10,11 +10,13 @@ import type { FactoryAsk } from './types';
 const base: FactoryAsk = {
   ask_id: 'ask', kind: 'permission', project_id: 'demo', session_id: 'build-2', agent_name: 'build-2', harness: 'claude_code',
   work_item_id: '12', summary: 'Bash', opened_at: '2026-12-01T09:30:00Z', opened_seq: 4,
-  state: 'open', grant: { type: 'command', command: 'make deploy', paths: [], hosts: [], remember: 'Bash(make deploy)' },
+  state: 'open', grant: { type: 'command', command: 'make deploy', paths: [], hosts: [], arguments: [], patch: null, withheld: null,
+    program: null, choices: [{ decision: 'allow_rule', keeps: ['make deploy *'], warning: 'editable_scripts' },
+      { decision: 'allow_auto', keeps: [], warning: null }] },
   questions: [], secret: false, answerable_in: ['inbox', 'tab'], expires_at: null, decision: null,
   sent_at: null, refused_at: null, repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
 };
-const grant = (fields: Partial<NonNullable<FactoryAsk['grant']>>) => ({ ...base.grant!, remember: null, ...fields });
+const grant = (fields: Partial<NonNullable<FactoryAsk['grant']>>) => ({ ...base.grant!, arguments: [], patch: null, withheld: null, program: null, choices: [], ...fields });
 const options = (...labels: string[]) => labels.map(label => ({ label, description: null }));
 const longCommand = 'pnpm test --filter ' + 'sync-job-'.repeat(220) + 'end';
 const antonQuestion: FactoryAsk = {
@@ -29,10 +31,11 @@ const fixtures: Record<string, FactoryAsk> = {
   command: base,
   fileWrite: { ...base, summary: 'Write', grant: grant({ type: 'file_write', command: null, paths: ['/repo/src/sync.ts'] }) },
   network: { ...base, summary: 'WebFetch', grant: grant({ type: 'network', command: null, hosts: ['api.example.org'] }) },
-  mcpTool: { ...base, summary: 'mcp__docs__read', grant: grant({ type: 'mcp_tool', command: null, tool_name: 'mcp__docs__read', hosts: ['docs.example.org'] }) },
+  mcpTool: { ...base, summary: 'mcp__docs__read', grant: grant({ type: 'mcp_tool', command: null, tool_name: 'mcp__docs__read',
+    arguments: [{ name: 'url', value: 'https://docs.example.org/sync' }] }) },
   readPath: { ...base, summary: 'Read', grant: grant({ type: 'other', command: null, tool_name: 'Read', paths: ['/repo/README.md'] }) },
   longCommand: { ...base, grant: grant({ command: longCommand }) },
-  codexEngine: { ...base, harness: 'codex_engine', grant: grant({ command: 'pnpm test --filter sync' }) },
+  codexEngine: { ...base, source: 'engine', harness: 'codex_engine', grant: grant({ command: 'pnpm test --filter sync' }) },
   /* A Codex tab's permission as the sidecar opens it from Codex's hook: held
      for the Inbox for 30 seconds, then left to Codex's Terminal. The sidecar
      strips any rule from it (prepare_opening in cowork-server's
@@ -109,7 +112,8 @@ function hookFixtures(): Record<string, FactoryAsk> {
   };
 }
 
-const ANSWERS = ['Allow once', 'Deny', 'Allow and remember', 'Send answer', 'Exponential', 'Every 30 s', 'left', 'right',
+const ANSWERS = ['Allow once', 'Deny', 'Deny with a note', 'Don’t ask again for make deploy *',
+  'Switch to auto mode, which answers these prompts for you', 'Send answer', 'Exponential', 'Every 30 s', 'left', 'right',
   'Approve plan', 'Sign off', 'Send back', 'Run again', 'Start', 'Not now', 'Open Terminal', 'Open the agent',
   'Postgres', 'MySQL', 'Approve', 'More time', 'Keep planning', 'Open the plan', 'Approve fix plan', 'Approve build plan'];
 
@@ -126,21 +130,22 @@ afterEach(() => { vi.restoreAllMocks(); });
 
 describe('the answers each ask card offers', () => {
   it.each(Object.entries({
-    command: ['Allow once', 'Deny', 'Allow and remember', 'Open Terminal'],
-    fileWrite: ['Allow once', 'Deny', 'Open Terminal'],
-    network: ['Allow once', 'Deny', 'Open Terminal'],
-    mcpTool: ['Allow once', 'Deny', 'Open Terminal'],
-    readPath: ['Allow once', 'Deny', 'Open Terminal'],
-    longCommand: ['Allow once', 'Deny', 'Open Terminal'],
+    command: ['Allow once', 'Deny', 'Deny with a note', 'Don’t ask again for make deploy *', 'Switch to auto mode, which answers these prompts for you', 'Open Terminal'],
+    fileWrite: ['Allow once', 'Deny', 'Deny with a note', 'Open Terminal'],
+    network: ['Allow once', 'Deny', 'Deny with a note', 'Open Terminal'],
+    mcpTool: ['Allow once', 'Deny', 'Deny with a note', 'Open Terminal'],
+    readPath: ['Allow once', 'Deny', 'Deny with a note', 'Open Terminal'],
+    longCommand: ['Allow once', 'Deny', 'Deny with a note', 'Open Terminal'],
+    /* The engine takes no note. */
     codexEngine: ['Allow once', 'Deny'],
-    codexTab: ['Allow once', 'Deny'],
+    codexTab: ['Allow once', 'Deny', 'Deny with a note'],
     codexTabTerminal: ['Open Terminal'],
     tabOnly: ['Open Terminal'],
     secret: ['Open Terminal'],
     noGrant: ['Open Terminal'],
     redacted: ['Open Terminal'],
-    sent: ['Allow once (off)', 'Deny (off)', 'Allow and remember (off)', 'Open Terminal'],
-    disconnected: ['Allow once (off)', 'Deny (off)', 'Allow and remember (off)', 'Open Terminal'],
+    sent: ['Allow once (off)', 'Deny (off)', 'Deny with a note (off)', 'Don’t ask again for make deploy * (off)', 'Switch to auto mode, which answers these prompts for you (off)', 'Open Terminal'],
+    disconnected: ['Allow once (off)', 'Deny (off)', 'Deny with a note (off)', 'Don’t ask again for make deploy * (off)', 'Switch to auto mode, which answers these prompts for you (off)', 'Open Terminal'],
     allowed: [],
     withdrawn: [],
     expired: [],

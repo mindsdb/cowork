@@ -212,7 +212,7 @@ describe('a claude the last run left behind', () => {
     const h = harness({
       listed: () => ({ ok: true, tabs: [row({ pid: 4242 })] }),
       overrides: {
-        commandLine: vi.fn(async () => `claude --resume ${BUILD_CONVERSATION}`),
+        commandLine: vi.fn(async () => `claude --resume ${BUILD_CONVERSATION} --settings ${BUILD_SETTINGS}`),
         signalGroup: vi.fn((pid: number, signal: string) => { order.push(`${signal} ${pid}`); alive = false; }),
         isAlive: vi.fn(() => alive),
         relaunch: vi.fn(async () => { order.push('relaunch'); return { ok: true as const }; }),
@@ -228,7 +228,7 @@ describe('a claude the last run left behind', () => {
     const h = harness({
       listed: () => ({ ok: true, tabs: [row({ pid: 4242 })] }),
       overrides: {
-        commandLine: vi.fn(async () => `claude --session-id ${BUILD_CONVERSATION}`),
+        commandLine: vi.fn(async () => `claude --session-id ${BUILD_CONVERSATION} --settings ${BUILD_SETTINGS}`),
         isAlive: vi.fn(() => true),
         sleep: vi.fn(async (ms: number) => { slept += ms; }),
       },
@@ -306,14 +306,32 @@ describe('a claude the last run left behind', () => {
     expect(claude.deps.signalGroup).not.toHaveBeenCalled();
   });
 
-  it("ends a Codex tab's leftover codex resume that names the row's conversation", async () => {
+  it("leaves running the user's own claude or codex on the agent's conversation, and brings the agent back only with its Resume", async () => {
     const conversation = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
-    const h = harness({
-      listed: () => ({ ok: true, tabs: [row({ pid: 4242, harness: 'codex_tab', harness_session_id: conversation })] }),
-      overrides: { accountHome: () => null, commandLine: vi.fn(async () => `codex resume --no-daemon ${conversation}`) },
-    });
-    await createFactoryRestore(h.deps).run();
-    expect(vi.mocked(h.deps.signalGroup).mock.calls[0]).toEqual([4242, 'SIGHUP']);
+    for (const [tab, command, accountHome] of [
+      [row({ pid: 4242 }), `claude --resume ${BUILD_CONVERSATION}`, ACCOUNT_HOME],
+      [row({ pid: 4242 }), `claude --resume ${BUILD_CONVERSATION} --settings ${BUILD_SETTINGS}`, null],
+      [row({ pid: 4242, harness: 'codex_tab', harness_session_id: conversation }), `codex resume --no-daemon ${conversation}`, null],
+    ] as const) {
+      const h = harness({
+        listed: () => ({ ok: true, tabs: [tab] }),
+        overrides: { accountHome: () => accountHome, commandLine: vi.fn(async () => command), isAlive: vi.fn(() => true) },
+      });
+      await createFactoryRestore(h.deps).run();
+      expect(h.deps.signalGroup).not.toHaveBeenCalled();
+      expect(h.deps.relaunch).not.toHaveBeenCalled();
+    }
+  });
+
+  it("reads the list only once the start's sweep has ended what the last run left", async () => {
+    let swept: () => void = () => undefined;
+    const h = harness({ overrides: { swept: vi.fn(() => new Promise<void>(resolve => { swept = resolve; })) } });
+    const run = createFactoryRestore(h.deps).run();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(h.deps.restorableTabs).not.toHaveBeenCalled();
+    swept();
+    await run;
+    expect(h.deps.restorableTabs).toHaveBeenCalledOnce();
   });
 
   it('leaves alone a pid that is gone, or that another program now runs', async () => {
@@ -552,7 +570,7 @@ describe('the restore log lines', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const h = harness({
       listed: () => ({ ok: true, tabs: [row({ pid: 4242 })] }),
-      overrides: { commandLine: vi.fn(async () => `claude --resume ${BUILD_CONVERSATION}`) },
+      overrides: { commandLine: vi.fn(async () => `claude --resume ${BUILD_CONVERSATION} --settings ${BUILD_SETTINGS}`) },
     });
     await createFactoryRestore(h.deps).run();
     const printed = log.mock.calls.map(([line]) => JSON.parse(String(line)));

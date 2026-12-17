@@ -474,9 +474,6 @@
     "minute": "{ask}の残り時間は約1分です",
     "allow": "今回のみ許可",
     "deny": "拒否",
-    "remember": "許可して記憶",
-    "confirmRule": "このルールを確認",
-    "cancelRule": "ルールを取り消す",
     "sendAnswer": "回答を送信",
     "yourAnswer": "あなたの回答",
     "timeLeft": "残り時間：{time}",
@@ -501,7 +498,10 @@
       "rule_proposal": "提案されたルール",
       "work_item_change": "作業項目の変更",
       "memory_change": "メモリの変更",
-      "session_close": "エージェントを終了"
+      "session_close": "エージェントを終了",
+      "kept_ask": "中断されたリクエスト",
+      "coordinator_replace": "交代",
+      "coordinator_restart": "再起動"
     },
     "draftPr": {
       "question": "{head} をプッシュし、{repo} で {base} への下書き PR を作成しますか？",
@@ -536,7 +536,7 @@
       "create_sub_issues": "あなたがサブ Issue を承認しました",
       "update_issue": "あなたが更新を承認しました",
       "not_now": "「今はしない」を選びました",
-      "remembered": "あなたがルールを承認しました",
+      "remembered": "あなたが今後も許可",
       "timeUp": "時間切れ",
       "conversationEnded": "会話が終了しました",
       "agentEnded": "エージェントが終了しました",
@@ -557,7 +557,9 @@
       "notStarted": "未開始",
       "workItemChanged": "未開始: 作業項目が変更されました",
       "workItemClosed": "未開始: 作業項目が終了しました",
-      "answeredOnPage": "取り下げ済み · ページ上で回答済み"
+      "answeredOnPage": "取り下げ済み · ページ上で回答済み",
+      "dismissed": "閉じました",
+      "requestCanceled": "リクエストはキャンセルされました"
     },
     "repeatedUnknown": "エージェントが繰り返し確認を求めています",
     "openTerminal": "ターミナルを開く",
@@ -682,6 +684,69 @@
     "autoTag": {
       "answers": "Auto が回答します",
       "waits": "あなたの対応待ち"
+    },
+    "kept": {
+      "cut": {
+        "restart": "回答する前にエージェントが再起動したため、待機をやめました。",
+        "quit": "回答する前にエージェントが Cowork によって停止されたため、待機をやめました。",
+        "timeout": "エージェントは10分後に待機をやめました。"
+      },
+      "heading": {
+        "plan": "プランの承認が中断されました",
+        "draft_pr": "ドラフト PR のリクエストが中断されました",
+        "linear_write": "Linear のリクエストが中断されました"
+      },
+      "offer": {
+        "plan": "「もう一度尋ねる」でエージェントに現在のプランを表示するよう依頼し、そのプランをいつもどおり承認します。",
+        "answer": "「回答を送信」で回答をメッセージとしてエージェントに渡します。「もう一度尋ねる」で質問をもう一度するよう依頼します。",
+        "askAgain": "「もう一度尋ねる」でエージェントに質問をもう一度するよう依頼します。",
+        "draft_pr": "「もう一度尋ねる」でエージェントにドラフト PR をもう一度リクエストするよう依頼します。許可するまで GitHub には何も送られません。",
+        "linear_write": "「もう一度尋ねる」でエージェントに Linear のリクエストをもう一度するよう依頼します。許可するまで Linear には何も送られません。"
+      },
+      "mayHaveReached": "中断の前に回答しており、その回答はエージェントに届いている可能性があります。",
+      "planCut": "このプランのコピーは途中で切れている可能性があります。全体を見るにはもう一度尋ねてください。",
+      "askAgain": "もう一度尋ねる",
+      "dismiss": "閉じる",
+      "roomLeft": "{count, plural, other {残り#文字}}",
+      "overLimit": "{count, plural, other {#文字超過}}",
+      "draftPrHead": "{repo} の {base} に {head}"
+    },
+    "permission": {
+      "lasting": "今後は許可",
+      "scope": {
+        "session": "このエージェントのセッションが終わるまで、エージェントとそのヘルパーエージェントに適用されます。ターミナルと同じです。",
+        "task": "このタスクが終わるまで適用されます。"
+      },
+      "codexTab": "拒否しても Codex は続行します。継続的な選択肢は Codex のターミナルにあります。",
+      "choices": {
+        "allow_rule": "{values} は今後確認しない",
+        "allow_session": "{values} で始まるコマンドを常に許可",
+        "allow_reads": "{values} からの読み取りを許可",
+        "allow_folder": "{values} へのアクセスを許可",
+        "allow_edits": "すべての編集を承認",
+        "allow_edits_folder": "すべての編集を承認し、{values} を許可",
+        "allow_auto": "自動モードに切り替え、これらの確認に代わりに答えてもらう"
+      },
+      "and": "、",
+      "confirm": "もう一度クリックして許可",
+      "warnings": {
+        "any_code": "このコマンドに限らず、エージェントが任意のコードを実行できるようになります。",
+        "editable_scripts": "エージェントが編集できるスクリプトを実行するため、エージェントはそれを通じて任意のコードを実行できます。",
+        "whole_disk": "ディスク全体です。",
+        "home_folder": "ホームフォルダ全体です。"
+      },
+      "withheld": {
+        "credential": "このコマンドにはパスワードが含まれている可能性があるため、カードには表示しません。",
+        "credentialProgram": "このコマンドは {program} を実行し、パスワードが含まれている可能性があるため、残りはカードに表示しません。",
+        "too_long": "このリクエストは長すぎるため、ここには表示できません。",
+        "too_longProgram": "この {program} コマンドは長すぎるため、ここには表示できません。",
+        "unprintable": "このリクエストにはカードで表示できない文字が含まれています。",
+        "unprintableProgram": "この {program} コマンドにはカードで表示できない文字が含まれています。"
+      },
+      "patch": "パッチ",
+      "denyWithNote": "メモを付けて拒否",
+      "sendNote": "拒否してメモを送信",
+      "note": "代わりに何をすべきかエージェントに伝えてください"
     }
   },
   "reader": {
@@ -1111,7 +1176,11 @@
     "body": "{count, plural, other {#個のエージェントが開いています。Coworkを再び開くと戻ります。}}",
     "cancel": "キャンセル",
     "quit": "終了",
-    "stopped": "{count, plural, other {停止済みのエージェント#個は停止したままです。}}"
+    "stopped": "{count, plural, other {停止済みのエージェント#個は停止したままです。}}",
+    "keptPlans": "{count, plural, other {プラン#件}}",
+    "keptQuestions": "{count, plural, other {質問#件}}",
+    "keptRequests": "{count, plural, other {ドラフト PR または Linear のリクエスト#件}}",
+    "kept": "{items}{count, plural, other {があなたを待っています。受信トレイに残ります。}}"
   },
   "launch": {
     "before": "{agent}を開始する前に",
@@ -1554,7 +1623,8 @@
       "empty": "送信するものがありません。",
       "too_long": "長すぎるため、Cowork は {agent} に入力できません。短くしてから送信し直してください。",
       "no_agent": "{agent} は Cowork のタブで実行されていないため、Cowork は入力できません。",
-      "not_queued": "これはすでにキューから外れています。"
+      "not_queued": "これはすでにキューから外れています。",
+      "not_due": "これはすでに送信されたか、閉じられています。"
     },
     "failures": {
       "not_main_frame": "Cowork はこれを自身のウィンドウからのみ受け付けます。",
@@ -1572,15 +1642,27 @@
   "coordinator": {
     "afterStopped": "停止した後",
     "contextFull": "応答できないか、コンテキストがいっぱいのとき",
+    "replaceReasons": {
+      "four_hours": "4時間以上実行されています。",
+      "compacted": "コンテキストがいっぱいになり、圧縮されました。",
+      "second_start": "2回目の開始時に、このプロジェクトのコーディネーターはすでに実行中でした。",
+      "proposed": "コーディネーターが交代を求めました。"
+    },
     "waitsOnYou": "コーディネーターが応答を待っています",
     "restartTitle": "メモからコーディネーターを再開しますか？",
-    "restartBody": "{time} に停止し、進捗をメモに残しました。再開するとそのメモから作業を続けます。",
+    "restartBody": "{time} に停止しました。再開すると最後のメモから作業を続けます。",
+    "stoppedAt": "{time} に停止",
     "replaceTitle": "コーディネーターを交代しますか？",
     "replaceBody": "新しいコーディネーターが前任のメモから作業を開始し、前任は終了します。作業項目は変わりません。",
     "replace": "交代",
+    "keepThisOne": "このまま続ける",
     "openNote": "メモを開く",
+    "leaveStopped": "停止したままにする",
+    "reviewNote": "メモを確認",
     "writing": "コーディネーターがメモを書いて停止するのを待っています。",
     "actionFailed": "操作を完了できませんでした。最新のカードを確認して、もう一度お試しください。",
+    "rowFailed": "操作を完了できませんでした。もう一度お試しください。",
+    "noteChanged": "メモが変更されました。確認して、もう一度お試しください。",
     "loading": "読み込み中…",
     "loadFailed": "コーディネーターを読み込めませんでした。",
     "retry": "再試行",
@@ -1821,7 +1903,10 @@
     "untrustedSystem": "Codex は {file} が設定している {setting} をサポートしなくなったため、これがあると起動しません。そのファイルより優先される {userFile} で {key} を設定してください。",
     "untrustedManaged": "Codex は {file} が設定している {setting} をサポートしなくなったため、これがあると起動しません。そのファイルを変更できるのは管理者だけです。",
     "askInInbox": "このエージェントは受信トレイで確認する",
-    "askInInboxClaude": "このエージェントに限り、{agent}を先に確認する権限で実行します。Claude Code の設定は変更されません。",
+    "askInInboxClaude": "{agent}は Claude Code の default モードで起動するため、権限の確認は受信トレイに届きます。オフにするまで、新しい Claude Code エージェントもこの方法で起動します。Claude Code の設定は変わりません。",
+    "askOffClaude": "{agent}は Claude Code の設定にある {mode} モードで起動します。「このエージェントは受信トレイで確認する」を再びオンにするまで、新しい Claude Code エージェントもこの方法で起動します。",
+    "askOffClaudeBuiltin": "{agent}は Claude Code の組み込みの既定値（v2.1.283 以降は auto モード）で起動します。「このエージェントは受信トレイで確認する」を再びオンにするまで、新しい Claude Code エージェントもこの方法で起動します。",
+    "askSaveFailed": "Cowork はこの選択を新しいエージェント用に保存できませんでした。{agent}はこのカードの表示どおりに起動します。",
     "askInInboxCodex": "このエージェントに限り、{agent}を先に確認する権限で実行します。Codex の設定は変更されません。",
     "askInInboxEngine": "このエージェントに限り、{agent}を「{mode}」で実行します。コードプロジェクトのモードは変更されません。",
     "copySetting": "設定をコピー",
@@ -1858,7 +1943,8 @@
       "harness": "ハーネス",
       "effort": "エフォート",
       "openFor": "開いている時間"
-    }
+    },
+    "pickProject": "プロジェクトを選ぶと、そのコーディネーターが表示されます。"
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub を起動できませんでした",
@@ -1886,7 +1972,7 @@
       "allow": "許可",
       "own": "自分で入力した回答",
       "allow_once": "1 回だけ許可",
-      "allow_rule": "常に許可",
+      "allow_rule": "今後は確認しない",
       "deny": "拒否",
       "start": "開始",
       "not_now": "後で",
@@ -1904,7 +1990,17 @@
       "drop": "破棄",
       "create_ticket": "チケットを承認",
       "create_sub_issues": "サブ Issue を承認",
-      "update_issue": "更新を承認"
+      "update_issue": "更新を承認",
+      "dismiss": "閉じました",
+      "ask_again": "もう一度尋ねました",
+      "answer": "回答済み",
+      "allow_session": "このタスクでは常に許可",
+      "allow_reads": "読み取りを許可",
+      "allow_folder": "フォルダを許可",
+      "allow_edits": "編集を承認",
+      "allow_edits_folder": "編集とフォルダを許可",
+      "allow_auto": "自動モード オン",
+      "denyWithNote": "メモを付けて拒否"
     }
   },
   "skillLayers": {

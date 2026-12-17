@@ -4,6 +4,7 @@ import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } fro
 import { devNull, tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
+import type { ProcessRow } from '../server-os';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi, type MockInstance } from 'vitest';
 
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
@@ -397,6 +398,7 @@ function harness(options: HarnessOptions = {}): Harness {
     emit: (event) => { events.push(event); },
     startTimeoutMs: 20,
     claudeExitWaitMs: 20,
+    wallNow: () => Date.parse(HUNG_UP_AT),
     ...options.overrides,
   };
   (state as { deps: FactoryLauncherDeps }).deps = deps;
@@ -404,6 +406,8 @@ function harness(options: HarnessOptions = {}): Harness {
 }
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
+/* The machine's clock when a quit hangs an agent up, as the harness's `wallNow` reads it. */
+const HUNG_UP_AT = '2026-12-16T19:30:00.000Z';
 /* The line a held plan's go carries, which is the sidecar's to word. */
 const GO_LINE = 'Your plan is approved. Go on to Code.';
 
@@ -2455,7 +2459,7 @@ describe('a running agent', () => {
   it('ends for good on End agent: the sidecar records the end, then the process stops and its worktrees go', async () => {
     const { h, launcher, host } = await running();
     expect(await launcher.end(SESSION, ['ask_7'])).toEqual({ ok: true });
-    expect(h.client.endSession).toHaveBeenCalledExactlyOnceWith(SESSION, ['ask_7']);
+    expect(h.client.endSession).toHaveBeenCalledExactlyOnceWith(SESSION, ['ask_7'], undefined);
     expect(host.hangUps).toBe(1);
     expect(host.stops).toBe(1);
     expect(h.deps.killProcessGroup).not.toHaveBeenCalled();
@@ -2510,6 +2514,62 @@ describe('a running agent', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  /* claude at 4242, which leads its pty group, and a Bash command it runs
+     as the leader of a session of its own. */
+  const TREE: ProcessRow[] = [
+    { pid: 4242, ppid: 1, pgid: 4242, stat: 'S+', startedAt: 'Wed Dec 16 11:49:24 2026' },
+    { pid: 5151, ppid: 4242, pgid: 5151, stat: 'Ss', startedAt: 'Wed Dec 16 11:50:01 2026' },
+  ];
+
+  it('ends the commands claude left running once it is gone, from the tree it read before the hang-up', async () => {
+    const order: string[] = [];
+    const { h, launcher, host } = await running({ overrides: {
+      processTree: vi.fn(async () => { order.push('processTree'); return TREE; }),
+      endProcesses: vi.fn(async () => { order.push('endProcesses'); }),
+    } });
+    const hangUp = host.hangUp.bind(host);
+    host.hangUp = () => { order.push('hangUp'); hangUp(); };
+    vi.mocked(h.deps.releaseWorktrees).mockImplementation(async () => {
+      order.push('releaseWorktrees');
+      return { skipped: null, removed: [], error: null };
+    });
+    expect(await launcher.end(SESSION, [])).toEqual({ ok: true });
+    await vi.waitFor(() => expect(order).toContain('releaseWorktrees'));
+    expect(order).toEqual(['processTree', 'hangUp', 'endProcesses', 'releaseWorktrees']);
+    expect(h.deps.processTree).toHaveBeenCalledExactlyOnceWith(4242);
+    expect(h.deps.endProcesses).toHaveBeenCalledExactlyOnceWith([TREE[1]], 2_000);
+    expect(h.deps.killProcessGroup).not.toHaveBeenCalled();
+  });
+
+  it("ends the agent for its work item's close through End agent's path, with the close's body", async () => {
+    const { h, launcher, host } = await running();
+    const close = { work_item_id: 'wi_1', launch_seq: 41 };
+    expect(await launcher.end(SESSION, null, close)).toEqual({ ok: true });
+    expect(h.client.endSession).toHaveBeenCalledExactlyOnceWith(SESSION, null, close);
+    expect(host.hangUps).toBe(1);
+    await vi.waitFor(() => expect(h.deps.releaseWorktrees).toHaveBeenCalledWith(SESSION, 41));
+    h.client.endSession.mockResolvedValueOnce({ ok: false, reason: 'failed', status: 409 });
+    expect(await launcher.end(SESSION, null, close)).toEqual({ ok: false, reason: 'failed' });
+  });
+
+  it("starts no CLI before the start's sweep has ended the last run's, then records it until it exits", async () => {
+    let swept: () => void = () => undefined;
+    const sweep = new Promise<void>(resolve => { swept = resolve; });
+    const agentProcesses = { sweep: vi.fn(() => sweep), started: vi.fn(async () => undefined), exited: vi.fn() };
+    const h = harness({ overrides: { agentProcesses } });
+    const launcher = createFactoryLauncher(h.deps);
+    const launching = launcher.launch('ask_1');
+    await vi.waitFor(() => expect(agentProcesses.sweep).toHaveBeenCalled());
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(h.hosts).toHaveLength(0);
+    swept();
+    expect((await launching).ok).toBe(true);
+    expect(agentProcesses.started).toHaveBeenCalledExactlyOnceWith(4242, SESSION);
+    expect(agentProcesses.exited).not.toHaveBeenCalled();
+    h.hosts[0].post({ type: 'exit', exitCode: 1 });
+    expect(agentProcesses.exited).toHaveBeenCalledExactlyOnceWith(4242);
   });
 
   it("holds a quit until End's wait for claude ends, and saves the release the quit can't send", async () => {
@@ -2611,7 +2671,7 @@ describe('a running agent', () => {
     const { h, launcher, host } = await running();
     h.client.endSession.mockResolvedValueOnce({ ok: false, reason: 'failed', status });
     expect(await launcher.end(SESSION, ['ask_1'])).toEqual({ ok: true });
-    expect(h.client.endSession.mock.calls).toEqual([[SESSION, ['ask_1']], [SESSION, ['ask_1']]]);
+    expect(h.client.endSession.mock.calls).toEqual([[SESSION, ['ask_1'], undefined], [SESSION, ['ask_1'], undefined]]);
     expect(host.stops).toBe(1);
     expect(h.deps.releaseWorktrees).toHaveBeenCalledWith(SESSION, 41);
   });
@@ -2620,7 +2680,7 @@ describe('a running agent', () => {
     const { h, launcher, host } = await running();
     const restored = '5b6a9c1e-2f4d-4a8b-9c3e-7d1f0a2b4c6e';
     expect(await launcher.end(restored, null)).toEqual({ ok: true });
-    expect(h.client.endSession).toHaveBeenCalledWith(restored, null);
+    expect(h.client.endSession).toHaveBeenCalledWith(restored, null, undefined);
     expect(host.stops).toBe(0);
     expect(h.deps.releaseWorktrees).toHaveBeenCalledExactlyOnceWith(restored, undefined);
     expect(h.client.launchFailed).not.toHaveBeenCalled();
@@ -2649,9 +2709,27 @@ describe('a running agent', () => {
     expect(host.stops).toBe(1);
     host.post({ type: 'exit', exitCode: 129 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
-    expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 41);
+    expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT }, 41);
     expect(h.client.revokeTokens).toHaveBeenCalledWith(SESSION, 41);
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+  });
+
+  it("stamps a quit's receipt from the machine's clock before it hangs the agent up, and an exit with no quit not at all", async () => {
+    const stopsAtStamp: number[] = [];
+    const { h, launcher, host } = await running({ overrides: {
+      now: () => 5,
+      wallNow: () => { stopsAtStamp.push(h.hosts[0].stops); return Date.parse(HUNG_UP_AT); },
+    } });
+    h.quitting = true;
+    await launcher.stopAll();
+    expect(stopsAtStamp).toEqual([0]);
+    expect(host.stops).toBe(1);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, expect.objectContaining({ hung_up_at: HUNG_UP_AT }), 41);
+
+    const alone = await running();
+    alone.host.post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(alone.h.client.hostedTabExit).toHaveBeenCalled());
+    expect(alone.h.client.hostedTabExit.mock.calls[0][1]).not.toHaveProperty('hung_up_at');
   });
 
   it('registers the running agents again with a sidecar that just started', async () => {
@@ -4475,12 +4553,13 @@ describe('a stop that keeps the rows', () => {
     await launcher.stopAll({ keepRows: true });
     expect(h.hosts[0].stops).toBe(1);
     expect(h.hosts[0].hangUps).toBe(0);
-    expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 41);
+    expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT }, 41);
     expect(h.client.revokeTokens).toHaveBeenCalledWith(SESSION, 41);
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
     expect(h.events.at(-1)).toEqual({ type: 'exit', sessionId: SESSION, exitCode: null, resumable: false });
+    /* The saved receipt keeps the hang-up's time for the next start to send. */
     expect(records).toEqual([{ scope: 'account:org', sessionId: SESSION, operation: {
-      kind: 'row', seq: 41, spawn: null, visible: null, exit: { quitting: true, exit_code: null, pid: 4242 },
+      kind: 'row', seq: 41, spawn: null, visible: null, exit: { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT },
     } }]);
     expect(h.quitting).toBe(false);
     expect((await launcher.launch('ask_2')).ok).toBe(true);
@@ -4500,7 +4579,7 @@ describe('a stop that keeps the rows', () => {
     h.hosts[0].post({ type: 'started', pid: 4242 });
     await stopping;
     await relaunching;
-    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 42);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT }, 42);
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
     expect(h.hosts[0].stops).toBe(1);
   });
@@ -4514,7 +4593,7 @@ describe('a stop that keeps the rows', () => {
     h.hosts[0].post({ type: 'started', pid: 4242 });
     await stopping;
     await launching;
-    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 41);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT }, 41);
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
   });
 
@@ -4788,7 +4867,7 @@ describe('End agent on a launch that has no confirmed tab yet', () => {
     await launcher.stopAll();
     expect(h.hosts[0].stops).toBe(1);
     expect(h.client.putHostedTab).toHaveBeenCalledTimes(2);
-    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 41);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT }, 41);
     expect(h.deps.releaseWorktrees).toHaveBeenCalledWith(SESSION, 41);
     expect(h.client.launchFailed).not.toHaveBeenCalled();
     expect(records).toEqual([{ scope: 'account:org', sessionId: SESSION, operation: { kind: 'release', seq: 41 } }]);
@@ -5102,7 +5181,7 @@ describe('hosted launch reconciliation', () => {
     expect(restarted.client.hostedTabExit).not.toHaveBeenCalled();
     scope = 'old';
     await second.reregisterTokens();
-    expect(restarted.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 41);
+    expect(restarted.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT }, 41);
     expect(restarted.client.revokeTokens).toHaveBeenCalledWith(SESSION, 41);
     expect(restarted.hosts).toEqual([]);
     expect(restarted.deps.releaseWorktrees).not.toHaveBeenCalled();
@@ -5869,6 +5948,34 @@ describe('ownership of a writing agent’s folder', () => {
     expect(h.client.endSession).not.toHaveBeenCalled();
   });
 
+  it('kills a frozen writer and the commands it runs at once when its end comes, or the quit, with no hang-up', async () => {
+    for (const how of ['end', 'quit'] as const) {
+      const order: string[] = [];
+      const tree: ProcessRow[] = [
+        { pid: 4242, ppid: 1, pgid: 4242, stat: 'T+', startedAt: 'Wed Dec 16 11:49:24 2026' },
+        { pid: 5151, ppid: 4242, pgid: 5151, stat: 'Ts', startedAt: 'Wed Dec 16 11:50:01 2026' },
+      ];
+      const { h, launcher, sidecar, old } = await heldByBuild({ overrides: {
+        processTree: vi.fn(async () => { order.push('processTree'); return tree; }),
+        endProcesses: vi.fn(async () => { order.push('endProcesses'); }),
+        killProcessGroup: vi.fn(() => { order.push('killProcessGroup'); }),
+      } });
+      const grant = { session_id: old, launch_seq: 41, work_item_id: project, stopped_since: new Date().toISOString(), harness: 'claude_code' as const };
+      await launcher.releaseStoppedWriter(grant, async () => { sidecar.holder = null; return true; });
+      expect(signals(h, 'SIGCONT')).toEqual([]);
+      if (how === 'end') {
+        expect(await launcher.end(old, null, { work_item_id: project, launch_seq: 41 })).toEqual({ ok: true });
+      } else {
+        h.quitting = true;
+        await launcher.stopAll();
+      }
+      await vi.waitFor(() => expect(order).toContain('endProcesses'));
+      expect(order, how).toEqual(['processTree', 'killProcessGroup', 'endProcesses']);
+      expect(h.deps.endProcesses).toHaveBeenCalledExactlyOnceWith(tree);
+      expect(h.hosts[0].hangUps, how).toBe(0);
+    }
+  });
+
   it('keeps the writer on failed freeze and thaws it after a refused cleanup that left the folder with it', async () => {
     const { h, launcher, old } = await heldByBuild();
     const holder = { session_id: old, launch_seq: 41, work_item_id: project, stopped_since: new Date().toISOString(), harness: 'claude_code' as const };
@@ -6202,7 +6309,7 @@ describe('a Codex tab', () => {
     else h.client.restorableTabs.mockResolvedValueOnce({ ok: true, tabs: [] });
     h.client.endSession.mockResolvedValueOnce({ ok: false, reason: 'failed', status: null });
     expect(await launcher.end(SESSION, null)).toEqual({ ok: true });
-    expect(h.client.endSession.mock.calls).toEqual([[SESSION, null], [SESSION, null]]);
+    expect(h.client.endSession.mock.calls).toEqual([[SESSION, null, undefined], [SESSION, null, undefined]]);
     expect(h.deps.releaseWorktrees).toHaveBeenCalled();
   });
 
@@ -7544,7 +7651,7 @@ describe('a Codex tab', () => {
     h.quitting = true;
     await launcher.stopAll();
     h.hosts[0].post({ type: 'exit', exitCode: 129 });
-    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 42);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT }, 42);
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
     /* The next start, with Codex now trusting the hooks. */
     h.quitting = false;

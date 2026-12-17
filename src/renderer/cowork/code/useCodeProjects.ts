@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { codingApi, type CodeProject, type CodingRequestError } from './api';
 import { DEFAULT_CODING_AGENT_MODEL } from './defaults';
+import { trackProjectCreated } from '../lib/analytics';
 import i18n from '../../lib/i18n';
 
 const LEGACY_PROJECT_KEY = 'mindshub-code:last-project';
@@ -101,6 +102,7 @@ export function useCodeProjects(sessionProjectId?: string | null) {
           permission_mode: values.permission_mode || 'supervised',
           ...(values.default_workspace_mode !== undefined ? { default_workspace_mode: values.default_workspace_mode } : {}),
         });
+    if (!project) trackProjectCreated({ from: 'code_view' });
     if (unified) window.dispatchEvent(new Event('anton:projects-changed'));
     else await load();
     setSelectedId(saved.id);

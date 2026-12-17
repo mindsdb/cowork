@@ -66,7 +66,7 @@ vi.mock('../../../platform/host', () => ({
   mindshubSwitchOrg: vi.fn(),
 }));
 vi.mock('../../lib/analytics', () => ({
-  resetDeviceIdentity: vi.fn(),
+  resetDeviceIdentity: vi.fn(), trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
 }));
 vi.mock('../../factory/workPicks/FactoryKindsPane', () => ({
   FactoryKindsPane: ({ projects, initialProjectId, onOpenSkills }) => (

@@ -117,7 +117,7 @@ class ManualClock implements SendQueueClock {
 class IdleSidecar implements SendQueueSidecar {
   private record(state: RecordAnswer['state']): RecordAnswer {
     return {
-      state, reason: null, agentName: 'build-7', delivered: 'to_type', harness: 'claude_code', writerState: 'idle',
+      state, reason: null, agentName: 'build-7', text: null, delivered: 'to_type', harness: 'claude_code', writerState: 'idle',
       askedSincePrompt: true, recentPrompts: [],
     };
   }

@@ -6,7 +6,8 @@ import { FactoryInboxMain, InboxEntriesProvider, InboxSnapshotProvider, WorkItem
 import type { FactoryInbox, InboxView } from '../inbox/useFactoryInbox';
 import { FactoryAgentsView } from '../agents/FactoryAgentsView';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
-import { CoordinatorPage } from '../coordinator/CoordinatorPage';
+import { CoordinatorNoProject, CoordinatorPage } from '../coordinator/CoordinatorPage';
+import { pickFactoryProject } from '../factoryProject';
 import { FactoryLibraryWindow } from '../library/FactoryLibrary';
 import { FactoryLibraryTab } from '../library/FactoryLibraryTab';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -87,6 +88,12 @@ function RouteView({ route, context, inbox, keysActive, storeKey, serverOnline, 
     if (row && canOpenCoordinator?.(row.project_id) !== false) open({ kind: 'coordinator', projectId: row.project_id });
   };
   const onList = (projectId?: string) => open({ kind: 'library', ...(projectId && { projectId }) });
+  /* The coordinator page's switcher: the picked project becomes Factory's
+     project, and its coordinator opens as the pane's next step. */
+  const onPickProject = (projectId: string) => {
+    pickFactoryProject(storeKey, projectId);
+    open({ kind: 'coordinator', projectId });
+  };
   /* An agent's or the coordinator's view reports its outcome and its title. */
   const report = (outcome: Outcome, title?: string) => onOutcome(route, { outcome, title });
   /* A Library page reports its own outcome, its project included. */
@@ -106,7 +113,11 @@ function RouteView({ route, context, inbox, keysActive, storeKey, serverOnline, 
         onOpenPage={onPage} onOpenArtifact={onOpenArtifact} onOpenWorkItem={onItem} models={models} onOpenCoordinator={onCoordinator} canOpenCoordinator={canOpenCoordinator} revealAgent={context.active && keysActive ? route.revealAgent : undefined}
         harnessFilter={route.harnessFilter} />;
     case 'coordinator':
-      return route.projectId && <CoordinatorPage route={route} projectId={route.projectId} projectName={projectName?.(route.projectId)}
+      if (!route.projectId || canOpenCoordinator?.(route.projectId) === false) {
+        return <CoordinatorNoProject projects={startProps.projects} onPickProject={onPickProject} />;
+      }
+      return <CoordinatorPage route={route} projectId={route.projectId} projectName={projectName?.(route.projectId)}
+        projects={startProps.projects} onPickProject={onPickProject}
         storeKey={storeKey} serverOnline={serverOnline} inbox={{ ...inbox, showItem: onItem }} models={models} modelMeta={modelMeta}
         onOpenPage={onPage} onOpenMemories={onOpenMemories} active={visible && keysActive} focused={context.active && keysActive} onBack={back} onOutcome={report}
         onOpenHarness={harness => open({ kind: 'agents', harnessFilter: { harness } })} />;

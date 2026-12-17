@@ -695,3 +695,42 @@ describe('a tray send’s notes editor', () => {
     for (const box of screen.getAllByRole('textbox')) expect(box).toHaveAttribute('maxlength', String(TRAY_NOTE_MAX_CHARS));
   });
 });
+
+describe("the agent's note Resume beside a held item's line", () => {
+  const STOPPED: InboxAgent = { ...ROW, state: 'stopped', group: 'stopped', action_code: 'resume', line_code: null };
+  const resumes = () => screen.queryAllByRole('button', { name: 'Resume Build' });
+
+  it('offers Resume beside the line of an item that waits until the agent resumes', async () => {
+    await showList(fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'stopped'))).store, 1, STOPPED);
+    const line = within(rowOf(OLDER)).getByText('Waits until Build resumes.');
+    expect(resumes()).toEqual([within(line.parentElement!).getByRole('button', { name: 'Resume Build' })]);
+  });
+
+  it.each(['needs_you', 'no_input_state', 'writer_paused', 'unsent_text', 'input_not_clear'] as const)(
+    'offers no Resume beside a %s line', async reason => {
+      await showList(fakeQueue(snapshotOf(text(OLDER, 'also log the wait', reason))).store, 1, STOPPED);
+      expect(resumes()).toEqual([]);
+    });
+
+  it.each([
+    ['a row with no Resume action', { ...STOPPED, action_code: null }],
+    ['an agent that still runs', { ...STOPPED, state: 'working', group: 'working', action_code: null }],
+    ['a Codex trust step', { ...STOPPED, trust_step: true }],
+    ['an agent the snapshot does not list', null],
+  ] as const)('offers no Resume for %s', async (_, session) => {
+    await showList(fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'stopped'))).store, 1, session);
+    expect(resumes()).toEqual([]);
+  });
+
+  it("offers it for a restored agent that reads Idle after its quit cut a step, and not where the view turns it off", async () => {
+    const midTurn: InboxAgent = { ...ROW, state: 'idle', group: 'idle', action_code: 'resume', line_code: 'interrupted_step' };
+    const { store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'stopped')));
+    const view = await showList(store, 1, midTurn);
+    expect(resumes()).toHaveLength(1);
+    view.unmount();
+    render(<SendQueueStoreProvider value={store}><SendQueueList sessionId={SESSION} session={midTurn} offersResume={false} /></SendQueueStoreProvider>);
+    await settle();
+    expect(screen.getByText('Waits until Build resumes.')).toBeInTheDocument();
+    expect(resumes()).toEqual([]);
+  });
+});

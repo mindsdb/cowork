@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState, type ReactNode } from 'react';
 import { FactoryAskCard } from '../asks/FactoryAskCard';
 import type { FactoryAsk } from '../asks/types';
-import { ask, minutesAgo, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { buildEntries, type InboxSnapshot } from '../inbox/inboxModel';
 import { openCapture } from '../capture/captureStore';
 import { FactoryKeysHost } from './FactoryKeysHost';
@@ -217,7 +217,7 @@ describe('scoped Factory shortcuts', () => {
     proposal,
     question: { ...proposal, kind: 'question', source: 'mcp', expiry_effect: 'no_answer', proposal: null },
     'engine permission': { ...proposal, kind: 'permission', source: 'engine', harness: 'codex_engine', session_id: 'engine-12',
-      expiry_effect: 'deny', proposal: null, grant: { type: 'command', command: 'curl -sI https://example.com', paths: [], hosts: [], remember: null } },
+      expiry_effect: 'deny', proposal: null, grant: { type: 'command', command: 'curl -sI https://example.com', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } },
     'engine question': { ...proposal, kind: 'question', source: 'engine', harness: 'codex_engine', session_id: 'engine-12',
       expiry_effect: 'no_answer', proposal: null },
   };
@@ -257,6 +257,53 @@ describe('scoped Factory shortcuts', () => {
         data-factory-epoch="8" data-factory-ask-state="open" />
     </> }));
     await waitFor(() => expect(screen.getByRole('article')).toHaveFocus());
+  });
+
+  /* Each of a coordinator's requests has its entry in the Inbox's list (CoordinatorRequestSections). */
+  it.each([
+    ['permission', {}],
+    ['Replace', { kind: 'coordinator_replace' as const }],
+    ['change card', { kind: 'work_item_change' as const, answerable_in: ['inbox' as const] }],
+  ])("focuses a coordinator's %s where the Inbox lists it, else opens its Chat and focuses it there", async (_name, fields) => {
+    const request = ask('request', { session_id: 'coord-1', opened_seq: 7, ...fields });
+    const sessions = [agent('coord-1', null, { flow_agent: 'coordinator' })];
+    const entry = <article tabIndex={-1} data-factory-ask="request" data-factory-project="p1" data-factory-opening="seq:7"
+      data-factory-epoch="8" data-factory-ask-state="open" />;
+    const onOpenAsk = vi.fn();
+    const listed = { page: false, state: snapshot({ epoch: 8, open_asks: [request], sessions }), navigationKey: 'inbox', onOpenAsk };
+    const view = render(fixture({ ...listed, children: <><button>Content</button>{entry}</> }));
+    expect(fireEvent.keyDown(screen.getByText('Content'), { key: 'a' })).toBe(false);
+    expect(screen.getByRole('article')).toHaveFocus();
+    expect(onOpenAsk).not.toHaveBeenCalled();
+    /* Off the list, A opens the coordinator, and focuses the request once its Chat shows it. */
+    view.rerender(fixture({ ...listed, navigationKey: 'library' }));
+    screen.getByText('Content').focus();
+    expect(fireEvent.keyDown(screen.getByText('Content'), { key: 'a' })).toBe(false);
+    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith(request);
+    view.rerender(fixture({ ...listed, coordinator: true, navigationKey: 'coordinator', children: <><button>Content</button>{entry}</> }));
+    await waitFor(() => expect(screen.getByRole('article')).toHaveFocus());
+  });
+
+  it("passes over an older ask A can't reach, as a Replace whose note is being written, to a coordinator's request the Inbox lists", () => {
+    const sessions = [agent('coord-1', null, { flow_agent: 'coordinator' })];
+    const writing = ask('writing', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 6, opened_at: minutesAgo(10), coordinator_writing: true });
+    const permission = ask('perm', { session_id: 'coord-1', opened_seq: 7, opened_at: minutesAgo(2) });
+    const onOpenAsk = vi.fn();
+    render(fixture({ page: false, navigationKey: 'inbox', onOpenAsk, state: snapshot({ epoch: 8, open_asks: [writing, permission], sessions }),
+      children: <><button>Content</button><div tabIndex={-1} role="group" aria-label="perm" data-factory-ask="perm" data-factory-project="p1"
+        data-factory-opening="seq:7" data-factory-epoch="8" data-factory-ask-state="open" /></> }));
+    expect(fireEvent.keyDown(screen.getByText('Content'), { key: 'a' })).toBe(false);
+    expect(screen.getByRole('group', { name: 'perm' })).toHaveFocus();
+    expect(onOpenAsk).not.toHaveBeenCalled();
+  });
+
+  it("leaves A alone for the ask of an agent that works on a work item, when the ask names none", () => {
+    const onOpenAsk = vi.fn();
+    const stray = ask('stray', { session_id: 'build-12', opened_seq: 7 });
+    render(fixture({ page: false, navigationKey: 'library', onOpenAsk, state: snapshot({ work_items: [workItem(12)], open_asks: [stray],
+      sessions: [agent('build-12', workItemUuid(12))] }) }));
+    expect(fireEvent.keyDown(screen.getByText('Content'), { key: 'a' })).toBe(true);
+    expect(onOpenAsk).not.toHaveBeenCalled();
   });
 
   it('leaves A alone for an engine-shaped ask whose producer the snapshot doesn’t name', () => {
@@ -313,7 +360,7 @@ describe('scoped Factory shortcuts', () => {
   });
 
   it.each([1, undefined])('unfolds and focuses the current card and leaves the decision on Cmd+Enter (mounted epoch %s)', async storeEpoch => {
-    const oldest = ask('one', { work_item_id: workItemUuid(12), grant: { type: 'command', command: 'make test', paths: [], hosts: [], remember: null } });
+    const oldest = ask('one', { work_item_id: workItemUuid(12), grant: { type: 'command', command: 'make test', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } });
     const onAnswer = vi.fn(async () => {});
     render(fixture({ state: snapshot({ open_asks: [oldest] }), children: <>
       <button>Content</button>
@@ -328,7 +375,7 @@ describe('scoped Factory shortcuts', () => {
     fireEvent.keyDown(card, { key: 'Enter' });
     expect(onAnswer).not.toHaveBeenCalled();
     await act(async () => { fireEvent.keyDown(card, { key: 'Enter', metaKey: true }); });
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('one', { decision: 'allow_once', rule: null });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('one', { decision: 'allow_once' });
   });
 });
 

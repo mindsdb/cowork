@@ -17,6 +17,8 @@ import {
   SESSION_ID_PATTERN,
   TRAY_NOTE_MAX_CHARS,
   TRAY_SEND_MAX_NOTES,
+  type KeptAnswerItem,
+  type KeptLine,
   type SendBox,
   type TrayHoldReason,
 } from './factory-contract';
@@ -159,7 +161,7 @@ export interface SendQueueSnapshot {
    lists them: the window can't edit the line, and no box takes it back once
    it leaves the queue unsent. */
 export const FIXED_LINE_BOXES = [
-  'mail_delivery', 'sign_off_delivery', 'coordinator_prepare', 'coordinator_suggest',
+  'mail_delivery', 'sign_off_delivery', 'coordinator_prepare', 'coordinator_suggest', 'kept_ask',
 ] as const satisfies readonly SendBox[];
 export type FixedLineBox = (typeof FIXED_LINE_BOXES)[number];
 /* The fixed lines that ask the project's coordinator about new work, each
@@ -168,13 +170,15 @@ export const COORDINATOR_LINE_BOXES = ['coordinator_prepare', 'coordinator_sugge
 export type CoordinatorLineBox = (typeof COORDINATOR_LINE_BOXES)[number];
 /* A text send's box, with what a fixed line carries: held mail's batch for
    `mail_delivery`, the answered sign-off whose line it types for
-   `sign_off_delivery`, and the work item or to-do whose line it types for
-   the coordinator's boxes. */
+   `sign_off_delivery`, the work item or to-do whose line it types for
+   the coordinator's boxes, and the kept card and its Ask again or Answer
+   for `kept_ask`, whose line the sidecar builds. */
 export type SendBoxFields =
   | { readonly box: Exclude<SendBox, FixedLineBox> }
   | { readonly box: 'mail_delivery'; readonly mailBatchId: string }
   | { readonly box: 'sign_off_delivery'; readonly askId: string }
-  | { readonly box: CoordinatorLineBox; readonly workItemId: string };
+  | { readonly box: CoordinatorLineBox; readonly workItemId: string }
+  | { readonly box: 'kept_ask'; readonly askId: string; readonly kept: KeptLine };
 /* The window's text send to the hosted tab of `sessionId`. */
 export type SendTypeRequest = SendBoxFields & {
   readonly sessionId: string;
@@ -221,7 +225,10 @@ export type SendRefusal =
   /* The sidecar refused the Sign off line's claim: another send already
      claimed that Sign off, or the ask isn't the agent's answered sign-off
      whose work goes on (`claim_typed_line` in cowork-server's
-     cowork/factory/sign_off_line.py). */
+     cowork/factory/sign_off_line.py). Or it refused a kept card's claim:
+     the card is no longer open, a send already claimed it, it is another
+     account's or another agent's, or it doesn't offer the line's decision
+     (`claim_kept_line` in cowork/factory/kept_asks.py). */
   | 'not_due';
 /* What a text send came to. `typed` with `next_step` means the writer was
    working, so it reads the text at its next step. `queued` means the text
@@ -294,6 +301,10 @@ export interface FactorySendQueueBridge {
      `workItemId` into the coordinator's hosted tab of `sessionId`. The window
      names the box and the id, and desktop main builds the line. */
   askCoordinator?(sessionId: string, box: CoordinatorLineBox, workItemId: string): Promise<SendTypeOutcome>;
+  /* Types a kept card's Ask again or Answer into the hosted tab of
+     `sessionId`. The window names the card and the line's decision, and the
+     sidecar builds the line when desktop main writes the send record. */
+  answerKept?(sessionId: string, askId: string, kept: KeptLine): Promise<SendTypeOutcome>;
   type(request: SendTypeRequest): Promise<SendTypeOutcome>;
   act(action: SendQueueAction): Promise<SendQueueActionOutcome>;
   snapshot(): Promise<SendQueueSnapshot>;
@@ -322,6 +333,29 @@ export function wellFormedText(value: unknown): value is string {
   return typeof value === 'string' && !LONE_SURROGATE.test(value);
 }
 
+/* An ask id a fixed line names: non-empty, at most ASK_ID_MAX_CHARS, and
+   well formed. */
+function askId(value: unknown): value is string {
+  return nonEmptyString(value) && value.length <= ASK_ID_MAX_CHARS && wellFormedText(value);
+}
+
+/* A kept card's line as the window sends it (KeptLine), with only its known
+   fields, or null for any other shape. Desktop main checks only the shape:
+   the sidecar checks the answers against the card. */
+export function readKeptLine(value: unknown): KeptLine | null {
+  if (!isRecord(value)) return null;
+  if (value.decision === 'ask_again') return { decision: 'ask_again' };
+  if (value.decision !== 'answer' || !Array.isArray(value.answers) || !value.answers.length) return null;
+  const answers: KeptAnswerItem[] = [];
+  for (const item of value.answers) {
+    if (!isRecord(item) || typeof item.index !== 'number' || !Number.isSafeInteger(item.index) || item.index < 0
+      || !Array.isArray(item.values) || !item.values.every(wellFormedText)
+      || (item.text !== undefined && !wellFormedText(item.text))) return null;
+    answers.push({ index: item.index, values: [...item.values], ...(item.text !== undefined && { text: item.text }) });
+  }
+  return { decision: 'answer', answers };
+}
+
 /* The window's text send, only when every field has its type: a Cowork
    session id, a known box and well-formed text. A fixed line's box carries
    no text: its line comes from what the box names, held mail's batch, an
@@ -336,9 +370,15 @@ export function readSendTypeRequest(value: unknown): SendTypeRequest | null {
     return { sessionId: value.sessionId, box: value.box, text: FACTORY_MAIL_DELIVERY_TEXT, mailBatchId: value.mailBatchId };
   }
   if (value.box === 'sign_off_delivery') {
-    if (value.text !== undefined || !nonEmptyString(value.askId) || value.askId.length > ASK_ID_MAX_CHARS
-      || !wellFormedText(value.askId)) return null;
+    if (value.text !== undefined || !askId(value.askId)) return null;
     return { sessionId: value.sessionId, box: value.box, text: SIGN_OFF_LINE, askId: value.askId };
+  }
+  /* The sidecar builds a kept card's line, so the request carries none,
+     and its text stays empty until the record's answer fills it. */
+  if (value.box === 'kept_ask') {
+    const kept = readKeptLine(value.kept);
+    if (value.text !== undefined || !askId(value.askId) || !kept) return null;
+    return { sessionId: value.sessionId, box: value.box, text: '', askId: value.askId, kept };
   }
   if (isOneOf(COORDINATOR_LINE_BOXES, value.box)) {
     if (value.text !== undefined || typeof value.workItemId !== 'string' || !WORK_ITEM_ID.test(value.workItemId)) return null;

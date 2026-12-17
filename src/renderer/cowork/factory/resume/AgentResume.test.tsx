@@ -22,7 +22,7 @@ const single = { revision: 'one', agent: writer, coordinator: null };
 const pair = { ...single, coordinator };
 
 function Trigger({ origin = 'agents', done = () => {}, expectedCoordinator }: {
-  origin?: 'agents'|'restore'|'send'; done?: (ok: boolean) => void; expectedCoordinator?: string | null;
+  origin?: 'agents'|'page'|'restore'|'send'; done?: (ok: boolean) => void; expectedCoordinator?: string | null;
 }) {
   const { requestResume, popover } = useAgentResume();
   return <><button type="button" onClick={e => { void requestResume('worker', { origin, expectedCoordinator, anchor: e.currentTarget }).then(done); }}>
@@ -118,12 +118,18 @@ describe('reviewing and confirming a stopped agent', () => {
       render(<Trigger />);
       await open();
       const dialog = within(await screen.findByRole('dialog', { name: 'Resume Build' }));
-      const coordinatorTime = dialog.getByTitle('coord-main').querySelector('time');
-      const buildTime = dialog.getByText(/Edited outside Cowork/).querySelector('time');
-      expect(coordinatorTime?.textContent).toBe('today, ' + clock(today));
-      expect(coordinatorTime).toHaveAttribute('title', expect.stringMatching(new RegExp(`^Friday, December 4, 2026(?:,| at) ${clock(today)}$`)));
-      expect(buildTime?.textContent).toBe('Tue, Dec 1');
-      expect(buildTime).toHaveAttribute('title', expect.stringMatching(new RegExp(`^Tuesday, December 1, 2026(?:,| at) ${clock(tuesday)}$`)));
+      const coordinatorTime = dialog.getByText(/^Written by Coordinator/).querySelector('time')!;
+      const buildTime = dialog.getByText(/Edited outside Cowork/).querySelector('time')!;
+      expect(coordinatorTime.textContent).toBe('today, ' + clock(today));
+      expect(buildTime.textContent).toBe('Tue, Dec 1');
+      /* The hover is the app's own hint, beside the time, and no native title, which macOS may draw at the window's corner. */
+      expect(coordinatorTime).not.toHaveAttribute('title');
+      await userEvent.hover(coordinatorTime);
+      expect(await screen.findByText(new RegExp(`^Friday, December 4, 2026(?:,| at) ${clock(today)}$`))).toBeVisible();
+      await userEvent.unhover(coordinatorTime);
+      await userEvent.hover(buildTime);
+      expect(await screen.findByText(new RegExp(`^Tuesday, December 1, 2026(?:,| at) ${clock(tuesday)}$`))).toBeVisible();
+      await userEvent.unhover(buildTime);
     } finally {
       vi.useRealTimers();
     }
@@ -135,7 +141,9 @@ describe('reviewing and confirming a stopped agent', () => {
       <Trigger />
     </InboxSnapshotProvider>);
     await open();
-    expect(within(await screen.findByRole('dialog')).getByTitle('review-8cb51212')).toHaveTextContent('Written by Review');
+    const byline = within(await screen.findByRole('dialog')).getByText(/^Written by Review/);
+    await userEvent.hover(byline);
+    expect(await screen.findByText('review-8cb51212')).toBeVisible();
   });
 
   it('shows the coordinator first, stages only a changed section and discards a canceled edit', async () => {
@@ -145,7 +153,11 @@ describe('reviewing and confirming a stopped agent', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'Resume Build' }));
     const headings = dialog.getAllByRole('heading', { level: 3 }).map(h => h.textContent);
     expect(headings[0]).toMatch(/^The coordinator stopped (today, |[A-Z])/);
-    expect(dialog.getByTitle('coord-main')).toHaveTextContent('Written by Coordinator');
+    /* The byline names the coordinator, and its hint the session that wrote the note. */
+    const byline = dialog.getByText(/^Written by Coordinator/);
+    await userEvent.hover(byline);
+    expect(await screen.findByText('coord-main')).toBeVisible();
+    await userEvent.unhover(byline);
     expect(headings[1]).toMatch(/^Build stopped (today, |[A-Z])/);
     expect(dialog.queryByRole('button', { name: 'Resume' })).toBeNull();
     const edit = () => userEvent.click(dialog.getByRole('button', { name: 'Edit Build note' }));
@@ -197,6 +209,17 @@ describe('reviewing and confirming a stopped agent', () => {
     expect(send).not.toHaveBeenCalled();
     await open();
     expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [], false);
+  });
+
+  it('reviews an interrupted agent without a note before a page click continues it', async () => {
+    const { send } = offer({ ...single, agent: { ...writer, state: 'interrupted', note: null, input: 'continue' } });
+    render(<Trigger origin="page" />);
+    await open();
+    const dialog = within(await screen.findByRole('dialog', { name: 'Resume Build' }));
+    expect(dialog.getByText('No note')).toBeVisible();
+    expect(send).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Resume' }));
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [], true);
   });
 
   it('reviews an ordinary stopped agent without a note and a replacement’s editable start line', async () => {

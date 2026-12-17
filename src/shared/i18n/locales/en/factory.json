@@ -410,9 +410,6 @@
     "minute": "About a minute remains for {ask}",
     "allow": "Allow once",
     "deny": "Deny",
-    "remember": "Allow and remember",
-    "confirmRule": "Confirm this rule",
-    "cancelRule": "Cancel rule",
     "sendAnswer": "Send answer",
     "yourAnswer": "Your answer",
     "timeLeft": "Time left: {time}",
@@ -437,7 +434,10 @@
       "rule_proposal": "Proposed rule",
       "work_item_change": "Work item change",
       "memory_change": "Memory change",
-      "session_close": "End agent"
+      "session_close": "End agent",
+      "kept_ask": "Cut-off request",
+      "coordinator_replace": "Replace",
+      "coordinator_restart": "Restart"
     },
     "draftPr": {
       "question": "Push {head} and open a draft PR on {repo} into {base}?",
@@ -472,7 +472,7 @@
       "create_sub_issues": "Sub-issues approved by you",
       "update_issue": "Update approved by you",
       "not_now": "You chose Not now",
-      "remembered": "Rule approved by you",
+      "remembered": "Allowed from now on by you",
       "timeUp": "Time is up",
       "conversationEnded": "Conversation ended",
       "agentEnded": "Agent ended",
@@ -493,7 +493,9 @@
       "notStarted": "Not started",
       "workItemChanged": "Not started: the work item changed",
       "workItemClosed": "Not started: the work item closed",
-      "answeredOnPage": "Withdrawn · answered on the page"
+      "answeredOnPage": "Withdrawn · answered on the page",
+      "dismissed": "Dismissed",
+      "requestCanceled": "The request was canceled"
     },
     "repeatedUnknown": "An agent is asking repeatedly",
     "openTerminal": "Open Terminal",
@@ -618,6 +620,69 @@
     "autoTag": {
       "answers": "Auto answers this",
       "waits": "Waits on you"
+    },
+    "kept": {
+      "cut": {
+        "restart": "The agent restarted before you answered, so it stopped waiting.",
+        "quit": "Cowork stopped the agent before you answered, so the agent stopped waiting.",
+        "timeout": "The agent stopped waiting after ten minutes."
+      },
+      "heading": {
+        "plan": "The plan’s approval was cut off",
+        "draft_pr": "The draft PR request was cut off",
+        "linear_write": "The Linear request was cut off"
+      },
+      "offer": {
+        "plan": "Ask again asks the agent to show its current plan, and you approve that plan as usual.",
+        "answer": "Send answer gives the agent your answer as a message. Ask again asks it to ask the question again.",
+        "askAgain": "Ask again asks the agent to ask its question again.",
+        "draft_pr": "Ask again asks the agent to request the draft PR again. Nothing reaches GitHub until you allow it.",
+        "linear_write": "Ask again asks the agent to make its Linear request again. Nothing reaches Linear until you allow it."
+      },
+      "mayHaveReached": "You answered before the cut, and your answer may have reached the agent.",
+      "planCut": "This copy of the plan may be cut. Ask again to see all of it.",
+      "askAgain": "Ask again",
+      "dismiss": "Dismiss",
+      "roomLeft": "{count, plural, one {# character left} other {# characters left}}",
+      "overLimit": "{count, plural, one {# character too many} other {# characters too many}}",
+      "draftPrHead": "{head} into {base} on {repo}"
+    },
+    "permission": {
+      "lasting": "Allow from now on",
+      "scope": {
+        "session": "Until this agent’s session ends, for it and its helper agents, as in its Terminal.",
+        "task": "For the rest of this task."
+      },
+      "codexTab": "Codex goes on after a Deny. Its lasting choices are in its Terminal.",
+      "choices": {
+        "allow_rule": "Don’t ask again for {values}",
+        "allow_session": "Always allow commands that start with {values}",
+        "allow_reads": "Allow reading from {values}",
+        "allow_folder": "Allow access to {values}",
+        "allow_edits": "Accept all edits",
+        "allow_edits_folder": "Accept all edits, and allow {values}",
+        "allow_auto": "Switch to auto mode, which answers these prompts for you"
+      },
+      "and": " and ",
+      "confirm": "Click again to allow",
+      "warnings": {
+        "any_code": "This lets the agent run any code, not only this command.",
+        "editable_scripts": "This runs scripts the agent can edit, so the agent can run any code through it.",
+        "whole_disk": "This is your whole disk.",
+        "home_folder": "This is your whole home folder."
+      },
+      "withheld": {
+        "credential": "This command may hold a password, so the card hides it.",
+        "credentialProgram": "This command runs {program} and may hold a password, so the card hides the rest.",
+        "too_long": "This request is too long to show here.",
+        "too_longProgram": "This {program} command is too long to show here.",
+        "unprintable": "This request holds characters the card can’t show.",
+        "unprintableProgram": "This {program} command holds characters the card can’t show."
+      },
+      "patch": "Patch",
+      "denyWithNote": "Deny with a note",
+      "sendNote": "Deny and send the note",
+      "note": "Tell the agent what to do instead"
     }
   },
   "reader": {
@@ -1047,7 +1112,11 @@
     "body": "{count, plural, one {# agent is open. It comes back when you reopen Cowork.} other {# agents are open. They come back when you reopen Cowork.}}",
     "cancel": "Cancel",
     "quit": "Quit",
-    "stopped": "{count, plural, one {# stopped agent stays stopped.} other {# stopped agents stay stopped.}}"
+    "stopped": "{count, plural, one {# stopped agent stays stopped.} other {# stopped agents stay stopped.}}",
+    "keptPlans": "{count, plural, one {a plan} other {# plans}}",
+    "keptQuestions": "{count, plural, one {a question} other {# questions}}",
+    "keptRequests": "{count, plural, one {a draft PR or Linear request} other {# draft PR or Linear requests}}",
+    "kept": "{items} {count, plural, one {is waiting for you. It’ll still be in your Inbox.} other {are waiting for you. They’ll still be in your Inbox.}}"
   },
   "launch": {
     "before": "Before {agent} starts",
@@ -1490,7 +1559,8 @@
       "empty": "There’s nothing to send.",
       "too_long": "This is too long for Cowork to type into {agent}. Shorten it, then send it again.",
       "no_agent": "{agent} isn’t running in a Cowork tab, so Cowork can’t type there.",
-      "not_queued": "This already left the queue."
+      "not_queued": "This already left the queue.",
+      "not_due": "This was already sent, or it closed."
     },
     "failures": {
       "not_main_frame": "Cowork takes this only from its own window.",
@@ -1508,15 +1578,27 @@
   "coordinator": {
     "afterStopped": "After it stopped",
     "contextFull": "When it’s stuck or its context is full",
+    "replaceReasons": {
+      "four_hours": "It has been running for 4 hours or more.",
+      "compacted": "Its context filled up and was compacted.",
+      "second_start": "A second start found this project’s coordinator already running.",
+      "proposed": "The coordinator asked to be replaced."
+    },
     "waitsOnYou": "Coordinator, waits on you",
     "restartTitle": "Restart the coordinator from its note?",
-    "restartBody": "It stopped {time} and wrote where it was. A restart starts it again from that note.",
+    "restartBody": "It stopped {time}. A restart starts it again from its last note.",
+    "stoppedAt": "Stopped {time}",
     "replaceTitle": "Replace the coordinator?",
     "replaceBody": "A new coordinator starts from the old one’s note, and the old one ends. Your work items don’t change.",
     "replace": "Replace",
+    "keepThisOne": "Keep this one",
     "openNote": "Open its note",
+    "leaveStopped": "Leave it stopped",
+    "reviewNote": "Review its note",
     "writing": "Waiting for the coordinator to write its note and stop.",
     "actionFailed": "Couldn’t complete this action. Check the latest card and try again.",
+    "rowFailed": "Couldn’t complete this action. Try again.",
+    "noteChanged": "The note changed. Check it and try again.",
     "loading": "Loading…",
     "loadFailed": "Couldn’t load the coordinator.",
     "retry": "Retry",
@@ -1821,7 +1903,10 @@
     "untrustedSystem": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Set {key} in {userFile}, which outranks that file.",
     "untrustedManaged": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Only an administrator can change that file.",
     "askInInbox": "Ask in the Inbox for this agent",
-    "askInInboxClaude": "That runs {agent} with ask-first permissions for this agent only. Your Claude Code settings stay as you set them.",
+    "askInInboxClaude": "{agent} starts in Claude Code’s default mode, so its permission asks come to the Inbox. New Claude Code agents start this way until you turn it off, and your Claude Code settings stay as you set them.",
+    "askOffClaude": "{agent} starts in {mode} mode, from your Claude Code settings. New Claude Code agents start this way until you turn “Ask in the Inbox for this agent” back on.",
+    "askOffClaudeBuiltin": "{agent} starts in Claude Code’s built-in default, auto mode on v2.1.283 or later. New Claude Code agents start this way until you turn “Ask in the Inbox for this agent” back on.",
+    "askSaveFailed": "Cowork couldn’t keep this choice for new agents. {agent} still starts as this card shows.",
     "askInInboxCodex": "That runs {agent} with ask-first permissions for this agent only. Your Codex settings stay as you set them.",
     "askInInboxEngine": "That runs {agent} on “{mode}” for this agent only. The Code Project’s mode stays as you set it.",
     "copySetting": "Copy setting",
@@ -1858,7 +1943,8 @@
       "harness": "Harness",
       "effort": "Effort",
       "openFor": "Open for"
-    }
+    },
+    "pickProject": "Pick a project to see its coordinator."
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub couldn’t start",
@@ -1886,7 +1972,7 @@
       "allow": "Allowed",
       "own": "Your own answer",
       "allow_once": "Allowed once",
-      "allow_rule": "Always allowed",
+      "allow_rule": "Not asked again",
       "deny": "Denied",
       "start": "Started",
       "not_now": "Not now",
@@ -1904,7 +1990,17 @@
       "drop": "Dropped",
       "create_ticket": "Ticket approved",
       "create_sub_issues": "Sub-issues approved",
-      "update_issue": "Update approved"
+      "update_issue": "Update approved",
+      "dismiss": "Dismissed",
+      "ask_again": "Asked again",
+      "answer": "Answered",
+      "allow_session": "Always allowed in this task",
+      "allow_reads": "Reads allowed",
+      "allow_folder": "Folder allowed",
+      "allow_edits": "Edits accepted",
+      "allow_edits_folder": "Edits and folder allowed",
+      "allow_auto": "Auto mode on",
+      "denyWithNote": "Denied with a note"
     }
   },
   "skillLayers": {

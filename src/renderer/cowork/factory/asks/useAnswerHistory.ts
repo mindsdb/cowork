@@ -3,7 +3,7 @@ import { FACTORY_ANSWERS_PATH, type AnswerHistoryQuery } from '../../../../share
 import { underBase } from '../contractRoute';
 import { readFactoryRoute } from '../factoryRead';
 import { parseAnswerHistory, type AnswerHistoryPage } from '../inbox/inboxModel';
-import { askProjectionKey, type FactoryAsk } from './types';
+import { askProjectionKey, keptOriginalIds, type FactoryAsk } from './types';
 
 /** Whose answers History lists: one agent's, or every agent's on one work item. */
 export type AnswerHistoryScope = { sessionId: string; workItemId?: never } | { workItemId: string; sessionId?: never };
@@ -129,7 +129,10 @@ export function useAnswerHistory(scope: AnswerHistoryScope | null, windowAsks: r
        here or in the sidecar's records. */
     const newest = new Map<string, number>();
     for (const ask of [...windowAsks, ...listed]) newest.set(ask.ask_id, Math.max(newest.get(ask.ask_id) ?? 0, ask.opened_seq ?? 0));
-    return listed.filter(ask => (ask.opened_seq ?? 0) >= (newest.get(ask.ask_id) ?? 0)).sort(newestClosedFirst);
+    /* An ask that a kept card copies is no answer: the card shows it, and
+       History lists the card once it closes. */
+    const copied = keptOriginalIds([...windowAsks, ...listed]);
+    return listed.filter(ask => (ask.opened_seq ?? 0) >= (newest.get(ask.ask_id) ?? 0) && !copied.has(ask.ask_id)).sort(newestClosedFirst);
   }, [idle, current, closedHere, windowAsks]);
 
   return {

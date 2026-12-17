@@ -1706,7 +1706,7 @@ describe('the send queue over this typing', () => {
         records.push(body);
         const open = body.state === 'queued';
         return answered<RecordAnswer>({
-          state: body.state, reason: open ? routes.record.reason : body.reason, agentName: 'start-work-12', harness: 'claude_code',
+          state: body.state, reason: open ? routes.record.reason : body.reason, agentName: 'start-work-12', text: null, harness: 'claude_code',
           delivered: open ? routes.record.delivered : null, writerState: open ? routes.record.writerState : null,
           askedSincePrompt: false, recentPrompts: [],
         });
