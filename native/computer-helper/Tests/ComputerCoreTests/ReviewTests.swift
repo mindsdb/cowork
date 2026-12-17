@@ -33,3 +33,53 @@ import Testing
         #expect(MaskDecision.combine([]) == .mask([]))
     }
 }
+
+/// The re-review of PR #2045 (at 06f0e601d), each as the safe behaviour.
+@Suite struct ReReviewTests {
+    @Test func approvingAConfirmIsNotATakeover() {
+        var a = InputArbiter()
+        var latch = StopLatch()
+        // Busy for the whole turn: moving to the pill and clicking Do it.
+        for t in [0.0, 0.05, 0.1] {
+            if let s = StopGate.latch(a.observe(ObservedInput(kind: .mouseMove, time: t), busy: true), confirmPending: true) { latch.set(s) }
+        }
+        if let s = StopGate.latch(a.observe(ObservedInput(kind: .mouseDown, time: 0.2), busy: true), confirmPending: true) { latch.set(s) }
+        #expect(latch.pending == nil)
+    }
+
+    @Test func escTwiceStillStopsWhileTheConfirmWaits() {
+        var a = InputArbiter()
+        var latch = StopLatch()
+        for t in [0.0, 0.4] {
+            if let s = StopGate.latch(a.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: t), busy: true), confirmPending: true) { latch.set(s) }
+        }
+        let taken = latch.take()
+        #expect(taken == .escape)
+    }
+
+    @Test func aTakeoverLatchedDuringTheConfirmIsForgotten() {
+        var latch = StopLatch()
+        latch.set(.userInput)
+        latch.forgetTakeover()
+        #expect(latch.pending == nil)
+        latch.set(.escape)
+        latch.forgetTakeover()
+        #expect(latch.pending == .escape)
+    }
+
+    @Test func anAppIsRescannedOnlyWhenItChanged() {
+        let key = ScanCache.Key(windows: [[0, 0, 100, 100]], focus: 7)
+        #expect(ScanCache.stale(nil, now: key, changed: nil))
+        #expect(!ScanCache.stale(key, now: key, changed: nil))
+        #expect(!ScanCache.stale(key, now: key, changed: [500, 500, 10, 10]))
+        #expect(ScanCache.stale(key, now: key, changed: [50, 50, 10, 10]))
+        #expect(ScanCache.stale(key, now: ScanCache.Key(windows: [[0, 0, 100, 100]], focus: 8), changed: nil))
+    }
+
+    @Test func onlyTheFrontmostAppHoldsOnAnUnfinishedScan() {
+        #expect(ScanCache.settle(.incomplete, frontmost: false, secureFocus: false) == .complete([]))
+        #expect(ScanCache.settle(.failed, frontmost: false, secureFocus: false) == .complete([]))
+        #expect(ScanCache.settle(.incomplete, frontmost: true, secureFocus: false) == .incomplete)
+        #expect(ScanCache.settle(.failed, frontmost: false, secureFocus: true) == .failed)
+    }
+}

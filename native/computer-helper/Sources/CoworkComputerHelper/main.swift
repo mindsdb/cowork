@@ -24,6 +24,7 @@ final class Helper: @unchecked Sendable {
     private var acting = false
     private var mainBusy = false
     private var widgetFocused = false
+    private var confirmPending = false
     private var tables = ElementTableStore<AXNode>(capacity: 8)
 
     private let observeQueue = DispatchQueue(label: "cowork.observe")
@@ -88,11 +89,10 @@ final class Helper: @unchecked Sendable {
     func start(shortcut combo: String?) {
         tap.busy = { [unowned self] in self.busy }
         tap.onDecision = { [unowned self] d in
-            switch d {
-            case .escape: self.setStop(.escape)
-            case .userInput: self.setStop(.userInput)
-            case .ignore: break
-            }
+            self.stateLock.lock()
+            let pending = self.confirmPending
+            self.stateLock.unlock()
+            if let s = StopGate.latch(d, confirmPending: pending) { self.setStop(s) }
         }
         tap.onEscapeKey = { Out.event("escape_key") }
         tap.onTalk = { edge in Out.event(edge == .down ? "talk_down" : "talk_up", ["via": "tap"]) }
@@ -131,6 +131,13 @@ final class Helper: @unchecked Sendable {
         case "hello", "status":
             ensureTap()
             Out.respond(id, status())
+        case "set_confirm_pending":
+            // While the confirm pill waits, reaching for it is its answer, not a takeover.
+            stateLock.lock()
+            confirmPending = params["pending"] as? Bool ?? false
+            stop.forgetTakeover()
+            stateLock.unlock()
+            Out.respond(id, [:])
         case "set_widget_focus":
             stateLock.lock()
             widgetFocused = params["focused"] as? Bool ?? false
@@ -180,6 +187,7 @@ final class Helper: @unchecked Sendable {
             "stop_controls": tap.running,
             "talk": hotkey != nil ? "hotkey" : tap.talk != nil ? "tap" : "none",
             "busy": busy,
+            "mask": capturer.mask.stats(),
         ]
     }
 
@@ -220,8 +228,8 @@ final class Helper: @unchecked Sendable {
             "frontmost": front.map { ["app": $0.localizedName ?? "", "bundle": $0.bundleIdentifier ?? "", "pid": $0.processIdentifier] }.orNull,
             "frame": NSNull(), "elements": NSNull(), "pointer": NSNull(), "frames_held": NSNull(),
         ]
-        // After a (re)start the ring is empty: this waits, up to timeout_ms, for a frame taken since.
-        let got = capturer.frame(afterSeq: afterSeq, timeout: timeout)
+        // After a (re)start the ring is empty: this waits for a frame taken since, at least 2 s.
+        let got = capturer.frame(afterSeq: afterSeq, timeout: capturer.isEmpty ? max(timeout, 2) : timeout)
         if let hold = capturer.holdState {
             result["frames_held"] = ["reason": hold.reason, "since": hold.since]
             respond(result)

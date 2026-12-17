@@ -180,6 +180,12 @@ final class Capturer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
         return ring.get(seq).map { ($0.display, $0.width, $0.height) }
     }
 
+    var isEmpty: Bool {
+        cond.lock()
+        defer { cond.unlock() }
+        return ring.newest == nil
+    }
+
     var latestSeq: Int {
         cond.lock()
         defer { cond.unlock() }
@@ -223,7 +229,12 @@ final class Capturer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
 
     /// Masks and encodes `cg`, or records a hold.
     private func emit(_ cg: CGImage, changed: [Int]?) {
-        switch mask.verdict(display: display) {
+        let changedPts = changed.flatMap { r -> [Double]? in
+            guard r.count == 4, cg.width > 0, cg.height > 0 else { return nil }
+            let sx = display.widthPt / Double(cg.width), sy = display.heightPt / Double(cg.height)
+            return [display.x + Double(r[0]) * sx, display.y + Double(r[1]) * sy, Double(r[2]) * sx, Double(r[3]) * sy]
+        }
+        switch mask.verdict(display: display, changed: changedPts) {
         case .hold(let reason):
             cond.lock()
             if held?.reason != reason { held = (reason, epochNow()) }

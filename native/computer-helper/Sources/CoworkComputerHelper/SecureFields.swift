@@ -11,11 +11,18 @@ import ComputerCore
 /// - The focused element fails closed: a password field without bounds, or
 ///   one that can't be read (an AX error other than "no value"), holds the
 ///   frame.
-/// - Every app with a window on the captured display is scanned, within one
-///   budget (nodes and time). Web pages are searched with
-///   AXUIElementsForSearchPredicate where the browser supports it, which is
-///   far cheaper than a walk. A scan that runs out of budget, or a read that
-///   fails, holds the frame (`mask_scan_incomplete`, `ax_read_failed`).
+/// - Every app with a normal window on the captured display is scanned, each
+///   within its own budget (nodes and time). Web pages are searched with
+///   AXUIElementsForSearchPredicate where the browser supports it. An app's
+///   result is kept until its windows or its focus change, or the screen
+///   changes over one of its windows (ScanCache).
+/// - A scan that can't finish holds the frame for the frontmost app, or for an
+///   app whose focus is a password field (`mask_scan_incomplete`,
+///   `ax_read_failed`); a background app's unfinished scan counts as showing
+///   no password field.
+/// - System UI that never hosts one (the Dock, the menu bar and its extras,
+///   Control Centre, Notification Centre, Stage Manager) is not scanned. A
+///   system password prompt (SecurityAgent) on screen holds the frame.
 /// - Without Accessibility nothing can be proven, so frames are held.
 final class SecureFieldMask: @unchecked Sendable {
     enum Verdict: Equatable {
@@ -23,17 +30,53 @@ final class SecureFieldMask: @unchecked Sendable {
         case hold(String)  // the contract's frames_held reason
     }
 
-    static let maxNodes = 8000
-    static let deadline = 0.6
-    static let cacheFor = 0.4
+    static let maxNodesPerApp = 4000
+    static let deadlinePerApp = 0.3
+    static let promptOwners: Set<String> = ["SecurityAgent", "coreautha", "coreauthd"]
+
+    private struct AppWindows {
+        var pid: pid_t
+        var windows: [[Double]]
+    }
+
+    private struct Cached {
+        var key: ScanCache.Key
+        var scan: MaskScan
+    }
 
     private let lock = NSLock()
-    private var last: (pids: [pid_t], at: Date, decision: MaskDecision)?
+    private var cache: [pid_t: Cached] = [:]
     private let excluded: Set<pid_t>
+    // Instrumentation, for the helper's status.
+    private var frames = 0
+    private var held = 0
+    private var lastScanMs: [String: Double] = [:]
+    private var lastHold: String?
 
     init(excluded: Set<pid_t> = []) { self.excluded = excluded }
 
-    func verdict(display: DisplayGeometry) -> Verdict {
+    func stats() -> [String: Any] {
+        lock.lock()
+        defer { lock.unlock() }
+        return [
+            "frames": frames, "held": held, "hold_rate": frames == 0 ? 0 : Double(held) / Double(frames),
+            "last_hold": lastHold as Any? ?? NSNull(), "scan_ms": lastScanMs,
+        ]
+    }
+
+    func verdict(display: DisplayGeometry, changed: [Double]?) -> Verdict {
+        let v = decide(display: display, changed: changed)
+        lock.lock()
+        frames += 1
+        if case .hold(let why) = v {
+            held += 1
+            lastHold = why
+        }
+        lock.unlock()
+        return v
+    }
+
+    private func decide(display: DisplayGeometry, changed: [Double]?) -> Verdict {
         guard AXIsProcessTrusted() else { return .hold("accessibility_off") }
         var out: [CGRect] = []
         let sys = AXNode.systemWide
@@ -58,72 +101,99 @@ final class SecureFieldMask: @unchecked Sendable {
                     }
                     out.append(r)
                 }
-            case .noValue, .attributeUnsupported:
-                break
+            case .noValue, .attributeUnsupported, .cannotComplete:
+                break  // the frontmost app's scan below decides
             case .apiDisabled:
                 return .hold("accessibility_off")
             default:
                 return .hold("ax_read_failed")
             }
         case .noValue, .attributeUnsupported, .cannotComplete:
-            break  // no focused app (the desktop), or one slow to answer: the scans below cover every app
+            break
         case .apiDisabled:
             return .hold("accessibility_off")
         default:
             return .hold("ax_read_failed")
         }
-        switch scanned(Self.visiblePids(on: display, excluding: excluded)) {
+        let (apps, prompt) = Self.visibleApps(on: display, excluding: excluded)
+        if prompt { return .hold("password_field_unbounded") }
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        var scans: [MaskScan] = []
+        var alive = Set<pid_t>()
+        for a in apps {
+            alive.insert(a.pid)
+            let (focusHash, secureFocus) = Self.focus(of: a.pid)
+            let key = ScanCache.Key(windows: a.windows, focus: focusHash)
+            lock.lock()
+            let cached = cache[a.pid]
+            lock.unlock()
+            var scan: MaskScan
+            if let cached, !ScanCache.stale(cached.key, now: key, changed: changed) {
+                scan = cached.scan
+            } else {
+                let started = Date()
+                scan = Self.scan(pid: a.pid)
+                let ms = Date().timeIntervalSince(started) * 1000
+                lock.lock()
+                cache[a.pid] = Cached(key: key, scan: scan)
+                let name = NSRunningApplication(processIdentifier: a.pid)?.localizedName ?? "pid \(a.pid)"
+                lastScanMs[name] = (ms * 10).rounded() / 10
+                lock.unlock()
+            }
+            scans.append(ScanCache.settle(scan, frontmost: a.pid == front, secureFocus: secureFocus))
+        }
+        lock.lock()
+        cache = cache.filter { alive.contains($0.key) }
+        if lastScanMs.count > 24 { lastScanMs.removeAll() }
+        lock.unlock()
+        switch MaskDecision.combine(scans) {
         case .hold(let why): return .hold(why)
         case .mask(let rects): return .mask(out + rects.map { CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) })
         }
     }
 
-    /// The apps with a window on the display, frontmost first.
-    static func visiblePids(on display: DisplayGeometry, excluding: Set<pid_t>) -> [pid_t] {
+    /// The apps with a normal window on the display, frontmost first, with
+    /// those windows; and whether a system password prompt shows there.
+    private static func visibleApps(on display: DisplayGeometry, excluding: Set<pid_t>) -> ([AppWindows], Bool) {
         guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-        else { return [] }
+        else { return ([], false) }
         let area = CGRect(x: display.x, y: display.y, width: display.widthPt, height: display.heightPt)
-        var pids: [pid_t] = []
+        var apps: [AppWindows] = []
+        var prompt = false
         for w in info {
-            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, !excluding.contains(pid), !pids.contains(pid),
-                  let layer = w[kCGWindowLayer as String] as? Int, layer < 1000,
+            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, !excluding.contains(pid),
+                  let layer = w[kCGWindowLayer as String] as? Int,
                   (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
                   let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
             let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
-            if r.width >= 2, r.height >= 2, r.intersects(area) { pids.append(pid) }
+            guard r.width >= 2, r.height >= 2, r.intersects(area) else { continue }
+            let owner = w[kCGWindowOwnerName as String] as? String ?? ""
+            if promptOwners.contains(owner) {
+                prompt = true
+                continue
+            }
+            // Menu-bar extras and other system layers never hold a password field.
+            guard layer == 0 else { continue }
+            if let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier, maskScanSkips.contains(bundle) { continue }
+            let rect = [Double(r.minX), Double(r.minY), Double(r.width), Double(r.height)]
+            if let i = apps.firstIndex(where: { $0.pid == pid }) { apps[i].windows.append(rect) } else { apps.append(AppWindows(pid: pid, windows: [rect])) }
         }
-        return pids
+        return (apps, prompt)
     }
 
-    private func scanned(_ pids: [pid_t]) -> MaskDecision {
-        lock.lock()
-        if let last, last.pids == pids, Date().timeIntervalSince(last.at) < Self.cacheFor {
-            lock.unlock()
-            return last.decision
-        }
-        lock.unlock()
-        let decision = Self.scan(pids: pids)
-        lock.lock()
-        last = (pids, Date(), decision)
-        lock.unlock()
-        return decision
+    /// The app's focused element, as an identity for the cache, and whether it is a password field.
+    private static func focus(of pid: pid_t) -> (Int, Bool) {
+        let app = AXNode.application(pid: pid)
+        AXUIElementSetMessagingTimeout(app.element, 0.1)
+        guard let f = app.focused else { return (0, false) }
+        return (Int(truncatingIfNeeded: CFHash(f.element)), f.isSecure)
     }
 
-    /// Every app's password fields, within one budget for them all.
-    static func scan(pids: [pid_t]) -> MaskDecision {
-        let started = Date()
-        var budget = maxNodes
-        var scans: [MaskScan] = []
-        for pid in pids {
-            scans.append(scan(pid: pid, budget: &budget, until: started.addingTimeInterval(deadline)))
-            if case .complete = scans.last! { continue }
-            break
-        }
-        return MaskDecision.combine(scans)
-    }
-
-    static func scan(pid: pid_t, budget: inout Int, until: Date) -> MaskScan {
+    /// One app's password fields, within its own budget.
+    static func scan(pid: pid_t) -> MaskScan {
         ManualAccessibility.enable(pid)
+        let until = Date().addingTimeInterval(deadlinePerApp)
+        var budget = maxNodesPerApp
         let root = AXNode.application(pid: pid)
         var stack = root.windows
         var out: [[Double]] = []
@@ -137,8 +207,7 @@ final class SecureFieldMask: @unchecked Sendable {
             budget -= 1
             let role = n.read(kAXRoleAttribute)
             if role.error != .success && role.error != .noValue && role.error != .attributeUnsupported {
-                // A window that closed meanwhile is fine; anything else can't be proven.
-                if role.error == .invalidUIElement { continue }
+                if role.error == .invalidUIElement { continue }  // closed meanwhile
                 return .failed
             }
             let roleS = (role.value as? String) ?? ""

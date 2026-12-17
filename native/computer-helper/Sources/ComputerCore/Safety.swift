@@ -147,3 +147,63 @@ public enum MaskDecision: Equatable, Sendable {
         return .mask(rects)
     }
 }
+
+/// Which stop an arbiter decision latches. While the confirm pill waits for
+/// the person, moving to it and clicking "Do it" is the answer, not a
+/// takeover, so `user_input` latches nothing then; Esc twice still stops.
+public enum StopGate {
+    public static func latch(_ decision: InputArbiter.Decision, confirmPending: Bool) -> StopState? {
+        switch decision {
+        case .escape: return .escape
+        case .userInput: return confirmPending ? nil : .userInput
+        case .ignore: return nil
+        }
+    }
+}
+
+extension StopLatch {
+    /// Drops a pending takeover (not an Esc twice or a /stop): the input it saw was the answer to a confirm.
+    public mutating func forgetTakeover() {
+        if pending == .userInput { _ = take() }
+    }
+}
+
+/// When a password-field scan of one app must be done again: its windows or
+/// its focus changed since the last scan, or the screen changed over one of
+/// its windows. Pure, so the cache rule is testable.
+public enum ScanCache {
+    public struct Key: Equatable, Sendable {
+        public var windows: [[Double]]
+        public var focus: Int
+        public init(windows: [[Double]], focus: Int) {
+            self.windows = windows
+            self.focus = focus
+        }
+    }
+
+    /// `changed`: the frame's changed region in global points (x, y, w, h), or nil when unknown.
+    public static func stale(_ cached: Key?, now: Key, changed: [Double]?) -> Bool {
+        guard let cached, cached == now else { return true }
+        guard let c = changed, c.count == 4 else { return false }
+        return now.windows.contains { w in
+            w.count == 4 && w[0] < c[0] + c[2] && c[0] < w[0] + w[2] && w[1] < c[1] + c[3] && c[1] < w[1] + w[3]
+        }
+    }
+
+    /// What a scan that could not finish means for one app: the frontmost app
+    /// holds the frame; a background app whose focus isn't a password field
+    /// counts as showing none.
+    public static func settle(_ scan: MaskScan, frontmost: Bool, secureFocus: Bool) -> MaskScan {
+        switch scan {
+        case .complete: return scan
+        case .incomplete, .failed: return frontmost || secureFocus ? scan : .complete([])
+        }
+    }
+}
+
+/// System processes whose windows never hold a password field: the Dock, the
+/// menu bar and its extras, Control Centre, Notification Centre, Stage Manager.
+public let maskScanSkips: Set<String> = [
+    "com.apple.dock", "com.apple.systemuiserver", "com.apple.controlcenter",
+    "com.apple.notificationcenterui", "com.apple.WindowManager",
+]

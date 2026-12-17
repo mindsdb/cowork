@@ -17,6 +17,9 @@ final class InputTap {
     private var arbiter = InputArbiter()
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
+    /* Whether Accessibility was granted when the tap was made: one made before
+       the grant can look alive and still see nothing. */
+    private var createdTrusted = false
     private let start = ProcessInfo.processInfo.systemUptime
 
     static let modifierMask: UInt64 = CGEventFlags.maskShift.rawValue | CGEventFlags.maskControl.rawValue
@@ -34,7 +37,9 @@ final class InputTap {
     @discardableResult
     func install() -> Bool {
         dispatchPrecondition(condition: .onQueue(.main))
-        if running { return true }
+        let trusted = AXIsProcessTrusted()
+        // Made before the grant and trusted now: rebuilt once, as a tap made then may never see input.
+        if running && (createdTrusted || !trusted) { return true }
         if let old = tap {
             CGEvent.tapEnable(tap: old, enable: false)
             if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
@@ -58,6 +63,7 @@ final class InputTap {
         guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
                                         eventsOfInterest: mask, callback: cb, userInfo: ref) else { return false }
         tap = t
+        createdTrusted = trusted
         let s = CFMachPortCreateRunLoopSource(nil, t, 0)
         source = s
         CFRunLoopAddSource(CFRunLoopGetMain(), s, .commonModes)
