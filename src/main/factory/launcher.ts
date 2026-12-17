@@ -864,6 +864,8 @@ interface SessionFilesRequest {
   /* Claude Code's memory folder the go or relaunch answer names, or null
      for none. */
   readonly autoMemoryDirectory: string | null;
+  /* The folders the agent reads and never writes, as the answer names them. */
+  readonly readFolders: readonly string[];
   readonly pluginSkills: readonly PluginSkill[];
 }
 
@@ -1815,6 +1817,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       telemetry,
       ultracodeInSettings: request.ultracode === 'settings',
       autoMemoryDirectory: reachesConfig ? null : memoryFolder,
+      readFolders: request.readFolders,
     });
     return {
       telemetry,
@@ -2493,6 +2496,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           sessionId, accountHome, folder, env: agentEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
           startMode: permissionMode, ultracode: args.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
           autoMemoryDirectory: answer.auto_memory_directory,
+          readFolders: answer.read_folders,
           pluginSkills,
         });
         const paths = sessionFilePaths(folder);
@@ -3274,6 +3278,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         sessionId, accountHome, folder, env: withPorts.env, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
         startMode: permissionMode, ultracode: built.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
         autoMemoryDirectory: answer.auto_memory_directory,
+        readFolders: answer.read_folders,
         pluginSkills,
       });
       const paths = sessionFilePaths(folder);

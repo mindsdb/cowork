@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import { attestTerminalInput, TerminalDraft } from './inputOrigins';
-import { factoryLaunch, getApiOrigin } from '../../../platform/host';
+import { factoryLaunch, getApiOrigin, isMac } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
@@ -9,6 +9,7 @@ import { TerminalFindBar } from '../../terminal/TerminalFindBar';
 import { PROMPT_CONTEXT_ROWS, promptJumpFrom, promptJumpTarget, promptRows, terminalFindKey, type PromptLanding } from '../../terminal/terminalFind';
 import { TerminalView, type TerminalInputWatch, type TerminalSource } from '../../terminal/TerminalView';
 import { dialogOwnsFactoryKeys } from '../keys/factoryKeys';
+import { watchTerminalImages, type TerminalImageLine } from './terminalImages';
 
 /* Feeds the line draft what produced each input: a trusted key, a paste or an
    IME commit. */
@@ -65,13 +66,24 @@ function watchTerminalInput(draft: TerminalDraft, term: Terminal, root: HTMLElem
 interface InputGate { readOnly: boolean; keysOff: boolean; epoch: number }
 type InputGateState = Omit<InputGate, 'epoch'>;
 
+/* What the Terminal's image intake (terminalImages.ts) reads from the page
+   at each paste, drop and upload. Until the page sets it, the intake knows
+   no project and takes no image. */
+interface ImageIntakeState {
+  projectId: string | null;
+  running: boolean;
+  show: (line: TerminalImageLine | null) => void;
+}
+
 /* The agent's buffer as a terminal source. For a launch, a line the user
    submits is registered before its Enter reaches the pty, and a slow receipt
    holds later keystrokes in order for this tab only. */
 function agentTerminalSource(sessionId: string, launchSeq: number | undefined): {
   source: TerminalSource; watchInput: TerminalInputWatch; setGate: (state: InputGateState) => void;
+  setImageIntake: (state: ImageIntakeState) => void;
 } {
   const draft = new TerminalDraft();
+  const images: ImageIntakeState = { projectId: null, running: true, show: () => {} };
   const gate: InputGate = { readOnly: false, keysOff: false, epoch: 0 };
   const closed = (data: string) => gate.readOnly || (gate.keysOff && !draft.queryAnswer(data));
   let pendingInput: Promise<void> | null = null;
@@ -108,7 +120,21 @@ function agentTerminalSource(sessionId: string, launchSeq: number | undefined): 
   const setGate = ({ readOnly, keysOff }: InputGateState) => {
     if (readOnly !== gate.readOnly || keysOff !== gate.keysOff) Object.assign(gate, { readOnly, keysOff, epoch: gate.epoch + 1 });
   };
-  return { source, watchInput: (term, root) => watchTerminalInput(draft, term, root), setGate };
+  const watchInput: TerminalInputWatch = (term, root) => {
+    const stopInput = watchTerminalInput(draft, term, root);
+    const stopImages = watchTerminalImages(term, root, {
+      projectId: () => images.projectId,
+      input: () => (!images.running ? 'stopped' : gate.readOnly || gate.keysOff ? 'closed' : 'open'),
+      expectPaste: (text) => draft.expectPaste(text),
+      forgetPaste: () => draft.forgetDispatch(),
+      show: (line) => images.show(line),
+    }, isMac());
+    return () => {
+      stopImages();
+      stopInput();
+    };
+  };
+  return { source, watchInput, setGate, setImageIntake: (state) => { Object.assign(images, state); } };
 }
 
 /* Scrolls the terminal to Claude Code's prompt before (-1) or after (1)
@@ -140,12 +166,21 @@ function jumpToPrompt(term: Terminal, direction: -1 | 1, landing: { current: Pro
 
    A findable Terminal, a Claude Code agent's, opens its find bar on Cmd+F
    while it shows, and Cmd+↑ and Cmd+↓ in it or its bar step between the
-   prompts Claude Code took (terminalFind.ts). */
-export function AgentTerminal({ sessionId, launchSeq, focused = true, readOnly = false, keysOff = false, findable = false }: {
-  sessionId: string; launchSeq?: number; focused?: boolean; readOnly?: boolean; keysOff?: boolean; findable?: boolean;
+   prompts Claude Code took (terminalFind.ts).
+
+   An image pasted or dropped into the Terminal goes into the project's
+   Library and its path into the agent's prompt (terminalImages.ts), with a
+   line above the Terminal while it saves or when it isn't added.
+   `projectId` names the project, null while the page doesn't know it, and
+   `running` says whether the agent's process still runs. */
+export function AgentTerminal({ sessionId, launchSeq, projectId = null, running = true, focused = true, readOnly = false, keysOff = false, findable = false }: {
+  sessionId: string; launchSeq?: number; projectId?: string | null; running?: boolean; focused?: boolean; readOnly?: boolean; keysOff?: boolean;
+  findable?: boolean;
 }) {
   const { t } = useTranslation('factory');
-  const { source, watchInput, setGate } = useMemo(() => agentTerminalSource(sessionId, launchSeq), [sessionId, launchSeq]);
+  const [imageLine, setImageLine] = useState<TerminalImageLine | null>(null);
+  const { source, watchInput, setGate, setImageIntake } = useMemo(() => agentTerminalSource(sessionId, launchSeq), [sessionId, launchSeq]);
+  useLayoutEffect(() => { setImageIntake({ projectId, running, show: setImageLine }); }, [setImageIntake, projectId, running]);
   /* Before the terminal opens, so no key reaches a read-only view. */
   useLayoutEffect(() => { setGate({ readOnly, keysOff }); }, [setGate, readOnly, keysOff]);
   const [failedSource, setFailedSource] = useState<TerminalSource | null>(null);
@@ -194,12 +229,17 @@ export function AgentTerminal({ sessionId, launchSeq, focused = true, readOnly =
     className="factory-agent__terminal" label={t('agent.terminal')} onError={() => setFailedSource(source)}
     {...findable && { terminalRef, focusRef: focusTerminal, findKeys: true,
       onReady: () => { if (terminalRef.current) setTerminal({ source, term: terminalRef.current }); } }} />;
-  if (!findable) return view;
+  /* Mounted throughout, so a screen reader hears each line when it comes. */
+  const line = <p role="status" className={'factory-agent__image-line ' + (imageLine?.kind === 'refused' ? 'text-warning-text' : 'text-ink-3')}>
+    {imageLine?.text}
+  </p>;
+  if (!findable) return <>{line}{view}</>;
   const closeFind = () => {
     setFinding(false);
     focusTerminal.current?.();
   };
   return <div ref={frameRef} className="factory-agent__terminal-frame">
+    {line}
     {finding && term && <TerminalFindBar terminal={term} inputRef={findInput} onClose={closeFind}
       onPrompt={direction => jumpToPrompt(term, direction, landing)} />}
     {view}

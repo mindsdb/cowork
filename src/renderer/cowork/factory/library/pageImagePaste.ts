@@ -7,7 +7,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view
 import { inCodeAt, selectionInCode } from '../../components/markdown/markdownCommands';
 import { dragHasFiles } from '../../lib/useFileDrop';
 import {
-  droppedImageFiles, imageLink, imageRefusalText, overImageLimit, pastedImageFiles, type ImageAction, type ImagePhrases,
+  droppedImageFiles, imageLink, imageRefusalText, overImageLimit, pastedImageFiles, pastesOnlyImages, type ImageAction, type ImagePhrases,
   type PageImageUploadResult, type TransferImages,
 } from './imageIntake';
 import './page-image-paste.css';
@@ -376,14 +376,6 @@ function takeImages(
 ): void {
   if (place.inCode) target.dispatch({ effects: pasteStarted.of([refusedMark(place.from, phrases.inCode, false)]) });
   else pasteImages(target, found, place, phrases, options);
-}
-
-/* Whether a paste's files are all images by their type, the only paste the
-   editor takes. A Finder copy of any other file, alone or beside an image,
-   goes on to the editor's own paste, which writes the files' names. */
-function pastesOnlyImages(found: TransferImages): found is Extract<TransferImages, { kind: 'images' }> {
-  return found.kind === 'images' && found.others.length === 0
-    && found.images.every(file => file.type.startsWith('image/'));
 }
 
 /* Takes a paste or a drop of files in an editable editor, before the

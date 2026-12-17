@@ -82,6 +82,14 @@ export function pastedImageFiles(clipboard: DataTransfer | null): TransferImages
   return sortFiles(files);
 }
 
+/* Whether a paste's files are all images by their type, the only paste a
+   surface takes. A Finder copy of any other file, alone or beside an image,
+   goes on to the surface's own paste, which writes the files' names. */
+export function pastesOnlyImages(found: TransferImages): found is Extract<TransferImages, { kind: 'images' }> {
+  return found.kind === 'images' && found.others.length === 0
+    && found.images.every(file => file.type.startsWith('image/'));
+}
+
 /* The files of a drop, read while its event runs. A drop that carries files
    always gives them, whatever text comes with them, since a surface's own
    drop of a file would read its bytes as text. A drop of text or of the

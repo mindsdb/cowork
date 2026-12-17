@@ -23,6 +23,7 @@ import {
   folderReachesAgentConfig,
   hookCommand,
   memoryFolderReachesConfig,
+  readFolderRule,
   realPathOfNearest,
   type SessionSettingsInput,
 } from './session-settings';
@@ -47,6 +48,7 @@ function input(overrides: Partial<SessionSettingsInput> = {}): SessionSettingsIn
     telemetry: { choice: 'cowork', sidecarPort: 47_831, token: TOKEN },
     ultracodeInSettings: false,
     autoMemoryDirectory: null,
+    readFolders: [],
     ...overrides,
   };
 }
@@ -159,6 +161,37 @@ describe('buildSessionSettings', () => {
     const settings = buildSessionSettings(input({ asks: { rules, readGate: null } }));
     expect(settings.permissions).toEqual({ allow: [COWORK_ALLOW_RULE], ask: rules });
     expect(COWORK_ALLOW_RULE).toBe('mcp__cowork__*');
+  });
+
+  /* Claude Code reads `//` as the start of an absolute path in a rule. The
+     folder never goes in as --add-dir, which would make it writable. */
+  it('lets the agent read each folder the answer names, with no write rule', () => {
+    const images = '/Users/me/Library/Application Support/MindsHub Cowork/library/alpha/images';
+    const settings = buildSessionSettings(input({ readFolders: [images, '/Users/me/beta/images/'] }));
+    expect(settings.permissions.allow).toEqual([
+      COWORK_ALLOW_RULE,
+      'Read(//Users/me/Library/Application Support/MindsHub Cowork/library/alpha/images/**)',
+      'Read(//Users/me/beta/images/**)',
+    ]);
+    expect(JSON.stringify(settings)).not.toMatch(/\b(?:Edit|Write)\(/);
+  });
+
+  /* A rule for such a path could grant more or less than the folder, so
+     none goes in, and the agent asks before it reads there. */
+  it.each([
+    ['a glob star', '/Users/me/a*b/images'],
+    ['a question mark', '/Users/me/what?/images'],
+    ['brackets', '/Users/me/[draft]/images'],
+    ['braces', '/Users/me/{a,b}/images'],
+    ['parentheses', '/Users/me/notes (old)/images'],
+    ['a backslash', 'C:\\Users\\me\\images'],
+    ['a line break', '/Users/me/two\nlines/images'],
+    ['the root', '/'],
+    ['a relative path', 'images'],
+  ])('adds no read rule for a folder with %s', (_case, folder) => {
+    expect(readFolderRule(folder)).toBeNull();
+    expect(buildSessionSettings(input({ readFolders: [folder, '/Users/me/alpha/images'] })).permissions.allow)
+      .toEqual([COWORK_ALLOW_RULE, 'Read(//Users/me/alpha/images/**)']);
   });
 
   /* An agent that starts in auto mode gets the read gate after the tool

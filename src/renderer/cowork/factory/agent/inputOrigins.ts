@@ -152,6 +152,11 @@ export class TerminalDraft {
 
   keyboard(key: string, trusted: boolean) { this.forgetDispatch(); this.key = trusted ? key : null; }
   clipboard(text: string | null) { this.forgetDispatch(); this.pasted = text; }
+  /** Cowork pastes `text` into the terminal itself, as an image's path: the
+   * data xterm sends for it goes in as a pasted span, never a typed one, so
+   * a typed-only reader, such as a Memory rule's quote, never takes it as
+   * the user's words. The caller forgets it once the paste went out. */
+  expectPaste(text: string) { this.clipboard(text); }
   composition(text: string | null) { this.forgetDispatch(); this.composed = text; }
   forgetDispatch() { this.key = null; this.pasted = null; this.composed = null; }
 

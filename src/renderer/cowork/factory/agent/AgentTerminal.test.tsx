@@ -1,4 +1,4 @@
-import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostedAgentInfo, TerminalChunk, TerminalPage } from '../../../../shared/factory-launch';
 
@@ -24,6 +24,8 @@ const xterm = vi.hoisted(() => ({
   focused: 0,
   /* How many times the view cleared its selection. */
   cleared: 0,
+  /* Whether the program turned bracketed paste on (mode 2004). */
+  bracketed: false,
 }));
 /* The search addon's finds, and its results listener. */
 const search = vi.hoisted(() => ({
@@ -32,6 +34,9 @@ const search = vi.hoisted(() => ({
   disposed: 0,
 }));
 const attest = vi.hoisted(() => vi.fn());
+/* The platform the window runs on, and the Library's store of a pasted or dropped image. */
+const platform = vi.hoisted(() => ({ mac: true }));
+const store = vi.hoisted(() => vi.fn());
 const launch = vi.hoisted(() => ({
   dataListeners: new Set<(sessionId: string, chunk: TerminalChunk) => void>(),
   page: vi.fn(),
@@ -85,7 +90,20 @@ vi.mock('@xterm/xterm', () => ({
     attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean) { xterm.keyHandler = handler; }
     clearSelection() { xterm.cleared += 1; }
     onData(handler: (data: string) => void) { xterm.onData = handler; }
-    onKey(handler: (event: { key: string; domEvent: KeyboardEvent }) => void) { xterm.onKey = handler; return { dispose() {} }; }
+    /* Every listener of a key gets it, as xterm's onKey gives it to each. */
+    keyListeners = new Set<(event: { key: string; domEvent: KeyboardEvent }) => void>();
+    onKey(handler: (event: { key: string; domEvent: KeyboardEvent }) => void) {
+      this.keyListeners.add(handler);
+      xterm.onKey = (event) => { for (const listener of this.keyListeners) listener(event); };
+      return { dispose: () => { this.keyListeners.delete(handler); } };
+    }
+    modes = { get bracketedPasteMode() { return xterm.bracketed; } };
+    /* As xterm's paste: line breaks as CR, bracketed while the program has
+       bracketed paste on, sent as data. */
+    paste(text: string) {
+      const data = text.replace(/\r?\n/g, '\r');
+      xterm.onData?.(xterm.bracketed ? '\x1b[200~' + data + '\x1b[201~' : data);
+    }
     hasSelection() { return false; }
     getSelection() { return ''; }
     write(data: string, callback?: () => void) {
@@ -117,8 +135,13 @@ vi.mock('./inputOrigins', async (importOriginal) => ({
 }));
 /* The page's End agent reaches the rest of the host through its requests, so
    only the terminal's calls are replaced. */
+vi.mock('../library/imageIntake', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../library/imageIntake')>(),
+  storeProjectImage: store,
+}));
 vi.mock('../../../platform/host', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../platform/host')>(),
+  isMac: () => platform.mac,
   factoryLaunch: {
     page: launch.page,
     write: launch.write,
@@ -133,6 +156,7 @@ vi.mock('../../../platform/host', async (importOriginal) => ({
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { AgentTerminal } from './AgentTerminal';
 import { HostedAgentTerminal } from './HostedAgentTerminal';
+import { terminalKeyAction } from '../../terminal/TerminalView';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
 
@@ -167,6 +191,9 @@ beforeEach(() => {
   xterm.keyHandler = null;
   xterm.keyHandled = null;
   xterm.failToOpen = false;
+  xterm.bracketed = false;
+  platform.mac = true;
+  store.mockReset();
   attest.mockReset();
   launch.dataListeners.clear();
   launch.page.mockReset();
@@ -497,5 +524,238 @@ describe('AgentTerminal', () => {
     view.unmount();
     expect(launch.dataListeners.size).toBe(0);
     expect(launch.write).not.toHaveBeenCalled();
+  });
+});
+
+describe("an image pasted or dropped into an agent's Terminal", () => {
+  const PROJECT = '75ede942-5d41-457a-83bb-ac8ca2a5ec20';
+  const STORED = "/Users/me/Library/Cowork/alpha/library/images/it's 0b6c.png";
+  /* STORED as one shell word, then a space, in one bracketed paste. */
+  const TYPED = "\x1b[200~'/Users/me/Library/Cowork/alpha/library/images/it'\\''s 0b6c.png' \x1b[201~";
+
+  function image(name = 'shot.png', type = 'image/png', size = 2048): File {
+    const file = new File([new Uint8Array(8)], name, { type });
+    Object.defineProperty(file, 'size', { value: size });
+    return file;
+  }
+
+  /* A paste's clipboard or a drop's transfer as Chromium fills it. */
+  function transfer(files: readonly File[], strings: Record<string, string> = {}) {
+    const items = [
+      ...files.map(file => ({ kind: 'file', type: file.type, getAsFile: () => file, getAsString: () => {} })),
+      ...Object.keys(strings).map(type => ({ kind: 'string', type, getAsFile: () => null, getAsString: () => {} })),
+    ];
+    return {
+      files, items, types: [...(files.length > 0 ? ['Files'] : []), ...Object.keys(strings)],
+      getData: (type: string) => strings[type] ?? '',
+    };
+  }
+
+  /* A store that answers when the test says. */
+  function heldStore() {
+    let answer!: (result: unknown) => void;
+    store.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    return (absolutePath = STORED) => act(async () => { answer({ ok: true, link: 'images/0b6c.png', absolutePath }); });
+  }
+
+  async function open(props: Partial<Parameters<typeof AgentTerminal>[0]> = {}) {
+    launch.page.mockResolvedValue(page([], 0));
+    const view = render(<AgentTerminal sessionId={SESSION} launchSeq={7} projectId={PROJECT} {...props} />);
+    await waitFor(() => expect(view.container.querySelector('.factory-agent__terminal:not([inert])')).not.toBeNull());
+    await act(async () => {});
+    const textarea = view.container.querySelector('textarea')!;
+    /* What xterm's own paste listener on its textarea would get. */
+    const xtermPaste = vi.fn();
+    textarea.addEventListener('paste', xtermPaste);
+    const line = () => view.container.querySelector('.factory-agent__image-line')!.textContent;
+    /* Each answers whether the Terminal took the event, once the uploads it started began. */
+    const paste = async (files: readonly File[], strings: Record<string, string> = {}) => {
+      let taken = false;
+      await act(async () => { taken = !fireEvent.paste(textarea, { clipboardData: transfer(files, strings) }); });
+      return taken;
+    };
+    const drop = async (files: readonly File[], strings: Record<string, string> = {}) => {
+      let taken = false;
+      await act(async () => { taken = !fireEvent.drop(textarea, { dataTransfer: transfer(files, strings) }); });
+      return taken;
+    };
+    return { view, xtermPaste, line, paste, drop };
+  }
+
+  const written = () => launch.write.mock.calls.map(([, data]) => data as string);
+
+  it("stops xterm's paste of an image on macOS, saves it, and types its quoted path in a bracketed paste, with no Enter", async () => {
+    xterm.bracketed = true;
+    const answer = heldStore();
+    const terminal = await open();
+    const shot = image();
+    expect(await terminal.paste([shot])).toBe(true);
+    expect(terminal.xtermPaste).not.toHaveBeenCalled();
+    expect(store).toHaveBeenCalledWith(PROJECT, shot);
+    expect(terminal.line()).toBe('Saving image…');
+    expect(launch.write).not.toHaveBeenCalled();
+    await answer();
+    expect(launch.write.mock.calls).toEqual([[SESSION, TYPED, 7]]);
+    expect(terminal.line()).toBe('');
+    expect(written().join('')).not.toMatch(/[\r\n]/);
+  });
+
+  it('types the paths of several images in one paste, one bracketed paste each, in order', async () => {
+    xterm.bracketed = true;
+    store.mockImplementation(async (_project: string, file: File) => ({ ok: true, link: 'images/x.png', absolutePath: `/lib/images/${file.name}` }));
+    const terminal = await open();
+    await terminal.paste([image('a.png'), image('b.png')]);
+    await waitFor(() => expect(written()).toEqual(["\x1b[200~'/lib/images/a.png' \x1b[201~", "\x1b[200~'/lib/images/b.png' \x1b[201~"]));
+  });
+
+  it("leaves a paste of text, and a Finder copy of a PDF, to xterm as before", async () => {
+    xterm.bracketed = true;
+    const terminal = await open();
+    expect(await terminal.paste([], { 'text/plain': 'hello' })).toBe(false);
+    expect(await terminal.paste([new File(['%PDF'], 'notes.pdf', { type: 'application/pdf' })], { 'text/plain': 'notes.pdf' })).toBe(false);
+    expect(await terminal.paste([image(), new File(['%PDF'], 'notes.pdf', { type: 'application/pdf' })])).toBe(false);
+    expect(terminal.xtermPaste).toHaveBeenCalledTimes(3);
+    expect(store).not.toHaveBeenCalled();
+  });
+
+  /* Windows and Linux keep their paste as it is, and take images by drop only. */
+  it('leaves a paste of an image to xterm off macOS', async () => {
+    platform.mac = false;
+    xterm.bracketed = true;
+    const terminal = await open();
+    expect(await terminal.paste([image()])).toBe(false);
+    expect(terminal.xtermPaste).toHaveBeenCalledTimes(1);
+    expect(store).not.toHaveBeenCalled();
+  });
+
+  it('keeps Ctrl+V for the program, and Cmd+V for the window’s paste', () => {
+    expect(terminalKeyAction({ key: 'v', metaKey: false }, false)).toBe('terminal');
+    expect(terminalKeyAction({ key: 'v', metaKey: true }, false)).toBe('window');
+  });
+
+  /* A shell, a startup screen or a permission prompt has bracketed paste
+     off, so nothing is typed there, and nothing can answer the prompt. */
+  it('types nothing and says the agent is not at its prompt while bracketed paste is off', async () => {
+    const terminal = await open();
+    expect(await terminal.paste([image()])).toBe(true);
+    expect(terminal.xtermPaste).not.toHaveBeenCalled();
+    expect(store).not.toHaveBeenCalled();
+    expect(terminal.line()).toBe('The agent isn’t at its prompt. Add the image again when it is.');
+    expect(launch.write).not.toHaveBeenCalled();
+  });
+
+  it('types nothing when a permission prompt opens while the image saves', async () => {
+    xterm.bracketed = true;
+    const answer = heldStore();
+    const terminal = await open();
+    await terminal.paste([image()]);
+    xterm.bracketed = false;
+    await answer();
+    expect(launch.write).not.toHaveBeenCalled();
+    expect(terminal.line()).toBe('The agent isn’t at its prompt. Add the image again when it is.');
+  });
+
+  it('types nothing and says so when the agent stops while the image saves', async () => {
+    xterm.bracketed = true;
+    const answer = heldStore();
+    const terminal = await open();
+    await terminal.paste([image()]);
+    terminal.view.rerender(<AgentTerminal sessionId={SESSION} launchSeq={7} projectId={PROJECT} running={false} />);
+    await answer();
+    expect(launch.write).not.toHaveBeenCalled();
+    expect(terminal.line()).toBe('The agent stopped, so the image wasn’t added.');
+  });
+
+  it('types nothing into a read-only Terminal', async () => {
+    xterm.bracketed = true;
+    const terminal = await open({ readOnly: true });
+    await terminal.paste([image()]);
+    expect(store).not.toHaveBeenCalled();
+    expect(terminal.line()).toBe('The agent isn’t at its prompt. Add the image again when it is.');
+  });
+
+  it('refuses a path with a control character', async () => {
+    xterm.bracketed = true;
+    const answer = heldStore();
+    const terminal = await open();
+    await terminal.paste([image()]);
+    await answer('/Users/me/al\x1b[201~pha/images/0b6c.png');
+    expect(launch.write).not.toHaveBeenCalled();
+    expect(terminal.line()).toBe('The image was saved, but its folder’s path holds a character that can’t be typed, so it wasn’t added.');
+  });
+
+  it('refuses an image over the limit at once, and clears the refusal at the next key', async () => {
+    xterm.bracketed = true;
+    const terminal = await open();
+    await terminal.paste([image('huge.png', 'image/png', 200 * 1024 * 1024)]);
+    expect(store).not.toHaveBeenCalled();
+    expect(terminal.line()).toMatch(/^That image is 200 MB\./);
+    act(() => { xterm.onKey?.({ key: 'a', domEvent: { isTrusted: true } as KeyboardEvent }); });
+    expect(terminal.line()).toBe('');
+  });
+
+  /* A typed span can become a Memory rule's quote, so the path is never one. */
+  it("attests the path as pasted, never typed, when the user's Enter submits it", async () => {
+    xterm.bracketed = true;
+    const answer = heldStore();
+    attest.mockResolvedValue(undefined);
+    const terminal = await open();
+    await terminal.paste([image()]);
+    await answer();
+    const type = (key: string) => {
+      xterm.onKey?.({ key, domEvent: { isTrusted: true } as KeyboardEvent });
+      xterm.onData?.(key);
+    };
+    act(() => { type('!'); type('\r'); });
+    const path = "'/Users/me/Library/Cowork/alpha/library/images/it'\\''s 0b6c.png' ";
+    await waitFor(() => expect(attest).toHaveBeenCalledWith(expect.any(String), SESSION, 7, {
+      prompt: path + '!', spans: [{ start: 0, end: path.length, origin: 'pasted' }, { start: path.length, end: path.length + 1, origin: 'typed' }],
+    }));
+    await waitFor(() => expect(written().at(-1)).toBe('\r'));
+  });
+
+  it("types a dropped image's path, and moves focus into the Terminal", async () => {
+    xterm.bracketed = true;
+    const answer = heldStore();
+    const terminal = await open();
+    const focused = xterm.focused;
+    expect(await terminal.drop([image()])).toBe(true);
+    expect(xterm.focused).toBe(focused + 1);
+    expect(terminal.line()).toBe('Saving image…');
+    await answer();
+    expect(launch.write.mock.calls).toEqual([[SESSION, TYPED, 7]]);
+  });
+
+  it('refuses a dropped PDF as unsupported, and the PDF beside a dropped image', async () => {
+    xterm.bracketed = true;
+    const terminal = await open();
+    const pdf = new File(['%PDF'], 'notes.pdf', { type: 'application/pdf' });
+    expect(await terminal.drop([pdf])).toBe(true);
+    expect(store).not.toHaveBeenCalled();
+    expect(terminal.line()).toBe('Only PNG, JPEG, GIF and WebP images can be added.');
+    const answer = heldStore();
+    await terminal.drop([image(), pdf]);
+    await answer();
+    expect(launch.write.mock.calls).toEqual([[SESSION, TYPED, 7]]);
+    expect(terminal.line()).toBe('Only PNG, JPEG, GIF and WebP images can be added.');
+  });
+
+  it('takes a drag of files with a copy, and leaves a drag of text alone', async () => {
+    const terminal = await open();
+    const textarea = terminal.view.container.querySelector('textarea')!;
+    const files = createEvent.dragOver(textarea, { dataTransfer: transfer([image()]) });
+    fireEvent(textarea, files);
+    expect(files.defaultPrevented).toBe(true);
+    expect((files as DragEvent).dataTransfer!.dropEffect).toBe('copy');
+    expect(fireEvent.dragOver(textarea, { dataTransfer: transfer([], { 'text/plain': 'words' }) })).toBe(true);
+    expect(await terminal.drop([], { 'text/plain': 'words' })).toBe(false);
+  });
+
+  it('takes no image before the page knows its project', async () => {
+    xterm.bracketed = true;
+    const terminal = await open({ projectId: null });
+    expect(await terminal.paste([image()])).toBe(false);
+    expect(await terminal.drop([image()])).toBe(false);
+    expect(store).not.toHaveBeenCalled();
   });
 });

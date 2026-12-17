@@ -198,6 +198,7 @@ import {
   EXTRA_FOLDER_MAX_CHARS,
   EXTRA_FOLDER_REFUSAL_CODES,
   EXTRA_FOLDERS_MAX,
+  READ_FOLDERS_MAX,
   FACTORY_PROJECT_EXTRA_FOLDERS_PATH,
   FACTORY_PROJECT_SHARED_CONTEXT_PATH,
   type ExtraFolderRefusalDetail,
@@ -1382,7 +1383,8 @@ describe('the factory launch contract with the sidecar', () => {
       session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012',
       cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [{ path: 'references/lint.md', text: '# Lint\n' }] }], sideload_locked: false, tab_open: true,
-      ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], plugin_skills_next: 1, factory_plugin_enabled: true,
+      ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], read_folders: ['/Users/me/alpha/library/images'],
+      plugin_skills_next: 1, factory_plugin_enabled: true,
     } as const;
     const answer = {
       ...shared, harness: 'claude_code', claude_config_dir: process.cwd(), harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
@@ -1580,6 +1582,27 @@ describe('the factory launch contract with the sidecar', () => {
     expectTypeOf<GoCheckPick['library_folders']>().toEqualTypeOf<readonly string[]>();
     expectTypeOf<RelaunchAnswer['library_folders']>().toEqualTypeOf<readonly string[]>();
   });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it("pins the launch answers' read folders field and its bound", () => {
+    expect(READ_FOLDERS_MAX).toBe(4);
+    expectTypeOf<GoCheckPick['read_folders']>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<RelaunchAnswer['read_folders']>().toEqualTypeOf<readonly string[]>();
+  });
+
+  /* The sidecar leaves read_folders out of the go and relaunch answers when
+     the list is empty, so parseGoCheckAnswer and parseRelaunchAnswer read a
+     missing field as no folders, never as a sidecar older than this
+     desktop. */
+  it.skipIf(!sidecar)("leaves the launch answers' read folders optional in the paired sidecar", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory import contract',
+      'models = (contract.GoCheckAnswer, contract.ClaudeRelaunchAnswer, contract.CodexRelaunchAnswer)',
+      'print(json.dumps([model.model_fields["read_folders"].is_required() for model in models]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([false, false, false]);
+  }, 30_000);
 
   /* The go and relaunch answers both require library_folders, as
      parseGoCheckAnswer and parseRelaunchAnswer do, so an answer without the
@@ -2529,7 +2552,8 @@ describe('the factory launch contract with the sidecar', () => {
       mode: 'manual', permission_mode: null, ask_first: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
       start_line_without_plugin: 'Coordinate the work for alpha.', memory_without_plugin: 'Use the project notes.',
       memory_md: '', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings', files: [] }], sideload_locked: false,
-      extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], plugin_skills_next: 1, factory_plugin_enabled: true,
+      extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], read_folders: ['/Users/me/alpha/library/images'],
+      plugin_skills_next: 1, factory_plugin_enabled: true,
     } satisfies GoCheckAnswer;
     expect(parseGoCheckAnswer(go, go.session_id)).toMatchObject({
       start_line_without_plugin: go.start_line_without_plugin, memory_without_plugin: go.memory_without_plugin,
