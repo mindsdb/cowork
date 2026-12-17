@@ -212,6 +212,14 @@ describe("the coordinator's page", () => {
     expect(properties).toHaveTextContent('Open for2 h 40 min');
   });
 
+  it('wraps its harness and model onto a second line rather than cut them', () => {
+    page();
+    const properties = screen.getByRole('region', { name: 'Properties' });
+    const harness = within(properties).getByText('Claude · your sign-in · Opus 5.5');
+    expect(harness.tagName).toBe('DD');
+    expect(harness).toHaveClass('factory-properties__wraps');
+  });
+
   it('hides and shows its right panel from the pills row', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
