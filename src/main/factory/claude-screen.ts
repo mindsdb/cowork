@@ -117,11 +117,13 @@ export type { ScreenBlocker };
  *   wraps to three rows or more on a narrow tab, under about 115 to 125
  *   columns for a MindsHub tab's config folder, by the length of the
  *   folder's path. Its rows are left out only when they read as its whole
- *   text by their structure, whatever the folder: rows two blanks in that
- *   read as its words, then a path from `~` or `/` to the first row that
- *   ends with /CLAUDE.md. A near miss of its words, a warning cut short, a
- *   relative path, and a row of the @ file list in the run count every
- *   row; text after the path counts as its own rows.
+ *   text by their structure, for any POSIX config folder: rows two blanks
+ *   in that read as its words, then a path from `~` or `/` to the first row
+ *   that ends with /CLAUDE.md. A near miss of its words, a warning cut
+ *   short, a relative path, a path in any other form, as a Windows path
+ *   would be (no recording shows the warning on Windows), and a row of the
+ *   @ file list in the run count every row; text after the path counts as
+ *   its own rows.
  *   The focus on Claude Code 2.1.348's footer pill for a background task
  *   doesn't read as `menu`. Down on an empty box moves focus to the pill
  *   ("· 1 shell"), whose "↓ to manage" turns into "enter to view tasks",
@@ -130,8 +132,8 @@ export type { ScreenBlocker };
  *   key, a typed chunk and a bracketed paste each went into the box from
  *   the focused pill. Cowork's first write starts with a printable
  *   character or is a paste: a typed part keeps no control character but
- *   the line break, and a message's leading line breaks go as a paste of
- *   their own (terminal-typing.ts's chunksOf). It presses Ctrl+U only while
+ *   the line break, and the message's leading white space goes nowhere
+ *   (terminal-typing.ts's chunksOf). It presses Ctrl+U only while
  *   the box shows a start of its words (tray-send.ts's pressOutCoworkWords),
  *   and it writes Enter only once the box shows all of them (checkTypedBox),
  *   so the screen check needn't hold for the pill's focus. A focused
@@ -307,14 +309,21 @@ const TRAILING_BLANKS = /[\s\u00a0]+$/u;
    (footerRows). */
 const FOOTER_ROWS_MAX = 3;
 /* Claude Code 2.1.348's warning under the input when CLAUDE_CONFIG_DIR is
-   set, for any config folder: a MindsHub tab's, or the user's own, which
-   coding-resume.ts's ownClaudeConfig keeps for a tab outside MindsHub. Its
-   words up to the folder's path; each of its rows, indented two blanks as
-   the footer's notices are, where the @ file list indents its rows four;
-   the path's start, `~` or `/`, since Claude Code prints the absolute path
-   and shortens one under the home folder to `~`; the @ file list's marker
-   for a file, which a row two blanks in can start with too; and the end of
-   the path, the folder's CLAUDE.md. The path may hold blanks. */
+   set, for any POSIX config folder: a MindsHub tab's, or the user's own,
+   which coding-resume.ts's ownClaudeConfig keeps for a tab outside
+   MindsHub. Its words up to the folder's path; each of its rows, indented
+   two blanks as the footer's notices are, where the @ file list indents
+   its rows four; the path's start, `~` or `/`, since Claude Code prints
+   the absolute path and shortens one under the home folder to `~`; the @
+   file list's marker for a file, which a row two blanks in can start with
+   too; and the end of the path, the folder's CLAUDE.md. The path may hold
+   blanks. A warning whose path takes another form, as a Windows path
+   would, counts every row; no recording shows the warning on Windows.
+   Ending the run at the marker has one known cost: a user's own config
+   folder whose path holds a " + " word that the wrap puts at a row's
+   start, as "~/work/Claude + Codex/config" at 41 and 42 columns, counts
+   every row, so the screen reads as a menu and holds the send rather than
+   letting it through. */
 const CONFIG_DIR_WARNING = {
   words: '⚠ ~/.claude/CLAUDE.md and ~/.claude/rules no longer load here because CLAUDE_CONFIG_DIR is set · to keep using CLAUDE.md, add @~/.claude/CLAUDE.md to',
   row: /^ {2}\S/u,

@@ -43,9 +43,9 @@ import type { InputHold, TypingTerminal } from './launcher';
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
 import { createRedirectCounter, KEY_ECHO_MS, type EditorMode, type PromptInput, type SendContext, type TakeBackKey } from './redirects';
 import { createSendQueue, type RecordAnswer, type SendQueueSidecar, type SidecarAnswer, type TrayJoin } from './send-queue';
-import { PASTE_END, PASTE_START, type TerminalWriteReceipt, type TypingClock, type TypingHarness } from './terminal-typing';
+import { PASTE_END, PASTE_START, writtenParts, type TerminalWriteReceipt, type TypingClock, type TypingHarness } from './terminal-typing';
 import {
-  agentListHold, createTrayTyping, createTypingTurns, deliveryFor, newReleaseAttemptId, parseTraySendAnswer, partsOnScreen, readTrayReopen,
+  agentListHold, createTrayTyping, createTypingTurns, deliveryFor, newReleaseAttemptId, parseTraySendAnswer, readTrayReopen,
   readTrayReopenSendRequest, readTrayRetryRequest, readTraySendRequest, takeBackEvidence, WRITTEN_REPEAT_MS,
   type TextTyping, type TextTypingResult,
 } from './tray-send';
@@ -3391,8 +3391,21 @@ describe('the take-back reports', () => {
     const harness = sidecar({ terminal, send: () => json(200, answer({ writer_state: 'working' })) });
     expect(await harness.send(REQUEST)).toEqual(typedAs('typed'));
     expect(armed).toEqual(expect.objectContaining({
-      arm: { id: 'ts_1', message: screenMessage(partsOnScreen(answer().parts)) }, writes: 0,
+      arm: { id: 'ts_1', message: screenMessage(writtenParts(answer().parts, 'claude_code')) }, writes: 0,
     }));
+  });
+
+  /* The message's leading line breaks go nowhere (terminal-typing.ts), so
+     the watch reads the message from its first words. */
+  it("arms the restore watch with the message's first words after the line breaks it never types", async () => {
+    const terminal = new FakeTerminal();
+    let armed: { arm: RestoreArm; writes: number } | undefined;
+    terminal.afterWrite = () => { armed ??= terminal.restoreWatches.get('ts_1'); };
+    const parts: TraySendAnswer['parts'] = [{ kind: 'typed', text: '\r\n\nNotes on the intro (ts_1):' }, { kind: 'pasted', text: 'the intro' }];
+    const harness = sidecar({ terminal, send: () => json(200, answer({ writer_state: 'working', parts })) });
+    expect(await harness.send(REQUEST)).toEqual(typedAs('typed'));
+    expect(terminal.written[0]).toBe('Notes on the intro (ts_1):');
+    expect(armed?.arm.message).toEqual(screenMessage([{ kind: 'typed', text: 'Notes on the intro (ts_1):' }, { kind: 'pasted', text: 'the intro' }]));
   });
 
   it("reports each restore the host's watch sees, at the time its mirror drew it, after the written answer", async () => {
@@ -3782,9 +3795,9 @@ describe('a take-back key evidence from the screen before it', () => {
   });
 
   it('reads the message as Cowork types it: typed words as their keys and pasted text as the paste holds it', () => {
-    expect(partsOnScreen([{ kind: 'typed', text: 'ts_1: notes\x07 on a.md.\n' }, { kind: 'pasted', text: 'x\x1by' }]))
+    expect(writtenParts([{ kind: 'typed', text: 'ts_1: notes\x07 on a.md.\n' }, { kind: 'pasted', text: 'x\x1by' }], 'claude_code'))
       .toEqual([{ kind: 'typed', text: 'ts_1: notes on a.md.\n' }, { kind: 'pasted', text: 'xy' }]);
-    expect(readTakeBackScreen(transcriptScreen([LEAD, '', '✻ Whirlpooling…']), screenMessage(partsOnScreen(TRAY_PARTS.slice(0, 1)))))
+    expect(readTakeBackScreen(transcriptScreen([LEAD, '', '✻ Whirlpooling…']), screenMessage(writtenParts(TRAY_PARTS.slice(0, 1), 'claude_code'))))
       .toEqual({ queued: false, after: 'nothing' });
   });
 });

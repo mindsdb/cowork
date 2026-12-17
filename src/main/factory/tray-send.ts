@@ -59,7 +59,7 @@ import { callSidecar, readJson, staleNoteIds, type SidecarTarget } from './launc
 import type { ClaudeAgentRead } from './agent-stop';
 import {
   TYPED_BOX_POLL_MS, boxStartOf, checkTypedBox, dialogHoldsSend, dialogOverTextShows, dialogShows, promptHooksShow, readBoxMessage, readBoxWords, readInputArea, readScreenTurn,
-  readScreenVerdict, readTakeBackScreen, screenMessage, screenOf, type ScreenMessage, type ScreenMessagePart, type ScreenRead, type ScreenSnapshot, type ScreenUnread, type ScreenVerdict,
+  readScreenVerdict, readTakeBackScreen, screenMessage, screenOf, type ScreenMessage, type ScreenRead, type ScreenSnapshot, type ScreenUnread, type ScreenVerdict,
   type TakeBackScreen,
 } from './claude-screen';
 import { checkCodexComposer, readCodexTurn, readCodexVerdict } from './codex-screen';
@@ -68,7 +68,7 @@ import { KEY_ECHO_MS, type EditorMode, type RecentPrompt, type TakeBackKey } fro
 import { RESTORE_WATCHES_MAX, type RestoreReportKind } from './restore-watch';
 import type { JoinFence, TrayJoin } from './send-queue';
 import {
-  pastedText, typedKeys, typeMessage, type ScreenAnswer, type TypingClock, type TypingResult, type TypingStep, type WrittenPart,
+  typeMessage, writtenParts, type ScreenAnswer, type TypingClock, type TypingResult, type TypingStep, type WrittenPart,
 } from './terminal-typing';
 
 /*
@@ -1188,13 +1188,6 @@ export function takeBackEvidence(kind: 'up' | 'stop', before: TakeBackScreen): T
   return !before.queued && before.after === 'nothing' ? 'fresh' : null;
 }
 
-/* The message as the screen check reads it, from the parts as Cowork types
-   them (terminal-typing.ts): typed words as their keys and pasted text as
-   the paste's inside. */
-export function partsOnScreen(parts: readonly TrayPart[]): ScreenMessagePart[] {
-  return parts.map((part) => ({ kind: part.kind, text: part.kind === 'typed' ? typedKeys(part.text) : pastedText(part.text) }));
-}
-
 /* A send's take-back reports, from before its typing: the user's take-back
    keys the counter names, and the restores and stops the pty host's watch
    sees. */
@@ -1822,7 +1815,9 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     /* A drain took the item before its first key. */
     if (job.cancelled()) return notTyped(queued('no_input_state'));
     job.writing?.();
-    const message = claude ? screenMessage(partsOnScreen(job.parts)) : null;
+    /* The message as the screen check reads it, from its parts as Cowork
+       types them. */
+    const message = claude ? screenMessage(writtenParts(job.parts, terminal.harness)) : null;
     const takeBack = job.tray ? watchTakeBack(terminal, job.sessionId, job.tray.sendId, message) : null;
     const stopped: { verdict: ScreenVerdict | null } = { verdict: null };
     /* The box's text before the typing: a Send anyway's draft, or ''. */
