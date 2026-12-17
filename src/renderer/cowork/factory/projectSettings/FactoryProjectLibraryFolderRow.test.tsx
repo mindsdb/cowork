@@ -1121,6 +1121,29 @@ describe("the Save dialog's project page files", () => {
     expect(await screen.findByRole('dialog', { name: DIALOG })).toBeVisible();
   });
 
+  it('opens nothing when the plan answers after focus left the row, and the next Save folder… asks again', async () => {
+    const plan = held();
+    sidecar({ get: () => Response.json(setting()), plan: plan.route });
+    const user = userEvent.setup({ delay: null });
+    render(<>
+      <FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />
+      <input aria-label="Elsewhere" />
+    </>);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    await user.click(screen.getByRole('textbox', { name: 'Elsewhere' }));
+    plan.answer(Response.json({ project_page_files: [LOG] }));
+    await waitFor(() => expect(screen.getByRole('button', { name: SAVE })).not.toHaveAttribute('aria-disabled', 'true'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Elsewhere' })).toHaveFocus();
+
+    sidecar({ get: () => Response.json(setting()), plan: offering(LOG) });
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    expect(await screen.findByRole('dialog', { name: DIALOG })).toBeVisible();
+    expect(plans).toHaveLength(1);
+  });
+
   it.each([
     ['a refusal', () => refused('library_folder_link'), 'This folder is a link. Pick the folder it points to.'],
     ['a 500', () => new Response('boom', { status: 500 }), 'Couldn’t save that change. Try again.'],

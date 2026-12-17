@@ -332,6 +332,12 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
     setUnsavedAsks(0);
     try {
       const { project_page_files: offers } = await planLibraryFolder({ projectId, folder });
+      /* The dialog takes focus onto its Save folder, which can't be undone,
+         so it opens only while the person is still at the row. A plan that
+         answers after they moved on opens nothing, and the next Save
+         folder… asks again. */
+      const active = document.activeElement;
+      if (active !== null && active !== document.body && !controls.current?.contains(active)) return;
       setPlan({ folder, offers });
       setChoices(defaultChoices(offers));
       setConfirming(true);
