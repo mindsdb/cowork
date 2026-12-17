@@ -509,7 +509,8 @@ function TurnChanges({ diff, onOpenReview }: { diff: CodingEvent; onOpenReview?:
       <ul>
         {files.slice(0, TURN_CHANGES_SHOWN).map((file) => (
           <li key={file.path}>
-            <span className="code-turn-changes__path">{file.path}</span>
+            {/* The box cuts a long path at its start; the path itself reads left to right, so a leading "." or "/" stays in front. */}
+            <span className="code-turn-changes__path" title={file.path}><bdi dir="ltr">{file.path}</bdi></span>
             <LineCounts additions={file.additions} deletions={file.deletions} />
           </li>
         ))}

@@ -231,6 +231,7 @@ import { clearFactoryStartState, prepareFactoryStart, settleFailedFactoryStart, 
 import { FACTORY_NEWER_REFUSAL, PROCESS_QUARANTINE_BUCKET_ENV } from '../shared/factory-contract';
 import { authHeader, getServerAuthToken, getWindowProof } from './server-auth';
 import { holdWhileServerStarts, serverTokenListener } from './server-token-listener';
+import { setDiagnosticSink } from '../shared/diagnostics';
 import { APP_SECRET_HEADER, appSecretHeader, isAppSecretProtected, isCustomMcpAvailable, serverMayReceiveTokens } from './app-secret';
 import { DATA_STORE_REFUSALS, HANDOFF_PROTOCOL, SERVER_REFUSAL_PREFIX, UPGRADE_UNSTAMPED_STORE_ENV, WINDOW_PROOF_HEADER, type DataStoreRefusal } from '../shared/server-launch';
 import * as serverOs from './server-os';
@@ -1560,6 +1561,41 @@ describe('post-start credential hook', () => {
 
     await started;
     expect(resolved).toBe(true);
+  });
+
+  /* The window reads the sidecar as starting until the hook ends, so a hook
+     that runs on past ten seconds gets a line, and one that ended gets none. */
+  it('logs a hand-over still running ten seconds after it began, and nothing once it ended', async () => {
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    const lines: string[] = [];
+    setDiagnosticSink((line) => lines.push(line));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let entered = false;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    setServerStartedHook(async () => { entered = true; await gate; });
+
+    spawnHealthy();
+    const started = startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    try {
+      await vi.waitFor(() => expect(entered).toBe(true));
+      const slowCheck = timers.mock.calls
+        .filter(([callback, ms]) => ms === 10_000 && String(callback).includes('server_hand_over_slow'))
+        .map(([callback]) => callback as () => void);
+      expect(slowCheck).toHaveLength(1);
+      const slowLines = () => lines.map((line) => JSON.parse(line)).filter((line) => line.event === 'server_hand_over_slow');
+      slowCheck[0]();
+      expect(slowLines()).toEqual([expect.objectContaining({ log_level: 'WARNING', duration_ms: expect.any(Number) })]);
+
+      release();
+      await started;
+      slowCheck[0]();
+      expect(slowLines()).toHaveLength(1);
+    } finally {
+      release();
+      setDiagnosticSink(null);
+      timers.mockRestore();
+    }
   });
 
   it('does not hand a credential to a start that failed', async () => {

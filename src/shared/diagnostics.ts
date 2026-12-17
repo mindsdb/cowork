@@ -19,6 +19,26 @@ const levels: Record<Level, number> = {
   ERROR: 40,
 };
 
+/* Where desktop main also writes each line: its desktop.log
+   (src/main/desktop-log.ts). The sink takes every line from INFO up, whatever
+   LOG_LEVEL says, so a packaged run, whose console keeps WARNING and up, still
+   keeps the steps before a failure. Null in the renderer and in tests, which
+   write to the console alone. */
+let sink: ((line: string) => void) | null = null;
+
+export function setDiagnosticSink(next: ((line: string) => void) | null): void {
+  sink = next;
+}
+
+/* The values a request's fields may hold: its method, the shape of its route
+   (requestRoute in src/main/window-request-log.ts, which keeps API words and
+   reads any other segment as `{}`), and Chromium's error name. */
+const HTTP_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+const ROUTE_SHAPE = /^(?:\/(?:[a-z]+(?:[-_][a-z]+)*|v[0-9]+|\{\}|\*)?){1,16}$/;
+const NET_ERROR = /^net::ERR_[A-Z0-9_]{1,64}$/;
+/* The most step durations one line keeps. */
+const MAX_STEP_DURATIONS = 16;
+
 function configuredLevel(): number {
   const runtime = globalThis as RuntimeSettings;
   try {
@@ -38,10 +58,13 @@ export function diagnostic(
   event: string,
   ...values: unknown[]
 ): void {
-  if (levels[level] < configuredLevel()) return;
+  const configured = configuredLevel();
+  const toConsole = levels[level] >= configured;
+  const target = levels[level] >= Math.min(configured, levels.INFO) ? sink : null;
+  if (!toConsole && !target) return;
   const payload: Record<
     string,
-    string | number | { file: string; line: number; column: number }[]
+    string | number | number[] | { file: string; line: number; column: number }[]
   > = {
     logged_at: new Date().toISOString(),
     logger,
@@ -109,10 +132,14 @@ export function diagnostic(
           "intent",
           "relaunch_reason",
           "pid",
+          "http_method",
+          "route",
+          "net_error",
+          "step_index",
         ]) {
           const entry = Object.getOwnPropertyDescriptor(value, field)?.value;
           if (
-            (field === "count" || field === "duration_ms") &&
+            (field === "count" || field === "duration_ms" || field === "step_index") &&
             Number.isSafeInteger(entry) &&
             entry >= 0
           )
@@ -176,10 +203,35 @@ export function diagnostic(
               (field === "intent" &&
                 (RELAUNCH_INTENTS as readonly string[]).includes(entry)) ||
               (field === "relaunch_reason" &&
-                (RESUME_FAILURES as readonly string[]).includes(entry)))
+                (RESUME_FAILURES as readonly string[]).includes(entry)) ||
+              (field === "http_method" && HTTP_METHODS.includes(entry)) ||
+              (field === "route" &&
+                entry.length <= 200 &&
+                ROUTE_SHAPE.test(entry)) ||
+              (field === "net_error" && NET_ERROR.test(entry)))
           )
             payload[field] = entry;
         }
+        const steps = Object.getOwnPropertyDescriptor(
+          value,
+          "step_durations_ms",
+        )?.value;
+        const stepCount = Array.isArray(steps)
+          ? Object.getOwnPropertyDescriptor(steps, "length")?.value
+          : undefined;
+        const durations =
+          Number.isSafeInteger(stepCount) && stepCount <= MAX_STEP_DURATIONS
+            ? Array.from(
+                { length: stepCount },
+                (_, index) =>
+                  Object.getOwnPropertyDescriptor(steps, index)?.value,
+              )
+            : [];
+        if (
+          durations.length > 0 &&
+          durations.every((step) => Number.isSafeInteger(step) && step >= 0)
+        )
+          payload.step_durations_ms = durations;
         const status = Object.getOwnPropertyDescriptor(value, "status")?.value;
         if (Number.isInteger(status) && status >= 400 && status <= 599)
           payload.status_code = status;
@@ -197,11 +249,19 @@ export function diagnostic(
       // Hostile proxies and unavailable metadata must not break the caller.
     }
   }
-  const write =
-    level === "ERROR"
-      ? console.error
-      : level === "WARNING"
-        ? console.warn
-        : console.log;
-  write(JSON.stringify(payload));
+  const line = JSON.stringify(payload);
+  if (toConsole) {
+    const write =
+      level === "ERROR"
+        ? console.error
+        : level === "WARNING"
+          ? console.warn
+          : console.log;
+    write(line);
+  }
+  try {
+    target?.(line);
+  } catch {
+    // A sink that fails must not break the caller.
+  }
 }

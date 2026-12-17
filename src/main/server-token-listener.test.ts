@@ -3,18 +3,18 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'electron';
 import yaml from 'js-yaml';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PREVIEW_FRAME_NAME, PROJECT_HTML_PREVIEW_FRAME_NAME } from '../shared/document-preview';
 import {
-  ERROR_CODE_HEADER, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH,
-  FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
-  FACTORY_PROJECT_SHARED_CONTEXT_PATH, FACTORY_RECORDS_PATH,
+  ERROR_CODE_HEADER, FACTORY_MODEL_MENU_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH,
+  FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, FACTORY_PROJECT_SHARED_CONTEXT_PATH, FACTORY_RECORDS_PATH, FACTORY_SIGNED_IN_ROUTES,
   RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH,
 } from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import { guardDocumentPreviewFrames, type DocumentPreviewGuard, type GuardedFrame } from './document-preview-guard';
 import { libraryDocumentScope } from './factory/library-document';
+import type { FactoryEditScope } from './server-process';
 import {
   gatesInOrder,
   holdWhileServerStarts,
@@ -185,6 +185,43 @@ function pendingStart() {
 /* Lets every callback waiting on a settled promise run. */
 const afterPendingCallbacks = () => new Promise<void>((resolve) => setImmediate(resolve));
 
+/* A response that carries the token, the proof and the signed-in assertion. */
+const ATTESTED: BeforeSendResponse = {
+  requestHeaders: { Authorization: `Bearer ${TOKEN}`, [WINDOW_PROOF_HEADER]: PROOF, [FACTORY_SIGNED_IN_HEADER]: '1' },
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/* A value the sidecar's route takes for each placeholder of
+   FACTORY_SIGNED_IN_ROUTES. */
+const SAMPLE_VALUES: ReadonlyMap<string, string> = new Map([
+  ['session_id', '3b2f6a9e-1c44-4d5e-9e8a-000000000001'],
+  ['ask_id', '~YXNrLzE'],
+  ['work_item_id', '00000001-0000-4000-8000-000000000001'],
+  ['project_id', 'p1'],
+  ['page_id', 'page-1'],
+  ['thread_id', 'thread-1'],
+  ['note_id', 'note-1'],
+  ['send_id', 'send-1'],
+  ['record_id', 'record-1'],
+  ['harness', 'codex'],
+  ['work_kind', 'refactor'],
+  ['kind', 'review'],
+  ['index', '0'],
+]);
+
+/* The template with each placeholder filled from SAMPLE_VALUES. Throws on a
+   placeholder it holds no value for, so a new one fails here. */
+function samplePath(template: string): string {
+  return template.replace(/\{([a-z_]+)\}/g, (_match, name: string) => {
+    const value = SAMPLE_VALUES.get(name);
+    if (value === undefined) throw new Error(`no sample value for {${name}} in ${template}`);
+    return value;
+  });
+}
+
 describe('the server token listener', () => {
   it.each([
     [`http://127.0.0.1:${SERVER_PORT}/api/v1/factory/work-items/00000001-0000-4000-8000-000000000001`, null],
@@ -287,6 +324,25 @@ describe('the server token listener', () => {
     expect(send(listener, mainWindowFetch(frames.main, { method: 'PATCH', url: shared }))).toEqual(attested);
     expect(send(listener, mainWindowFetch(frames.main, { method: 'GET', url: shared }))).toEqual([withToken(TOKEN, PROOF)]);
     expect(send(listener, mainWindowFetch(frames.subframe, { method: 'PATCH', url: shared }))).toEqual([withToken(TOKEN)]);
+  });
+
+  /* The Start box saves the model menu it read on every launch
+     (modelMenuSync.ts), and the sidecar refuses that PUT with 401 unless it
+     carries the assertion. */
+  it("attests the main window's model menu save while the account can edit the running store", () => {
+    const frames = guardedFrames();
+    const mayEdit = vi.fn(() => true);
+    const listener = listenerWith({
+      guard: frames.guard,
+      factoryEditScope: () => ({ owner: 'owner', orgId: null, storeRoot: '/store' }), canEditFactoryStore: mayEdit,
+    });
+    const menu = `http://127.0.0.1:${SERVER_PORT}${FACTORY_MODEL_MENU_PATH}`;
+    expect(send(listener, mainWindowFetch(frames.main, { method: 'PUT', url: menu }))).toEqual([ATTESTED]);
+    expect(send(listener, mainWindowFetch(frames.subframe, { method: 'PUT', url: menu }))).toEqual([withToken(TOKEN)]);
+    expect(send(listener, mainWindowFetch(frames.main, { method: 'POST', url: menu }))).toEqual([withToken(TOKEN, PROOF)]);
+    expect(send(listener, mainWindowFetch(frames.main, { method: 'PUT', url: menu + '/extra' }))).toEqual([withToken(TOKEN, PROOF)]);
+    mayEdit.mockReturnValue(false);
+    expect(send(listener, mainWindowFetch(frames.main, { method: 'PUT', url: menu }))).toEqual([withToken(TOKEN, PROOF)]);
   });
 
   /* The listing's project id is one path segment, as the sidecar's route
@@ -405,6 +461,25 @@ describe('the server token listener', () => {
         method, url: origin + '/api/v1/factory/' + path, requestHeaders: { 'x-cowork-factory-signed-in': FORGED },
       }))).toEqual([withToken(TOKEN, PROOF)]);
     });
+
+    /* Every route the sidecar refuses without the assertion
+       (FACTORY_SIGNED_IN_ROUTES) gets it from the main window, at a path whose
+       placeholders hold values the sidecar takes. A mainOnly route, such as
+       Delete all's DELETE of every record or a tray send, is desktop main's own
+       request and never gets it from the window. */
+    it.each(FACTORY_SIGNED_IN_ROUTES.map((route) => [route.method, route.path, route.mainOnly === true] as const))(
+      'attests %s %s at a sample path unless main alone sends it (main only: %s)', (method, template, mainOnly) => {
+        const { guard, main } = guardedFrames();
+        const listener = listenerWith({
+          guard, viteDevPort, viteProxyPort: SERVER_PORT,
+          libraryDocumentScope: () => () => true,
+          factoryLaunchDocumentScope: () => () => true,
+          factoryEditScope: () => ({ owner: 'a', orgId: 'org', storeRoot: '/store' }),
+          canEditFactoryStore: () => true,
+        });
+        const [sent] = send(listener, mainWindowFetch(main, { method, url: origin + samplePath(template) }));
+        expect(sent.requestHeaders?.[FACTORY_SIGNED_IN_HEADER]).toBe(mainOnly ? undefined : '1');
+      });
 
     it("leaves the assertion off the coordinator's read", () => {
       const { guard, main } = guardedFrames();
@@ -800,6 +875,78 @@ describe('a request a pending server start holds', () => {
     const listener = listenerWith({ guard, gate: holdWhileServerStarts(() => SERVER_PORT, () => null) });
 
     expect(send(listener, mainWindowFetch(main))).toEqual([withToken(TOKEN, PROOF)]);
+  });
+
+  const WORK_ITEM_URL = `http://127.0.0.1:${SERVER_PORT}/api/v1/factory/work-items/00000001-0000-4000-8000-000000000001`;
+
+  /* The account can be unknown when a write arrives, as while a start
+     restores the signed-in owner, and known by the time the start lets the
+     write go. The assertion follows the account that can edit as it goes. */
+  it('attests a write a pending start held with the account that can edit the store as it goes out', async () => {
+    const { guard, main } = guardedFrames();
+    const start = pendingStart();
+    let scope: FactoryEditScope | null = null;
+    const listener = listenerWith({
+      guard,
+      factoryEditScope: () => scope,
+      canEditFactoryStore: (current) => scope !== null && current.owner === scope.owner && current.storeRoot === scope.storeRoot,
+      gate: holdWhileServerStarts(() => SERVER_PORT, () => start.settled),
+    });
+    const held = send(listener, mainWindowFetch(main, { method: 'PATCH', url: WORK_ITEM_URL }));
+    expect(held).toEqual([]);
+
+    scope = { owner: 'owner', orgId: null, storeRoot: '/store' };
+    start.settle();
+    await start.settled;
+
+    expect(held).toEqual([ATTESTED]);
+  });
+
+  /* A write begun for one organization's store never goes out signed in for
+     another's, even when the account can edit that other store. */
+  it('leaves the assertion off a write a pending start held across a switch to another organization', async () => {
+    const { guard, main } = guardedFrames();
+    const start = pendingStart();
+    let scope: FactoryEditScope = { owner: 'owner', orgId: 'org-a', storeRoot: '/org-a' };
+    let starting = true;
+    const listener = listenerWith({
+      guard,
+      factoryEditScope: () => scope,
+      canEditFactoryStore: (current) => current.orgId === scope.orgId && current.storeRoot === scope.storeRoot,
+      gate: holdWhileServerStarts(() => SERVER_PORT, () => (starting ? start.settled : null)),
+    });
+    const held = send(listener, mainWindowFetch(main, { method: 'PATCH', url: WORK_ITEM_URL }));
+
+    scope = { owner: 'owner', orgId: 'org-b', storeRoot: '/org-b' };
+    start.settle();
+    starting = false;
+    await start.settled;
+
+    expect(held).toEqual([withToken(TOKEN, PROOF)]);
+    expect(send(listener, mainWindowFetch(main, { method: 'PATCH', url: WORK_ITEM_URL }))).toEqual([ATTESTED]);
+  });
+
+  it('logs a request a start held for over two seconds once, at its release, by its method and route alone', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { guard, main } = guardedFrames();
+    const start = pendingStart();
+    let clock = 0;
+    const listener = listenerWith({ guard, gate: holdWhileServerStarts(() => SERVER_PORT, () => start.settled, () => clock) });
+    send(listener, mainWindowFetch(main, {
+      method: 'PUT', url: `http://127.0.0.1:${SERVER_PORT}${FACTORY_MODEL_MENU_PATH}?private-query=1`,
+      requestHeaders: { 'x-private-header': 'private-value' },
+    }));
+    clock = 1_000;
+    send(listener, mainWindowFetch(main, { method: 'PATCH', url: WORK_ITEM_URL }));
+    clock = 2_500;
+    start.settle();
+    await start.settled;
+
+    const lines = warn.mock.calls.map((call) => JSON.parse(String(call[0])));
+    expect(lines).toEqual([expect.objectContaining({
+      event: 'window_request_held_for_server_start', http_method: 'PUT', route: FACTORY_MODEL_MENU_PATH, duration_ms: 2_500,
+    })]);
+    expect(JSON.stringify(lines)).not.toContain('private');
   });
 });
 

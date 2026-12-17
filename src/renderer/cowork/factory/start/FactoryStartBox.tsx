@@ -35,12 +35,14 @@ import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefil
 import { useRememberedAskFirst } from './rememberedAskFirst';
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
+import { useFactoryServiceAnswering, useFactorySignedOut } from '../account/useFactoryAccount';
+import { SignInLine } from '../account/FactorySignIn';
 import {
   createStartWorkItem, NoCoordinatorRefused, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError, withoutPreparing,
 } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { changedPicks, heldPicks, layeredPick, shownOwnPicks, suggestionHolds, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
-import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, type CoordinatorTags, type StartCatalog } from './StartPicks';
+import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, useOpeningPick, type CoordinatorTags, type StartCatalog } from './StartPicks';
 import { ModePill } from './ModePill';
 import type { ConnectorConnection } from '../../api';
 import { hasLinearIssueLink, LinearConnectionNotice } from './LinearConnectionNotice';
@@ -483,6 +485,9 @@ function StartDraftForm({
   useLayoutEffect(() => () => { interaction.current++; }, []);
   const description = useRef<HTMLTextAreaElement>(null);
   const offReasonId = useId();
+  /* Signed out, no work can start until the user signs in, which the line under the box offers. */
+  const signedOut = useFactorySignedOut();
+  const answering = useFactoryServiceAnswering();
   /* The menu that opened the Start tab has closed, and the tab can sit in the
      other pane, so focus moves to the text, after the page's address. */
   useLayoutEffect(() => {
@@ -573,8 +578,10 @@ function StartDraftForm({
   const manualOpening = draft.manualOpening && available(draft.manualOpening.prefill.harness) ? draft.manualOpening : null;
   /* The read runs after an edit of the picks too: for the kind's mode, as
      the edited picks stay and the Mode pill follows a kind picked after
-     them, and for a suggestion, which lays its picks over the kind's row. */
-  const resolution = useStartPrefill((claude || engine) && !draft.request ? project?.id ?? null : null, draftKind, harness,
+     them, and for a suggestion, which lays its picks over the kind's row.
+     Signed out, the read would be refused for the reason the sign-in line
+     gives, so it waits for the sign-in. */
+  const resolution = useStartPrefill((claude || engine) && !draft.request && !signedOut ? project?.id ?? null : null, draftKind, harness,
     engine && !claude);
   const draftOpening = suggestion ? resolution.opening : manualOpening ?? resolution.opening;
   /* The work item a sent request made, as the Inbox's snapshot holds it. */
@@ -593,8 +600,16 @@ function StartDraftForm({
      another kind's, so with no pick of the user's the pill knows its mode
      only from the read, and Start waits for it. */
   const modeUnread = !draft.request && draft.mode === undefined && manualOpening !== null && !resolution.opening;
+  /* A recommended opening shows as this box's menus offer it. The request
+     still sends the opening as the sidecar answered it. */
+  const rowPick = useOpeningPick(draftOpening ? openingPick(draftOpening, draft.selectedClaudeMode) : null,
+    draftOpening?.prefill_source, { models, modelMeta });
+  /* A recommended model the menus don't offer shows as the harness's own
+     default, and the picks' source says so. */
+  const draftSource = draftOpening?.prefill_source === 'recommended' && rowPick?.model !== draftOpening.prefill.model
+    ? 'harness_default' : draftOpening?.prefill_source;
   const shownSource = opening ? opening.opening?.prefill_source
-    : draft.request ? draft.request.opening?.prefill_source : draftOpening?.prefill_source;
+    : draft.request ? draft.request.opening?.prefill_source : draftSource;
   /* A request waiting for its receipt replays its own pick, and an unedited
      opening shows the sidecar's record. Any other pick is the one a Start box
      start sends. */
@@ -607,7 +622,6 @@ function StartDraftForm({
   const layered = (row: FactoryStartPick) => startBoxPick(layeredPick(row, suggestion, heldPicks(row, draft.ownPicks, draft.pick), draft.pick, levelsFor), askFirst);
   let shownPick: FactoryStartPick = layered({ ...DEFAULT_START_PICK, ...(initialHarness !== 'claude_code' && { harness: initialHarness }),
     ...(harness === 'claude_code' && draft.selectedClaudeMode === 'mindshub' && { launch_mode: 'mindshub' }) });
-  const rowPick = draftOpening ? openingPick(draftOpening, draft.selectedClaudeMode) : null;
   if (draft.request && !draft.receipt) shownPick = draft.request.pick;
   else if (opening && !editedCurrentOpening) shownPick = opening.pick;
   else if (suggestion && rowPick) shownPick = layered(rowPick);
@@ -706,9 +720,12 @@ function StartDraftForm({
         const sameHarnessOpening = selectedHarness === (shownPick.harness ?? 'claude_code') ? draftOpening : null;
         /* A switch of sign-in keeps the harness and the picks, so the model
            and the effort the user picked stay over a suggestion. Another
-           harness reads its own opening, under the model it offers too and
-           that model's effort. */
-        const keptPicks = switchedPicks(changes.pick);
+           harness reads its own opening. Picks the user changed, the model or
+           the effort, keep the model where the new harness offers it too,
+           and that model's effort. Picks the user didn't change are the old
+           harness's opening, such as its recommended one, so they stay
+           behind. */
+        const keptPicks = ownPicks.model || ownPicks.effort ? switchedPicks(changes.pick) : undefined;
         if (available(selectedHarness)) save({ ...before, pick: sameHarnessOpening || keptPicks ? changes.pick : DEFAULT_START_PICK,
           manualOpening: sameHarnessOpening ?? undefined, selectedHarness, ownPicks: sameHarnessOpening ? before.ownPicks : keptPicks,
           selectedClaudeMode: selectedHarness === 'claude_code' ? changes.pick.launch_mode ?? 'own_login' : undefined });
@@ -798,7 +815,7 @@ function StartDraftForm({
       /* The warnings shown are Claude Code's, as the coordinator's, only
          when the Start box starts Claude Code. */
       const seenWarnings = pick.harness === undefined || pick.harness === 'claude_code' ? shownChecks.acknowledgedWarnings : undefined;
-      brought = await bringCoordinator(projectId, coordinatorStep, seenWarnings);
+      brought = await bringCoordinator(projectId, coordinatorStep, seenWarnings, { models, modelMeta });
       if (!brought) setCoordinatorMissed({ id: projectId, label: projectLabel });
       coordinator.reload();
       signal.throwIfAborted();
@@ -983,9 +1000,11 @@ function StartDraftForm({
     ? t('startBox.coordinator.prepares', { project: projectLabel }) : null;
   /* Why Start is off, when the user can fix it here. The box never asks for
      a kind: Start work picks one. A disabled Start takes no focus, so the
-     box names a hidden copy of the reason as its description. */
+     box names a hidden copy of the reason as its description, or the
+     signed-out line's own words. */
   let offReason: string | null = null;
-  if (!draft.request && !project) offReason = t('startBox.offReasons.project');
+  if (signedOut) offReason = t('startBox.signedOut');
+  else if (!draft.request && !project) offReason = t('startBox.offReasons.project');
   else if (!draft.request && !draft.text.trim()) offReason = t('startBox.offReasons.text');
   /* Start's tooltip says why Start is off, which coordinator Start also
      starts or resumes, and that the coordinator prepares the new work item,
@@ -996,7 +1015,8 @@ function StartDraftForm({
   const kindTagId = useId();
   /* Under the box, only what holds in one state, most of it with a button:
      a coordinator that didn't start, the first agent's skill lines, a
-     refused Fix my PR or to-do, and starting picks that didn't load. */
+     sign-out, a refused Fix my PR or to-do, and starting picks that didn't
+     load. */
   const summary = <>
     {coordinatorMissed !== null && <p role="status" className="factory-start__coordinator">
       {t('startBox.coordinator.missed', { project: coordinatorMissed.label })}{' '}
@@ -1005,7 +1025,9 @@ function StartDraftForm({
           {t('startBox.coordinator.openPage')}</button>
         : t('startBox.coordinator.openPage')}</p>}
     {skillLineList.map(line => <p key={line.skill} className="factory-start__skill-line">{line.text}</p>)}
-    {offReason && <p id={offReasonId} className="sr-only" role="status">{offReason}</p>}
+    {/* The board puts the sign-in line 12px further under the box than the column's gap. */}
+    {signedOut && offReason ? <SignInLine text={offReason} id={offReasonId} margin="mt-3 mb-0" />
+      : offReason && <p id={offReasonId} className="sr-only" role="status">{offReason}</p>}
     {prRefused && <div role="alert" className="factory-start__refusal">
       <X size={14} aria-hidden="true" /><span>{prRefused.message}</span>
     </div>}
@@ -1015,8 +1037,10 @@ function StartDraftForm({
       </>}</span>
     </div>}
     {/* A failed read shows only while Start waits on it: with no opening,
-        as under a suggestion, or with the kind's mode unread. */}
-    {resolution.failed && (!draftOpening || modeUnread) && <p role="alert" className="factory-start__picks-failed">{t('startBox.prefillUnavailable')}{' '}
+        as under a suggestion, or with the kind's mode unread. While Cowork's
+        service doesn't answer, Factory says it is reconnecting, and the read
+        runs again once the service answers. */}
+    {resolution.failed && answering && (!draftOpening || modeUnread) && <p role="alert" className="factory-start__picks-failed">{t('startBox.prefillUnavailable')}{' '}
       <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
   </>;
 
@@ -1028,7 +1052,7 @@ function StartDraftForm({
     {(preparing || prepareLine !== null) && <ToastHandle handleRef={addToast} />}
     {coordinatorMissed !== null && <CoordinatorMissedToast missed={coordinatorMissed} onOpenCoordinator={onOpenCoordinator} />}
     <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + firstAgent)} flowAgent={firstAgent} workKind={shownKind}
-      startOff={branch.startOff || Boolean(prRefused) || Boolean(todoRefused)}
+      startOff={branch.startOff || Boolean(prRefused) || Boolean(todoRefused) || signedOut}
       models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
       ready={Boolean(project && draft.text.trim() && (draft.request || (draftOpening && !modeUnread)) && (!draft.receipt || (opening && !recovery?.refreshing)))}
       freezeContext={Boolean(draft.request)}

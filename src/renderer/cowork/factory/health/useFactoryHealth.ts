@@ -9,7 +9,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { FactoryReadFailed, isSignedOutRefusal, readFactoryRoute, type FactoryRead } from '../factoryRead';
+import { FactoryReadFailed, readFactoryRoute, type FactoryRead } from '../factoryRead';
+import { useFactoryAccount, type FactoryAccount } from '../account/useFactoryAccount';
 import { FACTORY_COVERAGE_PATH, parseFactoryCoverage, type FactoryCoverage } from './coverage';
 import { FACTORY_STATE_PATH, parseHealthSnapshot, type HealthSnapshot } from './snapshot';
 
@@ -17,8 +18,8 @@ export const HEALTH_REFRESH_MS = 30_000;
 
 export interface HealthReading {
   snapshot: HealthSnapshot;
-  /* null when the sidecar has no coverage route (a 404), or refuses it
-     while the window is signed out (a 401 signed_in_account_required). */
+  /* null when the sidecar has no coverage route (a 404), or while Factory
+     is signed out, when the pane doesn't read it. */
   coverage: FactoryCoverage | null;
   /* When this answer was read. */
   asOf: Date;
@@ -31,25 +32,22 @@ export type HealthLoad =
      loaded, and the pane says how old it is. */
   | { kind: 'ready'; reading: HealthReading; stale: boolean };
 
-/* The coverage route's read. Its 401 while the window is signed out reads
-   as no coverage, as its 404 does, since only signing in would change it;
-   the snapshot still shows. */
-async function readCoverage(signal: AbortSignal): Promise<FactoryRead> {
-  try {
-    return await readFactoryRoute(FACTORY_COVERAGE_PATH, signal);
-  } catch (error) {
-    if (isSignedOutRefusal(error)) return { kind: 'missing' };
-    throw error;
-  }
+/* The coverage route's read. While desktop main says Factory is signed out
+   (useFactoryAccount), only signing in would give the route an account to
+   answer for, so the pane reads no coverage, as after a 404, and the
+   snapshot still shows. Otherwise any refusal, a 401 too, is a failed read. */
+function readCoverage(signal: AbortSignal, account: FactoryAccount): Promise<FactoryRead> {
+  if (account === 'signed_out') return Promise.resolve({ kind: 'missing' });
+  return readFactoryRoute(FACTORY_COVERAGE_PATH, signal);
 }
 
 /** One reading, or a thrown error when either read fails or doesn't match
  * its contract. A 404 from the coverage route is no failure: that route comes
- * with a later build. Nor is its 401 while the window is signed out. */
-export async function readFactoryHealth(signal: AbortSignal): Promise<HealthReading> {
+ * with a later build. */
+export async function readFactoryHealth(signal: AbortSignal, account: FactoryAccount): Promise<HealthReading> {
   const [state, coverage] = await Promise.all([
     readFactoryRoute(FACTORY_STATE_PATH, signal),
-    readCoverage(signal),
+    readCoverage(signal, account),
   ]);
   if (state.kind !== 'body') throw new FactoryReadFailed('state route missing');
   const snapshot = parseHealthSnapshot(state.body);
@@ -64,9 +62,11 @@ export async function readFactoryHealth(signal: AbortSignal): Promise<HealthRead
 
 /**
  * The pane's load. `connected` is whether Cowork's service answers now:
- * while it doesn't, nothing is read and the last answer stays.
+ * while it doesn't, nothing is read and the last answer stays. A sign-in or
+ * sign-out reads again.
  */
 export function useFactoryHealth(connected: boolean): { load: HealthLoad; retry: () => void } {
+  const account = useFactoryAccount();
   const [load, setLoad] = useState<HealthLoad>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const latest = useRef<HealthReading | null>(null);
@@ -77,7 +77,7 @@ export function useFactoryHealth(connected: boolean): { load: HealthLoad; retry:
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
       try {
-        const reading = await readFactoryHealth(controller.signal);
+        const reading = await readFactoryHealth(controller.signal, account);
         if (controller.signal.aborted) return;
         latest.current = reading;
         setLoad({ kind: 'ready', reading, stale: false });
@@ -94,7 +94,7 @@ export function useFactoryHealth(connected: boolean): { load: HealthLoad; retry:
       controller.abort();
       clearTimeout(timer);
     };
-  }, [connected, attempt]);
+  }, [connected, attempt, account]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return { load, retry };

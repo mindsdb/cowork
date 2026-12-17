@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import {
   CLAUDE_EFFORT_LEVELS, CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, isServiceHarness, MODEL_ID_PATTERN, type ClaudeEffortLevel, type FactoryStartPick,
+  type PrefillSource,
 } from '../../../../shared/factory-contract';
 import type { CodexBundledModel } from '../../../../shared/factory-cli';
 import { host } from '../../../platform/host';
@@ -308,6 +309,51 @@ function pickForPath(path: StartPath, current: FactoryStartPick, catalog: StartC
   return { ...next, model: kept, effort: effort && levels.includes(effort) ? effort : null };
 }
 
+/* Codex's own list of the models it ships with, or null when the read fails
+   or this shell has none. */
+function readCodexModels(): Promise<CodexModels> {
+  return (host.factoryHealth?.codexModels?.() ?? Promise.resolve(null))
+    .then(answer => answer?.kind === 'models' ? answer.models : null, () => null);
+}
+
+/** A recommended pick as a start's menus can show it. A model the path's model
+ * menu doesn't list would show as a pick the user couldn't make again, so the
+ * start opens on the harness's own default instead. A listed model keeps the
+ * recommended effort only where it takes that level. The engine's and
+ * Anton's menus list MindsHub's catalog, which the sidecar checked before it
+ * recommended the pick, so theirs goes as it came. */
+export function offeredPick(pick: FactoryStartPick, catalog: StartCatalog, codexModels: CodexModels): FactoryStartPick {
+  if (isServiceHarness(pick.harness)) return pick;
+  if (pick.model && !offeredModelIds(startHarnessPath(pick), catalog, codexModels).includes(pick.model)) {
+    return { ...pick, model: null, effort: null, ultracode: false };
+  }
+  return supportedStartPick(pick, catalog.modelMeta, false, 'start', codexModels);
+}
+
+/** The models the user's own Codex ships with, read while `needed`. Null
+ * before the read answers, after a failed read, and in a shell without it. */
+export function useCodexModels(needed: boolean): CodexModels {
+  const [codexModels, setCodexModels] = useState<CodexModels>(null);
+  useEffect(() => {
+    if (!needed) return;
+    let active = true;
+    void readCodexModels().then(models => { if (active && models) setCodexModels(models); });
+    return () => { active = false; };
+  }, [needed]);
+  return codexModels;
+}
+
+/** The pick a surface shows for the opening it read, whose pick is `pick` and
+ * whose source is `source`: a recommended one as the menus offer it
+ * (offeredPick), with Codex's list read for the user's own Codex, and any
+ * other as the sidecar answered it, since a kind's row or a saved default is
+ * the user's to keep. The opening itself goes to the sidecar unchanged. */
+export function useOpeningPick(pick: FactoryStartPick | null, source: PrefillSource | undefined, catalog: StartCatalog): FactoryStartPick | null {
+  const recommended = source === 'recommended';
+  const codexModels = useCodexModels(recommended && pick?.harness === 'codex_tab');
+  return pick && recommended ? offeredPick(pick, catalog, codexModels) : pick;
+}
+
 /** The harness menu's side of a change of harness, which keeps the model and
  * the effort the new harness offers too. The user's own Codex lists its
  * models only through a read, which starts as the menu opens on a pick with
@@ -323,14 +369,13 @@ export function useHarnessSwitch(pick: FactoryStartPick, catalog: StartCatalog, 
   useLayoutEffect(() => { latest.current = onSwitch; });
   const { harness, launch_mode: launchMode, model, effort, ultracode } = pick;
   useEffect(() => () => { changes.current += 1; setWaiting(false); }, [harness, launchMode, model, effort, ultracode]);
-  function readCodexModels(): Promise<CodexModels> {
-    read.current ??= (host.factoryHealth?.codexModels?.() ?? Promise.resolve(null))
-      .then(answer => answer?.kind === 'models' ? answer.models : null, () => null);
+  function readModels(): Promise<CodexModels> {
+    read.current ??= readCodexModels();
     return read.current;
   }
   function onOpenChange(open: boolean) {
     read.current = null;
-    if (open && model && harness !== 'codex_tab') void readCodexModels();
+    if (open && model && harness !== 'codex_tab') void readModels();
   }
   function change(path: StartPath) {
     changes.current += 1;
@@ -341,7 +386,7 @@ export function useHarnessSwitch(pick: FactoryStartPick, catalog: StartCatalog, 
     }
     const mine = changes.current;
     setWaiting(true);
-    void readCodexModels().then(codexModels => {
+    void readModels().then(codexModels => {
       if (mine !== changes.current) return;
       setWaiting(false);
       latest.current(pickForPath(path, pick, catalog, context, codexModels));

@@ -940,6 +940,12 @@
     "creating": "Creando…",
     "create": "Crear"
   },
+  "projectLocation": {
+    "label": "Ubicación",
+    "coworkFolder": "La carpeta propia de Cowork",
+    "fixed": "No puedes cambiar ni quitar la ubicación después de crear el proyecto. Para usar otra carpeta, crea un proyecto nuevo y mueve a él los chats de este proyecto con «Mover a un proyecto».",
+    "withHelp": "{help} {fixed}"
+  },
   "projectCard": {
     "untitledTask": "Tarea sin título",
     "stats": {

@@ -198,7 +198,8 @@
     "listStale": "Reconectando… Exibindo a lista como foi carregada pela última vez. As respostas esperam até o Cowork reconectar.",
     "listStaleAsOf": "Reconectando… Exibindo a lista com os dados das {time}. As respostas esperam até o Cowork reconectar.",
     "pageStale": "Reconectando… As respostas esperam até o Cowork reconectar.",
-    "pageStaleAsOf": "Reconectando… dados das {time}. As respostas esperam até o Cowork reconectar."
+    "pageStaleAsOf": "Reconectando… dados das {time}. As respostas esperam até o Cowork reconectar.",
+    "signedOut": "Você saiu do Cowork. Entre para ver seus itens de trabalho."
   },
   "envNotice": {
     "title": "O Cowork ignorou uma linha do .env",

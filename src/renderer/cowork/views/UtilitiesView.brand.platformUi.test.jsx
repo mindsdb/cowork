@@ -42,7 +42,10 @@ vi.mock('../api', () => ({
 }));
 vi.mock('../lib/analytics', () => ({ trackArtifactPublished: vi.fn() }));
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn() }));
-vi.mock('../../platform/host', () => ({ host: { isWeb: true } }));
+/* The web build, where desktop main gives no Factory account state. */
+vi.mock('../../platform/host', () => ({
+  host: { isWeb: true, getFactoryAccountState: async () => null, onFactoryAccountChanged: () => () => {} },
+}));
 
 import UtilitiesView from './UtilitiesView';
 

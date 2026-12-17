@@ -198,7 +198,8 @@
     "listStale": "다시 연결하는 중… 마지막으로 불러온 목록을 표시합니다. Cowork가 다시 연결될 때까지 답변이 대기합니다.",
     "listStaleAsOf": "다시 연결하는 중… {time} 기준 목록을 표시합니다. Cowork가 다시 연결될 때까지 답변이 대기합니다.",
     "pageStale": "다시 연결하는 중… Cowork가 다시 연결될 때까지 답변이 대기합니다.",
-    "pageStaleAsOf": "다시 연결하는 중… {time} 기준입니다. Cowork가 다시 연결될 때까지 답변이 대기합니다."
+    "pageStaleAsOf": "다시 연결하는 중… {time} 기준입니다. Cowork가 다시 연결될 때까지 답변이 대기합니다.",
+    "signedOut": "Cowork에서 로그아웃되었습니다. 작업 항목을 보려면 로그인하세요."
   },
   "envNotice": {
     "title": "Cowork가 .env의 한 줄을 무시했습니다",

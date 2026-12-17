@@ -4,9 +4,13 @@ import { resetRememberedAskFirstForTests } from './rememberedAskFirst';
 import userEvent from '@testing-library/user-event';
 import { writeFileSync } from 'node:fs';
 import { useState, type ReactElement } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pickFactoryProject, readFactoryProject } from '../factoryProject';
 import { expectTurnedOff, expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
+import { fakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount';
+import { host as platformHost } from '../../../platform/host';
+import { FactorySignInProvider } from '../account/FactorySignIn';
+import { setFactoryServiceAnswering } from '../account/useFactoryAccount';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
 import { fetchDatasources, fetchFactoryProjectConnections, type FactoryProjectConnections } from '../../api';
@@ -50,13 +54,15 @@ vi.mock('../../../../shared/diagnostics', async importActual => ({
   diagnostic: diagnosticSpy,
 }));
 const cliVersions = vi.hoisted(() => vi.fn());
+/* Codex's own list of the models it ships with; none unless a test gives one. */
+const codexModels = vi.hoisted(() => vi.fn());
 vi.mock('../../api', async actual => ({
   ...await actual<typeof import('../../api')>(), fetchFactoryProjectConnections: vi.fn(), fetchDatasources: vi.fn(),
 }));
 const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../platform/host')>();
-  return { ...actual, host: { ...actual.host, factoryHealth: { cliVersions } }, factoryLaunch: host };
+  return { ...actual, host: { ...actual.host, factoryHealth: { cliVersions, codexModels } }, factoryLaunch: host };
 });
 vi.mock('../../code/api', () => ({
   codingApi: { project: fetchProject, models: vi.fn(async () => ({ items: ['gpt-other'] })) }, projectResources: (project: { resources: unknown[] }) => project.resources,
@@ -167,6 +173,121 @@ async function fill(text: string, kind = 'Small fix') {
 }
 
 describe('Factory Start', () => {
+  /* Desktop main says whether Factory has an account (useFactoryAccount).
+     Only its signed-out answer turns Start off and offers Sign in. */
+  describe('while Factory is signed out', () => {
+    const realRead = platformHost.getFactoryAccountState;
+    const realFollow = platformHost.onFactoryAccountChanged;
+    afterEach(() => {
+      Object.assign(platformHost, { getFactoryAccountState: realRead, onFactoryAccountChanged: realFollow });
+      act(() => setFactoryServiceAnswering(true));
+    });
+    const SIGN_IN_LINE = 'Sign in to Cowork to start work.';
+    /* The line under the box; Start's tooltip says the same words. */
+    const signInLine = () => document.querySelector<HTMLElement>('p[data-factory-signed-out]');
+
+    it('turns Start off and offers Sign in under the box, until main says signed in', async () => {
+      const account = fakeFactoryAccount('signed_out');
+      Object.assign(platformHost, account.host);
+      const signIn = vi.fn();
+      render(<FactorySignInProvider signIn={signIn}><FactoryStartBox {...props} /></FactorySignInProvider>);
+      fireEvent.change(description(), { target: { value: 'Fix the export' } });
+      await choose('Small fix');
+      await waitFor(() => expect(signInLine()).toHaveTextContent(SIGN_IN_LINE + ' Sign in'));
+      expect(signInLine()).toBeVisible();
+      expectTurnedOff(start());
+      expect(description()).toHaveAccessibleDescription(SIGN_IN_LINE);
+      await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      expect(signIn).toHaveBeenCalledOnce();
+      expect(createStartWorkItem).not.toHaveBeenCalled();
+
+      await act(async () => { account.push('signed_in'); });
+      await waitFor(() => expectTurnedOn(start()));
+      expect(signInLine()).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+    });
+
+    it("offers no Sign in while Cowork's service doesn't answer, and the line comes back once it answers", async () => {
+      Object.assign(platformHost, fakeFactoryAccount('signed_out').host);
+      render(<FactorySignInProvider signIn={vi.fn()}><FactoryStartBox {...props} /></FactorySignInProvider>);
+      fireEvent.change(description(), { target: { value: 'Fix the export' } });
+      await choose('Small fix');
+      await waitFor(() => expect(signInLine()).toHaveTextContent(SIGN_IN_LINE + ' Sign in'));
+
+      act(() => setFactoryServiceAnswering(false));
+      expect(signInLine()).toBeNull();
+      expect(screen.queryByText(SIGN_IN_LINE)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+
+      act(() => setFactoryServiceAnswering(true));
+      expect(signInLine()).toHaveTextContent(SIGN_IN_LINE + ' Sign in');
+      expectTurnedOff(start());
+    });
+
+    /* The read would be refused for the reason the line gives. */
+    it("reads no starting picks while signed out, so their failure never shows under the line, and reads them on the sign-in", async () => {
+      const account = fakeFactoryAccount('signed_out');
+      Object.assign(platformHost, account.host);
+      vi.mocked(readStartPrefill).mockClear().mockRejectedValue(new Error('signed_in_account_required'));
+      render(<FactorySignInProvider signIn={vi.fn()}><FactoryStartBox {...props} /></FactorySignInProvider>);
+      fireEvent.change(description(), { target: { value: 'Fix the export' } });
+      await choose('Small fix');
+      await waitFor(() => expect(signInLine()).toHaveTextContent(SIGN_IN_LINE + ' Sign in'));
+      await act(async () => {});
+      /* A read made before main answered, while the account was not known, stops once it says signed out. */
+      for (const [, , signal] of vi.mocked(readStartPrefill).mock.calls) expect(signal?.aborted).toBe(true);
+      expect(screen.queryByText(t('startBox.prefillUnavailable'), { exact: false })).toBeNull();
+
+      vi.mocked(readStartPrefill).mockResolvedValue(harnessDefault);
+      await act(async () => { account.push('signed_in'); });
+      await waitFor(() => expect(readStartPrefill).toHaveBeenCalled());
+      await waitFor(() => expectTurnedOn(start()));
+    });
+
+    /* A sign-in restarts Cowork's service, and a read meanwhile fails;
+       before, only Retry read again. */
+    it("shows no failed read of the starting picks while Cowork's service doesn't answer, and reads them again once it does", async () => {
+      vi.mocked(readStartPrefill).mockResolvedValueOnce(harnessDefault).mockRejectedValueOnce(new Error('restarting')).mockResolvedValue(docsRow);
+      render(<FactoryStartBox {...props} />);
+      fireEvent.change(description(), { target: { value: 'Docs' } });
+      await choose('Docs');
+      expect(await screen.findByRole('alert')).toHaveTextContent(t('startBox.prefillUnavailable'));
+      const reads = vi.mocked(readStartPrefill).mock.calls.length;
+      /* A sign-in turns Factory signed in before main restarts the service,
+         so the read fails first. While the service doesn't answer, Factory
+         says it is reconnecting, and the Start box adds no failure of its own. */
+      act(() => setFactoryServiceAnswering(false));
+      expect(screen.queryByText(t('startBox.prefillUnavailable'), { exact: false })).toBeNull();
+      act(() => setFactoryServiceAnswering(true));
+      await waitFor(() => expectTurnedOn(start()));
+      expect(vi.mocked(readStartPrefill).mock.calls.length).toBe(reads + 1);
+      expect(screen.queryByText(t('startBox.prefillUnavailable'), { exact: false })).toBeNull();
+    });
+
+    it("keeps the starting picks it holds when Cowork's service answers after a gap, and reads them no more", async () => {
+      render(<FactoryStartBox {...props} />);
+      await fill('Fix the export');
+      await waitFor(() => expectTurnedOn(start()));
+      const reads = vi.mocked(readStartPrefill).mock.calls.length;
+      act(() => setFactoryServiceAnswering(false));
+      act(() => setFactoryServiceAnswering(true));
+      await act(async () => {});
+      expect(vi.mocked(readStartPrefill).mock.calls.length).toBe(reads);
+      expectTurnedOn(start());
+    });
+
+    it.each([['signed in', 'signed_in' as const], ['not known yet', null]])('offers no Sign in while the account is %s', async (_case, state) => {
+      Object.assign(platformHost, fakeFactoryAccount(state).host);
+      render(<FactorySignInProvider signIn={vi.fn()}><FactoryStartBox {...props} /></FactorySignInProvider>);
+      await fill('Fix the export');
+      await act(async () => {});
+      expect(signInLine()).toBeNull();
+      expect(screen.queryByText(SIGN_IN_LINE)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+      expectTurnedOn(start());
+    });
+  });
+
   describe('a Linear ticket in the Start box', () => {
     const ticket = 'Please fix [the ticket](https://linear.app/acme/issue/ENG-123/short-title).';
     const unselected: FactoryProjectConnections = { connections: [], repository_connections: {}, linear_team: null };
@@ -1619,6 +1740,134 @@ describe('A Start with no kind', () => {
     expect(description()).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Kind: Plan decides' })).toHaveTextContent(/^Kind: Plan decides$/);
     expect(leadOverBox()).toBeNull();
+  });
+
+  describe('on a recommended opening', () => {
+    const recommended: ResolvedStartPrefill = {
+      prefill: { ...harnessDefault.prefill, model: 'claude-opus-5-5', effort: 'high' }, prefill_source: 'recommended',
+    };
+    const every = { efforts: ['low', 'medium', 'high', 'xhigh'] };
+    /* MindsHub's catalog with `opus` as its newest Opus, which is the one Claude's menu lists. */
+    const catalog = (opus: string, efforts = every) => ({
+      models: [{ id: opus, name: 'Claude Opus ' + opus.slice(5).replace('-', '.') }, { id: 'haiku-5-5', name: 'Claude Haiku 5.5' }],
+      modelMeta: {
+        modelProviders: { [opus]: 'anthropic', 'haiku-5-5': 'anthropic' }, modelFamilies: { [opus]: 'opus', 'haiku-5-5': 'haiku' },
+        modelEfforts: { [opus]: efforts, 'haiku-5-5': { efforts: ['low'] } },
+      },
+    });
+    const picks = () => [screen.getByRole('combobox', { name: 'Model' }).textContent, screen.getByRole('button', { name: 'Effort' }).textContent];
+    /* Starts, and answers the pick and the opening the request sent. */
+    async function sent() {
+      fireEvent.change(description(), { target: { value: 'Fix the export' } });
+      await waitFor(() => expectTurnedOn(start()));
+      fireEvent.click(start());
+      await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
+      const { pick, opening } = vi.mocked(createStartWorkItem).mock.calls[0][0];
+      return { pick, opening };
+    }
+
+    beforeEach(() => { vi.mocked(readStartPrefill).mockResolvedValue(recommended); });
+
+    it('opens on the recommended pick with its source, and starts on it as the opening', async () => {
+      render(<FactoryStartBox {...props} {...catalog('opus-5-5')} />);
+      await expectPickSource('Recommended for this harness');
+      expect(picks()).toEqual(['Opus 5.5', 'High']);
+      /* Claude's menu comes from the catalog, so the box reads no Codex list for it. */
+      expect(codexModels).not.toHaveBeenCalled();
+      expect(await sent()).toEqual({ pick: { model: 'claude-opus-5-5', effort: 'high', ultracode: false, ask_first: true }, opening: recommended });
+    });
+
+    it('opens on the harness’s own default where the menu’s newest Opus is a later one, and still sends the opening as answered', async () => {
+      render(<FactoryStartBox {...props} {...catalog('opus-5-6')} />);
+      await expectPickSource('The harness’s own defaults');
+      expect(picks()).toEqual(['Model', 'Effort']);
+      expect(await sent()).toEqual({ pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: recommended });
+    });
+
+    it('opens on the recommended model at its own default effort where the catalog’s model takes no such level', async () => {
+      render(<FactoryStartBox {...props} {...catalog('opus-5-5', { efforts: ['low', 'medium'] })} />);
+      await expectPickSource('Recommended for this harness');
+      expect(picks()).toEqual(['Opus 5.5', 'Effort']);
+      expect((await sent()).pick).toEqual({ model: 'claude-opus-5-5', effort: null, ultracode: false, ask_first: true });
+    });
+
+    it.each([
+      ['lists the recommended model', [{ id: 'gpt-6.1-sol', name: 'GPT-6.1-Sol', efforts: ['low', 'medium', 'high'] }], ['GPT-6.1-Sol', 'Medium']],
+      ['moved on from the recommended model', [{ id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol', efforts: ['low', 'medium', 'high'] }], ['Model', 'Effort']],
+    ] as const)('reads Codex’s own list for the user’s own Codex, which %s', async (_case, models, shown) => {
+      codexModels.mockResolvedValue({ kind: 'models', models });
+      vi.mocked(readStartPrefill).mockResolvedValue({ prefill_source: 'recommended',
+        prefill: { ...harnessDefault.prefill, harness: 'codex_tab', launch_mode: null, model: 'gpt-6.1-sol', effort: 'medium' } });
+      render(<FactoryStartBox {...props} {...catalog('opus-5-5')} />);
+      await waitFor(() => expect(codexModels).toHaveBeenCalled());
+      await waitFor(() => expect(picks()).toEqual(shown));
+    });
+
+    it('reads Codex’s list for the model menu alone on a saved default for the user’s own Codex', async () => {
+      codexModels.mockResolvedValue({ kind: 'models', models: [{ id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol', efforts: ['low', 'medium', 'high'] }] });
+      vi.mocked(readStartPrefill).mockResolvedValue({ prefill_source: 'user_default',
+        prefill: { ...harnessDefault.prefill, harness: 'codex_tab', launch_mode: null, model: 'gpt-6.1-sol', effort: 'medium' } });
+      render(<FactoryStartBox {...props} {...catalog('opus-5-5')} />);
+      await expectPickSource('Your default picks');
+      /* The saved model stays though Codex's list has moved on from it. */
+      expect(picks()).toEqual(['GPT-6.1 Sol', 'Medium']);
+      expect(codexModels).toHaveBeenCalledOnce();
+    });
+
+    it('shows a recommended engine pick as the sidecar answered it, whose catalog the sidecar holds', async () => {
+      vi.mocked(readStartPrefill).mockResolvedValue({ prefill_source: 'recommended',
+        prefill: { ...harnessDefault.prefill, harness: 'codex_engine', launch_mode: null, model: 'gpt-sol-6-1', effort: 'medium' } });
+      render(<FactoryStartBox {...props} {...catalog('opus-5-5')} />);
+      await expectPickSource('Recommended for this harness');
+      expect(picks()).toEqual(['GPT Sol 6 1', 'Medium']);
+    });
+
+    it('takes the new harness’s recommended pick on a switch of harness, though that harness offers the old one’s model too', async () => {
+      host.supportsEngine.mockReturnValue(true);
+      const engine: ResolvedStartPrefill = { prefill_source: 'recommended',
+        prefill: { ...harnessDefault.prefill, harness: 'codex_engine', launch_mode: null, model: 'gpt-sol-6-1', effort: 'medium' } };
+      vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => harness === 'codex_engine' ? engine : recommended);
+      /* MindsHub's catalog lists Opus 5.5 beside the engine's own model, so the engine could run the model Claude opened on. */
+      const hub = [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
+      render(<FactoryStartBox {...props} models={hub} modelMeta={{
+        modelProviders: { 'opus-5-5': 'anthropic', 'gpt-sol-6-1': 'openai' }, modelFamilies: { 'opus-5-5': 'opus', 'gpt-sol-6-1': 'gpt-sol' },
+        modelEfforts: { 'opus-5-5': every, 'gpt-sol-6-1': every }, engineCatalog: { defaultModel: 'gpt-sol-6-1', models: hub, source: 'live' },
+      }} />);
+      await waitFor(() => expect(picks()).toEqual(['Opus 5.5', 'High']));
+      await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Codex · MindsHub' }));
+      await waitFor(() => expect(picks()).toEqual(['GPT-6.1 Sol', 'Medium']));
+      await expectPickSource('Recommended for this harness');
+      expect(await sent()).toEqual({
+        pick: { harness: 'codex_engine', model: 'gpt-sol-6-1', effort: 'medium', ultracode: false }, opening: engine,
+      });
+    });
+
+    it('keeps the recommended model on a switch of harness once the user picked the effort, as the user’s own picks', async () => {
+      host.supportsEngine.mockReturnValue(true);
+      const engine: ResolvedStartPrefill = { prefill_source: 'recommended',
+        prefill: { ...harnessDefault.prefill, harness: 'codex_engine', launch_mode: null, model: 'gpt-sol-6-1', effort: 'medium' } };
+      vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => harness === 'codex_engine' ? engine : recommended);
+      const hub = [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
+      render(<FactoryStartBox {...props} models={hub} modelMeta={{
+        modelProviders: { 'opus-5-5': 'anthropic', 'gpt-sol-6-1': 'openai' }, modelFamilies: { 'opus-5-5': 'opus', 'gpt-sol-6-1': 'gpt-sol' },
+        modelEfforts: { 'opus-5-5': every, 'gpt-sol-6-1': every }, engineCatalog: { defaultModel: 'gpt-sol-6-1', models: hub, source: 'live' },
+      }} />);
+      await waitFor(() => expect(picks()).toEqual(['Opus 5.5', 'High']));
+      await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Low' }));
+      await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Codex · MindsHub' }));
+      await waitFor(() => expect(picks()).toEqual(['Claude Opus 5.5', 'Low']));
+    });
+
+    it.each(['user_default', 'kind_of_work_table'] as const)('shows a %s opening as saved, a model outside the menu included', async source => {
+      vi.mocked(readStartPrefill).mockResolvedValue({ ...recommended, prefill_source: source });
+      render(<FactoryStartBox {...props} {...catalog('opus-5-6')} />);
+      await expectPickSource(t('startBox.prefillSource.' + source));
+      expect(picks()).toEqual(['Opus 5.5', 'High']);
+      expect(codexModels).not.toHaveBeenCalled();
+    });
   });
 
   it('says to pick a project while none is picked, and not to describe the work', async () => {

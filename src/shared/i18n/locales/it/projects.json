@@ -940,6 +940,12 @@
     "creating": "Creazione…",
     "create": "Crea"
   },
+  "projectLocation": {
+    "label": "Posizione",
+    "coworkFolder": "La cartella di Cowork",
+    "fixed": "Dopo aver creato il progetto non puoi più cambiare né rimuovere la posizione. Per usare un’altra cartella, crea un nuovo progetto e spostaci le chat di questo progetto con «Sposta nel progetto».",
+    "withHelp": "{help} {fixed}"
+  },
   "projectCard": {
     "untitledTask": "Attività senza titolo",
     "stats": {

@@ -63,7 +63,7 @@ In Factory Settings, open **Kinds of work** to set the harness, model, effort, a
 
 On a work item in **Auto**, a held next-agent row explains when its kind selected a personal sign-in or Anton running outside MindsHub. Its settings action focuses the kind’s harness picker in **Settings › Factory › Kinds of work**. Edits apply to the work item’s project unless Auto skipped an unusable project override. In that case the action opens the all-projects row that supplied the pick. New hand-offs use the saved picks.
 
-Under **Work → Your default picks**, set one preference per available harness for all your projects. Start uses these preferences when it finds no usable kind row. For the MindsHub Codex engine, the Code Project’s own default takes precedence over the personal Codex preference. Editing picks starts no agent.
+Under **Work → Your default picks**, set one preference per available harness for all your projects. Start uses these preferences when it finds no usable kind row. A harness with no saved preference shows the model and effort Factory recommends for it, marked **Recommended**, and Start opens on them. The line saves nothing until you change it. A line you clear to no model and the default effort stays saved that way, so Start opens on the harness’s own defaults for it. The coordinator’s start card opens on the same picks for the harness it shows. A model, effort or harness you change there stays for that project while the window stays open. Where a harness’s model menu doesn’t list the recommended model, the Start box, the prepared start card and the coordinator’s start card open on the harness’s own default. For the MindsHub Codex engine, the Code Project’s own default takes precedence over the personal Codex preference. Editing picks starts no agent.
 
 ## Environments
 
@@ -127,7 +127,7 @@ A channel's state is not all under one folder. It spreads across several locatio
 |----------------------------|------------------|-------------------|
 | **Data home** — `~/.cowork-<kind>` / `~/.cowork` | SQLite `cowork.db`, `.env`, `state.json`, `.master_key`, and the `projects/` `files/` `skills/` `data-vault/` trees ([full layout](https://github.com/mindsdb/cowork-server#data-layer)) | `COWORK_HOME` |
 | **uv tool install** — `~/.cowork-<kind>/uv/` / `~/.local/{share/uv,bin}` | The `cowork-server` + `anton-agent` Python sidecar (binary + venv). Beside the `tools/` folder, never inside it: `.cowork-release-contracts/`, the release installer's rollback snapshots ([`install_release_server.py`](scripts/install_release_server.py)). uv reads every folder in `tools/` as a tool, and `uv tool list` fails on one it can't name | `UV_TOOL_DIR` / `UV_TOOL_BIN_DIR` |
-| **Server logs** — `~/.cowork-<kind>/logs/` / `~/Library/Logs/anton` | `cowork-server.log` | Non-prod redirects to the data home |
+| **Server logs** — `~/.cowork-<kind>/logs/` / `~/Library/Logs/anton` | `cowork-server.log`; desktop main's `desktop.log` (its [diagnostic lines](docs/structured-logging.md) from INFO up, with the previous launch's file kept as `desktop.log.1`) | Non-prod redirects to the data home |
 | **Electron userData** — `~/Library/Application Support/<app name>` (prod = `anton`) | Renderer `localStorage` (terms consent, UI prefs); the MindsHub refresh token (`mindshub-refresh.bin`, encrypted with safeStorage on every platform); on macOS the `keychain-unavailable` marker | `app.setName` per kind |
 | **MindsHub refresh token** — userData `mindshub-refresh.bin`; fallback `~/.cowork-<kind>/refresh-token.dat` / `~/.cowork/refresh-token.dat` only while safeStorage is unavailable | The Keycloak refresh token. On macOS a refused Keychain prompt writes userData `keychain-unavailable` and keeps that install on the fallback file without asking again; delete the marker to use the Keychain again | userData (secure file) / `COWORK_HOME` (fallback) — see [`token-store.ts`](src/main/token-store.ts) |
 | **OTA UI cache** — non-prod: `~/.cowork-<kind>/ui-cache` / prod: userData `ui-cache/` | Hot-swapped renderer bundle | `COWORK_HOME` (non-prod) / userData (prod) — see [`ui-updater.ts`](src/main/ui-updater.ts) |
@@ -142,7 +142,7 @@ Everything under the `~/.cowork-<kind>` home — the data home, uv install, and 
 | Location | macOS | Windows | Linux |
 |----------|-------|---------|-------|
 | Electron userData | `~/Library/Application Support/<app name>` | `%APPDATA%\<app name>` | `~/.config/<app name>` |
-| prod server log (`getPath('logs')`) | `~/Library/Logs/anton` | `%APPDATA%\anton\logs` | `~/.config/anton/logs` |
+| prod server and desktop logs (`getPath('logs')`) | `~/Library/Logs/anton` | `%APPDATA%\anton\logs` | `~/.config/anton/logs` |
 | Shell-update cache (`anton-updater-<channel>`) | `~/Library/Caches` | `%LOCALAPPDATA%` | `~/.cache` |
 | Keychain / secret store | Keychain | Credential Manager (DPAPI) | Secret Service (libsecret) |
 

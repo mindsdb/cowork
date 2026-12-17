@@ -1,7 +1,7 @@
 import { authFetch } from '../../api';
 import { factoryRouteUrl } from '../factoryRead';
 import {
-  FACTORY_START_PREFILL_PATH, FACTORY_WORK_ITEMS_PATH, NO_COORDINATOR, PR_FIX_REFUSALS, START_REFUSALS as UPDATE_PAGE_REFUSALS, TODO_NOTE_REFUSALS,
+  FACTORY_ASSERTION_REQUIRED, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_START_PREFILL_PATH, FACTORY_WORK_ITEMS_PATH, NO_COORDINATOR, PR_FIX_REFUSALS, START_REFUSALS as UPDATE_PAGE_REFUSALS, TODO_NOTE_REFUSALS,
   type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type PrFixRefusal, type StartHarness, type StartOwnPicks,
   type StartPrefill, type StartRefusal as UpdatePageRefusal, type TodoNoteRefusal, type TodoRefusal, type WorkKind,
 } from '../../../../shared/factory-contract';
@@ -98,11 +98,12 @@ export function withoutPreparing(request: FactoryStartRequest): FactoryStartRequ
 }
 
 /* With no kind, cowork-server's `resolve_start_prefill` skips the
-   kind-of-work table and answers the project's, the user's or the harness's
-   defaults. */
-export async function readStartPrefill(projectId: string, kind: WorkKind | null, signal: AbortSignal, harness?: StartHarness): Promise<ResolvedStartPrefill> {
+   kind-of-work table and answers the project's or the user's default, else
+   the pick it recommends for the harness, else the harness's own defaults.
+   With no project, as Settings reads it, it skips the project's too. */
+export async function readStartPrefill(projectId: string | null, kind: WorkKind | null, signal: AbortSignal, harness?: StartHarness): Promise<ResolvedStartPrefill> {
   const url = factoryRouteUrl(FACTORY_START_PREFILL_PATH);
-  url.searchParams.set('project_id', projectId);
+  if (projectId) url.searchParams.set('project_id', projectId);
   if (kind) url.searchParams.set('work_kind', kind);
   if (harness) url.searchParams.set('harness', harness);
   const response = await authFetch(url.href, { signal });
@@ -120,7 +121,11 @@ export async function readStartPrefill(projectId: string, kind: WorkKind | null,
    only it gets a refusal of that page or to-do, and only its Fix my PR gets a
    refusal of the PR. `todoStart` says the request named a to-do, so a 404
    `work_item_not_found` is that to-do's, and a 409 naming a note save code is
-   its note's. */
+   its note's. The sidecar's 401s about Factory's account,
+   FACTORY_ASSERTION_REQUIRED and FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, are no
+   refusal the user acts on: desktop main says whether Factory is signed out
+   (useFactoryAccount), and Start is off then, so such a 401 is a failed
+   start the user tries again. */
 export type StartRefusal =
   | 'request_conflict' | 'sign_in' | 'reopen' | 'project_unavailable' | 'clone_required' | 'invalid_input'
   | 'mindshub_cost_records_pending' | typeof NO_COORDINATOR | UpdatePageRefusal | TodoStartRefusal | PrFixRefusal;
@@ -137,7 +142,7 @@ export function startRefusal(status: number, text: string, todoStart = false): S
   if (status === 409 && prRefusal) return prRefusal;
   if (reason === 'start_request_conflict') return 'request_conflict';
   if (reason === 'not_a_draft_todo') return reason;
-  if (status === 401) return 'sign_in';
+  if (status === 401 && reason !== FACTORY_ASSERTION_REQUIRED && reason !== FACTORY_SIGNED_IN_ACCOUNT_REQUIRED) return 'sign_in';
   if (status === 403) return 'reopen';
   if (reason === 'project_not_found') return 'project_unavailable';
   const pageRefusal = UPDATE_PAGE_REFUSALS.find(code => code === reason);

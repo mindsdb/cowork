@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { authFetch } from '../../api';
+import { host } from '../../../platform/host';
+import { fakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount';
 import { UNREACHED_GRACE_MS, UsageSummaryCard } from './UsageSummaryCard';
 import { FACTORY_USAGE_SUMMARY_PATH, USAGE_SUMMARY_TIMEOUT_MS, usageSummaryFileName, usageSummaryQuery } from './usageSummary';
 
@@ -196,9 +198,12 @@ describe('UsageSummaryCard', () => {
     expect(downloadBlob).not.toHaveBeenCalled();
   });
 
+  /* Main hasn't said whether Factory is signed in here, which never reads as
+     signed out, so the sidecar's signed-in refusal is a failed export too. */
   it.each([
     ['a server error', 500, '{"detail":"boom"}'],
     ['a refusal other than a signed-out window', 401, '{"detail":"invalid_token"}'],
+    ['the signed-in refusal before main answers', 401, '{"detail":"signed_in_account_required"}'],
   ])('says so when the export fails with %s, and the button tries again', async (_label, status, body) => {
     vi.mocked(authFetch).mockResolvedValueOnce(new Response(body, { status }));
     render(<UsageSummaryCard connected versions={VERSIONS} />);
@@ -210,14 +215,37 @@ describe('UsageSummaryCard', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('asks the person to sign in when the sidecar refuses a signed-out window', async () => {
-    vi.mocked(authFetch).mockResolvedValue(new Response('{"detail":"signed_in_account_required"}', { status: 401 }));
-    render(<UsageSummaryCard connected versions={VERSIONS} />);
-    await userEvent.click(button());
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Sign in to export a usage summary.'));
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(downloadBlob).not.toHaveBeenCalled();
-    expect(button()).toBeEnabled();
+  describe("with main's word on Factory's account", () => {
+    const realRead = host.getFactoryAccountState;
+    const realFollow = host.onFactoryAccountChanged;
+    afterEach(() => { Object.assign(host, { getFactoryAccountState: realRead, onFactoryAccountChanged: realFollow }); });
+
+    it('asks the person to sign in, with the button off, while main says Factory is signed out, and exports once signed in', async () => {
+      const account = fakeFactoryAccount('signed_out');
+      Object.assign(host, account.host);
+      render(<UsageSummaryCard connected versions={VERSIONS} />);
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Sign in to export a usage summary.'));
+      expect(button()).toBeDisabled();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(authFetch).not.toHaveBeenCalled();
+
+      await act(async () => { account.push('signed_in'); });
+      expect(screen.getByRole('status')).toHaveTextContent('');
+      vi.mocked(authFetch).mockResolvedValueOnce(zip());
+      await userEvent.click(button());
+      await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
+    });
+
+    it('reads the signed-in refusal while main names the account as a failed export, with no Sign in line', async () => {
+      Object.assign(host, fakeFactoryAccount('signed_in').host);
+      vi.mocked(authFetch).mockResolvedValue(new Response('{"detail":"signed_in_account_required"}', { status: 401 }));
+      render(<UsageSummaryCard connected versions={VERSIONS} />);
+      await waitFor(() => expect(host.getFactoryAccountState).toHaveBeenCalled());
+      await userEvent.click(button());
+      expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t export the usage summary. Try again.');
+      expect(screen.getByRole('status')).not.toHaveTextContent('Sign in');
+      expect(button()).toBeEnabled();
+    });
   });
 
   it('ends an export the sidecar never answers once its minute passes, keeps it failed across a reconnect, and the button tries again', async () => {

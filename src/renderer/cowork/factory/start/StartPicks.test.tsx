@@ -9,7 +9,7 @@ import type { FactoryStartPick } from '../../../../shared/factory-contract';
 import { changeLocale } from '../../../lib/i18n';
 import { codingApi } from '../../code/api';
 import { holdsSuggestion, type SuggestedPick } from './suggestedPick';
-import { claudeCodeModels, DEFAULT_START_PICK, StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
+import { claudeCodeModels, DEFAULT_START_PICK, offeredPick, StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
 
 vi.mock('../../code/api', () => ({ codingApi: { models: vi.fn() } }));
 /* No shell bridge unless a test gives one, as in the web build. */
@@ -613,5 +613,38 @@ describe('the Suggested tag', () => {
   it('shows no tag without a suggestion', () => {
     render(<StartPicks {...composerProps} pick={start} models={claudeModels} modelMeta={claudeMeta} />);
     expect(effortPill()).toHaveTextContent(/^High$/);
+  });
+});
+
+describe('offeredPick', () => {
+  const hub = [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }, { id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }];
+  const catalog: StartCatalog = { models: hub, modelMeta: {
+    modelProviders: { 'opus-5-5': 'anthropic', 'sonnet-5-5': 'anthropic' }, modelFamilies: { 'opus-5-5': 'opus', 'sonnet-5-5': 'sonnet' },
+    modelEfforts: { 'opus-5-5': { efforts: ['low', 'medium'] }, 'sonnet-5-5': { efforts: ['low', 'medium', 'high'] } },
+  } };
+  const sol = { id: 'gpt-6.1-sol', name: 'GPT-6.1-Sol', efforts: ['low', 'medium'] } as const;
+
+  it('keeps a model Claude’s menu lists, at the effort it takes', () => {
+    const sonnet = { ...DEFAULT_START_PICK, model: 'claude-sonnet-5-5', effort: 'high' };
+    expect(offeredPick(sonnet, catalog, null)).toBe(sonnet);
+    expect(offeredPick({ ...DEFAULT_START_PICK, model: 'claude-opus-5-5', effort: 'high' }, catalog, null))
+      .toEqual({ ...DEFAULT_START_PICK, model: 'claude-opus-5-5' });
+  });
+
+  it('falls to the harness’s own default for a model the path’s menu doesn’t list', () => {
+    expect(offeredPick({ ...DEFAULT_START_PICK, launch_mode: 'mindshub', model: 'claude-opus-5-4', effort: 'high' }, catalog, null))
+      .toEqual({ ...DEFAULT_START_PICK, launch_mode: 'mindshub' });
+    const tab = { ...DEFAULT_START_PICK, harness: 'codex_tab', model: 'gpt-6.1-sol', effort: 'medium' } as const;
+    expect(offeredPick(tab, catalog, [sol])).toBe(tab);
+    /* Before Codex's list is read, and once it has moved on. */
+    for (const listed of [null, [{ ...sol, id: 'gpt-6.2-sol' }]]) {
+      expect(offeredPick(tab, catalog, listed)).toEqual({ ...DEFAULT_START_PICK, harness: 'codex_tab' });
+    }
+  });
+
+  it.each(['codex_engine', 'anton'] as const)('leaves a %s pick as the sidecar recommended it from MindsHub’s catalog', harness => {
+    /* Anton's menu lists `sonnet-5-5`, without the maker. */
+    const pick = { ...DEFAULT_START_PICK, harness, model: harness === 'anton' ? 'claude-sonnet-5-5' : 'gpt-sol-6-1', effort: 'medium' };
+    expect(offeredPick(pick, catalog, null)).toBe(pick);
   });
 });

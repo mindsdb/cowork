@@ -9,7 +9,8 @@
 import { FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH } from '../../../shared/factory-contract';
 import { authFetch, BASE } from '../api';
 import { underBase } from '../factory/contractRoute';
-import { type FactoryRead, isSignedOutRefusal, readFactoryRoute } from '../factory/factoryRead';
+import { readFactoryRoute } from '../factory/factoryRead';
+import type { FactoryAccount } from '../factory/account/useFactoryAccount';
 import { MalformedBody, oneOf, record, text } from '../factory/health/parseHelpers';
 
 /* Relative to BASE, as readFactoryRoute takes them. */
@@ -131,21 +132,16 @@ export interface LearnedMemoryRead extends LearnedMemory {
   kind: 'read';
 }
 
-/** What the facts read found: what agents learned, or `signedOut` when the sidecar has no signed-in
-    account to read it for. */
+/** What the facts read found: what agents learned, or `signedOut` when Factory has no account to read it
+    for. */
 export type RepositoryMemoryRead = LearnedMemoryRead | { kind: 'signedOut' };
 
-/** Reads the facts and the project lessons; a sidecar without the route keeps none. The sidecar decides who
-    is signed in, since it keeps the account through a network failure that drops the desktop's access token,
-    so its 401 `signed_in_account_required` reads as `signedOut`. Any other refusal throws. */
-export async function fetchRepositoryMemory(signal: AbortSignal): Promise<RepositoryMemoryRead> {
-  let result: FactoryRead;
-  try {
-    result = await readFactoryRoute(REPOSITORY_MEMORY_PATH, signal);
-  } catch (error) {
-    if (isSignedOutRefusal(error)) return { kind: 'signedOut' };
-    throw error;
-  }
+/** Reads the facts and the project lessons; a sidecar without the route keeps none. Desktop main decides
+    whether Factory has an account (useFactoryAccount), so `signed_out` reads as `signedOut` with no request.
+    Any refusal throws, a 401 too: with the account named or not yet known, a refusal is a failed read. */
+export async function fetchRepositoryMemory(signal: AbortSignal, account: FactoryAccount): Promise<RepositoryMemoryRead> {
+  if (account === 'signed_out') return { kind: 'signedOut' };
+  const result = await readFactoryRoute(REPOSITORY_MEMORY_PATH, signal);
   if (result.kind === 'missing') return { kind: 'read', repositories: [], projects: [] };
   return { kind: 'read', ...parseRepositoryMemory(result.body) };
 }
