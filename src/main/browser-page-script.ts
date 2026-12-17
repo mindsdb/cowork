@@ -623,9 +623,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     while (!els.every((el) => common.contains(el)) && common.parentElement) common = common.parentElement;
     return common;
   };
+  /* A weekday row: 7 short words with letters, never a row of past days' numbers. */
   const weekdayWords = (text: string): string[] | null => {
     const words = text.split(' ');
-    return words.length === 7 && words.every((word) => word.length <= 3) ? words : null;
+    return words.length === 7 && words.every((word) => word.length <= 3 && /\p{L}/u.test(word)) ? words : null;
   };
   /* The month and year the days' own dates name, in the page's language. */
   const isoLabel = (els: Element[], days: number[], within: Element): string => {

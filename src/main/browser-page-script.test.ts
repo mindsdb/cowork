@@ -717,6 +717,8 @@ describe('months of day buttons without a table', () => {
     flat?: boolean;
     /** Text in the month's box after its rows, placed by `render`. */
     note?: string;
+    /** A week of past days before the rows: numbers without buttons. */
+    past?: number[];
   };
   /* A month as Google marks it up: a rowgroup holding its name, an
      aria-hidden weekday row, then a box of week rows of gridcells, each
@@ -728,7 +730,8 @@ describe('months of day buttons without a table', () => {
       const week = Math.floor((m.first + n - 1) / 7);
       weeks.set(week, [...(weeks.get(week) ?? []), n]);
     }
-    const rows = [...weeks.values()].map((days) => `<div role="row">${days.map(cell).join('')}</div>`).join('');
+    const past = m.past ? `<div role="row">${m.past.map((n) => `<div role="gridcell"><div>${n}</div></div>`).join('')}</div>` : '';
+    const rows = past + [...weeks.values()].map((days) => `<div role="row">${days.map(cell).join('')}</div>`).join('');
     return `
     <div role="rowgroup">
       <div id="${key}-label">${m.label}</div>
@@ -787,6 +790,12 @@ describe('months of day buttons without a table', () => {
   it('finds the name and weekdays in the box that holds the week rows too', () => {
     const page = render([{ ...JANUARY, flat: true }]);
     expect(page.grids).toEqual([{ id: 1, label: 'январь 2027 г.', columns: WEEKDAYS }]);
+  });
+
+  it('takes the weekdays, not a week of past days, as the columns, and leaves both out of the text', () => {
+    const page = render([{ ...DECEMBER, flat: true, past: range(7, 13) }]);
+    expect(page.grids).toEqual([{ id: 1, label: 'декабрь', columns: WEEKDAYS }]);
+    expect(page.text).not.toContain('декабрь');
   });
 
   it('keeps other text in the month\'s box in the page text, and leaves out its name and weekdays', () => {
