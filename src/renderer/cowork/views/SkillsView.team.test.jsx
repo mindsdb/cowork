@@ -772,10 +772,11 @@ describe("A folder source's status line", () => {
   });
 
   it.each([
-    ['skill_folder_unavailable', 'The source’s folder can’t be read: it moved, isn’t a Git working tree, or its history lacks the applied commit.', true],
-    ['skill_source_not_found', 'This skill’s source is no longer in the Skills Library.', false],
-  ])('says a %s refusal of the status read in its own words, with Retry only where a later read can answer', async (code, words, retry) => {
-    const refused = Object.assign(new Error(`The sidecar's English for ${code}.`), { status: 409, code });
+    ['skill_folder_unavailable', 409, 'The source’s folder can’t be read: it moved, isn’t a Git working tree, or its history lacks the applied commit.', true],
+    ['skill_folder_git_unreadable', 503, 'Cowork couldn’t read this folder’s Git state.', true],
+    ['skill_source_not_found', 404, 'This skill’s source is no longer in the Skills Library.', false],
+  ])('says a %s refusal of the status read in its own words, with Retry only where a later read can answer', async (code, status, words, retry) => {
+    const refused = Object.assign(new Error(`The sidecar's English for ${code}.`), { status, code });
     mocks.skillSourceFolder.mockRejectedValue(refused);
     serve(TEAM_PAGE);
     renderPage();

@@ -62,6 +62,11 @@ export interface OpenProjectSettingsOptions {
   /** A group of the settings that scrolls into view: `skills`, where Team
    *  sources apply a commit. */
   section?: 'skills';
+  /** Closes Settings and brings Factory forward first (onShowFactory), as a
+   *  skill opened from Settings' Kinds of work does. Settings covers Project
+   *  settings, so a view inside Settings passes it. The settings then show
+   *  in Factory, so it goes with no `workspace`. */
+  showFactory?: boolean;
 }
 
 interface FactoryProjectSettingsOpeners {
@@ -132,6 +137,7 @@ export function FactoryProjectSettingsProvider({
     openBackendSettings: sources.onOpenBackendSettings,
     openProjectKinds: sources.onOpenProjectKinds,
     openProjectSettings: (id, options = {}) => {
+      if (options.showFactory) showFactory.current?.();
       setSkill(null);
       setOpened({
         projectId: id,

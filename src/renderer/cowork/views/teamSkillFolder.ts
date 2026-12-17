@@ -84,12 +84,14 @@ export type TeamSkillFolderFailure = SkillFolderRefusal | 'other';
 
 /* The failures a later try can get past. The folder can come back, or its
    history regain the applied commit, the person can fix a folder Cowork
-   couldn't write (permission, a read-only volume, a full disk), and an
-   unreachable sidecar can start. Every other refusal answers the same to a
-   resend. skill_file_changed takes Reload, not Retry, and
-   skill_source_unavailable takes Project settings (reconnectsInProjectSettings). */
+   couldn't write (permission, a read-only volume, a full disk), a Git read
+   of the folder status can answer next time, and an unreachable sidecar can
+   start. Every other refusal answers the same to a resend.
+   skill_file_changed takes Reload, not Retry, skill_source_unavailable takes
+   Project settings (reconnectsInProjectSettings), and skill_folder_unreadable
+   says to reopen the editor once the person can open the folder. */
 export const RETRY_CAN_LAND: ReadonlySet<TeamSkillFolderFailure> = new Set<TeamSkillFolderFailure>([
-  'skill_folder_unavailable', 'skill_file_unwritable', 'other',
+  'skill_folder_unavailable', 'skill_file_unwritable', 'skill_folder_git_unreadable', 'other',
 ]);
 
 /* The call a failure answered: a read of the folder or its status, or a

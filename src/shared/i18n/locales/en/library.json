@@ -356,7 +356,9 @@
         "skill_file_changed": "The file changed on disk since you opened it.",
         "skill_file_invalid_read": "This file can’t be opened here: it isn’t UTF-8 text, holds a NUL character or passes 512,000 bytes.",
         "skill_file_invalid_save": "The text can’t be saved: a skill file holds UTF-8 text with no NUL character, up to 512,000 bytes.",
-        "skill_file_unwritable": "Cowork couldn’t write the file in the folder. Check that you can write there and that the disk has room, then try again."
+        "skill_file_unwritable": "Cowork couldn’t write the file in the folder. Check that you can write there and that the disk has room, then try again.",
+        "skill_folder_unreadable": "Cowork can’t read this folder. Check that you can open it, then reopen the editor.",
+        "skill_folder_git_unreadable": "Cowork couldn’t read this folder’s Git state."
       }
     }
   },

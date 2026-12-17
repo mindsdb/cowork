@@ -20,7 +20,7 @@ const { codingApi, pickCodeFolder } = vi.hoisted(() => ({
 vi.mock('../../code/api', () => ({ codingApi }));
 vi.mock('../../../platform/host', async importOriginal => {
   const original = await importOriginal<typeof import('../../../platform/host')>();
-  return { ...original, host: { ...original.host, pickCodeFolder } };
+  return { ...original, host: { ...original.host, pickCodeFolder, homeDir: '/Users/me' } };
 });
 vi.mock('../skills/useSkillLayers', () => ({ useSkillLayers: vi.fn() }));
 vi.mock('../skills/skillLayersApi', () => ({ readSkillSourceUpdate: vi.fn() }));
@@ -146,6 +146,18 @@ describe('FactoryTeamSources', () => {
     expect(within(platform).queryByRole('button', { name: 'Apply' })).toBeNull();
     expect(screen.getByRole('switch', { name: 'platform-guide in auth' })).toBeEnabled();
     expect(screen.getByRole('button', { name: /Add a source/ })).toBeEnabled();
+  });
+
+  it("shows a folder source under the home folder as ~/…, with the whole path in its title, and a Git URL as it is", async () => {
+    catalog = [SOURCE, OTHER];
+    render(<Draft />);
+    const platform = await sourceRow('platform-guides');
+    const folder = within(platform).getByText('~/platform-guides');
+    expect(folder.tagName).toBe('CODE');
+    expect(folder).toHaveAttribute('title', '/Users/me/platform-guides');
+    expect(within(platform).queryByText('/Users/me/platform-guides')).toBeNull();
+    const url = within(await sourceRow('factory-skills')).getByText('https://github.com/northwind/factory-skills');
+    expect(url).toHaveAttribute('title', 'https://github.com/northwind/factory-skills');
   });
 
   it('shows a check that answered with a failed fetch on its row', async () => {

@@ -356,7 +356,9 @@
         "skill_file_changed": "自你打开后，磁盘上的文件已更改。",
         "skill_file_invalid_read": "无法在此打开此文件：它不是 UTF-8 文本、包含 NUL 字符，或超过 512,000 字节。",
         "skill_file_invalid_save": "无法保存文本：技能文件只能包含不含 NUL 字符、不超过 512,000 字节的 UTF-8 文本。",
-        "skill_file_unwritable": "Cowork 无法将文件写入该文件夹。请确认你有写入权限且磁盘空间充足，然后重试。"
+        "skill_file_unwritable": "Cowork 无法将文件写入该文件夹。请确认你有写入权限且磁盘空间充足，然后重试。",
+        "skill_folder_unreadable": "Cowork 无法读取此文件夹。请确认你可以打开它，然后重新打开编辑器。",
+        "skill_folder_git_unreadable": "Cowork 无法读取此文件夹的 Git 状态。"
       }
     }
   },

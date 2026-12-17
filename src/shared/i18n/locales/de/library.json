@@ -356,7 +356,9 @@
         "skill_file_changed": "Die Datei wurde auf der Festplatte geändert, seit Sie sie geöffnet haben.",
         "skill_file_invalid_read": "Diese Datei kann hier nicht geöffnet werden: Sie ist kein UTF-8-Text, enthält ein NUL-Zeichen oder ist größer als 512.000 Byte.",
         "skill_file_invalid_save": "Der Text kann nicht gespeichert werden: Eine Skill-Datei enthält UTF-8-Text ohne NUL-Zeichen und höchstens 512.000 Byte.",
-        "skill_file_unwritable": "Cowork konnte die Datei nicht in den Ordner schreiben. Prüfen Sie, ob Sie dort schreiben dürfen und die Festplatte Platz hat, und versuchen Sie es dann erneut."
+        "skill_file_unwritable": "Cowork konnte die Datei nicht in den Ordner schreiben. Prüfen Sie, ob Sie dort schreiben dürfen und die Festplatte Platz hat, und versuchen Sie es dann erneut.",
+        "skill_folder_unreadable": "Cowork kann diesen Ordner nicht lesen. Prüfen Sie, ob Sie ihn öffnen können, und öffnen Sie dann den Editor erneut.",
+        "skill_folder_git_unreadable": "Cowork konnte den Git-Status dieses Ordners nicht lesen."
       }
     }
   },

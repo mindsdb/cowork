@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 
 import type { SkillLayerAnswer, SkillSourceUpdate, SkillSourceUpdateRefusal } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
+import { host } from '../../../platform/host';
 import { codingApi, type ProjectSkillSource, type SkillLibraryItem, type SkillLibrarySource } from '../../code/api';
 import { DiffPatchView } from '../../code/DiffPatchView';
 import { includesPath, toggleProjectSkill } from '../../code/ProjectSkillSelector';
@@ -11,6 +12,7 @@ import Button from '../../components/ui/Button';
 import Switch from '../../components/ui/Switch';
 import { shortRevision } from '../../lib/gitRevision';
 import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
+import { displayFolder } from '../../terminal/userTerminalLabels';
 import { answerFor, layerBadge, skillState } from '../skills/skillLayerLabels';
 import { readSkillSourceUpdate, type SkillSourceUpdateRead } from '../skills/skillLayersApi';
 import { useSkillLayers } from '../skills/useSkillLayers';
@@ -177,7 +179,10 @@ function SourceRows({
             <strong>{source.name}</strong>
             {source.update_available && <span className="work-picks-copy-badge">{t('workPicks.copies.updateAvailable')}</span>}
           </span>
-          <code title={source.repository}>{source.repository}</code>
+          {/* A folder under the home folder shows as ~/…, as Factory's other
+              folder rows show it; the title keeps the whole path. A Git URL
+              shows as it is. */}
+          <code title={source.repository}>{displayFolder(source.repository, host.homeDir)}</code>
           <span className="factory-team-source__revision">{revision}</span>
         </span>
         {source.update_available && <span className="factory-team-source__actions">

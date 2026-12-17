@@ -238,6 +238,8 @@ describe('The team skill editor', () => {
     ['skill_item_not_found', 404, 'This skill is no longer in its source.', false],
     ['skill_source_not_folder', 409, 'This source comes from a Git URL, whose files can’t be edited here.', false],
     ['skill_folder_unavailable', 409, 'The source’s folder can’t be read: it moved, isn’t a Git working tree, or its history lacks the applied commit.', true],
+    ['skill_folder_unreadable', 409, 'Cowork can’t read this folder. Check that you can open it, then reopen the editor.', false],
+    ['skill_folder_git_unreadable', 503, 'Cowork couldn’t read this folder’s Git state.', true],
     ['skill_file_not_listed', 404, 'This file isn’t one of the skill folder’s editable files.', false],
     ['skill_file_invalid', 422, 'The text can’t be saved: a skill file holds UTF-8 text with no NUL character, up to 512,000 bytes.', false],
     ['skill_file_unwritable', 409, 'Cowork couldn’t write the file in the folder. Check that you can write there and that the disk has room, then try again.', true],

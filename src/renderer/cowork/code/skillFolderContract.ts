@@ -44,6 +44,12 @@ export const SKILL_FOLDER_REFUSAL_STATUS = {
   /* The folder is gone, isn't a Git working tree, or its history lacks the
      source's applied revision. */
   skill_folder_unavailable: 409,
+  /* The folder walk or the file read failed for a reason other than a
+     missing entry or a link, such as no permission or an I/O error. The
+     person fixes the folder, then reopens the editor. */
+  skill_folder_unreadable: 409,
+  /* A Git read in the folder status failed. A later read can answer. */
+  skill_folder_git_unreadable: 503,
   /* The path isn't one of the read's files, leaves the skill folder, or
      holds a dot segment or a link. */
   skill_file_not_listed: 404,

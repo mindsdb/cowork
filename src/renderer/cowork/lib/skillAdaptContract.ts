@@ -79,6 +79,11 @@ export const ADAPT_REFUSAL_STATUSES = {
 
 export type SkillAdaptRefusal = keyof typeof ADAPT_REFUSAL_STATUSES;
 
+/** The library namespace's key for the sentence of a team skill whose
+ *  source's clone is gone (team_skill_unavailable, 409), which the person
+ *  reconnects in Project settings. */
+export const TEAM_SKILL_GONE_KEY = 'skills.adapt.refusal.team_skill_gone';
+
 /** The library namespace's key for an adapt refusal's sentence, from the
  *  failed request's code and status (api.js's responseError), or null for
  *  any other failure, which shows its own message. team_skill_unavailable
@@ -86,7 +91,7 @@ export type SkillAdaptRefusal = keyof typeof ADAPT_REFUSAL_STATUSES;
 export function adaptRefusalKey(code: string | null | undefined, status: number | undefined): string | null {
   if (typeof code !== 'string' || !Object.hasOwn(ADAPT_REFUSAL_STATUSES, code)) return null;
   if (code === 'team_skill_unavailable') {
-    return status === 409 ? 'skills.adapt.refusal.team_skill_gone' : 'skills.adapt.refusal.team_skill_busy';
+    return status === 409 ? TEAM_SKILL_GONE_KEY : 'skills.adapt.refusal.team_skill_busy';
   }
   return `skills.adapt.refusal.${code}`;
 }

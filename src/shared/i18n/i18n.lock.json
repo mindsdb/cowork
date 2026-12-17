@@ -246261,6 +246261,40 @@
       "text": "37ffe41abbbb"
     }
   },
+  "library:skills.team.refusal.skill_folder_git_unreadable": {
+    "de": {
+      "from": "c0937f45d923",
+      "text": "ca5acb68d327"
+    },
+    "es": {
+      "from": "c0937f45d923",
+      "text": "cf526158dc0c"
+    },
+    "fr": {
+      "from": "c0937f45d923",
+      "text": "3fb35cf526ad"
+    },
+    "it": {
+      "from": "c0937f45d923",
+      "text": "67d3bbe2759c"
+    },
+    "ja": {
+      "from": "c0937f45d923",
+      "text": "70cad3a76b90"
+    },
+    "ko": {
+      "from": "c0937f45d923",
+      "text": "f694b4662e5b"
+    },
+    "pt-BR": {
+      "from": "c0937f45d923",
+      "text": "3657123d9d71"
+    },
+    "zh-CN": {
+      "from": "c0937f45d923",
+      "text": "77759db918fb"
+    }
+  },
   "library:skills.team.refusal.skill_folder_unavailable": {
     "de": {
       "from": "33fc11d8cd9a",
@@ -246293,6 +246327,40 @@
     "zh-CN": {
       "from": "33fc11d8cd9a",
       "text": "476565923903"
+    }
+  },
+  "library:skills.team.refusal.skill_folder_unreadable": {
+    "de": {
+      "from": "4cd3eb07e0b3",
+      "text": "0bd4e52df0c7"
+    },
+    "es": {
+      "from": "4cd3eb07e0b3",
+      "text": "9d119949b322"
+    },
+    "fr": {
+      "from": "4cd3eb07e0b3",
+      "text": "4dcac150a45a"
+    },
+    "it": {
+      "from": "4cd3eb07e0b3",
+      "text": "7212c88f88ae"
+    },
+    "ja": {
+      "from": "4cd3eb07e0b3",
+      "text": "1407fc943f90"
+    },
+    "ko": {
+      "from": "4cd3eb07e0b3",
+      "text": "0860cd0080a4"
+    },
+    "pt-BR": {
+      "from": "4cd3eb07e0b3",
+      "text": "ed8d61da699d"
+    },
+    "zh-CN": {
+      "from": "4cd3eb07e0b3",
+      "text": "5f4a0d76baeb"
     }
   },
   "library:skills.team.refusal.skill_item_not_found": {
