@@ -1554,8 +1554,9 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     const typed = pageQuestion || ask.kind === 'question';
     const planDraft = handoff?.kind === 'sign_off' && handoff.flow_agent === 'start_work';
     const showPrimary = !typed && !proposalShown && !planDraft;
-    /* The draft's Sign off is on in Details under the same conditions. */
-    const reviewSignOff = planDraft && open && !tabOnly && !ask.secret && Boolean(openedSeq);
+    /* The draft's Sign off is on in Details under the same conditions.
+       askTabOnly counts a secret ask as one its terminal answers. */
+    const reviewSignOff = planDraft && open && !tabOnly && Boolean(openedSeq);
     const showSecondary = !sendsBack && ask.kind !== 'question' && !hookPlan;
     /* A Claude Code agent's own question of one choice among a few takes a
        click on the row. Any other waits in Details, which the row's Answer
@@ -1563,7 +1564,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     const answerable = hookQuestion && open && !tabOnly && !ask.secret && !ask.sent_at;
     /* A Factory agent's question and a page's question take their answer in
        Details alone, which the row's Answer opens. */
-    const answersInDetails = typed && !hookQuestion && open && !tabOnly && !ask.secret && !ask.sent_at;
+    const answersInDetails = typed && !hookQuestion && open && !tabOnly && !ask.sent_at;
     const [onlyQuestion] = ask.questions;
     const rowChoices = answerable && ask.questions.length === 1 && !onlyQuestion.multi_select
       && onlyQuestion.options.length > 0 && onlyQuestion.options.length <= ROW_CHOICES_MAX ? onlyQuestion.options : null;
