@@ -701,31 +701,38 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const top = Math.min(...run.map((day) => day.box.y));
       const left = Math.min(...run.map((day) => day.box.x));
       const right = Math.max(...run.map((day) => day.box.x + day.box.width));
-      let label = '';
-      let labelEl: Element | null = null;
-      let header: { words: string[]; el: Element } | null = null;
-      for (let at: Element | null = within, level = 0; at && level < LABEL_LEVELS && ownBy(at) && !label; at = at.parentElement, level += 1) {
-        const aria = clean(at.getAttribute('aria-label'), MAX_MONTH_LABEL + 1);
-        if (aria && aria.length <= MAX_MONTH_LABEL) {
-          label = aria;
-          break;
-        }
-        for (let before = at.previousElementSibling; before && !label; before = before.previousElementSibling) {
+      const found: { label: string; labelEl: Element | null; header: { words: string[]; el: Element } | null } = { label: '', labelEl: null, header: null };
+      /* The weekday row and the name among the elements before `from`, nearest first. */
+      const scanBefore = (from: Element) => {
+        for (let before = from.previousElementSibling; before && !found.label; before = before.previousElementSibling) {
           const text = clean(textOf(before), MAX_MONTH_LABEL + 1);
           if (!text) continue;
           const words = weekdayWords(text);
           if (words) {
-            header ??= { words, el: before };
+            found.header ??= { words, el: before };
             continue;
           }
           const box = boxOf(before);
           if (text.length <= MAX_MONTH_LABEL && box.y + box.height <= top + 1 && box.x < right && left < box.x + box.width) {
-            label = text;
-            labelEl = before;
+            found.label = text;
+            found.labelEl = before;
           }
         }
+      };
+      // The name and weekdays can sit in the month's own box, before its first row.
+      let firstRow: Element = run[0].el;
+      while (firstRow.parentElement && firstRow.parentElement !== within) firstRow = firstRow.parentElement;
+      if (firstRow.parentElement === within) scanBefore(firstRow);
+      for (let at: Element | null = within, level = 0; at && level < LABEL_LEVELS && ownBy(at) && !found.label; at = at.parentElement, level += 1) {
+        const aria = clean(at.getAttribute('aria-label'), MAX_MONTH_LABEL + 1);
+        if (aria && aria.length <= MAX_MONTH_LABEL) {
+          found.label = aria;
+          break;
+        }
+        scanBefore(at);
       }
-      label = isoLabel(run.map((day) => day.el), run.map((day) => day.day), within) || label;
+      const { labelEl, header } = found;
+      const label = isoLabel(run.map((day) => day.el), run.map((day) => day.day), within) || found.label;
       const heads = header && header.el.children.length === 7 ? Array.from(header.el.children).map((head) => boxOf(head)) : [];
       const columnOf = (day: Day): number => {
         const middle = day.box.x + day.box.width / 2;

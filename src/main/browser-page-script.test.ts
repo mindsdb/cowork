@@ -713,15 +713,27 @@ describe('months of day buttons without a table', () => {
     price?: (day: number) => string;
     iso?: string;
     header?: boolean;
+    /** The rows beside the name and weekdays in one box, not in a box of their own. */
+    flat?: boolean;
   };
-  /* A month as Google marks it up: its name, an aria-hidden weekday row, then
-     rows of gridcells, each holding a role=button with the day and its price. */
-  const monthHtml = (m: Month, key: string) => `
-    <div class="month">
+  /* A month as Google marks it up: a rowgroup holding its name, an
+     aria-hidden weekday row, then a box of week rows of gridcells, each
+     holding a role=button with the day and its price. */
+  const monthHtml = (m: Month, key: string) => {
+    const cell = (n: number) => `<div role="gridcell"${m.iso ? ` data-iso="${m.iso}-${String(n).padStart(2, '0')}"` : ''}><div role="button" tabindex="-1" id="${key}-${n}"><span>${n}</span>${m.price ? ` <span>${m.price(n)}</span>` : ''}</div></div>`;
+    const weeks = new Map<number, number[]>();
+    for (const n of m.days) {
+      const week = Math.floor((m.first + n - 1) / 7);
+      weeks.set(week, [...(weeks.get(week) ?? []), n]);
+    }
+    const rows = [...weeks.values()].map((days) => `<div role="row">${days.map(cell).join('')}</div>`).join('');
+    return `
+    <div role="rowgroup">
       <div id="${key}-label">${m.label}</div>
       ${m.header === false ? '' : `<div id="${key}-head" aria-hidden="true">${WEEKDAYS.map((d) => `<div>${d}</div>`).join('')}</div>`}
-      <div role="rowgroup"><div role="row">${m.days.map((n) => `<div role="gridcell"${m.iso ? ` data-iso="${m.iso}-${String(n).padStart(2, '0')}"` : ''}><div role="button" tabindex="-1" id="${key}-${n}"><span>${n}</span>${m.price ? ` <span>${m.price(n)}</span>` : ''}</div></div>`).join('')}</div></div>
+      ${m.flat ? rows : `<div>${rows}</div>`}
     </div>`;
+  };
   const placeMonth = (m: Month, key: string) => {
     place(document.getElementById(`${key}-label`)!, m.x, m.y - 60, 7 * CELL, 20);
     document.getElementById(`${key}-head`)?.querySelectorAll('div').forEach((head, col) => place(head, m.x + col * CELL, m.y - 30, CELL, 20));
@@ -759,6 +771,11 @@ describe('months of day buttons without a table', () => {
     // The names and weekdays are in the grids, so the page text leaves them out.
     expect(page.text).not.toContain('январь');
     expect(page.text).not.toContain('П В С');
+  });
+
+  it('finds the name and weekdays in the box that holds the week rows too', () => {
+    const page = render([{ ...JANUARY, flat: true }]);
+    expect(page.grids).toEqual([{ id: 1, label: 'январь 2027 г.', columns: WEEKDAYS }]);
   });
 
   it('names a month by the dates its days carry, in the page language', () => {
