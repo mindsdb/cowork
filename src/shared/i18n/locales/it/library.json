@@ -30,13 +30,9 @@
   "share": {
     "shared": "Condivisa",
     "share": "Condividi",
-    "whoCanUseSkill": "Chi può usare questa competenza",
     "changeFailed": "Impossibile cambiare chi può usare questa competenza.",
     "shareNamed": "Condividi {name}",
-    "dismiss": "Ignora",
-    "audienceLocked": "Solo il proprietario o un amministratore può cambiare chi può usarla.",
-    "updating": "Aggiornamento…",
-    "update": "Aggiorna"
+    "dismiss": "Ignora"
   },
   "recipients": {
     "directoryFailed": {

@@ -29,8 +29,9 @@ vi.mock('../../lib/analytics', async (importOriginal) => ({
   ...(await importOriginal()),
   trackArtifactDownloaded: mocks.trackArtifactDownloaded,
 }));
-vi.mock('./publish/PublishMenu', () => ({
-  PublishMenu: () => <button type="button">Share</button>,
+vi.mock('../share/ArtifactShareButton', () => ({
+  ArtifactShareButton: () => <button type="button">Share</button>,
+  SharedArtifactButton: () => null,
 }));
 
 import { ArtifactViewerHeader } from './ArtifactViewerHeader';

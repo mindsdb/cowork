@@ -123,7 +123,8 @@
       },
       "reportIssue": "Problem melden…",
       "deleteTitle": "Diesen Kommentar-Thread löschen?",
-      "deleteMessage": "Der gesamte Kommentar-Thread wird endgültig gelöscht."
+      "deleteMessage": "Der gesamte Kommentar-Thread wird endgültig gelöscht.",
+      "viewOnly": "Sie können diese Kommentare lesen, aber keine hinzufügen."
     },
     "card": {
       "anonymous": "Anonym",
@@ -333,29 +334,10 @@
       "rollBackFailed": "Zurücksetzen fehlgeschlagen: {message}"
     },
     "access": {
-      "publicTitle": "Öffentlich",
-      "publicDesc": "Alle im Internet mit der URL",
-      "publicDescShared": "Alle mit der URL",
-      "passwordTitle": "Passwortgeschützt",
-      "passwordDesc": "Alle im Internet mit dem Passwort",
-      "passwordDescShared": "Alle mit der URL und dem Passwort",
-      "restrictedTitle": "Eingeschränkt",
-      "restrictedDesc": "Wer den Link öffnen kann, ist noch nicht bekannt",
-      "specificTitle": "Bestimmte Personen",
-      "specificDesc": "Nur die von Ihnen angegebenen Personen",
-      "orgAlsoHasAccess": "Die Organisation kann dies ebenfalls öffnen.",
-      "orgAlsoHasAccessHint": "Um das zu beenden, wählen Sie „Nur ich“, „Passwortgeschützt“ oder „Öffentlich“.",
-      "websiteTitle": "Öffentliche Website",
       "websiteDesc": "Eine eigene Webadresse, für alle im Internet offen"
     },
-    "whoCanAccess": "Wer auf Ihre App zugreifen kann",
-    "whoCanAccessDoc": "Wer auf Ihr Dokument zugreifen kann",
     "updatesAsYouEdit": "Wird beim Bearbeiten aktualisiert",
     "addPassword": "Passwort hinzufügen",
-    "hide": "Ausblenden",
-    "show": "Anzeigen",
-    "hidePassword": "Passwort ausblenden",
-    "showPassword": "Passwort anzeigen",
     "copied": "Kopiert",
     "copyUrl": "URL kopieren",
     "notify": {
@@ -371,40 +353,24 @@
     "makeLive": "Live schalten",
     "shared": "Geteilt",
     "share": "Teilen",
-    "sharingBusy": "Wird geteilt",
-    "websiteUrl": "Website-URL",
-    "change": "Ändern",
-    "changePassword": "Passwort ändern",
-    "versionHistoryCount": "Versionsverlauf ({count})",
     "versionHistory": "Versionsverlauf",
     "dismiss": "Ausblenden",
     "newPassword": "Neues Passwort",
     "versionsNote": "Wenn Sie eine Version live schalten, ändert sich, was Besucher unter Ihrer URL sehen. Die Dateien in Ihrem Arbeitsbereich bleiben unverändert.",
     "stopSharing": "Teilen beenden",
-    "loadingAccess": "Aktueller Zugriff wird geladen…",
     "update": "Aktualisieren",
     "load": {
       "sharingSettings": "Freigabeeinstellungen",
       "currentAccess": "aktuellen Zugriffsrechte"
     },
-    "editList": "Liste bearbeiten",
     "sharedWith": {
-      "title": "Geteilt mit",
       "hint": "Sehen, mit wem dies geteilt ist",
       "triggerLabel": "Geteilt: sehen, mit wem dies geteilt ist",
-      "whoCanOpen": "Wer es öffnen kann",
-      "ownerOnlyTitle": "Nur der Eigentümer",
-      "ownerOnlyDesc": "Niemand sonst kann den geteilten Link öffnen",
       "listWithheld": "Nur die Teams und Personen, mit denen es geteilt ist"
     },
-    "websiteAddress": "Website-Adresse",
     "websiteEmailGateNotice": "Eine öffentliche Website fragt Besucher nicht nach ihrer E-Mail-Adresse. Alle können sie öffnen.",
-    "whoShouldSee": "Wer soll es sehen?",
     "tryAgain": "Erneut versuchen",
-    "emailPeople": "{count, plural, one {Dieser Person den Link per E-Mail senden} other {Diesen # Personen den Link per E-Mail senden}}",
     "result": {
-      "shared": "Geteilt.",
-      "sharedEmailed": "{more, plural, =0 {Geteilt. {names} hat eine E-Mail mit dem Link erhalten.} one {Geteilt. {names} und 1 weitere Person haben eine E-Mail mit dem Link erhalten.} other {Geteilt. {names} und # weitere Personen haben eine E-Mail mit dem Link erhalten.}}",
       "sharedNotEmailed": "{more, plural, =0 {Geteilt, aber die E-Mail an {names} wurde nicht gesendet. Schick ihnen den Link selbst.} one {Geteilt, aber die E-Mail an {names} und 1 weitere Person wurde nicht gesendet. Schick ihnen den Link selbst.} other {Geteilt, aber die E-Mail an {names} und # weitere Personen wurde nicht gesendet. Schick ihnen den Link selbst.}}"
     },
     "copyWarning": {
@@ -976,5 +942,49 @@
     "driveNotConnected": "Google Drive wurde nicht verbunden. Versuche es erneut oder nimm stattdessen PowerPoint.",
     "openGoogleSlides": "In Google Präsentationen öffnen",
     "slidesNotMade": "Google Präsentationen konnte nicht erstellt werden, deshalb hier die PowerPoint-Datei. Im Chat steht, warum."
+  },
+  "shareDialog": {
+    "ariaLabel": "{name} teilen",
+    "settings": "Freigabeeinstellungen",
+    "back": "Zurück",
+    "peopleWithAccess": "Personen mit Zugriff",
+    "generalAccess": "Allgemeiner Zugriff",
+    "aboutGeneralAccess": "Über den allgemeinen Zugriff",
+    "roleFor": "Rolle für {name}",
+    "you": "{name} (Sie)",
+    "invited": "Eingeladen",
+    "copyLink": "Link kopieren",
+    "linkPeopleNote": "Jeder mit dem Link kann es öffnen. Um Personen einzeln hinzuzufügen, wählen Sie Eingeschränkt oder Alle bei {org}.",
+    "linkSettings": "Link",
+    "requirePassword": "Passwort verlangen",
+    "requirePasswordHint": "Wählen Sie Jeder mit dem Link, um ein Passwort zu verlangen.",
+    "publishAsWebsite": "Als Website veröffentlichen",
+    "orgSkillRoleHint": "Alle können ihn nutzen. Einen Skill zu ändern, der mit allen geteilt ist, erfordert die Berechtigung Ihrer Organisation, ihre Skills zu bearbeiten.",
+    "roles": {
+      "owner": "Inhaber",
+      "viewer": "Betrachter",
+      "commenter": "Kommentator",
+      "editor": "Bearbeiter",
+      "canUse": "Kann nutzen",
+      "canEdit": "Kann bearbeiten"
+    },
+    "general": {
+      "restricted": "Eingeschränkt",
+      "restrictedInfo": {
+        "artifact": "Nur Sie und die Personen oben können es öffnen.",
+        "project": "Nur Sie und die Personen oben können dieses Projekt öffnen.",
+        "skill": "Nur Sie und die Personen oben können diesen Skill nutzen."
+      },
+      "org": "Alle bei {org}",
+      "orgGeneric": "Alle in Ihrer Organisation",
+      "orgInfo": {
+        "artifact": "Alle bei {org} können es mit dem Link öffnen, mit der Rolle, die Sie wählen. Die Personen oben behalten ihre eigenen Rollen.",
+        "project": "Alle bei {org} können dieses Projekt öffnen, mit der Rolle, die Sie wählen. Die Personen oben behalten ihre eigenen Rollen.",
+        "skill": "Alle bei {org} können diesen Skill nutzen."
+      },
+      "link": "Jeder mit dem Link",
+      "linkInfo": "Jeder im Internet mit dem Link kann es ansehen, ohne sich anzumelden.",
+      "linkInfoShared": "Jeder mit dem Link kann es ansehen."
+    }
   }
 }

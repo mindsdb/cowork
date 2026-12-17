@@ -350,11 +350,6 @@
         "skill": "Ninguém mais pode usá-la",
         "artifact": "Ninguém mais pode abrir isto"
       },
-      "specificTitle": "Equipes e pessoas específicas",
-      "specificDesc": {
-        "skill": "Escolha equipes ou colegas",
-        "artifact": "Escolha equipes, colegas ou e-mails externos"
-      },
       "alwaysOnLabel": "Sempre incluir em todas as tarefas",
       "thisSkill": "esta habilidade",
       "alwaysOnHelp": {
@@ -1049,7 +1044,8 @@
       "title": "Ainda não há projetos",
       "description": "Crie seu primeiro projeto para começar a agrupar conversas e resultados.",
       "action": "Criar seu primeiro projeto"
-    }
+    },
+    "viewerCantRun": "Você pode ver este projeto. Somente o proprietário ou um editor pode iniciar tarefas aqui."
   },
   "scheduleStarters": {
     "heading": "Comece com uma ideia",
@@ -1100,9 +1096,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "Quem pode abrir este projeto",
     "sharedBy": "Compartilhado por {name}",
-    "ownerOnly": "Só o proprietário pode mudar com quem ele é compartilhado.",
     "changeFailed": "Não foi possível mudar quem pode abrir este projeto.",
     "notice": {
       "message": "Após uma atualização, este projeto está compartilhado com todos em {org}.",

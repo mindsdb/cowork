@@ -3,7 +3,7 @@
  *
  * In MindsHub mode an artifact a colleague owns carries `ownerUserId` in its
  * capabilities. Its name comes from MindsHub through useKnownPeople, the same
- * lookup the Share panel names recipients with, so nothing new is asked of
+ * lookup the Share dialog names recipients with, so nothing new is asked of
  * the server. Until the name is in, and when MindsHub can't name the id, the
  * marker says "Another member", as it always has.
  *

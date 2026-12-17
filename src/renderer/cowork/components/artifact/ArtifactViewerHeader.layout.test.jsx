@@ -16,7 +16,7 @@ vi.mock('../../../platform/host', () => ({
     getApiOrigin: () => 'https://cowork.example',
   },
 }));
-vi.mock('./publish/PublishMenu', () => ({ PublishMenu: () => <button type="button">Share</button> }));
+vi.mock('../share/ArtifactShareButton', () => ({ ArtifactShareButton: () => <button type="button">Share</button>, SharedArtifactButton: () => null }));
 
 import { ArtifactViewerHeader } from './ArtifactViewerHeader';
 

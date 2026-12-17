@@ -103,7 +103,7 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
     try {
       const res = await fetchDoc(r.projectRef, r.artifactId);
       if (r !== run.current || !res.card) return;
-      // A new card object resets the Share panel's state (usePublish), so
+      // A new card object resets the Share dialog's state (usePublish), so
       // only a changed link or modified flag replaces it.
       setCard((cur) => (cur && cur.publishedUrl === res.card.publishedUrl && cur.modified === res.card.modified
         ? cur : res.card));

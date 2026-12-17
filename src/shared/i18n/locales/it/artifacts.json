@@ -123,7 +123,8 @@
       },
       "reportIssue": "Segnala un problema…",
       "deleteTitle": "Eliminare questa discussione?",
-      "deleteMessage": "L’intera discussione verrà eliminata definitivamente."
+      "deleteMessage": "L’intera discussione verrà eliminata definitivamente.",
+      "viewOnly": "Puoi leggere questi commenti, ma non aggiungerne."
     },
     "card": {
       "anonymous": "Anonimo",
@@ -333,29 +334,10 @@
       "rollBackFailed": "Ripristino non riuscito: {message}"
     },
     "access": {
-      "publicTitle": "Pubblico",
-      "publicDesc": "Chiunque su internet abbia l’URL",
-      "publicDescShared": "Chiunque abbia l’URL",
-      "passwordTitle": "Protetto da password",
-      "passwordDesc": "Chiunque su internet abbia la password",
-      "passwordDescShared": "Chiunque abbia l’URL e la password",
-      "restrictedTitle": "Limitato",
-      "restrictedDesc": "Non si sa ancora chi può aprire il link",
-      "specificTitle": "Persone specifiche",
-      "specificDesc": "Solo le persone che indichi",
-      "orgAlsoHasAccess": "Anche l’organizzazione può aprirlo.",
-      "orgAlsoHasAccessHint": "Per impedirlo, scegli Solo io, Protetto da password o Pubblico.",
-      "websiteTitle": "Sito web pubblico",
       "websiteDesc": "Un proprio indirizzo web, aperto a chiunque su internet"
     },
-    "whoCanAccess": "Chi può accedere alla tua app",
-    "whoCanAccessDoc": "Chi può accedere al tuo documento",
     "updatesAsYouEdit": "Si aggiorna mentre modifichi",
     "addPassword": "Aggiungi una password",
-    "hide": "Nascondi",
-    "show": "Mostra",
-    "hidePassword": "Nascondi password",
-    "showPassword": "Mostra password",
     "copied": "Copiato",
     "copyUrl": "Copia URL",
     "notify": {
@@ -371,40 +353,24 @@
     "makeLive": "Metti online",
     "shared": "Condiviso",
     "share": "Condividi",
-    "sharingBusy": "Condivisione in corso",
-    "websiteUrl": "URL del sito web",
-    "change": "Cambia",
-    "changePassword": "Cambia password",
-    "versionHistoryCount": "Cronologia versioni ({count})",
     "versionHistory": "Cronologia versioni",
     "dismiss": "Ignora",
     "newPassword": "Nuova password",
     "versionsNote": "Mettere online una versione cambia ciò che i visitatori vedono al tuo URL. I file della tua area di lavoro restano invariati.",
     "stopSharing": "Interrompi condivisione",
-    "loadingAccess": "Caricamento dell’accesso attuale…",
     "update": "Aggiorna",
     "load": {
       "sharingSettings": "impostazioni di condivisione",
       "currentAccess": "accesso attuale"
     },
-    "editList": "Modifica elenco",
     "sharedWith": {
-      "title": "Condiviso con",
       "hint": "Vedi con chi è condiviso",
       "triggerLabel": "Condiviso: vedi con chi è condiviso",
-      "whoCanOpen": "Chi può aprirlo",
-      "ownerOnlyTitle": "Solo il proprietario",
-      "ownerOnlyDesc": "Nessun altro può aprire il link condiviso",
       "listWithheld": "Solo i team e le persone con cui è condiviso"
     },
-    "websiteAddress": "Indirizzo del sito web",
     "websiteEmailGateNotice": "Un sito web pubblico non chiede l’email ai visitatori. Chiunque può aprirlo.",
-    "whoShouldSee": "Chi deve vederlo?",
     "tryAgain": "Riprova",
-    "emailPeople": "{count, plural, one {Invia il link via email a questa persona} other {Invia il link via email a queste # persone}}",
     "result": {
-      "shared": "Condiviso.",
-      "sharedEmailed": "{more, plural, =0 {Condiviso. {names} ha ricevuto un'email con il link.} one {Condiviso. {names} e 1 altra persona hanno ricevuto un'email con il link.} other {Condiviso. {names} e altre # persone hanno ricevuto un'email con il link.}}",
       "sharedNotEmailed": "{more, plural, =0 {Condiviso, ma l'email a {names} non è stata inviata. Invia tu il link.} one {Condiviso, ma l'email a {names} e a 1 altra persona non è stata inviata. Invia tu il link.} other {Condiviso, ma l'email a {names} e ad altre # persone non è stata inviata. Invia tu il link.}}"
     },
     "copyWarning": {
@@ -976,5 +942,49 @@
     "driveNotConnected": "Google Drive non è stato collegato. Riprova o scarica il PowerPoint.",
     "openGoogleSlides": "Apri in Presentazioni Google",
     "slidesNotMade": "Non è stato possibile creare la versione in Presentazioni Google, quindi ecco il PowerPoint. La chat spiega perché."
+  },
+  "shareDialog": {
+    "ariaLabel": "Condividi {name}",
+    "settings": "Impostazioni di condivisione",
+    "back": "Indietro",
+    "peopleWithAccess": "Persone con accesso",
+    "generalAccess": "Accesso generale",
+    "aboutGeneralAccess": "Informazioni sull'accesso generale",
+    "roleFor": "Ruolo di {name}",
+    "you": "{name} (tu)",
+    "invited": "Invitato",
+    "copyLink": "Copia link",
+    "linkPeopleNote": "Chiunque abbia il link può aprirlo. Per aggiungere persone una alla volta, scegli Limitato o Chiunque in {org}.",
+    "linkSettings": "Link",
+    "requirePassword": "Richiedi una password",
+    "requirePasswordHint": "Scegli Chiunque abbia il link per richiedere una password.",
+    "publishAsWebsite": "Pubblica come sito web",
+    "orgSkillRoleHint": "Tutti possono usarla. Per modificare una skill condivisa con tutti serve il permesso della tua organizzazione di modificarne le skill.",
+    "roles": {
+      "owner": "Proprietario",
+      "viewer": "Visualizzatore",
+      "commenter": "Commentatore",
+      "editor": "Editor",
+      "canUse": "Può usare",
+      "canEdit": "Può modificare"
+    },
+    "general": {
+      "restricted": "Limitato",
+      "restrictedInfo": {
+        "artifact": "Solo tu e le persone qui sopra potete aprirlo.",
+        "project": "Solo tu e le persone qui sopra potete aprire questo progetto.",
+        "skill": "Solo tu e le persone qui sopra potete usare questa skill."
+      },
+      "org": "Chiunque in {org}",
+      "orgGeneric": "Chiunque nella tua organizzazione",
+      "orgInfo": {
+        "artifact": "Tutti in {org} possono aprirlo con il link, con il ruolo che scegli. Le persone qui sopra mantengono i propri ruoli.",
+        "project": "Tutti in {org} possono aprire questo progetto, con il ruolo che scegli. Le persone qui sopra mantengono i propri ruoli.",
+        "skill": "Tutti in {org} possono usare questa skill."
+      },
+      "link": "Chiunque abbia il link",
+      "linkInfo": "Chiunque su internet abbia il link può vederlo, senza accedere.",
+      "linkInfoShared": "Chiunque abbia il link può vederlo."
+    }
   }
 }

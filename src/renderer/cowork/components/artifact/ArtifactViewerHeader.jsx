@@ -8,8 +8,7 @@ import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { canDownloadArtifact, canShowInBrowserTab } from '../../lib/artifactKinds';
 import { artifactExportFormats } from '../../lib/artifactExport';
-import { PublishMenu } from './publish/PublishMenu';
-import { SharedWithMenu } from './publish/SharedWithMenu';
+import { ArtifactShareButton, SharedArtifactButton } from '../share/ArtifactShareButton';
 import { ArtifactAddressPill } from './ArtifactAddressPill';
 import { ArtifactAuthorshipBadge } from '../artifacts/ArtifactAuthorshipBadge';
 import { IconButton } from './ArtifactViewerIconButton';
@@ -59,7 +58,7 @@ export function ArtifactViewerHeader({
   // A caller with no address to give still gets the pill, named by the
   // title, so ↗ keeps its place.
   const shownAddress = address || { kind: isPublished ? 'published' : 'draft', url: '', fallback: title };
-  // "Choose who" at the copy warning opens the Share panel on its choices.
+  // "Choose who" at the copy warning opens the Share dialog.
   const [chooseSignal, setChooseSignal] = useState(0);
   const owns = !!canManage && !!publishable && !!pub;
   // Only the published page's own address warns: a live app or a draft link is another address.
@@ -226,8 +225,9 @@ export function ArtifactViewerHeader({
           )
         )}
         {canManage && publishable && (
-          <PublishMenu
+          <ArtifactShareButton
             controller={pub}
+            title={title}
             disabled={!orgMode && !hasActionPath}
             disabledReason={disabledReason}
             openRequest={shareRequest}
@@ -236,11 +236,11 @@ export function ArtifactViewerHeader({
           />
         )}
         {/* Someone else's shared artifact (ENG-4455): the same "Shared"
-            button, opening a read-only "Shared with" panel. Org mode only,
-            where artifacts have owners other than the viewer; the owner keeps
-            PublishMenu above. */}
+            button, opening the Share dialog read-only. Org mode only, where
+            artifacts have owners other than the viewer; the owner keeps the
+            Share button above. */}
         {!canManage && authorship && orgMode && publishable && isPublished && artifact && (
-          <SharedWithMenu artifact={artifact} />
+          <SharedArtifactButton artifact={artifact} title={title} yourRole={workspace?.capabilities?.role || null} />
         )}
         {/* Download is a visible control on every web host, org mode included.
             Desktop opens the file in its default app instead, and keeps

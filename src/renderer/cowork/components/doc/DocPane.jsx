@@ -46,7 +46,7 @@ import { copyRich, copyText } from '../../lib/clipboard';
 import { RestoreDialog, RestoredNote, VersionBanner, VersionMenu } from './DocVersions';
 import { useVersionHistory } from './useVersionHistory';
 import { changedSince } from './versionHistory';
-import { PublishMenu } from '../artifact/publish/PublishMenu';
+import { ArtifactShareButton } from '../share/ArtifactShareButton';
 import { MoreActionsMenu } from '../artifact/MoreActionsMenu';
 import { ArtifactDeleteConfirm, useArtifactDeleteConfirm } from '../artifact/ArtifactDeleteConfirm';
 import { deleteArtifactWithPage } from '../../lib/artifactDelete';
@@ -706,7 +706,7 @@ export default function DocPane({
           </Tooltip>
         )}
         {doc && editable && <VersionMenu history={history} />}
-        {doc && canShare && <PublishMenu controller={pub} noun="doc" followsEdits />}
+        {doc && canShare && <ArtifactShareButton controller={pub} title={doc.title || ''} followsEdits />}
         {/* Worn like the artifact viewer's Export (ArtifactExportMenu). */}
         {doc && (
           <Menu

@@ -123,7 +123,8 @@
       },
       "reportIssue": "Report an issue…",
       "deleteTitle": "Delete this comment thread?",
-      "deleteMessage": "The entire comment thread will be permanently deleted."
+      "deleteMessage": "The entire comment thread will be permanently deleted.",
+      "viewOnly": "You can read these comments but not add any."
     },
     "card": {
       "anonymous": "Anonymous",
@@ -333,29 +334,10 @@
       "rollBackFailed": "Roll back failed: {message}"
     },
     "access": {
-      "publicTitle": "Public",
-      "publicDesc": "Anyone on the internet with the URL",
-      "publicDescShared": "Anyone with the URL",
-      "passwordTitle": "Password protected",
-      "passwordDesc": "Anyone on the internet with the password",
-      "passwordDescShared": "Anyone with the URL and the password",
-      "restrictedTitle": "Restricted",
-      "restrictedDesc": "Who can open the link isn't known yet",
-      "specificTitle": "Specific people",
-      "specificDesc": "Only the people you list",
-      "orgAlsoHasAccess": "The organization can also open this.",
-      "orgAlsoHasAccessHint": "To stop that, choose Only me, Password protected or Public.",
-      "websiteTitle": "Public website",
       "websiteDesc": "Its own web address, open to anyone on the internet"
     },
-    "whoCanAccess": "Who can access your app",
-    "whoCanAccessDoc": "Who can access your doc",
     "updatesAsYouEdit": "Updates as you edit",
     "addPassword": "Add a password",
-    "hide": "Hide",
-    "show": "Show",
-    "hidePassword": "Hide password",
-    "showPassword": "Show password",
     "copied": "Copied",
     "copyUrl": "Copy URL",
     "notify": {
@@ -371,40 +353,24 @@
     "makeLive": "Make live",
     "shared": "Shared",
     "share": "Share",
-    "sharingBusy": "Sharing",
-    "websiteUrl": "Website URL",
-    "change": "Change",
-    "changePassword": "Change password",
-    "versionHistoryCount": "Version history ({count})",
     "versionHistory": "Version history",
     "dismiss": "Dismiss",
     "newPassword": "New password",
     "versionsNote": "Making a version live changes what visitors see at your URL. Your workspace files stay as they are.",
     "stopSharing": "Stop sharing",
-    "loadingAccess": "Loading current access…",
     "update": "Update",
     "load": {
       "sharingSettings": "sharing settings",
       "currentAccess": "current access"
     },
-    "editList": "Edit list",
     "sharedWith": {
-      "title": "Shared with",
       "hint": "See who this is shared with",
       "triggerLabel": "Shared: see who this is shared with",
-      "whoCanOpen": "Who can open it",
-      "ownerOnlyTitle": "Only its owner",
-      "ownerOnlyDesc": "Nobody else can open the shared link",
       "listWithheld": "Only the teams and people it's shared with"
     },
-    "websiteAddress": "Website address",
     "websiteEmailGateNotice": "A public website doesn't ask visitors for their email. Anyone can open it.",
-    "whoShouldSee": "Who should see it?",
     "tryAgain": "Try again",
-    "emailPeople": "{count, plural, one {Email this person a link} other {Email these # people a link}}",
     "result": {
-      "shared": "Shared.",
-      "sharedEmailed": "{more, plural, =0 {Shared. {names} got an email with the link.} one {Shared. {names} and 1 other got an email with the link.} other {Shared. {names} and # others got an email with the link.}}",
       "sharedNotEmailed": "{more, plural, =0 {Shared, but the email to {names} didn't go out. Send them the link yourself.} one {Shared, but the email to {names} and 1 other didn't go out. Send them the link yourself.} other {Shared, but the email to {names} and # others didn't go out. Send them the link yourself.}}"
     },
     "copyWarning": {
@@ -976,5 +942,49 @@
     "driveNotConnected": "Google Drive wasn't connected. Try again, or get the PowerPoint instead.",
     "openGoogleSlides": "Open in Google Slides",
     "slidesNotMade": "Google Slides couldn't be made, so here is the PowerPoint. The chat says why."
+  },
+  "shareDialog": {
+    "ariaLabel": "Share {name}",
+    "settings": "Sharing settings",
+    "back": "Back",
+    "peopleWithAccess": "People with access",
+    "generalAccess": "General access",
+    "aboutGeneralAccess": "About general access",
+    "roleFor": "Role for {name}",
+    "you": "{name} (you)",
+    "invited": "Invited",
+    "copyLink": "Copy link",
+    "linkPeopleNote": "Anyone with the link can open it. To add people one by one, choose Restricted or Anyone at {org}.",
+    "linkSettings": "Link",
+    "requirePassword": "Require a password",
+    "requirePasswordHint": "Choose Anyone with the link to require a password.",
+    "publishAsWebsite": "Publish as a website",
+    "orgSkillRoleHint": "Everyone can use it. Changing a skill shared with everyone takes your organization's permission to edit its skills.",
+    "roles": {
+      "owner": "Owner",
+      "viewer": "Viewer",
+      "commenter": "Commenter",
+      "editor": "Editor",
+      "canUse": "Can use",
+      "canEdit": "Can edit"
+    },
+    "general": {
+      "restricted": "Restricted",
+      "restrictedInfo": {
+        "artifact": "Only you and the people above can open it.",
+        "project": "Only you and the people above can open this project.",
+        "skill": "Only you and the people above can use this skill."
+      },
+      "org": "Anyone at {org}",
+      "orgGeneric": "Anyone in your organization",
+      "orgInfo": {
+        "artifact": "Everyone at {org} can open it with the link, with the role you choose. The people above keep their own roles.",
+        "project": "Everyone at {org} can open this project, with the role you choose. The people above keep their own roles.",
+        "skill": "Everyone at {org} can use this skill."
+      },
+      "link": "Anyone with the link",
+      "linkInfo": "Anyone on the internet with the link can view it, without signing in.",
+      "linkInfoShared": "Anyone with the link can view it."
+    }
   }
 }

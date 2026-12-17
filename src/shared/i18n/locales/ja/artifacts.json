@@ -123,7 +123,8 @@
       },
       "reportIssue": "問題を報告…",
       "deleteTitle": "このコメントスレッドを削除しますか？",
-      "deleteMessage": "コメントスレッド全体が完全に削除されます。"
+      "deleteMessage": "コメントスレッド全体が完全に削除されます。",
+      "viewOnly": "これらのコメントは読めますが、追加はできません。"
     },
     "card": {
       "anonymous": "匿名",
@@ -333,29 +334,10 @@
       "rollBackFailed": "ロールバックできませんでした：{message}"
     },
     "access": {
-      "publicTitle": "公開",
-      "publicDesc": "URLを知っているインターネット上のすべての人",
-      "publicDescShared": "URLを知っているすべての人",
-      "passwordTitle": "パスワード保護",
-      "passwordDesc": "パスワードを知っているインターネット上のすべての人",
-      "passwordDescShared": "URLとパスワードを知っているすべての人",
-      "restrictedTitle": "制限付き",
-      "restrictedDesc": "リンクを開ける人はまだ確認できていません",
-      "specificTitle": "特定のユーザー",
-      "specificDesc": "指定したユーザーのみ",
-      "orgAlsoHasAccess": "組織のメンバーも開くことができます。",
-      "orgAlsoHasAccessHint": "これを止めるには、「自分のみ」「パスワード保護」「公開」のいずれかを選択してください。",
-      "websiteTitle": "公開Webサイト",
       "websiteDesc": "独自のWebアドレスで、インターネット上の誰でも開けます"
     },
-    "whoCanAccess": "アプリにアクセスできるユーザー",
-    "whoCanAccessDoc": "ドキュメントにアクセスできるユーザー",
     "updatesAsYouEdit": "編集するたびに更新されます",
     "addPassword": "パスワードを追加",
-    "hide": "非表示",
-    "show": "表示",
-    "hidePassword": "パスワードを非表示",
-    "showPassword": "パスワードを表示",
     "copied": "コピーしました",
     "copyUrl": "URLをコピー",
     "notify": {
@@ -371,40 +353,24 @@
     "makeLive": "公開する",
     "shared": "共有済み",
     "share": "共有",
-    "sharingBusy": "共有中",
-    "websiteUrl": "WebサイトのURL",
-    "change": "変更",
-    "changePassword": "パスワードを変更",
-    "versionHistoryCount": "バージョン履歴（{count}）",
     "versionHistory": "バージョン履歴",
     "dismiss": "閉じる",
     "newPassword": "新しいパスワード",
     "versionsNote": "バージョンを公開すると、URLの訪問者に表示される内容が変わります。ワークスペースのファイルはそのまま残ります。",
     "stopSharing": "共有を停止",
-    "loadingAccess": "現在のアクセス設定を読み込み中…",
     "update": "更新",
     "load": {
       "sharingSettings": "共有設定",
       "currentAccess": "現在のアクセス設定"
     },
-    "editList": "リストを編集",
     "sharedWith": {
-      "title": "共有先",
       "hint": "共有先を確認",
       "triggerLabel": "共有済み: 共有先を確認",
-      "whoCanOpen": "開けるユーザー",
-      "ownerOnlyTitle": "所有者のみ",
-      "ownerOnlyDesc": "他のユーザーは共有リンクを開けません",
       "listWithheld": "共有されているチームとユーザーのみ"
     },
-    "websiteAddress": "Webサイトのアドレス",
     "websiteEmailGateNotice": "公開Webサイトでは閲覧者にメールアドレスを求めません。誰でも開けます。",
-    "whoShouldSee": "誰に見せますか？",
     "tryAgain": "再試行",
-    "emailPeople": "{count, plural, other {この#人にリンクをメールで送る}}",
     "result": {
-      "shared": "共有しました。",
-      "sharedEmailed": "{more, plural, =0 {共有しました。{names}にリンク付きのメールが届きました。} other {共有しました。{names}ほか#人にリンク付きのメールが届きました。}}",
       "sharedNotEmailed": "{more, plural, =0 {共有しましたが、{names}へのメールは送信されませんでした。リンクはご自身で送ってください。} other {共有しましたが、{names}ほか#人へのメールは送信されませんでした。リンクはご自身で送ってください。}}"
     },
     "copyWarning": {
@@ -976,5 +942,49 @@
     "driveNotConnected": "Google ドライブに接続できませんでした。もう一度試すか、代わりに PowerPoint を使ってください。",
     "openGoogleSlides": "Google スライドで開く",
     "slidesNotMade": "Google スライドを作成できなかったため、PowerPoint をお渡しします。理由はチャットに記載されています。"
+  },
+  "shareDialog": {
+    "ariaLabel": "{name} を共有",
+    "settings": "共有設定",
+    "back": "戻る",
+    "peopleWithAccess": "アクセスできるユーザー",
+    "generalAccess": "一般的なアクセス",
+    "aboutGeneralAccess": "一般的なアクセスについて",
+    "roleFor": "{name} の役割",
+    "you": "{name}（あなた）",
+    "invited": "招待済み",
+    "copyLink": "リンクをコピー",
+    "linkPeopleNote": "リンクを知っている全員が開けます。ユーザーを個別に追加するには、［制限付き］または［{org} の全員］を選んでください。",
+    "linkSettings": "リンク",
+    "requirePassword": "パスワードを必須にする",
+    "requirePasswordHint": "パスワードを必須にするには［リンクを知っている全員］を選んでください。",
+    "publishAsWebsite": "ウェブサイトとして公開",
+    "orgSkillRoleHint": "全員が使用できます。全員と共有されたスキルを変更するには、組織のスキルを編集する権限が必要です。",
+    "roles": {
+      "owner": "オーナー",
+      "viewer": "閲覧者",
+      "commenter": "コメント可",
+      "editor": "編集者",
+      "canUse": "使用可",
+      "canEdit": "編集可"
+    },
+    "general": {
+      "restricted": "制限付き",
+      "restrictedInfo": {
+        "artifact": "あなたと上のユーザーだけが開けます。",
+        "project": "あなたと上のユーザーだけがこのプロジェクトを開けます。",
+        "skill": "あなたと上のユーザーだけがこのスキルを使用できます。"
+      },
+      "org": "{org} の全員",
+      "orgGeneric": "組織の全員",
+      "orgInfo": {
+        "artifact": "{org} の全員が、選んだ役割でリンクから開けます。上のユーザーはそれぞれの役割のままです。",
+        "project": "{org} の全員が、選んだ役割でこのプロジェクトを開けます。上のユーザーはそれぞれの役割のままです。",
+        "skill": "{org} の全員がこのスキルを使用できます。"
+      },
+      "link": "リンクを知っている全員",
+      "linkInfo": "リンクを知っているインターネット上の全員が、サインインせずに閲覧できます。",
+      "linkInfoShared": "リンクを知っている全員が閲覧できます。"
+    }
   }
 }

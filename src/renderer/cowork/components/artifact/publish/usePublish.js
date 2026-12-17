@@ -95,7 +95,7 @@ function hasServerAccess(a) {
    card of a restricted artifact, readArtifactAudience's null). The state then
    holds those nulls, which every reader of it takes as unknown, never as an
    empty audience or "Only me". */
-const UNKNOWN_AUDIENCE = Object.freeze({ emails: null, orgAllowed: null, ownerOnly: null, teamIds: null, userIds: null });
+const UNKNOWN_AUDIENCE = Object.freeze({ emails: null, orgAllowed: null, ownerOnly: null, teamIds: null, userIds: null, roles: null });
 
 function seededAudience(a) {
   const audience = readArtifactAudience(a);
@@ -134,6 +134,9 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
   // only.
   const [teamIds, setTeamIds] = useState(seed.teamIds);
   const [userIds, setUserIds] = useState(seed.userIds);
+  // Each one's role by principal key (ENG-5283): MindsHub mode's access route
+  // answers them; a card and Desktop have none (null).
+  const [roles, setRoles] = useState(seed.roles ?? null);
   // Have we synced the *real* access list from the server (or a publish
   // response) for this artifact yet? Seeded from the prop's own knowledge:
   // grid/rail objects carry `accessMode` from the listing (so the list they
@@ -234,6 +237,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
       setOwnerOnly(audience.ownerOnly);
       setTeamIds(audience.teamIds);
       setUserIds(audience.userIds);
+      setRoles(audience.roles ?? null);
     } else if (!publishedUrl && artifact?.publishedUrl) {
       // Published from outside this hook (autopublish): the audience read while
       // it was a draft is the route's default, not who it reaches now.
@@ -301,7 +305,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
   const refreshRequestRef = useRef(0);
   const busy = phase !== 'idle';
 
-  // `access` is the payload `buildAccessPayload` makes, sent as is, so its
+  // `access` is the payload `artifactAccessPayload` (lib/shareState) makes, sent as is, so its
   // `notify` (the newly added people to email) reaches the server whichever
   // route carries it.
   const publish = useCallback(async (access, { approvedDatasources = [] } = {}) => {
@@ -355,6 +359,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
         allowedTeamIds: restricted ? (said.teamIds ?? asked.teamIds) : [],
         allowedUserIds: restricted ? (said.userIds ?? asked.userIds) : [],
         ownerOnly: restricted ? (said.ownerOnly ?? asked.ownerOnly) : false,
+        roles: restricted ? (said.roles ?? asked.roles) : null,
         artifactKey: r.artifactKey || artifact?.artifactKey || '',
         // The page just published, so later events name it before the list
         // reloads.
@@ -378,6 +383,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
       setOwnerOnly(next.ownerOnly);
       setTeamIds(next.allowedTeamIds);
       setUserIds(next.allowedUserIds);
+      setRoles(next.roles);
       setAccessLoaded(true);  // publish response is authoritative for the list
       setArtifactKey(next.artifactKey);
       setModified(false);
@@ -507,6 +513,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
       setTeamIds(nextTeams);
       setUserIds(nextUsers);
       setOwnerOnly(nextOwnerOnly);
+      setRoles(audience.roles);
       setAccessPassword(a.accessPassword || '');
       if (a.artifactKey) setArtifactKey(a.artifactKey);
       const nextReportId = answeredReportId(a, artifact);
@@ -693,14 +700,14 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
 
   return {
     publishedUrl, accessMode, accessPassword, accessEmails, orgAllowed, ownerOnly, artifactKey, modified,
-    allowedTeamIds: teamIds, allowedUserIds: userIds, orgSharing, orgAudience,
+    allowedTeamIds: teamIds, allowedUserIds: userIds, roles, orgSharing, orgAudience,
     accessLoaded, accessLoadFailed,
     phase, busy, error, setError, notice, linkOwnerRecorded, lastNotified,
     pendingDatasources,
     versions, versionsLoading,
     orgMode,
     // The artifact this controller acts on, and where sharing was opened
-    // from, for the Share panel's analytics.
+    // from, for the Share dialog's analytics.
     artifact, entry,
     publish, update, unpublish, refresh, loadVersions, activate,
   };
