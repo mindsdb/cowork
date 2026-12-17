@@ -47,7 +47,7 @@ const shared = (over = {}) => ({
 
 /* The dialog as a kind's dialog drives it: `onSave` answers true (saved)
    or false (refused, with `error`), and the saved state follows a save. */
-function Harness({ initial = shared(), kind = 'artifact', save = async () => true, error = 'Refused by the server', fields = {}, notifyOffered = false, onClose = vi.fn(), settings = null, copyLink = null }) {
+function Harness({ initial = shared(), kind = 'artifact', save = async () => true, error = 'Refused by the server', fields = {}, notifyOffered = false, onClose = vi.fn(), settings = null, copyLink = null, headerAction = null }) {
   const [value, setValue] = useState(initial);
   return (
     <ShareDialog
@@ -65,6 +65,7 @@ function Harness({ initial = shared(), kind = 'artifact', save = async () => tru
       notifyOffered={notifyOffered}
       settings={settings}
       copyLink={copyLink}
+      headerAction={headerAction}
       fields={{
         rolesOn: true, owner: { you: true }, orgName: 'MindsDB', teamsState: TEAMS, allowExternal: true,
         generalOptions: ALL, ...fields,
@@ -76,10 +77,9 @@ function Harness({ initial = shared(), kind = 'artifact', save = async () => tru
 const dialog = () => screen.getByRole('dialog', { name: 'Share Q4 board update' });
 
 describe('ShareDialog, for the owner', () => {
-  it('opens with focus on its body, not on the gear or the add field', async () => {
+  it('opens with focus on its body, not on a control or the add field', async () => {
     render(<Harness settings={<p>Settings</p>} />);
     await waitFor(() => expect(screen.getByTestId('share-dialog')).toHaveFocus());
-    expect(screen.queryByText('Sharing settings', { selector: '[role="tooltip"], [data-side]' })).toBeNull();
   });
 
   it('lists the owner first, then each one with their role and a trash, then general access', async () => {
@@ -167,10 +167,9 @@ describe('ShareDialog, for the owner', () => {
     expect(within(dialog().querySelector('[data-testid="share-general-access"]')).queryByRole('button', { name: 'Copy link' })).toBeNull();
   });
 
-  it('says what general access means under the choice, with Done closing the dialog', async () => {
+  it('closes with Done', async () => {
     const onClose = vi.fn();
     render(<Harness onClose={onClose} />);
-    expect(within(dialog()).getByTestId('share-general-info')).toHaveTextContent('Only you and the people above can open it.');
     await userEvent.click(within(dialog()).getByRole('button', { name: 'Done' }));
     expect(onClose).toHaveBeenCalled();
   });
@@ -203,14 +202,27 @@ describe('ShareDialog, for the owner', () => {
     await waitFor(() => expect(within(dialog()).queryByTestId('share-row-error-team:t-design')).toBeNull());
   });
 
-  it('opens its settings from the gear, and goes back', async () => {
+  it('folds Advanced settings out from the chevron beside Copy link', async () => {
     const user = userEvent.setup();
-    render(<Harness settings={<p>Link settings here</p>} />);
-    await user.click(within(dialog()).getByRole('button', { name: 'Sharing settings' }));
-    expect(within(dialog()).getByText('Link settings here')).toBeInTheDocument();
-    expect(within(dialog()).queryByTestId('share-people')).toBeNull();
-    await user.click(within(dialog()).getByRole('button', { name: 'Back' }));
+    render(<Harness settings={<p>Link settings here</p>} copyLink={<button type="button">Copy link</button>} />);
+    expect(within(dialog()).queryByText('Link settings here')).toBeNull();
+    const toggle = within(dialog()).getByRole('button', { name: 'Password and other link settings' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(dialog()).getByRole('region', { name: 'Advanced settings' })).toHaveTextContent('Link settings here');
+    // The people stay: the settings fold out under them, not in their place.
     expect(within(dialog()).getByTestId('share-people')).toBeInTheDocument();
+    await user.click(toggle);
+    expect(within(dialog()).queryByText('Link settings here')).toBeNull();
+  });
+
+  it('offers More settings where there is no link, and puts the header action beside close', async () => {
+    const user = userEvent.setup();
+    render(<Harness kind="skill" settings={<p>Always on here</p>} fields={{ generalOptions: [GENERAL_ACCESS.RESTRICTED, GENERAL_ACCESS.ORG] }} headerAction={<button type="button">Export</button>} />);
+    expect(within(dialog()).getByRole('button', { name: 'Export' })).toBeInTheDocument();
+    await user.click(within(dialog()).getByRole('button', { name: /More settings/ }));
+    expect(within(dialog()).getByText('Always on here')).toBeInTheDocument();
   });
 });
 

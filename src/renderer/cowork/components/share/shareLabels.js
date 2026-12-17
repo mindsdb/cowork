@@ -5,7 +5,7 @@ import Ico from '../Icons';
 import i18n from '../../../lib/i18n';
 import { PLATFORM_UI } from '../../../lib/deployment';
 import { hasSharedPublishToken } from '../../../lib/sharedPublishToken';
-import { SHARED_KIND, orgNameOrGeneric } from '../../lib/orgSharing';
+import { SHARED_KIND } from '../../lib/orgSharing';
 import { SHARE_ROLE, SHARE_ROLES } from '../../lib/sharingContract';
 import { GENERAL_ACCESS } from '../../lib/shareState';
 
@@ -31,23 +31,21 @@ export function roleOptions(kind) {
   return (SHARE_ROLES[kind] || []).map((role) => ({ value: role, label: roleLabel(kind, role) }));
 }
 
-/** A general access choice: its icon, title and what it means (for the org, with `role`). */
-export function generalAccessLabel(general, { kind, orgName = null, role = SHARE_ROLE.VIEWER } = {}) {
+/** A general access choice: its icon and title. */
+export function generalAccessLabel(general, { orgName = null } = {}) {
   if (general === GENERAL_ACCESS.ORG) {
     return {
       icon: Ico.building,
       title: orgName ? tr('general.org', { org: orgName }) : tr('general.orgGeneric'),
-      info: tr(`general.orgInfo.${kind}`, { org: orgNameOrGeneric(orgName), role }),
     };
   }
   if (general === GENERAL_ACCESS.LINK) {
     return {
       icon: Ico.globe,
       title: tr('general.link'),
-      info: tr(SHARED_TOKEN_PUBLISH ? 'general.linkInfoShared' : 'general.linkInfo'),
     };
   }
-  return { icon: Ico.lock, title: tr('general.restricted'), info: tr(`general.restrictedInfo.${kind}`) };
+  return { icon: Ico.lock, title: tr('general.restricted') };
 }
 
 /** Everyone's role on a skill: "Can use", shown and never changed, since

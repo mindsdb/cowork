@@ -94,7 +94,7 @@ describe('ArtifactShareDialog', () => {
     expect(within(dialog()).getByTestId('share-link-role')).toHaveTextContent('Viewer');
     expect(within(dialog()).getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
 
-    await user.click(within(dialog()).getByRole('button', { name: 'Sharing settings' }));
+    await user.click(within(dialog()).getByTestId('share-advanced-toggle'));
     await user.click(within(dialog()).getByRole('switch', { name: 'Require a password' }));
     await user.type(within(dialog()).getByLabelText('Add a password'), 'hunter2');
     await user.click(within(dialog()).getByRole('button', { name: 'Save' }));
@@ -105,7 +105,7 @@ describe('ArtifactShareDialog', () => {
     const user = userEvent.setup();
     const pub = controller({ accessMode: 'public', allowedTeamIds: [], roles: null });
     render(<ArtifactShareDialog pub={pub} title="Weather" onClose={vi.fn()} />);
-    await user.click(within(dialog()).getByRole('button', { name: 'Sharing settings' }));
+    await user.click(within(dialog()).getByTestId('share-advanced-toggle'));
     await user.click(within(dialog()).getByRole('switch', { name: 'Publish as a website' }));
     await waitFor(() => expect(pub.publish).toHaveBeenCalledWith({ mode: 'website' }, { approvedDatasources: [] }));
   });

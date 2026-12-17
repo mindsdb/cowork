@@ -146,8 +146,7 @@ function GeneralAccessRow({
   kind, state, readOnly, rolesOn, orgName, options, orgLockReason, restrictedLock, orgRoleFixed, onChange, status,
 }) {
   const { t } = useTranslation('artifacts');
-  const orgRole = roleOf(state, ORG_PRINCIPAL, kind);
-  const label = generalAccessLabel(state.general, { kind, orgName, role: orgRoleFixed ? SHARE_ROLE.VIEWER : orgRole });
+  const label = generalAccessLabel(state.general, { orgName });
   const offered = options.includes(state.general) ? options : [...options, state.general];
   // Restricted with nobody on it, where the deployment refuses that.
   const nobodyListed = state.teamIds.length + state.userIds.length + state.emails.length === 0;
@@ -159,10 +158,11 @@ function GeneralAccessRow({
   };
   const choices = offered.map((general) => ({
     value: general,
-    label: generalAccessLabel(general, { kind, orgName }).title,
+    label: generalAccessLabel(general, { orgName }).title,
     ...(lockOf(general) ? { disabled: true, title: lockOf(general) } : {}),
   }));
   const busy = status?.busyKey != null;
+  const orgRole = roleOf(state, ORG_PRINCIPAL, kind);
   let role = null;
   if (state.general === GENERAL_ACCESS.ORG && rolesOn) {
     role = orgRoleFixed ? (
@@ -186,8 +186,8 @@ function GeneralAccessRow({
     // Anyone with the link only ever views.
     role = <span className="font-body text-[12.5px] text-ink-3" data-testid="share-link-role">{roleLabel('artifact', SHARE_ROLE.VIEWER)}</span>;
   }
-  // As Google Docs lays it out: who can open it, with a line saying what that
-  // means under it, and what they may do on the right of the row.
+  // As Google Docs lays it out: who can open it, and what they may do on the
+  // right of the row.
   return (
     <div className="flex min-w-0 flex-col" data-testid="share-general-access">
       <div className="flex min-w-0 items-center gap-2.5 py-[6px] px-2">
@@ -196,9 +196,6 @@ function GeneralAccessRow({
           {readOnly ? (
             <span className="truncate font-body text-[13px] font-medium text-ink">{label.title}</span>
           ) : (
-            // The quiet Select pads its label; pulled back so it lines up
-            // with the line under it.
-            <span className="-ml-[10px] max-w-full">
             <Select
               variant="quiet"
               size="sm"
@@ -208,9 +205,7 @@ function GeneralAccessRow({
               ariaLabel={t('shareDialog.generalAccess')}
               disabled={busy || state.website}
             />
-            </span>
           )}
-          <span className="font-body text-[12px] leading-[16px] text-ink-3" data-testid="share-general-info">{label.info}</span>
         </div>
         <span className="flex shrink-0 items-center gap-1">
           <RowStatus rowKey={GENERAL_KEY} status={status} />

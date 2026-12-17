@@ -159,7 +159,7 @@ function ArtifactShareSettings({ pub, value, save, offerWebsite, analytics, foll
  * `followsEdits`: the server republishes the shared copy after every save (a
  * doc), so there is nothing to publish by hand and no versions to pick from.
  */
-export function ArtifactShareDialog({ pub, title, followsEdits = false, onClose }) {
+export function ArtifactShareDialog({ pub, title, followsEdits = false, headerAction = null, onClose }) {
   const { t } = useTranslation('artifacts');
   const {
     orgMode, sharing, orgAudience, orgName, sharingStatus, sharingReady, accessStatus, permissionsUnreachable,
@@ -206,6 +206,7 @@ export function ArtifactShareDialog({ pub, title, followsEdits = false, onClose 
   const copyLink = isPublished && (!orgMode || pub.accessLoaded) && (
     <CopyLinkButton
       url={pub.publishedUrl}
+      joined={!!value}
       onCopied={() => reportLinkCopied(pub.artifact, {
         entry, access: shareSnapshot(pub, { teams }).audience, copiedFrom: 'panel',
       })}
@@ -274,6 +275,7 @@ export function ArtifactShareDialog({ pub, title, followsEdits = false, onClose 
       error={pub.error}
       notifyOffered
       notices={notices}
+      headerAction={headerAction}
       copyLink={copyLink}
       footerStart={footerStart}
       footer={footer}

@@ -945,8 +945,6 @@
   },
   "shareDialog": {
     "ariaLabel": "Condividi {name}",
-    "settings": "Impostazioni di condivisione",
-    "back": "Indietro",
     "peopleWithAccess": "Persone con accesso",
     "generalAccess": "Accesso generale",
     "roleFor": "Ruolo di {name}",
@@ -969,22 +967,13 @@
     },
     "general": {
       "restricted": "Limitato",
-      "restrictedInfo": {
-        "artifact": "Solo tu e le persone qui sopra potete aprirlo.",
-        "project": "Solo tu e le persone qui sopra potete aprire questo progetto.",
-        "skill": "Solo tu e le persone qui sopra potete usare questa skill."
-      },
       "org": "Chiunque in {org}",
       "orgGeneric": "Chiunque nella tua organizzazione",
-      "orgInfo": {
-        "artifact": "Chiunque in {org} abbia il link può {role, select, viewer {visualizzarlo} other {commentare}}",
-        "project": "Chiunque in {org} può {role, select, viewer {visualizzare} other {modificare}} questo progetto",
-        "skill": "Tutti in {org} possono usare questa skill."
-      },
       "link": "Chiunque abbia il link",
-      "linkInfo": "Chiunque su internet abbia il link può vederlo, senza accedere.",
-      "linkInfoShared": "Chiunque abbia il link può vederlo.",
       "restrictedNeedsPeople": "Aggiungi prima qualcuno: questa installazione non pubblica un link che solo tu puoi aprire."
-    }
+    },
+    "linkSettingsHint": "Password e altre impostazioni del link",
+    "moreSettings": "Altre impostazioni",
+    "advancedSettings": "Impostazioni avanzate"
   }
 }

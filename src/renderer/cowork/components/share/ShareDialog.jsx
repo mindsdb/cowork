@@ -16,8 +16,10 @@
 // A change that adds people one by one first asks whether to email them,
 // where the kind offers it (`notifyOffered`).
 //
-// The gear opens `settings` (a password, a website, viewer analytics, always
-// on) in place of the fields, with a way back. Everyone who may open the
+// `settings` (a password, a website, viewer analytics, always on) folds out
+// under the fields as Advanced settings, from the chevron beside Copy link
+// (or a More settings button where there is no link). `headerAction` (the
+// artifact's Export) sits in the header, beside the close button. Everyone who may open the
 // thing but not change who has access gets the same dialog `readOnly`.
 //
 // The kind's own dialog (ArtifactShareDialog, ProjectShareDialog,
@@ -34,8 +36,6 @@ import { ShareFields } from './ShareFields';
 import { NotifyConfirm } from './NotifyConfirm';
 import { useTranslation } from '../../../lib/i18n';
 
-const HEADER_BUTTON = 'inline-grid shrink-0 place-items-center w-[28px] h-[28px] rounded-[6px] bg-transparent border-0 cursor-pointer text-ink-3 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2';
-
 /**
  * @param {{
  *   onClose: () => void,
@@ -49,6 +49,7 @@ const HEADER_BUTTON = 'inline-grid shrink-0 place-items-center w-[28px] h-[28px]
  *   error?: string,
  *   notifyOffered?: boolean,
  *   settings?: import('react').ReactNode,
+ *   headerAction?: import('react').ReactNode,
  *   notices?: import('react').ReactNode,
  *   copyLink?: import('react').ReactNode,
  *   footerStart?: import('react').ReactNode,
@@ -62,10 +63,11 @@ const HEADER_BUTTON = 'inline-grid shrink-0 place-items-center w-[28px] h-[28px]
  */
 export function ShareDialog({
   onClose, title, kind, status, loadWhat, onRetry, value, onSave, error = '', notifyOffered = false,
-  settings = null, notices = null, copyLink = null, footerStart = null, footer = null, fields,
+  settings = null, headerAction = null, notices = null, copyLink = null, footerStart = null, footer = null, fields,
 }) {
   const { t } = useTranslation('artifacts');
-  const [view, setView] = useState('main');
+  // Advanced settings, folded out under the fields.
+  const [advanced, setAdvanced] = useState(false);
   // The change being saved, shown until its save settles.
   const [pending, setPending] = useState(null);
   // The last change that failed: `{ key, next, notify }`.
@@ -77,8 +79,8 @@ export function ShareDialog({
   const shown = pending?.next ?? notifyPrompt?.next ?? value;
   const readOnly = fields.readOnly === true;
   // The dialog opens with focus on its body: on the first control it would
-  // pop the gear's tooltip, and on the add field its suggestions would cover
-  // the people list. Tab reaches the add field first.
+  // pop that control's tooltip, and on the add field its suggestions would
+  // cover the people list. Tab reaches the add field first.
   const bodyRef = useRef(null);
 
   const commit = async (next, key, notify) => {
@@ -116,19 +118,23 @@ export function ShareDialog({
   };
 
   const ready = status === LOAD_STATUS.READY && shown;
-  const inSettings = view === 'settings' && !!settings;
-  const gear = settings && !inSettings && (
-    <Tooltip content={t('shareDialog.settings')}>
-      <button type="button" aria-label={t('shareDialog.settings')} onClick={() => setView('settings')} className={HEADER_BUTTON}>
-        {Ico.settings(16)}
-      </button>
-    </Tooltip>
-  );
-  const back = inSettings && (
-    <Tooltip content={t('shareDialog.back')}>
-      <button type="button" aria-label={t('shareDialog.back')} onClick={() => setView('main')} className={HEADER_BUTTON}>
-        {Ico.chevLeft(16)}
-      </button>
+  // The chevron that folds Advanced settings out: joined to Copy link as one
+  // split button (as the viewer's Open ⌄ is), or a button of its own where
+  // there is no link (a project or a skill).
+  const advancedToggle = settings && (
+    <Tooltip content={copyLink ? t('shareDialog.linkSettingsHint') : t('shareDialog.moreSettings')}>
+      <Button
+        size="sm"
+        icon={!!copyLink}
+        aria-label={copyLink ? t('shareDialog.linkSettingsHint') : undefined}
+        aria-expanded={advanced}
+        onClick={() => setAdvanced((open) => !open)}
+        style={copyLink ? { borderTopLeftRadius: 0, borderBottomLeftRadius: 0, borderLeftWidth: 0 } : undefined}
+        data-testid="share-advanced-toggle"
+      >
+        {!copyLink && t('shareDialog.moreSettings')}
+        <span aria-hidden="true" className={`inline-flex transition-transform${advanced ? ' rotate-180' : ''}`}>{Ico.chevDown(14)}</span>
+      </Button>
     </Tooltip>
   );
   const notifyConfirm = notifyPrompt && (
@@ -145,8 +151,11 @@ export function ShareDialog({
   );
   // Google Docs' footer: Copy link on the left, Done on the right, with the
   // kind's own actions (Desktop's Stop sharing, Update) beside them.
-  const start = (copyLink || footerStart) && (
-    <div className="flex min-w-0 items-center gap-2">{copyLink}{footerStart}</div>
+  const start = (copyLink || advancedToggle || footerStart) && (
+    <div className="flex min-w-0 items-center gap-2">
+      <span className="inline-flex items-center">{copyLink}{advancedToggle}</span>
+      {footerStart}
+    </div>
   );
   const done = <Button variant="primary" onClick={onClose}>{t('common.done')}</Button>;
 
@@ -162,10 +171,10 @@ export function ShareDialog({
       closeOnEsc={!notifyPrompt}
       initialFocus={bodyRef}
     >
-      <ModalHeader title={title} onClose={onClose} leading={back} right={gear} />
+      <ModalHeader title={title} onClose={onClose} right={headerAction} />
       <ModalBody>
         <div ref={bodyRef} tabIndex={-1} className="flex min-w-0 flex-col gap-3 outline-none" data-testid="share-dialog">
-          {inSettings ? settings : ready ? (
+          {ready ? (
             <ShareFields
               {...fields}
               kind={kind}
@@ -179,6 +188,12 @@ export function ShareDialog({
               what={loadWhat ?? t('publish.load.currentAccess')}
               onRetry={onRetry}
             />
+          )}
+          {ready && advanced && settings && (
+            <section className="flex min-w-0 flex-col gap-3 border-0 border-t border-solid border-line pt-3" aria-label={t('shareDialog.advancedSettings')} data-testid="share-advanced">
+              <h3 className="m-0 px-2 font-body text-[12px] font-medium text-ink-3">{t('shareDialog.advancedSettings')}</h3>
+              {settings}
+            </section>
           )}
           {notices}
         </div>

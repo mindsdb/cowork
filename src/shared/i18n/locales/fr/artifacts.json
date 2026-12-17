@@ -945,8 +945,6 @@
   },
   "shareDialog": {
     "ariaLabel": "Partager {name}",
-    "settings": "Paramètres de partage",
-    "back": "Retour",
     "peopleWithAccess": "Personnes ayant accès",
     "generalAccess": "Accès général",
     "roleFor": "Rôle de {name}",
@@ -969,22 +967,13 @@
     },
     "general": {
       "restricted": "Restreint",
-      "restrictedInfo": {
-        "artifact": "Seuls vous et les personnes ci-dessus pouvez l’ouvrir.",
-        "project": "Seuls vous et les personnes ci-dessus pouvez ouvrir ce projet.",
-        "skill": "Seuls vous et les personnes ci-dessus pouvez utiliser cette compétence."
-      },
       "org": "Tout le monde chez {org}",
       "orgGeneric": "Tout le monde dans votre organisation",
-      "orgInfo": {
-        "artifact": "Toute personne de {org} disposant du lien peut {role, select, viewer {le consulter} other {commenter}}",
-        "project": "Toute personne de {org} peut {role, select, viewer {consulter} other {modifier}} ce projet",
-        "skill": "Tout le monde chez {org} peut utiliser cette compétence."
-      },
       "link": "Toute personne disposant du lien",
-      "linkInfo": "Toute personne sur Internet disposant du lien peut le consulter, sans se connecter.",
-      "linkInfoShared": "Toute personne disposant du lien peut le consulter.",
       "restrictedNeedsPeople": "Ajoutez d’abord quelqu’un : ce déploiement ne publie pas de lien que vous seul pouvez ouvrir."
-    }
+    },
+    "linkSettingsHint": "Mot de passe et autres paramètres du lien",
+    "moreSettings": "Plus de paramètres",
+    "advancedSettings": "Paramètres avancés"
   }
 }

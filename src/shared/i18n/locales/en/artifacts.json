@@ -945,8 +945,6 @@
   },
   "shareDialog": {
     "ariaLabel": "Share {name}",
-    "settings": "Sharing settings",
-    "back": "Back",
     "peopleWithAccess": "People with access",
     "generalAccess": "General access",
     "roleFor": "Role for {name}",
@@ -969,22 +967,13 @@
     },
     "general": {
       "restricted": "Restricted",
-      "restrictedInfo": {
-        "artifact": "Only you and the people above can open it.",
-        "project": "Only you and the people above can open this project.",
-        "skill": "Only you and the people above can use this skill."
-      },
       "org": "Anyone at {org}",
       "orgGeneric": "Anyone in your organization",
-      "orgInfo": {
-        "artifact": "Anyone at {org} with the link can {role, select, viewer {view} other {comment}}",
-        "project": "Anyone at {org} can {role, select, viewer {view} other {edit}} this project",
-        "skill": "Everyone at {org} can use this skill."
-      },
       "link": "Anyone with the link",
-      "linkInfo": "Anyone on the internet with the link can view it, without signing in.",
-      "linkInfoShared": "Anyone with the link can view it.",
       "restrictedNeedsPeople": "Add someone first: this deployment doesn't publish a link only you can open."
-    }
+    },
+    "linkSettingsHint": "Password and other link settings",
+    "moreSettings": "More settings",
+    "advancedSettings": "Advanced settings"
   }
 }

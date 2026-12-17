@@ -945,8 +945,6 @@
   },
   "shareDialog": {
     "ariaLabel": "Compartir {name}",
-    "settings": "Configuración de uso compartido",
-    "back": "Atrás",
     "peopleWithAccess": "Personas con acceso",
     "generalAccess": "Acceso general",
     "roleFor": "Rol de {name}",
@@ -969,22 +967,13 @@
     },
     "general": {
       "restricted": "Restringido",
-      "restrictedInfo": {
-        "artifact": "Solo tú y las personas de arriba pueden abrirlo.",
-        "project": "Solo tú y las personas de arriba pueden abrir este proyecto.",
-        "skill": "Solo tú y las personas de arriba pueden usar esta habilidad."
-      },
       "org": "Cualquier persona de {org}",
       "orgGeneric": "Cualquier persona de tu organización",
-      "orgInfo": {
-        "artifact": "Cualquier persona de {org} con el enlace puede {role, select, viewer {verlo} other {comentar}}",
-        "project": "Cualquier persona de {org} puede {role, select, viewer {ver} other {editar}} este proyecto",
-        "skill": "Todos en {org} pueden usar esta habilidad."
-      },
       "link": "Cualquier persona con el enlace",
-      "linkInfo": "Cualquier persona en internet con el enlace puede verlo, sin iniciar sesión.",
-      "linkInfoShared": "Cualquier persona con el enlace puede verlo.",
       "restrictedNeedsPeople": "Primero agrega a alguien: esta implementación no publica un enlace que solo tú puedas abrir."
-    }
+    },
+    "linkSettingsHint": "Contraseña y otros ajustes del enlace",
+    "moreSettings": "Más ajustes",
+    "advancedSettings": "Ajustes avanzados"
   }
 }

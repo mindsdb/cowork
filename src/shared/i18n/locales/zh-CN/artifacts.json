@@ -945,8 +945,6 @@
   },
   "shareDialog": {
     "ariaLabel": "分享 {name}",
-    "settings": "分享设置",
-    "back": "返回",
     "peopleWithAccess": "有权访问的人",
     "generalAccess": "常规访问权限",
     "roleFor": "{name} 的角色",
@@ -969,22 +967,13 @@
     },
     "general": {
       "restricted": "受限",
-      "restrictedInfo": {
-        "artifact": "只有你和上方的人可以打开。",
-        "project": "只有你和上方的人可以打开此项目。",
-        "skill": "只有你和上方的人可以使用此技能。"
-      },
       "org": "{org} 的所有人",
       "orgGeneric": "你所在组织的所有人",
-      "orgInfo": {
-        "artifact": "{org} 中任何拥有链接的人都可以{role, select, viewer {查看} other {评论}}",
-        "project": "{org} 中的任何人都可以{role, select, viewer {查看} other {编辑}}此项目",
-        "skill": "{org} 的所有人都可以使用此技能。"
-      },
       "link": "任何拿到链接的人",
-      "linkInfo": "互联网上任何拿到链接的人都能查看，无需登录。",
-      "linkInfoShared": "任何拿到链接的人都能查看。",
       "restrictedNeedsPeople": "请先添加人员：此部署不会发布只有你能打开的链接。"
-    }
+    },
+    "linkSettingsHint": "密码和其他链接设置",
+    "moreSettings": "更多设置",
+    "advancedSettings": "高级设置"
   }
 }

@@ -119,6 +119,51 @@ export function ArtifactViewerHeader({
       onClick: onOpenFolder,
     }] : []),
   ];
+
+  /* Export (the server's `exportFormats`, which cowork-server's
+     artifact_capabilities() leaves empty for a caller who can't edit, so a
+     reviewer and an ownerless artifact get none; addressed by the draft URL,
+     so no draft URL means no Export). A slide deck lists its own formats
+     instead (`deckExports`), which need no draft URL and are offered in org
+     mode too. */
+  const exportMenu = deckExport?.formats.length > 0 ? (
+    <DeckExportMenu
+      key={artifact?.id || artifact?.draftUrl}
+      formats={deckExport.formats}
+      making={deckExport.making}
+      chatBusy={deckExport.chatBusy}
+      notice={deckExport.notice}
+      onExport={deckExport.onExport}
+    />
+  ) : exportFormats.length > 0 && artifact?.draftUrl ? (
+    <ArtifactExportMenu
+      key={artifact.draftUrl}
+      draftUrl={artifact.draftUrl}
+      formats={exportFormats}
+      onExported={(format) => reportDownloaded(artifact, { entry: 'viewer', kind: 'export', format })}
+    />
+  ) : null;
+
+
+  /* The owner's Share button, or, for someone else's shared artifact
+     (ENG-4455), the same "Shared" button opening the dialog read-only (org
+     mode only, where artifacts have owners other than the viewer). Either
+     carries Export into its dialog. */
+  const shareButton = canManage && publishable ? (
+    <ArtifactShareButton
+      controller={pub}
+      title={title}
+      disabled={!orgMode && !hasActionPath}
+      disabledReason={disabledReason}
+      openRequest={shareRequest}
+      onRequestClosed={onShareRequestClosed}
+      chooseSignal={chooseSignal}
+      headerAction={exportMenu}
+    />
+  ) : !canManage && authorship && orgMode && publishable && isPublished && artifact ? (
+    <SharedArtifactButton artifact={artifact} title={title} yourRole={workspace?.capabilities?.role || null} headerAction={exportMenu} />
+  ) : null;
+
   return (
     // Three columns, 1fr auto 1fr (artifactWorkspace.css): the address pill
     // in the true centre, the title and the actions on either side.
@@ -224,24 +269,7 @@ export function ArtifactViewerHeader({
             </Tooltip>
           )
         )}
-        {canManage && publishable && (
-          <ArtifactShareButton
-            controller={pub}
-            title={title}
-            disabled={!orgMode && !hasActionPath}
-            disabledReason={disabledReason}
-            openRequest={shareRequest}
-            onRequestClosed={onShareRequestClosed}
-            chooseSignal={chooseSignal}
-          />
-        )}
-        {/* Someone else's shared artifact (ENG-4455): the same "Shared"
-            button, opening the Share dialog read-only. Org mode only, where
-            artifacts have owners other than the viewer; the owner keeps the
-            Share button above. */}
-        {!canManage && authorship && orgMode && publishable && isPublished && artifact && (
-          <SharedArtifactButton artifact={artifact} title={title} yourRole={workspace?.capabilities?.role || null} />
-        )}
+        {shareButton}
         {/* Download is a visible control on every web host, org mode included.
             Desktop opens the file in its default app instead, and keeps
             Download in the Open button's menu. */}
@@ -283,31 +311,10 @@ export function ArtifactViewerHeader({
             )}
           </div>
         )}
-        {/* Lists only the server's `exportFormats`, which cowork-server's
-            artifact_capabilities() leaves empty for a caller who can't edit,
-            so a reviewer and an ownerless artifact get no Export. An older
-            server sends no list and gets none either. The route is addressed
-            by the draft URL, so no draft URL means no Export. */}
-        {/* A slide deck lists its own formats instead (cowork-server's
-            `deckExports`): none of them goes through the export route, so
-            they need no draft URL, and org mode offers them too. */}
-        {deckExport?.formats.length > 0 ? (
-          <DeckExportMenu
-            key={artifact?.id || artifact?.draftUrl}
-            formats={deckExport.formats}
-            making={deckExport.making}
-            chatBusy={deckExport.chatBusy}
-            notice={deckExport.notice}
-            onExport={deckExport.onExport}
-          />
-        ) : exportFormats.length > 0 && artifact?.draftUrl && (
-          <ArtifactExportMenu
-            key={artifact.draftUrl}
-            draftUrl={artifact.draftUrl}
-            formats={exportFormats}
-            onExported={(format) => reportDownloaded(artifact, { entry: 'viewer', kind: 'export', format })}
-          />
-        )}
+        {/* Export lives in the Share dialog's header (ENG-5283), so a copy
+            to hand around goes past who it could be shared with first. With
+            no Share button to carry it, it stays here. */}
+        {!shareButton && exportMenu}
         {/* Download, Open and Show in folder left this menu when they became
             visible controls, so nothing appears twice. "Open in browser" and
             "Open shared link" left too: they opened the published or serve

@@ -44,7 +44,7 @@ const ARTIFACT = {
   serveUrl: '',
 };
 
-function renderHeader() {
+function renderHeader({ publishable = false } = {}) {
   render(
     <ArtifactViewerHeader
       title="Notes"
@@ -60,7 +60,7 @@ function renderHeader() {
       review={{ enabled: false, open: false, controller: { unreadCount: 0 }, onToggle: vi.fn() }}
       publication={{
         canManage: true,
-        publishable: true,
+        publishable,
         controller: { publishedUrl: '', setError: vi.fn(), loadVersions: vi.fn() },
         hasActionPath: true,
         isPublished: false,
@@ -88,6 +88,14 @@ function renderHeader() {
 afterEach(cleanup);
 
 describe('exporting from the viewer header', () => {
+  it("leaves Export to the Share dialog when there is a Share button to open it", () => {
+    renderHeader({ publishable: true });
+    expect(screen.getByRole('button', { name: /^Share/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Export/ })).toBeNull();
+  });
+
+
+  // An artifact with no Share button keeps Export in the header.
   it('records one download: the export, with its format', async () => {
     mocks.authFetch.mockResolvedValueOnce({
       ok: true,

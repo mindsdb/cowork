@@ -99,7 +99,7 @@ async function pickGeneralAccess(user, dialog, name) {
 }
 /* The skill's settings (always on) sit behind the dialog's gear. */
 async function openSettings(user, dialog) {
-  await user.click(within(dialog).getByRole('button', { name: 'Sharing settings' }));
+  await user.click(within(dialog).getByTestId('share-advanced-toggle'));
 }
 
 /* The first import of SkillsView transforms its whole module graph, which

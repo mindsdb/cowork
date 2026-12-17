@@ -945,8 +945,6 @@
   },
   "shareDialog": {
     "ariaLabel": "{name} 공유",
-    "settings": "공유 설정",
-    "back": "뒤로",
     "peopleWithAccess": "액세스 권한이 있는 사람",
     "generalAccess": "일반 액세스",
     "roleFor": "{name}의 역할",
@@ -969,22 +967,13 @@
     },
     "general": {
       "restricted": "제한됨",
-      "restrictedInfo": {
-        "artifact": "나와 위의 사람만 열 수 있습니다.",
-        "project": "나와 위의 사람만 이 프로젝트를 열 수 있습니다.",
-        "skill": "나와 위의 사람만 이 스킬을 사용할 수 있습니다."
-      },
       "org": "{org}의 모든 사람",
       "orgGeneric": "조직의 모든 사람",
-      "orgInfo": {
-        "artifact": "{org}의 누구나 링크로 {role, select, viewer {볼} other {댓글을 달}} 수 있습니다",
-        "project": "{org}의 누구나 이 프로젝트를 {role, select, viewer {볼} other {편집할}} 수 있습니다",
-        "skill": "{org}의 모든 사람이 이 스킬을 사용할 수 있습니다."
-      },
       "link": "링크가 있는 모든 사람",
-      "linkInfo": "링크가 있는 인터넷의 모든 사람이 로그인하지 않고 볼 수 있습니다.",
-      "linkInfoShared": "링크가 있는 모든 사람이 볼 수 있습니다.",
       "restrictedNeedsPeople": "먼저 사람을 추가하세요. 이 배포에서는 나만 열 수 있는 링크를 게시하지 않습니다."
-    }
+    },
+    "linkSettingsHint": "비밀번호 및 기타 링크 설정",
+    "moreSettings": "설정 더 보기",
+    "advancedSettings": "고급 설정"
   }
 }
