@@ -15,6 +15,7 @@ import {
   type ChangeAnswer, type PlanAnswer, type QuestionReply, type RuleItem, type MemoryChange, type MemoryChangeScope, type WorkItemChange,
 } from '../renderer/cowork/factory/asks/types';
 import { CHANGE_REFUSAL_KEYS, changeRefusalText } from '../renderer/cowork/factory/asks/changeCard';
+import { refusalText as libraryFolderRefusalText } from '../renderer/cowork/factory/projectSettings/FactoryProjectLibraryFolderRow';
 import { planRestartingLine } from '../renderer/cowork/factory/agent/agentPage';
 import inboxWords from './i18n/locales/en/factoryInbox.json';
 import english from './i18n/locales/en/factory.json';
@@ -327,7 +328,8 @@ import {
   COWORK_TOOLS, SIDELOAD_PATH, type AgentLatestPage, type SideloadAnswer,
   FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
   LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, PROJECT_PAGE_KINDS,
-  LIBRARY_SKIP_REASONS, LIBRARY_SKIPPED_FILES_LIMIT, type LibraryFolderRefusal, type LibraryFolderRefused, type SkippedFile,
+  LIBRARY_FOLDER_CLASH_KINDS, LIBRARY_SKIP_REASONS, LIBRARY_SKIPPED_FILES_LIMIT, type LibraryFolderClashKind,
+  type LibraryFolderRefusal, type LibraryFolderRefused, type SkippedFile,
   type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderSave,
   type ProjectLibraryFolderPlan, type ProjectLibraryFolderPlanRequest, type ProjectPageFile, type ProjectPageFileOffer,
   type ProjectPageHandOver,
@@ -4237,12 +4239,47 @@ describe('the Library folder contract with the sidecar', () => {
       'library_folder_project_pages_changed',
     ]);
     expect(PROJECT_PAGE_KINDS).toEqual(['readme', 'context', 'state', 'log']);
+    expect(LIBRARY_FOLDER_CLASH_KINDS).toEqual(['location', 'listed', 'repository', 'extra', 'library']);
   });
+
+  /* Each overlap refusal the sidecar sends, read as the window reads a 409
+     and worded as the row words it, so a renamed field or kind fails here
+     rather than reading as "Couldn’t save that change". */
+  it.each([
+    ['library_folder_project_folder', 'location', true,
+      'This folder overlaps /Users/me/code/auth, this project’s own folder (its Location), where its agents edit files without asking. Pick a folder outside it, or move this project’s chats to a new project with Move to project and Move everything, then delete this project.'],
+    ['library_folder_project_folder', 'listed', true,
+      'This folder overlaps /Users/me/code/auth, a folder this project lists, where its agents edit files without asking. Remove it from this project’s folders in this dialog, or pick a folder outside it.'],
+    ['library_folder_project_folder', 'repository', true,
+      'This folder overlaps /Users/me/code/auth, one of this project’s repositories with no remote, where its agents edit files without asking. Remove it from this project’s repositories in this dialog, or pick a folder outside it.'],
+    ['library_folder_project_folder', 'location', false,
+      'This folder overlaps /Users/me/code/auth, the Location of billing, whose agents edit files there without asking. Pick a folder outside it.'],
+    ['library_folder_project_folder', 'listed', false,
+      'This folder overlaps /Users/me/code/auth, a folder that billing lists, whose agents edit files there without asking. Remove it from the folders of billing in its Project settings, or pick a folder outside it.'],
+    ['library_folder_project_folder', 'repository', false,
+      'This folder overlaps /Users/me/code/auth, a repository of billing with no remote, whose agents edit files there without asking. Remove it from the repositories of billing in its Project settings, or pick a folder outside it.'],
+    ['library_folder_project_folder', 'extra', false,
+      'This folder overlaps /Users/me/code/auth, an extra folder of billing, whose agents read and write there without asking. Remove it from the Extra folders of billing in its Project settings, or pick a folder outside it.'],
+    ['library_folder_in_use', 'library', false,
+      'This folder overlaps /Users/me/code/auth, the Library folder of billing. A Library folder can’t change, so pick a different folder.'],
+  ] as const satisfies readonly [LibraryFolderRefusal, LibraryFolderClashKind, boolean, string][])(
+    'reads and words %s with folder_kind %s and this_project %s', (error, folderKind, thisProject, line) => {
+      const detail = {
+        error, project_name: thisProject ? 'auth' : 'billing', folder: '/Users/me/code/auth', folder_kind: folderKind,
+        this_project: thisProject,
+      };
+      const refusal = parseRefusal(detail);
+      expect(refusal).toEqual(detail);
+      expect(libraryFolderRefusalText({ t: sourceTranslator(english), refusal })).toBe(line);
+    });
 
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
   it('gives each refusal code the extras the sidecar sends with it', () => {
     type Carrying<Extra extends string> = Extract<LibraryFolderRefused, Record<Extra, unknown>>['error'];
     expectTypeOf<Carrying<'project_name'>>().toEqualTypeOf<'library_folder_project_folder' | 'library_folder_in_use'>();
+    expectTypeOf<Carrying<'folder'>>().toEqualTypeOf<'library_folder_project_folder' | 'library_folder_in_use'>();
+    expectTypeOf<Carrying<'folder_kind'>>().toEqualTypeOf<'library_folder_project_folder' | 'library_folder_in_use'>();
+    expectTypeOf<Carrying<'this_project'>>().toEqualTypeOf<'library_folder_project_folder' | 'library_folder_in_use'>();
     expectTypeOf<Carrying<'limit'>>().toEqualTypeOf<'library_folder_too_large' | 'library_folder_too_many_entries'>();
     expectTypeOf<Carrying<'path'>>().toEqualTypeOf<
       'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists'
@@ -4299,8 +4336,14 @@ describe('the Library folder contract with the sidecar', () => {
       { error: 'library_folder_worktrees_folder' },
       { error: 'library_folder_memory_folder' },
       { error: 'library_folder_agent_config' },
-      { error: 'library_folder_project_folder', project_name: 'notes' },
-      { error: 'library_folder_in_use', project_name: 'auth' },
+      { error: 'library_folder_project_folder', project_name: 'notes', folder: '/Users/me/notes', folder_kind: 'location', this_project: true },
+      { error: 'library_folder_project_folder', project_name: 'notes', folder: '/Users/me/notes/a', folder_kind: 'listed', this_project: true },
+      { error: 'library_folder_project_folder', project_name: 'notes', folder: '/Users/me/repo', folder_kind: 'repository', this_project: true },
+      { error: 'library_folder_project_folder', project_name: 'docs', folder: '/Users/me/docs', folder_kind: 'location', this_project: false },
+      { error: 'library_folder_project_folder', project_name: 'docs', folder: '/Users/me/docs/a', folder_kind: 'listed', this_project: false },
+      { error: 'library_folder_project_folder', project_name: 'docs', folder: '/Users/me/docs/r', folder_kind: 'repository', this_project: false },
+      { error: 'library_folder_project_folder', project_name: 'docs', folder: '/Users/me/docs/x', folder_kind: 'extra', this_project: false },
+      { error: 'library_folder_in_use', project_name: 'auth', folder: '/Users/me/auth', folder_kind: 'library', this_project: false },
       { error: 'library_folder_too_large', limit: LIBRARY_FOLDER_FILE_LIMIT },
       { error: 'library_folder_file_exists', path: 'findings/a.md' },
       { error: 'library_folder_unreadable' },
@@ -4331,6 +4374,7 @@ describe('the Library folder contract with the sidecar', () => {
       '  "limits": list(get_args(contract.LibraryFolderLimit)),',
       '  "skip_reasons": list(get_args(contract.LibrarySkipReason)),',
       '  "refusals": list(get_args(contract.LibraryFolderRefusal)),',
+      '  "clash_kinds": list(get_args(contract.LibraryFolderClashKind)),',
       '  "routes": sorted([m, FACTORY_PREFIX + r.path, r.response_model.__name__] for r in router.routes for m in r.methods),',
       '  "saved": dump(ProjectLibraryFolder, saved),',
       '  "listing": dump(ProjectLibraryFolderListing, listing),',
@@ -4350,6 +4394,7 @@ describe('the Library folder contract with the sidecar', () => {
     expect(contract.limits).toEqual([...LIBRARY_FOLDER_LIMITS]);
     expect(contract.skip_reasons).toEqual([...LIBRARY_SKIP_REASONS]);
     expect(contract.refusals).toEqual([...LIBRARY_FOLDER_REFUSALS]);
+    expect(contract.clash_kinds).toEqual([...LIBRARY_FOLDER_CLASH_KINDS]);
     expect(contract.routes).toEqual([
       ['GET', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolder'],
       ['PATCH', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolderListing'],

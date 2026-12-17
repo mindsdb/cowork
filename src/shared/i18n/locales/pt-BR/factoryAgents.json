@@ -212,11 +212,6 @@
   "chat": {
     "recordsDeleted": "Os registros de {name} foram excluídos, então ele não pode continuar. Inicie um novo agente."
   },
-  "harnesses": {
-    "claude_code": "Claude Code",
-    "codex_engine": "Codex",
-    "codex_tab": "Codex · sua conta"
-  },
   "stopAll": {
     "action": "Parar todos",
     "title": "Parar todos os agentes?",

@@ -1,8 +1,9 @@
 import { authFetch } from '../../api';
 import {
   FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
-  isOneOf, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, LIBRARY_PAGE_ID_PATTERN, LIBRARY_SKIP_REASONS, PROJECT_PAGE_KINDS,
-  type LibraryFolderRefused, type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderPlan,
+  isOneOf, LIBRARY_FOLDER_CLASH_KINDS, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, LIBRARY_PAGE_ID_PATTERN,
+  LIBRARY_SKIP_REASONS, PROJECT_PAGE_KINDS, type LibraryFolderRefused, type ProjectLibraryFolder,
+  type ProjectLibraryFolderListing, type ProjectLibraryFolderPlan,
   type ProjectLibraryFolderPlanRequest, type ProjectLibraryFolderSave, type ProjectPageFile, type ProjectPageFileOffer,
   type ProjectPageHandOver, type SkippedFile,
 } from '../../../../shared/factory-contract';
@@ -135,7 +136,24 @@ export class LibraryFolderError extends Error {
   }
 }
 
-/* A 409's detail, with the extra its code needs. A code the contract doesn't
+/* An overlap refusal's extras. A kind the contract doesn't give that code,
+   or a project of its own with an extra folder, which the sidecar saves,
+   throws MalformedBody. */
+function parseClash(error: 'library_folder_project_folder' | 'library_folder_in_use', fields: Record<string, unknown>): LibraryFolderRefused {
+  const clash = { project_name: text(fields.project_name), folder: text(fields.folder) };
+  const folderKind = oneOf(LIBRARY_FOLDER_CLASH_KINDS, fields.folder_kind);
+  const thisProject = flag(fields.this_project);
+  if (error === 'library_folder_in_use') {
+    if (folderKind !== 'library' || thisProject) throw new MalformedBody();
+    return { error, ...clash, folder_kind: folderKind, this_project: thisProject };
+  }
+  if (folderKind === 'library') throw new MalformedBody();
+  if (!thisProject) return { error, ...clash, folder_kind: folderKind, this_project: thisProject };
+  if (folderKind === 'extra') throw new MalformedBody();
+  return { error, ...clash, folder_kind: folderKind, this_project: thisProject };
+}
+
+/* A 409's detail, with the extras its code needs. A code the contract doesn't
    name, or a missing extra, throws MalformedBody. */
 export function parseRefusal(detail: unknown): LibraryFolderRefused {
   const fields = record(detail);
@@ -143,7 +161,7 @@ export function parseRefusal(detail: unknown): LibraryFolderRefused {
   switch (error) {
     case 'library_folder_project_folder':
     case 'library_folder_in_use':
-      return { error, project_name: text(fields.project_name) };
+      return parseClash(error, fields);
     case 'library_folder_too_large':
     case 'library_folder_too_many_entries':
       return { error, limit: count(fields.limit) };

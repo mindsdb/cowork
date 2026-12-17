@@ -98,7 +98,7 @@ function row(hit: FactorySearchHit, t: Translate, now: number, locale: string, m
       const picks = pickParts({
         harness: hit.harness,
         model: hit.model,
-        harnessName: harnessLabel((k, vars) => t('factoryAgents:' + k, vars), hit.harness),
+        harnessName: harnessLabel(t, hit.harness),
         effortName: hit.effort ? effortLabel(hit.effort) : null,
       }, models);
       /* A coordinator works on no work item, so its project says which it is. */

@@ -22,7 +22,7 @@ function row(agentRow: InboxAgent, fields: Partial<AgentRowView> = {}): AgentRow
 }
 
 const build = agent('build', ID, { group: 'needs_you', state: 'needs_you', state_since: minutesAgo(2),
-  pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true } });
+  pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true, launch_mode: 'own_login' } });
 const codex = agent('codex', ID, { name: 'Review', flow_agent: 'review', harness: 'codex_engine', permission_mode: 'full_access', group: 'working',
   pick: { model: 'gpt-5.5', effort: 'high' } });
 const anton = agent('anton', ID, { name: 'Answer', flow_agent: 'answer', harness: 'anton', group: 'idle', state: 'idle', pick: { model: 'claude-sonnet-5-5', effort: 'high' } });
@@ -66,7 +66,7 @@ describe("the work item page's agents", () => {
     expect(buildRow.querySelector('.factory-row__context')).toBeEmptyDOMElement();
     expect(buildRow).not.toHaveTextContent('Build plan');
     expect(Array.from(buildRow.querySelectorAll('.factory-chip'), chip => chip.textContent))
-      .toEqual(['Claude Code · Opus 5.5', 'XhighEffort: Xhigh, 4 of 5', 'Ultracode', '1 ask']);
+      .toEqual(['Claude · your sign-in · Opus 5.5', 'XhighEffort: Xhigh, 4 of 5', 'Ultracode', '1 ask']);
     const codexRow = screen.getByRole('button', { name: /^Review · .* · Working · / });
     expect(within(codexRow).getByText('Full access')).toBeVisible();
     expect(within(codexRow).queryByText('Ultracode')).toBeNull();
@@ -78,8 +78,8 @@ describe("the work item page's agents", () => {
   it("lists one row per agent, named in the row's order: the agent, its chips' words, its state and its time", () => {
     renderAgents();
     expect(Array.from(document.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'))).toEqual([
-      'Build · Claude Code · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting on you · Waiting 2 min',
-      'Review · Codex · GPT-5.5 · High · Full access · Working · Running 31 min', 'Answer · Anton · Sonnet 5.5 · Idle · Idle 31 min',
+      'Build · Claude · your sign-in · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting on you · Waiting 2 min',
+      'Review · Codex · MindsHub · GPT-5.5 · High · Full access · Working · Running 31 min', 'Answer · Anton · Sonnet 5.5 · Idle · Idle 31 min',
     ]);
   });
 

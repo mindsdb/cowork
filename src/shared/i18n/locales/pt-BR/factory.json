@@ -23,11 +23,11 @@
     "codexMindsHub": "Codex · MindsHub",
     "codexOwn": "Codex · sua conta",
     "anton": "Anton",
-    "claudeOwnPayer": "você paga pelo seu plano",
+    "claudeOwnPayer": "seu plano do Claude",
     "claudeMindsHubPayer": "seus créditos do MindsHub",
     "codexMindsHubPayer": "seus créditos do MindsHub",
     "codexOwnPayer": "seu plano do ChatGPT ou sua chave de API",
-    "antonPayer": "MindsHub ou sua chave de provedor",
+    "antonPayer": "seus créditos do MindsHub ou sua chave de provedor",
     "claudeOwnHelp": "Executa o Claude Code em um terminal com sua própria conta.",
     "claudeMindsHubHelp": "Executa sua instalação do Claude Code em um terminal pelo MindsHub.",
     "codexMindsHubHelp": "Usa como base o Codex de código aberto da OpenAI. Usa modelos do MindsHub e seus créditos do MindsHub. Não é preciso instalar nada.",
@@ -169,7 +169,6 @@
     "defaultModel": "Modelo padrão",
     "defaultEffort": "Esforço padrão",
     "ultracode": "Ultracode",
-    "codex": "Codex · MindsHub",
     "unsupported": "As abas do terminal exigem um Mac com Apple Silicon",
     "unsupportedBody": "Iniciar fica desativado neste Mac.",
     "cloneRequired": "Clone este repositório para iniciar um agente nele.",
@@ -835,8 +834,16 @@
         "worktreesFolder": "O Factory mantém árvores de trabalho nesta pasta, em uma pasta dentro dela ou em uma pasta que a contém. Escolha outra pasta.",
         "memoryFolder": "A pasta de memória ou a pasta de configurações do Claude Code é esta pasta, uma pasta dentro dela ou uma pasta que a contém, e os agentes salvam arquivos lá sem perguntar. Escolha outra pasta.",
         "agentConfig": "A pasta de configurações de outro agente ou ferramenta é esta pasta, uma pasta dentro dela ou uma pasta que a contém, e editar páginas aqui mudaria essas configurações. Escolha outra pasta.",
-        "projectFolder": "Os agentes de {project} editam os arquivos desta pasta sem perguntar. Escolha uma pasta fora da pasta própria de qualquer projeto, das pastas que ele lista, dos repositórios dele sem remoto e das pastas extras de outros projetos.",
-        "inUse": "Outro projeto, {project}, usa esta pasta, uma pasta dentro dela ou uma pasta que a contém. Escolha outra pasta.",
+        "clash": {
+          "thisLocation": "Esta pasta se sobrepõe a {folder}, a pasta própria deste projeto (o Local dele), onde os agentes dele editam arquivos sem perguntar. Escolha uma pasta fora dela ou mova os chats deste projeto para um novo projeto com “Mover para um projeto” e “Mover tudo” e depois exclua este projeto.",
+          "thisListed": "Esta pasta se sobrepõe a {folder}, uma pasta que este projeto lista, onde os agentes dele editam arquivos sem perguntar. Remova-a das pastas deste projeto nesta caixa de diálogo ou escolha uma pasta fora dela.",
+          "thisRepository": "Esta pasta se sobrepõe a {folder}, um dos repositórios sem remoto deste projeto, onde os agentes dele editam arquivos sem perguntar. Remova-o dos repositórios deste projeto nesta caixa de diálogo ou escolha uma pasta fora dele.",
+          "otherLocation": "Esta pasta se sobrepõe a {folder}, o Local de {project}, cujos agentes editam arquivos ali sem perguntar. Escolha uma pasta fora dela.",
+          "otherListed": "Esta pasta se sobrepõe a {folder}, uma pasta que {project} lista, cujos agentes editam arquivos ali sem perguntar. Remova-a das pastas de {project} nas Configurações do projeto dele ou escolha uma pasta fora dela.",
+          "otherRepository": "Esta pasta se sobrepõe a {folder}, um repositório sem remoto de {project}, cujos agentes editam arquivos ali sem perguntar. Remova-o dos repositórios de {project} nas Configurações do projeto dele ou escolha uma pasta fora dele.",
+          "otherExtra": "Esta pasta se sobrepõe a {folder}, uma pasta extra de {project}, cujos agentes leem e gravam ali sem perguntar. Remova-a das Pastas extras de {project} nas Configurações do projeto dele ou escolha uma pasta fora dela."
+        },
+        "inUse": "Esta pasta se sobrepõe a {folder}, a pasta da biblioteca de {project}. Uma pasta da biblioteca não pode mudar, então escolha outra pasta.",
         "tooLarge": "Com as páginas anteriores do projeto, esta pasta teria mais de {limit, number} arquivos Markdown. Escolha uma pasta menor, como as notas de um projeto.",
         "fileExists": "Esta pasta já contém {path}, onde o Cowork copiaria uma página anterior. Mova esse arquivo ou escolha outra pasta.",
         "alreadySet": "Este projeto já tem uma pasta da biblioteca.",
@@ -963,12 +970,6 @@
       "hooksTrusted": "hooks confiáveis",
       "hooksNotTrusted": "hooks não confiáveis: confie nos hooks do Cowork em /hooks"
     },
-    "harness": {
-      "claude_code": "Claude Code",
-      "codex_tab": "Codex · sua conta",
-      "codex_engine": "Codex · MindsHub",
-      "anton": "Anton"
-    },
     "watch": {
       "full": "hooks visíveis",
       "agent_list": "só visão do agente · sem hooks",
@@ -990,23 +991,11 @@
         "subagent": "de subagentes",
         "workflow": "de fluxos de trabalho"
       },
-      "paths": {
-        "claude_own_login": "Claude · seu login",
-        "claude_mindshub": "Claude · MindsHub",
-        "codex_tab": "Codex · sua conta",
-        "codex_engine": "Codex · MindsHub",
-        "anton": "Anton"
-      },
       "sources": {
         "hook": "hooks",
         "engine": "motor",
         "anton": "Anton",
         "agent_view": "visão do agente"
-      },
-      "engineerHarness": {
-        "claude_code": "Claude Code",
-        "codex": "Codex",
-        "anton": "Anton"
       }
     },
     "export": {
@@ -1893,7 +1882,6 @@
     "removeOverrideHint": "Use sua linha para todos os projetos, se houver. Caso contrário, use suas escolhas padrão.",
     "skipped": "Indisponível nesta versão",
     "yourDefaults": "Suas escolhas padrão",
-    "claudeCode": "Claude Code",
     "firstDefault": "Quando um tipo de trabalho não define escolhas.",
     "recommended": "Recomendado",
     "noneAvailable": "Esta versão não pode iniciar um agente em nenhum ambiente.",

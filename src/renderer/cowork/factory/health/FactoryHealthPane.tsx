@@ -29,8 +29,9 @@ import { useFactoryVersion } from '../useFactoryVersion';
 import { useCliVersions } from '../useCliVersions';
 import { host } from '../../../platform/host';
 import { Card } from './Card';
-import type { FactoryCoverage, SessionCoverage, TelemetryState } from './coverage';
+import { ENGINEER_HARNESS_ENTRIES, LAUNCH_PATHS_IN_MENU_ORDER, LAUNCH_PATH_ENTRIES, type FactoryCoverage, type SessionCoverage, type TelemetryState } from './coverage';
 import { agentNamesTogether } from '../agents/agentNames';
+import { harnessName } from '../harness/harnessName';
 import type { HealthSnapshot, OpenAgentRow } from './snapshot';
 import { useFactoryHealth, type HealthReading } from './useFactoryHealth';
 import { UsageSummaryCard } from './UsageSummaryCard';
@@ -199,7 +200,7 @@ function AgentRow({ t, agent, name, coverage }: {
   coverage: SessionCoverage | undefined;
 }) {
   const seen = t('health.agents.harnessWatch', {
-    harness: t(`health.harness.${agent.harness}`),
+    harness: harnessName(t, agent.harness, agent.launch_mode),
     watch: t(`health.watch.${agent.watch_level}`),
   });
   const share = hookShare(t, coverage);
@@ -290,7 +291,7 @@ function Coverage({ t, coverage }: { t: Translate; coverage: FactoryCoverage }) 
       <ul className="m-0 p-0 pt-2 list-none flex flex-col gap-1">
         {coverage.groups.map((group) => {
           const values = {
-            path: t(`health.coverage.paths.${group.launch_path}`),
+            path: t(`harnessMenu.${LAUNCH_PATH_ENTRIES[group.launch_path]}`),
             version: group.harness_version ?? DASH,
             source: t(`health.coverage.sources.${group.source}`),
             incomplete: group.incomplete_turns,
@@ -321,10 +322,11 @@ function Coverage({ t, coverage }: { t: Translate; coverage: FactoryCoverage }) 
       {coverage.engineers.length ? (
         <ul className="m-0 p-0 list-none flex flex-col gap-1 mt-1 mb-2.5">
           {coverage.engineers.map((row) => {
-            const paths = Object.entries(row.per_path)
-              .map(([path, count]) => t('health.coverage.pathCount', { count, path: t(`health.coverage.paths.${path}`) }))
-              .join(', ');
-            const values = { harness: t(`health.coverage.engineerHarness.${row.harness}`), count: row.engineers };
+            const paths = LAUNCH_PATHS_IN_MENU_ORDER.flatMap((path) => {
+              const count = row.per_path[path];
+              return count === undefined ? [] : [t('health.coverage.pathCount', { count, path: t(`harnessMenu.${LAUNCH_PATH_ENTRIES[path]}`) })];
+            }).join(', ');
+            const values = { harness: t(`harnessMenu.${ENGINEER_HARNESS_ENTRIES[row.harness]}`), count: row.engineers };
             return (
               <li key={row.harness} className="font-body text-sm text-ink">
                 {paths

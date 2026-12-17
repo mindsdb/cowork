@@ -168,8 +168,8 @@ it("switches a kind to the user's own Codex, which takes Codex's efforts and no 
 it("shows only the own Codex's default line on a build without the engine", async () => {
   host.supportsEngine.mockReturnValue(false);
   render(<FactoryDefaultsPane models={models} />);
-  await screen.findByRole('group', { name: 'Claude Code' });
-  expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label'))).toEqual(['Claude Code', 'Codex · your sign-in']);
+  await screen.findByRole('group', { name: 'Claude' });
+  expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label'))).toEqual(['Claude', 'Codex · your sign-in']);
 });
 
 /* The user's own Codex reads its own default at Start, never the engine's,
@@ -179,9 +179,9 @@ it("edits the own Codex's default on its own line, with Codex's efforts, apart f
   const user = userEvent.setup();
   vi.mocked(api.listDefaultPicks).mockResolvedValue([{ harness: 'codex', model: 'gpt', effort: 'minimal', ultracode: false }]);
   render(<FactoryDefaultsPane models={models} />);
-  await screen.findByRole('group', { name: 'Claude Code' });
+  await screen.findByRole('group', { name: 'Claude' });
   expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label')))
-    .toEqual(['Claude Code', 'Codex · MindsHub', 'Codex · your sign-in', 'Anton']);
+    .toEqual(['Claude', 'Codex · MindsHub', 'Codex · your sign-in', 'Anton']);
   const engine = within(screen.getByRole('group', { name: 'Codex · MindsHub' }));
   expect(engine.getByRole('combobox', { name: 'Model' })).toHaveTextContent('gpt');
   const own = within(screen.getByRole('group', { name: 'Codex · your sign-in' }));
@@ -220,7 +220,7 @@ it('keeps the saved value on an invalid model or refused write; settings never l
 it('labels the first available harness, saves one line per family, and saves the line with nothing picked when the last pick clears', async () => {
   const user = userEvent.setup();
   render(<FactoryDefaultsPane models={models} />);
-  const claude = within(await screen.findByRole('group', { name: 'Claude Code' }));
+  const claude = within(await screen.findByRole('group', { name: 'Claude' }));
   expect(claude.getByText('When a kind of work sets no picks.')).toBeVisible();
   expect(claude.getByRole('switch', { name: 'Ultracode' })).toBeEnabled();
   /* Each Codex path keeps its own default, and neither takes Ultracode. */
@@ -280,7 +280,7 @@ it('lets engine-only builds save an effort with the harness default model', asyn
 });
 
 it.each([
-  ['claude_code', 'Claude Code', 'claude-opus-5-5'],
+  ['claude_code', 'Claude', 'claude-opus-5-5'],
   ['codex', 'Codex · MindsHub', 'gpt-sol-6-1'],
   ['codex_tab', 'Codex · your sign-in', 'gpt-6-astra'],
 ] as const)('clears the %s model while retaining its saved effort, then saves the line with nothing picked', async (family, name, model) => {
@@ -334,14 +334,14 @@ it('reopens personal defaults with the model from an outstanding save', async ()
     return row;
   });
   const view = render(<FactoryDefaultsPane models={models} />);
-  const claude = within(await screen.findByRole('group', { name: 'Claude Code' }));
+  const claude = within(await screen.findByRole('group', { name: 'Claude' }));
   await user.click(claude.getByRole('combobox', { name: 'Model' }));
   await user.click(await screen.findByRole('option', { name: 'Sonnet 5.5' }));
   view.unmount();
   render(<FactoryDefaultsPane models={models} />);
-  expect(screen.queryByRole('group', { name: 'Claude Code' })).toBeNull();
+  expect(screen.queryByRole('group', { name: 'Claude' })).toBeNull();
   await act(async () => finish());
-  const reopened = within(await screen.findByRole('group', { name: 'Claude Code' }));
+  const reopened = within(await screen.findByRole('group', { name: 'Claude' }));
   expect(reopened.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Sonnet 5.5');
   await user.click(reopened.getByRole('switch', { name: 'Ultracode' }));
   expect(api.saveDefaultPick).toHaveBeenLastCalledWith('claude_code',
@@ -369,7 +369,7 @@ it('shows the recommended pick, marked Recommended, on a default line with no sa
   recommends();
   vi.mocked(api.listDefaultPicks).mockResolvedValue([{ harness: 'codex', model: 'gpt', effort: 'low', ultracode: false }]);
   render(<FactoryDefaultsPane models={models} />);
-  const claude = within(await screen.findByRole('group', { name: 'Claude Code' }));
+  const claude = within(await screen.findByRole('group', { name: 'Claude' }));
   expect(await claude.findByText('Recommended')).toBeVisible();
   expect(claude.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Opus 5.5');
   expect(claude.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
@@ -401,7 +401,7 @@ it("keeps a cleared default line on the harness's own defaults, saved with nothi
   recommends();
   vi.mocked(api.listDefaultPicks).mockResolvedValue([{ harness: 'claude_code', model: null, effort: 'low', ultracode: false }]);
   render(<FactoryDefaultsPane models={models} />);
-  const claude = within(await screen.findByRole('group', { name: 'Claude Code' }));
+  const claude = within(await screen.findByRole('group', { name: 'Claude' }));
   await user.click(claude.getByRole('button', { name: 'Effort' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Default effort' }));
   expect(api.saveDefaultPick).toHaveBeenCalledExactlyOnceWith('claude_code', { model: null, effort: null, ultracode: false });
@@ -415,7 +415,7 @@ it('shows a default saved with nothing picked as the harness default, untagged, 
   recommends();
   vi.mocked(api.listDefaultPicks).mockResolvedValue([{ harness: 'claude_code', model: null, effort: null, ultracode: false }]);
   render(<FactoryDefaultsPane models={models} />);
-  const claude = within(await screen.findByRole('group', { name: 'Claude Code' }));
+  const claude = within(await screen.findByRole('group', { name: 'Claude' }));
   /* The other lines have no saved default, and show theirs. */
   expect(await within(screen.getByRole('group', { name: 'Anton' })).findByText('Recommended')).toBeVisible();
   expect(claude.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Model');
@@ -431,7 +431,7 @@ it.each([
 ])('shows a default line with no saved default as the harness default, untagged, when %s', async (_case, answer) => {
   vi.mocked(readStartPrefill).mockImplementation(answer);
   render(<FactoryDefaultsPane models={models} />);
-  const claude = within(await screen.findByRole('group', { name: 'Claude Code' }));
+  const claude = within(await screen.findByRole('group', { name: 'Claude' }));
   await waitFor(() => expect(readStartPrefill).toHaveBeenCalledWith(null, null, expect.any(AbortSignal), 'claude_code'));
   await act(async () => {});
   expect(claude.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Model');

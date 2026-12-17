@@ -207,9 +207,17 @@ describe("the coordinator's page", () => {
   it("lists its properties: project, harness and model, effort, and how long it's been open", () => {
     page();
     const properties = screen.getByRole('region', { name: 'Properties' });
-    expect(properties).toHaveTextContent('ProjectgeneralHarnessClaude Code · Opus 5.5Effort');
+    expect(properties).toHaveTextContent('ProjectgeneralHarnessClaude · your sign-in · Opus 5.5Effort');
     expect(properties).toHaveTextContent('High');
     expect(properties).toHaveTextContent('Open for2 h 40 min');
+  });
+
+  it('wraps its harness and model onto a second line rather than cut them', () => {
+    page();
+    const properties = screen.getByRole('region', { name: 'Properties' });
+    const harness = within(properties).getByText('Claude · your sign-in · Opus 5.5');
+    expect(harness.tagName).toBe('DD');
+    expect(harness).toHaveClass('factory-properties__wraps');
   });
 
   it('hides and shows its right panel from the pills row', async () => {
@@ -418,7 +426,7 @@ describe('the Load card', () => {
     expect(within(card).getByText('4 agents running')).toBeVisible();
     expect(within(card).getByText('2 waiting on you')).toBeVisible();
     expect(within(card).getAllByRole('listitem').map(line => line.textContent)).toEqual([
-      'Claude Code: 2 running, both waiting on you', 'Codex: 2 running', 'Anton: none running',
+      'Claude: 2 running, both waiting on you', 'Codex · MindsHub: 2 running', 'Anton: none running',
     ]);
     expect(within(card).getByText(
       'Counts the agents that work or wait on you. Idle and stopped agents and the coordinator don’t count.')).toBeVisible();
@@ -434,7 +442,7 @@ describe('the Load card', () => {
   it('opens the Agents list filtered to a harness from its line', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { props } = page();
-    await user.click(screen.getByRole('button', { name: /^Codex: 2 running\. Show these agents/ }));
+    await user.click(screen.getByRole('button', { name: /^Codex · MindsHub: 2 running\. Show these agents/ }));
     expect(props.onOpenHarness).toHaveBeenCalledExactlyOnceWith('codex_engine');
     await user.click(screen.getByRole('button', { name: /^Anton: none running\. Show these agents/ }));
     expect(props.onOpenHarness).toHaveBeenLastCalledWith('anton');
@@ -443,7 +451,7 @@ describe('the Load card', () => {
   it("lists the user's own Codex sign-in only while it runs an agent, and says none run on a quiet harness", () => {
     page({ rows: [coordinator(), agent('t1', 'w1', { harness: 'codex_tab' })] });
     expect(screen.getAllByRole('listitem').map(line => line.textContent)).toEqual([
-      'Claude Code: none running', 'Codex: none running', 'Codex · your sign-in: 1 running', 'Anton: none running',
+      'Claude: none running', 'Codex · MindsHub: none running', 'Codex · your sign-in: 1 running', 'Anton: none running',
     ]);
     expect(screen.getByText('1 agent running')).toBeVisible();
     expect(screen.queryByText(/waiting on you/)).toBeNull();
