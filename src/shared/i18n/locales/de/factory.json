@@ -2166,5 +2166,41 @@
     "triggerElsewhere": "Projekt: {name}. {count, plural, one {# Anfrage wartet} other {# Anfragen warten}} in anderen Projekten. Projekt wechseln",
     "needsYou": "{count, plural, one {# Anfrage braucht Sie} other {# Anfragen brauchen Sie}}",
     "projectSettings": "Projekteinstellungen"
+  },
+  "claudeTrust": {
+    "question": {
+      "title": "Diesen Ordnern für Claude Code vertrauen?",
+      "lead": "Die Claude-Code-Agenten der Factory arbeiten in den Repositorys und zusätzlichen Ordnern von {project}. Claude Code fragt in jeder neuen Sitzung nach, bevor es in einem Ordner arbeitet, dem Sie nicht vertraut haben. Antworten Sie stattdessen einmal hier.",
+      "allows": "Mit Vertrauen darf Claude Code in diesem Ordner:",
+      "allowsFiles": "seine Dateien lesen, bearbeiten und ausführen;",
+      "allowsSettings": "seine {settings}-Einstellungen, Hooks und Skills laden. Ein Hook führt beim Start einer Sitzung eigenen Code aus.",
+      "holds": "Ihre Antwort gilt für Ihr eigenes Claude Code auf diesem Mac, in jeder Sitzung, nicht nur in denen der Factory.",
+      "repositories": "Repositorys",
+      "folders": "Zusätzliche Ordner",
+      "dontTrust": "Nicht vertrauen",
+      "trust": "Vertrauen",
+      "alreadyTrusted": "Claude Code vertraut ihm bereits",
+      "perSession": "Fragt in jeder Sitzung",
+      "footer": "Cowork schreibt das Vertrauen in die Einstellungen von Claude Code, wenn der nächste Claude-Code-Agent startet. Ändern Sie eine Antwort später über die Karte „Repositorys“ oder die Zeile „Zusätzliche Ordner“.",
+      "later": "Nicht jetzt",
+      "trustAll": "Allen vertrauen",
+      "save": "Antworten speichern",
+      "changed": "Ein Ordner dieser Liste gehört nicht mehr zum Projekt, deshalb hat Cowork die Liste neu gelesen. Prüfen Sie Ihre Antworten und speichern Sie sie.",
+      "saveFailed": "Ihre Antworten konnten nicht gespeichert werden. Versuchen Sie es erneut."
+    },
+    "insideLong": "In {repository}. Claude Code vertraut einem ganzen Repository oder gar nicht, deshalb fragt es in jeder Sitzung nach diesem Ordner.",
+    "insideLongUnnamed": "In einem Repository. Claude Code vertraut einem ganzen Repository oder gar nicht, deshalb fragt es in jeder Sitzung nach diesem Ordner.",
+    "insideShort": "In {repository}, deshalb fragt Claude Code in jeder Sitzung danach.",
+    "insideShortUnnamed": "In einem Repository, deshalb fragt Claude Code in jeder Sitzung danach.",
+    "row": {
+      "notTrusted": "Kein Vertrauen für Claude Code",
+      "notTrustedFolder": "Kein Vertrauen für Claude Code. Claude-Code-Agenten starten ohne diesen Ordner.",
+      "trust": "Vertrauen",
+      "trustLabel": "{name} für Claude Code vertrauen",
+      "trustFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
+      "asksEachSession": "Claude Code fragt in jeder Sitzung",
+      "answer": "Antworten",
+      "answerLabel": "Antworten, ob Claude Code in {name} arbeiten darf"
+    }
   }
 }

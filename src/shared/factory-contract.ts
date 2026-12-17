@@ -4080,10 +4080,26 @@ export interface ClaudeTrustAnswer {
   readonly trusted: boolean;
 }
 
-/* The Project's answers for the targets it holds now. A target with no
-   answer is absent. */
+/* One folder a Claude Code agent of the Project gets, which the window asks
+   about: a repository or local folder resource with a folder on this
+   computer, an extra folder, or the Project's own Library folder while its
+   Shared context is on. `target` is what an answer names, `name` the
+   resource's name or the folder's last part, and `folder` the folder desktop
+   main reads Claude Code's trust for. */
+export interface ClaudeTrustTarget {
+  readonly kind: ClaudeTrustTargetKind;
+  readonly target: string;
+  readonly name: string;
+  readonly folder: string;
+  readonly library: boolean;
+}
+
+/* The folders a Claude Code agent of the Project gets, in the order a
+   launch lists them, and the Project's answers for the targets it holds now.
+   A target with no answer is absent from `answers`. */
 export interface ClaudeTrustAnswers {
   readonly project_id: string;
+  readonly targets: readonly ClaudeTrustTarget[];
   readonly answers: readonly ClaudeTrustAnswer[];
 }
 

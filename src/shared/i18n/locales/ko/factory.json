@@ -2166,5 +2166,41 @@
     "triggerElsewhere": "프로젝트: {name}. 다른 프로젝트에서 {count, plural, other {요청 #개}}가 기다리고 있습니다. 프로젝트 전환",
     "needsYou": "{count, plural, other {응답이 필요한 요청 #개}}",
     "projectSettings": "프로젝트 설정"
+  },
+  "claudeTrust": {
+    "question": {
+      "title": "Claude Code에서 이 폴더들을 신뢰하시겠습니까?",
+      "lead": "Factory의 Claude Code 에이전트는 {project}의 저장소와 추가 폴더에서 작업합니다. Claude Code는 신뢰하지 않은 폴더에서 작업하기 전에 새 세션마다 묻습니다. 여기서 한 번만 답하세요.",
+      "allows": "신뢰하면 Claude Code가 해당 폴더에서 다음을 할 수 있습니다.",
+      "allowsFiles": "파일을 읽고, 편집하고, 실행합니다.",
+      "allowsSettings": "{settings} 설정, 후크, 스킬을 불러옵니다. 후크는 세션이 시작될 때 자체 코드를 실행합니다.",
+      "holds": "이 답은 Factory뿐 아니라 이 Mac에 있는 사용자 본인의 Claude Code의 모든 세션에 적용됩니다.",
+      "repositories": "저장소",
+      "folders": "추가 폴더",
+      "dontTrust": "신뢰 안 함",
+      "trust": "신뢰",
+      "alreadyTrusted": "Claude Code가 이미 신뢰합니다",
+      "perSession": "세션마다 묻습니다",
+      "footer": "다음 Claude Code 에이전트가 시작될 때 Cowork가 Claude Code 설정에 신뢰를 기록합니다. 답은 나중에 저장소 카드나 추가 폴더 행에서 바꿀 수 있습니다.",
+      "later": "나중에",
+      "trustAll": "모두 신뢰",
+      "save": "답 저장",
+      "changed": "이 목록의 폴더가 더 이상 프로젝트에 없어서 Cowork가 목록을 다시 읽었습니다. 답을 확인한 뒤 저장하세요.",
+      "saveFailed": "답을 저장하지 못했습니다. 다시 시도하세요."
+    },
+    "insideLong": "{repository} 안에 있습니다. Claude Code는 저장소 전체를 신뢰하거나 아예 신뢰하지 않으므로, 이 폴더는 세션마다 묻습니다.",
+    "insideLongUnnamed": "저장소 안에 있습니다. Claude Code는 저장소 전체를 신뢰하거나 아예 신뢰하지 않으므로, 이 폴더는 세션마다 묻습니다.",
+    "insideShort": "{repository} 안에 있어서 Claude Code가 세션마다 묻습니다.",
+    "insideShortUnnamed": "저장소 안에 있어서 Claude Code가 세션마다 묻습니다.",
+    "row": {
+      "notTrusted": "Claude Code에서 신뢰하지 않음",
+      "notTrustedFolder": "Claude Code에서 신뢰하지 않음. Claude Code 에이전트는 이 폴더 없이 시작합니다.",
+      "trust": "신뢰",
+      "trustLabel": "Claude Code에서 {name} 신뢰",
+      "trustFailed": "저장하지 못했습니다. 다시 시도하세요.",
+      "asksEachSession": "Claude Code가 세션마다 묻습니다",
+      "answer": "답하기",
+      "answerLabel": "Claude Code가 {name}에서 작업해도 되는지 답하기"
+    }
   }
 }

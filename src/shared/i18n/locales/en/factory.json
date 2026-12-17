@@ -2166,5 +2166,41 @@
     "triggerElsewhere": "Project: {name}. {count, plural, one {# ask waits} other {# asks wait}} in other projects. Switch project",
     "needsYou": "{count, plural, one {# ask needs you} other {# asks need you}}",
     "projectSettings": "Project settings"
+  },
+  "claudeTrust": {
+    "question": {
+      "title": "Trust these folders for Claude Code?",
+      "lead": "Factory’s Claude Code agents work in {project}’s repositories and extra folders. Claude Code asks before it works in a folder you haven’t trusted, in every new session. Answer once here instead.",
+      "allows": "Trust lets Claude Code, in that folder:",
+      "allowsFiles": "read, edit and run its files;",
+      "allowsSettings": "load its {settings} settings, hooks and skills. A hook runs its own code when a session starts.",
+      "holds": "Your answer holds for your own Claude Code on this Mac, in every session, not only Factory’s.",
+      "repositories": "Repositories",
+      "folders": "Extra folders",
+      "dontTrust": "Don’t trust",
+      "trust": "Trust",
+      "alreadyTrusted": "Claude Code already trusts it",
+      "perSession": "Asks each session",
+      "footer": "Cowork writes a Trust into Claude Code’s settings when the next Claude Code agent starts. Change an answer later from the Repositories card or the Extra folders row.",
+      "later": "Not now",
+      "trustAll": "Trust all",
+      "save": "Save answers",
+      "changed": "A folder here is no longer in this project, so Cowork read the list again. Check your answers, then save them.",
+      "saveFailed": "Couldn’t save your answers. Try again."
+    },
+    "insideLong": "Inside {repository}. Claude Code trusts a whole repository or nothing, so it asks about this folder in each session.",
+    "insideLongUnnamed": "Inside a repository. Claude Code trusts a whole repository or nothing, so it asks about this folder in each session.",
+    "insideShort": "Inside {repository}, so Claude Code asks about it in each session.",
+    "insideShortUnnamed": "Inside a repository, so Claude Code asks about it in each session.",
+    "row": {
+      "notTrusted": "Not trusted for Claude Code",
+      "notTrustedFolder": "Not trusted for Claude Code. Claude Code agents start without it.",
+      "trust": "Trust",
+      "trustLabel": "Trust {name} for Claude Code",
+      "trustFailed": "Couldn’t save. Try again.",
+      "asksEachSession": "Claude Code asks each session",
+      "answer": "Answer",
+      "answerLabel": "Answer whether Claude Code may work in {name}"
+    }
   }
 }

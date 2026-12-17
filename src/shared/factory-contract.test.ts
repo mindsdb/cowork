@@ -1744,6 +1744,10 @@ describe('the factory launch contract with the sidecar', () => {
   it.skipIf(!sidecar)("matches the paired sidecar's Claude Code folder trust route, refusal and models", () => {
     const listed = {
       project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
+      targets: [
+        { kind: 'repository', target: 'repo-a', name: 'app', folder: '/Users/me/code/app', library: false },
+        { kind: 'extra_folder', target: '/Users/me/notes', name: 'notes', folder: '/Users/me/notes', library: true },
+      ],
       answers: [{ kind: 'repository', target: 'repo-a', trusted: true }, { kind: 'extra_folder', target: '/Users/me/notes', trusted: false }],
     } satisfies ClaudeTrustAnswers;
     const write = { answers: [{ kind: 'repository', target: 'repo-b', trusted: false }] } satisfies ClaudeTrustWrite;
@@ -1758,6 +1762,7 @@ describe('the factory launch contract with the sidecar', () => {
       '    model.model_validate(body)',
       '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
       'assert set(listed["answers"][0]) == set(contract.ClaudeTrustAnswer.model_fields)',
+      'assert set(listed["targets"][0]) == set(contract.ClaudeTrustTarget.model_fields)',
       'print(json.dumps([contract.FACTORY_PROJECT_CLAUDE_TRUST_PATH, contract.CLAUDE_TRUST_TARGET_UNKNOWN,',
       '    [kind.value for kind in contract.ClaudeTrustTargetKind], contract.ClaudeTrust().model_dump(mode="json")]))',
     ].join('\n')], { input: JSON.stringify([listed, write, refused, launch]), encoding: 'utf8', timeout: 25_000 });
