@@ -1539,7 +1539,9 @@
       "writer_paused": "Waits while Factory pauses {agent}.",
       "writer_working": "Waits until {agent}’s turn ends.",
       "unsent_text": "{agent} may have your unsent text or an open menu: Send anyway, or Copy as Markdown.",
-      "input_not_clear": "{agent}’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown."
+      "input_not_clear": "{agent}’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.",
+      "input_not_clear_send_now": "Cowork can’t tell what a key left in {agent}’s input. If the input is empty, Send now types this. If not, use Copy as Markdown.",
+      "input_not_clear_held": "Cowork can’t follow what’s in {agent}’s input. This types once Cowork can follow it again, as after you send a message in {agent}’s tab. Or use Copy as Markdown."
     },
     "watch": {
       "hooks": "Waits until Cowork can tell when {agent} takes input: {cause}. Restart {agent} once that’s fixed, or Send now.",
@@ -1555,6 +1557,12 @@
       "dialog": "Waits until the dialog in {agent}’s tab closes. Answer or close it there, or Copy as Markdown."
     },
     "sendNowOff": "Send now stays off while a permission or trust dialog is open.",
+    "sendNowOffDialogCause": "Send now stays off until Cowork can follow {agent}’s input again.",
+    "sendNowOffReasons": {
+      "box_text": "Send now stays off while {agent}’s input shows text.",
+      "writer_busy": "Send now stays off until {agent} is idle.",
+      "recent_key": "Send now stays off for {seconds} seconds after a key in {agent}’s tab."
+    },
     "sending": "Sending…",
     "actions": {
       "sendNow": "Send now",

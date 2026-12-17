@@ -1539,7 +1539,9 @@
       "writer_paused": "Factory 暂停 {agent} 期间等待。",
       "writer_working": "等待 {agent} 的这一轮结束。",
       "unsent_text": "{agent} 可能有你未发送的文本或打开的菜单：可选择“仍然发送”，或“复制为 Markdown”。",
-      "input_not_clear": "{agent} 的输入框中有菜单、命令或粘贴的内容。输入框清空后会输入，也可以“复制为 Markdown”。"
+      "input_not_clear": "{agent} 的输入框中有菜单、命令或粘贴的内容。输入框清空后会输入，也可以“复制为 Markdown”。",
+      "input_not_clear_send_now": "Cowork 无法判断按键在 {agent} 的输入框中留下了什么。如果输入框为空，“立即发送”会输入这条内容。否则，请使用“复制为 Markdown”。",
+      "input_not_clear_held": "Cowork 无法跟踪 {agent} 的输入框中的内容。Cowork 能再次跟踪后会输入这条内容，例如你在 {agent} 的标签页中发送一条消息之后。也可以使用“复制为 Markdown”。"
     },
     "watch": {
       "hooks": "等待 Cowork 能判断 {agent} 何时接收输入：{cause}。解决后请重启 {agent}，或选择“立即发送”。",
@@ -1555,6 +1557,12 @@
       "dialog": "等待 {agent} 标签页中的对话框关闭。请在那里回答或关闭它，或“复制为 Markdown”。"
     },
     "sendNowOff": "权限或信任对话框打开期间，“立即发送”保持关闭。",
+    "sendNowOffDialogCause": "在 Cowork 能再次跟踪 {agent} 的输入框之前，“立即发送”保持关闭。",
+    "sendNowOffReasons": {
+      "box_text": "{agent} 的输入框中有文字期间，“立即发送”保持关闭。",
+      "writer_busy": "在 {agent} 空闲之前，“立即发送”保持关闭。",
+      "recent_key": "在 {agent} 的标签页中按键后 {seconds} 秒内，“立即发送”保持关闭。"
+    },
     "sending": "正在发送…",
     "actions": {
       "sendNow": "立即发送",

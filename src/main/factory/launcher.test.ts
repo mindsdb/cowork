@@ -379,9 +379,11 @@ function harness(options: HarnessOptions = {}): Harness {
     },
     redirects: {
       input: vi.fn(async () => []), forget: vi.fn(), pause: vi.fn(),
-      promptInput: vi.fn(() => ({ kind: 'clear' as const })), inputMark: vi.fn(() => 0), keysSince: vi.fn(() => false),
+      promptInput: vi.fn(() => ({ kind: 'clear' as const })), keyAgeMs: vi.fn(() => Infinity), inputMark: vi.fn(() => 0),
+      keysSince: vi.fn(() => false),
       coworkEnterRefused: vi.fn(), watchTakeBack: vi.fn(() => () => {}), resize: vi.fn(), submitHeld: vi.fn(() => false),
       stopKeysSince: vi.fn(() => false), userKeysSince: vi.fn(() => false), toolPending: vi.fn(() => false), coworkEnterSent: vi.fn(),
+      coworkWordsPressedOut: vi.fn(),
     },
     readEditorMode: vi.fn(async () => 'normal' as const),
     forkPtyHost: () => {
@@ -1571,7 +1573,7 @@ describe('a launch on a yes', () => {
     /* redirects.ts reads Shift+Tab as the bypass offer only in a launch that
        started in bypassPermissions (Reading.bypassLaunch). */
     it('hands the prompt reading the mode the launch started in, so only a bypassPermissions Claude Code applies reads as a bypass launch', async () => {
-      const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false } as const;
+      const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false, sinceMarkMs: null } as const;
       const handed = async (settings: ClaudePermissionKeys['settings'], harnessVersion: string | null = READY.harnessVersion) => {
         const h = harness({ keys: { ...NO_KEYS, settings }, preflight: { ...READY, harnessVersion } });
         const launcher = createFactoryLauncher(h.deps);
@@ -2969,7 +2971,7 @@ describe("a running agent's typing terminal", () => {
     const gated = new GatedHost(Promise.resolve());
     const { launcher, host } = await running({ host: () => gated, overrides: { redirects } });
     const typing = launcher.typingTerminal(SESSION);
-    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false } as const;
+    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false, sinceMarkMs: null } as const;
     await typing?.write('fix the intro');
     gated.gate = gate;
     const enter = typing?.write('\r');
@@ -2988,7 +2990,7 @@ describe("a running agent's typing terminal", () => {
     });
     const { launcher, host } = await running({ overrides: { redirects } });
     const typing = launcher.typingTerminal(SESSION);
-    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false } as const;
+    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false, sinceMarkMs: null } as const;
     await typing?.write('fix the intro');
     host.receipt = false;
     await expect(typing?.write('\r')).resolves.toBe(false);
@@ -3006,7 +3008,7 @@ describe("a running agent's typing terminal", () => {
     vi.mocked(h.deps.redirects.keysSince).mockImplementation((_sessionId, mark) => mark < 9);
     vi.mocked(h.deps.readEditorMode).mockResolvedValue('vim');
     const terminal = launcher.typingTerminal(SESSION);
-    const context = { askedSincePrompt: true, editorMode: 'vim', recentPrompts: [], screenIdleClear: false, screenGated: false } as const;
+    const context = { askedSincePrompt: true, editorMode: 'vim', recentPrompts: [], screenIdleClear: false, screenGated: false, sinceMarkMs: null } as const;
     expect(terminal?.promptInput(context)).toBe(draft);
     expect(h.deps.redirects.promptInput).toHaveBeenCalledWith(SESSION, { ...context, permissionMode: null });
     await expect(terminal?.editorMode()).resolves.toBe('vim');
@@ -3028,7 +3030,7 @@ describe("a running agent's typing terminal", () => {
     const unwatch = vi.fn();
     vi.mocked(h.deps.redirects.watchTakeBack).mockReturnValue(unwatch);
     const terminal = launcher.typingTerminal(SESSION);
-    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false } as const;
+    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false, sinceMarkMs: null } as const;
     terminal?.promptInput(context);
     expect(h.deps.redirects.promptInput).toHaveBeenCalledWith(SESSION, { ...context, permissionMode: 'bypassPermissions' });
     const onKey = vi.fn();
@@ -3173,7 +3175,42 @@ describe("a running agent's typing terminal", () => {
     expect(typing?.typedSince(later)).toBe(true);
     expect(typing?.stoppedSince(later)).toBe(false);
     expect(typing?.userKeysSince(later)).toBe(true);
-    expect(typing?.promptInput({ askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false })).toEqual({ kind: 'not_clear', cause: 'esc' });
+    expect(typing?.promptInput({ askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false, sinceMarkMs: null })).toEqual({ kind: 'not_clear', cause: 'esc' });
+  });
+
+  /* Words wider than a row of the box take a Ctrl+U for each row, which the
+     prompt log can't follow, until the typing says its presses emptied the
+     box: the log then drops the words and presses. */
+  it("drops Cowork's words that its own presses took out of the box from the session's prompt log", async () => {
+    const redirects = createRedirectCounter({
+      fetch: vi.fn(), origin: () => 'http://127.0.0.1:26866', headers: () => ({}), now: () => new Date(), timeoutMs: 1_000,
+    });
+    const { launcher } = await running({ overrides: { redirects } });
+    const typing = launcher.typingTerminal(SESSION);
+    await typing?.write('fix the intro, then the outro, then every heading between them, and keep the links as they are in each of those sections');
+    await typing?.write('\x15');
+    await typing?.write('\x15');
+    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false, sinceMarkMs: null } as const;
+    expect(typing?.promptInput(context)).toEqual({ kind: 'not_clear', cause: 'edit' });
+    typing?.coworkWordsPressedOut();
+    expect(typing?.promptInput(context)).toEqual({ kind: 'clear' });
+  });
+
+  /* The send queue reads how long ago the last thing came in the tab from
+     the typing terminal, to keep Send now off while the typing's read of
+     the key log would hold. */
+  it("answers the age of the session's last key from the key counter", async () => {
+    let at = 0;
+    const redirects = createRedirectCounter({
+      fetch: vi.fn(), origin: () => 'http://127.0.0.1:26866', headers: () => ({}), now: () => new Date(), monotonicNow: () => at,
+      timeoutMs: 1_000,
+    });
+    const { launcher } = await running({ overrides: { redirects } });
+    const typing = launcher.typingTerminal(SESSION);
+    expect(typing?.keyAgeMs()).toBe(Infinity);
+    launcher.write(SESSION, 'x');
+    at += 1_000;
+    expect(typing?.keyAgeMs()).toBe(1_000);
   });
 
   it("calls a take-back watch at each key from Cowork's Enter on, Up as up and Cowork's stop keys once the prompt's hook wait passed as other", async () => {
@@ -3517,7 +3554,7 @@ describe('a relaunch', () => {
       flagSettingsFile: `${ACCOUNT_HOME}/factory/sessions/${SESSION}/settings.json`,
     });
     expect(vi.mocked(h.deps.rewriteFolder).mock.calls[0][0].settings).toBe(`${ACCOUNT_HOME}/factory/sessions/${SESSION}/settings.json`);
-    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false } as const;
+    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false, sinceMarkMs: null } as const;
     typing.promptInput(context);
     expect(h.deps.redirects.promptInput).toHaveBeenLastCalledWith(SESSION, { ...context, permissionMode: 'plan' });
     const restored = vi.fn();
@@ -4570,7 +4607,7 @@ describe('the send queue over the launcher', () => {
       sidecar,
       storeSidecar: () => sidecar,
       typing: {
-        screen: async () => ({ turn: null, dialog: false, clear: true, blocker: null, unread: null }),
+        screen: async () => ({ turn: null, dialog: false, clear: true, boxText: false, blocker: null, unread: null }),
         typeTray: async ({ answer }) => {
           typed.push(answer.send_id);
           return { kind: 'typed', sendId: answer.send_id, agentName: answer.agent_name, state: 'typed' };

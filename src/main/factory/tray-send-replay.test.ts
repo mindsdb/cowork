@@ -951,6 +951,7 @@ class ReplayTerminal implements TypingTerminal {
     else this.counter.claudeHook(SESSION, chunk.hook);
   }
   promptInput(context: SendContext): PromptInput { return this.counter.promptInput(SESSION, { ...context, permissionMode: this.permissionMode }); }
+  keyAgeMs(): number { return this.counter.keyAgeMs(SESSION); }
   watchTakeBack(onKey: (key: TakeBackKey) => void): () => void { return this.counter.watchTakeBack(SESSION, onKey); }
   submitHeld(): boolean { return this.counter.submitHeld(SESSION); }
   async editorMode(): Promise<EditorMode> { return this.mode; }
@@ -958,6 +959,7 @@ class ReplayTerminal implements TypingTerminal {
   typedSince(mark: number): boolean { return this.counter.keysSince(SESSION, mark); }
   stoppedSince(mark: number): boolean { return this.counter.stopKeysSince(SESSION, mark); }
   userKeysSince(mark: number): boolean { return this.counter.userKeysSince(SESSION, mark); }
+  coworkWordsPressedOut(): void { this.counter.coworkWordsPressedOut(SESSION); }
   toolPending(): boolean { return this.counter.toolPending(SESSION); }
   running(): boolean { return true; }
   planGoCommand(): string | null { return null; }

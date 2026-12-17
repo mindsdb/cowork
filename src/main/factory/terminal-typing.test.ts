@@ -6,12 +6,15 @@ import { createRedirectCounter } from './redirects';
 import {
   ENTER_GAP_MS,
   ENTER_HOLD_POLL_MS,
+  fromFirstKey,
+  messageRefusal,
   PASTE_END,
   PASTE_START,
   pastedText,
   TYPED_WRITE_MAX_CHARS,
   typedKeys,
   typeMessage,
+  writtenParts,
   type ScreenAnswer,
   type TerminalWriteReceipt,
   type TypingClock,
@@ -123,8 +126,9 @@ function typing(parts: TrayPart[], harness: TypingHarness = 'claude_code', clock
   const holdEnterUntil = clock.at + holdMs;
   return {
     target, clock, screen,
-    run: (extra: Pick<TypeMessageInput, 'ownCommand'> = {}) => typeMessage({
-      parts, harness, target, clock, screenAllows: screen.allows, wallClock, holdEnterUntil, ...(mark === undefined ? {} : { mark }), ...extra,
+    /* Types over a box that held `boxBefore`, an empty one unless a test says. */
+    run: (extra: Partial<Pick<TypeMessageInput, 'boxBefore' | 'ownCommand'>> = {}) => typeMessage({
+      parts, harness, boxBefore: 'empty', target, clock, screenAllows: screen.allows, wallClock, holdEnterUntil, ...(mark === undefined ? {} : { mark }), ...extra,
     }),
   };
 }
@@ -154,6 +158,10 @@ describe('typed words', () => {
     ['direction marks (U+200E, U+200F, U+061C), dropped', 'a\u200Eb\u200Fc\u061Cd', 'abcd'],
     ['tag characters (U+E0000 to U+E007F), dropped', 'a\u{E0001}\u{E0068}\u{E0069}\u{E007F}b', 'ab'],
     ['the characters beside those ranges, kept', '\u2029\u2065\u206A\u200D\u061B\u{E0080}', '\u2029\u2065\u206A\u200D\u061B\u{E0080}'],
+    /* Joined, the two halves in each of these rows would be the tag
+       character U+E0041. */
+    ['a control between a lone high and a lone low surrogate, as two U+FFFD', 'a\uDB40\x01\uDC41b', 'a\uFFFD\uFFFDb'],
+    ['a bidi override (U+202E) between a lone high and a lone low surrogate, as two U+FFFD', 'a\uDB40\u202E\uDC41b', 'a\uFFFD\uFFFDb'],
   ])('%s', (_name, text, keys) => {
     expect(typedKeys(text)).toBe(keys);
   });
@@ -162,6 +170,118 @@ describe('typed words', () => {
     const { target, clock, run } = typing([typed('fix the intro\r\nand the outro')]);
     expect(await run()).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
     expect(target.data).toEqual(['fix the intro\nand the outro', '\r']);
+  });
+
+  /* The parts a typing names as written, from the writes before its Enter. */
+  function partsOf(writes: readonly string[]): WrittenPart[] {
+    return writes.slice(0, -1).map((data): WrittenPart => (data.startsWith(PASTE_START)
+      ? { kind: 'pasted', text: data.slice(PASTE_START.length, -PASTE_END.length) } : { kind: 'typed', text: data }));
+  }
+
+  /* Claude Code 2.1.348's focused task pill takes Enter, and the task view
+     it opens takes Enter and space, so over an empty box the first write
+     starts with a character that is neither white space nor a control
+     character, or is a paste (module header): the message's leading white
+     space, Unicode's included, goes nowhere, with the characters typedKeys
+     drops among it, across typed parts, up to its first other character or
+     its first paste, which keeps its own, and a later line break goes as
+     Ctrl+J. A leading format character that typedKeys keeps, such as
+     U+200B, or a private-use glyph such as Apple's logo (U+F8FF), goes in
+     as the first key, with the blank after it. The parts the typing names
+     as written hold what it wrote. */
+  it.each<[string, TrayPart[], string[]]>([
+    ['leading blanks', [typed('  x marks the spot')], ['x marks the spot', '\r']],
+    ['leading line breaks', [typed('\r\n\nhello from cowork\nsecond line')], ['hello from cowork\nsecond line', '\r']],
+    ['blanks and line breaks mixed', [typed(' \n\n hello')], ['hello', '\r']],
+    ['a no-break space, an ideographic space and a line separator', [typed('\u00a0\u3000\u2028x marks the spot')], ['x marks the spot', '\r']],
+    ['control and hiding characters among the blanks', [typed(' \x1b \u202e\thello')], ['hello', '\r']],
+    ['a leading tag character, which takes two code units', [typed('\u{E0041} hello')], ['hello', '\r']],
+    ['a leading zero-width space, which stays', [typed('\u200b hello')], ['\u200b hello', '\r']],
+    ['a leading Mongolian vowel separator, which stays', [typed('\u180e hello')], ['\u180e hello', '\r']],
+    ['a leading Hangul filler, which stays', [typed('\u3164 hello')], ['\u3164 hello', '\r']],
+    ['a leading soft hyphen, which stays', [typed('\u00ad hello')], ['\u00ad hello', '\r']],
+    ['a leading Apple logo, a private-use glyph, which stays', [typed('\uf8ff Notes on the launch')], ['\uf8ff Notes on the launch', '\r']],
+    ['a typed part of only white space, then a paste, which writes first', [typed(' \n'), pasted('pasted line one\npasted line two')], [
+      `${PASTE_START}pasted line one\npasted line two${PASTE_END}`, '\r',
+    ]],
+    ['a blank, then a paste that keeps its own leading white space', [typed(' '), pasted('\n  the page')], [
+      `${PASTE_START}\n  the page${PASTE_END}`, '\r',
+    ]],
+    ['white space across typed parts, up to the first word', [typed(' '), typed('\r\n'), typed('  hello'), typed(' there')], ['hello', ' there', '\r']],
+    ['white space after a paste, which stays', [typed('\n'), pasted('the page'), typed(' and\nmore')], [
+      `${PASTE_START}the page${PASTE_END}`, ' and\nmore', '\r',
+    ]],
+    ['a paste that holds nothing, then leading blanks', [pasted('\x1b'), typed('  hello')], ['hello', '\r']],
+    ['an @ token after leading blanks', [typed('  @notes')], ['@notes ', '\r']],
+    ['a later line break, as Ctrl+J', [typed('hello'), typed('\nfrom cowork')], ['hello', '\nfrom cowork', '\r']],
+  ])('never starts the first write over an empty box with white space: %s', async (_name, parts, writes) => {
+    const { target, screen, clock, run } = typing(parts);
+    expect(await run({ boxBefore: 'empty' })).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
+    expect(target.data).toEqual(writes);
+    expect(screen.asked.at(-1)).toEqual({ step: 'enter', writes: partsOf(writes).length, written: partsOf(writes) });
+    expect(writtenParts(parts, 'claude_code', 'empty')).toEqual(partsOf(writes));
+  });
+
+  /* The pill takes focus only from a Down at an empty box, so after the
+     user's draft, where a Send anyway types, the message goes whole: its
+     leading blanks as typed, and its leading line breaks as Ctrl+J, which
+     the box takes as a new line. */
+  it.each<[string, TrayPart[], string[]]>([
+    ['leading blanks', [typed(' and the outro')], [' and the outro', '\r']],
+    ['leading line breaks', [typed('\r\n\nhello from cowork')], ['\n\nhello from cowork', '\r']],
+    ['a no-break space, an ideographic space and a line separator', [typed('\u00a0\u3000\u2028x')], ['\u00a0\u3000\u2028x', '\r']],
+    ['a typed part of only white space, then a paste', [typed(' \n'), pasted('the page')], [' \n', `${PASTE_START}the page${PASTE_END}`, '\r']],
+  ])('types the leading white space after a draft: %s', async (_name, parts, writes) => {
+    const { target, screen, clock, run } = typing(parts);
+    expect(await run({ boxBefore: 'draft' })).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
+    expect(target.data).toEqual(writes);
+    expect(screen.asked.at(-1)).toEqual({ step: 'enter', writes: partsOf(writes).length, written: partsOf(writes) });
+    expect(writtenParts(parts, 'claude_code', 'draft')).toEqual(partsOf(writes));
+  });
+
+  /* send-queue.ts records a text send's text from its first key, which the
+     sidecar finds at the end of the prompt that carried it: typed alone
+     after a draft, it writes what the whole text writes over an empty box,
+     and the rest of the text stays as it is. A leading format character
+     that typedKeys keeps, such as U+200B, or a private-use glyph is that
+     first key, so the record starts with it. */
+  it.each<[string, string, string]>([
+    ['blanks and line breaks', ' \r\n\n hello from cowork', 'hello from cowork'],
+    ['Unicode white space', '\u00a0\u3000\u2028x marks the spot', 'x marks the spot'],
+    ['control and hiding characters among the blanks, and a tab after them', ' \x1b \u202e\thel\tlo', 'hel\tlo'],
+    ['a leading tag character, which takes two code units', '\u{E0041} hello', 'hello'],
+    ['a leading zero-width space, which stays', '\u200b hello', '\u200b hello'],
+    ['a leading Mongolian vowel separator, which stays', '\u180e hello', '\u180e hello'],
+    ['a leading Hangul filler, which stays', '\u3164 hello', '\u3164 hello'],
+    ['a leading soft hyphen, which stays', '\u00ad hello', '\u00ad hello'],
+    ['a leading Apple logo, a private-use glyph, which stays', '\uf8ff Notes on the launch', '\uf8ff Notes on the launch'],
+    ['an @ token', '  @notes', '@notes'],
+    ['nothing to trim', 'fix the intro\r\nand the outro', 'fix the intro\r\nand the outro'],
+  ])('records a text from its first key over an empty box: %s', (_name, text, recorded) => {
+    expect(fromFirstKey(text)).toBe(recorded);
+    expect(writtenParts([typed(recorded)], 'claude_code', 'draft')).toEqual(writtenParts([typed(text)], 'claude_code', 'empty'));
+  });
+
+  /* A message of only white space types nothing, over an empty box or a
+     draft. send-queue.ts's textRefusal refuses such a text with
+     messageRefusal before it records it, for the type IPC and an edit alike
+     (send-queue.test.ts, "a text of blanks"). */
+  it('refuses a message of only white space as empty, writing nothing', async () => {
+    for (const boxBefore of ['empty', 'draft'] as const) {
+      const { target, run } = typing([typed(' \r\n\t '), typed('\u3000\n')]);
+      expect(await run({ boxBefore })).toEqual({ kind: 'refused', reason: 'empty' });
+      expect(target.writes).toEqual([]);
+    }
+    expect(messageRefusal(' \r\n\t \u3000\n')).toBe('empty');
+    expect(fromFirstKey(' \r\n\t \u3000\n')).toBe('');
+  });
+
+  /* A Codex tab reads a paste as typed text only in its composer, so its
+     one paste keeps the message whole. */
+  it("keeps the leading white space inside a Codex tab's one paste", async () => {
+    const { target, run } = typing([typed('\n  hello')], 'codex_tab');
+    await run();
+    expect(target.data).toEqual([`${PASTE_START}\n  hello${PASTE_END}`, '\r']);
   });
 });
 
@@ -184,6 +304,7 @@ describe('pasted page text', () => {
     ['CJK and RTL, kept', '漢字 שלום', '漢字 שלום'],
     ['a bidi override and isolate, dropped', 'a\u202Eb\u2066c', 'abc'],
     ['direction marks and tags, dropped', 'a\u200Fb\u061Cc\u{E0041}', 'abc'],
+    ['a control between a lone high and a lone low surrogate, as two U+FFFD', 'a\uDB40\x07\uDC41b', 'a\uFFFD\uFFFDb'],
   ])('%s', (_name, text, inside) => {
     expect(pastedText(text)).toBe(inside);
   });
@@ -243,10 +364,16 @@ describe('a message Claude Code would read as a command', () => {
     expect(target.writes).toEqual([]);
   });
 
+  /* Claude Code drops the character at submit, but Cowork types it as a
+     key. It is the first key over an empty box (fromFirstKey), as after a
+     draft. */
   it('types a message that starts with such a character before words', async () => {
     const { target, clock, run } = typing([typed('\u200BNotes on the intro')]);
     expect(await run()).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
     expect(target.data).toEqual(['\u200BNotes on the intro', '\r']);
+    const drafted = typing([typed('\u200BNotes on the intro')]);
+    expect(await drafted.run({ boxBefore: 'draft' })).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(drafted.clock) });
+    expect(drafted.target.data).toEqual(['\u200BNotes on the intro', '\r']);
   });
 
   it('types a / or ! that is not the first character', async () => {
@@ -569,7 +696,7 @@ describe('a long typed part', () => {
   });
 
   it('cuts on a code point inside a token longer than a write, and anywhere in a token that opens no picker', async () => {
-    const long = ` @${'a'.repeat(TYPED_WRITE_MAX_CHARS + 50)} end`;
+    const long = `see @${'a'.repeat(TYPED_WRITE_MAX_CHARS + 50)} end`;
     const longTyping = typing([typed(long)]);
     await longTyping.run();
     expect(longTyping.target.data).toEqual([long.slice(0, TYPED_WRITE_MAX_CHARS), long.slice(TYPED_WRITE_MAX_CHARS), '\r']);

@@ -407,8 +407,8 @@ export interface FactoryLauncherDeps {
      ones the last run left, which every spawn waits for. */
   readonly agentProcesses?: Pick<AgentProcesses, 'sweep' | 'started' | 'exited'>;
   readonly redirects: Pick<RedirectCounter,
-    'input' | 'forget' | 'pause' | 'promptInput' | 'inputMark' | 'keysSince' | 'stopKeysSince' | 'userKeysSince' | 'coworkEnterRefused' | 'watchTakeBack'
-    | 'resize' | 'submitHeld' | 'toolPending' | 'coworkEnterSent'>;
+    'input' | 'forget' | 'pause' | 'promptInput' | 'keyAgeMs' | 'inputMark' | 'keysSince' | 'stopKeysSince' | 'userKeysSince' | 'coworkEnterRefused'
+    | 'coworkWordsPressedOut' | 'watchTakeBack' | 'resize' | 'submitHeld' | 'toolPending' | 'coworkEnterSent'>;
   /* The editor mode Claude Code's settings set for a tab (editor-mode.ts). */
   readonly readEditorMode: (request: EditorModeRequest) => Promise<EditorMode>;
   readonly quitting: () => boolean;
@@ -445,6 +445,10 @@ export interface TypingTerminal extends TypingTarget {
   /* What the user's prompt holds (redirects.ts). The terminal adds its
      launch's permission mode to the send's context. */
   promptInput(context: SendContext): PromptInput;
+  /* How long ago the last thing came in this tab that Send now's screen
+     answer waits KEY_ECHO_MS after (redirects.ts's keyAgeMs), in
+     milliseconds on the monotonic clock. */
+  keyAgeMs(): number;
   /* HostedTab.planGo, or null: the command a plan's approval types first. */
   planGoCommand(): string | null;
   /* Cowork submitted that command, so a later approval types none. */
@@ -469,6 +473,10 @@ export interface TypingTerminal extends TypingTarget {
      Cowork's stop key or a dialog's open or close, which typedSince counts
      (redirects.ts's userKeysSince). */
   userKeysSince(mark: number): boolean;
+  /* Cowork's own Ctrl+U presses emptied this tab's box of its words, as the
+     screen read after a press showed (tray-send.ts's pressOutCoworkWords),
+     so the prompt log drops them (redirects.ts's coworkWordsPressedOut). */
+  coworkWordsPressedOut(): void;
   /* The terminal's process still runs under the same launch and store. */
   running(): boolean;
   /* Why factory-m0 holds the writer's input, so Cowork types nothing, or
@@ -3648,12 +3656,14 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         planGoCommand: () => tab.planGo ?? null,
         planGoTyped() { delete tab.planGo; },
         promptInput: (context) => deps.redirects.promptInput(sessionId, { ...context, permissionMode: tab.info.permissionMode }),
+        keyAgeMs: () => deps.redirects.keyAgeMs(sessionId),
         watchTakeBack: (onKey) => deps.redirects.watchTakeBack(sessionId, onKey),
         submitHeld: () => deps.redirects.submitHeld(sessionId),
         editorMode: () => (tab.editorModeRequest ? deps.readEditorMode(tab.editorModeRequest) : Promise.resolve('unknown')),
         screen: () => (running() ? host.readScreen() : Promise.resolve(HOST_GONE)),
         stoppedSince: (mark) => deps.redirects.stopKeysSince(sessionId, mark),
         userKeysSince: (mark) => deps.redirects.userKeysSince(sessionId, mark),
+        coworkWordsPressedOut: () => deps.redirects.coworkWordsPressedOut(sessionId),
         inputMark: () => deps.redirects.inputMark(),
         typedSince: (mark) => deps.redirects.keysSince(sessionId, mark),
         toolPending: () => deps.redirects.toolPending(sessionId),

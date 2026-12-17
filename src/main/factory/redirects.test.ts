@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
 import { promptDigest } from '../../shared/claude-submit-text';
+import type { TrayPart } from '../../shared/factory-contract';
+import { KEY_ECHO_MS } from '../../shared/factory-send-queue';
 import { clearServerCredentials, publishServerCredentials } from '../server-auth';
-import { transcriptScreen } from '../../../tests/helpers/claudeScreens';
+import { ASK_OVER_TEXT_WORDS, transcriptScreen } from '../../../tests/helpers/claudeScreens';
 import type { ScreenSnapshot } from './claude-screen';
 import type { ClaudeHookSeen, HookRunEnd } from './cowork-hook';
 import {
@@ -21,7 +23,7 @@ import {
   type TakeBackKey,
 } from './redirects';
 import { RESTORE_WATCHES_MAX } from './restore-watch';
-import type { TerminalWriteReceipt } from './terminal-typing';
+import { typeMessage, type TerminalWriteReceipt } from './terminal-typing';
 
 interface RecordedCall {
   readonly url: string;
@@ -54,7 +56,9 @@ function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-function harness(answer: (call: RecordedCall) => Response = () => jsonResponse(200, { recorded: true }), now: () => Date = () => NOW) {
+function harness(
+  answer: (call: RecordedCall) => Response = () => jsonResponse(200, { recorded: true }), now: () => Date = () => NOW, monotonicNow?: () => number,
+) {
   const calls: RecordedCall[] = [];
   const deps: RedirectCounterDeps = {
     fetch: async (input, init) => {
@@ -70,6 +74,7 @@ function harness(answer: (call: RecordedCall) => Response = () => jsonResponse(2
     origin: () => 'http://127.0.0.1:26866',
     headers: () => ({ Authorization: 'Bearer token', 'X-Cowork-Window-Proof': 'proof' }),
     now,
+    ...(monotonicNow && { monotonicNow }),
     timeoutMs: 1_000,
   };
   const counter = createRedirectCounter(deps);
@@ -186,7 +191,9 @@ describe('what does not count', () => {
    A hook is the writer's own unless it names an agent. A `cols` step sets
    the terminal's width, as the launcher does at each resize. A `shows` step
    draws the rows above the input box that the screen at each later key
-   shows; with none, the key's screen read gives nothing. */
+   shows; with none, the key's screen read gives nothing. A `pressedOut`
+   step is the typing's word that Cowork's own Ctrl+U presses emptied the
+   box (coworkWordsPressedOut). */
 type PromptStep =
   | string
   | { readonly cowork: string }
@@ -198,6 +205,7 @@ type PromptStep =
   | { readonly shows: readonly string[] }
   | { readonly refused: true }
   | { readonly cols: number }
+  | { readonly pressedOut: true }
   | { readonly prompt: string; readonly queued?: boolean; readonly lateMs?: number }
   | { readonly wait: number };
 
@@ -206,9 +214,14 @@ const STEP_MS = 100;
 const HOOK_MS = 40;
 const PROMPT_CONTEXT: PromptContext = {
   askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], permissionMode: null, screenIdleClear: false, screenGated: false,
+  sinceMarkMs: null,
 };
 const ASKED: Partial<PromptContext> = { askedSincePrompt: true };
 const VIM: Partial<PromptContext> = { editorMode: 'vim' };
+const PRESSED_OUT = { pressedOut: true } as const;
+/* Words wider than a row of the box at 120 columns, the counter's width
+   until a resize, which wrap onto a second row there. */
+const WRAPPED_WORDS = 'Reply with the single word QUEUED once the build finishes, and say nothing else about the build, its logs or its tests.';
 const BYPASS: Partial<PromptContext> = { permissionMode: 'bypassPermissions' };
 const REFUSED = { refused: true } as const;
 const TURN_ENDS = new Set(['Stop', 'StopFailure', 'Interrupt']);
@@ -257,6 +270,10 @@ async function promptAfter(steps: readonly PromptStep[], context: Partial<Prompt
       counter.resize('s1', step.cols);
       continue;
     }
+    if (typeof step !== 'string' && 'pressedOut' in step) {
+      counter.coworkWordsPressedOut('s1');
+      continue;
+    }
     now += STEP_MS;
     if (typeof step === 'string') await counter.input('s1', step, { typedByCowork: false, keyScreen: keyScreen() });
     else if ('cowork' in step) await counter.input('s1', step.cowork, { typedByCowork: true });
@@ -279,6 +296,26 @@ async function promptAfter(steps: readonly PromptStep[], context: Partial<Prompt
   const input = counter.promptInput('s1', read);
   expect(calls).toHaveLength(before);
   return input;
+}
+
+/* What Cowork writes for `parts` in a Claude Code tab's empty box up to its
+   Enter (terminal-typing.ts's typeMessage), under a screen that allows each
+   write and stops the typing before Enter. */
+async function coworkWrites(parts: readonly TrayPart[]): Promise<string[]> {
+  const writes: string[] = [];
+  let at = 0;
+  await typeMessage({
+    parts, harness: 'claude_code', boxBefore: 'empty', holdEnterUntil: 0, screenAllows: async (step) => step !== 'enter',
+    target: {
+      write: async (data) => {
+        writes.push(data);
+        return { writtenAt: NOW.toISOString() };
+      },
+      toolPending: () => false, inputMark: () => 0, typedSince: () => false,
+    },
+    clock: { now: () => at, sleep: async (ms) => { at += ms; } },
+  });
+  return writes;
 }
 
 describe('what the prompt holds for a tray send', () => {
@@ -504,6 +541,24 @@ describe('what the prompt holds for a tray send', () => {
     expect(await promptAfter(steps, context)).toEqual({ kind: 'clear' });
   });
 
+  /* Cowork types no leading line break into an empty box
+     (terminal-typing.ts), the only box it presses Ctrl+U in, so Ctrl+U
+     takes its words back out as it takes typed words: Cowork's three
+     presses empty the line, and the user's two after them find it empty.
+     The words typed whole with their line breaks read clear the same way.
+     A paste of the line breaks would not: the user's first Ctrl+U after
+     Cowork's would cut into it, and Claude Code may show a paste as one
+     placeholder. */
+  it("reads Cowork's words after line breaks clear once Cowork's three Ctrl+U and the user's two took them out", async () => {
+    const written = await coworkWrites([{ kind: 'typed', text: '\n\nhello from cowork\nsecond line' }]);
+    expect(written).toEqual(['hello from cowork\nsecond line']);
+    const presses: PromptStep[] = [{ cowork: '\x15' }, { cowork: '\x15' }, { cowork: '\x15' }, '\x15', '\x15'];
+    expect(await promptAfter([...written.map((cowork) => ({ cowork })), ...presses])).toEqual({ kind: 'clear' });
+    expect(await promptAfter([{ cowork: '\n\nhello from cowork\nsecond line' }, ...presses])).toEqual({ kind: 'clear' });
+    expect(await promptAfter([{ cowork: paste('\n\n') }, { cowork: 'hello from cowork\nsecond line' }, ...presses]))
+      .toEqual({ kind: 'not_clear', cause: 'edit' });
+  });
+
   /* Claude Code 2.1.337 takes `?` on an empty input for the shortcuts help, and
      a dialog takes a digit, so neither may reach the line. */
   it.each<[string, PromptStep[], PromptInput, Partial<PromptContext>?]>([
@@ -561,12 +616,15 @@ describe('what the prompt holds for a tray send', () => {
     expect(await promptAfter(steps, context)).toEqual(input);
   });
 
-  /* Claude Code's Backspace takes a whole grapheme. */
+  /* Claude Code's Backspace takes a whole grapheme. A `/` or `!` line after
+     it names the hold, as a cause Send now never types over. */
   it.each<[string, PromptStep[], PromptInput]>([
-    ['a thumbs up with a skin tone, Backspace, then /model', ['\u{1F44D}\u{1F3FD}', '\x7f', '/model\r'], { kind: 'not_clear', cause: 'edit' }],
-    ['a flag, Backspace, then !', ['\u{1F1FA}\u{1F1F8}', '\x7f', '!'], { kind: 'not_clear', cause: 'edit' }],
-    ['e and a combining acute, Backspace, then /config', ['é', '\x7f', '/config\r'], { kind: 'not_clear', cause: 'edit' }],
-    ['a family emoji joined with ZWJ, Backspace, then a ! line', ['\u{1F468}‍\u{1F469}‍\u{1F467}', '\x7f', '!rm -rf build'], { kind: 'not_clear', cause: 'edit' }],
+    ['a thumbs up with a skin tone, Backspace', ['\u{1F44D}\u{1F3FD}', '\x7f'], { kind: 'not_clear', cause: 'edit' }],
+    ['a flag, Backspace', ['\u{1F1FA}\u{1F1F8}', '\x7f'], { kind: 'not_clear', cause: 'edit' }],
+    ['a thumbs up with a skin tone, Backspace, then /model', ['\u{1F44D}\u{1F3FD}', '\x7f', '/model\r'], { kind: 'not_clear', cause: 'command' }],
+    ['a flag, Backspace, then !', ['\u{1F1FA}\u{1F1F8}', '\x7f', '!'], { kind: 'not_clear', cause: 'command' }],
+    ['e and a combining acute, Backspace, then /config', ['é', '\x7f', '/config\r'], { kind: 'not_clear', cause: 'command' }],
+    ['a family emoji joined with ZWJ, Backspace, then a ! line', ['\u{1F468}‍\u{1F469}‍\u{1F467}', '\x7f', '!rm -rf build'], { kind: 'not_clear', cause: 'command' }],
     ["a keycap 1, Backspace, on Cowork's words", [{ cowork: 'fix 1️⃣' }, '\x7f'], { kind: 'not_clear', cause: 'edit' }],
     ['a one-code-point emoji backspaced', ['\u{1F41B}', '\x7f'], { kind: 'clear' }],
     ['a one-code-point emoji backspaced, then words', ['fix \u{1F41B}', '\x7f', 'it'], { kind: 'draft' }],
@@ -682,8 +740,8 @@ describe('what the prompt holds for a tray send', () => {
     ['Esc, just over 1 s, Esc on an empty line', [ESC, { wait: 901 }, ESC], { kind: 'clear' }],
     ['? alone, Esc, 600 ms, Esc', ['?', ESC, { wait: 500 }, ESC], { kind: 'not_clear', cause: 'menu' }],
     ['words, Esc, 600 ms, Esc', ['draft', ESC, { wait: 500 }, ESC], { kind: 'not_clear', cause: 'esc' }],
-    ['words, Esc, 600 ms, Esc, then !', ['draft', ESC, { wait: 500 }, ESC, '!'], { kind: 'not_clear', cause: 'esc' }],
-    ['words, Esc, 600 ms, Esc, then /model and Enter', ['draft', ESC, { wait: 500 }, ESC, '/model\r'], { kind: 'not_clear', cause: 'esc' }],
+    ['words, Esc, 600 ms, Esc, then !', ['draft', ESC, { wait: 500 }, ESC, '!'], { kind: 'not_clear', cause: 'command' }],
+    ['words, Esc, 600 ms, Esc, then /model and Enter', ['draft', ESC, { wait: 500 }, ESC, '/model\r'], { kind: 'not_clear', cause: 'command' }],
     ['words, Esc, 600 ms, Esc, then a prompt the writer reported', ['draft', ESC, { wait: 500 }, ESC, 'go on\r', { prompt: 'go on' }], { kind: 'clear' }],
     ['words, Esc, just under 400 ms, Esc at idle', [IDLE, 'draft', ESC, { wait: 299 }, ESC], { kind: 'clear' }],
     ['words, Esc, 400 ms, Esc at idle', [IDLE, 'draft', ESC, { wait: 300 }, ESC], { kind: 'not_clear', cause: 'esc' }],
@@ -933,9 +991,118 @@ describe('what the prompt holds for a tray send', () => {
     ['Down, Enter on a Bash ask, then a draft', [ASK_BASH, DOWN, '\r', DENIED, 'draft'], { kind: 'draft' }, DIALOG],
     ['Ctrl+R before the ask, then Down, Enter on it', ['\x12', ASK_BASH, DOWN, '\r', DENIED], { kind: 'not_clear', cause: 'recalled' }, { kind: 'not_clear', cause: 'recalled' }],
     ['Down, Enter on a Bash ask, then a prompt its hook confirms', [ASK_BASH, DOWN, '\r', DENIED, 'go on\r', { prompt: 'go on' }], CLEAR, CLEAR],
+    /* The user's Ctrl+U may have gone to the dialog, so it leaves the line,
+       even over Cowork's words. */
+    ['a draft, then Ctrl+U in a Bash ask and Esc', ['draft', ASK_BASH, '\x15', ESC, DENIED], { kind: 'draft' }, DIALOG],
+    ["Cowork's words, then the user's Ctrl+U in a Bash ask and Esc", [
+      { cowork: 'fix the intro' }, ASK_BASH, '\x15', ESC, DENIED,
+    ], { kind: 'not_clear', cause: 'cowork_words' }, DIALOG],
   ])('reads the keys a dialog took once it closes: %s', async (_name, steps, gated, ungated) => {
     expect(await promptAfter(steps, GATED)).toEqual(gated);
     expect(await promptAfter(steps, ASKED)).toEqual(ungated);
+  });
+
+  /* Claude Code 2.1.348 draws a Bash call's ask over a box that holds
+     text, and Cowork's Ctrl+U goes into that box under the ask
+     (claudeScreens.ts's askOverTextScreen), where tray-send.ts's
+     pressOutCoworkWords presses it to take Cowork's words back out. The
+     log cuts the words at it, so once the user's lone Esc answered the ask,
+     the prompt reads clear, screen check or not. */
+  it("reads the prompt clear once the user answered a Bash ask drawn over Cowork's words that its own Ctrl+U took back", async () => {
+    const steps: PromptStep[] = [
+      { hook: 'SessionStart', source: 'startup' }, { hook: 'PreToolUse', tool: 'Bash' }, { cowork: ASK_OVER_TEXT_WORDS }, { wait: 500 },
+      ASK_BASH, { cowork: '\x15' }, { wait: 2_000 }, ESC, DENIED, { wait: 10_000 },
+    ];
+    expect(await promptAfter(steps, { screenGated: true, screenIdleClear: true, sinceMarkMs: 0 })).toEqual(CLEAR);
+    expect(await promptAfter(steps)).toEqual(CLEAR);
+  });
+
+  /* Cowork's words wider than a row of the box wrap onto a second row, and
+     Claude Code's Ctrl+U deletes only the row the cursor is on, so Cowork
+     presses twice under the ask, and the log reads its presses as `edit`.
+     Once the screen read after its last press shows the box empty, the
+     typing says so (coworkWordsPressedOut), and the log drops Cowork's
+     words and presses, so once the user's lone Esc answered the ask, the
+     prompt reads clear, screen check or not. Presses that the typing never
+     saw empty the box keep the hold. */
+  it("reads the prompt clear once the user answered a Bash ask drawn over Cowork's words that wrapped past one row and its own presses took back", async () => {
+    const pressed: PromptStep[] = [
+      { hook: 'SessionStart', source: 'startup' }, { hook: 'PreToolUse', tool: 'Bash' }, { cowork: WRAPPED_WORDS }, { wait: 500 },
+      ASK_BASH, { cowork: '\x15' }, { cowork: '\x15' },
+    ];
+    const answered: PromptStep[] = [{ wait: 2_000 }, ESC, DENIED, { wait: 10_000 }];
+    const steps = [...pressed, PRESSED_OUT, ...answered];
+    expect(await promptAfter(steps, { screenGated: true, screenIdleClear: true, sinceMarkMs: 0 })).toEqual(CLEAR);
+    expect(await promptAfter(steps)).toEqual(CLEAR);
+    expect(await promptAfter([...pressed, ...answered], { screenGated: true, screenIdleClear: true, sinceMarkMs: 0 }))
+      .toEqual({ kind: 'not_clear', cause: 'edit' });
+  });
+
+  /* The user's own Ctrl+U on words that wrap past one row of the box reads
+     as it did before Cowork's presses could empty the box: as `edit` outside
+     a dialog, and inside one as a key the dialog may have taken. */
+  const EDIT: PromptInput = { kind: 'not_clear', cause: 'edit' };
+  const COWORK_WORDS: PromptInput = { kind: 'not_clear', cause: 'cowork_words' };
+  it.each<[string, PromptStep[], PromptInput, PromptInput]>([
+    ["the user's Ctrl+U on their own wrapped draft", [WRAPPED_WORDS, '\x15'], EDIT, EDIT],
+    ["the user's Ctrl+U on Cowork's wrapped words", [{ cowork: WRAPPED_WORDS }, '\x15'], EDIT, EDIT],
+    ["the user's wrapped draft, then their Ctrl+U in a Bash ask and Esc", [WRAPPED_WORDS, ASK_BASH, '\x15', ESC, DENIED], { kind: 'draft' }, DIALOG],
+    ["Cowork's wrapped words, then the user's Ctrl+U in a Bash ask and Esc", [
+      { cowork: WRAPPED_WORDS }, ASK_BASH, '\x15', ESC, DENIED,
+    ], COWORK_WORDS, DIALOG],
+    ["Cowork's wrapped words, its own Ctrl+U in a Bash ask, then the user's and Esc", [
+      { cowork: WRAPPED_WORDS }, ASK_BASH, { cowork: '\x15' }, '\x15', ESC, DENIED,
+    ], EDIT, EDIT],
+  ])("reads the user's Ctrl+U on wrapped words as before: %s", async (_name, steps, gated, ungated) => {
+    expect(await promptAfter(steps, GATED)).toEqual(gated);
+    expect(await promptAfter(steps, ASKED)).toEqual(ungated);
+  });
+
+  /* The word that Cowork's presses emptied the box drops only Cowork's own
+     words and presses, and only where no key of the user's came since the
+     words. A cause or a dialog key of the user's from before Cowork's words
+     stays, and a key of the user's after them keeps the log as it was. */
+  it.each<[string, PromptStep[], PromptInput, PromptInput]>([
+    ["Up before Cowork's wrapped words", [
+      UP, { cowork: WRAPPED_WORDS }, ASK_BASH, { cowork: '\x15' }, { cowork: '\x15' }, PRESSED_OUT, ESC, DENIED,
+    ], { kind: 'not_clear', cause: 'recalled' }, { kind: 'not_clear', cause: 'recalled' }],
+    ["Down in a Bash ask before Cowork's wrapped words, then Enter on the ask", [
+      ASK_BASH, DOWN, { cowork: WRAPPED_WORDS }, { cowork: '\x15' }, { cowork: '\x15' }, PRESSED_OUT, '\r', DENIED,
+    ], CLEAR, DIALOG],
+    ["the user's key in the ask between Cowork's wrapped words and its presses", [
+      { cowork: WRAPPED_WORDS }, ASK_BASH, 'x', { cowork: '\x15' }, { cowork: '\x15' }, PRESSED_OUT, ESC, DENIED,
+    ], EDIT, EDIT],
+    ["the user's Ctrl+U in the ask between Cowork's presses", [
+      { cowork: WRAPPED_WORDS }, ASK_BASH, { cowork: '\x15' }, '\x15', { cowork: '\x15' }, PRESSED_OUT, ESC, DENIED,
+    ], EDIT, EDIT],
+    /* Claude Code 2.1.337's ask hides the box, so the user answers it
+       before Cowork presses. */
+    ["the user's Esc that answered the ask before Cowork's press on its words", [
+      { cowork: 'fix the intro' }, ASK_BASH, ESC, DENIED, { cowork: '\x15' }, PRESSED_OUT,
+    ], CLEAR, CLEAR],
+    ["the user's Esc that answered the ask before Cowork's presses on its wrapped words", [
+      { cowork: WRAPPED_WORDS }, ASK_BASH, ESC, DENIED, { cowork: '\x15' }, { cowork: '\x15' }, PRESSED_OUT,
+    ], EDIT, EDIT],
+  ])("keeps what the user's keys made once Cowork's presses emptied the box: %s", async (_name, steps, gated, ungated) => {
+    expect(await promptAfter(steps, GATED)).toEqual(gated);
+    expect(await promptAfter(steps, ASKED)).toEqual(ungated);
+  });
+
+  /* The words its presses took back out no longer count toward the log's
+     bound of 1,048,576 characters, so a long paste the user makes after them
+     still reads as their draft. What the log keeps from before Cowork's
+     words still counts: the user's words that their own Ctrl+U emptied the
+     line of stay in the log, so a paste that fills the bound with them
+     reads as their draft, and one a character longer as overflow. */
+  it("counts only the user's paste toward the log's bound once Cowork's presses took its own long words back out", async () => {
+    const typed: PromptStep[] = [{ cowork: 'x'.repeat(600_000) }, { cowork: '\x15' }];
+    const pasted = paste('y'.repeat(600_000));
+    expect(await promptAfter([...typed, PRESSED_OUT, pasted])).toEqual({ kind: 'draft' });
+    expect(await promptAfter([...typed, pasted])).toEqual({ kind: 'not_clear', cause: 'overflow' });
+    const kept = 'fix the intro';
+    const before: PromptStep[] = [kept, '\x15', ...typed, PRESSED_OUT];
+    expect(await promptAfter([...before, paste('y'.repeat(1_048_576 - kept.length))])).toEqual({ kind: 'draft' });
+    expect(await promptAfter([...before, paste('y'.repeat(1_048_576 - kept.length + 1))])).toEqual({ kind: 'not_clear', cause: 'overflow' });
   });
 
   /* Enter on a / command may open its picker, and Esc Esc on an empty line
@@ -962,6 +1129,9 @@ describe('what the prompt holds for a tray send', () => {
     ['/model, then Ctrl+X, whose pending chord no screen shows', ['/model\r', '\x18'], COMMAND, COMMAND],
     ['the rewind list, then Ctrl+X', [ESC, ESC, '\x18'], MENU, MENU],
     ["/model, Esc, then Cowork's words", ['/model\r', ESC, { cowork: 'fix the intro' }], { kind: 'not_clear', cause: 'cowork_words' }, COMMAND],
+    ["/model, Esc, then Cowork's words that its own Ctrl+U took back", [
+      '/model\r', ESC, { cowork: 'fix the intro' }, { cowork: '\x15' },
+    ], CLEAR, COMMAND],
     ['/model, Esc, then a prompt the writer reported', ['/model\r', ESC, 'go on\r', { prompt: 'go on' }], CLEAR, CLEAR],
     ['the rewind list, Esc, then a prompt the writer reported', [ESC, ESC, ESC, 'go on\r', { prompt: 'go on' }], CLEAR, CLEAR],
   ])("reads the keys a picker may have taken by the screen check: %s", async (_name, steps, gated, ungated) => {
@@ -1171,7 +1341,8 @@ describe('what the prompt holds for a tray send', () => {
     counter.pause('s1');
     expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'paused' });
     expect(counter.promptInput('s1', thawed)).toEqual({ kind: 'clear' });
-    /* Keys after the pause still count, whatever the screen read. */
+    /* Keys after the pause still count on that screen, except a recalled
+       key old enough to show there (below). */
     await typeChunks('s1', 'draft');
     expect(counter.promptInput('s1', thawed)).toEqual({ kind: 'draft' });
     await typeChunks('s1', '\x15');
@@ -1192,7 +1363,8 @@ describe('what the prompt holds for a tray send', () => {
     counter.claudeHook('s1', hookSeen('SessionStart', null, { source: 'startup' }));
     expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'recalled' });
     expect(counter.promptInput('s1', idleClear)).toEqual({ kind: 'clear' });
-    /* Keys after the start still count, whatever the screen read. */
+    /* Keys after the start still count on that screen, except a recalled
+       key old enough to show there (below), and an Up of any age. */
     await typeChunks('s1', 'draft');
     expect(counter.promptInput('s1', idleClear)).toEqual({ kind: 'draft' });
     await typeChunks('s1', '\x15' + UP);
@@ -1267,6 +1439,427 @@ describe('what the prompt holds for a tray send', () => {
     expect(counter.promptInput('s2', PROMPT_CONTEXT)).toEqual({ kind: 'clear' });
     counter.claudeHook('s2', hookSeen('PostToolUse'));
     expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'dialog' });
+  });
+});
+
+/* A Down, as CSI or SS3, a Ctrl+N or a Ctrl+_ draws what it recalled in
+   the box, so a send's screen read that shows the box clear while the
+   writer is idle, KEY_ECHO_MS or more after the key, shows it left nothing
+   there. Ctrl+R opens a history search, which reads under its own rule. */
+describe("a recalled key old enough to show on a send's screen read", () => {
+  const CTRL_O = '\x0f';
+  const CTRL_S = '\x13';
+  const RECALLED: PromptInput = { kind: 'not_clear', cause: 'recalled' };
+  const CLEAR: PromptInput = { kind: 'clear' };
+
+  /* A counter whose monotonic clock starts at 0 and moves only as the test
+     moves it, while its wall clock stands still. */
+  function timed() {
+    let at = 0;
+    const { counter, typeChunks } = harness(undefined, () => NOW, () => at);
+    return { counter, typeChunks, wait: (ms: number) => { at += ms; }, moveTo: (ms: number) => { at = ms; } };
+  }
+
+  /* A send's read on a screen that shows the box clear while the writer is
+     idle, whose input mark came `sinceMarkMs` before it. */
+  function idleClear(sinceMarkMs: number | null): PromptContext {
+    return { ...PROMPT_CONTEXT, screenIdleClear: true, screenGated: true, sinceMarkMs };
+  }
+
+  it.each([
+    ['Down', DOWN], ['Down as SS3', '\x1bOB'], ['Ctrl+N', '\x0e'], ['Ctrl+_', '\x1f'],
+  ])('reads %s that came exactly 5 s before the mark as gone, and holds it 4.9 s before', async (_name, key) => {
+    const aged = timed();
+    await aged.typeChunks('s1', key);
+    /* The mark came 1.5 s before the read, 5 s after the key. */
+    aged.wait(6_500);
+    expect(aged.counter.promptInput('s1', idleClear(1_500))).toEqual(CLEAR);
+    const fresh = timed();
+    await fresh.typeChunks('s1', key);
+    fresh.wait(6_400);
+    expect(fresh.counter.promptInput('s1', idleClear(1_500))).toEqual(RECALLED);
+  });
+
+  it.each([['Up', UP], ['Ctrl+P', '\x10']])('holds %s of any age, which may take a queued prompt back', async (_name, key) => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', key);
+    wait(60_000);
+    expect(counter.promptInput('s1', idleClear(0))).toEqual(RECALLED);
+  });
+
+  /* Ctrl+R's history search is no key the rule covers: a search left open,
+     one Esc closed on its match, and one Ctrl+C closed before any hook
+     showed the turn each hold past KEY_ECHO_MS, where an old Down reads
+     gone. */
+  it.each<[string, string[]]>([
+    ['left open', ['\x12', 'dep']], ['closed with Esc', ['\x12', 'dep', ESC]], ['closed with Ctrl+C', ['\x12', 'dep', '\x03']],
+  ])('holds an old Ctrl+R search %s on a screen read that shows the box clear while the writer is idle', async (_name, keys) => {
+    const { counter, typeChunks, wait } = timed();
+    for (const key of keys) await typeChunks('s1', key);
+    /* The mark came 1.5 s before the read, KEY_ECHO_MS after the last key. */
+    wait(KEY_ECHO_MS + 1_500);
+    expect(counter.promptInput('s1', idleClear(1_500))).toEqual(RECALLED);
+    wait(60_000);
+    expect(counter.promptInput('s1', idleClear(0))).toEqual(RECALLED);
+  });
+
+  it.each<[string, (t: ReturnType<typeof timed>) => Promise<void>, PromptInput]>([
+    ['a second old Down', async (t) => { await t.typeChunks('s1', DOWN); }, CLEAR],
+    ['a later Ctrl+S', async (t) => { await t.typeChunks('s1', CTRL_S); }, { kind: 'not_clear', cause: 'stash' }],
+    ['a later Ctrl+O, an edit the counter cannot follow', async (t) => { await t.typeChunks('s1', CTRL_O); }, { kind: 'not_clear', cause: 'edit' }],
+    ['a later Tab', async (t) => { await t.typeChunks('s1', '\t'); }, { kind: 'not_clear', cause: 'menu' }],
+    ['a fresh Up', async (t) => { t.wait(9_000); await t.typeChunks('s1', UP); }, RECALLED],
+    ['a fresh Down', async (t) => { t.wait(9_000); await t.typeChunks('s1', DOWN); }, RECALLED],
+  ])('reads an old Down on its own, so %s after it still reads as itself', async (_name, after, expected) => {
+    const t = timed();
+    await t.typeChunks('s1', DOWN);
+    t.wait(100);
+    await after(t);
+    /* The mark comes 10 s after the first Down, under 1 s after a fresh key. */
+    t.moveTo(10_000);
+    expect(t.counter.promptInput('s1', idleClear(0))).toEqual(expected);
+  });
+
+  it("holds an old Down when the send's screen read doesn't show the box clear while the writer is idle", async () => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', DOWN);
+    wait(60_000);
+    expect(counter.promptInput('s1', { ...idleClear(0), screenIdleClear: false })).toEqual(RECALLED);
+  });
+
+  it.each([
+    ['no mark', null], ['a mark from the future', -10_000], ['a mark of no time', NaN],
+  ])('holds an old Down for a send with %s', async (_name, sinceMarkMs) => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', DOWN);
+    wait(60_000);
+    expect(counter.promptInput('s1', idleClear(sinceMarkMs))).toEqual(RECALLED);
+  });
+
+  it('holds an old Down that a counter with no monotonic clock timed by nothing, whatever the wall clock read', async () => {
+    let now = NOW;
+    const { counter, typeChunks } = harness(undefined, () => now);
+    await typeChunks('s1', DOWN);
+    now = new Date(NOW.getTime() + 60_000);
+    expect(counter.promptInput('s1', idleClear(0))).toEqual(RECALLED);
+  });
+
+  it.each<[string, (t: ReturnType<typeof timed>) => Promise<void>]>([
+    ['came before it opened', async (t) => {
+      await t.typeChunks('s1', DOWN);
+      t.counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+    }],
+    ['went to it', async (t) => {
+      t.counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+      await t.typeChunks('s1', DOWN);
+    }],
+  ])('holds an old Down that %s while a dialog a hook opened is still open', async (_name, play) => {
+    const t = timed();
+    await play(t);
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', idleClear(0))).toEqual({ kind: 'not_clear', cause: 'dialog' });
+    /* Once a hook closes the dialog, the Down holds nothing. */
+    t.counter.claudeHook('s1', hookSeen('Stop'));
+    expect(t.counter.promptInput('s1', idleClear(0))).toEqual(CLEAR);
+  });
+
+  /* Claude Code's folder trust dialog, answered with Down then Enter,
+     comes before its SessionStart, which the counter never sees under the
+     cold hook command. */
+  it("reads the trust dialog's Down and Enter as gone with no launch start, once the Down is old enough", async () => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', DOWN);
+    wait(300);
+    await typeChunks('s1', '\r');
+    wait(4_000);
+    expect(counter.promptInput('s1', idleClear(0))).toEqual(RECALLED);
+    wait(1_000);
+    expect(counter.promptInput('s1', idleClear(0))).toEqual(CLEAR);
+    expect(counter.promptInput('s1', { ...idleClear(0), screenIdleClear: false })).toEqual(RECALLED);
+  });
+
+  it('reads a Down after the launch started as gone once it is old enough', async () => {
+    const { counter, typeChunks, wait } = timed();
+    counter.claudeHook('s1', hookSeen('SessionStart', null, { source: 'startup' }));
+    await typeChunks('s1', DOWN);
+    wait(5_000);
+    expect(counter.promptInput('s1', idleClear(0))).toEqual(CLEAR);
+  });
+});
+
+/* The user's Send now on an input_not_clear hold (SendContext.screenOverKeys):
+   a send's screen read that shows the box clear while the writer is idle
+   answers for the log's cause, once no key came in the tab within
+   KEY_ECHO_MS before the send's input mark. A paste, a dialog, a `/` line
+   and vim mode's keys still hold. */
+describe("Send now's screen answer for the key log's hold", () => {
+  const CLEAR: PromptInput = { kind: 'clear' };
+
+  /* A counter whose monotonic clock starts at 0 and moves only as the test
+     moves it, while its wall clock stands still. */
+  function timed() {
+    let at = 0;
+    const { counter, typeChunks } = harness(undefined, () => NOW, () => at);
+    return { counter, typeChunks, wait: (ms: number) => { at += ms; } };
+  }
+
+  /* Send now's read on a screen that shows the box clear while the writer
+     is idle, whose input mark came `sinceMarkMs` before it. */
+  function sendNow(sinceMarkMs: number | null, more: Partial<PromptContext> = {}): PromptContext {
+    return { ...PROMPT_CONTEXT, screenIdleClear: true, screenGated: true, sinceMarkMs, screenOverKeys: true, ...more };
+  }
+
+  it.each<[string, string, PromptInput]>([
+    ['an Up', UP, { kind: 'not_clear', cause: 'recalled' }],
+    ['a Ctrl+P', '\x10', { kind: 'not_clear', cause: 'recalled' }],
+    ['a Ctrl+S', '\x13', { kind: 'not_clear', cause: 'stash' }],
+    ['a Ctrl+O', '\x0f', { kind: 'not_clear', cause: 'edit' }],
+    ['a Tab', '\t', { kind: 'not_clear', cause: 'menu' }],
+  ])('reads the prompt clear over %s 6 s before the mark, which holds every other send', async (_name, key, held) => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', key);
+    wait(6_000);
+    expect(counter.promptInput('s1', sendNow(0))).toEqual(CLEAR);
+    expect(counter.promptInput('s1', sendNow(0, { screenOverKeys: false }))).toEqual(held);
+    expect(counter.promptInput('s1', { ...sendNow(0), screenOverKeys: undefined })).toEqual(held);
+  });
+
+  it('reads the prompt clear once the last key came exactly KEY_ECHO_MS before the mark, and holds it a moment less', async () => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', UP);
+    /* The mark came 1.5 s before the read. */
+    wait(KEY_ECHO_MS + 1_400);
+    expect(counter.promptInput('s1', sendNow(1_500))).toEqual({ kind: 'not_clear', cause: 'recalled' });
+    wait(100);
+    expect(counter.promptInput('s1', sendNow(1_500))).toEqual(CLEAR);
+  });
+
+  /* The log reads only its first cause, so a key after it is timed on its
+     own. */
+  it.each([
+    ['a letter', 'x'], ['a Down', DOWN], ['an Enter', '\r'],
+  ])('holds an old Up while %s came 1 s before the mark', async (_name, key) => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', UP);
+    wait(9_000);
+    await typeChunks('s1', key);
+    wait(1_000);
+    expect(counter.promptInput('s1', sendNow(0))).toEqual({ kind: 'not_clear', cause: 'recalled' });
+    wait(KEY_ECHO_MS - 1_000);
+    expect(counter.promptInput('s1', sendNow(0))).toEqual(CLEAR);
+  });
+
+  it('holds while a stop key Cowork pressed for the user came within KEY_ECHO_MS before the mark', async () => {
+    const { counter, wait } = timed();
+    await counter.input('s1', '\x1b', { typedByCowork: true, asKey: true });
+    wait(1_000);
+    expect(counter.promptInput('s1', sendNow(0))).toEqual({ kind: 'not_clear', cause: 'esc' });
+    wait(KEY_ECHO_MS);
+    expect(counter.promptInput('s1', sendNow(0))).toEqual(CLEAR);
+  });
+
+  it.each<[string, (t: ReturnType<typeof timed>) => Promise<void>, Partial<PromptContext>, PromptInput]>([
+    ['a paste that hasn’t ended', async (t) => { await t.typeChunks('s1', '\x1b[200~use the staging'); }, {},
+      { kind: 'not_clear', cause: 'paste_open' }],
+    ['a dialog a hook opened', async (t) => { t.counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash' })); }, {},
+      { kind: 'not_clear', cause: 'dialog' }],
+    ['a `/` line', async (t) => { await t.typeChunks('s1', '/compact'); }, {}, { kind: 'not_clear', cause: 'command' }],
+    ['vim mode’s keys', async (t) => { await t.typeChunks('s1', 'i'); }, VIM, { kind: 'not_clear', cause: 'vim_keys' }],
+  ])('holds %s, whatever the screen shows', async (_name, play, more, held) => {
+    const t = timed();
+    await play(t);
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', sendNow(0, more))).toEqual(held);
+  });
+
+  it('holds a draft the log follows, which Send anyway types after', async () => {
+    const { counter, typeChunks, wait } = timed();
+    await typeChunks('s1', 'my draft');
+    wait(60_000);
+    expect(counter.promptInput('s1', sendNow(0))).toEqual({ kind: 'draft' });
+  });
+
+  /* Cowork's own words, which no Enter sent, hold the log with no key of
+     the user's. */
+  it("holds when the send's screen read doesn't show the box clear while the writer is idle, though no key ever came", async () => {
+    const { counter, wait } = timed();
+    await counter.input('s1', 'fix the intro', { typedByCowork: true });
+    wait(60_000);
+    expect(counter.promptInput('s1', sendNow(0, { screenIdleClear: false }))).toEqual({ kind: 'not_clear', cause: 'cowork_words' });
+    expect(counter.promptInput('s1', sendNow(0))).toEqual(CLEAR);
+  });
+
+  it.each([
+    ['no mark', null], ['a mark from the future', -10_000], ['a mark of no time', NaN],
+  ])('holds for a send with %s, though no key ever came', async (_name, sinceMarkMs) => {
+    const { counter, wait } = timed();
+    await counter.input('s1', 'fix the intro', { typedByCowork: true });
+    wait(60_000);
+    expect(counter.promptInput('s1', sendNow(sinceMarkMs))).toEqual({ kind: 'not_clear', cause: 'cowork_words' });
+  });
+
+  it('holds an old Up in a counter with no monotonic clock', async () => {
+    let now = NOW;
+    const { counter, typeChunks } = harness(undefined, () => now);
+    await typeChunks('s1', UP);
+    now = new Date(NOW.getTime() + 60_000);
+    expect(counter.promptInput('s1', sendNow(0))).toEqual({ kind: 'not_clear', cause: 'recalled' });
+  });
+
+  type Timed = ReturnType<typeof timed>;
+  type Step = (t: Timed) => Promise<void>;
+  /* A cause the screen answers for: its name, the step that gives it, and
+     the hold it gives. */
+  type Forgiven = readonly [string, Step, PromptInput];
+  const TAB: Forgiven = ['a Tab', async (t) => { await t.typeChunks('s1', '\t'); }, { kind: 'not_clear', cause: 'menu' }];
+  const CTRL_O: Forgiven = ['a Ctrl+O', async (t) => { await t.typeChunks('s1', '\x0f'); }, { kind: 'not_clear', cause: 'edit' }];
+  const AN_UP: Forgiven = ['an Up', async (t) => { await t.typeChunks('s1', UP); }, { kind: 'not_clear', cause: 'recalled' }];
+  const CTRL_S: Forgiven = ['a Ctrl+S', async (t) => { await t.typeChunks('s1', '\x13'); }, { kind: 'not_clear', cause: 'stash' }];
+  const REFUSED_ENTER: Forgiven = ["Cowork's Enter the pty refused", async (t) => {
+    await t.counter.input('s1', 'fix the intro', { typedByCowork: true });
+    await t.counter.input('s1', '\r', { typedByCowork: true });
+    t.counter.coworkEnterRefused('s1');
+  }, { kind: 'not_clear', cause: 'cowork_words' }];
+  /* A held cause after a forgiven one: both names, both steps, the
+     forgiven cause's hold, the held cause's answer, and the context. */
+  type HeldAfter = [string, string, Step, PromptInput, Step, PromptInput, Partial<PromptContext>];
+  function heldAfter([name, first, forgiven]: Forgiven, thenName: string, then: Step, answer: PromptInput, more: Partial<PromptContext> = {}): HeldAfter {
+    return [name, thenName, first, forgiven, then, answer, more];
+  }
+  const COMMAND: PromptInput = { kind: 'not_clear', cause: 'command' };
+  const DIALOG: PromptInput = { kind: 'not_clear', cause: 'dialog' };
+
+  /* A cause the screen can't answer for names the hold wherever it came
+     since the last clean point, in place of the forgiven cause before it,
+     so every reader of the answer sees it: the typing's log line, the
+     queue's item, and the window, which keeps Send now off for it. */
+  it.each<HeldAfter>([
+    ...[TAB, CTRL_O, AN_UP, CTRL_S, REFUSED_ENTER].map((forgiven) => heldAfter(forgiven, 'a `/` line', async (t) => {
+      await t.typeChunks('s1', '/compact');
+    }, COMMAND)),
+    heldAfter(TAB, 'a `!` line', async (t) => { await t.typeChunks('s1', '!ls'); }, COMMAND),
+    heldAfter(AN_UP, 'a pasted `/` line', async (t) => { await t.typeChunks('s1', paste('/model')); }, COMMAND),
+    heldAfter(TAB, 'a paste that hasn’t ended', async (t) => { await t.typeChunks('s1', '\x1b[200~use the staging'); },
+      { kind: 'not_clear', cause: 'paste_open' }),
+    heldAfter(CTRL_O, 'a dialog a hook opened', async (t) => {
+      t.counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+    }, DIALOG),
+    heldAfter(CTRL_S, 'a dialog that took a Ctrl+X and closed', async (t) => {
+      t.counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+      await t.typeChunks('s1', '\x18');
+      t.counter.claudeHook('s1', hookSeen('Stop'));
+    }, DIALOG),
+    heldAfter(REFUSED_ENTER, 'vim mode’s keys', async (t) => { await t.typeChunks('s1', 'i'); }, { kind: 'not_clear', cause: 'vim_keys' }, VIM),
+  ])('holds %s followed by %s, which names the hold', async (_name, _then, first, forgiven, then, answer, more) => {
+    const t = timed();
+    await first(t);
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', sendNow(0, more))).toEqual(CLEAR);
+    expect(t.counter.promptInput('s1', { ...sendNow(0, more), screenOverKeys: false })).toEqual(forgiven);
+    await then(t);
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', sendNow(0, more))).toEqual(answer);
+    expect(t.counter.promptInput('s1', { ...sendNow(0, more), screenOverKeys: false })).toEqual(answer);
+  });
+
+  /* Ctrl+U may empty a `/` line, but the counter stopped following the
+     line at the Tab, so the `/` names the hold. The same keys with words in
+     place of the `/` line read clear for Send now. */
+  it.each<[string, string, PromptInput, PromptInput]>([
+    ['a `/` line', '/compact', COMMAND, COMMAND],
+    ['words', 'abc', { kind: 'not_clear', cause: 'menu' }, CLEAR],
+  ])('reads a Tab, then %s, then Ctrl+U', async (_name, line, held, answer) => {
+    const t = timed();
+    await t.typeChunks('s1', '\t', line, '\x15');
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', { ...sendNow(0), screenOverKeys: false })).toEqual(held);
+    expect(t.counter.promptInput('s1', sendNow(0))).toEqual(answer);
+  });
+
+  /* The dropped keys may have left anything in the box, so Send now never
+     types over an overflowed log; a confirmed submit is its next clean
+     point. */
+  it('holds an overflowed log until a confirmed submit, whatever the screen shows', async () => {
+    const t = timed();
+    const confirmed = { recentPrompts: [{ at: NOW, digest: promptDigest('go on'), queued: false, drainedAt: null }] };
+    await t.typeChunks('s1', '\t', '\x0c'.repeat(5_000));
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', sendNow(0))).toEqual({ kind: 'not_clear', cause: 'overflow' });
+    await t.typeChunks('s1', '\t');
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', sendNow(0))).toEqual({ kind: 'not_clear', cause: 'overflow' });
+    await t.typeChunks('s1', 'go on', '\r', '\t');
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', sendNow(0, confirmed))).toEqual(CLEAR);
+    expect(t.counter.promptInput('s1', { ...sendNow(0, confirmed), screenOverKeys: false })).toEqual({ kind: 'not_clear', cause: 'menu' });
+  });
+
+  /* The queue reads the age to keep Send now off while the typing's own
+     read would hold (keyAgeMs). */
+  it("answers the age of the last thing in the tab that Send now's screen answer waits after", async () => {
+    const t = timed();
+    expect(t.counter.keyAgeMs('s1')).toBe(Infinity);
+    await t.typeChunks('s1', 'x');
+    t.wait(1_000);
+    expect(t.counter.keyAgeMs('s1')).toBe(1_000);
+    expect(t.counter.keyAgeMs('s2')).toBe(Infinity);
+    await t.counter.input('s1', 'fix the intro', { typedByCowork: true });
+    t.wait(200);
+    expect(t.counter.keyAgeMs('s1')).toBe(200);
+    await t.counter.input('s1', ESC, { typedByCowork: true, asKey: true });
+    t.wait(300);
+    expect(t.counter.keyAgeMs('s1')).toBe(300);
+    t.counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+    t.wait(400);
+    expect(t.counter.keyAgeMs('s1')).toBe(400);
+    t.counter.forget('s1');
+    expect(t.counter.keyAgeMs('s1')).toBe(Infinity);
+  });
+
+  it('answers 0 for the age in a counter with no monotonic clock, whose screen answer never reads a prompt clear', async () => {
+    const { counter, typeChunks } = harness();
+    expect(counter.keyAgeMs('s1')).toBe(0);
+    await typeChunks('s1', 'x');
+    expect(counter.keyAgeMs('s1')).toBe(0);
+  });
+
+  /* A confirmed submit is a clean point, so a `/` line before it holds
+     nothing after it. */
+  it('reads the prompt clear over a Tab after a confirmed submit that followed a `/` line', async () => {
+    const t = timed();
+    const confirmed = { recentPrompts: [{ at: NOW, digest: promptDigest('go on'), queued: false, drainedAt: null }] };
+    await t.typeChunks('s1', '\t', '/compact', '\x15', 'go on', '\r');
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', sendNow(0, confirmed))).toEqual(CLEAR);
+    await t.typeChunks('s1', '\t');
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', sendNow(0, confirmed))).toEqual(CLEAR);
+    expect(t.counter.promptInput('s1', { ...sendNow(0, confirmed), screenOverKeys: false })).toEqual({ kind: 'not_clear', cause: 'menu' });
+  });
+
+  /* Cowork's own words and Enter, and a hook that opens or closes a
+     dialog, change the box as a key does, so Send now waits KEY_ECHO_MS
+     after each. */
+  it.each<[string, ((t: Timed) => void) | null, (t: Timed) => Promise<void>]>([
+    ["Cowork's words", null, async (t) => { await t.counter.input('s1', 'fix the intro', { typedByCowork: true }); }],
+    ["Cowork's Enter", null, async (t) => { await t.counter.input('s1', '\r', { typedByCowork: true }); }],
+    ['a hook that opened a dialog a later hook closed as a key would', null, async (t) => {
+      t.counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+      t.counter.claudeHook('s1', hookSeen('Stop'));
+    }],
+    ['a hook that closed a dialog no key closes', (t) => { t.counter.claudeHook('s1', hookSeen('Elicitation')); }, async (t) => {
+      t.counter.claudeHook('s1', hookSeen('Stop'));
+    }],
+  ])('holds while %s came within KEY_ECHO_MS before the mark', async (_name, before, late) => {
+    const t = timed();
+    await t.typeChunks('s1', UP);
+    before?.(t);
+    t.wait(60_000);
+    await late(t);
+    t.wait(1_000);
+    expect(t.counter.promptInput('s1', sendNow(0))).toEqual({ kind: 'not_clear', cause: 'recalled' });
+    t.wait(KEY_ECHO_MS - 1_000);
+    expect(t.counter.promptInput('s1', sendNow(0))).toEqual(CLEAR);
   });
 });
 

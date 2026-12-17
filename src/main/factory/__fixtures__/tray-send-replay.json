@@ -4669,7 +4669,8 @@
         "writer_state": "idle"
       },
       "screen": "bash-dialog",
-      "reason": "input_not_clear"
+      "reason": "input_not_clear",
+      "detail": "screen"
     }
   ]
 }

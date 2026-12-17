@@ -3,9 +3,11 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
-  ASK_OVER_TEXT_WORDS, SCREEN_MANIFEST, askOverTextScreen, fixtureScreen, fixtureScreens, inputScreen, renderScreen, tallBoxScreen,
-  transcriptScreen,
+  ASK_OVER_TEXT_WORDS, CONFIG_DIR_WORDS, DEV_RUN_FOLDER, RELEASE_FOLDER, SCREEN_MANIFEST, SCREEN_MANIFEST_348, askOverTextScreen, configDirWarning,
+  fixtureScreen, fixtureScreen348, fixtureScreens, fixtureScreens348, inputScreen, keyDrawScreens, renderScreen, tallBoxScreen, transcriptScreen,
+  warningRows, withRowsUnderBox,
 } from '../../../tests/helpers/claudeScreens';
+import { mindshubConfigDir } from '../coding-resume';
 import {
   DIALOG_MARKERS,
   HOOKLESS_DIALOGS,
@@ -34,12 +36,15 @@ import {
   type ScreenMessagePart,
   type ScreenSnapshot,
 } from './claude-screen';
+import type { EditorMode } from './redirects';
 import { skeletonOf } from './screen-skeleton';
 
 /*
  * The screen check against Claude Code 2.1.337's own output: the recorded
  * launches and round 6's captured text that tests/helpers/claudeScreens.ts
  * replays, and a few drawn screens for the edges the recordings don't reach.
+ * Claude Code 2.1.348's recordings, which the helper replays too, have their
+ * own section below.
  * The drawn screens for DIALOG_MARKERS use rows the recordings show.
  */
 
@@ -502,6 +507,427 @@ describe('the screen check on Claude Code 2.1.337 fixtures', () => {
     expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'blocked', blocker: 'interrupting_enter' });
     expect(screenReadyForEnter(screen, 'normal')).toBe(false);
     expect(screenTypable(screen, 'normal')).toBe(false);
+  });
+});
+
+/* Config folders of the user's own, which coding-resume.ts's
+   ownClaudeConfig keeps for a tab outside MindsHub, with blanks in their
+   paths: one under the home folder, which Claude Code prints from `~`, and
+   one outside it. A MindsHub tab's folders, the warning's words and its
+   rows come from tests/helpers/claudeScreens.ts. */
+const USER_FOLDER = '~/Library/Application Support/Claude Code/my settings';
+const USER_FOLDER_OUTSIDE = '/Volumes/Work Drive/team claude config';
+
+/* The warning's rows as a named dev run's MindsHub tab showed them at 83,
+   128 and 187 columns, with the run's name and the folder's id replaced by
+   text of the same length. At 83 columns the path is longer than a row, so
+   Claude Code cuts it where the row ends. */
+const CONFIG_DIR_WARNING_DRAWN: ReadonlyArray<readonly [number, readonly string[]]> = [
+  [83, [
+    '  ⚠ ~/.claude/CLAUDE.md and ~/.claude/rules no longer load here because',
+    '  CLAUDE_CONFIG_DIR is set · to keep using CLAUDE.md, add @~/.claude/CLAUDE.md to',
+    '  ~/.cowork-factory-test/claude-mindshub/00000000-0000-4000-8000-000000000000/CL',
+    '  AUDE.md',
+  ]],
+  [128, [
+    '  ⚠ ~/.claude/CLAUDE.md and ~/.claude/rules no longer load here because CLAUDE_CONFIG_DIR is set · to keep using CLAUDE.md,',
+    '  add @~/.claude/CLAUDE.md to ~/.cowork-factory-test/claude-mindshub/00000000-0000-4000-8000-000000000000/CLAUDE.md',
+  ]],
+  [187, [
+    '  ⚠ ~/.claude/CLAUDE.md and ~/.claude/rules no longer load here because CLAUDE_CONFIG_DIR is set · to keep using CLAUDE.md, add @~/.claude/CLAUDE.md to',
+    '  ~/.cowork-factory-test/claude-mindshub/00000000-0000-4000-8000-000000000000/CLAUDE.md',
+  ]],
+];
+
+/* The mode line the MindsHub tab showed under the warning, and a manual
+   mode line short enough for a row at 29 columns. */
+const AUTO_MODE_LINE = '  ⏵⏵ auto mode on (shift+tab to cycle)';
+const MANUAL_MODE_LINE = '  ⏸ manual mode on';
+
+/* A finished turn over an empty box, with `rows` under the box over the
+   mode line, as the MindsHub tab showed the warning. */
+function warnedScreen(cols: number, rows: readonly string[], modeLine = AUTO_MODE_LINE): Promise<ScreenSnapshot> {
+  const rule = '─'.repeat(cols);
+  return renderScreen(cols, 30, ['✻ Cooked for 34s · done 9:18 AM', '', rule, '❯ ', rule, ...rows, modeLine].join('\r\n'));
+}
+
+describe("Claude Code 2.1.348's CLAUDE_CONFIG_DIR warning under the box", () => {
+  it.each(CONFIG_DIR_WARNING_DRAWN)('wraps the warning as the tab drew it at %i columns', (cols, drawn) => {
+    expect(warningRows(configDirWarning(DEV_RUN_FOLDER), cols)).toEqual(drawn);
+  });
+
+  /* The warning's rows and the mode line pass FOOTER_ROWS_MAX wherever the
+     warning takes three rows or more. */
+  it.each<[number, string, string, number]>([
+    [83, 'dev run', DEV_RUN_FOLDER, 4], [100, 'dev run', DEV_RUN_FOLDER, 3], [120, 'dev run', DEV_RUN_FOLDER, 3],
+    [187, 'dev run', DEV_RUN_FOLDER, 2], [83, 'release', RELEASE_FOLDER, 3], [100, 'release', RELEASE_FOLDER, 3],
+    [120, 'release', RELEASE_FOLDER, 2], [187, 'release', RELEASE_FOLDER, 2],
+  ])('reads the warning over the mode line as clear at %i columns (%s)', async (cols, _name, folder, count) => {
+    const rows = warningRows(configDirWarning(folder), cols);
+    expect(rows).toHaveLength(count);
+    const screen = await warnedScreen(cols, rows);
+    expect(readInputArea(screen)?.below).toEqual([...rows, AUTO_MODE_LINE]);
+    expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'clear' });
+    expect(screenClear(screen, 'normal')).toBe(true);
+  });
+
+  /* The rows are left out by their structure, for any POSIX config folder,
+     so a tab whose user set CLAUDE_CONFIG_DIR reads its empty box clear at
+     any width. Each path wraps at its blanks, and the warning takes three
+     rows or more under 112 and 103 columns. */
+  it.each<[string, string, number]>([
+    ['under the home folder', USER_FOLDER, 83], ['outside the home folder', USER_FOLDER_OUTSIDE, 74],
+  ])("reads the warning for a config folder of the user's own %s, with blanks in its path, as clear at every width from 29 to 260", async (_where, folder, tall) => {
+    const misread: number[] = [];
+    let threeRowsOrMore = 0;
+    for (let cols = 29; cols <= 260; cols += 1) {
+      const rows = warningRows(configDirWarning(folder), cols);
+      if (rows.length >= 3) threeRowsOrMore += 1;
+      const screen = await warnedScreen(cols, rows, MANUAL_MODE_LINE);
+      const below = readInputArea(screen)?.below;
+      if (JSON.stringify(below) !== JSON.stringify([...rows, MANUAL_MODE_LINE]) || !screenClear(screen, 'normal')) misread.push(cols);
+    }
+    expect(threeRowsOrMore).toBe(tall);
+    expect(misread).toEqual([]);
+  }, 30_000);
+
+  /* At 29 columns, the narrowest coordinator, the recorded launch
+     narrow-29 cuts its mode line short and draws the effort on a row of its
+     own. The dev run's path is cut across four rows, and the user's folder
+     wraps at its blanks. */
+  it.each<[string, string, number]>([
+    ['dev run', DEV_RUN_FOLDER, 11], ["the user's own folder", USER_FOLDER, 10],
+  ])("reads the warning over the recorded 29-column launch's footer as clear (%s)", async (_name, folder, count) => {
+    const launch = await renderScreen(29, 30, readFileSync(join(SCREENS_DIR, 'narrow-29.ansi')));
+    const rows = warningRows(configDirWarning(folder), 29);
+    expect(rows).toHaveLength(count);
+    const screen = withRowsUnderBox(launch, rows, 'over');
+    expect(readInputArea(screen)?.below).toEqual([...rows, '  ⏸ manual mode on · ? for…', '         ◐ medium · /effort']);
+    expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'clear' });
+  });
+
+  /* Cowork's MindsHub config folders as its own function names them
+     (coding-resume.ts's mindshubConfigDir): in an account's data root under
+     the home folder, and in a second account's root outside it, where
+     Claude Code prints the path whole. At 83 columns each warning takes
+     three rows or more, so a miss would read as a menu. */
+  it.each<[string, string]>([
+    ["a release's account, under the home folder", mindshubConfigDir('~/.cowork')],
+    ["a second account's root, outside the home folder", mindshubConfigDir('/Volumes/Work/.cowork/accounts/acct-2')],
+  ])("reads the warning for Cowork's config folder of %s as clear", async (_name, folder) => {
+    const rows = warningRows(configDirWarning(folder), 83);
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    expect(readScreenVerdict(await warnedScreen(83, rows), 'normal')).toEqual({ kind: 'clear' });
+  });
+
+  /* Another notice can start as the warning does. */
+  it("leaves out the warning's rows under another notice that starts as it does", async () => {
+    const notice = '  ⚠ ~/.claude/settings.json could not be read';
+    const screen = await warnedScreen(83, [notice, ...warningRows(configDirWarning(DEV_RUN_FOLDER), 83)]);
+    expect(readInputArea(screen)?.below[0]).toBe(notice);
+    expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'clear' });
+  });
+
+  /* The status line's rows as sl2-idle-empty shows them. The rows after the
+     warning's last row still count. */
+  it("leaves out only the warning's rows, wherever they start among the footer's rows", async () => {
+    const statusLine = ['  model haiku | dir proj', '  ctx 12 pct | cost 0.01'];
+    const screen = await warnedScreen(83, [...statusLine, ...warningRows(configDirWarning(DEV_RUN_FOLDER), 83)]);
+    expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'clear' });
+    const twoStatusLines = await warnedScreen(83, [...statusLine, ...warningRows(configDirWarning(DEV_RUN_FOLDER), 83), ...statusLine]);
+    expect(readScreenVerdict(twoStatusLines, 'normal')).toEqual({ kind: 'blocked', blocker: 'menu' });
+  });
+
+  it.each(['shortcuts-help', 'slash-menu', 'at-menu', 'team-focused'])('reads the warning with %s still as a menu', async (label) => {
+    const { screen, editorMode } = await fixtureScreen(label);
+    const rows = warningRows(configDirWarning(DEV_RUN_FOLDER), screen.cols);
+    for (const at of ['over', 'after'] as const) {
+      expect(readScreenVerdict(withRowsUnderBox(screen, rows, at), editorMode), at).toEqual({ kind: 'blocked', blocker: 'menu' });
+    }
+  });
+
+  /* Every recorded state whose box shows something that blocks typing: the
+     menus, the @ file list, the history search, the 2.1.349 pickers' search
+     over the box, a dialog under the box, shell mode and the footer's
+     hints. Each reads the same, and reads the turn the same, with the
+     warning for the user's own folder under the box's rule, over the rows
+     there, or after the footer's last row, at every width from 29 to 260.
+     A dialog or a picker that takes the box's place draws no footer, so no
+     warning shows with it. */
+  it('reads every recorded menu, @ list, search and dialog under a box the same with the warning, at every width from 29 to 260', async () => {
+    const blocked = [...await REPLAYED, ...await fixtureScreens348()]
+      .filter(({ screen, editorMode }) => readInputArea(screen) !== null && readScreenVerdict(screen, editorMode).kind === 'blocked')
+      .map(({ label, screen, editorMode }) => ({ label, screen, editorMode, word: verdictWord(screen, editorMode), turn: readScreenTurn(screen, editorMode) }));
+    expect(blocked).toHaveLength(34);
+    const changed: string[] = [];
+    for (let cols = 29; cols <= 260; cols += 1) {
+      const rows = warningRows(configDirWarning(USER_FOLDER), cols);
+      for (const { label, screen, editorMode, word, turn } of blocked) {
+        for (const at of ['over', 'after'] as const) {
+          const warned = withRowsUnderBox(screen, rows, at);
+          if (verdictWord(warned, editorMode) !== word || readScreenTurn(warned, editorMode) !== turn) changed.push(`${label} ${at} ${cols}`);
+        }
+      }
+    }
+    expect(changed).toEqual([]);
+  }, 30_000);
+
+  /* Rows that don't read as the warning's whole text count every row: a
+     near miss of its words, its words without ~/.claude/rules (Claude
+     Code's strings word it so too, but no recording shows it drawn),
+     another file at the path's end, a relative path, a Windows path, whose
+     form the rule doesn't read (no recording shows the warning on Windows),
+     a row indented other than two blanks, and a warning read before its
+     last row drew, alone or with a row of the @ file list after it, four
+     blanks in as the recordings draw it or two blanks in, even one that
+     names the CLAUDE.md in a folder of the shape of Cowork's. A row
+     indented otherwise or an @ row ends the run with no last row rather
+     than being skipped, so the warning's last row drawn after such rows
+     counts too. Text after the path counts as its own rows, and the
+     warning's rows through the path drop out only when the path ends a
+     row; at 83 columns it doesn't, so the run reaches the @ row and every
+     row counts. */
+  const cut = warningRows(configDirWarning(DEV_RUN_FOLDER), 83).slice(0, -1);
+  it.each<[string, readonly string[]]>([
+    ['one word changed', warningRows(configDirWarning(DEV_RUN_FOLDER).replace('load here', 'load there'), 83)],
+    ['another config variable', warningRows(configDirWarning(DEV_RUN_FOLDER).replace('CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_CONFIG_DIR'), 83)],
+    ['its words without ~/.claude/rules', warningRows(configDirWarning(DEV_RUN_FOLDER, CONFIG_DIR_WORDS.replace('and ~/.claude/rules no longer load', 'no longer loads')), 83)],
+    ["another file at the path's end", warningRows(configDirWarning(DEV_RUN_FOLDER).replace(/CLAUDE\.md$/u, 'AGENTS.md'), 83)],
+    ['a relative path', warningRows(configDirWarning('work/report/claude config'), 83)],
+    ['a Windows path', warningRows(`${CONFIG_DIR_WORDS} C:\\Users\\me\\AppData\\Roaming\\claude config\\CLAUDE.md`, 83)],
+    ['a Windows path under the home folder', warningRows(`${CONFIG_DIR_WORDS} ~\\.cowork\\claude-mindshub\\project-1\\CLAUDE.md`, 83)],
+    ['its last row drawn four blanks in', [...cut, '    AUDE.md']],
+    ['its last row not drawn yet', cut],
+    ['its last row drawn after rows of the @ file list four blanks in', [
+      ...cut, '    + notes.txt', '    + .claude/', '    * Explore (agent)             Fast read-only search agent', '  AUDE.md',
+    ]],
+    ['its last row drawn after an @ row two blanks in', [...cut, '  + notes.txt', '  AUDE.md']],
+    ['its last row not drawn yet, then an @ row', [...cut, '    + docs/CLAUDE.md']],
+    ['its last row not drawn yet, then an @ row two blanks in', [...cut, '  + docs/CLAUDE.md']],
+    ["its last row not drawn yet, then an @ row for the CLAUDE.md in a folder of Cowork's shape", [...cut, '    + vendor/claude-mindshub/project-1/CLAUDE.md']],
+    ["its last row not drawn yet, then an @ row two blanks in for the CLAUDE.md in a folder of Cowork's shape", [...cut, '  + vendor/claude-mindshub/project-1/CLAUDE.md']],
+    ['text after its path, then an @ row two blanks in', [...warningRows(`${configDirWarning(DEV_RUN_FOLDER)} (see /memory)`, 83), '  + docs/CLAUDE.md']],
+  ])('counts the rows of a warning with %s, so it reads as a menu at 83 columns', async (_case, rows) => {
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    expect(readScreenVerdict(await warnedScreen(83, rows), 'normal')).toEqual({ kind: 'blocked', blocker: 'menu' });
+  });
+
+  /* The @ file list's "+ " ends the run wherever a row starts with it, so
+     the warning for a config folder of the user's own whose path holds a
+     " + " word counts every row at a width that wraps that word to a row's
+     start (CONFIG_DIR_WARNING's one known cost). At 41 and 42 columns the
+     warning then takes six rows, so the screen reads as a menu and holds
+     the send. At 167 and 168 columns the word starts the second of two
+     rows, which with the mode line stay within FOOTER_ROWS_MAX. */
+  it("counts every row of the warning for a user's folder whose path wraps a \" + \" word to a row's start", async () => {
+    const folder = '~/work/Claude + Codex/config';
+    expect(warningRows(configDirWarning(folder), 41).slice(-2)).toEqual(['  @~/.claude/CLAUDE.md to ~/work/Claude', '  + Codex/config/CLAUDE.md']);
+    const plusFirst: number[] = [];
+    const notClear: string[] = [];
+    for (let cols = 29; cols <= 260; cols += 1) {
+      const rows = warningRows(configDirWarning(folder), cols);
+      if (rows.some((row) => row.startsWith('  + '))) plusFirst.push(cols);
+      const word = verdictWord(await warnedScreen(cols, rows, MANUAL_MODE_LINE), 'normal');
+      if (word !== 'clear') notClear.push(`${cols} ${word}`);
+    }
+    expect(plusFirst).toEqual([41, 42, 167, 168]);
+    expect(notClear).toEqual(['41 menu', '42 menu']);
+  }, 30_000);
+
+  /* At 90 columns the path ends its row, so the rows through it drop out,
+     and the text after it and the @ row count with the mode line: three
+     rows, and a fourth reads as a menu. */
+  it('drops the rows through the path when the path ends a row, and counts the text after it as its own rows', async () => {
+    const rows = [...warningRows(`${configDirWarning(DEV_RUN_FOLDER)} (see /memory)`, 90), '  + docs/CLAUDE.md'];
+    expect(rows.slice(2)).toEqual([`  ${DEV_RUN_FOLDER}/CLAUDE.md`, '  (see /memory)', '  + docs/CLAUDE.md']);
+    expect(readScreenVerdict(await warnedScreen(90, rows), 'normal')).toEqual({ kind: 'clear' });
+    expect(readScreenVerdict(await warnedScreen(90, [...rows, '  + docs/README.md']), 'normal')).toEqual({ kind: 'blocked', blocker: 'menu' });
+  });
+});
+
+/*
+ * The screen check against Claude Code 2.1.348's recordings
+ * (claude-screens-2.1.348.json), which tests/helpers/claudeScreens.ts
+ * replays as it replays 2.1.337's: the folder trust dialog, the keys the
+ * key log records as `recalled` on an empty box, a background shell's
+ * footer pill, and what a typed key, a typed chunk, a paste and other keys
+ * do while the pill has focus.
+ */
+
+const REPLAYED_348 = fixtureScreens348();
+
+/* The verdict's kind, or the blocker of a blocked one. */
+function verdictWord(screen: ScreenSnapshot, editorMode: EditorMode): string {
+  const verdict = readScreenVerdict(screen, editorMode);
+  return verdict.kind === 'blocked' ? verdict.blocker : verdict.kind;
+}
+
+/* The states where Down moved focus from the empty box to the footer's
+   pill for the background shell. */
+const PILL_FOCUSED = [
+  'v348-pill-focused', 'v348-pill-focused-2', 'v348-pill-focused-3', 'v348m-pill-focused', 'v348m-pill-focused-3',
+  'v348p-pill-focused',
+];
+
+/* Whether the footer under the box shows the pill's focus. */
+function pillFocused(screen: ScreenSnapshot): boolean {
+  return readInputArea(screen)?.below.some((row) => row.includes('enter to view tasks')) ?? false;
+}
+
+describe("the screen check on Claude Code 2.1.348's recordings", () => {
+  it('covers the trust dialog, the keys on an empty box and the focused task pill', async () => {
+    expect(SCREEN_MANIFEST_348.claude_code).toBe('2.1.348');
+    const labels = (await REPLAYED_348).map((replayed) => replayed.label);
+    expect(labels).toHaveLength(50);
+    expect(new Set(labels).size).toBe(50);
+    expect(labels).toEqual(expect.arrayContaining([
+      'v348-trust-dialog', 'v348-trust-yes', 'v348-idle-after-trust', 'v348-down-no-panel', 'v348m-idle-after-trust',
+      'v348m-down-no-panel', 'v348-idle-shell', 'v348-pill-typed', 'v348p-pill-typed-chunk', 'v348p-pill-pasted',
+      'v348-task-view', 'v348p-pill-ctrl-r', ...PILL_FOCUSED,
+    ]));
+  });
+
+  it('measures both ways: no false clear, no false ready and no false hold in 50 states', async () => {
+    const replayed = (await REPLAYED_348).map((r) => ({
+      label: r.label, truth: r.truth, check: r.check,
+      clear: screenClear(r.screen, r.editorMode), ready: screenReadyForEnter(r.screen, r.editorMode),
+    }));
+    const falseClears = replayed.filter((r) => r.clear && !r.truth.clear).map((r) => r.label);
+    const falseReady = replayed.filter((r) => r.ready && !r.truth.ready).map((r) => r.label);
+    const falseHolds = replayed.filter((r) => (r.truth.clear && !r.clear) || (r.truth.ready && !r.ready)).map((r) => r.label);
+    const offCheck = replayed.filter((r) => r.clear !== r.check.clear || r.ready !== r.check.ready).map((r) => r.label);
+    expect({ falseClears, falseReady, falseHolds, offCheck }).toEqual({ falseClears: [], falseReady: [], falseHolds: [], offCheck: [] });
+  });
+
+  it('reads the turn each recording shows: 36 right and none wrong', async () => {
+    const named = (await REPLAYED_348).filter((r) => r.turn !== undefined);
+    const wrong = named.filter((r) => readScreenTurn(r.screen, r.editorMode) !== r.turn).map((r) => r.label);
+    expect(named).toHaveLength(36);
+    expect(wrong).toEqual([]);
+  });
+
+  /* Auto mode's footer shows "(shift+tab to cycle)" where manual mode shows
+     "? for shortcuts", and no turn has finished yet, so the empty box right
+     after the trust dialog shows no sign of the turn in auto mode. */
+  it('reads the empty box right after the trust dialog as clear, with no turn in auto mode and idle in manual mode', async () => {
+    for (const [label, turn] of [['v348-idle-after-trust', null], ['v348m-idle-after-trust', 'idle']] as const) {
+      const { screen, editorMode } = await fixtureScreen348(label);
+      expect(readScreenVerdict(screen, editorMode), label).toEqual({ kind: 'clear' });
+      expect(readScreenTurn(screen, editorMode), label).toBe(turn);
+    }
+  });
+
+  /* The focus on the task pill returns to the box with the first typed
+     key, so it reads as the box's (claude-screen.ts's header, `menu`). */
+  it.each(PILL_FOCUSED)('reads %s, where Down focused the task pill, as clear', async (label) => {
+    const { screen, editorMode } = await fixtureScreen348(label);
+    expect(readInputArea(screen)).toMatchObject({ glyph: '❯', text: '' });
+    expect(readInputArea(screen)?.below.filter((row) => row.includes('enter to view tasks'))).toHaveLength(1);
+    expect(readScreenVerdict(screen, editorMode)).toEqual({ kind: 'clear' });
+    expect(screenTypable(screen, editorMode)).toBe(true);
+    /* The finished turn's row over the box still says the turn ended. */
+    expect(readScreenTurn(screen, editorMode)).toBe('idle');
+  });
+
+  /* Each write the recordings tried from the focused pill, after the screen
+     right before it: a typed key, a typed chunk of 23 characters, and a
+     two-line bracketed paste, which came 2 s after the Down that focused
+     the pill again (v348p-k14-down's last frame). Each went into the box
+     and took the focus back, so the box shows the write whole, as the
+     check before Cowork's Enter asks (checkTypedBox). */
+  it.each<[string, () => Promise<ScreenSnapshot>, ScreenMessagePart]>([
+    ['v348-pill-typed', async () => (await fixtureScreen348('v348-pill-focused')).screen, { kind: 'typed', text: 'x' }],
+    ['v348m-pill-typed', async () => (await fixtureScreen348('v348m-pill-focused')).screen, { kind: 'typed', text: 'x' }],
+    ['v348p-pill-typed-chunk', async () => (await fixtureScreen348('v348p-pill-focused')).screen, { kind: 'typed', text: 'hello there from cowork' }],
+    ['v348p-pill-pasted', async () => (await keyDrawScreens('v348p-k14-down')).after.at(-1)!, { kind: 'pasted', text: 'pasted line one\npasted line two' }],
+  ])('reads the write of %s, from the focused pill, in the box', async (label, focused, part) => {
+    expect(pillFocused(await focused())).toBe(true);
+    const { screen, editorMode } = await fixtureScreen348(label);
+    expect(pillFocused(screen)).toBe(false);
+    expect(readScreenVerdict(screen, editorMode)).toEqual({ kind: 'text', glyphShown: true });
+    expect(readBoxWritten(screen, '', [part])).toBe('whole');
+  });
+
+  /* terminal-typing.test.ts's "typed words" pins what Cowork's first write from the focused pill starts with. */
+
+  /* Each recorded Down, Up, Ctrl+R and Ctrl+_, by what the screen read
+     right before it and once it first drew. A key that drew nothing reads
+     the same after it. Down on the trust dialog moves its cursor; on the
+     empty box with no panel it changes nothing but the footer's effort
+     hint; with the footer's pill offering "↓ to manage" it focuses the
+     pill, which reads as the box's; and after Up's recall it goes back to
+     the empty box. On the focused pill, Up gives the box focus back, a
+     second Down opens the task's view, and Ctrl+R opens the history
+     search. */
+  it.each<[string, string, string]>([
+    ['v348-k01-down', 'unrecognized', 'unrecognized'],
+    ['v348-k04-down', 'clear', 'clear'],
+    ['v348-k05-up', 'clear', 'clear'],
+    ['v348-k06-ctrl_r', 'clear', 'menu'],
+    ['v348-k08-ctrl_underscore', 'clear', 'clear'],
+    ['v348-k12-ctrl_underscore', 'clear', 'text'],
+    ['v348-k18-down', 'clear', 'clear'],
+    ['v348-k24-down', 'clear', 'clear'],
+    ['v348-k28-up', 'clear', 'text'],
+    ['v348-k29-down', 'text', 'clear'],
+    ['v348-k30-up', 'clear', 'text'],
+    ['v348-k31-down', 'text', 'clear'],
+    ['v348-k32-down', 'clear', 'clear'],
+    ['v348m-k01-down', 'unrecognized', 'unrecognized'],
+    ['v348m-k04-down', 'clear', 'clear'],
+    ['v348m-k05-up', 'clear', 'clear'],
+    ['v348m-k06-ctrl_r', 'clear', 'menu'],
+    ['v348m-k08-ctrl_underscore', 'clear', 'clear'],
+    ['v348m-k12-ctrl_underscore', 'clear', 'text'],
+    ['v348m-k18-down', 'clear', 'clear'],
+    ['v348m-k24-down', 'clear', 'clear'],
+    ['v348m-k28-up', 'clear', 'text'],
+    ['v348m-k29-down', 'text', 'clear'],
+    ['v348m-k30-up', 'clear', 'text'],
+    ['v348m-k31-down', 'text', 'clear'],
+    ['v348m-k32-down', 'clear', 'clear'],
+    ['v348p-k01-down', 'unrecognized', 'unrecognized'],
+    ['v348p-k07-up', 'clear', 'text'],
+    ['v348p-k08-down', 'text', 'clear'],
+    ['v348p-k10-down', 'clear', 'clear'],
+    ['v348p-k14-down', 'clear', 'clear'],
+    ['v348p-k20-down', 'clear', 'clear'],
+    ['v348p-k21-up', 'clear', 'clear'],
+    ['v348p-k24-down', 'clear', 'clear'],
+    ['v348p-k25-down', 'clear', 'unrecognized'],
+    ['v348p-k28-down', 'clear', 'clear'],
+    ['v348p-k29-ctrl_r', 'clear', 'menu'],
+  ])('reads the screen at %s as %s before it and %s once it drew', async (label, before, after) => {
+    const draw = await keyDrawScreens(label);
+    expect(verdictWord(draw.before, draw.editorMode)).toBe(before);
+    expect(verdictWord(draw.after[0] ?? draw.before, draw.editorMode)).toBe(after);
+  });
+
+  /* Every key the table above reads: each drew its first change within
+     150 ms of its write to the pty, at load averages of 55 to 81. */
+  it('draws each recorded Down, Up, Ctrl+R and Ctrl+_ within 150 ms', () => {
+    const keys = SCREEN_MANIFEST_348.key_draws.flatMap((session) => session.keys);
+    expect(keys).toHaveLength(37);
+    expect(keys.filter((key) => key.after.length === 0).map((key) => key.label))
+      .toEqual(['v348-k05-up', 'v348-k08-ctrl_underscore', 'v348m-k05-up', 'v348m-k08-ctrl_underscore']);
+    expect(Math.max(...keys.flatMap((key) => key.after.slice(0, 1).map((draw) => draw.ms)))).toBeLessThanOrEqual(150);
+  });
+
+  /* A MindsHub tab draws the CLAUDE_CONFIG_DIR warning over the mode line,
+     which at 100 and 120 columns takes three rows (CONFIG_DIR_WARNING in
+     claude-screen.ts). */
+  it("reads each recorded state with a box the same with the CLAUDE_CONFIG_DIR warning over its footer", async () => {
+    const changed: string[] = [];
+    let read = 0;
+    for (const { label, screen, editorMode } of await REPLAYED_348) {
+      if (!readInputArea(screen)) continue;
+      read += 1;
+      const warned = withRowsUnderBox(screen, warningRows(configDirWarning(DEV_RUN_FOLDER), screen.cols), 'over');
+      if (verdictWord(warned, editorMode) !== verdictWord(screen, editorMode)
+        || readScreenTurn(warned, editorMode) !== readScreenTurn(screen, editorMode)) changed.push(label);
+    }
+    expect(read).toBe(43);
+    expect(changed).toEqual([]);
   });
 });
 

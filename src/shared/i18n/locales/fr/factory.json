@@ -1539,7 +1539,9 @@
       "writer_paused": "Attend tant que Factory met {agent} en pause.",
       "writer_working": "Attend la fin du tour de {agent}.",
       "unsent_text": "{agent} contient peut-être du texte non envoyé ou un menu ouvert : Envoyer quand même, ou Copier en Markdown.",
-      "input_not_clear": "La saisie de {agent} contient un menu, une commande ou un collage. Ceci sera saisi dès qu’elle sera libre, ou Copier en Markdown."
+      "input_not_clear": "La saisie de {agent} contient un menu, une commande ou un collage. Ceci sera saisi dès qu’elle sera libre, ou Copier en Markdown.",
+      "input_not_clear_send_now": "Cowork ne peut pas savoir ce qu’une touche a laissé dans la saisie de {agent}. Si la saisie est vide, Envoyer maintenant saisit ceci. Sinon, utilisez Copier en Markdown.",
+      "input_not_clear_held": "Cowork ne peut pas suivre ce que contient la saisie de {agent}. Ceci sera saisi dès que Cowork pourra de nouveau la suivre, par exemple après que vous avez envoyé un message dans l’onglet de {agent}. Ou utilisez Copier en Markdown."
     },
     "watch": {
       "hooks": "Attend que Cowork sache quand {agent} reçoit une saisie : {cause}. Redémarrez {agent} une fois ce point réglé, ou choisissez Envoyer maintenant.",
@@ -1555,6 +1557,12 @@
       "dialog": "Attend la fermeture de la boîte de dialogue dans l’onglet de {agent}. Répondez-y ou fermez-la, ou Copier en Markdown."
     },
     "sendNowOff": "Envoyer maintenant reste désactivé tant qu’une boîte de dialogue d’autorisation ou de confiance est ouverte.",
+    "sendNowOffDialogCause": "Envoyer maintenant reste désactivé jusqu’à ce que Cowork puisse de nouveau suivre la saisie de {agent}.",
+    "sendNowOffReasons": {
+      "box_text": "Envoyer maintenant reste désactivé tant que la saisie de {agent} affiche du texte.",
+      "writer_busy": "Envoyer maintenant reste désactivé jusqu’à ce que {agent} soit inactif.",
+      "recent_key": "Envoyer maintenant reste désactivé pendant {seconds} secondes après une touche dans l’onglet de {agent}."
+    },
     "sending": "Envoi…",
     "actions": {
       "sendNow": "Envoyer maintenant",

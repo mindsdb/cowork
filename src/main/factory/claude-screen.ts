@@ -66,8 +66,8 @@ export type { ScreenBlocker };
  *   that starts with "[Pasted" in any other form, as a later Claude Code
  *   may draw a paste, is a box this module can't read.
  * - The rows below are every row under the box's second rule down to the
- *   last row that holds text: the footer's hints, and any menu or panel. The
- *   rows above are every row over the box's first rule.
+ *   last row that holds text: the footer's hints and notices, and any menu
+ *   or panel. The rows above are every row over the box's first rule.
  *
  * What the screen says (readScreenVerdict), as `clear` (an empty input),
  * `text` (an input that holds text, with whether its glyph row showed) or
@@ -111,6 +111,36 @@ export type { ScreenBlocker };
  *   a draft in the box too, which hides the footer's "↓ to manage". Focused,
  *   the list shows a ❯ on one of its rows and the footer reads "↑/↓ to
  *   select" or "enter to view", and it reads as `menu` whatever its length.
+ *   Nor do the rows of Claude Code 2.1.348's warning that CLAUDE_CONFIG_DIR
+ *   is set (CONFIG_DIR_WARNING), which shows over the mode line in a
+ *   MindsHub tab and in a tab whose user set CLAUDE_CONFIG_DIR, and which
+ *   wraps to three rows or more on a narrow tab, under about 115 to 125
+ *   columns for a MindsHub tab's config folder, by the length of the
+ *   folder's path. Its rows are left out only when they read as its whole
+ *   text by their structure, for any POSIX config folder: rows two blanks
+ *   in that read as its words, then a path from `~` or `/` to the first row
+ *   that ends with /CLAUDE.md. A near miss of its words, a warning cut
+ *   short, a relative path, a path in any other form, as a Windows path
+ *   would be (no recording shows the warning on Windows), and a row of the
+ *   @ file list in the run count every row; text after the path counts as
+ *   its own rows.
+ *   The focus on Claude Code 2.1.348's footer pill for a background task
+ *   doesn't read as `menu`. Down on an empty box moves focus to the pill
+ *   ("· 1 shell"), whose "↓ to manage" turns into "enter to view tasks",
+ *   and there Enter or a second Down opens the task's view. The focus
+ *   returns to the box with the first typed key: in the recordings, a typed
+ *   key, a typed chunk and a bracketed paste each went into the box from
+ *   the focused pill. Cowork's first write into an empty box starts with a
+ *   character that is neither white space nor a control character, or is a
+ *   paste: a typed part keeps no control character but the line break, and
+ *   the message's leading white space goes nowhere there
+ *   (terminal-typing.ts's chunksOf and fromFirstKey). A format character
+ *   such as U+200B goes in as a key, and no recording shows the pill taking
+ *   one any other way. Cowork presses Ctrl+U only while the box shows a
+ *   start of its words (tray-send.ts's pressOutCoworkWords), and it writes
+ *   Enter only once the box shows all of them (checkTypedBox), so the screen
+ *   check needn't hold for the pill's focus. A focused teammate list still
+ *   reads as `menu`, as above: no recording tried a typed key there.
  * - `interrupting_enter`: Responsive mode's "enter to interrupt and send" in
  *   the footer, which Claude Code 2.1.337 shows only for a draft under a
  *   working turn: there Enter stops the writer's turn to send the message.
@@ -276,8 +306,33 @@ const INDENT = /^[ \u00a0]{2}/u;
 const TRAILING_BLANKS = /[\s\u00a0]+$/u;
 /* The most rows of text the footer holds under the box: the mode line, a
    hint line, and one notice, or a status line of two rows and the mode
-   line. */
+   line. The CLAUDE_CONFIG_DIR warning (CONFIG_DIR_WARNING) is a notice that
+   can wrap past these rows on its own, so its rows don't count
+   (footerRows). */
 const FOOTER_ROWS_MAX = 3;
+/* Claude Code 2.1.348's warning under the input when CLAUDE_CONFIG_DIR is
+   set, for any POSIX config folder: a MindsHub tab's, or the user's own,
+   which coding-resume.ts's ownClaudeConfig keeps for a tab outside
+   MindsHub. Its words up to the folder's path; each of its rows, indented
+   two blanks as the footer's notices are, where the @ file list indents
+   its rows four; the path's start, `~` or `/`, since Claude Code prints
+   the absolute path and shortens one under the home folder to `~`; the @
+   file list's marker for a file, which a row two blanks in can start with
+   too; and the end of the path, the folder's CLAUDE.md. The path may hold
+   blanks. A warning whose path takes another form, as a Windows path
+   would, counts every row; no recording shows the warning on Windows.
+   Ending the run at the marker has one known cost: a user's own config
+   folder whose path holds a " + " word that the wrap puts at a row's
+   start, as "~/work/Claude + Codex/config" at 41 and 42 columns, counts
+   every row, so the screen reads as a menu and holds the send rather than
+   letting it through. */
+const CONFIG_DIR_WARNING = {
+  words: '⚠ ~/.claude/CLAUDE.md and ~/.claude/rules no longer load here because CLAUDE_CONFIG_DIR is set · to keep using CLAUDE.md, add @~/.claude/CLAUDE.md to',
+  row: /^ {2}\S/u,
+  pathStart: /^[~/]/u,
+  listMarker: '+ ',
+  end: '/CLAUDE.md',
+} as const;
 const VIM_INSERT = '-- INSERT --';
 const ESC_HINT = /esc again to clear/iu;
 /* The row Claude Code 2.1.348 draws right over the input box while a
@@ -582,10 +637,50 @@ export function readInputArea(screen: ScreenSnapshot): InputArea | null {
   return box && areaOf(screen, texts, box.first, box.bottom, box.glyph);
 }
 
+/* The footer's rows of text with the CLAUDE_CONFIG_DIR warning's rows left
+   out (CONFIG_DIR_WARNING), or all of them when no run of rows reads as its
+   whole text. Each row may start the warning, since another notice or a
+   status line can come before it. */
+function withoutConfigDirWarning(rows: readonly string[]): readonly string[] {
+  for (let first = 0; first < rows.length; first += 1) {
+    const last = configDirWarningEnd(rows, first);
+    if (last !== null) return [...rows.slice(0, first), ...rows.slice(last + 1)];
+  }
+  return rows;
+}
+
+/* The last row of the CLAUDE_CONFIG_DIR warning that starts at row `first`,
+   or null when the rows from there don't read as its whole text, by the
+   rows' structure alone. Claude Code wraps the warning at blanks and cuts a
+   word longer than a row, as a long path, where the row ends, then drops
+   the blanks at each row's edges. So each of its rows starts with exactly
+   two blanks, its rows joined with a blank read as its words, a blank and a
+   path that starts with `~` or `/`, and joined with nothing they end with
+   the path's /CLAUDE.md. The first row where both hold is its last, so a
+   row after it always counts. A row indented otherwise, or one that starts
+   with the @ file list's "+ ", ends the run with no last row, so every row
+   counts: joined after a path cut short, "+ docs/CLAUDE.md" would end the
+   same way. */
+function configDirWarningEnd(rows: readonly string[], first: number): number | null {
+  const { words } = CONFIG_DIR_WARNING;
+  let spaced = '';
+  let joined = '';
+  for (let y = first; y < rows.length; y += 1) {
+    const text = rows[y].trim();
+    if (!CONFIG_DIR_WARNING.row.test(rows[y]) || text.startsWith(CONFIG_DIR_WARNING.listMarker)) return null;
+    spaced = y === first ? text : `${spaced} ${text}`;
+    joined += text;
+    const pastWords = spaced.startsWith(`${words} `) && CONFIG_DIR_WARNING.pathStart.test(spaced.slice(words.length + 1));
+    if (pastWords && joined.endsWith(CONFIG_DIR_WARNING.end)) return y;
+  }
+  return null;
+}
+
 /* The footer's rows that count toward FOOTER_ROWS_MAX: every row of text
-   below the box but those of a teammate list Down hasn't focused. */
+   below the box but those of a teammate list Down hasn't focused and those
+   of the CLAUDE_CONFIG_DIR warning (withoutConfigDirWarning). */
 function footerRows(below: readonly string[]): readonly string[] {
-  const rows = below.filter((row) => row !== '');
+  const rows = withoutConfigDirWarning(below.filter((row) => row !== ''));
   const unfocusedList = rows.some((row) => TEAMMATE_LIST.offer.test(row) || TEAMMATE_LIST.lead.test(row))
     && !rows.some((row) => TEAMMATE_LIST.focused.some((marker) => marker.test(row)));
   return unfocusedList ? rows.filter((row) => !TEAMMATE_LIST.row.test(row)) : rows;

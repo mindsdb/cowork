@@ -52,6 +52,62 @@ export type ScreenBlocker =
   | 'unrecognized' | 'mode' | 'insert_unseen' | 'interrupting_enter' | 'dialog' | 'menu' | 'esc_hint' | 'prompt_hooks' | 'unread'
   | 'no_mirror' | 'mirror_dropped' | 'host_gone';
 
+/* Why desktop main's key counter (src/main/factory/redirects.ts's
+   promptInput) reads the writer's prompt as not clear, which holds Cowork's
+   typing, except where the user's Send now lets the tab's screen answer for
+   the cause (that module's SendContext.screenOverKeys). That module's header
+   says which keys read as each. An input_not_clear hold the counter gave in
+   a Claude Code tab carries its cause; a Codex tab's composer stands for its
+   prompt, so the counter gives none there. */
+export type InputHoldCause =
+  /* A bracketed paste the user started hasn't ended. */
+  | 'paste_open'
+  /* A dialog the writer's hooks opened, or a key that went to one. */
+  | 'dialog'
+  /* A menu that may have taken a key. */
+  | 'menu'
+  /* Vim mode, with a key since the last clean point. */
+  | 'vim_keys'
+  /* Cowork's words in the line, or its Enter the pty may not have taken. */
+  | 'cowork_words'
+  /* A `/` or `!` line, or one whose first characters a menu or a view may
+     have taken before a `/` or `!`. */
+  | 'command'
+  /* Text the counter never saw: a history entry, a search match or an undo. */
+  | 'recalled'
+  /* An edit the counter can't follow. */
+  | 'edit'
+  /* A stop key Cowork pressed for the user. */
+  | 'esc'
+  /* Ctrl+C where the counter can't tell what it cleared. */
+  | 'interrupt'
+  /* Up while a submit may still wait in the queue, Esc that may have put a
+     turn's prompt back in the input, or Esc, Ctrl+C or Up after a submit no
+     recent prompt confirms. */
+  | 'taken_back'
+  /* A line Ctrl+S may have put aside, or put back. */
+  | 'stash'
+  /* The input log dropped its oldest events. */
+  | 'overflow'
+  /* factory-m0 froze the writer while another agent's Start took its
+     branch's folder (launcher.ts's withHolderStopped), and dropped the keys
+     it held for the folder's authority, and the screen doesn't yet show the
+     box clear while the writer is idle (SendContext.screenIdleClear). */
+  | 'paused';
+
+/* What a check read that keeps the user's Send now from typing an
+   input_not_clear item the key counter held, beside a screen blocker:
+   - `box_text`: the input box shows text (claude-screen.ts's `text`
+     verdict), such as a line Down recalled, which Send now never types
+     over.
+   - `writer_busy`: the writer isn't known to be idle: the agent list's read
+     doesn't read it idle, or the screen reads its turn working, or can't
+     tell the turn while nothing else reads the writer idle.
+   - `recent_key`: something came in the tab less than KEY_ECHO_MS ago
+     (src/main/factory/redirects.ts): a key, Cowork's words or Enter, or a
+     dialog a hook opened or closed. */
+export type SendNowOff = 'box_text' | 'writer_busy' | 'recent_key';
+
 export interface TraySendIpcRequest {
   readonly harness?: TrayWriterHarness;
   readonly to?: TrayRecipientKind;
@@ -107,7 +163,10 @@ export type TraySendOutcome =
      (src/shared/factory-send-queue.ts) until the writer can take it, the
      user acts on it, or the queue drains. `detail` `screen` says desktop
      main's screen check held it, with `screen` naming what blocked the
-     typing, as for `returned`. */
+     typing, as for `returned`. `cause` is the key counter's, for an
+     input_not_clear hold the counter gave in a Claude Code tab, with
+     `sendNowOff` when the typing's reads saw what keeps Send now off; a
+     screen that blocked the typing too adds its detail. */
   | {
     readonly kind: 'queued';
     readonly sendId: string;
@@ -115,6 +174,8 @@ export type TraySendOutcome =
     readonly reason: TrayHoldReason;
     readonly detail?: 'screen';
     readonly screen?: ScreenBlocker;
+    readonly cause?: InputHoldCause;
+    readonly sendNowOff?: SendNowOff;
   }
   /* Nothing was submitted, and the notes are in the tray again. `sendId` is
      null when the sidecar refused the send before it made one: `stale_passage`
@@ -133,8 +194,9 @@ export type TraySendOutcome =
        the writer cut the send's typing short, with `not_delivered` when
        Cowork took its words back out or had typed none, and with
        `input_not_clear` when some may still sit in the writer's input.
-       Absent when the key counter or the sidecar held it. The sidecar
-       stores no detail, so a notes list read later names only the reason. */
+       Absent when the sidecar held it, or the key counter held it on a
+       screen that blocked nothing. The sidecar stores no detail, so a notes
+       list read later names only the reason. */
     readonly detail?: 'screen' | 'stopped';
     /* With detail `screen`, what blocked the typing. Absent when the screen
        showed an input that wasn't empty, which `unsent_text` and

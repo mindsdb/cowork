@@ -35,10 +35,16 @@ const REMOVED = new RegExp('(?![\\n\\t])[\\p{Cc}\\p{Cf}\\p{Co}'
 /* The spaces and line feeds at either end, which a digest leaves out. */
 const ENDS = /^[ \n]+|[ \n]+$/g;
 
+/* `text` with each lone surrogate as U+FFFD, as Claude Code's well-formed
+   copy of the text has it. */
+export function withLoneSurrogatesReplaced(text: string): string {
+  return text.replace(LONE_SURROGATE, '\uFFFD');
+}
+
 /* `text` as Claude Code submits it, or with more removed. A lone surrogate
-   becomes U+FFFD, as Claude Code's well-formed copy of the text has it. */
+   becomes U+FFFD (withLoneSurrogatesReplaced). */
 export function submittedText(text: string): string {
-  return text.replace(LONE_SURROGATE, '\uFFFD').replace(LINE_BREAKS, '\n').replace(REMOVED, '');
+  return withLoneSurrogatesReplaced(text).replace(LINE_BREAKS, '\n').replace(REMOVED, '');
 }
 
 /* The lowercase hex SHA-256 of the UTF-8 bytes of `text` as Claude Code
