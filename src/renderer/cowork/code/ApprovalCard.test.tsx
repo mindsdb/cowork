@@ -95,6 +95,23 @@ describe('ApprovalCard', () => {
     expect(onDecision).toHaveBeenCalledExactlyOnceWith('approve_session');
   });
 
+  it('offers no Always allow when the server allows one but sends no rule to show', () => {
+    render(<ApprovalCard approval={{ ...approval, allow_session: true, session_rule: null }} busy={false} onDecision={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Always allow' })).toBeNull();
+    expect(screen.queryByText(/Always allow allows every command/)).toBeNull();
+  });
+
+  it('starts a new approval unarmed after the one before it was armed', () => {
+    const onDecision = vi.fn();
+    const python = { ...approval, detail: 'python -m pytest', session_rule: 'python -m pytest', session_warning: 'any_code' as const };
+    const { rerender } = render(<ApprovalCard approval={python} busy={false} onDecision={onDecision} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Always allow' }));
+    expect(screen.getByRole('button', { name: 'Always allow · Click again to allow' })).toBeInTheDocument();
+    rerender(<ApprovalCard approval={{ ...python, id: 'approval-2' }} busy={false} onDecision={onDecision} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Always allow' }));
+    expect(onDecision).not.toHaveBeenCalled();
+  });
+
   it('takes focus when it appears so Enter allows once and Escape denies', () => {
     const onDecision = vi.fn();
     render(<ApprovalCard approval={approval} busy={false} onDecision={onDecision} />);
