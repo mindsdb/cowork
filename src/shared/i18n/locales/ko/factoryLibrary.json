@@ -248,6 +248,21 @@
       "mark": "충돌:"
     }
   },
+  "imageIntake": {
+    "tooLarge": "이 이미지는 {size}입니다. {limit} 이하의 이미지만 추가할 수 있습니다.",
+    "unsupported": "PNG, JPEG, GIF, WebP 이미지만 추가할 수 있습니다.",
+    "inCode": "이미지는 코드 밖에만 추가할 수 있습니다.",
+    "added": "{name} · 추가됨 · {size}",
+    "projectGone": "프로젝트가 더 이상 존재하지 않습니다",
+    "notAtPrompt": "에이전트가 프롬프트에서 대기 중이 아닙니다. 대기 중일 때 이미지를 다시 추가하세요.",
+    "agentGone": "에이전트가 중지되어 이미지가 추가되지 않았습니다.",
+    "projectChange": {
+      "title": "프로젝트를 변경할까요?",
+      "body": "텍스트에 {project}에 저장된 이미지 {count, plural, other {#개}}의 링크가 있습니다. 프로젝트를 변경하면 해당 링크가 제거됩니다.",
+      "confirm": "변경하고 제거",
+      "cancel": "프로젝트 유지"
+    }
+  },
   "add": {
     "button": "라이브러리에 추가",
     "upload": "파일 업로드…",

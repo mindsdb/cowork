@@ -458,7 +458,7 @@ function Description({
     </div>;
   }
   const body = editing ? <PageEditSession page={editing.page} headVersion={page?.version ?? editing.page.version}
-    agent={null} writerSessionId={null} connected={connected} focusOnOpen={editing.focus} visible={visible}
+    agent={null} writerSessionId={null} connected={connected} focusOnOpen={editing.focus} visible={visible} takesImages="note"
     handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={showReader}>{layout}</PageEditSession> : layout(null);
   if (!frame) return body;
   /* The host's card draws in Read and in Edit alike, so switching keeps it
@@ -1079,7 +1079,7 @@ export function LibraryPage({
   return editing
     ? <PageEditSession page={editing.page} headVersion={summary.head_version} agent={agent || null}
       writerSessionId={summary.writer_session_id} connected={connected} visible={visible} focusOnOpen={editing.focus}
-      initialLine={editing.line} pastesImages handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page)}>
+      initialLine={editing.line} takesImages="page" handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page)}>
       {layout}</PageEditSession>
     : layout(null);
 }

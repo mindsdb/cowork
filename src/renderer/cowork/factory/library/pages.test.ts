@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
   deleteArchivedPage, LibraryHttpError, listPagesWithTrash, listWorkItemPages, moveToTrash, readRelativeLinkPage, refusedFileState,
-  restoreFile, restoreFromTrash, restoreVersion, uploadPageImage, type PageSummary,
+  restoreFile, restoreFromTrash, restoreVersion, uploadPageImage, uploadProjectImage, type PageSummary,
 } from './pages';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: '/api/v1' }));
@@ -314,5 +314,49 @@ describe('uploadPageImage', () => {
   it('refuses a stored answer with no link', async () => {
     vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ ...stored, link: '' }, { status: 201 }));
     await expect(uploadPageImage('page/1', image)).rejects.toThrow('Library returned no image link');
+  });
+});
+
+describe('uploadProjectImage', () => {
+  const image = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'ci-failure.png', { type: 'image/png' });
+  const stored = {
+    path: 'images/0123456789abcdef0123456789abcdef.png', link: '../images/0123456789abcdef0123456789abcdef.png',
+    size: 4, media_type: 'image/png', absolute_path: '/Users/me/Factory Library/web/images/0123456789abcdef0123456789abcdef.png',
+  };
+
+  it('posts the image as the form field `file` to the project\'s images route, and answers what the sidecar stored', async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(stored, { status: 201 }));
+    await expect(uploadProjectImage('project/1', image)).resolves.toEqual({ ok: true, image: stored });
+    const [{ method, url, body }] = sent();
+    expect([method, url]).toEqual(['POST', '/api/v1/factory/library/projects/project%2F1/images']);
+    expect(body).toBeInstanceOf(FormData);
+    expect([...(body as FormData).keys()]).toEqual(['file']);
+    expect(vi.mocked(authFetch).mock.calls[0][1]?.headers).toBeUndefined();
+  });
+
+  it.each([
+    [413, { detail: { error: 'too_large', max_bytes: 10_485_760 } }, 'too_large'],
+    [415, { detail: { error: 'unsupported_image' } }, 'unsupported'],
+  ] as const)('answers a %d as the refusal it names', async (status, body, refusal) => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(body, { status }));
+    await expect(uploadProjectImage('project-1', image)).resolves.toEqual({ ok: false, refusal });
+  });
+
+  it.each([
+    /* A project the sidecar doesn't hold. */
+    [404, { detail: 'not_found' }, null, 'not_found'],
+    [403, { detail: 'window_proof_required' }, null, 'window_proof_required'],
+    [409, { detail: { error: 'images_folder_missing' } }, 'images_folder_missing', 'images_folder_missing'],
+    [507, { detail: { error: 'disk_full' } }, null, 'disk_full'],
+  ] as const)('throws the refusal of a %d, as the page image upload does', async (status, body, code, reason) => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(body, { status }));
+    const error = await uploadProjectImage('project-1', image).catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(LibraryHttpError);
+    expect(error).toMatchObject({ status, code, reason });
+  });
+
+  it.each(['link', 'absolute_path'])('refuses a stored answer with no %s', async field => {
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ ...stored, [field]: '' }, { status: 201 }));
+    await expect(uploadProjectImage('project-1', image)).rejects.toThrow(`Library returned no image ${field}`);
   });
 });

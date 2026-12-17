@@ -24,7 +24,7 @@ import { Upload } from 'lucide-react';
 import { Icon } from '../components/ui/Icon';
 import i18n from '../../lib/i18n';
 
-function dragHasFiles(e) {
+export function dragHasFiles(e) {
   const types = e?.dataTransfer?.types;
   if (!types) return false;
   // `types` is a DOMStringList in some browsers — Array.from normalises.
@@ -65,14 +65,16 @@ function extractFiles(e) {
   return out;
 }
 
-// Pull real File objects out of a paste event's clipboard. Sibling of
-// extractFiles (drops): reads ClipboardData rather than DataTransfer and
-// drops the directory check — the clipboard never carries entries. Lets
-// the composer treat a pasted image/gif the same as a drag-drop or a
-// file-picker pick. Dedupe by name+size because pasted screenshots all
-// share a generic name ("image.png"), so a name-only key would collapse
-// two distinct images while still needing to fold an item that surfaces
-// via both items[] and files[].
+/* Pull real File objects out of a paste event's clipboard, or out of a
+   drop's dataTransfer for the image surfaces (factory/library/imageIntake),
+   which read files by the same rule whether they were pasted or dropped.
+   Sibling of extractFiles (useFileDrop's zones), which dedupes by name
+   alone. Lets the composer treat a pasted image/gif the same as a
+   drag-drop or a file-picker pick. Dedupe by name+size because pasted
+   screenshots all share a generic name ("image.png"), so a name-only key
+   would collapse two distinct images while still needing to fold an item
+   that surfaces via both items[] and files[]. A dropped directory is
+   skipped where the entry API names it; the clipboard carries none. */
 export function extractClipboardFiles(clipboardData) {
   if (!clipboardData) return [];
   const out = [];
@@ -89,6 +91,8 @@ export function extractClipboardFiles(clipboardData) {
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i];
       if (!item || item.kind !== 'file') continue;
+      const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+      if (entry && entry.isDirectory) continue;
       push(item.getAsFile());
     }
     return out;
