@@ -1670,6 +1670,7 @@
     "startFailed": "No se pudo iniciar el coordinador. Inténtalo de nuevo.",
     "checkRepositories": "Revisa la configuración de los repositorios del proyecto y vuelve a intentarlo.",
     "placeholder": "Pregunta al coordinador",
+    "placeholderStart": "Enviar inicia el coordinador de {project}",
     "noMessages": "Todavía no hay mensajes.",
     "terminalWaits": "El terminal del coordinador aparece aquí cuando se inicia.",
     "started": "{agent} iniciado en {title}, tras tu aprobación",

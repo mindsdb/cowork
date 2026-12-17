@@ -1670,6 +1670,7 @@
     "startFailed": "Couldn’t start the coordinator. Try again.",
     "checkRepositories": "Check the Project’s repository settings, then try again.",
     "placeholder": "Ask the coordinator",
+    "placeholderStart": "Send starts the coordinator for {project}",
     "noMessages": "No messages yet.",
     "terminalWaits": "The coordinator’s Terminal shows here once it starts.",
     "started": "Started {agent} on {title}, after your approval",

@@ -150,6 +150,8 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
     <div className="factory-coordinator-page__main">
       <header className="factory-coordinator-page__title">
         <h1>{t('workspace.coordinator')}</h1>
+        {/* The page's project, beside its title, so a Send's start reads as this project's. */}
+        <span className="factory-coordinator-page__project" title={project}>{project}</span>
         {header && <span role="status" className="factory-coordinator-page__state" data-group={header.group}>
           <StateDot state={header.dot} />{header.text}
         </span>}

@@ -1735,6 +1735,7 @@
     "startFailed": "코디네이터를 시작할 수 없습니다. 다시 시도하세요.",
     "checkRepositories": "프로젝트의 저장소 설정을 확인한 후 다시 시도하세요.",
     "placeholder": "코디네이터에게 질문하기",
+    "placeholderStart": "보내면 {project}의 코디네이터가 시작됩니다",
     "noMessages": "아직 메시지가 없습니다.",
     "terminalWaits": "코디네이터가 시작되면 터미널이 여기에 표시됩니다.",
     "started": "승인 후 {title}에서 {agent}을(를) 시작했습니다",

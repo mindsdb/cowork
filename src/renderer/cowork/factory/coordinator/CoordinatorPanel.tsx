@@ -554,7 +554,8 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
         offersResume={!(session && loaded?.lifecycle?.kind === 'coordinator_restart')} />
       {/* One composer in every state, so the box keeps its text and its focus
           as a coordinator starts. The picks show their whole labels. */}
-      <Composer placeholder={t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta hideUsage
+      {/* With no coordinator, Send starts this project's one first, so the box names the project it starts in. */}
+      <Composer placeholder={startable ? t('coordinator.placeholderStart', { project: projectName }) : t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta hideUsage
         draftKey={draftKey} sendLabel={startable ? startLabel : null}
         modelControl={<span className="factory-coordinator-picks">
           <StartPicks agent={agent} pick={shownPick} onChange={changePick} onSwitching={setSwitching}

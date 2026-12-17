@@ -1735,6 +1735,7 @@
     "startFailed": "コーディネーターを開始できませんでした。もう一度お試しください。",
     "checkRepositories": "プロジェクトのリポジトリ設定を確認して、もう一度お試しください。",
     "placeholder": "コーディネーターに質問",
+    "placeholderStart": "送信すると {project} のコーディネーターが起動します",
     "noMessages": "メッセージはまだありません。",
     "terminalWaits": "コーディネーターを開始すると、そのターミナルがここに表示されます。",
     "started": "あなたの承認を受けて、{title}で{agent}を開始しました",

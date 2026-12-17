@@ -134469,6 +134469,40 @@
       "text": "e81b956881ca"
     }
   },
+  "factory:coordinator.placeholderStart": {
+    "de": {
+      "from": "599c76c524cc",
+      "text": "38dd68096543"
+    },
+    "es": {
+      "from": "599c76c524cc",
+      "text": "c739bef2e56a"
+    },
+    "fr": {
+      "from": "599c76c524cc",
+      "text": "3db58cc54f0f"
+    },
+    "it": {
+      "from": "599c76c524cc",
+      "text": "ff4b54f7714d"
+    },
+    "ja": {
+      "from": "599c76c524cc",
+      "text": "0f10539da2c3"
+    },
+    "ko": {
+      "from": "599c76c524cc",
+      "text": "53d93629b132"
+    },
+    "pt-BR": {
+      "from": "599c76c524cc",
+      "text": "d31f36e5f224"
+    },
+    "zh-CN": {
+      "from": "599c76c524cc",
+      "text": "257e44c73786"
+    }
+  },
   "factory:coordinator.reconnecting": {
     "de": {
       "from": "27b80374e115",
@@ -135764,7 +135798,7 @@
   "factory:coordinatorPage.pickProject": {
     "de": {
       "from": "9a38752662c4",
-      "text": "0c66e996476b"
+      "text": "9076d1356bc2"
     },
     "es": {
       "from": "9a38752662c4",
@@ -154974,7 +155008,7 @@
   "factory:projectSwitcher.needsYou": {
     "de": {
       "from": "c32f9a50ba04",
-      "text": "f72d5ffce66c"
+      "text": "985564ef48fc"
     },
     "es": {
       "from": "c32f9a50ba04",

@@ -1670,6 +1670,7 @@
     "startFailed": "Impossibile avviare il coordinatore. Riprova.",
     "checkRepositories": "Controlla le impostazioni dei repository del progetto, poi riprova.",
     "placeholder": "Chiedi al coordinatore",
+    "placeholderStart": "Invia avvia il coordinatore di {project}",
     "noMessages": "Ancora nessun messaggio.",
     "terminalWaits": "Il terminale del coordinatore compare qui appena si avvia.",
     "started": "{agent} avviato su {title}, dopo la tua approvazione",

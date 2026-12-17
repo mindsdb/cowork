@@ -1670,6 +1670,7 @@
     "startFailed": "Não foi possível iniciar o coordenador. Tente novamente.",
     "checkRepositories": "Confira as configurações dos repositórios do projeto e tente novamente.",
     "placeholder": "Pergunte ao coordenador",
+    "placeholderStart": "Enviar inicia o coordenador de {project}",
     "noMessages": "Ainda não há mensagens.",
     "terminalWaits": "O terminal do coordenador aparece aqui assim que ele inicia.",
     "started": "{agent} iniciado em {title}, após a sua aprovação",

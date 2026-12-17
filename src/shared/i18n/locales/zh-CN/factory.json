@@ -1670,6 +1670,7 @@
     "startFailed": "无法启动协调者。请重试。",
     "checkRepositories": "请检查项目的代码仓库设置，然后重试。",
     "placeholder": "向协调者提问",
+    "placeholderStart": "发送将启动 {project} 的协调者",
     "noMessages": "还没有消息。",
     "terminalWaits": "协调者启动后，其终端会显示在这里。",
     "started": "经你批准，已在 {title} 上启动 {agent}",

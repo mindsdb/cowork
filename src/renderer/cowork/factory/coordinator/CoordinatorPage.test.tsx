@@ -27,14 +27,6 @@ vi.mock('./CoordinatorPanel', () => ({
     return <p>Chat for {projectName}</p>;
   },
 }));
-/* Cowork's project pill has its own suite (ProjectPicker.test.jsx); here it
-   is a select over the projects it was given. */
-vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
-  project: { id: string } | null; projects: { id: string; name: string }[]; onChange: (project: { id: string } | undefined) => void;
-}) => <select aria-label="Project" value={project?.id ?? ''} onChange={event => onChange(projects.find(row => row.id === event.target.value))}>
-  {!project && <option value="">No project</option>}
-  {projects.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-</select> }));
 vi.mock('../agent/AgentMessages', () => ({
   AgentMessages: ({ name, openConversation }: { name: string; openConversation: () => void }) =>
     <button type="button" onClick={openConversation}>Peer history of {name}</button>,
@@ -86,12 +78,14 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe("the coordinator's page", () => {
-  it('names the coordinator and its state once, with no project picker and no effort chip in the title row', () => {
+  it('names the coordinator, its project and its state once, with no project picker and no effort chip in the title row', () => {
     page();
     const title = screen.getByRole('heading', { level: 1, name: 'Coordinator' }).parentElement!;
     expect(within(title).queryByRole('combobox')).toBeNull();
-    expect(title).toHaveTextContent(/^CoordinatorNeeds you$/);
+    expect(title).toHaveTextContent(/^CoordinatorgeneralNeeds you$/);
     expect(within(title).getByRole('status')).toHaveTextContent('Needs you');
+    // The title row names the page's project, so a Send's start reads as this project's (ENG-5719).
+    expect(within(title).getByText('general')).toHaveAttribute('title', 'general');
     expect(title.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
   });
 
@@ -251,7 +245,7 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
   it("shows Stop now after the state's word and the stop's line whole under the title row, and Stop now stops that coordinator and says so", async () => {
     const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     page({ rows: board(stopping()) });
-    expect(title()).toHaveTextContent(/^CoordinatorStoppingStop now$/);
+    expect(title()).toHaveTextContent(/^CoordinatorgeneralStoppingStop now$/);
     expect(stopLine()).toHaveTextContent(/^Stopping… writing its note$/);
     expect(title().nextElementSibling).toBe(stopLine());
     /* The ink of a stop under way, as its Agents row draws the line. */
@@ -291,7 +285,7 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
 
   it('shows a line that has no action, a wrap-up that waits for a usage limit to end, with no button', () => {
     page({ rows: board(stopping({ state: 'limit_reached', group: 'needs_you', line_code: 'stop_wrap_up_waits_limit', action_code: null })) });
-    expect(title()).toHaveTextContent(/^CoordinatorUsage limit$/);
+    expect(title()).toHaveTextContent(/^CoordinatorgeneralUsage limit$/);
     expect(stopLine()).toHaveTextContent(/^Wrap-up waits for the usage limit to end$/);
     expect(stopButton()).toBeNull();
   });
@@ -355,11 +349,11 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
 
     owner.id = null;
     show(view, [stopping({ group: 'ended', state: 'done', line_code: 'done', action_code: null })]);
-    expect(title()).toHaveTextContent(/^Coordinator$/);
+    expect(title()).toHaveTextContent(/^Coordinatorgeneral$/);
     expect(stopLine()).toBeNull();
     expect(stopButton()).toBeNull();
     show(view, []);
-    expect(title()).toHaveTextContent(/^Coordinator$/);
+    expect(title()).toHaveTextContent(/^Coordinatorgeneral$/);
   });
 
   it('sends no stop and no coordinator request when the window switches to another project', () => {
