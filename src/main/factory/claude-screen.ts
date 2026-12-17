@@ -130,9 +130,10 @@ export type { ScreenBlocker };
  *   and there Enter or a second Down opens the task's view. The focus
  *   returns to the box with the first typed key: in the recordings, a typed
  *   key, a typed chunk and a bracketed paste each went into the box from
- *   the focused pill. Cowork's first write starts with a printable
- *   character or is a paste: a typed part keeps no control character but
- *   the line break, and the message's leading white space goes nowhere
+ *   the focused pill. Cowork's first write into an empty box starts with a
+ *   character that is neither white space nor a control character, or is a
+ *   paste: a typed part keeps no control character but the line break, and
+ *   the message's leading white space goes nowhere there
  *   (terminal-typing.ts's chunksOf). It presses Ctrl+U only while
  *   the box shows a start of its words (tray-send.ts's pressOutCoworkWords),
  *   and it writes Enter only once the box shows all of them (checkTypedBox),

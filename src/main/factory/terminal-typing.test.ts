@@ -6,6 +6,7 @@ import { createRedirectCounter } from './redirects';
 import {
   ENTER_GAP_MS,
   ENTER_HOLD_POLL_MS,
+  fromFirstKey,
   messageRefusal,
   PASTE_END,
   PASTE_START,
@@ -14,6 +15,7 @@ import {
   typedKeys,
   typeMessage,
   writtenParts,
+  type BoxBefore,
   type ScreenAnswer,
   type TerminalWriteReceipt,
   type TypingClock,
@@ -124,8 +126,9 @@ function typing(parts: TrayPart[], harness: TypingHarness = 'claude_code', clock
   const holdEnterUntil = clock.at + holdMs;
   return {
     target, clock, screen,
-    run: () => typeMessage({
-      parts, harness, target, clock, screenAllows: screen.allows, wallClock, holdEnterUntil, ...(mark === undefined ? {} : { mark }),
+    /* Types over a box that held `boxBefore`, an empty one unless a test says. */
+    run: (boxBefore: BoxBefore = 'empty') => typeMessage({
+      parts, harness, boxBefore, target, clock, screenAllows: screen.allows, wallClock, holdEnterUntil, ...(mark === undefined ? {} : { mark }),
     }),
   };
 }
@@ -165,18 +168,31 @@ describe('typed words', () => {
     expect(target.data).toEqual(['fix the intro\nand the outro', '\r']);
   });
 
+  /* The parts a typing names as written, from the writes before its Enter. */
+  function partsOf(writes: readonly string[]): WrittenPart[] {
+    return writes.slice(0, -1).map((data): WrittenPart => (data.startsWith(PASTE_START)
+      ? { kind: 'pasted', text: data.slice(PASTE_START.length, -PASTE_END.length) } : { kind: 'typed', text: data }));
+  }
+
   /* Claude Code 2.1.348's focused task pill takes Enter, and the task view
-     it opens takes Enter and space, so the first write starts with a
-     printable character or is a paste (module header): the message's
-     leading white space goes nowhere, across typed parts, up to its first
-     other character or its first paste, and a later line break goes as
-     Ctrl+J. The parts the typing names as written hold what it wrote. */
+     it opens takes Enter and space, so over an empty box the first write
+     starts with a character that is neither white space nor a control
+     character, or is a paste (module header): the message's leading white
+     space, Unicode's included, goes nowhere, across typed parts, up to its
+     first other character or its first paste, which keeps its own, and a
+     later line break goes as Ctrl+J. The parts the typing names as written
+     hold what it wrote. */
   it.each<[string, TrayPart[], string[]]>([
     ['leading blanks', [typed('  x marks the spot')], ['x marks the spot', '\r']],
     ['leading line breaks', [typed('\r\n\nhello from cowork\nsecond line')], ['hello from cowork\nsecond line', '\r']],
     ['blanks and line breaks mixed', [typed(' \n\n hello')], ['hello', '\r']],
+    ['a no-break space, an ideographic space and a line separator', [typed('\u00a0\u3000\u2028x marks the spot')], ['x marks the spot', '\r']],
+    ['control and hiding characters among the blanks', [typed(' \x1b \u202e\thello')], ['hello', '\r']],
     ['a typed part of only white space, then a paste, which writes first', [typed(' \n'), pasted('pasted line one\npasted line two')], [
       `${PASTE_START}pasted line one\npasted line two${PASTE_END}`, '\r',
+    ]],
+    ['a blank, then a paste that keeps its own leading white space', [typed(' '), pasted('\n  the page')], [
+      `${PASTE_START}\n  the page${PASTE_END}`, '\r',
     ]],
     ['white space across typed parts, up to the first word', [typed(' '), typed('\r\n'), typed('  hello'), typed(' there')], ['hello', ' there', '\r']],
     ['white space after a paste, which stays', [typed('\n'), pasted('the page'), typed(' and\nmore')], [
@@ -185,25 +201,58 @@ describe('typed words', () => {
     ['a paste that holds nothing, then leading blanks', [pasted('\x1b'), typed('  hello')], ['hello', '\r']],
     ['an @ token after leading blanks', [typed('  @notes')], ['@notes ', '\r']],
     ['a later line break, as Ctrl+J', [typed('hello'), typed('\nfrom cowork')], ['hello', '\nfrom cowork', '\r']],
-  ])('never starts the first write with white space: %s', async (_name, parts, writes) => {
+  ])('never starts the first write over an empty box with white space: %s', async (_name, parts, writes) => {
     const { target, screen, clock, run } = typing(parts);
-    expect(await run()).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
+    expect(await run('empty')).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
     expect(target.data).toEqual(writes);
-    const parted = writes.slice(0, -1).map((data): WrittenPart => (data.startsWith(PASTE_START)
-      ? { kind: 'pasted', text: data.slice(PASTE_START.length, -PASTE_END.length) } : { kind: 'typed', text: data }));
-    expect(screen.asked.at(-1)).toEqual({ step: 'enter', writes: parted.length, written: parted });
-    expect(writtenParts(parts, 'claude_code')).toEqual(parted);
+    expect(screen.asked.at(-1)).toEqual({ step: 'enter', writes: partsOf(writes).length, written: partsOf(writes) });
+    expect(writtenParts(parts, 'claude_code', 'empty')).toEqual(partsOf(writes));
   });
 
-  /* A message of only white space types nothing. send-queue.ts's
-     textRefusal refuses such a text with messageRefusal before it records
-     it, for the type IPC and an edit alike (send-queue.test.ts, "a text of
-     blanks"). */
+  /* The pill takes focus only from a Down at an empty box, so after the
+     user's draft, where a Send anyway types, the message goes whole: its
+     leading blanks as typed, and its leading line breaks as Ctrl+J, which
+     the box takes as a new line. */
+  it.each<[string, TrayPart[], string[]]>([
+    ['leading blanks', [typed(' and the outro')], [' and the outro', '\r']],
+    ['leading line breaks', [typed('\r\n\nhello from cowork')], ['\n\nhello from cowork', '\r']],
+    ['a no-break space, an ideographic space and a line separator', [typed('\u00a0\u3000\u2028x')], ['\u00a0\u3000\u2028x', '\r']],
+    ['a typed part of only white space, then a paste', [typed(' \n'), pasted('the page')], [' \n', `${PASTE_START}the page${PASTE_END}`, '\r']],
+  ])('types the leading white space after a draft: %s', async (_name, parts, writes) => {
+    const { target, screen, clock, run } = typing(parts);
+    expect(await run('draft')).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
+    expect(target.data).toEqual(writes);
+    expect(screen.asked.at(-1)).toEqual({ step: 'enter', writes: partsOf(writes).length, written: partsOf(writes) });
+    expect(writtenParts(parts, 'claude_code', 'draft')).toEqual(partsOf(writes));
+  });
+
+  /* send-queue.ts records a text send's text from its first key, which the
+     sidecar finds at the end of the prompt that carried it: typed alone
+     after a draft, it writes what the whole text writes over an empty box,
+     and the rest of the text stays as it is. */
+  it.each<[string, string, string]>([
+    ['blanks and line breaks', ' \r\n\n hello from cowork', 'hello from cowork'],
+    ['Unicode white space', '\u00a0\u3000\u2028x marks the spot', 'x marks the spot'],
+    ['control and hiding characters among the blanks, and a tab after them', ' \x1b \u202e\thel\tlo', 'hel\tlo'],
+    ['an @ token', '  @notes', '@notes'],
+    ['nothing to trim', 'fix the intro\r\nand the outro', 'fix the intro\r\nand the outro'],
+  ])('records a text from its first key over an empty box: %s', (_name, text, recorded) => {
+    expect(fromFirstKey(text)).toBe(recorded);
+    expect(writtenParts([typed(recorded)], 'claude_code', 'draft')).toEqual(writtenParts([typed(text)], 'claude_code', 'empty'));
+  });
+
+  /* A message of only white space types nothing, over an empty box or a
+     draft. send-queue.ts's textRefusal refuses such a text with
+     messageRefusal before it records it, for the type IPC and an edit alike
+     (send-queue.test.ts, "a text of blanks"). */
   it('refuses a message of only white space as empty, writing nothing', async () => {
-    const { target, run } = typing([typed(' \r\n\t '), typed('\u3000\n')]);
-    expect(await run()).toEqual({ kind: 'refused', reason: 'empty' });
-    expect(target.writes).toEqual([]);
+    for (const boxBefore of ['empty', 'draft'] as const) {
+      const { target, run } = typing([typed(' \r\n\t '), typed('\u3000\n')]);
+      expect(await run(boxBefore)).toEqual({ kind: 'refused', reason: 'empty' });
+      expect(target.writes).toEqual([]);
+    }
     expect(messageRefusal(' \r\n\t \u3000\n')).toBe('empty');
+    expect(fromFirstKey(' \r\n\t \u3000\n')).toBe('');
   });
 
   /* A Codex tab reads a paste as typed text only in its composer, so its

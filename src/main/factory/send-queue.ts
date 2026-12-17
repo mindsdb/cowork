@@ -51,7 +51,7 @@ import type { ClaudeAgentRead } from './agent-stop';
 import type { ScreenUnread } from './claude-screen';
 import { callSidecar, readJson, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
-import { messageRefusal } from './terminal-typing';
+import { fromFirstKey, messageRefusal } from './terminal-typing';
 import { holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type TabScreen, type TrayTyping } from './tray-send';
 
 /*
@@ -962,11 +962,15 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   }
 
   /* The body of a `queued` record write: the first write, a release check
-     or an Edit. A kept card's record carries the card and its line's
-     decision instead of text: the sidecar builds the line. */
+     or an Edit. The record keeps the text from its first key over an empty
+     box (terminal-typing.ts's fromFirstKey), since the sidecar finds it at
+     the end of the prompt that carried it, and over an empty box no
+     leading white space reaches that prompt. A kept card's record carries
+     the card and its line's decision instead of text: the sidecar builds
+     the line. */
   function queuedWrite(entry: TextEntry, screen: TrayScreenRead | null, sendNow: boolean, retry = false): SendRecordWrite {
     return {
-      state: 'queued', session_id: entry.sessionId, box: entry.box, text: entry.box === 'kept_ask' ? null : entry.text, reason: null, screen,
+      state: 'queued', session_id: entry.sessionId, box: entry.box, text: entry.box === 'kept_ask' ? null : fromFirstKey(entry.text), reason: null, screen,
       send_now: sendNow, entered_at: null, retry,
       ...(entry.box === 'mail_delivery' ? { mail_batch_id: entry.mailBatchId } : {}),
       ...(entry.box === 'sign_off_delivery' ? { ask_id: entry.askId } : {}),

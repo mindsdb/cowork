@@ -334,6 +334,19 @@ describe('the type IPC', () => {
     expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
   });
 
+  /* Over an empty box the typing drops the text's leading white space,
+     Unicode's included, and the sidecar finds a record by the end of the
+     prompt that carried it, so the record keeps the text from its first key
+     (terminal-typing.ts's fromFirstKey). The typing gets the whole text,
+     which keeps its lead after a Send anyway's draft. */
+  it('records a text from its first key, and hands the typing the whole text', async () => {
+    const h = harness();
+    const text = '\u00a0\u3000 run the tests again';
+    expect(await h.queue.type({ sessionId: SESSION, box: 'chat_view', text })).toMatchObject({ kind: 'typed' });
+    expect(h.sidecar.calls[0]).toMatchObject({ route: 'writeRecord', id: RECORD_1, body: { state: 'queued', text: 'run the tests again' } });
+    expect(h.typing.texts).toEqual([expect.objectContaining({ recordId: RECORD_1, text })]);
+  });
+
   it('types one command for concurrent delivery controls, then accepts a new held batch', async () => {
     const h = harness();
     const request = { sessionId: SESSION, box: 'mail_delivery', text: 'Read your new messages with mail_read.', mailBatchId: 'a'.repeat(64) } as const;
