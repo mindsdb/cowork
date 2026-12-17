@@ -150927,36 +150927,36 @@
   },
   "factory:projectSettings.libraryFolder.confirm.message": {
     "de": {
-      "from": "b418c308d760",
-      "text": "0f6e6836d7a6"
+      "from": "cc0552927ed3",
+      "text": "37ea1b398f52"
     },
     "es": {
-      "from": "b418c308d760",
-      "text": "5998814d781c"
+      "from": "cc0552927ed3",
+      "text": "0e89f0c30dc2"
     },
     "fr": {
-      "from": "b418c308d760",
-      "text": "9ee3ff2a6cba"
+      "from": "cc0552927ed3",
+      "text": "cf52971ce422"
     },
     "it": {
-      "from": "b418c308d760",
-      "text": "ee22553fa4b6"
+      "from": "cc0552927ed3",
+      "text": "0cae6be228af"
     },
     "ja": {
-      "from": "b418c308d760",
-      "text": "d4438e9aeddc"
+      "from": "cc0552927ed3",
+      "text": "9a812e213deb"
     },
     "ko": {
-      "from": "b418c308d760",
-      "text": "2083e4edc538"
+      "from": "cc0552927ed3",
+      "text": "c97d0be4acee"
     },
     "pt-BR": {
-      "from": "b418c308d760",
-      "text": "a6dadc235684"
+      "from": "cc0552927ed3",
+      "text": "cdbc2cd1c6c1"
     },
     "zh-CN": {
-      "from": "b418c308d760",
-      "text": "9e8934fdad69"
+      "from": "cc0552927ed3",
+      "text": "a80e4b1c5bfe"
     }
   },
   "factory:projectSettings.libraryFolder.confirm.save": {
@@ -152181,40 +152181,6 @@
     "zh-CN": {
       "from": "2a7d14e4d72a",
       "text": "54b6d1189bc9"
-    }
-  },
-  "factory:projectSettings.libraryFolder.refusals.clash.thisLocation": {
-    "de": {
-      "from": "e4733da6b142",
-      "text": "d42d1864b1e2"
-    },
-    "es": {
-      "from": "e4733da6b142",
-      "text": "1216afe06236"
-    },
-    "fr": {
-      "from": "e4733da6b142",
-      "text": "c9642cd8c3b9"
-    },
-    "it": {
-      "from": "e4733da6b142",
-      "text": "5bfbbefcd064"
-    },
-    "ja": {
-      "from": "e4733da6b142",
-      "text": "a948c20669ef"
-    },
-    "ko": {
-      "from": "e4733da6b142",
-      "text": "5246f2392250"
-    },
-    "pt-BR": {
-      "from": "e4733da6b142",
-      "text": "bc983c861494"
-    },
-    "zh-CN": {
-      "from": "e4733da6b142",
-      "text": "144883a90235"
     }
   },
   "factory:projectSettings.libraryFolder.refusals.clash.thisRepository": {

@@ -798,7 +798,7 @@
       "final": "Não é possível alterar nem remover a pasta da biblioteca depois de salvá-la.",
       "confirm": {
         "title": "Salvar esta pasta da biblioteca?",
-        "message": "O Cowork copia as páginas deste projeto para {path}, lista como páginas os arquivos Markdown que já estão lá e salva as novas páginas lá.",
+        "message": "O Cowork copia as páginas deste projeto para {path}, lista como páginas os arquivos Markdown que já estão lá e salva as novas páginas lá. Os agentes deste projeto podem ler e alterar os arquivos desta pasta.",
         "final": "Mantenha a pasta neste caminho, porque o Cowork a procura lá. Não é possível alterar nem remover a pasta da biblioteca depois de salvá-la.",
         "save": "Salvar pasta"
       },
@@ -836,7 +836,6 @@
         "memoryFolder": "A pasta de memória ou a pasta de configurações do Claude Code é esta pasta, uma pasta dentro dela ou uma pasta que a contém, e os agentes salvam arquivos lá sem perguntar. Escolha outra pasta.",
         "agentConfig": "A pasta de configurações de outro agente ou ferramenta é esta pasta, uma pasta dentro dela ou uma pasta que a contém, e editar páginas aqui mudaria essas configurações. Escolha outra pasta.",
         "clash": {
-          "thisLocation": "Esta pasta se sobrepõe a {folder}, a pasta própria deste projeto (a pasta de trabalho dele), onde os agentes dele editam arquivos sem perguntar. Escolha uma pasta fora dela ou mova os chats deste projeto para um novo projeto com “Mover para um projeto” e “Mover tudo” e depois exclua este projeto.",
           "thisListed": "Esta pasta se sobrepõe a {folder}, uma pasta que este projeto lista, onde os agentes dele editam arquivos sem perguntar. Remova-a das pastas deste projeto nesta caixa de diálogo ou escolha uma pasta fora dela.",
           "thisRepository": "Esta pasta se sobrepõe a {folder}, um dos repositórios sem remoto deste projeto, onde os agentes dele editam arquivos sem perguntar. Remova-o dos repositórios deste projeto nesta caixa de diálogo ou escolha uma pasta fora dele.",
           "otherLocation": "Esta pasta se sobrepõe a {folder}, a pasta de trabalho de {project}, cujos agentes editam arquivos ali sem perguntar. Escolha uma pasta fora dela.",

@@ -798,7 +798,7 @@
       "final": "Nach dem Speichern können Sie den Bibliotheksordner weder ändern noch entfernen.",
       "confirm": {
         "title": "Diesen Bibliotheksordner speichern?",
-        "message": "Cowork kopiert die Seiten dieses Projekts nach {path}, führt die dort bereits vorhandenen Markdown-Dateien als Seiten auf und speichert neue Seiten dort.",
+        "message": "Cowork kopiert die Seiten dieses Projekts nach {path}, führt die dort bereits vorhandenen Markdown-Dateien als Seiten auf und speichert neue Seiten dort. Die Agenten dieses Projekts können die Dateien in diesem Ordner lesen und ändern.",
         "final": "Lassen Sie den Ordner unter diesem Pfad, denn Cowork findet ihn dort. Nach dem Speichern können Sie den Bibliotheksordner weder ändern noch entfernen.",
         "save": "Ordner speichern"
       },
@@ -836,7 +836,6 @@
         "memoryFolder": "Der Gedächtnisordner oder Einstellungsordner von Claude Code ist dieser Ordner, ein Ordner darin oder ein Ordner, der ihn enthält, und Agenten speichern dort Dateien, ohne zu fragen. Wählen Sie einen anderen Ordner.",
         "agentConfig": "Der Einstellungsordner eines anderen Agenten oder Tools ist dieser Ordner, ein Ordner darin oder ein Ordner, der ihn enthält, und wenn Sie hier Seiten bearbeiten, ändern sich diese Einstellungen. Wählen Sie einen anderen Ordner.",
         "clash": {
-          "thisLocation": "Dieser Ordner überschneidet sich mit {folder}, dem eigenen Ordner dieses Projekts (seinem Arbeitsordner), in dem seine Agenten Dateien bearbeiten, ohne zu fragen. Wählen Sie einen Ordner außerhalb davon, oder verschieben Sie die Chats dieses Projekts mit „In Projekt verschieben“ und „Alles verschieben“ in ein neues Projekt und löschen Sie dann dieses Projekt.",
           "thisListed": "Dieser Ordner überschneidet sich mit {folder}, einem Ordner, den dieses Projekt aufführt und in dem seine Agenten Dateien bearbeiten, ohne zu fragen. Entfernen Sie ihn in diesem Dialog aus den Ordnern dieses Projekts, oder wählen Sie einen Ordner außerhalb davon.",
           "thisRepository": "Dieser Ordner überschneidet sich mit {folder}, einem Repository dieses Projekts ohne Remote, in dem seine Agenten Dateien bearbeiten, ohne zu fragen. Entfernen Sie es in diesem Dialog aus den Repositorys dieses Projekts, oder wählen Sie einen Ordner außerhalb davon.",
           "otherLocation": "Dieser Ordner überschneidet sich mit {folder}, dem Arbeitsordner von {project}, dessen Agenten dort Dateien bearbeiten, ohne zu fragen. Wählen Sie einen Ordner außerhalb davon.",

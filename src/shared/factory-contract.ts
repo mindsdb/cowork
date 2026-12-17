@@ -2299,14 +2299,15 @@ interface LibraryFolderClash {
    or a relative path: where an earlier page or a pasted image would be
    copied, the page whose file Save can't copy, or a handed-over file that
    changed since the plan. The sidecar saves a folder that overlaps the
-   project's own extra folder, so only another project's extra folder
-   refuses, and only library_folder_in_use names a Library folder
+   project's own working folder or its own extra folder, so only another project's
+   Location or extra folder refuses, and only library_folder_in_use names a
+   Library folder
    (LibraryFolderRefusal's comments in cowork-server's
    cowork/factory/contract.py). */
 export type LibraryFolderRefused =
   | LibraryFolderClash & {
     readonly error: 'library_folder_project_folder';
-    readonly folder_kind: 'location' | 'listed' | 'repository';
+    readonly folder_kind: 'listed' | 'repository';
     readonly this_project: true;
   }
   | LibraryFolderClash & {

@@ -100,7 +100,6 @@ function clashText({ t, refusal }: { t: Translate; refusal: LibraryFolderClashRe
   if (refusal.error === 'library_folder_in_use') return t('projectSettings.libraryFolder.refusals.inUse', vars);
   if (refusal.this_project) {
     switch (refusal.folder_kind) {
-      case 'location': return t('projectSettings.libraryFolder.refusals.clash.thisLocation', vars);
       case 'listed': return t('projectSettings.libraryFolder.refusals.clash.thisListed', vars);
       case 'repository': return t('projectSettings.libraryFolder.refusals.clash.thisRepository', vars);
     }
