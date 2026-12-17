@@ -40,6 +40,12 @@ describe("a turn's browser steps as one row", () => {
     expect(lines.every((l) => !isBrowserCallRow(l, 'r1'))).toBe(true);
   });
 
+  it("shows a failed run's verdict on the grouped row, past its step lines", () => {
+    const run = { ...call('r1', 'Find hotels'), cellStatus: 'error' };
+    const lines = [browserStepLine({ id: 'l1', toolUseId: 'r1', label: 'Click "Search"', at: 3 })];
+    expect(groupBrowserSteps([run, ...lines])[0]).toMatchObject({ label: 'Click "Search"', cellStatus: 'error' });
+  });
+
   it('words a known wait status and nothing else', () => {
     expect(browserStatusText('reading')).toBe('Reading the page');
     expect(browserStatusText('')).toBe('');

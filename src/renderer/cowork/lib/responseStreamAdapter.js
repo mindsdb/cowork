@@ -1290,16 +1290,17 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
     const text = event.content || '';
     if (!toolUseId || !text) return state;
 
-    /* A step the agent's browser call took (lib/browserSteps.js). An act
-       call is that one step, so the line names its row. A run takes many, so
-       each is a done browser row of its own after the run's row. Lines never
-       carry typed text, and browserStepAction drops any that looks typed. */
+    /* A step the agent's browser call took (lib/browserSteps.js). A run
+       takes many, so each is a done browser row of its own after the run's
+       row. Any other call (act, or a step action named as the call's own) is
+       that one step, so the line names its row. Lines never carry typed
+       text, and browserStepAction drops any that looks typed. */
     const browserIdx = state.steps.findIndex((s) => isBrowserCallRow(s, toolUseId));
     if (browserIdx !== -1) {
       const label = browserStepAction(text);
       if (!label) return state;
       const steps = state.steps.slice();
-      if (steps[browserIdx]._browserAction === 'act') {
+      if (steps[browserIdx]._browserAction !== 'run') {
         steps[browserIdx] = { ...steps[browserIdx], label };
         return { ...state, steps };
       }

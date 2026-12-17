@@ -112,6 +112,8 @@ export function groupBrowserSteps(steps, { follows = () => false } = {}) {
   const members = list.filter(isBrowserRow);
   if (members.length < 2) return list;
   const latest = members.filter((s) => s.badge === BROWSER_ACTION_BADGE).at(-1) || members.at(-1);
+  // A call's verdict sits on its own row, never on a step line it reported.
+  const latestCall = members.filter((s) => s.badge === BROWSER_ACTION_BADGE && !s._browserLine).at(-1) || latest;
   const running = members.some((s) => s.status === 'in_progress');
   const ends = members.map((s) => s.completedAt).filter((t) => typeof t === 'number');
   const group = {
@@ -125,7 +127,7 @@ export function groupBrowserSteps(steps, { follows = () => false } = {}) {
     data: { sessionId: browserSessionIdIn(members) },
     output: null,
     result: null,
-    ...(latest.cellStatus ? { cellStatus: latest.cellStatus } : null),
+    ...(latestCall.cellStatus ? { cellStatus: latestCall.cellStatus } : null),
   };
   const last = list.lastIndexOf(members.at(-1));
   const answered = list.filter((step, i) => i < last && follows(step));

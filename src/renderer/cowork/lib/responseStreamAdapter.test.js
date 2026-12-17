@@ -1215,6 +1215,11 @@ describe("the agent's browser tool calls", () => {
     expect(state.steps.map((s) => [s.badge, s.label, s.status])).toEqual([['BrowserAction', 'Click "Search"', 'completed']]);
   });
 
+  it('names the row of a call that names its step as its own action', () => {
+    const state = reduceAll([...call('c1', { action: 'click', element: 2 }), line('c1', 'click "Search"', 5), end('c1', 6)]);
+    expect(state.steps.map((s) => [s.label, s.status])).toEqual([['Click "Search"', 'completed']]);
+  });
+
   it("puts each step of a run in a done row of its own after the run's row", () => {
     const state = reduceAll([
       ...call('r1', { action: 'run', goal: 'Find hotels in Lisbon' }),
