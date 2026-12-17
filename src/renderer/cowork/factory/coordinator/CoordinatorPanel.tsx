@@ -73,6 +73,7 @@ import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifec
 import { startCoordinator } from './coordinatorApi';
 import { heldCoordinatorStart, onHeldCoordinatorStart, releaseCoordinatorStart } from './heldStart';
 import { useCoordinator, type CoordinatorView } from './useCoordinator';
+import { SignInLine } from '../account/FactorySignIn';
 
 export interface CoordinatorPanelProps extends StartCatalog {
   /* The Factory store the window shows, as the Inbox's storeKey. */
@@ -216,9 +217,12 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
   const sessionRow = writerSession(snapshot, sessionId);
   const harness = sessionRow?.harness;
   const hosted: HostedHarness | null = harness === 'claude_code' || harness === 'codex_tab' ? harness : null;
+  /* Signed out, the panel reads no coordinator and offers the start, which
+     waits until the user signs in, as the foot says. */
+  const signedOut = view.load.status === 'signedOut';
   /* The checks before a launch, the memory reading and the project read run
      only while the project has no coordinator. */
-  const startable = loaded !== null && !session;
+  const startable = (loaded !== null && !session) || signedOut;
   const lines = useMemo(() => loaded ? panelLines(loaded.started, loaded.replies) : [], [loaded]);
   /* A change card's titles and where a new priority puts a work item, from the same snapshot. */
   const titleOf = useMemo(() => changeTitles(snapshot?.work_items ?? []), [snapshot]);
@@ -402,7 +406,8 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
   const [switching, setSwitching] = useState(false);
   // The coordinator's worktrees, at each repository's default branch, get no include copy.
   const launcher = useHostedStart({
-    projectId, flowAgent: 'coordinator', includeCopy: false, pick, modelMeta, ready: !reconnecting, startOff: switching, startable, failureMessage, onStart: start,
+    projectId, flowAgent: 'coordinator', includeCopy: false, pick, modelMeta, ready: !reconnecting, startOff: switching || signedOut, startable,
+    failureMessage, onStart: start,
   });
   /* The picks start a coordinator. While one runs they are off and show
      what it runs, as its row says, or the panel's own pick before the row
@@ -533,6 +538,7 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
       <p role="status" className={'m-0 text-xs empty:hidden ' + (footLine?.kind === 'typed' ? 'text-ink-3' : 'text-warning-text')}>
         {footLine && sendFootText(t, footLine, agent)}
       </p>
+      {signedOut && <SignInLine text={t('coordinator.signedOut')} />}
       {/* What holds the start, such as where the coordinator's permission
           prompts go, in the card's text rather than the panel's larger default.
           The launcher clears it once the project has a coordinator. */}

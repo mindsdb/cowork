@@ -9,13 +9,14 @@ import type { BranchTarget } from '../../../../shared/factory-branch';
 import type { CodexCheckout } from '../../../../shared/factory-launch';
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
-import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from '../start/startRequest';
+import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired, startRefusal } from '../start/startRequest';
 import { launchHarness, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { deliverFactoryPlanLine, deliverFactorySignOff, factoryLaunch } from '../../../platform/host';
 import { diagnostic } from '../../../../shared/diagnostics';
 import { authFetch, BASE, submitAnswer, type AnswerSource } from '../../api';
 import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
+import { useFactorySignedOut } from '../account/useFactoryAccount';
 import { IGNORED_FRAME_KINDS, openFactoryStream, type FactoryStream } from '../factoryStream';
 import { FACTORY_STATE_PATH } from '../health/snapshot';
 import { HARNESSES } from '../health/coverage';
@@ -180,7 +181,8 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
        refusal the card acts on, such as `unsupported_start_proposal`. */
     if (('items' in answer && !isChangeAnswer(answer)) || 'retry' in answer) throw await ruleRefusal(response);
     const text = await response.text();
-    if ('pick' in answer && response.status === 401 && answer.pick.launch_mode === 'mindshub') throw new StartSignInRequired();
+    /* A 401 about Factory's account is no MindsHub sign-in (startRefusal). */
+    if ('pick' in answer && answer.pick.launch_mode === 'mindshub' && startRefusal(response.status, text) === 'sign_in') throw new StartSignInRequired();
     if ('pick' in answer && response.status === 409) {
       const { code, message, body } = parseRefusalBody(text);
       const reason = code ?? (body && typeof body === 'object' && 'reason' in body ? body.reason : message);
@@ -467,10 +469,17 @@ function countedOnce(counts: ReadonlyMap<string, number>, ids: ReadonlySet<strin
  * (WorkItemFrameCounter). `fileRead` counts the snapshot reads after which
  * any Library file may differ, and `libraryWrites` the reads after a
  * `report.written` frame, by the page it named and by the work item it
- * named for a page other than a note (LibraryWrites). */
+ * named for a page other than a note (LibraryWrites).
+ * While Factory is signed out (useFactorySignedOut), a dropped stream or a
+ * failed read waits instead of trying again every second, and signing in
+ * reads again at once. */
 export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox = false, onStoreMoved }: FactoryAsksOptions = {}) {
   const storeMoved = useRef(onStoreMoved);
   useLayoutEffect(() => { storeMoved.current = onStoreMoved; }, [onStoreMoved]);
+  const signedOut = useFactorySignedOut();
+  /* The reconnect reads it when the stream drops, after the render that set it. */
+  const waitsForSignIn = useRef(signedOut);
+  useLayoutEffect(() => { waitsForSignIn.current = signedOut; }, [signedOut]);
   const [snapshot, setSnapshot] = useState<InboxSnapshot | null>(null);
   const [fileRead, setFileRead] = useState(0);
   const [libraryWrites, setLibraryWrites] = useState(NO_LIBRARY_WRITES);
@@ -701,10 +710,12 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (signal.aborted) return;
       show();
       setError(true);
-      if (retry !== undefined) return;
+      /* Signed out, nothing answers until the user signs in, which reads again. */
+      if (retry !== undefined || waitsForSignIn.current) return;
       retry = setTimeout(() => {
         retry = undefined;
-        void read();
+        /* A retry that comes due after a sign-out waits for the sign-in too. */
+        if (!waitsForSignIn.current) void read();
       }, 1000);
     }
 
@@ -1015,6 +1026,13 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       }
     };
   }, [store, workItemChanges]);
+
+  /* Signing in reads again at once, in place of the retries that waited. */
+  const wasSignedOut = useRef(signedOut);
+  useEffect(() => {
+    if (wasSignedOut.current && !signedOut) refresh.current();
+    wasSignedOut.current = signedOut;
+  }, [signedOut]);
 
   /* Plan input that the send queue gives back unsent becomes its plan's
      note, whichever view of the window answered the plan. */

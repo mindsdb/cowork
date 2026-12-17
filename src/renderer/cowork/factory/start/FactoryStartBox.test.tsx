@@ -4,9 +4,13 @@ import { resetRememberedAskFirstForTests } from './rememberedAskFirst';
 import userEvent from '@testing-library/user-event';
 import { writeFileSync } from 'node:fs';
 import { useState, type ReactElement } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pickFactoryProject, readFactoryProject } from '../factoryProject';
 import { expectTurnedOff, expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
+import { fakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount';
+import { host as platformHost } from '../../../platform/host';
+import { FactorySignInProvider } from '../account/FactorySignIn';
+import { setFactoryServiceAnswering } from '../account/useFactoryAccount';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
 import { fetchDatasources, fetchFactoryProjectConnections, type FactoryProjectConnections } from '../../api';
@@ -167,6 +171,69 @@ async function fill(text: string, kind = 'Small fix') {
 }
 
 describe('Factory Start', () => {
+  /* Desktop main says whether Factory has an account (useFactoryAccount).
+     Only its signed-out answer turns Start off and offers Sign in. */
+  describe('while Factory is signed out', () => {
+    const realRead = platformHost.getFactoryAccountState;
+    const realFollow = platformHost.onFactoryAccountChanged;
+    afterEach(() => {
+      Object.assign(platformHost, { getFactoryAccountState: realRead, onFactoryAccountChanged: realFollow });
+      act(() => setFactoryServiceAnswering(true));
+    });
+    const SIGN_IN_LINE = 'Sign in to Cowork to start work.';
+    /* The line under the box; Start's tooltip says the same words. */
+    const signInLine = () => document.querySelector<HTMLElement>('p[data-factory-signed-out]');
+
+    it('turns Start off and offers Sign in under the box, until main says signed in', async () => {
+      const account = fakeFactoryAccount('signed_out');
+      Object.assign(platformHost, account.host);
+      const signIn = vi.fn();
+      render(<FactorySignInProvider signIn={signIn}><FactoryStartBox {...props} /></FactorySignInProvider>);
+      fireEvent.change(description(), { target: { value: 'Fix the export' } });
+      await choose('Small fix');
+      await waitFor(() => expect(signInLine()).toHaveTextContent(SIGN_IN_LINE + ' Sign in'));
+      expect(signInLine()).toBeVisible();
+      expectTurnedOff(start());
+      expect(description()).toHaveAccessibleDescription(SIGN_IN_LINE);
+      await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      expect(signIn).toHaveBeenCalledOnce();
+      expect(createStartWorkItem).not.toHaveBeenCalled();
+
+      await act(async () => { account.push('signed_in'); });
+      await waitFor(() => expectTurnedOn(start()));
+      expect(signInLine()).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+    });
+
+    it("offers no Sign in while Cowork's service doesn't answer, and the line comes back once it answers", async () => {
+      Object.assign(platformHost, fakeFactoryAccount('signed_out').host);
+      render(<FactorySignInProvider signIn={vi.fn()}><FactoryStartBox {...props} /></FactorySignInProvider>);
+      fireEvent.change(description(), { target: { value: 'Fix the export' } });
+      await choose('Small fix');
+      await waitFor(() => expect(signInLine()).toHaveTextContent(SIGN_IN_LINE + ' Sign in'));
+
+      act(() => setFactoryServiceAnswering(false));
+      expect(signInLine()).toBeNull();
+      expect(screen.queryByText(SIGN_IN_LINE)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+
+      act(() => setFactoryServiceAnswering(true));
+      expect(signInLine()).toHaveTextContent(SIGN_IN_LINE + ' Sign in');
+      expectTurnedOff(start());
+    });
+
+    it.each([['signed in', 'signed_in' as const], ['not known yet', null]])('offers no Sign in while the account is %s', async (_case, state) => {
+      Object.assign(platformHost, fakeFactoryAccount(state).host);
+      render(<FactorySignInProvider signIn={vi.fn()}><FactoryStartBox {...props} /></FactorySignInProvider>);
+      await fill('Fix the export');
+      await act(async () => {});
+      expect(signInLine()).toBeNull();
+      expect(screen.queryByText(SIGN_IN_LINE)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+      expectTurnedOn(start());
+    });
+  });
+
   describe('a Linear ticket in the Start box', () => {
     const ticket = 'Please fix [the ticket](https://linear.app/acme/issue/ENG-123/short-title).';
     const unselected: FactoryProjectConnections = { connections: [], repository_connections: {}, linear_team: null };

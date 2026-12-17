@@ -46,6 +46,11 @@ export const IPC = {
   FACTORY_START_STATE_GET: 'factory:start-state-get',
   FACTORY_SHOW_SERVER_LOG: 'factory:show-server-log',
   FACTORY_QUIT: 'factory:quit',
+  /* Whether desktop main names a Factory account for the current store
+     (src/main/factory/account-state.ts): read on mount, and pushed main →
+     renderer after every MindsHub auth transition and sidecar state change. */
+  FACTORY_ACCOUNT_STATE_GET: 'factory:account-state-get',
+  FACTORY_ACCOUNT_CHANGED: 'factory:account-changed',
   /* The Factory health pane's read of what `claude --version` and
      `codex --version` print now (src/main/factory/ipc.ts). */
   FACTORY_LIBRARY_FILE_ACTION: 'factory:library-file-action',

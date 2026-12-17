@@ -1,0 +1,7 @@
+/* Sign in is the boards' 28px primary button with 12px of padding at each
+   side and 7px corners. Its color, border, fill and 12.5px label are
+   .btn.primary.sm's. The extra class outranks .btn.sm. */
+.btn.sm.factory-sign-in {
+  padding: 0 12px;
+  border-radius: 7px;
+}

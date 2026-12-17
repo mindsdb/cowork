@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { diagnostic } from "./diagnostics";
+import { diagnostic, setDiagnosticSink } from "./diagnostics";
 
 afterEach(() => {
+  setDiagnosticSink(null);
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -121,5 +122,92 @@ describe("safe diagnostic events", () => {
     ])
       expect(dropped).not.toHaveProperty(field);
     expect(JSON.stringify(dropped)).not.toContain("private-");
+  });
+});
+
+describe("a request's and a start's fields", () => {
+  it("keeps a request's method, route shape and Chromium error, and drops any other text in them", () => {
+    const output = vi.spyOn(console, "warn").mockImplementation(() => {});
+    diagnostic("test", "WARNING", "window_request_failed", {
+      http_method: "PUT",
+      route: "/api/v1/factory/work-items/{}/gate",
+      net_error: "net::ERR_CONNECTION_REFUSED",
+    });
+    diagnostic("test", "WARNING", "window_request_failed", {
+      http_method: "private-method",
+      route: "/api/v1/projects/private-project.md",
+      net_error: "private error",
+    });
+    const [kept, dropped] = output.mock.calls.map((call) =>
+      JSON.parse(String(call[0])),
+    );
+    expect(kept).toMatchObject({
+      http_method: "PUT",
+      route: "/api/v1/factory/work-items/{}/gate",
+      net_error: "net::ERR_CONNECTION_REFUSED",
+    });
+    for (const field of ["http_method", "route", "net_error"])
+      expect(dropped).not.toHaveProperty(field);
+    expect(JSON.stringify(dropped)).not.toContain("private");
+  });
+
+  it("keeps a step's index and a list of step durations, and drops a list with anything else in it", () => {
+    const output = vi.spyOn(console, "warn").mockImplementation(() => {});
+    diagnostic("test", "WARNING", "timed_steps", {
+      step_index: 3,
+      step_durations_ms: [0, 12, 4000],
+    });
+    diagnostic("test", "WARNING", "timed_steps", {
+      step_index: -1,
+      step_durations_ms: [1, "private"],
+    });
+    diagnostic("test", "WARNING", "timed_steps", {
+      step_durations_ms: Array.from({ length: 17 }, () => 1),
+    });
+    const lines = output.mock.calls.map((call) => JSON.parse(String(call[0])));
+    expect(lines[0]).toMatchObject({
+      step_index: 3,
+      step_durations_ms: [0, 12, 4000],
+    });
+    expect(lines[1]).not.toHaveProperty("step_index");
+    expect(lines[1]).not.toHaveProperty("step_durations_ms");
+    expect(lines[2]).not.toHaveProperty("step_durations_ms");
+  });
+});
+
+describe("the diagnostic sink", () => {
+  it("takes every line from INFO up, whatever the console's level, and nothing below INFO by default", () => {
+    vi.stubEnv("LOG_LEVEL", "");
+    const consoleInfo = vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const lines: string[] = [];
+    setDiagnosticSink((line) => lines.push(line));
+    diagnostic("test", "DEBUG", "detail");
+    diagnostic("test", "INFO", "ordinary_step", { duration_ms: 5 });
+    diagnostic("test", "WARNING", "warned");
+    expect(lines.map((line) => JSON.parse(line).event)).toEqual([
+      "ordinary_step",
+      "warned",
+    ]);
+    expect(JSON.parse(lines[0]).duration_ms).toBe(5);
+    expect(consoleInfo).not.toHaveBeenCalled();
+  });
+
+  it("takes DEBUG lines too when LOG_LEVEL asks for them", () => {
+    vi.stubEnv("LOG_LEVEL", "DEBUG");
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const lines: string[] = [];
+    setDiagnosticSink((line) => lines.push(line));
+    diagnostic("test", "DEBUG", "detail");
+    expect(lines).toHaveLength(1);
+  });
+
+  it("never lets a failing sink reach the caller, and still writes the console", () => {
+    const output = vi.spyOn(console, "warn").mockImplementation(() => {});
+    setDiagnosticSink(() => {
+      throw new Error("disk full");
+    });
+    expect(() => diagnostic("test", "WARNING", "still_logged")).not.toThrow();
+    expect(output).toHaveBeenCalledOnce();
   });
 });

@@ -464,6 +464,21 @@ let _handingOver = false;
 // Counts the starts that came up, so each start ends only its own hand-over.
 let handOverCount = 0;
 
+/* A hand-over still running this long after it began logs
+   `server_hand_over_slow` once: until it ends, the window reads the sidecar
+   as starting. */
+const HAND_OVER_SLOW_MS = 10_000;
+
+function noteSlowHandOver(handOver: number): void {
+  const began = performance.now();
+  const timer = setTimeout(() => {
+    if (_handingOver && handOverCount === handOver) {
+      diagnostic("main.server-process", "WARNING", "server_hand_over_slow", { duration_ms: Math.round(performance.now() - began) });
+    }
+  }, HAND_OVER_SLOW_MS);
+  timer.unref?.();
+}
+
 let lastCrash: ServerCrash | null = null;
 
 /* The waits before each automatic restart of a sidecar that exited unasked.
@@ -2042,6 +2057,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     serverStarted = true;
     handOverCount += 1;
     _handingOver = true;
+    noteSlowHandOver(handOverCount);
     supervision.healthySince = Date.now();
     supervision.ended = false;
     supervision.heldUntil = null;

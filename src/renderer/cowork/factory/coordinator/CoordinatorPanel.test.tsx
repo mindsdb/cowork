@@ -2,6 +2,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeScrollBox, type FakeScrollBox } from '../../../../../tests/helpers/scrollBox';
+import { fakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount';
+import { expectTurnedOff, expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
+import { host as platformHost } from '../../../platform/host';
+import { FactorySignInProvider } from '../account/FactorySignIn';
+import { setFactoryServiceAnswering } from '../account/useFactoryAccount';
 import type {
   CoordinatorLifecycle, FactoryCoordinator, FactoryCoordinatorStart, SendRecordRow, SessionEvent, ToolUsedData, TurnStartedData,
 } from '../../../../shared/factory-contract';
@@ -21,6 +26,7 @@ import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
 import { __resetDraftsForTests, setDraft } from '../../lib/draftStore';
+import { FactoryReadFailed } from '../factoryRead';
 import { StartRequestError } from '../start/startRequest';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { readCoordinator, startCoordinator, type CoordinatorStartAnswer } from './coordinatorApi';
@@ -190,6 +196,90 @@ beforeEach(() => {
     storeMoved = options?.onStoreMoved;
     return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0, retry: vi.fn(),
       followUsage: vi.fn(() => () => {}), live: false, epoch: undefined, workItemChanges: new WorkItemFrameCounter() };
+  });
+});
+
+/* Desktop main says whether Factory has an account (useFactoryAccount).
+   Only its signed-out answer turns the start off and offers Sign in. */
+describe('while Factory is signed out', () => {
+  const realRead = platformHost.getFactoryAccountState;
+  const realFollow = platformHost.onFactoryAccountChanged;
+  afterEach(() => {
+    Object.assign(platformHost, { getFactoryAccountState: realRead, onFactoryAccountChanged: realFollow });
+    act(() => setFactoryServiceAnswering(true));
+  });
+  const LINE = 'Sign in to Cowork to start a coordinator.';
+  const signInLine = () => document.querySelector<HTMLElement>('footer p[data-factory-signed-out]');
+
+  it('turns Start the coordinator off and offers Sign in under it, until main says signed in', async () => {
+    const account = fakeFactoryAccount('signed_out');
+    Object.assign(platformHost, account.host);
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    const signIn = vi.fn();
+    render(<FactorySignInProvider signIn={signIn}><CoordinatorPanel {...props} /></FactorySignInProvider>);
+    expect(await screen.findByText('No coordinator yet.')).toBeVisible();
+    await waitFor(() => expect(signInLine()).toHaveTextContent(LINE + ' Sign in'));
+    expectTurnedOff(startButton());
+    expect(startButton().compareDocumentPosition(signInLine()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(within(signInLine()!).getByRole('button', { name: 'Sign in' }));
+    expect(signIn).toHaveBeenCalledOnce();
+
+    await act(async () => { account.push('signed_in'); });
+    await waitFor(() => expectTurnedOn(startButton()));
+    expect(signInLine()).toBeNull();
+  });
+
+  it("reads the coordinator as signed in, with no line or Sign in, while Cowork's service doesn't answer", async () => {
+    Object.assign(platformHost, fakeFactoryAccount('signed_out').host);
+    act(() => setFactoryServiceAnswering(false));
+    vi.mocked(readCoordinator).mockRejectedValue(new Error('offline'));
+    render(<FactorySignInProvider signIn={vi.fn()}><CoordinatorPanel {...props} serverOnline={false} /></FactorySignInProvider>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the coordinator.');
+    await settle();
+    expect(signInLine()).toBeNull();
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+
+    /* Once the service answers, main's signed_out shows again, with no read. */
+    const reads = vi.mocked(readCoordinator).mock.calls.length;
+    act(() => setFactoryServiceAnswering(true));
+    await waitFor(() => expect(signInLine()).toHaveTextContent(LINE + ' Sign in'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expectTurnedOff(startButton());
+    expect(vi.mocked(readCoordinator).mock.calls.length).toBe(reads);
+  });
+
+  it.each([['signed in', 'signed_in' as const], ['not known yet', null]])('offers no Sign in while the account is %s', async (_case, state) => {
+    Object.assign(platformHost, fakeFactoryAccount(state).host);
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    render(<FactorySignInProvider signIn={vi.fn()}><CoordinatorPanel {...props} /></FactorySignInProvider>);
+    await waitFor(() => expectTurnedOn(startButton()));
+    expect(signInLine()).toBeNull();
+    expect(screen.queryByText(LINE)).toBeNull();
+  });
+
+  it('reads no coordinator, whose read would be refused, and shows no load error, until main says signed in', async () => {
+    const account = fakeFactoryAccount('signed_out');
+    Object.assign(platformHost, account.host);
+    vi.mocked(readCoordinator).mockRejectedValue(new FactoryReadFailed('401', 401, 'factory_assertion_required'));
+    render(<FactorySignInProvider signIn={vi.fn()}><CoordinatorPanel {...props} /></FactorySignInProvider>);
+    await waitFor(() => expect(signInLine()).toHaveTextContent(LINE + ' Sign in'));
+    await settle();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Couldn’t load the coordinator.')).toBeNull();
+    expect(screen.queryByRole('status', { name: 'Loading…' })).toBeNull();
+    expect(cardTitle()).toBeVisible();
+    expectTurnedOff(startButton());
+    /* A read made before main answered stops once it says signed out. */
+    const reads = vi.mocked(readCoordinator).mock.calls;
+    expect(reads.every(([, signal]) => signal.aborted)).toBe(true);
+    const before = reads.length;
+
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    await act(async () => { account.push('signed_in'); });
+    await waitFor(() => expectTurnedOn(startButton()));
+    expect(reads.length).toBe(before + 1);
+    expect(signInLine()).toBeNull();
   });
 });
 

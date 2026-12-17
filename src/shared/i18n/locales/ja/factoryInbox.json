@@ -198,7 +198,8 @@
     "listStale": "再接続中… 最後に読み込んだ一覧を表示しています。Coworkに再接続するまで回答は待機します。",
     "listStaleAsOf": "再接続中… {time}時点の一覧を表示しています。Coworkに再接続するまで回答は待機します。",
     "pageStale": "再接続中… Coworkに再接続するまで回答は待機します。",
-    "pageStaleAsOf": "再接続中… {time}時点の内容です。Coworkに再接続するまで回答は待機します。"
+    "pageStaleAsOf": "再接続中… {time}時点の内容です。Coworkに再接続するまで回答は待機します。",
+    "signedOut": "Coworkからサインアウトしています。作業項目を表示するにはサインインしてください。"
   },
   "envNotice": {
     "title": "Coworkが.env内の1行を無視しました",

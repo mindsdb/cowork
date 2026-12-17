@@ -35,6 +35,8 @@ import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefil
 import { useRememberedAskFirst } from './rememberedAskFirst';
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
+import { useFactorySignedOut } from '../account/useFactoryAccount';
+import { SignInLine } from '../account/FactorySignIn';
 import {
   createStartWorkItem, NoCoordinatorRefused, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError, withoutPreparing,
 } from './startRequest';
@@ -483,6 +485,8 @@ function StartDraftForm({
   useLayoutEffect(() => () => { interaction.current++; }, []);
   const description = useRef<HTMLTextAreaElement>(null);
   const offReasonId = useId();
+  /* Signed out, no work can start until the user signs in, which the line under the box offers. */
+  const signedOut = useFactorySignedOut();
   /* The menu that opened the Start tab has closed, and the tab can sit in the
      other pane, so focus moves to the text, after the page's address. */
   useLayoutEffect(() => {
@@ -983,9 +987,11 @@ function StartDraftForm({
     ? t('startBox.coordinator.prepares', { project: projectLabel }) : null;
   /* Why Start is off, when the user can fix it here. The box never asks for
      a kind: Start work picks one. A disabled Start takes no focus, so the
-     box names a hidden copy of the reason as its description. */
+     box names a hidden copy of the reason as its description, or the
+     signed-out line's own words. */
   let offReason: string | null = null;
-  if (!draft.request && !project) offReason = t('startBox.offReasons.project');
+  if (signedOut) offReason = t('startBox.signedOut');
+  else if (!draft.request && !project) offReason = t('startBox.offReasons.project');
   else if (!draft.request && !draft.text.trim()) offReason = t('startBox.offReasons.text');
   /* Start's tooltip says why Start is off, which coordinator Start also
      starts or resumes, and that the coordinator prepares the new work item,
@@ -996,7 +1002,8 @@ function StartDraftForm({
   const kindTagId = useId();
   /* Under the box, only what holds in one state, most of it with a button:
      a coordinator that didn't start, the first agent's skill lines, a
-     refused Fix my PR or to-do, and starting picks that didn't load. */
+     sign-out, a refused Fix my PR or to-do, and starting picks that didn't
+     load. */
   const summary = <>
     {coordinatorMissed !== null && <p role="status" className="factory-start__coordinator">
       {t('startBox.coordinator.missed', { project: coordinatorMissed.label })}{' '}
@@ -1005,7 +1012,9 @@ function StartDraftForm({
           {t('startBox.coordinator.openPage')}</button>
         : t('startBox.coordinator.openPage')}</p>}
     {skillLineList.map(line => <p key={line.skill} className="factory-start__skill-line">{line.text}</p>)}
-    {offReason && <p id={offReasonId} className="sr-only" role="status">{offReason}</p>}
+    {/* The board puts the sign-in line 12px further under the box than the column's gap. */}
+    {signedOut && offReason ? <SignInLine text={offReason} id={offReasonId} margin="mt-3 mb-0" />
+      : offReason && <p id={offReasonId} className="sr-only" role="status">{offReason}</p>}
     {prRefused && <div role="alert" className="factory-start__refusal">
       <X size={14} aria-hidden="true" /><span>{prRefused.message}</span>
     </div>}
@@ -1028,7 +1037,7 @@ function StartDraftForm({
     {(preparing || prepareLine !== null) && <ToastHandle handleRef={addToast} />}
     {coordinatorMissed !== null && <CoordinatorMissedToast missed={coordinatorMissed} onOpenCoordinator={onOpenCoordinator} />}
     <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + firstAgent)} flowAgent={firstAgent} workKind={shownKind}
-      startOff={branch.startOff || Boolean(prRefused) || Boolean(todoRefused)}
+      startOff={branch.startOff || Boolean(prRefused) || Boolean(todoRefused) || signedOut}
       models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
       ready={Boolean(project && draft.text.trim() && (draft.request || (draftOpening && !modeUnread)) && (!draft.receipt || (opening && !recovery?.refreshing)))}
       freezeContext={Boolean(draft.request)}

@@ -7,7 +7,6 @@
  * passes (FACTORY_READ_TIMEOUT_MS unless the caller names another), whichever
  * comes first, and the bound covers reading the body too.
  */
-import { FACTORY_SIGNED_IN_ACCOUNT_REQUIRED } from '../../../shared/factory-contract';
 import { authFetch, BASE } from '../api';
 import { readRefusalObject } from '../lib/httpRefusal';
 
@@ -22,17 +21,13 @@ export function factoryRouteUrl(path: string): URL {
 
 /* A status other than 200 or 404. A refused read carries its status and
    its body's string detail, such as `signed_in_account_required`, or null
-   when the body names none. */
+   when the body names none. That 401 alone doesn't say Factory is signed
+   out: desktop main decides that (useFactoryAccount), and a reader shows
+   its signed-out state only from main's answer. */
 export class FactoryReadFailed extends Error {
   constructor(message: string, readonly status: number | null = null, readonly detail: string | null = null, readonly headers: Headers | null = null) {
     super(message);
   }
-}
-
-/* The sidecar's refusal while no account is signed in: a 401 whose detail
-   is `signed_in_account_required`. Only signing in changes its answer. */
-export function isSignedOutRefusal(error: unknown): boolean {
-  return error instanceof FactoryReadFailed && error.status === 401 && error.detail === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED;
 }
 
 /* A refused answer's string detail, or null for a body that names none or

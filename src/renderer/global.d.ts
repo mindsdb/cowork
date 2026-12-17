@@ -152,6 +152,10 @@ interface AntonTronAPI {
   mindshubGetCachedToken: () => Promise<{ access_token: string | null }>;
   onMindsHubAuthChanged: (cb: (payload: { authenticated: boolean }) => void) => () => void;
   onMindsHubCredentialChanged?: (cb: () => void) => () => void;
+  /** Whether main names a Factory account for the current store; absent on
+   *  older shells. The renderer checks each value (isFactoryAccountState). */
+  getFactoryAccountState?: () => Promise<unknown>;
+  onFactoryAccountChanged?: (cb: (state: unknown) => void) => () => void;
   getAccessToken: () => Promise<string | null>;
   logout: () => Promise<void>;
   getUsageEventsPref?: () => Promise<{ enabled: boolean }>;

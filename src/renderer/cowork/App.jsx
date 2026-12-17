@@ -140,6 +140,8 @@ import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount, waitingCoordinatorProject } from './factory/workspace/counts';
 import { InboxEntriesProvider, InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
+import { factoryFooterReconnecting, setFactoryServiceAnswering, useFactoryAccount } from './factory/account/useFactoryAccount';
+import { FactorySignInProvider } from './factory/account/FactorySignIn';
 import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
 import { WorkItemRemindHost } from './factory/inbox/WorkItemRemindHost';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
@@ -3989,6 +3991,16 @@ function AppCore() {
     setTasks((prev) => prev.map((t) => t.status === 'active' ? { ...t, status: 'idle' } : t));
   }, []);
 
+  // Whether desktop main names a Factory account, which can differ from the
+  // MindsHub flag below; the side bar's footer follows it.
+  const factoryAccount = useFactoryAccount();
+  // Factory reads as signed out only while Cowork's service answers
+  // (useFactorySignedOut), so its surfaces hear serverOnline before paint.
+  // Once App is gone, the store reads as answering again.
+  useLayoutEffect(() => {
+    setFactoryServiceAnswering(serverOnline);
+    return () => { setFactoryServiceAnswering(true); };
+  }, [serverOnline]);
   // MindsHub SSO — connected flag, sign-in error, and the login/provisioning
   // flow (incl. the main-process auth-changed subscription) live in useSso.
   const { ssoConnected, ssoError, handleSsoSignIn } = useSso({
@@ -8185,7 +8197,7 @@ function AppCore() {
           isSsoConnected={ssoConnected}
           onNavigate={navigate}
           factoryBody={<FactorySideBar {...factorySideBar} />}
-          factoryFooterNotice={factoryInbox.load.stale || factoryInbox.load.failed || !serverOnline ? i18n.t('workspace.reconnecting', { ns: 'factory' }) : null}
+          factoryFooterNotice={factoryFooterReconnecting(factoryInbox.load, serverOnline, factoryAccount) ? i18n.t('workspace.reconnecting', { ns: 'factory' }) : null}
           factoryRail={<FactoryRail {...factorySideBar} onOpenSearch={() => setSearchOpen(true)} />}
           showFactory={factoryModeEnabled}
           factoryDot={hasCount(factoryCounts.openAsks)}
@@ -9349,7 +9361,10 @@ function AppCore() {
                     onShowFactory={showFactoryForSkill}
                   >
                     <AgentResumeProvider scope={codeSkillScopeKey}>
-                      <CoworkRouterProvider router={routerRef.current} />
+                      {/* Factory's signed-out lines offer Cowork's own sign-in. */}
+                      <FactorySignInProvider signIn={host.isElectron ? handleSsoSignIn : undefined}>
+                        <CoworkRouterProvider router={routerRef.current} />
+                      </FactorySignInProvider>
                     </AgentResumeProvider>
                   </FactoryProjectSettingsProvider>
                 </CoworkProvider>

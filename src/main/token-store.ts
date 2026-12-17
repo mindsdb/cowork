@@ -358,6 +358,17 @@ export async function flushTokenStore(): Promise<void> {
 
 registerQuitFlush(flushTokenStore);
 
+/* Hears every auth transition after the windows do, once saveTokens or
+   clearTokens has written the account record. app.ts pushes the window's
+   Factory account state from it (src/main/factory/account-state.ts), which
+   reads that record through server-process, a module that imports this
+   one. */
+let authChangedListener: (() => void) | null = null;
+
+export function setAuthChangedListener(listener: (() => void) | null): void {
+  authChangedListener = listener;
+}
+
 // Push the new auth state to every renderer. token-store is the single
 // choke point every MindsHub auth transition flows through (login,
 // silent refresh, logout, invalid-grant clear), so broadcasting here —
@@ -370,6 +381,11 @@ function broadcastAuthChanged(authenticated: boolean): void {
       if (!win.isDestroyed()) win.webContents.send(IPC.MINDSHUB_AUTH_CHANGED, { authenticated });
     }
   } catch { /* no windows yet / test env */ }
+  try {
+    authChangedListener?.();
+  } catch (e) {
+    diagnostic("main.token-store", "WARNING", "token_store_auth_changed_listener_failed", '[token-store] the auth-changed listener failed', e);
+  }
 }
 
 export function saveTokens(accessToken: string, expiresInSeconds: number, refreshToken: string): void {
@@ -533,10 +549,28 @@ export function factorySessionAccountId(): string | null {
     if (owner) return owner;
   }
   if (!_refreshToken) return null;
-  const claims = decodeJwtPayload(_refreshToken);
-  // Keycloak uses zero for a refresh token with no expiry.
-  if (typeof claims?.exp === 'number' && claims.exp > 0 && Date.now() >= claims.exp * 1_000) return null;
+  const refreshExpiresAt = refreshTokenExpiresAt(_refreshToken);
+  if (refreshExpiresAt !== null && Date.now() >= refreshExpiresAt) return null;
   return accountIdFromToken(_refreshToken);
+}
+
+/* The refresh token's expiry in epoch ms, or null when it names none.
+   Keycloak uses zero for a refresh token with no expiry. */
+function refreshTokenExpiresAt(refreshToken: string): number | null {
+  const claims = decodeJwtPayload(refreshToken);
+  return typeof claims?.exp === 'number' && claims.exp > 0 ? claims.exp * 1_000 : null;
+}
+
+/** When factorySessionAccountId's answer can next change with no sign-in,
+ * refresh or sign-out, in epoch ms: the access token's expiry while that
+ * token names the account, otherwise the refresh token's expiry while it is
+ * still ahead. Null when neither lapses. */
+export function factorySessionAccountChangesAt(): number | null {
+  const now = Date.now();
+  if (_accessToken && now < _expiresAt && accountIdFromToken(_accessToken)) return _expiresAt;
+  if (!_refreshToken) return null;
+  const refreshExpiresAt = refreshTokenExpiresAt(_refreshToken);
+  return refreshExpiresAt !== null && now < refreshExpiresAt ? refreshExpiresAt : null;
 }
 
 // Lets async refreshes detect that login/logout replaced their starting

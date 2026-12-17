@@ -247,6 +247,7 @@
     "runsOn": "実行環境",
     "retry": "再試行",
     "createFailed": "この作業項目を開始できませんでした。もう一度お試しください。",
+    "signedOut": "作業を開始するにはCoworkにサインインしてください。",
     "answerFailed": "このエージェントを開始できませんでした。もう一度お試しください。",
     "kindLabels": {
       "feature": "機能開発",
@@ -1355,6 +1356,7 @@
     "agent": "エージェント",
     "page": "ライブラリのページ",
     "reconnecting": "Cowork に再接続しています… リストには最後に読み込んだ内容が表示されます。",
+    "signIn": "サインイン",
     "restored": "{count, plural, other {# 個のペインを復元しました。}}",
     "restoredWithTerminals": "{count, plural, other {# 個のペイン}}と{terminals, plural, other {# 個のターミナル}}を復元しました。",
     "restoredTerminals": "{count, plural, other {# 個のターミナルを復元しました。}}",
@@ -1705,6 +1707,7 @@
     "sendWaits": "Coworkに再接続するまで送信は待機します。",
     "none": "コーディネーターはまだいません。",
     "start": "コーディネーターを開始",
+    "signedOut": "コーディネーターを開始するにはCoworkにサインインしてください。",
     "cardTitle": "{project}のコーディネーターを開始しますか？",
     "cardBody": "このプロジェクトの作業項目を見守り、質問に答え、変更を提案します。あなたの承認なしには何も変更しません。",
     "startFailed": "コーディネーターを開始できませんでした。もう一度お試しください。",

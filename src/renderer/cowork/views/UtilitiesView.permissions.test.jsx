@@ -49,9 +49,16 @@ vi.mock('../lib/repositoryMemory', () => ({
 }));
 vi.mock('../lib/analytics', () => ({ trackArtifactPublished: vi.fn() }));
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn() }));
-vi.mock('../../platform/host', () => ({ host: { isWeb: true } }));
+/* Main's word on Factory's account, not known unless a test says. */
+const account = vi.hoisted(() => ({ current: null }));
+vi.mock('../../platform/host', () => ({ host: {
+  isWeb: true,
+  getFactoryAccountState: () => account.current.host.getFactoryAccountState(),
+  onFactoryAccountChanged: (cb) => account.current.host.onFactoryAccountChanged(cb),
+} }));
 
 import UtilitiesView from './UtilitiesView';
+import { fakeFactoryAccount } from '../../../../tests/helpers/factoryAccount';
 import i18n from '../../lib/i18n';
 import { groupMemoryItems } from '../lib/memoryTransform';
 import { dayAndTime } from '../lib/formatTime';
@@ -93,6 +100,7 @@ function memoryWith(...files) {
 }
 
 beforeEach(() => {
+  account.current = fakeFactoryAccount(null);
   vi.clearAllMocks();
   api.fetchMemory.mockResolvedValue(memoryWith(entry, otherMemberEntry));
   api.saveMemory.mockResolvedValue({ ...entry, content: 'Updated rules.' });
@@ -1143,19 +1151,32 @@ describe('UtilitiesView repository facts', () => {
     expect(document.querySelector('.section-label > span[title]')).toBeNull();
   });
 
-  /* The Factory stays offered after a sign-out, and the sidecar, not the desktop's token, says whether anyone is
-     signed in. */
-  it('draws no alert and no repository when the sidecar answers the read with 401 signed_in_account_required', async () => {
+  /* The Factory stays offered after a sign-out, and desktop main, not the sidecar's 401, says whether Factory has
+     an account. */
+  it('draws no alert and no repository, and reads nothing, while main says Factory is signed out', async () => {
+    account.current = fakeFactoryAccount('signed_out');
+    const actual = await vi.importActual('../lib/repositoryMemory');
+    api.fetchRepositoryMemory.mockImplementation(actual.fetchRepositoryMemory);
+    api.authFetch.mockImplementation(async () => new Response('{"detail":"signed_in_account_required"}', { status: 401 }));
+    render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
+    expect(await screen.findByRole('button', { name: /Rules/ })).toBeTruthy();
+    await waitFor(() => expect(api.fetchRepositoryMemory).toHaveBeenLastCalledWith(expect.any(AbortSignal), 'signed_out'));
+    await act(async () => { await api.fetchRepositoryMemory.mock.results.at(-1).value; });
+    /* Only the reads from before main answered, as a signed-in window reads, reached the sidecar. */
+    const requests = api.authFetch.mock.calls.filter(([url]) => url === 'http://localhost/api/v1/factory/memory/repositories').length;
+    expect(requests).toBe(api.fetchRepositoryMemory.mock.calls.filter(([, state]) => state !== 'signed_out').length);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.querySelector('.section-label > span[title]')).toBeNull();
+  });
+
+  it('draws the alert when the sidecar answers the read with 401 signed_in_account_required while main names the account', async () => {
+    account.current = fakeFactoryAccount('signed_in');
     const actual = await vi.importActual('../lib/repositoryMemory');
     api.fetchRepositoryMemory.mockImplementation(actual.fetchRepositoryMemory);
     api.authFetch.mockResolvedValue(new Response('{"detail":"signed_in_account_required"}', { status: 401 }));
     render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
-    expect(await screen.findByRole('button', { name: /Rules/ })).toBeTruthy();
-    await waitFor(() => expect(api.fetchRepositoryMemory).toHaveBeenCalled());
-    await act(async () => { await api.fetchRepositoryMemory.mock.results[0].value.catch(() => {}); });
-    expect(api.authFetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/memory/repositories', expect.anything());
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(document.querySelector('.section-label > span[title]')).toBeNull();
+    await waitFor(() => expect(api.fetchRepositoryMemory).toHaveBeenLastCalledWith(expect.any(AbortSignal), 'signed_in'));
+    expect(await screen.findByText('Could not load what agents learned about your repositories and projects.')).toBeVisible();
   });
 
   /* An offline start can leave the desktop with no access token while the sidecar still holds the account, so

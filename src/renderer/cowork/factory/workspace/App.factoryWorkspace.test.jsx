@@ -195,6 +195,8 @@ vi.mock('../inbox/useNotificationClicks', () => ({
 }));
 
 import App from '../../App';
+import { host } from '../../../platform/host';
+import { fakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount';
 import { FACTORY_SEARCH_PATH } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
 import { notifyOrganizationChanged } from '../../lib/organizationChanges';
@@ -1737,5 +1739,107 @@ describe('the Factory connection', () => {
       expect(footer.queryByRole('status')).toBeNull();
       expect(within(factoryPanel()).queryByRole('status')).toBeNull();
     });
+  });
+
+  /* Desktop main says Factory is signed out (useFactoryAccount): the stream's
+     drop says nothing of Cowork's service then, so neither the side bar nor
+     the footer says Reconnecting, and the stream waits for the sign-in. */
+  it('asks to sign in in the side bar, with no Reconnecting line there or in the footer, while main says Factory is signed out', { timeout: 60_000 }, async () => {
+    const streams = [];
+    vi.stubGlobal('EventSource', class extends EventTarget {
+      constructor(url) {
+        super();
+        if (String(url).includes('/factory/stream?')) streams.push(this);
+      }
+      close() {}
+    });
+    const realRead = host.getFactoryAccountState;
+    const realFollow = host.onFactoryAccountChanged;
+    const account = fakeFactoryAccount('signed_out');
+    Object.assign(host, account.host);
+    try {
+      spies.inboxState = fourGroups();
+      render(<App />);
+      await waitFor(() => expect(spies.openNotification).toBeTypeOf('function'), BOOT);
+      act(() => spies.openNotification({ kind: 'inbox', needsYou: false }));
+      await screen.findByTestId('factory-work-items');
+      const footer = within(document.querySelector('aside.app-sidebar .anton-sidebar__footer'));
+      await waitFor(() => expect(streams).toHaveLength(1));
+      await act(async () => { streams[0].onopen(); });
+      const sidebar = within(groups());
+      expect(await sidebar.findByText('Signed out of Cowork. Sign in to see your work items.')).toBeVisible();
+      expect(sidebar.queryByText('B runs')).toBeNull();
+
+      await act(async () => { streams[0].onerror(); });
+      expect(sidebar.queryByText('Reconnecting to Cowork…')).toBeNull();
+      expect(footer.queryByRole('status')).toBeNull();
+      await act(() => new Promise(resolve => { setTimeout(resolve, 1_200); }));
+      expect(streams).toHaveLength(1);
+
+      /* Signing in reads again at once, and a later drop says Reconnecting as before. */
+      await act(async () => { account.push('signed_in'); });
+      await waitFor(() => expect(streams).toHaveLength(2));
+      await act(async () => { streams[1].onopen(); });
+      expect(await sidebar.findByText('B runs')).toBeVisible();
+      await act(async () => { streams[1].onerror(); });
+      expect(await footer.findByText(/^Reconnecting to Cowork’s service/)).toBeVisible();
+      expect(sidebar.getByText('Reconnecting to Cowork…')).toBeVisible();
+    } finally {
+      Object.assign(host, { getFactoryAccountState: realRead, onFactoryAccountChanged: realFollow });
+    }
+  });
+
+  /* Main pushes the sidecar's state (useServerControl). While Cowork's
+     service is down, Factory reads as it does signed in: Reconnecting, and
+     no signed-out line, whatever main says of the account. */
+  it.each([['signed out', 'signed_out'], ['signed in', 'signed_in']])('says Reconnecting, and offers no Sign in, while the service is down and main says %s', { timeout: 60_000 }, async (_case, state) => {
+    const streams = [];
+    vi.stubGlobal('EventSource', class extends EventTarget {
+      constructor(url) {
+        super();
+        if (String(url).includes('/factory/stream?')) streams.push(this);
+      }
+      close() {}
+    });
+    const real = { getFactoryAccountState: host.getFactoryAccountState, onFactoryAccountChanged: host.onFactoryAccountChanged, onServerState: host.onServerState };
+    let pushServerState = () => {};
+    Object.assign(host, fakeFactoryAccount(state).host, {
+      onServerState: (callback) => { pushServerState = callback; return () => {}; },
+    });
+    const SIGNED_OUT = 'Signed out of Cowork. Sign in to see your work items.';
+    try {
+      spies.inboxState = fourGroups();
+      render(<App />);
+      await waitFor(() => expect(spies.openNotification).toBeTypeOf('function'), BOOT);
+      act(() => spies.openNotification({ kind: 'inbox', needsYou: false }));
+      await screen.findByTestId('factory-work-items');
+      const footer = within(document.querySelector('aside.app-sidebar .anton-sidebar__footer'));
+      await waitFor(() => expect(streams).toHaveLength(1));
+      await act(async () => { streams[0].onopen(); });
+      const sidebar = within(groups());
+      if (state === 'signed_out') expect(await sidebar.findByText(SIGNED_OUT)).toBeVisible();
+      else expect(await sidebar.findByText('B runs')).toBeVisible();
+
+      await act(async () => { pushServerState({ running: false }); });
+      expect(await footer.findByText(/^Reconnecting to Cowork’s service/)).toBeVisible();
+      expect(screen.queryByText(SIGNED_OUT)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+      await act(async () => { streams[0].onerror(); });
+      expect(await sidebar.findByText('Reconnecting to Cowork…')).toBeVisible();
+      expect(screen.queryByText(SIGNED_OUT)).toBeNull();
+
+      /* Once the service answers, main's signed_out shows again. */
+      await act(async () => { pushServerState({ running: true }); });
+      if (state === 'signed_out') {
+        expect(await sidebar.findByText(SIGNED_OUT)).toBeVisible();
+        expect(sidebar.queryByText('Reconnecting to Cowork…')).toBeNull();
+        expect(footer.queryByRole('status')).toBeNull();
+      } else {
+        expect(sidebar.getByText('Reconnecting to Cowork…')).toBeVisible();
+        expect(screen.queryByText(SIGNED_OUT)).toBeNull();
+      }
+    } finally {
+      Object.assign(host, real);
+    }
   });
 });

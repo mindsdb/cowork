@@ -198,7 +198,8 @@
     "listStale": "Riconnessione… Viene mostrato l’elenco come caricato l’ultima volta. Le risposte attendono che Cowork si riconnetta.",
     "listStaleAsOf": "Riconnessione… Viene mostrato l’elenco aggiornato alle {time}. Le risposte attendono che Cowork si riconnetta.",
     "pageStale": "Riconnessione… Le risposte attendono che Cowork si riconnetta.",
-    "pageStaleAsOf": "Riconnessione… aggiornato alle {time}. Le risposte attendono che Cowork si riconnetta."
+    "pageStaleAsOf": "Riconnessione… aggiornato alle {time}. Le risposte attendono che Cowork si riconnetta.",
+    "signedOut": "Disconnesso da Cowork. Accedi per vedere i tuoi elementi di lavoro."
   },
   "envNotice": {
     "title": "Cowork ha ignorato una riga in .env",

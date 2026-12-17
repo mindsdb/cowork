@@ -25,6 +25,7 @@ import type { FactoryHealthBridge } from '../../shared/factory-cli';
 import type { FactoryRecordsBridge } from '../../shared/factory-records';
 import type { CoordinatorLineBox, PlanLineKind } from '../../shared/factory-send-queue';
 import type { KeptLine } from '../../shared/factory-contract';
+import { isFactoryAccountState, type FactoryAccountState } from '../../shared/factory-account';
 import type { UserTerminalBridge } from '../../shared/user-terminal';
 import type { CodeFolderPickOptions, CodeFolderPickResult } from '../../shared/code-folder-pick';
 import type {
@@ -2605,6 +2606,30 @@ export function onMindsHubCredentialChanged(cb: () => void): () => void {
   return () => {};
 }
 
+/* Whether desktop main names a Factory account for the current store, which
+   can differ from the MindsHub sign-in above. Null on the web, on a shell
+   that predates the read, and for a value this build doesn't know: the
+   window then treats the state as not known. */
+export async function getFactoryAccountState(): Promise<FactoryAccountState | null> {
+  if (isElectron && typeof bridge.getFactoryAccountState === 'function') {
+    const state: unknown = await bridge.getFactoryAccountState();
+    return isFactoryAccountState(state) ? state : null;
+  }
+  return null;
+}
+
+/* Calls `cb` with each state main pushes, after every auth transition and
+   sidecar state change, and skips a value this build doesn't know. Returns
+   the unsubscribe; a no-op on the web and on an older shell. */
+export function onFactoryAccountChanged(cb: (state: FactoryAccountState) => void): () => void {
+  if (isElectron && typeof bridge.onFactoryAccountChanged === 'function') {
+    return bridge.onFactoryAccountChanged((state: unknown) => {
+      if (isFactoryAccountState(state)) cb(state);
+    });
+  }
+  return () => {};
+}
+
 // Whether the desktop's agent sends its usage events, the shared
 // browser's included (COWORK_USAGE_EVENTS in the account's dotenv; on unless
 // turned off). Null where the shell can't say: the web, or an older shell.
@@ -2826,6 +2851,8 @@ export const host = {
   mindshubSwitchOrg,
   mindshubGetCachedToken,
   onMindsHubAuthChanged,
+  getFactoryAccountState,
+  onFactoryAccountChanged,
   getUsageEventsPref,
   setUsageEventsPref,
   getAccessToken,

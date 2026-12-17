@@ -192,6 +192,15 @@ contextBridge.exposeInMainWorld('antontron', {
     ipcRenderer.on(IPC.MINDSHUB_CREDENTIAL_CHANGED, listener);
     return () => ipcRenderer.removeListener(IPC.MINDSHUB_CREDENTIAL_CHANGED, listener);
   },
+  // Whether main names a Factory account for the current store, which can
+  // differ from the MindsHub flag above: read on mount, then pushed after
+  // every auth transition and sidecar state change. Returns an unsubscribe.
+  getFactoryAccountState: () => ipcRenderer.invoke(IPC.FACTORY_ACCOUNT_STATE_GET),
+  onFactoryAccountChanged: (cb: (state: unknown) => void) => {
+    const listener = (_: IpcRendererEvent, state: unknown) => cb(state);
+    ipcRenderer.on(IPC.FACTORY_ACCOUNT_CHANGED, listener);
+    return () => ipcRenderer.removeListener(IPC.FACTORY_ACCOUNT_CHANGED, listener);
+  },
 
   // Open a local file/folder in the OS default handler.
   openPath:     (p: string) => ipcRenderer.invoke('shell:open-path', p),

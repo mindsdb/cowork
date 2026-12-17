@@ -65,6 +65,25 @@ describe('the factory start bridge in the preload', () => {
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_CODEX_MODELS);
   });
 
+  /* Without them, host.ts's account state stays unknown, and no Factory
+     surface shows its signed-out state. */
+  it("exposes Factory's account state read and push on the window bridge, wired to their IPC channels", async () => {
+    await import('../preload');
+    const read = exposed.current?.getFactoryAccountState as (() => Promise<unknown>) | undefined;
+    const follow = exposed.current?.onFactoryAccountChanged as ((cb: (state: unknown) => void) => () => void) | undefined;
+
+    await read?.();
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_ACCOUNT_STATE_GET);
+    const listener = vi.fn();
+    const stop = follow?.(listener);
+    const [channel, forward] = vi.mocked(ipcRenderer.on).mock.calls.find(([name]) => name === IPC.FACTORY_ACCOUNT_CHANGED) ?? [];
+    expect(channel).toBe(IPC.FACTORY_ACCOUNT_CHANGED);
+    (forward as (event: unknown, state: unknown) => void)({}, 'signed_out');
+    expect(listener).toHaveBeenCalledWith('signed_out');
+    stop?.();
+    expect(ipcRenderer.removeListener).toHaveBeenCalledWith(IPC.FACTORY_ACCOUNT_CHANGED, forward);
+  });
+
   /* Without it, host.ts's flushLibraryDrafts does nothing, and a Library draft
      waits on Chromium's own delayed write, which a force-quit can beat. */
   it('exposes flushLibraryDrafts on the window bridge, wired to its IPC channel', async () => {
@@ -211,6 +230,21 @@ describe('the factory hooks in app.ts', () => {
 
   it('registers the factory health IPC with the main window', () => {
     expect(setupIpc).toContain('registerFactoryHealthIpc(() => mainWindow);');
+  });
+
+  it("registers the read of Factory's account state", () => {
+    expect(setupIpc).toContain('registerFactoryAccountIpc();');
+  });
+
+  /* The window's Factory account state follows each MindsHub auth transition
+     and each sidecar state change, which is when the account main names can
+     move. */
+  it("pushes Factory's account state after each auth transition and sidecar state change", () => {
+    expect(source).toContain('\nsetAuthChangedListener(pushFactoryAccountState);\n');
+    const start = source.indexOf('\nsetServerStateListener((state) => {');
+    const end = start < 0 ? -1 : source.indexOf('\n});\n', start);
+    const listener = end > start ? source.slice(start, end) : '';
+    expect(listener).toContain('\n  pushFactoryAccountState();');
   });
 
   it('registers the Library draft flush with the main window', () => {
