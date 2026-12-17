@@ -43,7 +43,7 @@ Once you answer an ask, or it's withdrawn or expires, it leaves the work item pa
 
 ## A project's Location
 
-In **New project**, **Use an existing folder** makes a folder you already have the project's Location, where its chats and agents work and edit files without asking. Cowork refuses a folder that is, holds or sits inside your agents' settings or keys (such as `~/.ssh`, `~/.claude` or `~/.config`, so your home folder too), Cowork's own data (such as `~/.anton`), or another project's folder or extra folder. The message names the folder and says why. Pick another folder, such as a notes folder or a repository checkout.
+In **New project**, **Use an existing folder** makes a folder you already have the project's Location, where its chats and agents work and edit files without asking. Cowork refuses a folder that is, holds or sits inside your agents' settings or keys (such as `~/.ssh`, `~/.claude` or `~/.config`, so your home folder too), Cowork's own data (such as `~/.anton`), or another project's folder or extra folder. This includes a settings folder that `CLAUDE_CONFIG_DIR` or `CODEX_HOME` moves in your login shell, which the desktop checks before it asks the sidecar. The message names the folder and says why. Pick another folder, such as a notes folder or a repository checkout.
 
 ## Shared projects
 

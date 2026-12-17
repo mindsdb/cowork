@@ -31,7 +31,7 @@ import {
   writeProjectFile,
   ANTON_PROJECT_INSTRUCTIONS_PATH,
 } from '../../api';
-import { host } from '../../../platform/host';
+import { factoryLaunch, host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { useTranslation } from '../../../lib/i18n';
 import DesktopOfferModal, { DesktopTag } from '../DesktopOfferModal';
@@ -168,6 +168,18 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
     setBusy(true);
     setError('');
     try {
+      /* The sidecar refuses the agent config folders its own environment
+         names. One moved only in the login shell (CLAUDE_CONFIG_DIR,
+         CODEX_HOME) is known to the desktop alone, so its check runs first.
+         A folder that a config folder's link points to, such as a skills
+         repository, can still be a Location. */
+      if (folderPath) {
+        const [check] = await factoryLaunch.checkExtraFolders?.([folderPath]).catch(() => null) ?? [];
+        if (check?.kind === 'config_folder') {
+          setError(t('newProjectModal.locationRefused.location_agent_config', { folder: folderPath }));
+          return;
+        }
+      }
       // 1) Create the folder. Server sanitises + dedupes — `result.name`
       //    is the canonical name the rest of the steps must use.
       // Called with the name alone when no folder was chosen, so the

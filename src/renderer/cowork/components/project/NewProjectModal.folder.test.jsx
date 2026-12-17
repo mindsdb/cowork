@@ -17,6 +17,12 @@ const platform = vi.hoisted(() => ({
 
 const orgMode = vi.hoisted(() => ({ value: false }));
 
+/* The desktop's own check of a folder against the agent config folders the
+   login shell names (checkExtraFolders in src/main/factory/session-settings.ts). */
+const launch = vi.hoisted(() => ({
+  checkExtraFolders: vi.fn(async () => [{ kind: 'clear' }]),
+}));
+
 /* With cloneRepositories, "Clone a repository" clones into <picked
    folder>/<name>; the sidecar answers the checkout's row, on the branch the
    fresh checkout is on. A folder's inspect answers its row. */
@@ -56,6 +62,7 @@ vi.mock('../../api', () => ({
 
 vi.mock('../../../platform/host', () => ({
   host: platform,
+  factoryLaunch: launch,
   isElectron: platform.isElectron,
   isWeb: platform.isWeb,
 }));
@@ -107,6 +114,8 @@ describe('NewProjectModal folder selection', () => {
     platform.isWeb = false;
     platform.isMobileShell = false;
     orgMode.value = false;
+    launch.checkExtraFolders.mockReset();
+    launch.checkExtraFolders.mockResolvedValue([{ kind: 'clear' }]);
   });
 
   it('says the Location is fixed only once a folder is picked, and Clear takes the line away', async () => {
@@ -478,5 +487,32 @@ describe('NewProjectModal folder selection', () => {
     orgMode.value = true;
     open();
     expect(screen.queryByRole('button', { name: CHOOSE })).toBeNull();
+  });
+
+  it('refuses a folder the desktop finds is an agent config folder, before any create', async () => {
+    launch.checkExtraFolders.mockResolvedValueOnce([{ kind: 'config_folder' }]);
+    platform.pickCodeFolder.mockResolvedValueOnce({ ok: true, path: '/Users/me/claude-home' });
+    open();
+    fireEvent.click(screen.getByRole('button', { name: CHOOSE }));
+    await waitFor(() => screen.getByText('/Users/me/claude-home'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => screen.getByText(/Cowork can’t use \/Users\/me\/claude-home as this project’s Location\. It is, holds or sits inside a folder with your agents’ settings or keys/));
+    expect(launch.checkExtraFolders).toHaveBeenCalledWith(['/Users/me/claude-home']);
+    expect(api.createProject).not.toHaveBeenCalled();
+    expect(screen.getByText('/Users/me/claude-home')).toBeTruthy();
+  });
+
+  it.each([
+    ['a folder a config folder only links to', () => launch.checkExtraFolders.mockResolvedValueOnce([{ kind: 'links', links: [] }])],
+    ['a desktop check that fails', () => launch.checkExtraFolders.mockRejectedValueOnce(new Error('no shell'))],
+  ])('still creates with %s, leaving the refusal to the sidecar', async (_case, arrange) => {
+    arrange();
+    const first = open();
+    fireEvent.click(screen.getByRole('button', { name: CHOOSE }));
+    await waitFor(() => screen.getByText('/Users/me/Documents/notes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(first.onCreated).toHaveBeenCalled());
+    expect(api.createProject).toHaveBeenCalledWith('billing', '/Users/me/Documents/notes');
   });
 });
