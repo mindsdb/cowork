@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildAskRules } from './ask-rules';
+import { READ_GATE_COMMAND, buildAskRules, readGate } from './ask-rules';
 import { OBSERVATION_DEADLINE_MS, PLAN_STOP_DEADLINE_MS } from './cowork-hook';
 import {
   COWORK_ALLOW_RULE,
@@ -43,7 +43,7 @@ function input(overrides: Partial<SessionSettingsInput> = {}): SessionSettingsIn
     accountHome: HOME,
     sessionFolder: FOLDER,
     claudeVersion: '2.1.337',
-    askRules: buildAskRules(['linear']),
+    asks: { rules: buildAskRules(['linear']), readGate: null },
     telemetry: { choice: 'cowork', sidecarPort: 47_831, token: TOKEN },
     ultracodeInSettings: false,
     autoMemoryDirectory: null,
@@ -155,10 +155,23 @@ describe('buildSessionSettings', () => {
   });
 
   it('allows Cowork tools, asks with the given rules, and denies nothing', () => {
-    const askRules = buildAskRules(['linear']);
-    const settings = buildSessionSettings(input({ askRules }));
-    expect(settings.permissions).toEqual({ allow: [COWORK_ALLOW_RULE], ask: askRules });
+    const rules = buildAskRules(['linear']);
+    const settings = buildSessionSettings(input({ asks: { rules, readGate: null } }));
+    expect(settings.permissions).toEqual({ allow: [COWORK_ALLOW_RULE], ask: rules });
     expect(COWORK_ALLOW_RULE).toBe('mcp__cowork__*');
+  });
+
+  /* An agent that starts in auto mode gets the read gate after the tool
+     gate, and Claude Code runs both for a Linear or GitHub tool. */
+  it('adds the read gate as a second PreToolUse entry, and changes no other hook', () => {
+    const gate = readGate(['linear']);
+    const without = buildSessionSettings(input());
+    const settings = buildSessionSettings(input({ asks: { rules: ['mcp__cowork__pr_create_draft'], readGate: gate } }));
+    expect(settings.hooks.PreToolUse).toEqual([...without.hooks.PreToolUse!, gate]);
+    expect({ ...settings.hooks, PreToolUse: without.hooks.PreToolUse }).toEqual(without.hooks);
+    expect(settings.permissions).toEqual({ allow: [COWORK_ALLOW_RULE], ask: ['mcp__cowork__pr_create_draft'] });
+    const commands = Object.values(settings.hooks).flatMap((matchers) => matchers!.flatMap((matcher) => matcher.hooks.map((hook) => hook.command)));
+    expect(new Set(commands)).toEqual(new Set([hookCommand(HOME, FOLDER), join(HOME, 'bin', 'cowork-mail'), READ_GATE_COMMAND]));
   });
 
   it('sends telemetry to the sidecar on loopback when Cowork owns it', () => {
