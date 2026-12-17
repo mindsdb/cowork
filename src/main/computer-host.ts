@@ -483,6 +483,8 @@ export class ComputerHost {
     if (!widget.open) return Promise.resolve({ approved: false, reason: 'no_widget' });
     this.answerConfirm('cancel');
     this.touchTurn();
+    // A risky step must be seen: a hidden widget comes back for its pill (progress stays hidden).
+    if (!widget.visible) this.showWidget();
     // Reaching for the pill is its answer, not a takeover: the helper holds takeover off meanwhile.
     this.setConfirmPending(true);
     return new Promise((resolve) => {

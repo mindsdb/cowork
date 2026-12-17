@@ -171,6 +171,23 @@ describe('the brand, the widget\'s visibility and turning off', () => {
     await h.stop();
   });
 
+  it('brings a hidden widget back for a confirm, but not for progress', async () => {
+    const { h, widget, tray } = host();
+    await h.serverStarted();
+    h.toggleWidget();
+    widget.visible = false;
+    widget.show.mockClear();
+    // Progress from the agent leaves it hidden.
+    (h as unknown as { overlay(c: unknown): void }).overlay({ op: 'state', state: 'working', label: '' });
+    expect(widget.show).not.toHaveBeenCalled();
+    const answer = h.askConfirm('c-h', 'Send?', '', 1, null);
+    expect(widget.show).toHaveBeenCalledTimes(1);
+    expect(tray.setWidgetShown).toHaveBeenLastCalledWith(true);
+    expect(widget.sendEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'confirm' }));
+    await expect(answer).resolves.toMatchObject({ reason: 'timeout' });
+    await h.stop();
+  });
+
   it('turns itself off through the settings write the Settings switch uses', async () => {
     const { h, calls, setSwitch, widget, tray } = host();
     await h.serverStarted();
