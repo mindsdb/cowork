@@ -375,6 +375,7 @@
   },
   "askUser": {
     "announcement": "L’agent pose une question",
+    "needsAnswer": "Réponse requise",
     "hintCustom": "…ou saisissez votre propre réponse ci-dessous.",
     "hintSelectOnly": "Choisissez une option ci-dessus : une réponse saisie ne sera pas acceptée. Passez la question pour écrire autre chose.",
     "skip": "Passer",
