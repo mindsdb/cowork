@@ -154393,6 +154393,40 @@
       "text": "cc708a7a299f"
     }
   },
+  "factory:projectSettings.teamSources.allInProject": {
+    "de": {
+      "from": "68b84b5270c6",
+      "text": "12b336195c70"
+    },
+    "es": {
+      "from": "68b84b5270c6",
+      "text": "f3a5902f1ec0"
+    },
+    "fr": {
+      "from": "68b84b5270c6",
+      "text": "c223ffe62e4e"
+    },
+    "it": {
+      "from": "68b84b5270c6",
+      "text": "1b214b8bb531"
+    },
+    "ja": {
+      "from": "68b84b5270c6",
+      "text": "9c38d2fea027"
+    },
+    "ko": {
+      "from": "68b84b5270c6",
+      "text": "45e4c3fa2c66"
+    },
+    "pt-BR": {
+      "from": "68b84b5270c6",
+      "text": "3e44373e0089"
+    },
+    "zh-CN": {
+      "from": "68b84b5270c6",
+      "text": "49268c886943"
+    }
+  },
   "factory:projectSettings.teamSources.appliesEverywhere": {
     "de": {
       "from": "67529ca61df0",

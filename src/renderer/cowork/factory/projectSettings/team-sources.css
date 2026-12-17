@@ -12,6 +12,9 @@
 .factory-team-source__actions { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .factory-team-source__buttons { display: flex; gap: 6px; }
 .factory-team-source__note { color: var(--ink-3); font-size: 12px; line-height: 1.5; white-space: nowrap; }
+/* This project's switch for all of the source's items, at the row's right
+   end, in line with the item switches under it and with the name's line. */
+.factory-team-source__all { flex: none; margin-top: 2px; }
 .factory-team-source__problem { margin: 0; padding: 0 12px 10px 38px; color: var(--danger-text); font-size: 12px; }
 
 /* The changes open under the source's row, lined up with its name. Each file
@@ -26,12 +29,21 @@
 .factory-team-source__file-path { min-width: 0; overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
 .factory-team-source__revisions { margin-left: auto; color: var(--ink-4); font: 11px/1.5 var(--font-mono); white-space: nowrap; }
 
-/* A skill of the source: its name, its layer when the team's copy wins, and
-   its switch for this project, in the project skill picker's item type. */
+/* An item of the source: its name and kind, its layer when the team's copy
+   wins, and its switch for this project, in the project skill picker's item
+   type. */
 .factory-team-source__skill { padding: 8px 12px 8px 38px; display: flex; align-items: center; gap: 10px; }
 .factory-team-source__skill-text { min-width: 0; flex: 1; display: grid; gap: 1px; }
 .factory-team-source__skill-name { justify-self: start; max-width: 100%; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-base); font-weight: 500; line-height: 1.5; }
+.factory-team-source__skill-title { min-width: 0; display: flex; align-items: baseline; gap: 6px; }
+.factory-team-source__skill-title > .factory-team-source__skill-name { min-width: 0; }
+/* The item's kind (Skill, Instructions) after its name, as a small muted tag. */
+.factory-team-source__kind { flex: none; color: var(--ink-3); font-size: 11.5px; line-height: 1.5; }
 button.factory-team-source__skill-name { padding: 0; border: 0; border-radius: 4px; background: transparent; font-family: inherit; text-align: left; cursor: pointer; }
 button.factory-team-source__skill-name:hover { text-decoration: underline; }
 .factory-team-source__skill-text small { color: var(--ink-3); font-size: var(--text-sm); line-height: 1.4; }
 .factory-team-sources__message { margin: 0; padding: 12px; color: var(--ink-3); font-size: var(--text-sm); }
+
+/* Project settings' "Edit in the Skills library" link: plain text in the
+   Factory link ink (#67E8F9 in Normal Dark, parts.css), in the dialog's font. */
+.factory-project-skills__library-link { padding: 0; border: 0; background: transparent; color: var(--factory-link-ink); font-family: inherit; font-size: 12.5px; cursor: pointer; }

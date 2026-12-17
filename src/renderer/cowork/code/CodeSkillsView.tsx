@@ -33,6 +33,7 @@ import { SkillDetailModal } from './SkillDetailModal';
 import { PersonalSkillModal } from './PersonalSkillModal';
 import { personalSkillsApi } from './personalSkillsApi';
 import { openCodeRepository } from './shellLinks';
+import { kindLabel } from './skillKind';
 import { useSkillLibrary } from './useSkillLibrary';
 import './code-skills.css';
 
@@ -47,12 +48,6 @@ function originOptions(t: T) {
     { value: 'personal', label: t('skills.origin.personal') },
     { value: 'built_in', label: 'MindsHub' },
   ];
-}
-
-function kindLabel(kind: SkillLibraryItem['kind'], t: T): string {
-  if (kind === 'instructions') return t('skills.kind.instructions');
-  if (kind === 'workflow') return t('skills.kind.workflow');
-  return t('skills.kind.skill');
 }
 
 function shortRevision(value: string | null | undefined, t: T): string {
