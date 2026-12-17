@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CoordinatorLifecycle } from '../../../../shared/factory-contract';
 import { __resetDraftsForTests } from '../../lib/draftStore';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import type { ReplaceReason } from '../asks/types';
 import { agent, snapshot } from '../inbox/inboxFixtures';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
@@ -20,8 +21,8 @@ const note = { page_id: 'note-1', version: 2, markdown: 'Follow up with Build.',
 const replace: CoordinatorLifecycle = { ask_id: 'ask-1', session_id: 'old', kind: 'coordinator_replace', stage: 'offer',
   note: null, stopped_at: null };
 const old = { harness: 'claude_code', session_id: 'old', project_id: 'auth', flow_agent: 'coordinator', state: 'stopped', note };
-const cardView = (card: CoordinatorLifecycle, onOpenPage = vi.fn()) => <CoordinatorLifecycleCard card={card} projectId="auth"
-  storeKey="store" agentName="coord-auth" harness="claude_code" disabled={false} onChanged={() => {}} onOpenPage={onOpenPage} />;
+const cardView = (card: CoordinatorLifecycle, onOpenPage = vi.fn(), replaceReason: ReplaceReason | null = null) => <CoordinatorLifecycleCard card={card} projectId="auth"
+  replaceReason={replaceReason} storeKey="store" agentName="coord-auth" harness="claude_code" disabled={false} onChanged={() => {}} onOpenPage={onOpenPage} />;
 const show = (card: CoordinatorLifecycle, onOpenPage = vi.fn()) => render(cardView(card, onOpenPage));
 async function clickStart() {
   const start = screen.getByRole('button', { name: 'Start' });
@@ -42,14 +43,25 @@ beforeEach(() => {
 });
 
 describe('Coordinator lifecycle cards', () => {
-  it.each(['Replace', 'Cancel'])('%s answers only the shown card and launches nothing', async button => {
+  it.each([['Replace', 'replace'], ['Keep this one', 'cancel']])('%s answers only the shown card and launches nothing', async (button, action) => {
     show(replace);
     expect(host.coordinatorLifecycle).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: button }));
     await waitFor(() => expect(host.coordinatorLifecycle).toHaveBeenCalledExactlyOnceWith({
-      ask_id: 'ask-1', session_id: 'old', project_id: 'auth', action: button.toLowerCase(),
+      ask_id: 'ask-1', session_id: 'old', project_id: 'auth', action,
     }));
     expect(host.replaceCoordinator).not.toHaveBeenCalled();
+  });
+
+  it('closes a Restart card with Leave it stopped, beside Restart, and restarts nothing', async () => {
+    show({ ...replace, kind: 'coordinator_restart', stopped_at: note.written_at, note });
+    expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['Restart', 'Leave it stopped', 'Open its note']);
+    fireEvent.click(screen.getByRole('button', { name: 'Leave it stopped' }));
+    await waitFor(() => expect(host.coordinatorLifecycle).toHaveBeenCalledExactlyOnceWith({
+      ask_id: 'ask-1', session_id: 'old', project_id: 'auth', action: 'cancel',
+    }));
+    expect(host.previewStoppedAgent).not.toHaveBeenCalled();
+    expect(host.continueStoppedAgent).not.toHaveBeenCalled();
   });
 
   it('stages independent note and start-line edits and spends the reviewed Start once', async () => {
@@ -132,6 +144,42 @@ describe('Coordinator lifecycle cards', () => {
     host.previewStoppedAgent.mockResolvedValue({ agent: { ...old, replacement: true }, coordinator: null });
     expect(await restartCoordinator('old', 'auth', note)).toBe('failed');
     expect(host.continueStoppedAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when the coordinator stopped, who wrote its note and when, and that the note changed since', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 4, 15, 0));
+      const at = (hours: number, minutes: number) => new Date(2026, 11, 4, hours, minutes).toISOString();
+      const restart: CoordinatorLifecycle = { ...replace, kind: 'coordinator_restart', stopped_at: at(14, 30), note: { ...note, written_at: at(11, 5) } };
+      const coordinator = agent('old', null, { name: 'coord-auth', flow_agent: 'coordinator', project_id: 'auth' });
+      const view = (card: CoordinatorLifecycle) => <InboxSnapshotProvider value={snapshot({ sessions: [coordinator] })}>{cardView(card)}</InboxSnapshotProvider>;
+      const card = () => screen.getByRole('region', { name: 'Restart the coordinator from its note?' });
+      const panel = render(view(restart));
+      expect(card()).toHaveTextContent('It stopped today, 2:30 PM. A restart starts it again from its last note.');
+      expect(card()).toHaveTextContent('Written by Coordinator · today, 11:05 AM');
+      expect(card()).not.toHaveTextContent('Changed since the stop');
+      panel.rerender(view({ ...restart, note: { ...note, version: 3, writer_kind: 'external', written_at: at(14, 45), changed_since_stop: true } }));
+      expect(card()).toHaveTextContent('Edited outside Cowork · today, 2:45 PM');
+      expect(card()).toHaveTextContent('Changed since the stop');
+      panel.rerender(view({ ...restart, note: { ...note, version: 4, writer_kind: 'user', written_at: at(14, 50), changed_since_stop: true } }));
+      expect(card()).toHaveTextContent('Edited by you · today, 2:50 PM');
+      expect(host.previewStoppedAgent).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each([
+    ['four_hours', 'It has been running for 4 hours or more.'],
+    ['compacted', 'Its context filled up and was compacted.'],
+    ['second_start', 'A second start found this project’s coordinator already running.'],
+    ['proposed', 'The coordinator asked to be replaced.'],
+    [null, 'When it’s stuck or its context is full'],
+  ] as const)('says why Replace is offered: %s', (reason, text) => {
+    render(cardView(replace, undefined, reason));
+    const card = screen.getByRole('region', { name: 'Replace the coordinator?' });
+    expect(card).toHaveTextContent(text);
+    expect(card).toHaveTextContent('A new coordinator starts from the old one’s note, and the old one ends. Your work items don’t change.');
+    if (reason) expect(card).not.toHaveTextContent('When it’s stuck or its context is full');
   });
 
   it('uses the user’s own prompt as the only input on direct Send', async () => {

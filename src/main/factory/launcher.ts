@@ -379,10 +379,13 @@ export interface FactoryLauncherDeps {
   readonly mintTokens: () => CapabilityTokens;
   readonly inferenceIdentityReady?: () => boolean;
   readonly prepareHostedClaude?: (request: {
-    sessionId: string; projectId: string; cwd: string; env: Readonly<Record<string, string>>;
+    sessionId: string; cwd: string; env: Readonly<Record<string, string>>;
   }) => Promise<{ lease: TerminalToken; env: Readonly<Record<string, string>>; telemetryChoice: TelemetryChoice }>;
+  /* Whether Claude Code's first-run setup is still to come in the shared
+     MindsHub config folder (hostedClaudeSetupUnfinished in coding-resume.ts). */
+  readonly hostedSetupUnfinished?: () => Promise<boolean>;
   readonly importHostedTranscript?: (input: {
-    projectId: string; cwd: string; harnessSessionId: string; env: Readonly<Record<string, string>>; stopped: () => boolean;
+    cwd: string; harnessSessionId: string; env: Readonly<Record<string, string>>; stopped: () => boolean;
   }) => Promise<void>;
   readonly newUuid: () => string;
   readonly forkPtyHost: () => PtyHost;
@@ -427,6 +430,10 @@ export interface FactoryLauncherDeps {
   /* The first wait before a writer's held keys ask for its folder again. */
   readonly inputRetryMs?: number;
   readonly now?: () => number;
+  /* The wall clock, in ms since the epoch, that a quitting exit receipt's
+     `hung_up_at` reads; Date.now() when absent. `now` is monotonic, so it
+     can't stamp a time the sidecar compares with its own. */
+  readonly wallNow?: () => number;
 }
 
 /* A running agent's terminal, for Cowork's own typing. */
@@ -1187,7 +1194,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (epoch !== inferenceEpoch || !projectId || !deps.prepareHostedClaude) throw new MindsHubLaunchError('MindsHub access is unavailable.');
     if (awaitingCredentialHandoff || deps.inferenceIdentityReady?.() === false) throw new MindsHubLaunchError('MindsHub is not connected.');
     try {
-      const { lease, env: hostedEnv, telemetryChoice } = await deps.prepareHostedClaude({ sessionId: r.sessionId, projectId, cwd, env });
+      const { lease, env: hostedEnv, telemetryChoice } = await deps.prepareHostedClaude({ sessionId: r.sessionId, cwd, env });
       if (epoch !== inferenceEpoch || awaitingCredentialHandoff || deps.inferenceIdentityReady?.() === false
           || deps.currentScope() !== r.scope || registrations.get(r.sessionId) !== r) {
         await lease.revoke();
@@ -1587,7 +1594,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (tab.exit || tab.rowState === 'superseded') return Promise.resolve();
     const { sessionId } = tab.info;
     const quitting = deps.quitting() || cause === 'kept' || cause === 'relaunch';
-    tab.exit = { quitting, exit_code: exitCode, pid: tab.row.pid };
+    /* A quitting receipt says when Cowork hung up the process, before the
+       hang-up below, so the sidecar keeps the asks the dying process closed
+       from then on as kept cards. */
+    tab.exit = {
+      quitting, exit_code: exitCode, pid: tab.row.pid,
+      ...(quitting && { hung_up_at: new Date(deps.wallNow?.() ?? Date.now()).toISOString() }),
+    };
     tab.buffer.finish(exitCode);
     const current = tabs.get(sessionId) === tab;
     if (current) finishHistory(tab);
@@ -1683,6 +1696,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (releaseAfter) await release(tab.info.sessionId, tab.scope, tab.launchSeq);
   }
 
+  /* Whether a Claude · MindsHub launch, `hosted`, opens on Claude Code's
+     first-run setup, which the go or relaunch body says as
+     first_run_setup, so the row names the setup in place of the trust wait. */
+  async function opensOnSetup(hosted: boolean): Promise<boolean> {
+    return hosted && deps.hostedSetupUnfinished !== undefined && await deps.hostedSetupUnfinished();
+  }
+
   async function launchTelemetry(env: Readonly<Record<string, string>>, hostedProjectId?: string): Promise<TelemetryChoice> {
     const read = await deps.telemetryChoice(env, hostedProjectId);
     return read === 'cowork' && deps.sidecarPort() !== null ? 'cowork' : 'user_exporter';
@@ -1725,17 +1745,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      from, out of `env`, the login shell's with an own-login profile's
      CLAUDE_CONFIG_DIR where the launch recorded one: `env` itself on the
      user's own sign-in, and on MindsHub the variables applyMindsHubEnvironment
-     keeps, with the project's own config folder under the account home
+     keeps, with the account's shared config folder under the account home
      (mindshubConfigDir in coding-resume.ts), which prepareMindsHubConfig
-     makes. null for a MindsHub tab whose project or account home names no
-     folder, which hostedEnvironment() refuses before any spawn. */
+     makes. null for a MindsHub tab with no account home, which
+     hostedEnvironment() refuses before any spawn. */
   function claudeTabConfigEnv(
-    launchMode: 'own_login' | 'mindshub' | null | undefined, projectId: string | null | undefined, env: Readonly<Record<string, string>>,
+    launchMode: 'own_login' | 'mindshub' | null | undefined, env: Readonly<Record<string, string>>,
   ): Readonly<Record<string, string>> | null {
     if (launchMode !== 'mindshub') return env;
     const accountHome = deps.accountHome();
-    const configDir = accountHome ? mindshubConfigDir(accountHome, projectId) : null;
-    return configDir === null ? null : mindsHubConfigEnvironment(env, configDir);
+    return accountHome ? mindsHubConfigEnvironment(env, mindshubConfigDir(accountHome)) : null;
   }
 
   /* A go's or a relaunch's checks and tab environment. The login shell is
@@ -2295,7 +2314,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
            folders, ahead of the go's tokens, worktrees, setup, sideload and
            session files, so before the spawn writes. A held setup's Start
            anyway or Retry checks again. */
-        const configEnv = codex ? env : claudeTabConfigEnv(answer.launch_mode, answer.project_id, env);
+        const configEnv = codex ? env : claudeTabConfigEnv(answer.launch_mode, env);
         if (configEnv !== null) {
           await checkLibraryFolders({
             stop: stopKey('go', askId), sessionId, libraryFolders: answer.library_folders, env: configEnv, harness: answer.harness,
@@ -2721,8 +2740,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         return { ok: false, refusal: { code: 'go_unanswered' } };
       }
     }
+    const setup = harness === 'claude_code' && await opensOnSetup(options.hostedProjectId !== undefined);
     const go = await deps.client.goCheck({
       ask_id: askId, session_id: sessionId, telemetry, harness_version: preflight.harnessVersion,
+      ...(setup && { first_run_setup: true }),
       ...(options.skillWarningRevision && { skill_warning_revision: options.skillWarningRevision }),
       ...(harness !== 'claude_code' && { harness }),
       ...(codex?.trustStep && { trust_step: true }),
@@ -2985,15 +3006,18 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const intent = options.intent === 'start_again' && codexRead !== undefined && codexRead.hooks !== 'trusted' ? 'resume' : options.intent;
     const hostedProjectId = options.launchMode === 'own_login' ? undefined : options.hostedProjectId ?? currentTab(sessionId)?.hostedProjectId;
     const telemetryChoice = codexRead ? codexRead.telemetry : await launchTelemetry(env, hostedProjectId);
+    const setup = codexRead === undefined && await opensOnSetup(hostedProjectId !== undefined);
     if (!active()) return refused('unavailable');
     const { reopen } = options;
     const ask = async (seq: number): Promise<ReopenResult> => (reopen
       ? deps.client.reopen(sessionId, {
         send_id: reopen.sendId, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
+        ...(setup && { first_run_setup: true }),
         ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }), notes: reopen.notes,
       }, seq)
       : deps.client.relaunch(sessionId, {
         intent, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
+        ...(setup && { first_run_setup: true }),
         ...(options.launchMode && { launch_mode: options.launchMode }),
         ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
       }, seq).then(result => (result.ok ? { ...result, send: undefined } : result)));
@@ -3092,7 +3116,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          folders, ahead of the relaunch's tokens, restored worktrees,
          imported conversation, sideload and session files, so before the
          spawn writes. */
-      const configEnv = answer.harness === 'codex_tab' ? env : claudeTabConfigEnv(answer.launch_mode, answer.project_id, profileEnv);
+      const configEnv = answer.harness === 'codex_tab' ? env : claudeTabConfigEnv(answer.launch_mode, profileEnv);
       if (configEnv !== null) {
         await checkLibraryFolders({
           stop: stopKey('relaunch', sessionId), sessionId, libraryFolders: answer.library_folders, env: configEnv, harness: answer.harness,
@@ -3185,7 +3209,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       // The server repeats it until that process has a registered row, including on a retry.
       if (answer.launch_mode === 'own_login' && answer.project_id && !answer.conversation_empty) {
         if (!deps.importHostedTranscript) throw new MindsHubLaunchError('The saved Claude Code conversation is unavailable.');
-        await deps.importHostedTranscript({ projectId: answer.project_id, cwd: answer.cwd,
+        await deps.importHostedTranscript({ cwd: answer.cwd,
           harnessSessionId: answer.harness_session_id, env, stopped: () => !active() });
       }
       const transcriptMode = await deps.transcriptPermissionMode(answer.harness_session_id, settingsEnv);

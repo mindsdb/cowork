@@ -1,7 +1,7 @@
 /* Snapshot fixtures for the Inbox's tests, in the shape cowork-server's
    `GET /api/v1/factory/state` answers. */
 import type { DraftPr } from '../../../../shared/factory-contract';
-import type { FactoryAsk } from '../asks/types';
+import type { FactoryAsk, KeptAsk } from '../asks/types';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from './inboxModel';
 
 export const NOW = Date.parse('2026-12-04T12:00:00Z');
@@ -67,6 +67,26 @@ export const DRAFT_PR: DraftPr = {
     + 'The test passed 50 runs in a row on CI.',
   merge_after: [], agent: 'build',
 };
+
+/* A kept card's copy of a question that a restart cut off, which the user
+   can still answer, as the sidecar's keep helper fills it. */
+export const KEPT_QUESTION: KeptAsk = {
+  kept_from: 'ask-question', original_kind: 'question', original_opened_at: '2026-12-16T19:04:00Z', cut: 'restart',
+  shown: { shows: 'questions', questions: [{
+    text: 'Which database should the export read?', multi_select: false, is_other: true,
+    options: [{ label: 'Postgres', description: null }, { label: 'SQLite', description: 'The local cache' }],
+  }] },
+  actions: ['answer', 'ask_again', 'dismiss'], answer_max_chars: 40, answer_may_have_reached: false,
+};
+
+/* A kept card (`kept_ask`), as the snapshot carries one: the original's
+   summary, agent and work item, and its `kept`. */
+export function keptAsk(askId: string, kept: Partial<KeptAsk> = {}, fields: Partial<FactoryAsk> = {}): FactoryAsk {
+  return ask(askId, {
+    kind: 'kept_ask', session_id: 'b1', summary: 'Which database should the export read?', answerable_in: ['inbox'],
+    kept: { ...KEPT_QUESTION, ...kept }, ...fields,
+  });
+}
 
 /* The grant on every draft PR ask, the tool's own and the Claude Code
    hook's, which the paired test in src/shared/factory-contract.test.ts reads

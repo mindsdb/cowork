@@ -190,9 +190,16 @@ describe('open asks as rows', () => {
     /* Off the agent page, a Claude Code permission's row offers its Terminal too. */
     expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Deny', 'Allow once⌘↵', 'Open Terminal', 'Details']);
     expect(within(row).getByRole('button', { name: /Allow once/ })).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
-    /* Hover shows the whole command the row may cut. */
-    expect(row.querySelector('.factory-ask-row__text')).toHaveAttribute('title', row.querySelector('.factory-ask-row__text')!.textContent);
-    expect(row.querySelector('.factory-ask-row__text')!.getAttribute('title')).toContain('touch probe.txt');
+    /* Hover shows the whole command the row may cut, in the app's own hint
+       beside the line, and no native title, which macOS may draw at the
+       window's corner. */
+    const line = row.querySelector<HTMLElement>('.factory-ask-row__text')!;
+    expect(line).not.toHaveAttribute('title');
+    await userEvent.hover(line);
+    const hint = await screen.findByText(line.textContent!);
+    expect(hint.textContent).toContain('touch probe.txt');
+    expect(hint.closest('[data-side]')).not.toBeNull();
+    await userEvent.unhover(line);
     fireEvent.keyDown(row, { key: 'Enter' });
     expect(onAnswer).not.toHaveBeenCalled();
     await act(async () => { fireEvent.keyDown(row, { key: 'Enter', metaKey: true }); });

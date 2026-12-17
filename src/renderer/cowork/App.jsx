@@ -138,7 +138,7 @@ import { FactoryWorkspace } from './factory/workspace/FactoryWorkspace';
 import { FactorySideBar, START_WORK_SHORTCUT } from './factory/workspace/FactorySideBar';
 import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
-import { factoryCountsOf, hasCount } from './factory/workspace/counts';
+import { factoryCountsOf, hasCount, waitingCoordinatorProject } from './factory/workspace/counts';
 import { InboxEntriesProvider, InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
 import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
 import { WorkItemRemindHost } from './factory/inbox/WorkItemRemindHost';
@@ -214,7 +214,7 @@ import { isOrphanUser } from './lib/turnVisibility';
 import { isArtifactTipDismissed, dismissArtifactTip, dismissIfUntouched } from './components/onboarding/onboardingStore';
 import { recommendedModelOptions, providerValueToType,
          mergeRecommendedModels, routerPlanningModel, effectiveRoleModel, effectiveRoleProvider, jevOffForZdr } from './lib/settingsTransform';
-import { trackDataSourceConnected, trackAgentSessionStarted, trackNewTaskMessageSent, sendWithStartVia, trackAppInstalled, trackFirstQuery, trackFirstResponse, classifyFirstResponse, trackTurnFailed, trackCodeViewOpened } from './lib/analytics';
+import { trackDataSourceConnected, trackAgentSessionStarted, trackNewTaskMessageSent, sendWithStartVia, trackAppInstalled, trackFirstQuery, trackFirstResponse, classifyFirstResponse, trackTurnFailed, trackCodeViewOpened, trackViewOpened, trackProjectCreated, trackTaskOpened } from './lib/analytics';
 import { addonEligibility } from './lib/addons';
 import { useAddons } from './hooks/useAddons';
 import { classifyStart } from './components/onboarding/completion';
@@ -1145,6 +1145,7 @@ function AppCore() {
   // list; desktop (no list) falls back to 'agent' where it's read.
   const [settingsSection, setSettingsSection] = useState(null);
   const [kindsEntry, setKindsEntry] = useState(null);
+  const [settingsOpenedFrom, setSettingsOpenedFrom] = useState(null);
   const [connectorPickerOpen, setConnectorPickerOpen] = useState(false);
   const [sharePointSetupOpen, setSharePointSetupOpen] = useState(false);
   const [teamsBotOpen, setTeamsBotOpen] = useState(false);
@@ -2768,6 +2769,11 @@ function AppCore() {
     }
   }), []);
   const [route, setRoute] = useState(initialNav.route); // home | task | projects | scheduled | schedule-detail | artifacts | channels | customize
+  // Projects, Scheduled and Artifacts, from any entry point; the tracker keeps
+  // the first of each per launch and ignores other routes.
+  useEffect(() => {
+    trackViewOpened(route);
+  }, [route]);
   // Keep a ref of the live route so the keydown listener (bound
   // once on mount) can read it without a re-bind on every nav.
   routeRef.current = effectiveWorkspaceMode === 'cowork' ? route : effectiveWorkspaceMode;
@@ -3460,7 +3466,10 @@ function AppCore() {
   // `/c/:id`, whose loader + openConversation() (below) do the hydration and
   // stream reattach — so sidebar click / deep link / refresh / Back all run one
   // path.
-  const selectTask = (id) => {
+  // `from` is set only where the person picks an existing chat. The app's own
+  // moves to a chat (a resumed send, a voice call's work) pass none.
+  const selectTask = (id, from) => {
+    if (from && id && !(route === 'task' && activeTaskId === id)) trackTaskOpened(from);
     if (sidebarPopout) setNavPopoutOpen(false);
     // A doc waiting to dock beside another chat (one that never showed) is
     // not brought up later, when that chat is opened for something else.
@@ -3482,7 +3491,7 @@ function AppCore() {
   const originChat = useMemo(() => ({
     open: (id, { dock } = {}) => {
       if (dock) setDocToDock({ taskId: id, ...dock });
-      selectTaskRef.current(id);
+      selectTaskRef.current(id, 'artifact');
     },
     check: (id) => checkOriginChat(id, {
       tasks: tasksRef.current,
@@ -4341,8 +4350,9 @@ function AppCore() {
   // last section (it has no list) but resets the mobile surface to its section
   // list — hence the isMobile-gated null. Single home for this rule so the
   // call sites don't each re-spell it.
-  const openSettings = useCallback((section = null) => {
+  const openSettings = useCallback((section = null, from = 'other') => {
     setKindsEntry(null);
+    setSettingsOpenedFrom(from);
     if (section) setSettingsSection(section);
     else if (isMobile) setSettingsSection(null);
     setSettingsOpen(true);
@@ -4381,7 +4391,7 @@ function AppCore() {
     const link = takeSettingsDeepLink();
     if (!link) return;
     setAppearanceAnchor(link.section);
-    openSettings(link.page);
+    openSettings(link.page, 'link');
     // Once, on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -4397,7 +4407,7 @@ function AppCore() {
     if (key === 'settings' || key.startsWith('settings:')) {
       // Targeted (settings:backend) opens that section; a bare `settings`
       // opens the mobile section list (null) / desktop's last section.
-      openSettings(key.includes(':') ? key.split(':')[1] : null);
+      openSettings(key.includes(':') ? key.split(':')[1] : null, 'nav');
       return;
     }
     if (key === 'projects') {
@@ -4495,9 +4505,13 @@ function AppCore() {
   const sourceProjectId = factorySourceProjectId();
   const coordinatorProjectId = sourceProjectId && canRunProjectId(sourceProjectId) ? sourceProjectId
     : findDefaultProject(runnableProjects)?.id;
+  // While a coordinator waits on the user, in any project, the row shows its
+  // dot and opens that coordinator's Chat instead.
+  const waitingCoordinatorProjectId = waitingCoordinatorProject(factoryInbox.load.snapshot, canRunProjectId, sourceProjectId);
   const openFactoryCoordinator = () => {
     if (sidebarPopout) setNavPopoutOpen(false);
-    if (coordinatorProjectId) workspacePanes.open({ kind: 'coordinator', projectId: coordinatorProjectId });
+    if (waitingCoordinatorProjectId) workspacePanes.open({ kind: 'coordinator', projectId: waitingCoordinatorProjectId, section: 'chat' });
+    else if (coordinatorProjectId) workspacePanes.open({ kind: 'coordinator', projectId: coordinatorProjectId });
   };
   /* The Start box's line that says a coordinator didn't start opens that
      project's coordinator page. */
@@ -5955,7 +5969,7 @@ function AppCore() {
     create_project: async ({ name }) => {
       const known = callProject(name);
       if (known) return `The project "${known.name}" already exists.`;
-      const created = await handleCreateProject({ name: String(name).trim(), _inline: true });
+      const created = await handleCreateProject({ name: String(name).trim(), _inline: true, from: 'voice_call' });
       return `Created the project "${created?.name || name}".`;
     },
     move_task: async ({ task_id: taskId, project }) => {
@@ -5972,7 +5986,7 @@ function AppCore() {
       // A task search_tasks found can be older than the tasks loaded here.
       const found = callFoundRef.current.get(String(taskId));
       const task = found && !tasksRef.current.some((t) => t.id === found.id) ? found : callTask(taskId);
-      selectTask(task.id);
+      selectTask(task.id, 'voice_call');
       return `Opened "${task.title}".`;
     },
     // Tasks by what the person calls them ("the pricing one"), including those
@@ -6781,7 +6795,7 @@ function AppCore() {
     setSettings((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleCreateProject = async ({ name, _alreadyCreated, _inline }) => {
+  const handleCreateProject = async ({ name, _alreadyCreated, _inline, from }) => {
     // The new-project modal does the create + anton.md write +
     // file uploads in one atomic flow; when it calls back here it
     // sets `_alreadyCreated` so we skip the duplicate POST and just
@@ -6789,6 +6803,8 @@ function AppCore() {
     const project = _alreadyCreated
       ? { name }
       : await createProject(name);
+    // A create the new-project dialog made was counted there, with its files.
+    if (!_alreadyCreated) trackProjectCreated({ from: from || (_inline ? 'composer' : 'projects_page') });
     const latest = await fetchProjects();
     let selected = project;
     if (Array.isArray(latest)) {
@@ -7566,6 +7582,7 @@ function AppCore() {
     let targetPath = task.projectPath;
     if (isNew) {
       const created = await createProject(destName);
+      trackProjectCreated({ from: 'move' });
       targetName = created?.name || destName;
       targetPath = created?.path || targetPath;
       const freshProjects = await fetchProjects();
@@ -7662,8 +7679,9 @@ function AppCore() {
     },
   );
 
-  const openScheduleRun = (sessionId) => {
+  const openScheduleRun = (sessionId, from = 'schedule_run') => {
     if (!sessionId) return;
+    if (!(route === 'task' && activeTaskId === sessionId)) trackTaskOpened(from);
     // Scheduled runs create real conversations on the
     // server, but they may not be in our local recents list
     // yet (e.g. the run fired while we were on another
@@ -7710,7 +7728,7 @@ function AppCore() {
       if (!conversationId && !scheduleId) return;
       setWorkspaceMode('cowork');
       if (conversationId) {
-        openScheduleRun(conversationId);
+        openScheduleRun(conversationId, 'notification');
         return;
       }
       setSelectedScheduleId(scheduleId);
@@ -7748,7 +7766,7 @@ function AppCore() {
     setScheduleDraft({ prompt, projectPath: project?.path || '', answerKey });
   };
   const scheduleFromAnswer = useScheduleFromAnswer({
-    create: handleCreateSchedule,
+    create: (payload) => handleCreateSchedule(payload, 'answer'),
     runNow: (id) => handleRunScheduleNow(id, { trial: true }),
     onSaved: (payload) => {
       toastManager.add({ type: 'success', title: i18n.t('chatView.nextSteps.scheduled', { ns: 'chat', title: payload.title }) });
@@ -7816,13 +7834,13 @@ function AppCore() {
   const handleSearchSelect = (result) => {
     setWorkspaceMode('cowork');
     if (result.type === 'task' || (result.type === 'pin' && result.route === 'task')) {
-      selectTask(result.id);
+      selectTask(result.id, 'search');
     } else if (result.type === 'project') {
       const project = projects.find((p) => p.id === result.id || p.name === result.id || p.path === result.id);
       if (project) setSelectedProject(project);
       setRoute('projects');
     } else if (result.type === 'attachment' && result.sessionId) {
-      selectTask(result.sessionId);
+      selectTask(result.sessionId, 'search');
     } else if (result.type === 'schedule') {
       setRoute('scheduled');
     } else {
@@ -7895,7 +7913,7 @@ function AppCore() {
     scheduled,
     artifacts,
     onNavigate: navigate,
-    onSelectTask: selectTask,
+    onSelectTask: (id) => selectTask(id, 'sidebar'),
     onSelectProject: (p) => {
       // Drawer → project tap with tasks: show the project's task list
       // (ProjectsView in detail mode). MobileShell only dispatches here when
@@ -7966,7 +7984,7 @@ function AppCore() {
   };
   const factoryRouteKind = workspacePanes.route?.kind;
   const factorySidebarView = factoryRouteKind === 'workItem' ? 'inbox' : factoryRouteKind;
-  const factoryCounts = factoryCountsOf(factoryInbox, coordinatorProjectId);
+  const factoryCounts = factoryCountsOf(factoryInbox, waitingCoordinatorProjectId);
   const factorySideBar = {
     view: factorySidebarView,
     views: { inbox: true, agents: true, library: true },
@@ -7974,7 +7992,8 @@ function AppCore() {
     onOpen: openFactoryView,
     rowActive: { inbox: factoryRouteKind === 'inbox' && activeFactoryView.kind === 'list', coordinator: factoryRouteKind === 'coordinator' },
     onStartWork: startFactoryWork,
-    onOpenCoordinator: coordinatorProjectId ? openFactoryCoordinator : undefined,
+    // The row's dot names a project to open even when Cowork has none of its own there.
+    onOpenCoordinator: coordinatorProjectId || waitingCoordinatorProjectId ? openFactoryCoordinator : undefined,
     groups: <InboxSidebarSection key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
       active={factorySidebarView === 'inbox'} keysActive={factoryKeysActive}
       visible={factoryKeysActive && (!sidebarPopout || navPopoutOpen)} envLines={ignoredEnvLines}
@@ -8171,7 +8190,7 @@ function AppCore() {
           showFactory={factoryModeEnabled}
           factoryDot={hasCount(factoryCounts.openAsks)}
           onWorkspaceChange={changeWorkspace}
-          onSelectTask={selectTask}
+          onSelectTask={(id) => selectTask(id, 'sidebar')}
           onNewTask={newTask}
           onSelectCodingSession={selectCodingSession}
           onSetCodingSessionPinned={setCodingSessionPinned}
@@ -8239,7 +8258,7 @@ function AppCore() {
           // survives — it opens when the drawer does.
           artifactTipOpen={artifactTipOpen && !(sidebarPopout && !navPopoutOpen)}
           onArtifactTipDismiss={handleArtifactTipDismiss}
-          onShowServerHelp={() => openSettings('backend')}
+          onShowServerHelp={() => openSettings('backend', 'server_help')}
           onToggleServer={async () => {
             // A restart stays clickable, so a click ends a crash loop.
             if (serverBusy && !serverRestarting) return;
@@ -8289,7 +8308,7 @@ function AppCore() {
             showDots={showDots}
             activeTasks={activeTasks}
             finishedTasks={homeFinished}
-            onSelectTask={selectTask}
+            onSelectTask={(id) => selectTask(id, 'home')}
             onClearActive={clearHomeTasks}
             onSend={sendFromHomeComposer}
             project={runnableSelectedProject}
@@ -8319,13 +8338,13 @@ function AppCore() {
             onCreateProject={(args) => handleCreateProject({ ...args, _inline: true })}
             configReady={health.config_ready ?? settings.configReady}
             configError={health.config_error ?? settings.configError}
-            onOpenSettings={openSettings}
+            onOpenSettings={(section) => openSettings(section)}
             modelLabels={settings.modelLabels}
             codingModelDefault={settings.codingModel}
             harnessClaudeCodeEnabled={settings.harnessClaudeCodeEnabled ?? true}
             serverOnline={serverOnline}
             agentLabel={agentLabel}
-            onShowServerHelp={() => openSettings('backend')}
+            onShowServerHelp={() => openSettings('backend', 'server_help')}
             skipIntro={bootIntroDone}
             prefill={composerPrefill}
             onPrefill={composerPrefillHandler(setComposerPrefill)}
@@ -8360,7 +8379,7 @@ function AppCore() {
             onSend={handleSendInTask}
             onSwitchToAirAndResend={airAvailableForSwitch ? handleSwitchToAirAndResend : undefined}
             onScheduleFromChat={openScheduleFromChat}
-            onOpenSettings={openSettings}
+            onOpenSettings={(section) => openSettings(section)}
             modelLabels={settings.modelLabels}
             codingModelDefault={settings.codingModel}
             harnessClaudeCodeEnabled={settings.harnessClaudeCodeEnabled ?? true}
@@ -8528,7 +8547,7 @@ function AppCore() {
               return sendFromHomeComposer(text, meta);
             }}
             codingModeEnabled={false}
-            onSelectTask={selectTask}
+            onSelectTask={(id) => selectTask(id, 'project')}
             onDeleteTask={handleDeleteTask}
             onMoveTaskToProject={handleOpenMoveModal}
             onDeleteProject={handleDeleteProject}
@@ -8561,7 +8580,7 @@ function AppCore() {
               setRoute('schedule-detail');
             }}
             agentLabel={agentLabel}
-            onOpenSettings={openSettings}
+            onOpenSettings={(section) => openSettings(section)}
             modelLabels={settings.modelLabels}
             codingModelDefault={settings.codingModel}
             harnessClaudeCodeEnabled={settings.harnessClaudeCodeEnabled ?? true}
@@ -8577,7 +8596,7 @@ function AppCore() {
             connectors={composerConnectors}
             selectedProject={runnableSelectedProject}
             selectedModel={selectedModel}
-            onCreate={handleCreateSchedule}
+            onCreate={(payload) => handleCreateSchedule(payload, 'scheduled_page')}
             onUpdate={handleUpdateSchedule}
             onDelete={handleDeleteSchedule}
             onPause={handlePauseSchedule}
@@ -8633,8 +8652,8 @@ function AppCore() {
             onRunNow={handleRunScheduleNow}
             onReviewedAutoPause={markAutoPauseReviewed}
             onStopRun={handleStopScheduleRun}
-            onOpenSettings={openSettings}
-            onOpenRunSession={openScheduleRun}
+            onOpenSettings={(section) => openSettings(section)}
+            onOpenRunSession={(sessionId) => openScheduleRun(sessionId)}
           />
         )}
 
@@ -8669,7 +8688,7 @@ function AppCore() {
             onAddressWithAgent={addressArtifactWithAgent}
             resolveRepairConversation={resolveArtifactRepairConversation}
             onEditDocWithAgent={editDocWithAgent}
-            onOpenConversation={selectTask}
+            onOpenConversation={(id) => selectTask(id, 'artifact')}
             onOpenProject={(p) => {
               // Pin the project so ProjectsView opens directly in detail
               // (its `selectedProject` effect mirrors that into local
@@ -8686,7 +8705,7 @@ function AppCore() {
             tasks={tasks}
             projects={runnableProjects}
             schedules={scheduled}
-            onOpenTask={(id) => selectTask(id)}
+            onOpenTask={(id) => selectTask(id, 'tasks_page')}
             onOpenProject={(p) => {
               if (p) setSelectedProject(p);
               setRoute('projects');
@@ -8708,7 +8727,7 @@ function AppCore() {
               handleConnectorPicked({ id: connection.engine, label: connection.engine }, { editingConnection: connection })}
             onConnectionsSynced={(next) =>
               setConnectors(Array.isArray(next) ? next : [])}
-            onOpenSettings={openSettings}
+            onOpenSettings={(section) => openSettings(section)}
             onConnectNew={handleStartConnectChat}
             onReconnect={(spec, opts) => { connectKnownRef.current = null; handleConnectorPicked(spec, opts); }}
             highlight={connectorsHighlight}
@@ -8737,7 +8756,7 @@ function AppCore() {
             projects={runnableProjects}
             agentLabel={agentLabel}
             onOpenTask={(id) => { if (id) selectTask(id); }}
-            onOpenSettings={openSettings}
+            onOpenSettings={(section) => openSettings(section)}
             open={compareOpen}
             onOpenTaken={() => setCompareOpen(null)}
             onNewComparison={() => switchToMode('compare')}
@@ -8791,7 +8810,7 @@ function AppCore() {
               skillsOpen={codeSkillsOpen}
               defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
               defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}
-              onOpenUsage={() => openSettings('usage')}
+              onOpenUsage={() => openSettings('usage', 'usage')}
               models={codeModels}
               modelLabels={settings.modelLabels}
               modelMeta={modelMeta}
@@ -8862,6 +8881,7 @@ function AppCore() {
               factoryInbox={factoryModeEnabled ? factoryInbox : undefined}
               onClose={() => setSettingsOpen(false)}
               settings={settings} setSetting={setSetting} onSave={saveSettings}
+              openedFrom={settingsOpenedFrom}
               onAppearancePreview={previewAppearance}
               theme={theme} onThemeChange={setTheme}
               skin={skin} onSkinChange={setSkin}
@@ -8933,6 +8953,7 @@ function AppCore() {
               <SettingsView
                 factoryInbox={factoryModeEnabled ? factoryInbox : undefined}
                 settings={settings} setSetting={setSetting} onSave={saveSettings}
+                openedFrom={settingsOpenedFrom}
                 onAppearancePreview={previewAppearance}
                 theme={theme} onThemeChange={setTheme}
                 skin={skin} onSkinChange={setSkin}

@@ -16,7 +16,7 @@ import {
   REFUSED_SKILL_LAYERS, isOneOf,
   LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, isAntonReopenReason, type AntonReopenReason, type AntonTooOld, type AUTO_DECLINED,
   type CoordinatorLifecycleAction, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
-  type HostedHarness, type ServiceHarness, type LaunchFailedReason, type LibraryFolderRefusal, type MemoryLevel, type PlanRestart, type RefusedSkill,
+  type HostedHarness, type KeptOnQuit, type ServiceHarness, type LaunchFailedReason, type LibraryFolderRefusal, type MemoryLevel, type PlanRestart, type RefusedSkill,
   type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
@@ -357,6 +357,11 @@ export interface QuitAskAgents {
   /* Running agents the restore leaves down, as a Stopped agent, which comes
      back only on a Resume. */
   readonly stoppedCount: number;
+  /* The plans, questions, and draft PR or Linear requests of the named
+     agents that wait for the user as kept cards after the quit, summed over
+     the restorable list's rows. Null when the list didn't come in time, no
+     row carries the count, or every count is 0. */
+  readonly kept: KeptOnQuit | null;
 }
 
 /* Main's question before a quit while hosted agents run. The window says it

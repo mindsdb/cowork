@@ -34,6 +34,7 @@ const QUIT_ASK = {
   id: 'quit-1',
   agents: RESTORE_CARD.agents.map(({ name, flowAgent, workItemTitle, projectLabel }) => ({ name, flowAgent, workItemTitle, projectLabel })),
   stoppedCount: stopped ? 1 : 0,
+  kept: null,
 };
 
 /* The Start box members exist only with ?hosted, so every other case reads

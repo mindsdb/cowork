@@ -434,7 +434,10 @@
       "rule_proposal": "Regola proposta",
       "work_item_change": "Modifica dell’attività",
       "memory_change": "Modifica della memoria",
-      "session_close": "Termina agente"
+      "session_close": "Termina agente",
+      "kept_ask": "Richiesta interrotta",
+      "coordinator_replace": "Sostituzione",
+      "coordinator_restart": "Riavvio"
     },
     "draftPr": {
       "question": "Eseguire il push di {head} e aprire una bozza di PR su {repo} verso {base}?",
@@ -490,7 +493,9 @@
       "notStarted": "Non avviato",
       "workItemChanged": "Non avviato: l’attività è cambiata",
       "workItemClosed": "Non avviato: l’attività è stata chiusa",
-      "answeredOnPage": "Ritirata · risposta data sulla pagina"
+      "answeredOnPage": "Ritirata · risposta data sulla pagina",
+      "dismissed": "Ignorata",
+      "requestCanceled": "La richiesta è stata annullata"
     },
     "repeatedUnknown": "Un agente sta inviando richieste ripetute",
     "openTerminal": "Apri il terminale",
@@ -619,6 +624,32 @@
     "autoTag": {
       "answers": "Auto risponde a questa",
       "waits": "Ti aspetta"
+    },
+    "kept": {
+      "cut": {
+        "restart": "L’agente si è riavviato prima della tua risposta, quindi ha smesso di aspettare.",
+        "quit": "L’agente è stato fermato da Cowork prima della tua risposta, quindi ha smesso di aspettare.",
+        "timeout": "L’agente ha smesso di aspettare dopo dieci minuti."
+      },
+      "heading": {
+        "plan": "L’approvazione del piano è stata interrotta",
+        "draft_pr": "La richiesta della PR in bozza è stata interrotta",
+        "linear_write": "La richiesta Linear è stata interrotta"
+      },
+      "offer": {
+        "plan": "Chiedi di nuovo chiede all’agente di mostrare il piano attuale, e tu approvi quel piano come al solito.",
+        "answer": "Invia risposta dà all’agente la tua risposta come messaggio. Chiedi di nuovo gli chiede di rifare la domanda.",
+        "askAgain": "Chiedi di nuovo chiede all’agente di rifare la sua domanda.",
+        "draft_pr": "Chiedi di nuovo chiede all’agente di richiedere di nuovo la PR in bozza. Nulla arriva su GitHub finché non lo consenti.",
+        "linear_write": "Chiedi di nuovo chiede all’agente di rifare la sua richiesta Linear. Nulla arriva su Linear finché non lo consenti."
+      },
+      "mayHaveReached": "Hai risposto prima dell’interruzione, e la tua risposta potrebbe essere arrivata all’agente.",
+      "planCut": "Questa copia del piano potrebbe essere tagliata. Chiedi di nuovo per vederlo tutto.",
+      "askAgain": "Chiedi di nuovo",
+      "dismiss": "Ignora",
+      "roomLeft": "{count, plural, one {# carattere rimasto} other {# caratteri rimasti}}",
+      "overLimit": "{count, plural, one {# carattere di troppo} other {# caratteri di troppo}}",
+      "draftPrHead": "{head} in {base} su {repo}"
     },
     "permission": {
       "lasting": "Consenti d’ora in poi",
@@ -1087,7 +1118,11 @@
     "body": "{count, plural, one {# agente è aperto. Torna quando riapri Cowork.} other {# agenti sono aperti. Tornano quando riapri Cowork.}}",
     "cancel": "Annulla",
     "quit": "Esci",
-    "stopped": "{count, plural, one {# agente arrestato resta arrestato.} other {# agenti arrestati restano arrestati.}}"
+    "stopped": "{count, plural, one {# agente arrestato resta arrestato.} other {# agenti arrestati restano arrestati.}}",
+    "keptPlans": "{count, plural, one {un piano} other {# piani}}",
+    "keptQuestions": "{count, plural, one {una domanda} other {# domande}}",
+    "keptRequests": "{count, plural, one {una richiesta di PR in bozza o Linear} other {# richieste di PR in bozza o Linear}}",
+    "kept": "{items} {count, plural, one {ti aspetta. Resterà nella tua Posta in arrivo.} other {ti aspettano. Resteranno nella tua Posta in arrivo.}}"
   },
   "launch": {
     "before": "Prima che {agent} parta",
@@ -1522,7 +1557,8 @@
       "empty": "Non c’è niente da inviare.",
       "too_long": "È troppo lungo perché Cowork lo digiti in {agent}. Accorcialo, poi invialo di nuovo.",
       "no_agent": "{agent} non è in esecuzione in una scheda di Cowork, quindi Cowork non può digitare lì.",
-      "not_queued": "Questo ha già lasciato la coda."
+      "not_queued": "Questo ha già lasciato la coda.",
+      "not_due": "Questo è già stato inviato, oppure è chiuso."
     },
     "failures": {
       "not_main_frame": "Cowork accetta questa azione solo dalla sua finestra.",
@@ -1540,15 +1576,27 @@
   "coordinator": {
     "afterStopped": "Dopo l’arresto",
     "contextFull": "Quando è bloccato o il contesto è pieno",
+    "replaceReasons": {
+      "four_hours": "È in esecuzione da 4 ore o più.",
+      "compacted": "Il suo contesto si è riempito ed è stato compattato.",
+      "second_start": "Un secondo avvio ha trovato il coordinatore di questo progetto già in esecuzione.",
+      "proposed": "Il coordinatore ha chiesto di essere sostituito."
+    },
     "waitsOnYou": "Coordinatore in attesa di una risposta",
     "restartTitle": "Riavviare il coordinatore dalla sua nota?",
-    "restartBody": "Si è fermato ({time}) e ha annotato dove era arrivato. Al riavvio riprenderà da quella nota.",
+    "restartBody": "Si è fermato ({time}). Al riavvio riprenderà dalla sua ultima nota.",
+    "stoppedAt": "Si è fermato ({time})",
     "replaceTitle": "Sostituire il coordinatore?",
     "replaceBody": "Il nuovo coordinatore parte dalla nota del precedente, che viene terminato. Gli elementi di lavoro non cambiano.",
     "replace": "Sostituisci",
+    "keepThisOne": "Mantieni questo",
     "openNote": "Apri la sua nota",
+    "leaveStopped": "Lascialo fermo",
+    "reviewNote": "Rivedi la sua nota",
     "writing": "In attesa che il coordinatore scriva la nota e si fermi.",
     "actionFailed": "Impossibile completare l’azione. Controlla la scheda attuale e riprova.",
+    "rowFailed": "Impossibile completare l’azione. Riprova.",
+    "noteChanged": "La nota è cambiata. Controllala e riprova.",
     "loading": "Caricamento…",
     "loadFailed": "Impossibile caricare il coordinatore.",
     "retry": "Riprova",
@@ -1941,6 +1989,9 @@
       "create_ticket": "Ticket approvato",
       "create_sub_issues": "Sottoticket approvati",
       "update_issue": "Aggiornamento approvato",
+      "dismiss": "Ignorata",
+      "ask_again": "Richiesta di nuovo",
+      "answer": "Risposta inviata",
       "allow_session": "Sempre consentito in questa attività",
       "allow_reads": "Lettura consentita",
       "allow_folder": "Cartella consentita",

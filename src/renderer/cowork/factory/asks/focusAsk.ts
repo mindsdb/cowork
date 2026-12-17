@@ -1,6 +1,15 @@
 import { dialogOwnsFactoryKeys, isFactoryField, isVisibleKeyTarget } from '../keys/factoryKeys';
 import { askProjectionKey, type FactoryAsk } from './types';
 
+/** The attributes an open ask's card or row carries, which focusAsk finds
+ * it by: FactoryAskCard sets the same ones on its card and its row. */
+export function askIdentity(ask: FactoryAsk): Record<string, string | number | undefined> {
+  return {
+    'data-factory-ask': ask.ask_id, 'data-factory-opening': askProjectionKey(ask), 'data-factory-epoch': ask.storeEpoch,
+    'data-factory-project': ask.project_id, 'data-factory-ask-state': ask.state,
+  };
+}
+
 /**
  * Focuses the open card of `ask` inside `scope` and says whether focus
  * landed on it. A card matches on the ask's id, its opening

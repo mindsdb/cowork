@@ -1662,6 +1662,23 @@
     "warnings": {
       "any_code": "这会让代理运行任何代码，而不仅是此命令。",
       "editable_scripts": "这会运行代理可以编辑的脚本，因此代理可以借此运行任何代码。"
+    },
+    "grant": {
+      "files": "允许后将写入这些文件：",
+      "change": {
+        "add": "创建",
+        "update": "编辑",
+        "delete": "删除"
+      },
+      "writeRoot": "Codex 还请求在本任务剩余时间内写入此文件夹中的任意位置：",
+      "paths": "允许后，代理在本轮中获得以下访问权限：",
+      "access": {
+        "read": "读取",
+        "write": "写入",
+        "deny": "无访问权限"
+      },
+      "network": "网络访问",
+      "other": "它还按 Codex 发送的原样授予以下内容："
     }
   },
   "promptReferences": {

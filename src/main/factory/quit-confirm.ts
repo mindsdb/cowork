@@ -121,7 +121,7 @@ export function createQuitConfirm(deps: QuitConfirmDeps): QuitConfirm {
     }
     if ((listed.agents.length === 0 && listed.stoppedCount === 0) || !drawingWindow()) return goAhead();
 
-    const question: QuitAsk = { id: newId(), agents: listed.agents, stoppedCount: listed.stoppedCount };
+    const question: QuitAsk = { id: newId(), agents: listed.agents, stoppedCount: listed.stoppedCount, kept: listed.kept };
     const quit = await new Promise<boolean>((resolve) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const push = () => {

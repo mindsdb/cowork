@@ -16,13 +16,14 @@ import { LibraryPage, type OpenLibraryTab } from '../library/LibraryPage';
 import type { PageSummary } from '../library/pages';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { askProjectionKey, type AskProposal, type AskQuestion, type FactoryAsk } from '../asks/types';
-import { factoryCountsOf } from '../workspace/counts';
+import { factoryCountsOf, waitingCoordinatorProject } from '../workspace/counts';
 import agentWords from '../../../../shared/i18n/locales/en/factoryAgents.json';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { resetDismissedEnvLines } from './EnvNotice';
 import { FactoryInboxMain, InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines, WorkItemOpenerProvider } from './FactoryInbox';
-import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
-import { buildEntries, type InboxSnapshot } from './inboxModel';
+import { agent, ask, fourGroups, keptAsk, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
+import { buildEntries, type InboxAgent, type InboxSnapshot } from './inboxModel';
+import { dateTitle, dayLabel } from './inboxLabels';
 import type { SideBarSelection } from './InboxSidebarSection';
 import { notificationOpensAgent } from './useFactoryInbox';
 import { WorkItemPage } from './WorkItemPage';
@@ -120,6 +121,26 @@ function InboxWithAgentTabs() {
 const group = (name: string) => screen.getByRole('list', { name });
 const rowTitles = (name: string) => within(group(name)).getAllByRole('button').map(button => button.textContent);
 
+/* The rows of the coordinators' requests in the Work items list's Needs you group, in the order it draws them. */
+function requestRows(): HTMLElement[] {
+  const needsYou = within(screen.getByTestId('factory-work-items')).queryByRole('region', { name: 'Needs you' });
+  return needsYou ? Array.from(needsYou.querySelectorAll<HTMLElement>('.factory-request-row')) : [];
+}
+/* What each request's row asks, in order. */
+const requestTexts = () => requestRows().map(row => row.querySelector('.factory-ask-row__text')?.textContent);
+/* The one row of a coordinator's request whose line says `text`. */
+function requestRow(text: string | RegExp): HTMLElement {
+  const rows = requestRows().filter(row => {
+    const said = row.querySelector('.factory-ask-row__text')?.textContent ?? '';
+    return typeof text === 'string' ? said === text : text.test(said);
+  });
+  expect(rows).toHaveLength(1);
+  return rows[0];
+}
+const findRequestRow = (text: string | RegExp) => waitFor(() => requestRow(text));
+/* The words of the app's open hints (Tooltip), which Base UI draws in a portal. */
+const hints = () => Array.from(document.querySelectorAll('[data-side]'), element => element.textContent ?? '');
+
 /* Sets the Work items list's "Rules to review" chip from its filter menu. */
 async function filterRules() {
   await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Filter' }));
@@ -134,6 +155,13 @@ async function openStream() {
 async function frame(next: InboxSnapshot, kind = 'ask.opened', data: unknown = {}) {
   state = next;
   await act(async () => { Stream.instances.forEach(stream => stream.frame(kind, next.as_of_seq, data)); });
+}
+
+/* The pointer and the focus leave the Work items list, which a click put
+   there, so the list holds no more. */
+function leaveList() {
+  fireEvent.pointerLeave(screen.getByTestId('factory-work-items'));
+  act(() => { (document.activeElement as HTMLElement | null)?.blur(); });
 }
 
 describe('the side bar', () => {
@@ -572,7 +600,7 @@ describe('the side bar', () => {
     expect(Stream.instances).toHaveLength(1);
   });
 
-  it("draws an open coordinator question as one line that opens the coordinator's Chat, and nothing once it is answered", async () => {
+  it("draws an open coordinator question as a row whose name opens the coordinator's Chat, and nothing once it is answered", async () => {
     const question = ask('coordinator-question', {
       kind: 'question', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
       summary: 'Which milestone comes first?', questions: [{ text: 'Milestone', options: [], multi_select: false, is_other: true }],
@@ -585,24 +613,42 @@ describe('the side bar', () => {
     const onOpen = vi.fn();
     render(<Window onOpen={onOpen} projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
     await openStream();
-    const section = within(await screen.findByRole('region', { name: 'Compiler' }));
-    expect(section.getAllByRole('button')).toHaveLength(1);
-    expect(section.queryByRole('textbox')).toBeNull();
+    const row = within(await findRequestRow('Which milestone comes first?'));
+    expect(row.getAllByRole('button').map(button => button.textContent)).toEqual(['Coordinator · Compiler']);
+    expect(row.queryByRole('textbox')).toBeNull();
     expect(screen.queryByText('For the item')).toBeNull();
-    expect(screen.queryByText('Library question')).toBeNull();
-    await userEvent.click(section.getByRole('button', { name: 'Which milestone comes first?' }));
+    /* A question no agent and no work item owns has its own project's row. */
+    expect(within(requestRow('Library question')).getByRole('button', { name: 'Coordinator · other' })).toBeVisible();
+    await userEvent.click(row.getByRole('button', { name: 'Coordinator · Compiler' }));
     expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: {
       kind: 'coordinator', projectId: 'p1', section: 'chat', askId: 'coordinator-question', storeEpoch: 1, openedSeq: 40,
     } });
+    leaveList();
     state = snapshot({ as_of_seq: 41 });
     await act(async () => {
       Stream.instances[0].dispatchEvent(new MessageEvent('factory-event', { data: JSON.stringify({
         kind: 'ask.answered', seq: 41, project_id: 'p1', data: { ask_id: question.ask_id, opened_seq: 40 },
       }) }));
     });
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Compiler' })).toBeNull());
+    await waitFor(() => expect(requestTexts()).not.toContain('Which milestone comes first?'));
     expect(screen.queryByText('Which milestone comes first?')).toBeNull();
     expect(screen.queryByText(/Answered/)).toBeNull();
+  });
+
+  it("draws the coordinator's kept plan as a request row with what was cut off and the plan's icon", async () => {
+    const kept = keptAsk('kept-plan', {
+      original_kind: 'plan_review', shown: { shows: 'plan', plan: '1. Read the logs.', plan_truncated: false }, actions: ['ask_again', 'dismiss'],
+      answer_max_chars: null,
+    }, { session_id: 'coordinator-1', work_item_id: null, summary: 'Plan', opened_seq: 40 });
+    state = snapshot({ open_asks: [kept], sessions: [agent('coordinator-1', null, { flow_agent: 'coordinator' })] });
+    const onOpen = vi.fn();
+    render(<Window onOpen={onOpen} projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    await openStream();
+    const row = await findRequestRow('The plan’s approval was cut off');
+    expect(row.querySelector('[data-factory-ask-kind]')?.getAttribute('data-factory-ask-kind')).toBe('kept_ask');
+    expect(within(row).getByText('Cut-off request')).toBeVisible();
+    await userEvent.click(within(row).getByRole('button', { name: 'Coordinator · Compiler' }));
+    expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'coordinator' }));
   });
 
   it("keeps the coordinator's question under a Kind chip, narrows it by Project, and hides it under Rules", async () => {
@@ -622,17 +668,17 @@ describe('the side bar', () => {
       await userEvent.click(menu.getByRole('checkbox', { name: value }));
       await userEvent.keyboard('{Escape}');
     };
-    expect(await main.findByRole('region', { name: 'Compiler' })).toBeVisible();
+    expect(await findRequestRow('Which milestone comes first?')).toBeVisible();
     // A Kind chip hides the Compiler work item, and its project's question stays.
     await pick('Kind', 'Small fix');
     expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull();
-    expect(within(main.getByRole('region', { name: 'Compiler' })).getByText('Which milestone comes first?')).toBeVisible();
+    expect(requestTexts()).toEqual(['Which milestone comes first?']);
     await pick('Project', 'Billing');
-    expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
+    expect(requestRows()).toEqual([]);
     await userEvent.click(main.getByRole('button', { name: 'Clear' }));
-    expect(main.getByRole('region', { name: 'Compiler' })).toBeVisible();
+    expect(requestTexts()).toEqual(['Which milestone comes first?']);
     await filterRules();
-    expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
+    expect(requestRows()).toEqual([]);
   });
 
   it("keeps a Claude Code coordinator's own plan and question under a Kind chip, and hides them under Rules", async () => {
@@ -649,56 +695,53 @@ describe('the side bar', () => {
     render(<Window storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
     await openStream();
     const main = within(screen.getByRole('main'));
-    const section = within(await main.findByRole('region', { name: 'Compiler' }));
-    expect(section.getByRole('button', { name: 'Coordinator’s plan is ready' })).toBeVisible();
+    expect(await findRequestRow('Coordinator’s plan is ready')).toBeVisible();
     await userEvent.click(main.getByRole('button', { name: 'Filter' }));
     const menu = within(await screen.findByRole('dialog', { name: 'Filter' }));
     await userEvent.click(menu.getByRole('button', { name: 'Kind' }));
     await userEvent.click(menu.getByRole('checkbox', { name: 'Small fix' }));
     await userEvent.keyboard('{Escape}');
     expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull();
-    const kept = within(main.getByRole('region', { name: 'Compiler' }));
-    expect(kept.getAllByRole('button').map(button => button.textContent)).toEqual([
-      'Coordinator’s plan is ready', 'Which milestone comes first?']);
+    expect(requestTexts()).toEqual(['Coordinator’s plan is ready', 'Which milestone comes first?']);
     await userEvent.click(main.getByRole('button', { name: 'Clear' }));
     await filterRules();
-    expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
+    expect(requestRows()).toEqual([]);
   });
 
-  it('links both actionable projects from a grouped notification and leaves out a writing handoff', async () => {
+  it('shows both projects of a grouped notification with their Replace and Restart rows, and leaves out a Replace whose note is being written', async () => {
     const offers = [
-      ask('replace', { kind: 'coordinator_replace', project_id: 'p1', work_item_id: null }),
-      ask('restart', { kind: 'coordinator_restart', project_id: 'p2', work_item_id: null }),
-      ask('writing', { kind: 'coordinator_replace', project_id: 'p3', work_item_id: null, coordinator_writing: true }),
+      ask('replace', { kind: 'coordinator_replace', project_id: 'p1', work_item_id: null, session_id: 'coord-1', opened_seq: 40 }),
+      ask('restart', { kind: 'coordinator_restart', project_id: 'p2', work_item_id: null, session_id: 'coord-2', opened_seq: 41 }),
+      ask('writing', { kind: 'coordinator_replace', project_id: 'p3', work_item_id: null, session_id: 'coord-3', opened_seq: 42, coordinator_writing: true }),
     ];
     state = snapshot({ open_asks: offers });
-    const onOpen = vi.fn();
-    render(<Window onOpen={onOpen} target={{ kind: 'inbox', needsYou: true }} />);
+    render(<Window target={{ kind: 'inbox', needsYou: true }} />);
     await openStream();
     await userEvent.click(screen.getByRole('button', { name: 'Notification' }));
-    const project = screen.getByRole('region', { name: 'p2' });
-    await userEvent.click(within(project).getByRole('button', { name: 'Restart the coordinator from its note?' }));
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: expect.objectContaining({
-      kind: 'coordinator', projectId: 'p2', section: 'chat', askId: 'restart',
-    }) });
-    expect(within(screen.getByRole('region', { name: 'Engineering' })).getByRole('button', { name: 'Replace the coordinator?' })).toBeVisible();
-    expect(screen.queryByRole('region', { name: 'p3' })).toBeNull();
+    const restart = within(requestRow(/^Restart the coordinator from its note\?/));
+    expect(restart.getByRole('button', { name: 'Coordinator · p2' })).toBeVisible();
+    expect(restart.getByRole('button', { name: 'Restart' })).toBeVisible();
+    expect(restart.getByRole('button', { name: 'Leave it stopped' })).toBeVisible();
+    expect(restart.getByRole('button', { name: 'Open its note' })).toBeVisible();
+    const replace = within(requestRow(/^Replace the coordinator\?/));
+    expect(replace.getByRole('button', { name: 'Coordinator · Engineering' })).toBeVisible();
+    expect(replace.getByRole('button', { name: 'Replace' })).toBeEnabled();
+    expect(replace.getByRole('button', { name: 'Keep this one' })).toBeEnabled();
+    expect(requestRows()).toHaveLength(2);
   });
 
-  it("draws the coordinator's request to end as a line, named by its kind", async () => {
+  it("draws the coordinator's request to end as a row that says what it asks, with no button of its own", async () => {
     state = snapshot({ open_asks: [ask('coordinator-close', {
       kind: 'session_close', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
       agent_name: 'coordinator-1', summary: 'End coordinator-1?', answerable_in: ['inbox'],
     })], sessions: [agent('coordinator-1', null, { harness: 'codex_engine', flow_agent: 'coordinator', name: 'coordinator-1' })] });
     render(<Window projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
     await openStream();
-    const section = within(await screen.findByRole('region', { name: 'Compiler' }));
-    expect(section.getByRole('button', { name: 'End Coordinator?' })).toBeVisible();
-    expect(section.queryByRole('button', { name: 'End agent' })).toBeNull();
+    const row = within(await findRequestRow('End Coordinator?'));
+    expect(row.getAllByRole('button').map(button => button.textContent)).toEqual(['Coordinator · Compiler']);
+    expect(row.queryByRole('button', { name: 'End agent' })).toBeNull();
   });
 
-  /* An Anton coordinator's question stays in its Chat, so the Inbox gains no
-     row for it, unlike an MCP coordinator's question (above). */
   it('leaves the asks of a work item reminded later out of the open-ask count', async () => {
     state = snapshot({
       work_items: [workItem(1, { id: workItemUuid(1), snoozed_until: new Date(NOW + 3_600_000).toISOString() }),
@@ -717,7 +760,7 @@ describe('the side bar', () => {
     await waitFor(() => expect(openAskCount).toBe(1));
   });
 
-  it("lists no card for an Anton coordinator's question, and still counts it as open", async () => {
+  it("lists an Anton coordinator's question as a row that opens its Chat, and counts it as open", async () => {
     state = snapshot({ open_asks: [ask('anton-coordinator', {
       kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
       conversation_id: 'coordinator-1', question_id: 'ask:1', summary: 'Which milestone comes first?', expiry_effect: 'model_told',
@@ -737,11 +780,12 @@ describe('the side bar', () => {
     await openStream();
     await waitFor(() => expect(openAskCount).toBe(1));
     expect(screen.getByRole('tablist', { name: 'Work items' })).toBeVisible();
-    expect(screen.queryByRole('region', { name: 'Compiler' })).toBeNull();
-    expect(screen.queryByText('Which milestone comes first?')).toBeNull();
+    const row = within(await findRequestRow('Anton asks: Which milestone comes first?'));
+    expect(row.getAllByRole('button').map(button => button.textContent)).toEqual(['Coordinator · Compiler']);
+    expect(row.queryByRole('textbox')).toBeNull();
   });
 
-  it('drops the line of a coordinator question that expired', async () => {
+  it('drops the row of a coordinator question that expired', async () => {
     const question = ask('coordinator-question', {
       kind: 'question', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
       summary: 'Pick a milestone', questions: [], source: 'mcp', expiry_effect: 'no_answer', expires_at: minutesAgo(-10),
@@ -749,7 +793,7 @@ describe('the side bar', () => {
     state = snapshot({ open_asks: [question] });
     render(<Window />);
     await openStream();
-    expect(await screen.findByRole('button', { name: 'Pick a milestone' })).toBeVisible();
+    expect(await findRequestRow('Pick a milestone')).toBeVisible();
     state = snapshot({ as_of_seq: 41 });
     await act(async () => {
       Stream.instances[0].dispatchEvent(new MessageEvent('factory-event', { data: JSON.stringify({
@@ -820,18 +864,22 @@ describe('the side bar', () => {
       expect(screen.queryByText(/Anton waits/)).toBeNull();
     });
 
-  it('keeps an arriving coordinator card below the work-item rows while the pointer is over a row', async () => {
+  it("holds an arriving coordinator request back while the pointer is over the list, then draws it after the Needs you group's work items", async () => {
     render(<Window storeKey="account-1" />);
     await openStream();
     const list = screen.getByTestId('factory-work-items');
-    const row = within(list).getByRole('button', { name: 'B runs' });
+    const row = within(list).getByRole('button', { name: 'A asks' });
     fireEvent.pointerEnter(list);
     const question = ask('coordinator', { session_id: 'c', summary: 'Where next?', opened_seq: 41,
       kind: 'question', source: 'mcp', expiry_effect: 'no_answer', work_item_id: null });
     await frame({ ...state, as_of_seq: 41, open_asks: [...state.open_asks, question] });
+    /* The side bar says the held list has an update, and the request waits for it. */
+    expect(await screen.findByRole('button', { name: '1 update · show it' })).toBeVisible();
+    expect(within(list).queryByText('Where next?')).toBeNull();
+    fireEvent.pointerLeave(list);
     const heading = await within(list).findByText('Where next?');
     expect(row.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(list).getByRole('button', { name: 'B runs' })).toBe(row);
+    expect(within(list).getByRole('button', { name: 'A asks' })).toBe(row);
   });
 
   it('answers the agent question from its Inbox row and reads only that ask’s conflict hunks', async () => {
@@ -995,8 +1043,8 @@ describe('the side bar', () => {
   });
 
   /* A question on a coordinator's page belongs to no work item, and waits after
-     its coordinator ends: its line opens the Chat, which answers it. */
-  it.each([true, false])("draws a page question with no work item as a line, with its coordinator there: %s", async running => {
+     its coordinator ends: its row opens the Chat, which answers it. */
+  it.each([true, false])("draws a page question with no work item as a row, with its coordinator there: %s", async running => {
     state = snapshot({ open_asks: [ask('page-question', {
       kind: 'question', session_id: 'coordinator-1', work_item_id: null, opened_seq: 42, answerable_in: ['inbox'],
       summary: 'Ship both together?', questions: [{ text: 'Ship both together?', options: [], multi_select: false, is_other: true }],
@@ -1005,9 +1053,9 @@ describe('the side bar', () => {
     const onOpen = vi.fn();
     render(<Window onOpen={onOpen} projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
     await openStream();
-    const section = within(await screen.findByRole('region', { name: 'Compiler' }));
-    expect(section.queryByRole('button', { name: 'Open the finding' })).toBeNull();
-    await userEvent.click(section.getByRole('button', { name: 'Ship both together?' }));
+    const row = within(await findRequestRow('Ship both together?'));
+    expect(row.queryByRole('button', { name: 'Open the finding' })).toBeNull();
+    await userEvent.click(row.getByRole('button', { name: 'Coordinator · Compiler' }));
     expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator',
       notification: expect.objectContaining({ projectId: 'p1', section: 'chat', askId: 'page-question' }) });
   });
@@ -1499,7 +1547,7 @@ describe('the Needs you line', () => {
     expect(waitLine(workItemUuid(16))?.textContent).toBe('Merge into 16?');
   });
 
-  it("makes no row for the coordinator's change card, while it counts and lights the coordinator", async () => {
+  it("lists the coordinator's change card as a row, and counts it and lights the coordinator", async () => {
     state = snapshot({
       sessions: [agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator' })],
       open_asks: [ask('change', { kind: 'work_item_change', session_id: 'coord-1', work_item_id: null, summary: 'Plan',
@@ -1508,7 +1556,7 @@ describe('the Needs you line', () => {
     let counts: ReturnType<typeof factoryCountsOf> | undefined;
     function Counted() {
       const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
-      useEffect(() => { counts = factoryCountsOf(inbox, 'p1'); });
+      useEffect(() => { counts = factoryCountsOf(inbox, waitingCoordinatorProject(inbox.load.snapshot, () => true)); });
       return <>
         <InboxSidebarSection inbox={inbox} active visible envLines={[]} />
         <FactoryInboxMain inbox={inbox} storeKey="account-1" projectName={() => 'Engineering'} />
@@ -1517,7 +1565,8 @@ describe('the Needs you line', () => {
     render(<Counted />);
     await waitFor(() => expect(counts?.coordinatorWaiting).toBe(true));
     expect(counts?.openAsks).toBe(1);
-    expect(screen.queryByRole('region', { name: 'Engineering' })).toBeNull();
+    expect(within(await findRequestRow('Plan')).getByRole('button', { name: 'Coordinator · Engineering' })).toBeEnabled();
+    /* The side bar lists work items alone. */
     expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();
   });
 
@@ -2592,5 +2641,472 @@ describe("a to-do's page", () => {
     state = { ...state, work_items: [...state.work_items, workItem(30, { item_type: 'todo', state: 'draft', title: 'Captured note' })] };
     await userEvent.click(main.getByRole('button', { name: 'Retry' }));
     expect(await main.findByRole('article', { name: 'Captured note' })).toBeVisible();
+  });
+});
+
+describe("the coordinators' requests", () => {
+  const coordinator = (sessionId: string, projectId = 'p1', fields: Partial<InboxAgent> = {}) =>
+    agent(sessionId, null, { project_id: projectId, name: sessionId, flow_agent: 'coordinator', ...fields });
+  const permission = (askId: string, command: string, fields: Partial<FactoryAsk> = {}) => ask(askId, {
+    session_id: 'coord-1', harness: 'claude_code', grant: { type: 'command', command, paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] }, ...fields });
+  const REPLACE: AskProposal = { harness: 'claude_code', effort: null, flow_agent: 'coordinator', launch_mode: 'own_login', model: null,
+    ultracode: false, start_line: '', replaces: 'coord-1', proposed_by_session_id: null, proposed_by_name: null };
+  const NOTE = { page_id: 'note-1', version: 2, markdown: 'Follow up with Build.', written_at: minutesAgo(31), writer_name: 'coord-1',
+    writer_kind: 'session' as const, changed_since_stop: false };
+  /* The coordinator's read (GET coordinator) with its Restart card. */
+  const coordinatorRead = (lifecycle: unknown, projectId = 'p1', sessionId = 'coord-1') => ({ project_id: projectId, name: 'Engineering', replies: [],
+    started: [], lifecycle, coordinator: { session_id: sessionId, name: sessionId, state: 'stopped', launched_at: minutesAgo(120), launch_seq: 1, harness: 'claude_code' } });
+  const stoppedAgent = (note: typeof NOTE) => ({ agent: { harness: 'claude_code', session_id: 'coord-1', project_id: 'p1', flow_agent: 'coordinator',
+    state: 'stopped', note }, coordinator: null, revision: 'reviewed' });
+  const restartRead = (note = NOTE) => coordinatorRead({ ask_id: 'restart', session_id: 'coord-1', kind: 'coordinator_restart', stage: 'offer',
+    stopped_at: minutesAgo(30), note });
+  /* The requests' rows' asks, by id, in the order the list draws them. */
+  const listed = () => requestRows().map(row => row.querySelector<HTMLElement>('[data-factory-ask]')?.dataset.factoryAsk);
+  const needsYou = () => within(within(screen.getByTestId('factory-work-items')).getByRole('region', { name: 'Needs you' }));
+  const answers = () => fetchMock().mock.calls.filter(([url]) => String(url).includes('/answer')).map(([url]) => String(url).replace(/^.*\/asks\//, ''));
+  const fetchMock = () => vi.mocked(authFetch);
+  /* Answers each path the test names, and the rest as the suite does. */
+  function answering(routes: Record<string, () => Response>) {
+    const read = fetchMock().getMockImplementation()!;
+    fetchMock().mockImplementation(async (url, options) => {
+      const route = Object.keys(routes).find(path => String(url).endsWith(path));
+      return route ? routes[route]() : read(url, options);
+    });
+  }
+  const lifecycle = vi.fn<NonNullable<typeof factoryLaunch.coordinatorLifecycle>>();
+  beforeEach(() => {
+    lifecycle.mockResolvedValue(true);
+    factoryLaunch.coordinatorLifecycle = lifecycle;
+  });
+  afterEach(() => { delete factoryLaunch.coordinatorLifecycle; });
+
+  it("draws a coordinator's permission as a row of the Needs you group, after its work items and in its count, with Deny, Allow once, Open Terminal and Details", async () => {
+    state = fourGroups();
+    state.sessions.push(coordinator('coord-1'));
+    state.open_asks.push(permission('perm', 'touch probe.txt', { opened_seq: 40 }),
+      permission('terminal-only', 'rm -rf build', { opened_seq: 41, answerable_in: ['tab'] }));
+    answering({ '/asks/perm/answer': () => json({ ask_id: 'perm', state: 'open', sent_at: minutesAgo(0) }) });
+    render(<Window />);
+    await openStream();
+    const row = within(await findRequestRow(/touch probe\.txt/));
+    /* Its row is the group's, after the work item, and the group's count holds it. */
+    expect(needsYou().getAllByRole('listitem').map(item => item.querySelector('.factory-work-title')?.textContent))
+      .toEqual(['A asks', 'Coordinator · Engineering', 'Coordinator · Engineering']);
+    expect(needsYou().getByRole('button', { name: /^Needs you\s*3$/ })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Engineering' })).toBeNull();
+    expect(row.getByRole('button', { name: 'Deny' })).toBeEnabled();
+    expect(row.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
+    expect(row.getByRole('button', { name: /^Details/ })).toBeEnabled();
+    /* A prompt only its terminal answers says so, and offers no Allow. */
+    const terminal = within(requestRow(/rm -rf build/));
+    expect(terminal.getByText('Answer in its terminal')).toBeVisible();
+    expect(terminal.queryByRole('button', { name: 'Allow once' })).toBeNull();
+    expect(listed()).toEqual(['perm', 'terminal-only']);
+    await userEvent.click(row.getByRole('button', { name: 'Allow once' }));
+    expect(fetchMock()).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/perm/answer', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ decision: 'allow_once' }),
+    }));
+  });
+
+  it("opens the coordinator's Chat from the row's name, whose hint opens beside it", async () => {
+    state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [permission('perm', 'touch probe.txt', { opened_seq: 40 })] });
+    const onOpen = vi.fn();
+    render(<Window onOpen={onOpen} />);
+    await openStream();
+    const name = within(await findRequestRow(/touch probe\.txt/)).getByRole('button', { name: 'Coordinator · Engineering' });
+    /* The app's own hint, anchored to the name, and no native title, which the window draws where it likes. */
+    expect(name).not.toHaveAttribute('title');
+    await userEvent.hover(name);
+    await waitFor(() => expect(screen.getAllByText('Coordinator · Engineering')).toHaveLength(2));
+    await userEvent.click(name);
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: {
+      kind: 'coordinator', projectId: 'p1', section: 'chat', askId: 'perm', storeEpoch: 1, openedSeq: 40,
+    } });
+  });
+
+  it('keeps two permissions of a coordinator that asks repeatedly as two rows, each with its own Allow once, as the count holds both', async () => {
+    state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [
+      permission('perm-a', 'touch a.txt', { opened_seq: 40, repeatedly_asking: true, repeatedly_asking_until: minutesAgo(-5) }),
+      permission('perm-b', 'touch b.txt', { opened_seq: 41, repeatedly_asking: true, repeatedly_asking_until: minutesAgo(-5) }),
+    ] });
+    let openAskCount: number | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      useEffect(() => { openAskCount = inbox.openAskCount; });
+      return <main><FactoryInboxMain inbox={inbox} storeKey="account-1" projectName={() => 'Engineering'} /></main>;
+    }
+    render(<Counted />);
+    await openStream();
+    await waitFor(() => expect(listed()).toEqual(['perm-a', 'perm-b']));
+    expect(openAskCount).toBe(2);
+    for (const command of [/touch a\.txt/, /touch b\.txt/]) {
+      expect(within(requestRow(command)).getByRole('button', { name: 'Allow once' })).toBeEnabled();
+    }
+  });
+
+  const question = { kind: 'question' as const, questions: [{ text: 'Which milestone comes first?', options: [], multi_select: false, is_other: true }] };
+  it.each<[string, Partial<FactoryAsk>, InboxAgent[]?]>([
+    ['a permission', { kind: 'permission', harness: 'claude_code', grant: { type: 'command', command: 'touch probe.txt', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } }],
+    ['an MCP question', { ...question, source: 'mcp', harness: 'codex_engine', expiry_effect: 'no_answer', summary: 'Which milestone comes first?' }],
+    ['an Anton question', { ...question, harness: 'anton', source: 'anton_stream', conversation_id: 'coord-1', question_id: 'ask:1',
+      expiry_effect: 'model_told', expires_at: minutesAgo(-10), summary: 'Which milestone comes first?' }],
+    ['an engine question', { ...question, harness: 'codex_engine', source: 'engine', expiry_effect: 'no_answer', summary: 'Which milestone comes first?' }],
+    ["a Claude Code coordinator's own question", { ...question, source: 'hook', harness: 'claude_code', summary: 'AskUserQuestion' }],
+    ["a Claude Code coordinator's own plan", { kind: 'plan_review', source: 'hook', harness: 'claude_code', summary: 'ExitPlanMode', handoff: null, plan: '## Split' }],
+    ['a page question', { ...question, page_id: 'pg_plan', line: 9, item_key: 'q1', page_title: 'Release plan', answerable_in: ['inbox'] }],
+    ["the question of an agent the Agents list holds, with no work item", { ...question, session_id: 'free-1', source: 'mcp', expiry_effect: 'no_answer',
+      summary: 'Which branch?' }, [agent('free-1', null, { name: 'free-1' })]],
+    ['a proposed start with no work item', { kind: 'next_agent', summary: 'Start Build', proposal: { ...REPLACE, flow_agent: 'build', replaces: null,
+      start_line: 'Build it.' } }],
+    ['a sign-off', { kind: 'sign_off', summary: 'Sign off the release?' }],
+    ['a request to reach people', { kind: 'reaches_people', summary: 'Post in #eng?' }],
+    ['a change card', { kind: 'work_item_change', summary: 'Plan', answerable_in: ['inbox'], changes: [] }],
+    ['a request to end', { kind: 'session_close', agent_name: 'coord-1', summary: 'End coord-1?', answerable_in: ['inbox'] }],
+    ['a Replace', { kind: 'coordinator_replace', proposal: REPLACE }],
+    ['a Restart', { kind: 'coordinator_restart' }],
+  ])('lists %s once, as the count holds it', async (_name, fields, sessions = []) => {
+    state = snapshot({ sessions: [coordinator('coord-1'), ...sessions], open_asks: [ask('request', { session_id: 'coord-1', opened_seq: 40, ...fields })] });
+    let openAskCount: number | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      useEffect(() => { openAskCount = inbox.openAskCount; });
+      return <main><FactoryInboxMain inbox={inbox} storeKey="account-1" projectName={() => 'Engineering'} /></main>;
+    }
+    render(<Counted />);
+    await openStream();
+    await waitFor(() => expect(openAskCount).toBe(1));
+    await waitFor(() => expect(listed()).toEqual(['request']));
+    expect(needsYou().getByRole('button', { name: /^Needs you\s*1$/ })).toBeVisible();
+  });
+
+  it("leaves out a Replace whose note is being written, as the count does, and the ask of an agent that works on a work item, which that item's row holds", async () => {
+    state = snapshot({ work_items: [workItem(1)], sessions: [coordinator('coord-1'), agent('build-1', workItemUuid(1))], open_asks: [
+      ask('writing', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 40, coordinator_writing: true, proposal: REPLACE }),
+      ask('item-agent', { session_id: 'build-1', opened_seq: 41, work_item_id: null }),
+      ask('counted', { session_id: 'coord-1', opened_seq: 42, kind: 'sign_off', summary: 'Sign off the release?' }),
+    ] });
+    let openAskCount: number | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      useEffect(() => { openAskCount = inbox.openAskCount; });
+      return <main><FactoryInboxMain inbox={inbox} storeKey="account-1" projectName={() => 'Engineering'} /></main>;
+    }
+    render(<Counted />);
+    await openStream();
+    await waitFor(() => expect(listed()).toEqual(['counted']));
+    /* The count holds the work item agent's permission for its work item. */
+    expect(openAskCount).toBe(2);
+  });
+
+  it("says why Replace is offered, with Keep this one and Replace, and once the old coordinator wrote its note, opens the Chat to review it", async () => {
+    const offer = ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 40, proposal: { ...REPLACE, replace_reason: 'second_start' } });
+    state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [offer] });
+    const onOpen = vi.fn();
+    render(<Window onOpen={onOpen} />);
+    await openStream();
+    const row = within(await findRequestRow(/^Replace the coordinator\?/));
+    expect(row.getByText('A second start found this project’s coordinator already running.')).toBeVisible();
+    /* The row's group says what it asks once: its kind adds no second "Replace". */
+    expect(row.getByRole('group', { name: 'Replace the coordinator? A second start found this project’s coordinator already running.' })).toBeVisible();
+    await userEvent.click(row.getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(lifecycle).toHaveBeenCalledExactlyOnceWith({ project_id: 'p1', session_id: 'coord-1', ask_id: 'replace', action: 'replace' }));
+    await waitFor(() => expect(row.getByRole('button', { name: 'Replace' })).toBeEnabled());
+    /* The focus leaves the list for the side bar. */
+    fireEvent.pointerLeave(screen.getByTestId('factory-work-items'));
+    act(() => { screen.getByRole('button', { name: 'Inbox' }).focus(); });
+    /* The old coordinator wrote its note: the row's one button opens the Chat, whose card holds the note and its Start. */
+    await frame({ ...state, as_of_seq: 41, open_asks: [{ ...offer, sent_at: minutesAgo(0) }] });
+    const review = await within(requestRow(/^Replace the coordinator\?/)).findByRole('button', { name: 'Review its note' });
+    expect(within(requestRow(/^Replace the coordinator\?/)).queryByRole('button', { name: 'Replace' })).toBeNull();
+    await userEvent.click(review);
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: {
+      kind: 'coordinator', projectId: 'p1', section: 'chat', askId: 'replace', storeEpoch: 1, openedSeq: 40,
+    } });
+    expect(lifecycle).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes a Replace offer with Keep this one, and a Restart offer with Leave it stopped', async () => {
+    state = snapshot({ sessions: [coordinator('coord-1'), coordinator('coord-2', 'p2', { state: 'stopped' })], open_asks: [
+      ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 40, proposal: REPLACE }),
+      ask('restart', { kind: 'coordinator_restart', project_id: 'p2', session_id: 'coord-2', opened_seq: 41 })] });
+    answering({ '/factory/coordinator?project_id=p2': () => json(coordinatorRead({ ask_id: 'restart', session_id: 'coord-2',
+      kind: 'coordinator_restart', stage: 'offer', stopped_at: minutesAgo(30), note: NOTE }, 'p2', 'coord-2')) });
+    render(<Window />);
+    await openStream();
+    await userEvent.click(within(await findRequestRow(/^Replace the coordinator\?/)).getByRole('button', { name: 'Keep this one' }));
+    await waitFor(() => expect(lifecycle).toHaveBeenLastCalledWith({ project_id: 'p1', session_id: 'coord-1', ask_id: 'replace', action: 'cancel' }));
+    const leave = within(requestRow(/^Restart the coordinator from its note\?/)).getByRole('button', { name: 'Leave it stopped' });
+    await waitFor(() => expect(leave).toBeEnabled());
+    await userEvent.click(leave);
+    await waitFor(() => expect(lifecycle).toHaveBeenLastCalledWith({ project_id: 'p2', session_id: 'coord-2', ask_id: 'restart', action: 'cancel' }));
+    expect(lifecycle).toHaveBeenCalledTimes(2);
+  });
+
+  it("says when the coordinator stopped and who wrote its note when, opens the note, and restarts from it", async () => {
+    state = snapshot({ sessions: [coordinator('coord-1', 'p1', { state: 'stopped' })], open_asks: [
+      ask('restart', { kind: 'coordinator_restart', session_id: 'coord-1', opened_seq: 40 })] });
+    answering({ '/factory/coordinator?project_id=p1': () => json(restartRead()) });
+    const preview = vi.spyOn(factoryLaunch, 'previewStoppedAgent').mockResolvedValue(stoppedAgent(NOTE) as never);
+    const restart = vi.spyOn(factoryLaunch, 'continueStoppedAgent').mockResolvedValue({ ok: true });
+    const onOpenPage = vi.fn();
+    render(<Window onOpenPage={onOpenPage} />);
+    await openStream();
+    const row = within(await findRequestRow(/^Restart the coordinator from its note\?/));
+    const stopped = await row.findByText(`Stopped ${dayLabel(minutesAgo(30), Date.now(), 'en')}`);
+    /* The full date and time on the stop's hover, as the card has it, in the app's own hint beside it. */
+    await userEvent.hover(stopped);
+    await waitFor(() => expect(hints()).toContainEqual(expect.stringContaining(String(new Date(minutesAgo(30)).getFullYear()))));
+    await userEvent.unhover(stopped);
+    expect(row.getByText(/^Written by /)).toHaveTextContent(dayLabel(NOTE.written_at, Date.now(), 'en'));
+    expect(preview).not.toHaveBeenCalled();
+    await userEvent.click(row.getByRole('button', { name: 'Open its note' }));
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'note-1', projectId: 'p1', title: 'Note' }, false);
+    await userEvent.click(row.getByRole('button', { name: 'Restart' }));
+    await waitFor(() => expect(restart).toHaveBeenCalledExactlyOnceWith('coord-1', 'reviewed', []));
+    expect(preview).toHaveBeenCalledExactlyOnceWith('coord-1');
+  });
+
+  it('reads the coordinator again when a Restart is refused for a note changed since the row read it, says so, and shows the new note', async () => {
+    const changed = { ...NOTE, version: 3, written_at: minutesAgo(5), changed_since_stop: true };
+    let note = NOTE;
+    state = snapshot({ sessions: [coordinator('coord-1', 'p1', { state: 'stopped' })], open_asks: [
+      ask('restart', { kind: 'coordinator_restart', session_id: 'coord-1', opened_seq: 40 })] });
+    answering({ '/factory/coordinator?project_id=p1': () => json(restartRead(note)) });
+    /* Someone edits the note after the row read it. */
+    vi.spyOn(factoryLaunch, 'previewStoppedAgent').mockImplementation(async () => { note = changed; return stoppedAgent(changed) as never; });
+    const restart = vi.spyOn(factoryLaunch, 'continueStoppedAgent').mockResolvedValue({ ok: true });
+    render(<Window />);
+    await openStream();
+    const row = within(await findRequestRow(/^Restart the coordinator from its note\?/));
+    expect(await row.findByText(/^Written by /)).toHaveTextContent(dayLabel(NOTE.written_at, Date.now(), 'en'));
+    await userEvent.click(row.getByRole('button', { name: 'Restart' }));
+    await waitFor(() => expect(row.getByRole('alert')).toHaveTextContent('The note changed. Check it and try again.'));
+    expect(restart).not.toHaveBeenCalled();
+    expect(row.getByText(/^Written by /)).toHaveTextContent(dayLabel(changed.written_at, Date.now(), 'en'));
+    expect(row.getByText('Changed since the stop')).toBeVisible();
+    /* Restart now restarts from the note the row shows. */
+    await userEvent.click(row.getByRole('button', { name: 'Restart' }));
+    await waitFor(() => expect(restart).toHaveBeenCalledExactlyOnceWith('coord-1', 'reviewed', []));
+  });
+
+  it('says that an action of the row failed, without a card to check', async () => {
+    lifecycle.mockResolvedValue(false);
+    state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [
+      ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 40, proposal: REPLACE })] });
+    render(<Window />);
+    await openStream();
+    const row = within(await findRequestRow(/^Replace the coordinator\?/));
+    await userEvent.click(row.getByRole('button', { name: 'Replace' }));
+    expect(await row.findByRole('alert')).toHaveTextContent('Couldn’t complete this action. Try again.');
+  });
+
+  it("turns the Replace and Restart rows' buttons off while the stream reconnects, as a permission's", async () => {
+    state = snapshot({ sessions: [coordinator('coord-1'), coordinator('coord-2', 'p2', { state: 'stopped' })], open_asks: [
+      ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 40, proposal: REPLACE }),
+      ask('restart', { kind: 'coordinator_restart', project_id: 'p2', session_id: 'coord-2', opened_seq: 41 }),
+      permission('perm', 'touch probe.txt', { opened_seq: 42 })] });
+    answering({ '/factory/coordinator?project_id=p2': () => json(coordinatorRead({ ask_id: 'restart', session_id: 'coord-2',
+      kind: 'coordinator_restart', stage: 'offer', stopped_at: minutesAgo(30), note: NOTE }, 'p2', 'coord-2')) });
+    render(<Window />);
+    await openStream();
+    const replace = within(await findRequestRow(/^Replace the coordinator\?/));
+    const restart = within(requestRow(/^Restart the coordinator from its note\?/));
+    await waitFor(() => expect(restart.getByRole('button', { name: 'Restart' })).toBeEnabled());
+    expect(replace.getByRole('button', { name: 'Replace' })).toBeEnabled();
+    await act(async () => { Stream.instances[0].onerror?.(); });
+    await waitFor(() => expect(within(requestRow(/touch probe\.txt/)).getByRole('button', { name: 'Allow once' })).toBeDisabled());
+    for (const [row, name] of [[replace, 'Replace'], [replace, 'Keep this one'], [restart, 'Restart'], [restart, 'Leave it stopped']] as const) {
+      expect(row.getByRole('button', { name })).toBeDisabled();
+    }
+    await userEvent.click(replace.getByRole('button', { name: 'Replace' }));
+    expect(lifecycle).not.toHaveBeenCalled();
+  });
+
+  it("holds the coordinators' requests while the pointer is over the list: an arrival waits, one that closed keeps its place with its buttons off, and the other row's Allow once stays put", async () => {
+    const older = permission('perm-a', 'touch a.txt', { opened_seq: 40, opened_at: minutesAgo(5) });
+    const newer = permission('perm-b', 'touch b.txt', { opened_seq: 41, opened_at: minutesAgo(3) });
+    state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [older, newer] });
+    answering({ '/asks/perm-a/answer': () => json({ ask_id: 'perm-a', state: 'open', sent_at: minutesAgo(0) }) });
+    render(<Window />);
+    await openStream();
+    const rowB = await findRequestRow(/touch b\.txt/);
+    const allowA = within(requestRow(/touch a\.txt/)).getByRole('button', { name: 'Allow once' });
+    expect(listed()).toEqual(['perm-a', 'perm-b']);
+    const list = screen.getByTestId('factory-work-items');
+    fireEvent.pointerEnter(list);
+    const arriving = permission('perm-c', 'touch c.txt', { opened_seq: 42, opened_at: minutesAgo(0) });
+    await frame({ ...state, as_of_seq: 42, open_asks: [older, newer, arriving] });
+    expect(await screen.findByRole('button', { name: '1 update · show it' })).toBeVisible();
+    expect(listed()).toEqual(['perm-a', 'perm-b']);
+    /* perm-b closes in its terminal while the list holds. */
+    await frame({ ...state, as_of_seq: 43, open_asks: [older, arriving] }, 'ask.answered', {
+      ask_id: 'perm-b', opened_seq: 41, answered_in: 'tab', decision: 'allow_once' });
+    expect(await screen.findByRole('button', { name: '2 updates · show them' })).toBeVisible();
+    expect(listed()).toEqual(['perm-a', 'perm-b']);
+    expect(requestRow(/touch b\.txt/)).toBe(rowB);
+    expect(within(rowB).getByRole('button', { name: 'Allow once' })).toBeDisabled();
+    expect(within(rowB).getByRole('button', { name: 'Deny' })).toBeDisabled();
+    expect(within(requestRow(/touch a\.txt/)).getByRole('button', { name: 'Allow once' })).toBe(allowA);
+    await userEvent.click(allowA);
+    expect(fetchMock()).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/perm-a/answer', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ decision: 'allow_once' }),
+    }));
+    expect(answers()).toEqual(['perm-a/answer']);
+    leaveList();
+    await waitFor(() => expect(listed()).toEqual(['perm-a', 'perm-c']));
+  });
+
+  it('turns off the buttons of a held request that changed while the list holds, until the hold ends', async () => {
+    const offer = ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 40, opened_at: minutesAgo(5), proposal: REPLACE });
+    const prompt = permission('perm', 'touch a.txt', { opened_seq: 41, opened_at: minutesAgo(3), expires_at: minutesAgo(-10) });
+    state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [offer, prompt] });
+    render(<Window />);
+    await openStream();
+    await findRequestRow(/touch a\.txt/);
+    fireEvent.pointerEnter(screen.getByTestId('factory-work-items'));
+    /* The Replace was sent from its Chat, and the prompt's deadline moved: both still wait, changed. */
+    await frame({ ...state, as_of_seq: 42, open_asks: [{ ...offer, sent_at: minutesAgo(0) }, { ...prompt, expires_at: minutesAgo(-20) }] }, 'ask.updated');
+    expect(await screen.findByRole('button', { name: '2 updates · show them' })).toBeVisible();
+    expect(listed()).toEqual(['replace', 'perm']);
+    expect(within(requestRow(/^Replace the coordinator\?/)).getByRole('button', { name: 'Review its note' })).toBeDisabled();
+    expect(within(requestRow(/touch a\.txt/)).getByRole('button', { name: 'Allow once' })).toBeDisabled();
+    leaveList();
+    await waitFor(() => expect(within(requestRow(/touch a\.txt/)).getByRole('button', { name: 'Allow once' })).toBeEnabled());
+    expect(within(requestRow(/^Replace the coordinator\?/)).getByRole('button', { name: 'Review its note' })).toBeEnabled();
+  });
+
+  it("keeps a row whose answer failed in its place, so the next request's Allow once never moves under the pointer", async () => {
+    state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [
+      permission('perm-a', 'touch a.txt', { opened_seq: 40, opened_at: minutesAgo(5) }),
+      permission('perm-b', 'touch b.txt', { opened_seq: 41, opened_at: minutesAgo(3) })] });
+    answering({ '/asks/perm-b/answer': () => json({ detail: 'down' }, 500) });
+    render(<Window />);
+    await openStream();
+    await findRequestRow(/touch b\.txt/);
+    const [first, second] = requestRows();
+    fireEvent.pointerEnter(screen.getByTestId('factory-work-items'));
+    await userEvent.click(within(second).getByRole('button', { name: 'Allow once' }));
+    await waitFor(() => expect(answers()).toEqual(['perm-b/answer']));
+    /* The failed row says so and offers Retry, in its place: the second row is still perm-b's, and perm-a's Allow once stays in the first. */
+    const retry = await within(second).findByRole('button', { name: 'Retry' });
+    expect(requestRows()).toEqual([first, second]);
+    expect(listed()).toEqual(['perm-a', 'perm-b']);
+    expect(within(first).getByRole('button', { name: 'Allow once' })).toBeEnabled();
+    /* A second click on the same row sends perm-b's answer again, never perm-a's. */
+    await userEvent.click(retry);
+    await waitFor(() => expect(answers()).toEqual(['perm-b/answer', 'perm-b/answer']));
+  });
+
+  it("turns off the buttons of a restored store's requests that the hold took in place of the ones the user read, until the hold ends", async () => {
+    state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [permission('perm-a', 'touch a.txt', { opened_seq: 40 })] });
+    render(<Window />);
+    await openStream();
+    await findRequestRow(/touch a\.txt/);
+    fireEvent.pointerEnter(screen.getByTestId('factory-work-items'));
+    const restored = snapshot({ epoch: 2, as_of_seq: 5, sessions: [coordinator('coord-1')], open_asks: [
+      ask('replace-2', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 5, proposal: REPLACE })] });
+    state = restored;
+    /* A restore reaches the stream as a state change, not as an event. */
+    await act(async () => { Stream.instances[0].dispatchEvent(new MessageEvent('factory-state-changed', { data: '{}' })); });
+    await waitFor(() => expect(Stream.instances[1]).toBeDefined());
+    await act(async () => { Stream.instances[1].onopen?.(); });
+    const row = within(await findRequestRow(/^Replace the coordinator\?/));
+    expect(listed()).toEqual(['replace-2']);
+    expect(row.getByRole('button', { name: 'Replace' })).toBeDisabled();
+    expect(row.getByRole('button', { name: 'Keep this one' })).toBeDisabled();
+    leaveList();
+    await waitFor(() => expect(within(requestRow(/^Replace the coordinator\?/)).getByRole('button', { name: 'Replace' })).toBeEnabled());
+  });
+
+  it('keeps the focus in a row whose focused button turns off, so the list goes on holding', async () => {
+    const older = permission('perm-a', 'touch a.txt', { opened_seq: 40, opened_at: minutesAgo(5) });
+    const newer = permission('perm-b', 'touch b.txt', { opened_seq: 41, opened_at: minutesAgo(3) });
+    state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [older, newer] });
+    render(<Window />);
+    await openStream();
+    const rowB = await findRequestRow(/touch b\.txt/);
+    const allowB = within(rowB).getByRole('button', { name: 'Allow once' });
+    /* Keyboard focus on perm-b's Allow once holds the list. */
+    await act(async () => { allowB.focus(); });
+    fireEvent.focus(allowB);
+    await frame({ ...state, as_of_seq: 42, open_asks: [older] }, 'ask.answered', {
+      ask_id: 'perm-b', opened_seq: 41, answered_in: 'tab', decision: 'allow_once' });
+    await waitFor(() => expect(allowB).toBeDisabled());
+    /* Chromium then drops the focus to the page, with the button off when its focusout fires; happy-dom keeps it, so the test drops it so. */
+    act(() => {
+      (allowB as HTMLButtonElement).disabled = false;
+      window.addEventListener('focusout', () => { (allowB as HTMLButtonElement).disabled = true; }, { capture: true, once: true });
+      allowB.blur();
+    });
+    expect(allowB).toBeDisabled();
+    await waitFor(() => expect(rowB.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement).not.toBe(document.body);
+    expect(listed()).toEqual(['perm-a', 'perm-b']);
+    expect(screen.getByRole('button', { name: '1 update · show it' })).toBeVisible();
+  });
+
+  it('moves J and K through the work items and on to the requests of the Needs you group', async () => {
+    state = fourGroups();
+    state.sessions.push(coordinator('coord-1'));
+    state.open_asks.push(permission('perm', 'touch probe.txt', { opened_seq: 40 }));
+    render(<Window />);
+    await openStream();
+    const request = await findRequestRow(/touch probe\.txt/);
+    const first = within(screen.getByTestId('factory-work-items')).getByRole('button', { name: 'A asks' }).closest<HTMLElement>('[data-work-item-id]')!;
+    await act(async () => { first.focus(); });
+    await userEvent.keyboard('j');
+    expect(document.activeElement).toBe(request);
+    await userEvent.keyboard('k');
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('lists the requests of two projects, each named for its own, and answers each one on its own ask', async () => {
+    state = snapshot({ sessions: [coordinator('coord-1'), coordinator('coord-2', 'p2')], open_asks: [
+      permission('perm-1', 'touch one.txt', { opened_seq: 40 }),
+      permission('perm-2', 'touch two.txt', { opened_seq: 41, project_id: 'p2', session_id: 'coord-2' }),
+      ask('question-2', { ...question, project_id: 'p2', session_id: 'coord-2', source: 'mcp', harness: 'codex_engine', expiry_effect: 'no_answer',
+        opened_seq: 42, summary: 'Which milestone comes first?' }),
+    ] });
+    answering({ '/asks/perm-2/answer': () => json({ ask_id: 'perm-2', state: 'open', sent_at: minutesAgo(0) }) });
+    const onOpen = vi.fn();
+    render(<Window onOpen={onOpen} projectName={id => ({ p1: 'Engineering', p2: 'Billing' } as Record<string, string>)[id]} />);
+    await openStream();
+    expect(within(await findRequestRow(/touch one\.txt/)).getByRole('button', { name: 'Coordinator · Engineering' })).toBeVisible();
+    /* Open and All count the requests they list. */
+    expect(screen.getByRole('tab', { name: /^Open\s*3$/ })).toBeVisible();
+    expect(screen.getByRole('tab', { name: /^All\s*3$/ })).toBeVisible();
+    const billing = within(requestRow(/touch two\.txt/));
+    expect(billing.getByRole('button', { name: 'Coordinator · Billing' })).toBeVisible();
+    await userEvent.click(billing.getByRole('button', { name: 'Deny' }));
+    expect(fetchMock()).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/perm-2/answer', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ decision: 'deny' }),
+    }));
+    await userEvent.click(within(requestRow('Which milestone comes first?')).getByRole('button', { name: 'Coordinator · Billing' }));
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: expect.objectContaining({ projectId: 'p2', askId: 'question-2' }) });
+  });
+
+  /* macOS draws a native title where it likes, as at the window's top left,
+     so every hover hint of a request's row is the app's own. */
+  it("keeps no native title in a permission's, a Replace's, a Restart's or a question's row", async () => {
+    state = snapshot({ sessions: [coordinator('coord-1'), coordinator('coord-2', 'p2', { state: 'stopped' })], open_asks: [
+      permission('perm', 'touch probe.txt', { opened_seq: 40, opened_at: minutesAgo(7) }),
+      ask('replace', { kind: 'coordinator_replace', session_id: 'coord-1', opened_seq: 41, proposal: { ...REPLACE, replace_reason: 'four_hours' } }),
+      ask('restart', { kind: 'coordinator_restart', project_id: 'p2', session_id: 'coord-2', opened_seq: 42 }),
+      ask('question', { ...question, session_id: 'coord-1', source: 'mcp', harness: 'codex_engine', expiry_effect: 'no_answer', opened_seq: 43,
+        summary: 'Which milestone comes first?' }),
+    ] });
+    answering({ '/factory/coordinator?project_id=p2': () => json(coordinatorRead({ ask_id: 'restart', session_id: 'coord-2',
+      kind: 'coordinator_restart', stage: 'offer', stopped_at: minutesAgo(30), note: NOTE }, 'p2', 'coord-2')) });
+    render(<Window />);
+    await openStream();
+    expect(await within(await findRequestRow(/^Restart the coordinator from its note\?/)).findByText(/^Written by /)).toBeVisible();
+    expect(requestRows()).toHaveLength(4);
+    expect(requestRows().flatMap(row => Array.from(row.querySelectorAll('[title]'), element => `${element.className}: ${element.getAttribute('title')}`)))
+      .toEqual([]);
+    /* The time a request has waited still gives its full date and time on hover, in the app's hint. */
+    const waited = requestRow(/touch probe\.txt/).querySelector<HTMLElement>('.factory-request-row__time')!;
+    await userEvent.hover(waited);
+    await waitFor(() => expect(hints()).toContain(dateTitle(minutesAgo(7), 'en')));
+    await userEvent.unhover(waited);
   });
 });

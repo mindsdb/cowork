@@ -858,6 +858,20 @@ describe('the restorable list', () => {
     expect(parseRestorableTabs({ tabs: [{ ...restorable(), extra: 'x' }] })).toEqual([restorable()]);
   });
 
+  /* An older sidecar sends no count, and a count out of shape costs only the
+     quit dialog's line, never the restore. */
+  it("reads a row's kept cards, and leaves a count it can't read off the row", () => {
+    const kept_on_quit = { plans: 1, questions: 2, requests: 0 };
+    expect(parseRestorableTabs({ tabs: [restorable({ kept_on_quit })] })).toEqual([restorable({ kept_on_quit })]);
+    expect(parseRestorableTabs({ tabs: [
+      { ...restorable(), kept_on_quit: { plans: 1, questions: -1, requests: 0 } },
+      { ...restorable(), kept_on_quit: { plans: 1, questions: 2 } },
+      { ...restorable(), kept_on_quit: { plans: 1.5, questions: 0, requests: 0 } },
+      { ...restorable(), kept_on_quit: '3' },
+      { ...restorable(), kept_on_quit: null },
+    ] })).toEqual(Array(5).fill(restorable()));
+  });
+
   it.each([
     ['session_id', { session_id: '../escape' }],
     ['launch_seq', { launch_seq: 0 }],

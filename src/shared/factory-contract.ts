@@ -339,7 +339,11 @@ export type AnswerRefusal = (typeof ANSWER_REFUSALS)[number];
    again. The sidecar leaves it out when false. */
 export interface AnswerReceipt {
   readonly ask_id: string;
-  readonly state: 'open' | 'answered';
+  /* `withdrawn` answers only a Dismiss on a Sent kept card: the card's Ask
+     again or Answer already queued its line, and the sidecar closes the card
+     as withdrawn with the reason "Dismissed" (`_dismiss_kept` in
+     cowork-server's cowork/factory/ask_broker.py). */
+  readonly state: 'open' | 'answered' | 'withdrawn';
   readonly sent_at?: string;
   readonly continue_line?: boolean;
   readonly restart?: boolean;
@@ -376,11 +380,14 @@ export const AUTO_DECLINED = 'auto_declined';
    the session events that end the agent's wait. It also holds the reason a
    pr_create_draft call writes when it withdraws an older Claude Code hook ask
    for the same draft, because the agent's retry raised a newer one that
-   answers the call. The ask card labels each one (withdrawalLabels in
+   answers the call, and the reason a Claude Code or Codex tab's draft PR or
+   Linear call writes when the agent cancels it, as at the user's Esc. The
+   ask card labels each one (withdrawalLabels in
    src/renderer/cowork/factory/asks/FactoryAskCard.tsx). */
 export const ENGINE_WITHDRAWALS = [
   'Agent withdrew the request', 'Approval could not start', 'Agent withdrew the question', 'Agent interrupted',
   'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed', 'Superseded by a newer request',
+  'Request canceled',
 ] as const;
 export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
 
@@ -499,7 +506,7 @@ export function proposesFirstAgent(flowAgent: FlowAgent, workKind: WorkKind | nu
 /* Mirrored as SessionState in cowork-server's cowork/factory/contract.py.
    Where an agent is in its run, as the sidecar's state reducer names it. */
 export const SESSION_STATES = [
-  'starting', 'waiting_on_trust', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
+  'starting', 'waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
   'limit_reached', 'idle', 'stopping', 'stopped', 'interrupted', 'failed', 'done',
 ] as const;
 export type SessionState = (typeof SESSION_STATES)[number];
@@ -595,6 +602,52 @@ export const COWORK_WRITE_TOOLS = ['pr_create_draft', 'linear_issue_create', 'li
    `linear_write` and a close check's `linear_kind` name it. */
 export const LINEAR_WRITE_KINDS = ['ticket', 'sub_issues', 'update'] as const;
 export type LinearWriteKind = (typeof LINEAR_WRITE_KINDS)[number];
+
+/* Mirrored as KeptCut in cowork-server's cowork/factory/contract.py. What
+   cut off the ask a `kept_ask` card copies: a crash or a relaunch
+   (`restart`), a quit's exit receipt (`quit`), or the ten-minute limit of an
+   agent's question or request (`timeout`). */
+export const KEPT_CUTS = ['restart', 'quit', 'timeout'] as const;
+export type KeptCut = (typeof KEPT_CUTS)[number];
+/* Mirrored as KeptAction. What a kept card offers: Ask again and Answer type
+   a line into the agent (a `kept_ask` send record's KeptLine), and Dismiss
+   closes the card through the answer route (KeptDismiss). */
+export const KEPT_ACTIONS = ['ask_again', 'answer', 'dismiss'] as const;
+export type KeptAction = (typeof KEPT_ACTIONS)[number];
+/* Mirrored as KeptShows. What a kept card shows, which names the shape of
+   its `kept.shown`: a plan, the agent's questions, a draft PR's head, or a
+   Linear request's summary. */
+export const KEPT_SHOWS = ['plan', 'questions', 'draft_pr', 'linear_write'] as const;
+export type KeptShows = (typeof KEPT_SHOWS)[number];
+
+/* Mirrored as KeptLine in cowork-server's cowork/factory/send_record_contracts.py. The
+   line a kept card's Ask again or Answer asks desktop main to type, which a
+   `kept_ask` send record carries as its `kept`. The sidecar checks it
+   against the card and builds the line itself. An answer names each
+   question by its index in the card's questions, with the labels picked or
+   the text typed (AnswerItem in cowork/factory/ask_answers.py). */
+export type KeptLine =
+  | { readonly decision: 'ask_again' }
+  | { readonly decision: 'answer'; readonly answers: readonly KeptAnswerItem[] };
+export interface KeptAnswerItem {
+  readonly index: number;
+  readonly values: readonly string[];
+  readonly text?: string;
+}
+/* Mirrored as KeptDismiss in cowork-server's cowork/factory/ask_answers.py:
+   Dismiss on a kept card, the only answer the answer route takes for one. */
+export interface KeptDismiss {
+  readonly decision: 'dismiss';
+}
+/* Mirrored as KeptOnQuit in cowork-server's cowork/factory/contract.py. How
+   many plans, questions, and draft PR or Linear requests of one agent come
+   back as kept cards if Cowork quits now: its open ones that a quit keeps,
+   and its kept cards already open. */
+export interface KeptOnQuit {
+  readonly plans: number;
+  readonly questions: number;
+  readonly requests: number;
+}
 
 /* The decision the sidecar records when the user approves each Linear write:
    LINEAR_DECISIONS in cowork-server's cowork/factory/linear_contracts.py. */
@@ -697,6 +750,10 @@ export interface GoCheckRequest {
   /* A Codex tab's trust step: this launch opens `codex` with only Cowork's
      hook definitions and no start line, so the user can trust the hooks. */
   readonly trust_step?: boolean;
+  /* A Claude · MindsHub launch whose shared config folder hasn't finished
+     Claude Code's first-run setup, so the row waits on that setup rather
+     than on folder trust. */
+  readonly first_run_setup?: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -1010,6 +1067,10 @@ export interface HostedTabExit {
   readonly exit_code: number | null;
   /* While Cowork quits, the row stays open for a restore. */
   readonly quitting: boolean;
+  /* Only with `quitting`: when desktop main hung up the tab's process, an
+     aware wall-clock time. The sidecar keeps the asks the dying process
+     closed at or after it as kept cards. */
+  readonly hung_up_at?: string | null;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -1104,6 +1165,9 @@ export interface RestorableTab {
   readonly pid: number | null;
   readonly harness_session_id: string | null;
   readonly harness: HostedHarness;
+  /* What a quit now keeps of the agent's asks, which the quit dialog counts.
+     An older sidecar omits it. */
+  readonly kept_on_quit?: KeptOnQuit;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -1124,6 +1188,8 @@ export interface RelaunchRequest {
   /* Known Claude effort exported in the environment desktop main will give
      the process; it replaces the pick's effort on the new launch. */
   readonly shell_effort_override?: ClaudeEffortLevel | null;
+  /* As GoCheckRequest's. */
+  readonly first_run_setup?: boolean;
 }
 
 /* The fields a relaunch answers on either hosted harness. */
@@ -2713,6 +2779,7 @@ export interface TrayReopenRequest {
   readonly harness_version: string | null;
   readonly telemetry: TelemetryChoice;
   readonly shell_effort_override?: ClaudeEffortLevel | null;
+  readonly first_run_setup?: boolean;
   readonly notes: readonly TrayRetryNote[];
 }
 
@@ -3024,8 +3091,11 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
    (`sign_off_delivery`), the Start box's Start that asks the project's
    coordinator to prepare the new work item (`coordinator_prepare`), and
    Capture's Add or Start work that asks it to suggest picks for the new
-   to-do (`coordinator_suggest`). */
-export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'coordinator_prepare', 'coordinator_suggest'] as const;
+   to-do (`coordinator_suggest`), and a kept card's Ask again or Answer
+   (`kept_ask`), whose line the sidecar builds. */
+export const SEND_BOXES = [
+  'chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'coordinator_prepare', 'coordinator_suggest', 'kept_ask',
+] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
 /* The states desktop main writes. `queued` waits in desktop main's send
    queue. `written` is typed; its text's SHA-256 and length mark the turn
@@ -3108,9 +3178,13 @@ export type SendRecordRefusal = (typeof SEND_RECORD_REFUSALS)[number];
    the record's final state. */
 export interface SendRecordWrite {
   readonly mail_batch_id?: string | null;
-  /* The answered sign-off whose line a `sign_off_delivery` record types:
-     required with a queued write of that box, and refused otherwise. */
+  /* The answered sign-off whose line a `sign_off_delivery` record types,
+     or the kept card whose line a `kept_ask` record types: required with a
+     queued write of those boxes, and refused otherwise. */
   readonly ask_id?: string | null;
+  /* The kept card's Ask again or Answer: required with a queued write of
+     `kept_ask`, and refused otherwise. */
+  readonly kept?: KeptLine | null;
   /* The work item or to-do whose line a `coordinator_prepare` or
      `coordinator_suggest` record types: required with a queued write of
      those boxes, and refused otherwise. */
@@ -3121,8 +3195,9 @@ export interface SendRecordWrite {
   /* The hosted tab's Cowork session id. */
   readonly session_id: string;
   readonly box: SendBox;
-  /* 1 to SEND_RECORD_TEXT_MAX_CHARS code points; required with `queued`,
-     refused otherwise. */
+  /* 1 to SEND_RECORD_TEXT_MAX_CHARS code points; required with `queued`
+     of every box but `kept_ask`, whose line the sidecar builds, and refused
+     otherwise. */
   readonly text: string | null;
   /* Only with `removed`, and then required, from TRAY_REMOVED_REASONS or
      `not_delivered`. */
@@ -3436,7 +3511,7 @@ export const INBOX_NEW_LINE_CODES = [
   'ask.permission.command', 'ask.permission.file_write', 'ask.permission.network', 'ask.permission.tool',
   'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.sign_off', 'ask.reaches_people',
   'ask.draft_pr', 'ask.linear_ticket', 'ask.linear_sub_issues', 'ask.linear_update',
-  'trust_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
+  'trust_pending', 'setup_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
   'pr.opened', 'pr.merged', 'pr.closed', 'ci.failing', 'ci.passing_again', 'part.done', 'part.failed',
   'failed', 'interrupted', 'resume_needed', 'mail.stopped', 'mail.loop_stopped', 'mail.permission_class',
   'notes_answered', 'reminder_due',

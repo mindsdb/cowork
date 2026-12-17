@@ -93,8 +93,6 @@ export interface CodingTerminalOptions {
   readonly mode?: 'own_login' | 'mindshub';
   readonly model?: string;
   readonly projectPath: string;
-  /* The task's project id, which names the MindsHub-backed mode's config folder. */
-  readonly projectId?: string | null;
 }
 
 /* What the task view says after a relaunch starts. */
@@ -313,7 +311,7 @@ function prepareRelaunch(taskId: string, opts: CodingTerminalOptions): PreparedR
     inWorktree: folder.kind === 'worktree',
     folders: {
       legacy: legacyConfigDir(folder.projectPath),
-      mindshub: mindshubConfigDir(coworkHome(), opts.projectId),
+      mindshub: mindshubConfigDir(coworkHome()),
       own: own.dir,
       repaired,
     },
@@ -464,10 +462,6 @@ async function relaunch(
     if (typeof alias !== 'string' || !PLAUSIBLE_MODEL_ID.test(alias)) {
       return { ok: false, code: 'missingModel', reason: 'The saved task has no valid MindsHub model.' };
     }
-    /* Checked before the mint, so a launch refused for it mints no token. */
-    if (!mindshubConfigDir(coworkHome(), opts.projectId)) {
-      return notPrepared(new Error('The saved task has no valid project identifier.'));
-    }
     const proxyPort = hosted?.proxyPort();
     try {
       if (await claudeLoginPinned({ projectDir: launch.cwd, proxyPort })) {
@@ -487,7 +481,7 @@ async function relaunch(
     }
     if (state.stopped) return STOPPED;
     try {
-      const configDir = await prepareMindsHubConfig(coworkHome(), opts.projectId, opts.projectPath, launch.ownConfigDir, proxyPort);
+      const configDir = await prepareMindsHubConfig(coworkHome(), opts.projectPath, launch.ownConfigDir, proxyPort);
       if (state.stopped) return STOPPED;
       applyMindsHubEnvironment(launch.env, state.lease, configDir);
     } catch (error) {

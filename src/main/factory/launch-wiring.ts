@@ -29,7 +29,7 @@ import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
-  parsePlanRestart, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type SendRecordState,
+  parsePlanRestart, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type KeptOnQuit, type RestorableTab, type SendRecordState,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
@@ -53,7 +53,9 @@ import { claudeLoginPinned } from '../coding-managed-login';
 import { getAccessToken } from '../token-store';
 import { desktopIdentityFromToken } from '../jwt';
 import { factoryInferenceIdentityReady } from '../minds-credential';
-import { hostedClaudeConfigDir, importHostedClaudeTranscript, managedSettingsDir, prepareMindsHubConfig } from '../coding-resume';
+import {
+  hostedClaudeConfigDir, hostedClaudeSetupUnfinished, importHostedClaudeTranscript, managedSettingsDir, prepareMindsHubConfig,
+} from '../coding-resume';
 import { accountDataRoot } from '../cowork-home';
 import { authHeader } from '../server-auth';
 import {
@@ -210,16 +212,16 @@ const claudeVersions = createClaudeVersionCache(readTabClaudeVersion);
    holds only the line's reading, never the user's rules. */
 export async function readAskPermission(request: PermissionReadRequest): Promise<PermissionReading | null> {
   if (!hostedAgentsRun(process.platform, process.arch)) return null;
-  const sources = await askPermissionSources(request.launchMode === 'mindshub' ? request.projectId : undefined);
+  const sources = await askPermissionSources(request.launchMode === 'mindshub');
   return sources ? readPermissionReading(request, sources) : null;
 }
 
-async function askPermissionSources(projectId?: string) {
+async function askPermissionSources(hosted: boolean) {
   let env = buildTabEnv(await readLoginShellEnv()).env;
-  if (projectId !== undefined) {
+  if (hosted) {
     const home = activeAccountDataRoot();
     try {
-      const dir = home && hostedClaudeConfigDir(home, projectId);
+      const dir = home && hostedClaudeConfigDir(home);
       if (!dir) return null;
       env = { ...env, CLAUDE_CONFIG_DIR: dir };
     } catch {
@@ -469,7 +471,7 @@ export function forkFactoryPtyHost(): PtyHost {
 }
 
 async function checkFactoryPlugin(context: LaunchCheckContext): Promise<boolean> {
-  const sources = await askPermissionSources(context.launchMode === 'mindshub' ? context.projectId : undefined);
+  const sources = await askPermissionSources(context.launchMode === 'mindshub');
   if (!sources) return false;
   const [checkout] = expandCheckouts(context.checkouts ?? [], homedir());
   const { keys } = await readAskClaudeKeys({ workingFolder: checkout?.path ?? null, baseRef: checkout?.baseRef ?? null }, sources);
@@ -670,10 +672,13 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
          version, and the sidecar refuses a Claude Code row without a v4 id.
          A row with a Codex home the sidecar refuses is dropped here rather
          than replayed into a 422. trust_step, when the row carries it, is a
-         boolean, which the sidecar takes strictly. */
+         boolean, which the sidecar takes strictly. An exit's hung_up_at, when
+         the row carries it, is a time on a quitting receipt only, as the
+         sidecar's HostedTabExit takes it. */
       return (op.seq === undefined || positive(op.seq)) && (op.visible === null || typeof op.visible === 'boolean') &&
         (exit === null || (record(exit) && typeof exit.quitting === 'boolean' &&
-          (exit.exit_code === null || Number.isSafeInteger(exit.exit_code)) && (exit.pid === undefined || positive(exit.pid)))) &&
+          (exit.exit_code === null || Number.isSafeInteger(exit.exit_code)) && (exit.pid === undefined || positive(exit.pid)) &&
+          (exit.hung_up_at == null || (exit.quitting && typeof exit.hung_up_at === 'string' && Number.isFinite(Date.parse(exit.hung_up_at)))))) &&
         (spawn === null || (record(spawn) && (spawn.harness_session_id === null || (typeof spawn.harness_session_id === 'string' &&
           CODEX_CONVERSATION_ID_PATTERN.test(spawn.harness_session_id))) && positive(spawn.pid) && typeof spawn.cwd === 'string' &&
           nullableText(spawn.worktree) && Array.isArray(spawn.extra_dirs) && spawn.extra_dirs.every(dir => typeof dir === 'string') &&
@@ -852,7 +857,7 @@ export function createAppFactoryLauncher(
       if (projectId) {
         try {
           const home = activeAccountDataRoot();
-          const dir = home && hostedClaudeConfigDir(home, projectId);
+          const dir = home && hostedClaudeConfigDir(home);
           return dir ? (await hostedTelemetryEnvironment(sources, dir)).choice : TELEMETRY_WHEN_UNREADABLE;
         } catch {
           return TELEMETRY_WHEN_UNREADABLE;
@@ -871,23 +876,27 @@ export function createAppFactoryLauncher(
       harnessSessionId, configDir: claudeConfigLocations(env, homedir()).configDir,
     }),
     mintTokens: () => mintCapabilityTokens(),
-    importHostedTranscript: async ({ projectId, cwd, harnessSessionId, env, stopped }) => {
+    hostedSetupUnfinished: async () => {
+      const home = activeAccountDataRoot();
+      return home !== null && await hostedClaudeSetupUnfinished(home);
+    },
+    importHostedTranscript: async ({ cwd, harnessSessionId, env, stopped }) => {
       const home = activeAccountDataRoot();
       try {
         if (!home) throw new Error();
-        await importHostedClaudeTranscript(home, projectId, cwd, harnessSessionId, claudeConfigLocations(env, homedir()).configDir, stopped);
+        await importHostedClaudeTranscript(home, cwd, harnessSessionId, claudeConfigLocations(env, homedir()).configDir, stopped);
       } catch {
         throw new MindsHubLaunchError('The saved Claude Code conversation could not be opened on your sign-in.');
       }
     },
     inferenceIdentityReady: factoryInferenceIdentityReady,
-    prepareHostedClaude: async ({ sessionId, projectId, cwd, env }) => {
+    prepareHostedClaude: async ({ sessionId, cwd, env }) => {
       const home = activeAccountDataRoot();
-      if (!home || !projectId) throw new MindsHubLaunchError('The project is unavailable.');
+      if (!home) throw new MindsHubLaunchError('Your Cowork account folder is unavailable.');
       const proxyPort = hosted.proxyPort();
       if (await claudeLoginPinned({ projectDir: cwd, proxyPort })) throw new MindsHubLaunchError('Claude Code settings require a specific sign-in or provider.');
       const personalDir = claudeConfigLocations(env, homedir()).configDir;
-      const configDir = await prepareMindsHubConfig(home, projectId, cwd, personalDir, proxyPort);
+      const configDir = await prepareMindsHubConfig(home, cwd, personalDir, proxyPort);
       const { env: hostedEnv, choice: telemetryChoice } = await hostedTelemetryEnvironment({
         tabEnv: env, configDir: personalDir, managedDir: managedSettingsDir(),
       }, configDir);
@@ -1738,7 +1747,9 @@ export const QUIT_LIST_WAIT_MS = 2_000;
    its work item's title or the coordinator's project label, and a count of
    the running agents the list leaves out, as a Stopped agent. Without the
    list within QUIT_LIST_WAIT_MS, nothing tells the two apart, so every
-   running agent shows, with neither title nor label. */
+   running agent shows, with neither title nor label. The named agents'
+   rows also count the asks that wait as kept cards after the quit
+   (sumKeptOnQuit). */
 export function factoryQuitAskAgents(): Promise<QuitAskAgents> {
   return quitAskAgents(launcher, launchClient);
 }
@@ -1756,12 +1767,23 @@ async function restorableWithin(client: Pick<LaunchClient, 'restorableTabs'>): P
   }
 }
 
+/* The kept-card counts of `rows` summed, or null when no row carries one or
+   every count is 0, so the dialog shows no line. */
+export function sumKeptOnQuit(rows: readonly Pick<RestorableTab, 'kept_on_quit'>[]): KeptOnQuit | null {
+  const counted = rows.flatMap((row) => (row.kept_on_quit ? [row.kept_on_quit] : []));
+  const kept = counted.reduce((sum, count) => ({
+    plans: sum.plans + count.plans, questions: sum.questions + count.questions, requests: sum.requests + count.requests,
+  }), { plans: 0, questions: 0, requests: 0 });
+  return kept.plans + kept.questions + kept.requests > 0 ? kept : null;
+}
+
 export async function quitAskAgents(running: Pick<FactoryLauncher, 'agents'> | null, client: Pick<LaunchClient, 'restorableTabs'> | null): Promise<QuitAskAgents> {
   const agents = (running?.agents() ?? []).filter((agent) => agent.running);
-  if (agents.length === 0) return { agents: [], stoppedCount: 0 };
+  if (agents.length === 0) return { agents: [], stoppedCount: 0, kept: null };
   const listed = client ? await restorableWithin(client) : null;
   const rows = listed?.ok ? new Map(listed.tabs.map((row) => [row.session_id, row])) : null;
   const named: QuitAskAgent[] = [];
+  const namedRows: RestorableTab[] = [];
   let stoppedCount = 0;
   for (const agent of agents) {
     const row = rows?.get(agent.sessionId);
@@ -1772,6 +1794,7 @@ export async function quitAskAgents(running: Pick<FactoryLauncher, 'agents'> | n
     const { flowAgent } = agent;
     if (!isOneOf(FLOW_AGENTS, flowAgent)) continue;
     named.push({ flowAgent, name: agent.name, workItemTitle: row?.work_item_title ?? null, projectLabel: row?.project_label ?? null });
+    if (row) namedRows.push(row);
   }
-  return { agents: named, stoppedCount };
+  return { agents: named, stoppedCount, kept: sumKeptOnQuit(namedRows) };
 }

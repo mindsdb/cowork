@@ -4,7 +4,7 @@ import { MalformedBody } from '../health/parseHelpers';
 import {
   agentProposal, antonApprovalGap, coordinatorRoute, isAntonAsk, isDraftPrAsk, isWorkItemCard, optionValue, parseAntonWriteApproval, parseAskProposal,
   parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReportWritten,
-  RULE_SCOPES, type AskProposal, type AskQuestion, type AutoAnswer, type FactoryAsk, type PlanPicks, type QuotedRuleItem, type RepositoryFactItem, type RuleItem,
+  REPLACE_REASONS, RULE_SCOPES, type AskProposal, type AskQuestion, type AutoAnswer, type FactoryAsk, type PlanPicks, type QuotedRuleItem, type RepositoryFactItem, type RuleItem,
 } from './types';
 import { ask, DRAFT_PR, draftPrAsk } from '../inbox/inboxFixtures';
 import { parseInboxSnapshot } from '../inbox/inboxModel';
@@ -65,6 +65,13 @@ describe("a next-agent ask's proposal", () => {
     expect(parseAskProposal(stored)).not.toHaveProperty('suggestion');
     for (const fields of [{ suggested_by: 'planner' }, { recommended_harness: 'cursor' }, { recommended_effort: 7 }, { recommended_ultracode: 'yes' }]) {
       expect(() => parseAskProposal({ ...suggested, ...fields })).toThrow(MalformedBody);
+    }
+  });
+
+  it("reads why a coordinator's Replace is offered, and a reason this build doesn't know as none", () => {
+    for (const reason of REPLACE_REASONS) expect(parseAskProposal({ ...stored, replace_reason: reason })?.replace_reason).toBe(reason);
+    for (const unread of [undefined, null, 'a_newer_reason', 7]) {
+      expect(parseAskProposal({ ...stored, replace_reason: unread })).not.toHaveProperty('replace_reason');
     }
   });
 

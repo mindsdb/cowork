@@ -9,7 +9,7 @@ const AGENTS: QuitAskAgent[] = [
   { flowAgent: 'build', name: 'Build', workItemTitle: 'Add export to CSV', projectLabel: null },
   { flowAgent: 'coordinator', name: 'Coordinator', workItemTitle: null, projectLabel: 'engineering' },
 ];
-const LISTED: QuitAskAgents = { agents: AGENTS, stoppedCount: 0 };
+const LISTED: QuitAskAgents = { agents: AGENTS, stoppedCount: 0, kept: null };
 
 type Answer = (event: Pick<IpcMainInvokeEvent, 'senderFrame'>, id: unknown, quit?: unknown) => void;
 
@@ -75,16 +75,16 @@ describe('createQuitConfirm', () => {
 
     expect(quitEvent.preventDefault).toHaveBeenCalledTimes(1);
     expect(h.deps.show).toHaveBeenCalledTimes(1);
-    expect(h.sent).toEqual([{ id: 'ask-1', agents: AGENTS, stoppedCount: 0 }]);
+    expect(h.sent).toEqual([{ id: 'ask-1', agents: AGENTS, stoppedCount: 0, kept: null }]);
     expect(h.deps.quit).not.toHaveBeenCalled();
   });
 
   /* Every running agent is Stopped: the window still asks, and says none comes back. */
   it('asks when only stopped agents run', async () => {
-    const h = harness({ askAgents: vi.fn(async () => ({ agents: [], stoppedCount: 2 })) });
+    const h = harness({ askAgents: vi.fn(async () => ({ agents: [], stoppedCount: 2, kept: null })) });
     expect(h.confirm.intercept(h.event())).toBe(true);
     await settle();
-    expect(h.sent).toEqual([{ id: 'ask-1', agents: [], stoppedCount: 2 }]);
+    expect(h.sent).toEqual([{ id: 'ask-1', agents: [], stoppedCount: 2, kept: null }]);
     expect(h.deps.quit).not.toHaveBeenCalled();
   });
 
@@ -285,7 +285,7 @@ describe('createQuitConfirm', () => {
     h.state.now += 1;
     expect(h.confirm.intercept(h.event())).toBe(true);
     await settle();
-    expect(h.sent).toEqual([{ id: 'ask-1', agents: AGENTS, stoppedCount: 0 }]);
+    expect(h.sent).toEqual([{ id: 'ask-1', agents: AGENTS, stoppedCount: 0, kept: null }]);
   });
 
   it('lets the quit through when there is no main window', () => {
@@ -313,7 +313,7 @@ describe('createQuitConfirm', () => {
   });
 
   it('quits without asking when the agents stopped before the list was read', async () => {
-    const h = harness({ askAgents: vi.fn(async () => ({ agents: [], stoppedCount: 0 })) });
+    const h = harness({ askAgents: vi.fn(async () => ({ agents: [], stoppedCount: 0, kept: null })) });
 
     expect(h.confirm.intercept(h.event())).toBe(true);
     await settle();

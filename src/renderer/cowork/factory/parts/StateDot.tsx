@@ -25,6 +25,7 @@ const DOT_STATES: Readonly<Record<SessionState, DotState>> = {
   limit_reached: 'working',
   needs_you: 'needs_you',
   waiting_on_trust: 'needs_you',
+  waiting_on_setup: 'needs_you',
   waiting_on_approval: 'needs_you',
   idle: 'idle',
   waiting_outside: 'idle',

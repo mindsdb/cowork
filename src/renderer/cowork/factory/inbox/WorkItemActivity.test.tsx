@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TraySendRow, TraySendRowNote, WorkItemComment, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { PageSummary, PageVersion } from '../library/pages';
-import { agent, minutesAgo, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import type { KeptShown } from '../asks/types';
+import { agent, keptAsk, minutesAgo, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry } from './inboxModel';
 import { ActivityList, ActivityView } from './WorkItemActivity';
 import { activityEntries, addedBlocks, workItemFindings, type ActivityHistory, type DescriptionChange } from './workItemView';
@@ -108,6 +109,27 @@ describe('a Stop in Activity', () => {
       stopped(3, 'gone', 10, 'sidecar')] }));
     expect(Array.from(root.querySelectorAll('[data-type="stop"] .factory-wi-event__text'), text => text.textContent))
       .toEqual(['An agent stopped', 'You stopped an agent']);
+  });
+});
+
+describe('a kept card in Activity', () => {
+  function keptEntry(shown?: KeptShown) {
+    const ask = keptAsk('kept-1', shown ? { shown } : {}, { session_id: build.session_id, work_item_id: ID, opened_at: minutesAgo(5) });
+    const entry = buildEntries(snapshot({
+      work_items: [workItem(12, { title: TITLE, work_kind: 'feature', flow_step: 'build', notes_page_id: 'note', session_ids: [build.session_id] })],
+      sessions: [build], open_asks: [ask],
+    }))[0];
+    return activityEntries(entry, workItemFindings(entry, [FINDING]), [], undefined, { events: [], sends: [], comments: [] });
+  }
+
+  it('reads as the ask it copies: a question, a plan, or a draft PR with its branch and repository', () => {
+    expect(view(keptEntry()).textContent).toContain('Build asks you a question');
+    cleanup();
+    expect(view(keptEntry({ shows: 'plan', plan: '1. Add the CSV export', plan_truncated: false })).textContent)
+      .toContain('Build asks you to approve its plan');
+    cleanup();
+    expect(view(keptEntry({ shows: 'draft_pr', draft_pr: { repo: 'mindsdb/cowork', head: 'jdoe/export', base: 'staging', title: 'Add the CSV export' } }))
+      .textContent).toContain('Build asks to push jdoe/export and open a draft PR on mindsdb/cowork');
   });
 });
 

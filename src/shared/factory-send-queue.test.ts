@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { SEND_RECORD_TEXT_MAX_CHARS, TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES } from './factory-contract';
 import {
-  COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE, SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, coordinatorLine, readSendQueueAction, readSendTypeRequest,
+  COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE, SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, coordinatorLine, readKeptLine, readSendQueueAction, readSendTypeRequest,
   type CoordinatorLineBox, type QueuedItem, type SendQueueActionOutcome, type SendReturnCause, type SendTypeOutcome, type SendTypeRequest,
 } from './factory-send-queue';
 
@@ -125,6 +125,47 @@ describe('readSendTypeRequest for a Sign off', () => {
     expectTypeOf<Extract<SendTypeRequest, { readonly box: 'chat_view' | 'dock' }>['box']>().toEqualTypeOf<'chat_view' | 'dock'>();
     expectTypeOf<Extract<SendTypeRequest, { readonly box: 'chat_view' | 'dock' }>>().not.toHaveProperty('askId');
     expectTypeOf<Extract<SendTypeRequest, { readonly box: 'chat_view' | 'dock' }>>().not.toHaveProperty('mailBatchId');
+  });
+});
+
+describe("readSendTypeRequest for a kept card's line", () => {
+  const ANSWER = { decision: 'answer', answers: [{ index: 0, values: ['Postgres'] }, { index: 1, values: [], text: `fine ${EMOJI}` }] } as const;
+
+  it('reads the card and its decision, and carries no text, which the sidecar builds', () => {
+    expect(readSendTypeRequest({ sessionId: SESSION, box: 'kept_ask', askId: 'kept-1', kept: { decision: 'ask_again', extra: 1 } }))
+      .toEqual({ sessionId: SESSION, box: 'kept_ask', text: '', askId: 'kept-1', kept: { decision: 'ask_again' } });
+    expect(readSendTypeRequest({ sessionId: SESSION, box: 'kept_ask', askId: 'kept-1', kept: ANSWER }))
+      .toEqual({ sessionId: SESSION, box: 'kept_ask', text: '', askId: 'kept-1', kept: ANSWER });
+  });
+
+  it.each<[string, unknown]>([
+    ['text of its own', { sessionId: SESSION, box: 'kept_ask', askId: 'kept-1', kept: { decision: 'ask_again' }, text: 'Ask it again.' }],
+    ['no card', { sessionId: SESSION, box: 'kept_ask', kept: { decision: 'ask_again' } }],
+    ['a card past the bound', { sessionId: SESSION, box: 'kept_ask', askId: 'a'.repeat(257), kept: { decision: 'ask_again' } }],
+    ['no decision', { sessionId: SESSION, box: 'kept_ask', askId: 'kept-1' }],
+    ['Dismiss, which goes through the answer route', { sessionId: SESSION, box: 'kept_ask', askId: 'kept-1', kept: { decision: 'dismiss' } }],
+    ['an answer with no items', { sessionId: SESSION, box: 'kept_ask', askId: 'kept-1', kept: { decision: 'answer', answers: [] } }],
+    ['an item with a negative index', { sessionId: SESSION, box: 'kept_ask', askId: 'kept-1',
+      kept: { decision: 'answer', answers: [{ index: -1, values: ['a'] }] } }],
+    ['an item whose values are not strings', { sessionId: SESSION, box: 'kept_ask', askId: 'kept-1',
+      kept: { decision: 'answer', answers: [{ index: 0, values: [1] }] } }],
+    ['a lone surrogate in a typed answer', { sessionId: SESSION, box: 'kept_ask', askId: 'kept-1',
+      kept: { decision: 'answer', answers: [{ index: 0, values: [], text: `no ${LONE_LOW}` }] } }],
+  ])('refuses %s', (_name, value) => {
+    expect(readSendTypeRequest(value)).toBeNull();
+  });
+
+  it('copies only the known fields of a line', () => {
+    expect(readKeptLine({ decision: 'answer', answers: [{ index: 2, values: ['x'], note: 'dropped' }], extra: true }))
+      .toEqual({ decision: 'answer', answers: [{ index: 2, values: ['x'] }] });
+    expect(readKeptLine(null)).toBeNull();
+  });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it('carries the card and its line only on a kept card\'s box', () => {
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: 'kept_ask' }>['askId']>().toEqualTypeOf<string>();
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: 'sign_off_delivery' }>>().not.toHaveProperty('kept');
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: 'chat_view' | 'dock' }>>().not.toHaveProperty('kept');
   });
 });
 

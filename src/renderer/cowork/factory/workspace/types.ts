@@ -5,7 +5,7 @@ import type { StatusTone } from '../../components/collection/StatusDot';
 import type { WorkspacePanes } from './useWorkspacePanes';
 import type { OpenOptions, WorkspaceRoute } from './workspaceModel';
 
-/** The side bar rows that open something. Coordinator opens its project's coordinator page. */
+/** The side bar rows that open something. Coordinator opens the Chat of a coordinator that waits on the user, else its project's coordinator page. */
 export type FactoryRow = 'inbox' | 'agents' | 'library' | 'coordinator';
 
 /** A list a row opens in the main pane. */
@@ -27,6 +27,7 @@ export function hasView(views: FactoryViews, page: FactoryPage): boolean {
 
 /** A count that isn't read yet shows nothing, and a count of 0 shows nothing too. */
 export interface FactoryCounts {
+  /** A coordinator of a project Cowork can run waits on the user (waitingCoordinatorProject): the Coordinator row's dot. */
   coordinatorWaiting?: boolean;
   /** Open asks: the Inbox row's count and the amber dot on Factory in the switch. */
   openAsks?: number | null;

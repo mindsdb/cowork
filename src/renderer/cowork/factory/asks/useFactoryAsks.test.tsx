@@ -13,7 +13,7 @@ import { FactoryAskCards } from './FactoryAskCards';
 import { hookQuestionHeading } from './askHeading';
 import { sharedTranslator } from '../../../lib/i18n';
 import type { ShownChecks } from '../start/useHostedPreflight';
-import { agent, draftPrAsk, snapshot as inboxSnapshot, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, draftPrAsk, KEPT_QUESTION, snapshot as inboxSnapshot, workItemUuid } from '../inbox/inboxFixtures';
 import { createSendQueueStore, returnedTo, SendQueueStoreProvider, type SendQueueStore } from '../queue/sendQueueStore';
 import type {
   FactorySendQueueBridge, ReturnedText, SendQueueSnapshot, SendTypeOutcome,
@@ -2513,5 +2513,83 @@ describe("a refused Sign off of Start work's draft", () => {
   it("reads the same code on Build's Sign off as an answer Cowork couldn't send", async () => {
     await showRefused({ ...draft, agent_name: 'Build', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } }, 'page_file_not_text');
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Cowork could not send your answer.'));
+  });
+});
+
+describe('a kept card', () => {
+  const original: FactoryAsk = {
+    ...open, ask_id: 'q-1', kind: 'question', grant: null, summary: 'Which database?', opened_seq: 12, source: 'mcp',
+    questions: [{ text: 'Which database?', options: [], multi_select: false, is_other: true }],
+  };
+  const kept: FactoryAsk = {
+    ...open, ask_id: 'kept-1', kind: 'kept_ask', grant: null, summary: 'Which database?', opened_seq: 14, answerable_in: ['inbox'],
+    kept: { ...KEPT_QUESTION, kept_from: 'q-1' },
+  };
+  const keptOpening = { ask_id: 'kept-1', kind: 'kept_ask', summary: 'Which database?', opened_at: open.opened_at, kept: { kept_from: 'q-1' } };
+
+  /* The original closes as the cut withdraws it, and the kept card that
+     copies it shows in its place. */
+  async function withdrawnOriginal() {
+    let current = snapshot([original]);
+    vi.mocked(authFetch).mockImplementation(async () => json(current));
+    const view = renderHook(() => useFactoryAsks('one'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks.map(ask => ask.ask_id)).toEqual(['q-1']));
+    current = snapshot([], 13);
+    await act(async () => { Stream.instances[0].frame('ask.withdrawn', { ask_id: 'q-1', opened_seq: 12, reason: 'Cowork restarted' }, 13); });
+    await waitFor(() => expect(view.result.current.asks).toMatchObject([{ ask_id: 'q-1', state: 'withdrawn' }]));
+    return { view, setSnapshot: (next: FactoryAskSnapshot) => { current = next; } };
+  }
+
+  it('hides the closed original once the snapshot holds its kept card', async () => {
+    const { view, setSnapshot } = await withdrawnOriginal();
+    setSnapshot(snapshot([kept], 14));
+    act(() => Stream.instances[0].dispatchEvent(new MessageEvent('factory-state-changed', { data: '{}' })));
+    await waitFor(() => expect(view.result.current.asks.map(ask => ask.ask_id)).toEqual(['kept-1']));
+  });
+
+  /* The stream's opening names the original before any snapshot this
+     view reads holds the card, as when the card closes again at once. */
+  it("hides the closed original once a kept card's opening names it, though no snapshot holds the card", async () => {
+    const { view, setSnapshot } = await withdrawnOriginal();
+    setSnapshot(snapshot([], 14));
+    await act(async () => { Stream.instances[0].frame('ask.opened', keptOpening, 14); });
+    await waitFor(() => expect(view.result.current.asks.map(ask => ask.ask_id)).toEqual([]));
+  });
+
+  it('posts Dismiss as the decision alone', async () => {
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => (init?.method === 'POST'
+      ? json({ ask_id: 'kept-1', state: 'answered', sent_at: null }) : json(snapshot([kept]))));
+    function View() {
+      const { asks, answer } = useFactoryAsks('one');
+      return <FactoryAskCards asks={asks} onAnswer={answer} onOpenTerminal={vi.fn()} />;
+    }
+    render(<View />);
+    await openStream();
+    await userEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    const posts = vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(posts).toEqual([[expect.stringMatching(/\/asks\/.+\/answer/), expect.objectContaining({ body: '{"decision":"dismiss"}' })]]);
+  });
+
+  /* The card's Ask again already queued its line, so the card reads Sent.
+     The sidecar closes it as withdrawn on Dismiss, and its receipt says so. */
+  it("closes a Sent kept card when its Dismiss's receipt answers withdrawn", async () => {
+    const sentAt = '2026-12-02T11:05:00Z';
+    let current = snapshot([{ ...kept, sent_at: sentAt }], 14);
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => {
+      if (init?.method !== 'POST') return json(current);
+      current = snapshot([], 15);
+      return json({ ask_id: 'kept-1', state: 'withdrawn', sent_at: sentAt });
+    });
+    function View() {
+      const { asks, answer } = useFactoryAsks('one');
+      return <FactoryAskCards asks={asks} onAnswer={answer} onOpenTerminal={vi.fn()} />;
+    }
+    render(<View />);
+    await openStream();
+    expect(await screen.findByText(/Sent/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(screen.getByRole('article')).toHaveAttribute('data-factory-ask-state', 'withdrawn'));
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
   });
 });

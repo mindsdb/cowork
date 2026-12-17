@@ -324,6 +324,7 @@ export default function ProjectPicker({
         wrapper's transform. */}
     {newProjectOpen && (
       <NewProjectModal
+        from="composer"
         open={newProjectOpen}
         cloneRepositories
         onClose={() => setNewProjectOpen(false)}
