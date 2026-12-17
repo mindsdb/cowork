@@ -58,17 +58,20 @@ The app opens in Cowork mode. Click **Factory** in the **Cowork | Code | Factory
 
 Factory opens on its Welcome view, **Start your first work item**. Factory's side bar holds **Start work** (⌘N), **Inbox** (⌘1), **Agents** (⌘2), **Library** (⌘3) and **Coordinator**.
 
-![Factory's Welcome view, with the Factory switch marked 1 and the Try it on a sample card marked 2](images/03-open-factory.png)
+![Factory's Welcome view, with the Factory switch marked 1 and the Try it button marked 2](images/03-open-factory.png)
 
 ## 4. Connect GitHub and Linear
 
 Connect GitHub before you try the sample. When you have exactly one GitHub account, the sample project gets it by itself.
 
-1. Click **Cowork** in the switch, then **Connect Apps and Data** in the side bar. With no connections yet, the connector picker opens by itself. Otherwise, click **Connect** at the top of the page.
-2. Pick **GitHub**. In **Connect GitHub**, choose **In-Browser Connect**, and finish in your browser.
-3. If your team tracks its work in Linear, connect **Linear** the same way.
+1. Click **Cowork** in the switch, then **Connect Apps and Data** in the side bar. With no connections yet, the **Connectors Directory** opens by itself. Otherwise, click **Connect** at the top of the page.
+2. Pick **GitHub**.
+3. In the **Connect** form, click **Authorize with GitHub**, and finish in your browser.
+4. If your team tracks its work in Linear, connect **Linear** the same way.
 
-![The connector picker, with GitHub marked 1](images/04-connect-github.png)
+![The Connectors Directory, with GitHub marked 1](images/04-connect-github.png)
+
+![The Connect form, with Authorize with GitHub marked 1](images/04b-authorize-github.png)
 
 Once a connection exists, the side bar item reads **Connected Apps and Data**.
 
@@ -91,11 +94,11 @@ If `~/factory-sample` already holds a clone of the sample, Try it reuses that cl
 ## 6. Start your first task
 
 1. Click **Start**. Start also starts the project's **coordinator**, an agent that watches the project's work items, answers your questions and prepares new work.
-2. Answer Claude Code's folder question. The first time Claude Code opens a folder, it asks "Quick safety check" in its Terminal, with **No, exit** selected. Open the agent's **Terminal**, press the Down arrow to select **Yes, I trust this folder**, and press Return. Until you do, the agent's row reads "Answer the trust prompt in its terminal". Claude Code can ask again for each new folder, such as a new worktree.
+2. Answer Claude Code's folder question. The first time Claude Code opens a folder, it asks "Quick safety check" in its Terminal, with **No, exit** selected. Click **Coordinator** in the side bar, then **Terminal**. Press the Down arrow to select **Yes, I trust this folder and its repository**, and press Return. Until you do, the agent's row reads "Answer the trust prompt in its terminal". Claude Code can ask again for each new folder, such as a new worktree, and the next agent's Terminal works the same way.
 
-![The coordinator's Terminal, with Claude Code's folder question and "Yes, I trust this folder" marked 1](images/06-trust-prompt.png)
+![The coordinator's Terminal, with Claude Code's folder question and "Yes, I trust this folder and its repository" marked 1](images/06-trust-prompt.png)
 
-The coordinator prepares the work. Then a card headed **Plan** shows the picks the coordinator suggests. Check its **Kind** row, and click **Start work**. Plan starts.
+The work item's page shows a card headed **Plan**, with the kind of work and the picks that Plan runs on. Meanwhile the coordinator reads the repository, and writes what it found and the picks it suggests into the work item's description. When you're ready, check the card's **Kind** row, and click **Start work**. Plan starts.
 
 ![The prepared Plan card, with the Kind row marked 1 and Start work marked 2](images/07-start-work.png)
 
@@ -131,13 +134,18 @@ Only members of the mindsdb organization on GitHub can push to the sample. For a
 - **The Library** (⌘3) holds the pages the agents write, by kind: **Findings**, **Plans**, **Answers** and **Project notes**.
 - **GitHub** shows the draft pull request, on a repository you can push to.
 
-To comment on a Library page, select some text and press n, or click **Note** in the bar that shows over the selection. Type your note, and click **Add note**. Your notes collect in the page's tray, and its **Send to** button sends them to the agent that wrote the page. A page that you added yourself has no agent behind it, so its notes go to the coordinator.
+To comment on a Library page, select some text, and press n or click **Note** in the bar that shows over the selection. Type your note, and click **Add note**. Your notes collect in the page's tray, under **Comments and notes**. The tray's **Send to** button sends them to the agent that wrote the page, either to discuss them or to start new work from them. A page that you added yourself has no agent behind it, so its notes go to the coordinator.
 
-![A Library page with a note on the selection, with the Note button marked 1 and the tray's Send to button marked 2](images/11-library-note.png)
+![A Library page with a line selected, with the Note button marked 1](images/11-library-note.png)
+
+![The page's tray with one note, with Send to Coordinator marked 1](images/11b-library-send.png)
 
 ## 9. Try more examples
 
 Once the sample project exists, a **Starter examples** list takes the card's place under the Start box. Each example fills the box with a kind of work and its text on the sample project, and starts nothing until you click **Start**:
+
+![The Starter examples list under the Start box, with Fix a small bug marked 1](images/18-starter-examples.png)
+
 
 - **Fix a small bug**, the small fix from [step 5](#5-try-it-on-a-sample).
 - **Add a feature**, a search command for a small notes program.
@@ -213,10 +221,10 @@ A **Replace the coordinator?** card opens when the coordinator has run for 4 hou
 1. Click **Cowork** in the switch, then **Projects**, then **New project**.
 2. Name the project, click **Choose a folder**, and pick a checkout of one of your GitHub repositories.
 3. Open the repository's row, type its base branch, such as `main`, and click **Create**.
-4. Open the project's Project settings, as [step 10](#10-add-your-teams-skills) shows. Under **GitHub**, pick your GitHub connection, and click **Save changes**. Add a team source too, if your team has one.
+4. On the project's page in Cowork, find the **Connections** card. Under **GitHub**, pick your GitHub connection for the repository, and click **Save changes**. If your team has a team source, add it as [step 10](#10-add-your-teams-skills) shows.
 5. Click **Factory** in the switch. Pick your project in the Start box, describe the work, and click **Start**.
 
-Build, Debug and Review need a repository with a GitHub remote. A folder with no remote, or a project with no repository, such as **General**, stops before Build.
+Build, Debug and Review need a repository with a GitHub remote. A folder with no remote, or a project with no repository, such as **general**, stops before Build.
 
 Project settings has more rows under **Factory**:
 
@@ -243,10 +251,10 @@ So put a rule that every agent must follow in your writing register, and not onl
 | "Terminal tabs need a Mac with Apple silicon" | Factory's agents run only on a Mac with Apple silicon. |
 | "Claude Code isn't installed on this computer" | Install Claude Code, check that `claude --version` works in a new terminal, then retry. |
 | "Finish Claude Code’s setup in its terminal" | A **Claude · MindsHub** agent runs Claude Code in Cowork's own config folder, so Claude Code's first-run setup waits there once. Open the agent's **Terminal**, and finish the setup. |
-| "Answer the trust prompt in its terminal" | Open the agent's **Terminal**, select **Yes, I trust this folder**, and press Return. |
-| "Failed: trust not accepted" | The agent ended because you answered **No, exit**. Start the work again, and answer **Yes, I trust this folder**. |
+| "Answer the trust prompt in its terminal" | Open the agent's **Terminal**, select **Yes, I trust this folder and its repository**, and press Return. |
+| "Failed: trust not accepted" | The agent ended because you answered **No, exit**. Start the work again, and answer **Yes, I trust this folder and its repository**. |
 | "Build, Debug and Review need a repository with a remote." | The work item's project has no GitHub repository, as with **General**. Start the work on the sample project or on your own. |
-| "… has no GitHub connection. Pick one in Project settings." | Click **Pick one in Project settings**, pick your GitHub connection under **GitHub**, and click **Save changes**. |
+| "… has no GitHub connection." | On the project's page in Cowork, in the **Connections** card, pick your GitHub connection for the repository, and click **Save changes**. |
 | "Not pushed: this project’s GitHub connection can’t push to …" | Your GitHub account needs write access to the repository. On the sample, that is expected unless you're a mindsdb member. |
 | "Hit a usage limit" | Your plan's limit ran out. The agent may go on by itself at the reset, or the row names a time to try again. |
 | "Codex doesn’t trust Cowork’s hooks yet" | In the agent's Codex terminal, pick **Trust all and continue**, or trust the hooks in `/hooks`. Then click **Start** again. |
