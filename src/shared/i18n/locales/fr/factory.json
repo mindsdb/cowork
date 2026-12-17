@@ -23,11 +23,11 @@
     "codexMindsHub": "Codex · MindsHub",
     "codexOwn": "Codex · votre compte",
     "anton": "Anton",
-    "claudeOwnPayer": "vous payez avec votre forfait",
+    "claudeOwnPayer": "votre forfait Claude",
     "claudeMindsHubPayer": "vos crédits MindsHub",
     "codexMindsHubPayer": "vos crédits MindsHub",
     "codexOwnPayer": "votre forfait ChatGPT ou votre clé API",
-    "antonPayer": "MindsHub ou votre clé de fournisseur",
+    "antonPayer": "vos crédits MindsHub ou votre clé de fournisseur",
     "claudeOwnHelp": "Lance Claude Code dans un terminal avec votre propre compte.",
     "claudeMindsHubHelp": "Lance votre installation de Claude Code dans un terminal via MindsHub.",
     "codexMindsHubHelp": "Repose sur la version open source de Codex d’OpenAI. Utilise les modèles MindsHub et vos crédits MindsHub. Vous n’avez rien à installer.",
@@ -169,7 +169,6 @@
     "defaultModel": "Modèle par défaut",
     "defaultEffort": "Effort par défaut",
     "ultracode": "Ultracode",
-    "codex": "Codex · MindsHub",
     "unsupported": "Les onglets de terminal nécessitent un Mac avec puce Apple",
     "unsupportedBody": "Démarrer reste désactivé sur ce Mac.",
     "cloneRequired": "Clonez ce dépôt pour y démarrer un agent.",
@@ -802,7 +801,7 @@
         "final": "Laissez le dossier à cet emplacement, car c’est là que Cowork le trouve. Une fois le dossier de la bibliothèque enregistré, vous ne pourrez plus le changer ni le retirer.",
         "save": "Enregistrer le dossier"
       },
-      "hint": "Cowork affiche les fichiers Markdown de ce dossier comme des pages et y enregistre les nouvelles pages. Il ne fait jamais de commit ni de push du dossier.",
+      "hint": "Cowork affiche les fichiers Markdown de ce dossier comme des pages et y enregistre les nouvelles pages. Il ignore ce que désignent les fichiers .gitignore et .coworkignore du dossier. Il ne fait jamais de commit ni de push du dossier.",
       "look": "Rechercher de nouveaux fichiers",
       "looking": "Recherche…",
       "listed": "{count, plural, =0 {Aucun nouveau fichier.} one {# nouveau fichier listé.} other {# nouveaux fichiers listés.}}",
@@ -821,8 +820,16 @@
         "worktreesFolder": "Factory conserve des arbres de travail dans ce dossier, dans un dossier qu’il contient ou dans un dossier qui le contient. Choisissez un autre dossier.",
         "memoryFolder": "Le dossier de mémoire ou le dossier de réglages de Claude Code est ce dossier, un dossier qu’il contient ou un dossier qui le contient, et les agents y enregistrent des fichiers sans demander. Choisissez un autre dossier.",
         "agentConfig": "Le dossier de réglages d’un autre agent ou outil est ce dossier, un dossier qu’il contient ou un dossier qui le contient, et modifier des pages ici changerait ces réglages. Choisissez un autre dossier.",
-        "projectFolder": "Les agents de {project} modifient les fichiers de ce dossier sans demander. Choisissez un dossier en dehors du dossier propre à chaque projet, des dossiers qu’il liste, de ses dépôts sans distant et des dossiers supplémentaires des autres projets.",
-        "inUse": "Un autre projet, {project}, utilise ce dossier, un dossier qu’il contient ou un dossier qui le contient. Choisissez un autre dossier.",
+        "clash": {
+          "thisLocation": "Ce dossier chevauche {folder}, le dossier propre à ce projet (son emplacement), où ses agents modifient des fichiers sans demander. Choisissez un dossier en dehors de celui-ci, ou déplacez les discussions de ce projet vers un nouveau projet avec « Déplacer vers un projet » et « Tout déplacer », puis supprimez ce projet.",
+          "thisListed": "Ce dossier chevauche {folder}, un dossier que ce projet liste, où ses agents modifient des fichiers sans demander. Retirez-le des dossiers de ce projet dans cette boîte de dialogue, ou choisissez un dossier en dehors de celui-ci.",
+          "thisRepository": "Ce dossier chevauche {folder}, l’un des dépôts sans distant de ce projet, où ses agents modifient des fichiers sans demander. Retirez-le des dépôts de ce projet dans cette boîte de dialogue, ou choisissez un dossier en dehors de celui-ci.",
+          "otherLocation": "Ce dossier chevauche {folder}, l’emplacement de {project}, dont les agents y modifient des fichiers sans demander. Choisissez un dossier en dehors de celui-ci.",
+          "otherListed": "Ce dossier chevauche {folder}, un dossier que {project} liste, dont les agents y modifient des fichiers sans demander. Retirez-le des dossiers de {project} dans ses Paramètres du projet, ou choisissez un dossier en dehors de celui-ci.",
+          "otherRepository": "Ce dossier chevauche {folder}, un dépôt sans distant de {project}, dont les agents y modifient des fichiers sans demander. Retirez-le des dépôts de {project} dans ses Paramètres du projet, ou choisissez un dossier en dehors de celui-ci.",
+          "otherExtra": "Ce dossier chevauche {folder}, un dossier supplémentaire de {project}, dont les agents y lisent et écrivent sans demander. Retirez-le des Dossiers supplémentaires de {project} dans ses Paramètres du projet, ou choisissez un dossier en dehors de celui-ci."
+        },
+        "inUse": "Ce dossier chevauche {folder}, le dossier de la bibliothèque de {project}. Un dossier de la bibliothèque ne peut pas changer : choisissez donc un autre dossier.",
         "tooLarge": "Avec les pages existantes du projet, ce dossier contiendrait plus de {limit, number} fichiers Markdown. Choisissez un dossier plus petit, comme les notes d’un seul projet.",
         "fileExists": "Ce dossier contient déjà {path}, où Cowork copierait une page antérieure. Déplacez ce fichier ou choisissez un autre dossier.",
         "alreadySet": "Ce projet a déjà un dossier de la bibliothèque.",
@@ -949,12 +956,6 @@
       "hooksTrusted": "hooks approuvés",
       "hooksNotTrusted": "hooks non approuvés : approuvez les hooks de Cowork dans /hooks"
     },
-    "harness": {
-      "claude_code": "Claude Code",
-      "codex_tab": "Codex · votre compte",
-      "codex_engine": "Codex · MindsHub",
-      "anton": "Anton"
-    },
     "watch": {
       "full": "hooks visibles",
       "agent_list": "vue de l'agent seulement · aucun hook",
@@ -976,23 +977,11 @@
         "subagent": "des sous-agents",
         "workflow": "des workflows"
       },
-      "paths": {
-        "claude_own_login": "Claude · votre connexion",
-        "claude_mindshub": "Claude · MindsHub",
-        "codex_tab": "Codex · votre compte",
-        "codex_engine": "Codex · MindsHub",
-        "anton": "Anton"
-      },
       "sources": {
         "hook": "hooks",
         "engine": "moteur",
         "anton": "Anton",
         "agent_view": "vue de l'agent"
-      },
-      "engineerHarness": {
-        "claude_code": "Claude Code",
-        "codex": "Codex",
-        "anton": "Anton"
       }
     },
     "export": {
@@ -1879,7 +1868,6 @@
     "removeOverrideHint": "Votre ligne commune à tous les projets s’applique si elle existe. Sinon, vos choix par défaut s’appliquent.",
     "skipped": "Ignoré dans cette version",
     "yourDefaults": "Vos choix par défaut",
-    "claudeCode": "Claude Code",
     "firstDefault": "Lorsqu’aucun choix n’est défini pour un type de travail.",
     "recommended": "Recommandé",
     "noneAvailable": "Aucun programme de cette version ne peut démarrer un agent.",

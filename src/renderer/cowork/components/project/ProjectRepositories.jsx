@@ -7,6 +7,7 @@ import { servesFactoryApiVersion } from '../../factory/factoryVersion';
 import { rereadFactoryVersion, useFactoryVersion } from '../../factory/useFactoryVersion';
 import { ProjectConnections } from '../../factory/projects/ProjectConnections';
 import { FactoryProjectKindsRow } from '../../factory/projectSettings/FactoryProjectKindsRow';
+import { useLibraryFolderOverlap } from '../../factory/projectSettings/FactoryProjectLibraryFolderRow';
 import { useSharedContextDraft } from '../../factory/projectSettings/FactoryProjectSharedContextRow';
 import { RailCard } from '../rail/RailCard';
 import { ProjectLocationRow } from './ProjectLocationRow';
@@ -56,6 +57,8 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
   const pendingExtraFoldersRef = useRef(null);
   /* Set while the Library folder row holds a picked folder it hasn't saved. */
   const pendingLibraryFolderRef = useRef(null);
+  /* Save changes stays off while the Library folder row shows an overlap refusal. */
+  const { overlapRefused, onOverlapRefused } = useLibraryFolderOverlap(draft);
   /* The Shared context switch's unsaved position, which Save changes saves. */
   const sharedContext = useSharedContextDraft(project.id);
   const [cloning, setCloning] = useState(false);
@@ -227,7 +230,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
             } : undefined}
           />
           {/* Editing kinds suspends this dialog, so it waits for a running clone. */}
-          {onOpenProjectKinds && <FactoryProjectKindsRow projectId={project.id} projectName={project.name} onEdit={onOpenProjectKinds} disabled={saving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} sharedContext={sharedContext} />}
+          {onOpenProjectKinds && <FactoryProjectKindsRow projectId={project.id} projectName={project.name} onEdit={onOpenProjectKinds} disabled={saving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} onLibraryFolderOverlap={onOverlapRefused} sharedContext={sharedContext} />}
           {missingBranch.length > 0 && (
             <p className="text-sm text-ink-3" role="status">
               {tFactory('repositories.dialog.missingBranch', { names: missingBranch.map((resource) => resource.name).join(', ') })}
@@ -237,7 +240,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
           {settingsConflict && <Button size="sm" onClick={reloadDraft} disabled={saving}>{t('repositoryDrawer.refresh')}</Button>}
         </ModalBody>
         <ModalFooter cancel={<Button variant="subtle" onClick={close} disabled={saving || cloning}>{t('projectSettings.cancel')}</Button>}>
-          <Button variant="primary" onClick={save} disabled={saving || cloning || settingsConflict || missingBranch.length > 0}>{t('projectSettings.save')}</Button>
+          <Button variant="primary" onClick={save} disabled={saving || cloning || settingsConflict || missingBranch.length > 0 || overlapRefused}>{t('projectSettings.save')}</Button>
         </ModalFooter>
       </Modal>}
     </RailCard>

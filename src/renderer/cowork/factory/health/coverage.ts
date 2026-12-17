@@ -11,6 +11,7 @@
  * The body comes off the wire, so each field is checked rather than trusted,
  * and a body that doesn't match reads as a failed read, never as "no data".
  */
+import type { StartPath } from '../harness/harnessOptions';
 import { MalformedBody, oneOf, record, text } from './parseHelpers';
 
 /* Relative to BASE (/api/v1), so the route is /api/v1/factory/coverage. The
@@ -25,6 +26,16 @@ export type TelemetryState = typeof TELEMETRY_STATES[number];
 
 export const LAUNCH_PATHS = ['claude_own_login', 'claude_mindshub', 'codex_tab', 'codex_engine', 'anton'] as const;
 export type LaunchPath = typeof LAUNCH_PATHS[number];
+
+/* The harness menu's entry for each launch path, whose name the pane shows:
+   `harnessMenu.<entry>` in the factory catalog. */
+export const LAUNCH_PATH_ENTRIES = {
+  claude_own_login: 'claudeOwn', claude_mindshub: 'claudeMindsHub', codex_tab: 'codexOwn', codex_engine: 'codexMindsHub', anton: 'anton',
+} as const satisfies Record<LaunchPath, StartPath>;
+
+/* The launch paths in the harness menu's order, which a per-path count lists
+   them in: "1 Codex · MindsHub, 0 Codex · your sign-in". */
+export const LAUNCH_PATHS_IN_MENU_ORDER: readonly LaunchPath[] = ['claude_own_login', 'claude_mindshub', 'codex_engine', 'codex_tab', 'anton'];
 
 export const HARNESSES = ['claude_code', 'codex_tab', 'codex_engine', 'anton'] as const;
 export type Harness = typeof HARNESSES[number];
@@ -49,6 +60,12 @@ export type AntonPayer = typeof ANTON_PAYERS[number];
 
 export const ENGINEER_HARNESSES = ['claude_code', 'codex', 'anton'] as const;
 export type EngineerHarness = typeof ENGINEER_HARNESSES[number];
+
+/* The harness menu's plain name for each harness the engineers are counted
+   by, which holds both of its paths: `harnessMenu.<entry>`. */
+export const ENGINEER_HARNESS_ENTRIES = {
+  claude_code: 'claude', codex: 'codex', anton: 'anton',
+} as const satisfies Record<EngineerHarness, string>;
 
 export interface CoverageGroup {
   agent: Harness;

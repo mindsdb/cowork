@@ -10,7 +10,7 @@
  * empty list. The pane never builds a row from events: the sidecar's reducer
  * stays the only source of an agent's state.
  */
-import { SESSION_STATES, type SessionState } from '../../../../shared/factory-contract';
+import { PROPOSAL_LAUNCH_MODES, SESSION_STATES, isOneOf, type ProposalLaunchMode, type SessionState } from '../../../../shared/factory-contract';
 import { HARNESSES, type Harness } from './coverage';
 import type { NamedSession } from '../agents/agentNames';
 import { MalformedBody, oneOf, record, text } from './parseHelpers';
@@ -27,6 +27,10 @@ export type WatchLevel = typeof WATCH_LEVELS[number];
    kind, such as build: empty from a sidecar that sends none. */
 export interface OpenAgentRow extends NamedSession {
   harness: Harness;
+  /* The Claude path a Claude Code agent runs on, from the row's pick. null
+     for every other harness, and where the row names no path this build
+     knows. */
+  launch_mode: ProposalLaunchMode | null;
   /* Never `done`: the pane lists open agents only. */
   state: SessionState;
   watch_level: WatchLevel;
@@ -60,6 +64,12 @@ function named(value: unknown): NamedSession {
   };
 }
 
+function launchMode(pick: unknown): ProposalLaunchMode | null {
+  if (pick === undefined || pick === null) return null;
+  const mode = record(pick).launch_mode;
+  return isOneOf(PROPOSAL_LAUNCH_MODES, mode) ? mode : null;
+}
+
 /* null for an ended agent: the pane lists open agents only. */
 function agent(value: unknown): OpenAgentRow | null {
   const row = record(value);
@@ -72,6 +82,7 @@ function agent(value: unknown): OpenAgentRow | null {
     session_id: text(row.session_id),
     name: text(row.name),
     harness: oneOf(HARNESSES, row.harness),
+    launch_mode: launchMode(row.pick),
     state,
     watch_level: oneOf(WATCH_LEVELS, row.watch_level),
     last_signal_at: timestamp(row.last_signal_at),

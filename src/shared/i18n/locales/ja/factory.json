@@ -38,7 +38,6 @@
     "removeOverrideHint": "全プロジェクト用の行があれば、その行を使います。なければ自分の既定の選択を使います。",
     "skipped": "このビルドではスキップ",
     "yourDefaults": "自分の既定値",
-    "claudeCode": "Claude Code",
     "firstDefault": "作業の種類に選択が設定されていないときに使います。",
     "recommended": "推奨",
     "noneAvailable": "このビルドでは、どのハーネスでもエージェントを起動できません。",
@@ -88,11 +87,11 @@
     "codexMindsHub": "Codex · MindsHub",
     "codexOwn": "Codex · 自分のアカウント",
     "anton": "Anton",
-    "claudeOwnPayer": "ご自身のプランでお支払い",
+    "claudeOwnPayer": "ご自身のClaudeプラン",
     "claudeMindsHubPayer": "ご自身のMindsHubクレジット",
     "codexMindsHubPayer": "ご自身のMindsHubクレジット",
     "codexOwnPayer": "ご自身のChatGPTプランまたはAPIキー",
-    "antonPayer": "MindsHubまたはご自身のプロバイダーキー",
+    "antonPayer": "ご自身のMindsHubクレジットまたはプロバイダーキー",
     "claudeOwnHelp": "自分のアカウントでターミナル内のClaude Codeを実行します。",
     "claudeMindsHubHelp": "MindsHub経由で、ご自身のClaude Codeをターミナルで実行します。",
     "codexMindsHubHelp": "OpenAIのオープンソース版Codexをベースにしています。MindsHubのモデルとご自身のMindsHubクレジットを使用します。インストールは不要です。",
@@ -236,7 +235,6 @@
     "defaultModel": "既定のモデル",
     "defaultEffort": "既定の推論の強度",
     "ultracode": "Ultracode",
-    "codex": "Codex · MindsHub",
     "unsupported": "ターミナルタブを使うにはAppleシリコン搭載のMacが必要です",
     "unsupportedBody": "このMacでは開始できません。",
     "cloneRequired": "このリポジトリでエージェントを開始するには、リポジトリをクローンしてください。",
@@ -867,7 +865,7 @@
         "final": "Cowork はこのパスでフォルダーを見つけるため、フォルダーはこのパスに置いたままにしてください。保存後は、ライブラリのフォルダーの変更も解除もできません。",
         "save": "フォルダーを保存"
       },
-      "hint": "Cowork はこのフォルダー内の Markdown ファイルをページとして一覧に表示し、新しいページをここに保存します。フォルダーのコミットやプッシュは行いません。",
+      "hint": "Cowork はこのフォルダー内の Markdown ファイルをページとして一覧に表示し、新しいページをここに保存します。フォルダーの .gitignore ファイルと .coworkignore ファイルで指定されたものはスキップします。フォルダーのコミットやプッシュは行いません。",
       "look": "新しいファイルを探す",
       "looking": "検索中…",
       "listed": "{count, plural, =0 {新しいファイルはありません。} other {新しいファイル#件を一覧に追加しました。}}",
@@ -886,8 +884,16 @@
         "worktreesFolder": "これは Factory がワークツリーを置くフォルダー、その中のフォルダー、またはそれを含むフォルダーです。別のフォルダーを選択してください。",
         "memoryFolder": "これは Claude Code のメモリフォルダーまたは設定フォルダー、その中のフォルダー、またはそれを含むフォルダーです。エージェントはそこに確認なしでファイルを保存します。別のフォルダーを選択してください。",
         "agentConfig": "これは別のエージェントやツールの設定フォルダー、その中のフォルダー、またはそれを含むフォルダーです。ここでページを編集すると、その設定が変わります。別のフォルダーを選択してください。",
-        "projectFolder": "{project}のエージェントは、このフォルダー内のファイルを確認なしで編集します。各プロジェクト自身のフォルダー、プロジェクトに追加されたフォルダー、リモートのないリポジトリ、他のプロジェクトの追加フォルダーのいずれにも含まれないフォルダーを選択してください。",
-        "inUse": "別のプロジェクト（{project}）が、このフォルダー、その中のフォルダー、またはそれを含むフォルダーを使用しています。別のフォルダーを選択してください。",
+        "clash": {
+          "thisLocation": "このフォルダーは、このプロジェクト自身のフォルダー（場所）である {folder} と重なっています。このプロジェクトのエージェントはそこで確認なしにファイルを編集します。その外にあるフォルダーを選択するか、「プロジェクトに移動」と「すべてを移動」でこのプロジェクトのチャットを新しいプロジェクトに移してから、このプロジェクトを削除してください。",
+          "thisListed": "このフォルダーは、このプロジェクトに追加されたフォルダー {folder} と重なっています。このプロジェクトのエージェントはそこで確認なしにファイルを編集します。このダイアログでこのプロジェクトのフォルダーから削除するか、その外にあるフォルダーを選択してください。",
+          "thisRepository": "このフォルダーは、このプロジェクトのリモートのないリポジトリ {folder} と重なっています。このプロジェクトのエージェントはそこで確認なしにファイルを編集します。このダイアログでこのプロジェクトのリポジトリから削除するか、その外にあるフォルダーを選択してください。",
+          "otherLocation": "このフォルダーは、{project}の場所である {folder} と重なっています。{project}のエージェントはそこで確認なしにファイルを編集します。その外にあるフォルダーを選択してください。",
+          "otherListed": "このフォルダーは、{project}に追加されたフォルダー {folder} と重なっています。{project}のエージェントはそこで確認なしにファイルを編集します。{project}のプロジェクト設定でフォルダーから削除するか、その外にあるフォルダーを選択してください。",
+          "otherRepository": "このフォルダーは、{project}のリモートのないリポジトリ {folder} と重なっています。{project}のエージェントはそこで確認なしにファイルを編集します。{project}のプロジェクト設定でリポジトリから削除するか、その外にあるフォルダーを選択してください。",
+          "otherExtra": "このフォルダーは、{project}の追加フォルダー {folder} と重なっています。{project}のエージェントはそこで確認なしに読み書きします。{project}のプロジェクト設定で追加フォルダーから削除するか、その外にあるフォルダーを選択してください。"
+        },
+        "inUse": "このフォルダーは、{project}のライブラリのフォルダー {folder} と重なっています。ライブラリのフォルダーは変更できないため、別のフォルダーを選択してください。",
         "tooLarge": "プロジェクトの既存のページを含めると、このフォルダーの Markdown ファイルが{limit, number}件を超えます。1つのプロジェクトのメモなど、より小さなフォルダーを選択してください。",
         "fileExists": "このフォルダーには、Cowork が以前のページをコピーする場所に{path}がすでにあります。そのファイルを移動するか、別のフォルダーを選択してください。",
         "alreadySet": "このプロジェクトにはすでにライブラリのフォルダーがあります。",
@@ -1014,12 +1020,6 @@
       "hooksTrusted": "フックを信頼済み",
       "hooksNotTrusted": "フックが未信頼: /hooksでCoworkのフックを信頼してください"
     },
-    "harness": {
-      "claude_code": "Claude Code",
-      "codex_tab": "Codex · 自分のアカウント",
-      "codex_engine": "Codex · MindsHub",
-      "anton": "Anton"
-    },
     "watch": {
       "full": "フックを確認済み",
       "agent_list": "エージェントビューのみ · フックなし",
@@ -1041,23 +1041,11 @@
         "subagent": "サブエージェントから",
         "workflow": "ワークフローから"
       },
-      "paths": {
-        "claude_own_login": "Claude · 自分のサインイン",
-        "claude_mindshub": "Claude · MindsHub",
-        "codex_tab": "Codex · 自分のアカウント",
-        "codex_engine": "Codex · MindsHub",
-        "anton": "Anton"
-      },
       "sources": {
         "hook": "フック",
         "engine": "エンジン",
         "anton": "Anton",
         "agent_view": "エージェントビュー"
-      },
-      "engineerHarness": {
-        "claude_code": "Claude Code",
-        "codex": "Codex",
-        "anton": "Anton"
       }
     },
     "export": {

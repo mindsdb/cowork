@@ -271,9 +271,9 @@ export function savedBoard(board: string) {
    sample. */
 export const LINEAR_BOARDS = ['WI-Linear-a4', 'WI-Linear-a-Activity', 'WI-Linear-a-History', 'RT2-History'];
 const linearStart = agent('retry-start', retry.id, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done',
-  pick: { model: 'claude-opus-5-5', effort: 'high' }, launched_at: minutesBefore(70), state_since: minutesBefore(32) });
+  pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }, launched_at: minutesBefore(70), state_since: minutesBefore(32) });
 const linearBuild = agent('build', retry.id, { group: 'needs_you', state: 'needs_you', launched_at: minutesBefore(32),
-  state_since: minutesBefore(2), pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true } });
+  state_since: minutesBefore(2), pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true, launch_mode: 'own_login' } });
 const linearAnton = agent('answer', retry.id, { harness: 'anton', name: 'Ask about retry limits', flow_agent: 'ask_about',
   group: 'idle', state: 'idle', pick: { model: 'claude-sonnet-5-5', effort: null }, launched_at: minutesBefore(6), state_since: minutesBefore(3) });
 const linearCost = (session_id: string, usd: number, minutes: number) => ({ session_id, usd_priced: usd, unpriced_requests: 0,

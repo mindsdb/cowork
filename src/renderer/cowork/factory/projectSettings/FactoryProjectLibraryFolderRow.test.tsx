@@ -52,7 +52,7 @@ const FOLDER_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PATH.r
 const LISTING_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH.replace('{project_id}', 'alpha');
 const PLAN_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH.replace('{project_id}', 'alpha');
 const PICKED = '/Users/me/auth-docs';
-const HINT = 'Cowork lists this folder’s Markdown files as pages and saves new pages here. It never commits or pushes the folder.';
+const HINT = 'Cowork lists this folder’s Markdown files as pages and saves new pages here. It skips what the folder’s .gitignore and .coworkignore files name. It never commits or pushes the folder.';
 /* The row's own Save folder… and Saving…, named apart from Project settings' Save changes. */
 const SAVE = 'Save folder… · Library folder';
 const SAVING = 'Saving… · Library folder';
@@ -63,8 +63,8 @@ const CONFIRM = 'Save folder';
 /* The row's Change folder… and Try again, named apart from the memory folder and Worktrees rows'. */
 const CHANGE = 'Change folder… · Library folder';
 const RETRY = 'Try again · Library folder';
-const OVER_LIMIT = 'This folder now holds over 10,000 Markdown files, so Cowork stopped listing new ones.';
-const OVER_ENTRY_LIMIT = 'This folder now holds over 200,000 files and folders, so Cowork stopped listing new ones.';
+const OVER_LIMIT = 'This folder now holds over 50,000 Markdown files, so Cowork stopped listing new ones.';
+const OVER_ENTRY_LIMIT = 'This folder now holds over 1,000,000 files and folders, so Cowork stopped listing new ones.';
 /* Each limit a listing can find the folder over, the line it shows, and the
    other limit's line, which it must not show. */
 const OVER: [LibraryFolderLimit, string, string][] = [
@@ -393,20 +393,20 @@ describe('the Library folder row', () => {
       'Claude Code’s memory folder or settings folder is this folder, a folder inside it, or a folder that holds it, and agents save files there without asking. Pick a different folder.'],
     ['library_folder_agent_config', {},
       'Another agent’s or tool’s settings folder is this folder, a folder inside it, or a folder that holds it, and page edits here would change those settings. Pick a different folder.'],
-    ['library_folder_project_folder', { project_name: 'auth' },
-      'Agents in auth edit the files in this folder without asking. Pick a folder outside every project’s own folder, the folders it lists, its repositories with no remote, and the extra folders other projects list.'],
-    ['library_folder_in_use', { project_name: 'billing' },
-      'Another project, billing, uses this folder, a folder inside it, or a folder that holds it. Pick a different folder.'],
-    ['library_folder_too_large', { limit: 10_000 },
-      'With the project’s earlier pages, this folder would hold over 10,000 Markdown files. Pick a smaller folder, such as one project’s notes.'],
+    ['library_folder_project_folder', { project_name: 'billing', folder: '/Users/me/code/billing', folder_kind: 'location', this_project: false },
+      'This folder overlaps ~/code/billing, the Location of billing, whose agents edit files there without asking. Pick a folder outside it.'],
+    ['library_folder_in_use', { project_name: 'billing', folder: '/Users/me/notes', folder_kind: 'library', this_project: false },
+      'This folder overlaps ~/notes, the Library folder of billing. A Library folder can’t change, so pick a different folder.'],
+    ['library_folder_too_large', { limit: 50_000 },
+      'With the project’s earlier pages, this folder would hold over 50,000 Markdown files. Pick a smaller folder, such as one project’s notes.'],
     ['library_folder_file_exists', { path: PAGE_FILE },
       'This folder already holds findings/2026-12-04-clock-test-pg_….md, where Cowork would copy an earlier page. Move that file or pick another folder.'],
     ['library_folder_not_found', {}, 'Cowork can’t find this folder. Pick another folder.'],
     ['library_folder_unreadable', {}, 'Cowork can’t open this folder. Check that Cowork may read it, or pick another folder.'],
     ['library_folder_unwritable', {},
       'Cowork can’t save files in this folder. Check that Cowork may write to it and that its disk has room, or pick another folder.'],
-    ['library_folder_too_many_entries', { limit: 200_000 },
-      'This folder holds over 200,000 files and folders. Pick a smaller folder, such as one project’s notes.'],
+    ['library_folder_too_many_entries', { limit: 1_000_000 },
+      'This folder holds over 1,000,000 files and folders. Pick a smaller folder, such as one project’s notes.'],
     ['library_folder_page_file_unkept', { path: PAGE_FILE },
       'Cowork can’t read an earlier page’s file, findings/2026-12-04-clock-test-pg_….md, to copy it here. Open that page in the Library, then try again.'],
     ['library_folder_images_read_only', {},

@@ -362,7 +362,7 @@ describe('with no coordinator', () => {
     await userEvent.click(harness);
     const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
     expect(within(menu).getAllByRole('menuitemradio').map(item => item.textContent)).toEqual([
-      expect.stringContaining('you pay, on your plan'),
+      expect.stringContaining('your Claude plan'),
       expect.stringContaining('your MindsHub credits'),
       expect.stringContaining('your ChatGPT plan or key'),
     ]);
@@ -1123,6 +1123,8 @@ describe('with a running coordinator', () => {
 
   it('shows its harness as words with no menu, its model and effort turned off, and says why', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
+    /* The coordinator's row names the Claude path it runs on. */
+    withInbox(snapshot({ sessions: [agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator' })] }));
     render(<CoordinatorPanel {...props} />);
     const why = await screen.findByText('Coordinator keeps its model and effort while it runs.');
     expect(why).toBeVisible();
@@ -1135,6 +1137,30 @@ describe('with a running coordinator', () => {
     expect(screen.getByRole('button', { name: 'Effort' })).toBeDisabled();
     expect(send()).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Start the coordinator' })).toBeNull();
+  });
+
+  it.each([
+    ['mindshub', 'Claude · MindsHub'],
+    ['own_login', 'Claude · your sign-in'],
+    [null, 'Claude'],
+  ] as const)('names the Claude path its row says it runs on, %s, and no path where the row names none', async (launchMode, name) => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    withInbox(snapshot({ sessions: [agent('coord-1', null, {
+      name: 'alpha coordinator', flow_agent: 'coordinator', pick: { launch_mode: launchMode, model: 'claude-opus-5-5', effort: 'high' },
+    })] }));
+    render(<CoordinatorPanel {...props} />);
+    await screen.findByText('Coordinator keeps its model and effort while it runs.');
+    await waitFor(() => expect(document.querySelector('.harness-menu-trigger [title]')).toHaveTextContent(new RegExp(`^${name}$`)));
+  });
+
+  /* The panel's own pick, which the row's replaces once it loads, may name a
+     path the coordinator doesn't run on. */
+  it('names no Claude path before its row loads', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    withInbox(snapshot({ sessions: [] }));
+    render(<CoordinatorPanel {...props} />);
+    await screen.findByText('Coordinator keeps its model and effort while it runs.');
+    expect(document.querySelector('.harness-menu-trigger [title]')).toHaveTextContent(/^Claude$/);
   });
 
   it.each(['stopped', 'interrupted', 'failed', 'done'] as const)('says nothing about running picks once it is %s', async state => {

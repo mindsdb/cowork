@@ -67,7 +67,7 @@ it('opens the existing search box with account-scoped results in Factory order a
   const option = group => within(screen.getByRole('group', { name: group })).getByRole('option');
   expect(option('Work items')).toHaveTextContent('Small fix · Review · Fix plan');
   expect(option('Work items')).toHaveTextContent('Needs you');
-  expect(option('Agents')).toHaveTextContent('On Fix the login flake · Claude Code · Opus 5.5 · Xhigh');
+  expect(option('Agents')).toHaveTextContent('On Fix the login flake · Claude · Opus 5.5 · Xhigh');
   expect(option('Library')).toHaveTextContent('Finding · Build · Fix the login flake');
   expect(option('Messages')).toHaveTextContent('Review asked Build: Which login fixture?');
   expect(option('Messages')).toHaveTextContent('Message · Fix the login flake');

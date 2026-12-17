@@ -274,6 +274,9 @@ export interface HostedAgentInfo {
   readonly mindsHubAccessEnded?: boolean;
   /* Absent from an older shell's receipts, which ran only Claude Code. */
   readonly harness?: HostedHarness;
+  /* The Claude path a Claude Code launch runs on. Absent on a Codex tab and
+     from an older shell's receipts. */
+  readonly launchMode?: 'own_login' | 'mindshub';
   /* A Codex tab's trust step: Codex opened with Cowork's hook definitions
      and no start line. The Terminal shows the trust line with Start again,
      running or exited, and never Resume. */

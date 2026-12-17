@@ -461,6 +461,9 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
      what it runs, as its row says, or the panel's own pick before the row
      loads. */
   const shownPick = (session ? runningPick(sessionRow?.pick) : null) ?? launcher.shownPick;
+  /* A running coordinator whose row names no Claude path, or hasn't loaded,
+     shows "Claude": the panel's own pick may not be the path it runs on. */
+  const pathUnknown = Boolean(session) && sessionRow?.pick?.launch_mode == null;
   /* A warning lets the user start anyway, as on the Start box. */
   const startLabel = launcher.busy || bringing ? t('startBox.preparing')
     : launcher.gate === 'warned' ? t('launch.startAnyway') : t('coordinator.start');
@@ -582,7 +585,7 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
         modelControl={<span className="factory-coordinator-picks">
           <StartPicks agent={agent} pick={shownPick} onChange={changePick} onSwitching={setSwitching}
             supported={factoryLaunch.supportsHostedClaude()} flexibleUltracode={launcher.flexibleUltracode}
-            harnessLocked={Boolean(session)} disabled={starting || bringing || held !== null || Boolean(session)} models={models} modelMeta={modelMeta} />
+            harnessLocked={Boolean(session)} pathUnknown={pathUnknown} disabled={starting || bringing || held !== null || Boolean(session)} models={models} modelMeta={modelMeta} />
         </span>} />
       {/* Mounted throughout, so a screen reader hears the line when it comes. */}
       <p role="status" className={'m-0 text-xs empty:hidden ' + (footLine?.kind === 'typed' ? 'text-ink-3' : 'text-warning-text')}>

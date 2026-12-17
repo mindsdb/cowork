@@ -136,7 +136,7 @@ describe("the work item page in Linear's layout", () => {
   const startWork = agent('start', ID, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done',
     launched_at: minutesAgo(80), state_since: minutesAgo(40) });
   const build = agent('build', ID, { group: 'needs_you', state: 'needs_you', launched_at: minutesAgo(40), state_since: minutesAgo(2),
-    pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true } });
+    pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true, launch_mode: 'own_login' } });
   const anton = agent('anton', ID, { name: 'Answer', flow_agent: 'answer', harness: 'anton', group: 'idle', state: 'idle',
     launched_at: minutesAgo(10), state_since: minutesAgo(3) });
   const planAsk = ask('plan', { kind: 'plan_review', session_id: 'build', work_item_id: ID, opened_at: minutesAgo(2) });
@@ -217,8 +217,8 @@ describe("the work item page in Linear's layout", () => {
     }
     expect(Array.from(right.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Idle', 'Ended']);
     expect(Array.from(right.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'))).toEqual([
-      'Build · Claude Code · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting on you · Waiting 2 min',
-      'Answer · Anton · Opus 5.5 · Idle · Idle 3 min', expect.stringMatching(/^Plan · Claude Code · Opus 5.5 · High · Ended · Ended today, 11:20\sAM$/),
+      'Build · Claude · your sign-in · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting on you · Waiting 2 min',
+      'Answer · Anton · Opus 5.5 · Idle · Idle 3 min', expect.stringMatching(/^Plan · Claude · your sign-in · Opus 5.5 · High · Ended · Ended today, 11:20\sAM$/),
     ]);
     /* The finding shows once, in the card, never under its writer. */
     expect(within(agents).queryByRole('button', { name: /^Where the sync job retries/ })).toBeNull();
@@ -459,9 +459,9 @@ describe("the work item page in Linear's layout", () => {
       ['launch', 'Answer startedAnton · Opus 5.5', expect.stringContaining('square-terminal')],
       ['end', 'Review ended without a hand-off', expect.stringContaining('power')],
       ['stop', 'You stopped Review', expect.stringContaining('factory-stop')],
-      ['launch', 'Review startedCodex · GPT-5.5 · High', expect.stringContaining('square-terminal')],
-      ['launch', 'Build startedClaude Code · Opus 5.5 · Xhigh', expect.stringContaining('square-terminal')],
-      ['launch', 'Plan startedClaude Code · Opus 5.5 · High', expect.stringContaining('square-terminal')],
+      ['launch', 'Review startedCodex · MindsHub · GPT-5.5 · High', expect.stringContaining('square-terminal')],
+      ['launch', 'Build startedClaude · your sign-in · Opus 5.5 · Xhigh', expect.stringContaining('square-terminal')],
+      ['launch', 'Plan startedClaude · your sign-in · Opus 5.5 · High', expect.stringContaining('square-terminal')],
     ]);
     await user.click(within(view).getByRole('button', { name: 'Comments' }));
     expect(rows().map(([type, text]) => [type, text])).toEqual([['comment', 'You commented on Where the sync job retries']]);

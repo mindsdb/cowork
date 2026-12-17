@@ -89,12 +89,12 @@ const retry = workItem(12, {
   session_ids: ['retry-start', 'build', 'answer'], created_at: mon(8, 38), updated_at: tue(11, 0), changed_seq: 120,
 });
 const retryStart = agent('retry-start', retry.id, {
-  name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high' },
+  name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
   launched_at: mon(9, 14), state_since: mon(9, 52), last_signal_at: mon(9, 52),
 });
 const build = agent('build', retry.id, {
   group: 'needs_you', state: 'needs_you', launched_at: mon(9, 52), state_since: tue(11, 0), last_signal_at: tue(11, 0),
-  pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true },
+  pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true, launch_mode: 'own_login' },
 });
 const anton = agent('answer', retry.id, {
   harness: 'anton', name: 'Ask about retry limits', flow_agent: 'ask_about', group: 'idle', state: 'idle',
@@ -299,7 +299,7 @@ function rerunScene(): Scene {
     updated_at: tue(11, 13) };
   const idleBuild = { ...build, group: 'idle' as const, state: 'idle' as const, state_since: tue(11, 0) };
   const reviewAgent = agent('retry-review', retry.id, {
-    name: 'Review', flow_agent: 'review', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high' },
+    name: 'Review', flow_agent: 'review', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
     launched_at: tue(11, 2), state_since: tue(11, 13), last_signal_at: tue(11, 13),
   });
   const endedCard = ask('ended-review', {
@@ -378,11 +378,11 @@ function activityScene(): Scene {
   const base = baseScene();
   const rest = others(tue(10, 28));
   const firstStart = agent('retry-start-1', retry.id, {
-    name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high' },
+    name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
     launched_at: mon(8, 41), state_since: mon(9, 5),
   });
   const firstBuild = agent('build-1', retry.id, {
-    group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true }, launched_at: mon(9, 52),
+    group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true, launch_mode: 'own_login' }, launched_at: mon(9, 52),
     state_since: mon(10, 32),
   });
   const secondBuild = { ...build, launched_at: mon(10, 36) };
@@ -477,13 +477,13 @@ function findingsScene(): Scene {
   const item: InboxWorkItem = { ...retry, flow_step: 'review', agent_step: 'sign_off', prs: [pr],
     session_ids: ['retry-start', 'build', 'review-12', 'answer', 'backoff'], updated_at: tue(16, 39) };
   const plan = agent('retry-start', retry.id, {
-    name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high' },
+    name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
     launched_at: tue(9, 14), state_since: tue(9, 52), last_signal_at: tue(9, 52),
   });
   const doneBuild = { ...build, group: 'ended' as const, state: 'done' as const, launched_at: tue(9, 52), state_since: tue(14, 17),
     last_signal_at: tue(14, 17) };
   const reviewAgent = agent('review-12', retry.id, {
-    name: 'Review', flow_agent: 'review', group: 'needs_you', state: 'needs_you', pick: { model: 'claude-opus-5-5', effort: 'high' },
+    name: 'Review', flow_agent: 'review', group: 'needs_you', state: 'needs_you', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
     launched_at: tue(15, 31), state_since: tue(16, 39), last_signal_at: tue(16, 39),
   });
   const limits = { ...anton, launched_at: tue(15, 57), state_since: tue(16, 0), last_signal_at: tue(16, 0) };
@@ -558,7 +558,7 @@ function fullChipsScene(): Scene {
     snapshot: {
       ...base.snapshot,
       sessions: base.snapshot.sessions.map(session => full.includes(session.session_id)
-        ? { ...session, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true } } : session),
+        ? { ...session, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true, launch_mode: 'own_login' } } : session),
       open_asks: [...base.snapshot.open_asks.filter(row => !full.includes(row.session_id ?? '')), ...asks],
     },
   };

@@ -840,9 +840,9 @@ describe('Composer — harness picker honors the per-harness enable flags', () =
     const rows = within(menu).getAllByRole('menuitemradio');
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByText('Claude', { exact: true })).toBeVisible();
-    expect(rows[0]).toHaveTextContent('you pay, on your plan');
+    expect(rows[0]).toHaveTextContent('your Claude plan');
     expect(within(rows[1]).getByText('Anton', { exact: true })).toBeVisible();
-    expect(rows[1]).toHaveTextContent('MindsHub, or your provider key');
+    expect(rows[1]).toHaveTextContent('your MindsHub credits, or your provider key');
     await userEvent.click(rows[0]);
     expect(screen.getByRole('button', { name: 'Agents Claude' })).toBeVisible();
   });

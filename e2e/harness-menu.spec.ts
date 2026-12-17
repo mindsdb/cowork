@@ -46,7 +46,7 @@ test('Factory can pick Codex on your sign-in, and says when its CLI is missing',
   await page.getByRole('button', { name: /^Agents.*Claude · your sign-in$/ }).click();
   const menu = page.getByRole('menu', { name: 'Who runs Plan' });
   const rows = menu.getByRole('menuitemradio');
-  await expect(rows).toHaveText([/^Claude · your sign-in/, /^Claude · MindsHub/, /^Codex · MindsHub/, /^Codex · your sign-in/, /^AntonMindsHub, or your provider key/]);
+  await expect(rows).toHaveText([/^Claude · your sign-in/, /^Claude · MindsHub/, /^Codex · MindsHub/, /^Codex · your sign-in/, /^Antonyour MindsHub credits, or your provider key/]);
   const own = menu.getByRole('menuitemradio', { name: 'Codex · your sign-in', exact: true });
   await expect(own).toHaveAttribute('title', "The Codex CLI isn't installed on this computer");
   await own.click();
