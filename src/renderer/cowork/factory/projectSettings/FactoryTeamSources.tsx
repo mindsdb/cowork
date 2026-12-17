@@ -5,7 +5,8 @@ import { useTranslation } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
 import { codingApi, type ProjectSkillSource, type SkillLibraryItem, type SkillLibrarySource } from '../../code/api';
 import { DiffPatchView } from '../../code/DiffPatchView';
-import { includesPath, toggleProjectSkill } from '../../code/ProjectSkillSelector';
+import { includesPath, setSourceSkills, sourceSkillsState, toggleProjectSkill } from '../../code/ProjectSkillSelector';
+import { kindLabel } from '../../code/skillKind';
 import { useSkillLibrary } from '../../code/useSkillLibrary';
 import Ico from '../../components/Icons';
 import Button from '../../components/ui/Button';
@@ -131,8 +132,10 @@ interface SourceRowsProps extends TeamSourcesOptions {
   readonly onApplied: () => void;
 }
 
-/* One source's row, its changes when they show, and one row for each of its
-   skills with this project's switch. */
+/* One source's row, with this project's switch for all of its items, its
+   changes when they show, and one row for each of its items, named with its
+   kind, with this project's switch. The source's switch reads the same draft
+   as the item switches, so it shows mixed while only some of them are on. */
 function SourceRows({
   source, items, projectId, projectName, selected, onChange, disabled, checkProblem, answer, changesReadable, onApplied, onOpenSkill,
 }: SourceRowsProps) {
@@ -167,6 +170,8 @@ function SourceRows({
   const revision = source.current_revision
     ? withTextSlot(t('projectSettings.teamSources.revision', { revision: TEXT_SLOT }), <code>{shortRevision(source.current_revision)}</code>)
     : t('projectSettings.teamSources.unversioned');
+  const paths = items.map((item) => item.path);
+  const allState = sourceSkillsState(selected, source.id, paths);
   const problem = applyProblem !== null ? t('projectSettings.teamSources.applyFailed', { reason: applyProblem })
     : checkProblem !== null ? t('projectSettings.teamSources.checkFailed', { reason: checkProblem }) : null;
 
@@ -198,6 +203,12 @@ function SourceRows({
           </span>
           <span className="factory-team-source__note">{t('projectSettings.teamSources.appliesEverywhere', { source: source.name })}</span>
         </span>}
+        {/* On turns every listed item on, so mixed turns them all on too.
+            Off leaves alone a saved item the list doesn't show. */}
+        <Switch size="sm" className="factory-team-source__all" checked={allState === 'on'} mixed={allState === 'mixed'}
+          disabled={disabled || paths.length === 0}
+          aria-label={t('projectSettings.teamSources.allInProject', { source: source.name, project: projectName })}
+          onCheckedChange={() => onChange(setSourceSkills(selected, source.id, paths, allState !== 'on'))} />
       </div>
       {problem && <p className="factory-team-source__problem" role="alert">{problem}</p>}
       {showChanges && changesReadable && <SourceChanges key={source.available_revision} id={changesId} sourceId={source.id} />}
@@ -210,9 +221,12 @@ function SourceRows({
       const layer = state?.state === 'resolved' && state.layer === 'team' && state.source_id === source.id ? layerBadge(state) : null;
       return <div key={item.id} className="code-project-resource factory-team-source__skill">
         <span className="factory-team-source__skill-text">
-          {onOpenSkill && item.kind === 'skill'
-            ? <button type="button" className="factory-team-source__skill-name" onClick={() => onOpenSkill(item.name, projectId)}>{item.name}</button>
-            : <strong className="factory-team-source__skill-name">{item.name}</strong>}
+          <span className="factory-team-source__skill-title">
+            {onOpenSkill && item.kind === 'skill'
+              ? <button type="button" className="factory-team-source__skill-name" onClick={() => onOpenSkill(item.name, projectId)}>{item.name}</button>
+              : <strong className="factory-team-source__skill-name">{item.name}</strong>}
+            <span className="factory-team-source__kind">{kindLabel(item.kind, t)}</span>
+          </span>
           {layer && <small>{layer}</small>}
         </span>
         <Switch size="sm" checked={on} disabled={disabled}
@@ -226,8 +240,9 @@ function SourceRows({
 /*
  * Team sources in Factory's Project settings: each team Git skill source in
  * the desktop's catalog (Code mode's Skills Library reads the same one), its
- * revision, Update available with Show changes and Apply, and under it this
- * project's switch for each of its skills. Opening the settings checks every
+ * revision, Update available with Show changes and Apply, this project's
+ * switch for all of its items, and under it this project's switch for each
+ * of its skills and instructions. Opening the settings checks every
  * source for updates through the refresh route; a failed check shows on its
  * row only. Apply moves a source for every project that uses it, then reads
  * the sources and this project's skill layers again. The switches edit the
@@ -273,7 +288,11 @@ export function FactoryTeamSources({
      serves both). */
   const changesReadable = load.status === 'ready';
   const answer = load.status === 'ready' ? answerFor(load.layers, projectId) : null;
-  const itemsOf = (sourceId: string) => library.page.items.filter((item) => item.origin === 'team' && item.source_id === sourceId);
+  /* A source's workflows (such as .github/workflows/lint.yml) are Code
+     mode's alone: Factory's agents don't receive them, so they don't list. */
+  const itemsOf = (sourceId: string) => library.page.items.filter((item) => (
+    item.origin === 'team' && item.source_id === sourceId && item.kind !== 'workflow'
+  ));
 
   let message: ReactNode = null;
   if (library.error) message = <p className="factory-team-sources__message" role="alert">{library.error}</p>;
