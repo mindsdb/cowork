@@ -41,7 +41,7 @@ import type { ClaudeProcess } from './agent-list';
 import type { ProcessRow } from '../server-os';
 import type { AgentProcesses } from './agent-processes';
 import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StopTerminal } from './agent-stop';
-import { buildAskRules } from './ask-rules';
+import { claudeAsks } from './ask-rules';
 import type { FactoryBranch } from './branch';
 import type { LaunchPreflight, ShellRead } from './launch-checks';
 import { MindsHubLaunchError, mindsHubConfigEnvironment, type TerminalToken } from '../coding-anthropic';
@@ -60,7 +60,8 @@ import {
 import type { CodexRulesRequest, CodexRulesWrite } from './codex-rules';
 import type { CodexHookTrust, CodexHookTrustRequest } from './codex-hook-trust';
 import {
-  autoModeDisabled, claudeConfigLocations, factoryPluginDisabled, isLinearOrGitHubServer, scopedDefaultModes, withClaudeConfigDir, type ClaudePermissionKeys,
+  autoModeDisabled, claudeConfigLocations, factoryPluginDisabled, hooksMayBeOff, isLinearOrGitHubServer, scopedDefaultModes, withClaudeConfigDir,
+  type ClaudePermissionKeys,
 } from './permission-keys';
 import {
   buildMcpConfig,
@@ -854,6 +855,10 @@ interface SessionFilesRequest {
   readonly tokens: CapabilityTokens;
   readonly telemetryChoice: TelemetryChoice;
   readonly harnessVersion: string | null;
+  /* The mode the agent starts in, the go's or the relaunch's, else the
+     user's defaultMode, or null for Claude Code's built-in mode
+     (startingMode()). Its Linear and GitHub asks follow it. */
+  readonly startMode: string | null;
   readonly ultracode: UltracodeCarrier;
   readonly memoryMd: string;
   /* Claude Code's memory folder the go or relaunch answer names, or null
@@ -1803,7 +1808,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       accountHome: request.accountHome,
       sessionFolder: request.folder,
       claudeVersion: request.harnessVersion,
-      askRules: buildAskRules(linearOrGitHubToolServers(request.keys)),
+      asks: claudeAsks(linearOrGitHubToolServers(request.keys), {
+        mode: request.startMode, claudeVersion: request.harnessVersion, hooksMayBeOff: hooksMayBeOff(request.keys.settings),
+        autoModeDisabled: autoModeDisabled(request.keys.settings),
+      }),
       telemetry,
       ultracodeInSettings: request.ultracode === 'settings',
       autoMemoryDirectory: reachesConfig ? null : memoryFolder,
@@ -2480,9 +2488,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           ...argsInput(answer, harnessSessionId, folder, [...extraDirs, ...extraFolders], coworkTools), startLine, pluginDisabled,
         });
         if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
+        const permissionMode = answer.permission_mode ?? startingMode(keys, preflight.harnessVersion);
         const files = await sessionFiles({
           sessionId, accountHome, folder, env: agentEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
-          ultracode: args.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
+          startMode: permissionMode, ultracode: args.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
           autoMemoryDirectory: answer.auto_memory_directory,
           pluginSkills,
         });
@@ -2490,7 +2499,6 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const written = await deps.writeFolder(paths, files.contents);
         if (!written.ok) throw new LaunchStepFailed('files_failed');
         writtenFolder = folder;
-        const permissionMode = answer.permission_mode ?? startingMode(keys, preflight.harnessVersion);
         const spawned = await spawnTab({
           scope, askId, openedSeq, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
           cliPath: launch.cliPath, args: args.args, env: withSessionFolder(tabEnv, folder), visible: true, announce: true,
@@ -3261,9 +3269,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         ...(prompt !== undefined && { prompt }),
       });
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
+      const permissionMode = built.permissionMode ?? startingMode(keys, preflight.harnessVersion);
       const files = await sessionFiles({
         sessionId, accountHome, folder, env: withPorts.env, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
-        ultracode: built.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
+        startMode: permissionMode, ultracode: built.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
         autoMemoryDirectory: answer.auto_memory_directory,
         pluginSkills,
       });
@@ -3275,7 +3284,6 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          exported effort wins over it on the page. */
       const resumeEffort = answer.resume_effort;
       const effort = shellEffortOverride ?? resumeEffort;
-      const permissionMode = built.permissionMode ?? startingMode(keys, preflight.harnessVersion);
       const spawned = await spawnTab({
         scope, askId: null, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
         cliPath: launch.cliPath,

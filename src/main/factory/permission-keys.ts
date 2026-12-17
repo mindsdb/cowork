@@ -2,8 +2,8 @@
  * The user's Claude Code permission keys and MCP servers, read at each go and
  * never written, logged or stored:
  *
- * - `permissions.defaultMode`, `allow`, `ask` and `deny`, `disableAutoMode`
- *   and `enabledPlugins`, from the user's settings.json in their config
+ * - `permissions.defaultMode`, `allow`, `ask` and `deny`, `disableAutoMode`,
+ *   `enabledPlugins`, and whether the file can stop the launch's hooks, from the user's settings.json in their config
  *   folder ($CLAUDE_CONFIG_DIR, else ~/.claude), the working folder's
  *   .claude/settings.json (or that file at the agent's base ref, read
  *   through `sharedSettings`), and .claude/settings.local.json. Claude Code
@@ -223,6 +223,13 @@ export interface SettingsFileKeys {
   /* Whether the file sets disableAutoMode, at its top or under permissions,
      to "disable". */
   readonly disablesAutoMode: boolean;
+  /* Whether the file can keep the hooks a launch passes with --settings from
+     running: it sets disableAllHooks to true, or, as a managed file,
+     allowManagedHooksOnly to true (code.claude.com/docs/en/hooks, "Disable
+     or remove hooks"). A `false` in a file of higher precedence can undo a
+     `true`, which this leaves out, so it can answer true where the hooks
+     still run. */
+  readonly disablesHooks: boolean;
   /* `<plugin>@<marketplace>` to whether this file turns it on. */
   readonly enabledPlugins: Readonly<Record<string, boolean>>;
 }
@@ -356,6 +363,11 @@ export function scopedDefaultModes(settings: readonly SettingsFileKeys[]): Scope
    Code start in default where it would start in auto. */
 export function autoModeDisabled(settings: readonly SettingsFileKeys[]): boolean {
   return settings.some((file) => file.disablesAutoMode);
+}
+
+/* Whether any settings file read can keep the launch's hooks from running. */
+export function hooksMayBeOff(settings: readonly SettingsFileKeys[]): boolean {
+  return settings.some((file) => file.disablesHooks);
 }
 
 /* A server's name in tool names. Claude Code also folds runs of `_` in the
@@ -522,6 +534,7 @@ async function readSettings(reader: ConfigReader, file: SettingsFile): Promise<S
       deny: strings(permissions.deny),
     },
     disablesAutoMode: disableAutoMode.includes('disable'),
+    disablesHooks: read.value.disableAllHooks === true || (scope === 'managed' && read.value.allowManagedHooksOnly === true),
     enabledPlugins: plugins,
   };
 }
