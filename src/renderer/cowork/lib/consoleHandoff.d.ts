@@ -69,6 +69,8 @@ export interface ConsoleHandoff {
   landing?: string | null;
   campaign?: string | null;
   content?: string | null;
+  /** A website arrival's route: the link itself, or the account's sign-up entry. */
+  via?: 'link' | 'account';
   /** The arrival has already been recorded. */
   recorded: boolean;
 }
@@ -80,6 +82,7 @@ export function siteArrivalProps(handoff: ConsoleHandoff | null | undefined): {
   landing: string | null;
   campaign: string | null;
   content: string | null;
+  via: 'link' | 'account' | undefined;
 } | null;
 
 /** Whether a website link with a use case is waiting to be taken. */
@@ -96,3 +99,20 @@ export const HANDOFF_MAX_AGE_MS: number;
 
 /** The pending handoff, left in place, or null when there is none. */
 export function peekConsoleHandoff(storage?: Storage | null, now?: number): ConsoleHandoff | null;
+
+export const LINK_VIA: 'link';
+export const ACCOUNT_VIA: 'account';
+
+/** The `signup_entry` claim's use case, start and campaign, each checked; null
+    when missing, malformed or naming a use case Cowork doesn't have. */
+export function parseAccountEntry(claim: unknown): { modeId: string; start: string | null; campaign: string | null } | null;
+
+/** Hold the token's sign-up entry for Home on the account's first visit in
+    this browser, when no website link is waiting. Never throws. */
+export function holdAccountEntry(accessToken: string | undefined, storage?: Storage | null, now?: number): void;
+
+/** The held sign-up entry as a website arrival, forgotten once taken; null
+    unless it was held for `account` (by default the account signed in). */
+export function takeAccountEntry(storage?: Storage | null, now?: number, account?: string | null): ConsoleHandoff | null;
+
+export function __resetAccountEntriesForTests(): void;
