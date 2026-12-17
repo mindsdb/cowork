@@ -14,7 +14,7 @@ import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-clo
 import { IPC } from '../shared/ipc-channels';
 import { devServerPort } from '../shared/server-port';
 import { checkInstallStatus, runInstaller } from './installer';
-import { canEditFactoryStore, factoryEditScope, ensureSidecarOnCurrentAccountRoot, placeSidecarOnCurrentAccountRoot, sidecarIsOnCurrentStores, sidecarIsStartingOnCurrentStores, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, serverState, setServerStateListener, endServerSupervision, holdServerSupervision, serverRestartPending, startServerForWindow, stopServerForPerson, setServerStoreMoveHook } from './server-process';
+import { canEditFactoryStore, factoryEditScope, ensureSidecarOnCurrentAccountRoot, placeSidecarOnCurrentAccountRoot, sidecarIsOnCurrentStores, sidecarIsStartingOnCurrentStores, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, serverState, setServerStateListener, endServerSupervision, holdServerSupervision, serverRestartPending, startServerForWindow, stopServerForPerson, setServerStoreMoveHook, startFreshDataStore, upgradeDataStoreAndStart } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
@@ -1020,6 +1020,13 @@ function setupIPC() {
   // renderer surfaces these in a help modal when the user wonders
   // why the backend is offline.
   ipcMain.handle('server:get-diagnostics', () => getServerDiagnostics());
+  /* After the server would not open its local data store. Each handler takes
+     no argument: startFreshDataStore and upgradeDataStoreAndStart read main's
+     own record of the last start and refuse when it does not allow them. */
+  ipcMain.handle(IPC.SERVER_DATA_STORE_START_FRESH, () => startFreshDataStore());
+  ipcMain.handle(IPC.SERVER_DATA_STORE_UPGRADE, () => upgradeDataStoreAndStart());
+  // The same quit as the menu's: before-quit drains the server first.
+  ipcMain.handle(IPC.APP_QUIT, () => { app.quit(); });
 
   // PKCE OAuth — opens a one-shot loopback server + the user's
   // default browser. Pure bridge: callers are responsible for any

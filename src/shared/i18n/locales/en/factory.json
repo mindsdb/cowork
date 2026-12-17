@@ -1405,7 +1405,10 @@
     "wrapUpCauses": {
       "background_tasks": "Wrap-up not finished: it left background tasks running before writing its note",
       "recurring_crons": "Wrap-up not finished: it scheduled a recurring task before writing its note",
-      "waiting_set": "Wrap-up not finished: it set a wait before writing its note"
+      "waiting_set": "Wrap-up not finished: it set a wait before writing its note",
+      "dialog": "Wrap-up not finished: a dialog in its terminal keeps Cowork from asking for its note",
+      "no_row": "Wrap-up not finished: Cowork can’t find its terminal to ask for its note",
+      "not_typed": "Wrap-up not finished: Cowork couldn’t ask it for its note"
     }
   },
   "tray": {

@@ -268,6 +268,12 @@
       "reopen": "完全退出 {product} 后重新打开，以便安装并启动匹配的后端。",
       "rerun": "如果更新未完成，请重新运行最新的安装程序。"
     },
+    "dataStore": {
+      "headline": "Cowork 无法打开你的本地数据。",
+      "unstamped": "这台电脑上的数据没有版本记录，Cowork 无法判断它需要哪些更新。数据未作任何更改。",
+      "newer": "这台电脑上的数据由更新版本的 Cowork 写入。请更新 Cowork 后再打开。",
+      "migrationFailed": "这台电脑上的数据更新失败，Cowork 已将其撤销。"
+    },
     "notRunning": {
       "headline": "后端未运行。",
       "startBelow": "请在下方启动。"
@@ -284,6 +290,33 @@
       "default": "尚未捕获任何日志，因此没有可发送的内容。"
     },
     "crashLog": "于 {time} 停止的后端的输出"
+  },
+  "dataStore": {
+    "heading": "可以怎么做",
+    "file": "数据文件",
+    "fileUnknown": "此版本的应用不提供文件位置。它是这台电脑上 Cowork 数据文件夹中的 cowork.db 文件。",
+    "startFreshNote": "备份并重新开始：当前的数据文件会以新名称保留在磁盘上，Cowork 将使用空的本地数据启动。",
+    "upgradeNote": "升级这些数据：Cowork 会就地更新当前的数据文件。如果更新失败，Cowork 会把文件恢复原状。",
+    "noActions": "此版本的应用无法在这里解决该问题。请安装最新的 Cowork 应用，然后重新打开。",
+    "actions": {
+      "startFresh": "备份并重新开始",
+      "startingFresh": "正在备份…",
+      "upgrade": "升级这些数据",
+      "upgrading": "正在升级…",
+      "quit": "退出"
+    },
+    "error": {
+      "notApplicable": "上次启动并非因本地数据而停止，因此未作任何更改。",
+      "serverActive": "后端正在运行或启动，因此未作任何更改。",
+      "storeMissing": "Cowork 找不到数据文件，因此未作任何更改。",
+      "unsafeFile": "数据文件或其旁边的某个文件是链接、文件夹或其他用户的文件。未作任何更改。",
+      "targetExists": "已有文件使用了备份的名称，因此未作任何更改。请稍后再试。",
+      "moveFailed": "Cowork 无法移开数据文件，因此未作任何更改。",
+      "moveIncomplete": "Cowork 重命名了部分数据文件，但无法改回原名。请先检查数据文件夹，再重试。",
+      "startFailed": "数据文件现在名为 {file}，但后端仍未启动。",
+      "upgradeFailed": "升级未完成，后端未启动。",
+      "unexpected": "出了点问题，Cowork 无法判断是否有更改。"
+    }
   },
   "restartConfirm": {
     "confirm": "仍然重启",

@@ -20,7 +20,7 @@ import { createTrayTyping, createTypingTurns, type TurnSlot } from './tray-send'
 
 const id = 'build-1';
 const cmd = { session_id: id, attempt_id: 'attempt-1', harness: 'claude_code', how: 'now', force: false,
-  turn_index: 1, harness_session_id: 'conversation' as string | null, engine_turn_id: null as string | null,
+  turn_index: 1 as number | null, harness_session_id: 'conversation' as string | null, engine_turn_id: null as string | null,
   asked_since_prompt: false, recent_prompts: [] as TrayPrompt[] };
 /* A stop prompt's context with no dialog answered in the tab and no recent prompt. */
 const NO_PROMPT: StopPromptContext = { askedSincePrompt: false, recentPrompts: [] };
@@ -43,6 +43,7 @@ function harness(commands = [cmd]) {
   let storeKey = 'original';
   let document = 0;
   let connected = true;
+  let hasTerminal = true;
   let row: ClaudeAgentRead | null = { seq, turnIndex: 1, harnessSessionId: 'conversation', at: new Date().toISOString(), status: 'busy', waitingFor: null };
   const observe = vi.fn(async () => new Response(null, { status: 204 }));
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -65,17 +66,18 @@ function harness(commands = [cmd]) {
       return { origin: 'http://localhost:1033', headers: { Authorization: 'test' }, generation: '1', storeKey,
         current: () => current && bound === document };
     },
-    fetch, claudeRow, terminal: () => terminal, typingTurns, releaseStoppedWriter, endClosedAgent,
+    fetch, claudeRow, terminal: () => (hasTerminal ? terminal : null), typingTurns, releaseStoppedWriter, endClosedAgent,
   });
   return {
     stops, releaseStoppedWriter, endClosedAgent, writeKey, typePrompt, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel, typingTurns,
     changeStore: () => { current = false; },
     navigate: (newStore: string) => { document++; storeKey = newStore; connected = true; },
     disconnect: () => { document++; connected = false; },
-    read: (status: 'busy' | 'idle', waitingFor: string | null = null, turnIndex = 1, harnessSessionId = 'conversation') => {
+    read: (status: 'busy' | 'idle', waitingFor: string | null = null, turnIndex: number | null = 1, harnessSessionId: string | null = 'conversation') => {
       row = { seq: ++seq, turnIndex, harnessSessionId, at: new Date().toISOString(), status, waitingFor };
     },
     failRead: () => { row = null; },
+    loseTerminal: () => { hasTerminal = false; },
     setPending: (v: boolean) => { pending = v; },
     outcomes: () => calls.filter(c => c.path === STOP_OBSERVATION_PATH).map(c => c.body.outcome),
   };
@@ -676,7 +678,9 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
   });
 
-  it.each(['busy', 'dialog', 'missing', 'another turn'] as const)('types nothing into a %s Claude row and reports it unconfirmed', async row => {
+  it.each([
+    ['busy', 'unconfirmed'], ['dialog', 'dialog'], ['missing', 'no_row'], ['another turn', 'unconfirmed'],
+  ] as const)('types nothing into a %s Claude row and reports it as %s', async (row, outcome) => {
     const h = harness([wrapUp]);
     if (row === 'busy') h.read('busy');
     if (row === 'dialog') h.read('idle', 'permission');
@@ -684,8 +688,86 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     if (row === 'another turn') h.read('idle', null, 2);
     await h.stops.ready();
     expect(h.typePrompt).not.toHaveBeenCalled();
-    expect(h.outcomes()).toEqual(['unconfirmed']);
+    expect(h.outcomes()).toEqual([outcome]);
     expect(h.calls.at(-1)?.body).not.toHaveProperty('reason');
+  });
+
+  it('types nothing when the store changes during the read after the grant', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    const row = h.claudeRow.getMockImplementation()!;
+    h.claudeRow.mockImplementationOnce(row).mockImplementationOnce((...args) => { h.changeStore(); return row(...args); });
+    await h.stops.ready();
+    expect(h.claudeRow).toHaveBeenCalledTimes(2);
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['authorized']);
+  });
+
+  it('types nothing with no terminal for the agent and reports it as no_row', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    h.loseTerminal();
+    await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['no_row']);
+  });
+
+  /* An agent restored after a quit has had no turn since, so the sidecar's
+     command and the agent list's row both carry no turn number. */
+  const restored = { ...wrapUp, turn_index: null };
+
+  it('types the text into a restored agent that has had no turn since, on its conversation alone', async () => {
+    const h = harness([restored]);
+    h.read('idle', null, null);
+    await expect(h.stops.ready()).resolves.toBe(true);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, NO_PROMPT]]);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
+    expect(h.claudeRow.mock.calls).toEqual([[id, true], [id, true]]);
+  });
+
+  it('Replace on a restored coordinator that has had no turn since types its wrap-up', async () => {
+    const h = harness([restored]);
+    h.read('idle', null, null);
+    expect(await h.stops.coordinatorLifecycle({ project_id: 'project', session_id: id, ask_id: 'ask-1', action: 'replace' })).toBe(true);
+    expect(h.typePrompt).toHaveBeenCalledExactlyOnceWith(WRAP_UP_TEXT, NO_PROMPT);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
+  });
+
+  it.each([
+    ['the row has a turn since', 2, 'conversation', 'conversation'],
+    ['the row is another conversation', null, 'another', 'conversation'],
+    ['neither names a conversation', null, null, null],
+  ] as const)('types nothing for a command with no turn when %s', async (_case, turnIndex, rowConversation, commandConversation) => {
+    const h = harness([{ ...restored, harness_session_id: commandConversation }]);
+    h.read('idle', null, turnIndex, rowConversation);
+    await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+  });
+
+  it('types nothing for a command that names a turn when the row carries none', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle', null, null);
+    await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+  });
+
+  it.each([['busy', 'unconfirmed'], ['dialog', 'dialog']] as const)(
+    'types nothing into a restored agent whose row reads %s', async (row, outcome) => {
+      const h = harness([restored]);
+      h.read(row === 'busy' ? 'busy' : 'idle', row === 'dialog' ? 'dialog' : null, null);
+      await h.stops.ready();
+      expect(h.typePrompt).not.toHaveBeenCalled();
+      expect(h.outcomes()).toEqual([outcome]);
+    });
+
+  it('Stop now writes no key for a command that names no turn', async () => {
+    const h = harness([{ ...restored, how: 'now' }]);
+    h.read('busy', null, null);
+    await h.stops.ready();
+    expect(h.writeKey).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['unconfirmed']);
   });
 
   it('types nothing when a turn starts between the grant and the final read', async () => {

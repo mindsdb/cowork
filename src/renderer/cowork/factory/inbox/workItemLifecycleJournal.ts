@@ -1,3 +1,5 @@
+import type { CloseHandoff } from '../../../../shared/factory-contract';
+import { readCloseHandoff } from './inboxModel';
 import { record, text } from '../health/parseHelpers';
 import type { CloseAction } from './workItemLifecycle';
 
@@ -15,6 +17,7 @@ export interface LifecycleOperation {
   action: CloseAction;
   ids: readonly string[];
   pending?: PendingCheck;
+  close_handoff?: CloseHandoff;
   confirmation_token: string | null;
   /* What a confirming request sends as keep_branches: false only once the
      user chose Delete in the close dialog. */
@@ -38,6 +41,8 @@ function readOperation(raw: string, id: string): LifecycleOperation {
       !Number.isSafeInteger(value.changed_seq)) throw new Error('Invalid pending check');
     pending = { reason: value.reason, changed_seq: value.changed_seq };
   }
+  const handoff = row.close_handoff === undefined ? undefined : readCloseHandoff(row.close_handoff);
+  if (handoff && (row.action !== 'done' || row.ids.length !== 1 || pending)) throw new Error('Invalid hand-off close');
   const stops = row.stops.map((value): SelectedStop => {
     const stop = record(value);
     if (stop.choice !== 'stop' || typeof stop.launch_seq !== 'number' ||
@@ -45,7 +50,7 @@ function readOperation(raw: string, id: string): LifecycleOperation {
     return { choice: stop.choice, launch_seq: stop.launch_seq, session_id: text(stop.session_id),
       work_item_id: text(stop.work_item_id), name: text(stop.name), harness: text(stop.harness) };
   });
-  return { operation_id: id, action: row.action, ids: row.ids, pending, stops, keep_branches: keepBranches,
+  return { operation_id: id, action: row.action, ids: row.ids, pending, ...(handoff && { close_handoff: handoff }), stops, keep_branches: keepBranches,
     confirmation_token: row.confirmation_token === null ? null : text(row.confirmation_token) };
 }
 

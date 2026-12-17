@@ -125,6 +125,15 @@
       "continueWithout": "Ohne Konto fortfahren →"
     }
   },
+  "startFailure": {
+    "title": "Backend nicht gestartet",
+    "subtitle": "Einstellungen nicht gespeichert",
+    "intro": "Ihre Einstellungen konnten nicht gespeichert werden, weil das Backend auf diesem Computer nicht gestartet ist.",
+    "log": "Aktuelles Protokoll",
+    "start": "Backend starten",
+    "starting": "Wird gestartet…",
+    "back": "Zurück zur Anmeldung"
+  },
   "checklist": {
     "title": "Cowork kennenlernen",
     "closeAriaLabel": "Checkliste schließen",

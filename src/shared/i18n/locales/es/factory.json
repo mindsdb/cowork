@@ -1405,7 +1405,10 @@
     "wrapUpCauses": {
       "background_tasks": "Cierre sin terminar: dejó tareas en segundo plano en ejecución antes de escribir su nota",
       "recurring_crons": "Cierre sin terminar: programó una tarea recurrente antes de escribir su nota",
-      "waiting_set": "Cierre sin terminar: estableció una espera antes de escribir su nota"
+      "waiting_set": "Cierre sin terminar: estableció una espera antes de escribir su nota",
+      "dialog": "Cierre sin terminar: un diálogo en su terminal impide que Cowork le pida su nota",
+      "no_row": "Cierre sin terminar: Cowork no encuentra su terminal para pedirle su nota",
+      "not_typed": "Cierre sin terminar: Cowork no pudo pedirle su nota"
     }
   },
   "tray": {

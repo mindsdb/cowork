@@ -268,6 +268,12 @@
       "reopen": "Quittez complètement {product} et rouvrez-le pour installer et démarrer le backend correspondant.",
       "rerun": "Si la mise à jour n’aboutit pas, relancez le dernier programme d’installation."
     },
+    "dataStore": {
+      "headline": "Cowork n’a pas pu ouvrir vos données locales.",
+      "unstamped": "Les données de cet ordinateur n’ont pas d’indication de version, donc Cowork ne peut pas savoir quelles mises à jour leur appliquer. Rien n’a été modifié.",
+      "newer": "Une version plus récente de Cowork a écrit les données de cet ordinateur. Mettez Cowork à jour pour les ouvrir.",
+      "migrationFailed": "Une mise à jour des données de cet ordinateur a échoué, et Cowork l’a annulée."
+    },
     "notRunning": {
       "headline": "Le backend n’est pas en cours d’exécution.",
       "startBelow": "Démarrez-le ci-dessous."
@@ -284,6 +290,33 @@
       "default": "Aucun journal n’a encore été enregistré : il n’y a rien à envoyer."
     },
     "crashLog": "Sortie du backend qui s’est arrêté à {time}"
+  },
+  "dataStore": {
+    "heading": "Ce que vous pouvez faire",
+    "file": "Fichier de données",
+    "fileUnknown": "Cette version de l’application n’indique pas l’emplacement du fichier. Il s’agit du fichier cowork.db, dans le dossier de données de Cowork sur cet ordinateur.",
+    "startFreshNote": "Sauvegarder et repartir de zéro : votre fichier de données actuel reste sur le disque sous un nouveau nom, et Cowork démarre avec des données locales vides.",
+    "upgradeNote": "Mettre à niveau ces données : Cowork met à jour votre fichier de données actuel sur place. Si la mise à jour échoue, Cowork remet le fichier dans son état d’origine.",
+    "noActions": "Cette version de l’application ne peut pas résoudre ce problème d’ici. Installez la dernière application Cowork, puis rouvrez-la.",
+    "actions": {
+      "startFresh": "Sauvegarder et repartir de zéro",
+      "startingFresh": "Sauvegarde…",
+      "upgrade": "Mettre à niveau ces données",
+      "upgrading": "Mise à niveau…",
+      "quit": "Quitter"
+    },
+    "error": {
+      "notApplicable": "Le dernier démarrage n’a pas échoué à cause de vos données locales, donc rien n’a été modifié.",
+      "serverActive": "Le backend est en cours d’exécution ou de démarrage, donc rien n’a été modifié.",
+      "storeMissing": "Cowork n’a pas trouvé le fichier de données, donc rien n’a été modifié.",
+      "unsafeFile": "Le fichier de données, ou un fichier qui l’accompagne, est un lien, un dossier ou le fichier d’un autre utilisateur. Rien n’a été modifié.",
+      "targetExists": "Un fichier porte déjà le nom de la sauvegarde, donc rien n’a été modifié. Réessayez dans un instant.",
+      "moveFailed": "Cowork n’a pas pu mettre le fichier de données de côté, donc rien n’a été modifié.",
+      "moveIncomplete": "Cowork a renommé certains fichiers de données et n’a pas pu leur rendre leur nom. Vérifiez le dossier de données avant de réessayer.",
+      "startFailed": "Votre fichier de données s’appelle maintenant {file}, mais le backend n’a toujours pas démarré.",
+      "upgradeFailed": "La mise à niveau n’a pas abouti, et le backend n’a pas démarré.",
+      "unexpected": "Une erreur s’est produite, et Cowork ne peut pas savoir si quelque chose a changé."
+    }
   },
   "restartConfirm": {
     "confirm": "Redémarrer quand même",

@@ -31,6 +31,15 @@ const STATE = snapshot({
 });
 const LOAD = { snapshot: STATE, loading: false, failed: false, stale: false, live: true, syncedAt: null, retry: nothing };
 
+/* The project's coordinator in Stopping, whose Stop could not ask it for its
+   note because of a dialog in its terminal: the longest line a stop shows,
+   with Stop now beside it. */
+const STOPPING_COORDINATOR = agent('coordinator', null, {
+  name: 'coordinator', flow_agent: 'coordinator', state: 'stopping', state_since: ago(3), line_code: 'stop_wrap_up_unfinished', action_code: 'stop_now',
+  line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: 'dialog' },
+});
+const COORDINATOR_LOAD = { ...LOAD, snapshot: { ...STATE, sessions: [STOPPING_COORDINATOR, ...STATE.sessions] } };
+
 /* Two asks of the project's coordinator, which have no work item: one longer
    than the pane, and one short. */
 const COORDINATOR_ASKS = [
@@ -60,8 +69,10 @@ export function WorkItemTitle() {
   return <FactoryInboxMain storeKey="fixture" visible connected inbox={inbox({ kind: 'item', id: workItemUuid(1) } as FactoryInbox['view'])} />;
 }
 
+/* `coordinator=stopping` adds the project's coordinator in Stopping. */
 export function Agents() {
-  return <FactoryAgentsView load={LOAD as never} storeKey="fixture" serverOnline={false} models={undefined}
+  return <FactoryAgentsView load={(params.get('coordinator') === 'stopping' ? COORDINATOR_LOAD : LOAD) as never}
+    storeKey="fixture" serverOnline={false} models={undefined}
     onOpenAgent={nothing} onOpenPage={nothing} onOpenArtifact={nothing} onOpenWorkItem={nothing} />;
 }
 

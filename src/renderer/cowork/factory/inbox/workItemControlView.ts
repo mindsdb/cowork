@@ -1,11 +1,12 @@
 /*
  * When a work item page offers its controls, with no drawing: the Start
  * card ("Build is done. Review is next.", or "Review ended without a
- * hand-off." when it starts that agent again), the Close card in its place
- * once the flow's last agent is through ("Review is signed off."),
- * sign-off by hand in the More menu, and a Draft's "No agent yet." frame.
- * Each reads the Inbox's entry, and the Start card, the Close card and
- * sign-off by hand also read the work item's history (useWorkItemHistory)
+ * hand-off." when it starts that agent again), sign-off by hand in the More
+ * menu, and a Draft's "No agent yet." frame. The snapshot offers Close
+ * alongside Start at a signed-off Plan or Build hand-off.
+ * After the flow's last agent, Close takes the Start card's place.
+ * The Start card, the final Close card and sign-off by hand also read the
+ * work item's history (useWorkItemHistory)
  * for the user's sign-off and Start, for a draft PR due after the sign-off,
  * and for an end without a hand-off. Plan's Sign off,
  * and the Linear ticket it leaves due, come from the snapshot's work item
@@ -15,7 +16,7 @@
  * item. WorkItemControls draws them.
  */
 import {
-  LINE_HARNESSES, type ContinueLine, type FlowAgent, type StartSignOff, type WorkItemEvent,
+  LINE_HARNESSES, type CloseHandoff, type ContinueLine, type FlowAgent, type StartSignOff, type WorkItemEvent,
 } from '../../../../shared/factory-contract';
 import { newestAgentOfStep } from '../../../../shared/factory-worktree';
 import { flowFor } from '../flow';
@@ -369,9 +370,10 @@ export function startCard(entry: ControlEntry, events: readonly WorkItemEvent[])
   return ended && !(next === undefined && lastAgentThrough(item, events, current)) ? { kind: 'again', current, start: step } : null;
 }
 
-/** The Close card's view: the flow's last agent, and whether the user
-    signed it off, or else it ended (done) with its hand-off. */
+/** The agent the Close card names. A hand-off reference binds an early Close
+    to the signed step the user saw. */
 export interface CloseCardView {
+  handoff?: CloseHandoff;
   current: InboxAgent;
   signedOff: boolean;
 }
@@ -390,16 +392,20 @@ function lastAgentThrough(item: Pick<InboxWorkItem, 'work_kind' | 'start_sign_of
 }
 
 /**
- * The Close card's view, or null when the page offers no Close in the Start
- * card's place. It shows on a work item in progress once the flow's last
+ * The sidecar projects an early Close beside the Start it belongs to.
+ * Otherwise Close takes the Start card's place once the flow's last
  * agent is through (lastAgentThrough), while no hand-off or next-agent ask
  * of the work item waits, since that ask offers its own Start, and while no
- * Start the user gave waits for its agent's launch (goPending). Its Close
- * runs the More menu's Close.
+ * Start the user gave waits for its agent's launch (goPending).
  */
 export function closeCard(entry: ControlEntry, events: readonly WorkItemEvent[]): CloseCardView | null {
   const place = flowPlace(entry);
-  if (!place || place.next !== undefined || goPending(events, place.current.session_id)) return null;
+  if (!place) return null;
+  const handoff = entry.item.close_handoff;
+  if (handoff && place.current.session_id === handoff.session_id && place.next === handoff.next_agent) {
+    return { current: place.current, signedOff: true, handoff };
+  }
+  if (place.next !== undefined || goPending(events, place.current.session_id)) return null;
   if (entry.asks.some(ask => ask.state === 'open' && (ask.handoff || ask.kind === 'next_agent'))) return null;
   return lastAgentThrough(entry.item, events, place.current);
 }

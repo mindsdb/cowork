@@ -79,6 +79,11 @@ interface AntonTronAPI {
   onServerState: (cb: (state: import('../shared/server-status').ServerState) => void) => () => void;
   serverStop: () => Promise<import('../shared/server-status').ServerControlResult>;
   serverDiagnostics: () => Promise<import('../shared/server-status').ServerDiagnostics>;
+  /** Absent on shells that cannot act on a data store the backend would not
+   *  open; see `canRecoverDataStore` in platform/host.ts. */
+  dataStoreStartFresh?: () => Promise<import('../shared/data-store-recovery').DataStoreStartFreshResult>;
+  dataStoreUpgrade?: () => Promise<import('../shared/data-store-recovery').DataStoreUpgradeResult>;
+  quitApp?: () => Promise<void>;
   oauthConnect: (opts:
     | { engine: string; name?: string }
     | { authUrl: string; tokenUrl: string; clientId: string; clientSecret?: string; scopes: string[]; extraAuthParams?: Record<string, string>; redirectPort?: number }

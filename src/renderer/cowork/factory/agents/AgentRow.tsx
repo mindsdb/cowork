@@ -37,8 +37,10 @@
  * columns: "Coordinator", its state and time, its project where a step
  * would read, its harness and model, its effort meter and Open, which shows
  * its page and sits at the row's end, since the row has no cost and no menu.
- * A stopped coordinator says how it stopped on a second line. Its dot shows
- * its state, and it draws no box.
+ * A stopped coordinator says how it stopped on a second line, and one whose
+ * stop hasn't finished shows the stop's line there, with Stop now or Force
+ * stop beside it and the request's answer under it. Its dot shows its state,
+ * and it draws no box.
  */
 import { useId, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { ChevronDown, ChevronRight, Terminal } from 'lucide-react';
@@ -71,10 +73,11 @@ import { AccessChip, AttentionChip, DenseRow, EffortChip, PropertyChip, Ultracod
 import { trayReadingSince, useOpenTraySends } from '../library/openTraySends';
 import { queueOf, useSendQueue } from '../queue/sendQueueStore';
 import { SendQueueList } from '../queue/SendQueueList';
-import { StopNowResult, useStopRequests, type StopNowOptions } from '../useStopNow';
+import { StopNowResult, useStopRequests, type StopNowOptions, type StopNowState } from '../useStopNow';
 import {
   agentTitle, costAlone, costCell, harnessModel, lineTone, offersStop, offersStopNow, recordsLine, rowLabel, rowStateTime, stateLine,
-  stateWord, stepText, toolsLine, watchLine, writtenPage, type CostCell, type LineTone, type StateTime,
+  stateWord, stepText, STOP_LINES, stopLineAction, toolsLine, watchLine, writtenPage, type CostCell, type LineTone, type StateTime,
+  type StopLineAction,
 } from './agentsLabels';
 import { canDeleteRecords, coordinatorOf, type AgentsAttempt, type RowStep } from './agentsModel';
 import type { AttemptEnd } from './attemptReasons';
@@ -87,7 +90,7 @@ export const GROUP_TONES: Record<AgentGroup, StatusTone> = {
 /* A state line's ink by its tone. The boards draw the start and stop lines in
    a light cyan that no token holds, so it mixes the accent toward the ink: it
    follows a custom accent, and in the light theme it darkens with the ink. */
-const TONE_INK: Record<LineTone, string> = {
+export const TONE_INK: Record<LineTone, string> = {
   plain: 'text-ink-2',
   prompt: 'text-warning-text',
   progress: 'text-[color:color-mix(in_srgb,var(--accent)_65%,var(--ink))]',
@@ -232,6 +235,21 @@ function StateCell({ agent, state, ink }: { agent: InboxAgent; state: StateTime;
   </span>;
 }
 
+export interface StopLineButtonProps {
+  action: StopLineAction;
+  /* The state of the agent's latest stop request (useStopRequests). */
+  state: StopNowState;
+  onStop: (options: StopNowOptions) => void;
+}
+
+/* The button beside a row's line, Stop now or Force stop, which stays off
+   while the agent's stop request is out. It keeps its width, so a long line
+   beside it wraps or ends in an ellipsis and never squeezes its words. */
+export function StopLineButton({ action, state, onStop }: StopLineButtonProps) {
+  const { t } = useTranslation('factory');
+  return <Button size="xs" className="flex-none" disabled={state === 'sending'} onClick={() => onStop(action.options)}>{t(action.labelKey)}</Button>;
+}
+
 /* The ids an earlier attempt's row and a head row's button share, so the
    button names the rows it shows. */
 export function attemptRowId(listId: string, sessionId: string): string {
@@ -321,10 +339,7 @@ export function AgentRow({
   items.push({ id: 'records-divider', divider: true }, canDeleteRecords(agent)
     ? { id: 'delete-records', label: t('row.deleteRecords'), danger: true, onClick: () => onDeleteRecords(agent) }
     : { id: 'delete-records', label: t('row.deleteRecordsOnceStopped'), disabled: true });
-  const lineAction: { label: string; options: StopNowOptions } | null =
-    agent.action_code === 'stop_now' ? { label: factoryT('stop.actions.stop_now'), options: { interruptPending: true } }
-      : agent.action_code === 'force_stop' ? { label: factoryT('stop.actions.force_stop'), options: { force: true } }
-        : null;
+  const lineAction = stopLineAction(agent.action_code);
 
   const stepWords = stepText(t, step);
   const picks = harnessModel(t, agent, models);
@@ -358,8 +373,7 @@ export function AgentRow({
     {page ? <PageLine page={page} projectId={agent.project_id} onOpenPage={onOpenPage} />
       : line && <span className="inline-flex min-w-0 max-w-full items-center gap-2">
         <span className={cn('factory-agents__line', TONE_INK[tone])} data-tray-reading={readingSince ? '' : undefined}>{line}</span>
-        {lineAction && <Button size="xs" disabled={stopState === 'sending'}
-          onClick={() => { void stopNow(lineAction.options); }}>{lineAction.label}</Button>}
+        {lineAction && <StopLineButton action={lineAction} state={stopState} onStop={options => { void stopNow(options); }} />}
       </span>}
     {artifacts.length > 0 && <ArtifactLinks artifacts={artifacts} onOpenArtifact={onOpenArtifact} />}
     {resumeFailed && (exitResume.dependency ? <SkillRefusal {...exitResume.dependency} agent={title} />
@@ -512,15 +526,22 @@ export function CoordinatorRow({
   const state: StateTime = changeWaits ? { ...time, word: stateWord(t, { state: agent.state, group: 'needs_you' }) } : time;
   /* A stopped coordinator's own line, such as how it was interrupted or that
      it wrote its note, which its state's word alone doesn't say. A restored
-     coordinator whose quit cut its step reads Idle and asks to continue. */
-  const line = agent.group === 'stopped' || agent.line_code === 'interrupted_step'
+     coordinator whose quit cut its step reads Idle and asks to continue. One
+     whose stop hasn't finished shows the stop's line in whichever state the
+     stop left it, with the row's action beside it, as an agent's row does. */
+  const stopLine = agent.line_code !== null && STOP_LINES.has(agent.line_code);
+  const line = stopLine || agent.group === 'stopped' || agent.line_code === 'interrupted_step'
     ? stateLine(t, inbox, agent, now, i18n.language) : null;
+  const lineAction = stopLineAction(agent.action_code);
+  const { state: stopState, stopNow } = useStopRequests(agent.session_id);
+  const stopAnswered = stopState === 'accepted' || stopState === 'failed';
   const records = recordsLine(t, agent);
   const project = projectName?.(agent.project_id);
   const projectWords = project ? t('coordinator.project', { name: project }) : null;
   const picks = harnessModel(t, agent, models);
   const title = inbox('agents.coordinator');
-  const second = Boolean(agent.codex_telemetry_missing || watch || mindsHubAccess || line || records || hasMailStatus(agent) || queueOf(queues, agent.session_id) !== null);
+  const second = Boolean(agent.codex_telemetry_missing || watch || mindsHubAccess || line || records || stopAnswered || hasMailStatus(agent)
+    || queueOf(queues, agent.session_id) !== null);
   return <><DenseRow
     ref={rowRef} role="listitem" tabIndex={rowRef ? -1 : undefined}
     className="factory-agents__row factory-agents__coordinator"
@@ -557,8 +578,12 @@ export function CoordinatorRow({
       {agent.codex_telemetry_missing && <CodexTelemetryWarning />}
       {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
       {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
-      {line && <span className={cn('factory-agents__line', TONE_INK[lineTone(agent.line_code)])}>{line}</span>}
+      {line && <span className="inline-flex min-w-0 max-w-full items-center gap-2">
+        <span className={cn('factory-agents__line', TONE_INK[lineTone(agent.line_code)])}>{line}</span>
+        {lineAction && <StopLineButton action={lineAction} state={stopState} onStop={options => { void stopNow(options); }} />}
+      </span>}
       {records && <span className="factory-agents__line text-ink-2">{records}</span>}
+      <StopNowResult state={stopState} className="factory-agents__line text-ink-3" />
       <AgentMailBadge agent={agent} />
       <SendQueueList sessionId={agent.session_id} session={agent} className="factory-agents__queue" />
     </> : undefined} />{resume.popover}</>;

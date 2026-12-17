@@ -21,7 +21,7 @@ The frontend and backend are developed and released independently. At runtime, t
 
 In Agents, choose **Resume** on a stopped agent to review its latest note, its writer and changes since the stop. If its project coordinator also stopped, review both notes and choose **Resume with the coordinator**. Library Send uses the same order before delivering your notes. An agent's page, the coordinator page's title row and a queued message's "Waits until" line offer the same **Resume**, and each shows the note first. After Cowork closes mid-turn, the agent comes back Idle with "It was mid-turn. Continue?" and takes your messages; **Continue** resumes the interrupted step, and nothing starts it before you do.
 
-On the Coordinator page, the Restart or Replace card is the last thing in the chat. A stopped coordinator's card says when it stopped and who last wrote its note and when, with "Changed since the stop" after an edit. **Restart** resumes the same stopped coordinator, and **Leave it stopped** closes the offer. **Open its note** opens the note in the Library. The Replace card says why it is offered: four hours of running, a compaction, a second start, or the coordinator's own request. Choose **Keep this one** to keep the running coordinator, or **Replace** to ask the coordinator to write a handoff. Review the note and the start line, then choose **Start**. The new coordinator takes the project name and receives messages addressed to the old one. When a coordinator asks to remember a rule, its chat shows the rule with **Save** and **Drop**, and **Undo** for a short time after a save. The Inbox lists each coordinator's request, such as a permission or a Replace, as a row of its Needs you group, named "Coordinator · project", with the request's buttons.
+On the Coordinator page, the Restart or Replace card is the last thing in the chat. A stopped coordinator's card says when it stopped and who last wrote its note and when, with "Changed since the stop" after an edit. **Restart** resumes the same stopped coordinator, and **Leave it stopped** closes the offer. **Open its note** opens the note in the Library. The Replace card says why it is offered: four hours of running, a compaction, a second start, or the coordinator's own request. Choose **Keep this one** to keep the running coordinator, or **Replace** to ask the coordinator to write a handoff. While it writes, the page reads "Stopping" with **Stop now** beside it, and a line under the title says where the stop stands. When Cowork can't ask for the note for 45 seconds, that line says what keeps it, such as a dialog open in the coordinator's terminal. **Stop now** ends the replacement and stops the coordinator with its last note. Review the note and the start line, then choose **Start**. The new coordinator takes the project name and receives messages addressed to the old one. When a coordinator asks to remember a rule, its chat shows the rule with **Save** and **Drop**, and **Undo** for a short time after a save. The Inbox lists each coordinator's request, such as a permission or a Replace, as a row of its Needs you group, named "Coordinator · project", with the request's buttons.
 
 The Coordinator page opens on the project of the work item or agent you have open. Otherwise it opens on the project you last picked in Factory, in either Start box or in the page's own project menu. The project you last opened in Cowork mode comes last. Both Start boxes open on that pick too, until you write in one (`src/renderer/cowork/factory/factoryProject.ts`). Use the project menu at the top of the Coordinator page to switch projects. A project with no coordinator says "No coordinator yet." and offers to start one.
 
@@ -507,6 +507,8 @@ Select a result to open and focus its destination. Selecting an ended agent reve
 
 Build and Debug can give a plan an estimate. Open the work item or the agent tab to read the estimate on a Claude Code or Anton plan approval. A plan submitted at handoff shows its estimate on the work item's page too. After approval, History › Details shows the estimate saved with that version of the plan. Review reports how many findings it raised, confirmed, and refuted at handoff. When you close the work item, its Done row shows the agents’ total working hours and the upper bound of the first estimate. A work item with no estimate shows its working hours alone.
 
+After Plan or Build signs off and finishes any required ticket or draft PR, choose **Close** beside the next agent’s Start on the work item. Close checks open asks, running agents, and local changes. The work item moves to Done and keeps its draft PR. Auto never chooses Close.
+
 From the work items list, press E to close or X to drop the focused item. Either action also works on a selection. Close checks the open asks, running agents, and local work for the whole selection. Drop checks the agents and local work. When a work item's branches hold commits that GitHub doesn't have, a separate warning lists those branches first, with each one's count of such commits, or says that Cowork couldn't compare it with GitHub. Its default, Close and keep the branch (or Drop and keep the branch), closes the item and removes its worktree, and keeps the branch and its commits. Discard… opens a second confirm, and only its Delete removes the branches. When Cowork lists only uncommitted files, confirm the discard warning to remove them. Cancel at any warning keeps the work as it was.
 
 Keep running leaves an agent and its asks accessible until it ends. When you choose graceful Stop during a Drop, answer any outstanding permission prompt on the agent so it can write its note. Anton defaults to Keep running and offers Stop now. Use Undo on the Closed or Dropped toast to restore the selected items to their previous states. Reopen on a Done row returns that item to In progress.
@@ -613,6 +615,8 @@ The main channels, most of them defined in `src/shared/ipc-channels.ts`:
 | `server:stop`                                       | invoke    | A person's Stop (`stopServerForPerson`): stops the sidecar and holds it down against a window's own start until a person starts it, or another start brings it up |
 | `server:state`                                      | send      | The same four state fields, sent to every window on each change, a crash and a restart included |
 | `server:update-status`                              | send      | Server OTA update progress (PyPI check)   |
+| `server:data-store-start-fresh`                     | invoke    | After the sidecar would not open its local data store: rename the store's files aside, then start the sidecar. Answers `{ ok: true, setAside }` or `{ ok: false, reason }` |
+| `server:data-store-upgrade`                         | invoke    | After the sidecar stopped on a data store with no version record: start it once so that it upgrades the store in place. Answers like `server:start` |
 | `auth:get-access-token`                             | invoke    | Retrieve current access token             |
 | `auth:logout`                                       | invoke    | Clear auth session                        |
 | `oauth:cancel`                                      | invoke    | Cancel an in-progress PKCE OAuth flow     |
@@ -625,6 +629,7 @@ The main channels, most of them defined in `src/shared/ipc-channels.ts`:
 | `app:ready`                                         | send      | App finished initializing                 |
 | `app:get-platform/ui-version/open-external`         | invoke    | Platform info, open URLs                  |
 | `shell:show-item-in-folder`                         | invoke    | OS shell operations                       |
+| `app:quit`                                          | invoke    | Quit the app, as its menu does            |
 | `browser:ready`                                     | invoke    | The UI shows the in-app browser; main may register it with the sidecar |
 | `browser:show/hide/set-bounds`                      | invoke    | Show a task's in-app browser over the pane's stage, park it while the stage is covered or under 200 px, or stop showing it; show and set-bounds answer whether it draws |
 | `browser:navigate/activate-tab`                     | invoke    | The person's back, forward, reload and tab switch |
@@ -2001,6 +2006,7 @@ Failures are classified rather than collapsed into one timeout message:
 | `exited` | It ran and died during boot. Exit code + captured output are the evidence. |
 | `timeout` | Still alive and still silent at the cap. Almost always a very slow first import. |
 | `not-installed` | The backend or `uv` isn't on disk; re-run the installer. |
+| `data-store` | It ran and exited because it would not open its local data store. See [Cowork couldn't open your local data](#cowork-couldnt-open-your-local-data). |
 
 After a failed start the whole process tree is killed (`taskkill /F /T` on
 Windows; elsewhere the server first, then its process group), so a retry never collides with a
@@ -2012,6 +2018,26 @@ column is both translated and variable in length (`ABHÖREN` on German,
 `IN ASCOLTO` on Italian, and a two-word state shifts every column after it).
 The lookup reads none of it: a listening socket is the only TCP row with an
 all-zero foreign address, and the PID is always the last column.
+
+### Cowork couldn't open your local data
+
+The backend keeps its local data in one SQLite file, `cowork.db`, under the [data home](#where-each-channel-saves-its-data); the window shows its full path. When it will not open that file it changes nothing, prints one line on stderr and exits with code 3. The line starts with `cowork-server: `, then a code in square brackets, then a sentence. The desktop app reads the code (`dataStoreRefusalOf` in [src/shared/server-launch.ts](src/shared/server-launch.ts)), reports the start as `data-store`, and shows the reason at sign-in, in the backend status dialog and in Settings → Backend.
+
+| Code | What it means | Buttons |
+|---|---|---|
+| `data_store_unstamped` | The file has tables and no version record, so the backend cannot tell which updates it needs. | Back up and start fresh, Upgrade this data, Quit |
+| `data_store_newer` | A newer version of the app wrote the file. Updating the app opens it. | Back up and start fresh, Quit |
+| `data_store_migration_failed` | An update of the file failed, and the file is back as it was. | Back up and start fresh, Quit |
+
+What each button does:
+
+- **Back up and start fresh** renames the data file and starts the backend, which creates a new, empty one. Nothing is deleted. `cowork.db` becomes `cowork.db.set-aside-<time>`, where `<time>` is the UTC time as `yyyymmddThhmmssZ`, for example `cowork.db.set-aside-20261217T101509Z`. The files that belong to it move to the same new name and keep their own endings: `-wal`, `-shm`, `-journal`, `.pre-migration`, `.pre-migration.tmp` and `.pre-migration.restoring`. To go back, quit the app, move the new `cowork.db` out of the way and give the set-aside files their old names.
+- **Upgrade this data** starts the backend once with `COWORK_UPGRADE_UNSTAMPED_STORE=true`, which tells it to update the file in place. The app sets that variable for this one start only and never saves it. If the update fails, the backend undoes it and exits with `data_store_migration_failed`, and the app puts the file back from the copy the backend took before the update.
+- **Quit** quits the app and changes nothing.
+
+The main process does the work and decides whether it may run (`startFreshDataStore` and `upgradeDataStoreAndStart` in [src/main/server-process.ts](src/main/server-process.ts)). It renames files only when its own record says the last start failed on one of these codes and no backend is running or starting. It refuses when a file already has one of the new names, and when the data file or a file beside it is a link, a folder or another user's file ([src/main/data-store-set-aside.ts](src/main/data-store-set-aside.ts)).
+
+The window updates more often than the desktop app around it. An older desktop app has no such actions, so the window shows the reason and where the data file is, with no buttons. Installing the latest desktop app adds them.
 
 ### macOS Gatekeeper blocks unsigned app
 

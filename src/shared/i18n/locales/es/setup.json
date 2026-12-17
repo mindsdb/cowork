@@ -125,6 +125,15 @@
       "continueWithout": "Continuar sin cuenta →"
     }
   },
+  "startFailure": {
+    "title": "El backend no se inició",
+    "subtitle": "Configuración no guardada",
+    "intro": "No se pudo guardar tu configuración porque el backend de esta computadora no se inició.",
+    "log": "Registro reciente",
+    "start": "Iniciar backend",
+    "starting": "Iniciando…",
+    "back": "Volver al inicio de sesión"
+  },
   "checklist": {
     "title": "Conoce Cowork",
     "closeAriaLabel": "Cerrar lista",
