@@ -271,6 +271,8 @@ export interface CodingSession {
   engine_adapter_version: string;
   model: string;
   permission_mode: PermissionMode;
+  /** Chosen during a turn; the next one takes it. */
+  next_permission_mode?: PermissionMode | null;
   reasoning_effort?: ReasoningEffort | null;
   service_tier?: ServiceTier;
   personality?: Personality;

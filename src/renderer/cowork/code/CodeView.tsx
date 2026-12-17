@@ -851,7 +851,7 @@ export default function CodeView({
             sessionId={session.id}
             value={{
               model: session.model,
-              permission_mode: session.permission_mode,
+              permission_mode: session.next_permission_mode || session.permission_mode,
               reasoning_effort: session.reasoning_effort ?? null,
               service_tier: session.service_tier || 'standard',
               personality: session.personality || 'pragmatic',

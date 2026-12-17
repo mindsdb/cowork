@@ -66945,6 +66945,40 @@
       "text": "5c65ee392609"
     }
   },
+  "code:composer.pendingPermission": {
+    "de": {
+      "from": "0839c86b9c0d",
+      "text": "fbe8380c00f8"
+    },
+    "es": {
+      "from": "0839c86b9c0d",
+      "text": "322c4afdcc67"
+    },
+    "fr": {
+      "from": "0839c86b9c0d",
+      "text": "65e72239f447"
+    },
+    "it": {
+      "from": "0839c86b9c0d",
+      "text": "6257a386a9f6"
+    },
+    "ja": {
+      "from": "0839c86b9c0d",
+      "text": "b1ccb53cebbc"
+    },
+    "ko": {
+      "from": "0839c86b9c0d",
+      "text": "77c9fa65963e"
+    },
+    "pt-BR": {
+      "from": "0839c86b9c0d",
+      "text": "1be7834f0326"
+    },
+    "zh-CN": {
+      "from": "0839c86b9c0d",
+      "text": "9875450633ee"
+    }
+  },
   "code:composer.permissionsLocked": {
     "de": {
       "from": "9e92ce3e37b2",
