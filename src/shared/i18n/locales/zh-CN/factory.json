@@ -402,7 +402,8 @@
       "startOff": "无法开始",
       "error": "错误",
       "retry": "重试",
-      "answer": "答复"
+      "answer": "答复",
+      "reviewSignOff": "审阅并签核"
     },
     "details": {
       "handoff": "交接",

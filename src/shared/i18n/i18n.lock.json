@@ -129675,6 +129675,40 @@
       "text": "b8784c8dd563"
     }
   },
+  "factory:asks.rows.reviewSignOff": {
+    "de": {
+      "from": "01ec1647e80e",
+      "text": "acbd4c7af58f"
+    },
+    "es": {
+      "from": "01ec1647e80e",
+      "text": "67940f7265dd"
+    },
+    "fr": {
+      "from": "01ec1647e80e",
+      "text": "15bb4c421cc4"
+    },
+    "it": {
+      "from": "01ec1647e80e",
+      "text": "b60c93bc1cb6"
+    },
+    "ja": {
+      "from": "01ec1647e80e",
+      "text": "b921032c2eb7"
+    },
+    "ko": {
+      "from": "01ec1647e80e",
+      "text": "ad5afaef91ce"
+    },
+    "pt-BR": {
+      "from": "01ec1647e80e",
+      "text": "259d59755f7e"
+    },
+    "zh-CN": {
+      "from": "01ec1647e80e",
+      "text": "988641deee54"
+    }
+  },
   "factory:asks.rows.startOff": {
     "de": {
       "from": "e289e4b89555",

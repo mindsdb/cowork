@@ -466,7 +466,8 @@
       "startOff": "開始できません",
       "error": "エラー",
       "retry": "再試行",
-      "answer": "回答"
+      "answer": "回答",
+      "reviewSignOff": "確認して最終承認"
     },
     "details": {
       "handoff": "引き継ぎ",
