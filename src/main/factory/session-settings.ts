@@ -29,9 +29,9 @@
  *   denial fires in place of the others), or the turn's end
  *   (redirects.ts). The relay answers a PreToolUse once any Enter of
  *   Cowork's on its way to the pty has its receipt (hook-relay.ts), so that
- *   Enter reaches the prompt before the dialog is live. Neither hook goes
- *   to the sidecar, which has no model for them: cowork-hook taps them and
- *   answers with no output and no post. The gate costs each tool step one
+ *   Enter reaches the prompt before the dialog is live. A PreToolUse that
+ *   reads a secrets file returns a native ask. Neither hook posts to the
+ *   sidecar. The gate costs each tool step one
  *   shim run: on the warm relay, its native client and its peer check spawn
  *   two processes, and the cold shim starts a node, which taps nothing, so
  *   there only the screen gates the Enter (claude-screen.ts's toolMayAsk).

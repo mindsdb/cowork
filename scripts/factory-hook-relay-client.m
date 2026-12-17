@@ -31,10 +31,10 @@
 enum { MaxBody = 4 * 1024 * 1024, MaxFolder = 4096, MaxCredential = 128, SessionEndMs = 1200,
        ObservationMs = 2500, PlanStopMs = 55000, PermissionMs = 86399500 };
 
-/* The frame's first four bytes: "CWH" and the frame's version, 2. The relay
+/* The frame's first four bytes: "CWH" and the frame's version. The relay
    writes them back once it has read the frame, before it runs the hook
    (src/main/factory/hook-relay.ts's HOOK_FRAME_MARKER). */
-static const uint8_t FrameMarker[4] = { 'C', 'W', 'H', 2 };
+static const uint8_t FrameMarker[4] = { 'C', 'W', 'H', 3 };
 
 /* The hook's harness, the frame's first field after the marker
    (src/main/factory/hook-relay.ts's FRAME_HARNESSES). */
@@ -219,9 +219,8 @@ static int64_t answer_ms(Harness harness, NSString *event, NSString *tool) {
 }
 
 /* Sends the hook's frame on `fd` and prints what the hook may print: a
-   Claude PermissionRequest's decision or PostToolUse's answer, or a Codex
-   SessionStart's additionalContext, which the relay alone keeps of the
-   sidecar's answer (src/main/factory/cowork-hook.ts's ANSWERED_HOOKS).
+   Claude PreToolUse ask, PermissionRequest decision, PostToolUse answer
+   or Codex SessionStart context (src/main/factory/cowork-hook.ts).
    `key` is a Claude hook's session folder or a Codex hook's credential, and
    `tool` the tool a Claude hook names, which sets the wait (answer_ms).
    `wall_start` goes in the frame, so the relay stamps the hook with this
@@ -252,7 +251,7 @@ static bool forward_hook(int fd, Harness harness, const char *key, NSData *body,
     // Keep the write side open until the answer arrives: closing it signals
     // cancellation to Electron. EOF from the worker completes the response.
     NSData *answer = read_answer(fd, deadline, permission);
-    bool prints = harness == ClaudeHook ? permission || [event isEqualToString:@"PostToolUse"]
+    bool prints = harness == ClaudeHook ? permission || [event isEqualToString:@"PreToolUse"] || [event isEqualToString:@"PostToolUse"]
         : [event isEqualToString:@"SessionStart"];
     if (prints && json_object(answer) && nonblocking(STDOUT_FILENO)) {
         write_all(STDOUT_FILENO, answer.bytes, answer.length, deadline);
