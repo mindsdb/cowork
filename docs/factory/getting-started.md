@@ -75,9 +75,9 @@ Factory opens on its Welcome view, **Start your first work item**. Factory's sid
 Connect GitHub before you try the sample. When you have exactly one GitHub account, the sample project gets it by itself.
 
 1. Click **Cowork** in the switch, then **Connect Apps and Data** in the side bar. With no connections yet, the **Connectors Directory** opens by itself. Otherwise, click **Connect** at the top of the page.
-2. Pick **GitHub**.
+2. Pick **GitHub**. Picking a connector also adds a task, such as **Connect GitHub**, under **Recent tasks** in Cowork's side bar. You can leave it there.
 3. In the **Connect** form, click **Authorize with GitHub**, and finish in your browser.
-4. If your team tracks its work in Linear, connect **Linear** the same way. Then, on a project's page in Cowork, in the **Connections** card, pick the Linear connection and enter the **Linear team key**: for ENG-123, enter ENG.
+4. If your team tracks its work in Linear, connect **Linear** the same way. If the directory doesn't list it, type `Linear` in its search box. The form reads "Waiting for Linear sign-in…" until you finish in your browser. Then, on a project's page in Cowork, in the **Connections** card, pick the Linear connection and enter the **Linear team key**: for ENG-123, enter ENG.
 
 ![The Connectors Directory, with GitHub marked 1](images/04-connect-github.png)
 
@@ -106,7 +106,7 @@ If `~/factory-sample` already holds a clone of the sample, Try it reuses that cl
 ## 6. Start your first task
 
 1. Click **Start**. Start also starts the project's **coordinator**, an agent that watches the project's work items, answers your questions and prepares new work.
-2. Answer Claude Code's folder question. The first time Claude Code opens a folder, it asks "Quick safety check" in its Terminal, with **No, exit** selected. Click **Coordinator** in the side bar, then **Terminal**. Press the Down arrow to select **Yes, I trust this folder and its repository**, and press Return. Until you do, the agent's row reads "Answer the trust prompt in its terminal". Claude Code can ask again for each new folder, such as a new worktree, and the next agent's Terminal works the same way.
+2. Answer Claude Code's folder question. The first time Claude Code opens a folder, it asks "Quick safety check" in its Terminal, with **No, exit** selected. Click **Coordinator** in the side bar, then **Terminal**. Press the Down arrow to select **Yes, I trust this folder and its repository**, and press Return. Until you do, the agent's row reads "Answer the trust prompt in its terminal". Claude Code can ask again for each new folder, such as a new worktree, and the next agent's Terminal works the same way. A folder that Claude Code already trusts gets no question.
 
 ![The coordinator's Terminal, with Claude Code's folder question and "Yes, I trust this folder and its repository" marked 1](images/06-trust-prompt.png)
 
@@ -116,21 +116,27 @@ The work item's page shows a card headed **Plan**, with the kind of work and the
 
 ## 7. Answer the asks
 
-Each question or approval waits for you in three places: the **Inbox** (⌘1) under **Needs you**, the work item's own page, and a banner that names the agent. Answer it in any one of them. For a small fix, the asks come in this order:
+Each question or approval waits for you in three places: the **Inbox** (⌘1) under **Needs you**, the work item's own page, and a bar at the top of the agent's page, headed "1 waiting on you". Answer it in any one of them. For a small fix, the asks come in this order:
 
 | The ask | What it asks you | What to click |
 | :-- | :-- | :-- |
-| Plan's sign-off | To accept Plan's draft of the fix | **Sign off**, or **Send back** with what to change |
+| **Run …?** | To let Plan run a command that reads the code, such as `python3 -m unittest` | **Allow once**, or **Deny** |
+| Plan's sign-off | To accept Plan's draft of the fix | **Details**, then **Sign off**, or **Send back** with what to change |
 | **Start Build?** | To start the next agent, with the picks Plan suggests | **Start**, or **Not now** |
-| **Approve Build's plan?** | To accept Build's own plan for the change | **Approve build plan**, or **Keep planning** |
-| **Run …?** | To let a command run, such as `python3 -m unittest` | **Allow once**, or **Deny** |
+| **Build's plan is ready** | To accept Build's own plan for the change | **Approve build plan**. **Details** also holds **Keep planning**. |
+| **Write to …?** | To let Build edit a file in its worktree | **Allow once**, or **Deny** |
+| **Run …?** | To let Build run the tests and commit | **Allow once**, or **Deny** |
 | Build's sign-off | To accept the finished change | **Sign off**, or **Send back** |
 | **Push … and open a draft PR on … into …?** | To push the branch and open a draft pull request | **Allow once** (⌘↵), or **Deny** |
 | **Start Review?** | To start Review on the change | **Start**, or **Not now** |
 
-![The Inbox with Plan's sign-off, with the Needs you list marked 1 and Sign off marked 2](images/08-plan-sign-off.png)
+Review then asks the same way: to run commands, to approve its fix plan with **Approve fix plan**, to push when it has fixes, and to sign off.
 
-![A command ask, with Allow once marked 1](images/09-run-ask.png)
+![Plan's sign-off, opened from Details, with Sign off marked 1 and Send back marked 2](images/08-plan-sign-off.png)
+
+![Plan's command ask, with Allow once marked 1 and Deny marked 2](images/09-run-ask.png)
+
+Now and then an ask shows only in the agent's **Terminal**, as Claude Code's own "Do you want to proceed?" prompt. That happens when Factory can't show the agent's request as a card, such as a draft PR call with a wrong field. The ask's **1 ask** chip then opens that Terminal. Press Return on **1. Yes**, or pick **3. No**. A draft PR still waits for its own **Allow once** card after that, so nothing reaches GitHub from the Terminal's answer.
 
 Nothing reaches GitHub until you click **Allow once** on the draft PR ask.
 
@@ -144,7 +150,9 @@ Only members of the mindsdb organization on GitHub can push to the sample. For a
 - **The work item's page** shows each agent and its state. Build writes a note on what it changed into the work item's description.
 - **Agents** (⌘2) shows each agent's **Chat**, **Terminal** and **Messages**, and the skills it loaded at launch.
 - **The Library** (⌘3) holds the pages the agents write, by kind: **Findings**, **Plans**, **Answers** and **Project notes**.
-- **GitHub** shows the draft pull request, on a repository you can push to.
+- **GitHub** shows the draft pull request, on a repository you can push to. The work item's **PR** row names it with its CI state, such as "#10 · draft · CI passing".
+
+Review doesn't ask anyone on GitHub to review the pull request, so ask your reviewers yourself. When Review signs off, the work item's page reads "Review is signed off. Close the work item when you're ready." Click **Close** when you're done with it.
 
 To comment on a Library page, select some text, and press n or click **Note** in the bar that shows over the selection. Type your note, and click **Add note**. Your notes collect in the page's tray, under **Comments and notes**. The tray's **Send to** button sends them to the agent that wrote the page, either to discuss them or to start new work from them. A page that you added yourself has no agent behind it, so its notes go to the coordinator.
 
@@ -171,7 +179,7 @@ The sample's [README](https://github.com/mindsdb/factory-sample#the-examples) ha
 
 Each Factory agent loads a built-in skill for its role, such as Plan or Build. A team source adds your team's own skills to a project, from a Git repository or a Git folder on your Mac that holds `SKILL.md` files. A team skill can also replace a built-in one.
 
-Factory's side bar has no entry for Project settings. To open them, click **Cowork** in the switch, then **Projects**, then your project. On the project's **Repositories** card, click **Project settings**.
+Factory's side bar has no entry for Project settings. To open them, click **Cowork** in the switch, then **Projects**, then your project's name. On the project's **Repositories** card, click **Project settings**.
 
 ![The project's page in Cowork, with the Repositories card's Project settings button marked 1](images/12-project-settings.png)
 
@@ -184,7 +192,9 @@ Factory's side bar has no entry for Project settings. To open them, click **Cowo
 
 ![A team source's items, with one item's switch marked 1 and Save changes marked 2](images/14-source-items.png)
 
-A source lists three kinds of items: skills, instruction files such as `AGENTS.md` or `CLAUDE.md`, and the repository's GitHub workflow files. No switch turns a whole source on at once, so switch on each item you want.
+A source lists three kinds of items: skills, instruction files such as `AGENTS.md` or `CLAUDE.md`, and the repository's GitHub workflow files. No switch turns a whole source on at once, so switch on each item you want. Your team's skills repository says which items to switch on.
+
+When a team skill replaces a built-in one, the Start box says so under its picks, for example "Plan runs the team's start-work (replaces the built-in)."
 
 An instruction file reaches only agents that run on **Codex · MindsHub**. Claude Code agents, Codex on your own sign-in and Anton don't load it. Put the rules that every agent must follow in your writing register, as [step 11](#11-import-your-teams-standards) shows.
 
@@ -198,7 +208,7 @@ Standards are Markdown files that agents load at every start, beside their skill
 - **Writing register**: every agent loads it, the coordinator too. Put the rules that every agent must follow here.
 - **Review rules**: Review and PR review load it.
 
-On each one, click **Import a file**, and pick the file. A standard can hold up to 96,000 bytes. Cowork keeps its own copy, so click **Re-import** after the file changes. **Edit** changes Cowork's copy, and **Clear** removes it.
+On each one, click **Import a file**, and pick the file. The row then shows the file's name and size, such as "coding-standards.md · 3,548 bytes". A standard can hold up to 96,000 bytes. Cowork keeps its own copy, so click **Re-import** after the file changes. **Edit** changes Cowork's copy, and **Clear** removes it.
 
 Standards belong to you, not to a project: one copy on your Mac serves every project. A team source can't supply them, so each teammate imports the team's files once.
 
