@@ -6,9 +6,9 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 
 import { fixtureScreens, inputScreen, type FixtureScreen } from '../../../tests/helpers/claudeScreens';
 import {
-  FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SEND_PATH, TRAY_HOLD_REASONS, type SendRecordWrite, type TrayDelivery, type HostedTraySendAnswer as TraySendAnswer,
+  FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SEND_PATH, TRAY_HOLD_REASONS, type SendRecordWrite, type TrayHoldReason, type TrayDelivery, type HostedTraySendAnswer as TraySendAnswer,
 } from '../../shared/factory-contract';
-import type { SendHoldReason, SendQueueActionOutcome, SendTypeOutcome } from '../../shared/factory-send-queue';
+import type { SendQueueActionOutcome, SendTypeOutcome } from '../../shared/factory-send-queue';
 import type { TraySendIpcRequest } from '../../shared/factory-tray';
 import type { ClaudeAgentRead } from './agent-stop';
 import { dialogShows, readScreenTurn, readScreenVerdict, type ScreenRead, type ScreenSnapshot, type ScreenVerdict } from './claude-screen';
@@ -211,6 +211,8 @@ class GridTerminal implements TypingTerminal {
   submitHeld() { return false; }
   async editorMode() { return this.mode; }
   running() { return true; }
+  planGoCommand() { return null; }
+  planGoTyped() {}
   inputMark() { return 0; }
   typedSince() { return false; }
   stoppedSince() { return false; }
@@ -262,7 +264,7 @@ class ManualClock implements SendQueueClock {
 class GridSidecar implements SendQueueSidecar {
   calls = 0;
   releases = false;
-  constructor(private readonly writer: WriterState, readonly holdFor: SendHoldReason) {}
+  constructor(private readonly writer: WriterState, readonly holdFor: TrayHoldReason) {}
   async release() {
     this.calls += 1;
     return answered(this.releases ? trayAnswer(this.writer) : { ...trayAnswer(null), delivered: 'queued' as const, reason: this.holdFor });
@@ -291,7 +293,7 @@ interface Rig {
   readonly clock: ManualClock;
 }
 
-function rig(row: HeadRow, screens: ReadonlyMap<string, FixtureScreen>, holdFor: SendHoldReason): Rig {
+function rig(row: HeadRow, screens: ReadonlyMap<string, FixtureScreen>, holdFor: TrayHoldReason): Rig {
   const fixture = row.screen === 'unread' ? null : screens.get(row.screen)!;
   const terminal = new GridTerminal(fixture?.screen ?? null, fixture?.editorMode ?? 'normal', row.hold, PROMPTS[row.prompt]);
   const fresh = AGENT_READS[row.agent];
@@ -393,7 +395,7 @@ function typeCell(outcome: SendTypeOutcome): string {
    `held:<reason>`, or Send now's `dialog_open`. */
 async function runHead(row: HeadRow, screens: ReadonlyMap<string, FixtureScreen>): Promise<string> {
   const kind = row.mode.endsWith('_text') || row.mode === 'text' ? 'text' : 'tray';
-  const holdFor: SendHoldReason = row.mode.startsWith('send_anyway') ? 'unsent_text' : 'no_input_state';
+  const holdFor: TrayHoldReason = row.mode.startsWith('send_anyway') ? 'unsent_text' : 'no_input_state';
   const r = rig(row, screens, holdFor);
   try {
     if (row.mode === 'tray') {

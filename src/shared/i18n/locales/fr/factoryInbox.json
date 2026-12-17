@@ -591,6 +591,10 @@
       "kindChanged": "Le type de travail est passé à {kind}, donc rien n’a démarré. Vérifiez les choix, puis cliquez sur « Démarrer le travail ».",
       "kindCleared": "Le type de travail a été retiré, donc rien n’a démarré. Vérifiez les choix, puis cliquez sur « Démarrer le travail ».",
       "noReopen": "La carte ne s’est pas rouverte sur le nouveau type de travail, donc rien n’a démarré. Réessayez."
+    },
+    "planLine": {
+      "approved": "{agent} n’a pas encore reçu votre approbation de son plan.",
+      "keepPlanning": "{agent} n’a pas encore reçu votre Continuer la planification."
     }
   },
   "todoPage": {

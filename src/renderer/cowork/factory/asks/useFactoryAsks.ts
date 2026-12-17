@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ANSWER_REFUSALS, CODEX_START_LINE_SHELL, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf,
-  START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt, type AnswerRefusal, type FactoryEventSource, type StartDraftSignOffRefusal,
+  START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt, type AnswerRefusal, type ContinueLine, type FactoryEventSource,
+  type StartDraftSignOffRefusal,
 } from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import type { BranchTarget } from '../../../../shared/factory-branch';
@@ -11,7 +12,7 @@ import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
 import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from '../start/startRequest';
 import { launchHarness, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
-import { deliverFactorySignOff, factoryLaunch } from '../../../platform/host';
+import { deliverFactoryPlanLine, deliverFactorySignOff, factoryLaunch } from '../../../platform/host';
 import { diagnostic } from '../../../../shared/diagnostics';
 import { authFetch, BASE, submitAnswer, type AnswerSource } from '../../api';
 import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
@@ -38,28 +39,42 @@ import {
 
 const LOGGER = 'renderer.factory';
 
-/* The hosted tab that takes the Sign off line for an answer to `opening`,
-   or null when the agent runs in none. The sidecar starts a Codex engine
-   agent's turn itself. */
-function signOffLineTab(opening: FactoryAsk | undefined): string | null {
+/* The hosted tab that takes the line of an answer to `opening`, or null
+   when the agent runs in none. The sidecar starts a Codex engine agent's
+   turn itself. */
+function lineTab(opening: FactoryAsk | undefined): string | null {
   return opening?.session_id && isOneOf(HOSTED_HARNESSES, opening.harness) ? opening.session_id : null;
 }
 
-/* Carries a Sign off to the hosted tab of an agent whose own work goes on
-   after it. Desktop main types the fixed line, or queues it while the tab
-   shows a dialog. During a turn it types the line too, and the agent reads
-   it at the turn's next step. A line that can't go leaves the agent idle at
-   its prompt, so the answer still stands and the failure is logged. The
-   agent's frame then makes the person's own "continue" read the sign-off
-   (`agent_frame` in cowork-server's cowork/factory/launch_frame.py). */
-async function sendSignOffLine(sessionId: string, askId: string): Promise<void> {
+/* The line `body` types into the tab of `opening`'s agent once the sidecar
+   marks the answer `continue_line`, or null: a Sign off's, or on a Codex tab
+   writer's plan, Approve build plan's or Keep planning's. A sign-off's Send
+   back and a Claude Code agent's own plan type none. */
+function answerLine(opening: FactoryAsk | undefined, body: AskAnswer): ContinueLine | null {
+  if (!('decision' in body)) return null;
+  if (opening?.kind !== 'plan_review' || opening.harness !== 'codex_tab') return body.decision === 'sign_off' ? 'sign_off' : null;
+  return body.decision === 'approve_review_edits' ? 'plan_approved' : body.decision === 'send_back' ? 'keep_planning' : null;
+}
+
+/* Carries an answer whose agent's own work goes on after it to the agent's
+   hosted tab: a Sign off, or the approval or Keep planning of a Codex tab
+   writer's plan. Desktop main types the fixed line, or queues it while the
+   tab shows a dialog, and a plan's line until the agent's turn ends. During
+   a turn it types a Sign off's line too, and the agent reads it at the
+   turn's next step. A line that can't go leaves the agent idle at its
+   prompt, so the answer still stands and the failure is logged. The agent's
+   frame then makes the person's own "continue" read the sign-off (`agent_frame`
+   in cowork-server's cowork/factory/launch_frame.py), and Continue sends a
+   plan's line. */
+async function sendLine(sessionId: string, askId: string, line: ContinueLine): Promise<void> {
   try {
-    const outcome = await deliverFactorySignOff(sessionId, askId);
+    const outcome = line === 'sign_off' ? await deliverFactorySignOff(sessionId, askId)
+      : await deliverFactoryPlanLine(sessionId, askId, line);
     if (outcome.kind === 'refused' || outcome.kind === 'failed') {
-      diagnostic(LOGGER, 'WARNING', `factory_sign_off_line_${outcome.kind === 'refused' ? outcome.refusal : outcome.failure}`);
+      diagnostic(LOGGER, 'WARNING', `factory_${line}_line_${outcome.kind === 'refused' ? outcome.refusal : outcome.failure}`);
     }
   } catch (error) {
-    diagnostic(LOGGER, 'WARNING', 'factory_sign_off_line_failed', error);
+    diagnostic(LOGGER, 'WARNING', `factory_${line}_line_failed`, error);
   }
 }
 
@@ -1110,8 +1125,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (result.ask_id !== askId) throw new Error('Unexpected ask receipt');
       receivedAnswer.current(result, body);
       await typePlan();
-      const lineTab = signOffLineTab(opening);
-      if (result.continue_line && lineTab) void sendSignOffLine(lineTab, askId);
+      const tab = lineTab(opening);
+      const line = answerLine(opening, body);
+      if (result.continue_line && tab && line) void sendLine(tab, askId, line);
       /* The accepted click belongs to this store. The card can disappear as
          soon as its answer reaches the event stream, even before this POST
          returns. Finish the launch here, independently of card rendering. */
@@ -1121,17 +1137,18 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           ...(worktree && { worktree }), ...(branch && { branch }) });
       }
     } catch (error) {
-      /* A lost response can follow a committed Sign off. The sidecar's claim
-         types only this agent's answered, due and unclaimed Sign off
-         (`claim_typed_line` in cowork-server's
-         cowork/factory/sign_off_line.py), so the line is safe to try whether
-         or not the answer committed. A Start work Sign off that the sidecar
+      /* A lost response can follow a committed Sign off or plan answer. The
+         sidecar's claim types only this agent's answered, due and unclaimed
+         line (`claim_typed_line` in cowork-server's
+         cowork/factory/sign_off_line.py, `claim_plan_line` in
+         cowork/factory/plan_line.py), so the line is safe to try whether or
+         not the answer committed. A Start work Sign off that the sidecar
          refused because the description can't take the draft committed
          nothing, so no line is tried, and the card says why. */
-      const lineTab = signOffLineTab(opening);
-      if ('decision' in body && body.decision === 'sign_off' && lineTab && activeAnswerSignal.current === signal
-        && !startDraftRefusal(opening, body, error)) {
-        void sendSignOffLine(lineTab, askId);
+      const tab = lineTab(opening);
+      const line = answerLine(opening, body);
+      if (line && tab && activeAnswerSignal.current === signal && !startDraftRefusal(opening, body, error)) {
+        void sendLine(tab, askId, line);
       }
       /* The agent's own view answered first. The finally below shows the
          mark before the card hears of the refusal. */

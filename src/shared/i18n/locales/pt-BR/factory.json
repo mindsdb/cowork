@@ -565,6 +565,7 @@
     "questionCount": "{count, plural, one {# pergunta} other {# perguntas}}",
     "plan": {
       "keepPlanning": "Continuar planejando",
+      "keepPlanningNote": "O que o plano deve mudar?",
       "approveFix": "Aprovar plano de correção",
       "approveBuild": "Aprovar plano de implementação",
       "fixQuestion": "Aprovar o plano de correção de {agent}?",
@@ -987,7 +988,16 @@
       "failed": "Continuar não chegou a {agent}. Tente de novo.",
       "notDue": "{agent} já seguiu depois da sua validação, então Continuar não tem nada a enviar.",
       "onItsWay": "A linha de validação está a caminho de {agent}. Se {agent} não começar logo, tente de novo.",
-      "queued": "A linha de validação aguarda na fila de {agent}, abaixo do Terminal."
+      "queued": "A linha de validação aguarda na fila de {agent}, abaixo do Terminal.",
+      "plan": {
+        "approvedHead": "Você aprovou o plano ({time}), e {agent} ainda não começou o próximo turno.",
+        "sentBackHead": "Você escolheu Continuar planejando ({time}), e {agent} ainda não começou o próximo turno.",
+        "approvedLine": "Continuar envia a {agent} a linha que sua aprovação envia, para que ele siga a partir do plano.",
+        "sentBackLine": "Continuar envia a {agent} a linha que Continuar planejando envia, para que ele revise o plano conforme sua nota.",
+        "queued": "A linha da sua resposta aguarda na fila de {agent}, abaixo do Terminal.",
+        "notDue": "{agent} já seguiu depois da sua resposta ao plano, então Continuar não tem nada a enviar.",
+        "onItsWay": "A linha da sua resposta está a caminho de {agent}. Se {agent} não começar logo, tente de novo."
+      }
     },
     "messages": "Mensagens",
     "terminalUnavailable": "O Terminal deste agente está indisponível.",
@@ -1512,6 +1522,7 @@
       "no_input_state": "Aguarda até {agent} poder receber texto.",
       "stopped": "Aguarda até {agent} ser retomado.",
       "writer_paused": "Aguarda enquanto o Factory pausa {agent}.",
+      "writer_working": "Aguarda até o turno de {agent} terminar.",
       "unsent_text": "{agent} pode ter texto seu não enviado ou um menu aberto: Enviar mesmo assim, ou Copiar como Markdown.",
       "input_not_clear": "A entrada de {agent} tem um menu, um comando ou um texto colado. Isto será digitado assim que ela ficar livre, ou Copiar como Markdown."
     },

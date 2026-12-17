@@ -1012,7 +1012,8 @@ export type { LaunchAnswer } from '../../../../shared/factory-launch';
     each answer at its level. The level is null when the window had no
     reading. `by_auto` marks the window's Auto sender's Sign off and plan
     approval (useAutoAnswers), which the sidecar checks against the answer
-    Auto gives the ask. */
+    Auto gives the ask. `send_back` with its note is a sign-off's Send back,
+    or Keep planning on a Codex tab writer's plan. */
 export type HandoffDecision = { decision: 'not_now' | 'start' | 'rerun'; opened_seq: number; memory_level: MemoryLevel | null }
   | { decision: 'sign_off' | 'approve_review_edits'; opened_seq: number; by_auto?: true }
   | { decision: 'send_back'; opened_seq: number; note: string };

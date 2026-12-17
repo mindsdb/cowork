@@ -591,6 +591,10 @@
       "kindChanged": "Il tipo di lavoro è cambiato in {kind}, quindi non è partito nulla. Controlla le scelte, poi fai clic su «Avvia lavoro».",
       "kindCleared": "Il tipo di lavoro è stato rimosso, quindi non è partito nulla. Controlla le scelte, poi fai clic su «Avvia lavoro».",
       "noReopen": "La scheda non si è riaperta sul nuovo tipo di lavoro, quindi non è partito nulla. Riprova."
+    },
+    "planLine": {
+      "approved": "{agent} non ha ancora ricevuto la tua approvazione del suo piano.",
+      "keepPlanning": "{agent} non ha ancora ricevuto il tuo Continua a pianificare."
     }
   },
   "todoPage": {

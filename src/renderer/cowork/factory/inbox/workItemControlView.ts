@@ -12,7 +12,9 @@
  * card's place. None of them shows on a closed, dropped or combined work
  * item. WorkItemControls draws them.
  */
-import { LINE_HARNESSES, type FlowAgent, type StartSignOff, type WorkItemEvent } from '../../../../shared/factory-contract';
+import {
+  LINE_HARNESSES, type ContinueLine, type FlowAgent, type StartSignOff, type WorkItemEvent,
+} from '../../../../shared/factory-contract';
 import { newestAgentOfStep } from '../../../../shared/factory-worktree';
 import { flowFor } from '../flow';
 import type { FactoryAsk } from '../asks/types';
@@ -135,6 +137,47 @@ export function continueAsk(events: readonly WorkItemEvent[], agent: ContinueAge
   const forTicket = answer.linear_ticket_due === true;
   if (forTicket && !takesTicket) return null;
   return step === 'sign_off' || forTicket && step === 'create_ticket' ? answer.ask_id : null;
+}
+
+/** The line Continue sends: the answered ask, which of its lines, and when
+    the user answered. */
+export interface ContinueLineAnswer {
+  readonly askId: string;
+  readonly line: ContinueLine;
+  readonly at: string;
+}
+
+/* `sessionId`'s newest plan, when the user's answer to it carries a line
+   that the sidecar marked `continue_line`, as it marks a Codex tab writer's
+   Approve build plan and Keep planning: the answer's ask.answered event, or
+   undefined. A newer plan that still waits, or that closed with no answer,
+   leaves none, since the line of an older plan is never due
+   (`_line_due` in cowork-server's cowork/factory/plan_line.py). */
+function planLineAnswer(events: readonly WorkItemEvent[], sessionId: string): WorkItemEvent | undefined {
+  const opened = newestOf(events.filter(event => event.kind === 'ask.opened' && event.session_id === sessionId
+    && event.data.kind === 'plan_review'));
+  if (!opened) return undefined;
+  const answered = newestOf(events.filter(event => ASK_STEPS.has(event.kind) && event.data.ask_id === opened.data.ask_id));
+  return answered?.kind === 'ask.answered' && answered.data.continue_line === true ? answered : undefined;
+}
+
+/**
+ * The line Continue sends, by what the window holds, or null: the Sign off's
+ * (continueAsk), or else the line of the user's answer to the agent's newest
+ * plan (planLineAnswer), with no plan of the agent open and the agent idle,
+ * as the sidecar counts them in that order. A plan's line needs no step:
+ * the sidecar's continue route decides whether it is still due.
+ */
+export function continueLine(events: readonly WorkItemEvent[], agent: ContinueAgent, step: string | null,
+  openAsks: readonly Pick<FactoryAsk, 'session_id' | 'state' | 'kind'>[], takesTicket: boolean): ContinueLineAnswer | null {
+  const signOffId = continueAsk(events, agent, step, openAsks, takesTicket);
+  const signedAt = signedOffAt(events, agent.session_id);
+  if (signOffId !== null && signedAt !== null) return { askId: signOffId, line: 'sign_off', at: signedAt };
+  if (!agent.harness || !LINE_HARNESSES.has(agent.harness) || agent.state !== 'idle') return null;
+  if (openAsks.some(ask => ask.session_id === agent.session_id && ask.state === 'open' && ask.kind === 'plan_review')) return null;
+  const answered = planLineAnswer(events, agent.session_id);
+  if (!answered || typeof answered.data.ask_id !== 'string') return null;
+  return { askId: answered.data.ask_id, line: answered.data.decision === 'send_back' ? 'keep_planning' : 'plan_approved', at: answered.at };
 }
 
 /* The hand-off kinds that hand an agent's work on: the agent after it, a

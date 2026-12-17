@@ -7278,6 +7278,35 @@ describe('a Codex tab', () => {
     expect(args.slice(args.indexOf('--sandbox'), args.indexOf('--sandbox') + 4)).toEqual(ASK_FIRST);
   });
 
+  /* The approval's line types it first (tray-send.ts's switchForPlanGo). */
+  it('gives a writer that starts in its ask-first setting the command that moves it on at the plan’s approval, until it is typed', async () => {
+    const part: WorktreeTarget = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', expectedHolder: null, partLabel: 'api' };
+    const branch: BranchTarget = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-api' };
+    const go = codexHarness({ answer: { flow_agent: 'build', ask_first: true } });
+    expect(await go.launcher.launch('ask_1', undefined, {
+      harness: 'codex_tab', expectedOpenedSeq: 7, worktree: part, branch, branchApproval: 'approved',
+    })).toMatchObject({ ok: true });
+    const terminal = go.launcher.typingTerminal(SESSION);
+    expect(terminal?.planGoCommand()).toBe('/permissions :workspace --approval-policy=on-request --reviewer=user ');
+    terminal?.planGoTyped();
+    expect(go.launcher.typingTerminal(SESSION)?.planGoCommand()).toBeNull();
+  });
+
+  it('gives no such command to a writer that starts approved, to an agent with no after-approval setting, or with ask first off', async () => {
+    const approved = codexHarness({
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, flow_agent: 'build', harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31', ask_first: true, plan_approved: true,
+      }) }),
+    });
+    expect(await approved.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(approved.launcher.typingTerminal(SESSION)?.planGoCommand()).toBeNull();
+    for (const answer of [{ flow_agent: 'start_work', ask_first: true }, { flow_agent: 'start_work', ask_first: false }] as const) {
+      const { launcher } = codexHarness({ answer });
+      await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+      expect(launcher.typingTerminal(SESSION)?.planGoCommand()).toBeNull();
+    }
+  });
+
   it.each([
     { profile: null, flags: ['--sandbox', 'workspace-write'] },
     { profile: ':read-only', flags: ['-c', 'default_permissions=":workspace"'] },

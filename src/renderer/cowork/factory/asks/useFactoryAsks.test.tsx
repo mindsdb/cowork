@@ -22,11 +22,13 @@ import { resetUntypedNotesForTests } from './untypedNotes';
 
 const hostedLaunch = vi.hoisted(() => vi.fn());
 const signOffLine = vi.hoisted(() => vi.fn());
+const planLine = vi.hoisted(() => vi.fn());
 const restartForPlan = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
   ...await importActual<typeof import('../../../platform/host')>(),
   factoryLaunch: { launch: hostedLaunch, supportsHostedClaude: () => false, readMemory: async () => null, restartForPlan },
   deliverFactorySignOff: signOffLine,
+  deliverFactoryPlanLine: planLine,
 }));
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1', submitAnswer: vi.fn() }));
@@ -2440,6 +2442,68 @@ describe('a Sign off whose agent goes on after it', () => {
     await waitFor(() => expect(signOffLine).toHaveBeenCalledOnce());
     await act(() => Promise.resolve());
     expect(lineEvents()).toEqual([]);
+  });
+});
+
+/* A Codex tab writer's plan has no hook to answer, so its approval and its
+   Keep planning each reach the agent as a fixed line (`plan_line` in
+   cowork-server). Keep planning's note stays in plan_review. */
+describe("the answer to a Codex tab writer's plan", () => {
+  const plan: FactoryAsk = {
+    ...open, ask_id: 'plan-1', agent_name: 'Build', kind: 'plan_review', source: 'sidecar', harness: 'codex_tab', grant: null, opened_seq: 16,
+    summary: 'Retry the sync job.', plan: 'Retry the sync job on network errors.', parts: [],
+    handoff: { kind: 'plan', flow_agent: 'build', report_written: false },
+  };
+  const typed: SendTypeOutcome = { kind: 'typed', id: `rec_${'0'.repeat(32)}`, agentName: 'Build', state: 'typed' };
+  const receipt = (continueLine: boolean) => async () => json({
+    ask_id: plan.ask_id, state: 'answered', continue_line: continueLine,
+  } satisfies AnswerReceipt);
+
+  async function showPlan(ask: FactoryAsk, post: () => Promise<Response>) {
+    vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST' ? post() : json(snapshot([ask])));
+    const view = renderHook(() => useFactoryAsks('account-1'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    return (decision: 'approve_review_edits' | 'send_back') => view.result.current.answer(ask.ask_id, decision === 'send_back'
+      ? { decision, opened_seq: 16, note: 'Split the migration first.' } : { decision, opened_seq: 16 });
+  }
+
+  it.each([['approve_review_edits', 'plan_approved'], ['send_back', 'keep_planning']] as const)(
+    'sends %s’s line to its tab', async (decision, line) => {
+      planLine.mockResolvedValue(typed);
+      const answer = await showPlan(plan, receipt(true));
+      await act(() => answer(decision));
+      await waitFor(() => expect(planLine).toHaveBeenCalledExactlyOnceWith('s1', 'plan-1', line));
+      expect(signOffLine).not.toHaveBeenCalled();
+    });
+
+  it('tries the approval’s line after a lost receipt, since the claim types only a due line', async () => {
+    planLine.mockResolvedValue(typed);
+    const answer = await showPlan(plan, () => Promise.reject(new TypeError('Failed to fetch')));
+    await act(async () => { await expect(answer('approve_review_edits')).rejects.toThrow(); });
+    await waitFor(() => expect(planLine).toHaveBeenCalledExactlyOnceWith('s1', 'plan-1', 'plan_approved'));
+  });
+
+  /* A sign-off's Send back and a Claude Code agent's plan reach their agent
+     another way, and a receipt with no continue_line sends nothing. */
+  it.each([
+    ['a receipt with continue_line false', plan, 'approve_review_edits', false],
+    ['a Claude Code agent’s plan', { ...plan, harness: 'claude_code' }, 'approve_review_edits', true],
+    ['a sign-off’s Send back', { ...plan, kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'pr_review', report_written: true } },
+      'send_back', true],
+  ] as const)('sends no plan line for %s', async (_name, ask, decision, continueLine) => {
+    const answer = await showPlan(ask as FactoryAsk, receipt(continueLine));
+    await act(() => answer(decision));
+    expect(planLine).not.toHaveBeenCalled();
+    expect(signOffLine).not.toHaveBeenCalled();
+  });
+
+  it('keeps the answer and logs a plan line the sidecar refused as not due', async () => {
+    planLine.mockResolvedValue({ kind: 'refused', refusal: 'not_due' });
+    const answer = await showPlan(plan, receipt(true));
+    await act(() => answer('send_back'));
+    await waitFor(() => expect(diagnosticSpy.mock.calls.map(call => String(call[2])))
+      .toContain('factory_keep_planning_line_not_due'));
   });
 });
 

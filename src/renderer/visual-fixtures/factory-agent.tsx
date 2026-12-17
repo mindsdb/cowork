@@ -380,8 +380,8 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     return Response.json({ items: SIGN_OFF_EVENTS, as_of_seq: 40, epoch: 1, more: false });
   }
   if (signOffCase && continueRoute.test(url.pathname)) {
-    return init?.method === 'POST' ? Response.json({ delivery: 'window', ask_id: SIGN_OFF_ASK.ask_id })
-      : Response.json({ due: signOffCase === 'signed', ask_id: signOffCase === 'signed' ? SIGN_OFF_ASK.ask_id : null });
+    return init?.method === 'POST' ? Response.json({ delivery: 'window', ask_id: SIGN_OFF_ASK.ask_id, line: 'sign_off' })
+      : Response.json(signOffCase === 'signed' ? { due: true, ask_id: SIGN_OFF_ASK.ask_id, line: 'sign_off' } : { due: false, ask_id: null, line: null });
   }
   const shared = sharedContextRoute.exec(url.pathname);
   if (shared) return Response.json({ project_id: shared[1], enabled: false });
