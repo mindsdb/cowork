@@ -4270,7 +4270,7 @@ describe('the Library folder contract with the sidecar', () => {
      rather than reading as "Couldn’t save that change". */
   it.each([
     ['library_folder_project_folder', 'location', true,
-      'This folder overlaps /Users/me/code/auth, this project’s own folder (its Location), where its agents edit files without asking. Pick a folder outside it, or move this project’s chats to a new project with Move to project and Move everything, then delete this project.'],
+      'This folder overlaps /Users/me/code/auth, this project’s own folder (its working folder), where its agents edit files without asking. Pick a folder outside it, or move this project’s chats to a new project with Move to project and Move everything, then delete this project.'],
     ['library_folder_project_folder', 'listed', true,
       'This folder overlaps /Users/me/code/auth, a folder this project lists, where its agents edit files without asking. Remove it from this project’s folders in this dialog, or pick a folder outside it.'],
     ['library_folder_project_folder', 'repository', true,

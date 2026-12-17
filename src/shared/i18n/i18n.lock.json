@@ -152185,36 +152185,36 @@
   },
   "factory:projectSettings.libraryFolder.refusals.clash.thisLocation": {
     "de": {
-      "from": "d14432050dd8",
-      "text": "44bef0d02960"
+      "from": "e4733da6b142",
+      "text": "d42d1864b1e2"
     },
     "es": {
-      "from": "d14432050dd8",
-      "text": "35ba05d9a633"
+      "from": "e4733da6b142",
+      "text": "1216afe06236"
     },
     "fr": {
-      "from": "d14432050dd8",
-      "text": "a127fe881cc5"
+      "from": "e4733da6b142",
+      "text": "c9642cd8c3b9"
     },
     "it": {
-      "from": "d14432050dd8",
-      "text": "f47e068eff5c"
+      "from": "e4733da6b142",
+      "text": "5bfbbefcd064"
     },
     "ja": {
-      "from": "d14432050dd8",
-      "text": "cd8848942f10"
+      "from": "e4733da6b142",
+      "text": "a948c20669ef"
     },
     "ko": {
-      "from": "d14432050dd8",
-      "text": "2f15fa25bb47"
+      "from": "e4733da6b142",
+      "text": "5246f2392250"
     },
     "pt-BR": {
-      "from": "d14432050dd8",
-      "text": "820bde58fb9a"
+      "from": "e4733da6b142",
+      "text": "bc983c861494"
     },
     "zh-CN": {
-      "from": "d14432050dd8",
-      "text": "53eca0d84ef8"
+      "from": "e4733da6b142",
+      "text": "144883a90235"
     }
   },
   "factory:projectSettings.libraryFolder.refusals.clash.thisRepository": {

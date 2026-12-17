@@ -2279,7 +2279,7 @@ export type LibraryFolderRefusal = (typeof LIBRARY_FOLDER_REFUSALS)[number];
 
 /* What kind of folder a Library folder Save's overlap refusal clashed with,
    as cowork-server's LibraryFolderClashKind names them: a project's own
-   folder (its Location), a folder a project lists, a checkout with no remote
+   folder (its working folder), a folder a project lists, a checkout with no remote
    that a project names, another project's extra folder, or another project's
    Library folder. */
 export const LIBRARY_FOLDER_CLASH_KINDS = ['location', 'listed', 'repository', 'extra', 'library'] as const;
