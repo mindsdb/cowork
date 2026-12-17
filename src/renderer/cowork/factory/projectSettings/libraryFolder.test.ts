@@ -12,12 +12,18 @@ vi.mock('../../../platform/host', async (original) => ({
 import { MalformedBody } from '../health/parseHelpers';
 import {
   LibraryFolderError, libraryFolderFailure, lookForNewFiles, parseLibraryFolder, parseLibraryFolderListing,
-  parseLibraryFolderPlan, parseRefusal, planLibraryFolder, readLibraryFolder, saveLibraryFolder, shortPagePath,
+  parseLibraryFolderPlan, parseRefusal, parseRun, planLibraryFolder, readLibraryFolder, runGoes, saveLibraryFolder, shortPagePath,
 } from './libraryFolder';
 
 const SETTING = {
   project_id: 'alpha', folder: '/Users/me/notes', saved_at: '2026-12-09T20:00:00Z',
   listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: 50_000, entry_limit: 1_000_000, project_page_files: [],
+  run: null,
+};
+/* A Save's run as the sidecar answers it while it lists. */
+const LISTING_RUN = {
+  id: 7, kind: 'save', phase: 'listing', found: 3_200, total: 3_200, done: 1_200, listed: 1_100, unlisted_files: 0, unread_folders: 0,
+  skipped_files: [], failed_in: null, reason: null,
 };
 const COUNTS = { unlisted_files: 0, unread_folders: 0, skipped_files: [] };
 const OVER_LIMIT_AT = '2026-12-09T21:00:00Z';
@@ -47,8 +53,8 @@ afterEach(() => vi.restoreAllMocks());
 
 
 /* An overlap refusal of each shape the sidecar sends. */
-const OWN_LOCATION = {
-  error: 'library_folder_project_folder', project_name: 'auth', folder: '/Users/me/auth', folder_kind: 'location', this_project: true,
+const OWN_LISTED = {
+  error: 'library_folder_project_folder', project_name: 'auth', folder: '/Users/me/auth', folder_kind: 'listed', this_project: true,
 } as const;
 const OTHER_EXTRA = {
   error: 'library_folder_project_folder', project_name: 'billing', folder: '/Users/me/shared', folder_kind: 'extra', this_project: false,
@@ -134,6 +140,53 @@ describe("the Library folder's answers", () => {
     expect(() => parseLibraryFolder(body)).toThrow(MalformedBody);
   });
 
+  it('reads a run of each phase, and a setting that carries one', () => {
+    const finding = { ...LISTING_RUN, phase: 'finding', total: null, done: 0, listed: 0 };
+    const watches = { ...LISTING_RUN, phase: 'watches', done: 3_200, listed: 3_200 };
+    const listed = {
+      ...LISTING_RUN, kind: 'look', phase: 'listed', done: 3_200, listed: 3_195, unlisted_files: 5, unread_folders: 1,
+      skipped_files: [{ path: 'a.md', reason: 'not_utf8' }, { path: 'b.md', reason: 'too_large' }],
+    };
+    const listedNoTotal = { ...listed, kind: 'start', total: null };
+    const failed = { ...LISTING_RUN, phase: 'failed', failed_in: 'listing', reason: 'library_folder_unreadable' };
+    const failedUnnamed = { ...LISTING_RUN, phase: 'failed', total: null, failed_in: 'finding', reason: null };
+    for (const run of [finding, LISTING_RUN, watches, listed, listedNoTotal, failed, failedUnnamed]) {
+      expect(parseRun(run)).toEqual(run);
+      expect(parseLibraryFolder({ ...SETTING, run })).toEqual({ ...SETTING, run });
+    }
+    expect([finding, LISTING_RUN, watches, listed, failed].map((run) => runGoes(parseRun(run))))
+      .toEqual([true, true, true, false, false]);
+  });
+
+  it("drops a run's skipped file whose reason this build doesn't name, as a Look's answer does", () => {
+    const run = { ...LISTING_RUN, phase: 'listed', skipped_files: [{ path: 'a.md', reason: 'binary' }, { path: 'b.md', reason: 'name' }] };
+    expect(parseRun(run)).toEqual({ ...run, skipped_files: [{ path: 'b.md', reason: 'name' }] });
+  });
+
+  it.each([
+    ['a missing id', { ...LISTING_RUN, id: undefined }],
+    ['a kind the contract does not name', { ...LISTING_RUN, kind: 'sync' }],
+    ['a phase the contract does not name', { ...LISTING_RUN, phase: 'walking' }],
+    ['a negative count', { ...LISTING_RUN, done: -1 }],
+    ['a missing skipped count', { ...LISTING_RUN, unread_folders: undefined }],
+    ['no skipped files', { ...LISTING_RUN, skipped_files: undefined }],
+    ['a skipped file without its path', { ...LISTING_RUN, skipped_files: [{ reason: 'name' }] }],
+    ['a total while it finds files', { ...LISTING_RUN, phase: 'finding' }],
+    ['no total while it lists', { ...LISTING_RUN, total: null }],
+    ['no total while it waits for the watches', { ...LISTING_RUN, phase: 'watches', total: null }],
+    ['a failed run with no phase it stopped in', { ...LISTING_RUN, phase: 'failed' }],
+    ['a failed run with a reason the contract does not name', { ...LISTING_RUN, phase: 'failed', failed_in: 'listing', reason: 'disk_full' }],
+    ['a run that goes with a phase it stopped in', { ...LISTING_RUN, failed_in: 'listing' }],
+    ['an ended run with a reason', { ...LISTING_RUN, phase: 'listed', reason: 'library_folder_unreadable' }],
+  ])('refuses a run with %s', (_label, run) => {
+    expect(() => parseRun(run)).toThrow(MalformedBody);
+    expect(() => parseLibraryFolder({ ...SETTING, run })).toThrow(MalformedBody);
+  });
+
+  it('refuses a setting without its run', () => {
+    expect(() => parseLibraryFolder({ ...SETTING, run: undefined })).toThrow(MalformedBody);
+  });
+
   it('reads the project page files a Save handed over, in kind order', () => {
     const handed = { ...SETTING, project_page_files: [{ path: 'README.md', kind: 'readme' }, { path: 'log.md', kind: 'log' }] };
     expect(parseLibraryFolder(handed)).toEqual(handed);
@@ -175,7 +228,7 @@ describe("the Library folder's answers", () => {
       .toEqual({ error: 'library_folder_memory_folder' });
     expect(parseRefusal({ error: 'library_folder_agent_config' })).toEqual({ error: 'library_folder_agent_config' });
     expect(parseRefusal({ ...IN_USE, other: 1 })).toEqual(IN_USE);
-    expect(parseRefusal(OWN_LOCATION)).toEqual(OWN_LOCATION);
+    expect(parseRefusal(OWN_LISTED)).toEqual(OWN_LISTED);
     expect(parseRefusal(OTHER_EXTRA)).toEqual(OTHER_EXTRA);
     expect(parseRefusal({ error: 'library_folder_too_large', limit: 50_000 }))
       .toEqual({ error: 'library_folder_too_large', limit: 50_000 });
@@ -199,15 +252,16 @@ describe("the Library folder's answers", () => {
 
   it.each([
     ['an unknown code', { error: 'library_folder_unknown' }],
-    ['a project refusal without its project', { ...OWN_LOCATION, project_name: undefined }],
-    ['a project refusal without its folder', { ...OWN_LOCATION, folder: undefined }],
-    ['a project refusal with an empty folder', { ...OWN_LOCATION, folder: '' }],
-    ['a project refusal without its folder kind', { ...OWN_LOCATION, folder_kind: undefined }],
-    ['a project refusal with a folder kind the contract does not name', { ...OWN_LOCATION, folder_kind: 'worktree' }],
-    ['a project refusal without whether it is this project', { ...OWN_LOCATION, this_project: undefined }],
-    ['a project refusal whose this_project is not a boolean', { ...OWN_LOCATION, this_project: 'true' }],
+    ['a project refusal without its project', { ...OWN_LISTED, project_name: undefined }],
+    ['a project refusal without its folder', { ...OWN_LISTED, folder: undefined }],
+    ['a project refusal with an empty folder', { ...OWN_LISTED, folder: '' }],
+    ['a project refusal without its folder kind', { ...OWN_LISTED, folder_kind: undefined }],
+    ['a project refusal with a folder kind the contract does not name', { ...OWN_LISTED, folder_kind: 'worktree' }],
+    ['a project refusal without whether it is this project', { ...OWN_LISTED, this_project: undefined }],
+    ['a project refusal whose this_project is not a boolean', { ...OWN_LISTED, this_project: 'true' }],
     ["a project refusal for this project's own extra folder, which the sidecar saves", { ...OTHER_EXTRA, this_project: true }],
-    ['a project refusal for a Library folder', { ...OWN_LOCATION, folder_kind: 'library', this_project: false }],
+    ["a project refusal for this project's own working folder, which the sidecar saves", { ...OWN_LISTED, folder_kind: 'location' }],
+    ['a project refusal for a Library folder', { ...OWN_LISTED, folder_kind: 'library', this_project: false }],
     ['an in-use refusal without its project', { ...IN_USE, project_name: undefined }],
     ['an in-use refusal without its folder', { ...IN_USE, folder: undefined }],
     ['an in-use refusal for a folder other than a Library folder', { ...IN_USE, folder_kind: 'location' }],
@@ -267,9 +321,10 @@ describe("the Library folder's answers", () => {
     expect(await readLibraryFolder({ projectId: id, signal: new AbortController().signal })).toEqual(SETTING);
     answer = () => Response.json({ project_page_files: [] });
     expect(await planLibraryFolder({ projectId: id, folder: '/Users/me/notes' })).toEqual({ project_page_files: [] });
+    answer = () => Response.json({ ...SETTING, run: LISTING_RUN });
+    expect(await saveLibraryFolder({ projectId: id, folder: '/Users/me/notes', handOver }), 'the Save answers the setting with its run')
+      .toEqual({ ...SETTING, run: LISTING_RUN });
     answer = () => Response.json({ ...SETTING, listed: 2, unlisted_files: 1 });
-    expect(await saveLibraryFolder({ projectId: id, folder: '/Users/me/notes', handOver }))
-      .toEqual({ ...SETTING, listed: 2, ...COUNTS, unlisted_files: 1 });
     expect(await lookForNewFiles({ projectId: id })).toEqual({ ...SETTING, listed: 2, ...COUNTS, unlisted_files: 1 });
     expect(sent).toEqual([
       { method: 'GET', url: folderUrl, body: undefined, contentType: null },

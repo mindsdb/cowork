@@ -1,6 +1,7 @@
 /*
  * Factory's own project: the last project the user picked in a Start box's
- * chip or in the coordinator page's switcher. Factory's views read it before
+ * chip or in the side bar's project switcher, or the one the window followed
+ * to when it opened another project's item. Factory's views read it before
  * the project last open in Cowork mode, so the Coordinator row, the Library
  * and both Start boxes open on the project the user picked in Factory.
  *

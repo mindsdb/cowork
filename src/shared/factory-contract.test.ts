@@ -328,8 +328,8 @@ import {
   COWORK_TOOLS, SIDELOAD_PATH, type AgentLatestPage, type SideloadAnswer,
   FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
   LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, PROJECT_PAGE_KINDS,
-  LIBRARY_FOLDER_CLASH_KINDS, LIBRARY_SKIP_REASONS, LIBRARY_SKIPPED_FILES_LIMIT, type LibraryFolderClashKind,
-  type LibraryFolderRefusal, type LibraryFolderRefused, type SkippedFile,
+  LIBRARY_FOLDER_CLASH_KINDS, LIBRARY_FOLDER_RUN_KINDS, LIBRARY_FOLDER_RUN_PHASES, LIBRARY_SKIP_REASONS, LIBRARY_SKIPPED_FILES_LIMIT,
+  type LibraryFolderClashKind, type LibraryFolderRefusal, type LibraryFolderRefused, type LibraryFolderRun, type SkippedFile,
   type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderSave,
   type ProjectLibraryFolderPlan, type ProjectLibraryFolderPlanRequest, type ProjectPageFile, type ProjectPageFileOffer,
   type ProjectPageHandOver,
@@ -348,7 +348,7 @@ import {
   type DraftPr, type WorkItemChangeRefusal, parsePlanRestart,
 } from './factory-contract';
 import {
-  parseLibraryFolder, parseLibraryFolderListing, parseLibraryFolderPlan, parseRefusal,
+  parseLibraryFolder, parseLibraryFolderListing, parseLibraryFolderPlan, parseRefusal, parseRun,
 } from '../renderer/cowork/factory/projectSettings/libraryFolder';
 import {
   AGENT_SKILLS as SKILL_AGENT_SKILLS_FIXTURE, BUILT_IN as SKILL_BUILT_IN_FIXTURE, FACTORY_SKILL_SLUGS as SKILL_SLUGS_FIXTURE,
@@ -726,7 +726,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(ENGINE_WITHDRAWALS).toEqual([
       'Agent withdrew the request', 'Approval could not start', 'Agent withdrew the question', 'Agent interrupted',
       'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed', 'Superseded by a newer request',
-      'Request canceled',
+      'Request canceled', 'Denied by another hook',
     ]);
   });
 
@@ -929,6 +929,28 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(handoff.proposal?.suggestion).toEqual({
       by: 'start_work', pick: { harness: 'claude_code', model: 'opus', effort: 'max', ultracode: true },
     } satisfies ProposalSuggestion);
+  }, 30_000);
+
+  /* A queued ask names the open ask that holds it, which its card links to
+     and its row follows (earlierAsk in FactoryAskCards.tsx). A field this
+     build drops, or one the sidecar renames, leaves the link off and the
+     row in the wrong place with no load error. */
+  it.skipIf(!sidecar)("reads the ask that holds a queued ask as the paired sidecar serves it", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.ask_records import OpenAsk',
+      'from cowork.factory.schemas import FactoryState, TodayTotals',
+      'at = "2026-12-16T12:00:00Z"',
+      'common = dict(kind="sign_off", session_id="build", project_id="p1", source="mcp", agent_name="Build", work_item_id="w1",',
+      '              harness="claude_code", repeatedly_asking=False, repeatedly_asking_until=None, answerable_in=["inbox"], opened_at=at)',
+      'holder = OpenAsk(ask_id="holder", summary="Check the parser.", queue_blocked=False, queue_blocked_by=None, opened_seq=4, **common)',
+      'held = OpenAsk(ask_id="held", summary="Check the tests.", queue_blocked=True, queue_blocked_by="holder", opened_seq=5, **common)',
+      'state = FactoryState(as_of_seq=5, epoch=1, open_asks=[holder, held], today=TodayTotals(since=at))',
+      'print(state.model_dump_json())',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [holder, held] = parseInboxSnapshot(JSON.parse(output)).open_asks;
+    expect([holder.queue_blocked, holder.queue_blocked_by ?? null]).toEqual([false, null]);
+    expect([held.queue_blocked, held.queue_blocked_by]).toEqual([true, 'holder']);
   }, 30_000);
 
   /* A draft PR ask's push and PR, and the answers its card sends. The
@@ -4227,7 +4249,7 @@ describe('the Library folder contract with the sidecar', () => {
     LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_SKIPPED_FILES_LIMIT,
   };
 
-  it('pins the routes, the limits, the over-limit kinds, the skip reasons and the refusal codes', () => {
+  it('pins the routes, the limits, the over-limit kinds, the skip reasons, the refusal codes and the run kinds and phases', () => {
     expect(folderValues).toEqual({
       FACTORY_PROJECT_LIBRARY_FOLDER_PATH: '/api/v1/factory/projects/{project_id}/library-folder',
       FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH: '/api/v1/factory/projects/{project_id}/library-folder/listing',
@@ -4249,20 +4271,20 @@ describe('the Library folder contract with the sidecar', () => {
     ]);
     expect(PROJECT_PAGE_KINDS).toEqual(['readme', 'context', 'state', 'log']);
     expect(LIBRARY_FOLDER_CLASH_KINDS).toEqual(['location', 'listed', 'repository', 'extra', 'library']);
+    expect(LIBRARY_FOLDER_RUN_KINDS).toEqual(['save', 'look', 'start']);
+    expect(LIBRARY_FOLDER_RUN_PHASES).toEqual(['finding', 'listing', 'watches', 'listed', 'failed']);
   });
 
   /* Each overlap refusal the sidecar sends, read as the window reads a 409
      and worded as the row words it, so a renamed field or kind fails here
      rather than reading as "Couldn’t save that change". */
   it.each([
-    ['library_folder_project_folder', 'location', true,
-      'This folder overlaps /Users/me/code/auth, this project’s own folder (its Location), where its agents edit files without asking. Pick a folder outside it, or move this project’s chats to a new project with Move to project and Move everything, then delete this project.'],
     ['library_folder_project_folder', 'listed', true,
       'This folder overlaps /Users/me/code/auth, a folder this project lists, where its agents edit files without asking. Remove it from this project’s folders in this dialog, or pick a folder outside it.'],
     ['library_folder_project_folder', 'repository', true,
       'This folder overlaps /Users/me/code/auth, one of this project’s repositories with no remote, where its agents edit files without asking. Remove it from this project’s repositories in this dialog, or pick a folder outside it.'],
     ['library_folder_project_folder', 'location', false,
-      'This folder overlaps /Users/me/code/auth, the Location of billing, whose agents edit files there without asking. Pick a folder outside it.'],
+      'This folder overlaps /Users/me/code/auth, the working folder of billing, whose agents edit files there without asking. Pick a folder outside it.'],
     ['library_folder_project_folder', 'listed', false,
       'This folder overlaps /Users/me/code/auth, a folder that billing lists, whose agents edit files there without asking. Remove it from the folders of billing in its Project settings, or pick a folder outside it.'],
     ['library_folder_project_folder', 'repository', false,
@@ -4304,7 +4326,10 @@ describe('the Library folder contract with the sidecar', () => {
   it('keeps every field of each body the sidecar reads or writes', () => {
     expectTypeOf<keyof ProjectLibraryFolder>().toEqualTypeOf<
       'project_id' | 'folder' | 'saved_at' | 'listed_at' | 'over_limit_at' | 'over_limit' | 'file_limit' | 'entry_limit'
-      | 'project_page_files'>();
+      | 'project_page_files' | 'run'>();
+    expectTypeOf<keyof LibraryFolderRun>().toEqualTypeOf<
+      'id' | 'kind' | 'phase' | 'found' | 'total' | 'done' | 'listed' | 'unlisted_files' | 'unread_folders' | 'skipped_files'
+      | 'failed_in' | 'reason'>();
     expectTypeOf<keyof ProjectPageFile>().toEqualTypeOf<'path' | 'kind'>();
     expectTypeOf<Exclude<keyof ProjectLibraryFolderListing, keyof ProjectLibraryFolder>>().toEqualTypeOf<
       'listed' | 'unlisted_files' | 'unread_folders' | 'skipped_files'>();
@@ -4319,16 +4344,33 @@ describe('the Library folder contract with the sidecar', () => {
 
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
   it.skipIf(!sidecar)("matches the paired sidecar's Library folder routes, limits, refusals and bodies", () => {
+    /* A Save's run that stopped on a refusal while it listed, so the sidecar
+       validates a phase it stopped in and a reason. */
+    const failedRun = {
+      id: 7, kind: 'save', phase: 'failed', found: 3_200, total: 3_200, done: 1_250, listed: 1_200, unlisted_files: 0,
+      unread_folders: 0, skipped_files: [] as SkippedFile[], failed_in: 'listing', reason: 'library_folder_unreadable',
+    } satisfies LibraryFolderRun;
     const saved = {
       project_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', folder: '/Users/me/notes', saved_at: '2026-12-09T20:00:00Z',
       listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: LIBRARY_FOLDER_FILE_LIMIT,
-      entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, project_page_files: [{ path: 'log.md', kind: 'log' }],
+      entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, project_page_files: [{ path: 'log.md', kind: 'log' }], run: failedRun,
     } satisfies ProjectLibraryFolder;
-    /* A listing that found the folder over the entry limit, so the sidecar
+    /* A run of each other kind and phase, as the GET answers them. */
+    const runs = [
+      { ...failedRun, kind: 'start', phase: 'finding', total: null, done: 0, listed: 0, failed_in: null, reason: null },
+      { ...failedRun, kind: 'look', phase: 'listing', failed_in: null, reason: null },
+      { ...failedRun, phase: 'watches', done: 3_200, listed: 3_195, failed_in: null, reason: null },
+      {
+        ...failedRun, phase: 'listed', done: 3_200, listed: 3_195, unlisted_files: 5, unread_folders: 1, failed_in: null, reason: null,
+        skipped_files: LIBRARY_SKIP_REASONS.map((reason) => ({ path: `skipped/${reason}.md`, reason })),
+      },
+    ] satisfies LibraryFolderRun[];
+    /* A Look that found the folder over the entry limit, so the sidecar
        validates a named over-limit kind as well as none, with counts of the
-       files and folders it skipped and a skipped file for each reason. */
+       files and folders it skipped and a skipped file for each reason, and
+       the setting before any run. */
     const listing = {
-      ...saved, over_limit_at: '2026-12-09T20:00:01Z', over_limit: 'entries', listed: 0, unlisted_files: 5, unread_folders: 1,
+      ...saved, over_limit_at: '2026-12-09T20:00:01Z', over_limit: 'entries', run: null, listed: 0, unlisted_files: 5, unread_folders: 1,
       skipped_files: LIBRARY_SKIP_REASONS.map((reason) => ({ path: `skipped/${reason}.md`, reason })),
     } satisfies ProjectLibraryFolderListing;
     const sha256 = 'a'.repeat(64);
@@ -4345,7 +4387,6 @@ describe('the Library folder contract with the sidecar', () => {
       { error: 'library_folder_worktrees_folder' },
       { error: 'library_folder_memory_folder' },
       { error: 'library_folder_agent_config' },
-      { error: 'library_folder_project_folder', project_name: 'notes', folder: '/Users/me/notes', folder_kind: 'location', this_project: true },
       { error: 'library_folder_project_folder', project_name: 'notes', folder: '/Users/me/notes/a', folder_kind: 'listed', this_project: true },
       { error: 'library_folder_project_folder', project_name: 'notes', folder: '/Users/me/repo', folder_kind: 'repository', this_project: true },
       { error: 'library_folder_project_folder', project_name: 'docs', folder: '/Users/me/docs', folder_kind: 'location', this_project: false },
@@ -4375,7 +4416,8 @@ describe('the Library folder contract with the sidecar', () => {
       '    ProjectLibraryFolderListing, ProjectLibraryFolderPlan, ProjectLibraryFolderPlanRequest,',
       '    ProjectLibraryFolderSave)',
       'from cowork.factory.library_folder_routes import router',
-      'saved, listing, save, plan_request, plan, refusals = json.load(sys.stdin)',
+      'from cowork.factory.library_folder_runs import LibraryFolderRun',
+      'saved, runs, listing, save, plan_request, plan, refusals = json.load(sys.stdin)',
       'def dump(model, body):',
       '    return model.model_validate(body).model_dump(mode="json")',
       'print(json.dumps({',
@@ -4384,40 +4426,47 @@ describe('the Library folder contract with the sidecar', () => {
       '  "skip_reasons": list(get_args(contract.LibrarySkipReason)),',
       '  "refusals": list(get_args(contract.LibraryFolderRefusal)),',
       '  "clash_kinds": list(get_args(contract.LibraryFolderClashKind)),',
+      '  "run_kinds": list(get_args(contract.LibraryFolderRunKind)),',
+      '  "run_phases": list(get_args(contract.LibraryFolderRunPhase)),',
       '  "routes": sorted([m, FACTORY_PREFIX + r.path, r.response_model.__name__] for r in router.routes for m in r.methods),',
       '  "saved": dump(ProjectLibraryFolder, saved),',
+      '  "runs": [dump(LibraryFolderRun, run) for run in runs],',
       '  "listing": dump(ProjectLibraryFolderListing, listing),',
       '  "save": dump(ProjectLibraryFolderSave, save),',
       '  "plan_request": dump(ProjectLibraryFolderPlanRequest, plan_request),',
       '  "plan": dump(ProjectLibraryFolderPlan, plan),',
       '  "refused": [LIBRARY_FOLDER_REFUSED.validate_python(body).model_dump(mode="json") for body in refusals],',
       '  "fields": {model.__name__: sorted(model.model_fields) for model in',
-      '             (ProjectLibraryFolder, ProjectLibraryFolderListing, ProjectLibraryFolderSave,',
+      '             (ProjectLibraryFolder, LibraryFolderRun, ProjectLibraryFolderListing, ProjectLibraryFolderSave,',
       '              ProjectLibraryFolderPlanRequest, ProjectLibraryFolderPlan)},',
       '}))',
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source,
-      ...Object.keys(folderValues)], { input: JSON.stringify([saved, listing, save, planRequest, plan, refusals]), encoding: 'utf8', timeout: 25_000 });
+      ...Object.keys(folderValues)], { input: JSON.stringify([saved, runs, listing, save, planRequest, plan, refusals]), encoding: 'utf8', timeout: 25_000 });
     const contract = JSON.parse(output);
     expect(contract.values).toEqual(folderValues);
     expect(contract.limits).toEqual([...LIBRARY_FOLDER_LIMITS]);
     expect(contract.skip_reasons).toEqual([...LIBRARY_SKIP_REASONS]);
     expect(contract.refusals).toEqual([...LIBRARY_FOLDER_REFUSALS]);
     expect(contract.clash_kinds).toEqual([...LIBRARY_FOLDER_CLASH_KINDS]);
+    expect(contract.run_kinds).toEqual([...LIBRARY_FOLDER_RUN_KINDS]);
+    expect(contract.run_phases).toEqual([...LIBRARY_FOLDER_RUN_PHASES]);
     expect(contract.routes).toEqual([
       ['GET', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolder'],
-      ['PATCH', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolderListing'],
+      ['PATCH', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolder'],
       ['POST', FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, 'ProjectLibraryFolderListing'],
       ['POST', FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, 'ProjectLibraryFolderPlan'],
     ]);
     expect(contract.fields).toEqual({
       ProjectLibraryFolder: Object.keys(saved).sort(),
+      LibraryFolderRun: Object.keys(failedRun).sort(),
       ProjectLibraryFolderListing: Object.keys(listing).sort(),
       ProjectLibraryFolderSave: Object.keys(save).sort(),
       ProjectLibraryFolderPlanRequest: Object.keys(planRequest).sort(),
       ProjectLibraryFolderPlan: Object.keys(plan).sort(),
     });
     expect(parseLibraryFolder(contract.saved)).toEqual(saved);
+    expect(contract.runs.map(parseRun)).toEqual(runs);
     expect(parseLibraryFolderListing(contract.listing)).toEqual(listing);
     expect(contract.save).toEqual(save);
     expect(contract.plan_request).toEqual(planRequest);

@@ -501,7 +501,8 @@
       "workItemClosed": "未启动：工作项已关闭",
       "answeredOnPage": "已撤回 · 已在页面上答复",
       "dismissed": "已关闭",
-      "requestCanceled": "请求已取消"
+      "requestCanceled": "请求已取消",
+      "deniedByAnotherHook": "另一个权限钩子拒绝了此请求"
     },
     "repeatedUnknown": "一个智能体正在反复发出请求",
     "openTerminal": "打开终端",
@@ -797,7 +798,7 @@
       "final": "保存后，你将无法更改或移除资料库文件夹。",
       "confirm": {
         "title": "要保存此资料库文件夹吗？",
-        "message": "Cowork 会将此项目的页面复制到 {path}，将其中已有的 Markdown 文件列为页面，并将新页面保存在那里。",
+        "message": "Cowork 会将此项目的页面复制到 {path}，将其中已有的 Markdown 文件列为页面，并将新页面保存在那里。此项目的智能体可以读取和更改此文件夹中的文件。",
         "final": "Cowork 通过此路径找到该文件夹，因此请将它保留在此路径下。保存后，你将无法更改或移除资料库文件夹。",
         "save": "保存文件夹"
       },
@@ -835,10 +836,9 @@
         "memoryFolder": "这是 Claude Code 记忆文件夹或设置文件夹、其中的文件夹或包含它的文件夹，智能体会不经询问就在那里保存文件。请选择其他文件夹。",
         "agentConfig": "这是其他智能体或工具的设置文件夹、其中的文件夹或包含它的文件夹，在这里编辑页面会更改这些设置。请选择其他文件夹。",
         "clash": {
-          "thisLocation": "此文件夹与 {folder} 重叠，这是此项目自身的文件夹（其位置），其智能体会直接在那里编辑文件，不会询问。请选择其外的文件夹，或者用“移至项目”和“全部移动”把此项目的对话移到新项目，然后删除此项目。",
           "thisListed": "此文件夹与 {folder} 重叠，这是此项目列出的文件夹，其智能体会直接在那里编辑文件，不会询问。请在此对话框中将它从此项目的文件夹中移除，或选择其外的文件夹。",
           "thisRepository": "此文件夹与 {folder} 重叠，这是此项目没有远程的仓库之一，其智能体会直接在那里编辑文件，不会询问。请在此对话框中将它从此项目的仓库中移除，或选择其外的文件夹。",
-          "otherLocation": "此文件夹与 {folder} 重叠，这是 {project} 的位置，其智能体会直接在那里编辑文件，不会询问。请选择其外的文件夹。",
+          "otherLocation": "此文件夹与 {folder} 重叠，这是 {project} 的工作文件夹，其智能体会直接在那里编辑文件，不会询问。请选择其外的文件夹。",
           "otherListed": "此文件夹与 {folder} 重叠，这是 {project} 列出的文件夹，其智能体会直接在那里编辑文件，不会询问。请在 {project} 的项目设置中将它从文件夹中移除，或选择其外的文件夹。",
           "otherRepository": "此文件夹与 {folder} 重叠，这是 {project} 没有远程的仓库，其智能体会直接在那里编辑文件，不会询问。请在 {project} 的项目设置中将它从仓库中移除，或选择其外的文件夹。",
           "otherExtra": "此文件夹与 {folder} 重叠，这是 {project} 的额外文件夹，其智能体会直接在那里读写，不会询问。请在 {project} 的项目设置中将它从额外文件夹中移除，或选择其外的文件夹。"
@@ -878,6 +878,16 @@
           "state": "状态",
           "log": "日志"
         }
+      },
+      "run": {
+        "finding": "正在查找 Markdown 文件：目前已找到 {found, number} 个",
+        "listing": "正在列出文件：{done, number}/{total, plural, other {# 个}}",
+        "watches": "正在设置文件夹的监视…",
+        "saveStopped": "保存在{phase, select, finding {查找文件} watches {设置文件夹的监视} other {列出文件}}时停止，已列出 {total, plural, other {# 个}}文件中的 {listed, number} 个。{reason}“查找新文件”会列出其余文件。",
+        "saveStoppedSoFar": "保存在{phase, select, finding {查找文件} watches {设置文件夹的监视} other {列出文件}}时停止，已列出 {listed, plural, other {# 个}}文件。{reason}“查找新文件”会列出其余文件。",
+        "listingStopped": "列出操作在{phase, select, finding {查找文件} watches {设置文件夹的监视} other {列出文件}}时停止，已列出 {total, plural, other {# 个}}文件中的 {listed, number} 个。{reason}“查找新文件”会列出其余文件。",
+        "listingStoppedSoFar": "列出操作在{phase, select, finding {查找文件} watches {设置文件夹的监视} other {列出文件}}时停止，已列出 {listed, plural, other {# 个}}文件。{reason}“查找新文件”会列出其余文件。",
+        "unnamed": "Cowork 无法确定错误原因，例如磁盘已满。"
       }
     },
     "sharedContext": {
@@ -1673,6 +1683,7 @@
     "startFailed": "无法启动协调者。请重试。",
     "checkRepositories": "请检查项目的代码仓库设置，然后重试。",
     "placeholder": "向协调者提问",
+    "placeholderStart": "发送将启动 {project} 的协调者",
     "noMessages": "还没有消息。",
     "terminalWaits": "协调者启动后，其终端会显示在这里。",
     "started": "经你批准，已在 {title} 上启动 {agent}",
@@ -2006,7 +2017,7 @@
       "effort": "投入程度",
       "openFor": "已开启"
     },
-    "pickProject": "选择一个项目以查看其协调者。"
+    "pickProject": "在侧边栏中选择一个项目，即可查看其协调员。"
   },
   "mindsHubLaunch": {
     "title": "无法启动 Claude · MindsHub",
@@ -2147,5 +2158,14 @@
     "retryClosed": "此消息无法再次发送。请将其标为已解决。",
     "resolveFailed": "无法将此消息标为已解决。请稍后重试。",
     "reconnecting": "正在重新连接… 消息截至 {time}"
+  },
+  "projectSwitcher": {
+    "label": "项目",
+    "projects": "项目",
+    "none": "无项目",
+    "trigger": "项目：{name}。切换项目",
+    "triggerElsewhere": "项目：{name}。其他项目中有 {count, plural, other {# 个请求}}在等待。切换项目",
+    "needsYou": "{count, plural, other {# 个请求需要你处理}}",
+    "projectSettings": "项目设置"
   }
 }

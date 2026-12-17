@@ -118,8 +118,8 @@ describe('NewProjectModal folder selection', () => {
     launch.checkExtraFolders.mockResolvedValue([{ kind: 'clear' }]);
   });
 
-  it('says the Location is fixed only once a folder is picked, and Clear takes the line away', async () => {
-    const FIXED = /You can’t change or clear the Location after you create the project\. To use another folder, make a new project and move this project’s chats to it with Move to project\./;
+  it('says the working folder is fixed only once a folder is picked, and Clear takes the line away', async () => {
+    const FIXED = /You can’t change or clear the working folder after you create the project\. To use another folder, make a new project and move this project’s chats to it with Move to project\./;
     open();
     expect(screen.queryByText(FIXED)).toBeNull();
     expect(screen.getByText('By default Cowork creates a new folder for the project.')).toBeTruthy();
@@ -127,7 +127,7 @@ describe('NewProjectModal folder selection', () => {
     fireEvent.click(screen.getByRole('button', { name: CHOOSE }));
     await waitFor(() => screen.getByText('/Users/me/Documents/notes'));
     const help = screen.getByText(FIXED);
-    expect(help.textContent).toMatch(/^The agent works on the files already in this folder\./);
+    expect(help.textContent).toMatch(/^This project’s chats and agents work on the files in this folder, where they are\./);
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(screen.queryByText(FIXED)).toBeNull();
@@ -392,7 +392,7 @@ describe('NewProjectModal folder selection', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  /* The server refuses a Location with a 400 that names why in
+  /* The server refuses a working folder with a 400 that names why in
      X-MindsHub-Error-Code and the resolved folder in X-MindsHub-Error-Folder;
      api.js puts both on the error it throws. */
   const refused = (code, folder, detail = 'Refused in English.') => Object.assign(new Error(detail), {
@@ -400,9 +400,9 @@ describe('NewProjectModal folder selection', () => {
   });
 
   it.each([
-    ['location_agent_config', '/Users/me', 'Cowork can’t use /Users/me as this project’s Location. It is, holds or sits inside a folder with your agents’ settings or keys, such as ~/.ssh or ~/.claude, and a project’s agents edit files in its Location without asking. Choose another folder.'],
-    ['location_cowork_data', '/Users/me/.anton', 'Cowork can’t use /Users/me/.anton as this project’s Location. It is, holds or sits inside a folder where Cowork keeps its own data and keys, such as ~/.anton. Choose another folder.'],
-    ['location_project_folder', '/Users/me/Projects/billing', 'Cowork can’t use /Users/me/Projects/billing as this project’s Location. It is, holds or sits inside another project’s folder or extra folder, and two projects’ agents would edit the same files. Choose another folder.'],
+    ['location_agent_config', '/Users/me', 'Cowork can’t use /Users/me as this project’s working folder. It is, holds or sits inside a folder with your agents’ settings or keys, such as ~/.ssh or ~/.claude, and a project’s agents edit files in its working folder without asking. Choose another folder.'],
+    ['location_cowork_data', '/Users/me/.anton', 'Cowork can’t use /Users/me/.anton as this project’s working folder. It is, holds or sits inside a folder where Cowork keeps its own data and keys, such as ~/.anton. Choose another folder.'],
+    ['location_project_folder', '/Users/me/Projects/billing', 'Cowork can’t use /Users/me/Projects/billing as this project’s working folder. It is, holds or sits inside another project’s folder or extra folder, and two projects’ agents would edit the same files. Choose another folder.'],
   ])('names the refused folder and says why for %s', async (code, folder, message) => {
     api.createProject.mockRejectedValue(refused(code, folder));
     const { onClose, onCreated } = open();
@@ -416,14 +416,14 @@ describe('NewProjectModal folder selection', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('names the picked folder when a Location refusal carries no folder', async () => {
+  it('names the picked folder when a working folder refusal carries no folder', async () => {
     api.createProject.mockRejectedValue(refused('location_cowork_data', null));
     open();
     fireEvent.click(screen.getByRole('button', { name: CHOOSE }));
     await waitFor(() => screen.getByText('/Users/me/Documents/notes'));
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 
-    expect(await screen.findByText(/^Cowork can’t use \/Users\/me\/Documents\/notes as this project’s Location\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^Cowork can’t use \/Users\/me\/Documents\/notes as this project’s working folder\./)).toBeInTheDocument();
   });
 
   it('shows the server’s text for any other 400', async () => {
@@ -434,16 +434,16 @@ describe('NewProjectModal folder selection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 
     expect(await screen.findByText('A reason this dialog predates.')).toBeInTheDocument();
-    expect(screen.queryByText(/as this project’s Location/)).toBeNull();
+    expect(screen.queryByText(/as this project’s working folder/)).toBeNull();
   });
 
-  it('keeps the folder picked after a Location refusal, so the next Create sends it again', async () => {
+  it('keeps the folder picked after a working folder refusal, so the next Create sends it again', async () => {
     api.createProject.mockRejectedValueOnce(refused('location_agent_config', '/Users/me/Documents/notes'));
     const { onCreated } = open();
     fireEvent.click(screen.getByRole('button', { name: CHOOSE }));
     await waitFor(() => screen.getByText('/Users/me/Documents/notes'));
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
-    await screen.findByText(/^Cowork can’t use \/Users\/me\/Documents\/notes as this project’s Location\./);
+    await screen.findByText(/^Cowork can’t use \/Users\/me\/Documents\/notes as this project’s working folder\./);
 
     expect(screen.getByTitle('/Users/me/Documents/notes')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Change folder' })).toBeEnabled();
@@ -497,7 +497,7 @@ describe('NewProjectModal folder selection', () => {
     await waitFor(() => screen.getByText('/Users/me/claude-home'));
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 
-    await waitFor(() => screen.getByText(/Cowork can’t use \/Users\/me\/claude-home as this project’s Location\. It is, holds or sits inside a folder with your agents’ settings or keys/));
+    await waitFor(() => screen.getByText(/Cowork can’t use \/Users\/me\/claude-home as this project’s working folder\. It is, holds or sits inside a folder with your agents’ settings or keys/));
     expect(launch.checkExtraFolders).toHaveBeenCalledWith(['/Users/me/claude-home']);
     expect(api.createProject).not.toHaveBeenCalled();
     expect(screen.getByText('/Users/me/claude-home')).toBeTruthy();

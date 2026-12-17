@@ -259,6 +259,7 @@
     "note": "메모",
     "startLine": "시작 지시문",
     "staged": "변경 사항은 재개할 때 저장됩니다.",
+    "details": "자세히",
     "resumePair": "코디네이터와 함께 재개",
     "start": "시작",
     "startAgent": "새 에이전트 시작",

@@ -1449,6 +1449,31 @@ describe("a hosted Claude Code agent's page", () => {
     expect(first.compareDocumentPosition(await card('touch older.txt')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  /* Claude Code keeps a prompt that arrives while a dialog is open waiting
+     behind it, so of two prompts its Terminal shows the older one, and the
+     next one once the older one's answer is sent. */
+  it("puts the oldest open prompt still unanswered, the one its Terminal shows, first among its open cards", async () => {
+    const closed = permission('closed', 'touch closed.txt', { opened_seq: 1, opened_at: minutesAgo(20), state: 'answered', decision: 'allow_once' });
+    const oldest = permission('oldest', 'touch oldest.txt', { opened_seq: 2, opened_at: minutesAgo(10) });
+    const middle = permission('middle', 'touch middle.txt', { opened_seq: 3, opened_at: minutesAgo(5) });
+    const newest = permission('newest', 'touch newest.txt', { opened_seq: 4, opened_at: minutesAgo(1) });
+    const shown = () => screen.getAllByRole('group', { name: /touch / }).map(row => row.getAttribute('data-factory-ask'));
+    const page = (asks: FactoryAsk[]) => <FactoryAgentTab {...props} inbox={{ ...loaded, asks }} receipt={AGENT} />;
+    const view = render(page([newest, closed, oldest, middle]));
+    await card('touch oldest.txt');
+    expect(shown()).toEqual(['oldest', 'newest', 'middle']);
+    /* The oldest one's Allow is sent, so its dialog has left the Terminal for the next. */
+    const sent = { sent_at: minutesAgo(0), decision: 'allow_once' };
+    view.rerender(page([newest, closed, { ...oldest, ...sent }, middle]));
+    expect(shown()).toEqual(['middle', 'newest', 'oldest']);
+    /* An Allow whose dialog still shows waits in the Terminal again. */
+    view.rerender(page([newest, closed, { ...oldest, ...sent, terminal_reason: 'still_asks' }, middle]));
+    expect(shown()).toEqual(['oldest', 'newest', 'middle']);
+    /* With every answer sent, the oldest comes first. */
+    view.rerender(page([newest, oldest, middle].map(open => ({ ...open, ...sent }))));
+    expect(shown()).toEqual(['oldest', 'newest', 'middle']);
+  });
+
   it("puts the prompt waiting in its Terminal before an older hand-off, so a tall card never hides it", async () => {
     const gate = ask('gate', { kind: 'sign_off', opened_seq: 4, opened_at: minutesAgo(10), session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
       handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true }, summary: 'Check the parser.' });

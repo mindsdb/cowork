@@ -374,6 +374,8 @@ export default function Sidebar({
   factoryDot = false,
   factoryBody = null,
   factoryFooterNotice = null,
+  // Factory's project switcher, above the footer's line and the account's plan line.
+  factoryFoot = null,
   factoryRail = null,
   activeRoute,
   activeTaskId,
@@ -1225,6 +1227,9 @@ export default function Sidebar({
             Above the workspace control, which stays docked with the account row. */}
         {/* The plan and its upgrade sit right above the usage they explain.
             Factory keeps the plan line, which is the account's, without the gauge. */}
+        {/* Factory's project switcher sits above the footer's line, with the
+            account's plan line and the account row below it. */}
+        {factoryRoute && factoryFoot && <div className="px-2.5 pb-2">{factoryFoot}</div>}
         {showsUserMenu && <SidebarPlanStatus />}
         {showsUserMenu && !factoryRoute && <UsageGaugeBar onManage={() => onNavigate('settings:usage')} />}
 

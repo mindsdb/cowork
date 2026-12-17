@@ -501,7 +501,8 @@
       "workItemClosed": "No iniciado: el elemento de trabajo se cerró",
       "answeredOnPage": "Retirada · respondida en la página",
       "dismissed": "Descartada",
-      "requestCanceled": "Se canceló la solicitud"
+      "requestCanceled": "Se canceló la solicitud",
+      "deniedByAnotherHook": "Otro hook de permisos denegó la solicitud"
     },
     "repeatedUnknown": "Un agente está enviando solicitudes repetidas",
     "openTerminal": "Abrir Terminal",
@@ -797,7 +798,7 @@
       "final": "No puedes cambiar ni quitar la carpeta de la biblioteca después de guardarla.",
       "confirm": {
         "title": "¿Guardar esta carpeta de la biblioteca?",
-        "message": "Cowork copia las páginas de este proyecto en {path}, muestra como páginas los archivos Markdown que ya hay allí y guarda allí las páginas nuevas.",
+        "message": "Cowork copia las páginas de este proyecto en {path}, muestra como páginas los archivos Markdown que ya hay allí y guarda allí las páginas nuevas. Los agentes de este proyecto pueden leer y cambiar los archivos de esta carpeta.",
         "final": "Mantén la carpeta en esta ruta, porque Cowork la busca allí. No puedes cambiar ni quitar la carpeta de la biblioteca después de guardarla.",
         "save": "Guardar carpeta"
       },
@@ -835,10 +836,9 @@
         "memoryFolder": "La carpeta de memoria o la carpeta de configuración de Claude Code es esta carpeta, una carpeta dentro de ella o una carpeta que la contiene, y los agentes guardan allí archivos sin preguntar. Elige otra carpeta.",
         "agentConfig": "La carpeta de configuración de otro agente o herramienta es esta carpeta, una carpeta dentro de ella o una carpeta que la contiene, y editar páginas aquí cambiaría esa configuración. Elige otra carpeta.",
         "clash": {
-          "thisLocation": "Esta carpeta se superpone con {folder}, la carpeta propia de este proyecto (su ubicación), donde sus agentes editan archivos sin preguntar. Elige una carpeta fuera de ella, o mueve los chats de este proyecto a un proyecto nuevo con «Mover a un proyecto» y «Mover todo», y luego elimina este proyecto.",
           "thisListed": "Esta carpeta se superpone con {folder}, una carpeta que incluye este proyecto, donde sus agentes editan archivos sin preguntar. Quítala de las carpetas de este proyecto en este cuadro de diálogo, o elige una carpeta fuera de ella.",
           "thisRepository": "Esta carpeta se superpone con {folder}, uno de los repositorios sin remoto de este proyecto, donde sus agentes editan archivos sin preguntar. Quítalo de los repositorios de este proyecto en este cuadro de diálogo, o elige una carpeta fuera de él.",
-          "otherLocation": "Esta carpeta se superpone con {folder}, la ubicación de {project}, cuyos agentes editan archivos allí sin preguntar. Elige una carpeta fuera de ella.",
+          "otherLocation": "Esta carpeta se superpone con {folder}, la carpeta de trabajo de {project}, cuyos agentes editan archivos allí sin preguntar. Elige una carpeta fuera de ella.",
           "otherListed": "Esta carpeta se superpone con {folder}, una carpeta que incluye {project}, cuyos agentes editan archivos allí sin preguntar. Quítala de las carpetas de {project} en su Configuración del proyecto, o elige una carpeta fuera de ella.",
           "otherRepository": "Esta carpeta se superpone con {folder}, un repositorio sin remoto de {project}, cuyos agentes editan archivos allí sin preguntar. Quítalo de los repositorios de {project} en su Configuración del proyecto, o elige una carpeta fuera de él.",
           "otherExtra": "Esta carpeta se superpone con {folder}, una carpeta adicional de {project}, cuyos agentes leen y escriben allí sin preguntar. Quítala de las Carpetas adicionales de {project} en su Configuración del proyecto, o elige una carpeta fuera de ella."
@@ -878,6 +878,16 @@
           "state": "Estado",
           "log": "Registro"
         }
+      },
+      "run": {
+        "finding": "Buscando archivos Markdown: {found, number} hasta ahora",
+        "listing": "Listando {done, number} de {total, plural, one {# archivo} other {# archivos}}",
+        "watches": "Preparando la vigilancia de la carpeta…",
+        "saveStopped": "El guardado se detuvo mientras {phase, select, finding {buscaba archivos} watches {preparaba la vigilancia de la carpeta} other {listaba archivos}}, después de {listed, number} de {total, plural, one {# archivo} other {# archivos}}. {reason} Buscar archivos nuevos lista el resto.",
+        "saveStoppedSoFar": "El guardado se detuvo mientras {phase, select, finding {buscaba archivos} watches {preparaba la vigilancia de la carpeta} other {listaba archivos}}, después de {listed, plural, one {# archivo} other {# archivos}}. {reason} Buscar archivos nuevos lista el resto.",
+        "listingStopped": "El listado se detuvo mientras {phase, select, finding {buscaba archivos} watches {preparaba la vigilancia de la carpeta} other {listaba archivos}}, después de {listed, number} de {total, plural, one {# archivo} other {# archivos}}. {reason} Buscar archivos nuevos lista el resto.",
+        "listingStoppedSoFar": "El listado se detuvo mientras {phase, select, finding {buscaba archivos} watches {preparaba la vigilancia de la carpeta} other {listaba archivos}}, después de {listed, plural, one {# archivo} other {# archivos}}. {reason} Buscar archivos nuevos lista el resto.",
+        "unnamed": "Cowork no pudo identificar el error, como un disco lleno."
       }
     },
     "sharedContext": {
@@ -1673,6 +1683,7 @@
     "startFailed": "No se pudo iniciar el coordinador. Inténtalo de nuevo.",
     "checkRepositories": "Revisa la configuración de los repositorios del proyecto y vuelve a intentarlo.",
     "placeholder": "Pregunta al coordinador",
+    "placeholderStart": "Enviar inicia el coordinador de {project}",
     "noMessages": "Todavía no hay mensajes.",
     "terminalWaits": "El terminal del coordinador aparece aquí cuando se inicia.",
     "started": "{agent} iniciado en {title}, tras tu aprobación",
@@ -2006,7 +2017,7 @@
       "effort": "Esfuerzo",
       "openFor": "Abierto desde hace"
     },
-    "pickProject": "Elige un proyecto para ver su coordinador."
+    "pickProject": "Elige un proyecto en la barra lateral para ver su coordinador."
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub no pudo iniciarse",
@@ -2147,5 +2158,14 @@
     "retryClosed": "Este mensaje no se puede volver a enviar. Resuélvelo.",
     "resolveFailed": "No se pudo resolver el mensaje. Inténtalo otra vez en un momento.",
     "reconnecting": "Reconectando… tus mensajes a las {time}"
+  },
+  "projectSwitcher": {
+    "label": "Proyecto",
+    "projects": "Proyectos",
+    "none": "Sin proyecto",
+    "trigger": "Proyecto: {name}. Cambiar de proyecto",
+    "triggerElsewhere": "Proyecto: {name}. {count, plural, one {# solicitud espera} other {# solicitudes esperan}} en otros proyectos. Cambiar de proyecto",
+    "needsYou": "{count, plural, one {# solicitud te necesita} other {# solicitudes te necesitan}}",
+    "projectSettings": "Configuración del proyecto"
   }
 }

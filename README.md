@@ -1,6 +1,6 @@
 # MindsHub Cowork - Frontend
 
-New to the Engineering Factory on this branch? Start at [FACTORY-START.md](FACTORY-START.md).
+New to the Engineering Factory on this branch? To use it, install the Preview build and follow the [getting-started guide](docs/factory/getting-started.md). To build it from source, start at [FACTORY-START.md](FACTORY-START.md), and see [Work on Factory](docs/factory/contributing.md) before you open a pull request.
 
 In Factory, an idle Claude Code agent can wake when another agent sends it mail. Open **Messages** on the agent to read the exchange. When a permission rule or a message loop holds a wake, **Deliver now** sends the displayed instruction through the agent's normal input queue. A stopped agent holds its messages until it resumes.
 
@@ -43,9 +43,9 @@ On a Factory work item, click the title or press F2 to rename it. Enter saves an
 
 Once you answer an ask, or it's withdrawn or expires, it leaves the work item page and the agent page. The work item's **History** pill and the agent's **History** tab list each closed ask, newest first, with your answer and any note you sent back. **Details** opens the ask read-only.
 
-## A project's Location
+## A project's working folder
 
-In **New project**, **Use an existing folder** makes a folder you already have the project's Location, where its chats and agents work and edit files without asking. Cowork refuses a folder that is, holds or sits inside your agents' settings or keys (such as `~/.ssh`, `~/.claude` or `~/.config`, so your home folder too), Cowork's own data (such as `~/.anton`), or another project's folder or extra folder. This includes a settings folder that `CLAUDE_CONFIG_DIR` or `CODEX_HOME` moves in your login shell, which the desktop checks before it asks the sidecar. The message names the folder and says why. Pick another folder, such as a notes folder or a repository checkout.
+In **New project**, **Use an existing folder** makes a folder you already have the project's **Working folder**, where its chats and agents work and edit files without asking. Factory's agents work in worktrees of the project's repositories, and in this folder only when the project has none. Cowork refuses a folder that is, holds or sits inside your agents' settings or keys (such as `~/.ssh`, `~/.claude` or `~/.config`, so your home folder too), Cowork's own data (such as `~/.anton`), or another project's folder or extra folder. This includes a settings folder that `CLAUDE_CONFIG_DIR` or `CODEX_HOME` moves in your login shell, which the desktop checks before it asks the sidecar. The message names the folder and says why. Pick another folder, such as a notes folder or a repository checkout.
 
 ## Shared projects
 
@@ -540,6 +540,8 @@ A Claude Code agent's permission ask offers "Allow once" and "Deny" in the Inbox
 A Claude Code question that the Inbox can't answer, such as one whose multi-select option label holds ", ", still shows its question's text on its card, its rows and the macOS banner, and in End agent's and Done's lists, and you answer it only in its Terminal.
 
 A question of more than one line, from any agent or the coordinator, names itself by its first line, as plain text, on its card's heading, its rows, the macOS banner and those lists. A `TLDR;` line with words names it instead. The card and its Details draw the rest as Markdown under the heading. Once it expires, its card keeps that one line, with a Details that opens the rest.
+
+A stopped agent's **Resume** opens its note in a popover, drawn as Markdown, with any HTML in it shown as text. A long note shows its start, and **Details** under it shows the rest in place. **Edit** shows the note's Markdown as written, and **Save note** keeps it as you typed it.
 
 Factory's side bar groups and its Work items list read one snapshot of `GET /api/v1/factory/state`, then reread it on each event-stream frame (`src/renderer/cowork/factory/inbox/useFactoryInbox.ts`). Each work item's row carries a progress line: one bar segment per agent of its kind of work, then the current agent and its step, as "Build · Plan". Three segments mean Start work, then Build (Debug for a Debug), then Review; General has Start work and Answer, a PR review has one, and a Fix my PR has one, Review (`src/renderer/cowork/factory/flow.ts`). Each segment reads done, waiting on the user, running, or plain for an idle or not-yet-started agent (`src/renderer/cowork/factory/inbox/progress.ts`). While Build runs parts, the label adds "N of M parts done", or "N failed" while a part has failed. A to-do and a draft show no bar: in Work items, their step column reads "To-do", their kind column their kind of work, and their state column the day each was added, as "added Mon". While the pointer or keyboard focus is on a list, rows keep their place and the "N updates · show them" line counts the changes that would move or rewrite one. Each held row's progress line still changes in place.
 

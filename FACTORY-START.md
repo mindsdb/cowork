@@ -2,12 +2,12 @@
 
 The Engineering Factory is a build of MindsHub Cowork, on the `factory-m0` branch, that starts coding agents on your work and follows them. Each agent's questions and approvals land in one Inbox, and what it writes lands in a Library you can read.
 
-This page gets you from nothing to your first agent. [FACTORY-DEV.md](FACTORY-DEV.md) has everything else.
+This page gets you from nothing to your first agent, on a build you make from source. To use Factory without building it, install the Preview build and follow the [getting-started guide](docs/factory/getting-started.md) instead. [FACTORY-DEV.md](FACTORY-DEV.md) has everything else, and [Work on Factory](docs/factory/contributing.md) has the rules for a Factory pull request.
 
 ## What you need
 
 - An Apple silicon Mac with the Xcode Command Line Tools, Node 22, npm, [uv](https://docs.astral.sh/uv/) and Python 3.12.
-- Claude Code 2.1.337 or later, installed and signed in: `claude --version` prints the version, and `/status` in a plain `claude` session names your organization. In `~/.claude/settings.json`, set `"permissions": { "defaultMode": "default" }`, keeping the file's other settings, so your agents' permission asks reach the Inbox. It applies to every Claude Code session on your Mac.
+- Claude Code 2.1.337 or later, installed and signed in: `claude --version` prints the version, and `/status` in a plain `claude` session names your organization. Factory starts each Claude Code agent in Claude Code's default permission mode, so its permission asks reach the Inbox, and your Claude Code settings stay as you set them.
 - A MindsHub account, the one you sign in to Cowork with.
 - A GitHub account with an SSH key to clone Cowork, cowork-server and Anton.
 

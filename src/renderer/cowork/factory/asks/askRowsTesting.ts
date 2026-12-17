@@ -24,6 +24,11 @@ function nameOf(element: HTMLElement, role: 'group' | 'button'): string {
   return name;
 }
 
+/** The elements whose words name `element`, in order (aria-labelledby). */
+export function namedBy(element: Element): HTMLElement[] {
+  return (element.getAttribute('aria-labelledby') ?? '').split(' ').filter(Boolean).map(id => document.getElementById(id) as HTMLElement);
+}
+
 /** Opens the row's Details, or the only row's with no name, and returns
  * queries inside the popup. The button's name must be "Details" and the
  * whole of its row's name, so no two buttons on a page share it. */

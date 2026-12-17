@@ -501,7 +501,8 @@
       "workItemClosed": "Não iniciado: o item de trabalho foi fechado",
       "answeredOnPage": "Retirada · respondida na página",
       "dismissed": "Descartada",
-      "requestCanceled": "A solicitação foi cancelada"
+      "requestCanceled": "A solicitação foi cancelada",
+      "deniedByAnotherHook": "Outro hook de permissão negou a solicitação"
     },
     "repeatedUnknown": "Um agente está fazendo solicitações repetidas",
     "openTerminal": "Abrir o terminal",
@@ -797,7 +798,7 @@
       "final": "Não é possível alterar nem remover a pasta da biblioteca depois de salvá-la.",
       "confirm": {
         "title": "Salvar esta pasta da biblioteca?",
-        "message": "O Cowork copia as páginas deste projeto para {path}, lista como páginas os arquivos Markdown que já estão lá e salva as novas páginas lá.",
+        "message": "O Cowork copia as páginas deste projeto para {path}, lista como páginas os arquivos Markdown que já estão lá e salva as novas páginas lá. Os agentes deste projeto podem ler e alterar os arquivos desta pasta.",
         "final": "Mantenha a pasta neste caminho, porque o Cowork a procura lá. Não é possível alterar nem remover a pasta da biblioteca depois de salvá-la.",
         "save": "Salvar pasta"
       },
@@ -835,10 +836,9 @@
         "memoryFolder": "A pasta de memória ou a pasta de configurações do Claude Code é esta pasta, uma pasta dentro dela ou uma pasta que a contém, e os agentes salvam arquivos lá sem perguntar. Escolha outra pasta.",
         "agentConfig": "A pasta de configurações de outro agente ou ferramenta é esta pasta, uma pasta dentro dela ou uma pasta que a contém, e editar páginas aqui mudaria essas configurações. Escolha outra pasta.",
         "clash": {
-          "thisLocation": "Esta pasta se sobrepõe a {folder}, a pasta própria deste projeto (o Local dele), onde os agentes dele editam arquivos sem perguntar. Escolha uma pasta fora dela ou mova os chats deste projeto para um novo projeto com “Mover para um projeto” e “Mover tudo” e depois exclua este projeto.",
           "thisListed": "Esta pasta se sobrepõe a {folder}, uma pasta que este projeto lista, onde os agentes dele editam arquivos sem perguntar. Remova-a das pastas deste projeto nesta caixa de diálogo ou escolha uma pasta fora dela.",
           "thisRepository": "Esta pasta se sobrepõe a {folder}, um dos repositórios sem remoto deste projeto, onde os agentes dele editam arquivos sem perguntar. Remova-o dos repositórios deste projeto nesta caixa de diálogo ou escolha uma pasta fora dele.",
-          "otherLocation": "Esta pasta se sobrepõe a {folder}, o Local de {project}, cujos agentes editam arquivos ali sem perguntar. Escolha uma pasta fora dela.",
+          "otherLocation": "Esta pasta se sobrepõe a {folder}, a pasta de trabalho de {project}, cujos agentes editam arquivos ali sem perguntar. Escolha uma pasta fora dela.",
           "otherListed": "Esta pasta se sobrepõe a {folder}, uma pasta que {project} lista, cujos agentes editam arquivos ali sem perguntar. Remova-a das pastas de {project} nas Configurações do projeto dele ou escolha uma pasta fora dela.",
           "otherRepository": "Esta pasta se sobrepõe a {folder}, um repositório sem remoto de {project}, cujos agentes editam arquivos ali sem perguntar. Remova-o dos repositórios de {project} nas Configurações do projeto dele ou escolha uma pasta fora dele.",
           "otherExtra": "Esta pasta se sobrepõe a {folder}, uma pasta extra de {project}, cujos agentes leem e gravam ali sem perguntar. Remova-a das Pastas extras de {project} nas Configurações do projeto dele ou escolha uma pasta fora dela."
@@ -878,6 +878,16 @@
           "state": "Estado",
           "log": "Registro"
         }
+      },
+      "run": {
+        "finding": "Procurando arquivos Markdown: {found, number} até agora",
+        "listing": "Listando {done, number} de {total, plural, one {# arquivo} other {# arquivos}}",
+        "watches": "Configurando o monitoramento da pasta…",
+        "saveStopped": "O salvamento parou enquanto {phase, select, finding {procurava arquivos} watches {configurava o monitoramento da pasta} other {listava arquivos}}, depois de {listed, number} de {total, plural, one {# arquivo} other {# arquivos}}. {reason} Procurar arquivos novos lista o restante.",
+        "saveStoppedSoFar": "O salvamento parou enquanto {phase, select, finding {procurava arquivos} watches {configurava o monitoramento da pasta} other {listava arquivos}}, depois de {listed, plural, one {# arquivo} other {# arquivos}}. {reason} Procurar arquivos novos lista o restante.",
+        "listingStopped": "A listagem parou enquanto {phase, select, finding {procurava arquivos} watches {configurava o monitoramento da pasta} other {listava arquivos}}, depois de {listed, number} de {total, plural, one {# arquivo} other {# arquivos}}. {reason} Procurar arquivos novos lista o restante.",
+        "listingStoppedSoFar": "A listagem parou enquanto {phase, select, finding {procurava arquivos} watches {configurava o monitoramento da pasta} other {listava arquivos}}, depois de {listed, plural, one {# arquivo} other {# arquivos}}. {reason} Procurar arquivos novos lista o restante.",
+        "unnamed": "O Cowork não conseguiu identificar o erro, como um disco cheio."
       }
     },
     "sharedContext": {
@@ -1673,6 +1683,7 @@
     "startFailed": "Não foi possível iniciar o coordenador. Tente novamente.",
     "checkRepositories": "Confira as configurações dos repositórios do projeto e tente novamente.",
     "placeholder": "Pergunte ao coordenador",
+    "placeholderStart": "Enviar inicia o coordenador de {project}",
     "noMessages": "Ainda não há mensagens.",
     "terminalWaits": "O terminal do coordenador aparece aqui assim que ele inicia.",
     "started": "{agent} iniciado em {title}, após a sua aprovação",
@@ -2006,7 +2017,7 @@
       "effort": "Esforço",
       "openFor": "Aberto há"
     },
-    "pickProject": "Escolha um projeto para ver o coordenador dele."
+    "pickProject": "Escolha um projeto na barra lateral para ver o coordenador dele."
   },
   "mindsHubLaunch": {
     "title": "Não foi possível iniciar o Claude · MindsHub",
@@ -2147,5 +2158,14 @@
     "retryClosed": "Esta mensagem não pode ser enviada de novo. Resolva-a.",
     "resolveFailed": "Não foi possível resolver a mensagem. Tente outra vez em instantes.",
     "reconnecting": "Reconectando… suas mensagens atualizadas às {time}"
+  },
+  "projectSwitcher": {
+    "label": "Projeto",
+    "projects": "Projetos",
+    "none": "Nenhum projeto",
+    "trigger": "Projeto: {name}. Trocar de projeto",
+    "triggerElsewhere": "Projeto: {name}. {count, plural, one {# solicitação espera} other {# solicitações esperam}} em outros projetos. Trocar de projeto",
+    "needsYou": "{count, plural, one {# solicitação precisa de você} other {# solicitações precisam de você}}",
+    "projectSettings": "Configurações do projeto"
   }
 }

@@ -75,6 +75,7 @@ vi.mock('../factory/workPicks/api', async (original) => ({
 
 import {
   FACTORY_PROJECT_EXTRA_FOLDERS_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
+  type ProjectLibraryFolder,
 } from '../../../shared/factory-contract';
 import { useSkillLayers } from '../factory/skills/useSkillLayers';
 import { unsavedLibraryFolder } from '../factory/projectSettings/libraryFolderTesting';
@@ -136,14 +137,14 @@ describe('ProjectSettingsModal', () => {
     })));
   });
 
-  it('shows the saved project’s Location read-only under its name, and none while creating', async () => {
+  it('shows the saved project’s working folder read-only under its name, and none while creating', async () => {
     const previousFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => (String(url).endsWith('/projects/')
       ? Response.json([{ id: 'project-1', name: 'MindsHub', path: '/Users/me/Documents/mindshub', capabilities: { directoryIsExternal: true } }])
       : previousFetch(url))) as typeof fetch;
     try {
       const view = render(<ProjectSettingsModal open unified busy={false} project={project} connections={[]} onClose={vi.fn()} onSave={vi.fn()} />);
-      const location = await screen.findByRole('textbox', { name: 'Location' });
+      const location = await screen.findByRole('textbox', { name: 'Working folder' });
       expect(location).toHaveValue('/Users/me/Documents/mindshub');
       expect(location).toHaveAttribute('readonly');
       const name = screen.getByRole('textbox', { name: 'Project name' });
@@ -151,7 +152,7 @@ describe('ProjectSettingsModal', () => {
       view.unmount();
 
       render(<ProjectSettingsModal open busy={false} project={null} connections={[]} onClose={vi.fn()} onSave={vi.fn()} />);
-      expect(screen.queryByRole('textbox', { name: 'Location' })).toBeNull();
+      expect(screen.queryByRole('textbox', { name: 'Working folder' })).toBeNull();
     } finally {
       globalThis.fetch = previousFetch;
     }
@@ -684,7 +685,10 @@ describe('ProjectSettingsModal', () => {
       const method = init?.method ?? 'GET';
       if (url.endsWith(libraryRoute) && method === 'GET') return Response.json(unsaved);
       if (url.endsWith(libraryRoute) && method === 'PATCH') {
-        return Response.json({ ...unsaved, folder: '/work/notes', saved_at: '2026-12-17T05:00:00Z', listed: 0, unlisted_files: 0, unread_folders: 0 });
+        return Response.json({ ...unsaved, folder: '/work/notes', saved_at: '2026-12-17T05:00:00Z', run: {
+          id: 1, kind: 'save', phase: 'listed', found: 0, total: 0, done: 0, listed: 0, unlisted_files: 0, unread_folders: 0,
+          skipped_files: [], failed_in: null, reason: null,
+        } });
       }
       if (url.endsWith(extraRoute) && method === 'GET') return Response.json({ project_id: project.id, folders: [] });
       if (url.endsWith(planRoute) && method === 'POST') return Response.json({ project_page_files: [] });
@@ -721,6 +725,57 @@ describe('ProjectSettingsModal', () => {
       expect(checkLibraryFolder).toHaveBeenCalledExactlyOnceWith('/work/notes');
       expect(screen.getByRole('textbox', { name: 'Project name' }), 'the folder’s Save leaves the other edits unsaved').toHaveValue('Renamed');
       expect(onClose).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  /* The Save answers once the folder is saved, and the sidecar lists it in a
+     run of its own, which the folder's GET reports. Closing Project settings
+     mid-Save drops nothing, and opening it again shows that run. */
+  it('shows the Library folder Save’s progress again, and reads it again, when Project settings closes mid-Save and opens again', async () => {
+    const user = userEvent.setup();
+    const libraryRoute = FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', project.id);
+    const extraRoute = FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', project.id);
+    const planRoute = FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH.replace('{project_id}', project.id);
+    const unsaved = unsavedLibraryFolder(project.id);
+    const run = (done: number): ProjectLibraryFolder['run'] => (done === 0
+      ? { id: 5, kind: 'save', phase: 'finding', found: 1_200, total: null, done: 0, listed: 0, unlisted_files: 0, unread_folders: 0, skipped_files: [], failed_in: null, reason: null }
+      : { id: 5, kind: 'save', phase: 'listing', found: 3_200, total: 3_200, done, listed: done, unlisted_files: 0, unread_folders: 0, skipped_files: [], failed_in: null, reason: null });
+    let library = unsaved;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.endsWith(libraryRoute) && method === 'GET') return Response.json(library);
+      /* The Save's answer waits while its walk finds files. */
+      if (url.endsWith(libraryRoute) && method === 'PATCH') return new Promise<Response>(() => {});
+      if (url.endsWith(extraRoute) && method === 'GET') return Response.json({ project_id: project.id, folders: [] });
+      if (url.endsWith(planRoute) && method === 'POST') return Response.json({ project_page_files: [] });
+      throw new Error(`Unexpected ${method} ${url}`);
+    });
+    const reads = () => fetchSpy.mock.calls.filter(([input, init]) => String(input).endsWith(libraryRoute) && (init?.method ?? 'GET') === 'GET').length;
+    const dialog = (open: boolean) => <ProjectSettingsModal open={open} project={project} connections={[]} busy={false}
+      onClose={vi.fn()} onSave={vi.fn()} onOpenProjectKinds={vi.fn()} />;
+    pickCodeFolder.mockResolvedValueOnce({ ok: true, path: '/work/notes' });
+    try {
+      const view = render(dialog(true));
+      await user.click(await screen.findByRole('button', { name: 'Change folder… · Library folder' }));
+      await user.click(screen.getByRole('button', { name: 'Save folder… · Library folder' }));
+      library = { ...unsaved, run: run(0) };
+      await user.click(within(screen.getByRole('dialog', { name: 'Save this Library folder?' })).getByRole('button', { name: 'Save folder' }));
+      expect(await screen.findByText('Finding Markdown files: 1,200 so far', {}, { timeout: 1_000 })).toBeVisible();
+
+      view.rerender(dialog(false));
+      const closed = reads();
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1_100)); });
+      expect(reads(), 'closed Project settings reads nothing').toBe(closed);
+
+      library = { ...unsaved, folder: '/work/notes', saved_at: '2026-12-17T05:00:00Z', run: run(1_200) };
+      view.rerender(dialog(true));
+      expect(await screen.findByText('Listing 1,200 of 3,200 files')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Look for new files' })).toHaveAttribute('aria-disabled', 'true');
+      library = { ...library, run: run(2_000) };
+      expect(await screen.findByText('Listing 2,000 of 3,200 files', {}, { timeout: 1_500 }), 'the row reads the run again').toBeVisible();
     } finally {
       fetchSpy.mockRestore();
     }
