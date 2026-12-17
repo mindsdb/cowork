@@ -22,8 +22,14 @@
 #include <time.h>
 #include <unistd.h>
 
+/* How long the client waits for a hook's answer, from its start: a Claude
+   PermissionRequest up to a day, SessionEnd briefly, a Claude PostToolUse
+   for ExitPlanMode PlanStopMs, since its answer may stop the agent for a
+   restart, and any other hook ObservationMs
+   (src/main/factory/cowork-hook.ts's deadlineMs, PLAN_STOP_DEADLINE_MS and
+   OBSERVATION_DEADLINE_MS). */
 enum { MaxBody = 4 * 1024 * 1024, MaxFolder = 4096, MaxCredential = 128, SessionEndMs = 1200,
-       ObservationMs = 2500, PermissionMs = 86399500 };
+       ObservationMs = 2500, PlanStopMs = 55000, PermissionMs = 86399500 };
 
 /* The frame's first four bytes: "CWH" and the frame's version, 2. The relay
    writes them back once it has read the frame, before it runs the hook
@@ -193,24 +199,38 @@ static NSDictionary *json_object(NSData *data) {
     return [object isKindOfClass:NSDictionary.class] ? object : nil;
 }
 
+/* A string field of the hook's input, or nil when the input is no JSON
+   object or the field no string. */
+static NSString *string_field(NSDictionary *input, NSString *key) {
+    id value = input[key];
+    return [value isKindOfClass:NSString.class] ? value : nil;
+}
+
 /* The hook's event, or nil for an input that is no JSON object naming one. */
-static NSString *hook_event(NSData *body) {
-    id event = json_object(body)[@"hook_event_name"];
-    return [event isKindOfClass:NSString.class] ? event : nil;
+static NSString *hook_event(NSDictionary *input) {
+    return string_field(input, @"hook_event_name");
+}
+
+static int64_t answer_ms(Harness harness, NSString *event, NSString *tool) {
+    if (harness == ClaudeHook && [event isEqualToString:@"PermissionRequest"]) return PermissionMs;
+    if ([event isEqualToString:@"SessionEnd"]) return SessionEndMs;
+    if (harness == ClaudeHook && [event isEqualToString:@"PostToolUse"] && [tool isEqualToString:@"ExitPlanMode"]) return PlanStopMs;
+    return ObservationMs;
 }
 
 /* Sends the hook's frame on `fd` and prints what the hook may print: a
-   Claude PermissionRequest's decision, or a Codex SessionStart's
-   additionalContext, which the relay alone keeps of the sidecar's answer.
-   `key` is a Claude hook's session folder or a Codex hook's credential.
+   Claude PermissionRequest's decision or PostToolUse's answer, or a Codex
+   SessionStart's additionalContext, which the relay alone keeps of the
+   sidecar's answer (src/main/factory/cowork-hook.ts's ANSWERED_HOOKS).
+   `key` is a Claude hook's session folder or a Codex hook's credential, and
+   `tool` the tool a Claude hook names, which sets the wait (answer_ms).
    `wall_start` goes in the frame, so the relay stamps the hook with this
    client's start rather than its own accept. Returns true when the relay
    closed without reading the frame, so the caller runs the hook cold. */
-static bool forward_hook(int fd, Harness harness, const char *key, NSData *body, NSString *event,
+static bool forward_hook(int fd, Harness harness, const char *key, NSData *body, NSString *event, NSString *tool,
                          int64_t started, int64_t wall_start) {
     bool permission = harness == ClaudeHook && [event isEqualToString:@"PermissionRequest"];
-    int64_t deadline = started + (permission ? PermissionMs
-        : [event isEqualToString:@"SessionEnd"] ? SessionEndMs : ObservationMs);
+    int64_t deadline = started + answer_ms(harness, event, tool);
 
     size_t key_size = strlen(key);
     uint64_t wall = wall_start > 0 ? (uint64_t)wall_start : 0;
@@ -232,7 +252,8 @@ static bool forward_hook(int fd, Harness harness, const char *key, NSData *body,
     // Keep the write side open until the answer arrives: closing it signals
     // cancellation to Electron. EOF from the worker completes the response.
     NSData *answer = read_answer(fd, deadline, permission);
-    bool prints = harness == ClaudeHook ? permission : [event isEqualToString:@"SessionStart"];
+    bool prints = harness == ClaudeHook ? permission || [event isEqualToString:@"PostToolUse"]
+        : [event isEqualToString:@"SessionStart"];
     if (prints && json_object(answer) && nonblocking(STDOUT_FILENO)) {
         write_all(STDOUT_FILENO, answer.bytes, answer.length, deadline);
     }
@@ -348,7 +369,7 @@ static int run_codex(char **argv, int64_t started, int64_t wall_start) {
     bool valid = read_credential(credential, started + SessionEndMs);
     @autoreleasepool {
         NSData *body = nonblocking(STDIN_FILENO) ? read_bounded(STDIN_FILENO, started + SessionEndMs, -1, true) : nil;
-        NSString *event = hook_event(body);
+        NSString *event = hook_event(json_object(body));
         if (!valid || !event) return 0;
         bool unavailable = false;
         int fd = connect_relay(argv[1], started + SessionEndMs, &unavailable);
@@ -357,7 +378,7 @@ static int run_codex(char **argv, int64_t started, int64_t wall_start) {
             return 0;
         }
         signal(SIGPIPE, SIG_IGN);
-        bool refused = forward_hook(fd, CodexHook, credential, body, event, started, wall_start);
+        bool refused = forward_hook(fd, CodexHook, credential, body, event, nil, started, wall_start);
         close(fd);
         if (refused) run_cold(argv, wall_start, body, credential);
     }
@@ -392,8 +413,10 @@ int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
     @autoreleasepool {
         NSData *body = nonblocking(STDIN_FILENO) ? read_bounded(STDIN_FILENO, started + SessionEndMs, -1, false) : nil;
-        NSString *event = hook_event(body);
-        bool refused = event && forward_hook(fd, ClaudeHook, argv[5], body, event, started, wall_start);
+        NSDictionary *input = json_object(body);
+        NSString *event = hook_event(input);
+        bool refused = event && forward_hook(fd, ClaudeHook, argv[5], body, event, string_field(input, @"tool_name"),
+                                             started, wall_start);
         close(fd);
         if (refused) run_cold(argv, wall_start, body, NULL);
     }

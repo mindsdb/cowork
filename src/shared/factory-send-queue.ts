@@ -17,17 +17,20 @@ import {
   SESSION_ID_PATTERN,
   TRAY_NOTE_MAX_CHARS,
   TRAY_SEND_MAX_NOTES,
+  TRAY_HOLD_REASONS,
   type KeptAnswerItem,
   type KeptLine,
   type SendBox,
-  type TrayHoldReason,
 } from './factory-contract';
 import type { InputHoldCause, ScreenBlocker, SendNowOff } from './factory-tray';
 import { shortWorkItemId } from './factory-worktree';
 
 /* Why a queued item waits, as the sidecar or desktop main's own checks
-   answered at its latest release check. */
-export type SendHoldReason = TrayHoldReason;
+   answered at its latest release check: a tray send's hold
+   (TRAY_HOLD_REASONS), or `writer_working`, a plan's line that waits for the
+   writer's turn to end, since it never joins a running turn. */
+export const SEND_HOLD_REASONS = [...TRAY_HOLD_REASONS, 'writer_working'] as const;
+export type SendHoldReason = (typeof SEND_HOLD_REASONS)[number];
 
 /* The causes of an input_not_clear hold that the user's Send now never
    types over: a paste that hasn't ended, a dialog the writer's hooks
@@ -161,22 +164,28 @@ export interface SendQueueSnapshot {
    lists them: the window can't edit the line, and no box takes it back once
    it leaves the queue unsent. */
 export const FIXED_LINE_BOXES = [
-  'mail_delivery', 'sign_off_delivery', 'coordinator_prepare', 'coordinator_suggest', 'kept_ask',
+  'mail_delivery', 'sign_off_delivery', 'plan_delivery', 'coordinator_prepare', 'coordinator_suggest', 'kept_ask',
 ] as const satisfies readonly SendBox[];
 export type FixedLineBox = (typeof FIXED_LINE_BOXES)[number];
 /* The fixed lines that ask the project's coordinator about new work, each
    naming a work item or a to-do by its id. */
 export const COORDINATOR_LINE_BOXES = ['coordinator_prepare', 'coordinator_suggest'] as const satisfies readonly FixedLineBox[];
 export type CoordinatorLineBox = (typeof COORDINATOR_LINE_BOXES)[number];
+/* The answers to a Codex tab writer's plan that type a line: Approve build
+   plan and Keep planning. */
+export const PLAN_LINE_KINDS = ['plan_approved', 'keep_planning'] as const;
+export type PlanLineKind = (typeof PLAN_LINE_KINDS)[number];
 /* A text send's box, with what a fixed line carries: held mail's batch for
    `mail_delivery`, the answered sign-off whose line it types for
-   `sign_off_delivery`, the work item or to-do whose line it types for
-   the coordinator's boxes, and the kept card and its Ask again or Answer
-   for `kept_ask`, whose line the sidecar builds. */
+   `sign_off_delivery`, the answered plan and which of its lines for
+   `plan_delivery`, the work item or to-do whose line it types for the
+   coordinator's boxes, and the kept card and its Ask again or Answer for
+   `kept_ask`, whose line the sidecar builds. */
 export type SendBoxFields =
   | { readonly box: Exclude<SendBox, FixedLineBox> }
   | { readonly box: 'mail_delivery'; readonly mailBatchId: string }
   | { readonly box: 'sign_off_delivery'; readonly askId: string }
+  | { readonly box: 'plan_delivery'; readonly askId: string; readonly line: PlanLineKind }
   | { readonly box: CoordinatorLineBox; readonly workItemId: string }
   | { readonly box: 'kept_ask'; readonly askId: string; readonly kept: KeptLine };
 /* The window's text send to the hosted tab of `sessionId`. */
@@ -190,6 +199,17 @@ export const FACTORY_MAIL_DELIVERY_TEXT = 'Read your new messages with mail_read
    goes on after it. Mirrored as SIGN_OFF_LINE in cowork-server's
    cowork/factory/send_record_contracts.py. */
 export const SIGN_OFF_LINE = 'Sign off is recorded. Read sign_off with work_item_get and go on.';
+/* Desktop main supplies these words for the answer to a Codex tab writer's
+   plan, which the tab never shows: its approval, and Keep planning, whose
+   note the agent reads in plan_review, so no word the user typed is ever
+   typed as a command. Mirrored as PLAN_APPROVED_LINE, KEEP_PLANNING_LINE and
+   PLAN_LINES in cowork-server's cowork/factory/send_record_contracts.py. */
+export const PLAN_APPROVED_LINE = 'Your plan is approved. Read plan_review with work_item_get and go on.';
+export const KEEP_PLANNING_LINE = 'Keep planning. Read the note in plan_review with work_item_get, then report your revised plan.';
+export const PLAN_LINES: Readonly<Record<PlanLineKind, string>> = {
+  plan_approved: PLAN_APPROVED_LINE,
+  keep_planning: KEEP_PLANNING_LINE,
+};
 /* The lines desktop main types into the project's coordinator: the Start
    box's Start on a new work item, and Capture's Add or Start work on a new
    to-do. `{short_id}` stands for the id's first eight characters. Mirrored
@@ -297,6 +317,9 @@ export type SendQueueActionOutcome =
 export interface FactorySendQueueBridge {
   deliverMail?(sessionId: string, mailBatchId: string): Promise<SendTypeOutcome>;
   deliverSignOff?(sessionId: string, askId: string): Promise<SendTypeOutcome>;
+  /* Types the line of the answer `line` to the Codex tab writer's plan
+     `askId` into its hosted tab of `sessionId`. */
+  deliverPlanLine?(sessionId: string, askId: string, line: PlanLineKind): Promise<SendTypeOutcome>;
   /* Types the coordinator line of `box` for the work item or to-do
      `workItemId` into the coordinator's hosted tab of `sessionId`. The window
      names the box and the id, and desktop main builds the line. */
@@ -359,7 +382,8 @@ export function readKeptLine(value: unknown): KeptLine | null {
 /* The window's text send, only when every field has its type: a Cowork
    session id, a known box and well-formed text. A fixed line's box carries
    no text: its line comes from what the box names, held mail's batch, an
-   answered sign-off or a work item's id. Unknown fields are dropped.
+   answered sign-off, an answered plan and its line, or a work item's id.
+   Unknown fields are dropped.
    An empty, overlong or command text still reads, so desktop main can answer
    its own refusal for it. */
 export function readSendTypeRequest(value: unknown): SendTypeRequest | null {
@@ -372,6 +396,10 @@ export function readSendTypeRequest(value: unknown): SendTypeRequest | null {
   if (value.box === 'sign_off_delivery') {
     if (value.text !== undefined || !askId(value.askId)) return null;
     return { sessionId: value.sessionId, box: value.box, text: SIGN_OFF_LINE, askId: value.askId };
+  }
+  if (value.box === 'plan_delivery') {
+    if (value.text !== undefined || !askId(value.askId) || !isOneOf(PLAN_LINE_KINDS, value.line)) return null;
+    return { sessionId: value.sessionId, box: value.box, text: PLAN_LINES[value.line], askId: value.askId, line: value.line };
   }
   /* The sidecar builds a kept card's line, so the request carries none,
      and its text stays empty until the record's answer fills it. */

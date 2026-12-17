@@ -28,6 +28,7 @@ import {
   type SendRecordState,
   type SendRecordWrite,
   type TrayDelivery,
+  type TrayHoldReason,
   type TrayNotesEdit,
   type TrayPrompt,
   type TrayRefusal,
@@ -40,6 +41,7 @@ import {
 import {
   FIXED_LINE_BOXES,
   KEY_ECHO_MS,
+  SEND_HOLD_REASONS,
   SEND_QUEUE_EDIT_HOLD_MS,
   sendNowOverKeys,
   type QueuedItem, type ReturnedText, type SendHoldReason, type SendQueueAction, type SendQueueActionOutcome, type SendQueueSnapshot,
@@ -416,7 +418,7 @@ export interface SendQueue {
   act(action: SendQueueAction): Promise<SendQueueActionOutcome>;
   snapshot(): SendQueueSnapshot;
   /* tray-send.ts's TraySendQueue. */
-  waiting(sessionId: string): SendHoldReason | null;
+  waiting(sessionId: string): TrayHoldReason | null;
   fence(): JoinFence;
   join(send: TrayJoin, fence: JoinFence): void;
   /* The launcher's agentEnded: a resumable end keeps the tab's queue as
@@ -694,6 +696,13 @@ const UNAVAILABLE: Released = { kind: 'unavailable' };
 const TYPE_UNAVAILABLE: SendTypeOutcome = { kind: 'failed', failure: 'unavailable' };
 const NO_AGENT: SendTypeOutcome = { kind: 'refused', refusal: 'no_agent' };
 const NOT_DUE: SendTypeOutcome = { kind: 'refused', refusal: 'not_due' };
+
+/* The hold a send record's `queued` answer names, or null: a tray send's
+   hold, or `writer_working`, a plan's line that waits for the writer's turn
+   to end (`plan_line` in cowork-server). */
+function recordHoldOf(reason: unknown): SendHoldReason | null {
+  return isOneOf(SEND_HOLD_REASONS, reason) ? reason : null;
+}
 const ACT_UNAVAILABLE: SendQueueActionOutcome = { kind: 'failed', failure: 'unavailable' };
 const NOT_QUEUED: SendQueueActionOutcome = { kind: 'refused', refusal: 'not_queued' };
 const DIALOG_OPEN: SendQueueActionOutcome = { kind: 'refused', refusal: 'dialog_open' };
@@ -975,7 +984,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       state: 'queued', session_id: entry.sessionId, box: entry.box, text: entry.box === 'kept_ask' ? null : fromFirstKey(entry.text), reason: null, screen,
       send_now: sendNow, entered_at: null, retry,
       ...(entry.box === 'mail_delivery' ? { mail_batch_id: entry.mailBatchId } : {}),
-      ...(entry.box === 'sign_off_delivery' ? { ask_id: entry.askId } : {}),
+      ...(entry.box === 'sign_off_delivery' || entry.box === 'plan_delivery' ? { ask_id: entry.askId } : {}),
       ...(entry.box === 'kept_ask' ? { ask_id: entry.askId, kept: entry.kept } : {}),
       ...(entry.box === 'coordinator_prepare' || entry.box === 'coordinator_suggest' ? { work_item_id: entry.workItemId } : {}),
     };
@@ -1400,7 +1409,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       return LEFT;
     }
     if (answer.delivered === 'queued') {
-      const reason = holdReasonOf(answer.reason) ?? entry.reason;
+      const reason = recordHoldOf(answer.reason) ?? entry.reason;
       update(entry, reason, null, null, null);
       return sendsNow(mode) && reason === 'needs_you' ? DIALOG : { kind: 'held', reason, screen: null, cause: null, sendNowOff: null };
     }
@@ -1461,6 +1470,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       writerState: answer.writerState, askedSincePrompt: answer.askedSincePrompt, recentPrompts: answer.recentPrompts,
       sendAnyway: how.sendAnyway, sendNow: how.sendNow, screenOverKeys: how.screenOverKeys, target, postedAt, cancelled: how.cancelled,
       writing: how.writing,
+      ...(entry.box === 'plan_delivery' && entry.line === 'plan_approved' && { planGo: true }),
     });
   }
 
@@ -1535,12 +1545,14 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       if (answered.status === 409 && answered.refusal === 'send_record_closed') closed?.();
       const gone = (answered.status === 404 && answered.refusal === 'not_found') || answered.refusal === 'harness_not_supported';
       if (gone) return NO_AGENT;
-      /* A new Sign off record's claim refused: the line already went, or
-         isn't due (`claim_typed_line` in cowork-server's
-         cowork/factory/sign_off_line.py). So is a kept card's claim: the
-         card is no longer open or already sent, or doesn't offer the line
+      /* A new Sign off or plan record's claim refused: the line already
+         went, or isn't due (`claim_typed_line` in cowork-server's
+         cowork/factory/sign_off_line.py, `claim_plan_line` in
+         cowork/factory/plan_line.py). So is a kept card's claim: the card
+         is no longer open or already sent, or doesn't offer the line
          (`claim_kept_line` in cowork/factory/kept_asks.py). */
-      const claimRefused = (entry.box === 'sign_off_delivery' || entry.box === 'kept_ask') && answered.refusal === 'send_record_closed';
+      const claimRefused = (entry.box === 'sign_off_delivery' || entry.box === 'plan_delivery' || entry.box === 'kept_ask')
+        && answered.refusal === 'send_record_closed';
       return claimRefused ? NOT_DUE : TYPE_UNAVAILABLE;
     }
     const answer = answered.value;
@@ -1559,7 +1571,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
        head waits for. */
     const ahead = queues.get(request.sessionId)?.[0];
     if (answer.delivered === 'queued' || ahead) {
-      entry.reason = answer.delivered === 'queued' ? holdReasonOf(answer.reason) ?? entry.reason : ahead?.reason ?? entry.reason;
+      entry.reason = answer.delivered === 'queued' ? recordHoldOf(answer.reason) ?? entry.reason : ahead?.reason ?? entry.reason;
       add(entry);
       return { kind: 'queued', ...named, reason: entry.reason };
     }
@@ -1671,7 +1683,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       return (await terminalGone(entry, true)).kind === 'held' ? { kind: 'edited' } : NOT_QUEUED;
     }
     /* A `stopped` item waits for Resume whatever the sidecar answers. */
-    const reason = entry.reason === 'stopped' ? 'stopped' : answer.delivered === 'queued' ? holdReasonOf(answer.reason) ?? entry.reason : entry.reason;
+    const reason = entry.reason === 'stopped' ? 'stopped' : answer.delivered === 'queued' ? recordHoldOf(answer.reason) ?? entry.reason : entry.reason;
     entry.reason = reason;
     changed();
     return { kind: 'edited' };
@@ -1869,8 +1881,11 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
 
     snapshot,
 
+    /* A plan's line that waits for the writer's turn to end holds a tray
+       send behind it as a writer that takes no text yet. */
     waiting(sessionId) {
-      return queues.get(sessionId)?.[0]?.reason ?? null;
+      const reason = queues.get(sessionId)?.[0]?.reason ?? null;
+      return reason === 'writer_working' ? 'no_input_state' : reason;
     },
 
     fence,

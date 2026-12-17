@@ -23,11 +23,12 @@ import {
   type HostedTraySendAnswer as TraySendAnswer,
   type TraySendState,
   type TrayRefusal,
+  type TrayHoldReason,
   type TrayWriterHarness,
 } from '../../shared/factory-contract';
 import {
-  KEY_ECHO_MS, readSendTypeRequest, SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, type CoordinatorLineBox, type SendHoldReason, type SendQueueSnapshot,
-  type SendTypeRequest,
+  KEEP_PLANNING_LINE, KEY_ECHO_MS, PLAN_APPROVED_LINE, readSendTypeRequest, SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, type CoordinatorLineBox,
+  type SendQueueSnapshot, type SendTypeRequest,
 } from '../../shared/factory-send-queue';
 import type { InputHoldCause, SendNowOff, TraySendOutcome } from '../../shared/factory-tray';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../../shared/server-launch';
@@ -268,7 +269,7 @@ function trayJoin(overrides: Partial<TrayJoin> = {}): TrayJoin {
 }
 
 /* Queues a text send the sidecar holds for `reason`. */
-async function queueText(h: Harness, reason: SendHoldReason = 'no_input_state', text = 'run the tests again', sessionId = SESSION) {
+async function queueText(h: Harness, reason: TrayHoldReason = 'no_input_state', text = 'run the tests again', sessionId = SESSION) {
   const before = h.sidecar.recordWith;
   h.sidecar.recordWith = () => answered(recordAnswer({ delivered: 'queued', reason, writerState: null }));
   const outcome = await h.queue.type({ sessionId, box: 'chat_view', text });
@@ -278,7 +279,7 @@ async function queueText(h: Harness, reason: SendHoldReason = 'no_input_state', 
 }
 
 /* Queues one item of the kind, held for `reason`, and answers its id. */
-async function queueItem(h: Harness, kind: 'tray' | 'text', reason: SendHoldReason = 'no_input_state'): Promise<string> {
+async function queueItem(h: Harness, kind: 'tray' | 'text', reason: TrayHoldReason = 'no_input_state'): Promise<string> {
   if (kind === 'text') return queueText(h, reason);
   h.join(trayJoin({ reason }));
   return 'ts_1';
@@ -517,13 +518,74 @@ describe('the type IPC', () => {
     expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
   });
 
+  const planGo = { sessionId: SESSION, box: 'plan_delivery', text: PLAN_APPROVED_LINE, askId: 'plan-1', line: 'plan_approved' } as const;
+  const keepPlanning = { sessionId: SESSION, box: 'plan_delivery', text: KEEP_PLANNING_LINE, askId: 'plan-1', line: 'keep_planning' } as const;
+
+  /* The approval's typing switches a tab that started ask-first first (tray-send.ts). */
+  it('types the approval of a plan with the plan it names, as the plan’s go', async () => {
+    const h = harness();
+    h.terminal.harness = 'codex_tab';
+    expect(await h.queue.type(planGo)).toMatchObject({ kind: 'typed', id: RECORD_1 });
+    expect(h.sidecar.calls[0]).toMatchObject({ id: RECORD_1, body: { state: 'queued', box: 'plan_delivery', text: PLAN_APPROVED_LINE, ask_id: 'plan-1' } });
+    expect(h.typing.texts).toEqual([expect.objectContaining({ recordId: RECORD_1, text: PLAN_APPROVED_LINE, planGo: true })]);
+  });
+
+  it('types Keep planning’s line with no go', async () => {
+    const h = harness();
+    expect(await h.queue.type(keepPlanning)).toMatchObject({ kind: 'typed', id: RECORD_1 });
+    expect(h.sidecar.calls[0]).toMatchObject({ body: { box: 'plan_delivery', text: KEEP_PLANNING_LINE, ask_id: 'plan-1' } });
+    expect(h.typing.texts).toEqual([expect.objectContaining({ text: KEEP_PLANNING_LINE })]);
+    expect(h.typing.texts[0]).not.toHaveProperty('planGo');
+  });
+
+  /* A plan's line never joins a running turn (`plan_line` in cowork-server),
+     and a tray send behind it waits as for a writer that takes no text yet. */
+  it('holds a plan’s line while the writer works, and types it once the turn ends', async () => {
+    const h = harness();
+    let working = true;
+    h.sidecar.recordWith = (_id, write) => answered(write.state === 'queued'
+      ? (working ? recordAnswer({ delivered: 'queued', reason: 'writer_working', writerState: 'working' }) : recordAnswer())
+      : recordAnswer({ state: write.state, delivered: null }));
+    expect(await h.queue.type(planGo)).toMatchObject({ kind: 'queued', reason: 'writer_working' });
+    expect(h.queue.snapshot().queues[0].items[0]).toMatchObject({ box: 'plan_delivery', reason: 'writer_working' });
+    expect(h.queue.waiting(SESSION)).toBe('no_input_state');
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.typing.texts).toEqual([]);
+    working = false;
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.typing.texts).toEqual([expect.objectContaining({ recordId: RECORD_1, text: PLAN_APPROVED_LINE })]);
+  });
+
+  /* A revised plan, a new turn or another conversation made the line stale. */
+  it('drops a plan’s line the sidecar closes as not due, and gives no words back', async () => {
+    const h = harness();
+    let stale = false;
+    h.sidecar.recordWith = (_id, write) => answered(write.state === 'queued'
+      ? (stale ? recordAnswer({ state: 'removed', reason: 'not_due', delivered: null })
+        : recordAnswer({ delivered: 'queued', reason: 'writer_working', writerState: 'working' }))
+      : recordAnswer({ state: write.state, delivered: null }));
+    expect(await h.queue.type(planGo)).toMatchObject({ kind: 'queued', reason: 'writer_working' });
+    stale = true;
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.typing.texts).toEqual([]);
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
+  });
+
+  it('answers not_due when the sidecar refuses the plan line’s claim, and types nothing', async () => {
+    const h = harness();
+    h.sidecar.recordWith = () => refused(409, 'send_record_closed');
+    expect(await h.queue.type(keepPlanning)).toEqual({ kind: 'refused', refusal: 'not_due' });
+    expect(h.typing.texts).toEqual([]);
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
+  });
+
   /* A kept card's click, as desktop main's IPC reads it: the card and the
      line's decision, and no text. The sidecar's claim answers the line. */
   const keptAgain = { sessionId: SESSION, box: 'kept_ask', text: '', askId: 'kept-1', kept: { decision: 'ask_again' } } as const;
   const KEPT_LINE = 'Cowork: your question from 2:04 PM was cut off before the user answered, and the user asked to see it again. Ask it again.';
   /* The sidecar's answers to a kept card's writes: its line on each queued
      write, held for `reason` while `held` says so. */
-  function keptRecords(h: Harness, held: () => SendHoldReason | null = () => null) {
+  function keptRecords(h: Harness, held: () => TrayHoldReason | null = () => null) {
     h.sidecar.recordWith = (_id, write) => {
       if (write.state !== 'queued') return answered(recordAnswer({ state: write.state, reason: write.reason, delivered: null, writerState: null }));
       const reason = held();
@@ -562,7 +624,7 @@ describe('the type IPC', () => {
 
   it("closes a held kept card's record and types nothing when the release check's answer carries no line either", async () => {
     const h = harness();
-    let held: SendHoldReason | null = 'needs_you';
+    let held: TrayHoldReason | null = 'needs_you';
     h.sidecar.recordWith = (_id, write) => {
       if (write.state !== 'queued') return answered(recordAnswer({ state: write.state, reason: write.reason, delivered: null, writerState: null }));
       return answered(recordAnswer(held ? { delivered: 'queued', reason: held, writerState: null, text: null } : { text: null }));
@@ -577,7 +639,7 @@ describe('the type IPC', () => {
 
   it("takes a kept card's line from the release check's answer once its first write held it", async () => {
     const h = harness();
-    let held: SendHoldReason | null = 'needs_you';
+    let held: TrayHoldReason | null = 'needs_you';
     keptRecords(h, () => held);
     expect(await h.queue.type(keptAgain)).toMatchObject({ kind: 'queued', reason: 'needs_you' });
     expect(items(h)).toEqual([expect.objectContaining({ box: 'kept_ask', text: KEPT_LINE })]);
@@ -692,7 +754,7 @@ describe('the type IPC', () => {
     expect(h.pushes.at(-1)).toMatchObject(snapshot);
   });
 
-  it.each<[string, TextTypingResult, SendHoldReason, Record<string, unknown>]>([
+  it.each<[string, TextTypingResult, TrayHoldReason, Record<string, unknown>]>([
     ['a draft', { kind: 'held', reason: 'unsent_text' }, 'unsent_text', {}],
     ['a menu on the screen', { kind: 'held', reason: 'input_not_clear', screen: 'menu' }, 'input_not_clear', { screen: 'menu' }],
     ['a typing that waited past its clock', { kind: 'not_typed' }, 'no_input_state', {}],
@@ -799,7 +861,7 @@ describe('the type IPC', () => {
 /* Section 1.1's rule, as the release check meets it: each row's sidecar
    answer or typing hold, for a tray send and a text send. */
 describe.each(['tray', 'text'] as const)('the release check of a queued %s send', (kind) => {
-  async function queued(reason: SendHoldReason = 'no_input_state') {
+  async function queued(reason: TrayHoldReason = 'no_input_state') {
     const h = harness();
     const id = await queueItem(h, kind, reason);
     h.sidecar.calls.length = 0;
@@ -807,7 +869,7 @@ describe.each(['tray', 'text'] as const)('the release check of a queued %s send'
   }
 
   /* The sidecar's answer to the head's release check. */
-  function answerWith(h: Harness, delivered: 'to_type' | 'queued' | 'held', fields: { reason?: SendHoldReason; writerState?: 'idle' | 'working' } = {}) {
+  function answerWith(h: Harness, delivered: 'to_type' | 'queued' | 'held', fields: { reason?: TrayHoldReason; writerState?: 'idle' | 'working' } = {}) {
     const reason = fields.reason ?? null;
     const writerState = delivered === 'to_type' ? fields.writerState ?? 'idle' : null;
     h.sidecar.releaseWith = () => answered(trayAnswer({
@@ -845,7 +907,7 @@ describe.each(['tray', 'text'] as const)('the release check of a queued %s send'
     expect(h.queue.snapshot().returned).toEqual([]);
   });
 
-  it.each<[SendHoldReason]>([['needs_you'], ['no_input_state'], ['stopped']])(
+  it.each<[TrayHoldReason]>([['needs_you'], ['no_input_state'], ['stopped']])(
     'keeps the item, and types nothing, while the sidecar answers %s',
     async (reason) => {
       const { h } = await queued(reason === 'no_input_state' ? 'needs_you' : 'no_input_state');
@@ -857,7 +919,7 @@ describe.each(['tray', 'text'] as const)('the release check of a queued %s send'
     },
   );
 
-  it.each<[string, SendHoldReason, Record<string, unknown>]>([
+  it.each<[string, TrayHoldReason, Record<string, unknown>]>([
     ['factory-m0 froze the tab', 'writer_paused', {}],
     ['a draft in the input', 'unsent_text', {}],
     ['a menu on the screen', 'input_not_clear', { screen: 'menu' }],
@@ -1217,7 +1279,7 @@ describe.each(['tray', 'text'] as const)("a needs_you %s send whose dialog only 
     expect(h.typing.trays.length + h.typing.texts.length).toBe(0);
   });
 
-  it.each<[string, SendHoldReason, ClaudeAgentRead | null, TabScreen]>([
+  it.each<[string, TrayHoldReason, ClaudeAgentRead | null, TabScreen]>([
     ["the screen can't be read", 'needs_you', WAITING, { ...WORKING_SCREEN, turn: null, clear: false, blocker: 'unread', unread: 'no_mirror' }],
     ["the list's last poll shows the writer moved on", 'needs_you', MOVED_ON, WORKING_SCREEN],
     ['no recent poll of the list', 'needs_you', null, WORKING_SCREEN],
@@ -1306,7 +1368,7 @@ describe('Send now', () => {
   });
 
   /* An input_not_clear item's Send now is its own (below). */
-  it.each<[SendHoldReason]>([['stopped'], ['writer_paused'], ['unsent_text']])(
+  it.each<[TrayHoldReason]>([['stopped'], ['writer_paused'], ['unsent_text']])(
     'is off for %s: it answers the item as it waits and asks the sidecar nothing',
     async (reason) => {
       const h = harness();
@@ -1869,7 +1931,7 @@ describe('Send anyway', () => {
     expect(items(h)).toEqual([]);
   });
 
-  it.each<[SendHoldReason]>([['needs_you'], ['no_input_state'], ['stopped'], ['writer_paused'], ['input_not_clear']])(
+  it.each<[TrayHoldReason]>([['needs_you'], ['no_input_state'], ['stopped'], ['writer_paused'], ['input_not_clear']])(
     'is not offered for %s, and types nothing',
     async (reason) => {
       const h = harness();
@@ -1881,7 +1943,7 @@ describe('Send anyway', () => {
 });
 
 describe('Edit', () => {
-  it.each<[SendHoldReason]>([['needs_you'], ['no_input_state'], ['stopped'], ['writer_paused'], ['unsent_text'], ['input_not_clear']])(
+  it.each<[TrayHoldReason]>([['needs_you'], ['no_input_state'], ['stopped'], ['writer_paused'], ['unsent_text'], ['input_not_clear']])(
     "writes a %s text send's new text to its record, and checks the head at once",
     async (reason) => {
       const h = harness();
@@ -2602,7 +2664,7 @@ describe("a head held by desktop main's own checks", () => {
     expect(h.sidecar.of('release')).toHaveLength(1);
   });
 
-  it.each<[string, (h: Harness) => void, SendHoldReason, Record<string, unknown>]>([
+  it.each<[string, (h: Harness) => void, TrayHoldReason, Record<string, unknown>]>([
     ['factory-m0 still pauses the writer', (h) => { h.terminal.held = 'writer_paused'; }, 'writer_paused', {}],
     ["the user's keys still wait for the folder's authority", (h) => { h.terminal.held = 'keys_waiting'; }, 'input_not_clear', {}],
     ['a menu still shows', (h) => { h.typing.screenWith = () => ({ ...CLEAR_SCREEN, clear: false, blocker: 'menu' }); }, 'input_not_clear', { screen: 'menu' }],

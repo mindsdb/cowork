@@ -23,7 +23,7 @@ import type { FactoryProjectConnections } from '../cowork/api';
 import type { FlowAgent, TrayAnchor, TrayNoteList, TraySendRow, TraySendRowNote, WorkItemEvent } from '../../shared/factory-contract';
 import { SYNC_JOB_ID } from './factory-sample-ids';
 
-export const SCENES = ['start', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'findings', 'library'] as const;
+export const SCENES = ['start', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library'] as const;
 export type SceneName = (typeof SCENES)[number];
 
 export function isScene(value: string | null): value is SceneName {
@@ -302,6 +302,27 @@ function rerunScene(): Scene {
         handoff: { kind: 'ended', flow_agent: 'review' } }),
     ],
     sends: [commentSend(tue(11, 4))],
+  };
+}
+
+/* WI-Linear-a5-Rerun-eng4813-close-eng5588: at 11:16 AM. Review, the flow's
+   last agent, asked for its sign-off at 11:12 AM, you ended it at 11:13 AM,
+   and you signed it off at 11:15 AM, so the page offers Close in the Start
+   card's place. */
+function closeScene(): Scene {
+  const rerun = rerunScene();
+  return {
+    ...rerun,
+    snapshot: { ...rerun.snapshot, work_items: rerun.snapshot.work_items.map(row => (row.id === retry.id
+      ? { ...row, agent_step: 'sign_off' as const, updated_at: tue(11, 15) } : row)),
+    open_asks: rerun.snapshot.open_asks.filter(row => row.ask_id !== 'ended-review') },
+    events: [
+      ...rerun.events.filter(row => row.seq < 25),
+      event(25, 'ask.opened', tue(11, 12), 'retry-review', { ask_id: 'review-sign-off', kind: 'sign_off',
+        handoff: { kind: 'sign_off', flow_agent: 'review' } }),
+      event(26, 'session.ended', tue(11, 13), 'retry-review', { reason: 'end_agent' }, 'launcher'),
+      event(27, 'ask.answered', tue(11, 15), 'retry-review', { ask_id: 'review-sign-off', decision: 'sign_off' }, 'window'),
+    ],
   };
 }
 
@@ -652,6 +673,7 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'library': return libraryScene(options);
     case 'start': return startScene();
     case 'rerun': return rerunScene();
+    case 'close': return closeScene();
     case 'draft': return draftScene();
     case 'account': return accountScene();
     case 'project': return projectScene();

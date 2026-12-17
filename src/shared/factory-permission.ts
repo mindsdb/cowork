@@ -314,7 +314,7 @@ export type CodexSandboxMode = 'read-only' | 'workspace-write';
 /* default_permissions' built-in profiles for those sandboxes. */
 export type CodexProfile = ':read-only' | ':workspace';
 
-const CODEX_PROFILES: Readonly<Record<CodexSandboxMode, CodexProfile>> = {
+export const CODEX_PROFILES: Readonly<Record<CodexSandboxMode, CodexProfile>> = {
   'read-only': ':read-only',
   'workspace-write': ':workspace',
 };

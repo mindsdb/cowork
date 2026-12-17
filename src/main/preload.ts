@@ -206,7 +206,7 @@ contextBridge.exposeInMainWorld('antontron', {
   getCodingTerminalMode: (taskId: string) => ipcRenderer.invoke(IPC.CODING_TERMINAL_MODE, taskId),
   startCodingTerminal: (
     taskId: string,
-    opts: { projectPath: string; projectId?: string | null; mode?: 'mindshub' | 'own_login'; model?: string },
+    opts: { projectPath: string; mode?: 'mindshub' | 'own_login'; model?: string },
     cols: number,
     rows: number,
   ) => ipcRenderer.invoke(IPC.CODING_TERMINAL_START, taskId, opts, cols, rows),

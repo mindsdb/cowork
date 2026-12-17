@@ -8,6 +8,7 @@ const sidecar = vi.hoisted(() => ({
   due: vi.fn<(sessionId: string, signal: AbortSignal) => Promise<SessionContinue>>(),
   post: vi.fn<(sessionId: string) => Promise<import('./sessionContinue').ContinueOutcome>>(),
   deliver: vi.fn<(sessionId: string, askId: string) => Promise<SendTypeOutcome>>(),
+  deliverPlan: vi.fn<(sessionId: string, askId: string, line: string) => Promise<SendTypeOutcome>>(),
 }));
 vi.mock('./sessionContinue', async actual => ({
   ...await actual<typeof import('./sessionContinue')>(),
@@ -17,9 +18,10 @@ vi.mock('./sessionContinue', async actual => ({
 vi.mock('../../../platform/host', async actual => ({
   ...await actual<typeof import('../../../platform/host')>(),
   deliverFactorySignOff: sidecar.deliver,
+  deliverFactoryPlanLine: sidecar.deliverPlan,
 }));
 
-import { SIGN_OFF_LINE } from '../../../../shared/factory-send-queue';
+import { PLAN_APPROVED_LINE, SIGN_OFF_LINE } from '../../../../shared/factory-send-queue';
 import { currentLocale } from '../../../lib/i18n';
 import { agent, minutesAgo, NOW, workItemUuid } from '../inbox/inboxFixtures';
 import { clockTime } from '../inbox/inboxLabels';
@@ -75,7 +77,7 @@ function renderCard({
 } = {}) {
   const card = (next: InboxAgent) => <SendQueueStoreProvider value={store}>
     <ContinueCard agent={next} name="Review" step={step} takesTicket={takesTicket} running mayWrite={mayWrite}
-      signOff={{ events, openAsks: [], signedOffAt: events[1].at }} />
+      signOff={{ events, openAsks: [] }} />
   </SendQueueStoreProvider>;
   const view = render(card(row));
   return { ...view, rerender: (next: InboxAgent) => view.rerender(card(next)) };
@@ -90,11 +92,13 @@ const isOff = (element: HTMLElement) => element.getAttribute('aria-disabled') ==
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW });
   sidecar.due.mockReset();
-  sidecar.due.mockResolvedValue({ due: true, ask_id: 'so-1' });
+  sidecar.due.mockResolvedValue({ due: true, ask_id: 'so-1', line: 'sign_off' });
   sidecar.post.mockReset();
-  sidecar.post.mockResolvedValue({ ok: true, answer: { delivery: 'sent', ask_id: 'so-1' } });
+  sidecar.post.mockResolvedValue({ ok: true, answer: { delivery: 'sent', ask_id: 'so-1', line: 'sign_off' } });
   sidecar.deliver.mockReset();
   sidecar.deliver.mockResolvedValue({ kind: 'typed', id: QUEUED_LINE.id, agentName: 'review-12', state: 'typed' });
+  sidecar.deliverPlan.mockReset();
+  sidecar.deliverPlan.mockResolvedValue({ kind: 'typed', id: QUEUED_LINE.id, agentName: 'review-12', state: 'typed' });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -121,7 +125,7 @@ describe("Continue's word from the sidecar", () => {
   /* As when the agent took the line and finished its turn before the page
      read the work item's history. */
   it('stays hidden when the sidecar says a turn already started since the answer, or when it cannot say', async () => {
-    sidecar.due.mockResolvedValue({ due: false, ask_id: 'so-1' });
+    sidecar.due.mockResolvedValue({ due: false, ask_id: 'so-1', line: 'sign_off' });
     renderCard();
     await waitFor(() => expect(sidecar.due).toHaveBeenCalledOnce());
     await act(async () => {});
@@ -190,7 +194,7 @@ describe('Continue for a Codex · MindsHub agent', () => {
       fireEvent.click(go);
     });
     expect(sidecar.post).toHaveBeenCalledOnce();
-    await act(async () => finish({ ok: true, answer: { delivery: 'sent', ask_id: 'so-1' } }));
+    await act(async () => finish({ ok: true, answer: { delivery: 'sent', ask_id: 'so-1', line: 'sign_off' } }));
     expect(isOff(go)).toBe(true);
   });
 
@@ -256,7 +260,7 @@ describe('Continue for a tab agent', () => {
     const store = queueStore();
     render(<SendQueueStoreProvider value={store}>
       <ContinueCard agent={TAB_REVIEW} name="Review" step="sign_off" takesTicket={false}
-        signOff={{ events: signedOff(SIGNED_AT), openAsks: [], signedOffAt: SIGNED_AT }} running={false} mayWrite />
+        signOff={{ events: signedOff(SIGNED_AT), openAsks: [] }} running={false} mayWrite />
     </SendQueueStoreProvider>);
     await act(async () => {});
     expect(sidecar.due).not.toHaveBeenCalled();
@@ -265,7 +269,7 @@ describe('Continue for a tab agent', () => {
 
   /* A fixed line: desktop main holds it for a dialog and never gives it to a box. */
   it('sends the answered ask’s line through desktop main as a Sign off line once the sidecar re-arms it', async () => {
-    sidecar.post.mockResolvedValue({ ok: true, answer: { delivery: 'window', ask_id: 'so-1' } });
+    sidecar.post.mockResolvedValue({ ok: true, answer: { delivery: 'window', ask_id: 'so-1', line: 'sign_off' } });
     renderCard({ row: TAB_REVIEW });
     const go = await button();
     await userEvent.click(go);
@@ -277,7 +281,7 @@ describe('Continue for a tab agent', () => {
   /* The tab's queue holds the line Continue sent, which hides the card
      for any other Sign off line. */
   it('says the line waits in the queue and keeps the focus on the card while the queue holds it', async () => {
-    sidecar.post.mockResolvedValue({ ok: true, answer: { delivery: 'window', ask_id: 'so-1' } });
+    sidecar.post.mockResolvedValue({ ok: true, answer: { delivery: 'window', ask_id: 'so-1', line: 'sign_off' } });
     const { store, push } = pushedStore();
     sidecar.deliver.mockImplementation(async () => {
       push([QUEUED_LINE]);
@@ -294,7 +298,7 @@ describe('Continue for a tab agent', () => {
 
   /* As on the line's Remove, or an account switch's drain. */
   it('gives the button back once the queued line leaves the queue unsent', async () => {
-    sidecar.post.mockResolvedValue({ ok: true, answer: { delivery: 'window', ask_id: 'so-1' } });
+    sidecar.post.mockResolvedValue({ ok: true, answer: { delivery: 'window', ask_id: 'so-1', line: 'sign_off' } });
     const { store, push } = pushedStore();
     sidecar.deliver.mockImplementation(async () => {
       push([QUEUED_LINE]);
@@ -310,7 +314,7 @@ describe('Continue for a tab agent', () => {
   });
 
   it('hides the card and says why when desktop main finds the line already claimed', async () => {
-    sidecar.post.mockResolvedValue({ ok: true, answer: { delivery: 'window', ask_id: 'so-1' } });
+    sidecar.post.mockResolvedValue({ ok: true, answer: { delivery: 'window', ask_id: 'so-1', line: 'sign_off' } });
     sidecar.deliver.mockResolvedValue({ kind: 'refused', refusal: 'not_due' });
     renderCard({ row: TAB_REVIEW });
     await userEvent.click(await button());
@@ -319,7 +323,7 @@ describe('Continue for a tab agent', () => {
   });
 
   it('says a send that failed, and gives the button back', async () => {
-    sidecar.post.mockResolvedValue({ ok: true, answer: { delivery: 'window', ask_id: 'so-1' } });
+    sidecar.post.mockResolvedValue({ ok: true, answer: { delivery: 'window', ask_id: 'so-1', line: 'sign_off' } });
     sidecar.deliver.mockRejectedValue(new Error('ipc closed'));
     renderCard({ row: TAB_REVIEW });
     const go = await button();
@@ -343,5 +347,67 @@ describe('Continue for a tab agent', () => {
     renderCard({ row: TAB_REVIEW, store });
     await waitFor(() => expect(store.getState().snapshot.queues).toHaveLength(1));
     expect(isOff(within(await screen.findByRole('group', { name: 'Continue Review' })).getByRole('button', { name: 'Continue' }))).toBe(false);
+  });
+});
+
+/* A Codex tab writer's plan, answered at `at` with `decision`, which the
+   sidecar marks `continue_line`. */
+function planAnswered(at: string, decision: 'approve_review_edits' | 'send_back'): WorkItemEvent[] {
+  return [
+    { seq: 1, kind: 'ask.opened', at: minutesAgo(9), session_id: SESSION, work_item_id: ITEM, harness: 'codex_tab', source: 'window',
+      data: { ask_id: 'plan-1', kind: 'plan_review' } },
+    { seq: 2, kind: 'ask.answered', at, session_id: SESSION, work_item_id: ITEM, harness: 'codex_tab', source: 'window',
+      data: { ask_id: 'plan-1', decision, continue_line: true } },
+  ];
+}
+
+describe('Continue for the answer to a Codex tab writer’s plan', () => {
+  it.each([
+    ['approve_review_edits', 'plan_approved', 'You approved the plan', 'the line that your approval sends'],
+    ['send_back', 'keep_planning', 'You chose Keep planning', 'the line that Keep planning sends'],
+  ] as const)('says the answer (%s) and sends its line through desktop main once the sidecar re-arms it', async (decision, line, head, says) => {
+    sidecar.due.mockResolvedValue({ due: true, ask_id: 'plan-1', line });
+    sidecar.post.mockResolvedValue({ ok: true, answer: { delivery: 'window', ask_id: 'plan-1', line } });
+    renderCard({ row: TAB_REVIEW, events: planAnswered(SIGNED_AT, decision), step: 'plan' });
+    const go = await button();
+    expect(group()).toHaveTextContent(`${head} today, ${clockTime(SIGNED_AT, currentLocale())}, and Review has not started its next turn.`);
+    expect(group()).toHaveTextContent(says);
+    await userEvent.click(go);
+    expect(sidecar.deliverPlan).toHaveBeenCalledExactlyOnceWith(SESSION, 'plan-1', line);
+    expect(sidecar.deliver).not.toHaveBeenCalled();
+    expect(isOff(go)).toBe(true);
+  });
+
+  /* The route counts a Sign off's line before a plan's. */
+  it('stays hidden while the sidecar counts the line of another ask', async () => {
+    sidecar.due.mockResolvedValue({ due: true, ask_id: 'so-1', line: 'sign_off' });
+    renderCard({ row: TAB_REVIEW, events: planAnswered(SIGNED_AT, 'approve_review_edits'), step: 'plan' });
+    await waitFor(() => expect(sidecar.due).toHaveBeenCalledOnce());
+    await act(async () => {});
+    expect(group()).toBeNull();
+  });
+
+  it('stays hidden while the queue holds a plan line that an answer sent', async () => {
+    sidecar.due.mockResolvedValue({ due: true, ask_id: 'plan-1', line: 'plan_approved' });
+    const store = queueStore([{ ...QUEUED_LINE, box: 'plan_delivery', text: PLAN_APPROVED_LINE, reason: 'writer_working' }]);
+    renderCard({ row: TAB_REVIEW, events: planAnswered(SIGNED_AT, 'approve_review_edits'), step: 'plan', store });
+    await waitFor(() => expect(store.getState().snapshot.queues).toHaveLength(1));
+    await waitFor(() => expect(sidecar.due).toHaveBeenCalledOnce());
+    await act(async () => {});
+    expect(group()).toBeNull();
+  });
+
+  it('says the line waits in the queue', async () => {
+    sidecar.due.mockResolvedValue({ due: true, ask_id: 'plan-1', line: 'plan_approved' });
+    sidecar.post.mockResolvedValue({ ok: true, answer: { delivery: 'window', ask_id: 'plan-1', line: 'plan_approved' } });
+    const { store, push } = pushedStore();
+    const queued = { ...QUEUED_LINE, box: 'plan_delivery', text: PLAN_APPROVED_LINE } as const;
+    sidecar.deliverPlan.mockImplementation(async () => {
+      push([queued]);
+      return { kind: 'queued', id: queued.id, agentName: 'review-12', reason: 'writer_working' };
+    });
+    renderCard({ row: TAB_REVIEW, events: planAnswered(SIGNED_AT, 'approve_review_edits'), step: 'plan', store });
+    await userEvent.click(await button());
+    expect(await screen.findByRole('status')).toHaveTextContent('The line of your answer waits in Review’s queue, under its Terminal.');
   });
 });

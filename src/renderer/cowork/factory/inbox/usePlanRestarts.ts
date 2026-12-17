@@ -1,12 +1,13 @@
 /*
  * The window's plan restarts. The sidecar decides which Claude Code agent
  * starts again for an approval of its plan that it holds, and says so on the
- * agent's row (InboxAgent.plan_go_held). For each such row the window asks
+ * agent's row (InboxAgent.plan_restart). For each such row the window asks
  * desktop main to start that agent again, one request at a time for each
  * agent and launch, and once for each state of the agent, until an answer
  * ended the launch's process. Main ends the launch's process and resumes
- * the agent (src/main/factory/plan-restart.ts). Nothing here decides
- * whether to restart: a row without the flag starts nothing.
+ * the agent (src/main/factory/plan-restart.ts), with the row's picks, which
+ * the agent's page names while it restarts. Nothing here decides whether to
+ * restart: a row without plan_restart starts nothing.
  */
 import { useEffect, useRef } from 'react';
 import { diagnostic } from '../../../../shared/diagnostics';
@@ -18,8 +19,10 @@ const LOGGER = 'renderer.factory.plan-restarts';
 
 /* The restart the row asks for, or null for a row that holds no go or names
    no launch. */
-export function planRestartRequest(agent: Pick<InboxAgent, 'session_id' | 'launch_seq' | 'plan_go_held'>): PlanRestartRequest | null {
-  return agent.plan_go_held && agent.launch_seq !== null ? { sessionId: agent.session_id, launchSeq: agent.launch_seq } : null;
+export function planRestartRequest(agent: Pick<InboxAgent, 'session_id' | 'launch_seq' | 'plan_restart'>): PlanRestartRequest | null {
+  const picks = agent.plan_restart;
+  return picks && agent.launch_seq !== null
+    ? { sessionId: agent.session_id, launchSeq: agent.launch_seq, effort: picks.effort, ultracode: picks.ultracode } : null;
 }
 
 /* Asks desktop main for one restart, and answers whether its answer ended
@@ -44,7 +47,7 @@ async function restart(request: PlanRestartRequest): Promise<boolean> {
 
 /* Mounted once for the window, beside the Auto sender. While the window's
    view of the store is live, asks desktop main to start again each agent
-   whose row says `plan_go_held`, one request at a time for each agent and
+   whose row says `plan_restart`, one request at a time for each agent and
    launch. A launch whose answer ended its process is not asked for again;
    one whose answer ended nothing, as before its tab was ready, is asked for
    again once the agent's state changes, the one change of its row that says
@@ -54,7 +57,7 @@ export function usePlanRestarts(agents: readonly InboxAgent[], live: boolean): v
   /* The launches whose answer ended their process, and those a request is out for. */
   const ended = useRef(new Set<string>());
   const asking = useRef(new Set<string>());
-  /* The state each held launch was last asked at, while its row says `plan_go_held`. */
+  /* The state each held launch was last asked at, while its row says `plan_restart`. */
   const askedFor = useRef(new Map<string, string>());
   useEffect(() => {
     if (!live) return;

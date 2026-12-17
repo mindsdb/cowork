@@ -51,7 +51,10 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    ?case=prepared-own is a's work item with Codex · your sign-in picked in
    the Start box, which the card keeps under the suggested kind and depth.
    With &mode=auto, the card is on an Auto work item, so its head shows
-   "Waits on you" beside Start. */
+   "Waits on you" beside Start.
+   ?case=sent-back draws Plan's new attempt after a Send back whose start a
+   launch check held, as the work item page's row: "Plan's draft is sent
+   back", with Start Plan again. */
 
 const params = new URLSearchParams(window.location.search);
 const layers = params.has('layers');
@@ -142,6 +145,16 @@ const ask = openAsk('handoff', {
     ...(!review && !launch && { suggestion: { by: 'start_work' as const, pick: { harness: 'claude_code' as const, model: OPUS, effort: 'xhigh', ultracode: false } } }),
   },
 });
+
+/* Plan's new attempt, opened by the person's Send back on its draft and
+   held, so it waits on the person's Start (handoff.sent_back `waits`). */
+const sentBackAsk: FactoryAsk = {
+  ...ask, agent_name: 'Start work', summary: 'Ready to build',
+  handoff: { kind: 'next', flow_agent: 'start_work', report_written: true, redo_of: 'start-work-8b2d4e6f',
+    note: 'Keep the session cache change out of this plan.', sent_back: 'waits' },
+  proposal: { ...ask.proposal!, flow_agent: 'start_work', effort: 'high', suggestion: undefined,
+    start_line: `Start work on work item ${shortWorkItemId(LOGIN_TEST_ID)}.\nKeep the session cache change out of this plan.` },
+};
 
 const rowsCase = params.get('case');
 /* Start work's first start, open with no go, as the Start box leaves it
@@ -268,7 +281,7 @@ function Fixture() {
     rowsCase === 'card' ? <FactoryAskCards asks={[ask]} onAnswer={async () => {}} onOpenTerminal={() => {}} models={MODELS} modelMeta={MODEL_META} /> :
     rowsCase === 'draft-pr' || draftReview ? <WorkItemStartAsks asks={[draftPr]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1"
       answer={async () => {}} models={MODELS} modelMeta={MODEL_META} /> :
-    <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : ask]} workItemId={workItemId} storeKey="fixture" projectId={projectId}
+    <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : rowsCase === 'sent-back' ? sentBackAsk : ask]} workItemId={workItemId} storeKey="fixture" projectId={projectId}
       answer={async () => {}} models={MODELS} modelMeta={MODEL_META} />}
   </main>;
 }

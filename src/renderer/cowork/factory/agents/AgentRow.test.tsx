@@ -439,6 +439,18 @@ describe('an Agents row', () => {
     expect(row).not.toHaveTextContent('unavailable');
     expect(within(row).getByRole('button', { name: 'Open Terminal' })).toBeVisible();
   });
+
+  it("sends the user to Claude Code's first-run setup in its terminal, not to a trust prompt", () => {
+    render(rowOf({
+      ...build, state: 'waiting_on_setup', line_code: 'waiting_on_setup', watch_level: 'agent_list',
+      watch_codes: ['asks_in_terminal', 'chat_unavailable'], action_code: 'open_terminal', watch_action_code: 'open_terminal',
+    }));
+    const row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
+    expect(row).toHaveTextContent('Finish Claude Code’s setup in its terminal');
+    expect(row).not.toHaveTextContent('trust');
+    expect(row).not.toHaveTextContent('Asks show in its terminal');
+    expect(within(row).getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+  });
 });
 
 describe("a Codex · your sign-in agent's row", () => {

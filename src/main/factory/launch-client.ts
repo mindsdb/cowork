@@ -511,8 +511,7 @@ export function parseHeldPlanGo(value: unknown): HeldPlanGo | undefined {
    with no trust step and no start line; a Claude Code answer never carries
    it. A Codex field that a sidecar from before it leaves out, or sends as
    null, reads as empty: false for trust_step, ask_first and plan_approved,
-   and null for the others. A Claude Code answer's untyped_plan_go is a
-   nonblank line, and never comes with a held_plan_go. */
+   and null for the others. */
 export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchAnswer | null {
   if (!isRecord(body)) return null;
   const b = body;
@@ -563,17 +562,12 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
     if (startLine !== null || trustStep || askFirst || planApproved || pickHint !== null) return null;
     const heldPlanGo = parseHeldPlanGo(b.held_plan_go);
-    /* The go line Auto's held approval leaves untyped on the person's own
-       sign-in: a nonblank line the page shows, never beside a go main types. */
-    const untypedPlanGo = b.untyped_plan_go ?? null;
-    if (untypedPlanGo !== null && (typeof untypedPlanGo !== 'string' || untypedPlanGo.trim() === '' || heldPlanGo)) return null;
     return {
       ...fields, harness: 'claude_code', ...(b.launch_mode != null && { launch_mode: launchMode }),
       ...(typeof b.claude_config_dir === 'string' && { claude_config_dir: b.claude_config_dir }),
       ...(typeof b.project_id === 'string' && { project_id: b.project_id }), harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
       resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
       permission_mode: b.permission_mode, ...(heldPlanGo && { held_plan_go: heldPlanGo }),
-      ...(typeof untypedPlanGo === 'string' && { untyped_plan_go: untypedPlanGo }),
       start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     };
   }

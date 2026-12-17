@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, other {작업 항목 #개를 닫을까요?}}",
     "dropMany": "{count, plural, other {작업 항목 #개를 폐기할까요?}}",
     "changesTitle": "로컬 변경 사항을 버릴까요?",
-    "changesHelp": "Factory는 관리 중인 작업 트리의 사용을 종료하고 작업 파일을 retained-worktrees 복구 폴더에 보관합니다. 푸시하지 않은 커밋이 있어도 정리 과정에서 로컬 브랜치가 삭제될 수 있습니다. 원격 브랜치는 변경하지 않습니다.",
+    "changesHelp": "Factory는 관리 중인 작업 트리의 사용을 종료하고 작업 파일을 retained-worktrees 복구 폴더에 보관합니다. 원격 브랜치는 변경하지 않습니다.",
     "stopAgent": "{name} 중지",
     "keep": "계속 실행",
     "closeAnyway": "그래도 닫기",
@@ -36,7 +36,26 @@
     "closeHelp": "닫으면 열린 요청이 철회됩니다. 작업 항목은 ‘완료’로 이동하며 다시 열 수 있습니다.",
     "dropHelp": "작업 항목이 폐기됩니다. 폐기를 취소할 수 있습니다.",
     "closeWaits": "Cowork가 다시 연결되면 닫을 수 있습니다.",
-    "dropWaits": "Cowork가 다시 연결되면 폐기할 수 있습니다."
+    "dropWaits": "Cowork가 다시 연결되면 폐기할 수 있습니다.",
+    "branches": {
+      "title": "{count, plural, other {푸시하지 않은 브랜치를 유지할까요?}}",
+      "closeLead": "{count, plural, other {이 커밋은 이 컴퓨터에만 있습니다. 닫으면 브랜치는 유지되고 작업 트리는 삭제됩니다.}}",
+      "dropLead": "{count, plural, other {이 커밋은 이 컴퓨터에만 있습니다. 폐기하면 브랜치는 유지되고 작업 트리는 삭제됩니다.}}",
+      "commits": "{count, plural, other {GitHub에 없는 커밋 #개}}",
+      "compareFailed": "GitHub와 비교할 수 없음",
+      "unreachable": "Cowork에서 GitHub에 연결할 수 없습니다.",
+      "fetchFailed": "GitHub에서 최신 커밋을 보내지 않았습니다.",
+      "filesHeading": "커밋하지 않은 파일",
+      "discard": "삭제…",
+      "closeKeep": "{count, plural, other {닫고 브랜치 유지}}",
+      "dropKeep": "{count, plural, other {폐기하고 브랜치 유지}}",
+      "deleteTitle": "{count, plural, other {푸시하지 않은 브랜치를 삭제할까요?}}",
+      "deletes": "{count, plural, =0 {{repo}의 {branch}을(를) 삭제합니다.} other {{repo}의 {branch}와(과) GitHub에 없는 커밋 #개를 삭제합니다.}}",
+      "cannotUndo": "이 작업은 되돌릴 수 없습니다.",
+      "onlyCopy": "Cowork에서 GitHub와 비교할 수 없어 이 커밋의 유일한 사본일 수 있습니다.",
+      "back": "뒤로",
+      "delete": "삭제"
+    }
   },
   "keys": {
     "title": "키보드 단축키",
@@ -291,6 +310,7 @@
   "agentStates": {
     "starting": "시작 중",
     "waiting_on_trust": "신뢰 대기 중",
+    "waiting_on_setup": "설정 대기 중",
     "waiting_on_approval": "승인 대기 중",
     "working": "작업 중",
     "needs_you": "응답 필요",
@@ -556,6 +576,12 @@
       "draftPrDue": "{agent}이(가) 먼저 초안 PR을 여는 중입니다.",
       "refused": "Cowork가 {agent}을(를) 시작하지 않았습니다."
     },
+    "close": {
+      "label": "마지막 에이전트",
+      "signedOff": "{agent} 최종 승인이 완료되었습니다.",
+      "ended": "{agent} 에이전트가 종료되었습니다.",
+      "line": "준비되면 작업 항목을 닫으세요."
+    },
     "signOff": {
       "open": "{agent} 최종 승인 열기",
       "failed": "{agent} 최종 승인을 열 수 없습니다.",
@@ -590,6 +616,10 @@
       "kindChanged": "작업 종류가 {kind}(으)로 바뀌어 아무것도 시작되지 않았습니다. 선택 항목을 확인한 뒤 ‘작업 시작’을 클릭하세요.",
       "kindCleared": "작업 종류가 지워져 아무것도 시작되지 않았습니다. 선택 항목을 확인한 뒤 ‘작업 시작’을 클릭하세요.",
       "noReopen": "카드가 새 작업 종류로 다시 열리지 않아 아무것도 시작되지 않았습니다. 다시 시도하세요."
+    },
+    "planLine": {
+      "approved": "{agent}이(가) 아직 계획 승인을 받지 못했습니다.",
+      "keepPlanning": "{agent}이(가) 아직 계속 계획하기를 받지 못했습니다."
     }
   },
   "todoPage": {
@@ -733,6 +763,7 @@
       "next_agent": "{agent}이(가) 완료했습니다. 다음은 {other_agent}입니다.",
       "next_agent_final": "{agent}이(가) 완료했습니다",
       "next_agent_ended": "{agent}이(가) 인계 없이 종료되었습니다",
+      "next_agent_sent_back": "{agent}이(가) 수정 중입니다",
       "sign_off": "{agent}이(가) 최종 승인을 요청합니다",
       "reaches_people": "{agent}이(가) 다음을 요청합니다: {target}",
       "draft_pr": "{agent}이(가) {target}을(를) 푸시하고 {repo}에 초안 PR을 열도록 요청합니다",
@@ -741,6 +772,7 @@
       "linear_update": "{agent}이(가) Linear에서 {target} 업데이트를 요청합니다"
     },
     "trust_pending": "{agent}의 터미널에서 신뢰 확인에 답하세요",
+    "setup_pending": "{agent}의 터미널에서 Claude Code 설정을 완료하세요",
     "waiting": "{agent}이(가) 기다리고 있습니다",
     "report": {
       "findings": "새 발견: {summary}",
@@ -778,6 +810,7 @@
       "answer": "새 답변",
       "ciFailing": "CI 실패",
       "trustPending": "에이전트의 터미널에서 신뢰 확인에 답하세요",
+      "setupPending": "에이전트의 터미널에서 Claude Code 설정을 완료하세요",
       "loopStopped": "{agent}와(과) 다른 에이전트가 연속으로 {count, plural, other {#번}} 메시지를 주고받아 메시지가 중지되었습니다"
     }
   },

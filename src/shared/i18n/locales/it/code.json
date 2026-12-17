@@ -1662,6 +1662,23 @@
     "warnings": {
       "any_code": "Così l’agente può eseguire qualsiasi codice, non solo questo comando.",
       "editable_scripts": "Così vengono eseguiti script che l’agente può modificare, quindi può eseguire qualsiasi codice tramite essi."
+    },
+    "grant": {
+      "files": "Consenti scrive questi file:",
+      "change": {
+        "add": "Creare",
+        "update": "Modificare",
+        "delete": "Eliminare"
+      },
+      "writeRoot": "Codex chiede anche di scrivere ovunque in questa cartella per il resto dell’attività:",
+      "paths": "Consenti dà all’agente questo accesso per questo turno:",
+      "access": {
+        "read": "Lettura",
+        "write": "Scrittura",
+        "deny": "Nessun accesso"
+      },
+      "network": "Accesso alla rete",
+      "other": "Concede anche questo, così come l’ha inviato Codex:"
     }
   },
   "promptReferences": {

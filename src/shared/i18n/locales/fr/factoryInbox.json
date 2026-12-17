@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, one {Fermer # élément de travail ?} other {Fermer # éléments de travail ?}}",
     "dropMany": "{count, plural, one {Abandonner # élément de travail ?} other {Abandonner # éléments de travail ?}}",
     "changesTitle": "Supprimer les modifications locales ?",
-    "changesHelp": "Factory retire l’arbre de travail géré et conserve ses fichiers dans le dossier de récupération retained-worktrees. Le nettoyage peut supprimer la branche locale même si elle contient des commits non poussés. Il ne modifie jamais les branches distantes.",
+    "changesHelp": "Factory retire l’arbre de travail géré et conserve ses fichiers dans le dossier de récupération retained-worktrees. Il ne modifie jamais les branches distantes.",
     "stopAgent": "Arrêter {name}",
     "keep": "Laisser en cours d’exécution",
     "closeAnyway": "Fermer quand même",
@@ -36,7 +36,26 @@
     "closeHelp": "La fermeture retire les demandes ouvertes. L’élément de travail passe dans « Terminé » et vous pouvez le rouvrir.",
     "dropHelp": "L’élément de travail est abandonné. Vous pouvez annuler cet abandon.",
     "closeWaits": "La fermeture attend que Cowork se reconnecte.",
-    "dropWaits": "L’abandon attend que Cowork se reconnecte."
+    "dropWaits": "L’abandon attend que Cowork se reconnecte.",
+    "branches": {
+      "title": "{count, plural, one {Conserver la branche non poussée ?} other {Conserver les branches non poussées ?}}",
+      "closeLead": "{count, plural, one {Ces commits ne se trouvent que sur cet ordinateur. La fermeture conserve la branche et supprime son arbre de travail.} other {Ces commits ne se trouvent que sur cet ordinateur. La fermeture conserve les branches et supprime leurs arbres de travail.}}",
+      "dropLead": "{count, plural, one {Ces commits ne se trouvent que sur cet ordinateur. L’abandon conserve la branche et supprime son arbre de travail.} other {Ces commits ne se trouvent que sur cet ordinateur. L’abandon conserve les branches et supprime leurs arbres de travail.}}",
+      "commits": "{count, plural, one {# commit que GitHub n’a pas} other {# commits que GitHub n’a pas}}",
+      "compareFailed": "Comparaison avec GitHub impossible",
+      "unreachable": "Cowork n’a pas pu joindre GitHub.",
+      "fetchFailed": "GitHub n’a pas envoyé ses commits les plus récents.",
+      "filesHeading": "Fichiers non commités",
+      "discard": "Supprimer…",
+      "closeKeep": "{count, plural, one {Fermer et conserver la branche} other {Fermer et conserver les branches}}",
+      "dropKeep": "{count, plural, one {Abandonner et conserver la branche} other {Abandonner et conserver les branches}}",
+      "deleteTitle": "{count, plural, one {Supprimer la branche non poussée ?} other {Supprimer les branches non poussées ?}}",
+      "deletes": "{count, plural, =0 {Cette action supprime {branch} dans {repo}.} one {Cette action supprime {branch} dans {repo} et son # commit que GitHub n’a pas.} other {Cette action supprime {branch} dans {repo} et ses # commits que GitHub n’a pas.}}",
+      "cannotUndo": "Cette action est irréversible.",
+      "onlyCopy": "Cowork n’a pas pu comparer avec GitHub, il se peut donc qu’il s’agisse de la seule copie des commits.",
+      "back": "Retour",
+      "delete": "Supprimer"
+    }
   },
   "keys": {
     "title": "Raccourcis clavier",
@@ -291,6 +310,7 @@
   "agentStates": {
     "starting": "Démarrage",
     "waiting_on_trust": "En attente de confiance",
+    "waiting_on_setup": "En attente de configuration",
     "waiting_on_approval": "En attente d’approbation",
     "working": "Au travail",
     "needs_you": "A besoin de vous",
@@ -556,6 +576,12 @@
       "draftPrDue": "{agent} ouvre d’abord sa PR brouillon.",
       "refused": "Cowork n’a pas démarré {agent}."
     },
+    "close": {
+      "label": "Dernier agent",
+      "signedOff": "{agent} est validé.",
+      "ended": "{agent} a terminé.",
+      "line": "Fermez l’élément de travail quand vous êtes prêt."
+    },
     "signOff": {
       "open": "Ouvrir la validation de {agent}",
       "failed": "Impossible d’ouvrir la validation de {agent}.",
@@ -590,6 +616,10 @@
       "kindChanged": "Le type de travail est passé à {kind}, donc rien n’a démarré. Vérifiez les choix, puis cliquez sur « Démarrer le travail ».",
       "kindCleared": "Le type de travail a été retiré, donc rien n’a démarré. Vérifiez les choix, puis cliquez sur « Démarrer le travail ».",
       "noReopen": "La carte ne s’est pas rouverte sur le nouveau type de travail, donc rien n’a démarré. Réessayez."
+    },
+    "planLine": {
+      "approved": "{agent} n’a pas encore reçu votre approbation de son plan.",
+      "keepPlanning": "{agent} n’a pas encore reçu votre Continuer la planification."
     }
   },
   "todoPage": {
@@ -733,6 +763,7 @@
       "next_agent": "{agent} a terminé. {other_agent} prend la suite.",
       "next_agent_final": "{agent} a terminé",
       "next_agent_ended": "{agent} a terminé sans passer le relais",
+      "next_agent_sent_back": "{agent} révise",
       "sign_off": "{agent} demande votre validation",
       "reaches_people": "{agent} demande à : {target}",
       "draft_pr": "{agent} demande à pousser {target} et à ouvrir une PR brouillon sur {repo}",
@@ -741,6 +772,7 @@
       "linear_update": "{agent} demande à mettre à jour {target} dans Linear"
     },
     "trust_pending": "Répondez à la demande de confiance dans le terminal de {agent}",
+    "setup_pending": "Terminez la configuration de Claude Code dans le terminal de {agent}",
     "waiting": "{agent} vous attend",
     "report": {
       "findings": "Nouveau constat : {summary}",
@@ -778,6 +810,7 @@
       "answer": "Nouvelle réponse",
       "ciFailing": "CI en échec",
       "trustPending": "Répondez à la demande de confiance dans le terminal de l’agent",
+      "setupPending": "Terminez la configuration de Claude Code dans le terminal de l’agent",
       "loopStopped": "{agent} et un autre agent se sont écrit {count, plural, one {# fois} other {# fois}} de suite, leurs messages ont donc été arrêtés"
     }
   },

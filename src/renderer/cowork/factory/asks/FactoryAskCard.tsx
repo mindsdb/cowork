@@ -839,8 +839,11 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const suggester = suggestion ? <span className="factory-ask__suggester">
     {t('handoff.suggests', { agent: t('writers.' + suggestion.by, { ns: 'factoryLibrary' }) })}</span> : null;
   const actions: ActionBarProps = {};
-  /* Whether the secondary action sends a sign-off back, so the note box shows. */
+  /* Whether the secondary action sends a sign-off back, or a Codex tab
+     writer's plan with Keep planning, so the note box shows. */
   let sendsBack = false;
+  /* Whether that note goes with Keep planning, which labels it. */
+  let keepsPlanning = false;
   /* Whether the third action denies with a note, so the note box shows. */
   let deniesWithNote = false;
   const openedSeq = ask.opened_seq;
@@ -951,6 +954,16 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     } else if (approvablePlan(ask, handoff)) {
       actions.primary = { label: approvePlanLabel(t, handoff.flow_agent, agentRow?.step), shortcut: 'Meta+Enter', disabled: !canAnswer,
         onClick: () => void send({ decision: 'approve_review_edits', opened_seq: openedSeq }) };
+      /* A Codex tab writer's plan also takes Keep planning, with the note its
+         revised plan follows. The note stays in the plan's record, and Cowork
+         types a fixed line that tells the agent to read it (`plan_line` in
+         cowork-server). */
+      if (ask.harness === 'codex_tab') {
+        sendsBack = true;
+        keepsPlanning = true;
+        actions.secondary = { label: t('asks.plan.keepPlanning'), disabled: !canAnswer || (editingNote && (!note.trim() || noteTooLong)),
+          onClick: () => editingNote ? void send({ decision: 'send_back', opened_seq: openedSeq, note }) : setEditingNote(true) };
+      }
     } else if (handoff.kind === 'ended') {
       if (ask.proposal) actions.primary = { label: t('startBox.start'), shortcut: 'Meta+Enter', disabled: !canAnswer,
         onClick: () => void send({ decision: 'start', opened_seq: openedSeq, memory_level: memoryLevel }) };
@@ -1295,7 +1308,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
               {planNoteTooLong && <p role="alert" id={radioGroupId + '-note-limit'}>{t('handoff.noteLimit')}</p>}
             </>}
             {editingNote && (sendsBack || deniesWithNote) && <>
-              <label className="factory-ask__question">{t(deniesWithNote ? 'asks.permission.note' : 'handoff.note')}
+              <label className="factory-ask__question">{t(deniesWithNote ? 'asks.permission.note' : keepsPlanning ? 'asks.plan.keepPlanningNote' : 'handoff.note')}
                 <Textarea ref={noteInput} className="text-sm" rows={2} aria-invalid={noteTooLong}
                   aria-describedby={noteTooLong ? radioGroupId + '-note-limit' : undefined} disabled={!canAnswer} value={note} onChange={setNote} />
               </label>
@@ -1482,8 +1495,12 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     </div>;
     /* The row's kind column reads a sign-off as Sign-off, as History's does
        and the boards draw it. */
+    /* A Send back's redo says "Sent back" in the row's narrow kind column,
+       and its Start names the agent ("Start Plan again"); its card and
+       Details keep the whole "Plan's draft is sent back". */
     const rowKind = errorMessage !== null ? t('asks.rows.error')
-      : headings.next ?? (ask.kind === 'sign_off' ? t('asks.kinds.sign_off') : kind);
+      : handoff?.sent_back && headings.next ? t('handoff.sentBackRow')
+        : headings.next ?? (ask.kind === 'sign_off' ? t('asks.kinds.sign_off') : kind);
     /* A Claude Code agent's own plan and question name their tool in the
        summary, so the row says what is ready, or asks the question. */
     const hookLine = planWords ? planWords.ready : hookQuestion ? hookQuestionHeading(ask, t) ?? summary : null;
@@ -1539,7 +1556,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         {answerable && !rowChoices && <Button size="sm" variant="primary" aria-describedby={describedBy} onClick={openDetails}>{t('asks.rows.answer')}</Button>}
         {showTerminal && <Button size="sm" onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
         {showAgent && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
-        {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent} />}
+        {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent}
+          label={handoff?.sent_back ? t('handoff.startAgain', { agent: t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) }) : undefined} />}
       </>;
     /* The note that says why the answers are off, or what Allow lets Codex
        do, shows in place of a Claude Code plan's input state. */

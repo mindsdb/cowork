@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { diagnostic } from '../../shared/diagnostics';
 import type { HeldPlanGo } from '../../shared/factory-contract';
-import type { ResumeResult } from '../../shared/factory-launch';
+import type { PlanRestartRequest, ResumeResult } from '../../shared/factory-launch';
 import { createPlanRestart, heldGoText, type AgentRestart } from './plan-restart';
 
 vi.mock('../../shared/diagnostics', () => ({ diagnostic: vi.fn() }));
@@ -13,7 +13,9 @@ const failures = () => vi.mocked(diagnostic).mock.calls
 
 const SESSION = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
 const OTHER = '1b2c3d4e-5f60-4a71-8b82-9c0d1e2f3a45';
-const REQUEST = { sessionId: SESSION, launchSeq: 41 };
+/* The effort and Ultracode the row's plan_restart names. */
+const PICKS = { effort: 'high', ultracode: false } as const;
+const REQUEST: PlanRestartRequest = { sessionId: SESSION, launchSeq: 41, ...PICKS };
 /* The line a held go carries, which is the sidecar's to word. */
 const GO_LINE = 'Your plan is approved. Go on to Code.';
 const GO: HeldPlanGo = { permission_mode: 'acceptEdits', line: GO_LINE, note: null };
@@ -24,18 +26,19 @@ const afterEnd = (result: ResumeResult): AgentRestart => ({ ended: true, result 
 const endedNothing = (reason: 'not_found' | 'unavailable'): AgentRestart => ({ ended: false, result: { ok: false, reason } });
 
 function setup(restartResult: AgentRestart = afterEnd({ ok: true })) {
-  const restart = vi.fn<(sessionId: string, launchSeq: number) => Promise<AgentRestart>>(async () => restartResult);
+  const restart = vi.fn<(request: PlanRestartRequest) => Promise<AgentRestart>>(async () => restartResult);
   const type = vi.fn<(sessionId: string, launchSeq: number, text: string) => Promise<boolean>>(async () => true);
+  const typed = vi.fn<(sessionId: string, launchSeq: number) => void>();
   const untyped = vi.fn<(sessionId: string, launchSeq: number, text: string) => void>();
-  const planRestart = createPlanRestart({ restart, typeWhenReady: type, untyped });
-  return { restart, type, untyped, planRestart };
+  const planRestart = createPlanRestart({ restart, typeWhenReady: type, typed, untyped });
+  return { restart, type, typed, untyped, planRestart };
 }
 
 describe('the restart of an agent whose plan approval the sidecar holds', () => {
-  it('restarts the launch the request names, with no wait', async () => {
+  it('restarts the launch the request names on its picks, with no wait', async () => {
     const { restart, planRestart } = setup();
-    await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'restarted' });
-    expect(restart).toHaveBeenCalledExactlyOnceWith(SESSION, 41);
+    await expect(planRestart.request({ ...REQUEST, effort: 'xhigh', ultracode: true })).resolves.toEqual({ kind: 'restarted' });
+    expect(restart).toHaveBeenCalledExactlyOnceWith({ sessionId: SESSION, launchSeq: 41, effort: 'xhigh', ultracode: true });
   });
 
   it("answers a second request for the same agent and launch with the first one's outcome, and ends nothing", async () => {
@@ -55,9 +58,9 @@ describe('the restart of an agent whose plan approval the sidecar holds', () => 
   it('restarts again for a later launch of the agent, and for another agent on the same launch', async () => {
     const { restart, planRestart } = setup();
     await planRestart.request(REQUEST);
-    await planRestart.request({ sessionId: SESSION, launchSeq: 44 });
-    await planRestart.request({ sessionId: OTHER, launchSeq: 41 });
-    expect(restart.mock.calls).toEqual([[SESSION, 41], [SESSION, 44], [OTHER, 41]]);
+    await planRestart.request({ ...REQUEST, launchSeq: 44 });
+    await planRestart.request({ ...REQUEST, sessionId: OTHER });
+    expect(restart.mock.calls.map(([request]) => [request.sessionId, request.launchSeq])).toEqual([[SESSION, 41], [SESSION, 44], [OTHER, 41]]);
   });
 
   /* The launch's tab wasn't ready, or Cowork was stopping its agents: the
@@ -67,7 +70,7 @@ describe('the restart of an agent whose plan approval the sidecar holds', () => 
     restart.mockResolvedValueOnce(endedNothing(reason));
     await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'not_restarted', reason, ended: false });
     await expect(planRestart.request(REQUEST)).resolves.toEqual({ kind: 'restarted' });
-    expect(restart.mock.calls).toEqual([[SESSION, 41], [SESSION, 41]]);
+    expect(restart.mock.calls).toEqual([[REQUEST], [REQUEST]]);
   });
 
   /* The restart ended the process: the launch is over, so no later request
@@ -92,9 +95,9 @@ describe('the restart of an agent whose plan approval the sidecar holds', () => 
     await planRestart.request({ ...REQUEST });
     expect(restart).toHaveBeenCalledTimes(2);
     expect(failures()).toEqual([{ session_id: SESSION, relaunch_reason: 'not_found', ended: false }]);
-    await planRestart.request({ sessionId: SESSION, launchSeq: 44 });
-    await planRestart.request({ sessionId: OTHER, launchSeq: 41 });
-    await planRestart.request({ sessionId: OTHER, launchSeq: 41 });
+    await planRestart.request({ ...REQUEST, launchSeq: 44 });
+    await planRestart.request({ ...REQUEST, sessionId: OTHER });
+    await planRestart.request({ ...REQUEST, sessionId: OTHER });
     expect(failures()).toEqual([
       { session_id: SESSION, relaunch_reason: 'not_found', ended: false },
       { session_id: SESSION, relaunch_reason: 'not_found', ended: false },
@@ -122,10 +125,17 @@ describe('the restart of an agent whose plan approval the sidecar holds', () => 
 });
 
 describe("a held plan's go after the start again", () => {
-  it("types the go's line into the new launch, then the approval's note after a blank line", async () => {
-    const { type, untyped, planRestart } = setup();
-    await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go: { ...GO, note: 'Run the migration first.' } });
+  it("types the go's line into the new launch, then the approval's note after a blank line, and takes the restart line off once it typed", async () => {
+    const { type, typed, untyped, planRestart } = setup();
+    let land!: (entered: boolean) => void;
+    type.mockImplementationOnce(() => new Promise<boolean>((resolve) => { land = resolve; }));
+    const started = planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go: { ...GO, note: 'Run the migration first.' } });
     expect(type).toHaveBeenCalledExactlyOnceWith(SESSION, 43, `${GO_LINE}\n\nRun the migration first.`);
+    /* The restart line stays while the go waits for the launch's hooks. */
+    expect(typed).not.toHaveBeenCalled();
+    land(true);
+    await started;
+    expect(typed).toHaveBeenCalledExactlyOnceWith(SESSION, 43);
     expect(untyped).not.toHaveBeenCalled();
   });
 
@@ -140,13 +150,14 @@ describe("a held plan's go after the start again", () => {
     ['answered that Enter never landed', async () => false],
     ['threw', async () => { throw new Error('no terminal'); }],
   ])("hands the page the text of a go whose typing %s, and doesn't type it again", async (_name, typing) => {
-    const { type, untyped, planRestart } = setup();
+    const { type, typed, untyped, planRestart } = setup();
     type.mockImplementationOnce(typing);
     const go = { ...GO, note: 'Keep the old flag.' };
     await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go });
     await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 43, go });
     expect(type).toHaveBeenCalledOnce();
     expect(untyped).toHaveBeenCalledExactlyOnceWith(SESSION, 43, `${GO_LINE}\n\nKeep the old flag.`);
+    expect(typed).not.toHaveBeenCalled();
     /* The next launch with a held go is another start, which types its own line. */
     await planRestart.heldGoStarted({ sessionId: SESSION, launchSeq: 44, go: GO });
     expect(type).toHaveBeenLastCalledWith(SESSION, 44, GO_LINE);

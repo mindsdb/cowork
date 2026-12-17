@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, one {¿Cerrar # elemento de trabajo?} other {¿Cerrar # elementos de trabajo?}}",
     "dropMany": "{count, plural, one {¿Descartar # elemento de trabajo?} other {¿Descartar # elementos de trabajo?}}",
     "changesTitle": "¿Descartar los cambios locales?",
-    "changesHelp": "Factory retira el árbol de trabajo gestionado y conserva sus archivos en la carpeta de recuperación retained-worktrees. La limpieza puede eliminar la rama local aunque contenga commits sin enviar. Nunca modifica las ramas remotas.",
+    "changesHelp": "Factory retira el árbol de trabajo gestionado y conserva sus archivos en la carpeta de recuperación retained-worktrees. Nunca modifica las ramas remotas.",
     "stopAgent": "Detener a {name}",
     "keep": "Mantener en ejecución",
     "closeAnyway": "Cerrar de todos modos",
@@ -36,7 +36,26 @@
     "closeHelp": "Al cerrar, se retiran las solicitudes abiertas. El elemento de trabajo pasa a «Hecho» y se puede reabrir.",
     "dropHelp": "Se descarta el elemento de trabajo. Puedes deshacer esta acción.",
     "closeWaits": "Podrás cerrar cuando Cowork vuelva a conectarse.",
-    "dropWaits": "Podrás descartar cuando Cowork vuelva a conectarse."
+    "dropWaits": "Podrás descartar cuando Cowork vuelva a conectarse.",
+    "branches": {
+      "title": "{count, plural, one {¿Conservar la rama sin enviar?} other {¿Conservar las ramas sin enviar?}}",
+      "closeLead": "{count, plural, one {Estos commits solo están en este equipo. Al cerrar, se conserva la rama y se elimina su árbol de trabajo.} other {Estos commits solo están en este equipo. Al cerrar, se conservan las ramas y se eliminan sus árboles de trabajo.}}",
+      "dropLead": "{count, plural, one {Estos commits solo están en este equipo. Al descartar, se conserva la rama y se elimina su árbol de trabajo.} other {Estos commits solo están en este equipo. Al descartar, se conservan las ramas y se eliminan sus árboles de trabajo.}}",
+      "commits": "{count, plural, one {# commit que GitHub no tiene} other {# commits que GitHub no tiene}}",
+      "compareFailed": "No se pudo comparar con GitHub",
+      "unreachable": "Cowork no pudo conectar con GitHub.",
+      "fetchFailed": "GitHub no envió sus commits más recientes.",
+      "filesHeading": "Archivos sin confirmar",
+      "discard": "Eliminar…",
+      "closeKeep": "{count, plural, one {Cerrar y conservar la rama} other {Cerrar y conservar las ramas}}",
+      "dropKeep": "{count, plural, one {Descartar y conservar la rama} other {Descartar y conservar las ramas}}",
+      "deleteTitle": "{count, plural, one {¿Eliminar la rama sin enviar?} other {¿Eliminar las ramas sin enviar?}}",
+      "deletes": "{count, plural, =0 {Esto elimina {branch} en {repo}.} one {Esto elimina {branch} en {repo} y su # commit que GitHub no tiene.} other {Esto elimina {branch} en {repo} y sus # commits que GitHub no tiene.}}",
+      "cannotUndo": "No se puede deshacer.",
+      "onlyCopy": "Cowork no pudo comparar con GitHub, así que esta podría ser la única copia de los commits.",
+      "back": "Atrás",
+      "delete": "Eliminar"
+    }
   },
   "keys": {
     "title": "Atajos de teclado",
@@ -291,6 +310,7 @@
   "agentStates": {
     "starting": "Iniciando",
     "waiting_on_trust": "Esperando confianza",
+    "waiting_on_setup": "Esperando configuración",
     "waiting_on_approval": "Esperando aprobación",
     "working": "Trabajando",
     "needs_you": "Te necesita",
@@ -556,6 +576,12 @@
       "draftPrDue": "{agent} está abriendo primero su PR en borrador.",
       "refused": "Cowork no inició {agent}."
     },
+    "close": {
+      "label": "Último agente",
+      "signedOff": "{agent} tiene tu visto bueno.",
+      "ended": "{agent} terminó.",
+      "line": "Cierra el elemento de trabajo cuando quieras."
+    },
     "signOff": {
       "open": "Abrir el visto bueno de {agent}",
       "failed": "No se pudo abrir el visto bueno de {agent}.",
@@ -590,6 +616,10 @@
       "kindChanged": "El tipo de trabajo cambió a {kind}, así que no se inició nada. Revisa las opciones y haz clic en Iniciar trabajo.",
       "kindCleared": "Se quitó el tipo de trabajo, así que no se inició nada. Revisa las opciones y haz clic en Iniciar trabajo.",
       "noReopen": "La tarjeta no se volvió a abrir con el nuevo tipo de trabajo, así que no se inició nada. Inténtalo de nuevo."
+    },
+    "planLine": {
+      "approved": "{agent} aún no ha recibido tu aprobación de su plan.",
+      "keepPlanning": "{agent} aún no ha recibido tu Seguir planificando."
     }
   },
   "todoPage": {
@@ -733,6 +763,7 @@
       "next_agent": "{agent} terminó. Sigue {other_agent}.",
       "next_agent_final": "{agent} terminó",
       "next_agent_ended": "{agent} terminó sin hacer el traspaso",
+      "next_agent_sent_back": "{agent} está revisando",
       "sign_off": "{agent} pide tu visto bueno",
       "reaches_people": "{agent} pide: {target}",
       "draft_pr": "{agent} pide hacer push de {target} y abrir una PR en borrador en {repo}",
@@ -741,6 +772,7 @@
       "linear_update": "{agent} pide actualizar {target} en Linear"
     },
     "trust_pending": "Responde a la solicitud de confianza en la terminal de {agent}",
+    "setup_pending": "Completa la configuración de Claude Code en la terminal de {agent}",
     "waiting": "{agent} te está esperando",
     "report": {
       "findings": "Nuevo hallazgo: {summary}",
@@ -778,6 +810,7 @@
       "answer": "Nueva respuesta",
       "ciFailing": "CI falla",
       "trustPending": "Responde a la solicitud de confianza en la terminal del agente",
+      "setupPending": "Completa la configuración de Claude Code en la terminal del agente",
       "loopStopped": "{agent} y otro agente se escribieron {count, plural, one {# vez} other {# veces}} seguidas, así que sus mensajes se detuvieron"
     }
   },

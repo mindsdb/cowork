@@ -117,18 +117,29 @@ export function observeComposer(field: HTMLTextAreaElement, draft: PromptDraft):
 }
 
 /* What xterm sends on its own, never from a key: focus in and out, mouse
-   reports, and its answers to the program's queries (device attributes,
-   cursor position, device status, mode and window reports, OSC and DCS
-   replies). None of them edits the line. A program that turns on focus
-   reporting gets one each time the terminal gains or loses focus, so treating
-   it as an unsupported edit would drop the typed marks of the next line. */
+   reports (POINTER_REPORT), and its answers to the program's queries
+   (QUERY_ANSWER: device attributes, cursor position, device status, mode and
+   window reports, OSC and DCS replies). None of them edits the line. A
+   program that turns on focus reporting gets one each time the terminal
+   gains or loses focus, so treating it as an unsupported edit would drop the
+   typed marks of the next line. */
 // eslint-disable-next-line no-control-regex -- terminal reports are escape sequences
-const TERMINAL_REPORT = /^(?:\x1b\[[IO]|\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3}|\x1b\[[?>]?[\d;]*c|\x1b\[\d+;\d+R|\x1b\[\d+n|\x1b\[\??[\d;]+\$y|\x1b\[[\d;]+t|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1bP[^\x1b]*\x1b\\)$/;
+const POINTER_REPORT = /^(?:\x1b\[[IO]|\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3})$/;
+// eslint-disable-next-line no-control-regex -- terminal reports are escape sequences
+const QUERY_ANSWER = /^(?:\x1b\[[?>]?[\d;]*c|\x1b\[\d+;\d+R|\x1b\[\d+n|\x1b\[\??[\d;]+\$y|\x1b\[[\d;]+t|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1bP[^\x1b]*\x1b\\)$/;
+
+/** Whether `data` is xterm's answer to a query of the program's, which the
+ * program may wait on, rather than anything the user's keys, clicks or focus
+ * sent. A Terminal that takes none of the user's input still passes these
+ * on. */
+export function isQueryAnswer(data: string): boolean {
+  return QUERY_ANSWER.test(data);
+}
 
 /** xterm's onKey precedes onData for a browser keyboard event. Programmatic
  * sends and terminal replies only have onData. A paste must match the whole
- * clipboard dispatch. A terminal report (TERMINAL_REPORT) leaves the line as
- * it was. History and unsupported edits invalidate the line until the next
+ * clipboard dispatch. A terminal report (POINTER_REPORT or QUERY_ANSWER)
+ * leaves the line as it was. History and unsupported edits invalidate the line until the next
  * keyboard Enter. */
 export class TerminalDraft {
   private readonly graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -143,6 +154,14 @@ export class TerminalDraft {
   clipboard(text: string | null) { this.forgetDispatch(); this.pasted = text; }
   composition(text: string | null) { this.forgetDispatch(); this.composed = text; }
   forgetDispatch() { this.key = null; this.pasted = null; this.composed = null; }
+
+  /** Whether `data` is xterm's answer to a query of the program's
+   * (isQueryAnswer) and not the key or composition the user just dispatched,
+   * which can carry the same bytes: Ctrl+F3 sends a cursor position's shape,
+   * CSI 1;5R. */
+  queryAnswer(data: string): boolean {
+    return this.key !== data && this.composed !== data && isQueryAnswer(data);
+  }
 
   private editCursor(edit: 'backspace' | 'delete' | 'left' | 'right') {
     const { value } = this.draft;
@@ -165,7 +184,7 @@ export class TerminalDraft {
   write(data: string): { prompt: string; spans: WindowSpan[] } | null {
     // A report arrives between a key's dispatch and its data only by chance,
     // so it keeps the pending dispatch as well as the line.
-    if (this.key !== data && this.composed !== data && TERMINAL_REPORT.test(data)) return null;
+    if (this.key !== data && this.composed !== data && (POINTER_REPORT.test(data) || QUERY_ANSWER.test(data))) return null;
     const keyboard = this.key === data;
     const pasted = this.pasted?.replace(/\r\n|\n/g, '\r') ?? null;
     const composed = this.composed === data;

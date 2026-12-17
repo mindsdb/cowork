@@ -223,7 +223,7 @@ describe('watchLine', () => {
   });
 
   it('says nothing for a row whose own line sends the user to a prompt in its terminal', () => {
-    for (const line of ['waiting_on_trust', 'waiting_on_approval'] as const) {
+    for (const line of ['waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval'] as const) {
       const prompt = agent('n1', '00000001-0000-4000-8000-000000000001', {
         group: 'needs_you', state: line, line_code: line, watch_level: 'agent_list',
         watch_codes: ['asks_in_terminal', 'chat_unavailable'], action_code: 'open_terminal', watch_action_code: 'open_terminal',
@@ -459,6 +459,7 @@ describe('lineTone', () => {
   it('colors a line by what the agent waits on, as the Agents boards do', () => {
     expect(lineTone('waiting_on_trust')).toBe('prompt');
     expect(lineTone('waiting_on_approval')).toBe('prompt');
+    expect(lineTone('waiting_on_setup')).toBe('prompt');
     for (const code of ['starting', 'stopping_now', 'stop_force_offered', 'stop_pending_ask', 'stop_pending_limit', 'stop_codex_unconfirmed'] as const) {
       expect(lineTone(code)).toBe('progress');
     }

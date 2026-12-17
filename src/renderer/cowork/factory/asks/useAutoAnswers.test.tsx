@@ -9,8 +9,8 @@ import { ask } from '../inbox/inboxFixtures';
 import { forgetSpawnChecks, useSpawnChecks } from '../start/spawnChecks';
 import { useHostedPreflight } from '../start/useHostedPreflight';
 import { NO_KEPT_STARTS, type KeptStarts } from './keptStarts';
-import { askProjectionKey, type AskProposal, type AutoAnswer, type FactoryAsk } from './types';
-import { AUTO_LOCAL_RETRY_MS, AUTO_RETRIES, AUTO_RETRY_MS, autoKey, sendAutoAnswer, useAutoAnswers, type AnswerPath } from './useAutoAnswers';
+import { askProjectionKey, parseAutoAnswer, type AskProposal, type AutoAnswer, type FactoryAsk } from './types';
+import { AUTO_LOCAL_RETRY_MS, AUTO_RETRIES, AUTO_RETRY_MS, autoKey, sendAutoAnswer, senderAnswer, useAutoAnswers, type AnswerPath } from './useAutoAnswers';
 import { AnswerNotSent, AskAnswerRefused, StartAnswerRefused, StartGoChanged } from './useFactoryAsks';
 
 const host = vi.hoisted(() => ({
@@ -25,6 +25,12 @@ vi.mock('../../../platform/host', async importActual => ({
   factoryLaunch: host,
 }));
 vi.mock('../../../../shared/diagnostics', () => ({ diagnostic: vi.fn() }));
+/* The user's remembered "Ask in the Inbox" for Claude Code (rememberedAskFirst). */
+const askFirst = vi.hoisted(() => vi.fn<() => Promise<boolean | null>>());
+vi.mock('../start/rememberedAskFirst', async importActual => ({
+  ...await importActual<typeof import('../start/rememberedAskFirst')>(),
+  readRememberedAskFirst: askFirst,
+}));
 /* The Project the card's repository check reads (HostedStartComposer). */
 const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../code/api', async importActual => ({
@@ -65,6 +71,7 @@ beforeEach(() => {
   host.readMemory.mockResolvedValue({ level: 'normal', swap: '0.00M' });
   skills.served.mockResolvedValue(false);
   skills.preview.mockResolvedValue(CLEAR_SKILLS);
+  askFirst.mockResolvedValue(null);
 });
 afterEach(() => { vi.resetAllMocks(); forgetSpawnChecks(); vi.useRealTimers(); });
 
@@ -248,8 +255,6 @@ describe("Auto's answers, through the click path", () => {
     [{ decision: 'sign_off' }, { kind: 'sign_off' }, { decision: 'sign_off', opened_seq: 12, by_auto: true }],
     [{ decision: 'approve_review_edits' }, { kind: 'plan_review' }, { decision: 'approve_review_edits', opened_seq: 12, by_auto: true }],
     [{ decision: 'plan_accepted' }, { kind: 'plan_review' }, { decision: 'plan_accepted', by_auto: true }],
-    [{ decision: 'plan_accepted', restart: { effort: 'max', ultracode: true } }, { kind: 'plan_review' },
-      { decision: 'plan_accepted', by_auto: true, restart: { effort: 'max', ultracode: true } }],
     [{ decision: 'answer', option: 'Streaming' }, { kind: 'question' },
       { answers: [{ index: 0, values: ['Streaming'], text: null }], by_auto: true }],
   ] as const)('sends %j as the click sends it, marked by Auto', async (auto, fields, body) => {
@@ -257,6 +262,19 @@ describe("Auto's answers, through the click path", () => {
     await expect(sendAutoAnswer(ask('a', { ...fields, opened_seq: 12, auto }), auto as AutoAnswer, send)).resolves.toBe('sent');
     expect(sent(vi.mocked(send.answer))).toEqual([{ askId: 'a', body, shownChecks: undefined, branch: undefined, worktree: undefined }]);
     expect(previewWorktree).not.toHaveBeenCalled();
+  });
+
+  /* Auto approves a plan as shown: a restart an older sidecar still names
+     beside its approval never reaches the body, so the agent goes on in the
+     same process. */
+  it("approves a writer's plan as shown, with no restart, whatever the ask's auto names beside it", async () => {
+    const send = deps();
+    const auto = parseAutoAnswer({ decision: 'plan_accepted', restart: { effort: 'max', ultracode: true } });
+    expect(auto).toEqual({ decision: 'plan_accepted' });
+    await expect(sendAutoAnswer(ask('a', { kind: 'plan_review', opened_seq: 12, auto }), auto!, send)).resolves.toBe('sent');
+    expect(sent(vi.mocked(send.answer))).toEqual([
+      { askId: 'a', body: { decision: 'plan_accepted', by_auto: true }, shownChecks: undefined, branch: undefined, worktree: undefined },
+    ]);
   });
 
   it.each([
@@ -518,6 +536,58 @@ describe("what Auto does with its Start's launch, as the card's own Start does",
     await vi.waitFor(() => expect(view.result.current).toEqual([]));
     await act(async () => { await start({ ok: false, refusal: { code: 'checks', checks: [WARNING, OWN_WARNING] } }); });
     expect(view.result.current).toEqual([WARNING, OWN_WARNING]);
+  });
+});
+
+/* A Send back opens its agent's redo marked `starts` (handoff.sent_back),
+   with no `auto`: the person's Send back is the go, so the sender starts it
+   as a card's Start would, marked `by_send_back`. */
+describe("a Send back's redo, through the same sender", () => {
+  const redo = (sentBack: 'starts' | 'waits' | null, fields: Partial<FactoryAsk> = {}) => nextAgent({
+    auto: undefined, handoff: { kind: 'next', flow_agent: 'start_work', report_written: true, redo_of: 'sign-1', sent_back: sentBack }, ...fields,
+  });
+  const MINDSHUB_PICK = { model: 'claude-sonnet-5-5', effort: 'high', ultracode: true, launch_mode: 'mindshub' };
+
+  it.each([
+    ['unread, which reads as on', null, { ...MINDSHUB_PICK, ask_first: true }],
+    ['on', true, { ...MINDSHUB_PICK, ask_first: true }],
+    ['off', false, MINDSHUB_PICK],
+  ] as const)("starts it on the picks it opened on, asking in the Inbox as the remembered setting says when that is %s", async (_setting, on, pick) => {
+    askFirst.mockResolvedValue(on);
+    previewWorktree.mockResolvedValue(preview(null));
+    const answer = vi.fn<AnswerPath>(async () => undefined);
+    renderHook(() => useAutoAnswers([redo('starts')], answer, true));
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0][1]).toEqual({ decision: 'start', opened_seq: 12, memory_level: 'normal', by_send_back: true, pick });
+  });
+
+  it("asks nothing in the Inbox on a harness whose card doesn't by default, and reads no setting for it", async () => {
+    const engine = redo('starts', { proposal: { ...proposal, flow_agent: 'review', work_kind: 'pr_review', harness: 'codex_engine', launch_mode: null,
+      model: 'gpt-6-astra', effort: 'medium', ultracode: false }, permission: { engine_mode: 'workspace', skips_asks: false } });
+    previewWorktree.mockResolvedValue(preview(null));
+    const answer = vi.fn<AnswerPath>(async () => undefined);
+    renderHook(() => useAutoAnswers([engine], answer, true));
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    const body = answer.mock.calls[0][1] as { pick: object; by_send_back?: true; by_auto?: true };
+    expect(body.by_send_back).toBe(true);
+    expect(body.by_auto).toBeUndefined();
+    expect(body.pick).not.toHaveProperty('ask_first');
+    expect(askFirst).not.toHaveBeenCalled();
+  });
+
+  it("sends a redo's Start only while the sidecar marks it `starts` and it is open, and Auto's own answer where the ask has one", () => {
+    expect(senderAnswer(redo('starts'))).toEqual({ decision: 'send_back_start' });
+    expect([senderAnswer(redo('waits')), senderAnswer(redo(null)), senderAnswer({ ...redo('starts'), state: 'answered' })]).toEqual([null, null, null]);
+    expect(senderAnswer(nextAgent())).toEqual({ decision: 'start' });
+  });
+
+  it('leaves the redo to the user once the sidecar refuses its go, and keeps nothing', async () => {
+    previewWorktree.mockResolvedValue(preview(null));
+    const store = keeper();
+    const answer = vi.fn<AnswerPath>(async () => { throw new StartGoChanged(); });
+    await expect(sendAutoAnswer(redo('starts'), { decision: 'send_back_start' }, deps(answer, store.keep))).resolves.toBe('refused');
+    expect(answer).toHaveBeenCalledOnce();
+    expect(store.kept()).toBe(NO_KEPT_STARTS);
   });
 });
 

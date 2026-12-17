@@ -16,8 +16,11 @@ afterEach(() => { vi.resetAllMocks(); });
 
 const BUILD = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
 const DEBUG = '1b2c3d4e-5f60-4a71-8b82-9c0d1e2f3a45';
+/* The picks the row's plan_restart names, which each request carries. */
+const PICKS = { effort: 'high', ultracode: false } as const;
 const held = (sessionId: string, launchSeq: number | null, fields: Partial<InboxAgent> = {}) =>
-  agent(sessionId, null, { plan_go_held: true, launch_seq: launchSeq, ...fields });
+  agent(sessionId, null, { plan_restart: PICKS, launch_seq: launchSeq, ...fields });
+const asked = (sessionId: string, launchSeq: number) => ({ sessionId, launchSeq, ...PICKS });
 const settle = () => new Promise(resolve => { setTimeout(resolve, 0); });
 
 describe("the window's plan restarts", () => {
@@ -27,25 +30,27 @@ describe("the window's plan restarts", () => {
     view.rerender({ agents: [held(BUILD, 41), held(DEBUG, 41)] });
     view.rerender({ agents: [held(BUILD, 41, { state: 'idle' }), held(DEBUG, 41)] });
     await settle();
-    expect(restartForPlan.mock.calls).toEqual([[{ sessionId: BUILD, launchSeq: 41 }], [{ sessionId: DEBUG, launchSeq: 41 }]]);
-    /* The start again carried the go out: the row's flag is down on the new launch. */
-    view.rerender({ agents: [held(BUILD, 44, { plan_go_held: false }), held(DEBUG, 41)] });
+    expect(restartForPlan.mock.calls).toEqual([[asked(BUILD, 41)], [asked(DEBUG, 41)]]);
+    /* The start again carried the go out: the row's picks are gone on the new launch. */
+    view.rerender({ agents: [held(BUILD, 44, { plan_restart: null }), held(DEBUG, 41)] });
     await settle();
     expect(restartForPlan).toHaveBeenCalledTimes(2);
     /* A later plan's approval is held on that launch. */
     view.rerender({ agents: [held(BUILD, 44), held(DEBUG, 41)] });
     await settle();
     expect(restartForPlan).toHaveBeenCalledTimes(3);
-    expect(restartForPlan).toHaveBeenLastCalledWith({ sessionId: BUILD, launchSeq: 44 });
+    expect(restartForPlan).toHaveBeenLastCalledWith(asked(BUILD, 44));
   });
 
-  it('asks for nothing without the flag, and nothing for a row that names no launch', async () => {
+  it("asks for nothing without plan_restart, and nothing for a row that names no launch, and passes the row's picks on", async () => {
     renderHook(() => usePlanRestarts([agent(BUILD, null, { launch_seq: 41 }), held(DEBUG, null)], true));
     await settle();
     expect(restartForPlan).not.toHaveBeenCalled();
     expect(planRestartRequest(agent(BUILD, null, { launch_seq: 41 }))).toBeNull();
     expect(planRestartRequest(held(DEBUG, null))).toBeNull();
-    expect(planRestartRequest(held(DEBUG, 7))).toEqual({ sessionId: DEBUG, launchSeq: 7 });
+    expect(planRestartRequest(held(DEBUG, 7))).toEqual(asked(DEBUG, 7));
+    expect(planRestartRequest(held(DEBUG, 7, { plan_restart: { effort: 'xhigh', ultracode: true } })))
+      .toEqual({ sessionId: DEBUG, launchSeq: 7, effort: 'xhigh', ultracode: true });
   });
 
   it('waits until the view of the store is live', async () => {
@@ -55,7 +60,7 @@ describe("the window's plan restarts", () => {
     await settle();
     expect(restartForPlan).not.toHaveBeenCalled();
     view.rerender({ live: true });
-    await vi.waitFor(() => expect(restartForPlan).toHaveBeenCalledExactlyOnceWith({ sessionId: BUILD, launchSeq: 41 }));
+    await vi.waitFor(() => expect(restartForPlan).toHaveBeenCalledExactlyOnceWith(asked(BUILD, 41)));
   });
 
   /* Main ended the launch's process: no later render asks for it again. */
@@ -83,7 +88,7 @@ describe("the window's plan restarts", () => {
     expect(restartForPlan).toHaveBeenCalledOnce();
     view.rerender({ agents: [held(BUILD, 41, { state: 'idle' })] });
     await settle();
-    expect(restartForPlan.mock.calls).toEqual([[{ sessionId: BUILD, launchSeq: 41 }], [{ sessionId: BUILD, launchSeq: 41 }]]);
+    expect(restartForPlan.mock.calls).toEqual([[asked(BUILD, 41)], [asked(BUILD, 41)]]);
     /* That one restarted the agent: no render asks again, whatever the row says. */
     view.rerender({ agents: [held(BUILD, 41, { state: 'needs_you' })] });
     await settle();
@@ -106,7 +111,7 @@ describe("the window's plan restarts", () => {
     await settle();
     expect(restartForPlan).toHaveBeenCalledTimes(2);
     /* The row stops holding the go, then holds it again: that is a change too. */
-    view.rerender({ agents: [held(BUILD, 41, { state: 'idle', plan_go_held: false })] });
+    view.rerender({ agents: [held(BUILD, 41, { state: 'idle', plan_restart: null })] });
     await settle();
     view.rerender({ agents: [held(BUILD, 41, { state: 'idle' })] });
     await settle();

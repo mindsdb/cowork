@@ -554,8 +554,13 @@ test.describe("a Claude Code agent's own plan and question", () => {
      (StartPicks' EffortPill), as the plan's Effort row does. */
   test('the Suggested tag draws a 1px solid border at 35% of the accent', async ({ page }) => {
     await openAgent(page, '?case=plan-picks&theme=dark');
-    const tags = page.locator('[data-state="The plan suggests a lower effort than Build runs at"] .factory-start__suggested');
-    /* The Effort row's pill and the Ultracode row each hold the plan's suggestion. */
+    /* The rows open on what Build runs at, with the plan's suggestion under them. */
+    const opened = page.locator('[data-state="The plan suggests a lower effort than Build runs at"]');
+    await expect(opened.locator('.factory-start__suggested')).toHaveCount(0);
+    await expect(opened.locator('.factory-ask__plan-suggestion')).toHaveCount(1);
+    await expect(opened.getByRole('button', { name: 'Use the suggestion' })).toBeVisible();
+    const tags = page.locator('[data-state="You use the suggestion"] .factory-start__suggested');
+    /* After Use the suggestion, the Effort row's pill and the Ultracode row each hold it. */
     await expect(tags).toHaveCount(2);
     const accent = channels(await page.evaluate(() => {
       const probe = document.createElement('span');

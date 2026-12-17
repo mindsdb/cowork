@@ -15,7 +15,7 @@ import {
   type GoCheckPick, type HostedTraySendAnswer, type NoCodeFlowAgent, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer, type RelaunchRequest,
   type TrayReopenRequest,
 } from '../../shared/factory-contract';
-import { WRITE_UNANSWERED_REASONS, type CodexCheckout, type ResumeResult } from '../../shared/factory-launch';
+import { WRITE_UNANSWERED_REASONS, type CodexCheckout, type HostedAgentInfo, type ResumeResult } from '../../shared/factory-launch';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import type { ClaudePermissionMode, CodexPermissionReading } from '../../shared/factory-permission';
 import { createAgentList, wireAgentList, type AgentListRun } from './agent-list';
@@ -411,9 +411,11 @@ const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
 const HUNG_UP_AT = '2026-12-16T19:30:00.000Z';
 /* The line a held plan's go carries, which is the sidecar's to word. */
 const GO_LINE = 'Your plan is approved. Go on to Code.';
+/* The effort and Ultracode a plan's restart starts the agent again on. */
+const PICKS = { effort: 'high', ultracode: false } as const;
 
 describe('Claude Code on MindsHub', () => {
-  const configDir = '/Users/me/.cowork/claude-mindshub/project-1';
+  const configDir = '/Users/me/.cowork/claude-mindshub-config';
   function hosted() {
     const lease = { token: 'session-only', baseUrl: 'http://127.0.0.1:47311/api/v1/coding/anthropic',
       access: async () => 'active' as const, revoke: vi.fn(async () => {}) };
@@ -429,20 +431,62 @@ describe('Claude Code on MindsHub', () => {
       const launcher = createFactoryLauncher(h.deps);
       expect((await launcher.launch('ask_1')).ok).toBe(true);
       const [{ args, env }] = h.hosts[0].started;
-      expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ sessionId: SESSION, projectId: 'project-1', cwd: WORKTREE }));
+      expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ sessionId: SESSION, cwd: WORKTREE }));
       expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: configDir, ANTHROPIC_AUTH_TOKEN: 'session-only' });
       expect(h.client.putHostedTab.mock.calls[0][1].claude_config_dir).toBe(configDir);
       expect(h.deps.readPermissionKeys).toHaveBeenCalledWith(expect.objectContaining({ env: expect.objectContaining({ CLAUDE_CONFIG_DIR: configDir }) }));
       if (model === null) expect(args).not.toContain('--model');
       else expect(args[args.indexOf('--model') + 1]).toBe(model);
     });
+  it.each([
+    { name: 'a hosted go while setup is still to come', hostedProjectId: 'project-1', unfinished: true, sent: true },
+    { name: 'a hosted go once setup is done', hostedProjectId: 'project-1', unfinished: false, sent: false },
+    { name: 'a go on the user\'s own sign-in', hostedProjectId: undefined, unfinished: true, sent: false },
+  ])('says first_run_setup only for $name', async ({ hostedProjectId, unfinished, sent }) => {
+    const { prepare } = hosted();
+    const setup = vi.fn(async () => unfinished);
+    const answer = hostedProjectId ? { launch_mode: 'mindshub', project_id: hostedProjectId } as const : {};
+    const h = harness({ answer, overrides: { prepareHostedClaude: prepare, hostedSetupUnfinished: setup } });
+    expect((await createFactoryLauncher(h.deps).launch('ask_1', undefined, { hostedProjectId })).ok).toBe(true);
+    const body = h.client.goCheck.mock.calls[0][0];
+    if (sent) expect(body.first_run_setup).toBe(true);
+    else expect(body).not.toHaveProperty('first_run_setup');
+    expect(setup).toHaveBeenCalledTimes(hostedProjectId ? 1 : 0);
+  });
+
+  it.each([
+    { intent: 'restore' as const, unfinished: true },
+    { intent: 'resume' as const, unfinished: true },
+    { intent: 'restore' as const, unfinished: false },
+  ])('says first_run_setup on a hosted $intent only while setup is still to come ($unfinished)', async ({ intent, unfinished }) => {
+    const { prepare } = hosted();
+    const answer = { launch_mode: 'mindshub', project_id: 'project-1' } as const;
+    const h = harness({ answer, relaunch: () => ({ ok: true, answer: relaunched(answer) }),
+      overrides: { prepareHostedClaude: prepare, hostedSetupUnfinished: async () => unfinished } });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.relaunch(SESSION, { intent, seq: 41, announce: false, hostedProjectId: 'project-1' })).ok).toBe(true);
+    const body = h.client.relaunch.mock.calls[0][1];
+    if (unfinished) expect(body.first_run_setup).toBe(true);
+    else expect(body).not.toHaveProperty('first_run_setup');
+  });
+
+  it('asks nothing about setup on a relaunch that switches to the user\'s own sign-in', async () => {
+    const setup = vi.fn(async () => true);
+    const answer = { launch_mode: 'own_login', project_id: 'project-1', conversation_empty: true } as const;
+    const h = harness({ answer, relaunch: () => ({ ok: true, answer: relaunched(answer) }), overrides: { hostedSetupUnfinished: setup } });
+    const launcher = createFactoryLauncher(h.deps);
+    await launcher.relaunch(SESSION, { intent: 'resume', seq: 41, announce: false, launchMode: 'own_login', hostedProjectId: 'project-1' });
+    expect(h.client.relaunch.mock.calls[0][1]).not.toHaveProperty('first_run_setup');
+    expect(setup).not.toHaveBeenCalled();
+  });
+
   it.each(['shell', 'personal profile', 'hosted profile', 'default'] as const)(
     'preserves the %s telemetry route on Start, cold Restore, and a stopped coordinator resume', async (source) => {
       const root = await realpath(await mkdtemp(join(tmpdir(), 'factory-hosted-telemetry-')));
       try {
         const projectId = 'project-1';
         const personalDir = join(root, 'personal');
-        const hostedDir = hostedClaudeConfigDir(root, projectId)!;
+        const hostedDir = hostedClaudeConfigDir(root);
         const projectDir = join(root, 'checkout');
         await Promise.all([personalDir, hostedDir, projectDir].map(dir => mkdir(dir, { recursive: true })));
         const exporter = { CLAUDE_CODE_ENABLE_TELEMETRY: '1', OTEL_LOGS_EXPORTER: 'otlp',
@@ -470,7 +514,7 @@ describe('Claude Code on MindsHub', () => {
                 return personal.choice;
               },
               prepareHostedClaude: async ({ env }) => {
-                const dir = await prepareMindsHubConfig(root, projectId, projectDir, personalDir);
+                const dir = await prepareMindsHubConfig(root, projectDir, personalDir);
                 const prepared = await read(env);
                 applyMindsHubEnvironment(prepared.env, lease, dir, true);
                 return { lease, env: prepared.env, telemetryChoice: prepared.choice };
@@ -703,13 +747,77 @@ describe('Claude Code on MindsHub', () => {
     });
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: true, result: { ok: true } });
+    expect(await launcher.restartAgent(SESSION, 41, PICKS)).toEqual({ ended: true, result: { ok: true } });
     expect(h.hosts[0].hangUps).toBe(1);
     expect(h.events.filter(event => event.type === 'exit')).toEqual([{ type: 'exit', sessionId: SESSION, exitCode: null, resumable: false }]);
     expect(agentEnded).not.toHaveBeenCalled();
     expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, expect.objectContaining({ intent: 'resume' }), 41);
     expect(flagValue(h.hosts[1].started[0].args, '--permission-mode')).toBe('acceptEdits');
     expect(heldPlanGo).toHaveBeenCalledExactlyOnceWith({ sessionId: SESSION, launchSeq: 42, go });
+  });
+
+  /* The page reads Restarting from before the end, so the end never reads
+     Ended, and the resumed launch keeps the line until its go typed. */
+  it("puts the restart's picks on the agent's page before it ends the process, and carries them onto the launch that takes the go", async () => {
+    const go = { permission_mode: 'acceptEdits', line: GO_LINE, note: null } as const;
+    const made: { launcher?: FactoryLauncher; ended?: HostedAgentInfo } = {};
+    const h = harness({
+      relaunch: (_session, _body, seq) => {
+        /* The ended launch, as the page reads it while the relaunch runs. */
+        made.ended = made.launcher?.agents()[0];
+        return { ok: true, answer: relaunched({ launch_seq: seq + 1, permission_mode: 'plan', held_plan_go: go }) };
+      },
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    made.launcher = launcher;
+    expect((await launcher.launch('ask_1')).ok).toBe(true);
+    h.events.length = 0;
+    expect(await launcher.restartAgent(SESSION, 41, { effort: 'xhigh', ultracode: true })).toEqual({ ended: true, result: { ok: true } });
+    expect(h.events.findIndex(event => event.type === 'relaunched')).toBeLessThan(h.events.findIndex(event => event.type === 'exit'));
+    expect(made.ended).toMatchObject({ launchSeq: 41, running: false, planRestart: { effort: 'xhigh', ultracode: true } });
+    expect(launcher.agents()[0]).toMatchObject({ launchSeq: 42, running: true, planRestart: { effort: 'xhigh', ultracode: true } });
+    h.events.length = 0;
+    launcher.planGoTyped(SESSION, 41);
+    expect(launcher.agents()[0].planRestart).toEqual({ effort: 'xhigh', ultracode: true });
+    expect(h.events).toEqual([]);
+    launcher.planGoTyped(SESSION, 42);
+    expect(launcher.agents()[0].planRestart).toBeNull();
+    expect(h.events).toEqual([{ type: 'relaunched', sessionId: SESSION }]);
+  });
+
+  it("takes the restart's picks off once the go didn't type, and carries none onto a launch whose answer holds no go", async () => {
+    const go = { permission_mode: 'acceptEdits', line: GO_LINE, note: null } as const;
+    const h = harness({
+      relaunch: (_session, _body, seq) => ({ ok: true, answer: relaunched({ launch_seq: seq + 1, permission_mode: 'plan', held_plan_go: go }) }),
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('ask_1')).ok).toBe(true);
+    expect(await launcher.restartAgent(SESSION, 41, PICKS)).toEqual({ ended: true, result: { ok: true } });
+    launcher.planGoUntyped(SESSION, 42, GO_LINE);
+    expect(launcher.agents()[0]).toMatchObject({ planRestart: null, untypedPlanGo: GO_LINE });
+    const none = harness({ relaunch: (_session, _body, seq) => ({ ok: true, answer: relaunched({ launch_seq: seq + 1 }) }) });
+    const plain = createFactoryLauncher(none.deps);
+    expect((await plain.launch('ask_1')).ok).toBe(true);
+    expect(await plain.restartAgent(SESSION, 41, PICKS)).toEqual({ ended: true, result: { ok: true } });
+    expect(plain.agents()[0]).toMatchObject({ launchSeq: 42, planRestart: null });
+  });
+
+  it("takes the restart's picks off when the resumed launch exits before its go", async () => {
+    const go = { permission_mode: 'acceptEdits', line: GO_LINE, note: null } as const;
+    const h = harness({
+      relaunch: (_session, _body, seq) => ({ ok: true, answer: relaunched({ launch_seq: seq + 1, permission_mode: 'plan', held_plan_go: go }) }),
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('ask_1')).ok).toBe(true);
+    expect(await launcher.restartAgent(SESSION, 41, PICKS)).toEqual({ ended: true, result: { ok: true } });
+    expect(launcher.agents()[0].planRestart).toEqual(PICKS);
+    h.events.length = 0;
+    h.hosts[1].post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(launcher.agents()[0]).toMatchObject({ running: false, planRestart: null }));
+    /* The page hears the line go before the exit. */
+    expect(h.events.slice(0, 2)).toEqual([
+      { type: 'relaunched', sessionId: SESSION }, { type: 'exit', sessionId: SESSION, exitCode: 1, resumable: true },
+    ]);
   });
 
   it('hands no held go on, and keeps plan mode, for a relaunch whose answer carries none', async () => {
@@ -720,25 +828,14 @@ describe('Claude Code on MindsHub', () => {
     expect(heldPlanGo).not.toHaveBeenCalled();
   });
 
-  it("shows the go line Auto's held approval left untyped on the person's own sign-in, types nothing, and keeps plan mode", async () => {
-    const heldPlanGo = vi.fn();
-    const answer = relaunched({ launch_seq: 42, permission_mode: 'plan', untyped_plan_go: GO_LINE });
-    const h = harness({ relaunch: () => ({ ok: true, answer }), overrides: { heldPlanGo } });
-    const launcher = createFactoryLauncher(h.deps);
-    expect(await launcher.relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
-    expect(flagValue(h.hosts[0].started[0].args, '--permission-mode')).toBe('plan');
-    expect(heldPlanGo).not.toHaveBeenCalled();
-    expect(launcher.agents()[0]).toMatchObject({ launchSeq: 42, running: true, untypedPlanGo: GO_LINE });
-  });
-
   it('refuses to restart an agent this store does not run, and a launch its tab is not on', async () => {
     const none = harness({});
-    expect(await createFactoryLauncher(none.deps).restartAgent(SESSION, 41)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
+    expect(await createFactoryLauncher(none.deps).restartAgent(SESSION, 41, PICKS)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(none.client.relaunch).not.toHaveBeenCalled();
     const h = harness({});
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    for (const seq of [40, 42]) expect(await launcher.restartAgent(SESSION, seq)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
+    for (const seq of [40, 42]) expect(await launcher.restartAgent(SESSION, seq, PICKS)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(h.hosts[0].hangUps).toBe(0);
     expect(h.client.relaunch).not.toHaveBeenCalled();
   });
@@ -757,15 +854,15 @@ describe('Claude Code on MindsHub', () => {
     const h = harness({ relaunch: (_session, _body, seq) => ({ ok: true, answer: relaunched({ launch_seq: seq + 1 }) }) });
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    const [first, second] = await Promise.all([launcher.restartAgent(SESSION, 41), launcher.restartAgent(SESSION, 41)]);
+    const [first, second] = await Promise.all([launcher.restartAgent(SESSION, 41, PICKS), launcher.restartAgent(SESSION, 41, PICKS)]);
     expect([first, second]).toEqual([{ ended: true, result: { ok: true } }, { ended: false, result: { ok: false, reason: 'not_found' } }]);
     expect(h.hosts[0].hangUps).toBe(1);
     expect(h.client.relaunch).toHaveBeenCalledOnce();
     /* The new launch runs, and the old launch's key ends nothing of it. */
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
+    expect(await launcher.restartAgent(SESSION, 41, PICKS)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(h.hosts[1].hangUps).toBe(0);
     const exited = await exitedTab();
-    expect(await exited.launcher.restartAgent(SESSION, 41)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
+    expect(await exited.launcher.restartAgent(SESSION, 41, PICKS)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(exited.h.client.relaunch).not.toHaveBeenCalled();
   });
 
@@ -782,13 +879,13 @@ describe('Claude Code on MindsHub', () => {
     const h = harness({ ...options, overrides: { ...options.overrides, agentEnded } });
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: true, result: refusal });
+    expect(await launcher.restartAgent(SESSION, 41, PICKS)).toEqual({ ended: true, result: refusal });
     expect(h.hosts[0].hangUps).toBe(1);
     expect(h.events.filter(event => event.type === 'exit')).toEqual([
       { type: 'exit', sessionId: SESSION, exitCode: null, resumable: false },
       { type: 'exit', sessionId: SESSION, exitCode: null, resumable: true },
     ]);
-    expect(launcher.agents()[0]).toMatchObject({ sessionId: SESSION, running: false, resumable: true });
+    expect(launcher.agents()[0]).toMatchObject({ sessionId: SESSION, running: false, resumable: true, planRestart: null });
     expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true, true);
   });
 
@@ -798,9 +895,9 @@ describe('Claude Code on MindsHub', () => {
     h.client.relaunch.mockRejectedValueOnce(new Error('socket closed'));
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    await expect(launcher.restartAgent(SESSION, 41)).rejects.toThrow('socket closed');
+    await expect(launcher.restartAgent(SESSION, 41, PICKS)).rejects.toThrow('socket closed');
     expect(h.hosts[0].hangUps).toBe(1);
-    expect(launcher.agents()[0]).toMatchObject({ sessionId: SESSION, running: false, resumable: true });
+    expect(launcher.agents()[0]).toMatchObject({ sessionId: SESSION, running: false, resumable: true, planRestart: null });
     expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true, true);
   });
 
@@ -811,14 +908,15 @@ describe('Claude Code on MindsHub', () => {
     h.client.relaunch.mockResolvedValueOnce({ ok: false, no: { kind: 'unanswered', reason: 'timeout', status: null } });
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect(await launcher.restartAgent(SESSION, 41)).toMatchObject({ ended: true, result: { ok: false } });
+    expect(await launcher.restartAgent(SESSION, 41, PICKS)).toMatchObject({ ended: true, result: { ok: false } });
     const stopped = launcher.agents()[0];
     expect(stopped).toMatchObject({ launchSeq: 41, running: false, resumable: true });
     h.client.relaunch.mockResolvedValueOnce({ ok: true, answer: relaunched({ launch_seq: 42, permission_mode: 'plan', held_plan_go: go }) });
     expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: true, seq: stopped.launchSeq! })).toEqual({ ok: true });
     expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'resume' }), 41);
     expect(heldPlanGo).toHaveBeenCalledExactlyOnceWith({ sessionId: SESSION, launchSeq: 42, go });
-    expect(launcher.agents()[0]).toMatchObject({ launchSeq: 42, running: true });
+    /* The user's Resume is no restart of Cowork's, so its page says nothing of one. */
+    expect(launcher.agents()[0]).toMatchObject({ launchSeq: 42, running: true, planRestart: null });
   });
 
   it('offers no Resume after a failed restart of an agent the user ended meanwhile', async () => {
@@ -835,7 +933,7 @@ describe('Claude Code on MindsHub', () => {
     const launcher = createFactoryLauncher(h.deps);
     made.launcher = launcher;
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect(await launcher.restartAgent(SESSION, 41)).toMatchObject({ ended: true, result: { ok: false } });
+    expect(await launcher.restartAgent(SESSION, 41, PICKS)).toMatchObject({ ended: true, result: { ok: false } });
     expect(h.events.filter(event => event.type === 'exit' && event.resumable)).toEqual([]);
     expect(agentEnded).not.toHaveBeenCalledWith(SESSION, true, true);
   });
@@ -844,7 +942,7 @@ describe('Claude Code on MindsHub', () => {
     const h = harness({ relaunch: (_session, _body, seq) => ({ ok: true, answer: relaunched({ launch_seq: seq + 1 }) }) });
     const launcher = createFactoryLauncher(h.deps);
     expect((await launcher.launch('ask_1')).ok).toBe(true);
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: true, result: { ok: true } });
+    expect(await launcher.restartAgent(SESSION, 41, PICKS)).toEqual({ ended: true, result: { ok: true } });
     expect(launcher.agents()[0]).toMatchObject({ launchSeq: 42, untypedPlanGo: null });
     h.events.length = 0;
     launcher.planGoUntyped(SESSION, 41, 'A go for the launch before.');
@@ -864,7 +962,7 @@ describe('Claude Code on MindsHub', () => {
     const answer = relaunched({ launch_mode: 'own_login', project_id: 'project-1' });
     const h = harness({ relaunch: () => ({ ok: true, answer }), overrides: { prepareHostedClaude: prepare, importHostedTranscript: imported } });
     expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'resume', seq: 41, announce: true })).toEqual({ ok: true });
-    expect(imported).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-1', harnessSessionId: answer.harness_session_id }));
+    expect(imported).toHaveBeenCalledWith(expect.objectContaining({ cwd: answer.cwd, harnessSessionId: answer.harness_session_id }));
     expect(prepare).not.toHaveBeenCalled();
     expect(h.hosts[0].started[0].env).not.toHaveProperty('ANTHROPIC_BASE_URL');
     expect(flagValue(h.hosts[0].started[0].args, '--resume')).toBe(answer.harness_session_id);
@@ -945,10 +1043,10 @@ describe('Claude Code on MindsHub', () => {
      and a hosted restore over it stop before the MindsHub lease. */
   it.each([
     { name: 'the account home', folder: ACCOUNT_HOME },
-    { name: "the project's hosted config folder", folder: `${ACCOUNT_HOME}/claude-mindshub/project-1` },
+    { name: "the account's hosted config folder", folder: `${ACCOUNT_HOME}/claude-mindshub-config` },
   ])('stops a hosted go and a hosted restore when a Library folder is $name', async ({ folder }) => {
     const { prepare } = hosted();
-    const overlap = { libraryFolder: folder, configFolder: mindshubConfigDir(ACCOUNT_HOME, 'project-1') };
+    const overlap = { libraryFolder: folder, configFolder: mindshubConfigDir(ACCOUNT_HOME) };
     const hostedAnswer = { launch_mode: 'mindshub', project_id: 'project-1', library_folders: [folder] } as const;
     const go = harness({ answer: hostedAnswer, overrides: { prepareHostedClaude: prepare } });
     expect(await createFactoryLauncher(go.deps).launch('ask_1')).toEqual({ ok: false, refusal: { code: 'library_folder_overlaps_config', overlap } });
@@ -3747,6 +3845,12 @@ describe('a relaunch', () => {
       expect(args.slice(-2)).toEqual(['--', 'Notes on the intro (ts_1):\n> the intro']);
     });
 
+    it('says first_run_setup on a Claude · MindsHub reopen while setup is still to come', async () => {
+      const { h, launcher } = await exitedAlone({ overrides: { hostedSetupUnfinished: async () => true } });
+      await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen: reopenWith(), hostedProjectId: 'project-1' });
+      expect(h.client.reopen.mock.calls[0][1]).toMatchObject({ first_run_setup: true });
+    });
+
     it('starts nothing when the restore route refuses to put the folder back', async () => {
       const { h, launcher } = await exitedAlone({ overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE) } });
       vi.mocked(h.deps.restoreWorktrees).mockResolvedValueOnce({ ok: false, status: 409, error: 'checkout_failed', git: null, detail: null });
@@ -6291,6 +6395,14 @@ describe('a Codex tab', () => {
     };
   }
 
+  it('asks nothing about Claude Code setup on a Codex go, even one that names a hosted project', async () => {
+    const setup = vi.fn(async () => true);
+    const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'trusted' }), overrides: { hostedSetupUnfinished: setup } });
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab', hostedProjectId: 'project-1' });
+    expect(h.client.goCheck.mock.calls[0][0]).not.toHaveProperty('first_run_setup');
+    expect(setup).not.toHaveBeenCalled();
+  });
+
   it('delivers the complete bundle before opening the trust step and rewrites it from the resume receipt', async () => {
     const skills = [{ name: 'build', markdown: '# Build', files: [] }, { name: 'helper', markdown: '# Helper', files: [] }];
     const updated = [{ ...skills[0], markdown: '# Updated Build' }, skills[1]];
@@ -6399,7 +6511,7 @@ describe('a Codex tab', () => {
   it("refuses to restart a Codex tab for a plan's go, and ends nothing", async () => {
     const { h, launcher } = codexHarness();
     expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
-    expect(await launcher.restartAgent(SESSION, 41)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
+    expect(await launcher.restartAgent(SESSION, 41, PICKS)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });
     expect(h.hosts[0].hangUps).toBe(0);
     expect(h.client.relaunch).not.toHaveBeenCalled();
   });
@@ -7257,6 +7369,35 @@ describe('a Codex tab', () => {
     expect(await restore.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     const { args } = restore.h.hosts[0].started[0];
     expect(args.slice(args.indexOf('--sandbox'), args.indexOf('--sandbox') + 4)).toEqual(ASK_FIRST);
+  });
+
+  /* The approval's line types it first (tray-send.ts's switchForPlanGo). */
+  it('gives a writer that starts in its ask-first setting the command that moves it on at the plan’s approval, until it is typed', async () => {
+    const part: WorktreeTarget = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', expectedHolder: null, partLabel: 'api' };
+    const branch: BranchTarget = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-api' };
+    const go = codexHarness({ answer: { flow_agent: 'build', ask_first: true } });
+    expect(await go.launcher.launch('ask_1', undefined, {
+      harness: 'codex_tab', expectedOpenedSeq: 7, worktree: part, branch, branchApproval: 'approved',
+    })).toMatchObject({ ok: true });
+    const terminal = go.launcher.typingTerminal(SESSION);
+    expect(terminal?.planGoCommand()).toBe('/permissions :workspace --approval-policy=on-request --reviewer=user ');
+    terminal?.planGoTyped();
+    expect(go.launcher.typingTerminal(SESSION)?.planGoCommand()).toBeNull();
+  });
+
+  it('gives no such command to a writer that starts approved, to an agent with no after-approval setting, or with ask first off', async () => {
+    const approved = codexHarness({
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, flow_agent: 'build', harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31', ask_first: true, plan_approved: true,
+      }) }),
+    });
+    expect(await approved.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(approved.launcher.typingTerminal(SESSION)?.planGoCommand()).toBeNull();
+    for (const answer of [{ flow_agent: 'start_work', ask_first: true }, { flow_agent: 'start_work', ask_first: false }] as const) {
+      const { launcher } = codexHarness({ answer });
+      await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+      expect(launcher.typingTerminal(SESSION)?.planGoCommand()).toBeNull();
+    }
   });
 
   it.each([

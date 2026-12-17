@@ -31,7 +31,7 @@ import {
   type TraySendState,
 } from '../../shared/factory-contract';
 import type { InputHoldCause, ScreenBlocker, SendNowOff, TraySendIpcRequest, TraySendOutcome } from '../../shared/factory-tray';
-import { KEY_ECHO_MS, type SendHoldReason } from '../../shared/factory-send-queue';
+import { KEEP_PLANNING_LINE, KEY_ECHO_MS, PLAN_APPROVED_LINE } from '../../shared/factory-send-queue';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { ClaudeAgentRead } from './agent-stop';
 import {
@@ -146,7 +146,7 @@ function returned(reason: TrayReason, sendId = 'ts_1'): Extract<TraySendOutcome,
    writer's send queue keeps, with the key counter's cause when it held the
    send, and what the typing's reads saw that keeps Send now off. */
 function held(
-  reason: SendHoldReason, sendId = 'ts_1', cause?: InputHoldCause, off?: SendNowOff,
+  reason: TrayHoldReason, sendId = 'ts_1', cause?: InputHoldCause, off?: SendNowOff,
 ): Extract<TraySendOutcome, { kind: 'queued' }> {
   return { kind: 'queued', sendId, agentName: 'start-work-12', reason, ...(cause && { cause }), ...(off && { sendNowOff: off }) };
 }
@@ -261,6 +261,10 @@ class FakeTerminal implements TypingTerminal {
   }
   async editorMode(): Promise<EditorMode> { return this.mode; }
   running(): boolean { return this.live; }
+  /* The command a plan's approval types first, until the sender says it typed it. */
+  planGo: string | null = null;
+  planGoCommand(): string | null { return this.planGo; }
+  planGoTyped(): void { this.planGo = null; }
   inputMark(): number { return this.marks; }
   typedSince(mark: number): boolean { return this.lastKey > mark; }
   stoppedSince(mark: number): boolean { return this.lastStop > mark; }
@@ -1150,7 +1154,7 @@ describe("the writer's send queue", () => {
 
   /* A new send never types ahead of an older one, and waits for what the
      oldest waits for: Resume, for `stopped`. */
-  it.each<[SendHoldReason]>([
+  it.each<[TrayHoldReason]>([
     ['unsent_text'], ['input_not_clear'], ['needs_you'], ['no_input_state'], ['writer_paused'], ['stopped'],
   ])('holds a send the sidecar answered to_type behind an older item that waits for %s, with that reason, and types nothing', async (reason) => {
     const terminal = new FakeTerminal();
@@ -1234,7 +1238,7 @@ describe("the writer's send queue", () => {
 
   /* The sidecar may hold the send queued though its answer never came, and
      the queue's next check drops it when it doesn't. */
-  it.each<[string, SidecarOptions, SendHoldReason]>([
+  it.each<[string, SidecarOptions, TrayHoldReason]>([
     ["a hold report of desktop main's own checks", { terminal: (() => { const t = new FakeTerminal(); t.prompt = { kind: 'draft' }; return t; })() }, 'unsent_text'],
     ['a hold behind an older item', { waiting: 'needs_you' }, 'needs_you'],
   ])('joins the queue though no sidecar answered %s', async (_name, options, reason) => {
@@ -1675,6 +1679,55 @@ describe("a released item's typing", () => {
 
     it('says tab_gone once the Codex tab is gone', async () => {
       expect(await text(sidecar({ terminal: null }), { harness: 'codex_tab' })).toEqual({ kind: 'tab_gone' });
+    });
+
+    /* As codex-screens.json's permissions recording: the command, Enter, the
+       composer clear and idle again, then the approval's line and Enter. */
+    const COMMAND = '/permissions :workspace --approval-policy=on-request --reviewer=user ';
+
+    it('switches a tab that started ask-first to its after-approval setting before the approval’s line, once', async () => {
+      const terminal = await codex();
+      terminal.planGo = COMMAND;
+      expect(await text(sidecar({ terminal }), { harness: 'codex_tab', text: PLAN_APPROVED_LINE, planGo: true }))
+        .toEqual({ kind: 'typed', state: 'typed', enteredAt: ENTERED });
+      expect(terminal.written).toEqual([`${PASTE_START}${COMMAND}${PASTE_END}`, '\r', `${PASTE_START}${PLAN_APPROVED_LINE}${PASTE_END}`, '\r']);
+      expect(terminal.planGo).toBeNull();
+      const again = await codex();
+      expect(await text(sidecar({ terminal: again }), { harness: 'codex_tab', text: PLAN_APPROVED_LINE, planGo: true }))
+        .toEqual({ kind: 'typed', state: 'typed', enteredAt: ENTERED });
+      expect(again.written).toEqual([`${PASTE_START}${PLAN_APPROVED_LINE}${PASTE_END}`, '\r']);
+    });
+
+    it('types no command with Keep planning’s line, and none into a Claude Code tab', async () => {
+      const terminal = await codex();
+      terminal.planGo = COMMAND;
+      expect(await text(sidecar({ terminal }), { harness: 'codex_tab', text: KEEP_PLANNING_LINE }))
+        .toEqual({ kind: 'typed', state: 'typed', enteredAt: ENTERED });
+      expect(terminal.written).toEqual([`${PASTE_START}${KEEP_PLANNING_LINE}${PASTE_END}`, '\r']);
+      expect(terminal.planGo).toBe(COMMAND);
+      const claude = new FakeTerminal();
+      claude.planGo = COMMAND;
+      expect(await text(sidecar({ terminal: claude }), { text: PLAN_APPROVED_LINE, planGo: true })).toMatchObject({ kind: 'typed' });
+      expect(claude.written.join('')).not.toContain('/permissions');
+    });
+
+    /* Codex keeps a command it refuses, as under an administrator's rule, in
+       its composer, so the line waits as for any text there. */
+    it('holds the approval’s line while the composer still shows the command, and types the command only once', async () => {
+      const idle = (await codexFixtureScreen('main-120x40.ansi#idle-empty')).screen;
+      const terminal = await codex();
+      terminal.planGo = COMMAND;
+      terminal.screenFor = (written) => {
+        const pasted = codexPastedText(written) || (written.length > 0 ? COMMAND : '');
+        return pasted ? codexComposerShowing(idle, pasted) : idle;
+      };
+      expect(await text(sidecar({ terminal }), { harness: 'codex_tab', text: PLAN_APPROVED_LINE, planGo: true }))
+        .toEqual({ kind: 'held', reason: 'input_not_clear' });
+      expect(terminal.written).toEqual([`${PASTE_START}${COMMAND}${PASTE_END}`, '\r']);
+      expect(terminal.planGo).toBeNull();
+      expect(await text(sidecar({ terminal }), { harness: 'codex_tab', text: PLAN_APPROVED_LINE, planGo: true }))
+        .toEqual({ kind: 'held', reason: 'unsent_text' });
+      expect(terminal.written).toHaveLength(2);
     });
   });
 });

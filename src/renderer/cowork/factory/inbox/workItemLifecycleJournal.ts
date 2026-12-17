@@ -16,6 +16,9 @@ export interface LifecycleOperation {
   ids: readonly string[];
   pending?: PendingCheck;
   confirmation_token: string | null;
+  /* What a confirming request sends as keep_branches: false only once the
+     user chose Delete in the close dialog. */
+  keep_branches: boolean;
   stops: SelectedStop[];
 }
 
@@ -24,6 +27,10 @@ function readOperation(raw: string, id: string): LifecycleOperation {
   if (row.operation_id !== id || (row.action !== 'done' && row.action !== 'drop') ||
     !Array.isArray(row.ids) || !row.ids.length || !row.ids.every(value => typeof value === 'string') ||
     !Array.isArray(row.stops)) throw new Error('Invalid lifecycle operation');
+  /* An operation a window saved before keep_branches existed replays with
+     the sidecar's own default, which keeps the branches. */
+  const keepBranches = row.keep_branches === undefined ? true : row.keep_branches;
+  if (typeof keepBranches !== 'boolean') throw new Error('Invalid lifecycle operation');
   let pending: PendingCheck | undefined;
   if (row.pending != null) {
     const value = record(row.pending);
@@ -38,7 +45,7 @@ function readOperation(raw: string, id: string): LifecycleOperation {
     return { choice: stop.choice, launch_seq: stop.launch_seq, session_id: text(stop.session_id),
       work_item_id: text(stop.work_item_id), name: text(stop.name), harness: text(stop.harness) };
   });
-  return { operation_id: id, action: row.action, ids: row.ids, pending, stops,
+  return { operation_id: id, action: row.action, ids: row.ids, pending, stops, keep_branches: keepBranches,
     confirmation_token: row.confirmation_token === null ? null : text(row.confirmation_token) };
 }
 

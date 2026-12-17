@@ -1,18 +1,22 @@
 /*
  * When a work item page offers its controls, with no drawing: the Start
  * card ("Build is done. Review is next.", or "Review ended without a
- * hand-off." when it starts that agent again), sign-off by hand in the More
- * menu, and a Draft's "No agent yet." frame. Each reads the Inbox's entry,
- * and the Start card and sign-off by hand also read the work item's history
- * (useWorkItemHistory) for the user's sign-off and Start, for a draft PR due
- * after the sign-off, and for an end without a hand-off. Plan's Sign off,
+ * hand-off." when it starts that agent again), the Close card in its place
+ * once the flow's last agent is through ("Review is signed off."),
+ * sign-off by hand in the More menu, and a Draft's "No agent yet." frame.
+ * Each reads the Inbox's entry, and the Start card, the Close card and
+ * sign-off by hand also read the work item's history (useWorkItemHistory)
+ * for the user's sign-off and Start, for a draft PR due after the sign-off,
+ * and for an end without a hand-off. Plan's Sign off,
  * and the Linear ticket it leaves due, come from the snapshot's work item
  * instead (start_sign_off), since a Plan that runs again goes on with an
  * earlier Plan's Sign off. While the ticket is due, a line takes the Start
  * card's place. None of them shows on a closed, dropped or combined work
  * item. WorkItemControls draws them.
  */
-import { LINE_HARNESSES, type FlowAgent, type StartSignOff, type WorkItemEvent } from '../../../../shared/factory-contract';
+import {
+  LINE_HARNESSES, type ContinueLine, type FlowAgent, type StartSignOff, type WorkItemEvent,
+} from '../../../../shared/factory-contract';
 import { newestAgentOfStep } from '../../../../shared/factory-worktree';
 import { flowFor } from '../flow';
 import type { FactoryAsk } from '../asks/types';
@@ -135,6 +139,47 @@ export function continueAsk(events: readonly WorkItemEvent[], agent: ContinueAge
   const forTicket = answer.linear_ticket_due === true;
   if (forTicket && !takesTicket) return null;
   return step === 'sign_off' || forTicket && step === 'create_ticket' ? answer.ask_id : null;
+}
+
+/** The line Continue sends: the answered ask, which of its lines, and when
+    the user answered. */
+export interface ContinueLineAnswer {
+  readonly askId: string;
+  readonly line: ContinueLine;
+  readonly at: string;
+}
+
+/* `sessionId`'s newest plan, when the user's answer to it carries a line
+   that the sidecar marked `continue_line`, as it marks a Codex tab writer's
+   Approve build plan and Keep planning: the answer's ask.answered event, or
+   undefined. A newer plan that still waits, or that closed with no answer,
+   leaves none, since the line of an older plan is never due
+   (`_line_due` in cowork-server's cowork/factory/plan_line.py). */
+function planLineAnswer(events: readonly WorkItemEvent[], sessionId: string): WorkItemEvent | undefined {
+  const opened = newestOf(events.filter(event => event.kind === 'ask.opened' && event.session_id === sessionId
+    && event.data.kind === 'plan_review'));
+  if (!opened) return undefined;
+  const answered = newestOf(events.filter(event => ASK_STEPS.has(event.kind) && event.data.ask_id === opened.data.ask_id));
+  return answered?.kind === 'ask.answered' && answered.data.continue_line === true ? answered : undefined;
+}
+
+/**
+ * The line Continue sends, by what the window holds, or null: the Sign off's
+ * (continueAsk), or else the line of the user's answer to the agent's newest
+ * plan (planLineAnswer), with no plan of the agent open and the agent idle,
+ * as the sidecar counts them in that order. A plan's line needs no step:
+ * the sidecar's continue route decides whether it is still due.
+ */
+export function continueLine(events: readonly WorkItemEvent[], agent: ContinueAgent, step: string | null,
+  openAsks: readonly Pick<FactoryAsk, 'session_id' | 'state' | 'kind'>[], takesTicket: boolean): ContinueLineAnswer | null {
+  const signOffId = continueAsk(events, agent, step, openAsks, takesTicket);
+  const signedAt = signedOffAt(events, agent.session_id);
+  if (signOffId !== null && signedAt !== null) return { askId: signOffId, line: 'sign_off', at: signedAt };
+  if (!agent.harness || !LINE_HARNESSES.has(agent.harness) || agent.state !== 'idle') return null;
+  if (openAsks.some(ask => ask.session_id === agent.session_id && ask.state === 'open' && ask.kind === 'plan_review')) return null;
+  const answered = planLineAnswer(events, agent.session_id);
+  if (!answered || typeof answered.data.ask_id !== 'string') return null;
+  return { askId: answered.data.ask_id, line: answered.data.decision === 'send_back' ? 'keep_planning' : 'plan_approved', at: answered.at };
 }
 
 /* The hand-off kinds that hand an agent's work on: the agent after it, a
@@ -277,7 +322,8 @@ export function waitsForTicket(entry: ControlEntry, events: readonly WorkItemEve
  * once its PR is open, and until then the route refuses the agent after it
  * as `draft_pr_due`. Its `again` state shows once the current agent ended
  * without a hand-off and doesn't run (endedWithoutHandoff), when the card
- * offers no next agent: for the flow's last agent, for Plan on a work item
+ * offers no next agent: for the flow's last agent that the user didn't sign
+ * off, which the Close card follows once signed off, for Plan on a work item
  * with no kind, for an agent neither done nor signed off, for Plan whose
  * draft the user hasn't signed off, and for an agent whose Linear ticket or
  * draft PR is due, which the route lets run again. That unsigned Plan's
@@ -318,7 +364,44 @@ export function startCard(entry: ControlEntry, events: readonly WorkItemEvent[])
     const pr = item.prs.find(candidate => candidate.session_id === current.session_id)?.number ?? null;
     return { kind: 'next', current, start, signedOff: signed, pr };
   }
-  return ended ? { kind: 'again', current, start: step } : null;
+  /* The flow's last agent that the user signed off offers Close instead
+     (closeCard), even after it ended without a hand-off. */
+  return ended && !(next === undefined && lastAgentThrough(item, events, current)) ? { kind: 'again', current, start: step } : null;
+}
+
+/** The Close card's view: the flow's last agent, and whether the user
+    signed it off, or else it ended (done) with its hand-off. */
+export interface CloseCardView {
+  current: InboxAgent;
+  signedOff: boolean;
+}
+
+/* Whether `current`, the flow's last agent, is through, as the Close card
+   reads it: the user signed it off (handOffSignedOff) and it doesn't run,
+   or it is done and didn't end without a hand-off, whose Start card runs it
+   again instead. A write its Sign off left due (externalWriteDue) holds it,
+   as the agent's own work goes on after the Sign off. A work item with no
+   kind has no last agent: Plan picks the kind as it hands off. */
+function lastAgentThrough(item: Pick<InboxWorkItem, 'work_kind' | 'start_sign_off'>, events: readonly WorkItemEvent[],
+  current: InboxAgent): CloseCardView | null {
+  if (item.work_kind === null || externalWriteDue(item, events, current) !== null) return null;
+  if (handOffSignedOff(item, events, current) && !agentRuns(current)) return { current, signedOff: true };
+  return current.state === 'done' && !endedWithoutHandoff(events, current.session_id) ? { current, signedOff: false } : null;
+}
+
+/**
+ * The Close card's view, or null when the page offers no Close in the Start
+ * card's place. It shows on a work item in progress once the flow's last
+ * agent is through (lastAgentThrough), while no hand-off or next-agent ask
+ * of the work item waits, since that ask offers its own Start, and while no
+ * Start the user gave waits for its agent's launch (goPending). Its Close
+ * runs the More menu's Close.
+ */
+export function closeCard(entry: ControlEntry, events: readonly WorkItemEvent[]): CloseCardView | null {
+  const place = flowPlace(entry);
+  if (!place || place.next !== undefined || goPending(events, place.current.session_id)) return null;
+  if (entry.asks.some(ask => ask.state === 'open' && (ask.handoff || ask.kind === 'next_agent'))) return null;
+  return lastAgentThrough(entry.item, events, place.current);
 }
 
 /**

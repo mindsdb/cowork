@@ -105,6 +105,7 @@
     "starting": "Iniciando…",
     "wrotePage": "Escreveu uma página: {title}",
     "waitingOnTrust": "Responda à solicitação de confiança no terminal",
+    "waitingOnSetup": "Conclua a configuração do Claude Code no terminal",
     "waitingOnApproval": "Aprove as configurações gerenciadas da sua organização no terminal",
     "waitingOutside": "Aguarda {reason}",
     "waitingOutsideUntil": "Aguarda {reason} · até {time}",

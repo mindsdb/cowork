@@ -27,6 +27,7 @@ describe('what a queued item offers', () => {
     ['no_input_state', { sendNow: 'on', sendAnyway: false, copy: false }],
     ['stopped', { sendNow: 'off', sendAnyway: false, copy: false }],
     ['writer_paused', { sendNow: 'off', sendAnyway: false, copy: false }],
+    ['writer_working', { sendNow: 'off', sendAnyway: false, copy: false }],
     ['unsent_text', { sendNow: null, sendAnyway: true, copy: true }],
     ['input_not_clear', { sendNow: 'off', sendAnyway: false, copy: true }],
   ] as const)('offers %s its row of the table', (reason, actions) => {

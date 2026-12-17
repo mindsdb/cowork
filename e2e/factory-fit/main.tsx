@@ -13,11 +13,12 @@ import '../../src/renderer/cowork/styles/globals.css';
 import { whenI18nReady } from '../../src/renderer/lib/i18n';
 import { HistoryRows, RefusedRow, RepeatedCard } from './asks';
 import { Chat } from './chat';
+import { Coordinator } from './coordinator';
 import { Agents, Foot, Projects, WorkItems, WorkItemTitle } from './lists';
 
 const PARTS: Readonly<Record<string, ComponentType>> = {
   history: HistoryRows, repeated: RepeatedCard, refused: RefusedRow,
-  work: WorkItems, title: WorkItemTitle, agents: Agents, projects: Projects, foot: Foot, chat: Chat,
+  work: WorkItems, title: WorkItemTitle, agents: Agents, projects: Projects, foot: Foot, chat: Chat, coordinator: Coordinator,
 };
 
 const params = new URLSearchParams(location.search);

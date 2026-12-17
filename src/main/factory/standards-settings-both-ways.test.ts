@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { SessionSettings } from './session-settings';
+import { OTHER_TOOLS_MATCHER, PLAN_STOP_HOOK_TIMEOUT_SECONDS, PLAN_STOP_MATCHER, type SessionSettings } from './session-settings';
 
 import {
   MEMORY_FOLDER, MEMORY_FOLDER_STATES, SETTINGS_SHAPES, captureStandardsSettings, type CapturedFolderWrite, type MemoryFolderState,
@@ -13,7 +13,8 @@ import {
    module's run at e45d2fda7, the cowork commit this branch builds on, in the
    fixture below. That commit's parsers drop the sidecar's
    auto_memory_directory, so its two columns match. The head must write the
-   base's settings.json plus the Stop mail wait on Claude, and add only
+   base's settings.json plus the Stop mail wait, the Linear update approval
+   and ExitPlanMode's own PostToolUse entry on Claude, and add only
    autoMemoryDirectory, last, when a folder is in effect. */
 const base = JSON.parse(
   readFileSync(join(__dirname, '__fixtures__', 'standards-settings-e45d2fda7.json'), 'utf8'),
@@ -33,17 +34,24 @@ function isClaudeSettings(settings: CapturedFolderWrite['settings']): settings i
   return Boolean(settings.hooks);
 }
 
-/* Add the mail wait and the Linear update approval introduced since this recording. */
+/* Add the mail wait, the Linear update approval and ExitPlanMode's own
+   PostToolUse entry, introduced since this recording: the recorded entry
+   keeps its hook under a matcher for every other tool, and ExitPlanMode's
+   runs the same command with its long timeout. */
 function withCurrentSettings(writes: readonly CapturedFolderWrite[]): CapturedFolderWrite[] {
   return writes.map((write) => {
     const settings = write.settings;
     if (!isClaudeSettings(settings)) return write; // Codex writes an empty settings file.
     const stop = settings.hooks.Stop!;
+    const [postToolUse] = settings.hooks.PostToolUse!;
+    const planStop = { type: 'command' as const, command: postToolUse.hooks[0].command, timeout: PLAN_STOP_HOOK_TIMEOUT_SECONDS };
     const mail = { type: 'command' as const, command: '<root>/account/bin/cowork-mail',
       args: ['wait', '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'], asyncRewake: true as const, timeout: 86_400 };
     const ask = settings.permissions.ask.flatMap(rule => rule === 'mcp__cowork__linear_issue_create'
       ? [rule, 'mcp__cowork__linear_issue_update'] : [rule]);
-    return { ...write, settings: { ...settings, permissions: { ...settings.permissions, ask }, hooks: { ...settings.hooks, Stop: [{ hooks: [...stop[0].hooks, mail] }] } } };
+    return { ...write, settings: { ...settings, permissions: { ...settings.permissions, ask }, hooks: { ...settings.hooks,
+      PostToolUse: [{ matcher: OTHER_TOOLS_MATCHER, ...postToolUse }, { matcher: PLAN_STOP_MATCHER, hooks: [planStop] }],
+      Stop: [{ hooks: [...stop[0].hooks, mail] }] } } };
   });
 }
 
@@ -69,7 +77,7 @@ describe('Claude Code’s memory folder in settings.json, both ways', () => {
     }
   });
 
-  it('adds the mail wait and the Linear update approval to the recorded Claude settings when no folder is in effect', () => {
+  it("adds the mail wait, the Linear update approval and ExitPlanMode's PostToolUse entry to the recorded Claude settings when no folder is in effect", () => {
     for (const shape of SETTINGS_SHAPES) {
       expect(find(head, shape, 'none').result).toBe('launched');
       expect(texts(find(head, shape, 'none').writes)).toEqual(texts(withCurrentSettings(find(base, shape, 'none').writes)));

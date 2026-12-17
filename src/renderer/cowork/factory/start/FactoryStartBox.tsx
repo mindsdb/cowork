@@ -730,8 +730,8 @@ function StartDraftForm({
     if (!before.request) save(withoutTodo(before));
   }
 
-  /* Try it, "Open the sample project" and the starter examples set the
-     sample up before they change the box. Each takes the draft at its click,
+  /* Try it and the starter examples set the sample up before they change
+     the box. Each takes the draft at its click,
      and changes the box only while the draft is still that one and no start
      is under way, so an edit or a project switch made meanwhile stays.
      Start stays the user's click. */
@@ -744,7 +744,6 @@ function StartDraftForm({
       return true;
     };
   }
-  const openSample = () => afterSampleSetUp((_, projectId) => edit({ projectId }));
   /* An example replaces the draft with its text and kind on the sample
      project. The user's mode stays, as through any change of kind or project,
      and so do a picked harness and sign-in, which a change from another kind
@@ -1107,7 +1106,7 @@ function StartDraftForm({
       <button type="button" className="factory-ask__link" onClick={() => setRefresh(value => value + 1)}>{t('startBox.retry')}</button></p>}
     {/* The sample clones into the home folder, which only the desktop has. */}
     {embedded && !isWeb && !draft.request && projectsLoaded && <SampleStarts projects={projects} pickedId={draft.projectId ?? initialProjectId}
-      onOpen={openSample} onExample={fillExample} />}
+      onExample={fillExample} />}
   </Frame>;
 }
 

@@ -15,12 +15,12 @@ import {
   typedKeys,
   typeMessage,
   writtenParts,
-  type BoxBefore,
   type ScreenAnswer,
   type TerminalWriteReceipt,
   type TypingClock,
   type TypingHarness,
   type TypingStep,
+  type TypeMessageInput,
   type TypingTarget,
   type WrittenPart,
 } from './terminal-typing';
@@ -127,8 +127,8 @@ function typing(parts: TrayPart[], harness: TypingHarness = 'claude_code', clock
   return {
     target, clock, screen,
     /* Types over a box that held `boxBefore`, an empty one unless a test says. */
-    run: (boxBefore: BoxBefore = 'empty') => typeMessage({
-      parts, harness, boxBefore, target, clock, screenAllows: screen.allows, wallClock, holdEnterUntil, ...(mark === undefined ? {} : { mark }),
+    run: (extra: Partial<Pick<TypeMessageInput, 'boxBefore' | 'ownCommand'>> = {}) => typeMessage({
+      parts, harness, boxBefore: 'empty', target, clock, screenAllows: screen.allows, wallClock, holdEnterUntil, ...(mark === undefined ? {} : { mark }), ...extra,
     }),
   };
 }
@@ -216,7 +216,7 @@ describe('typed words', () => {
     ['a later line break, as Ctrl+J', [typed('hello'), typed('\nfrom cowork')], ['hello', '\nfrom cowork', '\r']],
   ])('never starts the first write over an empty box with white space: %s', async (_name, parts, writes) => {
     const { target, screen, clock, run } = typing(parts);
-    expect(await run('empty')).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
+    expect(await run({ boxBefore: 'empty' })).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
     expect(target.data).toEqual(writes);
     expect(screen.asked.at(-1)).toEqual({ step: 'enter', writes: partsOf(writes).length, written: partsOf(writes) });
     expect(writtenParts(parts, 'claude_code', 'empty')).toEqual(partsOf(writes));
@@ -233,7 +233,7 @@ describe('typed words', () => {
     ['a typed part of only white space, then a paste', [typed(' \n'), pasted('the page')], [' \n', `${PASTE_START}the page${PASTE_END}`, '\r']],
   ])('types the leading white space after a draft: %s', async (_name, parts, writes) => {
     const { target, screen, clock, run } = typing(parts);
-    expect(await run('draft')).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
+    expect(await run({ boxBefore: 'draft' })).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
     expect(target.data).toEqual(writes);
     expect(screen.asked.at(-1)).toEqual({ step: 'enter', writes: partsOf(writes).length, written: partsOf(writes) });
     expect(writtenParts(parts, 'claude_code', 'draft')).toEqual(partsOf(writes));
@@ -269,7 +269,7 @@ describe('typed words', () => {
   it('refuses a message of only white space as empty, writing nothing', async () => {
     for (const boxBefore of ['empty', 'draft'] as const) {
       const { target, run } = typing([typed(' \r\n\t '), typed('\u3000\n')]);
-      expect(await run(boxBefore)).toEqual({ kind: 'refused', reason: 'empty' });
+      expect(await run({ boxBefore })).toEqual({ kind: 'refused', reason: 'empty' });
       expect(target.writes).toEqual([]);
     }
     expect(messageRefusal(' \r\n\t \u3000\n')).toBe('empty');
@@ -372,7 +372,7 @@ describe('a message Claude Code would read as a command', () => {
     expect(await run()).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
     expect(target.data).toEqual(['\u200BNotes on the intro', '\r']);
     const drafted = typing([typed('\u200BNotes on the intro')]);
-    expect(await drafted.run('draft')).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(drafted.clock) });
+    expect(await drafted.run({ boxBefore: 'draft' })).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(drafted.clock) });
     expect(drafted.target.data).toEqual(['\u200BNotes on the intro', '\r']);
   });
 
@@ -462,6 +462,19 @@ describe('a Codex tab', () => {
       expect(target.data).toEqual([]);
     },
   );
+
+  /* Only Cowork's own command (codex-args.ts's codexPermissionsCommand). */
+  it('types its own command into a Codex tab as one paste, and still refuses a command anywhere else', async () => {
+    const command = '/permissions :workspace --approval-policy=on-request --reviewer=user ';
+    const codex = typing([typed(command)], 'codex_tab');
+    expect(await codex.run({ ownCommand: true })).toEqual(expect.objectContaining({ kind: 'submitted' }));
+    expect(codex.target.data).toEqual([`${PASTE_START}${command}${PASTE_END}`, '\r']);
+    const claude = typing([typed(command)], 'claude_code');
+    expect(await claude.run({ ownCommand: true })).toEqual({ kind: 'refused', reason: 'command' });
+    expect(claude.target.data).toEqual([]);
+    const empty = typing([typed('  ')], 'codex_tab');
+    expect(await empty.run({ ownCommand: true })).toEqual({ kind: 'refused', reason: 'empty' });
+  });
 });
 
 /* Claude Code 2.1.337 opens its file list for the @ token at the cursor, its

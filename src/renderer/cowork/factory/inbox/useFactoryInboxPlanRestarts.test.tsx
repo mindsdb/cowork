@@ -22,7 +22,8 @@ class Stream extends EventTarget {
 const BUILD = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
 const DEBUG = '1b2c3d4e-5f60-4a71-8b82-9c0d1e2f3a45';
 const store = snapshot({
-  sessions: [agent(BUILD, null, { plan_go_held: true, launch_seq: 41 }), agent(DEBUG, null, { plan_go_held: false, launch_seq: 44 })],
+  sessions: [agent(BUILD, null, { plan_restart: { effort: 'high', ultracode: false }, launch_seq: 41 }),
+    agent(DEBUG, null, { plan_restart: null, launch_seq: 44 })],
 });
 
 beforeEach(() => {
@@ -49,5 +50,5 @@ it("asks desktop main to start again the agent whose row holds a plan's go, once
   expect(restartForPlan).not.toHaveBeenCalled();
   await act(async () => { Stream.instances[0].onopen?.(); });
   await wait(0);
-  expect(restartForPlan).toHaveBeenCalledExactlyOnceWith({ sessionId: BUILD, launchSeq: 41 });
+  expect(restartForPlan).toHaveBeenCalledExactlyOnceWith({ sessionId: BUILD, launchSeq: 41, effort: 'high', ultracode: false });
 });

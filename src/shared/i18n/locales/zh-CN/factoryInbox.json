@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, other {关闭 # 个工作项？}}",
     "dropMany": "{count, plural, other {放弃 # 个工作项？}}",
     "changesTitle": "丢弃本地更改？",
-    "changesHelp": "Factory 会停用受管理的工作树，并将其中的工作文件保存在 retained-worktrees 恢复文件夹中。即使本地分支包含尚未推送的提交，清理时也可能删除该分支。清理不会更改远程分支。",
+    "changesHelp": "Factory 会停用受管理的工作树，并将其中的工作文件保存在 retained-worktrees 恢复文件夹中。清理不会更改远程分支。",
     "stopAgent": "停止 {name}",
     "keep": "继续运行",
     "closeAnyway": "仍然关闭",
@@ -36,7 +36,26 @@
     "closeHelp": "关闭后，待处理的请求将被撤回。工作项将移至“已完成”，之后可以重新打开。",
     "dropHelp": "工作项将被放弃。你可以撤销此操作。",
     "closeWaits": "Cowork 重新连接后才能关闭。",
-    "dropWaits": "Cowork 重新连接后才能放弃。"
+    "dropWaits": "Cowork 重新连接后才能放弃。",
+    "branches": {
+      "title": "{count, plural, other {保留未推送的分支？}}",
+      "closeLead": "{count, plural, other {这些提交仅存在于这台计算机上。关闭后会保留分支并移除其工作树。}}",
+      "dropLead": "{count, plural, other {这些提交仅存在于这台计算机上。放弃后会保留分支并移除其工作树。}}",
+      "commits": "{count, plural, other {# 个 GitHub 上没有的提交}}",
+      "compareFailed": "无法与 GitHub 比较",
+      "unreachable": "Cowork 无法连接到 GitHub。",
+      "fetchFailed": "GitHub 未发送其最新提交。",
+      "filesHeading": "未提交的文件",
+      "discard": "删除…",
+      "closeKeep": "{count, plural, other {关闭并保留分支}}",
+      "dropKeep": "{count, plural, other {放弃并保留分支}}",
+      "deleteTitle": "{count, plural, other {删除未推送的分支？}}",
+      "deletes": "{count, plural, =0 {这将删除 {repo} 中的 {branch}。} other {这将删除 {repo} 中的 {branch} 及其 # 个 GitHub 上没有的提交。}}",
+      "cannotUndo": "此操作无法撤销。",
+      "onlyCopy": "Cowork 无法与 GitHub 比较，因此这些可能是这些提交的唯一副本。",
+      "back": "返回",
+      "delete": "删除"
+    }
   },
   "keys": {
     "title": "键盘快捷键",
@@ -291,6 +310,7 @@
   "agentStates": {
     "starting": "正在启动",
     "waiting_on_trust": "等待信任",
+    "waiting_on_setup": "等待设置",
     "waiting_on_approval": "等待批准",
     "working": "工作中",
     "needs_you": "需要你处理",
@@ -556,6 +576,12 @@
       "draftPrDue": "{agent} 正在先创建草稿 PR。",
       "refused": "Cowork 未启动 {agent}。"
     },
+    "close": {
+      "label": "最后一个智能体",
+      "signedOff": "{agent} 已签核。",
+      "ended": "{agent} 已结束。",
+      "line": "准备好后关闭工作项。"
+    },
     "signOff": {
       "open": "打开 {agent} 的签核",
       "failed": "无法打开 {agent} 的签核。",
@@ -590,6 +616,10 @@
       "kindChanged": "工作类型已改为{kind}，因此未启动任何内容。请检查所选项，然后点击“开始工作”。",
       "kindCleared": "工作类型已清除，因此未启动任何内容。请检查所选项，然后点击“开始工作”。",
       "noReopen": "卡片未按新的工作类型重新打开，因此未启动任何内容。请重试。"
+    },
+    "planLine": {
+      "approved": "{agent} 还没有收到你对计划的批准。",
+      "keepPlanning": "{agent} 还没有收到你的继续规划。"
     }
   },
   "todoPage": {
@@ -733,6 +763,7 @@
       "next_agent": "{agent} 已完成。接下来是 {other_agent}。",
       "next_agent_final": "{agent} 已完成",
       "next_agent_ended": "{agent} 已结束，未进行交接",
+      "next_agent_sent_back": "{agent} 正在修改",
       "sign_off": "{agent} 请求你的批准",
       "reaches_people": "{agent} 请求：{target}",
       "draft_pr": "{agent} 请求推送 {target} 并在 {repo} 上创建草稿 PR",
@@ -741,6 +772,7 @@
       "linear_update": "{agent} 请求在 Linear 中更新 {target}"
     },
     "trust_pending": "请在 {agent} 的终端中回应信任提示",
+    "setup_pending": "请在 {agent} 的终端中完成 Claude Code 的设置",
     "waiting": "{agent} 正在等你",
     "report": {
       "findings": "新发现：{summary}",
@@ -778,6 +810,7 @@
       "answer": "新回答",
       "ciFailing": "CI 失败",
       "trustPending": "请在智能体的终端中回应信任提示",
+      "setupPending": "请在智能体的终端中完成 Claude Code 的设置",
       "loopStopped": "{agent} 和另一个智能体连续互发了 {count, plural, other {# 次}}消息，因此它们的消息已停止"
     }
   },

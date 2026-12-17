@@ -57,19 +57,23 @@ function watchTerminalInput(draft: TerminalDraft, term: Terminal, root: HTMLElem
   };
 }
 
-/* Whether the user may type into the agent now. The epoch moves on each
-   change, so a keystroke queued behind a slow receipt is dropped when the tab
-   turned read-only while it waited. */
-interface InputGate { readOnly: boolean; epoch: number }
+/* Whether the user may type into the agent now. `readOnly` sends nothing
+   from the view; `keysOff` sends only xterm's answers to the program's
+   queries (TerminalDraft.queryAnswer), which a starting program may wait on. The epoch
+   moves on each change, so a keystroke queued behind a slow receipt is
+   dropped when the tab turned read-only while it waited. */
+interface InputGate { readOnly: boolean; keysOff: boolean; epoch: number }
+type InputGateState = Omit<InputGate, 'epoch'>;
 
 /* The agent's buffer as a terminal source. For a launch, a line the user
    submits is registered before its Enter reaches the pty, and a slow receipt
    holds later keystrokes in order for this tab only. */
 function agentTerminalSource(sessionId: string, launchSeq: number | undefined): {
-  source: TerminalSource; watchInput: TerminalInputWatch; setReadOnly: (readOnly: boolean) => void;
+  source: TerminalSource; watchInput: TerminalInputWatch; setGate: (state: InputGateState) => void;
 } {
   const draft = new TerminalDraft();
-  const gate: InputGate = { readOnly: false, epoch: 0 };
+  const gate: InputGate = { readOnly: false, keysOff: false, epoch: 0 };
+  const closed = (data: string) => gate.readOnly || (gate.keysOff && !draft.queryAnswer(data));
   let pendingInput: Promise<void> | null = null;
   const send = (data: string) => {
     if (launchSeq === undefined) factoryLaunch.write(sessionId, data);
@@ -79,9 +83,9 @@ function agentTerminalSource(sessionId: string, launchSeq: number | undefined): 
     page: (after) => factoryLaunch.page(sessionId, after),
     subscribe: (onChunk) => factoryLaunch.onData((id, chunk) => { if (id === sessionId) onChunk(chunk); }),
     write: (data) => {
-      if (gate.readOnly) return;
+      if (closed(data)) return;
       const epoch = gate.epoch;
-      const current = () => !gate.readOnly && gate.epoch === epoch;
+      const current = () => !closed(data) && gate.epoch === epoch;
       const submit = launchSeq ? draft.write(data) : null;
       if (!submit && !pendingInput) {
         send(data);
@@ -101,10 +105,10 @@ function agentTerminalSource(sessionId: string, launchSeq: number | undefined): 
     },
     resize: (cols, rows) => factoryLaunch.resize(sessionId, cols, rows),
   };
-  const setReadOnly = (readOnly: boolean) => {
-    if (readOnly !== gate.readOnly) Object.assign(gate, { readOnly, epoch: gate.epoch + 1 });
+  const setGate = ({ readOnly, keysOff }: InputGateState) => {
+    if (readOnly !== gate.readOnly || keysOff !== gate.keysOff) Object.assign(gate, { readOnly, keysOff, epoch: gate.epoch + 1 });
   };
-  return { source, watchInput: (term, root) => watchTerminalInput(draft, term, root), setReadOnly };
+  return { source, watchInput: (term, root) => watchTerminalInput(draft, term, root), setGate };
 }
 
 /* Scrolls the terminal to Claude Code's prompt before (-1) or after (1)
@@ -130,16 +134,20 @@ function jumpToPrompt(term: Terminal, direction: -1 | 1, landing: { current: Pro
    queries. A view that can't open, such as when xterm fails to load, says
    the Terminal is unavailable and offers Retry, which opens the view again.
    A read-only view shows the agent's output and sends none of the user's
-   keys.
+   keys. A view with `keysOff` sends none of them either, but still passes
+   xterm's answers to the program's queries on, so a process that starts
+   meanwhile, as a plan's restart's does, gets them.
 
    A findable Terminal, a Claude Code agent's, opens its find bar on Cmd+F
    while it shows, and Cmd+↑ and Cmd+↓ in it or its bar step between the
    prompts Claude Code took (terminalFind.ts). */
-export function AgentTerminal({ sessionId, launchSeq, focused = true, readOnly = false, findable = false }: { sessionId: string; launchSeq?: number; focused?: boolean; readOnly?: boolean; findable?: boolean }) {
+export function AgentTerminal({ sessionId, launchSeq, focused = true, readOnly = false, keysOff = false, findable = false }: {
+  sessionId: string; launchSeq?: number; focused?: boolean; readOnly?: boolean; keysOff?: boolean; findable?: boolean;
+}) {
   const { t } = useTranslation('factory');
-  const { source, watchInput, setReadOnly } = useMemo(() => agentTerminalSource(sessionId, launchSeq), [sessionId, launchSeq]);
+  const { source, watchInput, setGate } = useMemo(() => agentTerminalSource(sessionId, launchSeq), [sessionId, launchSeq]);
   /* Before the terminal opens, so no key reaches a read-only view. */
-  useLayoutEffect(() => { setReadOnly(readOnly); }, [setReadOnly, readOnly]);
+  useLayoutEffect(() => { setGate({ readOnly, keysOff }); }, [setGate, readOnly, keysOff]);
   const [failedSource, setFailedSource] = useState<TerminalSource | null>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const focusTerminal = useRef<(() => void) | null>(null);
