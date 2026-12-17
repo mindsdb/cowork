@@ -111,6 +111,9 @@
     "openWorkItem": "Ouvrir l’élément de travail",
     "invalidStartLine": "Modifiez la ligne de démarrage avant de lancer cet agent.",
     "ended": "{agent} a terminé sans passer le relais.",
+    "sentBackDraft": "Le brouillon de {agent} est renvoyé",
+    "sentBackWork": "Le travail de {agent} est renvoyé",
+    "startAgain": "Relancer {agent}",
     "startNext": "Démarrer {agent} ?",
     "suggests": "{agent} suggère ces choix",
     "startedOn": "{agent} a démarré sur {harness}.",
@@ -140,7 +143,8 @@
       "kind_of_work_table": "Réglages par défaut pour ce type de travail",
       "project_default": "Réglages par défaut du mode Code de ce projet",
       "user_default": "Vos choix par défaut",
-      "harness_default": "Réglages par défaut du programme de l’agent"
+      "harness_default": "Réglages par défaut du programme de l’agent",
+      "sent_back_attempt": "Les choix sur lesquels la tentative renvoyée s’est exécutée"
     },
     "approvedPickUnavailable": "Les choix approuvés ne sont pas disponibles avec le modèle ou l’environnement d’exécution actuel.",
     "prefillUnavailable": "Impossible de charger les choix de départ.",

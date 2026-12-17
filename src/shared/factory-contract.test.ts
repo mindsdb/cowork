@@ -644,7 +644,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   it("pins a hand-off's Start and the coordinator proposal it names", () => {
     expectTypeOf<CoordinatorProposalLink>().toEqualTypeOf<{ readonly ask_id: string; readonly opened_seq: number }>();
     expectTypeOf<Omit<LaunchAnswer, keyof Extract<FactoryProposalAnswer, { decision: 'start' }>>>().toEqualTypeOf<{
-      readonly start_line?: string; readonly coordinator_proposal?: CoordinatorProposalLink; readonly by_auto?: true;
+      readonly start_line?: string; readonly coordinator_proposal?: CoordinatorProposalLink; readonly by_auto?: true; readonly by_send_back?: true;
     }>();
   });
 
@@ -1144,7 +1144,7 @@ describe('the factory launch contract with the sidecar', () => {
   const ANSWERED_PICK_FIELDS = ['harness', 'launch_mode', 'model', 'effort'] as const satisfies readonly (keyof AnsweredPick)[];
   const ANSWER_HISTORY_FIELDS = ['asks', 'next_before'] as const satisfies readonly (keyof AnswerHistoryPage)[];
   const ANSWER_HISTORY_QUERY_FIELDS = ['work_item_id', 'session_id', 'before', 'limit'] as const satisfies readonly (keyof AnswerHistoryQuery)[];
-  const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note', 'continue_line'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
+  const HANDOFF_FIELDS = ['kind', 'flow_agent', 'report_written', 'redo_of', 'note', 'continue_line', 'sent_back'] as const satisfies readonly (keyof NonNullable<FactoryAsk['handoff']>)[];
   /* The window types the Sign off line when an answer's receipt says
      `continue_line`, so a receipt field renamed on one side sends no line. */
   const ANSWER_RECEIPT_FIELDS = ['ask_id', 'state', 'sent_at', 'continue_line', 'restart'] as const satisfies readonly (keyof AnswerReceipt)[];
@@ -2290,15 +2290,24 @@ describe('the factory launch contract with the sidecar', () => {
     } satisfies LaunchAnswer;
     /* Auto's Start: the proposal's pick, with no start line and no coordinator proposal. */
     const auto = { decision: 'start', opened_seq: 41, pick: answer.pick, memory_level: null, by_auto: true } satisfies LaunchAnswer;
+    /* A Send back's redo: the same, marked `by_send_back`, asking in the Inbox as the card would. */
+    const sendBack = { decision: 'start', opened_seq: 41, pick: { ...answer.pick, ask_first: true }, memory_level: null, by_send_back: true } satisfies LaunchAnswer;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from pydantic import ValidationError',
       'from cowork.factory.contract import ASK_ID_MAX_CHARS',
       'from cowork.factory.handoff_answers import CoordinatorProposalLink, HandoffStart',
-      'answer, auto = json.load(sys.stdin)',
+      'answer, auto, send_back = json.load(sys.stdin)',
       'HandoffStart.model_validate(answer)',
-      'assert set(answer) | set(auto) == set(HandoffStart.model_fields), (answer, auto, tuple(HandoffStart.model_fields))',
+      'assert set(answer) | set(auto) | set(send_back) == set(HandoffStart.model_fields), (answer, auto, tuple(HandoffStart.model_fields))',
       'assert HandoffStart.model_validate(auto).by_auto is True',
+      'assert HandoffStart.model_validate(send_back).by_send_back is True',
+      'try:',
+      '    HandoffStart.model_validate({**send_back, "by_auto": True})',
+      'except ValidationError:',
+      '    pass',
+      'else:',
+      '    raise AssertionError("took both marks")',
       'assert set(answer["coordinator_proposal"]) == set(CoordinatorProposalLink.model_fields)',
       'link = answer["coordinator_proposal"]',
       'HandoffStart.model_validate({**answer, "coordinator_proposal": {**link, "ask_id": "a" * ASK_ID_MAX_CHARS}})',
@@ -2310,7 +2319,7 @@ describe('the factory launch contract with the sidecar', () => {
       '        continue',
       '    raise AssertionError(("took a malformed link", bad))',
       'print(json.dumps(ASK_ID_MAX_CHARS))',
-    ].join('\n')], { input: JSON.stringify([answer, auto]), encoding: 'utf8', timeout: 25_000 });
+    ].join('\n')], { input: JSON.stringify([answer, auto, sendBack]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toBe(ASK_ID_MAX_CHARS);
   }, 30_000);
 

@@ -190,6 +190,8 @@ describe('newLineText', () => {
     [{ code: 'ask.next_agent_final', params: { agent: 'review' } }, 'Review is done'],
     [{ code: 'ask.next_agent_ended', params: { agent: 'build' } }, 'Build ended without a hand-off'],
     [{ code: 'ask.next_agent_ended', params: {} }, 'An agent ended without a hand-off'],
+    [{ code: 'ask.next_agent_sent_back', params: { agent: 'start_work' } }, 'Plan is revising'],
+    [{ code: 'ask.next_agent_sent_back', params: {} }, 'An agent is revising'],
     [{ code: 'trust_pending', params: { agent: 'build' } }, 'Answer the trust prompt in Build’s terminal'],
     [{ code: 'trust_pending', params: {} }, 'Answer the trust prompt in its terminal'],
     [{ code: 'ask.reaches_people', params: { agent: 'answer' } }, 'Answer asks to reach other people'],

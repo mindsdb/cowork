@@ -1539,7 +1539,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         {answerable && !rowChoices && <Button size="sm" variant="primary" aria-describedby={describedBy} onClick={openDetails}>{t('asks.rows.answer')}</Button>}
         {showTerminal && <Button size="sm" onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
         {showAgent && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
-        {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent} />}
+        {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent}
+          label={handoff?.sent_back ? t('handoff.startAgain', { agent: t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) }) : undefined} />}
       </>;
     /* The note that says why the answers are off, or what Allow lets Codex
        do, shows in place of a Claude Code plan's input state. */

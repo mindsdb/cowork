@@ -111,6 +111,9 @@
     "openWorkItem": "Open work item",
     "invalidStartLine": "Edit the start line before starting this agent.",
     "ended": "{agent} ended without a hand-off.",
+    "sentBackDraft": "{agent}’s draft is sent back",
+    "sentBackWork": "{agent}’s work is sent back",
+    "startAgain": "Start {agent} again",
     "startNext": "Start {agent}?",
     "suggests": "{agent} suggests these picks",
     "startedOn": "{agent} started on {harness}.",
@@ -140,7 +143,8 @@
       "kind_of_work_table": "Defaults for this kind of work",
       "project_default": "Defaults from this project’s Code settings",
       "user_default": "Your default picks",
-      "harness_default": "The harness’s own defaults"
+      "harness_default": "The harness’s own defaults",
+      "sent_back_attempt": "The picks the sent-back attempt ran on"
     },
     "approvedPickUnavailable": "The approved picks are unavailable with the current model or harness.",
     "prefillUnavailable": "Couldn’t load the starting picks.",

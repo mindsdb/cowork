@@ -486,6 +486,13 @@ describe('New and reminded entries', () => {
 });
 
 describe('the snapshot', () => {
+  it("reads a Send back's mark on its redo, and one this build can't read as absent, so the redo waits on the user", () => {
+    const redo = (sentBack: unknown) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [ask('redo', {
+      kind: 'next_agent', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true, redo_of: 'sign-1', sent_back: sentBack as 'starts' },
+    })] }).open_asks[0].handoff?.sent_back;
+    expect([redo('starts'), redo('waits'), redo(null), redo(undefined), redo('later'), redo(1)]).toEqual(['starts', 'waits', null, null, null, null]);
+  });
+
   it('reads optional measurement fields from a snapshot and rejects malformed values', () => {
     const state = { epoch: 1, as_of_seq: 3 };
     const item = workItem(1);

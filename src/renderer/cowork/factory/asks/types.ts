@@ -285,6 +285,11 @@ export function keptOriginalIds(asks: Iterable<FactoryAsk>): Set<string> {
   return ids;
 }
 
+/** What a Send back's redo does (Handoff.sent_back in cowork-server's
+ * cowork/factory/ask_records.py). */
+export const SENT_BACK_MARKS = ['starts', 'waits'] as const;
+export type SentBack = typeof SENT_BACK_MARKS[number];
+
 export interface FactoryAsk {
   ask_id: string;
   /** The durable opening's position, available for stores with structural event correlation. */
@@ -332,6 +337,11 @@ export interface FactoryAsk {
     /** Set when the person signed off an agent whose own work goes on after
      * its sign-off, so Cowork sends the agent the Sign off line. */
     continue_line?: boolean;
+    /** Set on the next-agent ask a Send back opened (its agent's redo).
+     * `starts`: the window starts it with no click, on the picks the
+     * sent-back attempt ran on. `waits`: it waits on the person's Start, as
+     * when the sidecar couldn't read those picks or a launch reopened it. */
+    sent_back?: SentBack | null;
   } | null;
   /** The pick the user started the agent with, on a next-agent ask whose
    * Start recorded a go. Only the answers route sends it. */

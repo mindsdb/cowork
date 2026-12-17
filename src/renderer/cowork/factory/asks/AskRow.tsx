@@ -162,12 +162,14 @@ export function clickKeptStart(content: HTMLElement) {
   content.querySelector<HTMLButtonElement>('button[data-factory-start]')?.click();
 }
 
-/** A row's Start ⌘↵: the kept composer's Start, on while the composer can start. */
-export function RowStartButton({ state, content }: { state: StartState | null; content: HTMLElement }) {
+/** A row's Start ⌘↵: the kept composer's Start, on while the composer can
+    start. `label` names it in place of "Start", as "Start Plan again" on a
+    Send back's redo. */
+export function RowStartButton({ state, content, label }: { state: StartState | null; content: HTMLElement; label?: string }) {
   const { t } = useTranslation('factory');
   return <Button size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" disabled={!state?.canStart}
     aria-busy={state?.busy || undefined} onClick={() => clickKeptStart(content)}>
-    {state?.busy ? t('startBox.preparing') : t('startBox.start')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
+    {state?.busy ? t('startBox.preparing') : label ?? t('startBox.start')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
   </Button>;
 }
 

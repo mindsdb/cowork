@@ -733,6 +733,7 @@
       "next_agent": "{agent} terminou. {other_agent} é o próximo.",
       "next_agent_final": "{agent} terminou",
       "next_agent_ended": "{agent} terminou sem repassar o trabalho",
+      "next_agent_sent_back": "{agent} está revisando",
       "sign_off": "{agent} pede sua validação",
       "reaches_people": "{agent} pede para: {target}",
       "draft_pr": "{agent} pede para fazer push de {target} e abrir um PR em rascunho em {repo}",

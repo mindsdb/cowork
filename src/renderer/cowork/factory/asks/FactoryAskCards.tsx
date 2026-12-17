@@ -11,10 +11,11 @@ import { WAITING_ASK_KINDS } from '../library/trayModel';
 import { StopNowResult, useStopNow } from '../useStopNow';
 import { agentTitle } from '../agents/agentsLabels';
 import { readFirstStart, readLaunchOpening, type LaunchOpening } from '../start/firstStart';
+import { usePendingAgent } from '../start/HostedStartComposer';
 import { useOpening } from '../start/useFirstStart';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { AskRows } from './AskRow';
-import { NO_KEPT_STARTS, startAnswered, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
+import { NO_KEPT_STARTS, startAnswered, startDone, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
 import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isExternalWriteAsk, isPageQuestion, openedAhead, type FactoryAsk } from './types';
 import type { AutoStarts } from './useAutoAnswers';
 
@@ -130,6 +131,15 @@ function keptNoteNames(refusal: LaunchRefusal, savedGo: boolean): boolean {
    `note` is the kept Start's note, under the card. The kept Start leaves
    through `onDone` once the sidecar holds no such go, as for an ask that
    closed another way, or once the go's agent started. */
+/* A kept Start whose launch started its agent before the sidecar saved the
+   agent's tab row (`row_pending`) leaves once that agent opens, as a
+   card's own Start then shows the agent, so its answered row keeps no live
+   Start. */
+function KeptStartWatch({ sessionId, onStarted }: { sessionId: string; onStarted: () => void }) {
+  usePendingAgent(sessionId, onStarted);
+  return null;
+}
+
 function SavedGoCard({ note, onDone, ...card }: AskCardProps & { note: ReactNode; onDone: () => void }) {
   const { ask } = card;
   const [revision, setRevision] = useState(0);
@@ -297,6 +307,10 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
           : <FactoryAskCard {...card}
             recovery={recoveries?.find(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)} />}
       {!asRow && !savedGo && keptFailure && keptNote}
+      {refusal?.code === 'row_pending' && <KeptStartWatch sessionId={refusal.sessionId} onStarted={() => {
+        setClicked(current => startDone(current, ask));
+        autoStarts?.started(ask);
+      }} />}
     </div>;
   }
 

@@ -11,7 +11,8 @@
 import {
   ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askProjectionKey, askSource, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
   parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
-  WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type KeptAsk, type KeptShown, type MemoryChange,
+  SENT_BACK_MARKS, WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type KeptAsk, type KeptShown, type MemoryChange,
+  type SentBack,
   type LinearChange, type LinearTicketDraft, type LinearWrite, type PermissionGrant, type WorkItemChange, type WorkItemPriority,
 } from '../asks/types';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
@@ -996,8 +997,11 @@ function ask(value: unknown): FactoryAsk {
   /* A write approval this build can't read is left out, as the sidecar
      leaves out one it can't read. */
   const writeApproval = parseAntonWriteApproval(approval);
+  /* A Send back's mark this build can't read reads as absent, so the redo
+     waits on the user's Start. */
+  const handoff = row.handoff == null ? row.handoff : { ...record(row.handoff), sent_back: sentBack(record(row.handoff).sent_back) };
   return {
-    ...(rest as unknown as FactoryAsk), grant, questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
+    ...(rest as unknown as FactoryAsk), handoff: handoff as FactoryAsk['handoff'], grant, questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
     agent_folder: parseAskAgentFolder(row.agent_folder),
     ...(writeApproval && { anton_write_approval: writeApproval }),
     ...(shownPicks && { plan_picks: shownPicks }),
@@ -1044,6 +1048,10 @@ function changeCardAsk(value: unknown): FactoryAsk {
   const parsed = ask(value);
   if (parsed.kind !== 'work_item_change' || parsed.state === 'open') throw new MalformedBody();
   return parsed;
+}
+
+function sentBack(value: unknown): SentBack | null {
+  return (SENT_BACK_MARKS as readonly unknown[]).includes(value) ? value as SentBack : null;
 }
 
 function answeredAsk(value: unknown): FactoryAsk {

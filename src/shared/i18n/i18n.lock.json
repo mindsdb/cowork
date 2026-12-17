@@ -134775,6 +134775,74 @@
       "text": "e608dd838557"
     }
   },
+  "factory:handoff.sentBackDraft": {
+    "de": {
+      "from": "643efcdf3433",
+      "text": "0da1c2fedccc"
+    },
+    "es": {
+      "from": "643efcdf3433",
+      "text": "c7dcc4631192"
+    },
+    "fr": {
+      "from": "643efcdf3433",
+      "text": "caa4b29bd6bf"
+    },
+    "it": {
+      "from": "643efcdf3433",
+      "text": "08edbe3dbe32"
+    },
+    "ja": {
+      "from": "643efcdf3433",
+      "text": "1081ee40b233"
+    },
+    "ko": {
+      "from": "643efcdf3433",
+      "text": "f32727ea5155"
+    },
+    "pt-BR": {
+      "from": "643efcdf3433",
+      "text": "b05f4c4a5678"
+    },
+    "zh-CN": {
+      "from": "643efcdf3433",
+      "text": "21adcbc2ab00"
+    }
+  },
+  "factory:handoff.sentBackWork": {
+    "de": {
+      "from": "23198012d38d",
+      "text": "10f202997aba"
+    },
+    "es": {
+      "from": "23198012d38d",
+      "text": "1f0e36784046"
+    },
+    "fr": {
+      "from": "23198012d38d",
+      "text": "03613a86bfba"
+    },
+    "it": {
+      "from": "23198012d38d",
+      "text": "3cdc59704173"
+    },
+    "ja": {
+      "from": "23198012d38d",
+      "text": "5b42bc08cbd8"
+    },
+    "ko": {
+      "from": "23198012d38d",
+      "text": "e097cf44e850"
+    },
+    "pt-BR": {
+      "from": "23198012d38d",
+      "text": "7a048e5a9cec"
+    },
+    "zh-CN": {
+      "from": "23198012d38d",
+      "text": "b56ab8270282"
+    }
+  },
   "factory:handoff.signOff": {
     "de": {
       "from": "6ce6ab1ff2b1",
@@ -134807,6 +134875,40 @@
     "zh-CN": {
       "from": "6ce6ab1ff2b1",
       "text": "3e877f86f833"
+    }
+  },
+  "factory:handoff.startAgain": {
+    "de": {
+      "from": "f8f5a6c7c228",
+      "text": "9909970a1397"
+    },
+    "es": {
+      "from": "f8f5a6c7c228",
+      "text": "869bb201559d"
+    },
+    "fr": {
+      "from": "f8f5a6c7c228",
+      "text": "900f59e92413"
+    },
+    "it": {
+      "from": "f8f5a6c7c228",
+      "text": "5cf99609eb8d"
+    },
+    "ja": {
+      "from": "f8f5a6c7c228",
+      "text": "bdefd201a50c"
+    },
+    "ko": {
+      "from": "f8f5a6c7c228",
+      "text": "b80969bf240e"
+    },
+    "pt-BR": {
+      "from": "f8f5a6c7c228",
+      "text": "2ea1b4389c3b"
+    },
+    "zh-CN": {
+      "from": "f8f5a6c7c228",
+      "text": "eaf9a3386128"
     }
   },
   "factory:handoff.startLine": {
@@ -162177,6 +162279,40 @@
     "zh-CN": {
       "from": "b1f81112811d",
       "text": "0911e764cb2b"
+    }
+  },
+  "factory:startBox.prefillSource.sent_back_attempt": {
+    "de": {
+      "from": "510f53081cc1",
+      "text": "8b174cda61df"
+    },
+    "es": {
+      "from": "510f53081cc1",
+      "text": "55ef767a5c13"
+    },
+    "fr": {
+      "from": "510f53081cc1",
+      "text": "b4fd9d4b9172"
+    },
+    "it": {
+      "from": "510f53081cc1",
+      "text": "080e399d098a"
+    },
+    "ja": {
+      "from": "510f53081cc1",
+      "text": "acba6dacd9ef"
+    },
+    "ko": {
+      "from": "510f53081cc1",
+      "text": "c6791819d385"
+    },
+    "pt-BR": {
+      "from": "510f53081cc1",
+      "text": "68723f173f3c"
+    },
+    "zh-CN": {
+      "from": "510f53081cc1",
+      "text": "3a98a6b0a061"
     }
   },
   "factory:startBox.prefillSource.user_default": {
@@ -191451,6 +191587,40 @@
     "zh-CN": {
       "from": "625beffb895e",
       "text": "aba73a65f6fe"
+    }
+  },
+  "factoryInbox:newLine.ask.next_agent_sent_back": {
+    "de": {
+      "from": "1f2619aa6184",
+      "text": "9fef7b3b62f1"
+    },
+    "es": {
+      "from": "1f2619aa6184",
+      "text": "5350142d3a8e"
+    },
+    "fr": {
+      "from": "1f2619aa6184",
+      "text": "25014014d274"
+    },
+    "it": {
+      "from": "1f2619aa6184",
+      "text": "5ab8627b1b24"
+    },
+    "ja": {
+      "from": "1f2619aa6184",
+      "text": "a1a317e797e1"
+    },
+    "ko": {
+      "from": "1f2619aa6184",
+      "text": "ca8487328bf5"
+    },
+    "pt-BR": {
+      "from": "1f2619aa6184",
+      "text": "5350142d3a8e"
+    },
+    "zh-CN": {
+      "from": "1f2619aa6184",
+      "text": "579b4ac26a54"
     }
   },
   "factoryInbox:newLine.ask.permission.command": {
