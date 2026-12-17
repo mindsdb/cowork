@@ -10,10 +10,11 @@ import { SEND_QUEUE_INPUT_RECHECK_MS, SEND_QUEUE_POLL_MS } from './send-queue';
 /*
  * A Chat message queued while a menu shows in the writer's tab, through the
  * real prompt log (redirects.ts), the real tray typing and the real send
- * queue, over Claude Code's recorded screens. The user answers the
- * menu in the tab with keys other than a lone digit, Enter or Esc, and the
- * message types once the menu has closed and the box shows empty, within a
- * few of the queue's checks.
+ * queue, over Claude Code's recorded screens. The prompt log takes Cowork's
+ * writes as desktop main hands them over (the rig's coworkWrites). The user
+ * answers the menu in the tab with keys other than a lone digit, Enter or
+ * Esc, and the message types once the menu has closed and the box shows
+ * empty, within a few of the queue's checks.
  */
 
 const TEXT = 'hand off without a draft PR';
@@ -21,9 +22,10 @@ const DOWN = '\x1b[B';
 const DENIED: Partial<ClaudeHookSeen> = { source: 'user', reason: 'permission_denied', via: 'terminal' };
 
 /* The rig (tests/helpers/sendQueueRig.ts) with the tab showing the
-   recorded state `first`, after its writer's start. */
+   recorded state `first`, after its writer's start, its prompt log taking
+   each of Cowork's writes. */
 async function rig(first: string): Promise<Rig> {
-  const made = createRig((await fixtureScreen(first)).screen);
+  const made = createRig((await fixtureScreen(first)).screen, { coworkWrites: true });
   made.hook('SessionStart', { source: 'startup' });
   return made;
 }
@@ -267,7 +269,10 @@ describe('a Chat message queued while a picker no hook reports shows in the tab'
 
 /* Claude Code 2.1.348 opens a Bash call's ask over the Chat message whose
    Enter held for that call, as a live run saw it: the box keeps the words
-   under the ask, which takes no answer until the box is sent or cleared. */
+   under the ask, which takes no answer until the box is sent or cleared.
+   Cowork's Ctrl+U goes into that box, so the prompt log cuts Cowork's words
+   at it, though the ask was open, and reads the box clear once the user
+   answered the ask. */
 describe('a Chat message typed while a tool call is on its way to its ask', () => {
   it('takes the words back out when the ask opens over them, waits again, and types once the user answered the ask', async () => {
     const r = await rig('idle-empty');

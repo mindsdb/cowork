@@ -584,10 +584,15 @@ describe("later sends to a coordinator whose trust dialog Down and Enter answere
 
   /* No write of Cowork's came before the Chat message, so the prompt log
      still holds the trust dialog's keys. The Chat message types at once,
-     with no queue, and only once: with the warm relay, the writer's start
-     skips every key before it, and with the cold relay, the box the send's
-     screen shows clear while the writer is idle shows the Down, KEY_ECHO_MS
-     old, left nothing there. The Enter, less than KEY_ECHO_MS old, holds
+     with no queue, and only once. With the cold relay, the box the send's
+     screen shows clear while the writer is idle shows that the Down,
+     KEY_ECHO_MS old, left nothing there. With the warm relay, two reasons
+     hold: the writer's start skips every key before it, and the Down is
+     KEY_ECHO_MS old here too, so the screen shows it left nothing. These
+     warm rows pass on either reason alone. The warm rows above that type
+     the send by itself after the first turn, with or without a Send now
+     while it runs, pin the start skip: they type at IDLE_AT, before the
+     Down is KEY_ECHO_MS old. The Enter, less than KEY_ECHO_MS old, holds
      nothing, as a recalled key alone waits for its echo. */
   it.each(CASES.filter((c) => c.box === 'chat_view'))(
     'types a Chat message sent first after the first turn at once ($relay relay, $mode mode, $account)',

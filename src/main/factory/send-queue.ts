@@ -964,8 +964,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   /* The body of a `queued` record write: the first write, a release check
      or an Edit. The record keeps the text from its first key over an empty
      box (terminal-typing.ts's fromFirstKey), since the sidecar finds it at
-     the end of the prompt that carried it, and over an empty box no
-     leading white space reaches that prompt. That first key is neither
+     the end of the prompt that carried it, and over an empty box no white
+     space before that key reaches that prompt. That first key is neither
      white space nor a control character: a leading format character such
      as U+200B goes in as a key, so the record keeps it. A kept card's
      record carries the card and its line's decision instead of text: the

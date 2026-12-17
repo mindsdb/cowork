@@ -6,7 +6,7 @@ import { promptDigest } from '../../shared/claude-submit-text';
 import type { TrayPart } from '../../shared/factory-contract';
 import { KEY_ECHO_MS } from '../../shared/factory-send-queue';
 import { clearServerCredentials, publishServerCredentials } from '../server-auth';
-import { transcriptScreen } from '../../../tests/helpers/claudeScreens';
+import { ASK_OVER_TEXT_WORDS, transcriptScreen } from '../../../tests/helpers/claudeScreens';
 import type { ScreenSnapshot } from './claude-screen';
 import type { ClaudeHookSeen, HookRunEnd } from './cowork-hook';
 import {
@@ -980,9 +980,30 @@ describe('what the prompt holds for a tray send', () => {
     ['Down, Enter on a Bash ask, then a draft', [ASK_BASH, DOWN, '\r', DENIED, 'draft'], { kind: 'draft' }, DIALOG],
     ['Ctrl+R before the ask, then Down, Enter on it', ['\x12', ASK_BASH, DOWN, '\r', DENIED], { kind: 'not_clear', cause: 'recalled' }, { kind: 'not_clear', cause: 'recalled' }],
     ['Down, Enter on a Bash ask, then a prompt its hook confirms', [ASK_BASH, DOWN, '\r', DENIED, 'go on\r', { prompt: 'go on' }], CLEAR, CLEAR],
+    /* The user's Ctrl+U may have gone to the dialog, so it leaves the line,
+       even over Cowork's words. */
+    ['a draft, then Ctrl+U in a Bash ask and Esc', ['draft', ASK_BASH, '\x15', ESC, DENIED], { kind: 'draft' }, DIALOG],
+    ["Cowork's words, then the user's Ctrl+U in a Bash ask and Esc", [
+      { cowork: 'fix the intro' }, ASK_BASH, '\x15', ESC, DENIED,
+    ], { kind: 'not_clear', cause: 'cowork_words' }, DIALOG],
   ])('reads the keys a dialog took once it closes: %s', async (_name, steps, gated, ungated) => {
     expect(await promptAfter(steps, GATED)).toEqual(gated);
     expect(await promptAfter(steps, ASKED)).toEqual(ungated);
+  });
+
+  /* Claude Code 2.1.348 draws a Bash call's ask over a box that holds
+     text, and Cowork's Ctrl+U goes into that box under the ask
+     (claudeScreens.ts's askOverTextScreen), where tray-send.ts's
+     pressOutCoworkWords presses it to take Cowork's words back out. The
+     log cuts the words at it, so once the user's lone Esc answered the ask,
+     the prompt reads clear, screen check or not. */
+  it("reads the prompt clear once the user answered a Bash ask drawn over Cowork's words that its own Ctrl+U took back", async () => {
+    const steps: PromptStep[] = [
+      { hook: 'SessionStart', source: 'startup' }, { hook: 'PreToolUse', tool: 'Bash' }, { cowork: ASK_OVER_TEXT_WORDS }, { wait: 500 },
+      ASK_BASH, { cowork: '\x15' }, { wait: 2_000 }, ESC, DENIED, { wait: 10_000 },
+    ];
+    expect(await promptAfter(steps, { screenGated: true, screenIdleClear: true, sinceMarkMs: 0 })).toEqual(CLEAR);
+    expect(await promptAfter(steps)).toEqual(CLEAR);
   });
 
   /* Enter on a / command may open its picker, and Esc Esc on an empty line
@@ -1009,6 +1030,9 @@ describe('what the prompt holds for a tray send', () => {
     ['/model, then Ctrl+X, whose pending chord no screen shows', ['/model\r', '\x18'], COMMAND, COMMAND],
     ['the rewind list, then Ctrl+X', [ESC, ESC, '\x18'], MENU, MENU],
     ["/model, Esc, then Cowork's words", ['/model\r', ESC, { cowork: 'fix the intro' }], { kind: 'not_clear', cause: 'cowork_words' }, COMMAND],
+    ["/model, Esc, then Cowork's words that its own Ctrl+U took back", [
+      '/model\r', ESC, { cowork: 'fix the intro' }, { cowork: '\x15' },
+    ], CLEAR, COMMAND],
     ['/model, Esc, then a prompt the writer reported', ['/model\r', ESC, 'go on\r', { prompt: 'go on' }], CLEAR, CLEAR],
     ['the rewind list, Esc, then a prompt the writer reported', [ESC, ESC, ESC, 'go on\r', { prompt: 'go on' }], CLEAR, CLEAR],
   ])("reads the keys a picker may have taken by the screen check: %s", async (_name, steps, gated, ungated) => {

@@ -158,6 +158,8 @@ describe('typed words', () => {
     ['direction marks (U+200E, U+200F, U+061C), dropped', 'a\u200Eb\u200Fc\u061Cd', 'abcd'],
     ['tag characters (U+E0000 to U+E007F), dropped', 'a\u{E0001}\u{E0068}\u{E0069}\u{E007F}b', 'ab'],
     ['the characters beside those ranges, kept', '\u2029\u2065\u206A\u200D\u061B\u{E0080}', '\u2029\u2065\u206A\u200D\u061B\u{E0080}'],
+    /* Joined, the two halves would be the tag character U+E0041. */
+    ['a control between a lone high and a lone low surrogate, as two U+FFFD', 'a\uDB40\x01\uDC41b', 'a\uFFFD\uFFFDb'],
   ])('%s', (_name, text, keys) => {
     expect(typedKeys(text)).toBe(keys);
   });
@@ -238,8 +240,9 @@ describe('typed words', () => {
   /* send-queue.ts records a text send's text from its first key, which the
      sidecar finds at the end of the prompt that carried it: typed alone
      after a draft, it writes what the whole text writes over an empty box,
-     and the rest of the text stays as it is. A leading format character or
-     private-use glyph is that first key, so the record starts with it. */
+     and the rest of the text stays as it is. A leading format character
+     that typedKeys keeps, such as U+200B, or a private-use glyph is that
+     first key, so the record starts with it. */
   it.each<[string, string, string]>([
     ['blanks and line breaks', ' \r\n\n hello from cowork', 'hello from cowork'],
     ['Unicode white space', '\u00a0\u3000\u2028x marks the spot', 'x marks the spot'],
@@ -299,6 +302,7 @@ describe('pasted page text', () => {
     ['CJK and RTL, kept', '漢字 שלום', '漢字 שלום'],
     ['a bidi override and isolate, dropped', 'a\u202Eb\u2066c', 'abc'],
     ['direction marks and tags, dropped', 'a\u200Fb\u061Cc\u{E0041}', 'abc'],
+    ['a control between a lone high and a lone low surrogate, as two U+FFFD', 'a\uDB40\x07\uDC41b', 'a\uFFFD\uFFFDb'],
   ])('%s', (_name, text, inside) => {
     expect(pastedText(text)).toBe(inside);
   });

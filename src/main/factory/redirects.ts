@@ -275,8 +275,8 @@
  *   and claude-screen.ts reads an open picker as blocked. A control key the
  *   counter can't follow (`edit`) still reads as the picker's cause, as it
  *   does in a dialog, and so does Shift+Tab in a bypassPermissions launch
- *   (`menu`). Cowork's words and Enter after it read as usual, and a
- *   confirmed submit ends it.
+ *   (`menu`). Cowork's words, its own Ctrl+U and its Enter after it read as
+ *   usual, and a confirmed submit ends it.
  * - History search. Ctrl+R opens Claude Code's history search, which shows its
  *   match in the box and takes the keys typed after it as its query: text,
  *   Backspace, and Ctrl+R for an older match. Ctrl+C while the writer is idle
@@ -336,9 +336,13 @@
  *   `dialog`. While it is open, a digit, Enter or Esc alone in its chunk
  *   answers it and stays out of the line. Any other key, or Esc Esc, went to
  *   it, as Down to pick "No" or Tab and the words of its feedback, or
- *   reached the prompt before it drew. Once it closes, those keys read as
- *   `dialog` only where no screen check follows the read
- *   (SendContext.screenGated): the screen shows what they left in the box.
+ *   reached the prompt before it drew, and so did the user's Ctrl+U. Once it
+ *   closes, those keys read as `dialog` only where no screen check follows
+ *   the read (SendContext.screenGated): the screen shows what they left in
+ *   the box. Cowork's words, and the Ctrl+U it presses only while the box
+ *   shows a start of them (tray-send.ts's pressOutCoworkWords), as under
+ *   Claude Code 2.1.348's ask drawn over a box that holds text, go to the
+ *   box and read as they do with no dialog open.
  *   A control key the counter can't follow, such as Ctrl+X, whose pending
  *   chord no screen shows, reads as `dialog` until a confirmed submit, as a
  *   key does outside a dialog. A digit that answered it also leaves the run
@@ -765,8 +769,9 @@ type PromptEvent =
   | { readonly kind: 'enter'; readonly at: number; readonly digest: string | null; readonly chunk: number; alone: boolean }
   | { readonly kind: 'backspace' }
   /* Ctrl+U, with the most columns a row of the box held text in when it
-     came (rowWidth). */
-  | { readonly kind: 'kill_line'; readonly width: number }
+     came (rowWidth). `cowork` marks the one Cowork pressed to take its own
+     words back out of the box (logCoworkData). */
+  | { readonly kind: 'kill_line'; readonly width: number; readonly cowork: boolean }
   /* Ctrl+J. */
   | { readonly kind: 'line_feed' }
   /* Ctrl+L, which only redraws. */
@@ -1483,7 +1488,7 @@ function logKey(state: InputState, ch: string): void {
   if (ch === ENTER) logEnter(log, state.chunkAt);
   else if (ch === LINE_FEED) logEvent(log, { kind: 'line_feed' });
   else if (ch === DELETE) logEvent(log, { kind: 'backspace' });
-  else if (ch === CTRL_U) logEvent(log, { kind: 'kill_line', width: rowWidth(log.cols) });
+  else if (ch === CTRL_U) logEvent(log, { kind: 'kill_line', width: rowWidth(log.cols), cowork: false });
   else if (ch === CTRL_L) logEvent(log, { kind: 'redraw' });
   else if (ch === CTRL_T) logEvent(log, { kind: 'toggle', key: 'todos' });
   else if (ch === CTRL_C) {
@@ -1784,10 +1789,14 @@ function pastEnter(event: PromptEvent): PromptEvent[] {
    Enter as a placeholder so the recent prompts still pair one to one and in
    order. */
 function logCoworkData(log: PromptLog, data: string, at: number): void {
-  /* Ctrl+U, which Cowork presses to take back its own words after its Stop
-     cut a send's typing short (tray-send.ts), deletes as the user's does. */
+  /* Ctrl+U, which Cowork presses to take its own words back out of the box
+     (tray-send.ts's pressOutCoworkWords), deletes as the user's does. Cowork
+     presses it only while the box shows a start of its words, as under
+     Claude Code 2.1.348's ask drawn over a box that holds text, so it goes
+     to the box and never to a dialog or a picker. Its mark says so
+     (isCoworkWrite). */
   if (data === CTRL_U) {
-    logEvent(log, { kind: 'kill_line', width: rowWidth(log.cols) });
+    logEvent(log, { kind: 'kill_line', width: rowWidth(log.cols), cowork: true });
     return;
   }
   const pasted = data.startsWith(COWORK_PASTE_MARKERS[0]);
@@ -2229,6 +2238,12 @@ function echoed(reading: Reading, event: Extract<PromptEvent, { kind: 'dirty_key
   return event.cause === 'recalled' && event.monotonicAt !== null && event.monotonicAt <= reading.echoedBy;
 }
 
+/* Cowork's words, or the Ctrl+U it pressed to take them back out of the
+   box, which an open dialog or picker never took (logCoworkData). */
+function isCoworkWrite(event: PromptEvent): boolean {
+  return event.kind === 'cowork_text' || (event.kind === 'kill_line' && event.cowork);
+}
+
 /* One event of the log other than Esc Esc, with the recent prompt that
    confirms it when it is an Enter. */
 function readEvent(reading: Reading, event: PromptEvent, prompt: RecentPrompt | null): void {
@@ -2258,9 +2273,9 @@ function readEvent(reading: Reading, event: PromptEvent, prompt: RecentPrompt | 
       readSubmit(reading, event, prompt);
       return;
     default:
-      if (reading.dialog && event.kind !== 'cowork_text') readDialogKey(reading, event);
+      if (reading.dialog && !isCoworkWrite(event)) readDialogKey(reading, event);
       else if (reading.dirty !== null) readUnfollowed(reading, event);
-      else if (reading.picker !== null && event.kind !== 'cowork_text') readPickerKey(reading, reading.picker, event);
+      else if (reading.picker !== null && !isCoworkWrite(event)) readPickerKey(reading, reading.picker, event);
       else readFollowed(reading, event);
   }
 }

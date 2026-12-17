@@ -1,4 +1,4 @@
-import { submittedText } from '../../shared/claude-submit-text';
+import { submittedText, wellFormedText } from '../../shared/claude-submit-text';
 import type { TrayPart } from '../../shared/factory-contract';
 
 /*
@@ -45,18 +45,21 @@ import type { TrayPart } from '../../shared/factory-contract';
  *   keeps its own, and a typed part it leaves empty is dropped, so a paste
  *   can come first. A typed part keeps no control character but the line
  *   break, so its first key is then neither white space nor a control
- *   character. A format character that typedKeys keeps, such as U+200B or
- *   U+00AD, goes in as a key, though Claude Code drops it at submit. When
- *   one leads the message, the first write starts with it and keeps the
- *   blank after it. No recording shows the pill taking such a key any other
- *   way. The pill takes focus only from a Down at an empty box, so after the
- *   user's draft, where a Send anyway types, the message goes whole: its
- *   leading blanks as typed, and its leading line breaks as Ctrl+J, which
- *   the box takes as a new line.
+ *   character. A format character that typedKeys keeps goes in as a key,
+ *   even one that Claude Code drops at submit, such as U+200B or U+00AD.
+ *   When one leads the message, the first write starts with it and keeps
+ *   the blank after it. No recording shows the pill taking such a key any
+ *   other way. The pill takes focus only from a Down at an empty box, so
+ *   after the user's draft, where a Send anyway types, the message goes
+ *   whole: its leading blanks as typed, and its leading line breaks as
+ *   Ctrl+J, which the box takes as a new line.
  * - Both kinds drop the characters that reorder or hide text: the bidi
  *   embeddings, overrides and isolates (U+202A to U+202E, U+2066 to U+2069),
  *   the direction marks (U+200E, U+200F, U+061C), and the tag characters
- *   (U+E0000 to U+E007F).
+ *   (U+E0000 to U+E007F). Each lone surrogate becomes U+FFFD before any of
+ *   that, as in the prompt Claude Code submits (claude-submit-text.ts's
+ *   wellFormedText), so a dropped character between a lone high and a lone
+ *   low surrogate never joins them into a tag character.
  * - A message whose first non-blank character is `!` or `/` is refused before
  *   anything is written. Claude Code reads either one, typed or pasted, as a
  *   shell line or a command. The check reads the message as Claude Code
@@ -261,9 +264,11 @@ function isHidingCharacter(code: number): boolean {
     || code === 0x200e || code === 0x200f || code === 0x061c || (code >= 0xe0000 && code <= 0xe007f);
 }
 
+/* `text` without the control characters outside `kept` and without the
+   hiding characters, its lone surrogates as U+FFFD first (module header). */
 function withoutControls(text: string, kept: ReadonlySet<string>): string {
   let out = '';
-  for (const ch of text.replace(LINE_BREAKS, CTRL_J)) {
+  for (const ch of wellFormedText(text).replace(LINE_BREAKS, CTRL_J)) {
     const code = ch.codePointAt(0)!;
     if (isHidingCharacter(code)) continue;
     if (kept.has(ch) || !(code < 0x20 || (code >= 0x7f && code <= 0x9f))) out += ch;
@@ -311,9 +316,10 @@ function chunksOf(parts: readonly TrayPart[], harness: TypingHarness, boxBefore:
   for (const part of parts) {
     if (part.kind === 'typed') {
       /* Over an empty box, until the first write, the keys lose their
-         leading white space, so the first key is neither white space nor a
-         control character, and a format character such as U+200B goes in
-         as a key (module header). */
+         leading white space and the characters typedKeys drops, so the
+         first key is neither white space nor a control character, and a
+         format character such as U+200B goes in as a key (module
+         header). */
       const keys = typedKeys(boxBefore === 'empty' && chunks.length === 0 ? fromFirstKey(part.text) : part.text);
       const text = harness === 'claude_code' && ENDS_ON_PICKER_TOKEN.test(keys) ? `${keys} ` : keys;
       if (text) chunks.push(typedChunk(text));
