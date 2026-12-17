@@ -10,7 +10,11 @@ import { HostedAgentChat } from '../cowork/factory/agent/HostedAgentChat';
 import { LaunchChecks, LaunchRefusalNote, RefusalCard } from '../cowork/factory/launch/LaunchChecks';
 import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { FactoryProjectExtraFoldersRow } from '../cowork/factory/projectSettings/FactoryProjectExtraFoldersRow';
-import { EXTRA_FOLDER_REFUSAL_CODES, type ExtraFolderRefusalCode, type SessionEvent } from '../../shared/factory-contract';
+import { FactoryProjectLibraryFolderRow } from '../cowork/factory/projectSettings/FactoryProjectLibraryFolderRow';
+import {
+  EXTRA_FOLDER_REFUSAL_CODES, LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, type ExtraFolderRefusalCode,
+  type ProjectLibraryFolder, type SessionEvent,
+} from '../../shared/factory-contract';
 import { useTranslation } from '../lib/i18n';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import { FactoryAskCards, type FactoryAskCardsProps } from '../cowork/factory/asks/FactoryAskCards';
@@ -32,6 +36,8 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    R12-ExtraFolders (a capture picks, removes and saves to reach them) and
    of R12-ExtraFolders-v2-eng5707 (a capture picks ~/team-prompts, and for
    7b clicks Add anyway),
+   ?case=library-folder the Library folder row before a pick and after one
+   (a capture picks, and presses Save folder… for its Save dialog),
    ?case=plan-restart Build's page while Cowork starts it again on the rows
    its plan's approval changed: the Restarting chip, whose title is the
    restart line, and the Terminal's note,
@@ -112,6 +118,16 @@ const EXTRA_FOLDER_STATES: readonly { id: string; label: string; folders: string
   { id: 'link-warning', label: '7a · Picked: Cowork warns before it adds the folder', folders: [NOTES] },
   { id: 'link-note', label: '7b · Added anyway: the note stays under the folder, saved or not', folders: [NOTES] },
 ];
+/* The Library folder row's states. Each project has no folder saved yet,
+   and a Save never answers, so a capture can't save one. */
+const LIBRARY_FOLDER_STATES: readonly { id: string; label: string }[] = [
+  { id: 'library-none', label: '1 · No folder picked' },
+  { id: 'library-picked', label: '2 · A folder picked, not saved' },
+];
+const unsavedLibraryFolder = (projectId: string): ProjectLibraryFolder => ({
+  project_id: projectId, folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
+  file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+});
 /* The Chat's recorded session: a start line, steps with and without their
    notes, a subagent's step, replies, a tray prompt, a compaction, the lines
    Cowork writes for mail and Stop's wrap-up, and enough prompts after them
@@ -370,6 +386,7 @@ if (chatCase || statesCase) {
 }
 
 const extraFoldersRoute = /\/api\/v1\/factory\/projects\/([^/]+)\/extra-folders$/;
+const libraryFolderRoute = /\/api\/v1\/factory\/projects\/([^/]+)\/library-folder$/;
 /* The Factory card's last row, off in every state. */
 const sharedContextRoute = /\/api\/v1\/factory\/projects\/([^/]+)\/shared-context$/;
 const workItemEventsRoute = /\/api\/v1\/factory\/work-items\/[^/]+\/events$/;
@@ -394,6 +411,8 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   const shared = sharedContextRoute.exec(url.pathname);
   if (shared) return Response.json({ project_id: shared[1], enabled: false });
+  const library = libraryFolderRoute.exec(url.pathname);
+  if (library) return init?.method === 'PATCH' ? new Promise<Response>(() => {}) : Response.json(unsavedLibraryFolder(library[1]));
   const match = extraFoldersRoute.exec(url.pathname);
   const state = match && EXTRA_FOLDER_STATES.find(candidate => candidate.id === match[1]);
   if (!state) return fixtureFetch(input, init);
@@ -700,5 +719,17 @@ const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('c
   </main>
 );
 
+function LibraryFolderStates() {
+  return <main data-shot="library-folder" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 682px)', gap: '16px 16px', padding: 30, alignItems: 'start' }}>
+    {LIBRARY_FOLDER_STATES.map(state => <section key={state.id} data-state={state.id} style={{ display: 'grid', gap: 6 }}>
+      <p className="font-body text-xs text-ink-3 m-0">{state.label}</p>
+      <div className="divide-y divide-line rounded-md border border-solid border-line px-3">
+        <FactoryProjectLibraryFolderRow projectId={state.id} />
+      </div>
+    </section>)}
+  </main>;
+}
+
 createRoot(document.getElementById('root')!).render(<StrictMode>{params.get('case') === 'extra-folders' ? <ExtraFolderStates />
+  : params.get('case') === 'library-folder' ? <LibraryFolderStates />
   : statesCase ? <ChatStates /> : page}</StrictMode>);
