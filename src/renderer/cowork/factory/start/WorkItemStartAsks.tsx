@@ -18,7 +18,7 @@ import { readLaunchOpening } from './firstStart';
 import { useSavedStartFrame, type SavedStartFrame } from '../inbox/savedStartFrame';
 import { useOpening, useFirstStart } from './useFirstStart';
 import { isKindReopen, isPreparedStart, openingBetween, PreparedStartCard, type AwaitedReopen } from '../inbox/PreparedStartCard';
-import type { InboxWorkItem } from '../inbox/inboxModel';
+import type { InboxAgent, InboxWorkItem } from '../inbox/inboxModel';
 
 interface WorkItemStartProps extends StartCatalog {
   asks: FactoryAsk[];
@@ -48,13 +48,17 @@ interface WorkItemStartProps extends StartCatalog {
   workItem?: Pick<InboxWorkItem, 'id' | 'project_id' | 'work_kind' | 'suggestion'>;
   /* The Inbox's stream runs, so the card's Start can go. */
   live?: boolean;
+  /* The work item's agents, each with its state. A launch changes them once
+     it takes its session and again once its agent spawns, so the page reads
+     a saved go again then (readKey below). */
+  agents?: readonly Pick<InboxAgent, 'session_id' | 'state'>[];
 }
 
 export function WorkItemStartAsks(props: WorkItemStartProps) {
   return <WorkItemStartPanel key={JSON.stringify([props.storeKey, props.workItemId])} {...props} />;
 }
 
-function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeRequests = [], agentRow, onOpenPage, workItemId, workItemTitle, workItemMode, repositories, projectId, notification, onStarted, models, modelMeta, workItem, live = true }: WorkItemStartProps) {
+function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeRequests = [], agentRow, onOpenPage, workItemId, workItemTitle, workItemMode, repositories, projectId, notification, onStarted, models, modelMeta, workItem, live = true, agents = [] }: WorkItemStartProps) {
   const { t } = useTranslation('factory');
   const [revision, setRevision] = useState(0);
   const notifiedAsk = notification?.askId ? asks.find(ask => ask.state === 'open' && matchesNotificationOpening(ask, notification)
@@ -76,7 +80,13 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
   });
   const openings = cards.filter(ask => agentProposal(ask))
     .map(ask => [ask.ask_id, ask.opened_seq, ask.state]);
-  const readKey = JSON.stringify([revision, openings]);
+  /* An answer records its go before the launch takes a session, so a read
+     between the two finds an approved go with no session, which reads as a
+     Start still to send. The launch then changes the work item's agents, so
+     the page reads the go again: a started go leaves the rows for History,
+     and a go whose launch never ran keeps its Start. */
+  const agentStates = [...agents].sort((a, b) => a.session_id.localeCompare(b.session_id)).map(agent => [agent.session_id, agent.state]);
+  const readKey = JSON.stringify([revision, openings, agentStates]);
   const read = useFirstStart(workItemId, readKey);
   const later = useOpening(workItemId, readKey, readLaunchOpening);
   const refresh = () => setRevision(value => value + 1);
