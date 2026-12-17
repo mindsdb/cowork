@@ -1789,9 +1789,9 @@ export const RECORDS_DELETE_CLEANUP_FAILED = 'records_delete_cleanup_failed';
 /* Mirrored in cowork-server's cowork/factory/contract.py. The response header
    that names a refusal's code: Code's routes and the worktree reacquire route
    answer ENGINE_RECORDS_DELETED in it, and both records routes answer
-   RECORDS_DELETE_CLEANUP_FAILED in it. The app's own Code client,
-   src/renderer/cowork/code/api.ts, reads the same header by its literal
-   name. */
+   RECORDS_DELETE_CLEANUP_FAILED in it. The renderer's readErrorHeaders
+   (src/renderer/cowork/lib/httpRefusal.js) reads it for Code's client and
+   for the refusals api.js throws. */
 export const ERROR_CODE_HEADER = 'X-MindsHub-Error-Code';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The response
@@ -1799,9 +1799,9 @@ export const ERROR_CODE_HEADER = 'X-MindsHub-Error-Code';
    header carries only Latin-1: the sidecar encodes it as `_reason_headers`
    in cowork/api/v1/endpoints/coding.py does, with quote(folder, safe="").
    Save's 422 and the go check's and the relaunch's 409
-   extra_folder_unavailable carry it. Code's client
-   (src/renderer/cowork/code/api.ts) reads the same header by its literal
-   name. */
+   extra_folder_unavailable carry it. The renderer's readErrorHeaders
+   (src/renderer/cowork/lib/httpRefusal.js) reads it for Code's client and
+   for the refusals api.js throws. */
 export const ERROR_FOLDER_HEADER = 'X-MindsHub-Error-Folder';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The response
@@ -2155,7 +2155,7 @@ export function isLibraryCreatePath(path: string): boolean {
  * hands over the ones the person picks. Desktop main adds
  * FACTORY_SIGNED_IN_HEADER to the PATCH and both POSTs
  * (src/main/server-token-listener.ts). The limits, the
- * over-limit kinds and the refusal codes are mirrored under the same names in
+ * over-limit kinds, the skip reasons and the refusal codes are mirrored under the same names in
  * cowork-server's cowork/factory/contract.py, and the routes in its Factory
  * router; factory-contract.test.ts pins them against the paired sidecar.
  */
@@ -2165,12 +2165,12 @@ export const FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH = FACTORY_PROJECT_LIBRARY_
 
 /* The most Markdown files, at any depth, a project's Library folder may hold.
    Save refuses a larger folder, and a listing that finds more lists nothing. */
-export const LIBRARY_FOLDER_FILE_LIMIT = 10_000;
+export const LIBRARY_FOLDER_FILE_LIMIT = 50_000;
 
 /* The most entries of any kind a walk of a Library folder visits before it
    stops. Save refuses such a folder as library_folder_too_many_entries, and a
    listing that visits more lists nothing. */
-export const LIBRARY_FOLDER_WALK_ENTRY_LIMIT = 200_000;
+export const LIBRARY_FOLDER_WALK_ENTRY_LIMIT = 1_000_000;
 
 /* The limit a listing found the saved folder over, the sidecar's
    LibraryFolderLimit. A listing over either limit lists no new file. */
@@ -2182,6 +2182,23 @@ export const LIBRARY_FOLDER_LIMITS = [
   'entries',
 ] as const;
 export type LibraryFolderLimit = (typeof LIBRARY_FOLDER_LIMITS)[number];
+
+/* Why a listing skipped a Markdown file, the sidecar's LibrarySkipReason. */
+export const LIBRARY_SKIP_REASONS = [
+  /* Over LIBRARY_MAX_BODY_BYTES. */
+  'too_large',
+  /* Not valid UTF-8 text. */
+  'not_utf8',
+  /* The sidecar couldn't open or read it. */
+  'unreadable',
+  /* A name a page can't hold. */
+  'name',
+] as const;
+export type LibrarySkipReason = (typeof LIBRARY_SKIP_REASONS)[number];
+
+/* The most skipped files a listing's answer names. `unlisted_files` still
+   counts every one, so it can be larger than the list. */
+export const LIBRARY_SKIPPED_FILES_LIMIT = 1000;
 
 /* Why the sidecar refused to save a Library folder, or to list it. Each is a
    409 whose detail is `{ error: <code>, ...extras }` (LibraryFolderRefused). */
@@ -2259,14 +2276,44 @@ export const LIBRARY_FOLDER_REFUSALS = [
 ] as const;
 export type LibraryFolderRefusal = (typeof LIBRARY_FOLDER_REFUSALS)[number];
 
+/* What kind of folder a Library folder Save's overlap refusal clashed with,
+   as cowork-server's LibraryFolderClashKind names them: a project's own
+   folder (its Location), a folder a project lists, a checkout with no remote
+   that a project names, another project's extra folder, or another project's
+   Library folder. */
+export const LIBRARY_FOLDER_CLASH_KINDS = ['location', 'listed', 'repository', 'extra', 'library'] as const;
+export type LibraryFolderClashKind = (typeof LIBRARY_FOLDER_CLASH_KINDS)[number];
+
+/* The project whose folder a picked Library folder overlaps, as its window
+   names it, and that folder's absolute path as the sidecar stored it. */
+interface LibraryFolderClash {
+  readonly project_name: string;
+  readonly folder: string;
+}
+
 /* A 409's detail, as the sidecar's LibraryFolderRefused sends it, with the
-   extras each code carries: the project whose folder overlaps; the limit the
+   extras each code carries: the folder the picked one overlaps, its kind,
+   its project and whether that project is the one saving; the limit the
    folder went over, LIBRARY_FOLDER_FILE_LIMIT or LIBRARY_FOLDER_WALK_ENTRY_LIMIT;
    or a relative path: where an earlier page or a pasted image would be
    copied, the page whose file Save can't copy, or a handed-over file that
-   changed since the plan. */
+   changed since the plan. The sidecar saves a folder that overlaps the
+   project's own extra folder, so only another project's extra folder
+   refuses, and only library_folder_in_use names a Library folder
+   (LibraryFolderRefusal's comments in cowork-server's
+   cowork/factory/contract.py). */
 export type LibraryFolderRefused =
-  | { readonly error: 'library_folder_project_folder' | 'library_folder_in_use'; readonly project_name: string }
+  | LibraryFolderClash & {
+    readonly error: 'library_folder_project_folder';
+    readonly folder_kind: 'location' | 'listed' | 'repository';
+    readonly this_project: true;
+  }
+  | LibraryFolderClash & {
+    readonly error: 'library_folder_project_folder';
+    readonly folder_kind: 'location' | 'listed' | 'repository' | 'extra';
+    readonly this_project: false;
+  }
+  | LibraryFolderClash & { readonly error: 'library_folder_in_use'; readonly folder_kind: 'library'; readonly this_project: false }
   | { readonly error: 'library_folder_too_large' | 'library_folder_too_many_entries'; readonly limit: number }
   | {
     readonly error: 'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists'
@@ -2277,6 +2324,9 @@ export type LibraryFolderRefused =
     | 'library_folder_project_folder' | 'library_folder_in_use' | 'library_folder_too_large'
     | 'library_folder_too_many_entries' | 'library_folder_file_exists' | 'library_folder_page_file_unkept'
     | 'library_folder_image_exists' | 'library_folder_project_pages_changed'> };
+
+/* The two overlap refusals, which name the folder the picked one overlaps. */
+export type LibraryFolderClashRefused = Extract<LibraryFolderRefused, LibraryFolderClash>;
 
 /* The project's own page kinds, as cowork-server's PROJECT_NOTE_KINDS orders
    them: the kinds a top-level README.md, context.md, state.md or log.md can
@@ -2359,11 +2409,21 @@ export interface ProjectLibraryFolderPlan {
    LIBRARY_MAX_BODY_BYTES, a name a page can't hold, or unreadable.
    `unread_folders` counts the folders below the Library folder the sidecar
    couldn't open. A sidecar older than the two counts leaves them out, and the
-   desktop reads them as 0. */
+   desktop reads them as 0. `skipped_files` names the skipped files, sorted
+   by path, at most LIBRARY_SKIPPED_FILES_LIMIT of them. A sidecar older than
+   the list leaves it out, and the desktop reads it as empty. */
 export interface ProjectLibraryFolderListing extends ProjectLibraryFolder {
   readonly listed: number;
   readonly unlisted_files: number;
   readonly unread_folders: number;
+  readonly skipped_files: readonly SkippedFile[];
+}
+
+/* A Markdown file a listing skipped, the sidecar's SkippedFile: its path
+   relative to the Library folder and why it wasn't listed. */
+export interface SkippedFile {
+  readonly path: string;
+  readonly reason: LibrarySkipReason;
 }
 
 /*
@@ -4683,6 +4743,10 @@ export interface FactoryCoordinatorSession {
   readonly harness: HostedHarness;
   /* The registered Claude process's payer. Earlier sidecars omit it. */
   readonly launch_mode?: 'own_login' | 'mindshub' | null;
+  /* True while the coordinator is `stopped` and the user chose Leave it
+     stopped on this stop's Restart card, so entering Factory or picking the
+     project leaves it stopped. False in any other state. */
+  readonly left_stopped: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/coordinator.py.

@@ -31,7 +31,7 @@ function handle(kind: string, item: InboxWorkItem, launch = 0): string {
 function coordinator() {
   return agent('coord', null, {
     name: 'coordinator', flow_agent: 'coordinator', group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
-    pick: { model: 'claude-opus-5-5' }, launched_at: ago(160), state_since: ago(3),
+    pick: { model: 'claude-opus-5-5', launch_mode: 'own_login' }, launched_at: ago(160), state_since: ago(3),
   });
 }
 
@@ -50,17 +50,17 @@ function list(): InboxSnapshot {
     sessions: [
       coordinator(),
       agent('n1', login.id, { name: handle('build', login), group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
-        state_since: ago(17), pick: { model: 'claude-opus-5-5', effort: 'high' } }),
+        state_since: ago(17), pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' } }),
       agent('n2', sync.id, { name: handle('build', sync), group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
-        state_since: ago(2), pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true } }),
+        state_since: ago(2), pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true, launch_mode: 'own_login' } }),
       agent('w1', suite.id, { name: handle('review', suite), flow_agent: 'review', harness: 'codex_engine', permission_mode: 'full_access',
         state_since: ago(49), pick: { model: 'gpt-6.1-sol', effort: 'high' } }),
       agent('w2', tray.id, { name: handle('start-work', tray), flow_agent: 'start_work', state_since: ago(31),
-        pick: { model: 'claude-sonnet-5-5', effort: 'medium' } }),
+        pick: { model: 'claude-sonnet-5-5', effort: 'medium', launch_mode: 'own_login' } }),
       agent('i1', sessions.id, { name: handle('answer', sessions), flow_agent: 'answer', group: 'idle', state: 'idle', line_code: null,
-        state_since: ago(12), pick: { model: 'claude-sonnet-5-5', effort: null } }),
+        state_since: ago(12), pick: { model: 'claude-sonnet-5-5', effort: null, launch_mode: 'own_login' } }),
       agent('s1', exports.id, { name: handle('debug', exports), flow_agent: 'debug', group: 'stopped', state: 'stopped', line_code: 'stopped',
-        state_since: ago(60 * 24 * 3), pick: { model: 'claude-sonnet-5-5', effort: 'high' } }),
+        state_since: ago(60 * 24 * 3), pick: { model: 'claude-sonnet-5-5', effort: 'high', launch_mode: 'own_login' } }),
       ...ended,
     ],
   });
@@ -74,7 +74,7 @@ function deleted(): InboxSnapshot {
     sessions: [
       coordinator(),
       agent('s1', sync.id, { name: handle('build', sync), group: 'stopped', state: 'stopped', line_code: 'stopped',
-        state_since: ago(90), pick: { model: 'claude-opus-5-5', effort: 'xhigh' } }),
+        state_since: ago(90), pick: { model: 'claude-opus-5-5', effort: 'xhigh', launch_mode: 'own_login' } }),
       agent('s2', key.id, { name: handle('start-work', key), flow_agent: 'start_work', harness: 'codex_engine',
         permission_mode: 'full_access', group: 'stopped', state: 'stopped', line_code: null, state_since: ago(40),
         pick: { model: 'gpt-6.1-sol', effort: 'medium' }, records_deleted: true }),
@@ -108,19 +108,19 @@ function steps(): InboxSnapshot {
       ask('build-ask', { session_id: 'sync-build', work_item_id: sync.id, opened_at: ago(2) }),
     ],
     sessions: [
-      { ...coordinator(), pick: { model: 'claude-opus-5-5', effort: 'high' }, state_since: ago(6) },
+      { ...coordinator(), pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }, state_since: ago(6) },
       agent('login-start', login.id, { name: handle('start-work', login), flow_agent: 'start_work', group: 'idle', state: 'idle', line_code: null,
         state_since: ago(3 * DAY) }),
       agent('login-build', login.id, { name: handle('build', login), group: 'idle', state: 'idle', line_code: null, state_since: ago(52),
-        pick: { model: 'claude-sonnet-5-5', effort: 'high' } }),
+        pick: { model: 'claude-sonnet-5-5', effort: 'high', launch_mode: 'own_login' } }),
       ended('login-review-1', login, 'review', 95),
       agent('login-review', login.id, { name: handle('review', login, 1), flow_agent: 'review', group: 'needs_you', state: 'needs_you',
         line_code: 'needs_you', state_since: ago(34) }),
       ended('sync-start', sync, 'start_work', DAY + 2 * HOUR),
       agent('sync-build', sync.id, { name: handle('build', sync), group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
-        state_since: ago(2), pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true } }),
+        state_since: ago(2), pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true, launch_mode: 'own_login' } }),
       agent('suite-start', suite.id, { name: handle('start-work', suite), flow_agent: 'start_work', group: 'stopped', state: 'stopped',
-        line_code: 'stopped', action_code: 'resume', state_since: ago(DAY + 3 * HOUR), pick: { model: 'claude-sonnet-5-5', effort: 'high' },
+        line_code: 'stopped', action_code: 'resume', state_since: ago(DAY + 3 * HOUR), pick: { model: 'claude-sonnet-5-5', effort: 'high', launch_mode: 'own_login' },
         conversation_count: 2 }),
       ended('suite-build-1', suite, 'build', DAY + HOUR),
       ended('suite-build-2', suite, 'build', 14, 1),
@@ -132,7 +132,7 @@ function steps(): InboxSnapshot {
       ended('backoff-review-1', backoff, 'review', 4 * HOUR + 30),
       ended('backoff-review', backoff, 'review', 4 * HOUR, 1),
       agent('question-start', question.id, { name: handle('start-work', question), flow_agent: 'start_work', group: 'idle', state: 'idle',
-        line_code: null, state_since: ago(9), pick: { model: 'claude-sonnet-5-5', effort: 'high' } }),
+        line_code: null, state_since: ago(9), pick: { model: 'claude-sonnet-5-5', effort: 'high', launch_mode: 'own_login' } }),
       agent('question-answer', question.id, { name: handle('answer', question), flow_agent: 'answer', harness: 'anton', state_since: ago(4),
         pick: { model: 'claude-sonnet-5-5', effort: null } }),
     ],

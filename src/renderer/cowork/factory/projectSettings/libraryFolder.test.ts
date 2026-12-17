@@ -17,9 +17,9 @@ import {
 
 const SETTING = {
   project_id: 'alpha', folder: '/Users/me/notes', saved_at: '2026-12-09T20:00:00Z',
-  listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: 10_000, entry_limit: 200_000, project_page_files: [],
+  listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: 50_000, entry_limit: 1_000_000, project_page_files: [],
 };
-const COUNTS = { unlisted_files: 0, unread_folders: 0 };
+const COUNTS = { unlisted_files: 0, unread_folders: 0, skipped_files: [] };
 const OVER_LIMIT_AT = '2026-12-09T21:00:00Z';
 
 /* The sidecar's answer to every call, and each call as it was sent. */
@@ -45,6 +45,17 @@ async function failureOf(answer: () => Response | Promise<Response>) {
 
 afterEach(() => vi.restoreAllMocks());
 
+
+/* An overlap refusal of each shape the sidecar sends. */
+const OWN_LOCATION = {
+  error: 'library_folder_project_folder', project_name: 'auth', folder: '/Users/me/auth', folder_kind: 'location', this_project: true,
+} as const;
+const OTHER_EXTRA = {
+  error: 'library_folder_project_folder', project_name: 'billing', folder: '/Users/me/shared', folder_kind: 'extra', this_project: false,
+} as const;
+const IN_USE = {
+  error: 'library_folder_in_use', project_name: 'billing', folder: '/Users/me/notes', folder_kind: 'library', this_project: false,
+} as const;
 describe("the Library folder's answers", () => {
   it('reads a setting and a listing the contract names', () => {
     expect(parseLibraryFolder(SETTING)).toEqual(SETTING);
@@ -55,10 +66,27 @@ describe("the Library folder's answers", () => {
 
   it('reads the files and folders a listing skipped, and 0 for each count an older sidecar leaves out', () => {
     expect(parseLibraryFolderListing({ ...SETTING, listed: 4, unlisted_files: 3, unread_folders: 1 }))
-      .toEqual({ ...SETTING, listed: 4, unlisted_files: 3, unread_folders: 1 });
-    expect(parseLibraryFolderListing({ ...SETTING, listed: 4 })).toEqual({ ...SETTING, listed: 4, unlisted_files: 0, unread_folders: 0 });
+      .toEqual({ ...SETTING, listed: 4, unlisted_files: 3, unread_folders: 1, skipped_files: [] });
+    expect(parseLibraryFolderListing({ ...SETTING, listed: 4 })).toEqual({ ...SETTING, listed: 4, ...COUNTS });
     expect(parseLibraryFolderListing({ ...SETTING, listed: 4, unread_folders: 2 }))
-      .toEqual({ ...SETTING, listed: 4, unlisted_files: 0, unread_folders: 2 });
+      .toEqual({ ...SETTING, listed: 4, ...COUNTS, unread_folders: 2 });
+  });
+
+  it('reads each skipped file with its reason, in the order the sidecar sorted them', () => {
+    const skipped = [
+      { path: 'a/huge.md', reason: 'too_large' }, { path: 'b.md', reason: 'not_utf8' },
+      { path: 'locked.md', reason: 'unreadable' }, { path: 'what?.md', reason: 'name' },
+    ];
+    expect(parseLibraryFolderListing({ ...SETTING, listed: 0, unlisted_files: 4_200, unread_folders: 0, skipped_files: skipped }))
+      .toEqual({ ...SETTING, listed: 0, unlisted_files: 4_200, unread_folders: 0, skipped_files: skipped });
+  });
+
+  it('drops a skipped file whose reason a newer sidecar added, and keeps the rest and the exact count', () => {
+    const answer = { ...SETTING, listed: 1, unlisted_files: 2, unread_folders: 0, skipped_files: [
+      { path: 'a.md', reason: 'quarantined' }, { path: 'b.md', reason: 'not_utf8' },
+    ] };
+    expect(parseLibraryFolderListing(answer))
+      .toEqual({ ...answer, skipped_files: [{ path: 'b.md', reason: 'not_utf8' }] });
   });
 
   it.each([
@@ -66,6 +94,13 @@ describe("the Library folder's answers", () => {
     ['a fractional unlisted count', { unlisted_files: 1.5 }],
     ['an unlisted count as text', { unlisted_files: '2' }],
     ['a null unread folder count', { unread_folders: null }],
+    ['skipped files that are not a list', { skipped_files: { path: 'a.md', reason: 'name' } }],
+    ['null skipped files', { skipped_files: null }],
+    ['a skipped file that is not an object', { skipped_files: ['a.md'] }],
+    ['a skipped file without its path', { skipped_files: [{ reason: 'name' }] }],
+    ['a skipped file with an empty path', { skipped_files: [{ path: '', reason: 'name' }] }],
+    ['a skipped file whose path is not text', { skipped_files: [{ path: 7, reason: 'name' }] }],
+    ['a skipped file without its reason', { skipped_files: [{ path: 'a.md' }] }],
   ])('refuses a listing with %s', (_label, counts) => {
     expect(() => parseLibraryFolderListing({ ...SETTING, listed: 0, ...counts })).toThrow(MalformedBody);
   });
@@ -139,16 +174,17 @@ describe("the Library folder's answers", () => {
     expect(parseRefusal({ error: 'library_folder_memory_folder', project_name: 'auth' }))
       .toEqual({ error: 'library_folder_memory_folder' });
     expect(parseRefusal({ error: 'library_folder_agent_config' })).toEqual({ error: 'library_folder_agent_config' });
-    expect(parseRefusal({ error: 'library_folder_in_use', project_name: 'auth', other: 1 }))
-      .toEqual({ error: 'library_folder_in_use', project_name: 'auth' });
-    expect(parseRefusal({ error: 'library_folder_too_large', limit: 10_000 }))
-      .toEqual({ error: 'library_folder_too_large', limit: 10_000 });
+    expect(parseRefusal({ ...IN_USE, other: 1 })).toEqual(IN_USE);
+    expect(parseRefusal(OWN_LOCATION)).toEqual(OWN_LOCATION);
+    expect(parseRefusal(OTHER_EXTRA)).toEqual(OTHER_EXTRA);
+    expect(parseRefusal({ error: 'library_folder_too_large', limit: 50_000 }))
+      .toEqual({ error: 'library_folder_too_large', limit: 50_000 });
     expect(parseRefusal({ error: 'library_folder_file_exists', path: 'a.md' }))
       .toEqual({ error: 'library_folder_file_exists', path: 'a.md' });
     expect(parseRefusal({ error: 'library_folder_unreadable', path: 'a.md' })).toEqual({ error: 'library_folder_unreadable' });
     expect(parseRefusal({ error: 'library_folder_unwritable' })).toEqual({ error: 'library_folder_unwritable' });
-    expect(parseRefusal({ error: 'library_folder_too_many_entries', limit: 200_000 }))
-      .toEqual({ error: 'library_folder_too_many_entries', limit: 200_000 });
+    expect(parseRefusal({ error: 'library_folder_too_many_entries', limit: 1_000_000 }))
+      .toEqual({ error: 'library_folder_too_many_entries', limit: 1_000_000 });
     expect(parseRefusal({ error: 'library_folder_page_file_unkept', path: 'findings/b.md' }))
       .toEqual({ error: 'library_folder_page_file_unkept', path: 'findings/b.md' });
     expect(parseRefusal({ error: 'library_folder_images_read_only' })).toEqual({ error: 'library_folder_images_read_only' });
@@ -163,7 +199,19 @@ describe("the Library folder's answers", () => {
 
   it.each([
     ['an unknown code', { error: 'library_folder_unknown' }],
-    ['a project refusal without its project', { error: 'library_folder_project_folder' }],
+    ['a project refusal without its project', { ...OWN_LOCATION, project_name: undefined }],
+    ['a project refusal without its folder', { ...OWN_LOCATION, folder: undefined }],
+    ['a project refusal with an empty folder', { ...OWN_LOCATION, folder: '' }],
+    ['a project refusal without its folder kind', { ...OWN_LOCATION, folder_kind: undefined }],
+    ['a project refusal with a folder kind the contract does not name', { ...OWN_LOCATION, folder_kind: 'worktree' }],
+    ['a project refusal without whether it is this project', { ...OWN_LOCATION, this_project: undefined }],
+    ['a project refusal whose this_project is not a boolean', { ...OWN_LOCATION, this_project: 'true' }],
+    ["a project refusal for this project's own extra folder, which the sidecar saves", { ...OTHER_EXTRA, this_project: true }],
+    ['a project refusal for a Library folder', { ...OWN_LOCATION, folder_kind: 'library', this_project: false }],
+    ['an in-use refusal without its project', { ...IN_USE, project_name: undefined }],
+    ['an in-use refusal without its folder', { ...IN_USE, folder: undefined }],
+    ['an in-use refusal for a folder other than a Library folder', { ...IN_USE, folder_kind: 'location' }],
+    ['an in-use refusal for this project', { ...IN_USE, this_project: true }],
     ['a size refusal without its limit', { error: 'library_folder_too_large' }],
     ['a file refusal without its path', { error: 'library_folder_file_exists' }],
     ['an entry refusal without its limit', { error: 'library_folder_too_many_entries' }],
@@ -221,8 +269,8 @@ describe("the Library folder's answers", () => {
     expect(await planLibraryFolder({ projectId: id, folder: '/Users/me/notes' })).toEqual({ project_page_files: [] });
     answer = () => Response.json({ ...SETTING, listed: 2, unlisted_files: 1 });
     expect(await saveLibraryFolder({ projectId: id, folder: '/Users/me/notes', handOver }))
-      .toEqual({ ...SETTING, listed: 2, unlisted_files: 1, unread_folders: 0 });
-    expect(await lookForNewFiles({ projectId: id })).toEqual({ ...SETTING, listed: 2, unlisted_files: 1, unread_folders: 0 });
+      .toEqual({ ...SETTING, listed: 2, ...COUNTS, unlisted_files: 1 });
+    expect(await lookForNewFiles({ projectId: id })).toEqual({ ...SETTING, listed: 2, ...COUNTS, unlisted_files: 1 });
     expect(sent).toEqual([
       { method: 'GET', url: folderUrl, body: undefined, contentType: null },
       { method: 'POST', url: planUrl, body: { folder: '/Users/me/notes' }, contentType: 'application/json' },

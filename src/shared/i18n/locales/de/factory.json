@@ -23,11 +23,11 @@
     "codexMindsHub": "Codex · MindsHub",
     "codexOwn": "Codex · eigene Anmeldung",
     "anton": "Anton",
-    "claudeOwnPayer": "Sie zahlen über Ihren Tarif",
+    "claudeOwnPayer": "Ihr Claude-Tarif",
     "claudeMindsHubPayer": "Ihr MindsHub-Guthaben",
     "codexMindsHubPayer": "Ihr MindsHub-Guthaben",
     "codexOwnPayer": "Ihr ChatGPT-Tarif oder Ihr API-Schlüssel",
-    "antonPayer": "MindsHub oder Ihr Anbieterschlüssel",
+    "antonPayer": "Ihr MindsHub-Guthaben oder Ihr Anbieterschlüssel",
     "claudeOwnHelp": "Führt Claude Code mit Ihrer eigenen Anmeldung in einem Terminal aus.",
     "claudeMindsHubHelp": "Führt Ihr lokal installiertes Claude Code über MindsHub in einem Terminal aus.",
     "codexMindsHubHelp": "Basiert auf Codex, der Open-Source-Software von OpenAI. Nutzt die Modelle von MindsHub und Ihr MindsHub-Guthaben. Keine Installation erforderlich.",
@@ -169,7 +169,6 @@
     "defaultModel": "Standardmodell",
     "defaultEffort": "Standardaufwand",
     "ultracode": "Ultracode",
-    "codex": "Codex · MindsHub",
     "unsupported": "Terminal-Tabs benötigen einen Mac mit Apple-Chip",
     "unsupportedBody": "„Starten“ bleibt auf diesem Mac aus.",
     "cloneRequired": "Klonen Sie dieses Repository, um darin einen Agenten zu starten.",
@@ -802,11 +801,25 @@
         "final": "Lassen Sie den Ordner unter diesem Pfad, denn Cowork findet ihn dort. Nach dem Speichern können Sie den Bibliotheksordner weder ändern noch entfernen.",
         "save": "Ordner speichern"
       },
-      "hint": "Cowork führt die Markdown-Dateien dieses Ordners als Seiten auf und speichert neue Seiten hier. Cowork committet und pusht den Ordner nie.",
+      "hint": "Cowork führt die Markdown-Dateien dieses Ordners als Seiten auf und speichert neue Seiten hier. Cowork überspringt, was die Dateien .gitignore und .coworkignore des Ordners nennen. Cowork committet und pusht den Ordner nie.",
       "look": "Nach neuen Dateien suchen",
       "looking": "Suche läuft…",
       "listed": "{count, plural, =0 {Keine neuen Dateien.} one {# neue Datei aufgeführt.} other {# neue Dateien aufgeführt.}}",
       "unlistedFiles": "{count, plural, one {# Markdown-Datei wurde nicht aufgeführt: Sie ist kein UTF-8-Text, ist größer als {limit} MB oder Cowork kann sie nicht lesen.} other {# Markdown-Dateien wurden nicht aufgeführt: Sie sind kein UTF-8-Text, sind größer als {limit} MB oder Cowork kann sie nicht lesen.}}",
+      "unlistedCount": "{count, plural, one {# Markdown-Datei wurde nicht aufgeführt:} other {# Markdown-Dateien wurden nicht aufgeführt:}}",
+      "skipped": {
+        "file": "{path} · {reason}",
+        "reasons": {
+          "tooLarge": "größer als {limit} MB",
+          "notUtf8": "kein UTF-8-Text",
+          "unreadable": "Cowork kann sie nicht lesen",
+          "name": "Cowork kann ihren Namen nicht verwenden"
+        },
+        "showAll": "Alle {count, number} anzeigen",
+        "title": "Markdown-Dateien, die Cowork nicht aufgeführt hat",
+        "more": "{count, plural, one {# weitere Datei wird nicht angezeigt.} other {# weitere Dateien werden nicht angezeigt.}}",
+        "close": "Schließen"
+      },
       "unreadFolders": "{count, plural, one {# Ordner konnte nicht geöffnet werden, daher wurden seine Dateien nicht aufgeführt.} other {# Ordner konnten nicht geöffnet werden, daher wurden ihre Dateien nicht aufgeführt.}}",
       "overLimit": "Dieser Ordner enthält jetzt mehr als {limit, number} Markdown-Dateien, daher führt Cowork keine neuen mehr auf.",
       "overEntryLimit": "Dieser Ordner enthält jetzt mehr als {limit, number} Dateien und Ordner, daher führt Cowork keine neuen mehr auf.",
@@ -821,8 +834,16 @@
         "worktreesFolder": "Factory speichert Worktrees in diesem Ordner, einem Ordner darin oder einem Ordner, der ihn enthält. Wählen Sie einen anderen Ordner.",
         "memoryFolder": "Der Gedächtnisordner oder Einstellungsordner von Claude Code ist dieser Ordner, ein Ordner darin oder ein Ordner, der ihn enthält, und Agenten speichern dort Dateien, ohne zu fragen. Wählen Sie einen anderen Ordner.",
         "agentConfig": "Der Einstellungsordner eines anderen Agenten oder Tools ist dieser Ordner, ein Ordner darin oder ein Ordner, der ihn enthält, und wenn Sie hier Seiten bearbeiten, ändern sich diese Einstellungen. Wählen Sie einen anderen Ordner.",
-        "projectFolder": "Agenten in {project} bearbeiten die Dateien in diesem Ordner, ohne zu fragen. Wählen Sie einen Ordner außerhalb des eigenen Ordners jedes Projekts, der Ordner, die es aufführt, seiner Repositorys ohne Remote und der zusätzlichen Ordner anderer Projekte.",
-        "inUse": "Ein anderes Projekt, {project}, verwendet diesen Ordner, einen Ordner darin oder einen Ordner, der ihn enthält. Wählen Sie einen anderen Ordner.",
+        "clash": {
+          "thisLocation": "Dieser Ordner überschneidet sich mit {folder}, dem eigenen Ordner dieses Projekts (seinem Speicherort), in dem seine Agenten Dateien bearbeiten, ohne zu fragen. Wählen Sie einen Ordner außerhalb davon, oder verschieben Sie die Chats dieses Projekts mit „In Projekt verschieben“ und „Alles verschieben“ in ein neues Projekt und löschen Sie dann dieses Projekt.",
+          "thisListed": "Dieser Ordner überschneidet sich mit {folder}, einem Ordner, den dieses Projekt aufführt und in dem seine Agenten Dateien bearbeiten, ohne zu fragen. Entfernen Sie ihn in diesem Dialog aus den Ordnern dieses Projekts, oder wählen Sie einen Ordner außerhalb davon.",
+          "thisRepository": "Dieser Ordner überschneidet sich mit {folder}, einem Repository dieses Projekts ohne Remote, in dem seine Agenten Dateien bearbeiten, ohne zu fragen. Entfernen Sie es in diesem Dialog aus den Repositorys dieses Projekts, oder wählen Sie einen Ordner außerhalb davon.",
+          "otherLocation": "Dieser Ordner überschneidet sich mit {folder}, dem Speicherort von {project}, dessen Agenten dort Dateien bearbeiten, ohne zu fragen. Wählen Sie einen Ordner außerhalb davon.",
+          "otherListed": "Dieser Ordner überschneidet sich mit {folder}, einem Ordner, den {project} aufführt und in dem dessen Agenten Dateien bearbeiten, ohne zu fragen. Entfernen Sie ihn in den Projekteinstellungen von {project} aus dessen Ordnern, oder wählen Sie einen Ordner außerhalb davon.",
+          "otherRepository": "Dieser Ordner überschneidet sich mit {folder}, einem Repository von {project} ohne Remote, in dem dessen Agenten Dateien bearbeiten, ohne zu fragen. Entfernen Sie es in den Projekteinstellungen von {project} aus dessen Repositorys, oder wählen Sie einen Ordner außerhalb davon.",
+          "otherExtra": "Dieser Ordner überschneidet sich mit {folder}, einem zusätzlichen Ordner von {project}, in dem dessen Agenten lesen und schreiben, ohne zu fragen. Entfernen Sie ihn in den Projekteinstellungen von {project} aus „Zusätzliche Ordner“, oder wählen Sie einen Ordner außerhalb davon."
+        },
+        "inUse": "Dieser Ordner überschneidet sich mit {folder}, dem Bibliotheksordner von {project}. Ein Bibliotheksordner lässt sich nicht ändern, wählen Sie also einen anderen Ordner.",
         "tooLarge": "Mit den bisherigen Seiten des Projekts würde dieser Ordner mehr als {limit, number} Markdown-Dateien enthalten. Wählen Sie einen kleineren Ordner, etwa die Notizen eines Projekts.",
         "fileExists": "Dieser Ordner enthält bereits {path}, wohin Cowork eine frühere Seite kopieren würde. Verschieben Sie diese Datei oder wählen Sie einen anderen Ordner.",
         "alreadySet": "Dieses Projekt hat bereits einen Bibliotheksordner.",
@@ -949,12 +970,6 @@
       "hooksTrusted": "Hooks vertrauenswürdig",
       "hooksNotTrusted": "Hooks nicht vertrauenswürdig: Vertrauen Sie den Hooks von Cowork in /hooks"
     },
-    "harness": {
-      "claude_code": "Claude Code",
-      "codex_tab": "Codex · eigene Anmeldung",
-      "codex_engine": "Codex · MindsHub",
-      "anton": "Anton"
-    },
     "watch": {
       "full": "Hooks sichtbar",
       "agent_list": "nur Agentenansicht · keine Hooks",
@@ -976,23 +991,11 @@
         "subagent": "aus Subagenten",
         "workflow": "aus Workflows"
       },
-      "paths": {
-        "claude_own_login": "Claude · eigene Anmeldung",
-        "claude_mindshub": "Claude · MindsHub",
-        "codex_tab": "Codex · eigene Anmeldung",
-        "codex_engine": "Codex · MindsHub",
-        "anton": "Anton"
-      },
       "sources": {
         "hook": "Hooks",
         "engine": "Engine",
         "anton": "Anton",
         "agent_view": "Agentenansicht"
-      },
-      "engineerHarness": {
-        "claude_code": "Claude Code",
-        "codex": "Codex",
-        "anton": "Anton"
       }
     },
     "export": {
@@ -1880,7 +1883,6 @@
     "removeOverrideHint": "Falls vorhanden, gilt Ihre Zeile für alle Projekte. Andernfalls gilt Ihre Standardauswahl.",
     "skipped": "In dieser Version übersprungen",
     "yourDefaults": "Ihre Standardauswahl",
-    "claudeCode": "Claude Code",
     "firstDefault": "Wenn für eine Arbeitsart keine Auswahl festgelegt ist.",
     "recommended": "Empfohlen",
     "noneAvailable": "Diese Version kann mit keinem Agentenprogramm einen Agenten starten.",

@@ -203,6 +203,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The harness and its model wrap onto a second line, never cut: "Claude ·
+   your sign-in" then "Opus 5.5". */
+.factory-properties dd.factory-properties__wraps {
+  overflow: visible;
+  white-space: normal;
+}
 
 /* The Load card: the 17px headline, the amber waiting line, the harness
    lines and memory pressure with its three-step meter. */

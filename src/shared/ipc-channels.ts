@@ -165,6 +165,7 @@ export const IPC = {
   /* Resume of an agent on its own conversation, which the Start box's Start
      sends for the project's Stopped coordinator (FactoryLaunchBridge.resumeStopped). */
   FACTORY_RESUME_STOPPED: 'factory:resume-stopped',
+  FACTORY_COORDINATOR_BRING_LOG: 'factory:coordinator-bring-log',
   FACTORY_RESTORE_CARD: 'factory:restore-card',
   FACTORY_RESTORE_CARD_DISMISS: 'factory:restore-card-dismiss',
   FACTORY_RESTORE_CARD_CHANGED: 'factory:restore-card-changed',

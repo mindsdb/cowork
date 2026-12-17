@@ -16,3 +16,9 @@ export function readRetryAfter(value: string | null | undefined, nowMs?: number)
   retry_after: number | null;
   retry_at: string | null;
 };
+/** The code and folder a refused request names in X-MindsHub-Error-Code and X-MindsHub-Error-Folder. */
+export interface ErrorHeaders {
+  code: string | null;
+  folder: string | null;
+}
+export function readErrorHeaders(headers: Headers | null | undefined): ErrorHeaders;

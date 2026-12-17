@@ -1261,7 +1261,7 @@ describe('Factory Start', () => {
     const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · MindsHub' });
     const ownCodex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
     expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex, ownCodex, within(menu).getByRole('menuitemradio', { name: 'Anton' })]);
-    expect(claude).toHaveTextContent('you pay, on your plan');
+    expect(claude).toHaveTextContent('your Claude plan');
     expect(claude).toHaveTextContent('Runs your own Claude Code in a terminal, on your own sign-in.');
     await userEvent.keyboard('{Escape}');
     fireEvent.click(start());
@@ -2720,7 +2720,7 @@ describe('the Start box and the project’s coordinator', () => {
   });
   const stopped: FactoryCoordinatorSession = {
     session_id: '5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d', name: 'coord-alpha', state: 'stopped',
-    launched_at: '2026-12-13T01:00:00Z', launch_seq: 7, harness: 'claude_code',
+    launched_at: '2026-12-13T01:00:00Z', launch_seq: 7, harness: 'claude_code', left_stopped: false,
   };
   const coordinatorSuccess = { ok: true, agent: { sessionId: 'coord-session', workItemId: null } };
   /* The app mounts Cowork's ToastProvider at its root; the "didn't start" toast needs it. */
@@ -3016,7 +3016,7 @@ describe('the Start box and the project’s coordinator', () => {
 describe('Start while the project’s coordinator prepares new work', () => {
   const stopped: FactoryCoordinatorSession = {
     session_id: '5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d', name: 'coord-alpha', state: 'stopped',
-    launched_at: '2026-12-13T01:00:00Z', launch_seq: 7, harness: 'claude_code',
+    launched_at: '2026-12-13T01:00:00Z', launch_seq: 7, harness: 'claude_code', left_stopped: false,
   };
   const idle = { ...stopped, state: 'idle' as const };
   const coordinatorRead = (coordinator: FactoryCoordinatorSession | null): FactoryCoordinator => ({
@@ -3479,7 +3479,7 @@ describe('The Start box on a to-do the coordinator suggested picks for', () => {
     vi.mocked(readCoordinator).mockResolvedValue({
       project_id: beta.id, name: 'coord-beta', replies: [], started: [],
       coordinator: { session_id: '5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d', name: 'coord-beta', state: 'idle',
-        launched_at: '2026-12-13T01:00:00Z', launch_seq: 7, harness: 'claude_code' },
+        launched_at: '2026-12-13T01:00:00Z', launch_seq: 7, harness: 'claude_code', left_stopped: false },
     });
   });
 

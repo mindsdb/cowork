@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 
 import {
   FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
-  type LibraryFolderLimit, type LibraryFolderRefusal, type ProjectLibraryFolder,
-  type ProjectLibraryFolderListing, type ProjectPageFileOffer,
+  LIBRARY_SKIP_REASONS, type LibraryFolderLimit, type LibraryFolderRefusal, type LibrarySkipReason, type ProjectLibraryFolder,
+  type ProjectLibraryFolderListing, type ProjectPageFileOffer, type SkippedFile,
 } from '../../../../shared/factory-contract';
 
 const { pickCodeFolder, checkLibraryFolder } = vi.hoisted(() => ({ pickCodeFolder: vi.fn(), checkLibraryFolder: vi.fn() }));
@@ -52,7 +52,7 @@ const FOLDER_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PATH.r
 const LISTING_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH.replace('{project_id}', 'alpha');
 const PLAN_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH.replace('{project_id}', 'alpha');
 const PICKED = '/Users/me/auth-docs';
-const HINT = 'Cowork lists this folder’s Markdown files as pages and saves new pages here. It never commits or pushes the folder.';
+const HINT = 'Cowork lists this folder’s Markdown files as pages and saves new pages here. It skips what the folder’s .gitignore and .coworkignore files name. It never commits or pushes the folder.';
 /* The row's own Save folder… and Saving…, named apart from Project settings' Save changes. */
 const SAVE = 'Save folder… · Library folder';
 const SAVING = 'Saving… · Library folder';
@@ -63,8 +63,8 @@ const CONFIRM = 'Save folder';
 /* The row's Change folder… and Try again, named apart from the memory folder and Worktrees rows'. */
 const CHANGE = 'Change folder… · Library folder';
 const RETRY = 'Try again · Library folder';
-const OVER_LIMIT = 'This folder now holds over 10,000 Markdown files, so Cowork stopped listing new ones.';
-const OVER_ENTRY_LIMIT = 'This folder now holds over 200,000 files and folders, so Cowork stopped listing new ones.';
+const OVER_LIMIT = 'This folder now holds over 50,000 Markdown files, so Cowork stopped listing new ones.';
+const OVER_ENTRY_LIMIT = 'This folder now holds over 1,000,000 files and folders, so Cowork stopped listing new ones.';
 /* Each limit a listing can find the folder over, the line it shows, and the
    other limit's line, which it must not show. */
 const OVER: [LibraryFolderLimit, string, string][] = [
@@ -76,7 +76,7 @@ const OVER_LIMIT_AT = '2026-12-09T21:00:00Z';
 const setting = (changes: Partial<ProjectLibraryFolder> = {}): ProjectLibraryFolder => unsavedLibraryFolder('alpha', changes);
 const SAVED = setting({ folder: PICKED, saved_at: '2026-12-09T20:00:00Z', listed_at: '2026-12-09T20:00:01Z' });
 const listing = (listed: number, changes: Partial<ProjectLibraryFolderListing> = {}): ProjectLibraryFolderListing =>
-  ({ ...SAVED, unlisted_files: 0, unread_folders: 0, ...changes, listed });
+  ({ ...SAVED, unlisted_files: 0, unread_folders: 0, skipped_files: [], ...changes, listed });
 const UNSAVED = 'This folder isn’t saved yet. Save it with the button beside it, or close the dialog to drop it.';
 const refused = (error: string, extras: Record<string, unknown> = {}) =>
   Response.json({ detail: { error, ...extras } }, { status: 409 });
@@ -393,20 +393,20 @@ describe('the Library folder row', () => {
       'Claude Code’s memory folder or settings folder is this folder, a folder inside it, or a folder that holds it, and agents save files there without asking. Pick a different folder.'],
     ['library_folder_agent_config', {},
       'Another agent’s or tool’s settings folder is this folder, a folder inside it, or a folder that holds it, and page edits here would change those settings. Pick a different folder.'],
-    ['library_folder_project_folder', { project_name: 'auth' },
-      'Agents in auth edit the files in this folder without asking. Pick a folder outside every project’s own folder, the folders it lists, its repositories with no remote, and the extra folders other projects list.'],
-    ['library_folder_in_use', { project_name: 'billing' },
-      'Another project, billing, uses this folder, a folder inside it, or a folder that holds it. Pick a different folder.'],
-    ['library_folder_too_large', { limit: 10_000 },
-      'With the project’s earlier pages, this folder would hold over 10,000 Markdown files. Pick a smaller folder, such as one project’s notes.'],
+    ['library_folder_project_folder', { project_name: 'billing', folder: '/Users/me/code/billing', folder_kind: 'location', this_project: false },
+      'This folder overlaps ~/code/billing, the Location of billing, whose agents edit files there without asking. Pick a folder outside it.'],
+    ['library_folder_in_use', { project_name: 'billing', folder: '/Users/me/notes', folder_kind: 'library', this_project: false },
+      'This folder overlaps ~/notes, the Library folder of billing. A Library folder can’t change, so pick a different folder.'],
+    ['library_folder_too_large', { limit: 50_000 },
+      'With the project’s earlier pages, this folder would hold over 50,000 Markdown files. Pick a smaller folder, such as one project’s notes.'],
     ['library_folder_file_exists', { path: PAGE_FILE },
       'This folder already holds findings/2026-12-04-clock-test-pg_….md, where Cowork would copy an earlier page. Move that file or pick another folder.'],
     ['library_folder_not_found', {}, 'Cowork can’t find this folder. Pick another folder.'],
     ['library_folder_unreadable', {}, 'Cowork can’t open this folder. Check that Cowork may read it, or pick another folder.'],
     ['library_folder_unwritable', {},
       'Cowork can’t save files in this folder. Check that Cowork may write to it and that its disk has room, or pick another folder.'],
-    ['library_folder_too_many_entries', { limit: 200_000 },
-      'This folder holds over 200,000 files and folders. Pick a smaller folder, such as one project’s notes.'],
+    ['library_folder_too_many_entries', { limit: 1_000_000 },
+      'This folder holds over 1,000,000 files and folders. Pick a smaller folder, such as one project’s notes.'],
     ['library_folder_page_file_unkept', { path: PAGE_FILE },
       'Cowork can’t read an earlier page’s file, findings/2026-12-04-clock-test-pg_….md, to copy it here. Open that page in the Library, then try again.'],
     ['library_folder_images_read_only', {},
@@ -781,6 +781,120 @@ describe('the Library folder row', () => {
     expect(look).toHaveAttribute('aria-disabled', 'true');
     await user.click(look);
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe("the files a listing skipped", () => {
+  /* Each reason's text beside a skipped file's path. */
+  const REASONS: Record<LibrarySkipReason, string> = {
+    too_large: 'over 2 MB', not_utf8: 'isn’t UTF-8 text', unreadable: 'Cowork can’t read it', name: 'Cowork can’t use its name',
+  };
+  const TITLE = 'Markdown files Cowork didn’t list';
+  /* The first `count` skipped files, sorted by path, one reason after another. */
+  const skippedFiles = (count: number): SkippedFile[] => Array.from({ length: count }, (_, index) => ({
+    path: `notes/file-${index + 1}.md`, reason: LIBRARY_SKIP_REASONS[index % LIBRARY_SKIP_REASONS.length],
+  }));
+  const lineOf = (file: SkippedFile) => `${file.path} · ${REASONS[file.reason]}`;
+  const textsOf = (lines: HTMLElement[]) => lines.map((line) => line.textContent);
+
+  /* Draws the saved row, runs one Look whose answer is `answer`, and hands
+     back the row's live region once the Look's count shows. */
+  async function lookOnce(answer: object) {
+    sidecar({ get: () => Response.json(SAVED), post: () => Response.json(answer) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    await user.click(await screen.findByRole('button', { name: 'Look for new files' }));
+    const region = screen.getByRole('status');
+    await waitFor(() => expect(region).toHaveTextContent(/^(Listed|No new files)/));
+    return { user, region };
+  }
+
+  it('draws no warning when the listing skipped no file', async () => {
+    const { region } = await lookOnce(listing(2));
+    expect(region).toHaveTextContent(/^Listed 2 new files\.$/);
+    expect(region.querySelector('svg')).toBeNull();
+    expect(within(region).queryByRole('listitem')).toBeNull();
+  });
+
+  it('names one skipped file under the count line, with its path as code and its reason, and offers no Show all', async () => {
+    const [file] = skippedFiles(1);
+    const { region } = await lookOnce(listing(0, { unlisted_files: 1, skipped_files: [file] }));
+    const count = within(region).getByText('1 Markdown file wasn’t listed:');
+    expect(count.closest('p')).toHaveClass('text-warning-text');
+    expect(count.closest('p')?.querySelector('svg')).toBeInTheDocument();
+    expect(region).not.toHaveTextContent('it isn’t UTF-8 text, it’s over');
+    expect(textsOf(within(region).getAllByRole('listitem'))).toEqual([lineOf(file)]);
+    expect(within(region).getByText(file.path).tagName).toBe('CODE');
+    expect(within(region).getByText(file.path)).toHaveClass('break-all', 'font-mono');
+    expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
+  });
+
+  it('names all three of three skipped files and offers no Show all', async () => {
+    const files = skippedFiles(3);
+    const { region } = await lookOnce(listing(0, { unlisted_files: 3, skipped_files: files }));
+    expect(within(region).getByText('3 Markdown files weren’t listed:')).toBeVisible();
+    expect(textsOf(within(region).getAllByRole('listitem'))).toEqual(files.map(lineOf));
+    expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
+  });
+
+  it('names the first three of four skipped files, and Show all opens a dialog that lists all four until Close', async () => {
+    const files = skippedFiles(4);
+    const { user, region } = await lookOnce(listing(0, { unlisted_files: 4, skipped_files: files }));
+    expect(textsOf(within(region).getAllByRole('listitem'))).toEqual(files.slice(0, 3).map(lineOf));
+    await user.click(screen.getByRole('button', { name: 'Show all 4' }));
+    const dialog = screen.getByRole('dialog', { name: TITLE });
+    expect(textsOf(within(dialog).getAllByRole('listitem'))).toEqual(files.map(lineOf));
+    for (const reason of LIBRARY_SKIP_REASONS) expect(within(dialog).getAllByText(REASONS[reason], { exact: false })).toHaveLength(1);
+    expect(dialog).not.toHaveTextContent(/more files? (isn|aren)’t shown/);
+    const close = within(dialog).getAllByRole('button', { name: 'Close' });
+    await user.click(close[close.length - 1]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it.each([
+    ['Esc', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+    ['the X', (user: ReturnType<typeof userEvent.setup>) => user.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Close' })[0])],
+  ])('closes the dialog on %s', async (_label, dismiss) => {
+    const { user } = await lookOnce(listing(0, { unlisted_files: 4, skipped_files: skippedFiles(4) }));
+    await user.click(screen.getByRole('button', { name: 'Show all 4' }));
+    expect(screen.getByRole('dialog', { name: TITLE })).toBeVisible();
+    await dismiss(user);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('says in the dialog how many more files the capped list leaves out', async () => {
+    const files = skippedFiles(2);
+    const { user, region } = await lookOnce(listing(0, { unlisted_files: 4_200, skipped_files: files }));
+    expect(within(region).getByText('4,200 Markdown files weren’t listed:')).toBeVisible();
+    expect(textsOf(within(region).getAllByRole('listitem'))).toEqual(files.map(lineOf));
+    await user.click(screen.getByRole('button', { name: 'Show all 4,200' }));
+    const dialog = screen.getByRole('dialog', { name: TITLE });
+    expect(textsOf(within(dialog).getAllByRole('listitem'))).toEqual(files.map(lineOf));
+    expect(within(dialog).getByText('4,198 more files aren’t shown.')).toBeVisible();
+  });
+
+  it("keeps the full sentence for a sidecar older than the list, which names no file", async () => {
+    const { region } = await lookOnce({ ...SAVED, listed: 0, unlisted_files: 2, unread_folders: 0 });
+    expect(within(region).getByText(
+      '2 Markdown files weren’t listed: they aren’t UTF-8 text, they’re over 2 MB, or Cowork can’t read them.')).toBeVisible();
+    expect(within(region).queryByRole('listitem')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
+  });
+
+  it("keeps the count line and the folders line as the same elements when a later Look names the files", async () => {
+    let answer: object = { ...SAVED, listed: 0, unlisted_files: 4, unread_folders: 1 };
+    sidecar({ get: () => Response.json(SAVED), post: () => Response.json(answer) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    await user.click(await screen.findByRole('button', { name: 'Look for new files' }));
+    const folders = (await screen.findByText('1 folder couldn’t be opened, so its files weren’t listed.')).closest('p');
+    const count = screen.getByText(/^4 Markdown files weren’t listed: they/).closest('p');
+
+    answer = listing(0, { unlisted_files: 4, unread_folders: 1, skipped_files: skippedFiles(4) });
+    await user.click(screen.getByRole('button', { name: 'Look for new files' }));
+    expect(await screen.findByRole('button', { name: 'Show all 4' })).toBeVisible();
+    expect(screen.getByText('4 Markdown files weren’t listed:').closest('p')).toBe(count);
+    expect(screen.getByText('1 folder couldn’t be opened, so its files weren’t listed.').closest('p')).toBe(folders);
   });
 });
 

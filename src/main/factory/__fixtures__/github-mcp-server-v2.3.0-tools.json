@@ -1,0 +1,601 @@
+{
+  "source": "github/github-mcp-server v2.3.0, pkg/github/__toolsnaps__/*.snap (tool definitions only, not the *_output.snap output schemas): each tool name and whether annotations.readOnlyHint is true",
+  "tools": [
+    {
+      "name": "actions_get",
+      "readOnly": true
+    },
+    {
+      "name": "actions_list",
+      "readOnly": true
+    },
+    {
+      "name": "actions_run_trigger",
+      "readOnly": false
+    },
+    {
+      "name": "add_comment_to_pending_review",
+      "readOnly": false
+    },
+    {
+      "name": "add_issue_comment",
+      "readOnly": false
+    },
+    {
+      "name": "add_issue_comment_reaction",
+      "readOnly": false
+    },
+    {
+      "name": "add_issue_reaction",
+      "readOnly": false
+    },
+    {
+      "name": "add_pull_request_review_comment",
+      "readOnly": false
+    },
+    {
+      "name": "add_pull_request_review_comment_reaction",
+      "readOnly": false
+    },
+    {
+      "name": "add_reply_to_pull_request_comment",
+      "readOnly": false
+    },
+    {
+      "name": "add_sub_issue",
+      "readOnly": false
+    },
+    {
+      "name": "assign_copilot_to_issue",
+      "readOnly": false
+    },
+    {
+      "name": "assign_copilot_to_issue_with_intent",
+      "readOnly": false
+    },
+    {
+      "name": "create_automation",
+      "readOnly": false
+    },
+    {
+      "name": "create_branch",
+      "readOnly": false
+    },
+    {
+      "name": "create_gist",
+      "readOnly": false
+    },
+    {
+      "name": "create_issue",
+      "readOnly": false
+    },
+    {
+      "name": "create_or_update_file",
+      "readOnly": false
+    },
+    {
+      "name": "create_pull_request",
+      "readOnly": false
+    },
+    {
+      "name": "create_pull_request_review",
+      "readOnly": false
+    },
+    {
+      "name": "create_repository",
+      "readOnly": false
+    },
+    {
+      "name": "create_repository_ruleset",
+      "readOnly": false
+    },
+    {
+      "name": "custom_properties_read",
+      "readOnly": true
+    },
+    {
+      "name": "custom_properties_write",
+      "readOnly": false
+    },
+    {
+      "name": "delete_automation",
+      "readOnly": false
+    },
+    {
+      "name": "delete_file",
+      "readOnly": false
+    },
+    {
+      "name": "delete_pending_pull_request_review",
+      "readOnly": false
+    },
+    {
+      "name": "delete_repository",
+      "readOnly": false
+    },
+    {
+      "name": "discussion_comment_write",
+      "readOnly": false
+    },
+    {
+      "name": "dismiss_notification",
+      "readOnly": false
+    },
+    {
+      "name": "find_duplicate",
+      "readOnly": true
+    },
+    {
+      "name": "fork_repository",
+      "readOnly": false
+    },
+    {
+      "name": "get_automation",
+      "readOnly": true
+    },
+    {
+      "name": "get_automation_revision",
+      "readOnly": true
+    },
+    {
+      "name": "get_automations_configuration_for_repository",
+      "readOnly": true
+    },
+    {
+      "name": "get_code_quality_finding",
+      "readOnly": true
+    },
+    {
+      "name": "get_code_scanning_alert",
+      "readOnly": true
+    },
+    {
+      "name": "get_commit",
+      "readOnly": true
+    },
+    {
+      "name": "get_dependabot_alert",
+      "readOnly": true
+    },
+    {
+      "name": "get_discussion",
+      "readOnly": true
+    },
+    {
+      "name": "get_discussion_comments",
+      "readOnly": true
+    },
+    {
+      "name": "get_file_blame",
+      "readOnly": true
+    },
+    {
+      "name": "get_file_contents",
+      "readOnly": true
+    },
+    {
+      "name": "get_gist",
+      "readOnly": true
+    },
+    {
+      "name": "get_global_security_advisory",
+      "readOnly": true
+    },
+    {
+      "name": "get_job_logs",
+      "readOnly": true
+    },
+    {
+      "name": "get_label",
+      "readOnly": true
+    },
+    {
+      "name": "get_latest_release",
+      "readOnly": true
+    },
+    {
+      "name": "get_me",
+      "readOnly": true
+    },
+    {
+      "name": "get_notification_details",
+      "readOnly": true
+    },
+    {
+      "name": "get_release_by_tag",
+      "readOnly": true
+    },
+    {
+      "name": "get_repository_tree",
+      "readOnly": true
+    },
+    {
+      "name": "get_secret_scanning_alert",
+      "readOnly": true
+    },
+    {
+      "name": "get_tag",
+      "readOnly": true
+    },
+    {
+      "name": "get_team_members",
+      "readOnly": true
+    },
+    {
+      "name": "get_teams",
+      "readOnly": true
+    },
+    {
+      "name": "hide_issue_comment",
+      "readOnly": false
+    },
+    {
+      "name": "hide_pull_request_review",
+      "readOnly": false
+    },
+    {
+      "name": "hide_pull_request_review_comment",
+      "readOnly": false
+    },
+    {
+      "name": "issue_artifact_read",
+      "readOnly": true
+    },
+    {
+      "name": "issue_artifact_write",
+      "readOnly": false
+    },
+    {
+      "name": "issue_dependency_read",
+      "readOnly": true
+    },
+    {
+      "name": "issue_dependency_write",
+      "readOnly": false
+    },
+    {
+      "name": "issue_read",
+      "readOnly": true
+    },
+    {
+      "name": "issue_write",
+      "readOnly": false
+    },
+    {
+      "name": "label_write",
+      "readOnly": false
+    },
+    {
+      "name": "list_automation_revisions",
+      "readOnly": true
+    },
+    {
+      "name": "list_automations",
+      "readOnly": true
+    },
+    {
+      "name": "list_available_automation_tools",
+      "readOnly": true
+    },
+    {
+      "name": "list_available_automation_triggers",
+      "readOnly": true
+    },
+    {
+      "name": "list_branches",
+      "readOnly": true
+    },
+    {
+      "name": "list_code_scanning_alerts",
+      "readOnly": true
+    },
+    {
+      "name": "list_commits",
+      "readOnly": true
+    },
+    {
+      "name": "list_dependabot_alerts",
+      "readOnly": true
+    },
+    {
+      "name": "list_discussion_categories",
+      "readOnly": true
+    },
+    {
+      "name": "list_discussions",
+      "readOnly": true
+    },
+    {
+      "name": "list_gists",
+      "readOnly": true
+    },
+    {
+      "name": "list_global_security_advisories",
+      "readOnly": true
+    },
+    {
+      "name": "list_issue_fields",
+      "readOnly": true
+    },
+    {
+      "name": "list_issue_types",
+      "readOnly": true
+    },
+    {
+      "name": "list_issues",
+      "readOnly": true
+    },
+    {
+      "name": "list_label",
+      "readOnly": true
+    },
+    {
+      "name": "list_notifications",
+      "readOnly": true
+    },
+    {
+      "name": "list_org_repository_security_advisories",
+      "readOnly": true
+    },
+    {
+      "name": "list_pull_requests",
+      "readOnly": true
+    },
+    {
+      "name": "list_releases",
+      "readOnly": true
+    },
+    {
+      "name": "list_repository_collaborators",
+      "readOnly": true
+    },
+    {
+      "name": "list_repository_security_advisories",
+      "readOnly": true
+    },
+    {
+      "name": "list_secret_scanning_alerts",
+      "readOnly": true
+    },
+    {
+      "name": "list_starred_repositories",
+      "readOnly": true
+    },
+    {
+      "name": "list_tags",
+      "readOnly": true
+    },
+    {
+      "name": "manage_notification_subscription",
+      "readOnly": false
+    },
+    {
+      "name": "manage_repository_notification_subscription",
+      "readOnly": false
+    },
+    {
+      "name": "mark_all_notifications_read",
+      "readOnly": false
+    },
+    {
+      "name": "merge_pull_request",
+      "readOnly": false
+    },
+    {
+      "name": "projects_get",
+      "readOnly": true
+    },
+    {
+      "name": "projects_list",
+      "readOnly": true
+    },
+    {
+      "name": "projects_write",
+      "readOnly": false
+    },
+    {
+      "name": "pull_request_artifact_read",
+      "readOnly": true
+    },
+    {
+      "name": "pull_request_artifact_write",
+      "readOnly": false
+    },
+    {
+      "name": "pull_request_read",
+      "readOnly": true
+    },
+    {
+      "name": "pull_request_review_write",
+      "readOnly": false
+    },
+    {
+      "name": "push_files",
+      "readOnly": false
+    },
+    {
+      "name": "remove_issue_comment_reaction",
+      "readOnly": false
+    },
+    {
+      "name": "remove_issue_reaction",
+      "readOnly": false
+    },
+    {
+      "name": "remove_pull_request_review_comment_reaction",
+      "readOnly": false
+    },
+    {
+      "name": "remove_sub_issue",
+      "readOnly": false
+    },
+    {
+      "name": "repository_ruleset_read",
+      "readOnly": true
+    },
+    {
+      "name": "reprioritize_sub_issue",
+      "readOnly": false
+    },
+    {
+      "name": "request_copilot_review",
+      "readOnly": false
+    },
+    {
+      "name": "request_pull_request_reviewers",
+      "readOnly": false
+    },
+    {
+      "name": "resolve_review_thread",
+      "readOnly": false
+    },
+    {
+      "name": "run_automation",
+      "readOnly": false
+    },
+    {
+      "name": "search_code",
+      "readOnly": true
+    },
+    {
+      "name": "search_commits",
+      "readOnly": true
+    },
+    {
+      "name": "search_issues",
+      "readOnly": true
+    },
+    {
+      "name": "search_orgs",
+      "readOnly": true
+    },
+    {
+      "name": "search_pull_requests",
+      "readOnly": true
+    },
+    {
+      "name": "search_repositories",
+      "readOnly": true
+    },
+    {
+      "name": "search_users",
+      "readOnly": true
+    },
+    {
+      "name": "set_issue_fields",
+      "readOnly": false
+    },
+    {
+      "name": "star_repository",
+      "readOnly": false
+    },
+    {
+      "name": "sub_issue_write",
+      "readOnly": false
+    },
+    {
+      "name": "submit_pending_pull_request_review",
+      "readOnly": false
+    },
+    {
+      "name": "ui_get",
+      "readOnly": true
+    },
+    {
+      "name": "unhide_issue_comment",
+      "readOnly": false
+    },
+    {
+      "name": "unhide_pull_request_review",
+      "readOnly": false
+    },
+    {
+      "name": "unhide_pull_request_review_comment",
+      "readOnly": false
+    },
+    {
+      "name": "unresolve_review_thread",
+      "readOnly": false
+    },
+    {
+      "name": "unstar_repository",
+      "readOnly": false
+    },
+    {
+      "name": "update_automation",
+      "readOnly": false
+    },
+    {
+      "name": "update_code_scanning_alert",
+      "readOnly": false
+    },
+    {
+      "name": "update_dependabot_alert",
+      "readOnly": false
+    },
+    {
+      "name": "update_gist",
+      "readOnly": false
+    },
+    {
+      "name": "update_issue_assignees",
+      "readOnly": false
+    },
+    {
+      "name": "update_issue_body",
+      "readOnly": false
+    },
+    {
+      "name": "update_issue_comment",
+      "readOnly": false
+    },
+    {
+      "name": "update_issue_labels",
+      "readOnly": false
+    },
+    {
+      "name": "update_issue_milestone",
+      "readOnly": false
+    },
+    {
+      "name": "update_issue_state",
+      "readOnly": false
+    },
+    {
+      "name": "update_issue_title",
+      "readOnly": false
+    },
+    {
+      "name": "update_issue_type",
+      "readOnly": false
+    },
+    {
+      "name": "update_pull_request",
+      "readOnly": false
+    },
+    {
+      "name": "update_pull_request_body",
+      "readOnly": false
+    },
+    {
+      "name": "update_pull_request_branch",
+      "readOnly": false
+    },
+    {
+      "name": "update_pull_request_draft_state",
+      "readOnly": false
+    },
+    {
+      "name": "update_pull_request_state",
+      "readOnly": false
+    },
+    {
+      "name": "update_pull_request_title",
+      "readOnly": false
+    },
+    {
+      "name": "update_secret_scanning_alert",
+      "readOnly": false
+    }
+  ]
+}

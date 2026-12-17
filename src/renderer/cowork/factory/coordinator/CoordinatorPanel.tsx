@@ -16,7 +16,11 @@
  * While the Cowork project has no coordinator, the start card sits on the
  * composer with its words alone, and the composer starts one: Start the
  * coordinator stands in Send's place, with the picks beside it, and text in
- * the box goes to the new coordinator as its first message.
+ * the box goes to the new coordinator as its first message. While a bring
+ * runs for the project, as on entering Factory or picking the project
+ * (useCoordinatorOnEntry), Start shows its starting state and the box sends
+ * nothing, and a start clicked just before waits for that bring, so the card
+ * never sends a second start beside it.
  *
  * Send types the text into the coordinator's own tab through desktop main's
  * send queue, which types it at once or queues it until the coordinator can
@@ -28,10 +32,10 @@
  * without answering, with Retry or Ask again and Resolve. Its answer, a
  * message to the user, shows as a reply.
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { CirclePlay } from 'lucide-react';
 import type {
-  FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryCoordinatorStartRequest, FactoryStartPick, HostedHarness, MemoryLevel,
+  FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryStartPick, HostedHarness, MemoryLevel,
 } from '../../../../shared/factory-contract';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from '../../../../shared/factory-contract';
 import { isHeldRefusal, type CodexCheckout, type FactoryAgentInfo, type LaunchResult, type SetupAction } from '../../../../shared/factory-launch';
@@ -65,7 +69,7 @@ import { SendRecordList } from '../queue/SendRecordList';
 import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import './coordinator-panel.css';
-import { launchHarness, menuPick, validPick } from '../start/firstStart';
+import { launchHarness, menuPick, samePick, validPick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { StartPicks, useCodexModels, type StartCatalog } from '../start/StartPicks';
 import { useStartPrefill } from '../start/useStartPrefill';
@@ -73,7 +77,11 @@ import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
 import { changedComposerPick, readComposerPick, shownComposerPick, storeComposerPick } from './composerPick';
 import { startCoordinator } from './coordinatorApi';
-import { heldCoordinatorStart, onHeldCoordinatorStart, releaseCoordinatorStart, type HeldCoordinatorStart } from './heldStart';
+import { heldCoordinatorStart, holdCoordinatorStart, onHeldCoordinatorStart, releaseCoordinatorStart, type HeldCoordinatorStart } from './heldStart';
+import {
+  coordinatorBringing, dropUnansweredCoordinatorStart, keepUnansweredCoordinatorStart, onCoordinatorBringing,
+  startAsCoordinatorBring, unansweredCoordinatorStart,
+} from './coordinatorOnStart';
 import { useCoordinator, type CoordinatorView } from './useCoordinator';
 import { SignInLine } from '../account/FactorySignIn';
 
@@ -211,8 +219,9 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
      coordinator's row loads. */
   const [startedOn, setStartedOn] = useState<StartedCoordinator | null>(null);
   const [starting, setStarting] = useState(false);
+  /* A bring for the project runs outside this card (coordinatorOnStart). */
+  const bringing = useSyncExternalStore(onCoordinatorBringing, () => coordinatorBringing(projectId));
   /* The start whose answer hasn't come, sent again with its request_id. */
-  const pending = useRef<FactoryCoordinatorStartRequest | null>(null);
   /* A click in this chat started the coordinator, so focus may follow it. */
   const startedHere = useRef(false);
   /* The agent the last start click launched, which the box's text goes to;
@@ -362,13 +371,22 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
     (field ?? panel.current)?.focus();
   }, [sessionId]);
 
+  /* A bring that ended reads the coordinator again, which it started or
+     resumed, or whose go it held. This chat's own start reads it on its own. */
+  const { reload } = view;
+  const othersBringing = bringing && !starting;
+  const wasBringing = useRef(othersBringing);
+  useEffect(() => {
+    if (wasBringing.current && !othersBringing) reload();
+    wasBringing.current = othersBringing;
+  }, [othersBringing, reload]);
+
   /* A go the Start box recorded and couldn't launch is this panel's held go:
      the start card's Start launches it again with its checks. */
   useEffect(() => {
     function adopt() {
       const start = heldCoordinatorStart(projectId);
       if (!start) return;
-      pending.current = null;
       setHeld(start);
     }
     adopt();
@@ -383,6 +401,8 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
       /* A held go launches again as recorded, as ProposalStart's does. */
       const stillHeld = !result.ok && isHeldRefusal(result.refusal);
       setHeld(stillHeld ? { askId, pick: startPick } : null);
+      /* The project's held go, which the next Start of any kind launches. */
+      if (stillHeld) holdCoordinatorStart(projectId, { askId, pick: startPick });
       if (result.ok) {
         launched.current = result.agent;
         setStartedOn({ sessionId: result.agent.sessionId, pick: startPick });
@@ -397,22 +417,32 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
 
   /* The click's start runs to its launch even if the panel closes, since the
      sidecar may record the go before it answers and desktop main owns the
-     launch: startCoordinator takes no abort signal. */
+     launch: startCoordinator takes no abort signal. It runs as the project's
+     one bring, so while another bring for the project runs, as on entering
+     Factory, it waits for that one and sends no start beside it. */
   const start: StartCoordinator = async (startPick, memory, _signal, action, shownChecks, codexCheckouts) => {
     startedHere.current = true;
     setStarting(true);
     try {
-      if (held) return await launch(held.askId, held.pick, action, shownChecks, codexCheckouts);
-      if (action) throw new Error(failureMessage);
-      const request = pending.current ?? { request_id: crypto.randomUUID(), project_id: projectId, pick: startPick, memory_level: memory };
-      pending.current = request;
-      const started = await startCoordinator(request);
-      pending.current = null;
-      if (started.kind === 'running') {
-        view.reload();
-        return null;
-      }
-      return await launch(started.receipt.proposal_ask_id, request.pick, undefined, shownChecks, codexCheckouts);
+      const result = await startAsCoordinatorBring(projectId, async () => {
+        /* The project's held go, this panel's or one the bring it waited for
+           held, is this click's go too. A go another launch used is gone. */
+        const go = heldCoordinatorStart(projectId);
+        if (go) return await launch(go.askId, go.pick, action, shownChecks, codexCheckouts);
+        if (action) throw new Error(failureMessage);
+        /* A start whose answer was lost is sent again with its request_id
+           while the card shows its pick. */
+        const waiting = await unansweredCoordinatorStart(projectId);
+        const request = waiting && samePick(waiting.pick, startPick) ? waiting
+          : { request_id: crypto.randomUUID(), project_id: projectId, pick: startPick, memory_level: memory };
+        keepUnansweredCoordinatorStart(projectId, request);
+        const started = await startCoordinator(request);
+        dropUnansweredCoordinatorStart(projectId);
+        return started.kind === 'running' ? null : await launch(started.receipt.proposal_ask_id, request.pick, undefined, shownChecks, codexCheckouts);
+      });
+      /* The coordinator runs, as the sidecar or the bring this click waited for left it. */
+      if (result === null) view.reload();
+      return result;
     } finally {
       setStarting(false);
     }
@@ -438,17 +468,21 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
      what it runs, as its row says, or the panel's own pick before the row
      loads. */
   const shownPick = (session ? runningPick(sessionRow?.pick) : null) ?? launcher.shownPick;
+  /* A running coordinator whose row names no Claude path, or hasn't loaded,
+     shows "Claude": the panel's own pick may not be the path it runs on. */
+  const pathUnknown = Boolean(session) && sessionRow?.pick?.launch_mode == null;
   /* A warning lets the user start anyway, as on the Start box. */
-  const startLabel = launcher.busy ? t('startBox.preparing')
+  const startLabel = launcher.busy || bringing ? t('startBox.preparing')
     : launcher.gate === 'warned' ? t('launch.startAnyway') : t('coordinator.start');
   /* Before a start the box needs no text: it starts the coordinator, as the
      launch checks allow. */
-  const canSend = (text: string) => startable ? launcher.canStart && launcher.refusal?.code !== 'setup_failed'
+  const canSend = (text: string) => !bringing && (startable ? launcher.canStart && launcher.refusal?.code !== 'setup_failed'
     : Boolean(sessionId) && !reconnecting && Boolean(text.trim())
-      && !(loaded?.lifecycle?.kind === 'coordinator_replace' && loaded.lifecycle.stage !== 'offer');
+      && !(loaded?.lifecycle?.kind === 'coordinator_replace' && loaded.lifecycle.stage !== 'offer'));
 
   function changePick(next: FactoryStartPick) {
-    pending.current = null;
+    /* A new pick is a new start: a lost answer's start goes no more. */
+    dropUnansweredCoordinatorStart(projectId);
     const change = changedComposerPick(kept, shownPick, next);
     storeComposerPick(storeKey, projectId, change);
     setKept(change);
@@ -560,7 +594,7 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
         modelControl={<span className="factory-coordinator-picks">
           <StartPicks agent={agent} pick={shownPick} onChange={changePick} onSwitching={setSwitching}
             supported={factoryLaunch.supportsHostedClaude()} flexibleUltracode={launcher.flexibleUltracode}
-            harnessLocked={Boolean(session)} disabled={starting || held !== null || Boolean(session)} models={models} modelMeta={modelMeta} />
+            harnessLocked={Boolean(session)} pathUnknown={pathUnknown} disabled={starting || bringing || held !== null || Boolean(session)} models={models} modelMeta={modelMeta} />
         </span>} />
       {/* Mounted throughout, so a screen reader hears the line when it comes. */}
       <p role="status" className={'m-0 text-xs empty:hidden ' + (footLine?.kind === 'typed' ? 'text-ink-3' : 'text-warning-text')}>

@@ -193,7 +193,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
       {coordinator && <FoldCard title={t('coordinatorPage.properties.title')}>
         <dl className="factory-properties">
           <dt>{t('coordinatorPage.properties.project')}</dt><dd title={project}>{project}</dd>
-          <dt>{t('coordinatorPage.properties.harness')}</dt><dd>{harnessModel(agents, coordinator, chat.models)}</dd>
+          <dt>{t('coordinatorPage.properties.harness')}</dt><dd className="factory-properties__wraps">{harnessModel(agents, coordinator, chat.models)}</dd>
           {coordinator.harness !== 'anton' && coordinator.pick?.effort && <>
             <dt>{t('coordinatorPage.properties.effort')}</dt><dd><EffortChip harness={coordinator.harness} level={coordinator.pick.effort} /></dd>
           </>}

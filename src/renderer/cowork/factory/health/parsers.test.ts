@@ -17,6 +17,7 @@ import { parseHealthSnapshot } from './snapshot';
 const SESSION = {
   session_id: 's-1',
   harness: 'claude_code',
+  pick: { launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false },
   name: 'Start work',
   flow_agent: 'start_work',
   work_item_id: 'wi-1',
@@ -130,8 +131,8 @@ describe('the state snapshot parts', () => {
     });
 
     expect(parsed?.agents).toEqual([{
-      session_id: 's-1', harness: 'claude_code', flow_agent: 'start_work', name: 'Start work', work_item_id: 'wi-1', project_id: '', launched_at: null,
-      state: 'working', watch_level: 'full', last_signal_at: '2026-12-08T15:42:00Z',
+      session_id: 's-1', harness: 'claude_code', launch_mode: 'own_login', flow_agent: 'start_work', name: 'Start work', work_item_id: 'wi-1', project_id: '',
+      launched_at: null, state: 'working', watch_level: 'full', last_signal_at: '2026-12-08T15:42:00Z',
     }]);
     expect(parsed?.workItemTitles?.get('wi-1')).toBe('Add retry to the sync job');
     expect(parsed?.sessions.map(session => session.session_id)).toEqual(['s-1', 's-2']);

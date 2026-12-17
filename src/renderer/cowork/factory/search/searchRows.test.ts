@@ -140,5 +140,5 @@ it('names an Anton agent as its Agents row does, by the composer catalog and wit
   expect(rows([agent], 'en', models)[0].subtitle).toBe('On Restore tests · Anton · GPT-6.1 Sol');
   expect(rows([{ ...agent, model: null }], 'en', models)[0].subtitle).toBe('On Restore tests · Anton');
   expect(rows([{ ...agent, harness: 'claude_code', model: 'claude-opus-5-5' }], 'en', models)[0].subtitle)
-    .toBe('On Restore tests · Claude Code · Opus 5.5 · High');
+    .toBe('On Restore tests · Claude · Opus 5.5 · High');
 });

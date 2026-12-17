@@ -45,9 +45,14 @@
  *   what the writer's turn showed comes from the tab's screen
  *   (redirects.ts), and the hook would hold each batch of a reply's lines
  *   for a shim run.
- * - permissions: `mcp__cowork__*` allowed, the ask rules of ask-rules.ts,
- *   and no deny rule. Permission arrays merge with the user's own, and an ask
- *   rule wins over any allow rule.
+ * - The read gate, for an agent that starts in auto mode: a second
+ *   PreToolUse entry that asks before every Linear or GitHub tool but the
+ *   known reads (readGate() in ask-rules.ts). Claude Code runs both entries
+ *   for those tools and takes the ask. With it, `disableAllHooks: false`,
+ *   so no user, project or local setting turns the gate off.
+ * - permissions: `mcp__cowork__*` allowed, the ask rules of ask-rules.ts
+ *   (claudeAsks()), and no deny rule. Permission arrays merge with the
+ *   user's own, and an ask rule wins over any allow rule.
  * - env: CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0 always, so an MCP call that
  *   waits on the user stays in the foreground; and Cowork's telemetry block
  *   unless the user exports telemetry themselves (telemetry-choice.ts), since
@@ -77,6 +82,7 @@ import type { ExtraFolderCheck, ExtraFolderLink } from '../../shared/factory-lau
 import {
   CLAUDE_CODE_INTERRUPT_HOOK_VERSION, CLAUDE_CODE_POST_MODEL_SWITCH_VERSION, claudeCodeAtLeast,
 } from './claude-cli';
+import type { ClaudeAsks } from './ask-rules';
 import { PLAN_STOP_TOOL } from './cowork-hook';
 import { claudeConfigLocations } from './permission-keys';
 import { codexLocations } from './permission-reading';
@@ -144,6 +150,9 @@ export interface CommandHook {
   readonly statusMessage?: string;
   readonly args?: readonly string[];
   readonly asyncRewake?: true;
+  /* "block" makes a PreToolUse hook that fails or times out block the call,
+     where by default the call goes on through the permission flow. */
+  readonly onFailure?: 'block';
 }
 
 export interface HookMatcher {
@@ -162,6 +171,13 @@ export interface SessionSettings {
   readonly env: Readonly<Record<string, string>>;
   readonly ultracode?: true;
   readonly autoMemoryDirectory?: string;
+  /* Set with the read gate, which is a hook. Command-line settings outrank
+     user, project and local settings, so a `true` in one of those can't
+     turn the gate off, a worktree's own project file and one written during
+     the session included; on Claude Code 2.1.351, a local `true` turned the
+     gate off without it and didn't with it. Only managed settings outrank
+     it. */
+  readonly disableAllHooks?: false;
 }
 
 export type SessionTelemetry =
@@ -175,8 +191,9 @@ export interface SessionSettingsInput {
      PostModelSwitch, Interrupt and PermissionDenied, which need a known
      version, are left out. */
   readonly claudeVersion: string | null;
-  /* buildAskRules() in ask-rules.ts. */
-  readonly askRules: readonly string[];
+  /* claudeAsks() in ask-rules.ts: the ask rules, and the read gate when the
+     agent starts in auto mode. */
+  readonly asks: ClaudeAsks;
   readonly telemetry: SessionTelemetry;
   /* True when ultracodeCarrier() in launch-args.ts says 'settings'. */
   readonly ultracodeInSettings: boolean;
@@ -250,13 +267,16 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
         { matcher: OTHER_TOOLS_MATCHER, hooks: [hook] },
         { matcher: PLAN_STOP_MATCHER, hooks: [{ type: 'command', command, timeout: PLAN_STOP_HOOK_TIMEOUT_SECONDS }] },
       ];
+    } else if (event === 'PreToolUse' && input.asks.readGate !== null) {
+      hooks.PreToolUse = [{ hooks: [hook] }, input.asks.readGate];
     } else {
       hooks[event] = [{ hooks: [hook] }];
     }
   }
   return {
     hooks,
-    permissions: { allow: [COWORK_ALLOW_RULE], ask: [...input.askRules] },
+    ...(input.asks.readGate !== null ? { disableAllHooks: false as const } : {}),
+    permissions: { allow: [COWORK_ALLOW_RULE], ask: [...input.asks.rules] },
     env: { CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS: '0', ...telemetryEnv(input.telemetry) },
     ...(input.ultracodeInSettings ? { ultracode: true as const } : {}),
     ...(input.autoMemoryDirectory !== null ? { autoMemoryDirectory: input.autoMemoryDirectory } : {}),

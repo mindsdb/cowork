@@ -38,7 +38,6 @@
     "removeOverrideHint": "모든 프로젝트에 적용되는 내 행이 있으면 사용합니다. 없으면 내 기본 선택을 사용합니다.",
     "skipped": "이 빌드에서는 건너뜀",
     "yourDefaults": "내 기본값",
-    "claudeCode": "Claude Code",
     "firstDefault": "작업 유형에 선택한 설정이 없을 때 사용합니다.",
     "recommended": "권장",
     "noneAvailable": "이 빌드에서는 어떤 하네스로도 에이전트를 시작할 수 없습니다.",
@@ -88,11 +87,11 @@
     "codexMindsHub": "Codex · MindsHub",
     "codexOwn": "Codex · 내 계정",
     "anton": "Anton",
-    "claudeOwnPayer": "내 요금제로 결제",
+    "claudeOwnPayer": "내 Claude 요금제",
     "claudeMindsHubPayer": "내 MindsHub 크레딧",
     "codexMindsHubPayer": "내 MindsHub 크레딧",
     "codexOwnPayer": "내 ChatGPT 요금제 또는 API 키",
-    "antonPayer": "MindsHub 또는 내 제공업체 키",
+    "antonPayer": "내 MindsHub 크레딧 또는 내 제공업체 키",
     "claudeOwnHelp": "내 계정으로 터미널에서 Claude Code를 실행합니다.",
     "claudeMindsHubHelp": "MindsHub를 통해 터미널에서 직접 설치한 Claude Code를 실행합니다.",
     "codexMindsHubHelp": "OpenAI의 오픈 소스 Codex를 기반으로 합니다. MindsHub 모델과 내 MindsHub 크레딧을 사용합니다. 별도로 설치할 필요가 없습니다.",
@@ -236,7 +235,6 @@
     "defaultModel": "기본 모델",
     "defaultEffort": "기본 추론 강도",
     "ultracode": "Ultracode",
-    "codex": "Codex · MindsHub",
     "unsupported": "터미널 탭에는 Apple Silicon이 탑재된 Mac이 필요합니다",
     "unsupportedBody": "이 Mac에서는 시작이 꺼져 있습니다.",
     "cloneRequired": "이 저장소에서 에이전트를 시작하려면 저장소를 복제하세요.",
@@ -867,11 +865,25 @@
         "final": "폴더를 이 경로에 그대로 두세요. Cowork가 이 경로에서 폴더를 찾기 때문입니다. 라이브러리 폴더를 저장한 후에는 변경하거나 해제할 수 없습니다.",
         "save": "폴더 저장"
       },
-      "hint": "Cowork는 이 폴더의 Markdown 파일을 페이지로 나열하고 새 페이지를 여기에 저장합니다. 폴더를 커밋하거나 푸시하지 않습니다.",
+      "hint": "Cowork는 이 폴더의 Markdown 파일을 페이지로 나열하고 새 페이지를 여기에 저장합니다. 폴더의 .gitignore 및 .coworkignore 파일에 지정된 항목은 건너뜁니다. 폴더를 커밋하거나 푸시하지 않습니다.",
       "look": "새 파일 찾기",
       "looking": "찾는 중…",
       "listed": "{count, plural, =0 {새 파일이 없습니다.} other {새 파일 #개를 목록에 추가했습니다.}}",
       "unlistedFiles": "{count, plural, other {Markdown 파일 #개를 목록에 추가하지 못했습니다. UTF-8 텍스트가 아니거나, {limit}MB를 넘거나, Cowork가 읽을 수 없는 파일입니다.}}",
+      "unlistedCount": "{count, plural, other {Markdown 파일 #개를 목록에 추가하지 못했습니다:}}",
+      "skipped": {
+        "file": "{path} · {reason}",
+        "reasons": {
+          "tooLarge": "{limit}MB 초과",
+          "notUtf8": "UTF-8 텍스트가 아님",
+          "unreadable": "Cowork가 읽을 수 없음",
+          "name": "Cowork가 이름을 사용할 수 없음"
+        },
+        "showAll": "{count, number}개 모두 보기",
+        "title": "Cowork가 목록에 추가하지 않은 Markdown 파일",
+        "more": "{count, plural, other {파일 #개는 더 표시되지 않습니다.}}",
+        "close": "닫기"
+      },
       "unreadFolders": "{count, plural, other {폴더 #개를 열 수 없어서 그 안의 파일을 목록에 추가하지 못했습니다.}}",
       "overLimit": "이 폴더의 Markdown 파일이 {limit, number}개를 넘어서 Cowork가 새 파일을 목록에 추가하지 않습니다.",
       "overEntryLimit": "이 폴더의 파일과 폴더가 {limit, number}개를 넘어서 Cowork가 새 파일을 목록에 추가하지 않습니다.",
@@ -886,8 +898,16 @@
         "worktreesFolder": "Factory가 워크트리를 두는 폴더이거나, 그 안의 폴더이거나, 그 폴더를 포함하는 폴더입니다. 다른 폴더를 선택하세요.",
         "memoryFolder": "Claude Code 메모리 폴더 또는 설정 폴더이거나, 그 안의 폴더이거나, 그 폴더를 포함하는 폴더입니다. 에이전트는 그곳에 묻지 않고 파일을 저장합니다. 다른 폴더를 선택하세요.",
         "agentConfig": "다른 에이전트나 도구의 설정 폴더이거나, 그 안의 폴더이거나, 그 폴더를 포함하는 폴더입니다. 여기서 페이지를 편집하면 그 설정이 바뀝니다. 다른 폴더를 선택하세요.",
-        "projectFolder": "{project}의 에이전트는 이 폴더의 파일을 묻지 않고 편집합니다. 각 프로젝트의 자체 폴더, 프로젝트에 추가된 폴더, 원격이 없는 저장소, 다른 프로젝트의 추가 폴더 어디에도 속하지 않는 폴더를 선택하세요.",
-        "inUse": "다른 프로젝트({project})가 이 폴더, 그 안의 폴더 또는 이 폴더를 포함하는 폴더를 사용합니다. 다른 폴더를 선택하세요.",
+        "clash": {
+          "thisLocation": "이 폴더는 {folder}(이 프로젝트의 자체 폴더인 위치)와 겹치며, 이 프로젝트의 에이전트는 그곳에서 묻지 않고 파일을 편집합니다. 그 밖의 폴더를 선택하거나, '프로젝트로 이동'과 '모두 이동'으로 이 프로젝트의 채팅을 새 프로젝트로 옮긴 뒤 이 프로젝트를 삭제하세요.",
+          "thisListed": "이 폴더는 {folder}(이 프로젝트에 추가된 폴더)와 겹치며, 이 프로젝트의 에이전트는 그곳에서 묻지 않고 파일을 편집합니다. 이 대화 상자에서 이 프로젝트의 폴더 목록에서 제거하거나, 그 밖의 폴더를 선택하세요.",
+          "thisRepository": "이 폴더는 {folder}(이 프로젝트의 원격이 없는 저장소)와 겹치며, 이 프로젝트의 에이전트는 그곳에서 묻지 않고 파일을 편집합니다. 이 대화 상자에서 이 프로젝트의 저장소 목록에서 제거하거나, 그 밖의 폴더를 선택하세요.",
+          "otherLocation": "이 폴더는 {folder}({project}의 위치)와 겹치며, {project}의 에이전트는 그곳에서 묻지 않고 파일을 편집합니다. 그 밖의 폴더를 선택하세요.",
+          "otherListed": "이 폴더는 {folder}({project}에 추가된 폴더)와 겹치며, {project}의 에이전트는 그곳에서 묻지 않고 파일을 편집합니다. {project}의 프로젝트 설정에서 폴더 목록에서 제거하거나, 그 밖의 폴더를 선택하세요.",
+          "otherRepository": "이 폴더는 {folder}({project}의 원격이 없는 저장소)와 겹치며, {project}의 에이전트는 그곳에서 묻지 않고 파일을 편집합니다. {project}의 프로젝트 설정에서 저장소 목록에서 제거하거나, 그 밖의 폴더를 선택하세요.",
+          "otherExtra": "이 폴더는 {folder}({project}의 추가 폴더)와 겹치며, {project}의 에이전트는 그곳에서 묻지 않고 읽고 씁니다. {project}의 프로젝트 설정에서 추가 폴더 목록에서 제거하거나, 그 밖의 폴더를 선택하세요."
+        },
+        "inUse": "이 폴더는 {folder}({project}의 라이브러리 폴더)와 겹칩니다. 라이브러리 폴더는 변경할 수 없으므로 다른 폴더를 선택하세요.",
         "tooLarge": "프로젝트의 기존 페이지를 포함하면 이 폴더의 Markdown 파일이 {limit, number}개를 넘습니다. 한 프로젝트의 메모처럼 더 작은 폴더를 선택하세요.",
         "fileExists": "이 폴더에는 Cowork가 이전 페이지를 복사할 위치에 {path} 파일이 이미 있습니다. 해당 파일을 옮기거나 다른 폴더를 선택하세요.",
         "alreadySet": "이 프로젝트에는 이미 라이브러리 폴더가 있습니다.",
@@ -1014,12 +1034,6 @@
       "hooksTrusted": "후크 신뢰됨",
       "hooksNotTrusted": "후크 신뢰 안 됨: /hooks에서 Cowork의 후크를 신뢰하세요"
     },
-    "harness": {
-      "claude_code": "Claude Code",
-      "codex_tab": "Codex · 내 계정",
-      "codex_engine": "Codex · MindsHub",
-      "anton": "Anton"
-    },
     "watch": {
       "full": "후크 확인됨",
       "agent_list": "에이전트 보기만 · 후크 없음",
@@ -1041,23 +1055,11 @@
         "subagent": "서브에이전트에서",
         "workflow": "워크플로에서"
       },
-      "paths": {
-        "claude_own_login": "Claude · 내 로그인",
-        "claude_mindshub": "Claude · MindsHub",
-        "codex_tab": "Codex · 내 계정",
-        "codex_engine": "Codex · MindsHub",
-        "anton": "Anton"
-      },
       "sources": {
         "hook": "후크",
         "engine": "엔진",
         "anton": "Anton",
         "agent_view": "에이전트 보기"
-      },
-      "engineerHarness": {
-        "claude_code": "Claude Code",
-        "codex": "Codex",
-        "anton": "Anton"
       }
     },
     "export": {

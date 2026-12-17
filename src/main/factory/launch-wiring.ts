@@ -35,7 +35,7 @@ import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
 import type { NotificationSession } from '../../shared/factory-notifications';
 import {
-  CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult,
+  CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, parseCoordinatorBringLog, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult,
   type ExtraFolderCheck, type LaunchOptions, type LaunchResult, type LibraryFolderConfigRefusal, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent,
   type QuitAskAgents, type RestoreCard, type RestoreStopNotice,
   type ResumeResult, type StartAgainRow, type StoppedLaunch,
@@ -1294,6 +1294,13 @@ export function registerFactoryLaunchHandlers(
       launchSeq: launch.launchSeq, harness: launch.harness, ...(launch.hostedProjectId && { hostedProjectId: launch.hostedProjectId }),
     });
     return trusted(event) && documents.get(window) === origin ? result : notMain;
+  });
+  /* One line per bring of a project's coordinator with no click, from the
+     main window's top frame alone, and only a line of the fixed shape. */
+  ipcMain.handle(IPC.FACTORY_COORDINATOR_BRING_LOG, (event, value: unknown): void => {
+    const line = parseCoordinatorBringLog(value);
+    if (!trusted(event) || line === null) return;
+    diagnostic('main.factory.launch', 'INFO', 'factory_coordinator_bring', { bring_trigger: line.trigger, project_id: line.projectId, bring: line.bring });
   });
   ipcMain.handle(IPC.FACTORY_RESTORE_CARD, (event): RestoreCard | null => {
     const scope = factoryScopeKey();

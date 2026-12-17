@@ -20,7 +20,7 @@ const HEIGHT = Number(params.get('height') ?? 800);
 const RUN_STATE = STATE === 'stopped' || STATE === 'stopping' ? STATE : 'working';
 const coordinatorRow = STATE === 'none' ? null : agent(SESSION, null, {
   name: 'coordinator', flow_agent: 'coordinator', group: STATE === 'stopped' ? 'stopped' : 'working', state: RUN_STATE,
-  launched_at: minutesAgo(60), launch_seq: 1, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false },
+  launched_at: minutesAgo(60), launch_seq: 1, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false, launch_mode: 'own_login' },
   ...(STATE === 'stopping' ? { line_code: 'stop_wrap_up_unfinished', action_code: 'stop_now',
     line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: 'dialog' } } : {}),
 });

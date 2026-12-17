@@ -726,6 +726,93 @@ describe('ProjectSettingsModal', () => {
     }
   });
 
+  /* Save changes stays off while the Library folder row shows an overlap
+     refusal for its pick, and turns back on with a change that may clear
+     it. */
+  describe('while the Library folder row shows an overlap refusal', () => {
+    const OVERLAP = 'This folder overlaps /work/notes, a folder this project lists, where its agents edit files without asking. '
+      + 'Remove it from this project’s folders in this dialog, or pick a folder outside it.';
+    const withNotes: CodeProject = {
+      ...project,
+      resources: [...project.resources!, { kind: 'local_folder', id: 'notes', name: 'notes', path: '/work/notes', computer_id: 'local', commands: [] }],
+    };
+    const overlap = () => Response.json({ detail: {
+      error: 'library_folder_project_folder', project_name: 'MindsHub', folder: '/work/notes', folder_kind: 'listed', this_project: true,
+    } }, { status: 409 });
+    let planAnswer: () => Response;
+    beforeEach(() => {
+      planAnswer = overlap;
+      const libraryRoute = FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', project.id);
+      const extraRoute = FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', project.id);
+      const planRoute = FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH.replace('{project_id}', project.id);
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url = String(input);
+        const method = init?.method ?? 'GET';
+        if (url.endsWith(libraryRoute) && method === 'GET') return Response.json(unsavedLibraryFolder(project.id));
+        if (url.endsWith(extraRoute) && method === 'GET') return Response.json({ project_id: project.id, folders: [] });
+        if (url.endsWith(planRoute) && method === 'POST') return planAnswer();
+        throw new Error(`Unexpected ${method} ${url}`);
+      });
+      return () => fetchSpy.mockRestore();
+    });
+
+    const saveChanges = () => screen.getByRole('button', { name: 'Save changes' });
+    const dialog = (open: boolean) => <ProjectSettingsModal open={open} project={withNotes} connections={[]} busy={false}
+      onClose={vi.fn()} onSave={vi.fn()} onOpenProjectKinds={vi.fn()} />;
+
+    /* Picks a folder inside the listed /work/notes and asks to save it, which the plan refuses. */
+    async function refuse(user: ReturnType<typeof userEvent.setup>, line: string) {
+      pickCodeFolder.mockResolvedValueOnce({ ok: true, path: '/work/notes/docs' });
+      await user.click(await screen.findByRole('button', { name: 'Change folder… · Library folder' }));
+      expect(saveChanges()).toBeEnabled();
+      await user.click(screen.getByRole('button', { name: 'Save folder… · Library folder' }));
+      expect(await screen.findByText(line)).toBeVisible();
+    }
+
+    it('turns Save changes off, and back on when another folder is picked', async () => {
+      const user = userEvent.setup();
+      render(dialog(true));
+      await refuse(user, OVERLAP);
+      await waitFor(() => expect(saveChanges()).toBeDisabled());
+      pickCodeFolder.mockResolvedValueOnce({ ok: true, path: '/work/elsewhere' });
+      await user.click(screen.getByRole('button', { name: 'Change folder… · Library folder' }));
+      expect(await screen.findByText('/work/elsewhere')).toBeVisible();
+      await waitFor(() => expect(saveChanges()).toBeEnabled());
+    });
+
+    it('turns Save changes back on when the dialog closes, which drops the pick, and opens again', async () => {
+      const user = userEvent.setup();
+      const view = render(dialog(true));
+      await refuse(user, OVERLAP);
+      await waitFor(() => expect(saveChanges()).toBeDisabled());
+      view.rerender(dialog(false));
+      view.rerender(dialog(true));
+      expect(await screen.findByRole('button', { name: 'Change folder… · Library folder' })).toBeVisible();
+      expect(screen.queryByText(OVERLAP)).toBeNull();
+      await waitFor(() => expect(saveChanges()).toBeEnabled());
+    });
+
+    it("turns Save changes back on when the project's folders change in the dialog, so the change can be saved", async () => {
+      const user = userEvent.setup();
+      render(dialog(true));
+      await refuse(user, OVERLAP);
+      await waitFor(() => expect(saveChanges()).toBeDisabled());
+      await user.click(screen.getByRole('button', { name: 'Remove notes' }));
+      expect(saveChanges()).toBeEnabled();
+      expect(screen.getByText(OVERLAP), 'the row keeps its line until the next Save folder…').toBeVisible();
+    });
+
+    it('leaves Save changes on for a refusal that is not an overlap', async () => {
+      const user = userEvent.setup();
+      planAnswer = () => Response.json({ detail: { error: 'library_folder_unreadable' } }, { status: 409 });
+      render(dialog(true));
+      await refuse(user, 'Cowork can’t open this folder. Check that Cowork may read it, or pick another folder.');
+      /* Lets the row's report reach the dialog, as an overlap's does. */
+      await act(async () => {});
+      expect(saveChanges()).toBeEnabled();
+    });
+  });
+
   it('uses the first-class Connectors section and routes account management to Connectors', async () => {
     const user = userEvent.setup();
     const onOpenConnectors = vi.fn();

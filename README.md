@@ -25,6 +25,8 @@ On the Coordinator page, the Restart or Replace card is the last thing in the ch
 
 The Coordinator page opens on the project of the work item or agent you have open. Otherwise it opens on the project you last picked in Factory, in either Start box or in the page's own project menu. The project you last opened in Cowork mode comes last. Both Start boxes open on that pick too, until you write in one (`src/renderer/cowork/factory/factoryProject.ts`). Use the project menu at the top of the Coordinator page to switch projects. A project with no coordinator says "No coordinator yet." and offers to start one.
 
+Entering Factory, by its switch or by a launch straight into it, opens the Coordinator page of that project and starts or resumes its coordinator, with no click. Picking a project in either Start box or in the page's project menu does the same for the picked project, and a pick inside a Start box keeps the Start box on screen. Opening another project's work item or agent, or a starter example, starts nothing. A new coordinator starts with no click only when the page's start card is on MindsHub; on your own sign-in, the page waits for your **Start the coordinator**. A stopped coordinator resumes on either. A coordinator you closed with **Leave it stopped** stays stopped, and a coordinator with an open Replace card waits for your answer there. A launch warning, such as an old `claude`, holds the start until you choose **Start anyway** on the Coordinator page.
+
 ## Factory Library
 
 The Library tray can send selected notes to a page’s writer or the Project’s coordinator. Choose a recipient, add an optional summary, and choose **Discuss** or **Start new work from these notes**. A coordinator discussion stays with that coordinator. Opening Start from the tray prepares a draft for you to review. The tray shows when the formatted notes exceed a Codex agent’s message limit. After you close a work item, you can still ask the writer about its finding. Send a note from the passage and choose **Reopen** in Sent. For Codex · MindsHub or Anton, click **Send** in the writer’s chat. For Claude Code, **Reopen** resumes the conversation with your note. The answer appears beside the passage, and the work item stays Done. When a writer cannot return, the tray explains why and offers **Send to the coordinator**.
@@ -40,6 +42,10 @@ In the Factory Library, choose **Remind me later** on a page or press **Z** on i
 On a Factory work item, click the title or press F2 to rename it. Enter saves and Esc cancels. Press P to change priority or D to change the due date. Click the description or its edit control to edit the Library note in place. Done saves and returns to reading. Versions opens its versions, including edits made outside Cowork.
 
 Once you answer an ask, or it's withdrawn or expires, it leaves the work item page and the agent page. The work item's **History** pill and the agent's **History** tab list each closed ask, newest first, with your answer and any note you sent back. **Details** opens the ask read-only.
+
+## A project's Location
+
+In **New project**, **Use an existing folder** makes a folder you already have the project's Location, where its chats and agents work and edit files without asking. Cowork refuses a folder that is, holds or sits inside your agents' settings or keys (such as `~/.ssh`, `~/.claude` or `~/.config`, so your home folder too), Cowork's own data (such as `~/.anton`), or another project's folder or extra folder. This includes a settings folder that `CLAUDE_CONFIG_DIR` or `CODEX_HOME` moves in your login shell, which the desktop checks before it asks the sidecar. The message names the folder and says why. Pick another folder, such as a notes folder or a repository checkout.
 
 ## Shared projects
 
