@@ -268,6 +268,12 @@ const KEPT_SHOWN_KINDS: Readonly<Record<KeptShown['shows'], AskKind>> = {
   plan: 'plan_review', questions: 'question', draft_pr: 'reaches_people', linear_write: 'reaches_people',
 };
 
+/** When `ask` began waiting on the user: a kept card's original opening,
+ * since the card carries on the ask a cut closed, and any other ask's own. */
+export function askWaitingSince(ask: Pick<FactoryAsk, 'kind' | 'kept' | 'opened_at'>): string {
+  return ask.kind === 'kept_ask' && ask.kept ? ask.kept.original_opened_at : ask.opened_at;
+}
+
 /** The kind whose words and icon `ask` takes: a kept card's, by what it
  * shows (a kept plan reads as a plan), and any other ask's own. A kept card's
  * stream preview, which carries no `kept`, keeps its own kind. */
