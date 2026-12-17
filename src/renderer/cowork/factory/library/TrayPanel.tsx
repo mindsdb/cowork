@@ -17,7 +17,7 @@ import { useNow } from '../inbox/useNow';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
 import { openCapture } from '../capture/captureStore';
 import { StaleBar } from '../StaleBar';
-import { NoticeLine, QueuedActions, QueuedNotesEditor, useEditButton, type QueueAct } from '../queue/QueuedItem';
+import { NoticeLine, OffLine, QueuedActions, QueuedNotesEditor, useEditButton, useOffLine, type QueueAct } from '../queue/QueuedItem';
 import { findItem, useSendQueue } from '../queue/sendQueueStore';
 import {
   fileName, handleSession, isOpenSend, quoteContext, trayAgentName, type TrayRecipient,
@@ -727,7 +727,8 @@ function reopenAlert(
 }
 
 /* A queued send's actions under its "Queued: …" line: the ones its reason
-   offers (queuedReason). Copy as
+   offers (queuedReason), and under them, on a row of its own, the line that
+   says why Send now stays off (useOffLine). Copy as
    Markdown copies its notes with their quotes and line links, and Edit
    opens a box for each note's own words under its quote. The sends list
    holds a queued send's notes, and none while a release check has it
@@ -745,6 +746,7 @@ function QueuedSend({ send, act, typing }: { send: TraySendRow; act: QueueAct; t
   const item = findItem(state.snapshot, send.send_id);
   const reason = queuedReason(send, item);
   const agent = trayAgentName(t, snapshot, send.session_id, send.agent_name);
+  const off = useOffLine(agent, reason, item?.screen, item?.cause, item?.sendNowOff);
   const hasNotes = notes.length > 0;
   async function markdown(): Promise<string | null> {
     return hasNotes ? trayMarkdown(send.page_id, notes, line => t('sendQueue.lineLink', { line })) : null;
@@ -756,10 +758,13 @@ function QueuedSend({ send, act, typing }: { send: TraySendRow; act: QueueAct; t
   return <>
     {editing
       ? <QueuedNotesEditor id={send.send_id} notes={notes} onDone={() => setEditing(false)} act={act} />
-      : !typing && <div className="flex flex-wrap gap-1.5">
-        <QueuedActions id={send.send_id} agent={agent} reason={reason} screen={item?.screen} cause={item?.cause}
-          sendNowOff={item?.sendNowOff} markdown={markdown} onEdit={edit} editButton={editButton} act={act} />
-      </div>}
+      : !typing && <>
+        <div className="flex flex-wrap gap-1.5">
+          <QueuedActions id={send.send_id} reason={reason} screen={item?.screen} cause={item?.cause}
+            sendNowOff={item?.sendNowOff} off={off} markdown={markdown} onEdit={edit} editButton={editButton} act={act} />
+        </div>
+        <OffLine line={off} />
+      </>}
     <NoticeLine id={send.send_id} agent={agent} />
   </>;
 }

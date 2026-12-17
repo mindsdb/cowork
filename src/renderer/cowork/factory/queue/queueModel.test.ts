@@ -156,7 +156,7 @@ describe('the queue’s words', () => {
   });
 
   /* The item's line names Send now whatever its latest check read, and the
-     off line beside the button says what keeps it off for now. */
+     off line under it says what keeps it off for now. */
   it.each(SEND_NOW_OFF)('gives an item whose latest check read %s the Send now line and its own off line', off => {
     expect(typeof lookUp(SEND_NOW_OFF_LINES[off]), off).toBe('string');
     for (const cause of OVER_KEYS_CAUSES) {

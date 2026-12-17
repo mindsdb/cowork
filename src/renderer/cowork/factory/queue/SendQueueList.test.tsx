@@ -168,8 +168,8 @@ describe('a hosted tab’s queue', () => {
     expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(offered);
     if (sendNowOn !== null) expect(within(row).getByRole('button', { name: 'Send now' }).hasAttribute('disabled')).toBe(!sendNowOn);
     /* Only the user's answer, or a dialog the screen check saw, says why
-       Send now is off, in a line beside the buttons that the button names
-       as its description. */
+       Send now is off, in a line under the item's line that the button
+       names as its description. */
     const off = within(row).queryByText(DIALOG_OFF);
     expect(off !== null).toBe(reason === 'needs_you');
     if (off) {
@@ -178,7 +178,7 @@ describe('a hosted tab’s queue', () => {
     }
   });
 
-  it('says why Send now is off beside it while the screen check saw a dialog', async () => {
+  it('says why Send now is off under the item’s line while the screen check saw a dialog', async () => {
     const { store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'input_not_clear', { screen: 'dialog' })));
     await showList(store);
     const row = rowOf(OLDER);
@@ -189,6 +189,16 @@ describe('a hosted tab’s queue', () => {
     expect(sendNow).toBeDisabled();
     expect(sendNow).toHaveAccessibleDescription(DIALOG_OFF);
     expect(row.querySelector(`[title="${DIALOG_OFF}"]`)).toBeNull();
+  });
+
+  /* The off line speaks of Send now, so an item that offers none shows
+     none, whatever the screen check saw. */
+  it('says nothing of Send now on an item that offers Send anyway in its place, under a dialog the screen check saw', async () => {
+    const { store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'unsent_text', { screen: 'dialog' })));
+    await showList(store);
+    const row = rowOf(OLDER);
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Send anyway', 'Copy as Markdown', 'Edit', 'Remove']);
+    for (const off of OFF_LINES) expect(within(row).queryByText(off), off).toBeNull();
   });
 
   /* A screen check's hold that lasts until the agent restarts, or that
@@ -216,12 +226,12 @@ describe('a hosted tab’s queue', () => {
      for, so the line names Send now, which types it once the tab's screen
      reads the box clear while the writer is idle and no key came for 5 s.
      Where the latest check read text in the box, a writer not known idle
-     or a key under 5 s old, Send now stays off, and a line beside it says
-     why. A cause Send now never types over keeps it off with the held line,
-     which a menu leaves and a blocker with its own line takes the place of,
-     and no line beside it. A screen blocker over another cause, or no
-     cause, as in a Codex tab, whose composer stands for its prompt, keeps
-     it off with the reason's own line and no line beside it. */
+     or a key under 5 s old, Send now stays off, and a line under the
+     item's line says why. A cause Send now never types over keeps it off
+     with the held line, which a menu leaves and a blocker with its own line
+     takes the place of, and no line under it. A screen blocker over another
+     cause, or no cause, as in a Codex tab, whose composer stands for its
+     prompt, keeps it off with the reason's own line and no line under it. */
   it.each<[string, Partial<QueuedText>, string, boolean, string | null]>([
     ['a recalled key', { cause: 'recalled' }, SEND_NOW_LINE, true, null],
     ['a stash', { cause: 'stash' }, SEND_NOW_LINE, true, null],
@@ -251,8 +261,12 @@ describe('a hosted tab’s queue', () => {
     expect(sendNow.hasAttribute('disabled')).toBe(!on);
     for (const other of OFF_LINES.filter(candidate => candidate !== offLine)) expect(within(row).queryByText(other), other).toBeNull();
     if (offLine) {
-      expect(within(row).getByText(offLine)).toBeVisible();
+      const off = within(row).getByText(offLine);
+      expect(off).toBeVisible();
       expect(sendNow).toHaveAccessibleDescription(offLine);
+      /* A row of its own, right after the reason line, out of the row of
+         the item's words and buttons. */
+      expect(off.previousElementSibling).toBe(within(row).getByText(line));
     } else {
       expect(sendNow).not.toHaveAccessibleDescription();
     }
@@ -287,8 +301,8 @@ describe('a hosted tab’s queue', () => {
   /* The key counter's dialog cause comes from a dialog the writer's hooks
      opened, which holds until it closes, or from a key the counter
      couldn't follow inside one, which holds until a confirmed submit. Where
-     the screen check saw no dialog, the line beside Send now says it stays
-     off until Cowork can follow the input again, rather than that a dialog
+     the screen check saw no dialog, the off line says Send now stays off
+     until Cowork can follow the input again, rather than that a dialog
      is open. While the screen shows the dialog, the dialog's own lines
      stay. */
   it.each<[string, Partial<QueuedText>, string, string]>([
@@ -296,7 +310,7 @@ describe('a hosted tab’s queue', () => {
     ['a menu shows', { cause: 'dialog', screen: 'menu' }, HELD_LINE, DIALOG_CAUSE_OFF],
     ['the screen shows the dialog', { cause: 'dialog', screen: 'dialog' },
       'Waits until the dialog in Build’s tab closes. Answer or close it there, or Copy as Markdown.', DIALOG_OFF],
-  ])('says why Send now is off beside it while the key counter holds the item for a dialog and %s', async (_name, more, line, offLine) => {
+  ])('says why Send now is off under the item’s line while the key counter holds the item for a dialog and %s', async (_name, more, line, offLine) => {
     const { store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'input_not_clear', more)));
     await showList(store);
     const row = rowOf(OLDER);
@@ -304,6 +318,7 @@ describe('a hosted tab’s queue', () => {
     const sendNow = within(row).getByRole('button', { name: 'Send now' });
     expect(sendNow).toBeDisabled();
     expect(within(row).getByText(offLine)).toBeVisible();
+    expect(within(row).getByText(offLine).previousElementSibling).toBe(within(row).getByText(line));
     expect(sendNow).toHaveAccessibleDescription(offLine);
     for (const other of OFF_LINES.filter(candidate => candidate !== offLine)) expect(within(row).queryByText(other), other).toBeNull();
   });
@@ -559,6 +574,21 @@ describe('a hosted tab’s queue', () => {
     expect(bridge.act.mock.calls).toEqual([[{ action: 'edit_begin', id: OLDER }], [{ action: 'edit_end', id: OLDER }]]);
     expect(within(rowOf(OLDER)).queryByRole('textbox')).toBeNull();
     expect(within(rowOf(OLDER)).getByRole('button', { name: 'Edit' })).toHaveFocus();
+  });
+
+  /* The line that says why Send now stays off goes with the buttons while
+     the item's editor is open, under the reason line, which stays, and
+     comes back with them. */
+  it('hides the line that says why Send now stays off while the item’s editor is open', async () => {
+    const user = userEvent.setup();
+    const { bridge, store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'input_not_clear', { cause: 'recalled', sendNowOff: 'box_text' })));
+    bridge.act.mockResolvedValue({ kind: 'edit_held' });
+    await showList(store);
+    await user.click(within(rowOf(OLDER)).getByRole('button', { name: 'Edit' }));
+    expect(within(rowOf(OLDER)).getByText(SEND_NOW_LINE)).toBeInTheDocument();
+    expect(within(rowOf(OLDER)).queryByText(BOX_TEXT_OFF)).toBeNull();
+    await user.click(within(rowOf(OLDER)).getByRole('button', { name: 'Cancel' }));
+    expect(within(rowOf(OLDER)).getByText(BOX_TEXT_OFF)).toBeVisible();
   });
 
   it('ends the hold when the item leaves the queue while its editor is open', async () => {

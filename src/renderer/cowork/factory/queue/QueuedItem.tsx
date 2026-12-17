@@ -1,10 +1,10 @@
 /*
  * The parts of a queued item that every view of the queue shares: the line
  * its hold reason shows, its actions (table 1.2 of the queue's rules, in
- * queueModel.ts), the line its latest action left, and the editors of its
- * words. Each action goes to desktop main through the window's send queue
- * store, so the buttons wait, and the outcome shows, in every view of the
- * item at once.
+ * queueModel.ts), the line that says why its Send now stays off, the line
+ * its latest action left, and the editors of its words. Each action goes to
+ * desktop main through the window's send queue store, so the buttons wait,
+ * and the outcome shows, in every view of the item at once.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { TRAY_NOTE_MAX_CHARS, type TraySendRowNote } from '../../../../shared/factory-contract';
@@ -79,17 +79,42 @@ export function NoticeLine({ id, agent }: { id: string; agent: string }) {
   </p>;
 }
 
+/* The line that says why an item's Send now stays off (sendNowOffLine): its
+   words, and the id Send now names it by as its description, since a
+   disabled button takes no focus or pointer. */
+export interface OffLineWords {
+  id: string;
+  words: string;
+}
+
+/* The item's off line, which names the agent, or null where Send now is
+   on, isn't offered, or the reason's own line says why it is off. The line
+   for a recent key names KEY_ECHO_MS in seconds. */
+export function useOffLine(agent: string, reason: SendHoldReason | null, screen: ScreenBlocker | null = null,
+  cause: InputHoldCause | null = null, sendNowOff: SendNowOff | null = null): OffLineWords | null {
+  const { t } = useTranslation('factory');
+  const id = useId();
+  const key = queueActions(reason, screen, cause, sendNowOff).sendNow ? sendNowOffLine(reason, screen, cause, sendNowOff) : null;
+  return key ? { id, words: t(key, { agent, seconds: KEY_ECHO_MS / 1000 }) } : null;
+}
+
+/* The off line, on a row of its own after the item's reason line and its
+   buttons, so it never moves the item's words or buttons. */
+export function OffLine({ line }: { line: OffLineWords | null }) {
+  return line ? <p id={line.id} className="factory-send-queue__off">{line.words}</p> : null;
+}
+
 interface QueuedActionsProps {
   id: string;
-  /* The agent's name, which the line that says why Send now stays off may
-     name. */
-  agent: string;
   reason: SendHoldReason | null;
   screen?: ScreenBlocker;
   /* The key counter's cause, for an input_not_clear hold it gave. */
   cause?: InputHoldCause;
   /* What the item's latest check read that keeps Send now off. */
   sendNowOff?: SendNowOff;
+  /* The item's off line (useOffLine), which the view shows with OffLine
+     and Send now names as its description. */
+  off: OffLineWords | null;
   /* The words Copy as Markdown copies, or null when they couldn't be read. */
   markdown: () => Promise<string | null>;
   onEdit?: () => void;
@@ -103,18 +128,13 @@ interface QueuedActionsProps {
 
 /* The item's buttons, in the boards' order: Send now or Send anyway, Copy
    as Markdown, Edit and Remove. Send now that a dialog or the item's latest
-   check holds off says why in a line after the buttons (sendNowOffLine),
-   which the button names as its description, since a disabled button takes
-   no focus or pointer. The line for a recent key names KEY_ECHO_MS in
-   seconds. */
-export function QueuedActions({ id, agent, reason, screen, cause, sendNowOff, markdown, onEdit, editButton, act }: QueuedActionsProps) {
+   check holds off names the item's off line as its description. */
+export function QueuedActions({ id, reason, screen, cause, sendNowOff, off, markdown, onEdit, editButton, act }: QueuedActionsProps) {
   const { t } = useTranslation('factory');
   const { store, state } = useSendQueue();
-  const offLine = useId();
   const run = act ?? store.act;
   const busy = state.busy.has(id);
   const offered = queueActions(reason, screen ?? null, cause ?? null, sendNowOff ?? null);
-  const off = offered.sendNow ? sendNowOffLine(reason, screen ?? null, cause ?? null, sendNowOff ?? null) : null;
   async function copy() {
     store.notice(id, null);
     const words = await markdown();
@@ -122,7 +142,7 @@ export function QueuedActions({ id, agent, reason, screen, cause, sendNowOff, ma
     else store.notice(id, await copyText(words) ? { kind: 'copied' } : { kind: 'copy_failed' });
   }
   const sendNow = offered.sendNow && (off
-    ? <Button size="sm" disabled aria-describedby={offLine}>{t('sendQueue.actions.sendNow')}</Button>
+    ? <Button size="sm" disabled aria-describedby={off.id}>{t('sendQueue.actions.sendNow')}</Button>
     : <Button size="sm" disabled={busy || offered.sendNow === 'off'} onClick={() => { void run({ action: 'send_now', id }); }}>
       {t('sendQueue.actions.sendNow')}
     </Button>);
@@ -134,7 +154,6 @@ export function QueuedActions({ id, agent, reason, screen, cause, sendNowOff, ma
     {offered.copy && <Button size="sm" disabled={busy} onClick={() => { void copy(); }}>{t('sendQueue.actions.copyMarkdown')}</Button>}
     {onEdit && <Button ref={editButton} size="sm" disabled={busy} onClick={onEdit}>{t('sendQueue.actions.edit')}</Button>}
     <Button size="sm" disabled={busy} onClick={() => { void run({ action: 'remove', id }); }}>{t('sendQueue.actions.remove')}</Button>
-    {off && <span id={offLine} className="factory-send-queue__off">{t(off, { agent, seconds: KEY_ECHO_MS / 1000 })}</span>}
   </>;
 }
 
