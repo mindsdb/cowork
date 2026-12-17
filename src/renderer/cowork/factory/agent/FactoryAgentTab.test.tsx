@@ -1968,7 +1968,7 @@ describe("an agent's History", () => {
     expect(rows[0]).toHaveTextContent('Sent back');
     expect(rows[0]).toHaveTextContent('Your note: “Name the resume card in the hand-off.”');
     expect(rows[1]).toHaveTextContent('Allowed once');
-    expect(rows[2]).toHaveTextContent('Claude · Medium');
+    expect(rows[2]).toHaveTextContent('Claude · your sign-in · Medium');
     expect(rows[2]).toHaveTextContent('Picks');
     expect(within(rows[0]).getByRole('button', { name: /^Details / })).toBeVisible();
     expect(within(rows[1]).queryByRole('button', { name: /^Details / })).toBeNull();

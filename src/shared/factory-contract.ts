@@ -2260,14 +2260,44 @@ export const LIBRARY_FOLDER_REFUSALS = [
 ] as const;
 export type LibraryFolderRefusal = (typeof LIBRARY_FOLDER_REFUSALS)[number];
 
+/* What kind of folder a Library folder Save's overlap refusal clashed with,
+   as cowork-server's LibraryFolderClashKind names them: a project's own
+   folder (its Location), a folder a project lists, a checkout with no remote
+   that a project names, another project's extra folder, or another project's
+   Library folder. */
+export const LIBRARY_FOLDER_CLASH_KINDS = ['location', 'listed', 'repository', 'extra', 'library'] as const;
+export type LibraryFolderClashKind = (typeof LIBRARY_FOLDER_CLASH_KINDS)[number];
+
+/* The project whose folder a picked Library folder overlaps, as its window
+   names it, and that folder's absolute path as the sidecar stored it. */
+interface LibraryFolderClash {
+  readonly project_name: string;
+  readonly folder: string;
+}
+
 /* A 409's detail, as the sidecar's LibraryFolderRefused sends it, with the
-   extras each code carries: the project whose folder overlaps; the limit the
+   extras each code carries: the folder the picked one overlaps, its kind,
+   its project and whether that project is the one saving; the limit the
    folder went over, LIBRARY_FOLDER_FILE_LIMIT or LIBRARY_FOLDER_WALK_ENTRY_LIMIT;
    or a relative path: where an earlier page or a pasted image would be
    copied, the page whose file Save can't copy, or a handed-over file that
-   changed since the plan. */
+   changed since the plan. The sidecar saves a folder that overlaps the
+   project's own extra folder, so only another project's extra folder
+   refuses, and only library_folder_in_use names a Library folder
+   (LibraryFolderRefusal's comments in cowork-server's
+   cowork/factory/contract.py). */
 export type LibraryFolderRefused =
-  | { readonly error: 'library_folder_project_folder' | 'library_folder_in_use'; readonly project_name: string }
+  | LibraryFolderClash & {
+    readonly error: 'library_folder_project_folder';
+    readonly folder_kind: 'location' | 'listed' | 'repository';
+    readonly this_project: true;
+  }
+  | LibraryFolderClash & {
+    readonly error: 'library_folder_project_folder';
+    readonly folder_kind: 'location' | 'listed' | 'repository' | 'extra';
+    readonly this_project: false;
+  }
+  | LibraryFolderClash & { readonly error: 'library_folder_in_use'; readonly folder_kind: 'library'; readonly this_project: false }
   | { readonly error: 'library_folder_too_large' | 'library_folder_too_many_entries'; readonly limit: number }
   | {
     readonly error: 'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists'
@@ -2278,6 +2308,9 @@ export type LibraryFolderRefused =
     | 'library_folder_project_folder' | 'library_folder_in_use' | 'library_folder_too_large'
     | 'library_folder_too_many_entries' | 'library_folder_file_exists' | 'library_folder_page_file_unkept'
     | 'library_folder_image_exists' | 'library_folder_project_pages_changed'> };
+
+/* The two overlap refusals, which name the folder the picked one overlaps. */
+export type LibraryFolderClashRefused = Extract<LibraryFolderRefused, LibraryFolderClash>;
 
 /* The project's own page kinds, as cowork-server's PROJECT_NOTE_KINDS orders
    them: the kinds a top-level README.md, context.md, state.md or log.md can

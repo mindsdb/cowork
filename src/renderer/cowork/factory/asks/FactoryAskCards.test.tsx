@@ -2221,11 +2221,11 @@ describe('a History row', () => {
   });
 
   it.each([
-    [{ harness: 'claude_code', launch_mode: 'own_login' }, 'Claude · Medium'],
-    [{ harness: 'claude_code', launch_mode: 'mindshub' }, 'Claude · Medium'],
+    [{ harness: 'claude_code', launch_mode: 'own_login' }, 'Claude · your sign-in · Medium'],
+    [{ harness: 'claude_code', launch_mode: 'mindshub' }, 'Claude · MindsHub · Medium'],
     [{ harness: 'codex_engine', launch_mode: null }, 'Codex · MindsHub · Medium'],
     [{ harness: 'codex_tab', launch_mode: null }, 'Codex · your sign-in · Medium'],
-  ] as const)("names a Start's harness as the harness menu does, and Claude as RT2-After-Fold-v4 draws it (%o)", (pick, text) => {
+  ] as const)("names a Start's harness as the harness menu does, each Claude path by its own name (%o)", (pick, text) => {
     expect(chip(closed({ kind: 'next_agent', grant: null, summary: 'Start work runs on?', decision: 'start',
       go_pick: { ...pick, model: null, effort: 'medium' } }))).toHaveTextContent(new RegExp(`^${text}$`));
   });

@@ -23,11 +23,11 @@
     "codexMindsHub": "Codex · MindsHub",
     "codexOwn": "Codex · il tuo account",
     "anton": "Anton",
-    "claudeOwnPayer": "paghi tu con il tuo piano",
+    "claudeOwnPayer": "il tuo piano Claude",
     "claudeMindsHubPayer": "i tuoi crediti MindsHub",
     "codexMindsHubPayer": "i tuoi crediti MindsHub",
     "codexOwnPayer": "il tuo piano ChatGPT o la tua chiave API",
-    "antonPayer": "MindsHub o la tua chiave del provider",
+    "antonPayer": "i tuoi crediti MindsHub o la tua chiave del provider",
     "claudeOwnHelp": "Avvia Claude Code in un terminale con il tuo account.",
     "claudeMindsHubHelp": "Esegue la tua installazione di Claude Code in un terminale tramite MindsHub.",
     "codexMindsHubHelp": "Si basa sul software open source Codex di OpenAI. Usa i modelli di MindsHub e i tuoi crediti MindsHub. Non devi installare nulla.",
@@ -169,7 +169,6 @@
     "defaultModel": "Modello predefinito",
     "defaultEffort": "Impegno predefinito",
     "ultracode": "Ultracode",
-    "codex": "Codex · MindsHub",
     "unsupported": "Le schede del terminale richiedono un Mac con chip Apple",
     "unsupportedBody": "Avvia resta disattivato su questo Mac.",
     "cloneRequired": "Clona questo repository per avviare un agente al suo interno.",
@@ -822,8 +821,16 @@
         "worktreesFolder": "Factory conserva i worktree in questa cartella, in una cartella al suo interno o in una cartella che la contiene. Scegli un’altra cartella.",
         "memoryFolder": "La cartella della memoria o la cartella delle impostazioni di Claude Code è questa cartella, una cartella al suo interno o una cartella che la contiene, e gli agenti vi salvano file senza chiedere. Scegli un’altra cartella.",
         "agentConfig": "La cartella delle impostazioni di un altro agente o strumento è questa cartella, una cartella al suo interno o una cartella che la contiene, e modificare pagine qui cambierebbe quelle impostazioni. Scegli un’altra cartella.",
-        "projectFolder": "Gli agenti di {project} modificano i file in questa cartella senza chiedere. Scegli una cartella al di fuori della cartella di ogni progetto, delle cartelle che elenca, dei suoi repository senza remoto e delle cartelle aggiuntive degli altri progetti.",
-        "inUse": "Un altro progetto, {project}, usa questa cartella, una cartella al suo interno o una cartella che la contiene. Scegli un’altra cartella.",
+        "clash": {
+          "thisLocation": "Questa cartella si sovrappone a {folder}, la cartella di questo progetto (la sua posizione), dove i suoi agenti modificano i file senza chiedere. Scegli una cartella al di fuori di essa, oppure sposta le chat di questo progetto in un nuovo progetto con «Sposta nel progetto» e «Sposta tutto», poi elimina questo progetto.",
+          "thisListed": "Questa cartella si sovrappone a {folder}, una cartella che questo progetto elenca, dove i suoi agenti modificano i file senza chiedere. Rimuovila dalle cartelle di questo progetto in questa finestra di dialogo, oppure scegli una cartella al di fuori di essa.",
+          "thisRepository": "Questa cartella si sovrappone a {folder}, uno dei repository senza remoto di questo progetto, dove i suoi agenti modificano i file senza chiedere. Rimuovilo dai repository di questo progetto in questa finestra di dialogo, oppure scegli una cartella al di fuori di esso.",
+          "otherLocation": "Questa cartella si sovrappone a {folder}, la posizione di {project}, i cui agenti vi modificano i file senza chiedere. Scegli una cartella al di fuori di essa.",
+          "otherListed": "Questa cartella si sovrappone a {folder}, una cartella che {project} elenca, i cui agenti vi modificano i file senza chiedere. Rimuovila dalle cartelle di {project} nelle sue Impostazioni del progetto, oppure scegli una cartella al di fuori di essa.",
+          "otherRepository": "Questa cartella si sovrappone a {folder}, un repository senza remoto di {project}, i cui agenti vi modificano i file senza chiedere. Rimuovilo dai repository di {project} nelle sue Impostazioni del progetto, oppure scegli una cartella al di fuori di esso.",
+          "otherExtra": "Questa cartella si sovrappone a {folder}, una cartella aggiuntiva di {project}, i cui agenti vi leggono e scrivono senza chiedere. Rimuovila dalle Cartelle aggiuntive di {project} nelle sue Impostazioni del progetto, oppure scegli una cartella al di fuori di essa."
+        },
+        "inUse": "Questa cartella si sovrappone a {folder}, la cartella della libreria di {project}. Una cartella della libreria non può cambiare, quindi scegli un’altra cartella.",
         "tooLarge": "Con le pagine precedenti del progetto, questa cartella conterrebbe più di {limit, number} file Markdown. Scegli una cartella più piccola, come le note di un solo progetto.",
         "fileExists": "Questa cartella contiene già {path}, dove Cowork copierebbe una pagina precedente. Sposta quel file o scegli un’altra cartella.",
         "alreadySet": "Questo progetto ha già una cartella della libreria.",
@@ -950,12 +957,6 @@
       "hooksTrusted": "hook attendibili",
       "hooksNotTrusted": "hook non attendibili: considera attendibili gli hook di Cowork in /hooks"
     },
-    "harness": {
-      "claude_code": "Claude Code",
-      "codex_tab": "Codex · il tuo account",
-      "codex_engine": "Codex · MindsHub",
-      "anton": "Anton"
-    },
     "watch": {
       "full": "hook visibili",
       "agent_list": "solo vista agente · nessun hook",
@@ -977,23 +978,11 @@
         "subagent": "dai subagenti",
         "workflow": "dai workflow"
       },
-      "paths": {
-        "claude_own_login": "Claude · il tuo accesso",
-        "claude_mindshub": "Claude · MindsHub",
-        "codex_tab": "Codex · il tuo account",
-        "codex_engine": "Codex · MindsHub",
-        "anton": "Anton"
-      },
       "sources": {
         "hook": "hook",
         "engine": "motore",
         "anton": "Anton",
         "agent_view": "vista agente"
-      },
-      "engineerHarness": {
-        "claude_code": "Claude Code",
-        "codex": "Codex",
-        "anton": "Anton"
       }
     },
     "export": {
@@ -1880,7 +1869,6 @@
     "removeOverrideHint": "Se esiste, viene usata la tua riga valida per tutti i progetti. Altrimenti vengono usate le tue scelte predefinite.",
     "skipped": "Ignorato in questa versione",
     "yourDefaults": "Le tue scelte predefinite",
-    "claudeCode": "Claude Code",
     "firstDefault": "Quando non ci sono scelte impostate per un tipo di lavoro.",
     "recommended": "Consigliato",
     "noneAvailable": "In questa versione nessun programma può avviare un agente.",

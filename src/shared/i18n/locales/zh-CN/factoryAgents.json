@@ -212,11 +212,6 @@
   "chat": {
     "recordsDeleted": "{name} 的记录已删除，因此无法继续。请启动一个新的智能体。"
   },
-  "harnesses": {
-    "claude_code": "Claude Code",
-    "codex_engine": "Codex",
-    "codex_tab": "Codex · 你的账号"
-  },
   "stopAll": {
     "action": "全部停止",
     "title": "停止所有智能体？",

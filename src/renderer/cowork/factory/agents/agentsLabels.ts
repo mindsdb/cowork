@@ -14,7 +14,8 @@ import { modelName } from '../agent/agentPage';
 import type { AgentLatestPage, SessionState } from '../../../../shared/factory-contract';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
-import { ANTON_NAME, dateTitle, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, waitsElsewhere, type Translate } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, waitsElsewhere, type Translate } from '../inbox/inboxLabels';
+import { harnessName } from '../harness/harnessName';
 import type { StopNowOptions } from '../useStopNow';
 import type { RowStep, WorkItemOption } from './agentsModel';
 
@@ -61,18 +62,22 @@ export function workItemLabel(t: Translate, option: WorkItemOption, loaded: bool
   return whose + ' · ' + shortWorkItemId(option.id);
 }
 
-/* "Claude Code", "Codex" for the engine, "Codex · your sign-in" for the
-   user's own Codex, or "Anton", as the Agents list's rows and filter name
-   them; a harness this build doesn't name keeps its id. The product name
-   Anton stays as it is in every language (ANTON_NAME). `t` is the
-   `factoryAgents` translator. */
+/* The harness's name where the Agents list counts or filters by harness and
+   not by Claude path: "Claude" for Claude Code on either path, "Codex ·
+   MindsHub", "Codex · your sign-in" or "Anton" (harnessName). A harness
+   this build doesn't name keeps its id. `t` may belong to any namespace. */
 export function harnessLabel(t: Translate, harness: string): string {
-  if (harness === 'anton') return ANTON_NAME;
-  return t('harnesses.' + harness, { defaultValue: harness });
+  return harnessName(t, harness) ?? harness;
 }
 
-/* "Claude Code · Opus 5.5 · High", or "Codex · GPT-6.1 Sol · High · Full
-   access" for a Codex agent, which also names its permission mode. An Anton
+/* The name of the harness an agent runs on, as the harness menu names it:
+   "Claude · MindsHub" for a Claude Code agent on MindsHub. */
+function agentHarnessName(t: Translate, agent: Pick<InboxAgent, 'harness' | 'pick'>): string | null {
+  return harnessName(t, agent.harness, agent.pick?.launch_mode);
+}
+
+/* "Claude · MindsHub · Opus 5.5 · High", or "Codex · MindsHub · GPT-6.1 Sol ·
+   High · Full access" for a Codex agent, which also names its permission mode. An Anton
    agent's line names its model alone, "Anton · Sonnet 5.5", as the Agents
    board draws it, even when its chat picked an effort, and names the model as
    Cowork's composer does (pickParts, from `models`, the composer's catalog). */
@@ -83,21 +88,21 @@ export function pickLine(t: Translate, agent: InboxAgent, models: readonly Model
     ...pickParts({
       harness: agent.harness,
       model: agent.pick?.model,
-      harnessName: agent.harness ? harnessLabel(t, agent.harness) : null,
+      harnessName: agentHarnessName(t, agent),
       effortName: agent.pick?.effort ? effortLabel(agent.pick.effort) : null,
     }, models),
     mode,
   ].filter(Boolean).join(' · ');
 }
 
-/* The harness chip's words: "Claude Code · Opus 5.5", the harness and the
+/* The harness chip's words: "Claude · MindsHub · Opus 5.5", the harness and the
    model with no effort, which its own chip shows. An Anton agent's reads
    "Anton · Sonnet 5.5" (pickParts). */
 export function harnessModel(t: Translate, agent: InboxAgent, models: readonly ModelPickerSource[] | undefined): string {
   return pickParts({
     harness: agent.harness,
     model: agent.pick?.model,
-    harnessName: agent.harness ? harnessLabel(t, agent.harness) : null,
+    harnessName: agentHarnessName(t, agent),
     effortName: null,
   }, models).filter(Boolean).join(' · ');
 }
