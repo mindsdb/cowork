@@ -312,8 +312,10 @@ function SkillRow({ skill, title, layer, onOpenYours = null, onOpenTeam = null, 
    skill whose adapted copy is in effect (`entry.adaptedCopy`) shows muted,
    as a replaced built-in does, with "Replaced by yours" in place of Team
    and, when `onOpenYours` is set, "Open yours", which opens the copy. Its
-   group gives it no Edit or Adapt. */
-function TeamSkillRow({ entry, projectName, action, onOpenYours = null }) {
+   group gives it no Edit or Adapt. `codeProjectName` is the picked
+   Factory Project's own name (codingApi.project): a Code project has no
+   slug or display_name split, so it is the name its creator typed. */
+function TeamSkillRow({ entry, codeProjectName, action, onOpenYours = null }) {
   const { t } = useTranslation('library');
   const { item } = entry;
   const replaced = entry.adaptedCopy !== null;
@@ -325,10 +327,10 @@ function TeamSkillRow({ entry, projectName, action, onOpenYours = null }) {
       leading={<SkillTile />}
       title={replaced ? <span className="text-ink-3">{item.name}</span> : item.name}
       description={item.description || '—'}
-      meta={projectName ? (
+      meta={codeProjectName ? (
         <span className="inline-flex min-w-0 items-center gap-1" data-testid="team-skill-project">
           {Ico.folder(12)}
-          <span className="truncate">{projectName}</span>
+          <span className="truncate">{codeProjectName}</span>
         </span>
       ) : undefined}
       actions={action ?? undefined}
@@ -349,7 +351,7 @@ function TeamSkillRow({ entry, projectName, action, onOpenYours = null }) {
    `editOrAdaptAction(item, source)` gives each row's Edit or Adapt button,
    or null. `openAdaptedCopy(copy)` gives the "Open yours" action of a row
    whose adapted copy is in effect, or null. */
-function TeamSkillGroup({ group, statusLine = null, projectName, onOpenProjectSettings, editOrAdaptAction, openAdaptedCopy }) {
+function TeamSkillGroup({ group, statusLine = null, codeProjectName, onOpenProjectSettings, editOrAdaptAction, openAdaptedCopy }) {
   const { t } = useTranslation('library');
   const { source, entries } = group;
   const revision = source.current_revision ? shortRevision(source.current_revision) : null;
@@ -375,7 +377,7 @@ function TeamSkillGroup({ group, statusLine = null, projectName, onOpenProjectSe
             <TeamSkillRow
               key={entry.item.id}
               entry={entry}
-              projectName={projectName}
+              codeProjectName={codeProjectName}
               action={entry.adaptedCopy ? null : editOrAdaptAction(entry.item, source)}
               onOpenYours={entry.adaptedCopy ? openAdaptedCopy(entry.adaptedCopy) : null}
             />
@@ -1157,7 +1159,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
           key={group.source.id}
           group={group}
           statusLine={sourceStatusLine(group.source)}
-          projectName={team.projectName}
+          codeProjectName={team.projectName}
           onOpenProjectSettings={openSkillSettings}
           editOrAdaptAction={editOrAdaptAction}
           openAdaptedCopy={openAdaptedCopy}
