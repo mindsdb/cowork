@@ -839,6 +839,22 @@
         "notFound": "Cowork ne trouve pas ce dossier. Remettez-le à sa place, puis relancez la recherche de nouveaux fichiers.",
         "link": "Ce dossier est désormais un lien. Remplacez le lien par le dossier, puis relancez la recherche de nouveaux fichiers.",
         "unreadable": "Cowork ne peut pas ouvrir ce dossier. Vérifiez que Cowork a le droit de le lire, puis relancez la recherche de nouveaux fichiers."
+      },
+      "pages": {
+        "title": "Fichiers qui pourraient devenir les pages propres de ce projet",
+        "holdsText": "contient du texte",
+        "empty": "vide",
+        "make": "En faire la page {kind} du projet",
+        "keep": "Le garder comme page ordinaire",
+        "kept": "Cowork le garde comme page ordinaire, car la page {kind} de {project} contient déjà ce que vous ou un agent avez écrit. Cette page reste à {path}.",
+        "final": "Dans m0, vous ne pouvez pas annuler le fait qu’un fichier devienne la page du projet. Les agents lisent et écrivent cette page comme celle du projet.",
+        "made": "{path} est la page {kind} de ce projet.",
+        "kinds": {
+          "readme": "README",
+          "context": "Contexte",
+          "state": "État",
+          "log": "Journal"
+        }
       }
     },
     "sharedContext": {

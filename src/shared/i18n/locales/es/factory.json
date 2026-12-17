@@ -839,6 +839,22 @@
         "notFound": "Cowork no encuentra esta carpeta. Vuelve a ponerla en su sitio y busca archivos nuevos otra vez.",
         "link": "Esta carpeta ahora es un enlace. Sustituye el enlace por la carpeta y busca archivos nuevos otra vez.",
         "unreadable": "Cowork no puede abrir esta carpeta. Comprueba que Cowork pueda leerla y busca archivos nuevos otra vez."
+      },
+      "pages": {
+        "title": "Archivos que podrían ser páginas propias de este proyecto",
+        "holdsText": "contiene texto",
+        "empty": "vacío",
+        "make": "Convertirlo en la página {kind} del proyecto",
+        "keep": "Mantenerlo como página normal",
+        "kept": "Cowork lo mantiene como página normal, porque la página {kind} de {project} ya contiene lo que tú o un agente escribieron. Esa página se queda en {path}.",
+        "final": "En m0 no puedes deshacer que un archivo pase a ser la página del proyecto. Los agentes leen y escriben esa página como propia del proyecto.",
+        "made": "{path} es la página {kind} de este proyecto.",
+        "kinds": {
+          "readme": "README",
+          "context": "Contexto",
+          "state": "Estado",
+          "log": "Registro"
+        }
       }
     },
     "sharedContext": {

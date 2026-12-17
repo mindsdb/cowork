@@ -51,7 +51,7 @@ function parseOffer(body: unknown): ProjectPageFileOffer {
   const fields = record(body);
   const mayTake = flag(fields.may_take);
   const projectPagePath = optionalText(fields.project_page_path);
-  if (mayTake && projectPagePath !== null) throw new MalformedBody();
+  if (mayTake !== (projectPagePath === null)) throw new MalformedBody();
   return {
     path: text(fields.path),
     kind: oneOf(PROJECT_PAGE_KINDS, fields.kind),

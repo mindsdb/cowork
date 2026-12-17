@@ -839,6 +839,22 @@
         "notFound": "O Cowork não encontra esta pasta. Coloque-a de volta no lugar e procure arquivos novos outra vez.",
         "link": "Esta pasta agora é um link. Substitua o link pela pasta e procure arquivos novos outra vez.",
         "unreadable": "O Cowork não consegue abrir esta pasta. Verifique se o Cowork tem permissão para lê-la e procure arquivos novos outra vez."
+      },
+      "pages": {
+        "title": "Arquivos que podem ser páginas próprias deste projeto",
+        "holdsText": "contém texto",
+        "empty": "vazio",
+        "make": "Torná-lo a página {kind} do projeto",
+        "keep": "Mantê-lo como página comum",
+        "kept": "O Cowork o mantém como página comum, pois a página {kind} de {project} já contém o que você ou um agente escreveu. Essa página continua em {path}.",
+        "final": "No m0, não é possível desfazer a transformação de um arquivo na página do projeto. Os agentes leem e escrevem essa página como própria do projeto.",
+        "made": "{path} é a página {kind} deste projeto.",
+        "kinds": {
+          "readme": "README",
+          "context": "Contexto",
+          "state": "Estado",
+          "log": "Registro"
+        }
       }
     },
     "sharedContext": {

@@ -724,7 +724,7 @@ function LibraryFolderStates() {
     {LIBRARY_FOLDER_STATES.map(state => <section key={state.id} data-state={state.id} style={{ display: 'grid', gap: 6 }}>
       <p className="font-body text-xs text-ink-3 m-0">{state.label}</p>
       <div className="divide-y divide-line rounded-md border border-solid border-line bg-surface px-3">
-        <FactoryProjectLibraryFolderRow projectId={state.id} />
+        <FactoryProjectLibraryFolderRow projectId={state.id} projectName="auth" />
       </div>
     </section>)}
   </main>;

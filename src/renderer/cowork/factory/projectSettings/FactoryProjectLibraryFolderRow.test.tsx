@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
-  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, type LibraryFolderLimit, type LibraryFolderRefusal, type ProjectLibraryFolder,
-  type ProjectLibraryFolderListing,
+  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
+  type LibraryFolderLimit, type LibraryFolderRefusal, type ProjectLibraryFolder,
+  type ProjectLibraryFolderListing, type ProjectPageFileOffer,
 } from '../../../../shared/factory-contract';
 
 const { pickCodeFolder, checkLibraryFolder } = vi.hoisted(() => ({ pickCodeFolder: vi.fn(), checkLibraryFolder: vi.fn() }));
@@ -48,6 +49,7 @@ import { FactoryProjectLibraryFolderRow, type PendingLibraryFolder } from './Fac
 
 const FOLDER_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', 'alpha');
 const LISTING_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH.replace('{project_id}', 'alpha');
+const PLAN_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH.replace('{project_id}', 'alpha');
 const PICKED = '/Users/me/auth-docs';
 const HINT = 'Cowork lists this folder’s Markdown files as pages and saves new pages here. It never commits or pushes the folder.';
 /* The row's own Save folder… and Saving…, named apart from Project settings' Save changes. */
@@ -81,13 +83,26 @@ const refused = (error: string, extras: Record<string, unknown> = {}) =>
 type Route = () => Response | Promise<Response>;
 interface SentRequest { method: string; url: string; body: unknown }
 
-/* The sidecar's three Library folder routes. Any other request fails the test. */
-function sidecar(routes: { get: Route; patch?: Route; post?: Route }): SentRequest[] {
+/* The plans Save folder… asked for, each request as it went. */
+let plans: SentRequest[] = [];
+const NO_OFFER: Route = () => Response.json({ project_page_files: [] });
+
+/* The sidecar's Library folder routes. Any other request fails the test. The
+   plan Save folder… asks before its dialog opens offers no file unless a
+   test says otherwise, and goes in `plans`, apart from the setting's reads
+   and writes. */
+function sidecar(routes: { get: Route; patch?: Route; post?: Route; plan?: Route }): SentRequest[] {
   const sent: SentRequest[] = [];
+  plans = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const method = init?.method ?? 'GET';
     const url = String(input);
-    sent.push({ method, url, body: init?.body === undefined ? undefined : JSON.parse(String(init.body)) });
+    const request = { method, url, body: init?.body === undefined ? undefined : JSON.parse(String(init.body)) };
+    if (url === PLAN_URL && method === 'POST') {
+      plans.push(request);
+      return (routes.plan ?? NO_OFFER)();
+    }
+    sent.push(request);
     let route: Route | undefined;
     if (url === FOLDER_URL && method === 'GET') route = routes.get;
     if (url === FOLDER_URL && method === 'PATCH') route = routes.patch;
@@ -134,7 +149,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('the Library folder row', () => {
   it("reads the setting when it mounts and shows Cowork's data folder with Change folder…", async () => {
     const sent = sidecar({ get: () => Response.json(setting()) });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     expect(screen.getByRole('status')).toHaveTextContent('Loading the Library folder…');
     expect(await screen.findByText('Folder: Cowork’s data folder')).toBeVisible();
     expect(screen.getByRole('button', { name: CHANGE })).toBeEnabled();
@@ -146,7 +161,7 @@ describe('the Library folder row', () => {
   it('changes nothing when the picker is cancelled', async () => {
     const sent = sidecar({ get: () => Response.json(setting()) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     pickCodeFolder.mockResolvedValueOnce({ ok: false, cancelled: true });
     await user.click(screen.getByRole('button', { name: CHANGE }));
@@ -160,7 +175,7 @@ describe('the Library folder row', () => {
   it('keeps a picked folder after a cancelled second pick', async () => {
     sidecar({ get: () => Response.json(setting()) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     pickCodeFolder.mockResolvedValueOnce({ ok: false, cancelled: true });
@@ -172,7 +187,7 @@ describe('the Library folder row', () => {
   it("shows a picker failure in the field error's line", async () => {
     sidecar({ get: () => Response.json(setting()) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     pickCodeFolder.mockResolvedValueOnce({ ok: false, reason: 'window unavailable' });
     await user.click(screen.getByRole('button', { name: CHANGE }));
@@ -186,7 +201,7 @@ describe('the Library folder row', () => {
     const save = held();
     const sent = sidecar({ get: () => Response.json(setting()), patch: save.route });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
 
     await pickFolder(user);
@@ -203,7 +218,7 @@ describe('the Library folder row', () => {
     expect(saving).toHaveAttribute('aria-disabled', 'true');
     expect(saving, 'Saving… keeps focus while it saves').toHaveFocus();
     expect(screen.getByRole('button', { name: CHANGE })).toBeDisabled();
-    expect(sent.at(-1)).toEqual({ method: 'PATCH', url: FOLDER_URL, body: { folder: PICKED } });
+    expect(sent.at(-1)).toEqual({ method: 'PATCH', url: FOLDER_URL, body: { folder: PICKED, hand_over: [] } });
 
     save.answer(Response.json(listing(3)));
     expect(await screen.findByText(HINT)).toBeVisible();
@@ -223,7 +238,7 @@ describe('the Library folder row', () => {
     const save = held();
     const sent = sidecar({ get: () => Response.json(setting()), patch: save.route });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await user.click(screen.getByRole('button', { name: SAVE }));
@@ -238,7 +253,7 @@ describe('the Library folder row', () => {
     const save = held();
     sidecar({ get: () => Response.json(setting()), patch: save.route });
     const user = userEvent.setup({ delay: null });
-    render(<><FactoryProjectLibraryFolderRow projectId="alpha" /><button type="button">Elsewhere</button></>);
+    render(<><FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" /><button type="button">Elsewhere</button></>);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await saveFolder(user);
@@ -253,7 +268,7 @@ describe('the Library folder row', () => {
     let answer: Route = () => Response.json(setting());
     const sent = sidecar({ get: () => answer(), patch: () => refused('library_folder_already_set') });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user, '/Users/me/notes');
     answer = reread.route;
@@ -277,7 +292,7 @@ describe('the Library folder row', () => {
     let answer: Route = () => Response.json(setting());
     sidecar({ get: () => answer(), patch: () => refused('library_folder_already_set') });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user, '/Users/me/notes');
     answer = () => Response.json({ detail: 'boom' }, { status: 500 });
@@ -290,7 +305,7 @@ describe('the Library folder row', () => {
 
   it('shows the saved folder with its hint and Look for new files, and no Change folder…', async () => {
     sidecar({ get: () => Response.json(SAVED) });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     expect(await screen.findByText(HINT)).toBeVisible();
     expect(folderLine('~/auth-docs')).toHaveTextContent('Folder: ~/auth-docs');
     expect(screen.getByRole('button', { name: 'Look for new files' })).toBeEnabled();
@@ -300,7 +315,7 @@ describe('the Library folder row', () => {
 
   it('shows a folder outside the home folder in full', async () => {
     sidecar({ get: () => Response.json(setting({ ...SAVED, folder: '/Volumes/notes/auth' })) });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText(HINT);
     expect(folderLine('/Volumes/notes/auth')).toHaveTextContent('Folder: /Volumes/notes/auth');
   });
@@ -310,7 +325,7 @@ describe('the Library folder row', () => {
     let look: Route = first.route;
     const sent = sidecar({ get: () => Response.json(SAVED), post: () => look() });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await user.click(await screen.findByRole('button', { name: 'Look for new files' }));
     const region = screen.getByRole('status');
     const looking = screen.getByRole('button', { name: 'Looking…' });
@@ -338,7 +353,7 @@ describe('the Library folder row', () => {
       post: () => Response.json(listing(2)),
     });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText(HINT);
     expect(screen.getByRole('status')).toHaveTextContent(line);
     expect(screen.getByText(line).closest('p')).toHaveClass('text-warning-text');
@@ -358,7 +373,7 @@ describe('the Library folder row', () => {
       post: () => Response.json(listing(0, { over_limit_at: OVER_LIMIT_AT, over_limit: limit })),
     });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await user.click(await screen.findByRole('button', { name: 'Look for new files' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(line));
     expect(screen.getByText(line).closest('p')).toHaveClass('text-warning-text');
@@ -408,7 +423,7 @@ describe('the Library folder row', () => {
   it.each(refusals)('shows %s as one error line under the row, keeps the picked folder and leaves Save on', async (code, extras, line) => {
     sidecar({ get: () => Response.json(setting()), patch: () => refused(code, extras) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await saveFolder(user);
@@ -439,7 +454,7 @@ describe('the Library folder row', () => {
     checkLibraryFolder.mockResolvedValueOnce(code);
     const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user, '/Users/me/dotfiles');
     await saveFolder(user);
@@ -458,13 +473,13 @@ describe('the Library folder row', () => {
   it("sends the Save once desktop main's check finds no config folder", async () => {
     const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user, '/Users/me/notes');
     await saveFolder(user);
     expect(await screen.findByText(HINT)).toBeVisible();
     expect(checkLibraryFolder).toHaveBeenCalledExactlyOnceWith('/Users/me/notes');
-    expect(sent.at(-1)).toEqual({ method: 'PATCH', url: FOLDER_URL, body: { folder: '/Users/me/notes' } });
+    expect(sent.at(-1)).toEqual({ method: 'PATCH', url: FOLDER_URL, body: { folder: '/Users/me/notes', hand_over: [] } });
   });
 
   it.each([
@@ -480,7 +495,7 @@ describe('the Library folder row', () => {
   ])('shows %s on Save as its own line and keeps the picked folder', async (_label, answer, line) => {
     sidecar({ get: () => Response.json(setting()), patch: answer });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await saveFolder(user);
@@ -492,7 +507,7 @@ describe('the Library folder row', () => {
   it('clears the error line when another folder is picked', async () => {
     sidecar({ get: () => Response.json(setting()), patch: () => refused('library_folder_link') });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await saveFolder(user);
@@ -516,7 +531,7 @@ describe('the Library folder row', () => {
   ])('shows %s on Look for new files and keeps the saved folder', async (_label, answer, line) => {
     sidecar({ get: () => Response.json(SAVED), post: answer });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await user.click(await screen.findByRole('button', { name: 'Look for new files' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(line);
     expect(screen.getByRole('alert')).not.toHaveTextContent(/[Pp]ick/);
@@ -532,7 +547,7 @@ describe('the Library folder row', () => {
     let answer: Route = () => Response.json({ detail: 'boom' }, { status: 500 });
     sidecar({ get: () => answer() });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     expect(await screen.findByText('Couldn’t load the Library folder.')).toBeVisible();
     expect(screen.queryByRole('button', { name: CHANGE })).toBeNull();
     answer = () => Response.json(setting());
@@ -544,7 +559,7 @@ describe('the Library folder row', () => {
     let answer: Route = () => Response.json({ detail: 'boom' }, { status: 500 });
     sidecar({ get: () => answer() });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Couldn’t load the Library folder.');
     await user.click(screen.getByRole('button', { name: RETRY }));
     await waitFor(() => expect(screen.getByRole('button', { name: RETRY })).toHaveFocus());
@@ -559,7 +574,7 @@ describe('the Library folder row', () => {
     let answer: Route = () => Response.json({ detail: 'boom' }, { status: 500 });
     sidecar({ get: () => answer() });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Couldn’t load the Library folder.');
     answer = () => Response.json(setting());
     await user.click(screen.getByRole('button', { name: RETRY }));
@@ -569,7 +584,7 @@ describe('the Library folder row', () => {
 
   it('reads a 404 from a sidecar without the routes as a failed read, with Try again', async () => {
     sidecar({ get: () => Response.json({ detail: 'Not Found' }, { status: 404 }) });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     expect(await screen.findByText('Couldn’t load the Library folder.')).toBeVisible();
     expect(screen.queryByText('This project no longer exists.')).toBeNull();
     expect(screen.getByRole('button', { name: RETRY })).toBeEnabled();
@@ -577,7 +592,7 @@ describe('the Library folder row', () => {
 
   it('offers no Try again once the project is gone', async () => {
     sidecar({ get: () => Response.json({ detail: 'not_found' }, { status: 404 }) });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     expect(await screen.findByText('This project no longer exists.')).toBeVisible();
     expect(screen.queryByRole('button')).toBeNull();
   });
@@ -585,7 +600,7 @@ describe('the Library folder row', () => {
   it("says how many files and folders a Save's listing couldn't list, each on its own line in the live region", async () => {
     sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(3, { unlisted_files: 1, unread_folders: 2 })) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await saveFolder(user);
@@ -605,7 +620,7 @@ describe('the Library folder row', () => {
     let look: Route = () => Response.json(listing(2, { unlisted_files: 4_200, unread_folders: 1 }));
     sidecar({ get: () => Response.json(SAVED), post: () => look() });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await user.click(await screen.findByRole('button', { name: 'Look for new files' }));
     const region = screen.getByRole('status');
     await waitFor(() => expect(region).toHaveTextContent('Listed 2 new files.'));
@@ -628,7 +643,7 @@ describe('the Library folder row', () => {
   it("reads a listing from a sidecar older than the skipped counts as skipping nothing", async () => {
     sidecar({ get: () => Response.json(SAVED), post: () => Response.json({ ...SAVED, listed: 1 }) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await user.click(await screen.findByRole('button', { name: 'Look for new files' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^Listed 1 new file\.$/));
     expect(screen.queryByRole('alert')).toBeNull();
@@ -643,7 +658,7 @@ describe('the Library folder row', () => {
     vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });
     const pending: PendingLibraryFolder = { current: null };
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" pendingRef={pending} />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" pendingRef={pending} />);
     await screen.findByText('Folder: Cowork’s data folder');
     expect(pending.current, 'nothing is pending before a pick').toBeNull();
 
@@ -676,7 +691,7 @@ describe('the Library folder row', () => {
     sidecar({ get: () => Response.json(setting()), patch: save.route });
     const pending: PendingLibraryFolder = { current: null };
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" pendingRef={pending} />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" pendingRef={pending} />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await waitFor(() => expect(pending.current).toBeTypeOf('function'));
@@ -700,7 +715,7 @@ describe('the Library folder row', () => {
     sidecar({ get: () => Response.json(setting()), patch: save.route });
     const pending: PendingLibraryFolder = { current: null };
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" pendingRef={pending} />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" pendingRef={pending} />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await saveFolder(user);
@@ -719,7 +734,7 @@ describe('the Library folder row', () => {
     sidecar({ get: () => Response.json(setting()), patch: () => refused('library_folder_link') });
     const pending: PendingLibraryFolder = { current: null };
     const user = userEvent.setup({ delay: null });
-    const { unmount } = render(<FactoryProjectLibraryFolderRow projectId="alpha" pendingRef={pending} />);
+    const { unmount } = render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" pendingRef={pending} />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await saveFolder(user);
@@ -743,24 +758,24 @@ describe('the Library folder row', () => {
     onTestFinished(() => { launch.checkLibraryFolder = checkLibraryFolder; });
     const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user, '/Users/me/notes');
     await saveFolder(user);
     expect(await screen.findByText(HINT)).toBeVisible();
-    expect(sent.at(-1)).toEqual({ method: 'PATCH', url: FOLDER_URL, body: { folder: '/Users/me/notes' } });
+    expect(sent.at(-1)).toEqual({ method: 'PATCH', url: FOLDER_URL, body: { folder: '/Users/me/notes', hand_over: [] } });
   });
 
   it('turns Change folder… off while the dialog is busy', async () => {
     sidecar({ get: () => Response.json(setting()) });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" disabled />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" disabled />);
     expect(await screen.findByRole('button', { name: CHANGE })).toBeDisabled();
   });
 
   it('turns Look for new files off while the dialog is busy, and sends nothing on a click', async () => {
     const sent = sidecar({ get: () => Response.json(SAVED) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" disabled />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" disabled />);
     const look = await screen.findByRole('button', { name: 'Look for new files' });
     expect(look).toHaveAttribute('aria-disabled', 'true');
     await user.click(look);
@@ -786,7 +801,7 @@ describe('the Save dialog', () => {
   it("says after a pick that a saved folder is final, and Save folder… names that line", async () => {
     sidecar({ get: () => Response.json(setting()) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     expect(screen.queryByText(FINAL), 'no line before a pick').toBeNull();
 
@@ -801,7 +816,7 @@ describe('the Save dialog', () => {
 
   it('draws no final line for a saved folder', async () => {
     sidecar({ get: () => Response.json(SAVED) });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     expect(await screen.findByText(HINT)).toBeVisible();
     expect(screen.queryByText(FINAL)).toBeNull();
   });
@@ -809,7 +824,7 @@ describe('the Save dialog', () => {
   it('opens on Save folder… and names the folder, what Cowork does with it, its path and that the choice is final, with nothing sent', async () => {
     const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await user.click(screen.getByRole('button', { name: SAVE }));
@@ -831,7 +846,7 @@ describe('the Save dialog', () => {
   it.each(dismissals)('closes on %s, sends nothing and keeps the pick', async (_way, dismiss, focusBack) => {
     const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await user.click(screen.getByRole('button', { name: SAVE }));
@@ -854,7 +869,7 @@ describe('the Save dialog', () => {
     const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
     const closeSettings = vi.fn();
     const user = userEvent.setup({ delay: null });
-    render(<Modal open onClose={closeSettings} ariaLabel="Project settings"><FactoryProjectLibraryFolderRow projectId="alpha" /></Modal>);
+    render(<Modal open onClose={closeSettings} ariaLabel="Project settings"><FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" /></Modal>);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await user.click(screen.getByRole('button', { name: SAVE }));
@@ -870,7 +885,7 @@ describe('the Save dialog', () => {
   it('saves on Enter, since its Save folder holds focus', async () => {
     const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await user.click(screen.getByRole('button', { name: SAVE }));
@@ -879,7 +894,7 @@ describe('the Save dialog', () => {
     await user.keyboard('{Enter}');
 
     expect(await screen.findByText(HINT)).toBeVisible();
-    expect(sent.filter((request) => request.method === 'PATCH')).toEqual([{ method: 'PATCH', url: FOLDER_URL, body: { folder: PICKED } }]);
+    expect(sent.filter((request) => request.method === 'PATCH')).toEqual([{ method: 'PATCH', url: FOLDER_URL, body: { folder: PICKED, hand_over: [] } }]);
     expect(screen.getByRole('button', { name: 'Look for new files' }), 'the Save hands focus to Look for new files').toHaveFocus();
   });
 
@@ -888,7 +903,7 @@ describe('the Save dialog', () => {
     const save = held();
     const sent = sidecar({ get: () => Response.json(setting()), patch: save.route });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await user.click(screen.getByRole('button', { name: SAVE }));
@@ -920,7 +935,7 @@ describe('the Save dialog', () => {
   it('keeps one dialog open on a double click of Save folder…', async () => {
     const sent = sidecar({ get: () => Response.json(setting()) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await user.dblClick(screen.getByRole('button', { name: SAVE }));
@@ -936,13 +951,13 @@ describe('the Save dialog', () => {
     return <>
       <button type="button" onClick={() => setOpen(true)}>Open Project settings</button>
       <Modal open={open} onClose={() => setOpen(false)} ariaLabel="Project settings">
-        <FactoryProjectLibraryFolderRow projectId="alpha" />
+        <FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />
       </Modal>
     </>;
   }
   type Mount = (user: ReturnType<typeof userEvent.setup>) => Promise<void>;
   const hosts: readonly [string, Mount][] = [
-    ['alone', async () => { render(<FactoryProjectLibraryFolderRow projectId="alpha" />); }],
+    ['alone', async () => { render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />); }],
     ['inside Project settings that a button opened', async (user) => {
       render(<OpenedSettings />);
       await user.click(screen.getByRole('button', { name: 'Open Project settings' }));
@@ -988,7 +1003,7 @@ describe('the Save dialog', () => {
   it('moves focus to Look for new files when the Save answers at once', async () => {
     sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     await saveFolder(user);
@@ -997,10 +1012,176 @@ describe('the Save dialog', () => {
   });
 });
 
+describe("the Save dialog's project page files", () => {
+  type User = ReturnType<typeof userEvent.setup>;
+  const SHA = (n: number) => String(n).repeat(64);
+  const README: ProjectPageFileOffer = {
+    path: 'README.md', kind: 'readme', holds_text: true, sha256: SHA(1), may_take: true, project_page_path: null,
+  };
+  const STATE: ProjectPageFileOffer = {
+    path: 'state.md', kind: 'state', holds_text: true, sha256: SHA(2), may_take: true, project_page_path: null,
+  };
+  const LOG: ProjectPageFileOffer = {
+    path: 'log.md', kind: 'log', holds_text: false, sha256: SHA(3), may_take: true, project_page_path: null,
+  };
+  const CONTEXT: ProjectPageFileOffer = {
+    path: 'context.md', kind: 'context', holds_text: true, sha256: SHA(4), may_take: false, project_page_path: 'projects/auth/context.md',
+  };
+  const TITLE = 'Files that could be this project’s own pages';
+  const ONCE = 'You can’t undo making a file the project’s page in m0. Agents read and write that page as the project’s own.';
+  const offering = (...offers: ProjectPageFileOffer[]): Route => () => Response.json({ project_page_files: offers });
+
+  async function openDialog(user: User) {
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    return screen.findByRole('dialog', { name: DIALOG });
+  }
+
+  /* The radio group a file's choice sits in, named by the file's line. */
+  const choice = (dialog: HTMLElement, path: string) => within(dialog).getByRole('radiogroup', { name: new RegExp(`^${path.replace('.', '\\.')} `) });
+
+  it('asks the plan for the picked folder, then lists each file: Keep for one that holds text, Make for an empty one, and a kept page named', async () => {
+    const sent = sidecar({ get: () => Response.json(setting()), plan: offering(README, CONTEXT, STATE, LOG) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    const dialog = await openDialog(user);
+
+    expect(plans).toEqual([{ method: 'POST', url: PLAN_URL, body: { folder: PICKED } }]);
+    expect(sent.map((request) => request.method), 'the plan writes nothing').toEqual(['GET']);
+    expect(within(dialog).getByText(TITLE)).toBeVisible();
+    expect(within(choice(dialog, 'README.md')).getByRole('radio', { name: 'Make it the project’s README' })).not.toBeChecked();
+    expect(within(choice(dialog, 'README.md')).getByRole('radio', { name: 'Keep it as an ordinary page' })).toBeChecked();
+    expect(within(choice(dialog, 'state.md')).getByRole('radio', { name: 'Keep it as an ordinary page' })).toBeChecked();
+    expect(within(choice(dialog, 'log.md')).getByRole('radio', { name: 'Make it the project’s Log' })).toBeChecked();
+    expect(within(dialog).getAllByText('holds text')).toHaveLength(2);
+    expect(within(dialog).getByText('empty')).toBeVisible();
+    expect(within(dialog).queryByRole('radiogroup', { name: /^context\.md/ }), 'a kept file offers no choice').toBeNull();
+    expect(within(dialog).getByText('Cowork keeps it an ordinary page, since auth’s Context already holds what you or an agent wrote. That page stays at projects/auth/context.md.')).toBeVisible();
+    expect(within(dialog).getByText(ONCE)).toBeVisible();
+  });
+
+  it('sends the files left on Make as the hand-over, with the digest the plan read', async () => {
+    const sent = sidecar({ get: () => Response.json(setting()), plan: offering(README, CONTEXT, STATE, LOG), patch: () => Response.json(listing(4)) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    const dialog = await openDialog(user);
+    await user.click(within(choice(dialog, 'README.md')).getByRole('radio', { name: 'Make it the project’s README' }));
+    await user.click(within(choice(dialog, 'log.md')).getByRole('radio', { name: 'Keep it as an ordinary page' }));
+    await user.click(within(dialog).getByRole('button', { name: CONFIRM }));
+
+    await waitFor(() => expect(sent.filter((request) => request.method === 'PATCH')).toEqual([
+      { method: 'PATCH', url: FOLDER_URL, body: { folder: PICKED, hand_over: [{ path: 'README.md', sha256: SHA(1) }] } },
+    ]));
+  });
+
+  it('sends an empty file on its default Make, and nothing for files on Keep or kept', async () => {
+    const sent = sidecar({ get: () => Response.json(setting()), plan: offering(README, CONTEXT, LOG), patch: () => Response.json(listing(3)) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByRole('button', { name: CONFIRM }));
+
+    await waitFor(() => expect(sent.at(-1)).toEqual(
+      { method: 'PATCH', url: FOLDER_URL, body: { folder: PICKED, hand_over: [{ path: 'log.md', sha256: SHA(3) }] } }));
+  });
+
+  it('draws no list and no warning for a folder with no such file', async () => {
+    sidecar({ get: () => Response.json(setting()) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    const dialog = await openDialog(user);
+    expect(within(dialog).queryByText(TITLE)).toBeNull();
+    expect(within(dialog).queryByText(ONCE)).toBeNull();
+    expect(within(dialog).queryByRole('radiogroup')).toBeNull();
+  });
+
+  it('draws no warning when every file stays an ordinary page', async () => {
+    sidecar({ get: () => Response.json(setting()), plan: offering(CONTEXT) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    const dialog = await openDialog(user);
+    expect(within(dialog).getByText(TITLE)).toBeVisible();
+    expect(within(dialog).queryByText(ONCE)).toBeNull();
+  });
+
+  it('keeps Save folder… off while the plan reads, and opens the dialog once it answers', async () => {
+    const plan = held();
+    sidecar({ get: () => Response.json(setting()), plan: plan.route });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    expect(screen.getByRole('button', { name: SAVE })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: CHANGE })).toBeDisabled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    plan.answer(Response.json({ project_page_files: [LOG] }));
+    expect(await screen.findByRole('dialog', { name: DIALOG })).toBeVisible();
+  });
+
+  it.each([
+    ['a refusal', () => refused('library_folder_link'), 'This folder is a link. Pick the folder it points to.'],
+    ['a 500', () => new Response('boom', { status: 500 }), 'Couldn’t save that change. Try again.'],
+  ])('shows %s from the plan as the Save’s line, opens no dialog and keeps the pick', async (_name, answer, line) => {
+    const sent = sidecar({ get: () => Response.json(setting()), plan: answer });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+
+    expect(await screen.findByText(line)).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sent.map((request) => request.method)).toEqual(['GET']);
+    expect(screen.getByRole('button', { name: SAVE })).toBeEnabled();
+  });
+
+  it('shows a file that changed while the dialog was open, keeps the pick, and asks the plan again on the next Save folder…', async () => {
+    const sent = sidecar({
+      get: () => Response.json(setting()), plan: offering(LOG),
+      patch: () => refused('library_folder_project_pages_changed', { path: 'log.md' }),
+    });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByRole('button', { name: CONFIRM }));
+
+    expect(await screen.findByText('log.md changed while this dialog was open. Check the files and save again.')).toBeVisible();
+    expect(folderLine('~/auth-docs')).toHaveTextContent('Folder: ~/auth-docs');
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    expect(await screen.findByRole('dialog', { name: DIALOG })).toBeVisible();
+    expect(plans).toHaveLength(2);
+    expect(sent.filter((request) => request.method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('names each file a Save made the project’s page, above the hint, whenever the row reads the setting', async () => {
+    sidecar({ get: () => Response.json({ ...SAVED, project_page_files: [{ path: 'README.md', kind: 'readme' }, { path: 'log.md', kind: 'log' }] }) });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    const hint = await screen.findByText(HINT);
+    const readme = screen.getByText('README.md is this project’s README.');
+    const log = screen.getByText('log.md is this project’s Log.');
+    expect(readme.compareDocumentPosition(log) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(log.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(log).toHaveClass('text-xs', 'text-ink-3');
+  });
+
+  it('names the file the Save just made the project’s page', async () => {
+    const made = { ...SAVED, project_page_files: [{ path: 'log.md', kind: 'log' as const }] };
+    sidecar({ get: () => Response.json(setting()), plan: offering(LOG), patch: () => Response.json({ ...made, listed: 1, unlisted_files: 0, unread_folders: 0 }) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByRole('button', { name: CONFIRM }));
+    expect(await screen.findByText('log.md is this project’s Log.')).toBeVisible();
+  });
+});
+
 describe("the Factory group's rows", () => {
   it('draws the Library folder row after the memory folder, Worktrees and Extra folders, and Shared context last', async () => {
     sidecar({ get: () => Response.json(setting()) });
-    const { container } = render(<KindsRow projectId="alpha" onEdit={vi.fn()} />);
+    const { container } = render(<KindsRow projectId="alpha" projectName="alpha" onEdit={vi.fn()} />);
     await screen.findByText('Folder: Cowork’s data folder');
     expect((await screen.findByText('/worktrees')).parentElement).toHaveTextContent('Folder: /worktrees (the default)');
     await screen.findByText('No extra folders. Agents get only their worktrees.');
@@ -1016,7 +1197,7 @@ describe("the Factory group's rows", () => {
 
   it("names the Library folder row's Change folder… apart from the memory folder and Worktrees rows'", async () => {
     sidecar({ get: () => Response.json(setting()) });
-    render(<KindsRow projectId="alpha" onEdit={vi.fn()} />);
+    render(<KindsRow projectId="alpha" projectName="alpha" onEdit={vi.fn()} />);
     await screen.findByText('Folder: Cowork’s data folder');
     await screen.findByText('/worktrees');
     const buttons = screen.getAllByRole('button', { name: /^Change folder…/ });
@@ -1031,7 +1212,7 @@ describe("the Factory group's rows", () => {
     vi.mocked(readMemoryFolders).mockRejectedValueOnce(new Error('offline'));
     vi.mocked(readWorktreesFolder).mockRejectedValueOnce(new Error('offline'));
     sidecar({ get: () => Response.json({ detail: 'boom' }, { status: 500 }) });
-    render(<KindsRow projectId="alpha" onEdit={vi.fn()} />);
+    render(<KindsRow projectId="alpha" projectName="alpha" onEdit={vi.fn()} />);
     await screen.findByText('Couldn’t load this project’s kinds of work.');
     await screen.findByText('Couldn’t load the memory folder.');
     await screen.findByText('Couldn’t read the worktrees folder.');

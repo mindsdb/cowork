@@ -120,6 +120,8 @@ describe("the Library folder's answers", () => {
       { path: 'log.md', kind: 'log', sha256: 'b'.repeat(64), may_take: true, project_page_path: null }] }],
     ['an offer the Save may take that names the page that stays', { project_page_files: [
       { path: 'log.md', kind: 'log', holds_text: true, sha256: 'b'.repeat(64), may_take: true, project_page_path: 'log.md' }] }],
+    ['an offer the Save may not take that names no page', { project_page_files: [
+      { path: 'log.md', kind: 'log', holds_text: true, sha256: 'b'.repeat(64), may_take: false, project_page_path: null }] }],
     ['two offers of one kind', { project_page_files: [
       { path: 'log.md', kind: 'log', holds_text: true, sha256: 'b'.repeat(64), may_take: true, project_page_path: null },
       { path: 'LOG.md', kind: 'log', holds_text: true, sha256: 'c'.repeat(64), may_take: true, project_page_path: null }] }],
