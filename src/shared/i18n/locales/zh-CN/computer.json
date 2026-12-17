@@ -55,7 +55,7 @@
     "granted": "已允许",
     "notGranted": "未允许",
     "openSystemSettings": "打开系统设置",
-    "reopenNote": "允许屏幕录制后，macOS 可能会要求你退出并重新打开 MindsHub Cowork。",
+    "reopenNote": "允许屏幕录制后，macOS 可能会要求你退出并重新打开 {product}。",
     "shortcutTitle": "说话快捷键",
     "shortcutHelp": "按住说话，松开发送。",
     "shortcutToggle": "按一次开始聆听，再按一次发送。",

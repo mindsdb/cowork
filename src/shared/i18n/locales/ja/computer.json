@@ -55,7 +55,7 @@
     "granted": "許可済み",
     "notGranted": "未許可",
     "openSystemSettings": "システム設定を開く",
-    "reopenNote": "画面収録を許可したあと、macOS から MindsHub Cowork の終了と再起動を求められることがあります。",
+    "reopenNote": "画面収録を許可したあと、macOS から {product} の終了と再起動を求められることがあります。",
     "shortcutTitle": "話すためのショートカット",
     "shortcutHelp": "押したまま話し、離すと送信します。",
     "shortcutToggle": "1 回押すと聞き取りを開始し、もう一度押すと送信します。",

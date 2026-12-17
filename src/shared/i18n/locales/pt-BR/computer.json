@@ -55,7 +55,7 @@
     "granted": "Permitido",
     "notGranted": "Não permitido",
     "openSystemSettings": "Abrir Ajustes do Sistema",
-    "reopenNote": "Depois que você permitir a gravação de tela, o macOS pode pedir que você feche e abra o MindsHub Cowork de novo.",
+    "reopenNote": "Depois que você permitir a gravação de tela, o macOS pode pedir que você feche e abra o {product} de novo.",
     "shortcutTitle": "Atalho para falar",
     "shortcutHelp": "Segure para falar e solte para enviar.",
     "shortcutToggle": "Pressione uma vez para começar a ouvir e de novo para enviar.",

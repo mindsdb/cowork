@@ -55,7 +55,7 @@
     "granted": "Allowed",
     "notGranted": "Not allowed",
     "openSystemSettings": "Open System Settings",
-    "reopenNote": "After you allow Screen Recording, macOS may ask you to quit and reopen MindsHub Cowork.",
+    "reopenNote": "After you allow Screen Recording, macOS may ask you to quit and reopen {product}.",
     "shortcutTitle": "Talk shortcut",
     "shortcutHelp": "Hold it to talk, let go to send.",
     "shortcutToggle": "Press it once to start listening and again to send.",

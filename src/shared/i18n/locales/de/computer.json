@@ -55,7 +55,7 @@
     "granted": "Erlaubt",
     "notGranted": "Nicht erlaubt",
     "openSystemSettings": "Systemeinstellungen öffnen",
-    "reopenNote": "Nachdem Sie die Bildschirmaufnahme erlaubt haben, bittet macOS Sie möglicherweise, MindsHub Cowork zu beenden und neu zu öffnen.",
+    "reopenNote": "Nachdem Sie die Bildschirmaufnahme erlaubt haben, bittet macOS Sie möglicherweise, {product} zu beenden und neu zu öffnen.",
     "shortcutTitle": "Tastenkürzel zum Sprechen",
     "shortcutHelp": "Zum Sprechen halten, zum Senden loslassen.",
     "shortcutToggle": "Einmal drücken, um zuzuhören, und erneut, um zu senden.",

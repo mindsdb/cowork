@@ -55,7 +55,7 @@
     "granted": "Autorisé",
     "notGranted": "Non autorisé",
     "openSystemSettings": "Ouvrir Réglages Système",
-    "reopenNote": "Après avoir autorisé l'enregistrement de l'écran, macOS peut vous demander de quitter puis de rouvrir MindsHub Cowork.",
+    "reopenNote": "Après avoir autorisé l'enregistrement de l'écran, macOS peut vous demander de quitter puis de rouvrir {product}.",
     "shortcutTitle": "Raccourci pour parler",
     "shortcutHelp": "Maintenez-le pour parler, relâchez-le pour envoyer.",
     "shortcutToggle": "Appuyez une fois pour commencer l'écoute et une autre fois pour envoyer.",

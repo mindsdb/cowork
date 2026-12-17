@@ -9,6 +9,8 @@ import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 import { host } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { TALK_SHORTCUT_CHOICES } from '../../../../shared/computer-contract';
+import { STOCK_PRODUCT_NAME } from '../../../../shared/product-name';
+import { productName } from '../../../lib/deploymentBrand';
 
 /* Settings > Agent > Computer control ("Talk to your Mac", ENG-5748). Shown
    only on a macOS shell that ships the helper (host.supportsComputerControl).
@@ -133,7 +135,7 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
               </Section>
             );
           })}
-          <p className="m-0 pb-3 text-sm text-ink-3">{t('settings.reopenNote')}</p>
+          <p className="m-0 pb-3 text-sm text-ink-3">{t('settings.reopenNote', { product: productName(STOCK_PRODUCT_NAME) })}</p>
           <Section title={t('settings.shortcutTitle')} subtitle={status?.talk === 'none' ? t('settings.shortcutToggle') : t('settings.shortcutHelp')}>
             <Select
               value={shortcut}

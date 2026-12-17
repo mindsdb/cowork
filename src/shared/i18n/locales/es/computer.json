@@ -55,7 +55,7 @@
     "granted": "Permitido",
     "notGranted": "No permitido",
     "openSystemSettings": "Abrir Configuración del Sistema",
-    "reopenNote": "Después de permitir la grabación de pantalla, macOS puede pedirte que salgas de MindsHub Cowork y lo vuelvas a abrir.",
+    "reopenNote": "Después de permitir la grabación de pantalla, macOS puede pedirte que salgas de {product} y lo vuelvas a abrir.",
     "shortcutTitle": "Atajo para hablar",
     "shortcutHelp": "Mantenlo para hablar y suéltalo para enviar.",
     "shortcutToggle": "Púlsalo una vez para empezar a escuchar y otra vez para enviar.",

@@ -55,7 +55,7 @@
     "granted": "Consentito",
     "notGranted": "Non consentito",
     "openSystemSettings": "Apri Impostazioni di Sistema",
-    "reopenNote": "Dopo aver consentito la registrazione dello schermo, macOS potrebbe chiederti di chiudere e riaprire MindsHub Cowork.",
+    "reopenNote": "Dopo aver consentito la registrazione dello schermo, macOS potrebbe chiederti di chiudere e riaprire {product}.",
     "shortcutTitle": "Scorciatoia per parlare",
     "shortcutHelp": "Tienila premuta per parlare, rilasciala per inviare.",
     "shortcutToggle": "Premila una volta per iniziare ad ascoltare e di nuovo per inviare.",
