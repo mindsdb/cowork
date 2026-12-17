@@ -1,4 +1,3 @@
-import { Badge } from '../ui';
 import i18n from '../../../lib/i18n';
 import { scheduleStatus } from '../../lib/scheduleStatus';
 
@@ -25,14 +24,3 @@ export function scheduleStatusBadge(task, failedLabel = label('lastFailed')) {
   if (state === 'done') return { label: label('done'), variant: 'muted' };
   return { label: label('active'), variant: 'success' };
 }
-
-export function ScheduleStatusBadge({ task, failedLabel, ...props }) {
-  const status = scheduleStatusBadge(task, failedLabel);
-  return (
-    <Badge variant={status.variant} {...props}>
-      {status.label}
-    </Badge>
-  );
-}
-
-export default ScheduleStatusBadge;

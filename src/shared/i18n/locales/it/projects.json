@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {Ogni utilizzo smette di contare dopo 7 giorni, quindi non c'è un giorno fisso di azzeramento.} other {Ogni utilizzo smette di contare dopo 5 ore.}}"
       },
       "resetsAt": "Altro disponibile alle {time}.",
+      "resetDateTime": "{time} del {date}",
       "notInPlan": {
         "title": "Questo modello non è incluso nel tuo piano",
         "balanceOff": "Attiva l’uso del saldo in Fatturazione per usarlo alle tariffe API.",
@@ -529,7 +530,8 @@
       "requestTooLarge": "Questa richiesta supera il limite di dimensione. Prova a inviare meno contenuti."
     },
     "projectUploads": {
-      "notUploaded": "File non caricati: {files}."
+      "notUploaded": "File non caricati: {files}.",
+      "unsupportedType": "File non caricati: {files}. Archivi, eseguibili e immagini SVG non sono supportati."
     },
     "fileDrop": {
       "uploading": "Caricamento…"
@@ -552,6 +554,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {è limitato} budget {ha superato il budget} unavailable {non è disponibile} other {richiede crediti}}"
       },
       "operatorDefault": "Predefinito dell’operatore",
+      "auto": {
+        "desc": "Sceglie il modello migliore per ogni attività"
+      },
       "restricted": {
         "title": "Un amministratore della tua organizzazione ha limitato questo modello.",
         "tag": "Limitato"
@@ -617,13 +622,8 @@
       "switchStyle": "Passa allo stile {style}"
     },
     "conversationHistory": {
-      "thinkingDots": "Sto pensando...",
       "thinking": "Sto pensando…",
       "runningTask": "Esecuzione dell’attività…",
-      "finishedReasoning": "Ragionamento completato",
-      "updatedContext": "Contesto aggiornato",
-      "agentPhase": "{agent}: {phase}",
-      "agentWorking": "{agent} è al lavoro",
       "unexpectedError": "Si è verificato un errore imprevisto."
     },
     "cloudConnector": {

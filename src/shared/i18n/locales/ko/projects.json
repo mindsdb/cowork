@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {사용량은 7일이 지나면 더 이상 계산되지 않으므로 정해진 요일에 초기화되지 않습니다.} other {사용량은 5시간이 지나면 더 이상 계산되지 않습니다.}}"
       },
       "resetsAt": "{time}에 더 사용할 수 있습니다.",
+      "resetDateTime": "{date}, {time}",
       "notInPlan": {
         "title": "이 모델은 플랜에 포함되어 있지 않습니다",
         "balanceOff": "API 요금으로 사용하려면 결제에서 잔액 사용을 켜세요.",
@@ -529,7 +530,8 @@
       "requestTooLarge": "요청 크기가 한도를 초과했습니다. 전송할 내용을 줄여 보세요."
     },
     "projectUploads": {
-      "notUploaded": "업로드되지 않은 파일: {files}."
+      "notUploaded": "업로드되지 않은 파일: {files}.",
+      "unsupportedType": "업로드되지 않은 파일: {files}. 압축 파일, 실행 파일, SVG 이미지는 지원되지 않습니다."
     },
     "fileDrop": {
       "uploading": "업로드 중…"
@@ -552,6 +554,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {은(는) 제한되어 있습니다} budget {은(는) 예산을 초과했습니다} unavailable {은(는) 사용할 수 없습니다} other {에는 크레딧이 필요합니다}}"
       },
       "operatorDefault": "운영자 기본값",
+      "auto": {
+        "desc": "작업마다 가장 적합한 모델을 선택합니다"
+      },
       "restricted": {
         "title": "조직의 관리자가 이 모델을 제한했습니다.",
         "tag": "제한됨"
@@ -617,13 +622,8 @@
       "switchStyle": "{style} 스타일로 전환"
     },
     "conversationHistory": {
-      "thinkingDots": "생각 중...",
       "thinking": "생각 중…",
       "runningTask": "작업 실행 중…",
-      "finishedReasoning": "추론 완료",
-      "updatedContext": "컨텍스트 업데이트됨",
-      "agentPhase": "{agent}: {phase}",
-      "agentWorking": "{agent} 작업 중",
       "unexpectedError": "예기치 않은 오류가 발생했습니다."
     },
     "cloudConnector": {

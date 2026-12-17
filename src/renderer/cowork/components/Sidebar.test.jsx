@@ -211,6 +211,37 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     }
   });
 
+  // ENG-5491: reaching the button refreshes the list behind it, and a task
+  // running anywhere shows the working dot.
+  it('asks for a fresh list as the pointer reaches the rail\'s all-tasks button, and marks running tasks', () => {
+    vi.useFakeTimers();
+    try {
+      hostMock.isWeb = false;
+      const onPeekTasks = vi.fn();
+      const tasks = [
+        { id: 'run', title: 'Running elsewhere', updatedAt: '2026-01-02T00:00:00Z' },
+        { id: 'idle', title: 'Done', updatedAt: '2026-01-01T00:00:00Z' },
+      ];
+      render(<Sidebar {...baseProps} tasks={tasks} inFlightIds={new Set(['run'])} onPeekTasks={onPeekTasks} collapsed onToggleCollapsed={vi.fn()} />);
+      fireEvent.mouseEnter(screen.getByRole('button', { name: 'View all tasks and conversations' }));
+      expect(onPeekTasks).toHaveBeenCalledTimes(1);
+      act(() => { vi.advanceTimersByTime(200); });
+      const [running, done] = screen.getAllByRole('listitem');
+      expect(within(running).getByLabelText('Active')).toBeInTheDocument();
+      expect(within(done).queryByLabelText('Active')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks for a fresh list on hover even before there are tasks to peek at', () => {
+    hostMock.isWeb = false;
+    const onPeekTasks = vi.fn();
+    render(<Sidebar {...baseProps} tasks={[]} onPeekTasks={onPeekTasks} collapsed onToggleCollapsed={vi.fn()} />);
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'View all tasks and conversations' }));
+    expect(onPeekTasks).toHaveBeenCalledTimes(1);
+  });
+
   it('tints the rail\'s New task like the full sidebar\'s, and only that button', () => {
     hostMock.isWeb = false;
     render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} onNavigate={vi.fn()} />);

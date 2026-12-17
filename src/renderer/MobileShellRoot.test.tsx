@@ -98,6 +98,22 @@ describe('MobileShellRoot', () => {
     expect(screen.queryByTestId('app')).toBeNull();
   });
 
+  it('explains an interrupted Android browser sign-in and lets the user retry', async () => {
+    const pending = client({ login: () => new Promise<void>(() => {}) });
+    const first = render(<ShellSignIn auth={pending} android />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with MindsHub' }));
+    first.unmount();
+
+    const next = client();
+    const restarted = render(<ShellSignIn auth={next} android />);
+    expect(screen.getByRole('alert').textContent).toContain('Sign-in was interrupted');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign in with MindsHub' })); });
+    expect(next.login).toHaveBeenCalledOnce();
+    restarted.unmount();
+    render(<ShellSignIn auth={next} android />);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('renders the app once signed in', () => {
     providerState.authenticated = true;
     renderRoot();

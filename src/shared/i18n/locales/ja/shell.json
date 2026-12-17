@@ -434,16 +434,6 @@
     "signedIn": "サインイン済み",
     "logOut": "ログアウト"
   },
-  "dispatch": {
-    "qrAriaLabel": "装飾用のペアリングコード",
-    "defaultAgent": "エージェント",
-    "title": "Dispatch",
-    "heading": "{product} Mobileアプリとペアリング",
-    "body": "モバイルアプリを使えば、デスクトップで作業中の{agent}とやり取りできます。コードをスキャンして、スマートフォンにアプリをダウンロードしてください。",
-    "signedIn": "スマートフォンでサインインしました",
-    "comingSoon": "近日公開",
-    "later": "後で設定"
-  },
   "tasks": {
     "sort": {
       "recent": "最近",
@@ -573,6 +563,7 @@
     "balanceShortPaying": "残高 · 支払い中",
     "balanceEmpty": "残高がありません",
     "balanceUseOff": "残高の利用はオフです",
+    "balanceUnknown": "残高を確認できませんでした",
     "useBalance": "残高を利用",
     "noLimits": "利用上限なし",
     "loading": "利用状況を読み込み中",
@@ -584,7 +575,12 @@
       "limitSpent": "現在、利用枠を使い切っています",
       "limitSpentAt": "利用枠: {time}にさらに利用可能",
       "planLimitSpent": "現在、プランの上限に達しています",
-      "planLimitSpentAt": "プランの上限: {time}にさらに利用可能"
+      "planLimitSpentAt": "プランの上限: {time}にさらに利用可能",
+      "outsideFreeNamed": "{count, plural, other {{models}は無料枠に含まれていません}}",
+      "outsidePlanNamed": "{count, plural, other {{models}は{tier, select, plus {Plus プラン} pro {Pro プラン} other {ご利用のプラン}}に含まれていません}}",
+      "mixedFree": "{model}は無料枠に含まれていないため、残高から支払われます",
+      "mixedPlan": "{model}はプランに含まれていないため、残高から支払われます",
+      "mixedBlocked": "{model}は実行できません: 残高で支払えません"
     },
     "pausedUntil": "{time}までタスクは一時停止します。",
     "paused": "現在、タスクは一時停止しています。",
@@ -593,7 +589,9 @@
       "plan": "{tier, select, plus {Plus プラン} pro {Pro プラン} other {ご利用のプラン}}",
       "free": "無料枠",
       "balance": "残高",
-      "orgBalance": "組織の残高"
+      "orgBalance": "組織の残高",
+      "freeAndBalance": "無料枠と残高",
+      "planAndBalance": "{tier, select, plus {Plus プラン} pro {Pro プラン} other {ご利用のプラン}}と残高"
     },
     "balance": "残高",
     "askOwner": "組織の管理者に残高の追加を依頼してください。",
@@ -605,6 +603,9 @@
       "title": "利用状況を読み込めませんでした",
       "body": "読み込めるようになると、利用状況が再び表示されます。",
       "tryAgain": "再試行"
-    }
+    },
+    "mixedBlockedNote": "残高を追加するまで{model}は実行できません。{other}は引き続き単独で使用できます。",
+    "mixedBlockedBalanceOffNote": "残高の利用がオフの間は{model}を実行できません。{other}は引き続き単独で使用できます。",
+    "addFunds": "残高を追加"
   }
 }

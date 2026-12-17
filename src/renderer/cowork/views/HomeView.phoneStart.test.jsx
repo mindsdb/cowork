@@ -189,9 +189,8 @@ describe('Home on a phone, arriving with a start', () => {
     await user.type(screen.getByPlaceholderText(MAKE), 'A talk on our Q3 results{Enter}');
     expect(props.onSend).toHaveBeenCalledTimes(1);
     expect(startsGroup()).toBeNull();
-    // A phone's normal Home is the box alone, with no use case bubbles.
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Create slides' })).toBeNull();
+    expect(within(screen.getByRole('group', { name: 'Task types' })).getByRole('button', { name: 'Create slides' })).toBeVisible();
   });
 
   it('is normal Home on the next visit', () => {
@@ -200,9 +199,8 @@ describe('Home on a phone, arriving with a start', () => {
     unmount();
     render(<PhoneHome props={baseProps()} />);
     expect(startsGroup()).toBeNull();
-    // A phone's normal Home is the box alone, with no use case bubbles.
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Create slides' })).toBeNull();
+    expect(within(screen.getByRole('group', { name: 'Task types' })).getByRole('button', { name: 'Create slides' })).toBeVisible();
   });
 
   it('opens Slides with no starts for a link without a start', () => {
@@ -220,10 +218,10 @@ describe('Home on a phone, arriving with a start', () => {
     expect(screen.queryByTestId('start-attach')).toBeNull();
   });
 
-  it('shows neither starts nor use case bubbles without an arrival', () => {
+  it('shows the regular action grid without start options when there is no arrival', () => {
     render(<PhoneHome props={baseProps()} />);
     expect(startsGroup()).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Create slides' })).toBeNull();
+    expect(within(screen.getByRole('group', { name: 'Task types' })).getByRole('button', { name: 'Create slides' })).toBeVisible();
     expect(screen.queryByText('Sample prompts')).toBeNull();
   });
 

@@ -22,19 +22,20 @@
       "copyResponse": "回答をコピー",
       "agentFallback": "エージェント",
       "submittedData": "送信したデータ",
-      "plan": "計画"
+      "deckCopyPptx": "このプレゼンテーションの編集できる PowerPoint のコピーを作成して。",
+      "deckCopyGoogleSlides": "このプレゼンテーションの Google スライドのコピーを作成して。",
+      "plan": "計画",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} がこの返信を {model} に振り分けました",
+      "servedModelAlso": "ほかに使用: {models}"
     },
     "incomplete": {
-      "spendCeiling": "途中で停止しました：このタスクはトークン予算の上限に達しました。",
-      "roundCap": "途中で停止しました：このタスクはステップ数の上限に達しました。",
-      "handbackBudget": "途中で停止しました：タスクの完了前に自動継続の回数を使い切りました。",
-      "handbackVerifierFailure": "途中で停止しました：エージェントがタスクの完了を確認できませんでした。",
-      "handbackStuck": "途中で停止しました：エージェントがタスクの行き詰まりを判断しました。",
-      "retryExhausted": "途中で停止しました：タスクが繰り返し失敗しました。",
+      "spendCeiling": "このタスクのトークン上限で停止しました。「続けて」と返信すると、中断したところから再開します。",
+      "roundCap": "このタスクのステップ数の上限で停止しました。「続けて」と返信すると、中断したところから再開します。",
+      "timeLimit": "このタスクの時間制限で停止しました。「続けて」と返信すると、中断したところから再開します。",
       "questionUnanswered": "途中で停止しました：質問への回答がありませんでした。",
-      "contentFilter": "途中で停止しました：モデルのコンテンツフィルターにより回答がブロックされました。",
-      "userStopped": "停止しました。",
-      "fallback": "完了前に停止しました。"
+      "contentFilter": "モデルの安全フィルターにより、この回答の一部がブロックされました。依頼の言い方を変えてお試しください。",
+      "userStopped": "停止しました。"
     },
     "figureFile": {
       "attachedFile": "添付ファイル",
@@ -297,6 +298,7 @@
     "attachment": {
       "connector": "コネクタ",
       "image": "画像",
+      "imageRef": "画像 {n}",
       "file": "ファイル",
       "queued": "待機中",
       "remove": "添付ファイルを削除"
@@ -704,6 +706,8 @@
       "placeholder": "サンプルを選ぶか、自分のタスクを入力してください"
     },
     "samplePrompts": "プロンプトの例",
+    "startNew": "新しいタスクを始める",
+    "allActions": "すべてのアクション",
     "pillsAriaLabel": "タスクの種類",
     "own-work": {
       "chipLabel": "自分の仕事",
@@ -875,6 +879,7 @@
     "noMicrophone": "マイクが見つかりません。",
     "couldNotStart": "音声通話を開始できませんでした。",
     "endedReason": "通話が終了しました（{reason}）。",
+    "endedZdr": "データ保持ゼロが有効になったため、通話を終了しました。",
     "needsCredits": "音声モードを使うには、アカウントにクレジットを追加してください。",
     "needsCreditsMobile": "音声モードにはアカウントのクレジットが必要です。",
     "addCredits": "クレジットを追加",

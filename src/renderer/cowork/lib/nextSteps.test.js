@@ -92,6 +92,14 @@ describe('resultKinds', () => {
   it('finds an artifact made in a step', () => {
     expect(resultKinds({ answer: answer({ steps: [{ badge: 'Artifact' }] }) })).toEqual([RESULT_KIND.ARTIFACT]);
   });
+
+  it('counts an artifact only when its file was made', () => {
+    const step = (fileCount) => ({ badge: 'Artifact', data: { fileCount } });
+    expect(resultKinds({ answer: answer({ steps: [step(1)] }) })).toEqual([RESULT_KIND.ARTIFACT]);
+    expect(resultKinds({ answer: answer({ steps: [step(0)] }) })).toEqual([RESULT_KIND.OTHER]);
+    expect(resultKinds({ answer: answer({ artifact: { id: 'x', fileCount: 0 } }) })).toEqual([RESULT_KIND.OTHER]);
+    expect(resultKinds({ answer: answer({ steps: [step(1), step(0)] }) })).toEqual([RESULT_KIND.ARTIFACT]);
+  });
 });
 
 describe('nextStepsFor', () => {
@@ -166,6 +174,11 @@ describe('nextStepsFor', () => {
     expect(nextStepsFor({ ...first, answer: answer({ artifact: { id: 'x' }, content: TABLE }) }).steps).toEqual([]);
   });
 
+  it('offers a page when the file the turn registered was never made', () => {
+    const reply = answer({ content: TABLE, steps: [{ badge: 'Artifact', data: { fileCount: 0 } }] });
+    expect(nextStepsFor({ ...first, answer: reply }).steps).toContain(NEXT_STEP.MAKE_PAGE);
+  });
+
   it('keeps the steps an artifact card does not cover', () => {
     expect(nextStepsFor({ firstUserText: EXAMPLE_PROMPT, ...first, answer: answer({ artifact: { id: 'x' } }) }).steps)
       .toEqual([NEXT_STEP.OWN_DATA]);
@@ -206,8 +219,21 @@ describe('offersNextSteps', () => {
     expect(offersNextSteps({ ...base, answer: answer({ incompleteReason: 'round_cap' }) })).toBe(false);
     expect(offersNextSteps({ ...base, answer: answer({ content: '' }) })).toBe(false);
     expect(offersNextSteps({ ...base, answer: answer({ content: '', artifact: { id: 'x' } }) })).toBe(true);
+    expect(offersNextSteps({ ...base, answer: answer({ content: '', artifact: { id: 'x', fileCount: 0 } }) })).toBe(false);
     expect(offersNextSteps({ ...base, answer: { role: 'user', content: 'hi' } })).toBe(false);
   });
+
+  it('offers next steps when only the completion check failed to give a verdict, or the reason is unknown', () => {
+    expect(offersNextSteps({ ...base, answer: answer({ incompleteReason: 'handback_verifier_failure' }) })).toBe(true);
+    expect(offersNextSteps({ ...base, answer: answer({ incompleteReason: 'something_new' }) })).toBe(true);
+  });
+
+  it.each(['handback_stuck', 'handback_budget', 'retry_exhausted', 'spend_ceiling', 'time_limit', 'content_filter', 'user_stopped'])(
+    'offers nothing when %s left the work unfinished',
+    (reason) => {
+      expect(offersNextSteps({ ...base, answer: answer({ incompleteReason: reason }) })).toBe(false);
+    },
+  );
 
   it('offers nothing while a question waits for an answer', () => {
     const asking = answer({ steps: [{ badge: 'AskUser', data: {} }] });

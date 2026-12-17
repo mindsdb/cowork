@@ -68,5 +68,3 @@ export function ModeSwitch({ ariaLabel, value, options, onChange, className = ''
     </Toolbar.Root>
   );
 }
-
-export default ModeSwitch;

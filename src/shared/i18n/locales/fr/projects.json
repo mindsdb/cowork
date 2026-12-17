@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {Chaque utilisation cesse de compter 7 jours après, il n'y a donc pas de jour fixe de réinitialisation.} other {Chaque utilisation cesse de compter 5 heures après.}}"
       },
       "resetsAt": "Plus disponible à {time}.",
+      "resetDateTime": "{time} le {date}",
       "notInPlan": {
         "title": "Ce modèle n’est pas inclus dans votre forfait",
         "balanceOff": "Activez l’utilisation du solde dans Facturation pour l’utiliser aux tarifs de l’API.",
@@ -529,7 +530,8 @@
       "requestTooLarge": "Cette requête dépasse la taille maximale autorisée. Essayez d’envoyer moins de contenu."
     },
     "projectUploads": {
-      "notUploaded": "Fichiers non importés : {files}."
+      "notUploaded": "Fichiers non importés : {files}.",
+      "unsupportedType": "Fichiers non importés : {files}. Les archives, les exécutables et les images SVG ne sont pas pris en charge."
     },
     "fileDrop": {
       "uploading": "Importation…"
@@ -552,6 +554,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {est restreint} budget {a dépassé le budget} unavailable {est indisponible} other {nécessite des crédits}}"
       },
       "operatorDefault": "Valeur par défaut de l’opérateur",
+      "auto": {
+        "desc": "Choisit le meilleur modèle pour chaque tâche"
+      },
       "restricted": {
         "title": "Un administrateur de votre organisation a restreint ce modèle.",
         "tag": "Restreint"
@@ -617,13 +622,8 @@
       "switchStyle": "Passer au style {style}"
     },
     "conversationHistory": {
-      "thinkingDots": "Réflexion...",
       "thinking": "Réflexion…",
       "runningTask": "Exécution de la tâche…",
-      "finishedReasoning": "Réflexion terminée",
-      "updatedContext": "Contexte mis à jour",
-      "agentPhase": "{agent} : {phase}",
-      "agentWorking": "{agent} travaille",
       "unexpectedError": "Une erreur inattendue s’est produite."
     },
     "cloudConnector": {

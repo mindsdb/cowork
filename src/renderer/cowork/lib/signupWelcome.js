@@ -5,7 +5,7 @@
 //   /?welcome=1&from=desktop    signed up from the desktop app
 //
 // Like consoleHandoff.js, the marker is read before the Keycloak redirect
-// (web-main.tsx's redirectUri is the bare pathname, so the query string does
+// (web-main.tsx's redirectUri is the site root, so the query string does
 // not survive login), held in sessionStorage for that one round trip, and
 // stripped from the address bar so a reload never shows it again. Home takes
 // it exactly once. It is never written anywhere that outlives the tab.
@@ -44,7 +44,7 @@ export function captureSignupWelcome(loc = window.location, storage = sessionSto
 
 /** Return the pending welcome and forget it, so it applies exactly once. */
 export function takeSignupWelcome(storage = sessionStore(), now = Date.now()) {
-  let raw = null;
+  let raw;
   try {
     raw = storage?.getItem(STORAGE_KEY) ?? null;
     storage?.removeItem(STORAGE_KEY);

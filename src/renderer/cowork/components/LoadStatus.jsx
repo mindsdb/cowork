@@ -51,5 +51,3 @@ export function LoadStatus({ status, what, onRetry }) {
     </div>
   );
 }
-
-export default LoadStatus;

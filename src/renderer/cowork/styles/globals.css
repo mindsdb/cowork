@@ -25,6 +25,23 @@
   font-display: swap;
   src: url('/fonts/InterVariable-Italic.woff2') format('woff2-variations');
 }
+/* Nunito: a font a doc's theme may pick (components/doc); the app's own look
+   never uses it. Loaded only once something is drawn in it. Licence:
+   /fonts/Nunito-OFL.txt. */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url('/fonts/NunitoVariable.woff2') format('woff2-variations');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: italic;
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url('/fonts/NunitoVariable-Italic.woff2') format('woff2-variations');
+}
 /* ─── Design System Tokens ───────────────────────────────────────────────── */
 /* ─── Font stack — two families, three jobs ────────────────────────────────
    Per the design guideline:
@@ -109,7 +126,9 @@
 
 /* ─── Light mode (default) ────────────────────────────────────────────────
    Tokens follow the design guideline (type-and-buttons-light.html). */
-body, body[data-theme="light"] {
+/* A themed doc's page (.doc-themed, DocPane) takes this block's colours when
+   its theme is light, whatever the app's theme. */
+body, body[data-theme="light"], .doc-themed[data-scheme="light"] {
   /* Tell Chromium which scheme native form controls should render in.
      Without this, Windows draws <select> dropdown popups with light
      system chrome regardless of theme — in dark mode the pale option
@@ -307,7 +326,7 @@ body, body[data-theme="light"] {
 /* ─── Dark mode ──────────────────────────────────────────────────────────
    Tokens follow type-and-buttons-dark.html — deep-night surfaces, neon
    cyan accent (#22D3EE), readable cool whites, glow on emphasis only. */
-body[data-theme="dark"] {
+body[data-theme="dark"], .doc-themed[data-scheme="dark"] {
   /* Dark counterpart of the light block's color-scheme — keeps the
      Windows-drawn <select> popup on dark system chrome so options stay
      readable instead of looking greyed out. */
@@ -439,6 +458,29 @@ body[data-theme="dark"] {
   --tone-purple-bg: #2E2346; --tone-purple-ink: #CDB8F3;
   --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500;
   --series-5: #d55181; --series-6: #008300; --series-7: #9085e9; --series-8: #e66767;
+}
+
+/* A themed doc takes the scheme's colours only: radii and shadows stay the
+   app's, including a custom theme's set inline on body (customTheme.ts). */
+.doc-themed[data-scheme] {
+  --r-2: inherit;
+  --r-sm: inherit;
+  --r: inherit;
+  --r-8: inherit;
+  --r-lg: inherit;
+  --r-12: inherit;
+  --r-xl: inherit;
+  --r-24: inherit;
+  --r-pill: inherit;
+  --sh-1: inherit;
+  --sh-2: inherit;
+  --sh-3: inherit;
+  --sh-popup: inherit;
+  --sh-modal: inherit;
+  --ring: inherit;
+  --surface-glass-blur: inherit;
+  --glow: inherit;
+  --shadow-sm: inherit;
 }
 
 /* Emphasis in dark mode: bold is the brightest ink, italics stay italic.
@@ -804,12 +846,6 @@ a[href],
 .icon-btn > svg { pointer-events: none; }
 .icon-btn:hover { background: var(--stone-150); color: var(--text-strong); }
 .icon-btn.active { background: var(--stone-200); color: var(--text-strong); }
-
-/* Lightweight hover utilities for inline-styled buttons that only need
-   a tinted background on hover without a full component class. */
-.hover-tint { transition: background var(--dur-hover), color var(--dur-hover); }
-.hover-tint:hover { background: color-mix(in srgb, var(--ink) 5%, transparent) !important; }
-.hover-tint-text:hover { color: var(--ink) !important; }
 
 .kbd {
   display: inline-flex; align-items: center; justify-content: center;
@@ -2182,8 +2218,10 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   color: var(--ink-2);
   background: var(--surface-3);
 }
+.usage-gauge__badge.is-quiet { background: var(--ink-3); }
 .usage-gauge__badge.is-warn { background: var(--warning); }
 .usage-gauge__badge.is-danger { background: var(--danger); }
+.usage-gauge__coin.is-quiet { border-color: var(--ink-3); color: var(--ink-3); background: transparent; }
 .usage-gauge__coin.is-warn { border-color: var(--warning); color: var(--warning-text); background: var(--warning-bg); }
 .usage-gauge__coin.is-danger { border-color: var(--danger); color: var(--danger-text); background: var(--danger-bg); }
 .usage-gauge__coin.is-error { border-style: dashed; border-color: var(--ink-3); color: var(--ink-3); background: transparent; }
@@ -2316,13 +2354,6 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
   align-items: center;
   gap: 6px;
   background: transparent;
-}
-.anton-sidebar__footer-divider {
-  display: inline-block;
-  width: 1px;
-  height: 18px;
-  flex-shrink: 0;
-  background: var(--line);
 }
 .backend-status-control {
   display: inline-flex;
@@ -2502,6 +2533,11 @@ body[data-theme="dark"] .chrome-btn--small.is-on {
   right: 60px;
   bottom: auto;
 }
+/* New task has no panel button in that corner; its own actions sit there
+   (.home-upgrade-actions, HomeView.jsx). The row takes the corner on their
+   line and they start past it, so neither covers the other. */
+body:has(.home-upgrade-actions) .floating-toggle-row--top-right { top: 12px; right: 14px; }
+body:has(.floating-toggle-row--top-right) .home-upgrade-actions { right: 54px; }
 /* The new-task screens' Cowork | Compare | Code switch (ENG-4923). */
 .code-start-mode-row { display: flex; justify-content: flex-end; margin-top: -4px; }
 /* Switching mode fades the new view in rather than cutting to it. Opacity
@@ -2533,32 +2569,6 @@ body[data-theme="dark"] .floating-toggle:hover {
   color: var(--accent);
   box-shadow: 0 0 18px rgba(34,211,238,0.3);
 }
-/* Coding Mode toggle — deliberately bare (no border/background box) so it
-   reads as a status glyph next to the boxed Display Settings button, not a
-   second button of the same weight. Greyed out (--ink-4) when off, lit
-   accent when on; toggles coding mode directly on click (no modal). */
-.coding-mode-toggle {
-  width: 32px;
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: 0;
-  color: var(--ink-4);
-  cursor: pointer;
-  transition: color var(--dur-hover), opacity var(--dur-hover);
-}
-.coding-mode-toggle:hover {
-  color: var(--ink-2);
-}
-.coding-mode-toggle.is-on {
-  color: var(--accent);
-}
-.coding-mode-toggle.is-on:hover {
-  opacity: 0.85;
-}
-
 /* Hide focus ring on mouse-clicked buttons so a stray Space/Enter
    later in the session doesn't re-trigger the last-clicked nav item.
    :focus-visible keeps the ring for true keyboard navigation. */
@@ -2652,116 +2662,6 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 @keyframes failed-pop {
   0%   { opacity: 0; transform: translate(-50%, 4px) scale(0.92); }
   100% { opacity: 1; transform: translate(-50%, 0)   scale(1);    }
-}
-
-/* ─── Dispatch pairing ──────────────────────────────────────────────────── */
-.dispatch-view {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg);
-  color: var(--ink);
-}
-.dispatch-top {
-  height: 64px;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  padding: 0 28px;
-  font-size: var(--text-base);
-  font-weight: 650;
-  color: var(--ink);
-}
-.dispatch-content {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
-.dispatch-pair {
-  width: 100%;
-  max-width: 520px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-.dispatch-illustration {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 28px;
-  color: var(--ink);
-}
-.dispatch-illustration svg {
-  display: block;
-  flex: 0 0 auto;
-}
-.dispatch-signal {
-  color: #c96442;
-}
-.dispatch-pair h1 {
-  margin: 0 0 14px;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 34px;
-  line-height: 1.15;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--ink);
-}
-.dispatch-pair p {
-  max-width: 420px;
-  margin: 0 0 28px;
-  color: var(--ink-3);
-  font-size: var(--text-md);
-  line-height: 1.55;
-}
-.dispatch-qr {
-  width: 220px;
-  height: 220px;
-  margin-bottom: 28px;
-  padding: 14px;
-  border-radius: var(--r-8);
-  background: #fff;
-  box-shadow: 0 1px 0 rgba(0,0,0,0.02);
-}
-.dispatch-qr svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.dispatch-actions {
-  width: 340px;
-  max-width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-@media (max-width: 760px) {
-  .dispatch-top {
-    height: 56px;
-    padding: 0 20px;
-  }
-  .dispatch-content {
-    align-items: flex-start;
-    padding: 28px 18px;
-    overflow-y: auto;
-  }
-  .dispatch-illustration {
-    gap: 10px;
-    margin-bottom: 22px;
-  }
-  .dispatch-pair h1 {
-    font-size: var(--text-2xl);
-  }
-  .dispatch-qr {
-    width: 190px;
-    height: 190px;
-  }
 }
 
 /* ─── Attachments / Context ─────────────────────────────────────────────── */
@@ -2904,11 +2804,12 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 
 .mshell__top {
   flex: 0 0 auto;
-  height: 52px;
+  height: 56px;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 0 8px;
+  padding-inline-end: 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--border-subtle);
   position: relative;
@@ -2918,46 +2819,14 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 .mshell__title {
   flex: 1;
   min-width: 0;
-  text-align: left;
-  font-size: var(--text-md);
-  font-weight: 600;
+  text-align: start;
   color: var(--text-strong);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   padding: 0 4px;
 }
-/* In a chat the title is a button: it opens the task menu. */
-.mshell__title--menu {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 36px;
-  padding: 0 8px;
-  margin-left: -4px;
-  border: 0;
-  border-radius: var(--r-lg);
-  background: transparent;
-  font: inherit;
-  font-size: var(--text-md);
-  font-weight: 600;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--dur-hover) ease;
-}
-.mshell__title--menu:active { background: var(--surface-2); }
-.mshell__title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.mshell__title-chev { flex-shrink: 0; display: inline-flex; color: var(--ink-3); }
-
-/* The right side: theme, browser, then the call in the corner. */
-.mshell__actions {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-right: 2px;
-}
-.mshell__icon-btn {
+.mshell__header-action {
   width: 40px;
   height: 40px;
   border-radius: 999px;
@@ -2972,32 +2841,13 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
-.mshell__icon-btn:active { background: var(--surface-2); color: var(--ink); }
-
-/* The voice call: a round, tinted button in the corner, so it reads as the
-   thing to tap rather than one more glyph. Solid accent, with a soft ring,
-   while a call runs. */
+.mshell__header-action:active { background: var(--surface-2); }
 .mshell__call {
-  position: relative;
-  width: 38px;
-  height: 38px;
-  margin-left: 4px;
-  border-radius: 999px;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--accent);
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
   background: var(--accent-bg);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    transform var(--dur-hover) var(--ease-out),
-    background-color var(--dur-hover) ease,
-    color var(--dur-hover) ease,
-    box-shadow var(--dur-hover) ease;
 }
 .mshell__call:active { transform: scale(0.92); }
 .mshell__call.is-live {
@@ -3017,7 +2867,7 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
   .mshell__call.is-live { animation: none; }
 }
 body[data-skin="8bit"] .mshell__call,
-body[data-skin="8bit"] .mshell__icon-btn { border-radius: 0; }
+body[data-skin="8bit"] .mshell__header-action { border-radius: 0; }
 
 /* A full-screen sheet on a phone: a modal there (.modal-sheet, ui/Modal) and
    the doc beside a chat (.phone-sheet, DocColumn). It fills the box the
@@ -3057,11 +2907,13 @@ html[data-keyboard] .phone-sheet { padding-bottom: 0; }
 .mshell-recents__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 4px 6px 14px; }
 .mshell-recents__label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-4); }
 .mshell-recents__more {
+  min-height: 44px;
   border: 0; background: transparent; padding: 2px 4px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 500;
   color: var(--accent); -webkit-tap-highlight-color: transparent;
 }
 .mshell-recent-chats { padding-left: 4px; border-left: 1px solid var(--line); display: flex; flex-direction: column; }
 .mshell-recent-chat {
+  min-height: 44px;
   display: block; width: 100%; padding: 7px 12px 7px 10px; border: 0; border-radius: var(--r-sm, 6px);
   background: transparent; cursor: pointer; text-align: left; font: inherit; font-size: 13.5px; color: var(--ink-2);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-tap-highlight-color: transparent;
@@ -3086,7 +2938,7 @@ body[data-skin="8bit"] .mshell-recent-chats { border-left-width: 2px; }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   padding: 0;
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--dur-hover) ease;
@@ -3094,8 +2946,8 @@ body[data-skin="8bit"] .mshell-recent-chats { border-left-width: 2px; }
 .mshell__hamburger:active { background: var(--surface-2); }
 .mshell__hamburger span {
   display: block;
-  width: 17px;
-  height: 1.5px;
+  width: 16px;
+  height: 1px;
   background: var(--text-default);
   border-radius: var(--r-2);
   transform-origin: center;
@@ -3105,16 +2957,16 @@ body[data-skin="8bit"] .mshell-recent-chats { border-left-width: 2px; }
     width var(--dur-layout) var(--ease-out);
 }
 .mshell__hamburger.is-open span:nth-child(1) {
-  transform: translateY(6.5px) rotate(45deg);
-  width: 18px;
+  transform: translateY(5px) rotate(45deg);
+  width: 16px;
 }
 .mshell__hamburger.is-open span:nth-child(2) {
   opacity: 0;
   transform: scaleX(0);
 }
 .mshell__hamburger.is-open span:nth-child(3) {
-  transform: translateY(-6.5px) rotate(-45deg);
-  width: 18px;
+  transform: translateY(-5px) rotate(-45deg);
+  width: 16px;
 }
 
 .mshell__body {
@@ -3401,7 +3253,6 @@ body[data-theme="dark"] .mshell__drawer-title {
   text-overflow: ellipsis;
   padding: 0 4px;
 }
-.settings-mobile__spacer { display: inline-block; width: 40px; height: 40px; }
 .settings-mobile__body {
   flex: 1;
   min-height: 0;
@@ -3582,6 +3433,7 @@ body[data-theme="dark"] .mshell__drawer-title {
     grid-template-columns: minmax(0, 1fr) !important;
     grid-template-rows: 1fr !important;
   }
+  .project-detail-root .composer-frame { border-width: 2px; }
   .project-detail-rail { display: none !important; }
   .project-detail-rail-toggle,
   .project-detail-rail-toggle-row { display: none !important; }
@@ -3612,51 +3464,6 @@ body[data-theme="dark"] .mshell__drawer-title {
      counters) — no value on a phone. */
   .settings-hide-mobile { display: none !important; }
 
-  /* Schedule detail (a scheduled task's full page) — desktop crams
-     three actions (Enable / Edit / Run now) plus a long title into
-     one row, and the Health card puts three metric tiles inline
-     with the description. Both go to two-row stacked layouts on a
-     phone. Outer gutters tighten too. */
-  .sched-body {
-    padding: 4px 14px calc(96px + env(safe-area-inset-bottom, 0)) !important;
-  }
-  .sched-hero,
-  .sched-health {
-    padding: 14px 14px !important;
-    border-radius: var(--r-12) !important;
-  }
-  /* Hero top row: title block on top, action toolbar wraps to next
-     line so each control gets a proper tap target instead of being
-     squeezed against the title. */
-  .sched-hero-top {
-    flex-direction: column !important;
-    align-items: stretch !important;
-  }
-  .sched-hero-actions {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    gap: 8px !important;
-    width: 100% !important;
-  }
-  .sched-hero-actions > * { flex: 0 0 auto; }
-  /* Run now is the primary action — let it grow to fill the row's
-     remaining width so it reads as the dominant CTA. */
-  .sched-hero-actions > .btn.primary { flex: 1 1 auto; justify-content: center; }
-
-  /* Health top row: description on top, metric tiles on their own
-     row with even spacing. */
-  .sched-health-top {
-    flex-direction: column !important;
-    align-items: stretch !important;
-  }
-  .sched-health-metrics {
-    display: flex !important;
-    justify-content: space-between !important;
-    gap: 8px !important;
-    flex-wrap: wrap !important;
-  }
-  .sched-health-metrics > * { flex: 1 1 0; min-width: 0; }
-
   /* Memories / Skills library / Connect Apps publish — all use
      fixed-width sidebars (300px or 360px) in a 2-col grid. Collapse
      to single column on phone; the list stacks above the detail. */
@@ -3677,13 +3484,6 @@ body[data-theme="dark"] .mshell__drawer-title {
      the in-page "+ New project" header button so we don't show two
      "+" affordances on one screen. */
   .proj-new-action { display: none !important; }
-
-  /* Artifacts grid — desktop uses 32px horizontal gutters which
-     waste half the screen on a phone. Tighten to 14px and reserve
-     bottom space for the safe area. */
-  .artifacts-grid {
-    padding: 6px 14px calc(80px + env(safe-area-inset-bottom, 0)) !important;
-  }
 
   /* Chat right-hand rail — only hide the FLOATING expand button on
      mobile (.chat-rail-toggle). The CLOSE button inside the rail
@@ -3709,19 +3509,126 @@ body[data-theme="dark"] .mshell__drawer-title {
     padding-bottom: calc(env(safe-area-inset-bottom, 0) + 14px) !important;
   }
 
-  /* Home view (new task) — desktop has the orb sit inline to the
-     left of the greeting (negative margin pulls it outside the text
-     column). On phone widths, stack the orb on top of the greeting
-     and centre everything. Disable the horizontal travel transform
-     too so the orb stays centred through every boot phase. */
-  .home-greeting-row {
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    text-align: center !important;
-    gap: 14px !important;
-    font-size: 26px !important;
+  .mshell [data-home-page] {
+    align-items: stretch;
+    justify-content: flex-start;
+    padding: 56px 14px 12px;
   }
+  [data-home-page] > * { flex-shrink: 0; }
+  .mshell .home-greeting-row {
+    flex: 1 0 auto;
+    min-height: 96px;
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    font-size: 24px;
+    line-height: 1.25;
+    gap: 8px;
+    margin: 0 0 16px;
+  }
+  .mshell [data-home-page] .composer-input-shell,
+  .mshell .chat-floating-composer .composer-input-shell { --composer-font-size: 16px; }
+  .mshell [data-home-page] .composer-textarea { min-height: 44px; }
+  .mshell [data-mobile-compose] { padding-top: 12px; overflow: hidden; }
+  .mshell [data-mobile-grid] .home-greeting-row { display: none; }
+  .mshell [data-mobile-compose] .home-greeting-row { flex: none; min-height: 0; }
+  .mshell [data-mobile-compose] .home-compose-area { flex: 1; min-height: 0; }
+  .mshell [data-mobile-compose] .home-suggestions {
+    order: -1;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 4px 12px;
+  }
+  .mobile-home-actions { width: 100%; margin-block: auto; }
+  .mobile-home-actions h1 { font: 550 1.65rem/1.2 var(--font-body); letter-spacing: -.035em; margin: 12px 0 18px; }
+  .mobile-home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .mobile-home-grid button, .mobile-home-action-list button, .mobile-home-all {
+    display: flex; gap: 8px; color: var(--ink); font: 500 .875rem/1.3 var(--font-body);
+    background: transparent; border: 0; cursor: pointer; text-align: start;
+  }
+  .mobile-home-grid button {
+    min-height: 78px; padding: 12px; align-items: flex-start; justify-content: space-between;
+    flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  }
+  .mobile-home-all, .mobile-home-action-list button { min-height: 44px; align-items: center; }
+  .mobile-home-all { padding: 0; color: var(--ink-2); }
+  .mobile-home-action-list button { width: 100%; padding: 10px 4px; gap: 12px; }
+  .mobile-home-action-list button + button { border-top: 1px solid var(--line); }
+  .mshell [data-home-page] .meta-row:empty { display: none; }
+  .mobile-chat-header:empty { display: none; }
+  .mobile-chat-header:not(:empty) { flex: 1; min-width: 0; }
+  .mobile-chat-header:not(:empty) + .mshell__title { display: none; }
+  .mobile-chat-header .chat-route-header { padding: 0; }
+  .mobile-chat-header .chat-route-title { justify-content: space-between; }
+  .mshell__title,
+  .mobile-chat-header .chat-route-title > :is([role="button"], input) {
+    font: 500 0.9375rem/1.25rem var(--font-body);
+    text-align: start;
+  }
+  .mshell .chat-transcript-col { --chat-gutter: 18px; gap: 20px; }
+  /* Full-size messages share a reading rhythm. Compact tool output, code
+     blocks and rendered artifacts keep their own typography. */
+  .mshell .chat-transcript-col .markdown-content.text-body {
+    font-family: var(--font-body);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+  .mshell .chat-transcript-col .markdown-content.text-body :is(p, li, ul, ol) {
+    font-size: inherit;
+    line-height: inherit;
+    letter-spacing: normal;
+  }
+  .mshell .chat-transcript-col .markdown-content.text-body > :is(h1, h2, h3) {
+    font: 600 1rem/1.375rem var(--font-body);
+    letter-spacing: normal;
+    margin-block: 16px 4px;
+  }
+  .mshell .chat-transcript-col .markdown-content.text-body > :is(h1, h2, h3):first-child { margin-top: 0; }
+  .mshell .chat-transcript-col .markdown-content.text-body > :is(h1, h2, h3) + :is(p, ul, ol) { margin-top: 4px; }
+  .mshell .chat-transcript-col .markdown-content.text-body > :is(ul, ol) { padding-inline-start: 1.25em; }
+  .mshell .chat-transcript-col .markdown-content.text-body > p + p { margin-top: 0.625em; }
+  .mshell .chat-transcript-col .markdown-content.text-body li + li { margin-top: 0.25em; }
+  .mshell .chat-transcript-col .turn-meta { font: 400 0.8125rem/1.125rem var(--font-body); }
+  .mshell .user-turn-bubble { padding: 8px 12px; }
+  .mshell .chat-floating-composer {
+    left: 14px;
+    right: 14px;
+    bottom: 8px;
+  }
+  .mshell .chat-floating-composer .composer-wrap { padding: 12px; }
+  /* One line of glyphs plus the shared textarea/overlay block padding. */
+  .mshell .chat-floating-composer .composer-textarea {
+    display: block;
+    min-height: calc(1lh + 12px);
+  }
+  .mshell .answer-turn-footer {
+    flex-wrap: wrap;
+    column-gap: 8px;
+    row-gap: 0;
+    margin-top: -4px;
+  }
+  .mshell .chat-transcript-col .turn-actions {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0;
+    margin-top: 0;
+    opacity: 1;
+  }
+  .mshell .chat-transcript-col .turn-action-btn {
+    width: 36px;
+    height: 40px;
+    flex: none;
+  }
+  .mshell .chat-transcript-col .turn-action-btn svg { width: 14px; height: 14px; }
+  .mshell .answer-turn-footer .turn-meta {
+    margin-top: 0;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+
   .home-orb {
     margin-left: 0 !important;
     transform: none !important;
@@ -4099,6 +4006,21 @@ body[data-theme="dark"] .phase-check-done {
 }
 .answer-turn:hover .turn-meta,
 .answer-turn:focus-within .turn-meta { opacity: 1; }
+/* "Auto → Claude Sonnet 5.5": which model a router sent the reply to (ENG-5543). Always shown. */
+.turn-served {
+  display: block;
+  /* Same as .turn-actions and .turn-meta, so the row shares one baseline. */
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  white-space: nowrap;
+  color: var(--ink-4);
+  cursor: default;
+}
 /* Answer body ink: 70% of the way from the --ink-2 body token to --ink, the
    near-black both Claude and Codex set their answers in. The old 30% mix
    read grey and loose next to them. color-mix against the tokens so dark
@@ -4481,35 +4403,62 @@ body[data-theme] .markdown-steps :is(strong, b) {
    styling elsewhere. The palette pulls from the cyberpunk accent set:
    cyan for names/titles, mint for strings, purple for keywords,
    sand for numbers/built-ins, low-contrast ink-4 for comments.
-   A doc's code block (.doc-code) takes the same palette; cowork-server's page copies it (__fixtures__/docs-code-highlight/contract.json). */
+   A doc's code block (.doc-code) takes the same palette; cowork-server's page copies it (__fixtures__/docs-code-highlight/contract.json).
+   A themed doc's code follows the doc's scheme, not the app's: the
+   `body .doc-themed[data-scheme]` selectors here and in the light rules
+   below outrank the light app's rules in both directions. */
 :is(.anton-code-block, .doc-code) .hljs-keyword,
 :is(.anton-code-block, .doc-code) .hljs-selector-tag,
 :is(.anton-code-block, .doc-code) .hljs-literal,
-:is(.anton-code-block, .doc-code) .hljs-doctag { color: rgb(196, 144, 255); }
+:is(.anton-code-block, .doc-code) .hljs-doctag,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-keyword,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-selector-tag,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-literal,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-doctag { color: rgb(196, 144, 255); }
 :is(.anton-code-block, .doc-code) .hljs-string,
 :is(.anton-code-block, .doc-code) .hljs-regexp,
 :is(.anton-code-block, .doc-code) .hljs-attr,
 :is(.anton-code-block, .doc-code) .hljs-symbol,
 :is(.anton-code-block, .doc-code) .hljs-template-tag,
-:is(.anton-code-block, .doc-code) .hljs-template-variable { color: rgb(125, 226, 184); }
+:is(.anton-code-block, .doc-code) .hljs-template-variable,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-string,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-regexp,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-attr,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-symbol,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-template-tag,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-template-variable { color: rgb(125, 226, 184); }
 :is(.anton-code-block, .doc-code) .hljs-number,
 :is(.anton-code-block, .doc-code) .hljs-built_in,
-:is(.anton-code-block, .doc-code) .hljs-builtin-name { color: rgb(246, 199, 121); }
+:is(.anton-code-block, .doc-code) .hljs-builtin-name,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-number,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-built_in,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-builtin-name { color: rgb(246, 199, 121); }
 :is(.anton-code-block, .doc-code) .hljs-comment,
 :is(.anton-code-block, .doc-code) .hljs-quote { color: var(--ink-4); }
 :is(.anton-code-block, .doc-code) .hljs-title,
 :is(.anton-code-block, .doc-code) .hljs-title.class_,
 :is(.anton-code-block, .doc-code) .hljs-title.function_,
-:is(.anton-code-block, .doc-code) .hljs-section { color: var(--ink); }
+:is(.anton-code-block, .doc-code) .hljs-section,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-title,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-title.class_,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-title.function_,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-section { color: var(--ink); }
 :is(.anton-code-block, .doc-code) .hljs-name,
 :is(.anton-code-block, .doc-code) .hljs-tag,
 :is(.anton-code-block, .doc-code) .hljs-meta,
 :is(.anton-code-block, .doc-code) .hljs-variable,
-:is(.anton-code-block, .doc-code) .hljs-bullet { color: rgb(123, 178, 255); }
+:is(.anton-code-block, .doc-code) .hljs-bullet,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-name,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-tag,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-meta,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-variable,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-bullet { color: rgb(123, 178, 255); }
 :is(.anton-code-block, .doc-code) .hljs-property,
 :is(.anton-code-block, .doc-code) .hljs-params { color: var(--ink-2); }
-:is(.anton-code-block, .doc-code) .hljs-deletion { color: rgb(255, 122, 145); background: rgba(255, 122, 145, 0.12); }
-:is(.anton-code-block, .doc-code) .hljs-addition { color: rgb(125, 226, 184); background: rgba(125, 226, 184, 0.12); }
+:is(.anton-code-block, .doc-code) .hljs-deletion,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-deletion { color: rgb(255, 122, 145); background: rgba(255, 122, 145, 0.12); }
+:is(.anton-code-block, .doc-code) .hljs-addition,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-addition { color: rgb(125, 226, 184); background: rgba(125, 226, 184, 0.12); }
 .anton-code-block .hljs-emphasis { font-style: italic; }
 .anton-code-block .hljs-strong { font-weight: 600; }
 
@@ -4518,27 +4467,51 @@ body[data-theme] .markdown-steps :is(strong, b) {
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-keyword,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-selector-tag,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-literal,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-doctag { color: rgb(124, 58, 175); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-doctag,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-keyword,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-selector-tag,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-literal,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-doctag { color: rgb(124, 58, 175); }
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-string,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-regexp,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-attr,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-symbol,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-template-tag,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-template-variable { color: rgb(20, 121, 79); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-template-variable,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-string,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-regexp,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-attr,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-symbol,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-template-tag,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-template-variable { color: rgb(20, 121, 79); }
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-number,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-built_in,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-builtin-name { color: rgb(170, 100, 0); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-builtin-name,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-number,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-built_in,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-builtin-name { color: rgb(170, 100, 0); }
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title.class_,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title.function_,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-section { color: rgb(17, 85, 98); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-section,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-title,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-title.class_,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-title.function_,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-section { color: rgb(17, 85, 98); }
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-name,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-tag,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-meta,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-variable,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-bullet { color: rgb(28, 76, 169); }
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-deletion { color: rgb(180, 35, 60); background: rgba(180, 35, 60, 0.12); }
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-addition { color: rgb(20, 121, 79); background: rgba(20, 121, 79, 0.12); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-bullet,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-name,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-tag,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-meta,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-variable,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-bullet { color: rgb(28, 76, 169); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-deletion,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-deletion { color: rgb(180, 35, 60); background: rgba(180, 35, 60, 0.12); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-addition,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-addition { color: rgb(20, 121, 79); background: rgba(20, 121, 79, 0.12); }
 
 /* ─── iOS auto-zoom suppression (mobile only) ─────────────────────────
    iOS Safari auto-zooms when a text input with computed font-size < 16px
@@ -4612,6 +4585,7 @@ body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-addition { colo
 .channels-input:hover { border-color: var(--line-2); }
 .channels-input:focus { border-color: var(--accent); box-shadow: var(--ring); }
 .channels-input:focus-visible { outline: 0; box-shadow: 0 0 0 1px var(--accent); }
+.channels-input:disabled { opacity: 0.55; cursor: not-allowed; }
 .channels-hook { font-size: 12px; color: var(--ink-3); margin: 12px 0 0; }
 .channels-hook code { font-family: var(--font-mono); font-size: var(--text-xs); word-break: break-all; }
 .channels-note { font-size: 12px; color: var(--ink-4); margin: 8px 0 0; }
@@ -4856,6 +4830,9 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
    under it, and a slim "+" that opens the whole gallery. Scrolls sideways
    rather than wrapping, so it stays one row. */
 .gallery-starters { margin: 0 32px 40px; display: flex; flex-direction: column; gap: 12px; }
+@media (max-width: 639.98px) {
+  .gallery-starters { margin-inline: 14px; }
+}
 .gallery-starters__heading { margin: 0; font: 500 13px/1.3 var(--font-body); color: var(--ink-3); }
 .gallery-starters__row { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
 .gallery-starters__tile {

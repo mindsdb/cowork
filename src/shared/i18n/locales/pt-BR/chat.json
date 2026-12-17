@@ -22,19 +22,20 @@
       "copyResponse": "Copiar resposta",
       "agentFallback": "Agente",
       "submittedData": "Dados enviados",
-      "plan": "Plano"
+      "deckCopyPptx": "Faça uma cópia editável em PowerPoint desta apresentação.",
+      "deckCopyGoogleSlides": "Faça uma cópia em Apresentações Google desta apresentação.",
+      "plan": "Plano",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} encaminhou esta resposta para {model}",
+      "servedModelAlso": "Também usado: {models}"
     },
     "incomplete": {
-      "spendCeiling": "Parou antes: esta tarefa atingiu seu orçamento de tokens.",
-      "roundCap": "Parou antes: esta tarefa atingiu seu limite de etapas.",
-      "handbackBudget": "Parou antes: as continuações automáticas acabaram antes de a tarefa terminar.",
-      "handbackVerifierFailure": "Parou antes: o agente não conseguiu confirmar que a tarefa foi concluída.",
-      "handbackStuck": "Parou antes: o agente considerou a tarefa travada.",
-      "retryExhausted": "Parou antes: a tarefa continuou falhando.",
+      "spendCeiling": "Parou no limite de tokens desta tarefa. Responda “continue” para retomar de onde parou.",
+      "roundCap": "Parou no limite de etapas desta tarefa. Responda “continue” para retomar de onde parou.",
+      "timeLimit": "Parou no limite de tempo desta tarefa. Responda “continue” para retomar de onde parou.",
       "questionUnanswered": "Parou antes: uma pergunta ficou sem resposta.",
-      "contentFilter": "Parou antes: o filtro de conteúdo do modelo bloqueou uma resposta.",
-      "userStopped": "Interrompida.",
-      "fallback": "Parou antes de terminar."
+      "contentFilter": "O filtro de segurança do modelo bloqueou parte desta resposta. Tente reformular o pedido.",
+      "userStopped": "Interrompida."
     },
     "figureFile": {
       "attachedFile": "Arquivo anexado",
@@ -297,6 +298,7 @@
     "attachment": {
       "connector": "Conector",
       "image": "Imagem",
+      "imageRef": "imagem {n}",
       "file": "Arquivo",
       "queued": "Na fila",
       "remove": "Remover anexo"
@@ -704,6 +706,8 @@
       "placeholder": "Escolha um exemplo ou descreva sua própria tarefa"
     },
     "samplePrompts": "Exemplos de prompts",
+    "startNew": "Comece algo novo",
+    "allActions": "Todas as ações",
     "pillsAriaLabel": "Tipos de tarefa",
     "own-work": {
       "chipLabel": "Seu trabalho",
@@ -875,6 +879,7 @@
     "noMicrophone": "Nenhum microfone encontrado.",
     "couldNotStart": "Não foi possível iniciar a chamada de voz.",
     "endedReason": "A chamada terminou ({reason}).",
+    "endedZdr": "A chamada terminou porque a retenção zero de dados está ativada.",
     "needsCredits": "Você precisa adicionar créditos à sua conta para usar o modo de voz.",
     "needsCreditsMobile": "O modo de voz precisa de créditos na sua conta.",
     "addCredits": "Adicionar créditos",

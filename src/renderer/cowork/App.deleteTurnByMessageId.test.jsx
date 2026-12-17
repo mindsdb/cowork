@@ -28,80 +28,31 @@ const spies = vi.hoisted(() => ({
 
 const streams = [];
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: (...args) => spies.fetchSession(...args),
-  fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
-  fetchOlderMessages: (...args) => spies.fetchOlderMessages(...args),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  pinTask: vi.fn(async () => ({})),
-  unpinTask: vi.fn(async () => ({})),
-  renameConversation: vi.fn(async () => ({})),
-  deleteConversation: vi.fn(async () => ({})),
-  deleteConversationTurn: (...args) => spies.deleteConversationTurn(...args),
-  moveConversation: vi.fn(async () => ({})),
-  moveTaskToProject: vi.fn(async () => ({})),
-  deleteProject: vi.fn(async () => ({})),
-  cancelResponse: vi.fn(async () => ({})),
-  streamMessage: (...args) => {
-    spies.streamMessage(...args);
-    const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
-    streams.push(handle);
-    return handle;
-  },
-  streamDataVaultSubmission: (...args) => {
-    const handle = { kind: 'datavault', opts: args[args.length - 1], abort: vi.fn() };
-    streams.push(handle);
-    return handle;
-  },
-}));
+vi.mock('./api');
 
-// Spread the real host and override only what a mount needs — see
-// App.deleteTask.test.jsx for why spreading (not hand-listing) is what keeps
-// this file from breaking on every unrelated host addition.
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 import App from './App';
-import { cancelResponse } from './api';
+import { cancelResponse, fetchSessions, fetchSession, fetchSessionResult, fetchOlderMessages, deleteConversationTurn, streamMessage, streamDataVaultSubmission } from './api';
 import { setForm as setDataVaultForm, clearForm as clearDataVaultForm } from './components/datavault/formStore';
 import { __resetDraftsForTests } from './lib/draftStore';
+
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+fetchSession.mockImplementation((...args) => spies.fetchSession(...args));
+fetchSessionResult.mockImplementation((...args) => spies.fetchSessionResult(...args));
+fetchOlderMessages.mockImplementation((...args) => spies.fetchOlderMessages(...args));
+deleteConversationTurn.mockImplementation((...args) => spies.deleteConversationTurn(...args));
+streamMessage.mockImplementation((...args) => {
+  spies.streamMessage(...args);
+  const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+streamDataVaultSubmission.mockImplementation((...args) => {
+  const handle = { kind: 'datavault', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
 
 const baseTask = (overrides = {}) => ({
   id: 'conv-a',

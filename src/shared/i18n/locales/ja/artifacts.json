@@ -447,6 +447,7 @@
   },
   "header": {
     "showInFinder": "Finderで表示",
+    "downloadPageOnly": "ページのみダウンロード",
     "showInFolder": "フォルダで表示",
     "cannotEdit": "このアーティファクトはここでは編集できません",
     "refreshForEditing": "編集ツールを読み込むには、アーティファクトを更新してください",
@@ -465,7 +466,9 @@
     "reloadPreview": "プレビューを再読み込み",
     "close": "閉じる",
     "unsharedChangesHint": "共有リンクには以前のバージョンが表示されています。変更を公開するには、［共有］の［更新］を使ってください。",
-    "reviewUnsharedHint": "共有リンクにまだ反映されていない変更を確認して公開します"
+    "reviewUnsharedHint": "共有リンクにまだ反映されていない変更を確認して公開します",
+    "renameArtifact": "アーティファクトの名前を変更: {title}",
+    "artifactName": "アーティファクト名"
   },
   "body": {
     "previewWatermark": "プレビュー",
@@ -547,7 +550,11 @@
     "frontendInsteadOfLive": "このプレビューは、作成時のデータでアプリを表示しています。",
     "openLiveApp": "ライブのアプリを開く",
     "publishedRevisionNote": "公開しました。公開ページはリビジョン {number} になりました。",
-    "publishedNote": "公開しました。公開ページは最新です。"
+    "publishedNote": "公開しました。公開ページは最新です。",
+    "renameLinkFailed": "名前を保存しましたが、共有リンクのタイトルを更新できませんでした。",
+    "renameLinkUnsupported": "名前を保存しました。この公開先では、共有リンクにページ自体のタイトルが使われます。",
+    "renameRetry": "再試行",
+    "renameFailed": "アーティファクトの名前を変更できませんでした: {message}"
   },
   "artifactsView": {
     "sort": {
@@ -747,8 +754,7 @@
     "placeholderChat": "このアーティファクトについて質問または変更を依頼…",
     "openInChat": "チャットで開く",
     "needsAnswer": "チャットで回答が必要です",
-    "workingInChat": "チャットで処理中…",
-    "sentToChat": "チャットに送信しました。",
+    "workingOnIt": "作業中…",
     "chatStopped": "チャットのターンは回答前に停止しました。",
     "resolveThread": {
       "question": "コメントを解決済みにしますか？",
@@ -944,5 +950,31 @@
       "was": "変更前: {text}",
       "emptyText": "（空）"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Google スライド",
+    "aboutAMinute": "約 1 分",
+    "waitForTask": "現在のタスクが終わると使えます",
+    "makingPptx": "PowerPoint を作成中…",
+    "makingGoogleSlides": "Google スライドを作成中…",
+    "started": "このプレゼンテーションのチャットで、スライドの編集可能なコピーを作成しています。約 1 分かかります。閉じても大丈夫です。チャットと ライブアーティファクト に届きます。",
+    "readyPptx": "PowerPoint の準備ができました。お使いのパソコンにないフォントは、開くときに置き換えられます。",
+    "readyGoogleSlides": "プレゼンテーションを Google スライドとして Google ドライブに保存しました。",
+    "download": "ダウンロード",
+    "notSaved": "PowerPoint を保存できませんでした。チャットと ライブアーティファクト にあります。",
+    "failed": "コピーを作成できませんでした。プレゼンテーションは変更されていません。原因はチャットに表示されています。",
+    "tryAgain": "再試行",
+    "inChat": "コピーはこのプレゼンテーションのチャットで確認できます。",
+    "printUnavailable": "プレゼンテーションはまだ印刷できません。少し待ってからもう一度お試しください。",
+    "couldNotStart": "コピーを開始できませんでした。もう一度お試しください。",
+    "connectDrive": "Google ドライブを接続すると、このプレゼンテーションを Google スライドとしてドライブに保存できます。Cowork が見られるのは、Cowork が作成したファイルとあなたが選んだファイルだけです。",
+    "connectDriveButton": "Google ドライブを接続",
+    "pptxInstead": "代わりに PowerPoint",
+    "driveConnected": "Google ドライブに接続しました。もう一度 Google スライドを選ぶとコピーを作成します。",
+    "driveNotConnected": "Google ドライブに接続できませんでした。もう一度試すか、代わりに PowerPoint を使ってください。",
+    "openGoogleSlides": "Google スライドで開く",
+    "slidesNotMade": "Google スライドを作成できなかったため、PowerPoint をお渡しします。理由はチャットに記載されています。"
   }
 }

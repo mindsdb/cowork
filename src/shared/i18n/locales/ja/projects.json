@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {利用分は7日後にカウントされなくなるため、決まった曜日にリセットされることはありません。} other {利用分は5時間後にカウントされなくなります。}}"
       },
       "resetsAt": "{time}にさらに利用可能になります。",
+      "resetDateTime": "{date}, {time}",
       "notInPlan": {
         "title": "このモデルはご利用のプランに含まれていません",
         "balanceOff": "API料金で使用するには、請求で残高の利用をオンにしてください。",
@@ -529,7 +530,8 @@
       "requestTooLarge": "リクエストのサイズが上限を超えています。送信する内容を減らしてみてください。"
     },
     "projectUploads": {
-      "notUploaded": "アップロードされなかったファイル：{files}。"
+      "notUploaded": "アップロードされなかったファイル：{files}。",
+      "unsupportedType": "アップロードされなかったファイル：{files}。アーカイブ、実行ファイル、SVG 画像には対応していません。"
     },
     "fileDrop": {
       "uploading": "アップロード中…"
@@ -552,6 +554,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {は制限されています} budget {は予算を超えています} unavailable {は利用できません} other {にはクレジットが必要です}}"
       },
       "operatorDefault": "運営者のデフォルト",
+      "auto": {
+        "desc": "タスクごとに最適なモデルを選びます"
+      },
       "restricted": {
         "title": "組織の管理者がこのモデルを制限しています。",
         "tag": "制限あり"
@@ -617,13 +622,8 @@
       "switchStyle": "{style}スタイルに切り替え"
     },
     "conversationHistory": {
-      "thinkingDots": "考え中...",
       "thinking": "考え中…",
       "runningTask": "タスクを実行中…",
-      "finishedReasoning": "推論が完了しました",
-      "updatedContext": "コンテキストを更新しました",
-      "agentPhase": "{agent}：{phase}",
-      "agentWorking": "{agent}が作業中",
       "unexpectedError": "予期しないエラーが発生しました。"
     },
     "cloudConnector": {

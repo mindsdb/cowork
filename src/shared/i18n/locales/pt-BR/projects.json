@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {Cada uso deixa de contar 7 dias depois, então não há um dia fixo para zerar.} other {Cada uso deixa de contar 5 horas depois.}}"
       },
       "resetsAt": "Mais disponível às {time}.",
+      "resetDateTime": "{time} do dia {date}",
       "notInPlan": {
         "title": "Este modelo não está incluído no seu plano",
         "balanceOff": "Ative o uso do saldo em Faturamento para usá-lo com tarifas de API.",
@@ -529,7 +530,8 @@
       "requestTooLarge": "Esta solicitação excede o limite de tamanho. Tente enviar menos conteúdo."
     },
     "projectUploads": {
-      "notUploaded": "Arquivos não enviados: {files}."
+      "notUploaded": "Arquivos não enviados: {files}.",
+      "unsupportedType": "Arquivos não enviados: {files}. Arquivos compactados, executáveis e imagens SVG não são compatíveis."
     },
     "fileDrop": {
       "uploading": "Enviando…"
@@ -552,6 +554,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {está restrito} budget {excedeu o orçamento} unavailable {está indisponível} other {precisa de créditos}}"
       },
       "operatorDefault": "Padrão do operador",
+      "auto": {
+        "desc": "Escolhe o melhor modelo para cada tarefa"
+      },
       "restricted": {
         "title": "Um administrador da sua organização restringiu este modelo.",
         "tag": "Restrito"
@@ -617,13 +622,8 @@
       "switchStyle": "Mudar para o estilo {style}"
     },
     "conversationHistory": {
-      "thinkingDots": "Pensando...",
       "thinking": "Pensando…",
       "runningTask": "Executando tarefa…",
-      "finishedReasoning": "Raciocínio concluído",
-      "updatedContext": "Contexto atualizado",
-      "agentPhase": "{agent}: {phase}",
-      "agentWorking": "{agent} está trabalhando",
       "unexpectedError": "Ocorreu um erro inesperado."
     },
     "cloudConnector": {

@@ -131,17 +131,14 @@ export const MINDSHUB_UNREACHABLE_HINT = "Couldn't reach MindsHub";
 export const mindsHubUnreachableHint = () => tr('mindsHubUnreachableHint');
 
 /** The page-level line for the same, with Retry beside it. */
-export const MINDSHUB_UNREACHABLE_PERMISSIONS = "Couldn't reach MindsHub to check what you can share.";
 export const mindsHubUnreachablePermissions = () => tr('mindsHubUnreachablePermissions');
 
 /** The detail note on a skill shared with everyone that the caller can't
     change while their permissions couldn't be read. */
-export const MINDSHUB_UNREACHABLE_EDIT = "Couldn't reach MindsHub to check whether you can change it.";
 export const mindsHubUnreachableEdit = () => tr('mindsHubUnreachableEdit');
 
 /** The Skills page's line while the caller's teams couldn't be read: the
     skills shared with their teams are left out until they can. */
-export const MINDSHUB_UNREACHABLE_TEAMS = "Couldn't reach MindsHub to load your teams, so skills shared with them aren't listed.";
 export const mindsHubUnreachableTeams = () => tr('mindsHubUnreachableTeams');
 
 /** A MindsHub read's line while MindsHub limits how often the caller asks. */
@@ -214,39 +211,24 @@ export const hasViewerAnalytics = (mode) => mode !== AUDIENCE_CHOICE.WEBSITE;
 export const offersViewerAnalytics = (mode) => mode !== AUDIENCE_CHOICE.PRIVATE && hasViewerAnalytics(mode);
 
 /** The private choice's title, on every surface. */
-export const ONLY_ME_TITLE = 'Only me';
 export const onlyMeTitle = () => tr('onlyMeTitle');
 /** Its second line, for a skill and for an artifact. */
-export const ONLY_ME_DESC = Object.freeze({
-  [SHARED_KIND.SKILL]: 'Nobody else can use it',
-  [SHARED_KIND.ARTIFACT]: 'Nobody else can open this',
-});
 export const onlyMeDesc = (kind) => tr(kind === SHARED_KIND.SKILL ? 'onlyMeDesc.skill' : 'onlyMeDesc.artifact');
 /** "Specific teams and people", and its second line: an artifact also takes
     outside emails. */
-export const SPECIFIC_TITLE = 'Specific teams and people';
 export const specificTitle = () => tr('specificTitle');
-export const SPECIFIC_DESC = Object.freeze({
-  [SHARED_KIND.SKILL]: 'Pick teams or colleagues',
-  [SHARED_KIND.ARTIFACT]: 'Pick teams, colleagues or outside emails',
-});
 export const specificDesc = (kind) => tr(kind === SHARED_KIND.ARTIFACT ? 'specificDesc.artifact' : 'specificDesc.skill');
 
 /* A skill shared with teams or with everyone is recalled when it's relevant
    to a task. Someone allowed to may make it "always on": part of every task
    for everyone it reaches. The server enforces who may; these mirror it. */
-export const ALWAYS_ON_LABEL = 'Always include in every task';
 export const alwaysOnLabel = () => tr('alwaysOnLabel');
 /** What "always on" does for a skill (`name`), on or off: the switch's help
     line, and the toast once a save changes only it. */
 export const alwaysOnHelp = (on, name = tr('thisSkill')) => tr(on ? 'alwaysOnHelp.on' : 'alwaysOnHelp.off', { name });
-export const ALWAYS_ON_ORG_ADMIN_HINT = 'Only admins can make a skill shared with everyone always on';
 export const alwaysOnOrgAdminHint = () => tr('alwaysOnOrgAdminHint');
-export const ALWAYS_ON_EDITOR_HINT = 'Only people who can edit this skill can change this';
 export const alwaysOnEditorHint = () => tr('alwaysOnEditorHint');
-export const ALWAYS_ON_BADGE = 'Always on';
 export const alwaysOnBadge = () => tr('alwaysOnBadge');
-export const ALWAYS_ON_BADGE_HINT = "Part of every task for everyone it's shared with";
 export const alwaysOnBadgeHint = () => tr('alwaysOnBadgeHint');
 
 /** "Everyone at Acme", or "Everyone in the organization" when no name is
@@ -256,7 +238,6 @@ export function everyoneAtLabel(orgName) {
 }
 
 /** The second line under "Everyone at ‹org›", wherever it shows. */
-export const EVERYONE_AT_DESC = 'Anyone in your organization';
 export const everyoneAtDesc = () => tr('everyoneAtDesc');
 /** A restricted tag's hover when the caller isn't told who it reaches. */
 export const restrictedDesc = () => tr('restrictedDesc');
@@ -267,7 +248,6 @@ export function orgNameOrGeneric(orgName) {
 }
 
 /** The primary line of a person MindsHub doesn't know. */
-export const UNKNOWN_PERSON = 'Unknown person';
 export const unknownPerson = () => tr('unknownPerson');
 
 /* Every org has a default team everyone is in ("All members"). The server

@@ -6,11 +6,9 @@ import { workspaceReasonText } from './workspaceMode';
 import type {
   CodeComputer,
   ComputerStatus,
-  ProjectCommand,
   ProjectFolder,
   ProjectResource,
   ProjectResourceState,
-  ResourceAvailability,
   TaskRunStatus,
 } from './resourceModels';
 
@@ -177,6 +175,30 @@ export interface RecoveryPlan {
 
 export type SessionUpdateBody = Partial<RuntimeControls> & { writes_allowed?: boolean };
 
+/** A path an access request asks for, and the access it asks: a glob pattern when Codex sent one. */
+export interface GrantedPath {
+  path: string;
+  access: 'read' | 'write' | 'deny';
+}
+
+/** A file a patch writes, and how. A move deletes its source and creates its destination. */
+export interface ChangedFile {
+  path: string;
+  kind: 'add' | 'update' | 'delete';
+}
+
+/** What a click on the card grants, as cowork-server's approval_grant builds it from the request's fields. */
+export interface ApprovalGrant {
+  /** The files a file change writes, from the patch the model sent before Codex asked. */
+  files: ChangedFile[];
+  paths: GrantedPath[];
+  network: boolean;
+  /** The folder a file change asks to write under for the rest of the task. */
+  write_root: string | null;
+  /** What the request grants that the card can't name field by field, as Codex sent it. */
+  other: string | null;
+}
+
 export interface PendingApproval {
   id: string;
   kind: string;
@@ -185,7 +207,14 @@ export interface PendingApproval {
   cwd?: string | null;
   risk: string;
   scope: string;
+  grant?: ApprovalGrant | null;
   allow_session: boolean;
+  /** The words Always allow keeps: commands that start with them run without asking for the rest of the task.
+      Set whenever allow_session is. */
+  session_rule: string | null;
+  /** Why Always allow keeps more than its words say, as cowork-server's command_warning names it. The card asks a
+      second click for it. */
+  session_warning: 'any_code' | 'editable_scripts' | null;
 }
 
 export interface ResolvedSkill {
@@ -812,7 +841,7 @@ export async function requestJson<T>(path: string, init?: RequestInit, policy: R
     if (!isElectron || (method !== 'GET' && method !== 'HEAD')) throw error;
     const recovered = await serverStart();
     if (!recovered.running) {
-      throw new Error(recovered.error || i18n.t('api.serviceStartFailed', { ns: 'code' }));
+      throw new Error(recovered.error || i18n.t('api.serviceStartFailed', { ns: 'code' }), { cause: error });
     }
     response = await fetch(url, request);
   }

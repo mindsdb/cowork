@@ -55,6 +55,7 @@ import {
   Link,
   Plug,
   List,
+  ListChecks,
   Lock,
   Maximize2,
   Mail,
@@ -117,6 +118,8 @@ const Ico = {
   search:   ico(Search),
   chats:    ico(MessagesSquare),
   list:     ico(List),
+  // A plan: the page builder's brief card in a chat.
+  listChecks: ico(ListChecks),
   // 2x2 grid — used in the Projects page view-toggle.
   grid:     ico(LayoutGrid),
   image:    ico(Image),

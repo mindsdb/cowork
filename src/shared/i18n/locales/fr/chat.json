@@ -22,19 +22,20 @@
       "copyResponse": "Copier la réponse",
       "agentFallback": "Agent",
       "submittedData": "Données envoyées",
-      "plan": "Plan"
+      "deckCopyPptx": "Crée une copie PowerPoint modifiable de cette présentation.",
+      "deckCopyGoogleSlides": "Crée une copie Google Slides de cette présentation.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} a confié cette réponse à {model}",
+      "servedModelAlso": "Également utilisé : {models}"
     },
     "incomplete": {
-      "spendCeiling": "Arrêt anticipé : cette tâche a atteint son budget de jetons.",
-      "roundCap": "Arrêt anticipé : cette tâche a atteint sa limite d’étapes.",
-      "handbackBudget": "Arrêt anticipé : les reprises automatiques ont été épuisées avant la fin de la tâche.",
-      "handbackVerifierFailure": "Arrêt anticipé : l’agent n’a pas pu confirmer que la tâche était terminée.",
-      "handbackStuck": "Arrêt anticipé : l’agent a jugé la tâche bloquée.",
-      "retryExhausted": "Arrêt anticipé : la tâche échouait à chaque tentative.",
+      "spendCeiling": "Arrêtée à la limite de jetons de cette tâche. Répondez « continue » pour reprendre là où elle s’est arrêtée.",
+      "roundCap": "Arrêtée à la limite d’étapes de cette tâche. Répondez « continue » pour reprendre là où elle s’est arrêtée.",
+      "timeLimit": "Arrêtée à la limite de temps de cette tâche. Répondez « continue » pour reprendre là où elle s’est arrêtée.",
       "questionUnanswered": "Arrêt anticipé : une question est restée sans réponse.",
-      "contentFilter": "Arrêt anticipé : le filtre de contenu du modèle a bloqué une réponse.",
-      "userStopped": "Arrêté.",
-      "fallback": "Arrêté avant la fin."
+      "contentFilter": "Le filtre de sécurité du modèle a bloqué une partie de cette réponse. Essayez de reformuler la demande.",
+      "userStopped": "Arrêté."
     },
     "figureFile": {
       "attachedFile": "Fichier joint",
@@ -297,6 +298,7 @@
     "attachment": {
       "connector": "Connecteur",
       "image": "Image",
+      "imageRef": "image {n}",
       "file": "Fichier",
       "queued": "En attente",
       "remove": "Retirer la pièce jointe"
@@ -704,6 +706,8 @@
       "placeholder": "Choisissez un exemple ou décrivez votre propre tâche"
     },
     "samplePrompts": "Exemples de prompts",
+    "startNew": "Commencer une nouvelle tâche",
+    "allActions": "Toutes les actions",
     "pillsAriaLabel": "Types de tâches",
     "own-work": {
       "chipLabel": "Votre travail",
@@ -875,6 +879,7 @@
     "noMicrophone": "Aucun micro trouvé.",
     "couldNotStart": "Impossible de lancer l’appel vocal.",
     "endedReason": "L’appel est terminé ({reason}).",
+    "endedZdr": "L’appel est terminé, car la conservation zéro des données est activée.",
     "needsCredits": "Vous devez ajouter des crédits à votre compte pour utiliser le mode vocal.",
     "needsCreditsMobile": "Le mode vocal nécessite des crédits sur votre compte.",
     "addCredits": "Ajouter des crédits",

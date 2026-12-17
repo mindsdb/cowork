@@ -447,6 +447,7 @@
   },
   "header": {
     "showInFinder": "Afficher dans le Finder",
+    "downloadPageOnly": "Télécharger la page seule",
     "showInFolder": "Afficher dans le dossier",
     "cannotEdit": "Cet artefact ne peut pas être modifié ici",
     "refreshForEditing": "Actualisez l’artefact pour charger les outils de modification",
@@ -465,7 +466,9 @@
     "reloadPreview": "Recharger l’aperçu",
     "close": "Fermer",
     "unsharedChangesHint": "Le lien partagé affiche une version antérieure. Utilisez Mettre à jour dans Partager pour publier les modifications.",
-    "reviewUnsharedHint": "Vérifiez et publiez les modifications que le lien partagé n'affiche pas encore"
+    "reviewUnsharedHint": "Vérifiez et publiez les modifications que le lien partagé n'affiche pas encore",
+    "renameArtifact": "Renommer l'artefact : {title}",
+    "artifactName": "Nom de l'artefact"
   },
   "body": {
     "previewWatermark": "Aperçu",
@@ -547,7 +550,11 @@
     "frontendInsteadOfLive": "Cet aperçu montre l’app avec les données avec lesquelles elle a été créée.",
     "openLiveApp": "Ouvrir l’app en direct",
     "publishedRevisionNote": "Publié. La page en ligne affiche maintenant la révision {number}.",
-    "publishedNote": "Publié. La page en ligne est à jour."
+    "publishedNote": "Publié. La page en ligne est à jour.",
+    "renameLinkFailed": "Nom enregistré, mais le titre du lien partagé n'a pas pu être mis à jour.",
+    "renameLinkUnsupported": "Nom enregistré. Ce service de publication conserve le titre propre de la page sur le lien partagé.",
+    "renameRetry": "Réessayer",
+    "renameFailed": "Impossible de renommer l'artefact : {message}"
   },
   "artifactsView": {
     "sort": {
@@ -747,8 +754,7 @@
     "placeholderChat": "Posez une question sur cet artefact ou modifiez-le…",
     "openInChat": "Ouvrir dans le chat",
     "needsAnswer": "Attend votre réponse dans le chat",
-    "workingInChat": "En cours dans le chat…",
-    "sentToChat": "Envoyé dans le chat.",
+    "workingOnIt": "Travail en cours…",
     "chatStopped": "Le tour du chat s'est arrêté avant de répondre.",
     "resolveThread": {
       "question": "Marquer le commentaire comme résolu ?",
@@ -944,5 +950,31 @@
       "was": "Avant : {text}",
       "emptyText": "(vide)"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Google Slides",
+    "aboutAMinute": "Environ une minute",
+    "waitForTask": "Disponible à la fin de la tâche en cours",
+    "makingPptx": "Création du PowerPoint…",
+    "makingGoogleSlides": "Création du Google Slides…",
+    "started": "Création d'une copie modifiable de ces diapositives dans le chat de cette présentation. Environ une minute. Vous pouvez fermer ceci ; elle arrive dans le chat et dans Artefacts en direct.",
+    "readyPptx": "PowerPoint prêt. Les polices absentes de votre ordinateur sont remplacées à l'ouverture.",
+    "readyGoogleSlides": "Votre présentation est dans Google Drive au format Google Slides.",
+    "download": "Télécharger",
+    "notSaved": "Le PowerPoint n'a pas pu être enregistré. Il se trouve dans le chat et dans Artefacts en direct.",
+    "failed": "Impossible de créer la copie. Votre présentation n'a pas changé. Le chat indique ce qui n'a pas fonctionné.",
+    "tryAgain": "Réessayer",
+    "inChat": "Retrouvez la copie dans le chat de cette présentation.",
+    "printUnavailable": "La présentation n'est pas encore prête à imprimer. Réessayez dans un instant.",
+    "couldNotStart": "Impossible de lancer la copie. Réessayez.",
+    "connectDrive": "Connectez Google Drive pour placer cette présentation dans votre Drive en Google Slides. Cowork ne voit que les fichiers qu'il crée ou que vous choisissez.",
+    "connectDriveButton": "Connecter Google Drive",
+    "pptxInstead": "Obtenir le PowerPoint",
+    "driveConnected": "Google Drive est connecté. Choisissez à nouveau Google Slides pour créer la copie.",
+    "driveNotConnected": "Google Drive n'a pas été connecté. Réessayez, ou obtenez le PowerPoint.",
+    "openGoogleSlides": "Ouvrir dans Google Slides",
+    "slidesNotMade": "Impossible de créer la version Google Slides, voici donc le PowerPoint. Le chat explique pourquoi."
   }
 }

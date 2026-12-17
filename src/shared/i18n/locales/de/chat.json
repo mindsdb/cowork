@@ -22,19 +22,20 @@
       "copyResponse": "Antwort kopieren",
       "agentFallback": "Agent",
       "submittedData": "Gesendete Daten",
-      "plan": "Plan"
+      "deckCopyPptx": "Erstelle eine bearbeitbare PowerPoint-Kopie dieser Präsentation.",
+      "deckCopyGoogleSlides": "Erstelle eine Kopie dieser Präsentation in Google Präsentationen.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} hat diese Antwort an {model} weitergeleitet",
+      "servedModelAlso": "Ebenfalls verwendet: {models}"
     },
     "incomplete": {
-      "spendCeiling": "Vorzeitig beendet: Diese Aufgabe hat ihr Token-Budget erreicht.",
-      "roundCap": "Vorzeitig beendet: Diese Aufgabe hat ihr Schrittlimit erreicht.",
-      "handbackBudget": "Vorzeitig beendet: Die automatischen Fortsetzungen waren aufgebraucht, bevor die Aufgabe abgeschlossen war.",
-      "handbackVerifierFailure": "Vorzeitig beendet: Der Agent konnte nicht bestätigen, dass die Aufgabe abgeschlossen ist.",
-      "handbackStuck": "Vorzeitig beendet: Der Agent kam bei der Aufgabe nicht weiter.",
-      "retryExhausted": "Vorzeitig beendet: Die Aufgabe ist wiederholt fehlgeschlagen.",
+      "spendCeiling": "Beim Token-Limit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
+      "roundCap": "Beim Schrittlimit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
+      "timeLimit": "Beim Zeitlimit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
       "questionUnanswered": "Vorzeitig beendet: Eine Frage wurde nicht beantwortet.",
-      "contentFilter": "Vorzeitig beendet: Der Inhaltsfilter des Modells hat eine Antwort blockiert.",
-      "userStopped": "Gestoppt.",
-      "fallback": "Vor dem Abschluss beendet."
+      "contentFilter": "Der Sicherheitsfilter des Modells hat einen Teil dieser Antwort blockiert. Formulieren Sie die Anfrage anders.",
+      "userStopped": "Gestoppt."
     },
     "figureFile": {
       "attachedFile": "Angehängte Datei",
@@ -297,6 +298,7 @@
     "attachment": {
       "connector": "Connector",
       "image": "Bild",
+      "imageRef": "Bild {n}",
       "file": "Datei",
       "queued": "In Warteschlange",
       "remove": "Anhang entfernen"
@@ -704,6 +706,8 @@
       "placeholder": "Wählen Sie ein Beispiel oder beschreiben Sie Ihre eigene Aufgabe"
     },
     "samplePrompts": "Beispiel-Prompts",
+    "startNew": "Etwas Neues starten",
+    "allActions": "Alle Aktionen",
     "pillsAriaLabel": "Aufgabentypen",
     "own-work": {
       "chipLabel": "Ihre Arbeit",
@@ -875,6 +879,7 @@
     "noMicrophone": "Kein Mikrofon gefunden.",
     "couldNotStart": "Der Sprachanruf konnte nicht gestartet werden.",
     "endedReason": "Der Anruf wurde beendet ({reason}).",
+    "endedZdr": "Der Anruf wurde beendet, weil Zero Data Retention aktiviert ist.",
     "needsCredits": "Laden Sie Guthaben auf, um den Sprachmodus zu nutzen.",
     "needsCreditsMobile": "Der Sprachmodus braucht Guthaben auf Ihrem Konto.",
     "addCredits": "Guthaben aufladen",

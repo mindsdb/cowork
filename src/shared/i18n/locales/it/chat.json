@@ -22,19 +22,20 @@
       "copyResponse": "Copia risposta",
       "agentFallback": "Agente",
       "submittedData": "Dati inviati",
-      "plan": "Piano"
+      "deckCopyPptx": "Crea una copia PowerPoint modificabile di questa presentazione.",
+      "deckCopyGoogleSlides": "Crea una copia di questa presentazione in Presentazioni Google.",
+      "plan": "Piano",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} ha inoltrato questa risposta a {model}",
+      "servedModelAlso": "Usati anche: {models}"
     },
     "incomplete": {
-      "spendCeiling": "Interrotta in anticipo: l’attività ha raggiunto il budget di token.",
-      "roundCap": "Interrotta in anticipo: l’attività ha raggiunto il limite di passaggi.",
-      "handbackBudget": "Interrotta in anticipo: le continuazioni automatiche sono finite prima del completamento dell’attività.",
-      "handbackVerifierFailure": "Interrotta in anticipo: l’agente non è riuscito a confermare il completamento dell’attività.",
-      "handbackStuck": "Interrotta in anticipo: l’agente ha ritenuto l’attività bloccata.",
-      "retryExhausted": "Interrotta in anticipo: l’attività continuava a non riuscire.",
+      "spendCeiling": "Interrotta al limite di token di questa attività. Rispondi «continua» per riprendere da dove si era fermata.",
+      "roundCap": "Interrotta al limite di passaggi di questa attività. Rispondi «continua» per riprendere da dove si era fermata.",
+      "timeLimit": "Interrotta al limite di tempo di questa attività. Rispondi «continua» per riprendere da dove si era fermata.",
       "questionUnanswered": "Interrotta in anticipo: una domanda è rimasta senza risposta.",
-      "contentFilter": "Interrotta in anticipo: il filtro dei contenuti del modello ha bloccato una risposta.",
-      "userStopped": "Interrotta.",
-      "fallback": "Interrotta prima del completamento."
+      "contentFilter": "Il filtro di sicurezza del modello ha bloccato parte di questa risposta. Prova a riformulare la richiesta.",
+      "userStopped": "Interrotta."
     },
     "figureFile": {
       "attachedFile": "File allegato",
@@ -297,6 +298,7 @@
     "attachment": {
       "connector": "Connettore",
       "image": "Immagine",
+      "imageRef": "immagine {n}",
       "file": "File",
       "queued": "In coda",
       "remove": "Rimuovi allegato"
@@ -704,6 +706,8 @@
       "placeholder": "Scegli un esempio o descrivi la tua attività"
     },
     "samplePrompts": "Prompt di esempio",
+    "startNew": "Inizia qualcosa di nuovo",
+    "allActions": "Tutte le azioni",
     "pillsAriaLabel": "Tipi di attività",
     "own-work": {
       "chipLabel": "Il tuo lavoro",
@@ -875,6 +879,7 @@
     "noMicrophone": "Nessun microfono trovato.",
     "couldNotStart": "Impossibile avviare la chiamata vocale.",
     "endedReason": "La chiamata è terminata ({reason}).",
+    "endedZdr": "La chiamata è terminata perché la conservazione zero dei dati è attiva.",
     "needsCredits": "Devi aggiungere crediti al tuo account per usare la modalità vocale.",
     "needsCreditsMobile": "La modalità vocale richiede crediti sul tuo account.",
     "addCredits": "Aggiungi crediti",

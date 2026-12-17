@@ -17,9 +17,11 @@ import { isAntonConfigError } from './lib/antonErrors';
 import { ADDON_REQUEST_TIMEOUT_MS, foldAddonMessages, isValidLocalKey } from './lib/addons';
 import { NO_SERVER_ANSWER_CODE, readRefusalBody, readRefusalObject, readRetryAfter, refusalMessage } from './lib/httpRefusal';
 import { host } from '../platform/host';
+import { refusedUploadsSentence, splitRefusedUploads } from './lib/uploadFileTypes';
 import { withoutNotionPageNotes, stripNotionPageNoteFromTitle } from './lib/notionPageNote';
 import { currentServerLocale } from '../lib/i18n';
 import { transformSettingsRows, diffSettingsForWrite, mergeRecommendedModels, committedSettingsPatch, CLIENT_TO_SERVER } from './lib/settingsTransform';
+import { isZdrRefusal, noteZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { cacheSettings } from './lib/settingsCache';
 import { approvalsOffAtOf } from './lib/browserPrefs';
@@ -406,6 +408,7 @@ function _hydrateAssistantEvents(messages) {
         ? { steps: state.steps, startedAt: rest.startedAt || state.startedAt || null, endedAt: rest.endedAt || state.endedAt || null }
         : {}),
       ...(state.figureSources ? { figureSources: state.figureSources } : {}),
+      ...(state.servedModels ? { servedModels: state.servedModels } : {}),
       ...completeFlag,
       ...(state.incompleteReason ? { incompleteReason: state.incompleteReason } : {}),
       // The answer the live turn showed, not the saved text that joins every
@@ -847,15 +850,19 @@ export function sendablePicks(model, reasoningEffort) {
   return { sendsPicks, model: sentModel, reasoningEffort: sendsEffort ? reasoningEffort : null };
 }
 
-function _streamResponse(text, { conversationId, projectName, projectId, projectPath, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, output, docContext, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
+function _streamResponse(text, { conversationId, projectName, projectId, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, output, docContext, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
   markWorkStarted();
   const ctrl = turnStreamController(onEvent);
   let userMessageId = null;
   /** @param {string} message @param {StreamFailure} event */
-  const reportError = (message, event) => onError?.(message, {
-    ...event,
-    ...(userMessageId ? { user_message_id: userMessageId } : {}),
-  });
+  const reportError = (message, event) => {
+    // Every turn refused for ZDR, from any caller, tells the app once (ENG-5272).
+    if (isZdrRefusal(event)) noteZdrRefusal(event);
+    return onError?.(message, {
+      ...event,
+      ...(userMessageId ? { user_message_id: userMessageId } : {}),
+    });
+  };
   let cid = conversationId || null;
   // Same idle timer as tailInFlight — a fresh turn stuck behind a dead
   // proxy connection had none before this.
@@ -1090,10 +1097,14 @@ export function tailInFlight(conversationId, {
   const ctrl = turnStreamController(onEvent);
   let userMessageId = null;
   /** @param {string} message @param {StreamFailure} event */
-  const reportError = (message, event) => onError?.(message, {
-    ...event,
-    ...(userMessageId ? { user_message_id: userMessageId } : {}),
-  });
+  const reportError = (message, event) => {
+    // Every turn refused for ZDR, from any caller, tells the app once (ENG-5272).
+    if (isZdrRefusal(event)) noteZdrRefusal(event);
+    return onError?.(message, {
+      ...event,
+      ...(userMessageId ? { user_message_id: userMessageId } : {}),
+    });
+  };
   // Bumped per real producer frame; cleared in the finally so a cleanly
   // finished tail leaves no dangling timer.
   let idleTimer = null;
@@ -1679,14 +1690,21 @@ export async function uploadProjectFiles(projectName, files) {
   // `files` is an iterable of File objects (drag&drop or input).
   // Endpoint accepts a multipart payload with a repeated `files`
   // field — same shape FastAPI's `list[UploadFile]` consumes.
+  // A file of a type the server refuses stays out of the request, and comes
+  // back as a refused result so the rest still upload.
+  const { allowed, refused } = splitRefusedUploads(files);
+  const refusedResults = refused.map((f) => ({ name: f.name, ok: false, unsupportedType: true }));
+  if (!allowed.length) return { results: refusedResults };
   const form = new FormData();
-  for (const f of files) form.append('files', f, f.name);
+  for (const f of allowed) form.append('files', f, f.name);
   const res = await authFetch(BASE + `/projects/${enc(projectName)}/files/upload`, {
     method: 'POST',
     body: form,
   });
   if (!res.ok) throw await responseError(res, `Upload failed (${res.status})`, { fileUpload: true });
-  return res.json();
+  const data = await res.json();
+  if (!refusedResults.length) return data;
+  return { ...data, results: [...(Array.isArray(data?.results) ? data.results : []), ...refusedResults] };
 }
 
 export async function deleteProjectFile(projectName, path) {
@@ -1996,9 +2014,10 @@ export async function fetchHubUsage({ refresh = false } = {}) {
     // `refresh` skips the sidecar's 30s cache; a sidecar without it ignores
     // the parameter and answers from its cache.
     const path = refresh === true ? '/hub/usage/?refresh=true' : '/hub/usage/';
-    const data = await req(path, { headers: await hubHeaders() });
+    // Bounded, so a stalled read counts as failed and the held figure can expire.
+    const data = await req(path, { headers: await hubHeaders(), timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
     if (data && typeof data === 'object') return data;
-  } catch { /* an old sidecar has no such route: stay dark */ }
+  } catch { /* an old sidecar has no such route, or the read timed out: stay dark */ }
   return { reachable: false };
 }
 
@@ -2636,18 +2655,24 @@ export async function fetchDatasources() {
   return { connections: Array.isArray(data) ? data : [] };
 }
 
+/** The built-in sign-in connectors and whether each can be connected here. */
+export async function fetchOAuthCatalogue() {
+  const data = await req('/connectors/oauth/catalogue');
+  return Array.isArray(data?.items) ? data.items : [];
+}
+
 // DEPRECATED: Legacy manual-form save — the real save flow now goes through
 // streamDataVaultSubmission → POST /connectors/submissions. The old
 // POST /datasources and POST /datasources/validate endpoints no longer
 // exist on the server. These stubs exist only because UtilitiesView's
 // retired ConnectView still imports them; they are unreachable in the
 // current routing. Remove when ConnectView is fully deleted.
-export async function saveDatasource(_payload) {
+export async function saveDatasource() {
   diagnostic("renderer.cowork.api", "WARNING", "savedatasource_is_deprecated_use_streamdatavaultsubmission_instead", 'saveDatasource() is deprecated — use streamDataVaultSubmission instead');
   return { ok: true };
 }
 
-export async function validateDatasource(_payload) {
+export async function validateDatasource() {
   diagnostic("renderer.cowork.api", "WARNING", "validatedatasource_is_deprecated_use_streamdatavaultsubmission_instead", 'validateDatasource() is deprecated — use streamDataVaultSubmission instead');
   return { valid: true };
 }
@@ -3548,7 +3573,7 @@ function localTimeZone() {
 /* `mode` 'dictation' is the composer's mic (ENG-4630): a session that only
    listens, for its live transcript. */
 export async function startVoiceSession(sdp, voice, mode) {
-  return req('/voice/session', {
+  return zdrNoted(req('/voice/session', {
     method: 'POST',
     timeoutMs: 40_000,
     headers: await hubHeaders(),
@@ -3559,14 +3584,24 @@ export async function startVoiceSession(sdp, voice, mode) {
       ...(localTimeZone() ? { timezone: localTimeZone() } : {}),
       ...(mode && mode !== 'call' ? { mode } : {}),
     }),
-  });
+  }));
+}
+
+// A ZDR refusal tells the app, which refetches settings so voice hides at once (ENG-5272).
+async function zdrNoted(request) {
+  try {
+    return await request;
+  } catch (err) {
+    if (isZdrRefusal(err)) noteZdrRefusal({ code: err.code, message: err.message, voice: true });
+    throw err;
+  }
 }
 
 /* One step of the voice call's operator: the call's history and what is on
    screen in, the model's next turn ({content, tool_calls: [{id, name,
    arguments}]}) out. The app runs the calls (lib/voice/operator.js). */
 export async function voiceOperate(messages, snapshot, widgets) {
-  return req('/voice/operate', {
+  return zdrNoted(req('/voice/operate', {
     method: 'POST',
     timeoutMs: 40_000,
     headers: await hubHeaders(),
@@ -3574,7 +3609,7 @@ export async function voiceOperate(messages, snapshot, widgets) {
     // `widgets`: the inline artifacts and widgets live on screen (ENG-4684,
     // lib/voice/screenWidgets.js), when the caller reads them.
     body: JSON.stringify({ messages, snapshot, widgets, timezone: localTimeZone() || undefined }),
-  });
+  }));
 }
 
 /* The person typed an address in a task's browser pane: the server opens the
@@ -3827,6 +3862,10 @@ export async function uploadAttachments(files, { projectName, sessionId, timeout
     throw new Error('Open a saved task before attaching files (project and conversation id are required).');
   }
   const enc = encodeURIComponent;
+  // The caller sends the ids it gets back, so a file the server would refuse
+  // fails the whole call here rather than going missing from the message.
+  const { refused } = splitRefusedUploads(files);
+  if (refused.length) throw new Error(refusedUploadsSentence(refused));
   const form = new FormData();
   const list = Array.from(files);
   list.forEach((file) => form.append('files', file));
@@ -3841,7 +3880,7 @@ export async function uploadAttachments(files, { projectName, sessionId, timeout
     const data = await res.json();
     return Array.isArray(data) ? data : [];
   } catch (err) {
-    if (signal?.aborted) throw new Error('The file upload stopped responding. Please try again.');
+    if (signal?.aborted) throw new Error('The file upload stopped responding. Please try again.', { cause: err });
     throw err;
   } finally {
     cancel();
@@ -3933,6 +3972,12 @@ export async function unpinTask(id) {
 // endpoints. The server's PATCH supports both `title` and `project`
 // in one call; we expose them as separate helpers for clearer call
 // sites.
+/** A chat's current title, or '' when it can't be read. */
+export async function fetchConversationTitle(id) {
+  const data = await req(`/conversations/${encodeURIComponent(id)}`).catch(() => null);
+  return typeof data?.title === 'string' ? data.title : '';
+}
+
 export async function renameConversation(id, title) {
   return req(`/conversations/${encodeURIComponent(id)}`, {
     method: 'PATCH',

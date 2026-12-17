@@ -447,6 +447,7 @@
   },
   "header": {
     "showInFinder": "在 Finder 中显示",
+    "downloadPageOnly": "仅下载页面",
     "showInFolder": "在文件夹中显示",
     "cannotEdit": "无法在此处编辑此产物",
     "refreshForEditing": "刷新产物以加载编辑工具",
@@ -465,7 +466,9 @@
     "reloadPreview": "重新加载预览",
     "close": "关闭",
     "unsharedChangesHint": "分享链接显示的是较早的版本。请在“分享”中使用“更新”来发布这些更改。",
-    "reviewUnsharedHint": "查看并发布共享链接中尚未显示的更改"
+    "reviewUnsharedHint": "查看并发布共享链接中尚未显示的更改",
+    "renameArtifact": "重命名工件：{title}",
+    "artifactName": "工件名称"
   },
   "body": {
     "previewWatermark": "预览",
@@ -547,7 +550,11 @@
     "frontendInsteadOfLive": "此预览显示的是用创建时数据生成的应用。",
     "openLiveApp": "打开实时应用",
     "publishedRevisionNote": "已发布。已发布的页面现在显示修订版 {number}。",
-    "publishedNote": "已发布。已发布的页面已是最新。"
+    "publishedNote": "已发布。已发布的页面已是最新。",
+    "renameLinkFailed": "名称已保存，但无法更新共享链接的标题。",
+    "renameLinkUnsupported": "名称已保存。此发布方会在共享链接上保留页面自身的标题。",
+    "renameRetry": "重试",
+    "renameFailed": "无法重命名工件：{message}"
   },
   "artifactsView": {
     "sort": {
@@ -747,8 +754,7 @@
     "placeholderChat": "询问或修改此产物…",
     "openInChat": "在聊天中打开",
     "needsAnswer": "需要你在聊天中回答",
-    "workingInChat": "正在聊天中处理…",
-    "sentToChat": "已发送到聊天。",
+    "workingOnIt": "正在处理…",
     "chatStopped": "聊天轮次在回答前停止了。",
     "resolveThread": {
       "question": "将评论标记为已解决？",
@@ -944,5 +950,31 @@
       "was": "原为：{text}",
       "emptyText": "（空）"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Google 幻灯片",
+    "aboutAMinute": "大约一分钟",
+    "waitForTask": "当前任务完成后可用",
+    "makingPptx": "正在制作 PowerPoint…",
+    "makingGoogleSlides": "正在制作 Google 幻灯片…",
+    "started": "正在此演示文稿的聊天中制作这些幻灯片的可编辑副本。大约一分钟。你可以关闭此处；副本会出现在聊天和 实时产物 中。",
+    "readyPptx": "PowerPoint 已就绪。打开时，你的电脑上没有的字体会被替换。",
+    "readyGoogleSlides": "你的演示文稿已作为 Google 幻灯片保存在 Google 云端硬盘中。",
+    "download": "下载",
+    "notSaved": "无法保存 PowerPoint。它在聊天和 实时产物 中。",
+    "failed": "无法制作副本。你的演示文稿没有改变。聊天中说明了出错原因。",
+    "tryAgain": "重试",
+    "inChat": "请在此演示文稿的聊天中查看副本。",
+    "printUnavailable": "演示文稿还不能打印。请稍后再试。",
+    "couldNotStart": "无法开始制作副本。请重试。",
+    "connectDrive": "连接 Google 云端硬盘，即可将此演示文稿以 Google 幻灯片的形式放入你的云端硬盘。Cowork 只能看到它创建的文件或你选择的文件。",
+    "connectDriveButton": "连接 Google 云端硬盘",
+    "pptxInstead": "改为获取 PowerPoint",
+    "driveConnected": "Google 云端硬盘已连接。再次选择 Google 幻灯片即可制作副本。",
+    "driveNotConnected": "未能连接 Google 云端硬盘。请重试，或改为获取 PowerPoint。",
+    "openGoogleSlides": "在 Google 幻灯片中打开",
+    "slidesNotMade": "未能制作 Google 幻灯片，因此这里提供 PowerPoint。原因见聊天。"
   }
 }

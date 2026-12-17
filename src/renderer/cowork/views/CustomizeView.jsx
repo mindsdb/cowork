@@ -8,7 +8,7 @@ import { diagnostic } from '../../../shared/diagnostics';
 // real, configured connections show up here. Empty state nudges the
 // user to wire something up.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import Ico from '../components/Icons';
 import { Alert, Button, Select } from '../components/ui';
 import {
@@ -136,17 +136,27 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
   // local state via the stale closure over `setSaved`.
   const accessModeAttemptRef = useRef(0);
 
+  const connEngine = connection?.engine;
+  const connName = connection?.name;
+  // The panel starts over for each connection it is shown.
+  const [seen, setSeen] = useState({ connEngine, connName });
+  if (seen.connEngine !== connEngine || seen.connName !== connName) {
+    setSeen({ connEngine, connName });
+    if (connection) {
+      setLoading(true);
+      setSpec(null);
+      setSaved(null);
+      setPickerState({ status: 'idle' });
+      setAccessModeState({ status: 'idle' });
+    }
+  }
+  const shown = !!connection;
   useEffect(() => {
-    if (!connection) return;
-    setLoading(true);
-    setSpec(null);
-    setSaved(null);
-    setPickerState({ status: 'idle' });
-    setAccessModeState({ status: 'idle' });
+    if (!shown) return;
     accessModeAttemptRef.current++; // invalidate any in-flight PATCH from the connection we're leaving
     Promise.all([
-      fetchConnector(connection.engine).catch(() => null),
-      fetchSavedConnection(connection.engine, connection.name).catch(() => null),
+      fetchConnector(connEngine).catch(() => null),
+      fetchSavedConnection(connEngine, connName).catch(() => null),
     ]).then(([connSpec, savedData]) => {
       setSpec(connSpec);
       setSaved(savedData);
@@ -161,7 +171,7 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
         }
       }
     });
-  }, [connection?.engine, connection?.name]);
+  }, [shown, connEngine, connName]);
 
   if (!connection) return null;
 
@@ -525,10 +535,11 @@ export const connectionKey = (connection) => `${connection.engine}-${connection.
 // How long a connection just made glows on the page (the CSS animation's length).
 const JUST_CONNECTED_MS = 3200;
 
+const NO_CONNECTORS = [];
+
 export default function CustomizeView({
-  connectors: initialConnectors = [],
+  connectors: initialConnectors = NO_CONNECTORS,
   onConnectNew,
-  onModifyConnection,
   /** Opens the cloud connect form against an existing database connection. */
   onEditDatasource,
   onReconnect,
@@ -561,7 +572,9 @@ export default function CustomizeView({
   const [sharePointEditing, setSharePointEditing] = useState(null);
   const searchRef = useRef(null);
   const onConnectionsSyncedRef = useRef(onConnectionsSynced);
-  onConnectionsSyncedRef.current = onConnectionsSynced;
+  useInsertionEffect(() => {
+    onConnectionsSyncedRef.current = onConnectionsSynced;
+  });
 
   // Fetch fresh on every mount so connections made outside this view
   // (e.g. browser OAuth flow from the chat panel) are always visible.
@@ -580,24 +593,28 @@ export default function CustomizeView({
   const retryCodes = useRef(new Map());
   // Cloud only: the relay's routes answer 404 anywhere else by design.
   const refreshDatasources = useRef(() => {});
-  refreshDatasources.current = () => {
-    if (!orgMode) return Promise.resolve();
-    return listDatasourceConnections()
-      .then((rows) => setDatasources(toDatasourceRows(rows).map((row) => {
-        const kept = retryCodes.current.get(row.datasourceId);
-        const applies = kept && row.status === 'failed'
-          && kept.revision === row.revision && kept.updatedAt === row.updatedAt;
-        return applies ? { ...row, validationCode: kept.code } : row;
-      })))
-      .catch(() => {});
-  };
+  useInsertionEffect(() => {
+    refreshDatasources.current = () => {
+      if (!orgMode) return Promise.resolve();
+      return listDatasourceConnections()
+        .then((rows) => setDatasources(toDatasourceRows(rows).map((row) => {
+          const kept = retryCodes.current.get(row.datasourceId);
+          const applies = kept && row.status === 'failed'
+            && kept.revision === row.revision && kept.updatedAt === row.updatedAt;
+          return applies ? { ...row, validationCode: kept.code } : row;
+        })))
+        .catch(() => {});
+    };
+  });
   const refreshCustomConnections = useRef(() => {});
-  refreshCustomConnections.current = () => {
-    if (!orgMode) return Promise.resolve();
-    return listCustomConnections()
-      .then((rows) => setCustomConnections(toCustomConnectionRows(rows)))
-      .catch(() => {});
-  };
+  useInsertionEffect(() => {
+    refreshCustomConnections.current = () => {
+      if (!orgMode) return Promise.resolve();
+      return listCustomConnections()
+        .then((rows) => setCustomConnections(toCustomConnectionRows(rows)))
+        .catch(() => {});
+    };
+  });
   // Until both cloud lists have answered, an empty page may not be empty.
   const [cloudListsRead, setCloudListsRead] = useState(false);
   useEffect(() => {
@@ -620,9 +637,11 @@ export default function CustomizeView({
 
   // Keep local mirror in sync with prop changes — refresh after add /
   // remove flips the App-level state.
-  useEffect(() => {
+  const [seenConnectors, setSeenConnectors] = useState(initialConnectors);
+  if (seenConnectors !== initialConnectors) {
+    setSeenConnectors(initialConnectors);
     setList(Array.isArray(initialConnectors) ? initialConnectors : []);
-  }, [initialConnectors]);
+  }
 
   const handleConnectNew = () => {
     // App.jsx's onConnectNew (handleStartConnectChat) opens the connector
@@ -692,7 +711,9 @@ export default function CustomizeView({
 
   // The card shows the mode too, so it changes with the panel without a re-fetch.
   const listRef = useRef(list);
-  listRef.current = list;
+  useInsertionEffect(() => {
+    listRef.current = list;
+  });
   const handleAccessModeChanged = (engine, name, accessMode) => {
     const next = listRef.current.map((c) => (c.engine === engine && c.name === name ? { ...c, access_mode: accessMode } : c));
     setList(next);
@@ -870,17 +891,17 @@ export default function CustomizeView({
           title: t('connections.empty.title'),
           description: t('connections.empty.description', { agent: agentLabel }),
           action: { label: t('connections.empty.action'), onClick: handleConnectNew },
-          className: 'mx-8 mb-8',
+          className: 'mx-8 max-sm:mx-3.5 mb-8',
         }}
       >
         {effectiveView === 'grid' ? (
-          <CardGrid className="px-8 pb-[60px]">
+          <CardGrid className="px-8 max-sm:px-3.5 pb-[60px]">
             {visible.map((c) => (
               <ConnectionCard key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} />
             ))}
           </CardGrid>
         ) : (
-          <ListGroup className="mx-8 mb-[60px]">
+          <ListGroup className="mx-8 max-sm:mx-3.5 mb-[60px]">
             {visible.map((c) => (
               <ConnectionRow key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} />
             ))}

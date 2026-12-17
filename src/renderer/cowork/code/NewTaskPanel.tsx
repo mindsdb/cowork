@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ConnectorConnection } from '../api';
 import Ico from '../components/Icons';
 import ModelSelect from '../components/ModelSelect';
@@ -115,7 +115,11 @@ export function NewTaskPanel({
     query: commandQuery,
     projectId: selectedProjectId,
   });
-  useEffect(() => setPaletteIndex(0), [commandQuery]);
+  const [paletteQuery, setPaletteQuery] = useState(commandQuery);
+  if (paletteQuery !== commandQuery) {
+    setPaletteQuery(commandQuery);
+    setPaletteIndex(0);
+  }
   const needsMindsHub = !!onConnectMindsHub
     && (mindsHubNotConnected(error) || (!error && !catalogError && draft.noCodingModels));
   const readinessText = sourceLoading ? t('newTask.loadingSource') : planUnavailable && !engineLoading && !catalogError

@@ -29,6 +29,12 @@ const pick = async (select, name) => {
 };
 
 describe('ScheduleTaskModal — what, then when', () => {
+  it('keeps the prompt editable when no projects list is supplied', () => {
+    renderModal({ projects: undefined });
+    prompt('Summarize the week');
+    expect(screen.getByPlaceholderText(/Ask Anton/i)).toHaveValue('Summarize the week');
+  });
+
   it('focuses the prompt and brings its error into view on every rejected attempt', async () => {
     const original = Element.prototype.scrollIntoView;
     const scrollIntoView = vi.fn();

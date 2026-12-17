@@ -11,7 +11,6 @@ import { forgetServerCapability, withServerMaintenance } from './server-process'
 import { lockedServerInstallArgs } from './server-release-install';
 import {
   PYTHON_RANGE,
-  getLocalBin,
   getEnvPath,
   coworkServerBinCandidates,
   findOnPath,
@@ -20,7 +19,7 @@ import {
   writeUvOverrides,
 } from './uv-paths';
 
-interface InstallStep {
+export interface InstallStep {
   id: string;
   label: string;
   status: 'pending' | 'running' | 'done' | 'error' | 'skipped' | 'warning';
@@ -575,8 +574,8 @@ export async function runInstaller(win: BrowserWindow, opts?: InstallerOptions):
         sendLog(win, 'You can retry by re-launching the app.\n');
         setStep('server', 'warning');
       }
-    } catch (err: any) {
-      sendLog(win, `WARNING: server start threw: ${err.message}\n`);
+    } catch (err) {
+      sendLog(win, `WARNING: server start threw: ${(err as Error).message}\n`);
       setStep('server', 'warning');
     }
 
@@ -585,9 +584,9 @@ export async function runInstaller(win: BrowserWindow, opts?: InstallerOptions):
       win.webContents.send(IPC.INSTALL_DONE);
     }
     return true;
-  } catch (err: any) {
-    sendLog(win, `\nUnexpected error: ${err.message}\n`);
-    sendInstallError(win, err.message);
+  } catch (err) {
+    sendLog(win, `\nUnexpected error: ${(err as Error).message}\n`);
+    sendInstallError(win, (err as Error).message);
     return false;
   }
 }

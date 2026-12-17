@@ -1391,10 +1391,6 @@
     "steer": "Redirecionar",
     "removeAriaLabel": "Remover a instrução na fila {position}"
   },
-  "slashMenu": {
-    "ariaLabel": "Comandos de código",
-    "label": "Comandos"
-  },
   "mentionMenu": {
     "ariaLabel": "Arquivos da tarefa",
     "label": "Arquivos e pastas desta tarefa"
@@ -1644,11 +1640,34 @@
     },
     "deny": "Negar",
     "alwaysAllow": "Sempre permitir",
-    "alwaysAllowTooltip": "Permitir isto agora e comandos semelhantes pelo resto desta tarefa",
+    "alwaysAllowTooltip": "Permitir isto agora e os comandos indicados abaixo pelo resto desta tarefa",
     "label": "Aprovação necessária",
     "kind": "Aprovação",
     "allowOnce": "Permitir uma vez",
-    "fallbackQuestion": "O agente precisa de aprovação"
+    "fallbackQuestion": "O agente precisa de aprovação",
+    "alwaysAllowKeeps": "Pelo resto desta tarefa, “Sempre permitir” permite todo comando que começa com:",
+    "confirm": "Clique de novo para permitir",
+    "warnings": {
+      "any_code": "Isso permite que o agente execute qualquer código, não só este comando.",
+      "editable_scripts": "Isso executa scripts que o agente pode editar, então ele pode executar qualquer código por meio deles."
+    },
+    "grant": {
+      "files": "Permitir grava estes arquivos:",
+      "change": {
+        "add": "Criar",
+        "update": "Editar",
+        "delete": "Excluir"
+      },
+      "writeRoot": "O Codex também pede para gravar em qualquer lugar desta pasta pelo resto da tarefa:",
+      "paths": "Permitir dá ao agente este acesso durante este turno:",
+      "access": {
+        "read": "Leitura",
+        "write": "Gravação",
+        "deny": "Sem acesso"
+      },
+      "network": "Acesso à rede",
+      "other": "Também concede isto, como o Codex enviou:"
+    }
   },
   "promptReferences": {
     "desktopOnly": "Anexos de arquivos locais estão disponíveis no app para desktop.",

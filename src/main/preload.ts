@@ -1,4 +1,5 @@
-import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
+import type { InstallStep } from './installer';
 import { IPC } from '../shared/ipc-channels';
 import type { UpdateAction } from '../shared/update-coordinator';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
@@ -94,6 +95,13 @@ contextBridge.exposeInMainWorld('antontron', {
   // Diagnostics — last start error + tail of stdout/stderr. Used
   // by the renderer's "why is the backend offline?" help modal.
   serverDiagnostics: () => ipcRenderer.invoke('server:get-diagnostics'),
+  /* What a person can do after the server would not open its local data
+     store. Main decides from its own record of the last start whether each
+     may run, so none takes an argument. The renderer shows the buttons only
+     on a shell that has all three. */
+  dataStoreStartFresh: () => ipcRenderer.invoke(IPC.SERVER_DATA_STORE_START_FRESH),
+  dataStoreUpgrade: () => ipcRenderer.invoke(IPC.SERVER_DATA_STORE_UPGRADE),
+  quitApp: () => ipcRenderer.invoke(IPC.APP_QUIT),
   // PKCE OAuth — accepts either the builtin shape { engine, name } (main
   // handles credentials + full flow) or the BYOK shape { authUrl, ... }
   // (returns tokens to renderer). Returns the resulting tokens or an error.
@@ -131,7 +139,7 @@ contextBridge.exposeInMainWorld('antontron', {
   // Fires when the background token-refresh loop encounters a failure.
   // Returns an unsubscribe function.
   onOAuthRefreshError: (cb: (payload: { engine: string; name: string; accountEmail: string; permanent: boolean }) => void) => {
-    const listener = (_: any, payload: any) => cb(payload);
+    const listener = (_: IpcRendererEvent, payload: Parameters<typeof cb>[0]) => cb(payload);
     ipcRenderer.on(IPC.OAUTH_REFRESH_ERROR, listener);
     return () => ipcRenderer.removeListener(IPC.OAUTH_REFRESH_ERROR, listener);
   },
@@ -170,7 +178,7 @@ contextBridge.exposeInMainWorld('antontron', {
   // process (login, silent refresh, logout, session death). Returns an
   // unsubscribe function.
   onMindsHubAuthChanged: (cb: (payload: { authenticated: boolean }) => void) => {
-    const listener = (_: any, payload: any) => cb(payload);
+    const listener = (_: IpcRendererEvent, payload: { authenticated: boolean }) => cb(payload);
     ipcRenderer.on(IPC.MINDSHUB_AUTH_CHANGED, listener);
     return () => ipcRenderer.removeListener(IPC.MINDSHUB_AUTH_CHANGED, listener);
   },
@@ -204,27 +212,27 @@ contextBridge.exposeInMainWorld('antontron', {
   removeCodingTask: (taskId: string, projectPath: string) =>
     ipcRenderer.invoke(IPC.CODING_REMOVE_TASK, taskId, projectPath),
   onCodingTerminalData: (cb: (taskId: string, data: string) => void) => {
-    const listener = (_: any, taskId: string, data: string) => cb(taskId, data);
+    const listener = (_: IpcRendererEvent, taskId: string, data: string) => cb(taskId, data);
     ipcRenderer.on(IPC.CODING_TERMINAL_DATA, listener);
     return () => ipcRenderer.removeListener(IPC.CODING_TERMINAL_DATA, listener);
   },
   onCodingTerminalExit: (cb: (taskId: string, exitCode: number) => void) => {
-    const listener = (_: any, taskId: string, exitCode: number) => cb(taskId, exitCode);
+    const listener = (_: IpcRendererEvent, taskId: string, exitCode: number) => cb(taskId, exitCode);
     ipcRenderer.on(IPC.CODING_TERMINAL_EXIT, listener);
     return () => ipcRenderer.removeListener(IPC.CODING_TERMINAL_EXIT, listener);
   },
   onWindowVisibility: (cb: (visible: boolean) => void) => {
-    const listener = (_: any, visible: boolean) => cb(visible);
+    const listener = (_: IpcRendererEvent, visible: boolean) => cb(visible);
     ipcRenderer.on(IPC.APP_WINDOW_VISIBILITY, listener);
     return () => ipcRenderer.removeListener(IPC.APP_WINDOW_VISIBILITY, listener);
   },
   onInstallLog: (cb: (msg: string) => void) => {
-    const listener = (_: any, msg: string) => cb(msg);
+    const listener = (_: IpcRendererEvent, msg: string) => cb(msg);
     ipcRenderer.on(IPC.INSTALL_LOG, listener);
     return () => ipcRenderer.removeListener(IPC.INSTALL_LOG, listener);
   },
-  onInstallProgress: (cb: (steps: any[]) => void) => {
-    const listener = (_: any, steps: any[]) => cb(steps);
+  onInstallProgress: (cb: (steps: InstallStep[]) => void) => {
+    const listener = (_: IpcRendererEvent, steps: InstallStep[]) => cb(steps);
     ipcRenderer.on(IPC.INSTALL_PROGRESS, listener);
     return () => ipcRenderer.removeListener(IPC.INSTALL_PROGRESS, listener);
   },
@@ -234,7 +242,7 @@ contextBridge.exposeInMainWorld('antontron', {
     return () => ipcRenderer.removeListener(IPC.INSTALL_DONE, listener);
   },
   onInstallError: (cb: (err: string) => void) => {
-    const listener = (_: any, err: string) => cb(err);
+    const listener = (_: IpcRendererEvent, err: string) => cb(err);
     ipcRenderer.on(IPC.INSTALL_ERROR, listener);
     return () => ipcRenderer.removeListener(IPC.INSTALL_ERROR, listener);
   },
@@ -287,12 +295,12 @@ contextBridge.exposeInMainWorld('antontron', {
   downloadShellAutoUpdate: () => ipcRenderer.invoke(IPC.SHELL_UPDATE_DOWNLOAD),
   installShellAutoUpdate: (options?: { force?: boolean }) => ipcRenderer.invoke(IPC.SHELL_UPDATE_INSTALL, options),
   onShellAutoUpdate: (cb: (snapshot: Record<string, unknown>) => void) => {
-    const listener = (_: any, snapshot: Record<string, unknown>) => cb(snapshot);
+    const listener = (_: IpcRendererEvent, snapshot: Record<string, unknown>) => cb(snapshot);
     ipcRenderer.on(IPC.SHELL_UPDATE_STATUS, listener);
     return () => ipcRenderer.removeListener(IPC.SHELL_UPDATE_STATUS, listener);
   },
   onUpdateStatus: (cb: (status: { phase: string; version?: string }) => void) => {
-    const listener = (_: any, status: { phase: string; version?: string }) => cb(status);
+    const listener = (_: IpcRendererEvent, status: { phase: string; version?: string }) => cb(status);
     ipcRenderer.on(IPC.UI_UPDATE_STATUS, listener);
     return () => ipcRenderer.removeListener(IPC.UI_UPDATE_STATUS, listener);
   },
@@ -303,7 +311,7 @@ contextBridge.exposeInMainWorld('antontron', {
   setScheduleKeepAwake: (active: boolean) => ipcRenderer.invoke(IPC.SCHEDULE_KEEP_AWAKE, active),
   getUpdateState: () => ipcRenderer.invoke(IPC.UPDATE_STATE_GET),
   onUpdateState: (cb: (state: Record<string, unknown>) => void) => {
-    const listener = (_: any, state: Record<string, unknown>) => cb(state);
+    const listener = (_: IpcRendererEvent, state: Record<string, unknown>) => cb(state);
     ipcRenderer.on(IPC.UPDATE_STATE, listener);
     return () => ipcRenderer.removeListener(IPC.UPDATE_STATE, listener);
   },

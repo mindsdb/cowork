@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {Jede Nutzung zählt nach 7 Tagen nicht mehr mit, es gibt also keinen festen Tag für das Zurücksetzen.} other {Jede Nutzung zählt nach 5 Stunden nicht mehr mit.}}"
       },
       "resetsAt": "Mehr verfügbar um {time}.",
+      "resetDateTime": "{time} am {date}",
       "notInPlan": {
         "title": "Dieses Modell ist nicht in Ihrem Plan enthalten",
         "balanceOff": "Aktivieren Sie die Guthabennutzung unter Abrechnung, um es zu API-Preisen zu nutzen.",
@@ -529,7 +530,8 @@
       "requestTooLarge": "Diese Anfrage überschreitet die zulässige Größe. Versuchen Sie, weniger Inhalt zu senden."
     },
     "projectUploads": {
-      "notUploaded": "Nicht hochgeladene Dateien: {files}."
+      "notUploaded": "Nicht hochgeladene Dateien: {files}.",
+      "unsupportedType": "Nicht hochgeladene Dateien: {files}. Archive, ausführbare Dateien und SVG-Bilder werden nicht unterstützt."
     },
     "fileDrop": {
       "uploading": "Wird hochgeladen…"
@@ -552,6 +554,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {ist eingeschränkt} budget {hat das Budget überschritten} unavailable {ist nicht verfügbar} other {braucht Guthaben}}"
       },
       "operatorDefault": "Standard des Betreibers",
+      "auto": {
+        "desc": "Wählt für jede Aufgabe das beste Modell"
+      },
       "restricted": {
         "title": "Ein Administrator Ihrer Organisation hat dieses Modell eingeschränkt.",
         "tag": "Eingeschränkt"
@@ -617,13 +622,8 @@
       "switchStyle": "Zum Stil {style} wechseln"
     },
     "conversationHistory": {
-      "thinkingDots": "Denkt nach...",
       "thinking": "Denkt nach…",
       "runningTask": "Aufgabe läuft…",
-      "finishedReasoning": "Nachdenken abgeschlossen",
-      "updatedContext": "Kontext aktualisiert",
-      "agentPhase": "{agent}: {phase}",
-      "agentWorking": "{agent} arbeitet",
       "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten."
     },
     "cloudConnector": {

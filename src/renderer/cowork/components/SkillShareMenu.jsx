@@ -16,7 +16,7 @@
 //   <SkillShareMenu skill={skill} capabilities={caps} orgName={name} onSave={save}
 //     trigger={<Button>Share</Button>} tooltip="Shared with 2 teams" />
 
-import { cloneElement, useEffect, useState } from 'react';
+import { cloneElement, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { Alert, Button, Spinner, Tooltip } from './ui';
 import SkillAudienceFields, { AlwaysOnRow } from './SkillAudienceFields';
@@ -50,15 +50,18 @@ export function SkillShareMenu({ skill, capabilities, orgName = null, onSave, tr
   // Bumped on each open so the fields re-seed from the skill.
   const [generation, setGeneration] = useState(0);
 
-  useEffect(() => {
-    if (!open) return;
-    setAccess(skillAccess(skill));
-    setPending(false);
-    setBusy(false);
-    setError('');
-    setGeneration((g) => g + 1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, skill?.label]);
+  const openFor = open ? `open:${skill?.label}` : null;
+  const [seededFor, setSeededFor] = useState(null);
+  if (seededFor !== openFor) {
+    setSeededFor(openFor);
+    if (open) {
+      setAccess(skillAccess(skill));
+      setPending(false);
+      setBusy(false);
+      setError('');
+      setGeneration((g) => g + 1);
+    }
+  }
 
   const saved = skillAccess(skill);
   const audienceLocked = !canChangeSkillAudience(skill);

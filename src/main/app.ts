@@ -4,28 +4,29 @@ import { diagnostic } from '../shared/diagnostics';
 // then starts the crash reporter so a native crash while the rest loads leaves
 // a minidump.
 import './app-identity';
-import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, session, shell } from 'electron';
+import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
-import * as os from 'os';
 import { httpRequest } from './http-request';
 import * as inspector from 'node:inspector';
 import { pathToFileURL } from 'node:url';
 import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-close';
 import { IPC } from '../shared/ipc-channels';
 import { checkInstallStatus, runInstaller } from './installer';
-import { ensureSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles } from './server-process';
+import { ensureSidecarOnCurrentAccountRoot, sidecarIsOnCurrentStores, sidecarIsStartingOnCurrentStores, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, startFreshDataStore, upgradeDataStoreAndStart } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
 import { awaitBootSettled } from './boot-gate';
+import { runBootAuth } from './boot-auth';
+import { decideConfigured, probeServerReadiness, type ConfiguredAnswer, type ServerAnswer, type ServerReadiness } from './boot-configured';
 import { installQuitSignalHandlers } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
 import { oauthConnect, cancelCurrentOAuth, relayRedirectUri } from './oauth-service';
 import { filterExtraFields } from './oauth-extra-fields';
-import { signInMethodForSpec } from './oauth-sign-in-method';
+import { signInMethodForSpec, type SignInMethod, type SpecOAuthBlock } from './oauth-sign-in-method';
 import { hasRequiredTokens } from './oauth-connect-result';
 import { setRefreshToken, deleteRefreshToken, getRefreshToken as getOAuthRefreshToken } from './keychain-service';
 import { serverMayReceiveTokens, serverTrust } from './app-secret';
@@ -34,7 +35,7 @@ import { publishWithApproval as publishWithApprovalInMain } from './publish-appr
 import { forgetAccessMode, handOverAfterConnect, isAccessMode, setConnectionAccessMode, syncAppHeldMcpConnections } from './mcp-app-held';
 import { cancelCustomMcpConnects, connectCustomMcp } from './custom-mcp-connect';
 import { customMcpAvailable, customSummary, disconnectCustom, listCustomTools, reconnectCustom, setCustomTools } from './custom-mcp-manage';
-import { stopAllCustomRefreshLoops } from './custom-mcp-refresh';
+import { checkCustomMcpRefreshesAfterResume, stopAllCustomRefreshLoops } from './custom-mcp-refresh';
 import { CUSTOM_MCP_ENGINE } from './custom-mcp-routes';
 import { OAUTH_CREDENTIALS, SCOPE_SEPARATORS } from './credentials';
 import { startRefreshLoop, stopRefreshLoop, stopAllRefreshLoops, revokedConnections, getPickerAccess } from './token-refresh';
@@ -43,8 +44,8 @@ import { openDrivePickerFlow, cancelCurrentDrivePicker, isValidDriveFileIds } fr
 import { getPickedFiles, savePickedFiles, verifyPickedFiles, type PickedFile } from './picked-files';
 import { saveTokens, getAccessToken, getRefreshToken, clearTokens, initTokenStore } from './token-store';
 import { holdQuitWriters, runQuitFlushes } from './quit-flush';
-import { signedInAccountId, refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
-import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, hasUserSuppliedMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
+import { refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, holdKeycloakLogout, startPendingKeycloakLogoutRetries, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
+import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, hasUserSuppliedMindsCredential, resolveMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
 import { isMindsResumeCredentialGateActive, resetMindsResumeCredentialGate, settleMindsResumeCredentialGate, waitForMindsResumeCredential } from './minds-resume-gate';
 import {
   gateMindsResponseCreationRequest,
@@ -69,8 +70,7 @@ import {
   validateOpenAICompatible,
 } from './provider-validation';
 import { sendEvent } from './analytics';
-import { resolveRendererLoad, resolveBundledRendererLoad, checkForUIUpdate, applyUIUpdate, hasInternet, getCachedVersion, rollbackUI } from './ui-updater';
-import type { UpdateCheckResult } from './ui-updater';
+import { resolveRendererLoad, resolveBundledRendererLoad, getCachedVersion, rollbackUI } from './ui-updater';
 import { registerUiFileProtocol } from './ui-file-protocol';
 import { loadRendererUrl, reloadFocusedPage } from './renderer-reload';
 import { isPackagedRun } from './launch-guard';
@@ -290,20 +290,25 @@ let bootUpdateSettled: Promise<void> = Promise.resolve();
 // Ask the running server for its readiness. Reads `config_ready` from /health —
 // the SAME signal the in-app chat gate uses (settings.config_status) — so
 // routing and the chat gate read one identical value and cannot disagree.
-// Returns null when the server can't be reached/answered, so the caller falls
-// back to the .env heuristic.
-async function serverConfigured(): Promise<{
-  configured: boolean;
-  provider: string;
-  mindsRuntimeCredentialRequired: boolean | null;
-} | null> {
+async function serverConfigured(): Promise<ServerReadiness> {
   try { await bootServerSettled; } catch { /* boot start failed — fall through */ }
-  if (!isServerRunning()) return null;
-  // Never read readiness off a sidecar serving another account's database. The
-  // account is recorded at the auth choke point, long before a sign-in reaches
-  // commitMindsSignIn — and some never reach it — so without this a reload in
-  // that window routes straight into the previous account's data.
-  if (!(await ensureSidecarOnCurrentAccountRoot())) return null;
+  return probeServerReadiness({
+    isRunning: isServerRunning,
+    isStarting: isServerStarting,
+    isStartingOnCurrentStores: sidecarIsStartingOnCurrentStores,
+    isOnCurrentStores: sidecarIsOnCurrentStores,
+    moveToCurrentRoot: ensureSidecarOnCurrentAccountRoot,
+    readHealth: readServerHealth,
+  });
+}
+
+/**
+ * Read readiness off the sidecar's /health.
+ *
+ * Output: the answer, or null when /health fails or has no `config_ready`.
+ * Logs why it fell through.
+ */
+async function readServerHealth(): Promise<ServerAnswer | null> {
   try {
     const res = await fetch(`http://127.0.0.1:${getServerPort()}/api/v1/health/`, {
       signal: AbortSignal.timeout(3000),
@@ -332,38 +337,26 @@ async function serverConfigured(): Promise<{
   }
 }
 
-async function checkConfigured(): Promise<{ configured: boolean; provider: string }> {
-  const vars = readEnvFile();
-  if (vars.ANTON_TERMS_CONSENT !== 'true') return { configured: false, provider: '' };
-  /*
-   * A sign-out in flight is a definite answer, and it comes before both reads
-   * below. Sign-out now replies and reloads while its sidecar restart is still
-   * running, so the reloaded page can reach a sidecar that has not stopped yet
-   * and hear `config_ready: true` from it — which would route the person who
-   * just signed out straight back into the app.
-   */
-  if (isSignOutRoutingActive()) return { configured: false, provider: '' };
-  // config_ready from /health is authoritative and is the SAME signal the
-  // in-app chat gate uses — defer to it so routing and the chat gate can't
-  // disagree. (The old .env any-key check could pass here while config_ready
-  // was false, stranding the user on "Connect a provider" with no recovery.)
-  const fromServer = await serverConfigured();
-  if (fromServer) return fromServer;
-  // Server genuinely unreachable: fall back to the .env heuristic so a
-  // configured user isn't needlessly bounced to onboarding. Provider strings
-  // mirror the server's config_status vocabulary so the IPC value isn't
-  // path-dependent.
-  if (vars.ANTON_MINDS_API_KEY) return { configured: true, provider: 'minds_cloud' };
-  if (vars.ANTON_ANTHROPIC_API_KEY) return { configured: true, provider: 'anthropic' };
-  if (vars.ANTON_OPENAI_API_KEY) return { configured: true, provider: 'openai' };
-  return { configured: false, provider: '' };
+/**
+ * Whether boot routing may enter the app, for SETTINGS_CHECK_CONFIGURED.
+ *
+ * Output: `{ configured, provider }`. Side effects: those of
+ * `serverConfigured()`, and a keychain read when the sidecar is unreachable.
+ */
+function checkConfigured(): Promise<ConfiguredAnswer> {
+  return decideConfigured({
+    env: readEnvFile(),
+    signOutRoutingActive: isSignOutRoutingActive,
+    readServer: serverConfigured,
+    hasMindsCredential: async () => Boolean(await resolveMindsCredential()),
+  });
 }
 
 async function runtimeMindsCredentialRequirement(): Promise<boolean | null> {
-  const configured = await serverConfigured();
+  const readiness = await serverConfigured();
   // A missing field identifies an older or unreachable sidecar. The request
   // gate treats that as unknown and preserves the conservative wait.
-  return configured?.mindsRuntimeCredentialRequired ?? null;
+  return readiness.kind === 'answered' ? readiness.answer.mindsRuntimeCredentialRequired : null;
 }
 
 // ─── Projects ────────────────────────────────────────────────
@@ -811,6 +804,7 @@ function mindsSignOutDeps(): SignOutDeps {
     getRevokeToken,
     getRefreshToken,
     revokeDeviceKeyAndEndSession,
+    holdKeycloakLogout,
     cancelScheduledRefresh,
     cancelCurrentOAuth,
     clearTokens,
@@ -935,6 +929,13 @@ function setupIPC() {
   // renderer surfaces these in a help modal when the user wonders
   // why the backend is offline.
   ipcMain.handle('server:get-diagnostics', () => getServerDiagnostics());
+  /* After the server would not open its local data store. Each handler takes
+     no argument: startFreshDataStore and upgradeDataStoreAndStart read main's
+     own record of the last start and refuse when it does not allow them. */
+  ipcMain.handle(IPC.SERVER_DATA_STORE_START_FRESH, () => startFreshDataStore());
+  ipcMain.handle(IPC.SERVER_DATA_STORE_UPGRADE, () => upgradeDataStoreAndStart());
+  // The same quit as the menu's: before-quit drains the server first.
+  ipcMain.handle(IPC.APP_QUIT, () => { app.quit(); });
 
   // PKCE OAuth — opens a one-shot loopback server + the user's
   // default browser. Pure bridge: callers are responsible for any
@@ -985,16 +986,16 @@ function setupIPC() {
         return { ok: false, reason: `Could not fetch OAuth credentials for "${engine}".` };
       }
 
-      let oauthBlock: Record<string, any>;
+      let oauthBlock: SpecOAuthBlock;
       let oauthMethodId: string;
-      let declaredFieldNames: string[] = [];
+      let declaredFieldNames: string[];
       try {
         const specRes = await fetch(
           `http://127.0.0.1:${getServerPort()}/api/v1/connectors/specs/${engine}`,
           { headers: authHeader() },
         );
         if (!specRes.ok) throw new Error(`HTTP ${specRes.status}`);
-        const spec = await specRes.json() as Record<string, any>;
+        const spec: unknown = await specRes.json();
         // 'mcp' (HubSpot, ENG-487) drives this identical PKCE flow under a
         // different method id — it authenticates against a provider's MCP
         // server rather than its REST API, same OAuth 2.1 + PKCE shape as
@@ -1010,7 +1011,7 @@ function setupIPC() {
           return { ok: false, reason: `Connector spec for "${engine}" is missing OAuth configuration.` };
         }
         declaredFieldNames = (builtinMethod?.fields || [])
-          .map((f: any) => f?.name)
+          .map((f) => f?.name)
           .filter((name: unknown): name is string => typeof name === 'string');
       } catch {
         return { ok: false, reason: `Could not load connector spec for "${engine}".` };
@@ -1231,9 +1232,9 @@ function setupIPC() {
           { headers: authHeader() },
         );
         if (specRes.ok) {
-          const spec = await specRes.json() as Record<string, any>;
+          const spec = await specRes.json() as { form?: { methods?: SignInMethod[] } } | null;
           const builtinMethod = spec?.form?.methods?.find(
-            (m: any) => m.id === 'browser_oauth_builtin' || m.id === 'mcp',
+            (m) => m.id === 'browser_oauth_builtin' || m.id === 'mcp',
           );
           const oauthBlock = builtinMethod?.oauth;
           if (oauthBlock?.supports_revoke !== false && oauthBlock?.revoke_url) {
@@ -1445,9 +1446,9 @@ function setupIPC() {
           else win.webContents.reload();
         }
       }
-    } catch (err: any) {
+    } catch (err) {
       diagnostic("main.app", "ERROR", "mindshub_finalize_commitmindssignin_failed", '[mindshub:finalize] commitMindsSignIn failed:', err);
-      return { ok: false, reason: `Failed to save MindsHub settings: ${err?.message || err}` };
+      return { ok: false, reason: `Failed to save MindsHub settings: ${(err as Error | null)?.message || err}` };
     }
     // The organization the presented token names. The ranking asks for one and
     // the entitlement hunt can still move it — but never past an explicit
@@ -1515,9 +1516,9 @@ function setupIPC() {
         return { ok: false, reason: 'Saved the key, but the local server did not take it. Try again in a moment.' };
       }
       return { ok: true };
-    } catch (err: any) {
+    } catch (err) {
       diagnostic("main.app", "ERROR", "mindshub_set_user_key_failed", '[mindshub:set-user-key] failed:', err);
-      return { ok: false, reason: err?.message || 'Could not save the MindsHub key.' };
+      return { ok: false, reason: (err as Error | null)?.message || 'Could not save the MindsHub key.' };
     }
   });
 
@@ -1658,7 +1659,6 @@ function setupIPC() {
   });
 
   ipcMain.handle(IPC.SETTINGS_SAVE, async (_event, content: string) => {
-    const homeDir = coworkHome();
     ensureAccountDataRoot();
     const envPath = coworkEnvPath();
     const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf-8') : '';
@@ -1744,8 +1744,8 @@ function setupIPC() {
       // shell.openPath returns '' on success, or an error string.
       if (result) return { ok: false, reason: result };
       return { ok: true };
-    } catch (e: any) {
-      return { ok: false, reason: e?.message || String(e) };
+    } catch (e) {
+      return { ok: false, reason: (e as Error | null)?.message || String(e) };
     }
   });
 
@@ -1758,8 +1758,8 @@ function setupIPC() {
       if (!fs.existsSync(target)) return { ok: false, reason: 'file not found' };
       shell.showItemInFolder(target);
       return { ok: true };
-    } catch (e: any) {
-      return { ok: false, reason: e?.message || String(e) };
+    } catch (e) {
+      return { ok: false, reason: (e as Error | null)?.message || String(e) };
     }
   });
 
@@ -1901,7 +1901,12 @@ app.whenReady().then(async () => {
   // signed out"). powerMonitor is only usable after app ready.
   powerMonitor.on('resume', () => {
     void refreshMindsCredentialAfterResume();
+    checkCustomMcpRefreshesAfterResume();
   });
+
+  // Sign-outs whose Keycloak session end was never confirmed are sent again
+  // until it is. In the background: it must not hold boot.
+  startPendingKeycloakLogoutRetries();
 
   diagnostic("main.app", "INFO", "boot_uv_isolation", '[boot] uv isolation');
   // Isolate this channel's uv tool install (cowork-server binary + venv) so
@@ -2111,45 +2116,15 @@ app.whenReady().then(async () => {
   bootUpdateSettled = new Promise<void>((resolve) => { resolveBootUpdate = resolve; });
   const bootUpdateDone = () => resolveBootUpdate();
   checkInstallStatus().then(async ({ antonInstalled }) => {
-    if (!antonInstalled) {
-      diagnostic("main.app", "INFO", "server_skipped_cowork_server_not_installed_setup_screen_will_handle", '[server] skipped: cowork-server not installed; setup screen will handle.');
-      resolveBootServer();
-      bootUpdateDone();  // no boot poll on this path — don't strand the gate
-      return;
-    }
-    // If MindsHub SSO tokens are stored, silently refresh before the Python
-    // server starts — it reads .env at boot and needs a valid JWT.
-    //
-    // ENG-761: destroy local auth state ONLY on a definitive
-    // `invalid_grant` from Keycloak. The old code cleared tokens (and
-    // stripped env credentials) on ANY falsy refresh — so a network
-    // blip at launch (Windows boots the app before the network is up)
-    // permanently signed the user out. A transient failure now keeps
-    // everything; minds-auth retries on its own timer and the next
-    // successful refresh broadcasts the signed-in state to the UI.
-    const existingRefresh = getRefreshToken();
-    if (existingRefresh) {
-      const outcome = await refreshTokensOnly();
-      if (outcome.status === 'invalid_grant') {
-        // Session is dead for real (tokens already cleared by
-        // refreshTokensOnly) — strip stale credentials so
-        // checkConfigured() returns false and the renderer routes
-        // back to onboarding.
-        const envPath = getAntonEnvPath();
-        if (fs.existsSync(envPath)) {
-          const lines = fs.readFileSync(envPath, 'utf-8').split('\n')
-            .filter(l => !l.startsWith('ANTON_OPENAI_API_KEY=') && !l.startsWith('ANTON_MINDS_API_KEY='));
-          fs.writeFileSync(envPath, lines.join('\n'), 'utf-8');
-        }
-      } else if (outcome.status === 'transient') {
-        diagnostic("main.app", "WARNING", "auth_boot_token_refresh_failed_transiently_keeping_session_retry_scheduled", '[auth] boot token refresh failed transiently — keeping session, retry scheduled');
-      } else if (outcome.status === 'handoff_pending') {
-        // Expected at boot: the sidecar starts below, and its start hook pushes.
-        diagnostic("main.app", "INFO", "auth_boot_token_refreshed_sidecar_gets_it_when_it_starts", '[auth] boot token refreshed — sidecar gets it when it starts');
-      } else if (outcome.status !== 'ok') {
-        diagnostic("main.app", "WARNING", "auth_boot_token_refresh_skipped_keeping_session", `[auth] boot token refresh skipped (${outcome.status}) — keeping session`);
-      }
-    }
+    const next = await runBootAuth({
+      antonInstalled,
+      getRefreshToken,
+      refreshTokensOnly,
+      getEnvPath: getAntonEnvPath,
+      resolveBootServer,
+      bootUpdateDone,
+    });
+    if (next === 'not-installed') return;
 
     let result = await startServer();
     if (!result.ok) {
@@ -2341,7 +2316,7 @@ async function startOrphanRefreshLoops(): Promise<void> {
         // Fetch token_url from the spec — it's masked in the vault detail response.
         const specRes = await fetch(`http://127.0.0.1:${getServerPort()}/api/v1/connectors/specs/${engine}`, { headers: authHeader() });
         if (!specRes.ok) continue;
-        const spec = await specRes.json() as Record<string, any>;
+        const spec: unknown = await specRes.json();
         const oauthBlock = signInMethodForSpec(spec, detail.method)?.oauth;
         if (oauthBlock?.supports_refresh === false) continue;
         const tokenUrl = oauthBlock?.token_url;

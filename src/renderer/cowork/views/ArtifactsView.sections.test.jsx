@@ -12,8 +12,7 @@
 // tests drive the real component through both views.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen } from '@testing-library/react';
 
 vi.mock('../api', () => ({
   revealArtifact: vi.fn(),

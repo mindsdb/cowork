@@ -74,5 +74,3 @@ export const ItemCard = forwardRef<HTMLElement, ItemCardProps>(function ItemCard
   );
 });
 ItemCard.displayName = 'ItemCard';
-
-export default ItemCard;

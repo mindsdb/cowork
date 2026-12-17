@@ -22,19 +22,20 @@
       "copyResponse": "Copy response",
       "agentFallback": "Agent",
       "submittedData": "Submitted data",
-      "plan": "Plan"
+      "deckCopyPptx": "Make an editable PowerPoint copy of this deck.",
+      "deckCopyGoogleSlides": "Make a Google Slides copy of this deck.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} routed this reply to {model}",
+      "servedModelAlso": "Also used: {models}"
     },
     "incomplete": {
-      "spendCeiling": "Stopped early: this task reached its token budget.",
-      "roundCap": "Stopped early: this task reached its step limit.",
-      "handbackBudget": "Stopped early: automatic continuations ran out before the task was done.",
-      "handbackVerifierFailure": "Stopped early: the agent couldn't confirm the task was done.",
-      "handbackStuck": "Stopped early: the agent judged the task stuck.",
-      "retryExhausted": "Stopped early: the task kept failing.",
+      "spendCeiling": "Stopped at this task's token limit. Reply “keep going” to pick up where it left off.",
+      "roundCap": "Stopped at this task's step limit. Reply “keep going” to pick up where it left off.",
+      "timeLimit": "Stopped at this task's time limit. Reply “keep going” to pick up where it left off.",
       "questionUnanswered": "Stopped early: a question went unanswered.",
-      "contentFilter": "Stopped early: the model's content filter blocked a reply.",
-      "userStopped": "Stopped.",
-      "fallback": "Stopped before it finished."
+      "contentFilter": "The model's safety filter blocked part of this reply. Try rephrasing the request.",
+      "userStopped": "Stopped."
     },
     "figureFile": {
       "attachedFile": "Attached file",
@@ -297,6 +298,7 @@
     "attachment": {
       "connector": "Connector",
       "image": "Image",
+      "imageRef": "image {n}",
       "file": "File",
       "queued": "Queued",
       "remove": "Remove attachment"
@@ -704,6 +706,8 @@
       "placeholder": "Pick an example, or describe your own task"
     },
     "samplePrompts": "Sample prompts",
+    "startNew": "Start something new",
+    "allActions": "All actions",
     "pillsAriaLabel": "Task types",
     "own-work": {
       "chipLabel": "Your work",
@@ -875,6 +879,7 @@
     "noMicrophone": "No microphone found.",
     "couldNotStart": "Couldn't start the voice call.",
     "endedReason": "The call ended ({reason}).",
+    "endedZdr": "The call ended because zero data retention is on.",
     "needsCredits": "You need to add credits to your account to use voice mode.",
     "needsCreditsMobile": "Voice mode needs credits on your account.",
     "addCredits": "Add credits",

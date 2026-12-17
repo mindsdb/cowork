@@ -9,7 +9,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const publishMock = vi.hoisted(() => ({ onChange: null }));
 
@@ -21,7 +21,11 @@ vi.mock('../../api', () => ({
   previewArtifact: vi.fn(),
   unpublishArtifact: vi.fn(),
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn() }));
 vi.mock('../../lib/artifactWorkspaceApi', () => ({
   loadArtifactStats: vi.fn(),
@@ -81,7 +85,7 @@ let openArtifact;
 // Mirrors ChatView's wiring: open derives from the state onChange writes.
 function Host() {
   const [previewArt, setPreviewArt] = useState(null);
-  openArtifact = setPreviewArt;
+  useEffect(() => { openArtifact = setPreviewArt; }, []);
   return (
     <ArtifactViewer
       open={!!previewArt}

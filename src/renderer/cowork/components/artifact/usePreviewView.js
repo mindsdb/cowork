@@ -12,7 +12,7 @@
 // our preview frame's window may send it, and every field is type-checked and
 // capped here before it goes anywhere near the editor frame.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import { VIEW_KEY_CODES, VIEW_LIMITS } from './workspace/htmlVisualEditorRuntime';
 
 const PATH_STEP = /^(?:#[A-Za-z][A-Za-z0-9_.:-]{0,99}|[A-Za-z][A-Za-z0-9-]{0,63}:[0-9]{1,4})$/;
@@ -109,6 +109,18 @@ export function postPreviewTheme(win, mode) {
 }
 
 /**
+ * Asks the page in a preview frame to open the print dialog on itself, for a
+ * slide deck's Export > PDF. Same channel and tag as `theme`; the shim takes
+ * it only from this window. A frame with no window yet is skipped.
+ *
+ * @param {Window | null | undefined} win
+ */
+export function postPreviewPrint(win) {
+  if (!win || typeof win.postMessage !== 'function') return;
+  win.postMessage({ source: PREVIEW_PARENT_SOURCE, type: 'print' }, '*');
+}
+
+/**
  * Hands the page in an inline frame its saved state (ENG-4684), which the
  * shim gives the page through `window.anton.getState` / `onState`. Same
  * channel and tag as the theme. A frame with no window yet is skipped.
@@ -169,7 +181,9 @@ export function usePreviewView(iframeRef, { enabled = true, resetKey = '', scope
   const [state, setState] = useState({ view: null, seq: 0 });
   const lastRef = useRef('');
   const viewRef = useRef(null);
-  viewRef.current = state.view;
+  useInsertionEffect(() => {
+    viewRef.current = state.view;
+  });
   // { view, at } kept for the next document; the view being restored; the
   // next report is the restored place (no `seq` move).
   const pendingRef = useRef(null);

@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {Each use stops counting 7 days after it happens, so there's no fixed reset day.} other {Each use stops counting 5 hours after it happens.}}"
       },
       "resetsAt": "More available at {time}.",
+      "resetDateTime": "{date}, {time}",
       "notInPlan": {
         "title": "This model isn't in your plan",
         "balanceOff": "Turn on balance use in Billing to use it at API rates.",
@@ -529,7 +530,8 @@
       "requestTooLarge": "This request is over the size limit. Try sending less content."
     },
     "projectUploads": {
-      "notUploaded": "Files not uploaded: {files}."
+      "notUploaded": "Files not uploaded: {files}.",
+      "unsupportedType": "Files not uploaded: {files}. Archives, executables and SVG images aren’t supported."
     },
     "fileDrop": {
       "uploading": "Uploading…"
@@ -552,6 +554,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {is restricted} budget {is over budget} unavailable {is unavailable} other {needs credits}}"
       },
       "operatorDefault": "Operator default",
+      "auto": {
+        "desc": "Picks the best model for each task"
+      },
       "restricted": {
         "title": "An admin in your organization restricted this model.",
         "tag": "Restricted"
@@ -617,13 +622,8 @@
       "switchStyle": "Switch to {style} style"
     },
     "conversationHistory": {
-      "thinkingDots": "Thinking...",
       "thinking": "Thinking…",
       "runningTask": "Running task…",
-      "finishedReasoning": "Finished reasoning",
-      "updatedContext": "Updated context",
-      "agentPhase": "{agent} is {phase}",
-      "agentWorking": "{agent} is working",
       "unexpectedError": "An unexpected error occurred."
     },
     "cloudConnector": {

@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useInsertionEffect } from 'react';
 import Ico from '../components/Icons';
 import Composer from '../components/Composer';
+import MobileTaskGrid from '../components/taskmodes/MobileTaskGrid';
 import TaskModePills from '../components/taskmodes/TaskModePills';
 import TaskModeSamples from '../components/taskmodes/TaskModeSamples';
 import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, TASK_MODES, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn, findStart, fallbackLine } from '../components/taskmodes/taskModes';
@@ -100,11 +101,9 @@ const BLOCKED_ARRIVAL_SETTLE_MS = 5000;
 // is over; it resumes at once when shown again.
 function usePauseAfterFade(hidden, fadeMs) {
   const [faded, setFaded] = useState(hidden);
+  if (!hidden && faded) setFaded(false);
   useEffect(() => {
-    if (!hidden) {
-      setFaded(false);
-      return undefined;
-    }
+    if (!hidden) return undefined;
     const timer = setTimeout(() => setFaded(true), fadeMs);
     return () => clearTimeout(timer);
   }, [hidden, fadeMs]);
@@ -177,9 +176,7 @@ function useBootPhase({ serverOnline, configReady, greeting, skipIntro = false }
     return () => clearTimeout(t);
   }, [phase, typedCount, typingText]);
 
-  useEffect(() => {
-    if (phase !== 'typing') setTypedCount(0);
-  }, [phase]);
+  if (phase !== 'typing' && typedCount !== 0) setTypedCount(0);
 
   // 'settling' → 'idle' — pure-timer.
   useEffect(() => {
@@ -341,7 +338,7 @@ export function HomeUpgradeButton() {
 }
 
 export default function HomeView({
-  greeting, showDots, onComposeTask,
+  greeting, onComposeTask,
   activeTasks, finishedTasks = [], onSelectTask, onClearActive,
   // The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923).
   modeSwitch = null,
@@ -363,10 +360,9 @@ export default function HomeView({
   browserSwitch = null,
   onNavigateToConnectors,
   onCreateProject,
-  configReady, configError, onOpenSettings,
-  serverOnline = false, onShowServerHelp,
+  configReady, onOpenSettings,
+  serverOnline = false,
   skipIntro = false,
-  agentLabel,
   prefill = null,
   // Fills the composer without sending — task-mode sample prompts (ENG-1594)
   // and any other surface that pre-drafts text route through this.
@@ -522,9 +518,6 @@ export default function HomeView({
   // link, kept apart from the text so editing it does not change what kind of
   // message it is. It is dropped when the mode is left.
   const [pickedSample, setPickedSample] = useState(null);
-  useEffect(() => {
-    if (!taskMode) setPickedSample(null);
-  }, [taskMode]);
   // Shown under the composer while a sample from a console link is in it.
   // Leaving that mode (send, or removing the chip) retires it for good, so it
   // cannot reappear over a different mode picked afterwards.
@@ -548,12 +541,15 @@ export default function HomeView({
   // The prompt of a gallery example being sent at once, until that send goes.
   const autoSendRef = useRef(null);
   const [galleryHint, setGalleryHint] = useState(null);
-  useEffect(() => {
+  const [seenTaskMode, setSeenTaskMode] = useState(taskMode);
+  if (taskMode !== seenTaskMode) {
+    setSeenTaskMode(taskMode);
     if (!taskMode) {
+      setPickedSample(null);
       setHandoffHint(false);
       setGalleryHint(null);
     }
-  }, [taskMode]);
+  }
   // A start is a way to begin of its own: an example left in the box untouched
   // goes with its text, while text the person wrote or edited stays.
   const [seenStartPlaced, setSeenStartPlaced] = useState(startPlaced);
@@ -637,7 +633,9 @@ export default function HomeView({
   }, [ownWork]);
   // Closing Home (opening a task, Settings) leaves the mode behind too.
   const ownWorkRef = useRef(false);
-  ownWorkRef.current = ownWork;
+  useInsertionEffect(() => {
+    ownWorkRef.current = ownWork;
+  });
   useEffect(() => () => {
     if (ownWorkRef.current && isBareJob(getDraft('new'))) setDraft('new', '');
   }, []);
@@ -834,7 +832,9 @@ export default function HomeView({
   // no composer, so a prefill sent then is still waiting and must survive a
   // trip to Settings.
   const composerShownRef = useRef(false);
-  if (composerUsable) composerShownRef.current = true;
+  useEffect(() => {
+    if (composerUsable) composerShownRef.current = true;
+  }, [composerUsable]);
   useEffect(
     () => () => {
       if (composerShownRef.current) onPrefillConsumed?.();
@@ -862,11 +862,9 @@ export default function HomeView({
   // on its own and the link is left waiting, so the sample or use case still
   // lands if the composer becomes usable later, without a second record.
   const [blockedSettled, setBlockedSettled] = useState(false);
+  if (!blocked && blockedSettled) setBlockedSettled(false);
   useEffect(() => {
-    if (!blocked) {
-      setBlockedSettled(false);
-      return undefined;
-    }
+    if (!blocked) return undefined;
     const timer = setTimeout(() => setBlockedSettled(true), BLOCKED_ARRIVAL_SETTLE_MS);
     return () => clearTimeout(timer);
   }, [blocked]);
@@ -1018,9 +1016,13 @@ export default function HomeView({
   // behind Code Mode), only fills the box once Home can take it: the send
   // needs a fresh click.
   const waitingPickRef = useRef(null);
-  waitingPickRef.current = galleryPick;
+  useInsertionEffect(() => {
+    waitingPickRef.current = galleryPick;
+  });
   const holdPickRef = useRef(onGalleryPickHeld);
-  holdPickRef.current = onGalleryPickHeld;
+  useInsertionEffect(() => {
+    holdPickRef.current = onGalleryPickHeld;
+  });
   useEffect(() => {
     if (galleryPick?.send && (blocked || !active)) onGalleryPickHeld?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1062,9 +1064,15 @@ export default function HomeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examplesRequest, composerUsable, codingModeEnabled]);
 
+  const showMobileGrid = isMobile && showInteractiveSurface && !blocked && !codingModeEnabled && !taskMode && !ownWork && !compare;
+  const TaskActions = showMobileGrid ? MobileTaskGrid : TaskModePills;
+
   return (
     <div
       ref={homeRef}
+      data-mobile-compose={isMobile && showInteractiveSurface && !blocked || undefined}
+      data-mobile-grid={showMobileGrid || undefined}
+      data-home-page
       className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent mode-enter"
     >
       {desktopWelcome && (
@@ -1087,7 +1095,7 @@ export default function HomeView({
           </button>
         </div>
       )}
-      <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
+      <div className="home-upgrade-actions absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
         <HomeUpgradeButton />
         {onOpenGallery && (
           <Button variant="default" size="sm" onClick={onOpenGallery}>
@@ -1102,7 +1110,7 @@ export default function HomeView({
           column. So it sits at a bespoke 36px (text-3xl), balanced against the
           orb. Always flex-start — the orb stays at its REST flow position
           (ml -58) and moves via translateX during boot. */}
-      <h1 className="home-greeting-row font-[family-name:var(--font-display)] text-3xl font-semibold tracking-[-0.004em] text-strong mt-0 mx-0 mb-7 w-full max-w-[var(--composer-max-width,640px)] flex items-center gap-4 justify-start">
+      <h1 hidden={showMobileGrid} className="home-greeting-row font-[family-name:var(--font-display)] text-3xl font-semibold tracking-[-0.004em] text-strong mt-0 mx-0 mb-7 w-full max-w-[var(--composer-max-width,640px)] flex items-center gap-4 justify-start">
         <span
           ref={orbRef}
           // inline-flex (not inline-block) keeps the container out of the inline
@@ -1203,7 +1211,7 @@ export default function HomeView({
           flips from morphing to settling). On 'idle' they're already
           present at full opacity. */}
       {showInteractiveSurface && (
-        <div className="w-full flex flex-col items-center [animation:boot-fadein_500ms_ease-out_both]">
+        <div className="home-compose-area w-full flex flex-col items-center [animation:boot-fadein_500ms_ease-out_both]">
           {blocked ? (
             <div className="home-connect-card">
               <span className="w-9 h-9 rounded-[9px] inline-flex items-center justify-center bg-[var(--primary-50)] text-[var(--primary-700)] shrink-0">{Ico.key(20)}</span>
@@ -1243,6 +1251,7 @@ export default function HomeView({
             )}
             <Composer
               hideMeta={firstRun}
+              hideProjectPicker={isMobile}
               focusRequest={composerFocusRequest}
               metaEnd={modeSwitch}
               modelControl={comparison.pickers}
@@ -1300,7 +1309,7 @@ export default function HomeView({
               (taller) sample list or when active tasks appear. The content
               overflows downward; the scroll container still reaches it
               because descendant overflow extends the scrollable area. */}
-          <div className="w-full h-0 overflow-visible flex flex-col items-center">
+          <div className="home-suggestions w-full h-0 max-sm:h-auto overflow-visible flex flex-col items-center">
             {/* What to do with an example placed in the box: a help card, as
                 the app gives other guidance, not loose text under the box. */}
             {/* Compare: what it does, in a word, and anything about either
@@ -1378,9 +1387,8 @@ export default function HomeView({
                     }}
                   />
                 ))
-                : isMobile ? null : (
-                  // A phone's Home is the box alone: no use case bubbles.
-                  <TaskModePills
+                : (
+                  <TaskActions
                     onPick={(mode) => {
                       setTaskMode(mode);
                       if (onShowUseCase && isUseCase(mode)) onShowUseCase(mode.id);
@@ -1392,6 +1400,7 @@ export default function HomeView({
                 the Code workspace, where a listed task would count as shown to
                 someone who never saw it. */}
             <ActiveList tasks={activeTasks} finished={active && !codingModeEnabled ? finishedTasks : []} onSelect={onSelectTask} onClear={onClearActive} />
+
           </div>
         </div>
       )}

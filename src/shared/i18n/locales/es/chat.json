@@ -22,19 +22,20 @@
       "copyResponse": "Copiar respuesta",
       "agentFallback": "Agente",
       "submittedData": "Datos enviados",
-      "plan": "Plan"
+      "deckCopyPptx": "Haz una copia editable en PowerPoint de esta presentación.",
+      "deckCopyGoogleSlides": "Haz una copia en Presentaciones de Google de esta presentación.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} envió esta respuesta a {model}",
+      "servedModelAlso": "También se usó: {models}"
     },
     "incomplete": {
-      "spendCeiling": "Se detuvo antes: esta tarea alcanzó su presupuesto de tokens.",
-      "roundCap": "Se detuvo antes: esta tarea alcanzó su límite de pasos.",
-      "handbackBudget": "Se detuvo antes: las continuaciones automáticas se agotaron antes de terminar la tarea.",
-      "handbackVerifierFailure": "Se detuvo antes: el agente no pudo confirmar que la tarea estuviera terminada.",
-      "handbackStuck": "Se detuvo antes: el agente consideró que la tarea estaba atascada.",
-      "retryExhausted": "Se detuvo antes: la tarea siguió fallando.",
+      "spendCeiling": "Se detuvo en el límite de tokens de esta tarea. Responde «continúa» para retomarla donde se quedó.",
+      "roundCap": "Se detuvo en el límite de pasos de esta tarea. Responde «continúa» para retomarla donde se quedó.",
+      "timeLimit": "Se detuvo en el límite de tiempo de esta tarea. Responde «continúa» para retomarla donde se quedó.",
       "questionUnanswered": "Se detuvo antes: una pregunta quedó sin respuesta.",
-      "contentFilter": "Se detuvo antes: el filtro de contenido del modelo bloqueó una respuesta.",
-      "userStopped": "Se detuvo.",
-      "fallback": "Se detuvo antes de terminar."
+      "contentFilter": "El filtro de seguridad del modelo bloqueó parte de esta respuesta. Prueba a reformular la solicitud.",
+      "userStopped": "Se detuvo."
     },
     "figureFile": {
       "attachedFile": "Archivo adjunto",
@@ -297,6 +298,7 @@
     "attachment": {
       "connector": "Conector",
       "image": "Imagen",
+      "imageRef": "imagen {n}",
       "file": "Archivo",
       "queued": "En cola",
       "remove": "Quitar adjunto"
@@ -704,6 +706,8 @@
       "placeholder": "Elige un ejemplo o describe tu propia tarea"
     },
     "samplePrompts": "Ejemplos de instrucciones",
+    "startNew": "Empieza algo nuevo",
+    "allActions": "Todas las acciones",
     "pillsAriaLabel": "Tipos de tarea",
     "own-work": {
       "chipLabel": "Tu trabajo",
@@ -875,6 +879,7 @@
     "noMicrophone": "No se encontró ningún micrófono.",
     "couldNotStart": "No se pudo iniciar la llamada de voz.",
     "endedReason": "La llamada terminó ({reason}).",
+    "endedZdr": "La llamada terminó porque la retención cero de datos está activada.",
     "needsCredits": "Necesitas agregar créditos a tu cuenta para usar el modo de voz.",
     "needsCreditsMobile": "El modo de voz necesita créditos en tu cuenta.",
     "addCredits": "Agregar créditos",

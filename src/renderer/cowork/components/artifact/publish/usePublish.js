@@ -12,7 +12,7 @@
 // `report_id`, so the URL is stable and we never unpublish→publish just
 // to flip access — that's the UX win this hook exists for.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useInsertionEffect, useRef, useState } from 'react';
 import {
   publishArtifact,
   unpublishArtifact,
@@ -147,7 +147,9 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
   const [accessLoaded, setAccessLoaded] = useState(!orgMode && hasServerAccess(artifact));
   // The same, for a callback that must not take `accessLoaded` as a dependency.
   const accessLoadedRef = useRef(accessLoaded);
-  accessLoadedRef.current = accessLoaded;
+  useInsertionEffect(() => {
+    accessLoadedRef.current = accessLoaded;
+  });
   // Whether the access route's last read failed (MindsHub mode). Until an answer
   // has landed, the panel then offers Retry instead of the card's unknown
   // audience.
@@ -205,6 +207,13 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
     if (isCurrent()) setPendingDatasources(list);
   }, [orgMode, targetPath]);
 
+  /* Whether the open-time access read still has to run: set when the
+     artifact on screen changes during a save (refresh() does nothing while
+     one runs), and when a save that dropped that read fails. The effect on
+     `busy` below runs it once the phase is idle again; `readAgain` wakes that
+     effect for a failed save, whose phase may never render as busy. */
+  const openReadPendingRef = useRef(false);
+  const [readAgain, setReadAgain] = useState(0);
   const seededIdentityRef = useRef(identityKey);
   // Re-sync when the artifact identity changes (opening a different one
   // without unmounting) or the server pushed fresh state via the parent.
@@ -279,23 +288,18 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
   /* Who the artifact reaches as this render knows it, for the sharing
      analytics: what a save started from. Unknown until its access is read. */
   const teamListRef = useRef([]);
-  teamListRef.current = teams?.teams || [];
   const beforeSaveRef = useRef(UNKNOWN_SHARE_SNAPSHOT);
-  beforeSaveRef.current = publishedUrl && !accessLoaded
-    ? UNKNOWN_SHARE_SNAPSHOT
-    : shareSnapshot({
-      publishedUrl, accessMode, accessPassword, accessEmails, orgAllowed, ownerOnly,
-      allowedTeamIds: teamIds, allowedUserIds: userIds,
-    }, { teams: teamListRef.current });
+  useInsertionEffect(() => {
+    teamListRef.current = teams?.teams || [];
+    beforeSaveRef.current = publishedUrl && !accessLoaded
+      ? UNKNOWN_SHARE_SNAPSHOT
+      : shareSnapshot({
+        publishedUrl, accessMode, accessPassword, accessEmails, orgAllowed, ownerOnly,
+        allowedTeamIds: teamIds, allowedUserIds: userIds,
+      }, { teams: teamListRef.current });
+  });
   const refreshRequestRef = useRef(0);
   const busy = phase !== 'idle';
-  /* Whether the open-time access read still has to run: set when the
-     artifact on screen changes during a save (refresh() does nothing while
-     one runs), and when a save that dropped that read fails. The effect on
-     `busy` below runs it once the phase is idle again; `readAgain` wakes that
-     effect for a failed save, whose phase may never render as busy. */
-  const openReadPendingRef = useRef(false);
-  const [readAgain, setReadAgain] = useState(0);
 
   // `access` is the payload `buildAccessPayload` makes, sent as is, so its
   // `notify` (the newly added people to email) reaches the server whichever

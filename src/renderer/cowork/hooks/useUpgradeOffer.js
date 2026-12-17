@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { host } from '../../platform/host';
 import { MINDS_BILLING_URL, consoleUrlFor, mindsUpgradeUrl } from '../../lib/mindsUrls';
 import { offersBilling } from '../lib/billingLinks';
@@ -85,9 +85,9 @@ export function useUpgradeOffer() {
  * debt, so it says nothing new.
  */
 export function usePaidPlanSinceMount(plan) {
-  const first = useRef(null);
-  if (first.current === null && plan?.tier) first.current = plan.tier;
-  return first.current === 'free' && isPaidPlan(plan);
+  const [first, setFirst] = useState(plan?.tier || null);
+  if (first === null && plan?.tier) setFirst(plan.tier);
+  return first === 'free' && isPaidPlan(plan);
 }
 
 /**

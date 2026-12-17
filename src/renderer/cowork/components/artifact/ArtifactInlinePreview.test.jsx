@@ -44,6 +44,16 @@ const setInView = (inView) => act(() => {
 });
 
 const frame = () => screen.getByTitle('Revenue by month');
+// The frame is in the DOM before the effects of the render that put it there
+// have run, and the listeners the tests message attach in those. React
+// queues that flush on setImmediate; under load, waitFor's own setTimeout
+// drain can settle first, so a message sent straight after went unheard (a
+// flake on slow CI runners). Immediates run in order, so one more turn means
+// the frame is listening.
+const frameShown = async () => {
+  await waitFor(() => expect(frame()).toBeInTheDocument());
+  await new Promise((resolve) => { setImmediate(resolve); });
+};
 const box = () => screen.getByTestId('artifact-inline-preview');
 const fromWindow = (source, data) => act(() => {
   window.dispatchEvent(new MessageEvent('message', { data, source }));
@@ -85,7 +95,7 @@ describe('ArtifactInlinePreview', () => {
     expect(screen.queryByTitle('Revenue by month')).toBeNull();
 
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
     expect(loadHtmlPreview).toHaveBeenCalledTimes(1);
     expect(loadHtmlPreview.mock.calls[0][0]).toMatchObject({
       artifact,
@@ -98,7 +108,7 @@ describe('ArtifactInlinePreview', () => {
   it('frames the page with scripts only: no same-origin, popups, forms or modals', async () => {
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
     expect(INLINE_SANDBOX).toBe('allow-scripts');
     expect(frame().getAttribute('sandbox')).toBe('allow-scripts');
     expect(frame().getAttribute('srcdoc')).toBe('<p>chart</p>');
@@ -115,7 +125,7 @@ describe('ArtifactInlinePreview', () => {
   it('tells the page the theme on load and again when the app theme changes', async () => {
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
     const post = vi.spyOn(frame().contentWindow, 'postMessage');
 
     fireEvent.load(frame());
@@ -129,7 +139,7 @@ describe('ArtifactInlinePreview', () => {
   it('grows to the height its own page reports, clamped', async () => {
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
     expect(box().style.height).toBe(`${INLINE_MIN_HEIGHT}px`);
 
     const own = frame().contentWindow;
@@ -143,7 +153,7 @@ describe('ArtifactInlinePreview', () => {
   it('ignores a size report from any window but its own frame', async () => {
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
 
     fromWindow(window, { source: 'anton-preview', type: 'size', height: 160, content: 500 });
     fromWindow(null, { source: 'anton-preview', type: 'size', height: 160, content: 500 });
@@ -155,7 +165,7 @@ describe('ArtifactInlinePreview', () => {
   it('unmounts far from the viewport, keeps its height, and reuses the page on return', async () => {
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
     fromWindow(frame().contentWindow, { source: 'anton-preview', type: 'size', height: 160, content: 400 });
 
     setInView(false);
@@ -163,7 +173,7 @@ describe('ArtifactInlinePreview', () => {
     expect(box().style.height).toBe('400px');
 
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
     expect(loadHtmlPreview).toHaveBeenCalledTimes(1);
   });
 
@@ -171,7 +181,7 @@ describe('ArtifactInlinePreview', () => {
     const onView = vi.fn();
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} onView={onView} />);
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
     const view = { source: 'anton-preview', type: 'view', hash: '#slide-3', scrollX: 0, scrollY: 40, inputs: [{ type: 'key', key: 'ArrowRight' }] };
     fromWindow(window, view);
     expect(onView).not.toHaveBeenCalledWith(expect.objectContaining({ hash: '#slide-3' }));
@@ -197,7 +207,7 @@ describe('ArtifactInlinePreview on screen for the voice operator', () => {
     const { unmount } = render(<ArtifactInlinePreview artifact={widget} title={widget.title} onSubmit={vi.fn()} />);
     expect(widgetsOnScreen()).toEqual([]);
     setInView(true);
-    await screen.findByTitle('Revenue by month');
+    await frameShown();
     expect(widgetsOnScreen()).toEqual([
       expect.objectContaining({ title: 'Revenue by month', display: 'widget', excerpt: 'chart', submittable: true }),
     ]);
@@ -208,7 +218,7 @@ describe('ArtifactInlinePreview on screen for the voice operator', () => {
   it('leaves out a frame showing an earlier revision', async () => {
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} revisionId="rev-1" />);
     setInView(true);
-    await screen.findByTitle('Revenue by month');
+    await frameShown();
     expect(widgetsOnScreen()).toEqual([]);
   });
 });

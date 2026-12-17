@@ -766,6 +766,12 @@ describe('startFailureMessage', () => {
       .toBe(`The backend exited while starting up (code 1) after 10s. ${refusal}`);
   });
 
+  it('reports a data-store refusal as the exit it is, with the line that carries its code', () => {
+    const refusal = 'cowork-server: [data_store_newer] the local data store was written by a newer version';
+    expect(startFailureMessage({ kind: 'data-store', exitCode: 3, spawnError: null, elapsedMs: 1_200, refusal }))
+      .toBe(`The backend exited while starting up (code 3) after 1.2s. ${refusal}`);
+  });
+
   it('says so when the process died without an exit code', () => {
     expect(startFailureMessage({ kind: 'exited', exitCode: null, spawnError: null, elapsedMs: 15_000 }))
       .toBe('The backend exited while starting up (no exit code) after 15s.');

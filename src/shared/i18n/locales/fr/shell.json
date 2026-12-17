@@ -434,16 +434,6 @@
     "signedIn": "Connecté",
     "logOut": "Se déconnecter"
   },
-  "dispatch": {
-    "qrAriaLabel": "Code d’association décoratif",
-    "defaultAgent": "l’agent",
-    "title": "Dispatch",
-    "heading": "Associer l’app mobile {product}",
-    "body": "Avec l’app mobile, parlez à {agent} pendant qu’il travaille depuis votre ordinateur. Scannez le code pour la télécharger sur votre téléphone.",
-    "signedIn": "Je suis connecté sur mon téléphone",
-    "comingSoon": "Bientôt disponible",
-    "later": "Configurer plus tard"
-  },
   "tasks": {
     "sort": {
       "recent": "Récentes",
@@ -573,6 +563,7 @@
     "balanceShortPaying": "Solde · en cours",
     "balanceEmpty": "Solde épuisé",
     "balanceUseOff": "L’utilisation du solde est désactivée",
+    "balanceUnknown": "Impossible de vérifier le solde",
     "useBalance": "Utiliser le solde",
     "noLimits": "Aucune limite d'utilisation",
     "loading": "Chargement de l'utilisation",
@@ -584,7 +575,12 @@
       "limitSpent": "Votre quota est épuisé pour le moment",
       "limitSpentAt": "Votre quota : plus disponible à {time}",
       "planLimitSpent": "La limite de votre forfait est atteinte pour le moment",
-      "planLimitSpentAt": "Limite de votre forfait : plus disponible à {time}"
+      "planLimitSpentAt": "Limite de votre forfait : plus disponible à {time}",
+      "outsideFreeNamed": "{count, plural, one {{models} n'est pas inclus} other {{models} ne sont pas inclus}} dans le quota gratuit",
+      "outsidePlanNamed": "{count, plural, one {{models} n'est pas inclus} other {{models} ne sont pas inclus}} dans votre {tier, select, plus {forfait Plus} pro {forfait Pro} other {forfait}}",
+      "mixedFree": "{model} n'est pas inclus dans le quota gratuit, il est donc payé avec le solde",
+      "mixedPlan": "{model} n'est pas inclus dans votre forfait, il est donc payé avec le solde",
+      "mixedBlocked": "{model} ne peut pas s'exécuter : le solde ne peut pas le payer"
     },
     "pausedUntil": "Les tâches sont en pause jusqu'à {time}.",
     "paused": "Les tâches sont en pause pour le moment.",
@@ -593,7 +589,9 @@
       "plan": "{tier, select, plus {Votre forfait Plus} pro {Votre forfait Pro} other {Votre forfait}}",
       "free": "Votre quota gratuit",
       "balance": "Votre solde",
-      "orgBalance": "Le solde de votre organisation"
+      "orgBalance": "Le solde de votre organisation",
+      "freeAndBalance": "Votre quota gratuit et votre solde",
+      "planAndBalance": "{tier, select, plus {Votre forfait Plus} pro {Votre forfait Pro} other {Votre forfait}} et votre solde"
     },
     "balance": "Solde",
     "askOwner": "Demandez à un administrateur de votre organisation d'ajouter des fonds.",
@@ -605,6 +603,9 @@
       "title": "Impossible de charger l'utilisation",
       "body": "L'utilisation s'affichera de nouveau dès qu'elle pourra être lue.",
       "tryAgain": "Réessayer"
-    }
+    },
+    "mixedBlockedNote": "{model} ne peut pas s'exécuter tant que vous n'avez pas ajouté de fonds. Vous pouvez toujours utiliser {other} séparément.",
+    "mixedBlockedBalanceOffNote": "{model} ne peut pas s'exécuter tant que l'utilisation du solde est désactivée. Vous pouvez toujours utiliser {other} séparément.",
+    "addFunds": "Ajouter des fonds"
   }
 }

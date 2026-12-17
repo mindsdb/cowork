@@ -13,7 +13,17 @@ const keytar = {
   setPassword: vi.fn().mockResolvedValue(undefined),
   deletePassword: vi.fn().mockResolvedValue(undefined),
 };
-vi.mock('keytar', () => ({ default: keytar }));
+// How many imports of keytar fail before one succeeds, as when its native binding cannot load.
+const keytarImport = { failuresLeft: 0 };
+vi.mock('keytar', () => ({
+  get default() {
+    if (keytarImport.failuresLeft > 0) {
+      keytarImport.failuresLeft -= 1;
+      throw new Error('native binding failed to load');
+    }
+    return keytar;
+  },
+}));
 
 const buildKindMock = vi.fn();
 vi.mock('./cowork-home', () => ({ buildKind: () => buildKindMock() }));
@@ -38,6 +48,7 @@ async function loadForKind(kind: string) {
 
 describe('keychain-service — per-channel service namespacing', () => {
   beforeEach(() => {
+    keytarImport.failuresLeft = 0;
     keytar.getPassword.mockClear();
     keytar.setPassword.mockClear();
     keytar.deletePassword.mockClear();
@@ -106,6 +117,33 @@ describe('keychain-service — per-channel service namespacing', () => {
     await expect(svc.isMcpAccessModeMigrated('/home/.cowork')).resolves.toBe(true);
     await expect(svc.isMcpAccessModeMigrated('/home/.cowork/accounts/b')).resolves.toBe(false);
     expect(keytar.setPassword).toHaveBeenCalledWith('cowork-mcp-access-mode-preview', expect.stringMatching(/^__migration_done__\|[0-9a-f]{32}$/), '1');
+  });
+
+  it('reads that start together all reach the same keychain', async () => {
+    storingKeytar();
+    const svc = await loadForKind('dev');
+    // Accounts no real keychain holds, so a read that misses this mock finds nothing anywhere.
+    await svc.setRefreshToken('probe-engine', 'first@probe.invalid', 'one');
+    await svc.setRefreshToken('probe-engine', 'second@probe.invalid', 'two');
+
+    const tokens = await Promise.all([
+      svc.getRefreshToken('probe-engine', 'first@probe.invalid'),
+      svc.getRefreshToken('probe-engine', 'second@probe.invalid'),
+    ]);
+
+    expect(tokens).toEqual(['one', 'two']);
+  });
+
+  it('tries the keychain again after keytar failed to load once', async () => {
+    storingKeytar();
+    const svc = await loadForKind('dev');
+    keytarImport.failuresLeft = 1;
+
+    await svc.setRefreshToken('probe-engine', 'third@probe.invalid', 'kept-in-file');
+    await svc.setRefreshToken('probe-engine', 'third@probe.invalid', 'three');
+
+    expect(fallback.setFallbackPassword).toHaveBeenCalledTimes(1);
+    expect(keytar.setPassword).toHaveBeenCalledWith('cowork-oauth-dev', 'probe-engine:third@probe.invalid', 'three');
   });
 });
 
@@ -181,5 +219,42 @@ describe('keychain-service — file fallback when keytar is unavailable', () => 
     const svc = await loadForKind('prod');
     await expect(svc.getGenerationMarker()).resolves.toBe('generation-hash');
     expect(fallback.getFallbackPassword).toHaveBeenCalledWith('cowork-oauth', '__generation__');
+  });
+});
+
+describe('keychain-service — pending sign-outs', () => {
+  it('never loses a token added while another is being removed', async () => {
+    const entries = new Map<string, string>();
+    // Every keychain call yields, and the remove's index write ('[]') is the
+    // slowest, so without ordering it lands after the add's and drops rt-b.
+    keytar.getPassword.mockImplementation(async (_s: string, a: string) => { await new Promise((r) => setTimeout(r, 1)); return entries.get(a) ?? null; });
+    keytar.setPassword.mockImplementation(async (_s: string, a: string, v: string) => { await new Promise((r) => setTimeout(r, v === '[]' ? 10 : 1)); entries.set(a, v); });
+    keytar.deletePassword.mockImplementation(async (_s: string, a: string) => { await new Promise((r) => setTimeout(r, 1)); return entries.delete(a); });
+    const svc = await loadForKind('prod');
+    await svc.addPendingLogout('rt-a');
+
+    await Promise.all([svc.removePendingLogout('rt-a'), svc.addPendingLogout('rt-b')]);
+
+    expect(await svc.listPendingLogouts()).toEqual(['rt-b']);
+  });
+
+  it('holds several tokens, lists them, and forgets each one on its own', async () => {
+    const entries = new Map<string, string>();
+    keytar.getPassword.mockImplementation(async (_s: string, a: string) => entries.get(a) ?? null);
+    keytar.setPassword.mockImplementation(async (_s: string, a: string, v: string) => { entries.set(a, v); });
+    keytar.deletePassword.mockImplementation(async (_s: string, a: string) => entries.delete(a));
+    const svc = await loadForKind('prod');
+
+    await svc.addPendingLogout('rt-one');
+    await svc.addPendingLogout('rt-two');
+    await svc.addPendingLogout('rt-one');
+    expect(await svc.listPendingLogouts()).toEqual(['rt-one', 'rt-two']);
+
+    await svc.removePendingLogout('rt-one');
+    expect(await svc.listPendingLogouts()).toEqual(['rt-two']);
+    // Each token under its own entry, so no single value grows past the
+    // Windows credential size limit; none of the account names holds a token.
+    expect([...entries.keys()].every((account) => account.startsWith('pending-logout:'))).toBe(true);
+    expect([...entries.keys()].some((account) => account.includes('rt-'))).toBe(false);
   });
 });

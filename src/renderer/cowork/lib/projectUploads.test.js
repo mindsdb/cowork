@@ -14,6 +14,20 @@ describe('notUploadedSentence', () => {
     expect(notUploadedSentence(response)).toBe('Files not uploaded: .env, notes.md.');
   });
 
+  it("shows the server's own sentence for a file it refused, and names the others", () => {
+    const refusal = "evil.pdf can't be uploaded: it isn't a valid .pdf file.";
+    const response = {
+      results: [
+        { name: 'notes.md', ok: true, size: 12 },
+        { name: 'evil.pdf', ok: false, error: refusal },
+        { name: '.env', ok: false, error: 'invalid filename' },
+        { name: 'gone.txt', ok: false },
+      ],
+    };
+
+    expect(notUploadedSentence(response)).toBe(`Files not uploaded: .env, gone.txt. ${refusal}`);
+  });
+
   it('says nothing when the server saved every file', () => {
     expect(notUploadedSentence({ results: [{ name: 'quarterly.csv', ok: true, size: 12 }] })).toBe('');
     expect(notUploadedSentence({ results: [] })).toBe('');

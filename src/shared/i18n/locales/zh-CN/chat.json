@@ -22,19 +22,20 @@
       "copyResponse": "复制回复",
       "agentFallback": "智能体",
       "submittedData": "已提交的数据",
-      "plan": "计划"
+      "deckCopyPptx": "为这份演示文稿制作一份可编辑的 PowerPoint 副本。",
+      "deckCopyGoogleSlides": "为这份演示文稿制作一份 Google 幻灯片副本。",
+      "plan": "计划",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} 将此回复交给了 {model}",
+      "servedModelAlso": "还使用了：{models}"
     },
     "incomplete": {
-      "spendCeiling": "已提前停止：此任务已达到 token 预算上限。",
-      "roundCap": "已提前停止：此任务已达到步骤上限。",
-      "handbackBudget": "已提前停止：任务完成前，自动继续的次数已用完。",
-      "handbackVerifierFailure": "已提前停止：智能体无法确认任务已完成。",
-      "handbackStuck": "已提前停止：智能体判断任务已陷入停滞。",
-      "retryExhausted": "已提前停止：任务反复失败。",
+      "spendCeiling": "已在此任务的 token 上限处停止。回复“继续”即可从中断处接着进行。",
+      "roundCap": "已在此任务的步骤上限处停止。回复“继续”即可从中断处接着进行。",
+      "timeLimit": "已在此任务的时间上限处停止。回复“继续”即可从中断处接着进行。",
       "questionUnanswered": "已提前停止：有问题未得到回答。",
-      "contentFilter": "已提前停止：模型的内容过滤器拦截了一条回复。",
-      "userStopped": "已停止。",
-      "fallback": "未完成即已停止。"
+      "contentFilter": "模型的安全过滤器拦截了这条回复的一部分。请尝试换一种方式表述请求。",
+      "userStopped": "已停止。"
     },
     "figureFile": {
       "attachedFile": "附件",
@@ -297,6 +298,7 @@
     "attachment": {
       "connector": "连接器",
       "image": "图片",
+      "imageRef": "图片 {n}",
       "file": "文件",
       "queued": "排队中",
       "remove": "移除附件"
@@ -704,6 +706,8 @@
       "placeholder": "选择一个示例，或描述你自己的任务"
     },
     "samplePrompts": "示例提示词",
+    "startNew": "开始新任务",
+    "allActions": "全部操作",
     "pillsAriaLabel": "任务类型",
     "own-work": {
       "chipLabel": "你的工作",
@@ -875,6 +879,7 @@
     "noMicrophone": "未找到麦克风。",
     "couldNotStart": "无法开始语音通话。",
     "endedReason": "通话已结束（{reason}）。",
+    "endedZdr": "零数据保留已开启，通话已结束。",
     "needsCredits": "你需要为账户添加额度才能使用语音模式。",
     "needsCreditsMobile": "语音模式需要账户中有额度。",
     "addCredits": "添加额度",

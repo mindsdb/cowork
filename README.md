@@ -478,6 +478,8 @@ All channels defined in `src/shared/ipc-channels.ts`:
 | `ui:update-status`                                  | send      | Update status events (available/reloading)|
 | `server:restart`                                    | invoke    | Restart the FastAPI sidecar               |
 | `server:update-status`                              | send      | Server OTA update progress (PyPI check)   |
+| `server:data-store-start-fresh`                     | invoke    | After the sidecar would not open its local data store: rename the store's files aside, then start the sidecar. Answers `{ ok: true, setAside }` or `{ ok: false, reason }` |
+| `server:data-store-upgrade`                         | invoke    | After the sidecar stopped on a data store with no version record: start it once so that it upgrades the store in place. Answers like `server:start` |
 | `auth:get-access-token`                             | invoke    | Retrieve current access token             |
 | `auth:logout`                                       | invoke    | Clear auth session                        |
 | `oauth:cancel`                                      | invoke    | Cancel an in-progress PKCE OAuth flow     |
@@ -490,6 +492,7 @@ All channels defined in `src/shared/ipc-channels.ts`:
 | `app:ready`                                         | send      | App finished initializing                 |
 | `app:get-platform/ui-version/open-external`         | invoke    | Platform info, open URLs                  |
 | `shell:show-item-in-folder`                         | invoke    | OS shell operations                       |
+| `app:quit`                                          | invoke    | Quit the app, as its menu does            |
 | `browser:ready`                                     | invoke    | The UI shows the in-app browser; main may register it with the sidecar |
 | `browser:show/hide/set-bounds`                      | invoke    | Show a task's in-app browser over the pane's stage, park it while the stage is covered or under 200 px, or stop showing it; show and set-bounds answer whether it draws |
 | `browser:navigate/activate-tab`                     | invoke    | The person's back, forward, reload and tab switch |
@@ -1667,7 +1670,7 @@ This workflow does not cover authentication, chat, Windows, Linux, or every PR. 
 
 The Windows harness attaches an observer before entering the bundled setup screen, which starts installation exactly once. It supplies the renderer's onboarding consent and configured signal without saving credentials; the real installation checks, installer call and return value stay unchanged. Screenshots and traces show the actual setup UI, and `after.png` captures its success or failure before the screen advances.
 
-After the launch checks and the copy, and before Playwright opens the copy, the check trims the runner's root store to what a fresh Windows trusts. Windows ships part of its root list and downloads the rest the first time a program verifies a chain through Windows, but Python's own TLS never asks it to. The hosted image instead holds over 500 roots, including GlobalSign Root CA - R3 (pypi.org) and ISRG Root X1 (raw.githubusercontent.com) among the 14 in `LocalMachine\AuthRoot`, and turns those downloads off with the `DisableRootAutoUpdate` policy. So the check empties `LocalMachine\AuthRoot`, removes both named roots wherever they remain, and confirms `LocalMachine\AuthRoot` is empty while the downloads are still off. It then turns the downloads back on, lists each root it removed, and fails at "Trim root store" if Python's view still holds either. From then on, any program on the runner can download the roots it needs, as on a fresh machine, setup's own Windows downloads such as the uv installer included; `roots-trimmed.json` and `roots-after-setup.json` record which. The other preinstalled roots stay, so a new dependency on one of them would still pass here.
+After the launch checks and the copy, and before Playwright opens the copy, the check trims the runner's root store to what a fresh Windows trusts. Windows ships part of its root list and downloads the rest the first time a program verifies a chain through Windows, but Python's own TLS never asks it to. The hosted image instead holds over 500 roots, 14 of them in `LocalMachine\AuthRoot`, and turns those downloads off with the `DisableRootAutoUpdate` policy. `ON_DEMAND_ROOTS` in [`scripts/windows-setup-contract.mjs`](scripts/windows-setup-contract.mjs) names the roots that PyPI's and GitHub's downloads verify at: GlobalSign Root CA - R3 and GlobalSign Root R46 (pypi.org, files.pythonhosted.org), and ISRG Root X1 and ISRG Root YR (raw.githubusercontent.com and GitHub's release assets). Each host sends its newer root cross-signed by the older one, so a store that holds either root verifies the chain. The check empties `LocalMachine\AuthRoot`, removes the named roots wherever they remain, and confirms `LocalMachine\AuthRoot` is empty while the downloads are still off. It then turns the downloads back on, lists each root it removed, and fails at "Trim root store" if Python's view still holds a named root. From then on, any program on the runner can download the roots it needs, as on a fresh machine, setup's own Windows downloads such as the uv installer included; `roots-trimmed.json` and `roots-after-setup.json` record which. The other preinstalled roots stay, so a new dependency on one of them would still pass here.
 
 The harness backs up each removed root to `RUNNER_TEMP`, and an `if: always()` step restores the roots and the policy before the job ends. The runner reports the job's end over Windows TLS, so without that step the job stalls until GitHub cancels it.
 
@@ -1772,7 +1775,7 @@ Source SVG is in `assets/icon.svg`. The script renders to PNG then creates `.icn
 
 Fresh installs, updates, repairs and rollback use `scripts/install_release_server.py`. It reads the exact dependency contract embedded in the selected server wheel, or from the same resolved Git commit. It verifies the server wheel against PyPI's SHA-256, checks that the complete dependency set resolves without additions, then verifies the installed versions and source identity. An unavailable pin or missing contract fails the operation.
 
-On Windows the app also hands the consumer the public root certificates bundled with Electron's Node (`tls.rootCertificates`), and the consumer trusts them beside the Windows certificate stores. Python on Windows sees only the roots Windows has already downloaded, and Windows downloads a missing root only when a program verifies through Windows, so a fresh machine couldn't verify PyPI or GitHub. Certificate checks stay on, and roots an organization installs in the Windows store keep working. macOS and Linux keep their platform roots alone. The `release-server-install` Windows jobs remove PyPI's and GitHub's roots from the runner and make real downloads with and without the bundle.
+On Windows the app also hands the consumer the public root certificates bundled with Electron's Node (`tls.rootCertificates`), and the consumer trusts them beside the Windows certificate stores. Python on Windows sees only the roots Windows has already downloaded, and Windows downloads a missing root only when a program verifies through Windows, so a fresh machine couldn't verify PyPI or GitHub. Certificate checks stay on, and roots an organization installs in the Windows store keep working. macOS and Linux keep their platform roots alone. The `release-server-install` Windows jobs remove the same `ON_DEMAND_ROOTS` from the runner and make real downloads with and without the bundle. A download that verifies without the bundle fails the job and names the root that verified it, which then joins `ON_DEMAND_ROOTS`.
 
 Anton and registry dependencies move through a reviewed server release. A standalone Anton PyPI upload no longer changes an installed server. Normal application updates still select the build's stable or prerelease stream; selecting a release also selects its reviewed dependency set.
 
@@ -1854,6 +1857,7 @@ Failures are classified rather than collapsed into one timeout message:
 | `exited` | It ran and died during boot. Exit code + captured output are the evidence. |
 | `timeout` | Still alive and still silent at the cap. Almost always a very slow first import. |
 | `not-installed` | The backend or `uv` isn't on disk; re-run the installer. |
+| `data-store` | It ran and exited because it would not open its local data store. See [Cowork couldn't open your local data](#cowork-couldnt-open-your-local-data). |
 
 After a failed start the whole process tree is killed (`taskkill /F /T` on
 Windows; elsewhere the server first, then its process group), so a retry never collides with a
@@ -1865,6 +1869,26 @@ column is both translated and variable in length (`ABHÖREN` on German,
 `IN ASCOLTO` on Italian, and a two-word state shifts every column after it).
 The lookup reads none of it: a listening socket is the only TCP row with an
 all-zero foreign address, and the PID is always the last column.
+
+### Cowork couldn't open your local data
+
+The backend keeps its local data in one SQLite file, `cowork.db`, under the [data home](#where-each-channel-saves-its-data); the window shows its full path. When it will not open that file it changes nothing, prints one line on stderr and exits with code 3. The line starts with `cowork-server: `, then a code in square brackets, then a sentence. The desktop app reads the code (`dataStoreRefusalOf` in [src/shared/server-launch.ts](src/shared/server-launch.ts)), reports the start as `data-store`, and shows the reason at sign-in, in the backend status dialog and in Settings → Backend.
+
+| Code | What it means | Buttons |
+|---|---|---|
+| `data_store_unstamped` | The file has tables and no version record, so the backend cannot tell which updates it needs. | Back up and start fresh, Upgrade this data, Quit |
+| `data_store_newer` | A newer version of the app wrote the file. Updating the app opens it. | Back up and start fresh, Quit |
+| `data_store_migration_failed` | An update of the file failed, and the file is back as it was. | Back up and start fresh, Quit |
+
+What each button does:
+
+- **Back up and start fresh** renames the data file and starts the backend, which creates a new, empty one. Nothing is deleted. `cowork.db` becomes `cowork.db.set-aside-<time>`, where `<time>` is the UTC time as `yyyymmddThhmmssZ`, for example `cowork.db.set-aside-20261217T101509Z`. The files that belong to it move to the same new name and keep their own endings: `-wal`, `-shm`, `-journal`, `.pre-migration`, `.pre-migration.tmp` and `.pre-migration.restoring`. To go back, quit the app, move the new `cowork.db` out of the way and give the set-aside files their old names.
+- **Upgrade this data** starts the backend once with `COWORK_UPGRADE_UNSTAMPED_STORE=true`, which tells it to update the file in place. The app sets that variable for this one start only and never saves it. If the update fails, the backend undoes it and exits with `data_store_migration_failed`, and the app puts the file back from the copy the backend took before the update.
+- **Quit** quits the app and changes nothing.
+
+The main process does the work and decides whether it may run (`startFreshDataStore` and `upgradeDataStoreAndStart` in [src/main/server-process.ts](src/main/server-process.ts)). It renames files only when its own record says the last start failed on one of these codes and no backend is running or starting. It refuses when a file already has one of the new names, and when the data file or a file beside it is a link, a folder or another user's file ([src/main/data-store-set-aside.ts](src/main/data-store-set-aside.ts)).
+
+The window updates more often than the desktop app around it. An older desktop app has no such actions, so the window shows the reason and where the data file is, with no buttons. Installing the latest desktop app adds them.
 
 ### macOS Gatekeeper blocks unsigned app
 

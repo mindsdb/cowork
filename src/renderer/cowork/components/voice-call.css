@@ -90,9 +90,6 @@ body[data-skin="8bit"] .voice-call__voice { border-radius: 0; }
 .voice-call__controls { display: flex; gap: 6px; flex: 0 0 auto; }
 /* Mute is the composer's Send; muted, it rests like a dormant Send. */
 .voice-call__mic.is-off { background: var(--accent-bg); color: color-mix(in srgb, var(--accent) 70%, transparent); }
-/* End is the composer's Stop. */
-.voice-call__end { background: var(--danger-bg); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); }
-.voice-call__end:hover:not(:disabled) { background: var(--danger); color: #fff; border-color: var(--danger); }
 .voice-call__text-btn { border: 1px solid var(--line); border-radius: var(--r-8, 8px); background: transparent; color: var(--ink-2); font: inherit; font-size: 12px; padding: 5px 10px; cursor: pointer; }
 .voice-call__text-btn:hover { background: var(--surface-2); color: var(--ink); }
 /* The no-credits card's way out (ENG-4923): accent, as the start of a fix. */

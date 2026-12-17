@@ -5,7 +5,7 @@ import { diagnostic } from '../../../../shared/diagnostics';
 // `.anton/` and `.context/` trees except this rail shows instructions
 // (and legacy context paths).
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { projectLabelByName } from '../../lib/projectLabel';
 import clsx from 'clsx';
 import Ico from '../Icons';
@@ -34,6 +34,7 @@ import * as host from '../../../platform/host';
 import { useFileDrop, FileDropOverlay } from '../../lib/useFileDrop';
 import { openAuthenticatedResource } from '../../lib/authenticatedResource';
 import { notUploadedSentence } from '../../lib/projectUploads';
+import { refusedUploadsSentence, splitRefusedUploads } from '../../lib/uploadFileTypes';
 import { canUseSharedResource } from '../../lib/sharedResourceAccess';
 import { useOrgMode } from '../../../lib/orgMode';
 import { ChatFoldersSection } from './ChatFoldersSection';
@@ -464,10 +465,12 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   // project's real state. Hidden dirs (`.anton/` body, `.git/`, etc.)
   // are filtered out, with the canonical `.anton/anton.md`
   // instructions row pinned to the top so it's always reachable.
+  // The slug the file, Drive and Notion reads are keyed on, never shown.
+  const projectSlug = project?.name;
   const reloadFiles = useCallback(({ forceFresh = false } = {}) => {
-    if (!project?.name) { setProjectFiles([]); setFilesTruncated(false); return; }
+    if (!projectSlug) { setProjectFiles([]); setFilesTruncated(false); return; }
     const ticket = filesTicket.claim();
-    listProjectFiles(project.name, { forceFresh })
+    listProjectFiles(projectSlug, { forceFresh })
       .then((data) => {
         if (!filesTicket.isCurrent(ticket)) return;
         const all = Array.isArray(data?.files) ? data.files : [];
@@ -515,7 +518,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         // never landed.
         setFilesTruncated(false);
       });
-  }, [project?.name, filesTicket]);
+  }, [projectSlug, filesTicket]);
 
   const refreshOpenFileResource = useCallback((resource) => {
     if (!resource || typeof resource !== 'object') return;
@@ -551,11 +554,11 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   // project, so this does depend on `project.name` the same way
   // reloadFiles does.
   const reloadDriveFiles = useCallback(() => {
-    if (!onFetchGoogleDriveFiles || !project?.name) { setDriveFiles([]); return; }
-    onFetchGoogleDriveFiles(project.name)
+    if (!onFetchGoogleDriveFiles || !projectSlug) { setDriveFiles([]); return; }
+    onFetchGoogleDriveFiles(projectSlug)
       .then((res) => setDriveFiles(Array.isArray(res?.files) ? res.files : []))
       .catch(() => setDriveFiles([]));
-  }, [onFetchGoogleDriveFiles, project?.name]);
+  }, [onFetchGoogleDriveFiles, projectSlug]);
 
   useEffect(() => {
     reloadDriveFiles();
@@ -574,11 +577,11 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   }, [reloadDriveFiles]);
 
   const reloadNotionPages = useCallback(() => {
-    if (!onFetchNotionPages || !project?.name) { setNotionPages([]); return; }
-    onFetchNotionPages(project.name)
+    if (!onFetchNotionPages || !projectSlug) { setNotionPages([]); return; }
+    onFetchNotionPages(projectSlug)
       .then((res) => setNotionPages(Array.isArray(res?.files) ? res.files : []))
       .catch(() => setNotionPages([]));
-  }, [onFetchNotionPages, project?.name]);
+  }, [onFetchNotionPages, projectSlug]);
 
   useEffect(() => {
     reloadNotionPages();
@@ -606,28 +609,30 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   const orgMode = useOrgMode();
   const canUseWorkingFolders = sessionRelevant && host.isElectron && !orgMode;
 
-  // `useEffect` runs after paint — switching tasks would briefly show the
-  // previous task's rows with "Loading attachments…". This runs first
-  // and clears before paint. Loading is only set here on conversation
-  // change (not on refreshKey), so same-task refetches stay quiet.
-  useLayoutEffect(() => {
-    if (!sessionRelevant) {
-      setSessionAttachments([]);
-      setAttachmentsError(null);
-      setAttachmentsLoading(false);
-      return;
-    }
+  // Cleared while rendering, so switching tasks never paints the previous
+  // task's rows with "Loading attachments…". Loading is only set here on
+  // conversation change (not on refreshKey), so same-task refetches stay quiet.
+  const attachmentsFor = `${Boolean(sessionRelevant)}:${conversationId}`;
+  const [clearedFor, setClearedFor] = useState(null);
+  if (clearedFor !== attachmentsFor) {
+    setClearedFor(attachmentsFor);
     setSessionAttachments([]);
     setAttachmentsError(null);
-    setAttachmentsLoading(true);
-  }, [conversationId, sessionRelevant]);
+    setAttachmentsLoading(Boolean(sessionRelevant));
+  }
+  // Each read starts with no error, as the request below goes out.
+  const readKey = sessionRelevant ? `${conversationId}:${refreshKey}:${projectSlug}:${attachmentsTick}` : null;
+  const [readStarted, setReadStarted] = useState(null);
+  if (readStarted !== readKey) {
+    setReadStarted(readKey);
+    if (readKey) setAttachmentsError(null);
+  }
 
   useEffect(() => {
     if (!sessionRelevant) {
       return undefined;
     }
     let cancelled = false;
-    setAttachmentsError(null);
     fetchAttachments(project.name, conversationId)
       .then((data) => {
         if (cancelled) return;
@@ -741,7 +746,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                   icon: Ico.upload(14),
                   onClick: () => fileInputRef.current?.click(),
                 },
-                onAddGoogleDriveFiles && {
+                ...(onAddGoogleDriveFiles ? [{
                   id: 'attach-gdrive',
                   label: drivePickerBusy ? t('rail.context.connecting') : t('rail.context.attachDriveFiles'),
                   icon: Ico.googleDrive(14),
@@ -754,8 +759,8 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                       .catch((err) => setUploadError(err?.message || t('rail.context.addDriveFilesFailed')))
                       .finally(() => setDrivePickerBusy(false));
                   },
-                },
-                onAddNotionPages && {
+                }] : []),
+                ...(onAddNotionPages ? [{
                   id: 'attach-notion',
                   label: notionPickerBusy ? 'Opening Notion…' : 'Add pages from Notion',
                   icon: Ico.notion(14),
@@ -768,14 +773,14 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                       .catch((err) => setUploadError(err?.message || 'Could not add Notion pages.'))
                       .finally(() => setNotionPickerBusy(false));
                   },
-                },
-                onAddSharePointFiles && project?.name && {
+                }] : []),
+                ...(onAddSharePointFiles && project?.name ? [{
                   id: 'attach-sharepoint',
                   label: t('rail.context.addFromSharePoint'),
                   icon: Ico.folder(14),
                   onClick: () => onAddSharePointFiles(project.name),
-                },
-              ].filter(Boolean)}
+                }] : []),
+              ]}
             />
           </div>
           {/* Hidden file input — driven by the visible "+" button so
@@ -922,10 +927,12 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               const files = Array.from(e.target.files || []);
               e.target.value = '';
               if (!files.length || !project?.name || !conversationId) return;
+              const { allowed, refused } = splitRefusedUploads(files);
+              setTaskUploadError(refusedUploadsSentence(refused));
+              if (!allowed.length) return;
               setTaskUploadBusy(true);
-              setTaskUploadError('');
               try {
-                await uploadAttachments(files, { projectName: project.name, sessionId: conversationId });
+                await uploadAttachments(allowed, { projectName: project.name, sessionId: conversationId });
                 bumpAttachments();
               } catch (err) {
                 setTaskUploadError(err?.message || t('rail.context.uploadFailed'));

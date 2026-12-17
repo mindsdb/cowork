@@ -42,5 +42,3 @@ export function TrackingRefusal({ error, className = '' }) {
     </div>
   );
 }
-
-export default TrackingRefusal;

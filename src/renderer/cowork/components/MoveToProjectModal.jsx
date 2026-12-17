@@ -24,12 +24,19 @@ export default function MoveToProjectModal({ open, tasks = [], projects = [], on
   const task = tasks.length === 1 ? tasks[0] : null;
   const taskKey = tasks.map((x) => x?.id).join(',');
   // Reset each time the modal opens for a (possibly different) task.
-  useEffect(() => {
+  const openFor = open ? taskKey : null;
+  const [shownFor, setShownFor] = useState(openFor);
+  if (shownFor !== openFor) {
+    setShownFor(openFor);
     if (open) {
       setQuery('');
       setSelected(null);
       setMoveEverything(true);
       setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (open) {
       // focus the search after the modal paints
       const timer = setTimeout(() => inputRef.current?.focus(), 30);
       return () => clearTimeout(timer);

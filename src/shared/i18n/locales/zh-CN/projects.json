@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {每次用量在 7 天后不再计入，因此没有固定的重置日期。} other {每次用量在 5 小时后不再计入。}}"
       },
       "resetsAt": "{time} 有更多可用。",
+      "resetDateTime": "{date}, {time}",
       "notInPlan": {
         "title": "此模型不在你的套餐内",
         "balanceOff": "在账单中开启余额使用即可按 API 费率使用。",
@@ -529,7 +530,8 @@
       "requestTooLarge": "本次请求超过了大小限制。请尝试减少发送的内容。"
     },
     "projectUploads": {
-      "notUploaded": "未上传的文件：{files}。"
+      "notUploaded": "未上传的文件：{files}。",
+      "unsupportedType": "未上传的文件：{files}。不支持压缩包、可执行文件和 SVG 图片。"
     },
     "fileDrop": {
       "uploading": "正在上传…"
@@ -552,6 +554,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {已受限} budget {已超出预算} unavailable {不可用} other {需要积分}}"
       },
       "operatorDefault": "运营方默认",
+      "auto": {
+        "desc": "为每个任务选择最合适的模型"
+      },
       "restricted": {
         "title": "你所在组织的管理员限制了此模型。",
         "tag": "受限"
@@ -617,13 +622,8 @@
       "switchStyle": "切换到 {style} 风格"
     },
     "conversationHistory": {
-      "thinkingDots": "正在思考...",
       "thinking": "正在思考…",
       "runningTask": "正在运行任务…",
-      "finishedReasoning": "推理完成",
-      "updatedContext": "已更新上下文",
-      "agentPhase": "{agent}：{phase}",
-      "agentWorking": "{agent} 正在处理",
       "unexpectedError": "发生意外错误。"
     },
     "cloudConnector": {

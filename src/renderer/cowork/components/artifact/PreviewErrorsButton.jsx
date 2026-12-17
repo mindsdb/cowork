@@ -154,5 +154,3 @@ export function PreviewErrorsButton({ diagnostics }) {
     </>
   );
 }
-
-export default PreviewErrorsButton;

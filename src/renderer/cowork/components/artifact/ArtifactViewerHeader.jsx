@@ -19,7 +19,9 @@ import { ArtifactExportMenu } from './export/ArtifactExportMenu';
 import { reportCopyWarningAnswered, reportDownloaded, reportLinkCopied, shareSnapshot } from '../../lib/artifactShareAnalytics';
 import { copyNeedsWarning } from './publish/sharePanel';
 import { COPY_WARNING_CHOICE } from './publish/OwnerOnlyCopyWarning';
+import { DeckExportMenu } from './export/DeckExportMenu';
 import { useTranslation } from '../../../lib/i18n';
+import EditableHeaderTitle from '../EditableHeaderTitle';
 
 export function ArtifactViewerHeader({
   title,
@@ -36,6 +38,7 @@ export function ArtifactViewerHeader({
   // onToggle(name) }`. Absent on surfaces without it.
   layout = null,
   onClose,
+  onRename = null,
 }) {
   const { t } = useTranslation('artifacts');
   const orgMode = useOrgMode();
@@ -76,7 +79,9 @@ export function ArtifactViewerHeader({
     onOpenFolder,
     onOpenOS,
     onDownload,
+    onDownloadPageOnly,
     onTrash,
+    deckExport,
   } = actions;
   /* A file to save needs a serve or draft URL. A full-stack app's primary file
      is its static shell, not the app, so it offers none. */
@@ -94,12 +99,21 @@ export function ArtifactViewerHeader({
     : (!host.isWeb || isPublished || canShowInBrowserTab(artifact)));
   const exportFormats = artifactExportFormats(workspace, artifact);
   const openDisabled = !hasActionPath || (isBackendArtifact && !backendPort);
+  /* A page with files beside it (ENG-5509): Download saves a .zip of them
+     all, and this saves the page alone. Only where the server says so. */
+  const pageOnlyItem = canDownload && onDownloadPageOnly ? {
+    key: 'download-page-only',
+    label: t('header.downloadPageOnly'),
+    icon: Ico.download(14),
+    onClick: onDownloadPageOnly,
+  } : null;
   const openMenuItems = [
     ...(canDownload ? [{
       label: t('documentPreview.download'),
       icon: Ico.download(14),
       onClick: onDownload,
     }] : []),
+    ...(pageOnlyItem ? [pageOnlyItem] : []),
     ...(canOpenLocalFile ? [{
       label: host.isMac() ? t('header.showInFinder') : t('header.showInFolder'),
       icon: Ico.openFolder(14),
@@ -109,24 +123,45 @@ export function ArtifactViewerHeader({
   return (
     // Three columns, 1fr auto 1fr (artifactWorkspace.css): the address pill
     // in the true centre, the title and the actions on either side.
-    <div className="artifact-viewer-topbar is-centered" style={{
+    <div
+      className="artifact-viewer-topbar is-centered"
+      // Full screen on a Mac, the window's buttons are drawn over this
+      // corner (artifactWorkspace.css), as over a full screen doc's header.
+      data-corner={layout?.maximized && host.isElectron && host.isMac() ? 'window' : undefined}
+      style={{
       flex: '0 0 auto',
-      padding: '10px 12px',
       borderBottom: '1px solid var(--line)',
       background: 'var(--surface)',
     }}>
       {/* Left — artifact title. */}
       <div className="artifact-viewer-title-zone" style={{ minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-start' }}>
-        <div
-          id="artifact-viewer-title"
-          className="s-h3"
-          title={title}
-          style={{
-            color: 'var(--ink)',
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-            minWidth: 0, paddingRight: 12,
-          }}
-        >{title}</div>
+        {onRename ? (
+          <>
+            {/* The dialog's name stays the artifact's name, not "Rename …". */}
+            <span id="artifact-viewer-title" className="sr-only" aria-hidden="true">{title}</span>
+            <EditableHeaderTitle
+              title={title}
+              onRename={onRename}
+              renameLabel={t('header.renameArtifact', { title })}
+              fieldLabel={t('header.artifactName')}
+              maxLength={200}
+              className="s-h3 artifact-viewer-title"
+              editableClassName="artifact-viewer-title--editable"
+              inputClassName="artifact-viewer-title-input"
+            />
+          </>
+        ) : (
+          <div
+            id="artifact-viewer-title"
+            className="s-h3"
+            title={title}
+            style={{
+              color: 'var(--ink)',
+              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+              minWidth: 0, paddingRight: 12,
+            }}
+          >{title}</div>
+        )}
         {/* The owner's name, "Another member" or "Unknown owner" (ENG-2979,
             ENG-4455). Renders nothing for
             the viewer's own artifact. A direct flex child of this zone
@@ -253,7 +288,19 @@ export function ArtifactViewerHeader({
             so a reviewer and an ownerless artifact get no Export. An older
             server sends no list and gets none either. The route is addressed
             by the draft URL, so no draft URL means no Export. */}
-        {exportFormats.length > 0 && artifact?.draftUrl && (
+        {/* A slide deck lists its own formats instead (cowork-server's
+            `deckExports`): none of them goes through the export route, so
+            they need no draft URL, and org mode offers them too. */}
+        {deckExport?.formats.length > 0 ? (
+          <DeckExportMenu
+            key={artifact?.id || artifact?.draftUrl}
+            formats={deckExport.formats}
+            making={deckExport.making}
+            chatBusy={deckExport.chatBusy}
+            notice={deckExport.notice}
+            onExport={deckExport.onExport}
+          />
+        ) : exportFormats.length > 0 && artifact?.draftUrl && (
           <ArtifactExportMenu
             key={artifact.draftUrl}
             draftUrl={artifact.draftUrl}
@@ -275,7 +322,10 @@ export function ArtifactViewerHeader({
             icon: Ico.reload(14),
             disabled: !hasActionPath,
             onClick: onReload,
-          }]}
+          },
+          // Web shows Download as its own button, so the page alone is here;
+          // desktop has it beside Download, in the Open button's menu.
+          ...(host.isWeb && pageOnlyItem ? [pageOnlyItem] : [])]}
           canManage={canManage}
           deleteDisabled={deleteBusy || !hasActionPath}
           onDelete={onTrash}

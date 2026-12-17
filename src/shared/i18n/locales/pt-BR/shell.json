@@ -434,16 +434,6 @@
     "signedIn": "Conectado",
     "logOut": "Sair"
   },
-  "dispatch": {
-    "qrAriaLabel": "Código de pareamento decorativo",
-    "defaultAgent": "o agente",
-    "title": "Dispatch",
-    "heading": "Conecte o app móvel do {product}",
-    "body": "Use o app móvel para falar com {agent} enquanto ele trabalha no seu computador. Escaneie o código para baixá-lo no seu celular.",
-    "signedIn": "Já entrei no meu celular",
-    "comingSoon": "Em breve",
-    "later": "Configurar depois"
-  },
   "tasks": {
     "sort": {
       "recent": "Recentes",
@@ -573,6 +563,7 @@
     "balanceShortPaying": "Saldo · pagando",
     "balanceEmpty": "Saldo vazio",
     "balanceUseOff": "O uso do saldo está desativado",
+    "balanceUnknown": "Não foi possível verificar o saldo",
     "useBalance": "Usar saldo",
     "noLimits": "Sem limites de uso",
     "loading": "Carregando o uso",
@@ -584,7 +575,12 @@
       "limitSpent": "Sua cota está esgotada por enquanto",
       "limitSpentAt": "Sua cota: mais disponível às {time}",
       "planLimitSpent": "O limite do seu plano está esgotado por enquanto",
-      "planLimitSpentAt": "Limite do seu plano: mais disponível às {time}"
+      "planLimitSpentAt": "Limite do seu plano: mais disponível às {time}",
+      "outsideFreeNamed": "{count, plural, one {{models} não está} other {{models} não estão}} na cota gratuita",
+      "outsidePlanNamed": "{count, plural, one {{models} não está} other {{models} não estão}} no seu {tier, select, plus {plano Plus} pro {plano Pro} other {plano}}",
+      "mixedFree": "{model} não está na cota gratuita, então o saldo paga por ele",
+      "mixedPlan": "{model} não está no seu plano, então o saldo paga por ele",
+      "mixedBlocked": "{model} não pode ser executado: o saldo não cobre"
     },
     "pausedUntil": "As tarefas ficam pausadas até às {time}.",
     "paused": "As tarefas estão pausadas por enquanto.",
@@ -593,7 +589,9 @@
       "plan": "{tier, select, plus {Seu plano Plus} pro {Seu plano Pro} other {Seu plano}}",
       "free": "Sua cota gratuita",
       "balance": "Seu saldo",
-      "orgBalance": "O saldo da sua organização"
+      "orgBalance": "O saldo da sua organização",
+      "freeAndBalance": "Sua cota gratuita e seu saldo",
+      "planAndBalance": "{tier, select, plus {Seu plano Plus} pro {Seu plano Pro} other {Seu plano}} e seu saldo"
     },
     "balance": "Saldo",
     "askOwner": "Peça a um administrador da sua organização para adicionar fundos.",
@@ -605,6 +603,9 @@
       "title": "Não foi possível carregar o uso",
       "body": "O uso volta a aparecer quando puder ser lido.",
       "tryAgain": "Tentar novamente"
-    }
+    },
+    "mixedBlockedNote": "{model} não pode ser executado até você adicionar fundos. Você ainda pode usar {other} separadamente.",
+    "mixedBlockedBalanceOffNote": "{model} não pode ser executado enquanto o uso do saldo estiver desativado. Você ainda pode usar {other} separadamente.",
+    "addFunds": "Adicionar fundos"
   }
 }

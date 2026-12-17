@@ -65,5 +65,3 @@ export function useArtifactShareState(pub) {
     isSharedWithSomeone: !!pub.publishedUrl && shareState.shared,
   };
 }
-
-export default useArtifactShareState;

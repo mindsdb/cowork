@@ -233,6 +233,12 @@
       "reopen": "Cierra {product} por completo y vuelve a abrirlo para que se instale e inicie el backend correspondiente.",
       "rerun": "Si la actualización no termina, vuelve a ejecutar el instalador más reciente."
     },
+    "dataStore": {
+      "headline": "Cowork no pudo abrir tus datos locales.",
+      "unstamped": "Los datos de esta computadora no tienen registro de versión, así que Cowork no puede saber qué actualizaciones necesitan. No se cambió nada.",
+      "newer": "Una versión más reciente de Cowork escribió los datos de esta computadora. Actualiza Cowork para abrirlos.",
+      "migrationFailed": "Una actualización de los datos de esta computadora falló, y Cowork la deshizo."
+    },
     "notRunning": {
       "headline": "El backend no se está ejecutando.",
       "startBelow": "Inícialo abajo."
@@ -247,6 +253,33 @@
       "incompatible": "El backend respondió con normalidad, pero es una versión antigua incompatible; puede que no haya registro de errores.",
       "credentialClear": "El backend se detuvo antes de escribir el motivo, así que no hay registro que enviar.",
       "default": "Todavía no se capturó ningún registro, así que no hay nada que enviar."
+    }
+  },
+  "dataStore": {
+    "heading": "Qué puedes hacer",
+    "file": "Archivo de datos",
+    "fileUnknown": "Esta versión de la app no indica dónde está el archivo. Es el archivo cowork.db de la carpeta de datos de Cowork en esta computadora.",
+    "startFreshNote": "Respaldar y empezar de cero: tu archivo de datos actual se queda en el disco con un nombre nuevo, y Cowork se inicia con datos locales vacíos.",
+    "upgradeNote": "Actualizar estos datos: Cowork actualiza tu archivo de datos actual donde está. Si la actualización falla, Cowork deja el archivo como estaba.",
+    "noActions": "Esta versión de la app no puede resolverlo desde aquí. Instala la app de Cowork más reciente y vuelve a abrirla.",
+    "actions": {
+      "startFresh": "Respaldar y empezar de cero",
+      "startingFresh": "Respaldando…",
+      "upgrade": "Actualizar estos datos",
+      "upgrading": "Actualizando…",
+      "quit": "Salir"
+    },
+    "error": {
+      "notApplicable": "El último inicio no se detuvo por tus datos locales, así que no se cambió nada.",
+      "serverActive": "El backend está en ejecución o iniciándose, así que no se cambió nada.",
+      "storeMissing": "Cowork no encontró el archivo de datos, así que no se cambió nada.",
+      "unsafeFile": "El archivo de datos, o un archivo que lo acompaña, es un enlace, una carpeta o un archivo de otro usuario. No se cambió nada.",
+      "targetExists": "Ya existe un archivo con el nombre del respaldo, así que no se cambió nada. Vuelve a intentarlo en un momento.",
+      "moveFailed": "Cowork no pudo apartar el archivo de datos, así que no se cambió nada.",
+      "moveIncomplete": "Cowork cambió el nombre de algunos archivos de datos y no pudo devolverles el anterior. Revisa la carpeta de datos antes de volver a intentarlo.",
+      "startFailed": "Tu archivo de datos ahora se llama {file}, pero el backend sigue sin iniciarse.",
+      "upgradeFailed": "La actualización no terminó, y el backend no se inició.",
+      "unexpected": "Algo salió mal, y Cowork no puede saber si cambió algo."
     }
   },
   "restartConfirm": {

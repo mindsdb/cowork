@@ -88,11 +88,13 @@ const fieldSelectStyle = {
   borderRadius: 7,
 };
 
+const NO_PROJECTS = [];
+
 export default function ScheduleTaskModal({
   open, onClose, onSubmit,
   task,                    // when set → edit mode
   initial = null,          // new schedule only: what to start from (startingForm)
-  projects = [],
+  projects = NO_PROJECTS,
   models = [],
   modelMeta = {},
   connectors = [],         // the account's connections; a task can leave some out
@@ -154,33 +156,38 @@ export default function ScheduleTaskModal({
   // Whenever the modal opens (or the editing target changes), reset
   // form state so reopening doesn't show stale fields from a previous
   // pass.
-  useEffect(() => {
-    if (!open) return;
-    setError(null);
-    setPickingConnections(false);
-    if (task) {
-      // The server keys the project association by `projectId` (a UUID) and
-      // the form's Project select uses the project PATH as its value. Hydrate
-      // by resolving the stored id back to a path via `projects` (ENG-1255).
-      const match = task.projectId ? projects.find((p) => p.id === task.projectId) : null;
-      const timezone = usableZone(task.timezone);
-      const at = task.nextRunAt && !Number.isNaN(new Date(task.nextRunAt).getTime())
-        ? whenFromDate(task.nextRunAt, task.cadence || 'daily', timezone, task.recurrence)
-        : { ...defaultWhen(new Date(), timezone), cadence: task.cadence || 'daily' };
-      setForm({
-        title:       task.title || '',
-        prompt:      task.prompt || '',
-        projectPath: match?.path || defaultProjectPath || NO_PROJECT,
-        model:       task.model || DEFAULT_MODEL,
-        deliverToTeams: !!task.deliverToTeams,
-        disabledConnections: scheduleConnectionExclusions(task.disabledConnections),
-        timezone,
-        ...at,
-      });
-    } else {
-      setForm(startingForm(emptyForm({ defaultProjectPath }), initial));
+  // Tracked only while open, so nothing is compared (or reset) while closed.
+  const seedFrom = [task?.id, defaultProjectPath, projects, initial];
+  const [seededFrom, setSeededFrom] = useState(null);
+  if (open ? !seededFrom || seedFrom.some((dep, i) => dep !== seededFrom[i]) : seededFrom !== null) {
+    setSeededFrom(open ? seedFrom : null);
+    if (open) {
+      setError(null);
+      setPickingConnections(false);
+      if (task) {
+        // The server keys the project association by `projectId` (a UUID) and
+        // the form's Project select uses the project PATH as its value. Hydrate
+        // by resolving the stored id back to a path via `projects` (ENG-1255).
+        const match = task.projectId ? projects.find((p) => p.id === task.projectId) : null;
+        const timezone = usableZone(task.timezone);
+        const at = task.nextRunAt && !Number.isNaN(new Date(task.nextRunAt).getTime())
+          ? whenFromDate(task.nextRunAt, task.cadence || 'daily', timezone, task.recurrence)
+          : { ...defaultWhen(new Date(), timezone), cadence: task.cadence || 'daily' };
+        setForm({
+          title:       task.title || '',
+          prompt:      task.prompt || '',
+          projectPath: match?.path || defaultProjectPath || NO_PROJECT,
+          model:       task.model || DEFAULT_MODEL,
+          deliverToTeams: !!task.deliverToTeams,
+          disabledConnections: scheduleConnectionExclusions(task.disabledConnections),
+          timezone,
+          ...at,
+        });
+      } else {
+        setForm(startingForm(emptyForm({ defaultProjectPath }), initial));
+      }
     }
-  }, [open, task?.id, defaultProjectPath, projects, initial]);
+  }
 
   const update = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   // Switching zone keeps the clock time and day the user picked, so "9:00"
