@@ -2004,7 +2004,7 @@
       "effort": "Esforço",
       "openFor": "Aberto há"
     },
-    "pickProject": "Escolha um projeto para ver o coordenador dele."
+    "pickProject": "Escolha um projeto na barra lateral para ver o coordenador dele."
   },
   "mindsHubLaunch": {
     "title": "Não foi possível iniciar o Claude · MindsHub",
@@ -2143,5 +2143,15 @@
     "retryClosed": "Esta mensagem não pode ser enviada de novo. Resolva-a.",
     "resolveFailed": "Não foi possível resolver a mensagem. Tente outra vez em instantes.",
     "reconnecting": "Reconectando… suas mensagens atualizadas às {time}"
+  },
+  "projectSwitcher": {
+    "label": "Projeto",
+    "projects": "Projetos",
+    "none": "Nenhum projeto",
+    "trigger": "Projeto: {name}. Trocar de projeto",
+    "triggerElsewhere": "Projeto: {name}. {count, plural, one {# solicitação espera} other {# solicitações esperam}} em outros projetos. Trocar de projeto",
+    "needsYou": "{count, plural, one {# solicitação precisa de você} other {# solicitações precisam de você}}",
+    "projectSettings": "Configurações de {name}",
+    "settings": "Configurações"
   }
 }

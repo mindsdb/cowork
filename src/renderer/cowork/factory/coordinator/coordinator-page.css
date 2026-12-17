@@ -32,10 +32,6 @@
   line-height: 1.3;
   white-space: nowrap;
 }
-.factory-coordinator-page__switcher {
-  display: inline-flex;
-  min-width: 0;
-}
 .factory-coordinator-page__state[data-group="needs_you"] {
   color: var(--warning-text);
 }

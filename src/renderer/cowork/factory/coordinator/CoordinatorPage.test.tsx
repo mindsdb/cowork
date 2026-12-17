@@ -35,7 +35,6 @@ vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects
   {!project && <option value="">No project</option>}
   {projects.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
 </select> }));
-const PROJECTS = [{ id: 'p1', name: 'general' }, { id: 'p2', name: 'auth' }];
 vi.mock('../agent/AgentMessages', () => ({
   AgentMessages: ({ name, openConversation }: { name: string; openConversation: () => void }) =>
     <button type="button" onClick={openConversation}>Peer history of {name}</button>,
@@ -69,7 +68,6 @@ function page(props: Partial<CoordinatorPageProps> & { rows?: InboxAgent[]; asks
   const load = { snapshot: snapshot({ sessions: rows, open_asks: asks }), loading: false, failed: false, stale: false, retry: vi.fn() };
   const all: CoordinatorPageProps = {
     route: { kind: 'coordinator', projectId: 'p1' }, projectId: 'p1', projectName: 'general', storeKey: 'account', serverOnline: true,
-    projects: PROJECTS, onPickProject: vi.fn(),
     inbox: { load, latest: [], asks: [], answer: vi.fn() } as unknown as CoordinatorPageProps['inbox'],
     models: undefined, active: true, focused: true, onOpenHarness: vi.fn(), onBack: vi.fn(), onOutcome: vi.fn(), ...rest,
   };
@@ -88,11 +86,11 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe("the coordinator's page", () => {
-  it('names the coordinator, its project and its state once, with no effort chip in the title row', () => {
+  it('names the coordinator and its state once, with no project picker and no effort chip in the title row', () => {
     page();
     const title = screen.getByRole('heading', { level: 1, name: 'Coordinator' }).parentElement!;
-    expect(within(title).getByRole('combobox', { name: 'Project' })).toHaveDisplayValue('general');
-    expect(title).toHaveTextContent(/^CoordinatorgeneralauthNeeds you$/);
+    expect(within(title).queryByRole('combobox')).toBeNull();
+    expect(title).toHaveTextContent(/^CoordinatorNeeds you$/);
     expect(within(title).getByRole('status')).toHaveTextContent('Needs you');
     expect(title.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
   });
@@ -253,7 +251,7 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
   it("shows Stop now after the state's word and the stop's line whole under the title row, and Stop now stops that coordinator and says so", async () => {
     const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     page({ rows: board(stopping()) });
-    expect(title()).toHaveTextContent(/^CoordinatorgeneralauthStoppingStop now$/);
+    expect(title()).toHaveTextContent(/^CoordinatorStoppingStop now$/);
     expect(stopLine()).toHaveTextContent(/^Stopping… writing its note$/);
     expect(title().nextElementSibling).toBe(stopLine());
     /* The ink of a stop under way, as its Agents row draws the line. */
@@ -293,7 +291,7 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
 
   it('shows a line that has no action, a wrap-up that waits for a usage limit to end, with no button', () => {
     page({ rows: board(stopping({ state: 'limit_reached', group: 'needs_you', line_code: 'stop_wrap_up_waits_limit', action_code: null })) });
-    expect(title()).toHaveTextContent(/^CoordinatorgeneralauthUsage limit$/);
+    expect(title()).toHaveTextContent(/^CoordinatorUsage limit$/);
     expect(stopLine()).toHaveTextContent(/^Wrap-up waits for the usage limit to end$/);
     expect(stopButton()).toBeNull();
   });
@@ -326,7 +324,6 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
 
     owner.id = 'coord-auth';
     show(view, [stopping(), other], AUTH);
-    expect(screen.getByRole('combobox', { name: 'Project' })).toHaveDisplayValue('auth');
     expect(stopLine()).toHaveTextContent('Stopping… writing its note');
     expect(stopButton()).toBeEnabled();
     expect(within(title()).queryByText('Stop requested')).toBeNull();
@@ -358,19 +355,17 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
 
     owner.id = null;
     show(view, [stopping({ group: 'ended', state: 'done', line_code: 'done', action_code: null })]);
-    expect(title()).toHaveTextContent(/^Coordinatorgeneralauth$/);
+    expect(title()).toHaveTextContent(/^Coordinator$/);
     expect(stopLine()).toBeNull();
     expect(stopButton()).toBeNull();
     show(view, []);
-    expect(title()).toHaveTextContent(/^Coordinatorgeneralauth$/);
+    expect(title()).toHaveTextContent(/^Coordinator$/);
   });
 
-  it('sends no stop and no coordinator request when another project is picked', async () => {
+  it('sends no stop and no coordinator request when the window switches to another project', () => {
     const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     const stop = vi.spyOn(factoryLaunch, 'stop').mockResolvedValue(true);
     const view = page({ rows: [stopping(), stopping({ session_id: 'coord-auth', project_id: 'p2' })] });
-    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'p2');
-    expect(view.props.onPickProject).toHaveBeenCalledExactlyOnceWith('p2');
     owner.id = 'coord-auth';
     show(view, [stopping(), stopping({ session_id: 'coord-auth', project_id: 'p2' })], AUTH);
     expect(stopButton()).toBeEnabled();
@@ -380,34 +375,20 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
   });
 });
 
-describe("the coordinator's page's project switcher", () => {
-  it("opens the picked project's coordinator, and nothing for the project already shown", async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const { props } = page();
-    const switcher = screen.getByRole('combobox', { name: 'Project' });
-    await user.selectOptions(switcher, 'p1');
-    expect(props.onPickProject).not.toHaveBeenCalled();
-    await user.selectOptions(switcher, 'p2');
-    expect(props.onPickProject).toHaveBeenCalledExactlyOnceWith('p2');
-  });
-
+describe("the coordinator's page for the window's project", () => {
   it('says No coordinator yet with its start card for a project with none, never a blank page', () => {
     owner.id = null;
     page({ rows: [], route: { kind: 'coordinator', projectId: 'p2' }, projectId: 'p2', projectName: 'auth' });
-    expect(screen.getByRole('combobox', { name: 'Project' })).toHaveDisplayValue('auth');
     expect(screen.getByText('Chat for auth')).toBeVisible();
   });
 });
 
 describe('the coordinator page with no project Cowork can run', () => {
-  it('asks for a project with the switcher, and opens the one picked', async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const onPickProject = vi.fn();
-    render(<CoordinatorNoProject projects={PROJECTS} onPickProject={onPickProject} />);
+  it("points to the side bar's project switcher, and draws no picker of its own", () => {
+    render(<CoordinatorNoProject />);
     expect(screen.getByRole('heading', { level: 1, name: 'Coordinator' })).toBeVisible();
-    expect(screen.getByRole('status')).toHaveTextContent('Pick a project to see its coordinator.');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'p2');
-    expect(onPickProject).toHaveBeenCalledExactlyOnceWith('p2');
+    expect(screen.getByRole('status')).toHaveTextContent('Pick a project in the side bar to see its coordinator.');
+    expect(screen.queryByRole('combobox')).toBeNull();
   });
 });
 

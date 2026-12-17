@@ -123,11 +123,12 @@ export function FactorySideBar(props: FactorySideBarProps) {
   const { t } = useTranslation('factory');
   const rows = useFactoryRows(props);
   const tooltip = useRowTooltip();
-  const { onStartWork, groups } = props;
+  const { onStartWork, groups, projectSwitcher } = props;
   return (
     <nav className="factory-sidebar" aria-label={t('workspace.label')} title={t('workspace.shortcuts', {
       inbox: shortcut('1'), agents: shortcut('2'), library: shortcut('3'), sidebar: shortcut('B'),
     })}>
+      {projectSwitcher}
       {onStartWork && (
         <div className="anton-sidebar__cta-wrap">
           <Button

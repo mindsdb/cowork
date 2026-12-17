@@ -146,7 +146,9 @@ import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
 import { WorkItemRemindHost } from './factory/inbox/WorkItemRemindHost';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
 import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
-import { factorySourceProject, useFactoryProject } from './factory/factoryProject';
+import { factorySourceProject, pickFactoryProject, useFactoryProject } from './factory/factoryProject';
+import { FactoryProjectSwitcher } from './factory/workspace/FactoryProjectSwitcher';
+import { openAsksByProject, scopeInbox, scopeLoad, windowScope } from './factory/workspace/projectScope';
 import { skillScopeKey } from './lib/accountUser';
 import { legacyVerdictForSession, purgeStaleAccountState, shouldReloadForAccountChange } from './lib/accountLocalState';
 import { reset as resetOnboardingProgress } from './components/onboarding/onboardingStore';
@@ -4462,16 +4464,33 @@ function AppCore() {
     const workItemId = workspaceItems.receipts.get(workspacePanes.route.id)?.workItemId;
     return session?.project_id ?? factoryInbox.latest.find(({ item }) => item.id === workItemId)?.item.project_id ?? null;
   };
+  const coworkSourceProjectId = () => {
+    if (leftForFactory === 'code') return codingSessions.find((session) => session.id === activeCodingSessionId)?.project_id;
+    if (route === 'task') return currentTask?.projectId ?? currentTaskProject?.id ?? resolveTaskProject(currentTask, runnableProjects)?.id;
+    return selectedProject?.id;
+  };
   const factorySourceProjectId = () => factorySourceProject({
     onScreen: factoryOnScreenProjectId(),
     route: workspacePanes.route?.kind !== 'library' && workspacePanes.route?.kind !== 'start' ? workspacePanes.route?.projectId : null,
     picked: factoryPickedProjectId,
-    cowork: () => {
-      if (leftForFactory === 'code') return codingSessions.find((session) => session.id === activeCodingSessionId)?.project_id;
-      if (route === 'task') return currentTask?.projectId ?? currentTaskProject?.id ?? resolveTaskProject(currentTask, runnableProjects)?.id;
-      return selectedProject?.id;
-    },
+    cowork: coworkSourceProjectId,
   }, canRunProjectId);
+  // The window's project, which the side bar's switcher names and the lists
+  // show alone: the user's pick in Factory, else Cowork mode's project, else
+  // the default project, while Cowork can run it.
+  const windowSourceProjectId = factorySourceProject({ picked: factoryPickedProjectId, cowork: coworkSourceProjectId }, canRunProjectId);
+  const factoryWindowProjectId = windowSourceProjectId && canRunProjectId(windowSourceProjectId) ? windowSourceProjectId
+    : findDefaultProject(runnableProjects)?.id ?? null;
+  // A work item, an agent or a coordinator from another project, opened by a
+  // link, a notification or ⌘K, switches the window to its project, so the
+  // switcher names what shows and the lists list it.
+  const factoryFollowProjectId = effectiveWorkspaceMode === 'factory'
+    ? factoryOnScreenProjectId() ?? (workspacePanes.route?.kind === 'coordinator' ? workspacePanes.route.projectId ?? null : null)
+    : null;
+  const factoryFollows = factoryFollowProjectId !== null && factoryFollowProjectId !== factoryWindowProjectId && canRunProjectId(factoryFollowProjectId);
+  useEffect(() => {
+    if (factoryFollows) pickFactoryProject(codeSkillScopeKey, factoryFollowProjectId, { source: 'follow' });
+  }, [factoryFollows, factoryFollowProjectId, codeSkillScopeKey]);
   // The project on screen, where New terminal opens (projectOnScreen).
   const factoryProjectIdOnScreen = effectiveWorkspaceMode === 'factory' ? factorySourceProjectId() ?? null : null;
   const codeSessionOnScreen = effectiveWorkspaceMode === 'code' && !codeNewTask && !codeManagementRoute
@@ -7996,8 +8015,26 @@ function AppCore() {
   };
   const factoryRouteKind = workspacePanes.route?.kind;
   const factorySidebarView = factoryRouteKind === 'workItem' ? 'inbox' : factoryRouteKind;
-  const factoryCounts = factoryCountsOf(factoryInbox, waitingCoordinatorProjectId);
+  // The lists show the window's project alone (projectScope); the pages that
+  // show one item keep the whole Inbox.
+  const factoryNow = Date.now();
+  const factoryScope = windowScope(factoryWindowProjectId, canRunProjectId);
+  const factoryListInbox = scopeInbox(factoryInbox, factoryScope, factoryNow);
+  const factoryCounts = factoryCountsOf({ ...factoryListInbox, load: scopeLoad(factoryInbox.load, factoryScope) }, waitingCoordinatorProjectId);
+  // The switcher picks the window's project, and the page in the active pane
+  // follows: a coordinator, the Library or Start work opens the new project's,
+  // and a work item, an agent or a page of the old project gives way to the Inbox.
+  const switchFactoryProject = (projectId) => {
+    if (sidebarPopout) setNavPopoutOpen(false);
+    pickFactoryProject(codeSkillScopeKey, projectId);
+    const kind = workspacePanes.route?.kind;
+    if (kind === 'coordinator' || kind === 'library' || kind === 'start') workspacePanes.open({ kind, projectId });
+    else if (kind === 'workItem' || kind === 'agent' || kind === 'page') factoryInbox.showList();
+  };
   const factorySideBar = {
+    projectSwitcher: <FactoryProjectSwitcher projects={runnableProjects} projectId={factoryWindowProjectId}
+      needs={openAsksByProject(factoryInbox.load.snapshot, factoryNow)} onPick={switchFactoryProject}
+      onOpenSettings={() => openSettings()} />,
     view: factorySidebarView,
     views: { inbox: true, agents: true, library: true },
     counts: factoryCounts,
@@ -8006,7 +8043,7 @@ function AppCore() {
     onStartWork: startFactoryWork,
     // The row's dot names a project to open even when Cowork has none of its own there.
     onOpenCoordinator: coordinatorProjectId || waitingCoordinatorProjectId ? openFactoryCoordinator : undefined,
-    groups: <InboxSidebarSection key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
+    groups: <InboxSidebarSection key={codeSkillScopeKey} inbox={{ ...factoryListInbox, view: activeFactoryView }}
       active={factorySidebarView === 'inbox'} keysActive={factoryKeysActive}
       visible={factoryKeysActive && (!sidebarPopout || navPopoutOpen)} envLines={ignoredEnvLines}
       notificationsUnavailable={factoryNotificationsUnavailable} startShortcut={START_WORK_SHORTCUT}
@@ -8049,7 +8086,7 @@ function AppCore() {
       iconOnly
       withCompare={showCompare}
       withFactory={codeSwitchable && factoryModeEnabled}
-      factoryDot={hasCount(factoryCounts.openAsks)}
+      factoryDot={hasCount(factoryInbox.openAskCount)}
       codeOffersDesktop={codeOffered}
       value={effectiveWorkspaceMode !== 'cowork' ? effectiveWorkspaceMode : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork'}
       onChange={switchToMode}
@@ -8200,7 +8237,7 @@ function AppCore() {
           factoryFooterNotice={factoryFooterReconnecting(factoryInbox.load, serverOnline, factoryAccount) ? i18n.t('workspace.reconnecting', { ns: 'factory' }) : null}
           factoryRail={<FactoryRail {...factorySideBar} onOpenSearch={() => setSearchOpen(true)} />}
           showFactory={factoryModeEnabled}
-          factoryDot={hasCount(factoryCounts.openAsks)}
+          factoryDot={hasCount(factoryInbox.openAskCount)}
           onWorkspaceChange={changeWorkspace}
           onSelectTask={(id) => selectTask(id, 'sidebar')}
           onNewTask={newTask}
@@ -8789,7 +8826,7 @@ function AppCore() {
           storeKey={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])} inbox={factoryInbox} showPending={factoryKeysActive} />}
         {factoryAvailable && factoryInbox.load.snapshot && <WorkItemRemindHost key={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])}
           inbox={factoryInbox} />}
-        {factoryKeysActive && <FactoryKeysHost key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
+        {factoryKeysActive && <FactoryKeysHost key={codeSkillScopeKey} inbox={{ ...factoryListInbox, view: activeFactoryView }}
           navigationKey={factoryNavigationKey} onOpenAsk={openAsk}
           pageVisible={factorySidebarView === 'inbox'} coordinatorVisible={factorySidebarView === 'coordinator'} />}
         {/* Capture lives only in Factory, beside the keys that open it. Its
@@ -8862,7 +8899,7 @@ function AppCore() {
                 <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} />
               </InboxEntriesProvider></InboxSnapshotProvider> : null}
               renderRoute={(location, context) => <FactoryViewContent route={location} context={context} keysActive={factoryKeysActive}
-                inbox={factoryInbox} storeKey={codeSkillScopeKey} serverOnline={serverOnline}
+                inbox={factoryListInbox} projectScope={factoryScope} storeKey={codeSkillScopeKey} serverOnline={serverOnline}
                 requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={factoryModelMeta}
                 projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId, context.viewKey, location.kind === 'start' ? startViewUpdate : null,
                   location.kind === 'start' ? startFocus : null)}

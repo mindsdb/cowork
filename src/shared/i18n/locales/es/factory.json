@@ -2004,7 +2004,7 @@
       "effort": "Esfuerzo",
       "openFor": "Abierto desde hace"
     },
-    "pickProject": "Elige un proyecto para ver su coordinador."
+    "pickProject": "Elige un proyecto en la barra lateral para ver su coordinador."
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub no pudo iniciarse",
@@ -2143,5 +2143,15 @@
     "retryClosed": "Este mensaje no se puede volver a enviar. Resuélvelo.",
     "resolveFailed": "No se pudo resolver el mensaje. Inténtalo otra vez en un momento.",
     "reconnecting": "Reconectando… tus mensajes a las {time}"
+  },
+  "projectSwitcher": {
+    "label": "Proyecto",
+    "projects": "Proyectos",
+    "none": "Sin proyecto",
+    "trigger": "Proyecto: {name}. Cambiar de proyecto",
+    "triggerElsewhere": "Proyecto: {name}. {count, plural, one {# solicitud espera} other {# solicitudes esperan}} en otros proyectos. Cambiar de proyecto",
+    "needsYou": "{count, plural, one {# solicitud te necesita} other {# solicitudes te necesitan}}",
+    "projectSettings": "Ajustes de {name}",
+    "settings": "Ajustes"
   }
 }

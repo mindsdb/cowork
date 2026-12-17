@@ -2004,7 +2004,7 @@
       "effort": "Effort",
       "openFor": "Open for"
     },
-    "pickProject": "Pick a project to see its coordinator."
+    "pickProject": "Pick a project in the side bar to see its coordinator."
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub couldn’t start",
@@ -2143,5 +2143,15 @@
     "retryClosed": "This message can’t go again. Resolve it.",
     "resolveFailed": "Couldn’t resolve the message. Try again in a moment.",
     "reconnecting": "Reconnecting… your messages as of {time}"
+  },
+  "projectSwitcher": {
+    "label": "Project",
+    "projects": "Projects",
+    "none": "No project",
+    "trigger": "Project: {name}. Switch project",
+    "triggerElsewhere": "Project: {name}. {count, plural, one {# ask waits} other {# asks wait}} in other projects. Switch project",
+    "needsYou": "{count, plural, one {# ask needs you} other {# asks need you}}",
+    "projectSettings": "{name} settings",
+    "settings": "Settings"
   }
 }

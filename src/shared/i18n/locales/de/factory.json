@@ -2004,7 +2004,7 @@
       "effort": "Aufwand",
       "openFor": "Offen seit"
     },
-    "pickProject": "Wählen Sie ein Projekt, um seinen Koordinator zu sehen."
+    "pickProject": "Wähle in der Seitenleiste ein Projekt, um seinen Koordinator zu sehen."
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub konnte nicht starten",
@@ -2143,5 +2143,15 @@
     "retryClosed": "Diese Nachricht kann nicht erneut gesendet werden. Markieren Sie sie als erledigt.",
     "resolveFailed": "Die Nachricht konnte nicht als erledigt markiert werden. Versuchen Sie es gleich noch einmal.",
     "reconnecting": "Verbindung wird wiederhergestellt… Ihre Nachrichten mit Stand {time}"
+  },
+  "projectSwitcher": {
+    "label": "Projekt",
+    "projects": "Projekte",
+    "none": "Kein Projekt",
+    "trigger": "Projekt: {name}. Projekt wechseln",
+    "triggerElsewhere": "Projekt: {name}. {count, plural, one {# Anfrage wartet} other {# Anfragen warten}} in anderen Projekten. Projekt wechseln",
+    "needsYou": "{count, plural, one {# Anfrage braucht dich} other {# Anfragen brauchen dich}}",
+    "projectSettings": "Einstellungen für {name}",
+    "settings": "Einstellungen"
   }
 }
