@@ -25,6 +25,7 @@ import type { StartCatalog } from '../start/StartPicks';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
+import { matchesNotificationOpening } from './NotificationAsk';
 import { coordinatorRequestRows } from './CoordinatorRequests';
 import { RestoreCard } from './RestoreCard';
 import { reviewCountLabel } from './inboxLabels';
@@ -133,7 +134,11 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     const agent = agents.get(sessionId);
     return agent && askAgentRow(agent, entry);
   };
-  /* The open asks' cards, which the page's right half draws on every view. */
+  /* The notification that opened the page, once the Inbox lists the open ask
+     it names on this work item, so the stage row opens its answers on it. */
+  const notifiedHere = target?.askId && entry && asks.some(ask => ask.state === 'open' && matchesNotificationOpening(ask, target)
+    && ask.project_id === entry.item.project_id && (ask.work_item_id === id || ask.work_item_id === null)) ? target : undefined;
+  /* The open asks' cards, which the page's stage row draws on every tab. */
   const askCards = <>
     {/* Undo for a change card's row on this work item, above its asks: the same Undo as the card's in the coordinator's panel. */}
     <WorkItemChangeReceipts cards={load.snapshot?.recent_change_cards ?? []} workItemId={id} />
@@ -148,10 +153,9 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   return <>
     {target?.kind === 'work-item' && target.changeLine && <p role="status" className="px-8 text-sm text-ink">{target.changeLine}</p>}
     <WorkItemPage key={id} entry={entry} load={load} projectName={projectName} modelMeta={modelMeta}
-      windowAsks={asks.filter(ask => askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id)}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
       onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} onBack={onBack} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
-      asks={askCards}
+      asks={askCards} inbox={inbox} notification={notifiedHere}
       notice={load.stale && <InboxLoadLine load={load} hasEntries staleKeys={PAGE_STALE} />}>
       {review && <button type="button" className="factory-rule-count"
         onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{review}</button>}

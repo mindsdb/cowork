@@ -291,7 +291,15 @@
       "makePage": "En faire une page",
       "schedule": "Exécuter selon un planning",
       "scheduled": "« {title} » planifiée",
-      "scheduledDone": "Planifié ✓"
+      "scheduledDone": "Planifié ✓",
+      "keepUpdated": "Le mettre à jour chaque lundi",
+      "anotherTopic": "En faire un sur un autre sujet",
+      "forWhatISell": "Fais-le pour ce que je vends",
+      "forMyProduct": "Écris-en une pour mon produit",
+      "withMyEmail": "Fais-le avec mes e-mails",
+      "saveDrafts": "Enregistrer comme brouillons dans ma messagerie",
+      "newLeads": "En ajouter chaque jour ouvré",
+      "followUpsWeekdays": "Vérifier chaque matin en semaine"
     }
   },
   "composer": {
@@ -637,6 +645,54 @@
         }
       }
     },
+    "reports": {
+      "pillLabel": "Rapports",
+      "chipLabel": "Rapports",
+      "placeholder": "Sur quoi voulez-vous un rapport ?",
+      "summary": "Des réponses, des rapports et des tableaux de bord que vous pouvez partager par lien et tenir à jour.",
+      "samples": {
+        "0": "Un rapport qui se met à jour tout seul",
+        "1": "Découvrir pourquoi les ventes ont baissé",
+        "2": "Suivre les KPI mensuels de chaque service",
+        "3": "Comparer les ventes de ce mois à celles du mois dernier",
+        "4": "Créer un tableau de bord marketing avec des filtres"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Découvrez un rapport qui se met à jour tout seul"
+        },
+        "analyze": {
+          "heading": "Découvrez ce que vos données pourraient vous dire"
+        },
+        "dashboard": {
+          "heading": "Découvrez un tableau de bord créé en une minute"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "E-mail",
+      "chipLabel": "E-mail",
+      "placeholder": "À qui écrivez-vous, et pourquoi ?",
+      "summary": "Campagnes, premiers e-mails et relances, prêts à envoyer.",
+      "samples": {
+        "0": "Trouver de nouveaux prospects et écrire le premier e-mail",
+        "1": "Écrire le lancement d'un produit en quatre e-mails",
+        "2": "Trouver les e-mails restés sans réponse",
+        "3": "Se renseigner sur un prospect et rédiger une prise de contact",
+        "4": "Dresser une liste de prospects classée"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Voyez vos prochains clients trouvés pour vous"
+        },
+        "marketing": {
+          "heading": "Voyez une campagne d'e-mails entière écrite pour vous"
+        },
+        "follow-ups": {
+          "heading": "Voyez quels e-mails demandent une relance"
+        }
+      }
+    },
     "website": {
       "pillLabel": "Créer un site web",
       "chipLabel": "Site web",
@@ -912,7 +968,12 @@
     "needsCredits": "Vous devez ajouter des crédits à votre compte pour utiliser le mode vocal.",
     "needsCreditsMobile": "Le mode vocal nécessite des crédits sur votre compte.",
     "addCredits": "Ajouter des crédits",
-    "askAdmin": "Demandez à un administrateur de votre organisation d'ajouter des fonds."
+    "askAdmin": "Demandez à un administrateur de votre organisation d'ajouter des fonds.",
+    "stop": "Arrêter",
+    "stopListening": "Arrêter l'écoute et terminer l'appel",
+    "tapForUpdate": "Touchez pour un point à voix haute",
+    "activityStep": "En cours : {step}",
+    "activityRequest": "S'en occupe : {request}"
   },
   "connectorDraft": {
     "notSaved": "Modèle de connecteur · non enregistré",

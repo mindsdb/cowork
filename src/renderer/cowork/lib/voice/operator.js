@@ -35,33 +35,103 @@ function asCall(call) {
  * Resolves with what to say. `snapshot()` describes the screen now; it is read
  * every round, so it sees what the previous round's actions changed. So is
  * `widgets()`, when given: the inline artifacts and widgets live on screen
- * (screenWidgets.js), sent beside the snapshot.
+ * (screenWidgets.js), sent beside the snapshot. And `taskState()`, when
+ * given: the running computer task, compact (taskState.js), or null, for
+ * the operator's context (ENG-5770).
+ *
+ * A turn's tool calls may come from the model or from the server's quick
+ * router (ids `jev_…`: `hang_up`, or `ask_anton` with a task id or "new"); both
+ * run the same way. A turn the decisions model chose (`route` "decision")
+ * comes with no words: its calls run, and the next round, the LLM's, speaks.
+ * A decided `hang_up` has no goodbye to wait for: `actions.hang_up` gets
+ * `{ now: true }` and the request ends there, with nothing to say.
  */
-export async function runOperator({ request, history, snapshot, widgets = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS }) {
-  const exchange = [{ role: 'user', content: fitRequest(request) }];
+export async function runOperator({
+  request, history, snapshot, widgets = null, taskState = null, context = null, onDetail = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
+  filler = '', say = null,
+}) {
+  // GPT-Live's own line as it handed the request over ("One moment"): the
+  // operator sees it as said, so its answer doesn't say it again. It goes
+  // before the request, which the server reads as the last message.
+  const said = String(filler || '').trim();
+  const exchange = [...(said ? [{ role: 'assistant', content: said.slice(0, 400) }] : []), { role: 'user', content: fitRequest(request) }];
   const settle = (said) => {
-    history.push(...exchange, { role: 'assistant', content: said });
+    // A picture is for the round that asked for it: the history keeps its words.
+    history.push(...exchange.map(withoutImages), { role: 'assistant', content: said });
     return said;
   };
   for (let round = 0; round < maxRounds; round += 1) {
     const messages = [...history, ...exchange].slice(-MAX_HISTORY);
-    const turn = await (widgets ? operate(messages, snapshot(), widgets()) : operate(messages, snapshot()));
+    let turn;
+    // The screen and Anton's work (Computer control on), read once a round; never waited on long.
+    const extra = context ? await context() : null;
+    if (extra) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState ? taskState() || undefined : undefined, extra);
+    else if (taskState) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState() || undefined);
+    else turn = await (widgets ? operate(messages, snapshot(), widgets()) : operate(messages, snapshot()));
     const calls = turn?.tool_calls || [];
-    if (!calls.length) return settle(String(turn?.content || '').trim() || 'Done.');
+    if (!calls.length) {
+      // The server's longer answer (a look at the screen), for showing, not saying.
+      if (turn?.detail) onDetail?.(String(turn.detail));
+      return settle(String(turn?.content || '').trim() || 'Done.');
+    }
+    const decided = turn.route === 'decision';
+    // A decided turn's line ("Let me open Clock."), said now, before its calls run.
+    const line = decided ? String(turn.content || '').trim() : '';
+    if (line) say?.(line);
     exchange.push({ role: 'assistant', content: turn.content || '', tool_calls: calls.map(asCall) });
     // One at a time: an action can depend on the one before (create, then move).
     for (const call of calls) {
       let result;
+      const hangUpNow = decided && call.name === 'hang_up';
       try {
         const run = actions[call.name];
-        result = run ? await run(call.arguments || {}) : `There is no action called ${call.name}.`;
+        // `said`: what was just said for it, so the action doesn't say it again.
+        result = run ? await run(call.arguments || {}, { now: hangUpNow, said: line }) : `There is no action called ${call.name}.`;
       } catch (err) {
         result = `That failed: ${err?.message || err}`;
       }
-      exchange.push({ role: 'tool', tool_call_id: call.id, content: String(result ?? 'Done.').slice(0, MAX_RESULT_CHARS) });
+      exchange.push({ role: 'tool', tool_call_id: call.id, content: toolContent(result) });
+      if (hangUpNow) return settle('');
     }
   }
   return settle('That took more steps than I can take on a call. Have a look at the screen.');
+}
+
+/**
+ * A computer task ended (ENG-5770): its outcome joins the call's history as
+ * operate_computer's own exchange, finished, so the next /voice/operate
+ * carries what was done ({objective, app, status, outcome, steps}) for the
+ * server to remember, and the operator knows it. operate_computer itself
+ * answers at the start, before any outcome.
+ */
+export function noteComputerResult(history, result, id) {
+  const callId = `ct_done_${id}`;
+  history.push(
+    { role: 'assistant', content: '', tool_calls: [asCall({ id: callId, name: 'operate_computer', arguments: { goal: result.objective, app: result.app } })] },
+    { role: 'tool', tool_call_id: callId, content: JSON.stringify({ finished: true, ...result }).slice(0, MAX_RESULT_CHARS) },
+  );
+}
+
+/**
+ * A tool's result as its message content: its words, or, for a result with a
+ * picture ({text, image: data URL}, look_at_screen), the words and the image
+ * as OpenAI content parts.
+ */
+export function toolContent(result) {
+  if (result && typeof result === 'object' && typeof result.image === 'string') {
+    return [
+      { type: 'text', text: String(result.text || 'The window.').slice(0, MAX_RESULT_CHARS) },
+      { type: 'image_url', image_url: { url: result.image } },
+    ];
+  }
+  return String(result ?? 'Done.').slice(0, MAX_RESULT_CHARS);
+}
+
+/** A message with its pictures replaced by a note, for the history. */
+function withoutImages(message) {
+  if (!Array.isArray(message.content)) return message;
+  const text = message.content.filter((p) => p.type === 'text').map((p) => p.text).join(' ');
+  return { ...message, content: `${text} (The picture was shown then.)`.trim() };
 }
 
 export const isRunning = (task) => (task.messages || []).some((m) => m.role === '_streaming');

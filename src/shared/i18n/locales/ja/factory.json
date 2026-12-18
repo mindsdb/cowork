@@ -1387,7 +1387,6 @@
     "projectSettings": "プロジェクト設定"
   },
   "workspace": {
-    "splitView": "分割表示",
     "inboxOptions": "受信トレイのオプション",
     "closeSplit": "分割表示を閉じる",
     "resizePanes": "ペインのサイズを変更",
@@ -2038,7 +2037,6 @@
   "history": {
     "tab": "履歴",
     "title": "{agent} へのあなたの回答",
-    "titleWorkItem": "この作業項目でのあなたの回答",
     "order": "· 新しい順",
     "empty": "まだ回答はありません。回答した確認はここに移ります。",
     "loading": "回答を読み込んでいます…",

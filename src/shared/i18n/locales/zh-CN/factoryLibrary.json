@@ -117,6 +117,12 @@
     "link": "此文件是符号链接，因此 Cowork 不会读取它。",
     "tooLarge": "此文件超过 {limit} MB。",
     "readOnly": "{reason}页面以只读方式显示其最新版本。",
+    "firstRead": {
+      "notText": "此文件不是有效的 UTF-8 文本，因此 Cowork 无法显示此页面。请修复或替换该文件，然后再次打开此页面。",
+      "unreadable": "Cowork 无法读取此文件，因此无法显示此页面。请修复该文件的权限或替换该文件，然后再次打开此页面。",
+      "link": "此文件是符号链接，因此 Cowork 不会读取它，也无法显示此页面。请用文件替换该链接，然后再次打开此页面。",
+      "tooLarge": "此文件超过 {limit} MB，因此 Cowork 无法显示此页面。请缩短该文件，然后再次打开此页面。"
+    },
     "confirmTitle": "要还原文件吗？",
     "confirmBody": "“还原文件”会用版本 {version} 覆盖磁盘上的文件。Cowork 无法将该文件保留为版本，因此之后其文本将丢失。",
     "cancel": "取消"

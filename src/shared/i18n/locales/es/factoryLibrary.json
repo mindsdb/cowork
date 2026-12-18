@@ -117,6 +117,12 @@
     "link": "Este archivo es un enlace simbólico, por lo que Cowork no lo lee.",
     "tooLarge": "Este archivo supera los {limit} MB.",
     "readOnly": "{reason} La página muestra su última versión en modo de solo lectura.",
+    "firstRead": {
+      "notText": "Este archivo no es texto UTF-8 válido, así que Cowork no puede mostrar la página. Corrige o reemplaza el archivo y vuelve a abrir la página.",
+      "unreadable": "Cowork no puede leer este archivo, así que no puede mostrar la página. Corrige los permisos del archivo o reemplázalo y vuelve a abrir la página.",
+      "link": "Este archivo es un enlace simbólico, así que Cowork no lo lee y no puede mostrar la página. Reemplaza el enlace por el archivo y vuelve a abrir la página.",
+      "tooLarge": "Este archivo supera los {limit} MB, así que Cowork no puede mostrar la página. Acorta el archivo y vuelve a abrir la página."
+    },
     "confirmTitle": "¿Restaurar el archivo?",
     "confirmBody": "«Restaurar archivo» escribe la versión {version} sobre el archivo del disco. Cowork no puede conservar ese archivo como versión, así que su texto se perderá.",
     "cancel": "Cancelar"

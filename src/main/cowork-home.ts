@@ -143,6 +143,19 @@ export function coworkHome(): string {
 }
 
 /**
+ * The Electron data folder for an unpackaged run with its own Cowork home
+ * (COWORK_DEV_HOME): `<home>/electron`, so the single-instance lock, which
+ * Electron keys on that folder, is that home's alone and a second checkout
+ * with its own home runs beside the first. Null otherwise, and when the
+ * command line already names a folder (--user-data-dir).
+ */
+export function devUserDataDir(hasUserDataSwitch: boolean): string | null {
+  if (app?.isPackaged || hasUserDataSwitch) return null;
+  if (!process.env.COWORK_DEV_HOME?.trim()) return null;
+  return path.join(coworkHome(), 'electron');
+}
+
+/**
  * The data root for the account currently signed in: `coworkHome()` itself for
  * the account that owns it, a subtree otherwise.
  *

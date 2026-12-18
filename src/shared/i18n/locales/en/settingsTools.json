@@ -209,6 +209,7 @@
     "jev": "Jev",
     "modelLabel": "Model:",
     "subtitle": "Used to route and decide actions in the agent.",
+    "notSaved": "Couldn't save the decision model ({error}). Try again.",
     "showMore": "Show more",
     "showLess": "Show less"
   }

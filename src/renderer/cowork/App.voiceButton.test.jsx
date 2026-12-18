@@ -74,6 +74,7 @@ class FakePeer {
   addEventListener() {}
   removeEventListener() {}
   addTrack() {}
+  addTransceiver() { return { sender: { replaceTrack: async () => {} } }; }
   createDataChannel() { this.channel = new FakeChannel(); return this.channel; }
   async createOffer() { return { type: 'offer', sdp: 'offer-sdp' }; }
   async setLocalDescription(d) { this.localDescription = d; }

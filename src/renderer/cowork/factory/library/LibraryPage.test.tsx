@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import { LibraryPage, WorkItemDescription } from './LibraryPage';
 import type { TraySendRow } from '../../../../shared/factory-contract';
-import type { FileRestore, PageActor, PageFileState, PageSummary } from './pages';
+import type { FileRestore, PageActor, PageFileState, PageSummary, WrittenVersion } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
 import { WorkItemOpenerProvider } from '../inbox/workItemOpener';
 import { openFactoryAgentPage } from '../agent/agentPage';
@@ -50,7 +50,19 @@ function sidecar(page: PageSummary, disk: Disk) {
     summaries: {} as Record<number, string>,
     /* Who saved each version the list carries. */
     actor: { kind: 'session', id: 'build-12a' } as PageActor,
+    /* The code a first read of a page with no version answers 409 with, or
+       null for a first read that keeps the file as version 1. */
+    firstReadRefusal: null as string | null,
   };
+  /* A read of a page with no version takes version 1 from its file, as the
+     sidecar's first read does, or answers the code it refuses the file
+     with: `page_file_missing` when no file is there. */
+  function firstReadRefusal(): string | null {
+    if (state.head > 0) return null;
+    const refusal = state.disk === 'missing' ? 'page_file_missing' : state.firstReadRefusal;
+    if (!refusal) state.head = 1;
+    return refusal;
+  }
   vi.mocked(authFetch).mockImplementation(async (url, options = {}) => {
     const tray = emptyTrayAnswer(url);
     if (tray) return tray;
@@ -73,6 +85,8 @@ function sidecar(page: PageSummary, disk: Disk) {
       return new Response(null, { status: 204 });
     }
     if (route === '/versions') {
+      const refusal = firstReadRefusal();
+      if (refusal) return json({ detail: { error: refusal } }, 409);
       return json({ versions: Array.from({ length: state.head }, (_, index) => ({
         page_id: id, version: state.head - index, sha256: 'sha', base_version: null, actor: state.actor,
         summary: state.summaries[state.head - index] ?? null, restored_from: null, created_at: '2026-12-04T22:41:00Z',
@@ -91,6 +105,8 @@ function sidecar(page: PageSummary, disk: Disk) {
     }
     state.pageReads += 1;
     if (state.readStatus) return json({}, state.readStatus);
+    const refusal = firstReadRefusal();
+    if (refusal) return json({ detail: { error: refusal } }, 409);
     /* A read keeps valid outside text as a new version, as the sidecar's outside-change check does. */
     if (state.disk === 'other_text') {
       state.head += 1;
@@ -971,4 +987,118 @@ it('brings the thread into view on a new visit to the page it already shows', as
   await waitFor(() => expect(scroll).toHaveBeenCalledOnce());
   expect(scroll.mock.contexts[0]).toHaveAttribute('data-send-thread', sendId);
   scroll.mockRestore();
+});
+
+/* A file the Save of the project's own Library folder listed, which Cowork
+   hasn't read yet: its row says version 0 and names the file. */
+const unread: PageSummary = { ...summary, head_version: 0, title: 'clock-test.md', file_origin: 'folder' };
+/* The stream's word on the version a page's first read took. */
+const firstVersion: WrittenVersion = { version: 1, concurrent_with: null, concurrent_actor: null, actor_name: null };
+/* Two animation frames: the page's StatusRegion holds a new line back that
+   long, so a check that no line shows runs after them. */
+const frames = () => act(() => new Promise<void>(resolve => {
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+}));
+/* The page's main column, apart from the right panel's Activity card. */
+const article = () => screen.getByRole('article');
+/* Properties' value for one term. */
+function property(term: string) {
+  const terms = [...screen.getByRole('group', { name: 'Properties' }).querySelectorAll('dt')];
+  return terms.find(dt => dt.textContent === term)?.nextElementSibling?.textContent;
+}
+
+it("opens a listed file's page whose row says version 0 on the version its first read took, with no line about that version", async () => {
+  sidecar(unread, 'ok');
+  const onDisplayed = vi.fn();
+  /* The row still says 0 while the stream already names the read's version 1. */
+  render(<LibraryPage {...pageProps} summary={unread} written={firstVersion} onDisplayed={onDisplayed} />);
+  expect(await screen.findByText('Version 1 of the page.')).toBeInTheDocument();
+  expect(onDisplayed).toHaveBeenLastCalledWith(expect.objectContaining({ page_id: 'p1', version: 1 }));
+  await waitFor(() => expect(property('Version')).toBe('Version 1· Build'));
+  await frames();
+  expect(within(article()).queryByText(/saved version/)).toBeNull();
+});
+
+it("counts the line about a saved version from each page's own first read, as the page's version and then the page change", async () => {
+  const state = sidecar(unread, 'ok');
+  const view = render(<LibraryPage {...pageProps} summary={unread} />);
+  expect(await screen.findByText('Version 1 of the page.')).toBeInTheDocument();
+
+  /* The same page's next version: the row moves to 2 and the stream names it. */
+  state.head = 2;
+  view.rerender(<LibraryPage {...pageProps} summary={{ ...unread, head_version: 2 }} written={{ ...firstVersion, version: 2 }} />);
+  expect(await screen.findByText('Version 2 of the page.')).toBeInTheDocument();
+  await waitFor(() => expect(within(article()).getByText('Build saved version 2')).toBeInTheDocument());
+
+  /* Another listed file, whose row also says 0, counts from its own first read. */
+  const other = { ...unread, page_id: 'p2', title: 'other.md' };
+  sidecar(other, 'ok');
+  view.rerender(<LibraryPage {...pageProps} summary={other} written={firstVersion} />);
+  expect(await screen.findByText('Version 1 of the page.')).toBeInTheDocument();
+  await frames();
+  expect(within(article()).queryByText(/saved version/)).toBeNull();
+});
+
+it.each([
+  ['page_file_not_text', 'This file isn’t valid UTF-8 text, so Cowork can’t show the page. Fix or replace the file, then open the page again.'],
+  ['page_file_unreadable', 'Cowork can’t read this file, so it can’t show the page. Fix the file’s permissions or replace the file, then open the page again.'],
+  ['page_file_link', 'This file is a link, so Cowork doesn’t read it and can’t show the page. Replace the link with the file, then open the page again.'],
+  ['page_file_too_large', 'This file is over 2 MB, so Cowork can’t show the page. Shorten the file, then open the page again.'],
+])('says why a page with no version shows no text when its first read is refused with %s, with no Retry or Restore file', async (code, line) => {
+  const state = sidecar(unread, 'ok');
+  state.firstReadRefusal = code;
+  const onDisplayed = vi.fn();
+  render(<LibraryPage {...pageProps} summary={unread} onDisplayed={onDisplayed} onMoveToTrash={vi.fn()} />);
+  expect(await screen.findByText(line)).toBeInTheDocument();
+  expect(screen.queryByText('Couldn’t load this page.')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Restore file' })).toBeNull();
+  expect(screen.queryByText('Loading…')).toBeNull();
+  expect(property('Version')).toBeUndefined();
+  expect(onDisplayed).not.toHaveBeenCalled();
+  expect(state.pageReads).toBe(1);
+});
+
+it('drops the refusal of a first read once a read after the file changed keeps it as version 1, and shows a failure that a Retry can fix with Retry', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(unread, 'ok');
+  state.firstReadRefusal = 'page_file_not_text';
+  const view = render(<LibraryPage {...pageProps} summary={unread} />);
+  const refusal = 'This file isn’t valid UTF-8 text, so Cowork can’t show the page. Fix or replace the file, then open the page again.';
+  expect(await screen.findByText(refusal)).toBeInTheDocument();
+
+  /* A read that fails for another reason offers Retry, which a refusal doesn't. */
+  state.readStatus = 500;
+  view.rerender(<LibraryPage {...pageProps} summary={unread} refreshRead={1} />);
+  expect(await screen.findByText('Couldn’t load this page.')).toBeInTheDocument();
+  expect(screen.queryByText(refusal)).toBeNull();
+  state.readStatus = 0;
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText(refusal)).toBeInTheDocument();
+
+  /* The person fixed the file, and the watcher's word reads the page again. */
+  state.firstReadRefusal = null;
+  view.rerender(<LibraryPage {...pageProps} summary={unread} refreshRead={2} />);
+  expect(await screen.findByText('Version 1 of the page.')).toBeInTheDocument();
+  expect(screen.queryByText(refusal)).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('shows the missing-file line in place of the refusal when a page with no version has no file, without Restore file or Retry', async () => {
+  const user = userEvent.setup();
+  const onMoveToTrash = vi.fn();
+  const state = sidecar({ ...unread, file_missing: true }, 'missing');
+  const onDisplayed = vi.fn();
+  render(<LibraryPage {...pageProps} summary={{ ...unread, file_missing: true }} onMoveToTrash={onMoveToTrash} onDisplayed={onDisplayed} />);
+  expect(await screen.findByText('clock-test.md: its file is missing on disk.')).toBeInTheDocument();
+  /* The sidecar refuses the read as one of a file it can't read, whose words would ask to fix permissions. */
+  expect(screen.queryByText(/Cowork can’t read this file/)).toBeNull();
+  expect(screen.queryByText('Couldn’t load this page.')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Restore file' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.queryByText('Loading…')).toBeNull();
+  expect(onDisplayed).not.toHaveBeenCalled();
+  expect(state.pageReads).toBe(1);
+  await user.click(screen.getByRole('button', { name: 'Remove from the Library' }));
+  expect(onMoveToTrash).toHaveBeenCalledWith(expect.objectContaining({ page_id: 'p1' }));
 });

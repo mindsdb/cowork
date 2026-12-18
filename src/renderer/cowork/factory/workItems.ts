@@ -87,6 +87,9 @@ export interface WorkItem {
   first_estimate_high_hours?: number | null;
   pending_close?: 'merge' | 'cleanup' | null;
   closed_reason: 'done' | 'dropped' | null;
+  /* While it is dropped, the open state its Reopen gives back. A sidecar
+     that predates the field sends none. */
+  dropped_from?: 'draft' | 'in_progress' | null;
 }
 
 export interface WorkItemPatch {

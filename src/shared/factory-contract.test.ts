@@ -3307,7 +3307,7 @@ describe('the factory launch contract with the sidecar', () => {
     priority: 2, due: '2026-12-20', notes_page_id: null, mode: 'manual',
     prompts: [{ text: 'Fix it', session_id: 's1', saved_at: '2026-12-04T11:00:00Z' }],
     combined_into: null, combined_from: [], snoozed_until: null, created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T11:00:00Z',
-    closed_reason: null, pending_close: 'merge', outcome: 'merged', finished_at: '2026-12-04T11:00:00Z',
+    closed_reason: null, dropped_from: null, pending_close: 'merge', outcome: 'merged', finished_at: '2026-12-04T11:00:00Z',
     took_hours: null, first_estimate_high_hours: 4,
   } satisfies Required<WorkItem>;
   /* The work item as GET /api/v1/factory/state carries it: the record plus

@@ -1323,7 +1323,6 @@
     "projectSettings": "Projekteinstellungen"
   },
   "workspace": {
-    "splitView": "Geteilte Ansicht",
     "inboxOptions": "Posteingang-Optionen",
     "closeSplit": "Geteilte Ansicht schließen",
     "resizePanes": "Bereichsgröße ändern",
@@ -2038,7 +2037,6 @@
   "history": {
     "tab": "Verlauf",
     "title": "Ihre Antworten an {agent}",
-    "titleWorkItem": "Ihre Antworten zu diesem Arbeitselement",
     "order": "· neueste zuerst",
     "empty": "Noch keine Antworten. Jede Anfrage, die Sie beantworten, landet hier.",
     "loading": "Ihre Antworten werden geladen…",

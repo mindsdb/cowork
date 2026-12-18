@@ -338,6 +338,9 @@ export interface InboxEntry {
   asks: FactoryAsk[];
   /* Every agent on it, in the order they joined. */
   agents: InboxAgent[];
+  /* While it is done or dropped, its agents that still run and keep it
+     under In progress (retainedAgents), less any the window is stopping. */
+  retained: InboxAgent[];
   /* Rules, lessons and repository facts its open rule cards hold, counted apart. */
   reviewCounts: RuleItemCounts;
   hasOutsideEdit: boolean;
@@ -399,11 +402,25 @@ export function canRemindWorkItem(item: Pick<WorkItem, 'state'>): boolean {
   return isOpenWorkItem(item);
 }
 
-export function retainedAgents(entry: Pick<InboxEntry, 'item' | 'agents'>): InboxAgent[] {
-  if (entry.item.state !== 'done' && entry.item.state !== 'dropped') return [];
+const NO_SESSIONS: ReadonlySet<string> = new Set();
+
+/* Names one launch of an agent whose Stop the window asked for. A later
+   launch of the same agent, as after a Reopen, has a key of its own. */
+export function stopKey(sessionId: string, launchSeq: number | null): string {
+  return `${sessionId}#${launchSeq ?? ''}`;
+}
+
+/* Its agents that still run, as the close checks list them (`_agents` in
+   cowork-server's cowork/factory/work_item_lifecycle.py). */
+export function runningAgents(entry: Pick<InboxEntry, 'item' | 'agents'>): InboxAgent[] {
   const members = new Set(entry.item.session_ids);
   return entry.agents.filter(agent => members.has(agent.session_id) && agent.project_id === entry.item.project_id &&
     (agent.work_item_id === null || agent.work_item_id === entry.item.id) && agent.state !== null && !INACTIVE_SESSION_STATES.has(agent.state));
+}
+
+export function retainedAgents(entry: Pick<InboxEntry, 'item' | 'agents'>): InboxAgent[] {
+  if (entry.item.state !== 'done' && entry.item.state !== 'dropped') return [];
+  return runningAgents(entry);
 }
 
 /* The Start again a stopped Codex tab's row offers when desktop main holds
@@ -472,6 +489,7 @@ function workItem(value: unknown): InboxWorkItem {
     optionalText(row[key]);
   }
   if (row.pending_close != null) oneOf(['merge', 'cleanup'], row.pending_close);
+  if (row.dropped_from != null) oneOf(['draft', 'in_progress'], row.dropped_from);
   texts(row.session_ids);
   texts(row.combined_from);
   for (const source of list(row.sources)) stringFields(record(source), ['ref', 'url']);
@@ -1294,7 +1312,11 @@ export function outsideEditBelongsTo(change: OpenMemoryChange, item: Pick<WorkIt
  *
  * `now` decides whether a reminder still lies ahead (InboxEntry.remindedUntil).
  */
-export function buildEntries(snapshot: InboxSnapshot, now = Date.now()): InboxEntry[] {
+/* `stopping` names the launches (stopKey) whose Stop the window has asked
+   for at a Close or Drop (useFactoryInbox): none of them keeps its work item
+   under In progress, so the item moves on the click, as it will once they
+   end. */
+export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping: ReadonlySet<string> = NO_SESSIONS): InboxEntry[] {
   const newLines = new Map(snapshot.unread.map(row => [row.entry_key, { code: row.unread_reason, params: row.unread_params }]));
   const agentsById = new Map(snapshot.sessions.map(a => [a.session_id, a]));
   const agentsByItem = new Map<string, InboxAgent[]>();
@@ -1326,7 +1348,8 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now()): InboxEn
     const agents = workItemAgents(item, agentsById, agentsByItem.get(item.id) ?? []);
     /* An agent in the needs-you group runs (agentRuns); a stopped one never waits. */
     const waiting = agents.filter(a => a.group === 'needs_you');
-    const standing = retainedAgents({ item, agents }).length
+    const retained = retainedAgents({ item, agents }).filter(agent => !stopping.has(stopKey(agent.session_id, agent.launch_seq)));
+    const standing = retained.length
       ? 'in_progress' : workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentRuns) || item.handoff_under_way);
     /* An agent with an open ask here waits through that ask, so only the
        other agents' waits compete with the oldest ask. */
@@ -1338,7 +1361,7 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now()): InboxEn
     const prompt = standing === 'needs_you' && asks.length === 0
       ? longestWaiting(waiting.filter(a => a.line_code !== null && TERMINAL_PROMPTS.has(a.line_code))) ?? null : null;
     return {
-      item, standing, asks, agents, since: sinceOf(standing, item, agents, wait), wait, prompt,
+      item, standing, asks, agents, retained, since: sinceOf(standing, item, agents, wait), wait, prompt,
       hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
       progress: progressOf(item, asks, agents), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
       newLine: newLines.get(item.id) ?? null,
@@ -1432,7 +1455,7 @@ export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
    latest snapshot in place (withLatestProgress). */
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
-  return JSON.stringify([entry.standing, entry.since, entry.asks.length, retainedAgents(entry).length, entry.reviewCounts, entry.hasOutsideEdit, item.title, item.priority, item.due,
+  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.retained.length, entry.reviewCounts, entry.hasOutsideEdit, item.title, item.priority, item.due,
     item.work_kind, item.changed_seq, entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null, entry.newLine, entry.remindedUntil]);
 }
 

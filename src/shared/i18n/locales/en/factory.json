@@ -1323,7 +1323,6 @@
     "projectSettings": "Project settings"
   },
   "workspace": {
-    "splitView": "Split view",
     "inboxOptions": "Inbox options",
     "closeSplit": "Close the split view",
     "resizePanes": "Resize panes",
@@ -2038,7 +2037,6 @@
   "history": {
     "tab": "History",
     "title": "Your answers to {agent}",
-    "titleWorkItem": "Your answers on this work item",
     "order": "· newest first",
     "empty": "No answers yet. Each ask you answer moves here.",
     "loading": "Loading your answers…",

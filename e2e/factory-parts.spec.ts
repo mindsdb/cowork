@@ -228,7 +228,7 @@ test('the Inbox’s breadcrumb draws its 14px glyph, its name and a 26px "Inbox 
   expect((await box(more)).x - ((await box(name)).x + (await box(name)).width)).toBeCloseTo(4, 0);
   await more.click();
   const menu = page.getByRole('menu', { name: 'Inbox options' });
-  await expect(menu.getByRole('menuitem')).toHaveText([/^Start work/, /^Split view/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Start work/]);
   await shot(page, 'bar-inbox-menu', page.locator('body'));
   expect(await axeViolations(page, '.factory-workspace__crumb', '[role="menu"]')).toEqual([]);
   await page.keyboard.press('Escape');

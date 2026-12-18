@@ -465,6 +465,7 @@
       "bodyMobile": "Collega il tuo provider in Impostazioni."
     },
     "handoffHint": "Modifica questo prompt, poi invialo quando sei pronto.",
+    "siteExampleHint": "Questo esempio è pronto. Premi Invia: non servono file né account da collegare.",
     "signupWelcome": {
       "fromDesktop": "Il tuo account è pronto. Inizia qui nel browser, oppure apri l’app desktop di {product} e accedi lì.",
       "dismiss": "Chiudi"
@@ -536,15 +537,18 @@
     "tryIt": "Prova questo esempio",
     "startNote": "Mette il messaggio nella casella. Non parte nulla finché non premi Invia.",
     "tryItNote": "Lo esegue subito con dati di esempio, come una nuova attività.",
+    "tryItPublicNote": "Lo esegue subito con dati pubblici, come una nuova attività.",
     "ownFile": "Usa il mio file",
     "makeSomethingNew": "Crea qualcosa di nuovo",
     "howToStart": "Come vuoi iniziare?",
     "seeFinished": "Guardane uno finito",
+    "seeWorking": "Guardalo in azione",
     "fromPrompt": "Oppure parti da un prompt",
     "useCases": "Casi d'uso",
     "backToUseCases": "Torna ai casi d'uso",
     "useCaseStarts": "{count, plural, one {# modo per iniziare} other {# modi per iniziare}}",
-    "useCaseExamples": "{count, plural, one {# esempio completo} other {# esempi completi}}"
+    "useCaseExamples": "{count, plural, one {# esempio completo} other {# esempi completi}}",
+    "useCaseIdeas": "{count, plural, one {# idea da provare} other {# idee da provare}}"
   },
   "usageGauge": {
     "window": {

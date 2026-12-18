@@ -93,7 +93,6 @@
     "back": "Zurück",
     "forward": "Vorwärts",
     "closePane": "Geteilte Ansicht schließen",
-    "split": "Geteilte Ansicht",
     "otherPane": "Link im anderen Bereich öffnen",
     "toggleTerminal": "Terminal ein- oder ausblenden",
     "newTerminal": "Neuer Terminal-Tab",
@@ -455,12 +454,10 @@
     "failed": "Die Antwort konnte nicht gespeichert werden. Versuchen Sie es erneut."
   },
   "workItemPage": {
-    "agentCount": "{count, plural, one {# Agent} other {# Agenten}}",
     "views": "Ansichten des Arbeitselements",
     "overview": "Übersicht",
     "rightHalf": "Die Agenten, die Erkenntnisse und die Details",
     "waits": "Was auf Sie wartet",
-    "cardsToggle": "Details",
     "findingsFailed": "Die Erkenntnisse dieses Arbeitselements konnten nicht geladen werden.",
     "descriptionFailed": "Der Verlauf der Beschreibung konnte nicht geladen werden.",
     "loadError": "Dieses Arbeitselement konnte nicht geladen werden.",
@@ -585,7 +582,6 @@
       "line": "Schließen Sie das Arbeitselement, wenn Sie bereit sind."
     },
     "signOff": {
-      "open": "Freigabe von {agent} öffnen",
       "failed": "Die Freigabe von {agent} konnte nicht geöffnet werden.",
       "signedOff": "{agent} ist bereits freigegeben.",
       "notCurrent": "{agent} ist nicht der aktuelle Agent dieses Arbeitselements.",
@@ -602,7 +598,9 @@
     "more": {
       "label": "Mehr zu diesem Arbeitselement",
       "tooltip": "Mehr",
-      "combine": "In ein anderes Arbeitselement zusammenführen…"
+      "combine": "In ein anderes Arbeitselement zusammenführen…",
+      "versions": "Versionen der Seite",
+      "endStage": "{agent} beenden"
     },
     "account": {
       "line": "{repo} hat keine GitHub-Verbindung.",
@@ -637,6 +635,12 @@
     "planLine": {
       "approved": "{agent} hat Ihre Genehmigung seines Plans noch nicht erhalten.",
       "keepPlanning": "{agent} hat Ihr „Weiter planen“ noch nicht erhalten."
+    },
+    "session": {
+      "none": "Noch keine Sitzung."
+    },
+    "messages": {
+      "none": "Noch keine Sitzung, daher keine Nachrichten."
     }
   },
   "todoPage": {
@@ -840,5 +844,19 @@
     "clearFailed": "Die Erinnerung konnte nicht entfernt werden. Versuche es erneut.",
     "closed": "Die Erinnerung konnte nicht gesetzt werden: {count, plural, one {{titles} ist geschlossen} other {{titles} sind geschlossen}}.",
     "outOfRange": "Die Erinnerung konnte nicht gesetzt werden: Wähle eine Zeit zwischen jetzt und einem Jahr ab heute."
+  },
+  "stageRow": {
+    "label": "Phase",
+    "asks": "{stage} fragt:",
+    "answer": "Antworten",
+    "answersLabel": "Was {stage} fragt",
+    "stepsOf": "Schritte von {stage}",
+    "doneSteps": "{count, plural, one {# Schritt} other {# Schritte}}",
+    "doneStepsLabel": "{count, plural, one {# Schritt erledigt} other {# Schritte erledigt}}",
+    "openAsk": "{step} braucht dich. Antworten öffnen.",
+    "openSignOff": "{step} braucht dich. Zur Freigabe."
+  },
+  "session": {
+    "label": "Sitzung von {agent}"
   }
 }

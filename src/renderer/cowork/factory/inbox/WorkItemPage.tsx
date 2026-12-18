@@ -1,48 +1,71 @@
 /*
  * A work item's page, opened from a row in the side bar or in Work items, in
- * Linear's layout. A title row names the work item, its ticket, its agent
- * count and its state once, with the Manual / Auto switch (WorkItemMode),
- * the Remind me later bell and More at its end (Rename, sign-off by hand,
- * Remind me later, Combine, Close and Drop). Under it, Auto's note and a
- * failed switch's line, then a reminded work item's chip and Clear
+ * Linear's layout. A title row names the work item, its ticket and its state
+ * once, with the Manual / Auto switch (WorkItemMode), the Remind me later
+ * bell and More at its end (Rename, Remind me later, Combine and Versions of
+ * the page, then the stage's End, such as "End Build", which opens that
+ * agent's sign-off by hand, then Close and Drop). Under it, one quiet row of
+ * chips: the priority, the kind of work and the branch. Then Auto's note and
+ * a failed switch's line, then a reminded work item's chip and Clear
  * reminder.
- * Under them, the Overview, Activity and History view pills, with the cards'
- * toggle at the row's end, and a stale load's line, which every view shows.
  *
- * Under those rows the page is two halves of 50% each, with no maximum, and
- * each scrolls on its own. The views change the left half only: Overview
- * shows the Description card, with a label over each block an agent added
- * and an Edit or Done link on its head, whose editor fills the half, or a
- * muted line when the work item has no Description; Activity shows the
- * timeline, with the work item's past events and comments, a to-do's
- * included (useWorkItemHistory); History lists the work item's closed asks
- * and your answers, from every agent, newest first, as the agent page's
- * History tab does. Overview stays mounted on the other views, so an edit
- * in the Description survives the switch.
+ * Under them, the tabs Overview, Terminal, Chat, Details, Activity and
+ * Messages (view pills), Overview first and open by default. Under the tabs,
+ * the stage row (WorkItemStageRow), with the open asks as its answers, and a
+ * stale load's line, which every tab shows in the same place. The stage row
+ * sits outside the tabs' panels, so a tab switch never draws it again.
  *
- * The right half shows, on every view, what waits on you (the account line,
- * the sign-off's line, the open asks, then the Start card or a Draft's "No
- * agent yet." frame from WorkItemControls), then the agents under a group bar
- * per state, then the Findings card and the cards Properties, Steps, Time and
- * cost and Activity, in columns of at least 360px, then Details, folded,
- * with the fields the cards don't show. The Activity view drops the Activity
- * card, and the toggle hides those four cards alone. P and D open Priority
- * and Due, showing the cards and the Properties card first when either is
- * hidden. A page under 900px wide is one column: what waits on you, the
- * left half, the agents, the cards, then Details (work-item-page.css). The
- * page holds its parts in that order, so focus and a screen reader meet them
- * as the narrow page draws them; the wide page places what waits on you at
- * the top of the right half.
+ * The page keeps one session window (WorkItemSession, the current stage's
+ * terminal, or its chat for a stage with no terminal) mounted on every tab,
+ * and the tab moves it by layout (work-item-page.css, keyed by the page's
+ * data-tab), so the terminal never starts over on a switch. With no agent
+ * yet, the window's place holds the Start card or a Draft's "No agent yet."
+ * frame (WorkItemControls), or a muted line.
+ *
+ * - Overview: the session window on the left and the work item's document on
+ *   the right, each scrolling on its own. The document is the Description
+ *   bare, as Linear draws a description, which takes typing in place, or a
+ *   muted line when the work item has none. Under the document's end the
+ *   right side goes on with what waits on you (the account line, the
+ *   sign-off's line, the Start card once an agent ran, the Close card, the
+ *   plan's line), the agents under a group bar per state, the Findings card
+ *   and the cards Properties, Steps, Time and cost and Activity, in columns
+ *   of at least 360px, then Details, folded, with the fields the cards don't
+ *   show. The document stays mounted on the other tabs, so an edit in it
+ *   survives a switch.
+ * - Terminal and Chat: the session window alone, across the page, as the
+ *   terminal or as the chat.
+ * - Details: two halves, the Description card with its Edit or Done
+ *   link on the left, whose editor fills the half, and the right side's cards
+ *   on the right. The card is a second Description of the same note, drawn
+ *   only while Details shows. The Library keeps the two to one edit, as it
+ *   does for two panes of one page: an edit that opens in one finishes the
+ *   other's (PageEditor's finishPageEdit).
+ *   More's Versions of the page opens this tab with the card's Versions
+ *   panel open.
+ * - Activity: the timeline on the left, with the work item's past events and
+ *   comments, a to-do's included (useWorkItemHistory), and the right side's
+ *   cards, less the Activity card, on the right.
+ * - Messages: the current agent's messages (AgentMessages) on the left, or a
+ *   muted line with no agent, and the right side's cards on the right.
+ *
+ * The Details tab's Description labels each block an agent added with that
+ * agent and its age. The Overview's document is its open editor, which
+ * labels no block, as the boards draw it. An agent's row opens its own page or Terminal, an earlier session's
+ * included, on every tab that shows the agents. P and D open Priority and
+ * Due, unfolding the Properties card first, and leave Terminal and Chat for
+ * Overview, where the cards show. A page under 900px wide is one column: the
+ * session window or the tab's body, then the right side. The page holds its
+ * parts in that order, so focus and a screen reader meet them as the narrow
+ * page draws them.
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
-import { Bell, Info } from 'lucide-react';
+import { Bell } from 'lucide-react';
 import type { MenuItem } from '../../components/ui/Menu';
 import { useTranslation } from '../../../lib/i18n';
-import { AnswerHistoryList } from '../asks/AnswerHistory';
-import type { FactoryAsk } from '../asks/types';
-import { useAnswerHistory } from '../asks/useAnswerHistory';
 import { agentTitle } from '../agents/agentsLabels';
+import { AgentMessages } from '../agent/AgentMessages';
 import type { StartCatalog } from '../start/StartPicks';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { PageHeader } from '../../components/collection';
@@ -57,12 +80,13 @@ import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPa
 import { usePageAction, useWorkItemActions } from '../keys/workItemActions';
 import { useWorkItemFrameCounts } from '../asks/workItemChanges';
 import { WorkItemDescription, type DescriptionFrame, type OpenLibraryTab } from '../library/LibraryPage';
-import { PanelCard, PillsRow, standingWordsKey, StateDot, ViewPill, type DotState } from '../parts';
+import { Chip, PanelCard, PillsRow, standingWordsKey, StateDot, ViewPill, WorkKindChip, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import {
-  canMoveWorkItem, canRemindWorkItem, isOpenWorkItem, type EntryStanding, type InboxAgent, type InboxEntry,
+  canMoveWorkItem, canRemindWorkItem, isOpenWorkItem, type EntryStanding, type InboxAgent, type InboxEntry, type InboxWorkItem,
 } from './inboxModel';
-import { duration, remindedWhen, retainedLabel } from './inboxLabels';
+import { duration, priorityLabel, remindedWhen, retainedLabel } from './inboxLabels';
+import { PriorityMark } from './PriorityMark';
 import { REMIND_ANCHOR_ATTRIBUTE } from './WorkItemRemindHost';
 import { workItemFileRead, workItemPagesRead, type InboxLoad } from './useFactoryInbox';
 import { WorkItemAgents, type OpenAgent } from './WorkItemAgents';
@@ -76,6 +100,8 @@ import {
 import { CostCard, StepsCard } from './WorkItemPanel';
 import { WorkItemModeLine, WorkItemModeSwitch, useWorkItemMode } from './WorkItemMode';
 import { WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
+import { WorkItemSession, type SessionInbox } from './WorkItemSession';
+import { WorkItemStageRow, type WorkItemNotification } from './WorkItemStageRow';
 import { WorkItemTitle, type WorkItemTitleHandle } from './WorkItemTitle';
 import { createSavedStartOpeners, SavedStartFrameContext, type SavedStartFrame } from './savedStartFrame';
 import { useAccountLine } from './useAccountLine';
@@ -127,22 +153,25 @@ export interface WorkItemPageProps {
   /* Cowork's composer catalog, which names an Anton agent's model, or
      undefined when the host has none. */
   models: readonly ModelPickerSource[] | undefined;
-  /* The open asks' cards, which lead the right half. */
+  /* The open asks' cards, which the stage row holds as its answers. */
   asks?: ReactNode;
-  /* A line every view shows over the halves, such as a stale load's. */
+  /* A line every tab shows under the stage row, such as a stale load's. */
   notice?: ReactNode;
-  /* The rest of the cards the Inbox shows under the asks. */
+  /* The rest of the cards the Inbox shows, which close what waits on you. */
   children?: ReactNode;
-  /* The work item's asks in this window, open and closed. History lists the
-     ones that closed before the sidecar's page has them, and leaves out an
-     ask that opened again. */
-  windowAsks?: readonly FactoryAsk[];
-  /* The model catalog that names a Start's pick in History. */
+  /* The model catalog that names a session's pick. */
   modelMeta?: StartCatalog['modelMeta'];
+  /* The Inbox's asks and answer, for a session window whose chat shows its own
+     questions, as an engine agent's does. */
+  inbox?: SessionInbox;
+  /* The notification that opened the page, which opens the stage row's
+     answers on the ask it names. */
+  notification?: WorkItemNotification;
 }
 
-const NO_ASKS: readonly FactoryAsk[] = [];
-type View = 'overview' | 'activity' | 'history';
+type PageTab = 'overview' | 'terminal' | 'chat' | 'details' | 'activity' | 'messages';
+/* The tabs that show the session window. */
+const SESSION_TABS: ReadonlySet<PageTab> = new Set<PageTab>(['overview', 'terminal', 'chat']);
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <div className="grid grid-cols-[10rem_1fr] gap-3 py-1.5">
@@ -166,6 +195,23 @@ function Reminder({ entry }: { entry: InboxEntry }) {
     </span>}
     {until && clearReminder && <button type="button" className="factory-reminder__clear"
       onClick={() => clearReminder(entry.item.id)}>{t('reminder.clear')}</button>}
+  </div>;
+}
+
+/* The quiet row under the title: the priority with its mark, the kind of
+   work and the branch, each where the work item has one. A screen reader
+   hears each chip's field before its value. */
+function WorkItemChips({ item }: { item: InboxWorkItem }) {
+  const { t } = useTranslation('factoryInbox');
+  const priority = priorityLabel(t, item.priority);
+  return <div className="factory-wi-chips">
+    {priority && <Chip lead={<PriorityMark priority={item.priority} />}>
+      <span className="sr-only">{t('fields.priority')}: </span>{priority}
+    </Chip>}
+    {item.work_kind && <WorkKindChip kind={item.work_kind} />}
+    {item.branch && <Chip className="factory-wi-chips__branch">
+      <span className="sr-only">{t('fields.branch')}: </span><code>{item.branch}</code>
+    </Chip>}
   </div>;
 }
 
@@ -272,29 +318,26 @@ function DescriptionCard({ editLink, body, editing }: DescriptionFrame) {
   </div>;
 }
 
-function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onOpenAgent, navigationActive, visible, connected, models, asks,
-  notice, children, windowAsks = NO_ASKS, modelMeta }: WorkItemPageProps & { entry: InboxEntry }) {
+function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onOpenAgent, navigationActive, visible = true, connected,
+  models, asks, notice, children, modelMeta, inbox, notification }: WorkItemPageProps & { entry: InboxEntry }) {
   const { t } = useTranslation('factoryInbox');
   const lifecycle = useWorkItemActions();
-  const [view, setView] = useState<View>('overview');
-  const history = useAnswerHistory({ workItemId: entry.item.id }, windowAsks, load?.fileRead);
-  const historyCount = history.status === 'ready' ? String(history.answers.length) + (history.more ? '+' : '') : undefined;
-  /* Each History row names the agent that asked, as its row in Agents does,
-     or by the ask's own agent name once the agent left the work item's list. */
-  const historyAgent = (ask: FactoryAsk) => {
-    const agent = entry.agents.find(candidate => candidate.session_id === ask.session_id);
-    return agent ? agentTitle(t, agent) : ask.agent_name || undefined;
-  };
-  const [cards, setCards] = useState(true);
+  const [tab, setTab] = useState<PageTab>('overview');
+  /* The More menu's Versions of the page, for the Details tab's Description:
+     it counts up on each ask and drops to 0 once Details hides, so the next
+     visit to Details opens no panel by itself. */
+  const [versionsRequest, setVersionsRequest] = useState(0);
+  if (tab !== 'details' && versionsRequest !== 0) setVersionsRequest(0);
   const [propertiesOpen, setPropertiesOpen] = useState(true);
   const [request, setRequest] = useState<PropertyRequest | null>(null);
   const [filter, setFilter] = useState<ActivityFilter>('all');
   const { item } = entry;
   const snapshot = load?.snapshot;
-  /* P and D work with the cards or the Properties card hidden: each shows
-     both, then asks the card for its editor. */
+  /* P and D unfold the Properties card, then ask it for its editor. The
+     Terminal and Chat tabs draw no cards, so the page goes to Overview,
+     which keeps the session window in view. */
   const edit = (action: PropertyRequest) => {
-    setCards(true);
+    if (tab === 'terminal' || tab === 'chat') setTab('overview');
     setPropertiesOpen(true);
     setRequest(action);
   };
@@ -340,8 +383,11 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const closeView = useMemo(() => (lifecycle.close && (entry.item.close_handoff || timeline.loaded) ? closeCard(entry, events) : null),
     [timeline.loaded, lifecycle.close, entry, events]);
   const signOffBy = signOffAgent(entry, events);
+  /* The current stage's agent, whose session the window shows and whose
+     stage the stage row draws. */
+  const agent = currentAgent(entry);
   /* The agent whose plan's line the page follows, once the history read. */
-  const lineAgent = timeline.loaded ? currentAgent(entry) : undefined;
+  const lineAgent = timeline.loaded ? agent : undefined;
   const draftFrame = showsDraftFrame(entry);
   /* While the Draft's frame shows, it stands in its saved Start's place, and
      the saved Start's own Start waits on the stream as the frame's does. */
@@ -356,21 +402,28 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   /* A control's line shows while the control still offers the same thing. */
   const lineFor = (control: WorkItemControl, subject: string | undefined) =>
     calls.notice?.control === control && calls.notice.subject === subject ? calls.notice : null;
-  const signOffLine = lineFor('signOff', currentAgent(entry)?.session_id);
+  const signOffLine = lineFor('signOff', agent?.session_id);
   const signOffNotice = signOffLine && <NoticeLine text={signOffLine.text}
     retry={signOffLine.retry && signOffBy ? () => calls.signOff(signOffBy) : undefined} />;
+  /* Versions of the page shows the Details tab with the Description's
+     Versions panel open. */
+  const openVersions = () => {
+    setTab('details');
+    setVersionsRequest(count => count + 1);
+  };
   const moreGroups: MenuItem[][] = [
     [
       { id: 'rename', label: t('keys.rename'), hint: 'F2', onClick: () => title.current?.rename() },
-      ...signOffBy ? [{ id: 'sign-off', label: t('workItemPage.signOff.open', { agent: agentTitle(t, signOffBy) }),
-        disabled: !live || calls.busy !== null, onClick: () => calls.signOff(signOffBy) }] : [],
-    ],
-    [
       ...remindable ? [{ id: 'remind', label: t('keys.remind'), hint: 'Z', title: t('selection.remind'),
         onClick: () => lifecycle.remind?.([item.id]) }] : [],
       ...open && lifecycle.combine ? [{ id: 'combine', label: t('workItemPage.more.combine'),
         onClick: () => lifecycle.combine?.([item.id]) }] : [],
+      ...item.notes_page_id ? [{ id: 'versions', label: t('workItemPage.more.versions'), onClick: openVersions }] : [],
     ],
+    /* Ending the stage opens its agent's sign-off by hand, the stage's own
+       end, which hands the work on once the user signs it off. */
+    signOffBy ? [{ id: 'end-stage', label: t('workItemPage.more.endStage', { agent: agentTitle(t, signOffBy) }),
+      disabled: !live || calls.busy !== null, onClick: () => calls.signOff(signOffBy) }] : [],
     [
       ...lifecycle.close && canMoveWorkItem(item, 'done') ? [{ id: 'close', label: t('keys.close'), hint: 'E', disabled: !live,
         title: live ? undefined : t('lifecycle.closeWaits'), onClick: () => lifecycle.close?.([item.id]) }] : [],
@@ -385,7 +438,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     onOpenPage?.({ id: page.page_id, title: page.title, projectId: page.project_id }, otherPane);
   const ticket = ticketSource(item)?.ref;
   const meta = <>
-    <span className="factory-wi-title__meta">{[ticket, t('workItemPage.agentCount', { count: entry.agents.length })].filter(Boolean).join(' · ')}</span>
+    {ticket && <span className="factory-wi-title__meta">{ticket}</span>}
     <span className="factory-wi-title__state" data-standing={entry.standing}>
       <StateDot state={STANDING_DOTS[entry.standing]} />{retainedLabel(t, entry) ?? t(standingWordsKey(entry.standing))}
     </span>
@@ -404,102 +457,121 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     [t('fields.openAsks'), entry.asks.length > 0 && String(entry.asks.length)],
     [t('fields.combinedFrom'), item.combined_from.length > 0 && <Lines items={item.combined_from.map(id => titleOf(id) ?? shortWorkItemId(id))} />],
   ];
-  const cardsLabel = t('workItemPage.cardsToggle');
-  return <article ref={root} className="factory-wi" aria-label={item.title}>
-    <BaseTabs.Root className="factory-wi__col" value={view} onValueChange={value => setView(value as View)}>
+  /* The Description's own props, which both of its tabs share. */
+  const descriptionProps = item.notes_page_id ? {
+    notesPageId: item.notes_page_id, fileRead, onOpenPage, navigationActive, visible, connected, changes: description.value, agents: entry.agents,
+  } : null;
+  const noDescription = <p className="factory-wi-empty">{t('workItemPage.description.none')}</p>;
+  const startNode = start && <StartCard view={start} live={live} busy={calls.busy === 'start'} notice={lineFor('start', startSubject(start))}
+    onStart={() => calls.startNext(start)} />;
+  return <article ref={root} className="factory-wi" data-tab={tab} aria-label={item.title}>
+    <BaseTabs.Root className="factory-wi__col" value={tab} onValueChange={value => setTab(value as PageTab)}>
       <WorkItemTitle ref={title} item={item} navigationActive={navigationActive} onSaved={load?.retry} meta={meta}
         actions={<>
           <WorkItemModeSwitch control={mode} />
           {remindable && <RemindLaterButton onClick={() => lifecycle.remind?.([item.id])} />}
           <WorkItemMoreMenu items={moreItems} />
         </>} />
+      <WorkItemChips item={item} />
       <WorkItemModeLine control={mode} />
       <Reminder entry={entry} />
-      <PillsRow label={t('workItemPage.views')} actions={<button type="button" className="factory-panel-toggle"
-        aria-pressed={cards} aria-label={cardsLabel} title={cardsLabel} onClick={() => setCards(!cards)}>
-        <Icon of={Info} size={16} />
-      </button>}>
+      <PillsRow label={t('workItemPage.views')}>
         <ViewPill value="overview">{t('workItemPage.overview')}</ViewPill>
+        <ViewPill value="terminal">{t('agent.terminal', { ns: 'factory' })}</ViewPill>
+        <ViewPill value="chat">{t('agent.chat', { ns: 'factory' })}</ViewPill>
+        <ViewPill value="details">{t('page.details')}</ViewPill>
         <ViewPill value="activity">{t('workItemPage.activity.title')}</ViewPill>
-        <ViewPill value="history" count={historyCount}>{t('history.tab', { ns: 'factory' })}</ViewPill>
+        <ViewPill value="messages">{t('agent.messages', { ns: 'factory' })}</ViewPill>
       </PillsRow>
-      {notice}
-      <div className="factory-wi__halves">
-        <SavedStartFrameContext.Provider value={frame}>
-          <section className="factory-wi__waits select-text" aria-label={t('workItemPage.waits')}>
-            {accounts.length > 0 && <AccountLine projectId={item.project_id} repositories={accounts} />}
-            {signOffNotice}
-            {item.pending_close && <div><Button size="sm" onClick={() => lifecycle.inspect?.(item.id)}>{t(item.pending_close === 'merge' ? 'lifecycle.reviewChecks' : 'lifecycle.reviewCleanup')}</Button></div>}
-            {asks}
-            {start && <StartCard view={start} live={live} busy={calls.busy === 'start'} notice={lineFor('start', startSubject(start))}
-              onStart={() => calls.startNext(start)} />}
-            {closeView && <CloseCard view={closeView} live={live} onClose={() => lifecycle.close?.([item.id], closeView.handoff)} />}
-            {ticketWaiter && <TicketDueLine agent={ticketWaiter} />}
-            {lineAgent && <WorkItemPlanLine agent={lineAgent} name={agentTitle(t, lineAgent)} events={events} openAsks={entry.asks} />}
-            {draftFrame && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'} notice={lineFor('draft', item.id)}
-              onStart={() => calls.startDraft(item.work_kind)} />}
-            {children}
-          </section>
-        </SavedStartFrameContext.Provider>
-        <div className="factory-wi__left">
-          <BaseTabs.Panel value="overview" keepMounted className="factory-wi__main select-text">
-            {item.notes_page_id
-              ? <LabeledDescription notesPageId={item.notes_page_id} fileRead={fileRead} onOpenPage={onOpenPage}
-                navigationActive={navigationActive} visible={visible} connected={connected} changes={description.value} agents={entry.agents}
-                fill frame={parts => <DescriptionCard {...parts} />} />
-              : <div className="factory-wi-description">
-                <PanelCard title={t('workItemPage.cards.description')}>
-                  <p className="factory-wi-empty">{t('workItemPage.description.none')}</p>
-                </PanelCard>
-              </div>}
-          </BaseTabs.Panel>
-          <BaseTabs.Panel value="activity" className="factory-wi__main select-text">
-            {description.failed && <NoticeLine text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
-            {timeline.failed && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
-            {timeline.commentsFailure && <NoticeLine text={t('todoPage.commentsFailed')}
-              retry={timeline.commentsFailure.retry ? timeline.retry : undefined} />}
-            <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
-              onOpenFinding={openFinding} userInitials={userInitials} />
-          </BaseTabs.Panel>
-          <BaseTabs.Panel value="history" className="factory-wi__main select-text">
-            <AnswerHistoryList history={history} title={t('history.titleWorkItem', { ns: 'factory' })} agentName={historyAgent}
-              onOpenPage={onOpenPage} models={models && [...models]} modelMeta={modelMeta} />
-          </BaseTabs.Panel>
+      <SavedStartFrameContext.Provider value={frame}>
+        <WorkItemStageRow entry={entry} agent={agent} events={events} answers={asks} live={live} notification={notification} />
+        {notice}
+        <div className="factory-wi__body">
+          {/* The session window, on every tab: the layout shows it on
+              Overview, Terminal and Chat, and keeps it mounted on the rest. */}
+          <div className="factory-wi__session">
+            {!agent && startNode}
+            {!agent && draftFrame && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'}
+              notice={lineFor('draft', item.id)} onStart={() => calls.startDraft(item.work_kind)} />}
+            {!agent && timeline.loaded && !start && !draftFrame && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
+            <WorkItemSession item={item} agent={agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
+              load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} />
+          </div>
+          <div className="factory-wi__main">
+            <BaseTabs.Panel value="details" className="factory-wi__panel select-text">
+              {descriptionProps
+                ? <LabeledDescription {...descriptionProps} fill versionsRequest={versionsRequest} frame={parts => <DescriptionCard {...parts} />} />
+                : <div className="factory-wi-description">
+                  <PanelCard title={t('workItemPage.cards.description')}>{noDescription}</PanelCard>
+                </div>}
+            </BaseTabs.Panel>
+            <BaseTabs.Panel value="activity" className="factory-wi__panel select-text">
+              {description.failed && <NoticeLine text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
+              {timeline.failed && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
+              {timeline.commentsFailure && <NoticeLine text={t('todoPage.commentsFailed')}
+                retry={timeline.commentsFailure.retry ? timeline.retry : undefined} />}
+              <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
+                onOpenFinding={openFinding} userInitials={userInitials} />
+            </BaseTabs.Panel>
+            <BaseTabs.Panel value="messages" className="factory-wi__panel select-text">
+              {agent
+                ? <AgentMessages key={JSON.stringify([item.project_id, snapshot?.epoch, agent.session_id])} sessionId={agent.session_id}
+                  name={agentTitle(t, agent)} agent={agent} active={visible && tab === 'messages'} openConversation={() => setTab('chat')} />
+                : <p className="factory-wi-empty">{t('workItemPage.messages.none')}</p>}
+            </BaseTabs.Panel>
+          </div>
+          <div className="factory-wi__side">
+            {/* The document stays mounted on every tab, so an edit in it
+                survives a switch. */}
+            <BaseTabs.Panel value="overview" keepMounted className="factory-wi__doc select-text">
+              {descriptionProps ? <LabeledDescription {...descriptionProps} inPlace /> : noDescription}
+            </BaseTabs.Panel>
+            <div className="factory-wi__rest">
+              <section className="factory-wi__waits select-text" aria-label={t('workItemPage.waits')}>
+                {accounts.length > 0 && <AccountLine projectId={item.project_id} repositories={accounts} />}
+                {signOffNotice}
+                {item.pending_close && <div><Button size="sm" onClick={() => lifecycle.inspect?.(item.id)}>{t(item.pending_close === 'merge' ? 'lifecycle.reviewChecks' : 'lifecycle.reviewCleanup')}</Button></div>}
+                {agent && startNode}
+                {closeView && <CloseCard view={closeView} live={live} onClose={() => lifecycle.close?.([item.id], closeView.handoff)} />}
+                {ticketWaiter && <TicketDueLine agent={ticketWaiter} />}
+                {lineAgent && <WorkItemPlanLine agent={lineAgent} name={agentTitle(t, lineAgent)} events={events} openAsks={entry.asks} />}
+                {children}
+              </section>
+              <aside className="factory-wi__right select-text" aria-label={t('workItemPage.rightHalf')}>
+                <div className="factory-wi__top">
+                  {/* Without the history, the rows can't say who is signed off.
+                      The Activity tab says so over its own timeline. */}
+                  {timeline.failed && tab !== 'activity' && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
+                  <WorkItemAgents groups={groups} models={models} onOpenAgent={openAgent} />
+                </div>
+                <div className="factory-wi__cards">
+                  {pages.failed && <NoticeLine text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
+                  <WorkItemFindings pages={findings} agents={entry.agents} onOpenFinding={openFinding} />
+                  <PanelCard title={t('workItemPage.cards.properties')} open={propertiesOpen} onOpenChange={setPropertiesOpen}>
+                    <WorkItemProperties item={item} projectName={projectName?.(item.project_id)} creator={creator}
+                      request={request} onRequestHandled={() => setRequest(null)} />
+                  </PanelCard>
+                  <PanelCard title={t('workItemPage.cards.steps')}><StepsCard rows={stepRows(entry)} /></PanelCard>
+                  <PanelCard title={t('workItemPage.cards.cost')}><CostCard summary={cost} workSeconds={working} /></PanelCard>
+                  {tab !== 'activity' && <PanelCard title={t('workItemPage.activity.title')} action={<button type="button" className="factory-panel-card__action"
+                    onClick={() => setTab('activity')}>{t('workItemPage.activity.seeAll')}</button>}>
+                    <ActivityList entries={activity.slice(0, ACTIVITY_CARD_ENTRIES)} models={models} onOpenFinding={openFinding}
+                      userInitials={userInitials} />
+                  </PanelCard>}
+                </div>
+                <div className="factory-wi__details">
+                  <Collapsible title={<>{t('page.details')}<span className="ms-2 text-ink-4">{t('workItemPage.detailsSummary')}</span></>}>
+                    <dl className="m-0 text-sm">
+                      {details.filter(([, value]) => value !== null && value !== undefined && value !== false && value !== '')
+                        .map(([label, value]) => <Field key={label} label={label}>{value}</Field>)}
+                    </dl>
+                  </Collapsible>
+                </div>
+              </aside>
+            </div>
+          </div>
         </div>
-        <aside className="factory-wi__right select-text" aria-label={t('workItemPage.rightHalf')}>
-          <div className="factory-wi__top">
-            {/* Without the history, the rows can't say who is signed off.
-                The Activity view says so over its own timeline. */}
-            {timeline.failed && view !== 'activity' && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
-            <WorkItemAgents groups={groups} models={models} onOpenAgent={openAgent} />
-          </div>
-          <div className="factory-wi__cards">
-            {pages.failed && <NoticeLine text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
-            <WorkItemFindings pages={findings} agents={entry.agents} onOpenFinding={openFinding} />
-            {cards && <>
-              <PanelCard title={t('workItemPage.cards.properties')} open={propertiesOpen} onOpenChange={setPropertiesOpen}>
-                <WorkItemProperties item={item} projectName={projectName?.(item.project_id)} creator={creator}
-                  request={request} onRequestHandled={() => setRequest(null)} />
-              </PanelCard>
-              <PanelCard title={t('workItemPage.cards.steps')}><StepsCard rows={stepRows(entry)} /></PanelCard>
-              <PanelCard title={t('workItemPage.cards.cost')}><CostCard summary={cost} workSeconds={working} /></PanelCard>
-              {view !== 'activity' && <PanelCard title={t('workItemPage.activity.title')} action={<button type="button" className="factory-panel-card__action"
-                onClick={() => setView('activity')}>{t('workItemPage.activity.seeAll')}</button>}>
-                <ActivityList entries={activity.slice(0, ACTIVITY_CARD_ENTRIES)} models={models} onOpenFinding={openFinding}
-                  userInitials={userInitials} />
-              </PanelCard>}
-            </>}
-          </div>
-          <div className="factory-wi__details">
-            <Collapsible title={<>{t('page.details')}<span className="ms-2 text-ink-4">{t('workItemPage.detailsSummary')}</span></>}>
-              <dl className="m-0 text-sm">
-                {details.filter(([, value]) => value !== null && value !== undefined && value !== false && value !== '')
-                  .map(([label, value]) => <Field key={label} label={label}>{value}</Field>)}
-              </dl>
-            </Collapsible>
-          </div>
-        </aside>
-      </div>
+      </SavedStartFrameContext.Provider>
     </BaseTabs.Root>
   </article>;
 }

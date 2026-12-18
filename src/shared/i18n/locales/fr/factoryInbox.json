@@ -93,7 +93,6 @@
     "back": "Précédent",
     "forward": "Suivant",
     "closePane": "Fermer la vue scindée",
-    "split": "Vue scindée",
     "otherPane": "Ouvrir un lien dans l’autre volet",
     "toggleTerminal": "Afficher ou masquer le terminal",
     "newTerminal": "Nouvel onglet de terminal",
@@ -455,12 +454,10 @@
     "failed": "Impossible d’enregistrer la réponse. Réessayez."
   },
   "workItemPage": {
-    "agentCount": "{count, plural, one {# agent} other {# agents}}",
     "views": "Vues de l’élément de travail",
     "overview": "Aperçu",
     "rightHalf": "Les agents, les constats et les détails",
     "waits": "Ce qui attend votre avis",
-    "cardsToggle": "Détails",
     "findingsFailed": "Impossible de charger les constats de cet élément de travail.",
     "descriptionFailed": "Impossible de charger l’historique de la description.",
     "loadError": "Impossible de charger cet élément de travail.",
@@ -585,7 +582,6 @@
       "line": "Fermez l’élément de travail quand vous êtes prêt."
     },
     "signOff": {
-      "open": "Ouvrir la validation de {agent}",
       "failed": "Impossible d’ouvrir la validation de {agent}.",
       "signedOff": "{agent} est déjà validé.",
       "notCurrent": "{agent} n’est pas l’agent actuel de cet élément de travail.",
@@ -602,7 +598,9 @@
     "more": {
       "label": "Plus d’options pour cet élément de travail",
       "tooltip": "Plus",
-      "combine": "Combiner avec un autre élément de travail…"
+      "combine": "Combiner avec un autre élément de travail…",
+      "versions": "Versions de la page",
+      "endStage": "Terminer {agent}"
     },
     "account": {
       "line": "{repo} n’a aucune connexion GitHub.",
@@ -637,6 +635,12 @@
     "planLine": {
       "approved": "{agent} n’a pas encore reçu votre approbation de son plan.",
       "keepPlanning": "{agent} n’a pas encore reçu votre Continuer la planification."
+    },
+    "session": {
+      "none": "Pas encore de session."
+    },
+    "messages": {
+      "none": "Pas encore de session, donc aucun message."
     }
   },
   "todoPage": {
@@ -840,5 +844,19 @@
     "clearFailed": "Impossible de supprimer le rappel. Réessayez.",
     "closed": "Impossible de programmer le rappel : {count, plural, one {{titles} est fermé} other {{titles} sont fermés}}.",
     "outOfRange": "Impossible de programmer le rappel : choisissez une heure entre maintenant et dans un an."
+  },
+  "stageRow": {
+    "label": "Étape",
+    "asks": "{stage} demande :",
+    "answer": "Répondre",
+    "answersLabel": "Ce que demande {stage}",
+    "stepsOf": "Étapes de {stage}",
+    "doneSteps": "{count, plural, one {# étape} other {# étapes}}",
+    "doneStepsLabel": "{count, plural, one {# étape terminée} other {# étapes terminées}}",
+    "openAsk": "{step} a besoin de vous. Ouvrir les réponses.",
+    "openSignOff": "{step} a besoin de vous. Aller à la validation."
+  },
+  "session": {
+    "label": "Session de {agent}"
   }
 }

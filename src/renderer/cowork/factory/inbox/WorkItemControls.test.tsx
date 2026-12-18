@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkItemEvent } from '../../../../shared/factory-contract';
 import { authFetch, fetchFactoryProjectConnections } from '../../api';
 import { askProjectionKey, type FactoryAsk } from '../asks/types';
 import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
+import { WorkItemDescription } from '../library/LibraryPage';
 import type { WorkItemRepository } from '../workItems';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
@@ -24,6 +25,12 @@ vi.mock('../library/LibraryPage', async importOriginal => ({
   ...await importOriginal<typeof import('../library/LibraryPage')>(), WorkItemDescription: vi.fn(() => <></>),
 }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => settings.open }));
+/* The stage row draws the open asks it gets as its answers; the session
+   window has its own tests. */
+vi.mock('./WorkItemStageRow', () => ({
+  WorkItemStageRow: vi.fn(({ answers }: { answers?: ReactNode }) => <div data-testid="stage-row">{answers}</div>),
+}));
+vi.mock('./WorkItemSession', () => ({ WorkItemSession: vi.fn(() => null) }));
 
 const ID = workItemUuid(12);
 const ROUTE = `http://localhost/api/v1/factory/work-items/${ID}`;
@@ -125,7 +132,7 @@ function page(scene: Scene = {}) {
   return { ...view, again: (next: Scene) => view.rerender(element(next)) };
 }
 
-/* What waits on the user, which leads the page's right half on every view. */
+/* What waits on the user, which leads the right side under Overview's document. */
 const overview = () => screen.getByRole('region', { name: 'What waits on you' });
 
 describe('the Start card', () => {
@@ -446,7 +453,7 @@ describe("the Start card's run again", () => {
     page({ ...ended, events: endedEvents('review', 'review'), openAsks: [card] });
     expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Run Review again' })).toBeNull();
-    expect(overview().firstElementChild).toBe(screen.getByRole('group', { name: 'Review ended without a hand-off.' }));
+    expect(screen.getByTestId('stage-row')).toContainElement(screen.getByRole('group', { name: 'Review ended without a hand-off.' }));
   });
 
   /* Build's ended card offered Rerun and Start Review. Once it closed with
@@ -618,12 +625,12 @@ describe('the More menu', () => {
   const rows = (menu: HTMLElement) => Array.from(menu.querySelectorAll('[role="menuitem"], [role="separator"]'),
     row => (row.getAttribute('role') === 'separator' ? '—' : row.textContent));
 
-  it("holds Rename, the current agent's sign-off, Remind me later, Combine, Close and Drop, each with its key", async () => {
+  it('holds Rename, Remind me later, Combine and Versions of the page, then End and the stage, then Close and Drop, each with its key', async () => {
     const lifecycle = actions();
-    page({ sessions: [startWork, runningBuild], actions: lifecycle });
+    page({ item: { notes_page_id: 'note' }, sessions: [startWork, runningBuild], actions: lifecycle });
     const menu = await openMenu();
-    expect(rows(menu)).toEqual(['RenameF2', 'Open Build’s sign-off', '—', 'Remind me laterZ', 'Combine into another work item…', '—',
-      'CloseE', 'DropX']);
+    expect(rows(menu)).toEqual(['RenameF2', 'Remind me laterZ', 'Combine into another work item…', 'Versions of the page', '—',
+      'End Build', '—', 'CloseE', 'DropX']);
     expect(within(menu).getByRole('menuitem', { name: /^Remind me later/ })).toHaveAttribute('title', 'Remind me later (Z)');
     await userEvent.click(within(menu).getByRole('menuitem', { name: /^Remind me later/ }));
     expect(lifecycle.remind).toHaveBeenCalledExactlyOnceWith([ID]);
@@ -635,10 +642,29 @@ describe('the More menu', () => {
     expect(lifecycle.drop).toHaveBeenCalledExactlyOnceWith([ID]);
   });
 
+  /* The Details tab's Description card opens its Versions panel on the ask,
+     and a later visit to Details opens none. */
+  it('shows the Details tab with the Versions panel asked for from Versions of the page, and offers it only with a Description', async () => {
+    const { again } = page({ item: { notes_page_id: 'note' } });
+    /* The card's Description, not the Overview's document, which opens no panel. */
+    const cardAsks = () => vi.mocked(WorkItemDescription).mock.calls.filter(([props]) => !props.inPlace)
+      .map(([props]) => props.versionsRequest ?? 0);
+    await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Versions of the page' }));
+    expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+    expect(cardAsks().at(-1)).toBe(1);
+    await userEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+    vi.mocked(WorkItemDescription).mockClear();
+    await userEvent.click(screen.getByRole('tab', { name: 'Details' }));
+    expect(cardAsks()).not.toHaveLength(0);
+    expect(cardAsks().every(request => request === 0)).toBe(true);
+    again({});
+    expect(rows(await openMenu())).toEqual(['RenameF2']);
+  });
+
   it('leaves out Remind me later and Combine until their actions exist, with one separator', async () => {
     const { close, drop } = actions();
     page({ sessions: [startWork, runningBuild], actions: { close, drop } });
-    expect(rows(await openMenu())).toEqual(['RenameF2', 'Open Build’s sign-off', '—', 'CloseE', 'DropX']);
+    expect(rows(await openMenu())).toEqual(['RenameF2', '—', 'End Build', '—', 'CloseE', 'DropX']);
   });
 
   /* Every a5 board draws More with the short title "More". */
@@ -674,7 +700,7 @@ describe('the More menu', () => {
   it('keeps sign-off, Close and Drop off while the stream is down, and says what Close and Drop wait for', async () => {
     page({ sessions: [startWork, runningBuild], actions: actions(), live: false });
     const menu = await openMenu();
-    for (const name of [/^Open Build’s sign-off/, /^Close/, /^Drop/]) {
+    for (const name of [/^End Build/, /^Close/, /^Drop/]) {
       expect(within(menu).getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
     }
     expect(within(menu).getByRole('menuitem', { name: /^Close/ })).toHaveAttribute('title', 'Close waits until Cowork reconnects.');
@@ -682,7 +708,7 @@ describe('the More menu', () => {
     expect(within(menu).getByRole('menuitem', { name: /^Remind me later/ })).not.toHaveAttribute('aria-disabled');
   });
 
-  it("offers no sign-off for an idle agent, for Plan without Cowork's tools, or on a step with none", async () => {
+  it("offers no End for an idle agent, for Plan without Cowork's tools, or on a step with no sign-off", async () => {
     const { again } = page();
     expect(rows(await openMenu())).toEqual(['RenameF2']);
     await userEvent.keyboard('{Escape}');
@@ -691,7 +717,7 @@ describe('the More menu', () => {
     expect(rows(await openMenu())).toEqual(['RenameF2']);
     await userEvent.keyboard('{Escape}');
     again({ item: { flow_step: 'start_work' }, sessions: [{ ...noTools, tools_cause: null }] });
-    expect(rows(await openMenu())).toEqual(['RenameF2', 'Open Plan’s sign-off']);
+    expect(rows(await openMenu())).toEqual(['RenameF2', '—', 'End Plan']);
     await userEvent.keyboard('{Escape}');
     again({ item: { work_kind: 'general', flow_step: 'answer' },
       sessions: [startWork, agent('anton', ID, { name: 'Answer', flow_agent: 'answer' })] });
@@ -699,12 +725,13 @@ describe('the More menu', () => {
   });
 });
 
+/* More's End Build ends Build's stage: it opens Build's sign-off by hand. */
 describe('sign-off by hand', () => {
   const running: Scene = { sessions: [startWork, runningBuild] };
 
   async function signOff() {
     await userEvent.click(screen.getByRole('button', { name: 'More for this work item' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: /^Open Build’s sign-off/ }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /^End Build/ }));
   }
 
   it('posts a sign-off to the gate and focuses the ask it opened once its card mounts', async () => {
@@ -787,10 +814,11 @@ describe("a Draft's frame", () => {
     return <span data-testid="framed">{frame ? 'framed' : 'row'}</span>;
   }
 
-  it('stands where the saved Start was, in the empty collection frame, with a primary Start', () => {
+  it('stands where the saved Start was, in the empty collection frame in the session window\'s place, with a primary Start', () => {
     render(element(draft, <SavedStart open={vi.fn()} />));
     const frame = screen.getByText('No agent yet.').closest('.rounded-card') as HTMLElement;
     expect(frame).toHaveClass('border-line');
+    expect(frame.closest('.factory-wi__session')).not.toBeNull();
     expect(within(frame).getByText('Start shows Plan’s picks first.')).toBeVisible();
     expect(within(frame).getByRole('button', { name: 'Start' })).toHaveClass('btn', 'primary');
     expect(screen.getByTestId('framed')).toHaveTextContent('framed');

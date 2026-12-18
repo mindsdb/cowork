@@ -13,6 +13,11 @@
  * The library scene is ENG-5501's: the flaky login test's finding in Read or
  * Edit, as R8-Reader-Linear-v4, R8-Reader-Wide-v2, R8-Editor-Wide-v2 and
  * R8-Reader-UltraWide draw it, at 11:02 AM on Tuesday 15 December 2026.
+ * The wi- scenes are ENG-5776's boards of the rebuilt page, on Build of "Fix
+ * the flaky login test" at 11:02 AM on Tuesday 1 December 2026: WI-A4-Working,
+ * WI-A6-Terminal and WI-A3-Overview (asks), WI-A5-HandOff and -HandOff-Long,
+ * WI-A2-Stopped, and WI-A2-Chat (no terminal), each with the terminal's
+ * screen desktop main replays, or the engine agent's chat.
  * factory-work-items.tsx draws a scene.
  */
 import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
@@ -20,11 +25,19 @@ import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../cowork/factory
 import type { FactoryAsk } from '../cowork/factory/asks/types';
 import type { PageDetail, PageVersion } from '../cowork/factory/library/pages';
 import type { FactoryProjectConnections } from '../cowork/api';
-import type { FlowAgent, TrayAnchor, TrayNoteList, TraySendRow, TraySendRowNote, WorkItemEvent } from '../../shared/factory-contract';
+import type { CodingEvent, CodingSession } from '../cowork/code/api';
+import type {
+  FlowAgent, SessionEvent, TrayAnchor, TrayNoteList, TraySendRow, TraySendRowNote, WorkItemEvent,
+} from '../../shared/factory-contract';
+import type { HostedAgentInfo } from '../../shared/factory-launch';
 import { SYNC_JOB_ID } from './factory-sample-ids';
 
+/* The scenes of ENG-5776's boards, each a state of Build's stage. */
+const FLAKY_SCENES = ['wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal'] as const;
+type FlakySceneName = (typeof FLAKY_SCENES)[number];
+
 export const SCENES = ['start', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
-  'repo-ask'] as const;
+  'repo-ask', ...FLAKY_SCENES] as const;
 export type SceneName = (typeof SCENES)[number];
 
 export function isScene(value: string | null): value is SceneName {
@@ -33,9 +46,11 @@ export function isScene(value: string | null): value is SceneName {
 
 export interface Scene {
   snapshot: InboxSnapshot;
-  /* The sync job's events, oldest first, as the events route serves them. */
+  /* The work item whose page the scene opens, and whose events `events` are. */
+  workItemId: string;
+  /* The work item's events, oldest first, as the events route serves them. */
   events: WorkItemEvent[];
-  /* The tray sends made from the sync job's pages. */
+  /* The tray sends made from the work item's pages. */
   sends: TraySendRow[];
   pages: PageDetail[];
   /* The description's versions, newest first, and each one's body. */
@@ -45,7 +60,31 @@ export interface Scene {
   connections: FactoryProjectConnections | null;
   /* The tray of the Library page the scene opens, or null for a 404. */
   tray: TrayNoteList | null;
+  /* The current agent's tab in desktop main's registry, with the screen its
+     terminal replays, or null where no hosted agent runs. */
+  terminal: SceneTerminal | null;
+  /* The current agent's chat events, as the session events route serves them. */
+  chatEvents: SessionEvent[];
+  /* An engine agent's Code task and its events, as the coding routes serve them. */
+  coding: SceneCoding | null;
 }
+
+export interface SceneTerminal {
+  agent: HostedAgentInfo;
+  /* What the terminal shows at `cols` columns, as Claude Code draws it:
+     one page of output, with its rules across the width. */
+  screen: (cols: number) => string;
+  /* A text the agent's send queue holds until it resumes, or null. */
+  queued: string | null;
+}
+
+export interface SceneCoding {
+  session: CodingSession;
+  events: CodingEvent[];
+}
+
+/* What a scene without a hosted agent or an engine agent serves. */
+const NO_SESSION = { terminal: null, chatEvents: [], coding: null } satisfies Pick<Scene, 'terminal' | 'chatEvents' | 'coding'>;
 
 /* What a scene draws besides its name, for the library scene: the long page
    R8-Reader-UltraWide draws with a diagram, a list, a code block and a table,
@@ -241,8 +280,8 @@ function baseScene(): Scene {
       work_items: [retry, ...rest.work_items], sessions: [build, retryStart, anton, ...rest.sessions], open_asks: [planAsk, ...rest.open_asks],
       session_costs: [cost('build', 3_100_000, 29), cost('retry-start', 620_000, 38), cost('answer', 60_000, 3)],
     }),
-    events: baseEvents, sends: [commentSend(tue(10, 52))], pages: pagesWith(true), versions: [buildVersion, userVersion], versionBody,
-    connections: null, tray: null,
+    workItemId: retry.id, events: baseEvents, sends: [commentSend(tue(10, 52))], pages: pagesWith(true), versions: [buildVersion, userVersion],
+    versionBody, connections: null, tray: null, ...NO_SESSION,
   };
 }
 
@@ -403,7 +442,8 @@ function draftScene(): Scene {
     session_ids: [], work_kind_fixed: false, changed_seq: 79 };
   return {
     snapshot: snapshot({ work_items: [item, ...rest.work_items], sessions: rest.sessions, open_asks: rest.open_asks }),
-    events: [], sends: [], pages: [pagesWith(false)[2]], versions: [userVersion], versionBody, connections: null, tray: null,
+    workItemId: retry.id, events: [], sends: [], pages: [pagesWith(false)[2]], versions: [userVersion], versionBody, connections: null,
+    tray: null, ...NO_SESSION,
   };
 }
 
@@ -589,7 +629,7 @@ function findingsScene(): Scene {
         writer_name: null, writer_flow_agent: null, writer_session_id: null, version: 3, head_version: 3, updated_at: reviewNoteAt,
       }),
     ],
-    versions, versionBody: ticketBody, connections: null, tray: null,
+    versions, versionBody: ticketBody, connections: null, tray: null, workItemId: retry.id, ...NO_SESSION,
   };
 }
 
@@ -737,6 +777,298 @@ function libraryScene({ longPage = false, noComment = false }: SceneOptions): Sc
   };
 }
 
+/* ENG-5776's boards: Build on "Fix the flaky login test" (NW-131, High,
+   Small fix, fix/flaky-login-test) at 11:02 AM. Plan wrote the plan and
+   was signed off at 10:10 AM, Build started then and stands at Code, and
+   its ask, if any, opened at 11:00 AM, so it reads "2 min". The side bar is
+   the base's, with the sync job's plan ready at 11:00 AM too. */
+const FLAKY_NOTE_ID = 'login-note';
+const FLAKY_BRANCH = 'fix/flaky-login-test';
+const FLAKY_SOURCE = { provider: 'linear', ref: 'NW-131', url: 'https://linear.app/northwind/issue/NW-131' } as const;
+const flaky = workItem(18, {
+  title: 'Fix the flaky login test', work_kind: 'small_fix', notes_page_id: FLAKY_NOTE_ID, priority: 2, due: '2026-12-03',
+  flow_step: 'build', agent_step: 'code', sources: [FLAKY_SOURCE], branch: FLAKY_BRANCH,
+  session_ids: ['login-start', 'login-build'], created_at: mon(16, 20), updated_at: tue(11, 0), changed_seq: 125,
+});
+const flakyPlan = agent('login-start', flaky.id, {
+  name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
+  launched_at: tue(9, 46), state_since: tue(10, 10), last_signal_at: tue(10, 10),
+});
+const flakyBuild = agent('login-build', flaky.id, {
+  pick: { model: 'claude-opus-5-5', effort: 'xhigh', launch_mode: 'own_login' }, launched_at: tue(10, 10), state_since: tue(10, 10),
+  last_signal_at: tue(11, 0),
+});
+
+/* The work item's document, as the boards draw it: a paragraph, then Plan,
+   Decisions, Change log and Findings, which the agents keep up to date. */
+const FLAKY_NOTE = `The login test fails about one run in six on CI. Every failure follows a login response with an empty \`Set-Cookie\` header: the cookie parser throws, and the test is right.
+
+## Plan
+
+1. Return no cookie when the header is empty.
+2. Add a regression test: a login with an empty header passes.
+3. Run the login test 50 times before Review.
+
+## Decisions
+
+- **Fix the parser, not the test.** The server can send an empty header, so the test caught a real bug.
+- **Leave the session store alone.** Its empty header is a separate bug, so it gets its own work item.
+
+## Change log
+
+- Plan, 10:08 AM: wrote the plan and the finding below.
+- Build, 10:31 AM: \`parseSetCookie\` returns no cookie on an empty header.
+- Build, 10:36 AM: added the test “logs in when Set-Cookie is empty”.
+- Build, 10:44 AM: ran the login test 50 times, and all 50 passed.
+
+## Findings
+
+- [Login flake: the cookie parser throws on an empty Set-Cookie header](library:${FINDING_ID})
+- [Where the login test reads the session cookie](library:reads-cookie)
+`;
+
+/* Claude Code's screen, in its own colors: a step's dot, a dim line, a
+   diff's added line, and the input box with its mode line under it. */
+const SGR = '\x1b[';
+const dim = (text: string) => `${SGR}2m${text}${SGR}0m`;
+const green = (text: string) => `${SGR}32m${text}${SGR}0m`;
+const stepDot = (text: string) => `${SGR}36m●${SGR}0m ${text}`;
+const inputBox = (cols: number) => [dim('─'.repeat(cols)), `${SGR}36m❯${SGR}0m `, dim('─'.repeat(cols)), `  ${dim('manual mode on · ? for shortcuts')}`];
+const START_LINE = `${SGR}36m❯${SGR}0m Build Plan’s plan for Fix the flaky login test (NW-131).`;
+/* Build's steps up to its last run of the login test, which `run` ends. */
+function buildSteps(run: string[]): string[] {
+  return [
+    START_LINE,
+    '',
+    stepDot('Read the plan, src/auth/cookie.ts and tests/auth/login.spec.ts'),
+    stepDot('Bash(pnpm test login --repeat 20)'),
+    '  17 passed, 3 failed',
+    `  ${dim('Each failure follows an empty Set-Cookie header.')}`,
+    '',
+    stepDot('Update(src/auth/cookie.ts)'),
+    `  ${dim('Updated src/auth/cookie.ts with 3 additions')}`,
+    `  ${dim('41')}     export function parseSetCookie(header: string) {`,
+    `  ${green('42 +       if (!header.trim()) {')}`,
+    `  ${green('43 +         return null;')}`,
+    `  ${green('44 +       }')}`,
+    `  ${dim('45')}       const [pair, ...attrs] = header.split(';');`,
+    '',
+    stepDot('Update(tests/auth/login.spec.ts)'),
+    `  ${dim('Added the test “logs in when Set-Cookie is empty”')}`,
+    '',
+    stepDot('Bash(pnpm test login --repeat 50)'),
+    ...run,
+  ];
+}
+const ASKED = [
+  `  ${green('50 of 50 runs passed')}`,
+  '',
+  stepDot('The fix holds: all 50 runs pass on the branch. Before I hand off to Review: should CI retry the login test 3 or 5 times? '
+    + 'Other CI tests retry 3 times; 5 hides more flakes.'),
+  '',
+  dim('Worked for 14m 2s'),
+];
+const FLAKY_SCREENS: Readonly<Record<'working' | 'asks' | 'handoff' | 'stopped', string[]>> = {
+  working: [...buildSteps([`  ${dim('⎿  Running…')}`]), '', `${SGR}33m✻${SGR}0m Running the login test 50 times… ${dim('(48s · esc to interrupt)')}`],
+  asks: buildSteps(ASKED),
+  handoff: [
+    ...buildSteps(ASKED.slice(0, 1)),
+    '',
+    `${SGR}36m❯${SGR}0m 3`,
+    '',
+    stepDot('Update(.github/workflows/ci.yml)'),
+    `  ${dim('Updated .github/workflows/ci.yml with 1 addition')}`,
+    stepDot('Bash(pnpm lint && pnpm test)'),
+    `  ${green('All checks passed')}`,
+    stepDot('Update(docs/auth.md)'),
+    `  ${dim('Added a line on empty Set-Cookie headers')}`,
+    '',
+    stepDot('Build is done: the fix, its test, CI’s retry of 3, and the docs. I’m waiting for your sign-off.'),
+    '',
+    dim('Worked for 21m 4s'),
+  ],
+  stopped: buildSteps([`  ${dim('⎿  Interrupted by user')}`]),
+};
+
+/* The agent's tab in desktop main's registry: a running Claude Code agent
+   in its own worktree, or, stopped, one whose process ended. */
+function flakyTerminal(screen: keyof typeof FLAKY_SCREENS, row: InboxAgent = flakyBuild): SceneTerminal {
+  const stopped = screen === 'stopped';
+  return {
+    agent: {
+      harness: 'claude_code', launchMode: 'own_login', sessionId: row.session_id, launchSeq: 1, name: row.flow_agent + '-' + flaky.id.slice(0, 8),
+      flowAgent: row.flow_agent, workItemId: flaky.id, cliVersion: '2.1.337', model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false,
+      permissionMode: null, cwd: '/Users/alex/.cowork-factory/worktrees/fix-flaky-login-test', commit: null, running: !stopped,
+      exitCode: stopped ? 0 : null,
+    },
+    screen: cols => ['', ...FLAKY_SCREENS[screen], '', ...(stopped ? [] : inputBox(cols)), ''].join('\r\n'),
+    queued: stopped ? 'also log the header when the parse fails' : null,
+  };
+}
+
+/* Build's chat, as the session events route serves its turn: the start
+   line, the steps the terminal shows, and the reply that asks. */
+function flakyChatEvent(seq: number, minute: number, event: Pick<SessionEvent, 'kind' | 'data'>): SessionEvent {
+  return { seq, at: tue(10, minute), session_id: flakyBuild.session_id, harness: 'claude_code', source: 'hook', prompt_id: null,
+    partial_fields: [], ...event } as SessionEvent;
+}
+const flakyTool = (seq: number, minute: number, toolName: string, input: Record<string, string>, output: string | null) =>
+  flakyChatEvent(seq, minute, { kind: 'tool.used', data: { tool_name: toolName, tool_use_id: 'toolu_' + seq, turn_index: 1, success: true, input,
+    output, from_agent: false, measurement_source: 'hook' } });
+const FLAKY_CHAT: SessionEvent[] = [
+  flakyChatEvent(1, 10, { kind: 'conversation.started', data: { opened_by: 'startup' } }),
+  flakyChatEvent(2, 10, { kind: 'turn.started', data: { turn_index: 1, opened_by: 'start_line', command: null, spans: [],
+    prompt: 'Build Plan’s plan for Fix the flaky login test (NW-131).' } }),
+  /* Build reports each step it reaches (step_done), which the Chat heads its runs with. */
+  flakyTool(3, 10, 'mcp__cowork__step_done', { agent_step: 'build_plan' }, null),
+  flakyTool(4, 12, 'Read', { file_path: 'src/auth/cookie.ts' }, null),
+  flakyTool(5, 13, 'Read', { file_path: 'tests/auth/login.spec.ts' }, null),
+  flakyTool(6, 16, 'Bash', { command: 'pnpm test login --repeat 20' }, '17 passed, 3 failed'),
+  flakyTool(7, 18, 'mcp__cowork__step_done', { agent_step: 'code' }, null),
+  flakyTool(8, 31, 'Edit', { file_path: 'src/auth/cookie.ts' }, null),
+  flakyTool(9, 36, 'Edit', { file_path: 'tests/auth/login.spec.ts' }, null),
+  flakyTool(10, 44, 'Bash', { command: 'pnpm test login --repeat 50' }, '50 of 50 runs passed'),
+  flakyChatEvent(11, 44, { kind: 'turn.ended', data: { turn_index: 1, reason: 'stop', historical: false, phantom: false, restored: false,
+    reply: 'The fix holds: all 50 runs pass on the branch. Before I hand off to Review: should CI retry the login test 3 or 5 times? '
+      + 'Other CI tests retry 3 times; 5 hides more flakes.' } }),
+];
+
+/* Review on Codex through MindsHub, an engine agent with no terminal: its
+   Code task, running its last check, and the turn so far. */
+const REVIEW_ID = 'login-review';
+function reviewEvent(seq: number, minute: number, type: CodingEvent['type'], title: string, text: string,
+  fields: Partial<CodingEvent> = {}): CodingEvent {
+  return { schema_version: 1, seq, timestamp: tue(10, minute), type, title, text, phase: 'completed', item_id: type + '-' + seq,
+    turn_id: 'turn-1', data: {}, ...fields };
+}
+const REVIEW_CODING: SceneCoding = {
+  session: {
+    schema_version: 1, id: REVIEW_ID, factory_owned: true, title: 'Review', engine_id: 'codex', engine_adapter_version: '1', model: 'gpt-6.1-sol',
+    reasoning_effort: 'high', permission_mode: 'supervised', status: 'running', project_id: 'p1',
+    source_path: '/Users/alex/Projects/northwind/web', workspace_path: '/Users/alex/.cowork-factory/worktrees/fix-flaky-login-test',
+    workspace_kind: 'git_worktree', repository_root: '/Users/alex/Projects/northwind/web', base_revision: null, source_dirty: false,
+    workspace_warning: null, engine_session_id: 'codex-thread-review', active_turn_id: 'turn-1', pending_approval: null, last_error: null,
+    event_count: 8, created_at: tue(10, 58), updated_at: tue(11, 2),
+  } as CodingSession,
+  events: [
+    reviewEvent(1, 58, 'user_message', 'You', 'Review Build’s work on the flaky login test.'),
+    reviewEvent(2, 58, 'command', 'Read src/auth/cookie.ts and tests/auth/login.spec.ts', 'cat src/auth/cookie.ts tests/auth/login.spec.ts',
+      { data: { command: 'cat src/auth/cookie.ts tests/auth/login.spec.ts' } }),
+    reviewEvent(3, 59, 'agent_message', 'Agent', 'Build’s fix looks right. I’ll run the login test 50 times, then try the headers its test doesn’t cover.'),
+    reviewEvent(4, 59, 'command', 'Ran pnpm test login --repeat 50', 'pnpm test login --repeat 50',
+      { data: { command: 'pnpm test login --repeat 50', exit_code: 0 } }),
+    reviewEvent(5, 59, 'command', 'Ran pnpm test login with a header of spaces', 'pnpm test login -t "header of spaces"',
+      { data: { command: 'pnpm test login -t "header of spaces"', exit_code: 1 } }),
+    reviewEvent(6, 59, 'agent_message', 'Agent', 'The fix holds for an empty header, but a header of spaces only still throws. '
+      + 'I’m adding a trim to `parseSetCookie` and a test for it.'),
+    reviewEvent(7, 59, 'file_change', 'Edited src/auth/cookie.ts', 'src/auth/cookie.ts', { data: { path: 'src/auth/cookie.ts' } }),
+    reviewEvent(8, 59, 'command', 'Running pnpm test login', 'pnpm test login', { phase: 'started', data: { command: 'pnpm test login' } }),
+  ],
+};
+
+function flakyScene(name: FlakySceneName): Scene {
+  const base = baseScene();
+  const rest = others(tue(10, 28));
+  const sideBar = {
+    work_items: [{ ...retry, updated_at: tue(11, 0) }, ...rest.work_items.filter(item => item.id !== login.id && item.title !== 'Login test is flaky on CI')],
+    sessions: [build, ...rest.sessions.filter(row => row.work_item_id !== login.id && row.session_id !== 'running-2')],
+    open_asks: [planAsk],
+  };
+  /* Plan's run and sign-off, then Build's launch. */
+  const events = [
+    launching(10, tue(9, 46), flakyPlan.session_id, 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
+    event(11, 'ask.opened', tue(10, 8), flakyPlan.session_id, { ask_id: 'plan-sign-off', kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'start_work' } }),
+    event(12, 'ask.answered', tue(10, 10), flakyPlan.session_id, { ask_id: 'plan-sign-off', decision: 'sign_off' }, 'window'),
+    event(13, 'session.ended', tue(10, 10), flakyPlan.session_id, { reason: 'exit' }),
+    launching(14, tue(10, 10), flakyBuild.session_id, 'Build', 'build', 'claude-opus-5-5', 'xhigh'),
+  ].map(row => ({ ...row, work_item_id: flaky.id }));
+  const needsYou = { ...flakyBuild, group: 'needs_you' as const, state: 'needs_you' as const, line_code: 'needs_you' as const, state_since: tue(11, 0) };
+  const question = ask('build-retries', {
+    kind: 'question', source: 'hook', harness: 'claude_code', session_id: flakyBuild.session_id, work_item_id: flaky.id, agent_name: 'Build',
+    summary: 'AskUserQuestion', opened_at: tue(11, 0), opened_seq: 15, answerable_in: ['inbox', 'tab'],
+    questions: [{ text: 'Retry the login test 3 or 5 times in CI?', multi_select: false, is_other: true, options: [
+      { label: '3', description: 'As other CI tests do' }, { label: '5', description: 'Hides more flakes' }] }],
+  });
+  const signOff = ask('build-sign-off', {
+    kind: 'sign_off', source: 'sidecar', session_id: flakyBuild.session_id, work_item_id: flaky.id, agent_name: 'Build',
+    handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true }, answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 15,
+    summary: 'Build is done: the fix, its test, CI’s retry of 3, and the docs.',
+  });
+  let item: InboxWorkItem = flaky;
+  let agents: InboxAgent[] = [{ ...flakyBuild, group: 'working', state: 'working', line_code: 'working' }, flakyPlan];
+  let asks: FactoryAsk[] = [];
+  let terminal: SceneTerminal | null = flakyTerminal('working');
+  let coding: SceneCoding | null = null;
+  switch (name) {
+    case 'wi-working': break;
+    case 'wi-asks':
+      agents = [needsYou, flakyPlan];
+      asks = [question];
+      terminal = flakyTerminal('asks');
+      break;
+    case 'wi-handoff':
+      item = { ...flaky, agent_step: 'sign_off' };
+      agents = [needsYou, flakyPlan];
+      asks = [signOff];
+      terminal = flakyTerminal('handoff');
+      break;
+    /* The longest stage a flow runs, Debug's five steps, at its sign-off:
+       four done steps before it. No stage has the board's seven or more
+       until skill steps (ENG-5796) come. */
+    case 'wi-handoff-long': {
+      const debug = { ...needsYou, session_id: 'login-debug', name: 'Debug', flow_agent: 'debug' };
+      item = { ...flaky, work_kind: 'debug', flow_step: 'debug', agent_step: 'sign_off' };
+      agents = [debug, flakyPlan];
+      asks = [{ ...signOff, session_id: debug.session_id, agent_name: 'Debug', handoff: { kind: 'sign_off', flow_agent: 'debug', report_written: true },
+        summary: 'Debug is done: the cause, the fix, its test, CI’s retry of 3, and the docs.' }];
+      terminal = flakyTerminal('handoff', debug);
+      break;
+    }
+    case 'wi-stopped':
+      agents = [{ ...flakyBuild, group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume', state_since: tue(10, 52) },
+        flakyPlan];
+      terminal = flakyTerminal('stopped');
+      break;
+    case 'wi-no-terminal':
+      item = { ...flaky, flow_step: 'review', agent_step: 'push_fixes', session_ids: [...flaky.session_ids, REVIEW_ID] };
+      agents = [
+        agent(REVIEW_ID, flaky.id, { name: 'Review', flow_agent: 'review', harness: 'codex_engine', pick: { model: 'gpt-6.1-sol', effort: 'high' },
+          launched_at: tue(10, 58), state_since: tue(10, 58), last_signal_at: tue(11, 2) }),
+        { ...flakyBuild, group: 'ended', state: 'done', line_code: null, state_since: tue(10, 58) },
+        flakyPlan,
+      ];
+      terminal = null;
+      coding = REVIEW_CODING;
+      break;
+  }
+  const findingOf = (id: string, title: string, writer: string, flowAgent: FlowAgent, sessionId: string, updatedAt: string) =>
+    page(id, title, '## What I found\n\n' + title + '.', 'findings', { work_item_id: flaky.id, work_item_title: flaky.title, writer_name: writer,
+      writer_flow_agent: flowAgent, writer_session_id: sessionId, updated_at: updatedAt });
+  return {
+    ...base,
+    snapshot: snapshot({
+      work_items: [{ ...item, session_ids: agents.map(row => row.session_id) }, ...sideBar.work_items],
+      sessions: [...agents, ...sideBar.sessions], open_asks: [...asks, ...sideBar.open_asks],
+      session_costs: [cost(flakyBuild.session_id, 1_210_000, 52), cost(flakyPlan.session_id, 630_000, 24)],
+    }),
+    workItemId: flaky.id,
+    events,
+    sends: [],
+    pages: [
+      findingOf('reads-cookie', 'Where the login test reads the session cookie', 'Build', 'build', flakyBuild.session_id, tue(10, 31)),
+      findingOf(FINDING_ID, 'Login flake: the cookie parser throws on an empty Set-Cookie header', 'Plan', 'start_work', flakyPlan.session_id,
+        tue(10, 8)),
+      page(FLAKY_NOTE_ID, flaky.title, FLAKY_NOTE, 'note', { work_item_id: flaky.id, work_item_title: flaky.title, writer_name: null,
+        writer_flow_agent: null, writer_session_id: null, updated_at: tue(10, 44) }),
+    ],
+    versions: [{ ...userVersion, page_id: FLAKY_NOTE_ID, created_at: mon(16, 20) }],
+    versionBody: () => FLAKY_NOTE,
+    terminal,
+    chatEvents: terminal ? FLAKY_CHAT : [],
+    coding,
+  };
+}
+
 export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
   switch (name) {
     case 'library': return libraryScene(options);
@@ -752,6 +1084,12 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'more':
     case 'due': return baseScene();
     case 'findings': return options.fullChips ? fullChipsScene() : findingsScene();
+    case 'wi-working':
+    case 'wi-asks':
+    case 'wi-handoff':
+    case 'wi-handoff-long':
+    case 'wi-stopped':
+    case 'wi-no-terminal': return flakyScene(name);
   }
 }
 

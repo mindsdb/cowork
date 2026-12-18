@@ -63,6 +63,8 @@ function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}
     <button onClick={() => panes.open(plan, { otherPane: true })}>Open plan beside</button>
     <button onClick={() => panes.open({ kind: 'inbox' })}>Open inbox</button>
     <button onClick={() => panes.open({ kind: 'agents' })}>Open agents</button>
+    {/* The bar offers no Split view, so the tests open the split here. */}
+    <button onClick={() => panes.split()}>Split</button>
     <FactoryWorkspace panes={panes} keysActive={keysActive} startBox={<p>Composer</p>} shown={shown} describeRoute={describeRoute}
       onStartWork={start ? () => panes.open({ kind: 'start' }) : undefined}
       onToggleSidebar={onToggleSidebar} onOpenSearch={onOpenSearch} terminal={<textarea aria-label="Shell" />}
@@ -99,9 +101,7 @@ describe('FactoryWorkspace', () => {
     expect(within(panel).queryByText('Mode switch')).toBeNull();
     expect(screen.getByRole('button', { name: 'Back' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Forward' })).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('button', { name: 'Split view' })).toBeEnabled();
-    /* Two columns, where the Details toggle draws an info icon. */
-    expect(screen.getByRole('button', { name: 'Split view' }).querySelector('svg.lucide-columns-2')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Start work/ })).toBeNull();
   });
 
@@ -219,7 +219,7 @@ describe('FactoryWorkspace', () => {
 
   it('splits with the Inbox in the new pane, routes a list there, and closes the second pane on Cmd-W from either pane', async () => {
     render(<Workspace />);
-    press(document.body, '\\');
+    fireEvent.click(screen.getByText('Split'));
     expect(breadcrumbs()).toHaveLength(2);
     expect(breadcrumbs()[1]).toHaveTextContent('Inbox');
     expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
@@ -229,12 +229,12 @@ describe('FactoryWorkspace', () => {
     act(() => screen.getByRole('textbox', { name: 'agents' }).focus());
     press(screen.getByRole('textbox', { name: 'agents' }), 'w');
     expect(breadcrumbs()).toHaveLength(1);
-    press(document.body, '\\');
+    fireEvent.click(screen.getByText('Split'));
     fireEvent.pointerDown(view('Welcome'));
     press(document.body, 'w');
     expect(breadcrumbs()).toHaveLength(1);
     expect(breadcrumbs()[0]).toHaveTextContent('Welcome');
-    press(document.body, '\\');
+    fireEvent.click(screen.getByText('Split'));
     fireEvent.click(screen.getByRole('button', { name: 'Close the split view' }));
     expect(breadcrumbs()).toHaveLength(1);
   });
@@ -242,7 +242,7 @@ describe('FactoryWorkspace', () => {
   it('steps only the active pane on Cmd-[ and Cmd-]', () => {
     render(<Workspace />);
     fireEvent.click(screen.getByText('Open item'));
-    press(document.body, '\\');
+    fireEvent.click(screen.getByText('Split'));
     press(screen.getByRole('textbox', { name: 'inbox' }), '2');
     expect(breadcrumbs()[1]).toHaveTextContent('Agents');
     press(document.body, '[');
@@ -271,7 +271,7 @@ describe('FactoryWorkspace', () => {
 
   it.each(['pointerUp', 'lostPointerCapture', 'pagehide'] as const)('previews the split until %s, then commits its last width', end => {
     render(<Workspace />);
-    press(document.body, '\\');
+    fireEvent.click(screen.getByText('Split'));
     const divider = screen.getByRole('separator', { name: 'Resize panes' });
     const grid = divider.parentElement!;
     vi.spyOn(grid, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 500));
@@ -350,13 +350,17 @@ describe('FactoryWorkspace', () => {
     const shell = screen.getByRole('textbox', { name: 'Shell' });
     const shellKey = vi.fn();
     shell.addEventListener('keydown', shellKey);
-    for (const key of ['1', 'b', '\\']) expect(press(shell, key)).toBe(false);
+    for (const key of ['1', 'b']) expect(press(shell, key)).toBe(false);
     expect(toggle).toHaveBeenCalledOnce();
     expect(shellKey).not.toHaveBeenCalled();
-    expect(breadcrumbs().map(crumb => crumb.textContent)).toEqual(['Inbox', 'Inbox']);
+    expect(breadcrumbs().map(crumb => crumb.textContent)).toEqual(['Inbox']);
     expect(press(shell, '+')).toBe(true);
     fireEvent.keyDown(shell, { key: 'a' });
     expect(shellKey).toHaveBeenCalledTimes(2);
+    /* Cmd-\ opens no split view: the shell gets it. */
+    expect(press(shell, '\\')).toBe(true);
+    expect(shellKey).toHaveBeenCalledTimes(3);
+    expect(breadcrumbs()).toHaveLength(1);
   });
 
   it('opens global search from Work items, Agents, and Library including a focused list field', () => {
@@ -513,7 +517,7 @@ describe('FactoryWorkspace', () => {
     }
   });
 
-  it('marks the Inbox\'s breadcrumb with its glyph and an "Inbox options" menu of Start work and Split view', async () => {
+  it('marks the Inbox\'s breadcrumb with its glyph and an "Inbox options" menu of Start work alone, with no Split view', async () => {
     vi.useFakeTimers();
     try {
       render(<Workspace />);
@@ -528,33 +532,39 @@ describe('FactoryWorkspace', () => {
       const menu = screen.getByRole('menu', { name: 'Inbox options' });
       expect(more).toHaveAttribute('aria-expanded', 'true');
       expect(within(menu).getAllByRole('menuitem').map(item => item.textContent?.replace(/⌘.*$|Ctrl.*$/, '')))
-        .toEqual(['Start work', 'Split view']);
+        .toEqual(['Start work']);
       /* Escape closes the menu and leaves the Inbox in view. */
       fireEvent.keyDown(menu, { key: 'Escape' });
       act(() => { vi.runOnlyPendingTimers(); });
       expect(screen.queryByRole('menu')).toBeNull();
       expect(breadcrumbs()[0]).toHaveTextContent('Inbox');
-      /* Split view opens the second pane; with it open, the item is off. */
+      expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
       fireEvent.click(more);
-      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Split view/ }));
-      act(() => { vi.runOnlyPendingTimers(); });
-      expect(breadcrumbs()).toHaveLength(2);
-      fireEvent.click(within(breadcrumbs()[0]).getByRole('button', { name: 'Inbox options' }));
-      expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Split view/ })).toHaveAttribute('aria-disabled', 'true');
       fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Start work/ }));
       act(() => { vi.runOnlyPendingTimers(); });
-      expect(breadcrumbs().some(crumb => /Start work/.test(crumb.textContent ?? ''))).toBe(true);
+      expect(breadcrumbs()).toHaveLength(1);
+      expect(breadcrumbs()[0]).toHaveTextContent('Start work');
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('leaves Start work out of "Inbox options" when nothing starts work', () => {
+  it('draws no "Inbox options" when nothing starts work', () => {
     render(<Workspace start={false} />);
     fireEvent.click(screen.getByText('Open inbox'));
-    fireEvent.click(screen.getByRole('button', { name: 'Inbox options' }));
-    expect(within(screen.getByRole('menu', { name: 'Inbox options' })).getAllByRole('menuitem')
-      .map(item => item.textContent?.replace(/⌘.*$|Ctrl.*$/, ''))).toEqual(['Split view']);
+    expect(breadcrumbs()[0]).toHaveTextContent('Inbox');
+    expect(screen.queryByRole('button', { name: 'Inbox options' })).toBeNull();
+  });
+
+  /* An open split still closes, from its second pane's bar. */
+  it('draws no Split view button on either pane, and closes an open split from the second pane\'s bar', () => {
+    render(<Workspace />);
+    expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
+    fireEvent.click(screen.getByText('Open plan beside'));
+    expect(breadcrumbs()).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close the split view' }));
+    expect(breadcrumbs()).toHaveLength(1);
   });
 
   it('draws no Inbox glyph or "Inbox options" on Welcome, a work item\'s page or the Agents list', () => {

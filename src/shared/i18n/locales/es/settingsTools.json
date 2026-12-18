@@ -209,6 +209,7 @@
     "jev": "Jev",
     "modelLabel": "Modelo:",
     "subtitle": "Se usa para enrutar y decidir acciones en el agente.",
+    "notSaved": "No se pudo guardar el modelo de decisión ({error}). Inténtalo de nuevo.",
     "showMore": "Mostrar más",
     "showLess": "Mostrar menos"
   }

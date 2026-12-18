@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HOSTED_HARNESSES, isOneOf } from '../../../../shared/factory-contract';
-import type { FactoryAgentInfo, HostedAgentInfo } from '../../../../shared/factory-launch';
+import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { useTranslation } from '../../../lib/i18n';
-import { factoryLaunch } from '../../../platform/host';
 import { StatusDot } from '../../components/collection/StatusDot';
 import Ico from '../../components/Icons';
 import Alert from '../../components/ui/Alert';
@@ -38,6 +37,8 @@ import { MindsHubAccessNotice, useMindsHubAccess } from './MindsHubAccess';
 import { useKeptTerminal } from './keptTerminals';
 import { resumeFailedLine } from './resumeFailedLine';
 import { useRelaunch } from './useRelaunch';
+import { agentExit } from './agentExit';
+import { showSession, useHostedAgent } from './useHostedAgent';
 import { AgentMessages } from './AgentMessages';
 import { AntonAgentChat } from './AntonAgentChat';
 import { AgentSteps, useAgentSignOff } from './AgentSteps';
@@ -70,23 +71,6 @@ interface Props extends StartCatalog {
   terminalAlone?: boolean;
 }
 
-/* The same session may be visible inside a work item and in its own tab.
-   Keep desktop main informed until its last visible reader leaves. */
-const visibleSessions = new Map<string, number>();
-function showSession(id: string) {
-  const count = visibleSessions.get(id) ?? 0;
-  visibleSessions.set(id, count + 1);
-  if (!count) void factoryLaunch.setVisible?.(id, true);
-  return () => {
-    const remaining = (visibleSessions.get(id) ?? 1) - 1;
-    if (remaining) visibleSessions.set(id, remaining);
-    else {
-      visibleSessions.delete(id);
-      void factoryLaunch.setVisible?.(id, false);
-    }
-  };
-}
-
 export function FactoryAgentTab(props: Props) {
   return <AgentVisit key={props.sessionId} {...props} />;
 }
@@ -108,14 +92,6 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const mindsHubAccess = useMindsHubAccess(row?.project_id).get(sessionId);
   const accepted = receipt?.sessionId === sessionId ? receipt : null;
   const fromReceipt = accepted?.harness === 'codex_engine' || accepted?.harness === 'anton' ? null : accepted;
-  const [hosted, setHosted] = useState<HostedAgentInfo | null>(fromReceipt);
-  const [previousReceipt, setPreviousReceipt] = useState(fromReceipt);
-  if (previousReceipt !== fromReceipt) {
-    setPreviousReceipt(fromReceipt);
-    if (fromReceipt) setHosted(fromReceipt);
-  }
-  const [registry, setRegistry] = useState<'loading' | 'loaded' | 'failed'>('loading');
-  const [attempt, setAttempt] = useState(0);
   const [requested, setRequested] = useState({ section, navigation });
   const [selected, setSelected] = useState(section);
   /* The ask the Sign-off step opened: its card comes first until the next
@@ -126,6 +102,12 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     setSelected(section);
     setOpenedAsk(null);
   }
+  // A retained tab can outlive the launcher's terminal history.
+  const terminalVisible = active && (terminalAlone || selected === 'terminal');
+  /* Desktop main's registry tab of the agent, with the receipt standing for
+     it until the first read answers (useHostedAgent). */
+  const { hosted, registry, retry: readRegistryAgain, readAgain } = useHostedAgent(sessionId, terminalVisible, fromReceipt);
+  const running = Boolean(hosted?.running);
   const engine = accepted?.harness === 'codex_engine' ? accepted : row?.harness === 'codex_engine' ? {
     harness: row.harness, sessionId, workItemId: row.work_item_id, name: row.name, flowAgent: row.flow_agent,
   } : null;
@@ -138,74 +120,6 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const hostedClaude = !engine && harness === 'claude_code';
   /* A Claude Code or Codex tab agent's Chat reads its session's events. */
   const hostedChat = !engine && (harness === 'claude_code' || harness === 'codex_tab') ? harness : null;
-  // A retained tab can outlive the launcher's terminal history.
-  const terminalVisible = active && (terminalAlone || selected === 'terminal');
-  /* The tab reads the registry again when main changes this agent without a
-     push the tab merges. A restore relaunches the agent without an 'opened'
-     broadcast, so it never takes over the view at boot. A tab that holds no
-     running process reads again once, when main says the restore's row is
-     confirmed or, from a shell that predates that push, when this agent's
-     output starts. End agent on an agent whose process already exited turns
-     its Resume off in main, which pushes nothing for it. */
-  const [rereads, setRereads] = useState(0);
-  const readAgain = () => setRereads(count => count + 1);
-  const running = Boolean(hosted?.running);
-  useEffect(() => {
-    if (running) return;
-    const relaunched = (id: string) => {
-      if (id !== sessionId) return;
-      stopData();
-      stopRelaunched?.();
-      setRereads(count => count + 1);
-    };
-    const stopData = factoryLaunch.onData(relaunched);
-    const stopRelaunched = factoryLaunch.onRelaunched?.(relaunched);
-    return () => {
-      stopData();
-      stopRelaunched?.();
-    };
-  }, [running, sessionId]);
-  /* While the agent runs, main says `relaunched` when it changed what the
-     page shows of the running launch, such as a plan's restart
-     (HostedAgentInfo.planRestart) or a plan's go it didn't type
-     (HostedAgentInfo.untypedPlanGo), and the tab reads the registry again. */
-  useEffect(() => {
-    if (!running) return;
-    return factoryLaunch.onRelaunched?.((id) => { if (id === sessionId) setRereads(count => count + 1); });
-  }, [running, sessionId]);
-  useEffect(() => {
-    let live = true;
-    let lastExit: { running: false; exitCode: number | null; resumable: boolean } | null = null;
-    let openedSinceRead = false;
-    /* `resumable`: the process exited without Cowork asking, so the tab
-       offers Resume. An older shell omits it. */
-    const stop = factoryLaunch.onExit((id, code, resumable) => {
-      if (id !== sessionId) return;
-      const exit = { running: false as const, exitCode: code, resumable: resumable === true };
-      lastExit = exit;
-      setHosted(previous => previous && { ...previous, ...exit });
-    });
-    const stopOpened = factoryLaunch.onOpened(agent => {
-      if (agent.sessionId !== sessionId) return;
-      openedSinceRead = true;
-      lastExit = null;
-      setHosted(agent);
-    });
-    void factoryLaunch.agents().then(rows => {
-      if (!live) return;
-      const found = rows.find(candidate => candidate.sessionId === sessionId);
-      if (!openedSinceRead) {
-        setHosted(previous => {
-          if (!found) return null;
-          if (previous?.launchSeq !== undefined && found.launchSeq !== undefined && previous.launchSeq > found.launchSeq) return previous;
-          const merged = { ...previous, ...found };
-          return lastExit ? { ...merged, ...lastExit } : merged;
-        });
-      }
-      setRegistry('loaded');
-    }).catch(() => { if (live) setRegistry('failed'); });
-    return () => { live = false; stop(); stopOpened(); };
-  }, [sessionId, fromReceipt, attempt, terminalVisible, rereads]);
   /* An Anton agent runs in the sidecar, so desktop main's registry never
      lists it, and its receipt stands for it until its row arrives. A Claude
      Code or Codex tab receipt stands only while the registry holds the
@@ -256,8 +170,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
 
   const retry = () => {
     load.retry();
-    setRegistry('loading');
-    setAttempt(previous => previous + 1);
+    readRegistryAgain();
   };
   if (!mindsHubAccess && (outcome === 'error' || outcome === 'missing')) return <Alert role="alert" variant="danger" actions={<>
     <Button size="sm" onClick={retry}>{t('launch.retry')}</Button>
@@ -276,22 +189,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const storedStep = item ? agentStep(item, workItemAgents(item, new Map(sessions.map(agent => [agent.session_id, agent])),
     sessions.filter(agent => agent.work_item_id === item.id)), { session_id: sessionId, flow_agent: flowAgent }) : null;
   const currentStep = shownStep(flowAgent, item?.work_kind, storedStep);
-  const ends = hosted && !hosted.running;
-  /* A Codex tab's trust step opened Codex with no start line, so its
-     Terminal offers the trust step's button, running or exited, and never
-     the agent's own Resume. */
-  const trustStep = hosted?.trustStep === true && row?.group !== 'ended';
-  /* End agent shows while the agent runs, and also after its process exited
-     without Cowork asking, or after its trust step's process exited, since
-     the agent still holds its worktree. Resume shows beside it unless a
-     records delete took the closed launch a Resume relaunches. That delete
-     drops the row's `resume` action (`delete_session_records` in
-     cowork-server's cowork/factory/records_delete.py), and the sidecar
-     answers every Resume with 409 `not_resumable`. A delete while the
-     process still ran keeps its launch and the row's `resume`, so a Resume
-     after its exit relaunches the kept conversation. */
-  const exitedAlone = Boolean(ends && (hosted.resumable || trustStep)) && row?.group !== 'ended';
-  const resumable = !mindsHubAccess && exitedAlone && !trustStep && !(row?.records_deleted && row.action_code !== 'resume');
+  /* How the process ended, and whether a relaunch can bring the agent back
+     (agentExit), which the work item's stage row reads the same way. */
+  const { ends, trustStep, exitedAlone, resumable } = agentExit(hosted, row, Boolean(mindsHubAccess));
   /* The page shows one Resume. A row the note Resume covers
      (offersNoteResume) opens its note first, away from a trust step, whose
      Terminal offers its own button; the coordinator's page shows that
@@ -308,7 +208,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      Ended, with the restart line as its title. */
   const restarting = hosted?.planRestart ? planRestartingLine(t, title, hosted.planRestart) : null;
   const state = restarting !== null ? t('agent.restarting') : row?.line_code === 'ended_by_user' ? t('agent.ended')
-    : ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
+    : ends && hosted ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
     : row?.state === 'needs_you' ? translateAgents('state.needs_you') : row?.state ? translateInbox('agentStates.' + row.state)
       : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
   /* A page that shows only the agent's terminal, as the coordinator's does, has no Chat or Messages. */

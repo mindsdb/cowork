@@ -209,6 +209,7 @@
     "jev": "Jev",
     "modelLabel": "Modèle :",
     "subtitle": "Sert à router et à décider des actions dans l'agent.",
+    "notSaved": "Impossible d'enregistrer le modèle de décision ({error}). Réessayez.",
     "showMore": "Afficher plus",
     "showLess": "Afficher moins"
   }
