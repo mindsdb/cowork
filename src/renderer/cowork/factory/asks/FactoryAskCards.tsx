@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useId, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useId, useState, type ReactElement, type ReactNode } from 'react';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type WorkItemMode } from '../../../../shared/factory-contract';
 import { isAntonRefusal, isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
 import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
@@ -12,6 +12,7 @@ import { agentTitle } from '../agents/agentsLabels';
 import { readFirstStart, readLaunchOpening, type LaunchOpening } from '../start/firstStart';
 import { usePendingAgent } from '../start/HostedStartComposer';
 import { useOpening } from '../start/useFirstStart';
+import { AskCardsInFull } from './askCardsInFull';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { AskRows } from './AskRow';
 import { NO_KEPT_STARTS, startAnswered, startDone, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
@@ -184,7 +185,8 @@ function SavedGoCard({ note, onDone, ...card }: AskCardProps & { note: ReactNode
 export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, autoStarts, onOpenWorkItem, terminalBelow,
   layout = 'cards', extraRows = [], foldRepeated = true }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
-  const rows = layout === 'rows';
+  const inFull = useContext(AskCardsInFull);
+  const rows = layout === 'rows' && !inFull;
   const groupOf = (ask: FactoryAsk) => (foldRepeated ? repeatedGroup(ask) : null);
   /* A Stop here on a card here waits for its close in this list, since its
      Sign off closes the card, and a wait the sidecar doesn't answer in time
@@ -341,12 +343,13 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   }
 
   /* Cards wait for Stop here's close in this list too, and its timeout's
-     row shows above them. */
+     row shows above them. In full, an answered ask leaves, as it leaves the
+     rows it stands for. */
   if (!rows) {
     return <StopHereScope.Provider value={stopHereScope}>
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2 empty:hidden">
         {stopHereRows.length > 0 && <AskRows count={stopHereRows.length}>{stopHereRows.map(extra => extra.row)}</AskRows>}
-        {sorted.map(ask => render(ask, false))}
+        {(inFull ? sorted.filter(ask => ask.state === 'open') : sorted).map(ask => render(ask, false))}
       </div>
     </StopHereScope.Provider>;
   }

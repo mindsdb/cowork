@@ -117,3 +117,38 @@ describe('a call refused for want of credits (ENG-4923)', () => {
   });
 });
 
+
+describe('the voice call card: stop, activity and updates (ENG-5766)', () => {
+  it('shows a Stop that hangs up at once while the call listens', async () => {
+    const c = call();
+    render(<VoiceCallWindow call={c} />);
+    expect(screen.getByText('Listening')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop listening and end the call' }));
+    expect(c.hangUp).toHaveBeenCalled();
+  });
+
+  it('has no Stop once the microphone is off', () => {
+    render(<VoiceCallWindow call={call({ micOn: false })} />);
+    expect(screen.queryByRole('button', { name: 'Stop listening and end the call' })).not.toBeInTheDocument();
+  });
+
+  it('faded out but still listening, keeps Listening and Stop in sight and in reach', async () => {
+    const c = call({ lingering: true });
+    render(<VoiceCallWindow call={c} />);
+    const pill = screen.getByRole('status');
+    expect(pill).toHaveTextContent('Listening');
+    expect(pill.closest('[inert]')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop listening and end the call' }));
+    expect(c.hangUp).toHaveBeenCalled();
+  });
+
+  it("shows the call's current step, and a tap asks for a spoken update", async () => {
+    const c = call({ giveUpdate: vi.fn(() => true) });
+    const { rerender } = render(<VoiceCallWindow call={c} activity={{ step: 'Opening booking.com', request: 'Book a hotel', count: 1 }} />);
+    expect(screen.getByText('Now: Opening booking.com')).toBeInTheDocument();
+    await userEvent.click(screen.getByTitle('Tap for a spoken update'));
+    expect(c.giveUpdate).toHaveBeenCalled();
+    rerender(<VoiceCallWindow call={c} activity={{ step: '', request: 'Book a hotel', count: 1 }} />);
+    expect(screen.getByText('On it: Book a hotel')).toBeInTheDocument();
+  });
+});

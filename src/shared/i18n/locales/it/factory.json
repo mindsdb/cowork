@@ -1355,7 +1355,6 @@
     "projectSettings": "Impostazioni del progetto"
   },
   "workspace": {
-    "splitView": "Vista divisa",
     "inboxOptions": "Opzioni di Posta in arrivo",
     "closeSplit": "Chiudi la vista divisa",
     "resizePanes": "Ridimensiona i riquadri",
@@ -2070,7 +2069,6 @@
   "history": {
     "tab": "Cronologia",
     "title": "Le tue risposte a {agent}",
-    "titleWorkItem": "Le tue risposte su questo elemento di lavoro",
     "order": "· prima le più recenti",
     "empty": "Ancora nessuna risposta. Ogni richiesta a cui rispondi finisce qui.",
     "loading": "Caricamento delle tue risposte…",

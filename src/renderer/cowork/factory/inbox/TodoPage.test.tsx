@@ -150,7 +150,7 @@ function Page({ state, load = {}, onOpenPage, onOpenAgent }: PageProps) {
         onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} navigationActive visible connected />
     </div>
     <FactoryKeysHost pageVisible inbox={{ view: { kind: 'item', id: ID }, latest, load: { snapshot: state } }} />
-    <WorkItemLifecycleHost storeKey="account-a" inbox={{ latest, applyUpdates: vi.fn(), load: inboxLoad }} showPending={false} />
+    <WorkItemLifecycleHost storeKey="account-a" inbox={{ latest, applyUpdates: vi.fn(), moveItems: vi.fn(), clearMoves: vi.fn(), load: inboxLoad }} showPending={false} />
   </FactoryWorkItemActions></ToastProvider>;
 }
 

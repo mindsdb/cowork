@@ -435,8 +435,11 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   const picks = !serverOnline && showCachedPages ? defaultPreferences : prefs.picks;
   const { kind_tab: filter, work_item_id: itemId, unread_only: unreadOnly } = picks;
   const pendingOpen = useRef<{ id: string; epoch: number | undefined } | null>(null);
+  /* The pages the standalone Library opened, the shown one last. Each holds
+     the version its page first showed, which the page's line about a saved
+     version counts from, once the page's first read answers. */
   const [history, setHistory] = useState<{
-    id: string; openedVersion: number; unlisted?: PageSummary; epoch?: number; scrollTop?: number;
+    id: string; openedVersion?: number; unlisted?: PageSummary; epoch?: number; scrollTop?: number;
   }[]>([]);
   const [linked, setLinked] = useState<{ detail: PageDetail; listRead?: number; fileRead?: number; epoch?: number } | null>(null);
   const list = useRef<HTMLElement>(null);
@@ -600,6 +603,14 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     if (!active) markedVisit.current = null;
   }, [active]);
   const onDisplayed = useCallback((detail: PageDetail) => {
+    /* A page opened from its row takes the version its first read showed,
+       never the row's: the row of a file Cowork hadn't read says version 0
+       while that read took version 1. */
+    setHistory(entries => {
+      const shown = entries.at(-1);
+      return shown?.id === detail.page_id && shown.openedVersion === undefined
+        ? [...entries.slice(0, -1), { ...shown, openedVersion: detail.version }] : entries;
+    });
     const open = pendingOpen.current;
     const newVisit = markedVisit.current?.navigation !== navigation || markedVisit.current?.readVisit !== readVisit;
     if ((open?.id === detail.page_id && open.epoch === epoch) || (active && workspaceId === detail.page_id && newVisit)) {
@@ -708,7 +719,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     returnFocusId.current = page.page_id;
     pendingOpen.current = { id: page.page_id, epoch };
     setLinked(null);
-    setHistory([{ id: page.page_id, openedVersion: page.head_version, epoch }]);
+    setHistory([{ id: page.page_id, epoch }]);
   }
   /* A file that now holds what Cowork can't keep isn't missing, so its line
      leaves the list. While the list still shows, the page opens instead: it
@@ -797,7 +808,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   const missingFiles = missing.length > MISSING_LINES_UP_TO ? [<MissingFilesLine key="count" count={missing.length} />]
     : missing.map(page => <MissingFileLine key={page.page_id}
       title={page.title} named restoreDisabled={!serverOnline || files.busy.has(page.page_id)}
-      onRestoreFile={() => restoreListedFile(page)}
+      onRestoreFile={page.head_version > 0 ? () => restoreListedFile(page) : undefined}
       onRemove={isDeletable(page.kind) ? () => movePageFromList(page, 'trashed') : undefined}
       removeDisabled={!serverOnline || moving.has(page.page_id)} />);
   /* Every work item a page names, archived pages too (listedItemTitles), so a

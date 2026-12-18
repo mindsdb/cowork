@@ -18,7 +18,7 @@ import { diagnostic } from '../shared/diagnostics';
 // icon) is set at build time — see scripts/channel-identity.mjs.
 
 import { app } from 'electron';
-import { buildKind } from './cowork-home';
+import { buildKind, devUserDataDir } from './cowork-home';
 import { devRun } from './dev-run';
 import { channelAppName } from './channels';
 import { startCrashReporter } from './crash-reporter';
@@ -27,6 +27,15 @@ const kind = buildKind();
 if (kind !== 'prod') {
   app.setName(channelAppName(kind, devRun()));
   diagnostic("main.app-identity", "INFO", "app_identity_build_kind_app_name_userdata_isolated", `[app-identity] build kind "${kind}" → app name "${app.getName()}" (userData isolated)`);
+}
+
+// An unpackaged run with its own COWORK_DEV_HOME keeps its Electron data
+// there too, so its single-instance lock doesn't hand over to another
+// checkout's window.
+const devUserData = devUserDataDir(app.commandLine.hasSwitch('user-data-dir'));
+if (devUserData) {
+  app.setPath('userData', devUserData);
+  diagnostic("main.app-identity", "INFO", "app_identity_dev_home_userdata", `[app-identity] userData in COWORK_DEV_HOME: ${devUserData}`);
 }
 
 startCrashReporter();

@@ -6,7 +6,8 @@ import Button from '../../components/ui/Button';
 import { useConfirm } from '../../components/ConfirmModal';
 import { LoadError } from './LoadError';
 import {
-  restoreFile, type FileRestore, type FileRestoreResult, type PageDetail, type PageFileState, type PageSummary, type WatcherStopped,
+  restoreFile, type FileRestore, type FileRestoreResult, type PageDetail, type PageFileState, type PageSummary, type UnkeptFileState,
+  type WatcherStopped,
 } from './pages';
 import { formatMegabytes } from './sourcePages';
 
@@ -87,6 +88,27 @@ export function useReadOnlyReason(state: PageFileState | null | undefined): stri
   return null;
 }
 
+/* Each refused first read's words, as the ask cards word the same
+   refusals: the reason, and what to do so the page opens. */
+const FIRST_READ_REFUSALS: Readonly<Record<UnkeptFileState, string>> = {
+  not_text: 'file.firstRead.notText',
+  unreadable: 'file.firstRead.unreadable',
+  link: 'file.firstRead.link',
+  too_large: 'file.firstRead.tooLarge',
+};
+
+/* A page that has no version yet, whose first read the sidecar refused
+   because Cowork can't keep its file as version 1. A read of the same file
+   gets the same refusal, so the line offers no Retry: the person fixes the
+   file and opens the page again, which reads it again. With no version to
+   write back, the line offers no Restore file. */
+export function FirstReadRefusedLine({ state }: { state: UnkeptFileState }) {
+  const { t } = useTranslation('factoryLibrary');
+  return <Alert variant="warning" role="status">
+    {t(FIRST_READ_REFUSALS[state], { limit: formatMegabytes(LIBRARY_MAX_BODY_BYTES, 1024 * 1024, currentLocale()) })}
+  </Alert>;
+}
+
 /* The stopped watch's folder, named relative to the project's Library
    folder, or the Library folder itself when the sidecar names it ".". */
 export function WatcherStoppedNotice({ stopped }: { stopped: WatcherStopped }) {
@@ -104,7 +126,9 @@ interface MissingFileLineProps {
   /* Names the page on each button, for a list that holds several lines. */
   named?: boolean;
   restoreDisabled: boolean;
-  onRestoreFile: () => void;
+  /* Writes the head version back to the file. Absent for a page with no
+     version yet (head_version 0), which has nothing to write back. */
+  onRestoreFile?: () => void;
   /* Archives the page. Absent for a kind the Library keeps. */
   onRemove?: () => void;
   removeDisabled?: boolean;
@@ -119,8 +143,8 @@ export function MissingFileLine({
   const { t } = useTranslation('factoryLibrary');
   const label = (text: string) => named ? text + ' · ' + title : undefined;
   return <Alert variant="warning" role="status" actions={<>
-    <Button size="sm" disabled={restoreDisabled} focusableWhenDisabled aria-label={label(t('file.restore'))}
-      onClick={onRestoreFile}>{t('file.restore')}</Button>
+    {onRestoreFile && <Button size="sm" disabled={restoreDisabled} focusableWhenDisabled aria-label={label(t('file.restore'))}
+      onClick={onRestoreFile}>{t('file.restore')}</Button>}
     {onRemove && <Button size="sm" variant="subtle" disabled={removeDisabled} aria-label={label(t('file.remove'))}
       onClick={onRemove}>{t('file.remove')}</Button>}
   </>}>{t('file.missing', { title })}</Alert>;

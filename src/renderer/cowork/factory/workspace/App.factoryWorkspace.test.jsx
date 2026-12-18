@@ -1649,10 +1649,14 @@ describe('a notification click', { timeout: 30_000 }, () => {
 
     act(() => spies.openNotification({ kind: 'work-item', workItemId: workItemUuid(2), askId: 'proposal', openedSeq: 38 }));
 
-    expect(screen.queryByRole('tab', { name: 'Terminal' })).toBeNull();
+    /* The work item's page replaces the agent's, on its Overview. */
+    expect(await screen.findByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: 'Chat', selected: true })).toBeNull();
     expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
-    expect(await screen.findByRole('group', { name: /Review this change$/ })).toBeVisible();
-    expect(screen.getAllByRole('group', { name: /Review this change$/ })).toHaveLength(1);
+    /* The notification opens the stage row's answers, where the proposal shows once, as its full card. */
+    const answers = within(await screen.findByRole('dialog', { name: 'What Build asks' }));
+    expect(await answers.findByRole('heading', { name: 'Review this change' })).toBeVisible();
+    expect(screen.getAllByRole('heading', { name: 'Review this change' })).toHaveLength(1);
     /* A Claude Code agent's ask opens that agent on its Terminal as one step, with the card above. */
     act(() => spies.openNotification({ kind: 'agent', workItemId: workItemUuid(2), sessionId: 'b1', askId: 'permission', openedSeq: 39 }));
     expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();

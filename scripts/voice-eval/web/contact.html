@@ -1,0 +1,11 @@
+<!doctype html><html><head><title>Acme Support: Contact us</title><style>body{font-family:sans-serif;margin:24px} label{display:block;margin:8px 0}</style></head>
+<body><nav><a href="#">Help center</a> · <a href="#">Status</a> · <a href="#">Contact us</a></nav>
+<h1>Contact support</h1>
+<form onsubmit="event.preventDefault();document.getElementById('ok').hidden=false">
+<label>Your name <input name="name" aria-label="Your name"></label>
+<label>Email <input type="email" name="email" aria-label="Email"></label>
+<label>Topic <select aria-label="Topic"><option>Billing</option><option>Technical</option><option>Other</option></select></label>
+<label>Message <textarea aria-label="Message" rows="4"></textarea></label>
+<label><input type="checkbox"> Send me a copy</label>
+<button type="submit">Send message</button> <button type="reset">Clear</button>
+</form><p id="ok" hidden>Thanks, we got it.</p></body></html>

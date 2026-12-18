@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readGalleryManifest, fetchGalleryManifest, galleryManifestUrl, GALLERY_MANIFEST_TIMEOUT_MS } from './galleryManifest';
-import { filterGallery, matchesQuery, sampleEntries, ALL_CATEGORIES } from './galleryFilter';
+import { filterGallery, finishedEntries, listUseCases, matchesQuery, sampleEntries, ALL_CATEGORIES } from './galleryFilter';
 import { TASK_MODES } from '../taskmodes/taskModes';
 import { startsNow, galleryOffered, forgetGallerySettled, runMinutes } from './galleryRules';
 
@@ -336,5 +336,31 @@ describe('releasesUseCase', () => {
     expect(releasesUseCase({ draft: '   ', attachmentCount: 0 })).toBe(true);
     expect(releasesUseCase({ draft: 'A deck on Q3', attachmentCount: 0 })).toBe(false);
     expect(releasesUseCase({ draft: '', attachmentCount: 1 })).toBe(false);
+  });
+});
+
+describe('a use case shown through its examples', () => {
+  const kpi = entry({ id: 'track-monthly-kpis-across-departments', mode: 'visualization', title: 'Build a KPI dashboard' });
+  const rates = entry({ id: 'a-report-that-updates-itself', mode: 'reports', title: 'A report that updates itself' });
+  const manifest = read({ ...RAW, entries: [...RAW.entries, kpi, rates] });
+
+  it('lists an example it shares with another use case as its own, in the order of its samples', () => {
+    const finished = finishedEntries(manifest, 'reports');
+    expect(finished.map((e) => [e.id, e.mode.id])).toEqual([
+      ['a-report-that-updates-itself', 'reports'], ['track-monthly-kpis-across-departments', 'reports'],
+    ]);
+    expect(finishedEntries(manifest, 'visualization').map((e) => e.id)).toContain('track-monthly-kpis-across-departments');
+    expect(sampleEntries('reports', manifest).map((e) => e.sample)).not.toContain(finished[1].sample);
+  });
+
+  it('is listed among the use cases only once it has an example to show', () => {
+    expect(listUseCases(manifest).map((item) => [item.mode.id, item.starts, item.examples])).toEqual([['slides', 3, 0], ['reports', 0, 2], ['email', 0, 1]]);
+    expect(listUseCases(read()).map((item) => item.mode.id)).toEqual(['slides', 'email']);
+    expect(listUseCases(read({ ...RAW, entries: RAW.entries.slice(1) })).map((item) => item.mode.id)).toEqual(['slides']);
+  });
+
+  it('shows a prospect example under Email too, after the examples the email links open', () => {
+    expect(finishedEntries(read(), 'email').map((e) => [e.id, e.mode.id])).toEqual([['research-a-prospect-and-draft-outreach', 'email']]);
+    expect(finishedEntries(read(), 'wide-research').map((e) => e.id)).toContain('research-a-prospect-and-draft-outreach');
   });
 });

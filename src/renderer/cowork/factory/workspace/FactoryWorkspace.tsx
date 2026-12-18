@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Columns2, Folder, MoreHorizontal, PanelRightClose } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Folder, MoreHorizontal, PanelRightClose } from 'lucide-react';
 
 import { useTranslation } from '../../../lib/i18n';
 import { StatusDot } from '../../components/collection/StatusDot';
@@ -195,7 +195,6 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
         case 'w': run = panes.closeSecondPane; break;
         case '[': run = () => panes.history(-1); break;
         case ']': run = () => panes.history(1); break;
-        case '\\': run = panes.split; break;
       }
       if (!run) return;
       event.preventDefault();
@@ -280,11 +279,11 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
     </span> },
   ];
 
-  const inboxMenuItems = (): MenuItem[] => [
-    ...(onStartWork ? [{ key: 'start', icon: <Icon of={START_WORK_GLYPH} size={16} />, label: t('workspace.startWork'),
-      hint: START_WORK_SHORTCUT, onClick: onStartWork }] : []),
-    { key: 'split', icon: <Icon of={Columns2} size={16} />, label: t('workspace.splitView'), hint: shortcut('\\'),
-      disabled: split, onClick: panes.split },
+  /* The Inbox's options: Start work, while something starts work. The bar
+     offers no Split view: a split opens when a view opens in the other pane,
+     and closes from its second pane's bar or with Cmd-W. */
+  const inboxMenuItems = (start: () => void): MenuItem[] => [
+    { key: 'start', icon: <Icon of={START_WORK_GLYPH} size={16} />, label: t('workspace.startWork'), hint: START_WORK_SHORTCUT, onClick: start },
   ];
 
   /* The breadcrumb: the work item, project or list the view belongs to, as a
@@ -315,7 +314,7 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
         className={`factory-workspace__crumb-icon${route.kind === 'inbox' ? ' factory-workspace__crumb-icon--inbox' : ''}`} />}
       <span className="factory-workspace__crumb-here" aria-current="page">{title(route)}</span>
       {mark && <EditMark mark={mark} />}
-      {route.kind === 'inbox' && <button type="button" className="icon-btn factory-workspace__crumb-more"
+      {route.kind === 'inbox' && onStartWork && <button type="button" className="icon-btn factory-workspace__crumb-more"
         aria-label={t('workspace.inboxOptions')} aria-haspopup="menu" aria-expanded={inboxMenu?.pane === pane}
         data-open={inboxMenu?.pane === pane || undefined}
         onClick={event => setInboxMenu({ pane, anchor: event.currentTarget })}>
@@ -327,7 +326,6 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
     if (route.kind !== 'welcome') return <PanelLookProvider value={panelLook(context.visible)}>{renderRoute(route, context)}</PanelLookProvider>;
     return <FactoryStartColumn title={t('workspace.welcomeTitle')}>{startBox}</FactoryStartColumn>;
   };
-  const splitLabel = t('workspace.splitView');
   const closeLabel = t('workspace.closeSplit');
   return (
     <div className="factory-workspace">
@@ -382,9 +380,6 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
                 {breadcrumb(index, route)}
                 <BarMenuSlot pane={index} onSlot={barMenuSlot} />
                 <span className="factory-workspace__bar-end">
-                  {!split && <button type="button" className="icon-btn factory-workspace__nav factory-workspace__split"
-                    aria-label={splitLabel} title={`${splitLabel} (${shortcut('\\')})`} onClick={panes.split}>
-                    <Icon of={Columns2} size={16} /></button>}
                   {split && last && <button type="button" className="icon-btn factory-workspace__nav factory-workspace__split"
                     aria-label={closeLabel} title={`${closeLabel} (${shortcut('W')})`} onClick={panes.closeSecondPane}>
                     <Icon of={PanelRightClose} size={16} /></button>}
@@ -425,8 +420,8 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
       {menu && layout.panes[menu.pane] && <Menu open anchor={menu.anchor} align="start" width={270}
         ariaLabel={t('workspace.backTo')} items={menuItems(menu.pane)}
         onClose={() => { setMenu(null); if (hold.current) hold.current.opened = false; }} />}
-      {inboxMenu && <Menu open anchor={inboxMenu.anchor} align="start" ariaLabel={t('workspace.inboxOptions')}
-        items={inboxMenuItems()} onClose={() => setInboxMenu(null)} />}
+      {inboxMenu && onStartWork && <Menu open anchor={inboxMenu.anchor} align="start" ariaLabel={t('workspace.inboxOptions')}
+        items={inboxMenuItems(onStartWork)} onClose={() => setInboxMenu(null)} />}
       {terminal && <>
         <ResizeHandle label={t('workspace.resizeTerminal')} vertical={false} min={TERMINAL_HEIGHT.min} max={TERMINAL_HEIGHT.max}
           value={terminalPanelHeight} step={TERMINAL_HEIGHT.step} onChange={terminalHeight.set} />

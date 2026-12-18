@@ -386,3 +386,43 @@
   height: 30px;
   border-radius: 12px;
 }
+
+/* A run of items in one step of the agent's flow (stepGroups). Its header
+   sticks to the top of the transcript while the run is in view, over the
+   items that scroll under it, so it takes the surface the Chat sits on: the
+   page's, or the one its frame names in
+   --factory-chat-step-head-surface, as a work item's session window does. */
+.factory-chat__step-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 7px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--factory-chat-step-head-surface, var(--bg));
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.factory-chat__step-check {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.factory-chat__step-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.factory-chat__step-state {
+  color: var(--ink-3);
+  font-weight: 400;
+}

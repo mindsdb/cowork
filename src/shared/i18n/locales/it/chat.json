@@ -291,7 +291,15 @@
       "makePage": "Trasformarlo in una pagina",
       "schedule": "Eseguirlo a intervalli regolari",
       "scheduled": "“{title}” pianificata",
-      "scheduledDone": "Pianificato ✓"
+      "scheduledDone": "Pianificato ✓",
+      "keepUpdated": "Tenerlo aggiornato ogni lunedì",
+      "anotherTopic": "Farne uno su un altro argomento",
+      "forWhatISell": "Fallo per ciò che vendo",
+      "forMyProduct": "Scrivine una per il mio prodotto",
+      "withMyEmail": "Fallo con la mia email",
+      "saveDrafts": "Salva come bozze nella mia email",
+      "newLeads": "Aggiungine di nuovi ogni giorno feriale",
+      "followUpsWeekdays": "Controllare ogni mattina dei giorni feriali"
     }
   },
   "composer": {
@@ -354,7 +362,8 @@
       "noConnectors": "Ancora nessun connettore. Aggiungine uno in {link}.",
       "connectAppsAndData": "Connetti app e dati",
       "enableConnector": "Attiva {name} per questa chat",
-      "disableConnector": "Disattiva {name} per questa chat"
+      "disableConnector": "Disattiva {name} per questa chat",
+      "sharedWithYou": "Condiviso con te"
     },
     "stop": "Interrompi generazione",
     "send": "Invia",
@@ -636,6 +645,54 @@
         }
       }
     },
+    "reports": {
+      "pillLabel": "Report",
+      "chipLabel": "Report",
+      "placeholder": "Su cosa vuoi un report?",
+      "summary": "Risposte, report e dashboard da condividere tramite link e tenere aggiornati.",
+      "samples": {
+        "0": "Un report che si aggiorna da solo",
+        "1": "Scopri perché le vendite sono calate",
+        "2": "Monitora i KPI mensili di tutti i reparti",
+        "3": "Confronta le vendite di questo mese con quelle del mese scorso",
+        "4": "Crea una dashboard di marketing con filtri"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Guarda un report che si aggiorna da solo"
+        },
+        "analyze": {
+          "heading": "Guarda cosa potrebbero dirti i tuoi dati"
+        },
+        "dashboard": {
+          "heading": "Guarda una dashboard creata in un minuto"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "Email",
+      "chipLabel": "Email",
+      "placeholder": "A chi scrivi, e perché?",
+      "summary": "Campagne, prime email e solleciti, pronti da inviare.",
+      "samples": {
+        "0": "Trova nuovi contatti e scrivi la prima email",
+        "1": "Scrivi il lancio di un prodotto in quattro email",
+        "2": "Trova le email a cui nessuno ha risposto",
+        "3": "Fai ricerche su un potenziale cliente e prepara un primo contatto",
+        "4": "Crea una lista di lead in ordine di priorità"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Guarda i tuoi prossimi clienti trovati per te"
+        },
+        "marketing": {
+          "heading": "Guarda un'intera campagna email scritta per te"
+        },
+        "follow-ups": {
+          "heading": "Guarda quali email hanno bisogno di un sollecito"
+        }
+      }
+    },
     "website": {
       "pillLabel": "Crea sito web",
       "chipLabel": "Sito web",
@@ -911,7 +968,12 @@
     "needsCredits": "Devi aggiungere crediti al tuo account per usare la modalità vocale.",
     "needsCreditsMobile": "La modalità vocale richiede crediti sul tuo account.",
     "addCredits": "Aggiungi crediti",
-    "askAdmin": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi."
+    "askAdmin": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
+    "stop": "Ferma",
+    "stopListening": "Smetti di ascoltare e chiudi la chiamata",
+    "tapForUpdate": "Tocca per un aggiornamento a voce",
+    "activityStep": "Ora: {step}",
+    "activityRequest": "Ci sto lavorando: {request}"
   },
   "connectorDraft": {
     "notSaved": "Modello di connettore · non salvato",

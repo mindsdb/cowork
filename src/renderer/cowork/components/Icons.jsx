@@ -26,6 +26,7 @@ import {
   Building2,
   CalendarClock,
   ChartColumn,
+  FileChartColumn,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -253,6 +254,7 @@ const Ico = {
   appWindow:    ico(AppWindow),
   table:        ico(Table),
   chartColumn:  ico(ChartColumn),
+  report:       ico(FileChartColumn),
   telescope:    ico(Telescope),
   // Save — thinking-step marker (mdb-ai adapter `step.icon` string).
   save:     ico(Save),

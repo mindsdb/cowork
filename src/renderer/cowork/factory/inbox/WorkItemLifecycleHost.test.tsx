@@ -7,10 +7,11 @@ import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
 import { requestTodoStart } from '../start/todoStart';
 import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
-import { buildEntries, type InboxSnapshot } from './inboxModel';
+import { buildEntries, type InboxEntry, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { MalformedBody } from '../health/parseHelpers';
-import { agent, DRAFT_PR, minutesAgo, snapshot, workItem } from './inboxFixtures';
+import { agent, ask, DRAFT_PR, minutesAgo, snapshot, workItem } from './inboxFixtures';
 import { parseWorkItemCloseCheck, type CloseCheck, type UnpushedBranch } from './workItemLifecycle';
+import { usePendingMoves, withMoves } from './useFactoryInbox';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
 vi.mock('../start/todoStart', () => ({ requestTodoStart: vi.fn() }));
@@ -23,6 +24,8 @@ const items = [workItem(12), workItem(14)];
 const ids = items.map(item => item.id);
 const retry = vi.fn();
 const applyUpdates = vi.fn();
+const moveItems = vi.fn();
+const clearMoves = vi.fn();
 const latest = buildEntries(snapshot({ work_items: items }));
 
 function response(fields: Partial<CloseCheck> = {}) {
@@ -60,7 +63,8 @@ function Single() {
 function host(entries = latest, showPending = false, storeKey = 'account-a', live = true, inboxSnapshot: InboxSnapshot | null = null) {
   return <ToastProvider><FactoryWorkItemActions>
     <WorkItemBulkBar ids={ids} onClear={vi.fn()} /><Single />
-    <WorkItemLifecycleHost storeKey={storeKey} inbox={{ latest: entries, applyUpdates, load: { retry, stale: false, failed: false, live, snapshot: inboxSnapshot } }}
+    <WorkItemLifecycleHost storeKey={storeKey} inbox={{ latest: entries, applyUpdates, moveItems, clearMoves,
+      load: { retry, stale: false, failed: false, live, snapshot: inboxSnapshot } }}
       showPending={showPending} />
   </FactoryWorkItemActions></ToastProvider>;
 }
@@ -832,7 +836,8 @@ function TodoButtons({ id = todo.id }: { id?: string }) {
 function todoHost(entries = buildEntries(snapshot({ work_items: [todo, items[0]] })), id = todo.id) {
   return <ToastProvider><FactoryWorkItemActions>
     <TodoButtons id={id} />
-    <WorkItemLifecycleHost storeKey="account-a" inbox={{ latest: entries, applyUpdates, load: { retry, stale: false, failed: false, live: true, snapshot: null } }} showPending={false} />
+    <WorkItemLifecycleHost storeKey="account-a" inbox={{ latest: entries, applyUpdates, moveItems, clearMoves,
+      load: { retry, stale: false, failed: false, live: true, snapshot: null } }} showPending={false} />
   </FactoryWorkItemActions></ToastProvider>;
 }
 const urls = () => vi.mocked(authFetch).mock.calls.map(([url]) => url);
@@ -887,4 +892,276 @@ it('names a to-do as a to-do when moving it fails', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
   expect(await screen.findByText('Could not update the to-do. Check its current state and try again.')).toBeVisible();
   expect(screen.queryByText(/Could not update the work item/)).toBeNull();
+});
+
+/* The host over the window's own pending-move layer (usePendingMoves), with
+   each work item's group as the side bar and the lists take it, and a Reopen
+   on each row. */
+const MOVE_STORE = { storeKey: 'account-a' };
+function Groups({ entries }: { entries: InboxEntry[] }) {
+  const actions = useWorkItemActions();
+  return <ul>{entries.map(({ item, standing }) => <li key={item.id} data-id={item.id} data-closed-reason={item.closed_reason ?? undefined}>
+    <span>{standing}</span><button onClick={() => actions.reopen?.(item.id)}>Reopen {item.title}</button>
+  </li>)}</ul>;
+}
+function Moving({ data, showPending = false, hosted = true }: { data: InboxSnapshot; showPending?: boolean; hosted?: boolean }) {
+  const layer = usePendingMoves(MOVE_STORE, data.epoch);
+  const entries = buildEntries(withMoves(data, layer.moves), undefined, layer.stopping);
+  return <ToastProvider><FactoryWorkItemActions>
+    <WorkItemBulkBar ids={ids} onClear={vi.fn()} /><Single /><TodoButtons /><Groups entries={entries} />
+    {hosted && <WorkItemLifecycleHost storeKey="account-a" showPending={showPending} inbox={{ latest: entries, applyUpdates,
+      moveItems: layer.moveItems, clearMoves: layer.clearMoves, load: { retry, stale: false, failed: false, live: true, snapshot: data } }} />}
+  </FactoryWorkItemActions></ToastProvider>;
+}
+const moveData = snapshot({ work_items: [...items, todo] });
+const standing = (id: string) => document.querySelector(`[data-id="${id}"] span`)?.textContent;
+const closedReason = (id: string) => document.querySelector(`[data-id="${id}"]`)?.getAttribute('data-closed-reason');
+/* The next request's answer, which waits until the test sends it. */
+function waiting() {
+  let settle!: (response: Response) => void;
+  let fail!: (cause: unknown) => void;
+  vi.mocked(authFetch).mockReturnValueOnce(new Promise((resolve, reject) => { settle = resolve; fail = reject; }));
+  return { answer: (answer: Response) => act(async () => settle(answer)), fail: (cause: unknown) => act(async () => fail(cause)) };
+}
+const closed = (item: InboxWorkItem, state: 'done' | 'dropped') => ({ ...item, state, closed_reason: state, updated_at: minutesAgo(1) });
+
+it.each([
+  ['the bulk bar’s Close', () => fireEvent.click(screen.getByTitle('Close (E)')), ids, 'done'],
+  ['the bulk bar’s Drop', () => fireEvent.click(screen.getByTitle('Drop (X)')), ids, 'dropped'],
+  ['a hand-off’s Close', () => fireEvent.click(screen.getByRole('button', { name: 'Finish hand-off' })), [ids[0]], 'done'],
+  ['Drop', () => fireEvent.click(screen.getByRole('button', { name: 'Drop first' })), [ids[0]], 'dropped'],
+  ['Mark done', () => fireEvent.click(screen.getByRole('button', { name: 'Mark done' })), [todo.id], 'done'],
+] as const)('moves the items of %s to their new group from the click, before the answer', async (_, click, moved, state) => {
+  const request = waiting();
+  render(<Moving data={moveData} />);
+  const before = moveData.work_items.map(item => standing(item.id));
+  click();
+  expect(authFetch).toHaveBeenCalledTimes(1);
+  expect(moveData.work_items.map((item, index) => standing(item.id) === (moved.includes(item.id) ? state : before[index])))
+    .toEqual(moveData.work_items.map(() => true));
+  for (const id of moved) expect(closedReason(id)).toBe(state);
+  await request.answer(response({ closed: state === 'done', dropped: state === 'dropped',
+    results: moveData.work_items.filter(item => moved.includes(item.id)).map(item => closed(item, state)) }));
+  for (const id of moved) expect(standing(id)).toBe(state);
+});
+
+it('puts a failed Close’s items back, and its toast says the update failed', async () => {
+  const request = waiting();
+  render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(ids.map(standing)).toEqual(['done', 'done']);
+  await request.fail(new TypeError('Failed to fetch'));
+  expect(ids.map(standing)).toEqual(['idle', 'idle']);
+  expect(await screen.findByText('Could not update the work item. Check its current state and try again.')).toBeVisible();
+});
+
+it('puts a refused Reopen back, and its toast gives the sidecar’s reason', async () => {
+  const request = waiting();
+  render(<Moving data={snapshot({ work_items: [closed(items[0], 'done'), items[1]] })} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen ' + items[0].title }));
+  expect(standing(ids[0])).toBe('idle');
+  await request.answer(Response.json({ detail: 'Branch retry-sync now belongs to another checkout.' }, { status: 409 }));
+  expect(standing(ids[0])).toBe('done');
+  expect(await screen.findByText('Branch retry-sync now belongs to another checkout.')).toBeVisible();
+});
+
+it('puts the items back as the confirm opens, and its Close moves them again before that answer', async () => {
+  const check = waiting();
+  render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(ids.map(standing)).toEqual(['done', 'done']);
+  await check.answer(response({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: findings.open_asks }));
+  const proceed = await screen.findByRole('button', { name: 'Close anyway' });
+  expect(ids.map(standing)).toEqual(['idle', 'idle']);
+  const commit = waiting();
+  fireEvent.click(proceed);
+  expect(authFetch).toHaveBeenCalledTimes(2);
+  expect(ids.map(standing)).toEqual(['done', 'done']);
+  await commit.answer(response({ results: items.map(item => closed(item, 'done')) }));
+  expect(ids.map(standing)).toEqual(['done', 'done']);
+});
+
+it('puts the items back on a stale answer', async () => {
+  const request = waiting();
+  render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByTitle('Drop (X)'));
+  expect(ids.map(standing)).toEqual(['dropped', 'dropped']);
+  await request.answer(response({ kind: 'stale', closed: false, results: [] }));
+  expect(ids.map(standing)).toEqual(['idle', 'idle']);
+});
+
+it('keeps the move through a snapshot older than the Close, and ends it once a snapshot carries the new state', async () => {
+  const done = items.map(item => closed(item, 'done'));
+  reply({ results: done });
+  const view = render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  view.rerender(<Moving data={snapshot({ work_items: [...items, todo] })} />);
+  expect(ids.map(standing)).toEqual(['done', 'done']);
+  expect(applyUpdates).not.toHaveBeenCalled();
+  view.rerender(<Moving data={snapshot({ work_items: [...done, todo] })} />);
+  expect(ids.map(standing)).toEqual(['done', 'done']);
+  expect(applyUpdates).toHaveBeenCalledTimes(1);
+  /* The move ended there, so the layer lays nothing over the older snapshot now. */
+  view.rerender(<Moving data={moveData} />);
+  expect(ids.map(standing)).toEqual(['idle', 'idle']);
+});
+
+it('moves each item back to its state from before the Drop on Undo, before its answer', async () => {
+  const draft = { ...items[1], state: 'draft' as const };
+  reply({ closed: false, dropped: true, undo_token: 'group-1', results: [closed(items[0], 'dropped'), closed(draft, 'dropped')] });
+  render(<Moving data={snapshot({ work_items: [items[0], draft, todo] })} />);
+  expect(ids.map(standing)).toEqual(['idle', 'todos']);
+  fireEvent.click(screen.getByTitle('Drop (X)'));
+  const undo = await screen.findByRole('button', { name: 'Undo' });
+  expect(ids.map(standing)).toEqual(['dropped', 'dropped']);
+  const request = waiting();
+  fireEvent.click(undo);
+  expect(authFetch).toHaveBeenCalledTimes(2);
+  expect(ids.map(standing)).toEqual(['idle', 'todos']);
+  expect(ids.map(closedReason)).toEqual([null, null]);
+  await request.answer(response({ results: [items[0], draft].map(item => ({ ...item, updated_at: minutesAgo(0) })) }));
+  expect(ids.map(standing)).toEqual(['idle', 'todos']);
+});
+
+it('puts a failed Undo’s items back where the Drop left them', async () => {
+  reply({ closed: false, dropped: true, undo_token: 'group-1', results: items.map(item => closed(item, 'dropped')) });
+  render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByTitle('Drop (X)'));
+  const request = waiting();
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  expect(ids.map(standing)).toEqual(['idle', 'idle']);
+  await request.fail(new TypeError('Failed to fetch'));
+  expect(ids.map(standing)).toEqual(['dropped', 'dropped']);
+  expect(await screen.findByText(/Could not update the work item/)).toBeVisible();
+});
+
+it.each([
+  ['a done work item', closed(items[0], 'done'), 'idle'],
+  ['a done to-do', closed(todo, 'done'), 'todos'],
+  ['a dropped to-do', closed(todo, 'dropped'), 'todos'],
+  ['a work item dropped from In progress', { ...closed(items[0], 'dropped'), dropped_from: 'in_progress' as const }, 'idle'],
+  ['a work item dropped as a Draft', { ...closed(items[0], 'dropped'), dropped_from: 'draft' as const }, 'todos'],
+])('moves %s back on Reopen, before its answer', async (_, item, group) => {
+  const request = waiting();
+  render(<Moving data={snapshot({ work_items: [item] })} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen ' + item.title }));
+  expect(authFetch).toHaveBeenCalledTimes(1);
+  expect(standing(item.id)).toBe(group);
+  await request.answer(response({ results: [{ ...item, state: group === 'idle' ? 'in_progress' : 'draft', updated_at: minutesAgo(0) }] }));
+  expect(standing(item.id)).toBe(group);
+});
+
+/* A sidecar that predates dropped_from doesn't say which state a dropped work item goes back to. */
+it('leaves a dropped work item that names no dropped_from in place on Reopen until the snapshot after the answer', async () => {
+  waiting();
+  render(<Moving data={snapshot({ work_items: [closed(items[0], 'dropped')] })} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen ' + items[0].title }));
+  expect(authFetch).toHaveBeenCalledTimes(1);
+  expect(standing(ids[0])).toBe('dropped');
+});
+
+it('moves nothing for a click while another request waits', () => {
+  waiting();
+  render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+  expect(authFetch).toHaveBeenCalledTimes(1);
+  expect(standing(ids[0])).toBe('dropped');
+  expect(standing(todo.id)).toBe('todos');
+});
+
+it.each(['a pending close’s check', 'a saved Close’s replay'])('moves nothing for %s', async kind => {
+  waiting();
+  const replay = kind === 'a saved Close’s replay';
+  if (replay) localStorage.setItem('factory.workItemLifecycle.account-a.saved', JSON.stringify({ operation_id: 'saved', action: 'done',
+    ids: [ids[0]], confirmation_token: 'checked', keep_branches: true, stops: [] }));
+  render(<Moving showPending data={replay ? moveData : snapshot({ work_items: [{ ...items[0], pending_close: 'merge' }, items[1], todo] })} />);
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(1));
+  expect(standing(ids[0])).toBe('idle');
+});
+
+/* Both items have a running agent: Build on the first and Answer on the second (findings.running_agents). */
+const runningData = snapshot({
+  work_items: [{ ...items[0], session_ids: ['build-12'] }, { ...items[1], session_ids: ['answer-14'] }],
+  sessions: [agent('build-12', ids[0], { launch_seq: 32 }), agent('answer-14', ids[1], { name: 'Answer', harness: 'anton', launch_seq: 34 })],
+});
+const runningCheck = () => response({ needs_confirm: true, confirmation_token: 'checked-1', running_agents: findings.running_agents });
+
+it('moves an item whose agent the confirm stops at the Close, and leaves an item whose agent keeps running under In progress', async () => {
+  const check = waiting();
+  const view = render(<Moving data={runningData} />);
+  expect(ids.map(standing)).toEqual(['in_progress', 'in_progress']);
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  await check.answer(runningCheck());
+  /* The confirm lists the running agents in the check's order: the first item's agent first. */
+  fireEvent.click(within(screen.getAllByRole('radiogroup')[0]).getByRole('radio', { name: /Keep it running/ }));
+  const commit = waiting();
+  fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
+  expect(ids.map(standing)).toEqual(['in_progress', 'done']);
+  await commit.answer(response({ results: items.map(item => closed(item, 'done')), running_agents: findings.running_agents }));
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('answer-14', 34, ids[1], expect.any(String)));
+  expect(ids.map(standing)).toEqual(['in_progress', 'done']);
+  /* The snapshot after the answer, with Answer still ending: the item stays done. */
+  const after = { ...runningData, work_items: runningData.work_items.map(item => closed(item, 'done')) };
+  view.rerender(<Moving data={after} />);
+  expect(ids.map(standing)).toEqual(['in_progress', 'done']);
+  /* A later launch of the stopped agent runs on a done item: the Stop was for the launch before. */
+  view.rerender(<Moving data={{ ...after, sessions: after.sessions.map(row => (row.session_id === 'answer-14' ? { ...row, launch_seq: 35 } : row)) }} />);
+  expect(ids.map(standing)).toEqual(['in_progress', 'in_progress']);
+});
+
+it('puts an item back under In progress when its agent’s Stop fails', async () => {
+  vi.mocked(factoryLaunch.stop).mockResolvedValue(false);
+  const check = waiting();
+  render(<Moving data={runningData} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  await check.answer(runningCheck());
+  const commit = waiting();
+  fireEvent.click(await screen.findByRole('button', { name: 'Drop anyway' }));
+  expect(standing(ids[0])).toBe('dropped');
+  await commit.answer(response({ closed: false, dropped: true, results: [closed(items[0], 'dropped')], running_agents: findings.running_agents }));
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledWith('build-12', 32, ids[0], expect.any(String)));
+  expect((await screen.findAllByText(/Could not stop Build/))[0]).toBeVisible();
+  expect(standing(ids[0])).toBe('in_progress');
+});
+
+it('ends its moves when it unmounts before the answer', async () => {
+  waiting();
+  const view = render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(ids.map(standing)).toEqual(['done', 'done']);
+  view.rerender(<Moving data={moveData} hosted={false} />);
+  expect(ids.map(standing)).toEqual(['idle', 'idle']);
+});
+
+it.each([
+  ['an agent still runs', runningData, 'Close (E)', 'in_progress'],
+  ['an ask waits', snapshot({ work_items: [{ ...items[0], session_ids: ['build-12'] }, items[1]],
+    sessions: [agent('build-12', ids[0], { state: 'stopped', group: 'stopped', launch_seq: 32 })],
+    open_asks: [ask('ask-12', { session_id: 'build-12', work_item_id: ids[0] })] }), 'Close (E)', 'needs_you'],
+] as const)('moves nothing at the first click when %s, so the item stays in its group as the confirm opens', async (_, data, button, group) => {
+  const check = waiting();
+  render(<Moving data={data} />);
+  expect(standing(ids[0])).toBe(group);
+  fireEvent.click(screen.getByTitle(button));
+  expect(closedReason(ids[0])).toBeNull();
+  expect(standing(ids[0])).toBe(group);
+  await check.answer(runningCheck());
+  await screen.findByRole('button', { name: 'Close anyway' });
+  expect(standing(ids[0])).toBe(group);
+  const commit = waiting();
+  fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
+  expect(closedReason(ids[0])).toBe('done');
+  await commit.answer(response({ results: items.map(item => closed(item, 'done')), running_agents: findings.running_agents }));
+});
+
+it('still moves a Drop at the first click when only an ask waits, since a Drop withdraws most asks', async () => {
+  const request = waiting();
+  render(<Moving data={snapshot({ work_items: [{ ...items[0], session_ids: ['build-12'] }, items[1]],
+    sessions: [agent('build-12', ids[0], { state: 'stopped', group: 'stopped', launch_seq: 32 })],
+    open_asks: [ask('ask-12', { session_id: 'build-12', work_item_id: ids[0] })] })} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  expect(standing(ids[0])).toBe('dropped');
+  await request.answer(response({ closed: false, dropped: true, results: [closed(items[0], 'dropped')] }));
 });

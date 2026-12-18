@@ -374,7 +374,8 @@
       "sections": {
         "mine": "Yours",
         "sharedByOthers": "Shared by others",
-        "builtin": "Built-in"
+        "builtin": "Built-in",
+        "sharedWithYou": "Shared with you"
       },
       "share": {
         "everyoneAt": "Shared with everyone at {org}",
@@ -493,7 +494,9 @@
         "nameRequired": "Give this connection a name so you can tell it apart later.",
         "tlsModeRequired": "Choose how this server's certificate should be checked.",
         "caRequired": "Paste the CA certificate, or choose public certificate authorities.",
-        "caTooLarge": "That CA certificate is larger than the 64 KiB limit. Paste only the chain this server needs."
+        "caTooLarge": "That CA certificate is larger than the 64 KiB limit. Paste only the chain this server needs.",
+        "budgetRange": "Enter a whole number from {min} to {max}.",
+        "budgetMin": "Enter a whole number of at least {min}."
       },
       "hints": {
         "tlsFailed": "The server's certificate could not be verified. A self-hosted database usually presents the certificate it generated for itself, which no client can check. If that is this server, turn off \"Only connect if the certificate is signed by a public authority\".",
@@ -623,7 +626,11 @@
       "unexpectedError": "An unexpected error occurred."
     },
     "cloudConnector": {
-      "editTitle": "Edit {name}"
+      "editTitle": "Edit {name}",
+      "maxConcurrent": "Queries at once",
+      "maxConcurrentHelp": "How many of this connection's queries may run at the same time, for everyone who uses it. Left empty, a new connection allows 2 and a saved one keeps its current limit.",
+      "maxPerMinute": "Queries per minute",
+      "maxPerMinuteHelp": "How many queries may start each minute, for everyone who uses it. Left empty, a new connection allows 60 and a saved one keeps its current limit."
     },
     "artifactRepair": {
       "queued": "Making changes",
@@ -863,7 +870,9 @@
       "delivered": "Sent to Teams",
       "failed": "Not sent to Teams",
       "unknown": "May not have reached Teams"
-    }
+    },
+    "connectionsLost": "{count, plural, one {{names} was not available for this run.} other {{names} were not available for this run.}}",
+    "connectionsLostShort": "{count, plural, one {A database was unavailable} other {# databases were unavailable}}"
   },
   "contextFileModal": {
     "download": "Download",

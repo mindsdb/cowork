@@ -291,7 +291,15 @@
       "makePage": "페이지로 만들기",
       "schedule": "일정에 따라 실행하기",
       "scheduled": "‘{title}’ 예약됨",
-      "scheduledDone": "예약됨 ✓"
+      "scheduledDone": "예약됨 ✓",
+      "keepUpdated": "매주 월요일 업데이트하기",
+      "anotherTopic": "다른 주제로 만들기",
+      "forWhatISell": "내가 파는 것으로 해 보기",
+      "forMyProduct": "내 제품용으로 작성",
+      "withMyEmail": "내 이메일로 해 보기",
+      "saveDrafts": "내 이메일에 임시보관함으로 저장",
+      "newLeads": "평일마다 새로 추가",
+      "followUpsWeekdays": "평일 아침마다 확인하기"
     }
   },
   "composer": {
@@ -354,7 +362,8 @@
       "noConnectors": "아직 커넥터가 없습니다. {link}에서 추가하세요.",
       "connectAppsAndData": "앱 및 데이터 연결",
       "enableConnector": "이 채팅에서 {name} 사용",
-      "disableConnector": "이 채팅에서 {name} 사용 안 함"
+      "disableConnector": "이 채팅에서 {name} 사용 안 함",
+      "sharedWithYou": "나와 공유됨"
     },
     "stop": "생성 중지",
     "send": "보내기",
@@ -636,6 +645,54 @@
         }
       }
     },
+    "reports": {
+      "pillLabel": "보고서",
+      "chipLabel": "보고서",
+      "placeholder": "무엇에 대한 보고서를 만들까요?",
+      "summary": "링크로 공유하고 최신 상태로 유지할 수 있는 답변, 보고서, 대시보드.",
+      "samples": {
+        "0": "스스로 업데이트되는 보고서",
+        "1": "매출이 떨어진 이유 알아보기",
+        "2": "부서별 월간 KPI 추적하기",
+        "3": "이번 달과 지난달 매출 비교하기",
+        "4": "필터가 있는 마케팅 대시보드 만들기"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "스스로 업데이트되는 보고서를 확인해 보세요"
+        },
+        "analyze": {
+          "heading": "데이터가 알려 줄 수 있는 것을 확인해 보세요"
+        },
+        "dashboard": {
+          "heading": "1분 만에 만든 대시보드를 확인해 보세요"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "이메일",
+      "chipLabel": "이메일",
+      "placeholder": "누구에게, 왜 쓰시나요?",
+      "summary": "캠페인, 첫 이메일, 후속 이메일을 바로 보낼 수 있게 준비합니다.",
+      "samples": {
+        "0": "새 잠재 고객을 찾아 첫 이메일 작성",
+        "1": "제품 출시를 이메일 네 통으로 작성",
+        "2": "답장이 없는 이메일 찾기",
+        "3": "잠재 고객을 조사하고 첫 연락 메일 작성하기",
+        "4": "우선순위가 매겨진 잠재 고객 목록 만들기"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "다음 고객을 찾아 주는 모습 보기"
+        },
+        "marketing": {
+          "heading": "완성된 이메일 캠페인 보기"
+        },
+        "follow-ups": {
+          "heading": "후속 연락이 필요한 이메일 보기"
+        }
+      }
+    },
     "website": {
       "pillLabel": "웹사이트 만들기",
       "chipLabel": "웹사이트",
@@ -911,7 +968,12 @@
     "needsCredits": "음성 모드를 사용하려면 계정에 크레딧을 추가해야 합니다.",
     "needsCreditsMobile": "음성 모드를 사용하려면 계정에 크레딧이 필요합니다.",
     "addCredits": "크레딧 추가",
-    "askAdmin": "조직 관리자에게 잔액 충전을 요청하세요."
+    "askAdmin": "조직 관리자에게 잔액 충전을 요청하세요.",
+    "stop": "중지",
+    "stopListening": "듣기를 멈추고 통화 종료",
+    "tapForUpdate": "탭하면 진행 상황을 음성으로 알려 줍니다",
+    "activityStep": "지금: {step}",
+    "activityRequest": "작업 중: {request}"
   },
   "connectorDraft": {
     "notSaved": "커넥터 템플릿 · 저장되지 않음",

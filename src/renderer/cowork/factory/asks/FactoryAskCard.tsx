@@ -68,6 +68,7 @@ import {
 } from './SignOffControls';
 import './ask-cards.css';
 import '../start/start-box.css';
+import { AskCardsInFull } from './askCardsInFull';
 
 export interface AskCardProps extends StartCatalog {
   recovery?: ProposalRecovery;
@@ -654,6 +655,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   /* Whether this copy's live region holds the minute warning. */
   const announcedMinute = useRef(false);
   const cardElement = useRef<HTMLElement>(null);
+  /* In the stage row's popover, Escape closes the popover. */
+  const inPopover = useContext(AskCardsInFull);
   const open = ask.state === 'open';
   /* The sidecar refused an answer to this ask as moved_on: the agent's own
      view answered first. useFactoryAsks keeps the mark while the ask stays
@@ -1122,8 +1125,9 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     if (event.key === 'Escape') {
       /* In Details, Esc closes the popup (Modal). A plan's line is the plan
          folded: Escape there has nothing to close. A draft PR card and a
-         Linear card never fold: what they would publish always shows. */
-      if (row || planLine || draftPr || linear) return;
+         Linear card never fold: what they would publish always shows. In
+         the stage row's popover, Esc closes the popover. */
+      if (row || planLine || draftPr || linear || inPopover) return;
       event.preventDefault();
       event.stopPropagation();
       setFolded(true);

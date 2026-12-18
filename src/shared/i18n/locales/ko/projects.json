@@ -374,7 +374,8 @@
       "sections": {
         "mine": "내 항목",
         "sharedByOthers": "다른 사람이 공유함",
-        "builtin": "기본 제공"
+        "builtin": "기본 제공",
+        "sharedWithYou": "나와 공유됨"
       },
       "share": {
         "everyoneAt": "{org}의 모든 사용자와 공유됨",
@@ -493,7 +494,9 @@
         "nameRequired": "나중에 구분할 수 있도록 이 연결의 이름을 지정하세요.",
         "tlsModeRequired": "이 서버의 인증서를 확인할 방법을 선택하세요.",
         "caRequired": "CA 인증서를 붙여 넣거나 공인 인증 기관을 선택하세요.",
-        "caTooLarge": "이 CA 인증서가 64KiB 한도를 초과합니다. 이 서버에 필요한 체인만 붙여 넣으세요."
+        "caTooLarge": "이 CA 인증서가 64KiB 한도를 초과합니다. 이 서버에 필요한 체인만 붙여 넣으세요.",
+        "budgetRange": "{min}에서 {max} 사이의 정수를 입력하세요.",
+        "budgetMin": "{min} 이상의 정수를 입력하세요."
       },
       "hints": {
         "tlsFailed": "서버 인증서를 확인하지 못했습니다. 자체 호스팅 데이터베이스는 일반적으로 스스로 생성한 인증서를 제시하는데, 이러한 인증서는 어떤 클라이언트도 확인할 수 없습니다. 이 서버가 그런 경우라면 ‘Only connect if the certificate is signed by a public authority’를 끄세요.",
@@ -623,7 +626,11 @@
       "unexpectedError": "예기치 않은 오류가 발생했습니다."
     },
     "cloudConnector": {
-      "editTitle": "{name} 편집"
+      "editTitle": "{name} 편집",
+      "maxConcurrent": "동시 쿼리 수",
+      "maxConcurrentHelp": "이 연결을 사용하는 모든 사람을 합쳐 동시에 실행할 수 있는 쿼리 수입니다. 비워 두면 새 연결은 2로 설정되고, 저장된 연결은 현재 제한을 유지합니다.",
+      "maxPerMinute": "분당 쿼리 수",
+      "maxPerMinuteHelp": "이 연결을 사용하는 모든 사람을 합쳐 1분마다 시작할 수 있는 쿼리 수입니다. 비워 두면 새 연결은 60으로 설정되고, 저장된 연결은 현재 제한을 유지합니다."
     },
     "artifactRepair": {
       "queued": "변경하는 중",
@@ -863,7 +870,9 @@
       "delivered": "Teams로 보냄",
       "failed": "Teams로 보내지 못함",
       "unknown": "Teams에 도착하지 않았을 수 있음"
-    }
+    },
+    "connectionsLost": "{count, plural, other {이번 실행에서는 {names}을(를) 사용할 수 없었습니다.}}",
+    "connectionsLostShort": "{count, plural, other {데이터베이스 #개를 사용할 수 없었습니다}}"
   },
   "contextFileModal": {
     "download": "다운로드",

@@ -955,7 +955,7 @@ describe("a sign-off's row that says what it leads to", () => {
     const offered: CloseHandoff = { session_id: 'start-1', sign_off_seq: 17, next_agent: 'build', handoff_seq: 18 };
     view.rerender(page([], onAnswer, offered));
     /* Stop here's confirm asked for the close, so its checks pass over Plan's sign-off and Plan. */
-    await waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(['wi_1'], offered, { ask_id: 'plan', session_id: 'start-1' }));
+    await waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(['wi_1'], offered, { ask_id: 'plan', session_ids: ['start-1'] }));
   });
 
   it('signs off again with the start when Retry sends a failed Sign off again', async () => {

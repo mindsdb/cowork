@@ -93,7 +93,6 @@
     "back": "后退",
     "forward": "前进",
     "closePane": "关闭拆分视图",
-    "split": "拆分视图",
     "otherPane": "在另一窗格中打开链接",
     "toggleTerminal": "显示或隐藏终端",
     "newTerminal": "新建终端标签页",
@@ -455,12 +454,10 @@
     "failed": "无法保存答复。请重试。"
   },
   "workItemPage": {
-    "agentCount": "{count, plural, other {# 个智能体}}",
     "views": "工作项视图",
     "overview": "概览",
     "rightHalf": "智能体、调查结果和详细信息",
     "waits": "等待你的事项",
-    "cardsToggle": "详细信息",
     "findingsFailed": "无法加载此工作项的调查结果。",
     "descriptionFailed": "无法加载描述的历史记录。",
     "loadError": "无法加载此工作项。",
@@ -584,7 +581,6 @@
       "line": "准备好后关闭工作项。"
     },
     "signOff": {
-      "open": "打开 {agent} 的签核",
       "failed": "无法打开 {agent} 的签核。",
       "signedOff": "{agent} 已签核。",
       "notCurrent": "{agent} 不是此工作项的当前智能体。",
@@ -601,7 +597,9 @@
     "more": {
       "label": "此工作项的更多操作",
       "tooltip": "更多",
-      "combine": "合并到另一个工作项…"
+      "combine": "合并到另一个工作项…",
+      "versions": "页面版本",
+      "endStage": "结束 {agent}"
     },
     "account": {
       "line": "{repo} 没有 GitHub 连接。",
@@ -621,6 +619,12 @@
     "planLine": {
       "approved": "{agent} 还没有收到你对计划的批准。",
       "keepPlanning": "{agent} 还没有收到你的继续规划。"
+    },
+    "session": {
+      "none": "还没有会话。"
+    },
+    "messages": {
+      "none": "还没有会话，因此没有消息。"
     }
   },
   "todoPage": {
@@ -824,5 +828,19 @@
     "clearFailed": "无法清除提醒，请重试。",
     "closed": "无法设置提醒：{count, plural, other {{titles} 已关闭}}。",
     "outOfRange": "无法设置提醒：请选择从现在起一年内的时间。"
+  },
+  "stageRow": {
+    "label": "阶段",
+    "asks": "{stage} 提问：",
+    "answer": "回答",
+    "answersLabel": "{stage} 的问题",
+    "stepsOf": "{stage} 的步骤",
+    "doneSteps": "{count, plural, other {# 个步骤}}",
+    "doneStepsLabel": "{count, plural, other {已完成 # 个步骤}}",
+    "openAsk": "{step} 需要你处理。打开回答。",
+    "openSignOff": "{step} 需要你处理。前往签核。"
+  },
+  "session": {
+    "label": "{agent} 的会话"
   }
 }

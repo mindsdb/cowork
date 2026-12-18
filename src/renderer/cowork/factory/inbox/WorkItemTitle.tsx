@@ -15,8 +15,8 @@ export function WorkItemTitle({ item, navigationActive, onSaved, meta, actions, 
   item: WorkItem;
   navigationActive?: boolean;
   onSaved?: () => void;
-  /* What follows the title in its row: the ticket, the agent count and the
-     state. The field takes the row while the title is edited. */
+  /* What follows the title in its row: the ticket and the state. The field
+     takes the row while the title is edited. */
   meta?: ReactNode;
   /* The buttons at the row's end, such as More, which the field's row
      leaves out too. */
