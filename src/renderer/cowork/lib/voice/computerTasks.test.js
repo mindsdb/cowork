@@ -16,7 +16,7 @@ function setup(decide) {
   const tell = vi.fn(() => true);
   // "Sending, posting or calling" turned on, so a call asks.
   const askBefore = () => ({ delete: true, buy: false, send: true });
-  const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell, personSpeaking: () => false, endCall: vi.fn(), askBefore });
+  const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell, endCall: vi.fn(), askBefore });
   return { tasks, nav, tell };
 }
 
@@ -56,7 +56,7 @@ describe('createComputerTasks', () => {
   it('on web, a computer request ends at once with no read, decision, act or frame', async () => {
     const nav = vi.fn(async () => ({ error: 'That only works in the desktop app on a Mac.' }));
     const decide = vi.fn();
-    const tasks = createComputerTasks({ nav, decide, openApp: null, tell: vi.fn(() => true), personSpeaking: () => false, endCall: vi.fn() });
+    const tasks = createComputerTasks({ nav, decide, openApp: null, tell: vi.fn(() => true), endCall: vi.fn() });
     tasks.operate({ goal: 'turn on dark mode', app: 'System Settings' });
     const t = tasks.current();
     await vi.waitFor(() => expect(t.get().status).toBe('failed'));
@@ -70,7 +70,7 @@ describe('createComputerTasks', () => {
   ])('%j (app %j) brings this app to the front through main, never a task on the helper', async (goal, app) => {
     const nav = vi.fn();
     const showApp = vi.fn(async () => 'MindsHub Cowork is in front.');
-    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(), personSpeaking: () => false, endCall: vi.fn(), showApp });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(), endCall: vi.fn(), showApp });
     await expect(tasks.operate({ goal, app })).resolves.toBe('MindsHub Cowork is in front.');
     expect(showApp).toHaveBeenCalledTimes(1);
     expect(nav).not.toHaveBeenCalled();
@@ -84,7 +84,7 @@ describe('createComputerTasks', () => {
 
   it('brings this app to the front with the result when a task ends, unless the task was to show another app', async () => {
     const showApp = vi.fn();
-    const make = (decide) => createComputerTasks({ nav: vi.fn(async (op) => (op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true, label: 'Meet' })), decide, openApp: vi.fn(), tell: vi.fn(() => true), personSpeaking: () => false, endCall: vi.fn(), showApp });
+    const make = (decide) => createComputerTasks({ nav: vi.fn(async (op) => (op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true, label: 'Meet' })), decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), showApp });
     const a = make(vi.fn(async () => call('done')));
     a.operate({ goal: 'turn on dark mode', app: 'System Settings' });
     await vi.waitFor(() => expect(showApp).toHaveBeenCalledTimes(1));
@@ -100,7 +100,7 @@ describe('createComputerTasks', () => {
 
   it('reports what a finished task did: objective, app, outcome', async () => {
     const onFinished = vi.fn();
-    const tasks = createComputerTasks({ nav: vi.fn(async (op) => (op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true })), decide: vi.fn(async () => { throw new Error('409'); }), openApp: vi.fn(), tell: vi.fn(), personSpeaking: () => false, endCall: vi.fn(), onFinished });
+    const tasks = createComputerTasks({ nav: vi.fn(async (op) => (op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true })), decide: vi.fn(async () => { throw new Error('409'); }), openApp: vi.fn(), tell: vi.fn(), endCall: vi.fn(), onFinished });
     expect(tasks.operate({ goal: 'start a meeting', app: 'zoom.us' })).toMatch(/^Started on the computer in zoom.us: start a meeting\./);
     await vi.waitFor(() => expect(onFinished).toHaveBeenCalled());
     const [result, id] = onFinished.mock.calls[0];
@@ -143,7 +143,9 @@ describe('createComputerTasks', () => {
     await vi.waitFor(() => expect(tasks.current().get().status).toBe('done'));
     // The start is the operator's line; the narrator says the end.
     expect(tell.mock.calls[0][0]).toMatch(/Don't say anything about this/);
-    await vi.waitFor(() => expect(tell.mock.calls.at(-1)[0]).toMatch(/that it is done/));
+    // The end goes through the call's arbiter as an answer (P2), its words ready to send.
+    await vi.waitFor(() => expect(tell.mock.calls.at(-1)[1]).toMatchObject({ source: 'task-done', priority: 2 }));
+    expect(tell.mock.calls.at(-1)[0]('')).toMatch(/that it is done/);
   });
 
   it('routes what the person says only while a task runs', async () => {

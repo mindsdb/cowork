@@ -608,6 +608,11 @@ describe('the dev logs, in the recording folder', () => {
     expect(turnFile).toBe('voice-turns.jsonl');
     expect(JSON.parse(turnLine)).toMatchObject({ screen_sent: false, why: 'Accessibility is off.', capabilities: ['open_app'], registered: true, server_reason: 'not_registered' });
     expect(turnLine).not.toContain('Secret');
+    await nav.devLog('speech', { event: 'speech_cut', source: 'gpt-live', by: 'task-failed', why: 'sentence end', priority: 2, waited_ms: 310.6, content: 'Secret' });
+    const [speechFile, speechLine] = recordDev.mock.calls[2] as unknown as [string, string];
+    expect(speechFile).toBe('voice-turns.jsonl');
+    expect(JSON.parse(speechLine)).toMatchObject({ event: 'speech_cut', source: 'gpt-live', by: 'task-failed', why: 'sentence end', priority: 2, waited_ms: 311 });
+    expect(speechLine).not.toContain('Secret');
     expect(await nav.devLog('other', {})).toEqual({ error: 'There is no such log.' });
     recordDev.mockRejectedValueOnce(new Error('disk'));
     expect(await nav.devLog('timing', {})).toEqual({ error: "I couldn't write the log." });

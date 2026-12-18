@@ -900,6 +900,12 @@ function AppCore() {
       console.debug('[voice] start', timing);
       void host.computerNav?.('timing', { timing }).catch?.(() => {});
     },
+    // The speech arbiter's starts, cuts (by whom) and drops (dev: the console, and voice-turns.jsonl).
+    onSpeechLog: (speech) => {
+      if (!import.meta.env?.DEV) return;
+      console.debug('[voice] speech', speech);
+      void host.computerNav?.('speech_debug', { speech }).catch?.(() => {});
+    },
   });
   if (!computerTasksRef.current) {
     computerTasksRef.current = createComputerTasks({
@@ -908,8 +914,8 @@ function AppCore() {
       openApp: (name) => host.runComputerAction('open_app', { name }),
       // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).
       resolveApp: (name) => host.computerNav('resolve_app', { name }),
-      tell: (content) => callNeedsSeenRef.current.voiceCall?.tell(content),
-      personSpeaking: () => Boolean(callNeedsSeenRef.current.voiceCall?.personSpeaking()),
+      // Through the call's speech arbiter: the narrator's item says how much it matters.
+      tell: (content, item) => callNeedsSeenRef.current.voiceCall?.tell(content, item),
       endCall: () => callNeedsSeenRef.current.voiceCall?.hangUpAfterAnswer(),
       // Settings › Agent › Computer control › Ask before, read at each step.
       askBefore: getAskBefore,

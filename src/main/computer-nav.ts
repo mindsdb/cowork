@@ -670,12 +670,12 @@ export function createComputerNav(deps: NavDeps) {
      short words; never what anyone said or a window's title. */
   async function devLog(kind: unknown, value: unknown): Promise<{ ok: true } | { error: string }> {
     if (!deps.recordDev) return { error: 'Recording is off.' };
-    if (kind !== 'timing' && kind !== 'turn') return { error: 'There is no such log.' };
+    if (kind !== 'timing' && kind !== 'turn' && kind !== 'speech') return { error: 'There is no such log.' };
     const given = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     const row: Record<string, unknown> = { at: new Date(deps.now()).toISOString() };
     const numbers = kind === 'timing'
       ? ['total_ms', 'handoff_ms', 'mic_ms', 'offer_ms', 'session_ms', 'connect_ms', 'preroll_ms']
-      : [];
+      : kind === 'speech' ? ['priority', 'waited_ms'] : [];
     for (const key of numbers) {
       const v = given[key];
       row[key] = typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null;
@@ -688,6 +688,10 @@ export function createComputerNav(deps: NavDeps) {
       for (const key of ['registered', 'accessibility', 'screen_recording']) row[key] = typeof given[key] === 'boolean' ? given[key] : null;
       for (const key of ['server_reason', 'helper']) row[key] = typeof given[key] === 'string' ? (given[key] as string).slice(0, 40) : null;
       row.capabilities = Array.isArray(given.capabilities) ? given.capabilities.filter((c) => typeof c === 'string').slice(0, 12).map((c) => String(c).slice(0, 40)) : [];
+    }
+    if (kind === 'speech') {
+      // The speech arbiter: what started, was cut (and by what) or dropped (and why).
+      for (const key of ['event', 'source', 'by', 'why']) row[key] = typeof given[key] === 'string' ? (given[key] as string).slice(0, 60) : null;
     }
     try {
       await deps.recordDev(kind === 'timing' ? 'call-timing.jsonl' : 'voice-turns.jsonl', `${JSON.stringify(row)}\n`);
@@ -739,6 +743,7 @@ export function registerComputerNav(
     if (op === 'apps') return nav.apps();
     if (op === 'timing') return nav.devLog('timing', given.timing);
     if (op === 'turn_debug') return nav.devLog('turn', given.turn);
+    if (op === 'speech_debug') return nav.devLog('speech', given.speech);
     if (op === 'resolve_app') return nav.resolve(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
     return { error: `There is no operation ${String(op)}.` };
   });

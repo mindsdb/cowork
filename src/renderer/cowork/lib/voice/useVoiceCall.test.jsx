@@ -12,7 +12,7 @@ vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 
 import { startVoiceSession } from '../../api';
 import {
-  ABANDONED_CONNECT_MS, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor,
+  ABANDONED_CONNECT_MS, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor,
 } from './useVoiceCall';
 
 class FakeChannel {
@@ -167,6 +167,7 @@ describe('a voice call', () => {
     const { result } = await started({ onAsk, context: () => '' });
     act(() => {
       peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi.' });
       peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Book a hotel ' });
       peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'in SF for Friday.' });
       peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_1', target: 'client' } });
@@ -192,6 +193,8 @@ describe('a voice call', () => {
       peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_2', target: 'client' } });
     });
     await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    // GPT-Live says the first answer; the second waits for it to finish.
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Here is the summary.' }));
     act(() => {
       peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'And email it.' });
       peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_3', target: 'client' } });
@@ -323,11 +326,12 @@ describe('a voice call', () => {
     hook = await started({ onAsk, context: () => '' });
     act(() => {
       peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi.' });
       // Not a plain goodbye (goodbye.js): the operator decides, and calls hang_up.
       peer.channel.emit({ type: 'session.input_transcript.delta', delta: "Let's wrap this call up for today." });
       peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_bye', target: 'client' } });
     });
-    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
     expect(track.stop).toHaveBeenCalled();
     expect(hook.result.current.micOn).toBe(false);
     expect(peer.channel.sent.at(-1)).toMatchObject({ type: 'session.commentary.append', content: 'Bye for now.' });
@@ -415,20 +419,24 @@ describe('a voice call', () => {
     expect(track.stop).not.toHaveBeenCalled();
   });
 
-  it('a tap gives a spoken update of the call\'s work while nobody speaks, and waits while someone does', async () => {
+  it('a tap gives a spoken update of the call\'s work, after what is playing, and never while the person speaks', async () => {
     const update = vi.fn(() => 'Working on "Book a hotel": searching hotels in SF.');
     const hook = await started({ onAsk: vi.fn(), context: () => '', update });
     act(() => peer.channel.emit({ type: 'session.started' }));
     act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'On it.' }));
     let given;
-    act(() => { given = hook.result.current.giveUpdate(); });
-    expect(given).toBe(false);
-    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    // Anton is speaking: the update waits for him to finish, never on top.
     act(() => { given = hook.result.current.giveUpdate(); });
     expect(given).toBe(true);
+    expect(peer.channel.sent.some((e) => /searching hotels/.test(e.content || ''))).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
     expect(peer.channel.sent.at(-1)).toMatchObject({
       type: 'session.instructions.append', content: expect.stringContaining('searching hotels in SF'),
     });
+    // The person speaking: no update.
+    act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Wait' }));
+    act(() => { given = hook.result.current.giveUpdate(); });
+    expect(given).toBe(false);
   });
 
   it('hands each finished segment to onUtterance once, and tells the call from outside (ENG-5770)', async () => {
@@ -436,6 +444,7 @@ describe('a voice call', () => {
     const hook = await started({ onAsk: vi.fn(), context: () => '', onUtterance });
     act(() => {
       peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi.' });
       peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Call Ana ' });
       peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'instead.' });
     });
@@ -457,6 +466,7 @@ describe('a voice call', () => {
   it('a tap with no work running says so', async () => {
     const hook = await started({ onAsk: vi.fn(), context: () => '', update: () => '' });
     act(() => peer.channel.emit({ type: 'session.started' }));
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi.' }));
     await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
     act(() => { hook.result.current.giveUpdate(); });
     expect(peer.channel.sent.at(-1).content).toContain("isn't working on anything");
@@ -731,6 +741,10 @@ describe('news for the call', () => {
     expect(taken).toBe(true);
     expect(peer.channel.sent).toEqual([]);
     act(() => peer.channel.emit({ type: 'session.started' }));
+    // The greeting first; the news once it has been said, never on top of it.
+    expect(peer.channel.sent.at(-1).content).not.toMatch(/Flights from/);
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi, what can I do?' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
     expect(peer.channel.sent.at(-1).content).toMatch(/Flights from \$212\./);
   });
 
@@ -935,5 +949,99 @@ describe('pre-roll: what is said while connecting is sent once live', () => {
     } finally {
       globalThis.AudioContext = before;
     }
+  });
+});
+
+describe('one speaker: everything said goes through the speech arbiter', () => {
+  async function live(options = {}) {
+    const onSpeechLog = vi.fn();
+    const hook = await started({ onAsk: vi.fn(), context: () => '', onSpeechLog, ...options });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi, what can I do?' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    return { ...hook, onSpeechLog };
+  }
+  const spoken = () => peer.channel.sent.filter((e) => e.type === 'session.instructions.append' || e.type === 'session.commentary.append');
+
+  it("the operator's line and its answer are said one after the other, never on top", async () => {
+    let say;
+    let finish;
+    const onAsk = vi.fn((_request, { say: s }) => { say = s; return new Promise((r) => { finish = r; }); });
+    await live({ onAsk });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Open Clock.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'd1', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    act(() => say('Let me open Clock.'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(spoken().at(-1)).toMatchObject({ delegation_id: 'd1', content: 'Let me open Clock.' });
+    await act(async () => { finish('Clock is open.'); });
+    // The answer waits while the line plays.
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Let me open Clock.' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(spoken().some((e) => e.content === 'Clock is open.')).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    expect(spoken().at(-1)).toMatchObject({ delegation_id: 'd1', content: 'Clock is open.' });
+  });
+
+  it("a task's change of track cuts in at the sentence end with a bridge; progress waits and gives way", async () => {
+    const { result, onSpeechLog } = await live();
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'The weather today is' }));
+    act(() => { result.current.tell((b) => `progress${b ? ` [${b}]` : ''}`, { source: 'task-progress', priority: 3, key: 'progress' }); });
+    act(() => { result.current.tell((b) => `failed${b ? ` [${b}]` : ''}`, { source: 'task-failed', priority: 1, bridge: 'update' }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(spoken().some((e) => /failed|progress/.test(e.content))).toBe(false);
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: ' sunny.' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(150); });
+    expect(spoken().at(-1).content).toBe('failed [Quick update:]');
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(spoken().some((e) => /progress/.test(e.content))).toBe(false);
+    expect(onSpeechLog).toHaveBeenCalledWith(expect.objectContaining({ event: 'speech_cut', by: 'task-failed' }));
+    expect(onSpeechLog).toHaveBeenCalledWith(expect.objectContaining({ event: 'speech_drop', source: 'task-progress', why: 'superseded' }));
+  });
+
+  it('the person speaking holds what waits, and the dev log names GPT-Live events the call does not use', async () => {
+    const { result, onSpeechLog } = await live();
+    act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Hold on' }));
+    act(() => { result.current.announce('Flights from $212.'); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(spoken().some((e) => /Flights/.test(e.content))).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    expect(spoken().at(-1).content).toMatch(/Flights from \$212/);
+    act(() => peer.channel.emit({ type: 'session.response.done' }));
+    act(() => peer.channel.emit({ type: 'session.response.done' }));
+    expect(onSpeechLog.mock.calls.filter(([e]) => e.event === 'event_type')).toEqual([[{ event: 'event_type', source: 'session.response.done' }]]);
+  });
+
+  it('skips the greeting when the person already spoke while it connected', async () => {
+    const outTrack = { stop: vi.fn(), enabled: true };
+    let node = null;
+    const before = globalThis.AudioContext;
+    globalThis.AudioContext = class {
+      constructor() { this.state = 'running'; this.sampleRate = 1000; }
+      createAnalyser() { return { fftSize: 0, smoothingTimeConstant: 0 }; }
+      createMediaStreamSource() { return { connect: () => {}, disconnect: () => {} }; }
+      createScriptProcessor() { node = { connect: () => {}, disconnect: () => {}, onaudioprocess: null }; return node; }
+      createMediaStreamDestination() { return { stream: { getAudioTracks: () => [outTrack] } }; }
+      close() { return Promise.resolve(); }
+    };
+    try {
+      await started({ onAsk: vi.fn(), context: () => '' });
+      const said = new Float32Array(400).fill(0.25);
+      node.onaudioprocess({ inputBuffer: { getChannelData: () => said }, outputBuffer: { length: 400, getChannelData: () => new Float32Array(400) } });
+      act(() => peer.channel.emit({ type: 'session.started' }));
+      expect(peer.channel.sent.filter((e) => e.type === 'session.instructions.append')).toEqual([]);
+    } finally {
+      globalThis.AudioContext = before;
+    }
+  });
+});
+
+describe('levelOf', () => {
+  it("reads an analyser's level, or null without one", () => {
+    expect(levelOf(null)).toBeNull();
+    expect(levelOf({ fftSize: 4, getByteTimeDomainData: (d) => d.fill(128) })).toBe(0);
+    expect(levelOf({ fftSize: 4, getByteTimeDomainData: (d) => d.fill(192) })).toBeCloseTo(0.5);
   });
 });

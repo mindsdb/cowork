@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { EVERY_STEPS, MIN_GAP_MS, createNarrator, onlyDoing, worthSaying } from './narrator';
+import { EVERY_STEPS, createNarrator, onlyDoing, worthSaying } from './narrator';
 import { createTaskState } from './taskState';
 
 describe('worthSaying', () => {
@@ -18,39 +18,36 @@ describe('worthSaying', () => {
   it('counts steps by EVERY_STEPS', () => expect(EVERY_STEPS).toBe(3));
 });
 
-function setup({ speaking = false } = {}) {
-  let now = 10_000;
-  const timers = [];
+/* The narrator hands each item to the call's arbiter: here, `send` keeps
+   them; `said(i)` is the content as it would go out (no bridge). */
+function setup() {
   const send = vi.fn();
-  const talking = { on: speaking };
-  const narrator = createNarrator({
-    send, personSpeaking: () => talking.on, now: () => now,
-    setTimer: (fn, ms) => { timers.push({ fn, at: now + ms }); return timers.length; },
-    clearTimer: () => {},
-  });
-  const advance = (ms) => {
-    now += ms;
-    timers.splice(0).filter((x) => x.at <= now).forEach((x) => x.fn());
-  };
-  return { narrator, send, advance, talking, timers };
+  const narrator = createNarrator({ send });
+  const content = (c, bridge = '') => (typeof c === 'function' ? c(bridge) : c);
+  const said = () => send.mock.calls.map(([c, item]) => ({ text: content(c), item }));
+  return { narrator, send, said, content };
 }
 
 describe('one speaker per event', () => {
   it("says nothing about what the person just said (a stop, a no, a new objective): GPT-Live answers it", () => {
-    const { narrator, send } = setup();
+    const { narrator, said } = setup();
     const t = createTaskState({ text: 'open contacts' });
     t.subscribe((state, before) => narrator.observe(state, before));
     t.setObjective({ text: 'and call Bo', append: true, heard: true });
     t.stop(undefined, { heard: true });
-    expect(send.mock.calls.map(([c]) => c).filter((c) => /say this now/.test(c))).toEqual([]);
+    expect(said().map((x) => x.text).filter((c) => /say this now/.test(c))).toEqual([]);
   });
 
   it('a stop that is not the person\'s is said', () => {
-    const { narrator, send } = setup();
+    const { narrator, said, content, send } = setup();
     const t = createTaskState({ text: 'x' });
     t.subscribe((state, before) => narrator.observe(state, before));
     t.finish('failed', 'Zoom quit.');
-    expect(send.mock.calls.at(-1)[0]).toMatch(/say this now: Tell the person in one short sentence that it did not work/);
+    const last = said().at(-1);
+    expect(last.text).toMatch(/say this now: Tell the person in one short sentence that it did not work/);
+    // A failure is a change of track: it cuts in at a sentence's end, with a bridge.
+    expect(last.item).toMatchObject({ source: 'task-failed', priority: 1, bridge: 'update' });
+    expect(content(send.mock.calls.at(-1)[0], 'Quick update:')).toMatch(/Start with "Quick update:"$/);
   });
 
   it("ignores the widget's legend changing", () => {
@@ -67,86 +64,77 @@ describe('one speaker per event', () => {
 
 describe('createNarrator', () => {
   it('says a meaningful change with the state, and keeps quiet ones current without a word', () => {
-    const { narrator, send } = setup();
+    const { narrator, send, said } = setup();
     const t = createTaskState({ text: 'open contacts' });
     narrator.observe(t.get(), null);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0][0]).toMatch(/Computer task state.*"objective":"open contacts"/);
+    expect(said()[0].text).toMatch(/Computer task state.*"objective":"open contacts"/);
     // The start is the operator's to say (operate_computer's answer): one speaker.
-    expect(send.mock.calls[0][0]).toMatch(/Don't say anything about this unless the person asks/);
+    expect(said()[0].text).toMatch(/Don't say anything about this unless the person asks/);
+    // Silent: only while nothing speaks (P4).
+    expect(said()[0].item).toEqual({ source: 'task-state', priority: 4 });
     const before = t.get();
     t.update({ observation: { app: 'Finder', window: 'Home', summary: '' } });
     narrator.observe(t.get(), before);
-    expect(send.mock.calls[1][0]).toMatch(/Don't say anything about this unless the person asks/);
+    expect(said()[1].text).toMatch(/Don't say anything about this unless the person asks/);
   });
 
-  it(`says at most one update every ${MIN_GAP_MS} ms, the latest that waited`, () => {
-    const { narrator, send, advance } = setup();
+  it('gives each news its weight: a question or a failure is a change of track, done an answer, progress the least', () => {
+    const { narrator, said } = setup();
     const t = createTaskState({ text: 'x' });
     narrator.observe(t.get(), null);
     const s = t.get();
-    // The start is quiet (context only); the objective change is said at once.
     narrator.observe({ ...s, objective: { ...s.objective, version: 2 } }, s);
+    narrator.observe({ ...s, steps: [1, 2, 3] }, { ...s, steps: [1, 2] });
     narrator.observe({ ...s, status: 'done' }, s);
-    expect(send).toHaveBeenCalledTimes(2);
-    advance(MIN_GAP_MS);
-    expect(send).toHaveBeenCalledTimes(3);
-    expect(send.mock.calls[2][0]).toMatch(/that it is done/);
+    expect(said().slice(1).map((x) => [x.item.source, x.item.priority])).toEqual([['task-objective', 1], ['task-progress', 3], ['task-done', 2]]);
+    expect(said()[2].item.key).toBe('progress');
   });
 
-  it('never speaks over the person: it waits until they stop', () => {
-    const { narrator, send, advance, talking } = setup({ speaking: true });
-    const t = createTaskState({ text: 'x' });
-    const s = t.get();
-    narrator.observe({ ...s, status: 'failed' }, s);
-    expect(send).not.toHaveBeenCalled();
-    advance(5_000);
-    expect(send).not.toHaveBeenCalled();
-    talking.on = false;
-    advance(600);
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
-  it('a confirmation question is not replaced by a progress line', () => {
-    const { narrator, send, advance } = setup();
+  it('progress goes stale once the task ends, and another task\'s news once a new one starts', () => {
+    const { narrator, said } = setup();
     const t = createTaskState({ text: 'x' });
     narrator.observe(t.get(), null);
     const s = t.get();
-    narrator.observe({ ...s, status: 'waiting_confirm' }, s);
-    narrator.observe({ ...s, status: 'waiting_confirm', steps: [1, 2, 3] }, { ...s, status: 'waiting_confirm', steps: [1, 2] });
-    advance(MIN_GAP_MS);
-    expect(send.mock.calls[1][0]).toMatch(/Ask the person exactly the question in the note, once/);
+    narrator.observe({ ...s, steps: [1, 2, 3] }, { ...s, steps: [1, 2] });
+    const progress = said().at(-1).item;
+    expect(progress.stale()).toBe(false);
+    narrator.observe({ ...s, status: 'done', steps: [1, 2, 3] }, { ...s, steps: [1, 2, 3] });
+    expect(progress.stale()).toBe(true);
+    narrator.stop();
+    expect(said().at(-1).item.stale()).toBe(true);
   });
 
-  it('says the question itself, once, and never one already answered on the pill', () => {
-    const { narrator, send, advance } = setup();
+  it('says the question itself, as a question, and never one already answered on the pill', () => {
+    const { narrator, said } = setup();
     const t = createTaskState({ text: 'x' });
     narrator.observe(t.get(), null);
     const s = t.get();
     const waiting = { ...s, status: 'waiting_confirm', note: 'Call Sam Rivera?' };
     narrator.observe(waiting, s);
-    expect(send.mock.calls.at(-1)[0]).toMatch(/say this now: .*"Call Sam Rivera\?"$/);
-    expect(send.mock.calls.filter((c) => /Call Sam Rivera/.test(c[0]) && /say this now/.test(c[0]))).toHaveLength(1);
-    // A second question, answered on the pill before the gap passed: never said.
-    const again = { ...s, status: 'waiting_confirm', note: 'Send to Bo?' };
-    narrator.observe(again, { ...s, status: 'running' });
-    narrator.observe({ ...s, status: 'running' }, again);
-    advance(MIN_GAP_MS * 2);
-    expect(send.mock.calls.some((c) => /Send to Bo/.test(c[0]) && /say this now/.test(c[0]))).toBe(false);
+    const question = said().at(-1);
+    expect(question.text).toMatch(/say this now: .*"Call Sam Rivera\?"$/);
+    expect(question.item).toMatchObject({ priority: 1, question: true, said: 'Call Sam Rivera?' });
+    expect(question.item.stale()).toBe(false);
+    // Answered on the pill before it was said: stale, so the arbiter never says it.
+    narrator.observe({ ...s, status: 'running' }, waiting);
+    expect(question.item.stale()).toBe(true);
   });
 });
 
 describe('the stuck ladder on the call', () => {
   it('says a rung\'s line once, as is, and the stuck question verbatim', () => {
-    const { narrator, send } = setup();
+    const { narrator, said } = setup();
     const t = createTaskState({ text: 'x' });
     t.subscribe((state, before) => narrator.observe(state, before));
     narrator.say('Let me check the plan with Anton.', t.get());
-    expect(send.mock.calls.at(-1)[0]).toMatch(/say exactly this now, once, and nothing more: "Let me check the plan with Anton\."$/);
-    const { narrator: n2, send: s2 } = setup();
+    expect(said().at(-1).text).toMatch(/say exactly this now, once, and nothing more: "Let me check the plan with Anton\."$/);
+    expect(said().at(-1).item).toMatchObject({ source: 'task-line', priority: 3, key: 'ladder', said: 'Let me check the plan with Anton.' });
+    const { narrator: n2, said: s2 } = setup();
     const t2 = createTaskState({ text: 'x' });
     t2.subscribe((state, before) => n2.observe(state, before));
     void t2.waitForHelp("I'm in Zoom, but I can't find \"New Meeting\". Where should I click, or should I try something else?");
-    expect(s2.mock.calls.at(-1)[0]).toMatch(/Tell the person exactly what the note says.*"I'm in Zoom, but I can't find/);
+    expect(s2().at(-1).text).toMatch(/Tell the person exactly what the note says.*"I'm in Zoom, but I can't find/);
+    expect(s2().at(-1).item).toMatchObject({ source: 'task-waiting_help', priority: 1, question: true });
   });
 });

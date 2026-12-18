@@ -39,16 +39,16 @@ export function taskResult(state) {
 }
 
 /**
- * `nav`, `decide`, `openApp`: as runComputerTask takes them. `tell(content)`
- * appends GPT-Live instructions, `personSpeaking()` says whether the person
- * talks now, `endCall()` hangs up. `askBefore()`: the "Ask before" switches
+ * `nav`, `decide`, `openApp`: as runComputerTask takes them. `tell(content,
+ * item)` hands GPT-Live instructions to the call's speech arbiter (the
+ * narrator's item: its priority, and when it is stale), `endCall()` hangs up. `askBefore()`: the "Ask before" switches
  * now (computerAskPrefs.js). `onFinished(result)`: a task ended, with
  * {objective, app, status, outcome}, for the call's operator history (so the
  * server can remember what was done). `consult(body)`: POST /voice/consult
  * for the stuck ladder ({unavailable: true} where the server has none);
  * `agent()` the agent's name for its lines. `record`: dev only.
  */
-export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, personSpeaking, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, agent = () => 'Anton', record = null, log = null }) {
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, agent = () => 'Anton', record = null, log = null }) {
   let task = null;
   let narrator = null;
   let unsubscribe = null;
@@ -76,7 +76,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     });
     const current = createTaskState({ text, inputs: values, app });
     task = current;
-    narrator = createNarrator({ send: (content) => tell(content), personSpeaking });
+    narrator = createNarrator({ send: (content, item) => tell(content, item) });
     const seen = narrator;
     unsubscribe = current.subscribe((state, before) => {
       if (before?.status === 'waiting_help' && state.status === 'running') helpedAt = Date.now();
