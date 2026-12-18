@@ -547,7 +547,8 @@
    inset as far as the options. A note wraps inside the menu and never
    widens it: its containment gives it no width of its own. The check sits
    by the mode's name, 4px down, rather than centered on both lines. The
-   picked mode's row takes the board's faint fill, 8px rounded. */
+   picked mode's row takes the board's faint fill, 8px rounded, and the
+   options stand 2px apart, as the board's menu stacks its parts. */
 :has(> .factory-start__mode-foot) {
   border-color: var(--line-2);
   border-radius: 12px;
@@ -578,6 +579,9 @@
   font-size: 13.5px;
   font-weight: 500;
 }
+[role="option"]:has(.factory-start__mode-note) + [role="option"]:has(.factory-start__mode-note) {
+  margin-top: 2px;
+}
 [role="option"][data-selected]:has(.factory-start__mode-note) {
   background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
@@ -589,7 +593,7 @@
   height: 14px;
 }
 .factory-start__mode-foot {
-  margin: 2px 6px 0;
+  margin: 4px 6px 0;
   padding: 7px 10px 6px;
   border-top: 1px solid var(--line);
   color: var(--ink-3);

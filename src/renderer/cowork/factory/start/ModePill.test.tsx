@@ -94,12 +94,15 @@ describe('the Mode pill', () => {
     expect(getComputedStyle(option.lastElementChild!).marginTop).toBe('4px');
     expect(getComputedStyle(option).fontSize).toBe('13.5px');
     expect(getComputedStyle(option).borderRadius).toBe('8px');
+    /* The board's menu stacks its parts 2px apart: Auto stands 2px under Manual, which takes no margin. */
+    expect(getComputedStyle(option).marginTop).toBe('2px');
+    expect(getComputedStyle(menu.getByRole('option', { name: new RegExp('^Manual') })).marginTop).not.toBe('2px');
     expect(getComputedStyle(screen.getByText('Mode for this work item', { ignore: 'button *' })).fontSize).toBe('11.5px');
     expect(getComputedStyle(popup!).borderRadius).toBe('12px');
     expect(getComputedStyle(popup!).backgroundColor).toBe('#131D31');
   });
 
-  it('ends with the foot line under a rule, in 11.5px #8A97AE, outside the options', async () => {
+  it('ends with the foot line under a rule 4px below the options, in 11.5px #8A97AE, outside them', async () => {
     await openMenu('manual');
     const foot = screen.getByText(FOOT);
     expect(foot).toBeVisible();
@@ -109,6 +112,7 @@ describe('the Mode pill', () => {
     expect(style.color).toBe('#8A97AE');
     expect(style.borderTop).toBe('1px solid #1E2A44');
     expect(style.padding).toBe('7px 10px 6px');
-    expect(style.margin).toBe('2px 6px 0px');
+    // The board's menu stacks its parts 2px apart and gives the foot 2px more.
+    expect(style.margin).toBe('4px 6px 0px');
   });
 });
