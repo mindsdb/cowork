@@ -574,6 +574,37 @@ describe('runStep', () => {
       expect(await coarse.page.slider(3)).toMatchObject({ now: 8 });
     });
 
+    it('stops moving at two thirds of the step\'s time limit, where it got to', async () => {
+      const { stepHost, pressed } = sliding({ now: 1420, min: 0, max: 1440, step: 1 });
+      let clock = 0;
+      const now = vi.spyOn(Date, 'now').mockImplementation(() => clock);
+      try {
+        const slider = stepHost.page.slider;
+        stepHost.page.slider = vi.fn(async (id: number) => { clock += 1_000; return slider(id); });
+        await runStep(stepHost, step({ action: 'select', element: 3, value: '700' }));
+      } finally {
+        now.mockRestore();
+      }
+      // One page read a second: the moves stop once 22 s have gone.
+      expect(pressed().length).toBeLessThanOrEqual((STEP_TIMEOUT_MS * 2) / 3 / 1_000 + 1);
+    });
+
+    it('ends the move where a slider greys out while results reload', async () => {
+      const { stepHost, pressed } = sliding({ now: 0, min: 0, max: 100, step: 1 });
+      const slider = stepHost.page.slider;
+      stepHost.page.slider = vi.fn(async (id: number) => (pressed().length >= 3 ? { ok: false as const, reason: 'disabled' as const } : slider(id)));
+      await runStep(stepHost, step({ action: 'select', element: 3, value: '9' }));
+      expect(pressed()).toHaveLength(3);
+    });
+
+    it('names a slider that says nothing of its scale, instead of calling it a list box', async () => {
+      const { stepHost } = host({ slider: vi.fn(async (): Promise<SliderReading> => ({ ok: false, reason: 'no_scale' })) });
+      await expect(runStep(stepHost, step({ action: 'select', element: 3, value: '9' }))).rejects.toMatchObject({
+        code: 'bad_request',
+        message: 'element 3 is a slider that says nothing of its scale; drag its handle instead',
+      });
+    });
+
     it('refuses a value that is not one number, and names the scale', async () => {
       const { stepHost, pressed } = sliding({ now: 1420, min: 0, max: 1420, step: 10 });
       await expect(runStep(stepHost, step({ action: 'select', element: 1139, value: '3h' }))).rejects.toMatchObject({

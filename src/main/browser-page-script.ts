@@ -192,7 +192,7 @@ export type TypingTarget =
 /** A slider's place on its own scale and what the site says it shows. */
 export type SliderReading =
   | { ok: true; now: number; min: number; max: number; text: string }
-  | { ok: false; reason: 'not_found' | 'not_slider' | 'disabled' };
+  | { ok: false; reason: 'not_found' | 'not_slider' | 'no_scale' | 'disabled' };
 
 /** An element focused for a key press. A secret one is left alone when the key edits text. */
 export type FocusResult =
@@ -1380,7 +1380,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const el = world.ids.get(request.id);
       if (!el || !el.isConnected) return { ok: false, reason: 'not_found' };
       const slider = sliderOf(el);
-      if (!slider) return { ok: false, reason: 'not_slider' };
+      if (!slider) return { ok: false, reason: roleOf(el) === 'slider' ? 'no_scale' : 'not_slider' };
       if (isDisabled(el)) return { ok: false, reason: 'disabled' };
       return { ok: true, ...slider };
     }

@@ -27,6 +27,7 @@
 import {
   BridgeError,
   type MouseButton,
+  STEP_TIMEOUT_MS,
   type StepRequest,
   type StepTarget,
 } from '../shared/browser-contract';
@@ -461,15 +462,19 @@ const FIELD_OPEN_MS = 800;
 const FOCUS_RECHECK_MS = 100;
 const FOCUS_RECHECKS = 3;
 
-/* At most this many keys move a slider in one step: about 20 s of presses,
-   inside the step's time limit. */
+/* At most this many keys move a slider in one step, and only while the
+   step is inside two thirds of its time limit: a page read follows each key. */
 const SLIDER_MAX_PRESSES = 300;
+const SLIDER_BUDGET_MS = (STEP_TIMEOUT_MS * 2) / 3;
 
 /* Moves slider `id` to `target` on its own scale with the keys a person
    would use: Home or End toward an edge nearer than the target, PageUp or
    PageDown while far, arrows near. It stops at the target, where the value
    stops changing, or where an arrow would pass it (keeping the nearer of the
-   two). A page whose arrows run the other way gets them swapped once. */
+   two). A page whose arrows run the other way gets them swapped once. A
+   slider that leaves Home or PageUp to the browser scrolls the page by it:
+   the step goes on with arrows, and the page read shows where it is. A
+   slider greyed out mid-move (results reloading) ends the move there. */
 async function moveSlider(host: StepHost, id: number, values: string[], start: Extract<SliderReading, { ok: true }>): Promise<void> {
   const wanted = values.length === 1 ? values[0].trim() : '';
   if (!/^-?\d+(\.\d+)?$/.test(wanted)) {
@@ -479,16 +484,20 @@ async function moveSlider(host: StepHost, id: number, values: string[], start: E
     );
   }
   const target = Math.min(Math.max(Number(wanted), start.min), start.max);
+  const deadline = Date.now() + SLIDER_BUDGET_MS;
   await host.withInput(async (input) => {
     const focus = await host.page.focus(id, false);
     if (!focus.ok) throw focusRefused(id, focus.reason);
     let presses = 0;
+    let greyed = false;
     const press = async (name: string): Promise<number> => {
       await input.press(parseKeyCombo(name) as KeyPress);
       presses += 1;
       const read = await host.page.slider(id);
-      if (!read.ok) throw stale(id, 'is no longer a slider on the page');
-      return read.now;
+      if (read.ok) return read.now;
+      if (read.reason !== 'disabled') throw stale(id, 'is no longer a slider on the page');
+      greyed = true;
+      return NaN;
     };
     let now = start.now;
     if (target !== now && Math.abs(target - start.min) < Math.abs(target - now)) now = await press('Home');
@@ -496,12 +505,13 @@ async function moveSlider(host: StepHost, id: number, values: string[], start: E
     let keys = { up: 'ArrowRight', down: 'ArrowLeft' };
     let flipped = false;
     let pages = true;
-    while (now !== target && presses < SLIDER_MAX_PRESSES) {
+    while (now !== target && !greyed && presses < SLIDER_MAX_PRESSES && Date.now() < deadline) {
       const rising = target > now;
       const paging = pages && Math.abs(target - now) > (start.max - start.min) / 10;
       const key = paging ? (rising ? 'PageUp' : 'PageDown') : (rising ? keys.up : keys.down);
       const before = now;
       now = await press(key);
+      if (greyed) return;
       const toward = rising ? now > before : now < before;
       const past = rising ? now > target : now < target;
       if (paging && (!toward || past)) {
@@ -660,6 +670,9 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
       const slider = await host.page.slider(step.element);
       if (slider.ok) return moveSlider(host, step.element, step.values, slider);
       if (slider.reason === 'disabled') throw new BridgeError('bad_request', `element ${step.element} is a disabled slider`);
+      if (slider.reason === 'no_scale') {
+        throw new BridgeError('bad_request', `element ${step.element} is a slider that says nothing of its scale; drag its handle instead`);
+      }
       const chosen = await host.page.select(step.element, step.values);
       if (chosen.ok) return;
       if (chosen.reason === 'not_found') throw stale(step.element, 'is no longer on the page');

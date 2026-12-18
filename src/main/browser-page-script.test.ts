@@ -117,7 +117,7 @@ describe('the isolated-world page read', () => {
     expect(byName.Broken.range).toBeUndefined();
     const slider = (name: string) => pageWorld(document, world, { kind: 'slider', id: byName[name].id });
     expect(slider('Maximum layover duration')).toEqual({ ok: true, now: 1420, min: 0, max: 1420, text: '23h 40m' } satisfies SliderReading);
-    expect(slider('Broken')).toEqual({ ok: false, reason: 'not_slider' });
+    expect(slider('Broken')).toEqual({ ok: false, reason: 'no_scale' });
     document.querySelector('[aria-label="Volume"]')!.setAttribute('aria-disabled', 'true');
     expect(slider('Volume')).toEqual({ ok: false, reason: 'disabled' });
     expect(pageWorld(document, world, { kind: 'slider', id: 999 })).toEqual({ ok: false, reason: 'not_found' });
