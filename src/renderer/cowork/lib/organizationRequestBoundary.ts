@@ -4,9 +4,9 @@ import { decodeJwtPayload, recordOf } from './jwtClaims';
 export const EXPECTED_ORGANIZATION_HEADER = 'X-Cowork-Expected-Organization-Id';
 export const ORGANIZATION_RELOAD_HEADER = 'X-Cowork-Organization-Reload';
 
-let expectedOrganizationId = null;
+let expectedOrganizationId: string | null = null;
 
-function nonEmptyString(value) {
+function nonEmptyString(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const normalized = value.trim();
   return normalized || null;
@@ -21,7 +21,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
  * boundary must reject. Auth guarantees the id: `activate_organization` without
  * one is refused at the gateway before any request reaches cowork-server.
  */
-function organizationIdFromClaim(value) {
+function organizationIdFromClaim(value: unknown): string | null {
   let claim = value;
   if (typeof claim === 'string') {
     const raw = nonEmptyString(claim);
@@ -37,7 +37,7 @@ function organizationIdFromClaim(value) {
   return id && UUID_PATTERN.test(id) ? id : null;
 }
 
-function organizationIdFromAccessToken(accessToken) {
+function organizationIdFromAccessToken(accessToken: string | null | undefined): string | null {
   const payload = decodeJwtPayload(accessToken);
   return payload ? organizationIdFromClaim(payload.activate_organization) : null;
 }
@@ -46,7 +46,7 @@ function organizationIdFromAccessToken(accessToken) {
  * Pin the first readable token organization for this JavaScript document and
  * return the request header that lets the server reject a later session drift.
  */
-export function expectedOrganizationHeaders(accessToken) {
+export function expectedOrganizationHeaders(accessToken: string | null | undefined): Record<string, string> {
   const tokenOrganizationId = organizationIdFromAccessToken(accessToken);
   if (expectedOrganizationId === null) {
     if (tokenOrganizationId === null) return {};
@@ -66,8 +66,8 @@ export function expectedOrganizationHeaders(accessToken) {
  * Apply the server's mandatory-reload response before any caller can consume a
  * body scoped to an organization other than the one this document pinned.
  */
-export function handleOrganizationBoundaryResponse(response) {
-  let instruction;
+export function handleOrganizationBoundaryResponse(response: Response | null | undefined): boolean {
+  let instruction: string | null | undefined;
   try {
     instruction = response?.headers?.get?.(ORGANIZATION_RELOAD_HEADER);
   } catch {
@@ -81,6 +81,6 @@ export function handleOrganizationBoundaryResponse(response) {
 }
 
 /** Reset the document-local organization pin between tests. */
-export function __resetOrganizationRequestBoundaryForTests() {
+export function __resetOrganizationRequestBoundaryForTests(): void {
   expectedOrganizationId = null;
 }

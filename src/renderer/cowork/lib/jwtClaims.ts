@@ -14,8 +14,8 @@
  */
 
 /** A JSON object, or null for anything else (arrays and scalars included). */
-export function recordOf(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
+export function recordOf(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
 /**
@@ -34,7 +34,7 @@ export function recordOf(value) {
  * deliberate: `{ fatal: true }` would turn one bad byte into a sign-in card,
  * which is worse for the user than a visibly-wrong character.
  */
-function decodeBase64UrlJson(value) {
+function decodeBase64UrlJson(value: unknown): Record<string, unknown> | null {
   try {
     if (typeof value !== 'string' || !value || value.length % 4 === 1) return null;
     const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
@@ -51,7 +51,7 @@ function decodeBase64UrlJson(value) {
  * Decode a JWT's payload segment. Null when the token is absent, malformed, or
  * carries a payload that is not a JSON object.
  */
-export function decodeJwtPayload(token) {
+export function decodeJwtPayload(token: unknown): Record<string, unknown> | null {
   if (typeof token !== 'string') return null;
   const segments = token.split('.');
   if (segments.length < 2) return null;

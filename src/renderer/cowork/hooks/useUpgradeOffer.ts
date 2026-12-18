@@ -4,8 +4,38 @@ import { MINDS_BILLING_URL, consoleUrlFor, mindsUpgradeUrl } from '../../lib/min
 import { offersBilling } from '../lib/billingLinks';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { trackUpgradeClicked } from '../lib/analytics';
-import { planOf, nextUpgradeTier, cleanRequiredTier, tierRank, isPaidPlan } from '../lib/subscriptionPlan';
+import {
+  planOf, nextUpgradeTier, cleanRequiredTier, tierRank, isPaidPlan, type PaidPlanTier, type SubscriptionPlan,
+} from '../lib/subscriptionPlan';
 import { useAccountUser } from './useAccountUser';
+
+export interface UpgradeOffer {
+  /** The current plan, or null when the usage read carries none. */
+  plan: SubscriptionPlan | null;
+  /** This session may buy or manage a plan (personal organization, billing surface). */
+  eligible: boolean;
+  /** The next plan up worth offering, or null. */
+  tier: PaidPlanTier | null;
+  canOffer(tier: string | null | undefined): boolean;
+  /** The console link that opens the plan confirm for `tier`. */
+  urlFor(tier: string | null | undefined, placement?: string | null): string;
+  /** Records the click and opens the plan confirm for `tier`, naming where it started. */
+  open(tier: string | null | undefined, placement: string): void;
+  /** The billing page for this organization. */
+  manageUrl: string;
+  account: { organizationId: string | null; subject: string | null };
+}
+
+type ActionLike = { key?: string; tier?: string | null } | null | undefined;
+
+export interface UsageActions {
+  /** Drops an upgrade this session may not buy. */
+  visible<T extends ActionLike>(actions: T[] | null | undefined): T[];
+  isUpgrade(action: ActionLike): boolean;
+  /** Opens the plan confirm for the action's tier. */
+  openUpgrade(action: { tier?: string | null }, placement: string): void;
+  upgrade: UpgradeOffer;
+}
 
 /**
  * Whether this session may offer a plan upgrade, and how to open one
@@ -28,7 +58,7 @@ import { useAccountUser } from './useAccountUser';
  * `open(tier, placement)` records the click and opens the plan confirm, whose
  * link names the placement as its start surface; `manageUrl` names none.
  */
-export function useUpgradeOffer() {
+export function useUpgradeOffer(): UpgradeOffer {
   const usage = useHubUsageContext()?.usage ?? null;
   const plan = useMemo(() => planOf(usage), [usage]);
   // The token is read only once there is a plan to speak of, so a surface
@@ -39,11 +69,11 @@ export function useUpgradeOffer() {
   const subject = user?.sub ?? null;
 
   const canOffer = useCallback(
-    (tier) => eligible && !!cleanRequiredTier(tier) && tierRank(tier) > tierRank(plan?.tier),
+    (tier: string | null | undefined) => eligible && !!cleanRequiredTier(tier) && tierRank(tier) > tierRank(plan?.tier),
     [eligible, plan?.tier],
   );
   const urlFor = useCallback(
-    (tier, placement) => mindsUpgradeUrl(tier, { organizationId, subject }, placement),
+    (tier: string | null | undefined, placement?: string | null) => mindsUpgradeUrl(tier, { organizationId, subject }, placement),
     [organizationId, subject],
   );
   /* The billing page for this organization, where "Manage" sends someone to
@@ -52,7 +82,7 @@ export function useUpgradeOffer() {
     () => consoleUrlFor(MINDS_BILLING_URL, { organizationId, subject }),
     [organizationId, subject],
   );
-  const open = useCallback((tier, placement) => {
+  const open = useCallback((tier: string | null | undefined, placement: string) => {
     trackUpgradeClicked(placement, tier, plan?.tier ?? null);
     host.openExternal(urlFor(tier, placement));
   }, [plan?.tier, urlFor]);
@@ -84,7 +114,7 @@ export function useUpgradeOffer() {
  * the organization already had when it stopped for another reason, such as
  * debt, so it says nothing new.
  */
-export function usePaidPlanSinceMount(plan) {
+export function usePaidPlanSinceMount(plan: { tier?: string | null } | null | undefined): boolean {
   const [first, setFirst] = useState(plan?.tier || null);
   if (first === null && plan?.tier) setFirst(plan.tier);
   return first === 'free' && isPaidPlan(plan);
@@ -97,13 +127,17 @@ export function usePaidPlanSinceMount(plan) {
  * may through the plan confirm link, with its own analytics event. Every
  * other action is the caller's, exactly as before.
  */
-export function useUsageActions() {
+export function useUsageActions(): UsageActions {
   const upgrade = useUpgradeOffer();
   const { canOffer, open } = upgrade;
   const visible = useCallback(
-    (actions) => (actions || []).filter((a) => a?.key !== 'upgrade' || canOffer(a.tier)),
+    <T extends ActionLike>(actions: T[] | null | undefined) =>
+      (actions || []).filter((a) => a?.key !== 'upgrade' || canOffer(a.tier)),
     [canOffer],
   );
-  const openUpgrade = useCallback((action, placement) => open(action.tier, placement), [open]);
-  return { visible, isUpgrade: (a) => a?.key === 'upgrade', openUpgrade, upgrade };
+  const openUpgrade = useCallback(
+    (action: { tier?: string | null }, placement: string) => open(action.tier, placement),
+    [open],
+  );
+  return { visible, isUpgrade: (a: ActionLike) => a?.key === 'upgrade', openUpgrade, upgrade };
 }

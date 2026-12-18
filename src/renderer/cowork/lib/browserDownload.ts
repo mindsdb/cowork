@@ -13,7 +13,7 @@ import { host } from '../../platform/host';
 export const MOBILE_DOWNLOAD_NOTE = 'Downloads are not available in the mobile app yet. Open Cowork in your browser to download this file.';
 
 /** Preserve each caller's existing error outside the native mobile shell. */
-export function downloadUnavailableMessage(fallback) {
+export function downloadUnavailableMessage(fallback: string): string {
   return host.isMobileShell ? MOBILE_DOWNLOAD_NOTE : fallback;
 }
 
@@ -28,7 +28,7 @@ const REVOKE_AFTER_MS = 1_000;
  * browser's choosing. Split on both kinds: a Windows-hosted server hands back
  * back-slashed paths.
  */
-export function downloadFilename(path, fallback = 'download') {
+export function downloadFilename(path: string | null | undefined, fallback = 'download'): string {
   return String(path ?? '').split(/[\\/]/).filter(Boolean).pop() || fallback;
 }
 
@@ -40,7 +40,7 @@ export function downloadFilename(path, fallback = 'download') {
  * `filename*=UTF-8''<percent-encoded>`. Prefer the latter; a malformed one
  * falls back to the ASCII spelling rather than failing the save.
  */
-export function contentDispositionFilename(header, fallback = 'download') {
+export function contentDispositionFilename(header: string | null | undefined, fallback = 'download'): string {
   const value = String(header ?? '');
   const extended = /(?:^|;)\s*filename\*\s*=\s*"?([^;"]*)"?/i.exec(value)?.[1]?.trim();
   if (extended) {
@@ -58,7 +58,7 @@ export function contentDispositionFilename(header, fallback = 'download') {
 }
 
 /** Save the bytes behind a URL the browser can fetch on its own. */
-export function downloadUrl(url, filename) {
+export function downloadUrl(url: string, filename?: string): boolean {
   if (!url || host.isMobileShell) return false;
   const link = document.createElement('a');
   link.href = url;
@@ -70,7 +70,7 @@ export function downloadUrl(url, filename) {
 }
 
 /** Save an in-memory blob, revoking its object URL once the save has started. */
-export function downloadBlob(blob, filename) {
+export function downloadBlob(blob: Blob, filename?: string): boolean {
   if (host.isMobileShell) return false;
   const objectUrl = URL.createObjectURL(blob);
   try {

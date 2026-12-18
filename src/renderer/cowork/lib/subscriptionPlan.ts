@@ -15,13 +15,44 @@
 // The allowance is tracked in dollars, but no surface ever shows dollars or
 // tokens for it: only the percentage of each window and when it frees up.
 
-export const PLAN_TIERS = Object.freeze(['free', 'plus', 'pro']);
-export const PAID_PLAN_TIERS = Object.freeze(['plus', 'pro']);
-export const ALLOWANCE_WINDOWS = Object.freeze(['5h', '7d']);
+export type PlanTier = 'free' | 'plus' | 'pro';
+export type PaidPlanTier = 'plus' | 'pro';
+export type AllowanceWindow = '5h' | '7d';
+
+export const PLAN_TIERS: readonly PlanTier[] = Object.freeze(['free', 'plus', 'pro']);
+export const PAID_PLAN_TIERS: readonly PaidPlanTier[] = Object.freeze(['plus', 'pro']);
+export const ALLOWANCE_WINDOWS: readonly AllowanceWindow[] = Object.freeze(['5h', '7d']);
+
+/** One allowance window of a plan, cleaned. */
+export interface PlanWindow {
+  window: AllowanceWindow;
+  /** 0 to 100. */
+  percentUsed: number;
+  resetsAt: string | null;
+}
+
+/** The plan from a usage read, as `planOf` cleans it. */
+export interface SubscriptionPlan {
+  tier: PlanTier;
+  status: string;
+  renewsAt: string | null;
+  cancelAtPeriodEnd: boolean;
+  /** 5h first, then 7d. */
+  windows: PlanWindow[];
+  /** Whether the balance may pay past the plan; null when unknown. */
+  useBalanceBeyondPlan: boolean | null;
+}
+
+/** Whether `value` is one of `list`; reads a server value of unknown type. */
+const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is T =>
+  (list as readonly unknown[]).includes(value);
+
+type Raw = Record<string, unknown>;
+const isRecord = (value: unknown): value is Raw => !!value && typeof value === 'object';
 
 /** Which of the plan's limits a surface shows, so its explanation names only
  *  those: '5h', '7d', 'both', or null when it shows neither. */
-export function shownWindows(windows) {
+export function shownWindows(windows: readonly { window: string }[] | null | undefined): '5h' | '7d' | 'both' | null {
   const keys = new Set((windows || []).map((w) => w.window));
   const five = keys.has('5h');
   const week = keys.has('7d');
@@ -39,17 +70,17 @@ export const WINDOW_WARN_PERCENT = 80;
 const WINDOW_WARN_STEPS = [WINDOW_WARN_PERCENT, 90, 95];
 
 /** The used-up window the others wait on, or null when none or all are used up. */
-export function spentWindowOf(windows = []) {
+export function spentWindowOf(windows: readonly PlanWindow[] = []): PlanWindow | null {
   const spent = windows.filter((w) => w.percentUsed >= 100);
   return spent.length && spent.length < windows.length ? spent[0] : null;
 }
 
 /** Where `tier` sits in PLAN_TIERS: free 0, plus 1, pro 2, anything else -1. */
-export const tierRank = (tier) => PLAN_TIERS.indexOf(tier);
+export const tierRank = (tier: unknown): number => (isOneOf(PLAN_TIERS, tier) ? PLAN_TIERS.indexOf(tier) : -1);
 
-function cleanWindow(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  if (!ALLOWANCE_WINDOWS.includes(raw.window)) return null;
+function cleanWindow(raw: unknown): PlanWindow | null {
+  if (!isRecord(raw)) return null;
+  if (!isOneOf(ALLOWANCE_WINDOWS, raw.window)) return null;
   const pct = Number(raw.percentUsed);
   if (!Number.isFinite(pct)) return null;
   return {
@@ -64,13 +95,13 @@ function cleanWindow(raw) {
  * one this build cannot read: an unknown tier fails closed to null, so a new
  * tier never paints as something it is not).
  */
-export function planOf(usage) {
+export function planOf(usage: Record<string, unknown> | null | undefined): SubscriptionPlan | null {
   if (!usage?.reachable) return null;
   const raw = usage.plan;
-  if (!raw || typeof raw !== 'object') return null;
-  if (!PLAN_TIERS.includes(raw.tier)) return null;
+  if (!isRecord(raw)) return null;
+  if (!isOneOf(PLAN_TIERS, raw.tier)) return null;
   const windows = Array.isArray(raw.windows)
-    ? raw.windows.map(cleanWindow).filter(Boolean)
+    ? raw.windows.map(cleanWindow).filter((w): w is PlanWindow => w !== null)
     : [];
   // 5h first, then 7d, whatever order the server listed them in.
   windows.sort((a, b) => ALLOWANCE_WINDOWS.indexOf(a.window) - ALLOWANCE_WINDOWS.indexOf(b.window));
@@ -86,12 +117,12 @@ export function planOf(usage) {
 }
 
 /** True for Plus and Pro. */
-export function isPaidPlan(plan) {
-  return !!plan && PAID_PLAN_TIERS.includes(plan.tier);
+export function isPaidPlan(plan: { tier?: unknown } | null | undefined): plan is SubscriptionPlan {
+  return !!plan && isOneOf(PAID_PLAN_TIERS, plan.tier);
 }
 
 /** The tier above `tier` worth offering: Free → Plus, Plus → Pro, Pro → none. */
-export function nextUpgradeTier(tier) {
+export function nextUpgradeTier(tier: unknown): PaidPlanTier | null {
   if (tier === 'free') return 'plus';
   if (tier === 'plus') return 'pro';
   return null;
@@ -100,7 +131,7 @@ export function nextUpgradeTier(tier) {
 /** Whether `tier`'s allowance covers a model whose cheapest covering tier is
  *  `coveredByTier`. An unknown coverage (null, an older server) counts as
  *  covered, so nothing is said that the server did not say. */
-export function tierCovers(tier, coveredByTier) {
+export function tierCovers(tier: unknown, coveredByTier: unknown): boolean {
   if (!coveredByTier || tierRank(coveredByTier) < 0) return true;
   return tierRank(tier) >= tierRank(coveredByTier);
 }
@@ -111,24 +142,24 @@ export function tierCovers(tier, coveredByTier) {
  *  windows outlast the free allowance, and so does an unknown coverage (the
  *  router, an older server), as the spent-allowance card offers. Null on any
  *  plan but Free, and with no plan. */
-export function freePlanOfferTier(planTier, coveredByTier) {
+export function freePlanOfferTier(planTier: unknown, coveredByTier: unknown): PaidPlanTier | null {
   if (planTier !== 'free') return null;
   return coveredByTier === 'pro' ? 'pro' : 'plus';
 }
 
 /** The tier a `model_not_in_tier` stop names, cleaned: 'plus', 'pro' or null. */
-export function cleanRequiredTier(value) {
-  return PAID_PLAN_TIERS.includes(value) ? value : null;
+export function cleanRequiredTier(value: unknown): PaidPlanTier | null {
+  return isOneOf(PAID_PLAN_TIERS, value) ? value : null;
 }
 
 /** The window a `window_allowance_exhausted` stop names, cleaned. */
-export function cleanAllowanceWindow(value) {
-  return ALLOWANCE_WINDOWS.includes(value) ? value : null;
+export function cleanAllowanceWindow(value: unknown): AllowanceWindow | null {
+  return isOneOf(ALLOWANCE_WINDOWS, value) ? value : null;
 }
 
 /** A plan stop's `balance_use` (ENG-4707): 'off' when the subscriber has not
  *  turned on balance use beyond the plan, else null (absent means today's copy). */
-export function cleanBalanceUse(value) {
+export function cleanBalanceUse(value: unknown): 'off' | null {
   return value === 'off' ? 'off' : null;
 }
 
@@ -138,7 +169,7 @@ export function cleanBalanceUse(value) {
  * `response.failed` into an error message, so a reloaded failure renders the
  * same card as the live one.
  */
-export function planFailureFields(ev) {
+export function planFailureFields(ev: Raw | null | undefined) {
   return {
     allowanceWindow: cleanAllowanceWindow(ev?.window ?? ev?.allowance_window ?? ev?.allowanceWindow),
     requiredTier: cleanRequiredTier(ev?.required_tier ?? ev?.requiredTier),
@@ -147,7 +178,7 @@ export function planFailureFields(ev) {
 }
 
 /** Which step of the warning band a window sits in: under 80% is 0. */
-export function windowWarnStep(percentUsed) {
+export function windowWarnStep(percentUsed: unknown): number {
   const n = Number(percentUsed) || 0;
   return WINDOW_WARN_STEPS.filter((mark) => n >= mark).length;
 }
@@ -160,11 +191,11 @@ export function windowWarnStep(percentUsed) {
  * - `warning`: the fullest window at or past WINDOW_WARN_PERCENT that is not
  *   used up, or null.
  */
-export function windowState(plan) {
+export function windowState(plan: SubscriptionPlan | null | undefined): { exhausted: PlanWindow | null; warning: PlanWindow | null } {
   if (!isPaidPlan(plan)) return { exhausted: null, warning: null };
   const full = plan.windows.filter((w) => w.percentUsed >= 100);
   const exhausted = full.length
-    ? full.reduce((a, b) => ((Date.parse(b.resetsAt) || 0) > (Date.parse(a.resetsAt) || 0) ? b : a))
+    ? full.reduce((a, b) => ((Date.parse(b.resetsAt ?? '') || 0) > (Date.parse(a.resetsAt ?? '') || 0) ? b : a))
     : null;
   const warm = plan.windows.filter((w) => w.percentUsed >= WINDOW_WARN_PERCENT && w.percentUsed < 100);
   const warning = warm.length

@@ -2598,7 +2598,7 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
    (≥640px); below 640 MobileShell replaces it. The old max-width:700 icon-rail
    and the .sidebar-overlay-wrap tablet-drawer overrides were removed in the
    ENG-1038 shell simplification (the tablet band no longer uses an overlay).
-   See lib/breakpoints.js for the shared 640 / 900 / 1280 scale. */
+   See lib/breakpoints.ts for the shared 640 / 900 / 1280 scale. */
 
 /* ─── Toggle ─────────────────────────────────────────────────────────────── */
 .toggle {

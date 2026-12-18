@@ -10,14 +10,14 @@ import { useEffect, useSyncExternalStore } from 'react';
    the pane shows. */
 
 let count = 0;
-const listeners = new Set();
+const listeners = new Set<() => void>();
 
 function emit() {
   for (const listener of listeners) listener();
 }
 
 /** Counts one overlay as open. Returns the call that counts it closed (once). */
-export function raiseNativeOverlay() {
+export function raiseNativeOverlay(): () => void {
   count += 1;
   emit();
   let lowered = false;
@@ -29,9 +29,9 @@ export function raiseNativeOverlay() {
   };
 }
 
-function subscribe(listener) {
+function subscribe(listener: () => void) {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => { listeners.delete(listener); };
 }
 
 const anyOpen = () => count > 0;
@@ -42,6 +42,6 @@ export function useNativeOverlayOpen() {
 }
 
 /** Counts the calling overlay as open while `open` is true. */
-export function useNativeOverlay(open) {
+export function useNativeOverlay(open: boolean): void {
   useEffect(() => (open ? raiseNativeOverlay() : undefined), [open]);
 }
