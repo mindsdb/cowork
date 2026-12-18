@@ -527,13 +527,14 @@ const SCROLL_DELTAS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] 
 
 /** Runs one checked step. */
 /* Brings a field the step types into or selects in into view, as a click's
-   element is, so the person sees it change; a field covered there is
-   refused. One not found or hidden is left to the step's own answer. */
+   element is, so the person sees it change. A field covered there is still
+   typed into or set, since neither lands a pointer event. One not found or
+   hidden is left to the step's own answer. */
 async function intoView(host: StepHost, id: number): Promise<void> {
   const located = await host.page.locate(id, false);
   if (!located.found || !located.shown || located.inViewport) return;
   await host.page.locate(id, true);
-  await afterScroll(host, id, true);
+  await afterScroll(host, id, false);
 }
 
 export async function runStep(host: StepHost, request: StepRequest, platform: NodeJS.Platform = process.platform): Promise<void> {
