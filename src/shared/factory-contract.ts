@@ -1128,6 +1128,12 @@ export interface HostedTabSpawned {
      for the next start's restore. Absent otherwise, which the sidecar reads
      as false. */
   readonly trust_step?: boolean;
+  /* The folders the Claude Code process will ask to trust, in Claude Code's
+     order, read after Cowork's own trust write (trustWaitFolders() in
+     src/main/factory/claude-trust.ts). Sent only to a sidecar that serves
+     CLAUDE_TRUST_WAIT_MARKER, since an older one refuses a field it doesn't
+     know. Absent on Codex. */
+  readonly trust_folders?: readonly ClaudeTrustWaitFolder[];
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. How a launch gave
@@ -1433,7 +1439,12 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
      hooks are ready, once for each launch (plan-restart.ts). Left out
      otherwise. */
   readonly held_plan_go?: HeldPlanGo;
-  readonly start_line: null;
+  /* The go's start line on Start again after a process that stopped at
+     Claude Code's folder-trust prompt, which never ran it.
+     `conversation_empty` is then true, so the relaunch starts a fresh
+     session with this line as its prompt, as the go's launch did. null on
+     every relaunch that resumes a conversation. */
+  readonly start_line: string | null;
   readonly trust_step: false;
   readonly ask_first: false;
   readonly plan_approved: false;
@@ -4127,6 +4138,35 @@ export interface ClaudeTrust {
 export const NO_CLAUDE_TRUST: ClaudeTrust = {
   trusted_resources: [], declined_resources: [], trusted_folders: [], declined_folders: [],
 };
+
+/* The Factory API marker of a sidecar that takes HostedTabSpawned.trust_folders,
+   names a waiting folder on the agent's row, and takes Start again for a
+   Claude Code agent that stopped at its folder-trust prompt. */
+export const CLAUDE_TRUST_WAIT_MARKER = 'claude-trust-wait';
+/* Mirrored in cowork-server's cowork/factory/contract.py. The most folders
+   one Claude Code launch waits to trust: no more than a Project's trust
+   targets. */
+export const CLAUDE_TRUST_WAIT_FOLDERS_MAX = CLAUDE_TRUST_ANSWERS_MAX;
+/* Mirrored in cowork-server's cowork/factory/contract.py. The longest folder
+   a ClaudeTrustWaitFolder names: a Project folder path's bound. */
+export const CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS = 32_768;
+
+/* Mirrored as ClaudeTrustWaitFolder in cowork-server's
+   cowork/factory/contract.py. One folder a Claude Code process asks to trust
+   when it starts. `target` and `name` are ClaudeTrustTarget's, `folder` is
+   the folder Claude Code asks about, `working` marks the launch's working
+   folder, and `answerable` says whether the Project's trust question can
+   answer it: false for a folder that gets no lasting trust, as one inside a
+   repository, which only the agent's terminal answers. */
+export interface ClaudeTrustWaitFolder {
+  readonly kind: ClaudeTrustTargetKind;
+  readonly target: string;
+  readonly name: string;
+  readonly folder: string;
+  readonly library: boolean;
+  readonly working: boolean;
+  readonly answerable: boolean;
+}
 /* cowork-server mirrors these routes and StartPrefill in
    cowork/factory/kind_pick_contract.py. */
 export const FACTORY_KIND_OF_WORK_PATH = '/api/v1/factory/kind-of-work';
