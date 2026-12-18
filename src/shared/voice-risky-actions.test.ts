@@ -23,7 +23,7 @@ describe('isActingRole', () => {
 
 describe('the "Ask before" categories', () => {
   it.each([
-    ['Delete', 'delete'], ['Delete account', 'delete'], ['Remove', 'delete'], ['Move to Trash', 'delete'], ['Erase', 'delete'], ['Empty Trash', 'delete'], ['Yes, delete', 'delete'],
+    ['Delete', 'delete'], ['Delete account', 'delete'], ['Remove', 'delete'], ['Move to Trash', 'delete'], ['Erase', 'delete'], ['Empty Trash', 'delete'], ['Yes, delete', 'delete'], ['Permanently delete', 'delete'], ['Move to Bin', 'delete'], ['Empty Bin', 'delete'], ['Confirm purchase', 'buy'], ['Confirm your order', 'buy'],
     ['Buy now', 'buy'], ['Place order', 'buy'], ['Order', 'buy'], ['Pay', 'buy'], ['Pay now', 'buy'], ['Check out', 'buy'],
     ['Send', 'send'], ['Post', 'send'], ['Call', 'send'], ['Meet', 'send'], ['Join', 'send'], ['Video call', 'send'], ['Start Meeting', 'send'],
   ])('a button %j is %s', (label, category) => {

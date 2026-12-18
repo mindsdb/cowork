@@ -311,6 +311,17 @@ describe('runComputerTask', () => {
     expect(reads).toEqual([true, false]);
   });
 
+  it('a hang-up aborts the decision in flight at once, with no failure said', async () => {
+    const t = task();
+    let signal;
+    const decide = vi.fn(({ signal: given }) => { signal = given; return new Promise((_, reject) => { given.addEventListener('abort', () => reject(new Error('aborted'))); }); });
+    const running = runComputerTask(t, { nav: fakeNav(), decide });
+    await vi.waitFor(() => expect(decide).toHaveBeenCalled());
+    t.stop('The call ended.');
+    expect(signal.aborted).toBe(true);
+    expect(await running).toMatchObject({ status: 'stopped', note: 'The call ended.' });
+  });
+
   it('marks a click that changed nothing on screen', async () => {
     const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c2' })).mockResolvedValueOnce(call('done'));
     const final = await runComputerTask(task(), { nav: fakeNav({ still: true }), decide });

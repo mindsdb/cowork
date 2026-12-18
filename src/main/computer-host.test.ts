@@ -100,7 +100,7 @@ function host(switchBody: unknown = { enabled: true, reason: 'not_registered' },
 
 describe('turning the feature on and off', () => {
   it('registers the bridge with the server\'s headers and the proof, and clears it when turned off', async () => {
-    const { h, calls, widget, tray, setSwitch } = host();
+    const { h, calls, widget, tray, setSwitch, fetch } = host();
     await h.serverStarted();
     const put = calls.find((c) => c.method === 'PUT')!;
     expect(put.url).toBe(`http://127.0.0.1:26866${COMPUTER_REGISTRATION_PATH}`);
@@ -115,8 +115,16 @@ describe('turning the feature on and off', () => {
     expect(tray.show).toHaveBeenCalled();
 
     setSwitch({ enabled: false, reason: 'disabled' });
+    // The bridge is closed before the server forgets the key: nothing can act in between.
+    let bridgeAtDelete: string | null | undefined;
+    const sent = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'DELETE') bridgeAtDelete = h.bridgeUrl();
+      return sent(url, init);
+    });
     await h.refresh();
     expect(calls.at(-1)).toMatchObject({ method: 'DELETE', url: `http://127.0.0.1:26866${COMPUTER_REGISTRATION_PATH}` });
+    expect(bridgeAtDelete).toBeNull();
     expect(h.bridgeUrl()).toBeNull();
     expect(widget.close).toHaveBeenCalled();
     expect(tray.destroy).toHaveBeenCalled();

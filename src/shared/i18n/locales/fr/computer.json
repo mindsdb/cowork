@@ -69,7 +69,7 @@
     "disclosureScreen": "Le texte de l'écran et de l'accessibilité va à votre fournisseur de modèles ({provider}).",
     "disclosureMasked": "Seulement pendant une demande : des images de votre écran, avec les champs de mot de passe masqués, et le texte de l'app au premier plan.",
     "disclosureVoice": "Votre voix va à MindsHub seulement pendant que vous maintenez le raccourci, pour être transcrite.",
-    "disclosureSafety": "Les contrôles de sécurité utilisent {decider, select, own {le modèle de décision de votre organisation} mindshub {Jev de MindsHub} other {aucun : chaque étape risquée vous demande}}.",
+    "disclosureSafety": "Les contrôles de sécurité utilisent {decider, select, own {le modèle de décision de votre organisation} mindshub {Jev de MindsHub} other {aucun modèle}}. Par défaut, seule une suppression vous demande d'abord ; choisissez-en plus sous « Demander avant de ».",
     "yourProvider": "votre fournisseur",
     "askBeforeTitle": "Demander avant de",
     "askBeforeHelp": "{agent} clique et tape sans demander, sauf pour ce que vous activez ici. Il demande alors une fois, à l'écran et à voix haute.",

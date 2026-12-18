@@ -105877,36 +105877,36 @@
   },
   "computer:settings.disclosureSafety": {
     "de": {
-      "from": "9feeb810087c",
-      "text": "04b385f637bb"
+      "from": "25d899fe8d99",
+      "text": "cf5ed3997763"
     },
     "es": {
-      "from": "9feeb810087c",
-      "text": "dea099048a98"
+      "from": "25d899fe8d99",
+      "text": "cd5282f7a96a"
     },
     "fr": {
-      "from": "9feeb810087c",
-      "text": "d8b06f76e173"
+      "from": "25d899fe8d99",
+      "text": "fdaace7121f0"
     },
     "it": {
-      "from": "9feeb810087c",
-      "text": "c52b1071e7d4"
+      "from": "25d899fe8d99",
+      "text": "8cadadb54db2"
     },
     "ja": {
-      "from": "9feeb810087c",
-      "text": "da39dd3ecc0d"
+      "from": "25d899fe8d99",
+      "text": "25b4fbfafdae"
     },
     "ko": {
-      "from": "9feeb810087c",
-      "text": "d3d49362bd8a"
+      "from": "25d899fe8d99",
+      "text": "77c90bab0ae7"
     },
     "pt-BR": {
-      "from": "9feeb810087c",
-      "text": "36c0c49a5a4e"
+      "from": "25d899fe8d99",
+      "text": "66d9a92de976"
     },
     "zh-CN": {
-      "from": "9feeb810087c",
-      "text": "8dd804bed654"
+      "from": "25d899fe8d99",
+      "text": "033bfbf4f443"
     }
   },
   "computer:settings.disclosureScreen": {

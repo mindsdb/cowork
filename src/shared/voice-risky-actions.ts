@@ -27,12 +27,12 @@ export type AskBefore = Record<AskCategory, boolean>;
 export const ASK_CATEGORIES: { id: AskCategory; first: string; anywhere?: RegExp; ask: boolean }[] = [
   {
     id: 'delete',
-    first: 'delete|remove|erase|trash|discard|move\\s+to\\s+(?:the\\s+)?trash|empty\\s+(?:the\\s+)?trash',
+    first: '(?:permanently\\s+)?(?:delete|remove|erase)|trash|discard|move\\s+to\\s+(?:the\\s+)?(?:trash|bin)|empty\\s+(?:the\\s+)?(?:trash|bin)',
     ask: true,
   },
   {
     id: 'buy',
-    first: 'buy|purchase|order(?=\\s*$|\\s+now\\b)|place\\s+(?:your\\s+|the\\s+)?order|check\\s*out|pay|subscribe',
+    first: 'buy|purchase|order(?=\\s*$|\\s+now\\b)|place\\s+(?:your\\s+|the\\s+)?order|check\\s*out|pay|subscribe|confirm\\s+(?:the\\s+|your\\s+)?(?:purchase|order|payment)',
     anywhere: /\bpay\s+now\b/i,
     ask: false,
   },

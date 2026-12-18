@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import ComputerCore
 
@@ -121,5 +122,28 @@ import Testing
         }
         let taken = latch.take()
         #expect(taken == .escape)
+    }
+}
+
+/// Self-target: the window under a click at any layer, never the talk widget's click-through panel.
+@Suite struct WindowStackTests {
+    let widget = ListedWindow(pid: 10, layer: 101, bounds: CGRect(x: 0, y: 0, width: 1512, height: 982), alpha: 1, sharing: 0)
+    let menu = ListedWindow(pid: 10, layer: 101, bounds: CGRect(x: 100, y: 100, width: 200, height: 300), alpha: 1, sharing: 1)
+    let notes = ListedWindow(pid: 20, layer: 0, bounds: CGRect(x: 0, y: 0, width: 800, height: 600), alpha: 1, sharing: 1)
+    let cowork = ListedWindow(pid: 10, layer: 0, bounds: CGRect(x: 900, y: 0, width: 600, height: 600), alpha: 1, sharing: 1)
+
+    @Test func ourPopupMenuAboveAnotherAppIsOurs() {
+        #expect(WindowStack.ownerAt(CGPoint(x: 150, y: 150), in: [widget, menu, notes, cowork]) == 10)
+    }
+
+    @Test func theWidgetsPanelIsLookedThrough() {
+        #expect(WindowStack.ownerAt(CGPoint(x: 400, y: 400), in: [widget, menu, notes, cowork]) == 20)
+        #expect(WindowStack.ownerAt(CGPoint(x: 1000, y: 100), in: [widget, menu, notes, cowork]) == 10)
+    }
+
+    @Test func anInvisibleWindowIsLookedThrough() {
+        let ghost = ListedWindow(pid: 30, layer: 3, bounds: CGRect(x: 0, y: 0, width: 800, height: 600), alpha: 0, sharing: 1)
+        #expect(WindowStack.ownerAt(CGPoint(x: 10, y: 10), in: [ghost, notes]) == 20)
+        #expect(WindowStack.ownerAt(CGPoint(x: 5000, y: 10), in: [ghost, notes]) == nil)
     }
 }

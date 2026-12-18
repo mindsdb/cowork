@@ -28,9 +28,10 @@ enum ElementReader {
     static func innerText(_ kids: [AXNode], depth: Int) -> String {
         var next: [AXNode] = []
         for kid in kids {
-            let a = kid.batch([kAXRoleAttribute, kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXChildrenAttribute])
+            let a = kid.batch([kAXRoleAttribute, kAXSubroleAttribute, kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXChildrenAttribute])
             let role = a.string(kAXRoleAttribute)
-            if ElementNaming.isSecure(role: role, subrole: "") { continue }
+            // A password field is an AXTextField with a secure subrole: its value never names its parent.
+            if ElementNaming.isSecure(role: role, subrole: a.string(kAXSubroleAttribute)) { continue }
             if role == "AXStaticText" || role == "AXTextField" {
                 let v = a.string(kAXValueAttribute).isEmpty ? a.string(kAXTitleAttribute) : a.string(kAXValueAttribute)
                 if !v.trimmingCharacters(in: .whitespaces).isEmpty { return ElementNaming.capped(v) }

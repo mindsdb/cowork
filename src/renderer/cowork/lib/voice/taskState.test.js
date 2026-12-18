@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { COMPACT_STEPS, compactState, createTaskState, describeTask } from './taskState';
+import { COMPACT_STEPS, HELP_GAVE_UP, compactState, createTaskState, describeTask } from './taskState';
 
 const make = () => createTaskState({ text: 'start a Zoom call with Ana', inputs: { contact: 'Ana' }, app: 'zoom.us', now: () => 5 });
 
@@ -63,5 +63,22 @@ describe('describeTask', () => {
     t.update({ observation: { app: 'zoom.us', window: 'Zoom', summary: '' } });
     t.addStep({ action: 'click', target_label: 'Contacts', result: 'ok' });
     expect(describeTask(t.get())).toBe('Computer task "start a Zoom call with Ana" in zoom.us: running, 1 steps. Last step: click "Contacts" (ok).');
+  });
+});
+
+describe('waiting for help', () => {
+  it("stops after a minute with no answer, saying how to go on; an answer in time goes on", async () => {
+    let fire;
+    const t = createTaskState({ text: 'x' });
+    const waiting = t.waitForHelp('Where now?', { setTimer: (fn) => { fire = fn; return 1; }, clearTimer: () => {} });
+    fire();
+    expect(await waiting).toBe(false);
+    expect(t.get()).toMatchObject({ status: 'stopped', note: HELP_GAVE_UP });
+    const t2 = createTaskState({ text: 'x' });
+    const cleared = vi.fn();
+    const answered = t2.waitForHelp('Where now?', { setTimer: () => 7, clearTimer: cleared });
+    t2.setObjective({ text: '(The person\'s help: the blue one)', append: true });
+    expect(await answered).toBe(true);
+    expect(cleared).toHaveBeenCalledWith(7);
   });
 });

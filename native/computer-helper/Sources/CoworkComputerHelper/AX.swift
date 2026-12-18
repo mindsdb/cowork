@@ -218,20 +218,21 @@ enum Apps {
         return nil
     }
 
-    /// The owner of the topmost normal window under a global point.
+    /// The owner of the topmost window under a global point, at any layer (WindowStack.ownerAt).
     static func pidAt(_ p: CGPoint) -> pid_t? {
         guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return nil }
-        for w in info {
-            guard let layer = w[kCGWindowLayer as String] as? Int, layer == 0,
-                  let pid = w[kCGWindowOwnerPID as String] as? pid_t,
-                  let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
-            let alpha = w[kCGWindowAlpha as String] as? Double ?? 1
-            if alpha <= 0.01 { continue }
-            let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
-            if r.contains(p) { return pid }
+        let windows: [ListedWindow] = info.compactMap { w in
+            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { return nil }
+            return ListedWindow(
+                pid: pid, layer: w[kCGWindowLayer as String] as? Int ?? 0,
+                bounds: CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0),
+                alpha: w[kCGWindowAlpha as String] as? Double ?? 1,
+                sharing: w[kCGWindowSharingState as String] as? Int ?? 1
+            )
         }
-        return nil
+        return WindowStack.ownerAt(p, in: windows)
     }
 }
 

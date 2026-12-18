@@ -23,6 +23,10 @@ export const COMPACT_STEPS = 8;
 
 let seq = 0;
 
+// How long a stuck task waits for the person's help, and what it says when it gives up.
+export const HELP_WAIT_MS = 60_000;
+export const HELP_GAVE_UP = "I'll stop here; tell me when you want to continue.";
+
 export function createTaskState({ text, inputs = {}, app = '', now = Date.now } = {}) {
   seq += 1;
   let state = {
@@ -52,7 +56,7 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
     return state;
   };
 
-  return {
+  const task = {
     get: () => state,
     get signal() { return controller.signal; },
     update,
@@ -77,10 +81,12 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
       return next;
     },
     /** Stuck: asks the person `question`; resolves true once they answer (setObjective), false if the task stops. */
-    waitForHelp(question) {
+    waitForHelp(question, { timeoutMs = HELP_WAIT_MS, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
       update({ status: 'waiting_help', note: String(question || ''), doing: null });
       return new Promise((resolve) => {
-        answerHelp = (yes) => { answerHelp = null; resolve(yes); };
+        // No answer in time: it stops, and says how to go on.
+        const timer = setTimer(() => { if (answerHelp) task.stop(HELP_GAVE_UP); }, timeoutMs);
+        answerHelp = (yes) => { answerHelp = null; clearTimer(timer); resolve(yes); };
         controller.signal.addEventListener('abort', () => answerHelp?.(false), { once: true });
       });
     },
@@ -111,6 +117,7 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
       return update({ status, note, doing: null });
     },
   };
+  return task;
 }
 
 const stepLine = (s) => `${s.n}. ${s.action}${s.target_label ? ` "${s.target_label}"` : ''}: ${s.result}`;

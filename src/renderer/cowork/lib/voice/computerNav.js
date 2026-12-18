@@ -297,18 +297,20 @@ export async function runComputerTask(task, {
     // The frame this step used, if any: its size and timing, never the image.
     let frame = null;
     try {
-      answer = await decide({ state, purpose: 'voice_step' });
+      // A hang-up or a stop aborts the decision at once (task.signal).
+      answer = await decide({ state, purpose: 'voice_step', signal: task.signal });
       const first = answer.tool_calls?.[0];
       const labelled = items.some((i) => i.name);
       if (frames && (!first || !labelled)) {
         const why = first ? 'no labelled controls' : 'below threshold';
+        if (halted()) return task.get();
         const shot = await nav('observe', { app: source === 'pane' ? 'browser' : where, window: true, quiet: true });
         if (shot?.stopped) return task.finish('stopped', shot.error || 'Stopped by the person.');
         if (halted()) return task.get();
         const picture = shot?.observation?.frame;
         if (picture?.jpeg_b64) {
           const asked = now();
-          answer = await decide({ state, images: [`data:image/jpeg;base64,${picture.jpeg_b64}`], purpose: 'voice_step' });
+          answer = await decide({ state, images: [`data:image/jpeg;base64,${picture.jpeg_b64}`], purpose: 'voice_step', signal: task.signal });
           frame = {
             width: picture.width, height: picture.height, bytes: Math.floor((picture.jpeg_b64.length * 3) / 4),
             capture_ms: shot.read_ms ?? null, decide_ms: now() - asked, why, cleared: Boolean(answer.tool_calls?.[0]),
@@ -318,6 +320,7 @@ export async function runComputerTask(task, {
         }
       }
     } catch (err) {
+      if (halted()) return task.get();
       // A server from before the step loop (no /decide): say so plainly.
       if (err?.status === 404 || err?.status === 405) return task.finish('failed', "This server can't run steps on the computer yet.");
       return task.finish('failed', `The decision failed (${err?.message || 'no answer'}).`);

@@ -95,14 +95,14 @@ describe('Settings > Computer control', () => {
     render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="Anthropic" />);
     expect(screen.getByText('What is sent and to whom')).toBeInTheDocument();
     expect(screen.getByText('Screen and accessibility text go to your model provider (Anthropic).')).toBeInTheDocument();
-    expect(await screen.findByText("Safety checks use MindsHub's Jev.")).toBeInTheDocument();
+    expect(await screen.findByText("Safety checks use MindsHub's Jev. By default only deleting something asks you first; choose more under Ask before.")).toBeInTheDocument();
     expect(screen.getByText(/password fields blacked out/)).toBeInTheDocument();
   });
 
-  it('says every risky step asks when there is no decision model', async () => {
+  it('says no model checks, and that deleting alone asks by default, when there is no decision model', async () => {
     vi.mocked(fetchComputerStatus).mockResolvedValue({ decisions_model: null, voice_available: false, voice_reason: 'provider_unsupported' });
     render(<ComputerSettingsSection settings={{ ...onSettings, planningProvider: 'anthropic' }} setSetting={vi.fn()} providerName="Anthropic" />);
-    expect(await screen.findByText('Safety checks use none: every risky step asks you.')).toBeInTheDocument();
+    expect(await screen.findByText('Safety checks use no model. By default only deleting something asks you first; choose more under Ask before.')).toBeInTheDocument();
     expect(screen.getByText('Voice needs MindsHub as your model provider; you can still type.')).toBeInTheDocument();
   });
 

@@ -300,13 +300,14 @@ export class ComputerHost {
     this.setWidgetFocus(false);
     if (this.poll) clearInterval(this.poll);
     this.poll = null;
-    await this.registration.push(null);
-    this.registered = false;
     this.answerConfirm('no_widget');
     this.dropFallbackShortcut();
+    // Nothing can act from here on: the helper and the bridge go first, then the server forgets the key.
     this.helper.stop();
     await this.bridge?.close();
     this.bridge = null;
+    await this.registration.push(null);
+    this.registered = false;
     this.deps.widget.close();
     this.deps.tray.destroy();
     this.talking = false;
