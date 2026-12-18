@@ -259,7 +259,7 @@ import {
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
 import { reportTurnEnd, TURN_NOT_SENT, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
 import { operatorCallRow, sendDevText } from './lib/voice/devText';
-import { queueChanged, reportQueueDropped, reportQueueNotSent } from './lib/queueDrops';
+import { isWatched, queueChanged, reportQueueDropped, reportQueueNotSent } from './lib/queueDrops';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
@@ -401,9 +401,10 @@ export function pendingQuestionFor(steps) {
  * back to the user to decide.
  */
 export function drainQueueToInput(queued) {
-  // A deck's Export copy is the app's own request, not the person's words:
-  // it ends as not made, and its instructions never reach the composer.
-  return (queued || []).map((m) => m.text).filter((text) => text && !parseDeckCopyPrompt(text)).join('\n');
+  // A deck's Export copy the app sent is its own request, not the person's
+  // words: it ends as not made, and its instructions never reach the composer.
+  // One the person pasted comes back like anything they typed.
+  return (queued || []).map((m) => m.text).filter((text) => text && !(parseDeckCopyPrompt(text) && isWatched(text))).join('\n');
 }
 
 /**
