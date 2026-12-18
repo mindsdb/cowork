@@ -206413,6 +206413,40 @@
       "text": "85cb07a80696"
     }
   },
+  "shell:gallery.useCaseIdeas": {
+    "de": {
+      "from": "2dc1fe544d71",
+      "text": "0dd3bd2ff330"
+    },
+    "es": {
+      "from": "2dc1fe544d71",
+      "text": "46f2b807ff7a"
+    },
+    "fr": {
+      "from": "2dc1fe544d71",
+      "text": "056372b58f47"
+    },
+    "it": {
+      "from": "2dc1fe544d71",
+      "text": "54584de3818d"
+    },
+    "ja": {
+      "from": "2dc1fe544d71",
+      "text": "472f2271e9ba"
+    },
+    "ko": {
+      "from": "2dc1fe544d71",
+      "text": "d529e858bb71"
+    },
+    "pt-BR": {
+      "from": "2dc1fe544d71",
+      "text": "9bd36b18b82b"
+    },
+    "zh-CN": {
+      "from": "2dc1fe544d71",
+      "text": "a6037927816f"
+    }
+  },
   "shell:gallery.useCaseStarts": {
     "de": {
       "from": "11e02910b1f1",

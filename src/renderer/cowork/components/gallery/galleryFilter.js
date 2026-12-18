@@ -108,8 +108,9 @@ export function sampleEntries(modeId, manifest) {
  * ways to start (a mode's `starts`), and those shown through their finished
  * examples (`arrivals`) once the console has one, in Home's order, so a use
  * case that gains either is listed without more code. Only those, so the finished
- * examples below stay in view. Each carries how many starts and finished
- * examples it has. A search keeps those whose name or plain words match it.
+ * examples below stay in view. Each carries how many starts, finished
+ * examples and sample prompts (`ideas`) it has. A search keeps those whose
+ * name or plain words match it.
  */
 export function listUseCases(manifest, query = '') {
   return TASK_MODES
@@ -118,6 +119,7 @@ export function listUseCases(manifest, query = '') {
       mode,
       starts: mode.starts?.length ?? 0,
       examples: finishedEntries(manifest, mode.id).length,
+      ideas: sampleEntries(mode.id, manifest).length,
     }))
     .filter((item) => item.starts || (item.mode.arrivals && item.examples));
 }
