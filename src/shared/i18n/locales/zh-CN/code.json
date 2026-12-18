@@ -1702,7 +1702,11 @@
       "noLocalCheckout": "{folder} 在此计算机上没有可用于工作的检出副本。请选择工作树。",
       "inPlaceUnsupportedPlatform": "此平台暂不支持在原始文件夹中工作。请选择工作树。",
       "inPlaceOtherComputer": "其他计算机上的任务在隔离的工作树中运行。请选择工作树。",
-      "sharedRepository": "两个项目文件夹位于同一个仓库中，因此不能都直接在文件夹中工作。请选择工作树。"
-    }
+      "sharedRepository": "两个项目文件夹位于同一个仓库中，因此不能都直接在文件夹中工作。请选择工作树。",
+      "gitUnavailable": "在 Windows 上运行代码任务需要 Git。请安装 Git for Windows，然后重新检查。如果选择了自定义安装位置，请将 Git 添加到 PATH 并重启应用。"
+    },
+    "installGitWindows": "安装 Git for Windows",
+    "checkAgain": "重新检查",
+    "checkFailed": "无法检查 Git 是否可用。请重试。"
   }
 }

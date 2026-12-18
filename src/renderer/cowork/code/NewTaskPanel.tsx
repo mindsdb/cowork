@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { host } from '../../platform/host';
 import type { ConnectorConnection } from '../api';
 import Ico from '../components/Icons';
 import ModelSelect from '../components/ModelSelect';
@@ -104,6 +105,7 @@ export function NewTaskPanel({
   } = draft;
   useFitTextarea(promptRef, prompt);
   const worktreeUnavailable = worktreeUnavailableText(draft.workspaceModeOptions);
+  const gitUnavailable = draft.workspaceModeOptions.worktree_unavailable_code === 'git_unavailable';
   const localTarget = !computerId || allComputers.find(computer => computer.id === computerId)?.is_local === true;
   const canPlan = localTarget && draft.supportsPlanning;
   const planUnavailable = taskMode === 'plan' && !canPlan;
@@ -279,16 +281,25 @@ export function NewTaskPanel({
               </div>
             )}
           </div>
-          {worktreeUnavailable && !draft.workspaceModesLoading && (
+          {worktreeUnavailable && (!draft.workspaceModesLoading || gitUnavailable) && (
             <div className="flex flex-wrap items-center gap-x-2 px-2 py-2 text-xs text-ink-2">
               <span>{worktreeUnavailable}</span>
-              {!draft.initializeOnStart && draft.workspaceModeOptions.can_initialize_git && (
+              {gitUnavailable && <>
+                <Button size="sm" variant="subtle" onClick={() => void host.openExternal('https://git-scm.com/downloads/win')}>
+                  {t('workspaceMode.installGitWindows')}
+                </Button>
+                <Button size="sm" variant="subtle" disabled={busy || draft.workspaceModesLoading} onClick={() => void draft.recheckWorkspaceModes()}>
+                  {t('workspaceMode.checkAgain')}
+                </Button>
+              </>}
+              {!gitUnavailable && !draft.initializeOnStart && draft.workspaceModeOptions.can_initialize_git && (
                 <Button size="sm" variant="subtle" disabled={busy || draft.initializingGit} onClick={() => void draft.initializeGit()}>
                   {t('workspaceMode.initializeGit')}
                 </Button>
               )}
             </div>
           )}
+          {draft.workspaceModeCheckError && <Alert variant="danger">{draft.workspaceModeCheckError}</Alert>}
           {draft.initializeGitError && <Alert variant="danger">{draft.initializeGitError}</Alert>}
           {commandQuery != null && (
             <CodeCommandPalette

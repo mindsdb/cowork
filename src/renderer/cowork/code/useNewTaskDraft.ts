@@ -183,27 +183,46 @@ export function useNewTaskDraft({
     activeModeKey.current = workspaceModeKey;
   });
   const [modeResponse, setModeResponse] = useState<{
-    key: string; options: WorkspaceModeOptions; known: boolean;
+    key: string; options: WorkspaceModeOptions; known: boolean; checking?: boolean; error?: string;
   } | null>(null);
   const currentModeResponse = modeResponse?.key === workspaceModeKey ? modeResponse : null;
   const workspaceModeOptions = currentModeResponse?.options ?? WORKTREE_ONLY;
-  const workspaceModesLoading = !currentModeResponse;
+  const workspaceModesLoading = !currentModeResponse || currentModeResponse.checking === true;
+  const workspaceModeCheckError = currentModeResponse?.error || '';
+  const modeRequest = useRef(0);
   const [gitInitialization, setGitInitialization] = useState<{ key: string; busy: boolean; error: string } | null>(null);
   const initializingGit = gitInitialization?.key === workspaceModeKey && gitInitialization.busy;
   const initializeGitError = gitInitialization?.key === workspaceModeKey ? gitInitialization.error : '';
   useEffect(() => {
-    let current = true;
+    const request = ++modeRequest.current;
     void (async () => {
       try {
         const options = await codingApi.workspaceModes(selectedProjectKey, workspaceModeComputer, workspaceModeFolder);
-        if (current) setModeResponse({ key: workspaceModeKey, options, known: true });
+        if (request === modeRequest.current) setModeResponse({ key: workspaceModeKey, options, known: true });
       } catch {
         // Older servers have no modes endpoint; omit the mode in their requests.
-        if (current) setModeResponse({ key: workspaceModeKey, options: WORKTREE_ONLY, known: false });
+        if (request === modeRequest.current) setModeResponse({ key: workspaceModeKey, options: WORKTREE_ONLY, known: false });
       }
     })();
-    return () => { current = false; };
+    return () => { modeRequest.current += 1; };
   }, [selectedProjectKey, workspaceModeComputer, workspaceModeFolder, workspaceModeKey]);
+  const recheckWorkspaceModes = async () => {
+    if (!currentModeResponse || currentModeResponse.checking) return;
+    const request = ++modeRequest.current;
+    setModeResponse({ ...currentModeResponse, checking: true, error: '' });
+    try {
+      const options = await codingApi.workspaceModes(selectedProjectKey, workspaceModeComputer, workspaceModeFolder);
+      if (request !== modeRequest.current || activeModeKey.current !== workspaceModeKey) return;
+      setModeResponse({ key: workspaceModeKey, options, known: true });
+      setGitInitialization(null);
+    } catch {
+      // A retry failure must not turn a known missing prerequisite into the
+      // older-server fallback, which would enable Start without Git.
+      if (request === modeRequest.current && activeModeKey.current === workspaceModeKey) {
+        setModeResponse({ ...currentModeResponse, checking: false, error: i18n.t('workspaceMode.checkFailed', { ns: 'code' }) });
+      }
+    }
+  };
   const initializingKey = useRef<string | null>(null);
   const initializeGit = async () => {
     if ((!workspaceModeFolder && !selectedProjectKey) || initializingKey.current === workspaceModeKey) return;
@@ -675,6 +694,8 @@ export function useNewTaskDraft({
     workspaceModeChoice,
     workspaceModeOptions,
     workspaceModesLoading,
+    workspaceModeCheckError,
+    recheckWorkspaceModes,
     initializeGit,
     initializeOnStart,
     initializingGit,
