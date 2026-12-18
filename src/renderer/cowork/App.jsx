@@ -259,7 +259,7 @@ import {
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
 import { reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
 import { operatorCallRow, sendDevText } from './lib/voice/devText';
-import { reportQueueDropped } from './lib/queueDrops';
+import { provideQueuedTexts, reportQueueDropped } from './lib/queueDrops';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
@@ -1490,6 +1490,11 @@ function AppCore() {
   const [messageQueue, setMessageQueue] = useState({}); // { [taskId]: [{id, text, attachments}] }
   const messageQueueRef = useRef({});
   useEffect(() => { messageQueueRef.current = messageQueue; }, [messageQueue]);
+  // What this page's queue holds, for a background send that must tell
+  // "still waiting here" from "sent" (a deck's Export copy).
+  useEffect(() => provideQueuedTexts(
+    () => Object.values(messageQueueRef.current || {}).flat().map((item) => item?.text),
+  ), []);
   // `reconnectInFlight` is a mount-frozen useCallback (all its deps are
   // stable), so it cannot close over the render-fresh `drainNextQueuedMessage`
   // without also capturing a stale `handleSendInTask` (and its stale
@@ -1903,6 +1908,7 @@ function AppCore() {
   // whatever follows them to their turn (queueWatch) stops waiting.
   const dropQueueOf = (taskId) => {
     if (!messageQueueRef.current[taskId]) return;
+    reportQueueDropped(taskId, messageQueueRef.current[taskId]);
     updateMessageQueue((prev) => {
       const next = { ...prev };
       delete next[taskId];
