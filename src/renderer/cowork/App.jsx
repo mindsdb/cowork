@@ -218,6 +218,7 @@ import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
+import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
@@ -848,6 +849,8 @@ function AppCore() {
     // Work running for the call: a quiet call hangs up and calls back once it's done.
     busy: () => callWorkRef.current.busy(),
     onAway: () => { callBackRef.current = true; setCallBackPending(true); },
+    // A tap on the card: what Anton is doing for the call, said in a sentence or two (ENG-5766).
+    update: () => describeCallActivity({ works: callWorkRef.current.all(), tasks: tasksRef.current }),
   });
   if (!seenCallBackRef.current) {
     // The call as this render has it (callNeedsSeenRef, refreshed below).
@@ -4763,7 +4766,10 @@ function AppCore() {
           ? {
               ...t,
               messages: withThinkingPlaceholder(
-                [{ role: 'user', content: text, attachments: sendingAttachments, ...(docContext ? { docContext } : {}), ...(meta?.output ? { output: meta.output } : {}) }],
+                [{
+                  role: 'user', content: text, attachments: sendingAttachments, ...(docContext ? { docContext } : {}), ...(meta?.output ? { output: meta.output } : {}),
+                  ...(meta?.origin === 'voice' ? { origin: 'voice' } : {}),
+                }],
                 // New-task path: the placeholder phase is genuinely
                 // "spinning up the conversation" — anton-core has to
                 // boot the LLM session, attach memories, etc. — so
@@ -4801,6 +4807,7 @@ function AppCore() {
       browserOff: browserOffForSend,
       output: meta?.output,
       docContext,
+      origin: meta?.origin,
       onEvent(ev) {
         if (!isCurrentStream(resolvedId, sessionCtrl)) return;
         const sid = ev?.conversation_id || ev?.response?.conversation_id;
@@ -5157,6 +5164,7 @@ function AppCore() {
         {
           ...(opts.output ? { output: opts.output } : {}),
           ...(docContext ? { docContext } : {}),
+          ...(opts.origin === 'voice' ? { origin: 'voice' } : {}),
           // Its sender marked the chat optimistic until this turn runs; removed
           // from the queue, no turn comes to drop the mark (removeQueuedItem).
           ...(opts.holdsOptimistic ? { holdsOptimistic: true } : {}),
@@ -5282,6 +5290,7 @@ function AppCore() {
             messages: withThinkingPlaceholder([...t.messages, {
               role: 'user', content: text, attachments: sendingAttachments, ...(docContext ? { docContext } : {}),
               ...(opts.output ? { output: opts.output } : {}),
+              ...(opts.origin === 'voice' ? { origin: 'voice' } : {}),
             }]),
             // "Reviving" a task (replying in an existing one) must
             // bump updatedAt locally — the server only rewrites
@@ -5380,6 +5389,7 @@ function AppCore() {
       browserOff: browserOffForSend,
       output: opts.output,
       docContext,
+      origin: opts.origin,
       onEvent(ev) {
         if (!isCurrentStream(resolvedId || id, ctrl)) return;
         // Adopt the server's canonical id as soon as it lands. The
@@ -5521,14 +5531,15 @@ function AppCore() {
       const { sent, finished } = await askInTask({
         taskId: id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued, onStarting) => handleSendInTask(request, [], { targetTask: existing, onQueued, onStarting }),
+        // Anton gets it as a message; the chat doesn't show it as typed (ENG-5766).
+        send: (onQueued, onStarting) => handleSendInTask(request, [], { targetTask: existing, onQueued, onStarting, origin: 'voice' }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       return { taskId: id, finished };
     }
     const turn = waitForTurnEnd(id);
     const sent = await handleSendFromHome(request, {
-      conversationId: id, attachments: [], disabledConnections: [], ...(project ? { project } : {}),
+      conversationId: id, attachments: [], disabledConnections: [], origin: 'voice', ...(project ? { project } : {}),
     });
     if (sent === false) {
       turn.cancel();
@@ -5679,7 +5690,7 @@ function AppCore() {
       const { sent, turn } = await sendForOwnTurn({
         taskId: task.id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued, onStarting) => handleSendInTask(text, [], { targetTask: task, onQueued, onStarting }),
+        send: (onQueued, onStarting) => handleSendInTask(text, [], { targetTask: task, onQueued, onStarting, origin: 'voice' }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       const work = callWorkRef.current.add({ request: text, taskId: task.id });
@@ -5973,7 +5984,9 @@ function AppCore() {
   const composerVoiceCall = isMobile ? null : voiceCallShortcut;
   // For the artifact viewer, which covers the floating card: the same button,
   // and the card to show inside it while a call is up.
-  const voiceCallCard = voiceCall.phase !== 'idle' ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} /> : null;
+  // What Anton is doing for the call, on its card (ENG-5766).
+  const voiceActivity = voiceCallRunning(voiceCall.phase) ? callActivity({ works: callWorkRef.current.all(), tasks }) : null;
+  const voiceCallCard = voiceCall.phase !== 'idle' ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} /> : null;
   const voiceCallCtx = { shortcut: voiceCallShortcut, card: voiceCallCard };
   const offTaskShortcuts = (
     // The browser's button only while the shared browser is on (Settings, beta) and offered.
@@ -6033,6 +6046,7 @@ function AppCore() {
       targetTask,
       disabledConnections: next.disabledConnections,
       ...docChoices,
+      ...(next.origin === 'voice' ? { origin: 'voice' } : {}),
     })).then((sent) => {
       // Nothing ran: whatever follows this item to its turn's end (queueWatch) stops waiting.
       if (sent === false) reportTurnEnd([taskId], { error: 'not sent' });
@@ -7860,7 +7874,7 @@ function AppCore() {
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
-          callCard={dockVoiceCall ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} /> : null}
+          callCard={dockVoiceCall ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} /> : null}
           onStartChat={(text) => {
             // Popout sidebar (narrow desktop, or Coding Mode) is an overlay
             // drawer. Close it like navigate/onOpenSchedule do, so the new
@@ -8081,7 +8095,7 @@ function AppCore() {
             projectTasks={projectTasksForBrowsers}
             onOpenTaskBrowser={(id, sessionId) => { selectTask(id); setBrowserRequest({ taskId: id, sessionId, at: Date.now() }); }}
             openBrowserSignal={taskBrowserSignal}
-            phoneCallCard={callInTaskOnPhone ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} /> : null}
+            phoneCallCard={callInTaskOnPhone ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} /> : null}
             phoneCall={callInTaskOnPhone ? voiceCall : null}
             browserSwitch={browserSwitchShown && currentTask
               ? { on: !currentTask.browserOff, onChange: (on) => handleTaskBrowserSwitch(currentTask.id, on), agentLabel }
@@ -8671,7 +8685,7 @@ function AppCore() {
       />
       )}
 
-      {!dockVoiceCall && !callInTaskOnPhone && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} />}
+      {!dockVoiceCall && !callInTaskOnPhone && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} />}
       {/* Narrow, or off Home and Projects: the browser floats over the page. */}
       {offTaskPane && !dockOffTask && offTaskPane}
 

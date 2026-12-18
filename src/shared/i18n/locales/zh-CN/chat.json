@@ -886,7 +886,12 @@
     "needsCredits": "你需要为账户添加额度才能使用语音模式。",
     "needsCreditsMobile": "语音模式需要账户中有额度。",
     "addCredits": "添加额度",
-    "askAdmin": "请让你所在组织的管理员充值。"
+    "askAdmin": "请让你所在组织的管理员充值。",
+    "stop": "停止",
+    "stopListening": "停止聆听并结束通话",
+    "tapForUpdate": "点按即可语音了解进展",
+    "activityStep": "正在：{step}",
+    "activityRequest": "处理中：{request}"
   },
   "connectorDraft": {
     "notSaved": "连接器模板 · 未保存",

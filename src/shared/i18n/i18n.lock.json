@@ -60043,6 +60043,74 @@
       "text": "331af79f34e7"
     }
   },
+  "chat:voiceCall.activityRequest": {
+    "de": {
+      "from": "3e1c652600c6",
+      "text": "15d133cbd140"
+    },
+    "es": {
+      "from": "3e1c652600c6",
+      "text": "b4fc298e9b3f"
+    },
+    "fr": {
+      "from": "3e1c652600c6",
+      "text": "4919ea97534a"
+    },
+    "it": {
+      "from": "3e1c652600c6",
+      "text": "750364cbac94"
+    },
+    "ja": {
+      "from": "3e1c652600c6",
+      "text": "113da06ecae6"
+    },
+    "ko": {
+      "from": "3e1c652600c6",
+      "text": "67693cfa82ff"
+    },
+    "pt-BR": {
+      "from": "3e1c652600c6",
+      "text": "30debee097c5"
+    },
+    "zh-CN": {
+      "from": "3e1c652600c6",
+      "text": "bf0251502ed4"
+    }
+  },
+  "chat:voiceCall.activityStep": {
+    "de": {
+      "from": "a004978a2dae",
+      "text": "b05108944593"
+    },
+    "es": {
+      "from": "a004978a2dae",
+      "text": "080446948f42"
+    },
+    "fr": {
+      "from": "a004978a2dae",
+      "text": "c6eab1a740a5"
+    },
+    "it": {
+      "from": "a004978a2dae",
+      "text": "596be9511c44"
+    },
+    "ja": {
+      "from": "a004978a2dae",
+      "text": "b4731e1ef8c2"
+    },
+    "ko": {
+      "from": "a004978a2dae",
+      "text": "23387ffb6318"
+    },
+    "pt-BR": {
+      "from": "a004978a2dae",
+      "text": "ff13230a1503"
+    },
+    "zh-CN": {
+      "from": "a004978a2dae",
+      "text": "0dbf27018751"
+    }
+  },
   "chat:voiceCall.addCredits": {
     "de": {
       "from": "d22feb61298b",
@@ -60825,6 +60893,74 @@
       "text": "b1f065fa9f19"
     }
   },
+  "chat:voiceCall.stop": {
+    "de": {
+      "from": "cae7d57bc067",
+      "text": "268829685bf7"
+    },
+    "es": {
+      "from": "cae7d57bc067",
+      "text": "f463306cc7a6"
+    },
+    "fr": {
+      "from": "cae7d57bc067",
+      "text": "5130281b4441"
+    },
+    "it": {
+      "from": "cae7d57bc067",
+      "text": "58e801204672"
+    },
+    "ja": {
+      "from": "cae7d57bc067",
+      "text": "ca4d973c0b00"
+    },
+    "ko": {
+      "from": "cae7d57bc067",
+      "text": "92cdef3c5bc0"
+    },
+    "pt-BR": {
+      "from": "cae7d57bc067",
+      "text": "d36c5e504eb7"
+    },
+    "zh-CN": {
+      "from": "cae7d57bc067",
+      "text": "ca4d973c0b00"
+    }
+  },
+  "chat:voiceCall.stopListening": {
+    "de": {
+      "from": "f817333b2b35",
+      "text": "d85a1041277d"
+    },
+    "es": {
+      "from": "f817333b2b35",
+      "text": "e9545e782d79"
+    },
+    "fr": {
+      "from": "f817333b2b35",
+      "text": "caaaab03dc44"
+    },
+    "it": {
+      "from": "f817333b2b35",
+      "text": "ba0884b98588"
+    },
+    "ja": {
+      "from": "f817333b2b35",
+      "text": "28ab64cb3b36"
+    },
+    "ko": {
+      "from": "f817333b2b35",
+      "text": "8ff3811c9b41"
+    },
+    "pt-BR": {
+      "from": "f817333b2b35",
+      "text": "9614ce35a63e"
+    },
+    "zh-CN": {
+      "from": "f817333b2b35",
+      "text": "0f6b7ec4dc9f"
+    }
+  },
   "chat:voiceCall.talkSoon": {
     "de": {
       "from": "219d0c911d0a",
@@ -60857,6 +60993,40 @@
     "zh-CN": {
       "from": "219d0c911d0a",
       "text": "f2650a3c6ce7"
+    }
+  },
+  "chat:voiceCall.tapForUpdate": {
+    "de": {
+      "from": "fd49143c864a",
+      "text": "cf3ba13ea269"
+    },
+    "es": {
+      "from": "fd49143c864a",
+      "text": "509ddadbb756"
+    },
+    "fr": {
+      "from": "fd49143c864a",
+      "text": "6ed03cb9509b"
+    },
+    "it": {
+      "from": "fd49143c864a",
+      "text": "76c58afbc746"
+    },
+    "ja": {
+      "from": "fd49143c864a",
+      "text": "28b9f6c71710"
+    },
+    "ko": {
+      "from": "fd49143c864a",
+      "text": "db34a9d101d8"
+    },
+    "pt-BR": {
+      "from": "fd49143c864a",
+      "text": "31c0caabae8e"
+    },
+    "zh-CN": {
+      "from": "fd49143c864a",
+      "text": "56e6b3e8440c"
     }
   },
   "chat:voiceCall.trying": {

@@ -1065,6 +1065,33 @@ describe('streamNewSession — harness pick', () => {
 
 });
 
+// ENG-5766: a request a voice call hands to Anton is marked, so the server
+// keeps the mark on the message and the chat leaves it out.
+describe('the responses body - voice origin', () => {
+  const closedStreamResponse = () => ({
+    ok: true,
+    status: 200,
+    body: { getReader: () => ({ read: async () => ({ done: true, value: undefined }) }) },
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it.each([
+    ['a new task', (opts) => streamNewSession('Book a hotel.', opts)],
+    ['a reply', (opts) => streamMessage('11111111-1111-4111-8111-111111111111', 'Book a hotel.', opts)],
+  ])('sends origin "voice" next to input for %s, and nothing for a typed one', async (_label, send) => {
+    const fetchMock = vi.fn(async () => closedStreamResponse());
+    vi.stubGlobal('fetch', fetchMock);
+    await new Promise((resolve) => { send({ origin: 'voice', onDone: resolve, onError: resolve }); });
+    await new Promise((resolve) => { send({ onDone: resolve, onError: resolve }); });
+    await new Promise((resolve) => { send({ origin: 'typed', onDone: resolve, onError: resolve }); });
+    const [voice, typed, other] = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body));
+    expect(voice.origin).toBe('voice');
+    expect(voice).toHaveProperty('input');
+    expect(typed).not.toHaveProperty('origin');
+    expect(other).not.toHaveProperty('origin');
+  });
+});
+
 // A dropped connection mid-stream must carry a code distinct from a stalled
 // tail or a reconnect failure, so chat_turn_failed can tell them apart
 // instead of bucketing every client-side drop as unknown.
