@@ -501,6 +501,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   ]);
   const MAX_CELL_TEXT = 20;
   const MIN_GRID_CELLS = 4;
+  /* Colspans can push a column index to about a million, and the agent draws
+     every column up to it. A month needs 7. */
+  const MAX_GRID_COLUMNS = 31;
   const headerRows = (table: HTMLTableElement): HTMLTableRowElement[] => {
     const rows = Array.from(table.rows);
     const head = rows.filter((row) => row.parentElement !== null && tagOf(row.parentElement) === 'thead');
@@ -551,20 +554,26 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (indexes.length < MIN_GRID_CELLS || rows.length < 2 || width < 2) continue;
       const gridCells = new Set(indexes.map((index) => cellOf.get(listed[index])));
       if (rows.some((row) => Array.from(row.cells).some((cell) => !gridCells.has(cell) && clean(textOf(cell), 1)))) continue;
-      const id = grids.length + 1;
-      const columns = header.length ? Array.from(header[header.length - 1].cells).map((cell) => clean(textOf(cell), MAX_CELL_TEXT)) : [];
-      const { label, from } = gridLabel(table);
-      grids.push({ id, label, columns });
-      if (indexes.some((index) => seen[index])) drawn.push(table, ...from);
-      for (const index of indexes) {
+      const cols = indexes.map((index) => {
         const cell = cellOf.get(listed[index]) as HTMLTableCellElement;
-        const row = cell.parentElement as HTMLTableRowElement;
         let col = 0;
-        for (const other of Array.from(row.cells)) {
+        for (const other of Array.from((cell.parentElement as HTMLTableRowElement).cells)) {
           if (other === cell) break;
           col += other.colSpan || 1;
         }
-        entries[index].cell = { grid: id, row: rows.indexOf(row), col };
+        return col;
+      });
+      if (cols.some((col) => col >= MAX_GRID_COLUMNS)) continue;
+      const id = grids.length + 1;
+      const headCells = header.length ? Array.from(header[header.length - 1].cells).slice(0, MAX_GRID_COLUMNS) : [];
+      const columns = headCells.map((cell) => clean(textOf(cell), MAX_CELL_TEXT));
+      const { label, from } = gridLabel(table);
+      grids.push({ id, label, columns });
+      if (indexes.some((index) => seen[index])) drawn.push(table, ...from);
+      for (const [at, index] of indexes.entries()) {
+        const cell = cellOf.get(listed[index]) as HTMLTableCellElement;
+        const row = cell.parentElement as HTMLTableRowElement;
+        entries[index].cell = { grid: id, row: rows.indexOf(row), col: cols[at] };
         const shows = clean(textOf(cell), MAX_CELL_TEXT);
         if (shows && shows !== entries[index].name) entries[index].text = shows;
       }

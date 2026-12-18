@@ -604,6 +604,15 @@ describe('grids', () => {
     expect(pageAnswer(page, [])).not.toHaveProperty('grids');
   });
 
+  it('leaves as a list a table whose colspans push a control past the column limit', () => {
+    const row = (r: number) => `<tr><td colspan="1000"></td>${[1, 2, 3].map((c) => `<td><button>${r * 3 + c}</button></td>`).join('')}</tr>`;
+    document.body.innerHTML = `<table>${[0, 1].map(row).join('')}</table>`;
+    placeAll();
+    const page = snapshot(freshWorld());
+    expect(page.grids).toEqual([]);
+    expect(page.elements.every((e) => e.cell === undefined)).toBe(true);
+  });
+
   it('leaves as text a data table with one link per row, and its heading', () => {
     const names = ['Ada Lovelace', 'Alan Turing', 'Grace Hopper', 'Edsger Dijkstra', 'Barbara Liskov'];
     const rows = names.map((n, i) => `<tr><td>${n}</td><td>USD ${100 + i}</td><td><a href="/e/${i}">Edit</a></td></tr>`).join('');
