@@ -1,0 +1,3 @@
+/* The pane's root: the flex column the dialog popup used to be for the
+   viewer's parts (ui/Modal.jsx), in the modal and in the chat's column. */
+.artifact-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; position: relative; }

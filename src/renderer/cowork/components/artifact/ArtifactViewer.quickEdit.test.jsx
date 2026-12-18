@@ -145,6 +145,7 @@ vi.mock('../ConfirmModal', () => ({
 }));
 
 import { ArtifactViewer } from './ArtifactViewer';
+import { viewerSession } from './viewerSession';
 import { clearInlineStateCache, useInlineArtifactState } from './useInlineArtifactState';
 import { ChatTranscriptContext, ConversationTranscriptsContext, transcriptLookup } from '../../lib/chatTranscriptContext';
 import { ModelPickerContext } from '../../lib/modelPickerContext';
@@ -194,6 +195,7 @@ function renderViewer(props = {}) {
 
 describe('ArtifactViewer quick edit bar', () => {
   beforeEach(() => {
+    viewerSession.reset();
     workspaceMock.mode = 'preview';
     workspaceMock.dirty = false;
     workspaceMock.capabilities = { role: 'owner', canEdit: true, canQuickEdit: true };
