@@ -20,6 +20,7 @@ import { host } from '../../platform/host';
 import { useTranslation } from '../../lib/i18n';
 import { Button } from './ui';
 import { CODE_TERMINAL_FONT_SIZE, loadTerminalFont, terminalFontFamily } from '../terminal/terminalFont';
+import { loadTerminalLinks } from '../terminal/terminalLinks';
 import { TERMINAL_SCROLLBACK_LINES, terminalTheme } from '../terminal/terminalTheme';
 
 /* A transparent background lets the app's real background, whatever is
@@ -205,11 +206,12 @@ export default function CodingTerminal({ taskId, projectPath, model }) {
     let unsubExit = () => {};
 
     (async () => {
-      let Terminal, FitAddon;
+      let Terminal, FitAddon, WebLinksAddon;
       try {
-        [{ Terminal }, { FitAddon }] = await Promise.all([
+        [{ Terminal }, { FitAddon }, { WebLinksAddon }] = await Promise.all([
           import('@xterm/xterm'),
           import('@xterm/addon-fit'),
+          import('@xterm/addon-web-links'),
         ]);
         await import('@xterm/xterm/css/xterm.css');
       } catch {
@@ -230,6 +232,7 @@ export default function CodingTerminal({ taskId, projectPath, model }) {
       });
       fitAddon = new FitAddon();
       term.loadAddon(fitAddon);
+      loadTerminalLinks(term, WebLinksAddon);
       term.open(containerRef.current);
       fitAddon.fit();
       termRef.current = term;
