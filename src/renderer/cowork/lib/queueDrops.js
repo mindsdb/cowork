@@ -50,6 +50,7 @@ export function onQueueDropped(listener) {
 export function reportQueueDropped(taskId, items, { taken = false } = {}) {
   const texts = (items || []).map((item) => item?.text).filter((text) => typeof text === 'string');
   if (!taskId || texts.length === 0) return;
+  for (const text of texts) if (watched.has(text)) noteWhy(text, taken ? 'taken' : 'dropped');
   for (const listener of [...listeners]) {
     try { listener({ taskId: String(taskId), texts, taken }); } catch { /* one listener can't stop the rest */ }
   }
@@ -59,11 +60,43 @@ const watched = new Set();
 let heldHere = [];
 /** When each watched message left this page's queue (sent, dropped or taken). @type {Record<string, number>} */
 let leftHere = {};
+/**
+ * Why it left, when not to run as its own turn: `dropped` (removed, a Stop,
+ * a deleted chat), `taken` (into the running turn) or `not_sent` (the chat
+ * couldn't send it). Stored, so a viewer opened later, here or in another
+ * tab, settles the copy: the viewer is usually closed when this happens.
+ * @type {Record<string, 'dropped' | 'taken' | 'not_sent'>}
+ */
+let whyHere = {};
+/** A reason reported just before the message leaves the queue. */
+const pendingWhy = new Map();
+
+/** @param {string} text @param {'dropped' | 'taken' | 'not_sent'} why */
+function noteWhy(text, why) {
+  if (heldHere.includes(text)) {
+    pendingWhy.set(text, why);
+    return;
+  }
+  if (!leftHere[text]) leftHere = { ...leftHere, [text]: Date.now() };
+  whyHere = { ...whyHere, [text]: why };
+  storeHere();
+  for (const listener of [...heldListeners]) listener();
+}
+
+/**
+ * Called by the queue's owner when a message it took from the queue to send
+ * didn't run. @param {unknown} text
+ */
+export function reportQueueNotSent(text) {
+  if (typeof text === 'string' && watched.has(text)) noteWhy(text, 'not_sent');
+}
 
 function storeHere() {
   try {
     if (heldHere.length || Object.keys(leftHere).length) {
-      window.localStorage.setItem(`${HELD_KEY_PREFIX}${PAGE_ID}`, JSON.stringify({ at: Date.now(), texts: heldHere, left: leftHere }));
+      window.localStorage.setItem(`${HELD_KEY_PREFIX}${PAGE_ID}`, JSON.stringify({
+        at: Date.now(), texts: heldHere, left: leftHere, why: whyHere,
+      }));
     } else {
       window.localStorage.removeItem(`${HELD_KEY_PREFIX}${PAGE_ID}`);
     }
@@ -83,9 +116,12 @@ function storedBy(page) {
 export function watchQueued(text) {
   watched.add(text);
   // A new copy of the same request: an earlier one's departure is not its own.
-  if (leftHere[text]) {
+  pendingWhy.delete(text);
+  if (leftHere[text] || whyHere[text]) {
     const { [text]: _earlier, ...rest } = leftHere;
+    const { [text]: _earlierWhy, ...restWhy } = whyHere;
     leftHere = rest;
+    whyHere = restWhy;
     storeHere();
   }
 }
@@ -101,10 +137,24 @@ export function queueChanged(texts) {
   if (held.length === heldHere.length && held.every((text, i) => text === heldHere[i])) return;
   const at = Date.now();
   const left = { ...leftHere };
-  for (const text of heldHere) if (!held.includes(text)) left[text] = at;
-  for (const text of held) delete left[text];
+  const why = { ...whyHere };
+  for (const text of heldHere) {
+    if (held.includes(text)) continue;
+    left[text] = at;
+    // Left with a reason reported just before, else it was sent.
+    if (pendingWhy.has(text)) why[text] = /** @type {any} */ (pendingWhy.get(text));
+    else delete why[text];
+    pendingWhy.delete(text);
+  }
+  for (const text of held) {
+    delete left[text];
+    delete why[text];
+  }
+  // A reason for a message still held was not about this departure.
+  for (const text of [...pendingWhy.keys()]) if (held.includes(text)) pendingWhy.delete(text);
   heldHere = held;
   leftHere = left;
+  whyHere = why;
   storeHere();
   for (const listener of [...heldListeners]) listener();
 }
@@ -120,6 +170,19 @@ export function isHeldBy(page, text) {
   if (page === PAGE_ID) return heldHere.includes(text);
   const stored = storedBy(page);
   return Array.isArray(stored?.texts) && stored.texts.includes(text);
+}
+
+/**
+ * Why `text` left the queue of the page `page` without running as its own
+ * turn, or '' (still there, sent, or never queued).
+ *
+ * @param {string | undefined} page @param {string} text
+ * @returns {'' | 'dropped' | 'taken' | 'not_sent'}
+ */
+export function leftQueueWhy(page, text) {
+  if (!page) return '';
+  const why = page === PAGE_ID ? whyHere[text] : storedBy(page)?.why?.[text];
+  return why === 'dropped' || why === 'taken' || why === 'not_sent' ? why : '';
 }
 
 /**

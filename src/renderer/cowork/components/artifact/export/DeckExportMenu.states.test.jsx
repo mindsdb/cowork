@@ -29,7 +29,7 @@ import { useDeckExport } from './useDeckExport';
 import { deckCopyPrompt } from '../../../lib/deckExport';
 import { ConversationTranscriptsContext } from '../../../lib/chatTranscriptContext';
 import { reportTurnEnd, TURN_NOT_SENT, TURN_STOPPED } from '../../../lib/voice/turnEnds';
-import { PAGE_ID, queueChanged, reportQueueDropped } from '../../../lib/queueDrops';
+import { PAGE_ID, queueChanged, reportQueueDropped, reportQueueNotSent } from '../../../lib/queueDrops';
 
 const DECK = { id: 'c'.repeat(32), slug: 'retro-cccccccc', title: 'Retro', projectId: 'p1', mtime: 1000 };
 const ALL = ['pdf', 'pptx', 'google-slides'];
@@ -406,6 +406,71 @@ describe('a copy waiting in a queue', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
     act(() => { reportQueueDropped('chat-1', [{ text: pptxPrompt() }], { taken: true }); });
     expect(await screen.findByText("See this deck's chat for the copy.")).toBeInTheDocument();
+  });
+});
+
+describe('a queued copy cancelled while its viewer is closed', () => {
+  afterEach(() => { queueChanged([]); });
+  const busy = [{ role: 'user', content: 'something else' }, { role: '_streaming' }];
+  // Starts a copy that waits in this page's queue, then closes the viewer.
+  const queueAndClose = async () => {
+    openPages(PAGE_ID);
+    const view = render(<Page chat={busy} startCopy={sendToChat()} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+    act(() => { queueChanged([pptxPrompt()]); });
+    view.unmount();
+  };
+  const reopen = () => render(<Page chat={busy} startCopy={sendToChat()} />);
+
+  it.each([
+    ['removed or dropped by a Stop (reported, then removed)', () => {
+      reportQueueDropped('chat-1', [{ text: pptxPrompt() }]);
+      queueChanged([]);
+    }],
+    ['removed (removed, then reported)', () => {
+      queueChanged([]);
+      reportQueueDropped('chat-1', [{ text: pptxPrompt() }]);
+    }],
+    ['taken from the queue but not sent', () => {
+      queueChanged([]);
+      reportQueueNotSent(pptxPrompt());
+    }],
+  ])('ends as Didn\'t finish when the deck is opened again, once %s', async (_case, cancel) => {
+    await queueAndClose();
+    act(cancel);
+    reopen();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Export/ })).toBeInTheDocument());
+    expect(await rows()).toContain("PowerPointDidn't finishTry again");
+  });
+
+  it('says the copy is in the chat when the running task took it', async () => {
+    await queueAndClose();
+    act(() => {
+      reportQueueDropped('chat-1', [{ text: pptxPrompt() }], { taken: true });
+      queueChanged([]);
+    });
+    reopen();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Export/ })).toBeInTheDocument());
+    expect(await rows()).toContain('PowerPointAbout a minuteMake');
+  });
+
+  it('stays Making… when the queue sent it', async () => {
+    await queueAndClose();
+    act(() => { queueChanged([]); });
+    reopen();
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+    expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+  });
+
+  it('ends as Didn\'t finish in another tab, from what the queue\'s page stored', async () => {
+    openPages('other');
+    keptFromAnotherPage({ page: 'other', started: true });
+    window.localStorage.setItem('cowork.deckQueue.other', JSON.stringify({
+      at: Date.now(), texts: [], left: { [pptxPrompt()]: Date.now() }, why: { [pptxPrompt()]: 'dropped' },
+    }));
+    render(<Page chat={idleChat} startCopy={sendToChat()} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Export/ })).toBeInTheDocument());
   });
 });
 

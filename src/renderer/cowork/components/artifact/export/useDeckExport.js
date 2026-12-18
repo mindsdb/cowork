@@ -25,7 +25,7 @@ import { saveArtifactFile } from '../../../lib/artifactDownload';
 import { trackDataSourceConnected } from '../../../lib/analytics';
 import { connectViaWebRedirect } from '../../../lib/connectViaWebRedirect';
 import { reportDownloaded } from '../../../lib/artifactShareAnalytics';
-import { isHeldBy, leftQueueAt, onQueueDropped, PAGE_ID, pageAlive, subscribeHeld, watchQueued } from '../../../lib/queueDrops';
+import { isHeldBy, leftQueueAt, leftQueueWhy, onQueueDropped, PAGE_ID, pageAlive, subscribeHeld, watchQueued } from '../../../lib/queueDrops';
 import { TURN_NOT_SENT, TURN_STOPPED, waitForTurnEnd } from '../../../lib/voice/turnEnds';
 import {
   AGENT_DECK_EXPORTS, artifactDeckExports, currentEarlierCopy, deckCopiesSnapshot, deckCopyIsCurrent, deckCopyOutcome,
@@ -354,6 +354,14 @@ export function useDeckExport({
   const ownerPrompt = running?.prompt || '';
   const held = useSyncExternalStore(subscribeHeld, () => !!ownerPage && isHeldBy(ownerPage, ownerPrompt));
   const leftAt = useSyncExternalStore(subscribeHeld, () => leftQueueAt(ownerPage, ownerPrompt));
+  const leftWhy = useSyncExternalStore(subscribeHeld, () => leftQueueWhy(ownerPage, ownerPrompt));
+  // Left the queue without running as its own turn, as the queue's page
+  // stored it: dropped or not sent, it fails; taken into the running turn, it
+  // is made there. Read by whichever viewer opens next, since the viewer is
+  // usually closed when the queue changes.
+  useEffect(() => {
+    if (running && !held && leftWhy) finishCopy(deckId, running, { status: leftWhy === 'taken' ? 'done' : 'failed' });
+  }, [running, held, leftWhy, deckId]);
   const elsewhere = !!ownerPage && ownerPage !== PAGE_ID;
   // For a copy another page holds: whether that page is still open.
   const [owner, setOwner] = useState(/** @type {{ page: string, alive: boolean | null } | null} */ (null));
