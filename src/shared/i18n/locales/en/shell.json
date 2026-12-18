@@ -465,6 +465,7 @@
       "bodyMobile": "Connect your own provider in Settings."
     },
     "handoffHint": "Edit this prompt, then send when you're ready.",
+    "siteExampleHint": "This example is ready to run. Press Send, no file or account to connect.",
     "signupWelcome": {
       "fromDesktop": "Your account is ready. Start here in the browser, or open the {product} Desktop app and sign in there.",
       "dismiss": "Dismiss"
@@ -536,10 +537,12 @@
     "tryIt": "Try this example",
     "startNote": "Puts the message in the box. Nothing runs until you press Send.",
     "tryItNote": "Runs it now on sample data, as a new task.",
+    "tryItPublicNote": "Runs it now on public data, as a new task.",
     "ownFile": "Use my own file",
     "makeSomethingNew": "Make something new",
     "howToStart": "How do you want to start?",
     "seeFinished": "See one finished",
+    "seeWorking": "See it working",
     "fromPrompt": "Or start from a prompt",
     "useCases": "Use cases",
     "backToUseCases": "Back to use cases",

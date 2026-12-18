@@ -465,6 +465,7 @@
       "bodyMobile": "설정에서 직접 공급자를 연결하세요."
     },
     "handoffHint": "이 프롬프트를 수정한 다음 준비되면 보내세요.",
+    "siteExampleHint": "이 예시는 바로 실행할 수 있습니다. 보내기를 누르세요. 파일이나 계정 연결은 필요 없습니다.",
     "signupWelcome": {
       "fromDesktop": "계정이 준비되었습니다. 여기 브라우저에서 바로 시작하거나 {product} 데스크톱 앱을 열고 로그인하세요.",
       "dismiss": "닫기"
@@ -536,10 +537,12 @@
     "tryIt": "이 예시 실행해 보기",
     "startNote": "메시지를 입력란에 넣습니다. 보내기를 누르기 전에는 아무것도 실행되지 않습니다.",
     "tryItNote": "샘플 데이터로 새 작업을 바로 실행합니다.",
+    "tryItPublicNote": "공개 데이터로 새 작업을 바로 실행합니다.",
     "ownFile": "내 파일 사용",
     "makeSomethingNew": "새로 만들기",
     "howToStart": "어떻게 시작할까요?",
     "seeFinished": "완성된 예시 보기",
+    "seeWorking": "실제로 보기",
     "fromPrompt": "또는 프롬프트로 시작하기",
     "useCases": "사용 사례",
     "backToUseCases": "사용 사례로 돌아가기",

@@ -291,7 +291,9 @@
       "makePage": "페이지로 만들기",
       "schedule": "일정에 따라 실행하기",
       "scheduled": "‘{title}’ 예약됨",
-      "scheduledDone": "예약됨 ✓"
+      "scheduledDone": "예약됨 ✓",
+      "keepUpdated": "매주 월요일 업데이트하기",
+      "anotherTopic": "다른 주제로 만들기"
     }
   },
   "composer": {
@@ -634,6 +636,30 @@
           "placeholder": "문서를 여기에 붙여넣거나 첨부하고, 누구를 위한 발표인지 알려 주세요",
           "attachTitle": "문서 첨부",
           "attachHint": "Word, PDF, 텍스트 또는 입력란에 붙여넣기"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "보고서",
+      "chipLabel": "보고서",
+      "placeholder": "무엇에 대한 보고서를 만들까요?",
+      "summary": "링크로 공유하고 최신 상태로 유지할 수 있는 답변, 보고서, 대시보드.",
+      "samples": {
+        "0": "스스로 업데이트되는 보고서",
+        "1": "매출이 떨어진 이유 알아보기",
+        "2": "부서별 월간 KPI 추적하기",
+        "3": "이번 달과 지난달 매출 비교하기",
+        "4": "필터가 있는 마케팅 대시보드 만들기"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "스스로 업데이트되는 보고서를 확인해 보세요"
+        },
+        "analyze": {
+          "heading": "데이터가 알려 줄 수 있는 것을 확인해 보세요"
+        },
+        "dashboard": {
+          "heading": "1분 만에 만든 대시보드를 확인해 보세요"
         }
       }
     },

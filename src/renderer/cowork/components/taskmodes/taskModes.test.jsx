@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Ico from '../Icons';
-import { TASK_MODES, FEATURED_EXAMPLES_MODE, composeModeMessage, modeMessage, resemblesSample } from './taskModes';
+import { TASK_MODES, FEATURED_EXAMPLES_MODE, findArrival, composeModeMessage, modeMessage, resemblesSample } from './taskModes';
 import { sampleId } from '../../lib/consoleHandoff';
 import { HABIT_TRACKER_PROMPT } from '../onboarding/steps';
 import enChat from '../../../../shared/i18n/locales/en/chat.json';
@@ -12,9 +12,9 @@ import TaskModePills from './TaskModePills';
 import TaskModeSamples from './TaskModeSamples';
 
 describe('TASK_MODES data', () => {
-  it('ships exactly the 7 agreed modes', () => {
+  it('ships exactly the 8 agreed modes', () => {
     expect(TASK_MODES.map((m) => m.id)).toEqual([
-      'slides', 'website', 'apps', 'spreadsheet', 'visualization', 'wide-research', 'games',
+      'slides', 'reports', 'website', 'apps', 'spreadsheet', 'visualization', 'wide-research', 'games',
     ]);
   });
 
@@ -41,6 +41,20 @@ describe('TASK_MODES data', () => {
       }
       expect(typeof Ico[m.icon]).toBe('function');
     }
+  });
+
+  it('every arrival opens one of its own mode\'s examples, with a heading every language can translate', () => {
+    const reports = TASK_MODES.find((m) => m.id === 'reports');
+    expect(Object.keys(reports.arrivals).sort()).toEqual(['analyze', 'automate', 'dashboard']);
+    for (const m of TASK_MODES) {
+      for (const [id, arrival] of Object.entries(m.arrivals ?? {})) {
+        expect(m.samples).toContain(arrival.sample);
+        expect(enChat.taskModes[m.id].arrivals[id].heading).toBe(arrival.heading);
+      }
+    }
+    expect(findArrival('reports', 'automate').sample.label).toBe('A report that updates itself');
+    for (const start of [null, 'make', 'toString']) expect(findArrival('reports', start)).toBeNull();
+    expect(findArrival('slides', 'make')).toBeNull();
   });
 
   // A console link names a sample by an id derived from its label, so two

@@ -291,7 +291,9 @@
       "makePage": "做成一个页面",
       "schedule": "按计划运行",
       "scheduled": "已安排“{title}”",
-      "scheduledDone": "已安排 ✓"
+      "scheduledDone": "已安排 ✓",
+      "keepUpdated": "每周一更新",
+      "anotherTopic": "换个主题再做一份"
     }
   },
   "composer": {
@@ -634,6 +636,30 @@
           "placeholder": "在这里粘贴文档或附加文档，并说明演讲对象",
           "attachTitle": "附加你的文档",
           "attachHint": "Word、PDF 或文本，也可以粘贴到输入框"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "报告",
+      "chipLabel": "报告",
+      "placeholder": "你想要一份关于什么的报告？",
+      "summary": "可通过链接分享并保持更新的答案、报告和仪表板。",
+      "samples": {
+        "0": "一份会自动更新的报告",
+        "1": "找出销售额下降的原因",
+        "2": "追踪各部门的月度 KPI",
+        "3": "比较本月与上月的销售额",
+        "4": "制作带筛选器的营销仪表板"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "看一份会自动更新的报告"
+        },
+        "analyze": {
+          "heading": "看看你的数据能告诉你什么"
+        },
+        "dashboard": {
+          "heading": "看一个一分钟做好的仪表板"
         }
       }
     },

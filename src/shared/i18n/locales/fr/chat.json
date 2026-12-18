@@ -291,7 +291,9 @@
       "makePage": "En faire une page",
       "schedule": "Exécuter selon un planning",
       "scheduled": "« {title} » planifiée",
-      "scheduledDone": "Planifié ✓"
+      "scheduledDone": "Planifié ✓",
+      "keepUpdated": "Le mettre à jour chaque lundi",
+      "anotherTopic": "En faire un sur un autre sujet"
     }
   },
   "composer": {
@@ -634,6 +636,30 @@
           "placeholder": "Collez votre document ici ou joignez-le, et dites à qui s’adresse l’exposé",
           "attachTitle": "Joignez votre document",
           "attachHint": "Word, PDF ou texte, ou collez-le dans la zone"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "Rapports",
+      "chipLabel": "Rapports",
+      "placeholder": "Sur quoi voulez-vous un rapport ?",
+      "summary": "Des réponses, des rapports et des tableaux de bord que vous pouvez partager par lien et tenir à jour.",
+      "samples": {
+        "0": "Un rapport qui se met à jour tout seul",
+        "1": "Découvrir pourquoi les ventes ont baissé",
+        "2": "Suivre les KPI mensuels de chaque service",
+        "3": "Comparer les ventes de ce mois à celles du mois dernier",
+        "4": "Créer un tableau de bord marketing avec des filtres"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Découvrez un rapport qui se met à jour tout seul"
+        },
+        "analyze": {
+          "heading": "Découvrez ce que vos données pourraient vous dire"
+        },
+        "dashboard": {
+          "heading": "Découvrez un tableau de bord créé en une minute"
         }
       }
     },

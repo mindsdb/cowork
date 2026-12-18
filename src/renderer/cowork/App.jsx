@@ -8078,11 +8078,11 @@ function AppCore() {
   }, [keepAwake, scheduled]);
   useEffect(() => () => { host.setScheduleKeepAwake(false); }, []);
   // The new-schedule form opened from a finished answer's next steps, over
-  // the chat: { prompt, projectPath }, or null when closed.
+  // the chat: what the form starts with and its projectPath, or null when closed.
   const [scheduleDraft, setScheduleDraft] = useState(null);
-  const openScheduleFromChat = ({ prompt, projectId, answerKey }) => {
+  const openScheduleFromChat = ({ projectId, answerKey, ...form }) => {
     const project = projectId ? runnableProjects.find((p) => p.id === projectId) : null;
-    setScheduleDraft({ prompt, projectPath: project?.path || '', answerKey });
+    setScheduleDraft({ ...form, projectPath: project?.path || '', answerKey });
   };
   const scheduleFromAnswer = useScheduleFromAnswer({
     create: (payload) => handleCreateSchedule(payload, 'answer'),
@@ -8727,6 +8727,7 @@ function AppCore() {
             onSend={handleSendInTask}
             onSwitchToAirAndResend={airAvailableForSwitch ? handleSwitchToAirAndResend : undefined}
             onScheduleFromChat={openScheduleFromChat}
+            schedules={scheduled}
             onOpenSettings={(section) => openSettings(section)}
             modelLabels={settings.modelLabels}
             codingModelDefault={settings.codingModel}

@@ -8,7 +8,7 @@ import { nameOfUseCase } from './galleryFilter';
    examples when it has any. */
 function offerLine(item, t) {
   return [
-    t('gallery.useCaseStarts', { count: item.starts }),
+    item.starts ? t('gallery.useCaseStarts', { count: item.starts }) : null,
     item.examples ? t('gallery.useCaseExamples', { count: item.examples }) : null,
   ].filter(Boolean).join(' · ');
 }

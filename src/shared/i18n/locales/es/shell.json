@@ -465,6 +465,7 @@
       "bodyMobile": "Conecta tu propio proveedor en Configuración."
     },
     "handoffHint": "Edita este prompt y envíalo cuando estés listo.",
+    "siteExampleHint": "Este ejemplo está listo para ejecutarse. Presiona Enviar: no hace falta ningún archivo ni conectar una cuenta.",
     "signupWelcome": {
       "fromDesktop": "Tu cuenta está lista. Empieza aquí en el navegador, o abre la app de escritorio de {product} e inicia sesión allí.",
       "dismiss": "Descartar"
@@ -536,10 +537,12 @@
     "tryIt": "Probar este ejemplo",
     "startNote": "Pone el mensaje en el cuadro. Nada se ejecuta hasta que presionas Enviar.",
     "tryItNote": "Lo ejecuta ahora con datos de muestra, como una tarea nueva.",
+    "tryItPublicNote": "Lo ejecuta ahora con datos públicos, como una tarea nueva.",
     "ownFile": "Usar mi propio archivo",
     "makeSomethingNew": "Crea algo nuevo",
     "howToStart": "¿Cómo quieres empezar?",
     "seeFinished": "Mira uno terminado",
+    "seeWorking": "Míralo en acción",
     "fromPrompt": "O empieza desde un prompt",
     "useCases": "Casos de uso",
     "backToUseCases": "Volver a los casos de uso",

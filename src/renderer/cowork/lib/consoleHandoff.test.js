@@ -39,6 +39,8 @@ describe('console handoff', () => {
     ['visualization', 'build-a-project-rollout-timeline', 'Build a project rollout timeline'],
     ['visualization', 'map-a-process-as-a-diagram', 'Map a process as a diagram'],
     ['slides', 'turn-a-report-into-a-presentation', 'Turn a report into a presentation'],
+    ['reports', 'a-report-that-updates-itself', 'A report that updates itself'],
+    ['reports', 'find-out-why-sales-fell', 'Find out why sales fell'],
     ['spreadsheet', 'turn-a-bank-statement-into-a-spreadsheet', 'Turn a bank statement into a spreadsheet'],
     ['wide-research', 'map-a-competitor-s-go-to-market', "Map a competitor's go-to-market"],
     ['wide-research', 'make-a-study-guide-from-course-material', 'Make a study guide from course material'],
@@ -70,6 +72,8 @@ describe('console handoff', () => {
     ["website", "build-a-team-offsite-invitation-page", "Build a web page inviting the team to an offsite on Friday 4 December in Lisbon, with the agenda, travel notes and a packing list."],
     ["website", "build-a-feature-announcement-page", "Build a web page announcing a new 'shared calendars' feature, with a headline, three benefits and a short FAQ."],
     ["slides", "turn-a-report-into-a-presentation", "Write a realistic sample four-page project report, then turn it into a 10-slide presentation for a 10-minute talk, with a consistent color theme, speaker notes, and a time per slide. Afterwards I'll attach my own document."],
+    ["reports", "a-report-that-updates-itself", "Build a one-page report on how the euro moved against the dollar, pound and yen over the last 12 months, from the European Central Bank's public rates. Lead with the main finding as the headline, then three large numbers with the change for each, then one chart comparing all three as % change since the start. Show when it was last updated."],
+    ["reports", "find-out-why-sales-fell", "Create a realistic sample of 200 online store orders with a few problems in it, like duplicate orders and missing values. Check the data first and tell me what you fixed. Then find which region's sales fell most from one month to the next and why, and show the answer as a one-page report with a chart."],
     ["spreadsheet", "turn-a-bank-statement-into-a-spreadsheet", "Create a realistic sample one-month bank statement, then convert it into an Excel workbook with one transaction per row (date, description, money in, money out, running balance). Check that the totals match the statement and list anything that doesn't reconcile. Afterwards I'll attach my real statement."],
     ["wide-research", "map-a-competitor-s-go-to-market", "Build a one-page competitor snapshot of Clay from public sources: what it sells and to whom, its top three competitors and how it positions against each, and the signals that someone is ready to buy. Cite a source for each part and save it as a Word document. Then tell me where a newer competitor could win against Clay and where Clay is hard to beat. Afterwards I'll describe my company so you can compare us."],
     ["wide-research", "make-a-study-guide-from-course-material", "Write a realistic sample set of lecture notes on the basics of contract law, then turn them into a study guide: key concepts, definitions in the exact wording from the notes, a glossary, and a 10-question practice quiz with answers. Save it as a document. Afterwards I'll attach my own slides."],
@@ -236,9 +240,12 @@ describe('website handoff', () => {
     });
   });
 
-  it.each(['improve', 'document'])('keeps the %s start', (start) => {
-    land(`?from=site&usecase=slides&start=${start}`);
-    expect(takeConsoleHandoff().start).toBe(start);
+  it.each([
+    ['slides', 'improve'], ['slides', 'document'],
+    ['reports', 'analyze'], ['reports', 'automate'], ['reports', 'dashboard'],
+  ])('keeps the %s %s start', (usecase, start) => {
+    land(`?from=site&usecase=${usecase}&start=${start}`);
+    expect(takeConsoleHandoff()).toMatchObject({ mode: { id: usecase }, start });
   });
 
   it.each([

@@ -291,7 +291,9 @@
       "makePage": "Convertirlo en una página",
       "schedule": "Ejecutar esto de forma programada",
       "scheduled": "Se programó «{title}»",
-      "scheduledDone": "Programado ✓"
+      "scheduledDone": "Programado ✓",
+      "keepUpdated": "Mantenerlo actualizado cada lunes",
+      "anotherTopic": "Hacer uno sobre otro tema"
     }
   },
   "composer": {
@@ -634,6 +636,30 @@
           "placeholder": "Pega aquí tu documento o adjúntalo, y di para quién es la charla",
           "attachTitle": "Adjunta tu documento",
           "attachHint": "Word, PDF o texto, o pégalo en el cuadro"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "Informes",
+      "chipLabel": "Informes",
+      "placeholder": "¿Sobre qué quieres hacer un informe?",
+      "summary": "Respuestas, informes y paneles que puedes compartir con un enlace y mantener al día.",
+      "samples": {
+        "0": "Un informe que se actualiza solo",
+        "1": "Descubrir por qué cayeron las ventas",
+        "2": "Seguir KPI mensuales por departamento",
+        "3": "Comparar las ventas de este mes con las del mes pasado",
+        "4": "Crear un panel de marketing con filtros"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Mira un informe que se actualiza solo"
+        },
+        "analyze": {
+          "heading": "Mira lo que tus datos podrían decirte"
+        },
+        "dashboard": {
+          "heading": "Mira un panel creado en un minuto"
         }
       }
     },
