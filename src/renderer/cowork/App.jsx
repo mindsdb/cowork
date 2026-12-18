@@ -240,7 +240,7 @@ import {
 } from './lib/browserApproval';
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
 import { reportTurnEnd, TURN_NOT_SENT, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
-import { queueChanged, reportQueueDropped } from './lib/queueDrops';
+import { queueChanged, reportQueueDropped, reportQueueNotSent } from './lib/queueDrops';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
@@ -6054,7 +6054,10 @@ function AppCore() {
       ...docChoices,
     })).then((sent) => {
       // Nothing ran: whatever follows this item to its turn's end (queueWatch) stops waiting.
-      if (sent === false) reportTurnEnd([taskId], { error: TURN_NOT_SENT });
+      if (sent === false) {
+        reportTurnEnd([taskId], { error: TURN_NOT_SENT });
+        reportQueueNotSent(next.text);
+      }
     }).catch(() => {
       enqueueMessage(taskId, next.text, next.attachments || [], next.disabledConnections || [], docChoices);
     });
