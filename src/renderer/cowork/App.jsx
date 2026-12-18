@@ -3803,8 +3803,10 @@ function AppCore() {
       // Connected from a chat's next step: back to that chat, where the step
       // waits to be clicked again.
       if (target?.chat) {
+        const connectTask = activeTaskIdRef.current;
         returnToChat(target.chat, {
           refresh: refreshConnectors,
+          isCurrent: () => routeRef.current === 'task' && activeTaskIdRef.current === connectTask,
           open: (chat) => { setActiveTaskId(chat); setRoute('task'); },
         });
         return;

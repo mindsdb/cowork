@@ -31,17 +31,16 @@ vi.mock('../platform/host');
 
 import App from './App';
 import { fetchProjects, fetchConnector, fetchDatasources } from './api';
-import { getForm } from './components/datavault/formStore';
+import { getForm, patchForm } from './components/datavault/formStore';
 
 // Both connectors load a form, so each opens its connect form and no chat
 // turn is sent (a turn's dropped stream would outlive the test).
 const spec = (id, label) => ({ id, label, form: { fields: [], methods: [{ id: 'oauth', fields: [] }] } });
 
 fetchProjects.mockImplementation(async () => [{ id: 'general-id', name: 'general', path: '/projects/general' }]);
-fetchDatasources.mockImplementation(async () => ({ connections: [] }));
-
 beforeEach(() => {
   spies.here = true;
+  fetchDatasources.mockReset().mockImplementation(async () => ({ connections: [] }));
   fetchConnector.mockReset();
   window.history.replaceState(null, '', '/connect');
 });
@@ -79,5 +78,32 @@ describe('Connect Gmail from an email step', () => {
     const shown = screen.getByTestId('task');
     expect(shown.dataset.taskId).toBe(chat);
     expect(shown.textContent).not.toContain('Gmail');
+  });
+
+  it('leaves someone who moved elsewhere while the new Gmail was being fetched where they went', async () => {
+    const { chat, loadSpec } = await fromAChatClickSaveDrafts();
+    await act(async () => { loadSpec(); });
+    await vi.waitFor(() => expect(screen.getByTestId('task').textContent).toContain('Gmail'));
+    const connect = screen.getByTestId('task').dataset.taskId;
+    let fetched;
+    fetchDatasources.mockImplementation(() => new Promise((resolve) => { fetched = () => resolve({ connections: [] }); }));
+    // The sign-in succeeds, and the return to the chat waits on the fetch.
+    await act(async () => { patchForm(connect, { form_id: getForm(connect).form_id, _is_success: true }); });
+    await vi.waitFor(() => expect(fetched).toBeTypeOf('function'));
+    // Starts a new task, which leaves the connect task for Home.
+    await userEvent.keyboard('{Control>}n{/Control}');
+    await vi.waitFor(() => expect(screen.queryByTestId('task')).toBeNull());
+    await act(async () => { fetched(); await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(screen.queryByTestId('task')).toBeNull();
+    expect(chat).toBeTruthy();
+  });
+
+  it('takes someone who stayed back to the chat once it is fetched', async () => {
+    const { chat, loadSpec } = await fromAChatClickSaveDrafts();
+    await act(async () => { loadSpec(); });
+    await vi.waitFor(() => expect(screen.getByTestId('task').textContent).toContain('Gmail'));
+    const connect = screen.getByTestId('task').dataset.taskId;
+    await act(async () => { patchForm(connect, { form_id: getForm(connect).form_id, _is_success: true }); });
+    await vi.waitFor(() => expect(screen.getByTestId('task').dataset.taskId).toBe(chat));
   });
 });

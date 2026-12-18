@@ -76,6 +76,19 @@ describe('back to the chat a connect started from', () => {
     expect(order).toEqual(['fetched', 'open conv-1']);
   });
 
+  it('leaves someone who moved elsewhere during the fetch where they went', async () => {
+    let here = true;
+    let finish;
+    const refresh = () => new Promise((resolve) => { finish = resolve; });
+    const open = vi.fn();
+    const done = returnToChat('conv-1', { refresh, open, isCurrent: () => here });
+    await flush();
+    here = false;
+    finish();
+    await done;
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it('still opens the chat when the fetch fails', async () => {
     const open = vi.fn();
     await returnToChat('conv-1', { refresh: () => Promise.reject(new Error('offline')), open });

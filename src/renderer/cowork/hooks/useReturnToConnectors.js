@@ -18,9 +18,12 @@ import { hasEmailConnection } from '../lib/nextSteps';
  * Back to the chat a connect started from. Its next step reads the person's
  * connections to know an email is connected now, and a sign-in does not
  * always announce the new one, so the list is fetched before the chat shows.
+ * Someone who moved elsewhere during the fetch (`isCurrent` false) stays
+ * where they went.
  */
-export async function returnToChat(chat, { refresh, open }) {
+export async function returnToChat(chat, { refresh, open, isCurrent = () => true }) {
   try { await refresh(); } catch { /* the chat still opens; a later click connects again */ }
+  if (!isCurrent()) return;
   open(chat);
 }
 
