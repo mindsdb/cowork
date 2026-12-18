@@ -78,7 +78,7 @@ vi.mock('../../lib/artifactWorkspaceApi', () => ({
   loadArtifactDraftDocument: vi.fn(),
 }));
 vi.mock('./publish/usePublish', () => ({ usePublish: () => publication }));
-vi.mock('./publish/PublishMenu', () => ({ PublishMenu: () => null }));
+vi.mock('../share/ArtifactShareButton', () => ({ ArtifactShareButton: () => null, SharedArtifactButton: () => null }));
 vi.mock('./comments', async (importOriginal) => {
   const real = await importOriginal();
   return {

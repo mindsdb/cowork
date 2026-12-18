@@ -1,7 +1,7 @@
 // Calm, non-interactive "synced" status shown in a Share footer when there is
 // nothing to save, deliberately not styled as a control, so status reads as
 // status and the action button only appears when there is something to do.
-// Shared by the artifact and skill Share panels.
+// Shared by the artifact and skill Share dialogs.
 //
 // `state` lets a setting saved right in the panel (viewer analytics) show its
 // save here: "Saving…" while it saves, "Saved" for a moment, then back to

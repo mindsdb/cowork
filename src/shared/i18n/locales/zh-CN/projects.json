@@ -350,11 +350,6 @@
         "skill": "其他人无法使用",
         "artifact": "其他人无法打开"
       },
-      "specificTitle": "特定团队和人员",
-      "specificDesc": {
-        "skill": "选择团队或同事",
-        "artifact": "选择团队、同事或外部邮箱"
-      },
       "alwaysOnLabel": "始终包含在每个任务中",
       "thisSkill": "此技能",
       "alwaysOnHelp": {
@@ -662,6 +657,8 @@
     "lastFailed": "上次失败",
     "lastRunFailed": "上次运行失败",
     "stoppedAtLimit": "达到上限后停止",
+    "taskRefused": "已拒绝",
+    "partialRefusal": "部分完成",
     "waitingForUser": "需要你回复",
     "writesRefused": "需要批准",
     "done": "已完成",
@@ -849,6 +846,7 @@
     "ranOnDefaultModel": "默认模型",
     "ranLate": "延迟",
     "modelUnavailable": "{model} 不可用，因此本次运行使用了你的默认模型。",
+    "completionBreakdown": "已完成 {complete} 次 · 部分完成 {partial} 次 · 共 {total} 次",
     "succeededCount": "{total, plural, other {# 次运行中成功 {succeeded} 次}}",
     "promptAriaLabel": "提示词",
     "runs": "运行记录",
@@ -1049,7 +1047,8 @@
       "title": "还没有项目",
       "description": "创建第一个项目，开始归类对话和产出。",
       "action": "创建第一个项目"
-    }
+    },
+    "viewerCantRun": "你可以查看此项目。只有其所有者或编辑者才能在这里开始任务。"
   },
   "scheduleStarters": {
     "heading": "从一个想法开始",
@@ -1100,9 +1099,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "谁可以打开此项目",
     "sharedBy": "由 {name} 共享",
-    "ownerOnly": "只有所有者可以更改共享对象。",
     "changeFailed": "无法更改谁可以打开此项目。",
     "notice": {
       "message": "更新后，此项目已与 {org} 的所有人共享。",

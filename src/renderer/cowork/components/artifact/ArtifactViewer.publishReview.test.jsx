@@ -102,7 +102,7 @@ vi.mock('./publish/usePublish', () => ({
     refresh: publishMock.refresh,
   }),
 }));
-vi.mock('./publish/PublishMenu', () => ({ PublishMenu: () => null }));
+vi.mock('../share/ArtifactShareButton', () => ({ ArtifactShareButton: () => null, SharedArtifactButton: () => null }));
 vi.mock('./comments', () => ({
   useArtifactComments: () => ({
     threads: [], viewer: null, unreadCount: 0,

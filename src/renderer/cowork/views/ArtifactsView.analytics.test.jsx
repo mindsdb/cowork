@@ -1,6 +1,6 @@
 // The Artifacts page's Stop sharing and Copy URL report through the same
 // sharing events as the viewer's panel. Its Share opens that panel, which
-// reports for itself (PublishMenu.viewerAnalytics.test.jsx).
+// reports for itself (components/share/ArtifactShareDialog.test.jsx).
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';

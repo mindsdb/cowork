@@ -22,7 +22,7 @@ import i18n, { useTranslation } from '../../../lib/i18n';
 import { ArtifactAuthorshipBadge } from './ArtifactAuthorshipBadge';
 
 // One badge per artifact for who can open it (ENG-1212, ENG-4647), from its
-// audience (artifactAudienceChoice, the Share panel's AUDIENCE_CHOICE): the same rule in every group and for
+// audience (artifactAudienceChoice, the Share dialog's AUDIENCE_CHOICE): the same rule in every group and for
 // every kind of file. ONLY a genuinely public artifact (a link or a website) gets the green
 // "success" treatment, so a protected one can never read as available to all.
 // A shared artifact's badge carries a `dot` (the "this is live" affordance);

@@ -169,6 +169,8 @@ export interface EntryArrival {
   landing?: string | null;
   campaign?: string | null;
   content?: string | null;
+  /** 'link' or 'account': what brought the use case (entry_via). */
+  via?: string | null;
 }
 
 /**

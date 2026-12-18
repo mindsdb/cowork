@@ -33,6 +33,8 @@
       "spendCeiling": "Beim Token-Limit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
       "roundCap": "Beim Schrittlimit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
       "timeLimit": "Beim Zeitlimit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
+      "taskRefused": "Der Assistent hat diese Aufgabe abgelehnt.",
+      "partialRefusal": "Der Assistent hat einen Teil der Aufgabe erledigt und den Rest abgelehnt.",
       "questionUnanswered": "Vorzeitig beendet: Eine Frage wurde nicht beantwortet.",
       "contentFilter": "Der Sicherheitsfilter des Modells hat einen Teil dieser Antwort blockiert. Formulieren Sie die Anfrage anders.",
       "userStopped": "Gestoppt."
@@ -373,6 +375,7 @@
   },
   "askUser": {
     "announcement": "Der Agent stellt eine Frage",
+    "needsAnswer": "Antwort erforderlich",
     "hintCustom": "…oder geben Sie unten Ihre eigene Antwort ein.",
     "hintSelectOnly": "Wählen Sie oben eine Option – eine eingegebene Antwort wird nicht akzeptiert. Überspringen Sie die Frage, um etwas anderes einzugeben.",
     "skip": "Überspringen",

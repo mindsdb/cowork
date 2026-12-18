@@ -126,6 +126,10 @@ export function Modal({
   // A dialog opened over another dialog gets no backdrop of its own (Base
   // UI's default), so the one under it stays as bright. This dims it too.
   backdropWhenNested = false,
+  // Where focus goes when the modal opens: Base UI's `initialFocus` (a ref,
+  // a function returning the element, or false). Omitted, the first focusable
+  // element gets it.
+  initialFocus,
   children,
 }) {
   const sz = SIZES[size] || SIZES.md;
@@ -205,6 +209,7 @@ export function Modal({
         >
           <Dialog.Popup
             ref={popupRef}
+            initialFocus={initialFocus}
             className={sheet ? `${FADE_POPUP} modal-sheet` : FADE_POPUP}
             aria-labelledby={labelledBy || undefined}
             aria-label={ariaLabel || undefined}

@@ -2319,7 +2319,7 @@ export type { ArtifactSharePermission };
 /**
  * Desktop only: whether the active organization lets this person share an
  * artifact with everyone in it, read by main from auth. Null on web and on a
- * desktop shell older than this call, where the Share panel stays as it was.
+ * desktop shell older than this call, where the Share dialog stays as it was.
  */
 export async function mindshubArtifactSharePermission(): Promise<ArtifactSharePermission | null> {
   if (!isElectron || typeof bridge.mindshubArtifactSharePermission !== 'function') return null;

@@ -9,7 +9,7 @@
 //               completion and time per page, for everyone and per viewer;
 //               without it those are left out rather than shown empty.
 //
-// The analytics settings live in the Share panel; when analytics is off this
+// The analytics settings live in the Share dialog; when analytics is off this
 // panel says so and can turn it on.
 
 import { useState } from 'react';

@@ -47,14 +47,14 @@ const EVENTS = {
   // the action ran under (actingOrganizationId); sso_organization_id is the
   // signed-in session's, which on Desktop can differ.
   // `entry` is where the person acted: 'viewer'|'viewer_delete'|'list'|'list_delete'|'utilities'|'chat'|'chat_card'|'rail'|'rail_delete'|'other'.
-  // 'chat_card' is the Share panel opened by Share on the chat's artifact card,
+  // 'chat_card' is the Share dialog opened by Share on the chat's artifact card,
   // and every save, copy and pull-back made in that panel; 'chat' is the card's
   // own Download.
   // Deleting a shared artifact reports a pull-back on both surfaces: on Desktop
   // after the client's own unpublish, on Web after the delete succeeds, since
   // the server's delete takes the page down or fails.
   // Audiences are categories and counts only, never an email, name or password.
-  ARTIFACT_SHARE_OPENED:    'artifact_share_opened',    // { is_shared: true|false|null (null while Web still reads who has access) } — the Share panel or dialog opened
+  ARTIFACT_SHARE_OPENED:    'artifact_share_opened',    // { is_shared: true|false|null (null while Web still reads who has access) } — the Share dialog opened
   // Every successful save that changes who can open the artifact, while it
   // reached someone besides its owner before or after: a first share
   // (was_shared false → is_shared true), a change (true → true) or a pull-back
@@ -64,11 +64,11 @@ const EVENTS = {
   ARTIFACT_ACCESS_CHANGED:  'artifact_access_changed',  // { was_shared, is_shared, was_audience, audience: 'unpublished'|'public'|'website'|'password'|'only_me'|'organization'|'specific'|'unknown', org_wide, team_count, people_count, notified }
   ARTIFACT_ACCESS_CHANGE_FAILED: 'artifact_access_change_failed', // { reason: publishFailure's list or 'left_live', http_status: HTTP status | null (status is text project-wide in PostHog) } — never counted as a share; 'left_live' is a Stop sharing or delete whose page the server could not take down, so nobody lost access
   ARTIFACT_LINK_COPIED:     'artifact_link_copied',     // { access: the audience it was set to (artifact_access_changed's values), copied_from: 'panel'|'viewer_header' } — only when the copy succeeded
-  ARTIFACT_SHARE_PANEL_SHOWN: 'artifact_share_panel_shown', // { panel: 'choose_audience'|'current_access'|'first_share' } — once per open, when the Share panel knows which it shows
+  ARTIFACT_SHARE_PANEL_SHOWN: 'artifact_share_panel_shown', // { panel: 'choose_audience'|'current_access'|'first_share' } — once per open, when the Share dialog knows which it shows
   ARTIFACT_COPY_WARNING_ANSWERED: 'artifact_copy_warning_answered', // { choice: 'choose_who'|'copy_for_myself'|'dismissed', copied_from: 'viewer_header' } — the warning before copying a link only its owner can open
   ARTIFACT_DOWNLOADED:      'artifact_downloaded',      // { kind: 'file'|'export', format? ('pdf'|'docx'|'html', exports only) } — only when the file was saved
   AGENT_SESSION_STARTED:    'agent_session_started',    // { entry_source?: 'console'|'site', example_id?, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content? } — only on the first task within 30 min of a console or website handoff
-  COMPOSER_READY:           'composer_ready',           // { entry_source: 'console'|'site', example_id, prefilled, composer_blocked, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content?, first_visit? } — a console or website handoff reached Home; composer_blocked when the provider panel stood in for the composer
+  COMPOSER_READY:           'composer_ready',           // { entry_source: 'console'|'site', example_id, prefilled, composer_blocked, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content?, entry_via?, first_visit? } — a console or website handoff reached Home; entry_via: 'link' when the website link brought the use case, 'account' when the account's sign-up entry did (a browser the link never reached); composer_blocked when the provider panel stood in for the composer
   ONBOARDING_ROW_CLICKED:   'onboarding_row_clicked',   // { step_id } — a checklist row was clicked (a finished row is inert and sends nothing)
   ONBOARDING_STEP_COMPLETED:'onboarding_step_completed',// { step_id, via: 'checklist'|'composer' } — once per step per browser
   EXAMPLE_PICKED:           'example_picked',           // { example_id, list: 'examples'|<task mode id>|'gallery' } — an example was placed in Home's composer; from the gallery, one the list marks start 'send' is then sent at once
@@ -980,6 +980,7 @@ const ARRIVAL_PROPS = [
   ['landing', 'entry_landing'],
   ['campaign', 'entry_campaign'],
   ['content', 'entry_content'],
+  ['via', 'entry_via'],
 ];
 function arrivalProps(arrival) {
   const props = {};

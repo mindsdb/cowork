@@ -33,6 +33,8 @@
       "spendCeiling": "Arrêtée à la limite de jetons de cette tâche. Répondez « continue » pour reprendre là où elle s’est arrêtée.",
       "roundCap": "Arrêtée à la limite d’étapes de cette tâche. Répondez « continue » pour reprendre là où elle s’est arrêtée.",
       "timeLimit": "Arrêtée à la limite de temps de cette tâche. Répondez « continue » pour reprendre là où elle s’est arrêtée.",
+      "taskRefused": "L’assistant a refusé cette tâche.",
+      "partialRefusal": "L’assistant a effectué une partie de la tâche et refusé le reste.",
       "questionUnanswered": "Arrêt anticipé : une question est restée sans réponse.",
       "contentFilter": "Le filtre de sécurité du modèle a bloqué une partie de cette réponse. Essayez de reformuler la demande.",
       "userStopped": "Arrêté."
@@ -373,6 +375,7 @@
   },
   "askUser": {
     "announcement": "L’agent pose une question",
+    "needsAnswer": "Réponse requise",
     "hintCustom": "…ou saisissez votre propre réponse ci-dessous.",
     "hintSelectOnly": "Choisissez une option ci-dessus : une réponse saisie ne sera pas acceptée. Passez la question pour écrire autre chose.",
     "skip": "Passer",

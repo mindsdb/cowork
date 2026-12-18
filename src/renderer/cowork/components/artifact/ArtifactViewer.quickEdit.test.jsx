@@ -98,7 +98,7 @@ vi.mock('./publish/usePublish', () => ({
     busy: false,
   }),
 }));
-vi.mock('./publish/PublishMenu', () => ({ PublishMenu: () => null }));
+vi.mock('../share/ArtifactShareButton', () => ({ ArtifactShareButton: () => null, SharedArtifactButton: () => null }));
 // The comments the viewer holds, and their status changes.
 const commentsState = vi.hoisted(() => ({ threads: [], setStatus: null }));
 vi.mock('./comments', () => ({
@@ -232,7 +232,7 @@ describe('ArtifactViewer quick edit bar', () => {
   });
 
   it('shows no bar to someone who cannot edit', async () => {
-    workspaceMock.capabilities = { role: 'reviewer', canEdit: false, canQuickEdit: true };
+    workspaceMock.capabilities = { role: 'commenter', canEdit: false, canQuickEdit: true };
     renderViewer();
     await screen.findByTitle('Launch brief');
 
@@ -1682,7 +1682,7 @@ describe('ArtifactViewer quick edit bar', () => {
     });
 
     it('offers only the layers this person may use', async () => {
-      workspaceMock.capabilities = { role: 'reviewer', canEdit: false, canQuickEdit: true };
+      workspaceMock.capabilities = { role: 'commenter', canEdit: false, canQuickEdit: true };
       workspaceMock.source = HTML_SOURCE;
       renderViewer();
       await screen.findByTitle('Launch brief');

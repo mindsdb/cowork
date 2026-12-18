@@ -11,8 +11,8 @@ import { downloadUnavailableMessage } from '../../lib/browserDownload';
 // chat bar at the bottom: the user asks for a change and the server makes it
 // directly or hands it to the artifact's chat (quickEdit/useQuickEdit).
 //
-// Publish/unpublish/update/change-access all live in the <PublishMenu>
-// popover, backed by the usePublish state machine — so this component is
+// Publish/unpublish/update/change-access all live in the Share dialog,
+// backed by the usePublish state machine — so this component is
 // just chrome + preview.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useInsertionEffect } from 'react';
@@ -153,7 +153,7 @@ export function ArtifactViewer({
   // stays open while the agent works there, and follows the reply itself.
   onOpenConversation = null,
   // One Share clicked outside the viewer (a new object per click): the viewer
-  // opens with its Share panel showing. `shareEntry` names where, for the
+  // opens with its Share dialog showing. `shareEntry` names where, for the
   // sharing events of that panel only; later opens are the header's own.
   shareRequest = null,
   shareEntry = 'viewer',
@@ -296,7 +296,7 @@ export function ArtifactViewer({
   const textContentRef = useRef(null);
 
   // Publish/access state machine — the single source of truth for the
-  // <PublishMenu> popover and the link-pill's published-URL display.
+  // Share dialog (components/share) and the link-pill's published-URL display.
   // The hooks below report back from async work (status refreshes, saves) that
   // can settle after the viewer closed or moved to another artifact. Hosts
   // handle onChange by setting their preview state to the updated artifact, so
@@ -678,6 +678,12 @@ export function ArtifactViewer({
     setSidePanel((current) => (current === 'comments' ? null : current));
     setTextSelection(null);
   }, [open, layers.comments, commentsEnabled, exitCommentMode, enterCommentModeWhenReady]);
+  // A viewer places no comments (ENG-5283). Comment mode can be on before the
+  // list says so, or before a write is refused, so it goes off once it does.
+  const commentsReadOnly = comments.capabilities?.canComment === false;
+  useEffect(() => {
+    if (commentsReadOnly) exitCommentMode();
+  }, [commentsReadOnly, exitCommentMode]);
 
   const { refreshRepair, save: saveSource } = workspace;
   useEffect(() => {
@@ -1505,7 +1511,7 @@ export function ArtifactViewer({
   // The publish review's choices (ENG-4409). Publish this change re-publishes
   // the draft to the same link with the same access (usePublish update), then
   // says "Published" for a moment. Keep as draft closes it, leaving the
-  // header's "Unshared changes" and the Share panel's Update. Undo is the
+  // header's "Unshared changes" and the Share dialog's Update. Undo is the
   // bar's own, offered while that edit is still the one to undo.
   const [publishReviewFailed, setPublishReviewFailed] = useState(false);
   const [changePublished, setChangePublished] = useState(false);

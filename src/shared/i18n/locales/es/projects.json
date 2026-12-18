@@ -350,11 +350,6 @@
         "skill": "Nadie más puede usarla",
         "artifact": "Nadie más puede abrir esto"
       },
-      "specificTitle": "Equipos y personas específicos",
-      "specificDesc": {
-        "skill": "Elige equipos o colegas",
-        "artifact": "Elige equipos, colegas o correos externos"
-      },
       "alwaysOnLabel": "Incluir siempre en cada tarea",
       "thisSkill": "esta habilidad",
       "alwaysOnHelp": {
@@ -662,6 +657,8 @@
     "lastFailed": "Última falló",
     "lastRunFailed": "Última ejecución fallida",
     "stoppedAtLimit": "Detenida en un límite",
+    "taskRefused": "Rechazada",
+    "partialRefusal": "Completada en parte",
     "waitingForUser": "Necesita tu respuesta",
     "writesRefused": "Requiere aprobación",
     "done": "Terminada",
@@ -849,6 +846,7 @@
     "ranOnDefaultModel": "Modelo predeterminado",
     "ranLate": "Con retraso",
     "modelUnavailable": "{model} no está disponible, así que esta ejecución usó tu modelo predeterminado.",
+    "completionBreakdown": "{complete} completadas · {partial} completadas en parte · {total} en total",
     "succeededCount": "{total, plural, one {{succeeded} de # ejecución correcta} other {{succeeded} de # ejecuciones correctas}}",
     "promptAriaLabel": "Instrucción",
     "runs": "Ejecuciones",
@@ -1049,7 +1047,8 @@
       "title": "Aún no hay proyectos",
       "description": "Crea tu primer proyecto para empezar a agrupar conversaciones y resultados.",
       "action": "Crear tu primer proyecto"
-    }
+    },
+    "viewerCantRun": "Puedes ver este proyecto. Solo su propietario o un editor pueden iniciar tareas aquí."
   },
   "scheduleStarters": {
     "heading": "Empieza con una idea",
@@ -1100,9 +1099,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "Quién puede abrir este proyecto",
     "sharedBy": "Compartido por {name}",
-    "ownerOnly": "Solo su propietario puede cambiar con quién se comparte.",
     "changeFailed": "No se pudo cambiar quién puede abrir este proyecto.",
     "notice": {
       "message": "Tras una actualización, este proyecto se comparte con todos en {org}.",

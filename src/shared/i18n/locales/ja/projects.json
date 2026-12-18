@@ -350,11 +350,6 @@
         "skill": "他のユーザーは使用できません",
         "artifact": "他のユーザーは開けません"
       },
-      "specificTitle": "特定のチームとユーザー",
-      "specificDesc": {
-        "skill": "チームまたは同僚を選択",
-        "artifact": "チーム、同僚、または外部のメールアドレスを選択"
-      },
       "alwaysOnLabel": "すべてのタスクに常に含める",
       "thisSkill": "このスキル",
       "alwaysOnHelp": {
@@ -662,6 +657,8 @@
     "lastFailed": "前回失敗",
     "lastRunFailed": "前回の実行に失敗",
     "stoppedAtLimit": "上限で停止",
+    "taskRefused": "拒否",
+    "partialRefusal": "一部完了",
     "waitingForUser": "回答が必要",
     "writesRefused": "承認が必要",
     "done": "完了",
@@ -849,6 +846,7 @@
     "ranOnDefaultModel": "デフォルトモデル",
     "ranLate": "遅延",
     "modelUnavailable": "{model}は利用できないため、この実行ではデフォルトモデルを使用しました。",
+    "completionBreakdown": "完了 {complete} 件 · 一部完了 {partial} 件 · 合計 {total} 件",
     "succeededCount": "{total, plural, other {#回中{succeeded}回成功}}",
     "promptAriaLabel": "プロンプト",
     "runs": "実行履歴",
@@ -1049,7 +1047,8 @@
       "title": "プロジェクトはまだありません",
       "description": "最初のプロジェクトを作成して、会話や成果物をまとめましょう。",
       "action": "最初のプロジェクトを作成"
-    }
+    },
+    "viewerCantRun": "このプロジェクトを閲覧できます。ここでタスクを開始できるのはオーナーまたは編集者だけです。"
   },
   "scheduleStarters": {
     "heading": "アイデアから始める",
@@ -1100,9 +1099,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "このプロジェクトを開ける人",
     "sharedBy": "{name} が共有",
-    "ownerOnly": "共有相手を変更できるのはオーナーだけです。",
     "changeFailed": "このプロジェクトを開ける人を変更できませんでした。",
     "notice": {
       "message": "アップデートにより、このプロジェクトは {org} の全員と共有されています。",
