@@ -221,7 +221,7 @@ import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
-import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
+import { callContextOf, describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
@@ -5808,6 +5808,13 @@ function AppCore() {
       setTimeout(() => setVoicePrefs({ voice }), 300);
       return `Switching to ${voiceLabel(voice)}; the call reconnects in that voice.`;
     },
+    // The person's own computer (ENG-5766): offered only to the desktop app on
+    // a Mac (host.computerCapabilities), and run in Electron main.
+    open_app: ({ name }) => host.runComputerAction('open_app', { name: String(name || '') }),
+    call_contact: ({ app, name, confirmed }) => {
+      if (confirmed !== true) return 'Ask the person first, then call again with confirmed=true.';
+      return host.runComputerAction('call_contact', { app: String(app || 'zoom'), name: String(name || ''), confirmed: true });
+    },
     // The person asked to hang up: the card's X, once the goodbye is said.
     hang_up: () => {
       if (!voiceCall.hangUpAfterAnswer()) return 'There is no call to hang up.';
@@ -5826,6 +5833,10 @@ function AppCore() {
         .filter((w) => w.needs.length),
     }),
     widgets: widgetsOnScreen,
+    // The same screen as fields, for the server's quick routing (ENG-5766).
+    callContext: () => callContextOf({
+      ...callScreenRef.current, callTaskId: callTaskIdRef.current, callBusy: callWorkRef.current.busy(),
+    }),
     actions: callActions,
   });
   // The current task's project's tasks, for the browser pane's list of the

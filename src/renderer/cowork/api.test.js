@@ -23,7 +23,7 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId }));
 const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn() }));
 vi.mock('./lib/organizationTransition', () => transitionMock);
 
-import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, readBrowserApproveSteps } from './api';
+import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, operatorRound, readBrowserApproveSteps } from './api';
 import { onZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { setOrgMode } from '../lib/orgMode';
@@ -2514,5 +2514,39 @@ describe('voiceOperate', () => {
       snapshot: 'Projects: general',
       timezone: zone,
     });
+  });
+
+  it("lists this computer's actions only where the host offers them (ENG-5766)", async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
+    hostMock.computerCapabilities = () => ['open_app', 'call_contact'];
+    try {
+      await voiceOperate([{ role: 'user', content: 'Open Zoom.' }], 'Projects: general');
+    } finally {
+      delete hostMock.computerCapabilities;
+    }
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).capabilities).toEqual(['open_app', 'call_contact']);
+  });
+
+  it('sends the call context as fields when given (ENG-5766)', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
+    const context = { route: 'task', task_id: 't1', call_task_id: 't1', call_busy: false };
+    await voiceOperate([{ role: 'user', content: 'Add a chart.' }], 'On screen: the task (id t1)', undefined, context);
+    await voiceOperate([{ role: 'user', content: 'Add a chart.' }], 'On screen: the task (id t1)');
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).call_context).toEqual(context);
+    expect(JSON.parse(globalThis.fetch.mock.calls[1][1].body)).not.toHaveProperty('call_context');
+  });
+});
+
+describe('operatorRound (ENG-5766)', () => {
+  const headers = (values) => ({ get: (name) => values[name] ?? null });
+  it('reads the model and the round time the server says', () => {
+    expect(operatorRound(headers({ 'X-Operator-Route': 'llm', 'X-Operator-Model': 'gpt-5-mini', 'X-Operator-Ms': '812' })))
+      .toEqual({ route: 'llm', model: 'gpt-5-mini', ms: 812 });
+    expect(operatorRound(headers({ 'X-Operator-Model': 'm' }))).toEqual({ route: '', model: 'm', ms: null });
+    expect(operatorRound(headers({ 'X-Operator-Route': 'end_call' }))).toEqual({ route: 'end_call', model: '', ms: null });
+  });
+  it('is null when the server says neither', () => {
+    expect(operatorRound(headers({}))).toBeNull();
+    expect(operatorRound(null)).toBeNull();
   });
 });

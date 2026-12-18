@@ -5,7 +5,7 @@ import { logIfSlow } from './slow-step';
 // then starts the crash reporter so a native crash while the rest loads leaves
 // a minidump.
 import './app-identity';
-import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell } from 'electron';
+import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell, systemPreferences } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { httpRequest } from './http-request';
@@ -19,6 +19,9 @@ import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credenti
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
+import { registerComputerActions } from './computer-actions';
+import { execFile as execFileCb } from 'node:child_process';
+import { promisify } from 'node:util';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
 import { awaitBootSettled } from './boot-gate';
 import { runBootAuth } from './boot-auth';
@@ -1835,6 +1838,20 @@ function setupIPC() {
   registerUpdateHandlers(() => mainWindow);
   registerUpdateJournalHandlers();
   registerKeepAwakeHandlers();
+  // The voice call's open_app and call_contact (ENG-5766).
+  const execFileAsync = promisify(execFileCb);
+  registerComputerActions(ipcMain, () => mainWindow, () => ({
+    platform: process.platform,
+    home: app.getPath('home'),
+    listDir: (dir) => fs.promises.readdir(dir),
+    execFile: async (file, args, options) => {
+      const { stdout, stderr } = await execFileAsync(file, args, { ...options, encoding: 'utf8' });
+      return { stdout, stderr };
+    },
+    isTrusted: () => process.platform === 'darwin' && systemPreferences.isTrustedAccessibilityClient(false),
+    appName: app.getName(),
+    dryRun: process.env.COWORK_CALL_CONTACT_DRY_RUN === '1',
+  }));
 }
 
 // One-time purge of the on-disk HTTP cache, gated by app version. Older builds

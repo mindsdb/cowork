@@ -979,7 +979,8 @@ export function fetchVoiceStatus(): Promise<{ available: boolean; failed?: boole
 /** The browser's SDP offer in, the answer out (`{ session: { id }, transport: { sdp } }`). `mode` 'dictation' only listens. */
 export function startVoiceSession(sdp: string, voice?: string | null, mode?: string | null): Promise<any>;
 /** One step of the call's operator: resolves to the model's next turn (`{ content, tool_calls }`). */
-export function voiceOperate(messages: unknown[], snapshot: unknown, widgets?: unknown): Promise<any>;
+export function voiceOperate(messages: unknown[], snapshot: unknown, widgets?: unknown, callContext?: unknown): Promise<any>;
+export function operatorRound(headers: { get(name: string): string | null } | null | undefined): { route: string; model: string; ms: number | null } | null;
 
 /** Web only. Resolves `{ session_id }`. */
 export function openBrowserAt(conversationId: string, url: string): Promise<any>;

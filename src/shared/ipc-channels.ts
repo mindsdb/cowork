@@ -160,6 +160,9 @@ export const IPC = {
   APP_UI_VERSION: 'app:ui-version',
   OPEN_EXTERNAL: 'app:open-external',
   SHOW_ITEM_IN_FOLDER: 'shell:show-item-in-folder',
+  // The voice call's actions on the computer (ENG-5766, computer-actions.ts):
+  // open an installed app, start a Zoom call with a contact. macOS only.
+  COMPUTER_ACTION: 'voice:computer-action',
   // Quit the app as the menu's Quit does, through the before-quit server drain.
   APP_QUIT: 'app:quit',
   // Pushed main → renderer when the main window hides/minimizes (false) or
