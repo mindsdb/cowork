@@ -80,6 +80,21 @@ export async function runOperator({
   return settle('That took more steps than I can take on a call. Have a look at the screen.');
 }
 
+/**
+ * A computer task ended (ENG-5770): its outcome joins the call's history as
+ * operate_computer's own exchange, finished, so the next /voice/operate
+ * carries what was done ({objective, app, status, outcome, steps}) for the
+ * server to remember, and the operator knows it. operate_computer itself
+ * answers at the start, before any outcome.
+ */
+export function noteComputerResult(history, result, id) {
+  const callId = `ct_done_${id}`;
+  history.push(
+    { role: 'assistant', content: '', tool_calls: [asCall({ id: callId, name: 'operate_computer', arguments: { goal: result.objective, app: result.app } })] },
+    { role: 'tool', tool_call_id: callId, content: JSON.stringify({ finished: true, ...result }).slice(0, MAX_RESULT_CHARS) },
+  );
+}
+
 export const isRunning = (task) => (task.messages || []).some((m) => m.role === '_streaming');
 
 /**

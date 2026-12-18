@@ -26,13 +26,27 @@ const ABOUT_THIS_APP = /^(?:(?:open|show|switch\s+to|go\s+(?:back\s+)?to|bring\s
 // A goal whose point is another app on screen: when it is done, that app stays in front.
 const SHOWS_ANOTHER_APP = /^(?:open|show|start|join|call|go\s+to|switch\s+to|bring\s+up)\b/i;
 
+/** What a finished task did: its objective, app, how it ended and what it says about it. */
+export function taskResult(state) {
+  const outcome = state.note || (state.status === 'done' ? 'Done.' : '');
+  return {
+    objective: state.objective.text,
+    app: state.observation?.app || state.objective.app || '',
+    status: state.status,
+    outcome: outcome.slice(0, 500),
+    steps: state.steps.filter((s) => s.action !== 'none').length,
+  };
+}
+
 /**
  * `nav`, `decide`, `openApp`: as runComputerTask takes them. `tell(content)`
  * appends GPT-Live instructions, `personSpeaking()` says whether the person
  * talks now, `endCall()` hangs up. `askBefore()`: the "Ask before" switches
- * now (computerAskPrefs.js). `record`: dev only.
+ * now (computerAskPrefs.js). `onFinished(result)`: a task ended, with
+ * {objective, app, status, outcome}, for the call's operator history (so the
+ * server can remember what was done). `record`: dev only.
  */
-export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking, endCall, askBefore = undefined, showApp = null, record = null, log = null }) {
+export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking, endCall, askBefore = undefined, showApp = null, onFinished = null, record = null, log = null }) {
   let task = null;
   let narrator = null;
   let unsubscribe = null;
@@ -63,11 +77,12 @@ export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking
     void runComputerTask(current, { nav, decide, openApp, record, log, ...(askBefore ? { askBefore } : {}) })
       .catch((err) => current.finish('failed', `It stopped on an error (${err?.message || err}).`))
       .then(() => {
-        // The result is in this app's window: in front, unless the task was to show another app.
         const end = current.get();
+        onFinished?.(taskResult(end), end.id);
+        // The result is in this app's window: in front, unless the task was to show another app.
         if (task === current && !(end.status === 'done' && SHOWS_ANOTHER_APP.test(end.objective.text))) void showApp?.();
       });
-    return `Started on the computer: ${text}. Don't describe the steps; updates come as the task goes, and it may ask the person once before deleting something (or what they set to ask about).`;
+    return `Started on the computer${app ? ` in ${app}` : ''}: ${text}. Don't describe the steps; updates come as the task goes, and it may ask the person once before deleting something (or what they set to ask about).`;
   }
 
   return {

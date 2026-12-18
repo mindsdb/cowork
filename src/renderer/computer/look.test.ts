@@ -16,11 +16,13 @@ describe('the widget\'s look', () => {
     expect(body.dataset.theme).toBe('dark');
   });
 
-  it('draws the listening rings in the theme\'s accent, and the border and icon white', () => {
+  it("wears the app's tokens, as the in-app voice card does: the accent rings, surface, ink and line", () => {
     const css = readFileSync(path.join(__dirname, 'computer-widget.css'), 'utf-8');
     expect(css).not.toMatch(/--accent:\s*#/);
     expect(css).toMatch(/\.cw-ring \{[^}]*border: 2px solid var\(--accent, #1F9CB0\)/);
-    expect(css).toMatch(/\.cw-orb\.voice-orb \{ border: 1\.5px solid #fff; \}/);
-    expect(css).toMatch(/\.cw-orb-mark \{[^}]*background: #fff/);
+    expect(css).toMatch(/--cw-surface: var\(--surface\)/);
+    expect(css).toMatch(/--cw-ink: var\(--ink\)/);
+    expect(css).toMatch(/--cw-line: var\(--line\)/);
+    expect(css).toMatch(/\.cw-orb-mark \{[^}]*background: var\(--cw-ink\)/);
   });
 });

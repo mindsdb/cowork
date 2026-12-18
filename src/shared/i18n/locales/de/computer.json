@@ -83,5 +83,27 @@
     "agentUnsupported": "Der Agent in dieser Cowork-Version kann Ihren Mac noch nicht steuern. Aktualisieren Sie Cowork, um dies zu nutzen.",
     "orgDisabled": "Ihre Organisation hat die Computersteuerung ausgeschaltet.",
     "unavailable": "Die Computersteuerung ist gerade nicht verfügbar."
+  },
+  "status": {
+    "listening": "Hört zu",
+    "thinking": "Denkt nach",
+    "acting": "Handelt",
+    "speaking": "Spricht",
+    "waiting": "Wartet auf dich",
+    "needHelp": "Brauche deine Hilfe",
+    "done": "Fertig",
+    "failed": "Hat nicht geklappt",
+    "blocked": "Steckt fest",
+    "stopped": "Gestoppt"
+  },
+  "doing": {
+    "read": "Schaut sich {target} an",
+    "open": "Öffnet {target}",
+    "click": "Klickt auf {target}",
+    "type": "Tippt {target}",
+    "scroll": "Scrollt {target}",
+    "press_key": "Drückt {target}",
+    "plan": "Plant mit {agent}",
+    "help": "Fragt {agent}"
   }
 }

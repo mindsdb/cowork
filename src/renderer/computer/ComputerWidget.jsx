@@ -5,7 +5,7 @@ import { fetchComputerStatus } from '../cowork/api';
 import { onVoiceZdrOff } from '../cowork/lib/voice/zdrVoice';
 import VoiceWaves from '../cowork/components/VoiceWaves';
 import { CONFIRM_ARM_MS, ConfirmClock, INITIAL_TALK, talkInput } from '../../shared/computer-contract';
-import { INITIAL_WIDGET, SETTLING, widgetReducer } from './widgetState';
+import { INITIAL_WIDGET, SETTLING, widgetLine, widgetReducer } from './widgetState';
 import { planFlight, pointAt } from './flight';
 import { clampHome, isDrag, ORB, placement, readHome, writeHome } from './home';
 import { levelMeter, widgetVoiceAvailable } from './widgetTurn';
@@ -15,7 +15,10 @@ import './computer-widget.css';
    screen and a pill beside it. Hold the talk shortcut to speak (rings follow
    the microphone's level), let go to send; or click the orb to type. The
    answer streams into a card above the pill. While anton works the orb flies
-   to what it is about to touch (an eased Bézier), and a confirm pill asks
+   to what it is about to touch (an eased Bézier). The pill shows a status
+   (listening, thinking, acting, waiting for you, done, a failure) and what it
+   is doing right now ("Clicking New Meeting"), never what anyone said. It
+   wears the in-app voice card's look (the app's tokens). A confirm pill asks
    before a risky step: a countdown, Cancel and Do it, no keyboard shortcut,
    clicks in its first half second ignored, the countdown paused while the
    pointer is over it, and no answer is no.
@@ -301,13 +304,14 @@ export default function ComputerWidget() {
     if (model.confirm) computerControl.answerConfirm({ id: model.confirm.id, hover: on });
   };
 
-  let line = model.label;
-  if (!line && model.phase === 'listening') line = model.transcript || t('state.listening');
-  if (!line && model.phase === 'thinking') line = t('state.thinking');
-  if (!line && model.phase === 'working') line = t('state.working');
-  if (!line && model.phase === 'stopped') line = t('state.stopped');
-  if (!line && model.phase === 'error') line = model.error || t('error.generic');
-  if (!line && model.phase === 'done' && !model.answer) line = t('state.done');
+  // The status and what it is doing now; never what anyone said.
+  const shown = widgetLine(model);
+  const agent = model.call?.agentName || 'Anton';
+  const statusText = shown.status ? t(`status.${shown.status}`) : '';
+  const legend = shown.doing
+    ? t(`doing.${shown.doing.action}`, { target: shown.doing.target, agent })
+    : shown.label;
+  const line = statusText || legend;
 
   // The orb flies to a target, and back home: until it lands, the flying one shows.
   const atHome = !model.preview && Math.hypot(orbAt.x - home.x, orbAt.y - home.y) < 1;
@@ -386,7 +390,16 @@ export default function ComputerWidget() {
                   />
                 </form>
               ) : (
-                <span className="cw-line">{line}</span>
+                <span className="cw-line">
+                  {statusText && (
+                    <span className="cw-status" data-status={shown.status} aria-live="polite">
+                      <span className="voice-call__dot" aria-hidden="true" />
+                      {statusText}
+                    </span>
+                  )}
+                  {legend && <span className="cw-legend">{legend}</span>}
+                  {shown.detail && <span className="cw-detail">{shown.detail}</span>}
+                </span>
               )}
               {speaking && <span className="cw-waves"><VoiceWaves meters={callMeters} active /></span>}
               {model.typing && notice && <span className="cw-note" role="status">{notice}</span>}

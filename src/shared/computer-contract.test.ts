@@ -285,6 +285,12 @@ describe('hold-to-talk inside the call', () => {
     expect(parseCallState({ phase: 'live', micOn: true, userLevel: 4, user: 'x'.repeat(500) })).toMatchObject({ phase: 'live', micOn: true, userLevel: 1, agentLevel: 0 });
     expect(parseCallState({ phase: 'live', user: 'x'.repeat(500) })!.user).toHaveLength(300);
     expect(parseCallState({ phase: 'dancing' })).toBeNull();
+    expect(parseCallState({ phase: 'live' })!.task).toBeNull();
+    expect(parseCallState({ phase: 'live', task: { status: 'running', action: 'click', target: 'New Meeting', note: '' } })!.task)
+      .toEqual({ status: 'running', action: 'click', target: 'New Meeting', note: '' });
+    // An unknown action is no legend; an unknown status is no task.
+    expect(parseCallState({ phase: 'live', task: { status: 'running', action: 'rm -rf', target: 'x' } })!.task).toEqual({ status: 'running', action: '', target: '', note: '' });
+    expect(parseCallState({ phase: 'live', task: { status: 'dancing' } })!.task).toBeNull();
     expect(parseCallAction('end')).toBe('end');
     expect(parseCallAction('open')).toBeNull();
   });

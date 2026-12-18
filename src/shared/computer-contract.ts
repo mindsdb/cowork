@@ -584,6 +584,39 @@ export interface CallState {
   userLevel: number;
   agentLevel: number;
   notice: string;
+  /** The call's computer task, for the widget's status and legend; null with none (or one long over). */
+  task: CallTask | null;
+  /** The agent's name, for the legend ("Asking Anton"). */
+  agentName: string;
+}
+
+export const CALL_TASK_STATUSES = ['running', 'waiting_confirm', 'waiting_help', 'blocked', 'done', 'failed', 'stopped'] as const;
+// plan, help: the stuck ladder asking Anton (a plan, then a look at the screen).
+export const CALL_TASK_ACTIONS = ['read', 'open', 'click', 'type', 'scroll', 'press_key', 'plan', 'help'] as const;
+
+/**
+ * The computer task as the widget shows it: how it stands, what it is doing
+ * this instant (`action` on `target`: "Clicking New Meeting"), and the note
+ * of a task that ended or waits.
+ */
+export interface CallTask {
+  status: (typeof CALL_TASK_STATUSES)[number];
+  action: (typeof CALL_TASK_ACTIONS)[number] | '';
+  target: string;
+  note: string;
+}
+
+function parseCallTask(value: unknown): CallTask | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Record<string, unknown>;
+  if (!(CALL_TASK_STATUSES as readonly unknown[]).includes(v.status)) return null;
+  const action = (CALL_TASK_ACTIONS as readonly unknown[]).includes(v.action) ? v.action as CallTask['action'] : '';
+  return {
+    status: v.status as CallTask['status'],
+    action,
+    target: action ? text(v.target, 80) : '',
+    note: text(v.note, 200),
+  };
 }
 
 /** What the widget asks of the call: hold-to-talk down and up, hands-free on or off, the end. */
@@ -613,6 +646,8 @@ export function parseCallState(value: unknown): CallState | null {
     userLevel: clamp01(v.userLevel),
     agentLevel: clamp01(v.agentLevel),
     notice: text(v.notice, 300),
+    task: parseCallTask(v.task),
+    agentName: text(v.agentName, 40),
   };
 }
 
@@ -682,6 +717,8 @@ export interface ComputerStatus {
   reason: string | null;
   /** The helper's input tap runs, so Esc twice and taking over can stop the agent. */
   stopControls: boolean;
+  /** The floating widget is up (on, and not hidden): the app's window shows no voice card of its own. */
+  widgetShown: boolean;
 }
 
 export type PrivacyPane = 'screen' | 'accessibility' | 'microphone' | 'input';

@@ -2,7 +2,13 @@
 // object the executor (computerNav.js), the intent router (intent.js) and the
 // narrator (narrator.js) share.
 //
-//   {id, objective: {text, version, inputs}, status, steps, observation, updated_at}
+//   {id, objective: {text, version, inputs}, status, steps, observation, doing, heard, updated_at}
+//
+// `doing`: what the executor is doing right now ({action, target}: read,
+// open, click, type, scroll, press_key), for the widget's legend; null when
+// nothing. `heard`: this change came from what the person just said (a stop,
+// a yes or no, a new objective), so GPT-Live is already answering it and the
+// narrator says nothing more. Each update clears it unless it sets it.
 //
 // status: running | waiting_confirm | blocked | done | failed | stopped.
 // Whoever changes it calls `update`, and every listener hears the new state
@@ -23,6 +29,8 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
     status: 'running',
     steps: [],
     observation: { app: '', window: '', summary: '' },
+    doing: null,
+    heard: false,
     note: '',
     updated_at: now(),
   };
@@ -35,7 +43,7 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
   const update = (change) => {
     const before = state;
     const patch = typeof change === 'function' ? change(state) : change;
-    state = { ...state, ...patch, updated_at: now() };
+    state = { ...state, heard: false, ...patch, updated_at: now() };
     listeners.forEach((fn) => fn(state, before));
     return state;
   };
@@ -49,8 +57,9 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
       return update((s) => ({ steps: [...s.steps, { n: s.steps.length + 1, ...step }] }));
     },
     /** A new version of the objective: the executor takes it at its next step. */
-    setObjective({ text, inputs, append = false }) {
+    setObjective({ text, inputs, append = false, heard = false }) {
       return update((s) => ({
+        heard,
         objective: {
           ...s.objective,
           text: append ? `${s.objective.text} ${String(text || '').trim()}`.trim() : String(text || '').trim() || s.objective.text,
@@ -68,22 +77,22 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
       });
     },
     /** Answers the waiting confirmation; a no stops the task with `note` (what didn't go through, and why). */
-    confirm(yes, note = '') {
+    confirm(yes, note = '', { heard = false } = {}) {
       if (!answerConfirm) return false;
       const asked = state.note;
-      update({ status: yes ? 'running' : 'stopped', note: yes ? '' : note || `${asked ? `${asked} ` : ''}It didn't go through: the person said no.` });
+      update({ heard, status: yes ? 'running' : 'stopped', ...(yes ? {} : { doing: null }), note: yes ? '' : note || `${asked ? `${asked} ` : ''}It didn't go through: the person said no.` });
       answerConfirm(Boolean(yes));
       return true;
     },
-    stop(note = 'Stopped by the person.') {
+    stop(note = 'Stopped by the person.', { heard = false } = {}) {
       if (FINISHED.has(state.status)) return false;
-      update({ status: 'stopped', note });
+      update({ status: 'stopped', note, doing: null, heard });
       controller.abort();
       return true;
     },
     finish(status, note = '') {
       if (FINISHED.has(state.status)) return state;
-      return update({ status, note });
+      return update({ status, note, doing: null });
     },
   };
 }

@@ -172,9 +172,11 @@ export async function runComputerTask(task, {
     if (halted()) return task.get();
     const { objective } = task.get();
     const app = objective.app || '';
+    task.update({ doing: { action: 'read', target: task.get().observation.app || app } });
     let read = await nav('observe', { app });
     if (read?.error && app && openApp && !opened && /isn't open/.test(read.error)) {
       opened = true;
+      task.update({ doing: { action: 'open', target: app } });
       await openApp(app);
       await wait(APP_START_MS);
       read = await nav('observe', { app });
@@ -266,6 +268,8 @@ export async function runComputerTask(task, {
       if (!yes || halted()) return task.get();
       confirmedVersion = version;
     }
+    // The widget's legend: "Clicking New Meeting", "Typing the title".
+    task.update({ doing: { action: call.name, target: call.name === 'type' && call.arguments.input ? String(call.arguments.input) : label } });
     const done = await nav('act_body', { body, confirmed: confirmedVersion === version, ask });
     if (done?.dryRun) {
       task.addStep({ action: call.name, target_label: label, result: 'dry run: stopped before it', ms });

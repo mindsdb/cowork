@@ -7,7 +7,7 @@
  * done, error and stopped. `waiting` is the confirm pill.
  */
 
-import type { CallState, WidgetConfirm, WidgetEvent, WidgetState } from '../../shared/computer-contract';
+import type { CallState, CallTask, WidgetConfirm, WidgetEvent, WidgetState } from '../../shared/computer-contract';
 
 export interface WidgetModel {
   phase: WidgetState;
@@ -44,11 +44,11 @@ function withCall(state: WidgetModel, call: CallState): WidgetModel {
     return next;
   }
   if (state.confirm) return next;  // the pill waits; its phase stays
-  const answer = call.agent || state.answer;
+  // The call's words are heard, not shown: the pill shows what is being done.
   if (call.phase === 'starting') return { ...next, phase: 'thinking', label: '' };
-  if (call.micOn && !call.agentSpeaking) return { ...next, phase: 'listening', transcript: call.user, label: '', answer };
-  if (call.agentSpeaking || call.working) return { ...next, phase: 'working', label: '', answer };
-  return { ...next, phase: state.phase === 'listening' || state.phase === 'thinking' ? 'idle' : state.phase, answer };
+  if (call.micOn && !call.agentSpeaking) return { ...next, phase: 'listening', label: '' };
+  if (call.agentSpeaking || call.working) return { ...next, phase: 'working', label: '' };
+  return { ...next, phase: state.phase === 'listening' || state.phase === 'thinking' ? 'idle' : state.phase };
 }
 
 export type WidgetAction =
@@ -129,5 +129,48 @@ export function widgetReducer(state: WidgetModel, action: WidgetAction): WidgetM
     }
     default:
       return state;
+  }
+}
+
+/** The pill's status word: what the widget is doing, short. */
+export type LineStatus = 'listening' | 'thinking' | 'acting' | 'speaking' | 'waiting' | 'needHelp' | 'done' | 'failed' | 'blocked' | 'stopped';
+
+export interface WidgetLine {
+  status: LineStatus | null;
+  /** What it is doing this instant ("Clicking New Meeting"): an action on a target, or main's own label. */
+  doing: { action: CallTask['action']; target: string } | null;
+  label: string;
+  /** Why it stopped, or what it needs (a failure's message, the stuck question). */
+  detail: string;
+}
+
+/* The status and legend for the pill, from the call's computer task first,
+   then the widget's phase. Never what the person said. */
+export function widgetLine(model: WidgetModel): WidgetLine {
+  const task = model.call && (model.call.phase === 'live' || model.call.phase === 'starting') ? model.call.task : null;
+  const line = (status: LineStatus | null, detail = '', doing: WidgetLine['doing'] = null): WidgetLine => ({ status, doing, label: doing ? '' : model.label, detail });
+  if (model.phase === 'error') return line('failed', model.error);
+  if (task) {
+    const doing = task.action ? { action: task.action, target: task.target } : null;
+    switch (task.status) {
+      case 'waiting_confirm': return line('waiting', task.note);
+      case 'waiting_help': return line('needHelp', task.note);
+      case 'done': return line('done');
+      case 'failed': return line('failed', task.note);
+      case 'blocked': return line('blocked', task.note);
+      case 'stopped': return line('stopped', task.note);
+      default:
+        if (model.phase === 'listening') return line('listening', '', doing);
+        return line(doing && doing.action !== 'read' && doing.action !== 'plan' && doing.action !== 'help' ? 'acting' : 'thinking', '', doing);
+    }
+  }
+  switch (model.phase) {
+    case 'listening': return line('listening');
+    case 'thinking': return line('thinking');
+    case 'working': return line(model.call?.agentSpeaking ? 'speaking' : model.preview || model.label ? 'acting' : 'thinking');
+    case 'waiting': return line('waiting');
+    case 'done': return line('done');
+    case 'stopped': return line('stopped');
+    default: return line(null);
   }
 }

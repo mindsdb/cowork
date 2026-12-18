@@ -135,6 +135,8 @@ interface PendingConfirm {
 
 export class ComputerHost {
   private enabled = false;
+  /** The person hid the widget (its menu, the tray); the talk key or the tray brings it back. */
+  private widgetHidden = false;
   private serverReason: string | null = null;
   private key = newComputerKey();
   private bridge: ComputerBridge | null = null;
@@ -278,6 +280,7 @@ export class ComputerHost {
       acting: (busy) => this.setActing(busy),
     });
     this.deps.widget.show();
+    this.widgetHidden = false;
     this.deps.widget.setSticky({ kind: 'brand', icon: this.brandIcon });
     this.deps.tray.setBrand(this.brandIcon);
     this.deps.tray.show();
@@ -370,6 +373,7 @@ export class ComputerHost {
       registered: this.registered,
       reason: this.serverReason,
       stopControls: this.enabled && this.stopControls,
+      widgetShown: this.enabled && !this.widgetHidden,
     };
   }
 
@@ -821,11 +825,21 @@ export class ComputerHost {
   hideWidget(): void {
     this.deps.widget.hide();
     this.deps.tray.setWidgetShown(false);
+    this.setWidgetHidden(true);
   }
 
   private showWidget(): void {
     this.deps.widget.show();
     this.deps.tray.setWidgetShown(true);
+    this.setWidgetHidden(false);
+  }
+
+  /* One voice surface at a time: the app's window hears whether the widget
+     is up, and shows its own voice card only while it isn't. */
+  private setWidgetHidden(hidden: boolean): void {
+    if (this.widgetHidden === hidden) return;
+    this.widgetHidden = hidden;
+    this.pushStatus();
   }
 
   openSettings(): void {

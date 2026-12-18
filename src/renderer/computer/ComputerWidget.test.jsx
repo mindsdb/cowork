@@ -72,15 +72,21 @@ describe('the widget\'s voice is the app\'s call', () => {
     control.onTalk.mockImplementation(() => () => {});
   });
 
-  it('shows the call: listening while the microphone is open, and Anton\'s line', () => {
+  it("shows the call's status and what it is doing, never what anyone said", () => {
     let send = () => {};
     control.onWidgetEvent.mockImplementation((cb) => { send = cb; return () => {}; });
     render(<ComputerWidget />);
-    const call = { phase: 'live', micOn: true, handsFree: false, agentSpeaking: false, working: false, user: 'open Safari', agent: '', userLevel: 0.3, agentLevel: 0, notice: '' };
+    const call = { phase: 'live', micOn: true, handsFree: false, agentSpeaking: false, working: false, user: 'open Safari', agent: '', userLevel: 0.3, agentLevel: 0, notice: '', task: null, agentName: 'Anton' };
     act(() => send({ kind: 'call', call }));
-    expect(screen.getByText('open Safari')).toBeInTheDocument();
+    expect(screen.getByText('Listening')).toBeInTheDocument();
+    expect(screen.queryByText('open Safari')).not.toBeInTheDocument();
     act(() => send({ kind: 'call', call: { ...call, micOn: false, agentSpeaking: true, agent: 'Opening Safari now.' } }));
-    expect(screen.getByText('Opening Safari now.')).toBeInTheDocument();
+    expect(screen.queryByText('Opening Safari now.')).not.toBeInTheDocument();
+    act(() => send({ kind: 'call', call: { ...call, micOn: false, working: true, task: { status: 'running', action: 'click', target: 'New Meeting', note: '' } } }));
+    expect(screen.getByText('Acting')).toBeInTheDocument();
+    expect(screen.getByText('Clicking New Meeting')).toBeInTheDocument();
+    act(() => send({ kind: 'call', call: { ...call, micOn: false, working: true, task: { status: 'running', action: 'plan', target: '', note: '' } } }));
+    expect(screen.getByText('Planning with Anton')).toBeInTheDocument();
     control.onWidgetEvent.mockImplementation(() => () => {});
   });
 });

@@ -193,7 +193,7 @@ describe('the widget\'s typed request and its voice', () => {
     expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'talk_down');
     listeners.get('computer:call-request')!({ sender: {}, senderFrame: {} }, 'dance');
     expect(win.webContents.send.mock.calls.filter(([channel]) => channel === 'computer:call-control')).toEqual([['computer:call-control', 'talk_down']]);
-    const live = { phase: 'live', micOn: true, handsFree: false, agentSpeaking: false, working: true, user: 'open Mail', agent: '', userLevel: 0.4, agentLevel: 0, notice: '' };
+    const live = { phase: 'live', micOn: true, handsFree: false, agentSpeaking: false, working: true, user: 'open Mail', agent: '', userLevel: 0.4, agentLevel: 0, notice: '', task: null, agentName: 'Anton' };
     // Only the app's window reports the call.
     listeners.get('computer:call-state')!({ senderFrame: { id: 'other' } }, live);
     expect(widget.sendEvent).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'call' }));
@@ -231,14 +231,18 @@ describe('the brand, the widget\'s visibility and turning off', () => {
   it('hides and shows the widget, and the talk key brings it back', async () => {
     const { h, widget, tray, spawned } = host();
     await h.serverStarted();
+    expect(h.status().widgetShown).toBe(true);
     h.toggleWidget();
     expect(widget.hide).toHaveBeenCalled();
     expect(tray.setWidgetShown).toHaveBeenLastCalledWith(false);
+    // The app's window shows its own voice card only while the widget is hidden.
+    expect(h.status().widgetShown).toBe(false);
     widget.visible = false;
     widget.show.mockClear();
     spawned[0].emit({ event: 'talk_down' });
     await vi.waitFor(() => expect(widget.show).toHaveBeenCalled());
     expect(tray.setWidgetShown).toHaveBeenLastCalledWith(true);
+    expect(h.status().widgetShown).toBe(true);
     await h.stop();
   });
 

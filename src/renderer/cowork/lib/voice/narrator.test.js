@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { EVERY_STEPS, MIN_GAP_MS, createNarrator, worthSaying } from './narrator';
+import { EVERY_STEPS, MIN_GAP_MS, createNarrator, onlyDoing, worthSaying } from './narrator';
 import { createTaskState } from './taskState';
 
 describe('worthSaying', () => {
@@ -35,6 +35,36 @@ function setup({ speaking = false } = {}) {
   return { narrator, send, advance, talking, timers };
 }
 
+describe('one speaker per event', () => {
+  it("says nothing about what the person just said (a stop, a no, a new objective): GPT-Live answers it", () => {
+    const { narrator, send } = setup();
+    const t = createTaskState({ text: 'open contacts' });
+    t.subscribe((state, before) => narrator.observe(state, before));
+    t.setObjective({ text: 'and call Bo', append: true, heard: true });
+    t.stop(undefined, { heard: true });
+    expect(send.mock.calls.map(([c]) => c).filter((c) => /say this now/.test(c))).toEqual([]);
+  });
+
+  it('a stop that is not the person\'s is said', () => {
+    const { narrator, send } = setup();
+    const t = createTaskState({ text: 'x' });
+    t.subscribe((state, before) => narrator.observe(state, before));
+    t.finish('failed', 'Zoom quit.');
+    expect(send.mock.calls.at(-1)[0]).toMatch(/say this now: Tell the person in one short sentence that it did not work/);
+  });
+
+  it("ignores the widget's legend changing", () => {
+    const { narrator, send } = setup();
+    const t = createTaskState({ text: 'x' });
+    t.subscribe((state, before) => narrator.observe(state, before));
+    t.update({ doing: { action: 'click', target: 'New Meeting' } });
+    expect(send).not.toHaveBeenCalled();
+    const s = t.get();
+    expect(onlyDoing({ ...s, doing: { action: 'type', target: 'x' } }, s)).toBe(true);
+    expect(onlyDoing({ ...s, doing: null, status: 'done' }, s)).toBe(false);
+  });
+});
+
 describe('createNarrator', () => {
   it('says a meaningful change with the state, and keeps quiet ones current without a word', () => {
     const { narrator, send } = setup();
@@ -42,7 +72,8 @@ describe('createNarrator', () => {
     narrator.observe(t.get(), null);
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][0]).toMatch(/Computer task state.*"objective":"open contacts"/);
-    expect(send.mock.calls[0][0]).toMatch(/If the person isn't talking, say this now: Say in a few words that you are starting/);
+    // The start is the operator's to say (operate_computer's answer): one speaker.
+    expect(send.mock.calls[0][0]).toMatch(/Don't say anything about this unless the person asks/);
     const before = t.get();
     t.update({ observation: { app: 'Finder', window: 'Home', summary: '' } });
     narrator.observe(t.get(), before);
@@ -54,18 +85,20 @@ describe('createNarrator', () => {
     const t = createTaskState({ text: 'x' });
     narrator.observe(t.get(), null);
     const s = t.get();
+    // The start is quiet (context only); the objective change is said at once.
     narrator.observe({ ...s, objective: { ...s.objective, version: 2 } }, s);
     narrator.observe({ ...s, status: 'done' }, s);
-    expect(send).toHaveBeenCalledTimes(1);
-    advance(MIN_GAP_MS);
     expect(send).toHaveBeenCalledTimes(2);
-    expect(send.mock.calls[1][0]).toMatch(/that it is done/);
+    advance(MIN_GAP_MS);
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(send.mock.calls[2][0]).toMatch(/that it is done/);
   });
 
   it('never speaks over the person: it waits until they stop', () => {
     const { narrator, send, advance, talking } = setup({ speaking: true });
     const t = createTaskState({ text: 'x' });
-    narrator.observe(t.get(), null);
+    const s = t.get();
+    narrator.observe({ ...s, status: 'failed' }, s);
     expect(send).not.toHaveBeenCalled();
     advance(5_000);
     expect(send).not.toHaveBeenCalled();
@@ -92,7 +125,6 @@ describe('createNarrator', () => {
     const s = t.get();
     const waiting = { ...s, status: 'waiting_confirm', note: 'Call Alejandro Torres?' };
     narrator.observe(waiting, s);
-    advance(MIN_GAP_MS);
     expect(send.mock.calls.at(-1)[0]).toMatch(/say this now: .*"Call Alejandro Torres\?"$/);
     expect(send.mock.calls.filter((c) => /Call Alejandro Torres/.test(c[0]) && /say this now/.test(c[0]))).toHaveLength(1);
     // A second question, answered on the pill before the gap passed: never said.

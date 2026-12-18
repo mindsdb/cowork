@@ -8,6 +8,11 @@
 //
 // At most one spoken update every MIN_GAP_MS, never while the person speaks:
 // one held back is said once they stop (the latest one wins).
+//
+// One speaker per event: what the person caused is answered by whoever
+// answers them, so the narrator says nothing about it. The start is in
+// operate_computer's own answer (the operator says it); a stop, a yes or no
+// or a new objective said out loud (`heard`) is answered by GPT-Live.
 
 import { compactState, describeTask } from './taskState';
 
@@ -26,7 +31,8 @@ export function worthSaying(state, before) {
 }
 
 const SAY = {
-  started: 'Say in a few words that you are starting on it.',
+  // Said by the operator, from operate_computer's answer.
+  started: '',
   waiting_confirm: 'Ask the person exactly the question in the note, once, in those words and nothing more (it is also on screen). Then wait for their answer.',
   done: 'Tell the person in one short sentence that it is done.',
   blocked: 'Tell the person in one short sentence where it is stuck and what they could do.',
@@ -36,6 +42,13 @@ const SAY = {
   progress: 'Give the person a one-sentence progress update.',
   running: '',
 };
+
+const IGNORED = new Set(['doing', 'heard', 'updated_at']);
+/** Whether only the executor's legend changed. */
+export function onlyDoing(state, before) {
+  if (!before || state.doing === before.doing) return false;
+  return Object.keys(state).every((k) => IGNORED.has(k) || state[k] === before[k]);
+}
 
 /**
  * `send(content)` appends GPT-Live instructions; `personSpeaking()` says
@@ -66,10 +79,12 @@ export function createNarrator({ send, personSpeaking = () => false, now = Date.
 
   return {
     observe(state, before) {
+      // The legend (what it is doing this instant) is the widget's, not news.
+      if (onlyDoing(state, before)) return;
       // A question answered (on the pill or out loud) before it was said is never said.
       if (held?.why === 'waiting_confirm' && state.status !== 'waiting_confirm') held = null;
       const why = worthSaying(state, before);
-      if (!why || !SAY[why]) {
+      if (!why || !SAY[why] || state.heard) {
         // Kept current without a word, so questions are answered from it.
         send(`${context(state)}\nDon't say anything about this unless the person asks.`);
         return;

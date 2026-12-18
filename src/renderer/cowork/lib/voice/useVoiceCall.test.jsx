@@ -12,7 +12,7 @@ vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 
 import { startVoiceSession } from '../../api';
 import {
-  ABANDONED_CONNECT_MS, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, keepsScreenOn, useVoiceCall, voiceCallRunning, voiceStartFailure,
+  ABANDONED_CONNECT_MS, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, keepsScreenOn, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor,
 } from './useVoiceCall';
 
 class FakeChannel {
@@ -812,5 +812,16 @@ describe('whether a call holds the line', () => {
     expect(voiceCallRunning('live')).toBe(true);
     expect(voiceCallRunning('starting')).toBe(true);
     expect(voiceCallRunning('ending')).toBe(true);
+  });
+});
+
+describe('requestFor: one answer per request', () => {
+  it('takes what was heard since the last hand-back', () => {
+    expect(requestFor({ pending: ' open Zoom ', lastTurn: 'x', lastAt: 0 }, 1000)).toEqual({ request: 'open Zoom', repeat: false });
+  });
+  it('a hand-back with nothing new, right after the last request, is that request again: not run twice', () => {
+    expect(requestFor({ pending: '', lastTurn: 'open Zoom', lastAt: 1000 }, 1000 + REPEAT_MS - 1)).toEqual({ request: 'open Zoom', repeat: true });
+    expect(requestFor({ pending: '', lastTurn: 'open Zoom', lastAt: 1000 }, 1000 + REPEAT_MS)).toEqual({ request: 'open Zoom', repeat: false });
+    expect(requestFor({ pending: '', lastTurn: '', lastAt: 0 }, 5)).toEqual({ request: '', repeat: false });
   });
 });

@@ -83,5 +83,27 @@
     "agentUnsupported": "此版本 Cowork 中的智能体还无法控制你的 Mac。请更新 Cowork 后使用。",
     "orgDisabled": "你所在的组织已关闭电脑控制。",
     "unavailable": "电脑控制目前不可用。"
+  },
+  "status": {
+    "listening": "正在聆听",
+    "thinking": "正在思考",
+    "acting": "正在操作",
+    "speaking": "正在说话",
+    "waiting": "等待你",
+    "needHelp": "需要你的帮助",
+    "done": "完成",
+    "failed": "没有成功",
+    "blocked": "卡住了",
+    "stopped": "已停止"
+  },
+  "doing": {
+    "read": "正在查看 {target}",
+    "open": "正在打开 {target}",
+    "click": "正在点击 {target}",
+    "type": "正在输入 {target}",
+    "scroll": "正在滚动 {target}",
+    "press_key": "正在按 {target}",
+    "plan": "正在与 {agent} 规划",
+    "help": "正在询问 {agent}"
   }
 }

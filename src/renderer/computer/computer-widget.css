@@ -2,23 +2,18 @@
    display; only the shell (orb, pill, cards) takes the pointer. */
 html, body, #root { margin: 0; height: 100%; background: transparent !important; overflow: hidden; }
 /* The rings reach past the orb; with the orb 5 px from the edge they are cut there, which is fine. */
-/* --accent comes from the app's theme tokens (globals.css, the skins): the
-   listening wave and rings use it. The widget's own surfaces are its own. */
+/* One product with the in-app voice card (voice-call.css): the app's own
+   tokens (--surface, --ink, --line, --accent, its radius and shadow) for the
+   theme and skin the person picked, read in look.ts. */
 body, body[data-theme] {
-  --cw-surface: rgba(24, 24, 32, 0.92);
-  --cw-ink: #f3f5f7;
-  --cw-ink-2: #b8b8c8;
-  --cw-line: rgba(255, 255, 255, 0.14);
-  font: 13px/1.4 Inter, system-ui, -apple-system, sans-serif;
+  --cw-surface: var(--surface);
+  --cw-ink: var(--ink);
+  --cw-ink-2: var(--ink-3);
+  --cw-line: var(--line);
+  font: 13px/1.4 var(--font-sans, Inter, system-ui, -apple-system, sans-serif);
   color: var(--cw-ink);
   user-select: none;
   background: transparent !important;
-}
-body[data-theme="light"] {
-  --cw-surface: rgba(255, 255, 255, 0.94);
-  --cw-ink: #15151c;
-  --cw-ink-2: #555566;
-  --cw-line: rgba(0, 0, 0, 0.12);
 }
 .cw-root { position: fixed; inset: 0; pointer-events: none; }
 .cw-shell {
@@ -34,11 +29,20 @@ body[data-theme="light"] {
 .cw-shell.is-away .cw-orb { visibility: hidden; }
 .cw-pill, .cw-answer, .cw-confirm {
   background: var(--cw-surface); color: var(--cw-ink); border: 1px solid var(--cw-line);
-  border-radius: 16px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  border-radius: var(--r-xl, 16px); box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
 }
-.cw-pill { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 14px; max-width: 340px; }
-.cw-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-pill { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 14px; max-width: 360px; }
+/* The status, as the voice card's status line: the accent dot, then a word. */
+.cw-line { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.cw-status { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--cw-ink-2); letter-spacing: 0.01em; }
+.cw-status .voice-call__dot { flex: none; }
+.cw-status[data-status="failed"] .voice-call__dot, .cw-status[data-status="blocked"] .voice-call__dot { background: var(--danger, #d64545); animation: none; }
+.cw-status[data-status="needHelp"] .voice-call__dot, .cw-status[data-status="waiting"] .voice-call__dot { background: var(--warn, #d89614); }
+.cw-legend { font-size: 13px; font-weight: 600; color: var(--cw-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-detail {
+  font-size: 12px; color: var(--cw-ink); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
 .cw-waves { width: 96px; height: 28px; overflow: hidden; display: inline-flex; align-items: center; }
 .cw-waves canvas { width: 96px !important; height: 28px !important; }
 .cw-note { color: var(--cw-ink-2); font-size: 11px; }
@@ -62,22 +66,20 @@ body[data-theme="light"] {
 /* Clicks in the pill's first half second are ignored; the buttons say so by staying dim. */
 .cw-confirm .cw-btn { animation: cw-arm var(--cw-arm, 500ms) step-end; }
 .cw-btn {
-  border: 1px solid var(--cw-line); background: transparent; color: var(--cw-ink); border-radius: 10px;
+  border: 1px solid var(--cw-line); background: transparent; color: var(--cw-ink); border-radius: var(--r-8, 8px);
   padding: 5px 12px; font: inherit; cursor: pointer;
 }
 .cw-btn--go { background: var(--accent); border-color: var(--accent); color: #fff; }
 .cw-orb { position: relative; overflow: visible; touch-action: none; }
-/* The orb's border is white in every state. */
-.cw-orb.voice-orb { border: 1.5px solid #fff; }
-/* The brand, centred in the dot: a white silhouette (CSS mask), about half
-   the orb, above the fill so the listening, working and done visuals still
-   show around it. */
+/* The brand, centred in the orb: a silhouette in the ink colour (CSS mask),
+   about half the orb, above the fill so the listening, working and done
+   visuals still show around it. */
 .cw-orb-icon {
   position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px;
   display: flex; align-items: center; justify-content: center; pointer-events: none;
 }
 .cw-orb-mark {
-  width: 26px; height: 26px; background: #fff;
+  width: 26px; height: 26px; background: var(--cw-ink);
   -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
   -webkit-mask-position: center; mask-position: center;
   -webkit-mask-size: contain; mask-size: contain;
@@ -93,8 +95,10 @@ body[data-theme="light"] {
 .cw-orb-flying { position: absolute; display: flex; align-items: center; gap: 8px; pointer-events: none; }
 .cw-orb-flying .voice-orb { display: block; cursor: default; }
 .cw-preview-label {
-  background: var(--cw-surface); border: 1px solid var(--cw-line); border-radius: 10px; padding: 3px 8px; white-space: nowrap;
+  background: var(--cw-surface); color: var(--cw-ink); border: 1px solid var(--cw-line); border-radius: var(--r-8, 8px); padding: 3px 8px; white-space: nowrap;
 }
+body[data-skin="8bit"] .cw-pill, body[data-skin="8bit"] .cw-answer, body[data-skin="8bit"] .cw-confirm,
+body[data-skin="8bit"] .cw-preview-label { border-radius: 0; border: 2px solid var(--ink); box-shadow: none; }
 @keyframes cw-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes cw-arm { from { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) {

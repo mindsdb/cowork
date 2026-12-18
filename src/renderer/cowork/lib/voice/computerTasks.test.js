@@ -24,7 +24,7 @@ describe('createComputerTasks', () => {
   it('call_contact starts the executor on a Zoom call goal and answers at once', async () => {
     const { tasks, nav } = setup(vi.fn().mockResolvedValueOnce(call('click', { target: 'c1' })).mockResolvedValue(call('done')));
     const said = tasks.callContact({ name: 'Alejandro' });
-    expect(said).toMatch(/^Started on the computer: start a Zoom video call with Alejandro\./);
+    expect(said).toMatch(/^Started on the computer in zoom.us: start a Zoom video call with Alejandro\./);
     const t = tasks.current();
     expect(t.get().objective).toMatchObject({ app: 'zoom.us', inputs: { contact: 'Alejandro' } });
     // A call waits for the person before its click.
@@ -94,6 +94,17 @@ describe('createComputerTasks', () => {
     await vi.waitFor(() => expect(showApp).toHaveBeenCalledTimes(2));
   });
 
+  it('reports what a finished task did: objective, app, outcome', async () => {
+    const onFinished = vi.fn();
+    const tasks = createComputerTasks({ nav: vi.fn(async (op) => (op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true })), decide: vi.fn(async () => { throw new Error('409'); }), openApp: vi.fn(), tell: vi.fn(), personSpeaking: () => false, endCall: vi.fn(), onFinished });
+    expect(tasks.operate({ goal: 'start a meeting', app: 'zoom.us' })).toMatch(/^Started on the computer in zoom.us: start a meeting\./);
+    await vi.waitFor(() => expect(onFinished).toHaveBeenCalled());
+    const [result, id] = onFinished.mock.calls[0];
+    expect(result).toMatchObject({ objective: 'start a meeting', status: 'failed', outcome: expect.stringMatching(/409/) });
+    expect(result.app).toBeTruthy();
+    expect(id).toBe(tasks.current().get().id);
+  });
+
   it('the call ending stops the task', () => {
     const { tasks } = setup(() => new Promise(() => {}));
     tasks.operate({ goal: 'open contacts' });
@@ -105,7 +116,9 @@ describe('createComputerTasks', () => {
     const { tasks, tell } = setup(async () => call('done'));
     tasks.operate({ goal: 'open contacts' });
     await vi.waitFor(() => expect(tasks.current().get().status).toBe('done'));
-    expect(tell.mock.calls[0][0]).toMatch(/starting on it/);
+    // The start is the operator's line; the narrator says the end.
+    expect(tell.mock.calls[0][0]).toMatch(/Don't say anything about this/);
+    await vi.waitFor(() => expect(tell.mock.calls.at(-1)[0]).toMatch(/that it is done/));
   });
 
   it('routes what the person says only while a task runs', async () => {

@@ -83,7 +83,7 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
     const yes = confirmAnswer(said);
     if (yes !== null) {
       log?.({ intent: 'confirm', yes, local: true });
-      task.confirm(yes);
+      task.confirm(yes, '', { heard: true });
       return { tool: 'confirm', p: 1, rewritten: null };
     }
   }
@@ -106,7 +106,7 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
   let rewritten = null;
   switch (call.name) {
     case 'append_to_objective':
-      if (String(args.text || '').trim()) task.setObjective({ text: args.text, append: true });
+      if (String(args.text || '').trim()) task.setObjective({ text: args.text, append: true, heard: true });
       break;
     case 'update_objective':
     case 'new_objective': {
@@ -130,13 +130,13 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
         if (!set || !isActive(task)) return false;
         const text = String(set.arguments.text || args.text || '').trim();
         if (!text) return false;
-        task.setObjective({ text, inputs: parseInputs(set.arguments.inputs) });
+        task.setObjective({ text, inputs: parseInputs(set.arguments.inputs), heard: true });
         return true;
       }).catch(() => false);
       break;
     }
     case 'stop_task':
-      task.stop();
+      task.stop(undefined, { heard: true });
       break;
     case 'confirm':
       // Not a plain yes or no (confirmAnswer above): the question stays.

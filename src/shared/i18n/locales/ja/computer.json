@@ -83,5 +83,27 @@
     "agentUnsupported": "このバージョンの Cowork のエージェントは、まだ Mac を操作できません。使うには Cowork を更新してください。",
     "orgDisabled": "組織によってコンピューター操作がオフにされています。",
     "unavailable": "コンピューター操作は現在ご利用いただけません。"
+  },
+  "status": {
+    "listening": "聞いています",
+    "thinking": "考えています",
+    "acting": "操作中",
+    "speaking": "話しています",
+    "waiting": "あなたを待っています",
+    "needHelp": "助けが必要です",
+    "done": "完了",
+    "failed": "うまくいきませんでした",
+    "blocked": "行き詰まりました",
+    "stopped": "停止しました"
+  },
+  "doing": {
+    "read": "{target} を確認中",
+    "open": "{target} を開いています",
+    "click": "{target} をクリック中",
+    "type": "{target} を入力中",
+    "scroll": "{target} をスクロール中",
+    "press_key": "{target} を押しています",
+    "plan": "{agent} と計画中",
+    "help": "{agent} に相談中"
   }
 }

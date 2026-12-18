@@ -94,6 +94,8 @@ describe('routeIntent', () => {
     expect(endCall).toHaveBeenCalled();
     await routeIntent({ utterance: 'stop that', task: t }, { decide: async () => call('stop_task') });
     expect(t.get().status).toBe('stopped');
+    // Said out loud: GPT-Live answers it, so the narrator doesn't too.
+    expect(t.get().heard).toBe(true);
   });
 
   it('leaves it to the operator when nothing cleared the threshold or the call failed', async () => {

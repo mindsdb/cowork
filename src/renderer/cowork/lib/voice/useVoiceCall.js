@@ -55,6 +55,22 @@ const CAPTION_CHARS = 180;
 export const MAX_SPOKEN_CHARS = 1500;
 // Transcript deltas can land just after the delegation that they explain.
 const TRANSCRIPT_SETTLE_MS = 700;
+// A hand-back with nothing new heard asks the last request again; within this
+// long of taking it, that is the same words handed back twice, and running it
+// again would say it all a second time.
+export const REPEAT_MS = 10_000;
+
+/**
+ * What a delegation asks for: what was heard since the last one, else the
+ * last request again. `repeat` when that last request was taken under
+ * REPEAT_MS ago: already being answered, so not run again.
+ */
+export function requestFor(heard, now) {
+  const fresh = String(heard.pending || '').trim();
+  if (fresh) return { request: fresh, repeat: false };
+  const last = String(heard.lastTurn || '').trim();
+  return { request: last, repeat: Boolean(last) && now - (heard.lastAt || 0) < REPEAT_MS };
+}
 const CLOSE_WAIT_MS = 8000;
 // A session made for a call hung up while it was being made: how long it gets
 // to connect so it can be closed, and then to confirm the close.
@@ -223,7 +239,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
   const meters = useRef({ agent: null, user: null });
   // `pending`: heard since the last delegation. `utterance`: what the person
   // said since Anton last replied, and `replied` once he starts to.
-  const heard = useRef({ pending: '', lastTurn: '', utterance: '', replied: false });
+  const heard = useRef({ pending: '', lastTurn: '', lastAt: 0, utterance: '', replied: false });
   const speakingTimer = useRef(null);
   // When Anton last said something, and the session's opening.
   const spoke = useRef(0);
@@ -326,9 +342,13 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
     const asking = call.current;
     await new Promise((r) => { setTimeout(r, TRANSCRIPT_SETTLE_MS); });
     if (call.current !== asking) return;
-    const request = (heard.current.pending.trim() || heard.current.lastTurn).trim();
-    heard.current.lastTurn = request || heard.current.lastTurn;
+    const { request, repeat } = requestFor(heard.current, Date.now());
     heard.current.pending = '';
+    if (repeat) {
+      send({ type: 'session.commentary.append', event_id: eventId('repeat'), delegation_id: delegationId, content: 'That request is already being handled and answered. Say nothing more about it.' });
+      return;
+    }
+    if (request) heard.current = { ...heard.current, lastTurn: request, lastAt: Date.now() };
     if (!request) {
       send({ type: 'session.commentary.append', event_id: eventId('nothing'), delegation_id: delegationId, content: 'I didn\'t catch the request. Ask the user to say it again.' });
       return;
@@ -533,7 +553,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
     setWorking(false);
     workingRef.current = false;
     setMicOn(kind !== 'preview' && kind !== 'callBack');
-    heard.current = { pending: '', lastTurn: '', utterance: '', replied: false };
+    heard.current = { pending: '', lastTurn: '', lastAt: 0, utterance: '', replied: false };
     let mine = null;
     try {
       const peer = new RTCPeerConnection();

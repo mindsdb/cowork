@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../api', () => ({ voiceOperate: vi.fn() }));
 
-import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, runOperator } from './operator';
+import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, runOperator } from './operator';
 
 describe('the voice operator', () => {
   it('runs the calls in order, sends their results back and returns what to say', async () => {
@@ -271,5 +271,16 @@ describe('quick-routed turns and the computer task (ENG-5766, ENG-5770)', () => 
     await runOperator({ request: 'Hi.', history: [], snapshot: () => 'Home', actions: {}, operate, taskState: () => null });
     expect(operate.mock.calls[0].slice(3)).toEqual([{ objective: 'x', status: 'running' }]);
     expect(operate.mock.calls[1].slice(3)).toEqual([undefined]);
+  });
+});
+
+describe('noteComputerResult (ENG-5770)', () => {
+  it("puts a finished computer task in the call's history as operate_computer's exchange, for the server to remember", () => {
+    const history = [];
+    noteComputerResult(history, { objective: 'start a meeting', app: 'zoom.us', status: 'done', outcome: 'Done.', steps: 2 }, 'ct_1');
+    expect(history).toEqual([
+      { role: 'assistant', content: '', tool_calls: [{ id: 'ct_done_ct_1', type: 'function', function: { name: 'operate_computer', arguments: JSON.stringify({ goal: 'start a meeting', app: 'zoom.us' }) } }] },
+      { role: 'tool', tool_call_id: 'ct_done_ct_1', content: JSON.stringify({ finished: true, objective: 'start a meeting', app: 'zoom.us', status: 'done', outcome: 'Done.', steps: 2 }) },
+    ]);
   });
 });

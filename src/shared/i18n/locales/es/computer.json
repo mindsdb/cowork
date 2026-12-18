@@ -83,5 +83,27 @@
     "agentUnsupported": "El agente de esta versión de Cowork aún no puede controlar tu Mac. Actualiza Cowork para usarlo.",
     "orgDisabled": "Tu organización desactivó el control de la computadora.",
     "unavailable": "El control de la computadora no está disponible en este momento."
+  },
+  "status": {
+    "listening": "Escuchando",
+    "thinking": "Pensando",
+    "acting": "Actuando",
+    "speaking": "Hablando",
+    "waiting": "Esperándote",
+    "needHelp": "Necesito tu ayuda",
+    "done": "Listo",
+    "failed": "No funcionó",
+    "blocked": "Atascado",
+    "stopped": "Detenido"
+  },
+  "doing": {
+    "read": "Mirando {target}",
+    "open": "Abriendo {target}",
+    "click": "Haciendo clic en {target}",
+    "type": "Escribiendo {target}",
+    "scroll": "Desplazando {target}",
+    "press_key": "Pulsando {target}",
+    "plan": "Planificando con {agent}",
+    "help": "Preguntando a {agent}"
   }
 }

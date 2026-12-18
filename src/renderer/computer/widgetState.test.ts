@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_WIDGET, widgetReducer, type WidgetAction, type WidgetModel } from './widgetState';
+import { INITIAL_WIDGET, widgetLine, widgetReducer, type WidgetAction, type WidgetModel } from './widgetState';
+import type { CallTask } from '../../shared/computer-contract';
 
 const run = (actions: WidgetAction[], from: WidgetModel = INITIAL_WIDGET) => actions.reduce(widgetReducer, from);
 const confirm = { id: 'c-1', summary: 'Send?', detail: '', countdownS: 10, at: null };
@@ -63,18 +64,40 @@ describe('the widget state machine', () => {
 });
 
 describe('the call in the widget', () => {
-  const call = { phase: 'live' as const, micOn: true, handsFree: false, agentSpeaking: false, working: false, user: 'open Mail', agent: '', userLevel: 0, agentLevel: 0, notice: '' };
+  const call = { phase: 'live' as const, micOn: true, handsFree: false, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null as CallTask | null, agentName: 'Anton' };
   const send = (c: typeof call | Record<string, unknown>, from: WidgetModel = INITIAL_WIDGET) => widgetReducer(from, { type: 'event', event: { kind: 'call', call: c as typeof call } });
 
   it('listens while the microphone is open, works while Anton speaks or works, and is done when the call ends', () => {
     let s = send({ ...call, phase: 'starting' });
     expect(s.phase).toBe('thinking');
     s = send(call, s);
-    expect(s).toMatchObject({ phase: 'listening', transcript: 'open Mail' });
+    expect(s.phase).toBe('listening');
+    // What either side says is heard, never shown.
     s = send({ ...call, micOn: false, agentSpeaking: true, agent: 'Opening Mail.' }, s);
-    expect(s).toMatchObject({ phase: 'working', answer: 'Opening Mail.' });
+    expect(s).toMatchObject({ phase: 'working', answer: '', transcript: '' });
+    expect(widgetLine(s).status).toBe('speaking');
     s = send({ ...call, phase: 'idle', micOn: false }, s);
     expect(s.phase).toBe('done');
+  });
+
+  it.each([
+    [{ status: 'running', action: 'click', target: 'New Meeting', note: '' }, 'acting', { action: 'click', target: 'New Meeting' }, ''],
+    [{ status: 'running', action: 'read', target: 'Zoom', note: '' }, 'thinking', { action: 'read', target: 'Zoom' }, ''],
+    [{ status: 'running', action: 'plan', target: '', note: '' }, 'thinking', { action: 'plan', target: '' }, ''],
+    [{ status: 'waiting_confirm', action: '', target: '', note: 'Delete Note?' }, 'waiting', null, 'Delete Note?'],
+    [{ status: 'waiting_help', action: '', target: '', note: "I can't find New Meeting." }, 'needHelp', null, "I can't find New Meeting."],
+    [{ status: 'done', action: '', target: '', note: '' }, 'done', null, ''],
+    [{ status: 'failed', action: '', target: '', note: 'Zoom is not open.' }, 'failed', null, 'Zoom is not open.'],
+  ] as const)('shows the task: %j', (task, status, doing, detail) => {
+    const s = send({ ...call, micOn: false, working: true, task });
+    expect(widgetLine(s)).toEqual({ status, doing, label: '', detail });
+  });
+
+  it('shows the status without a task, and nothing when idle', () => {
+    expect(widgetLine(send(call)).status).toBe('listening');
+    expect(widgetLine(send({ ...call, micOn: false, working: true })).status).toBe('thinking');
+    expect(widgetLine(INITIAL_WIDGET).status).toBeNull();
+    expect(widgetLine(run([{ type: 'failed', message: 'nope' }]))).toMatchObject({ status: 'failed', detail: 'nope' });
   });
 
   it('opens the typed field when the call can\'t run', () => {
