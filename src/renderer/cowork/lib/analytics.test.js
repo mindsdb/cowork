@@ -2255,6 +2255,36 @@ describe('artifact sharing events', () => {
       .toMatchObject({ ...common, kind: 'export', format: 'pdf' });
   });
 
+  it('a deck export says which way in it came from and whether it made or used a copy', async () => {
+    signedIn();
+    const fetchMock = mockFetch();
+    const { trackArtifactDownloaded } = await importAnalytics();
+
+    trackArtifactDownloaded({ artifactId: 'a1', entry: 'viewer', kind: 'deck_export', format: 'pptx', exportFrom: 'open_menu', copyAction: 'download' });
+    expect((await sentEvent(fetchMock, 'artifact_downloaded')).properties)
+      .toMatchObject({ kind: 'deck_export', format: 'pptx', export_from: 'open_menu', copy_action: 'download' });
+  });
+
+  it('a deck\'s HTML page downloaded from its menu carries the way in', async () => {
+    signedIn();
+    const fetchMock = mockFetch();
+    const { trackArtifactDownloaded } = await importAnalytics();
+
+    trackArtifactDownloaded({ artifactId: 'a1', entry: 'viewer', kind: 'file', exportFrom: 'download_menu' });
+    const props = (await sentEvent(fetchMock, 'artifact_downloaded')).properties;
+    expect(props).toMatchObject({ kind: 'file', export_from: 'download_menu' });
+    expect(props).not.toHaveProperty('copy_action');
+  });
+
+  it('a plain download carries no way in', async () => {
+    signedIn();
+    const fetchMock = mockFetch();
+    const { trackArtifactDownloaded } = await importAnalytics();
+
+    trackArtifactDownloaded({ artifactId: 'a2', entry: 'viewer', kind: 'file' });
+    expect((await sentEvent(fetchMock, 'artifact_downloaded')).properties).not.toHaveProperty('export_from');
+  });
+
   it('a failed save carries its HTTP status, and nothing it was not given', async () => {
     signedIn();
     const fetchMock = mockFetch();

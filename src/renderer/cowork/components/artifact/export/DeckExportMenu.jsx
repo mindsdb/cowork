@@ -7,8 +7,10 @@
  * Making…, Ready, Didn't finish or Connect. The viewer owns the copy's
  * state (useDeckExport), because it follows the deck's chat.
  */
+import { useEffect, useRef } from 'react';
 import Ico from '../../Icons';
 import { Alert, Button, Menu, Spinner } from '../../ui';
+import { useToastManager } from '../../ui/Toast';
 import { IconButton } from '../ArtifactViewerIconButton';
 import { cn } from '../../../lib/cn';
 import { useTranslation } from '../../../../lib/i18n';
@@ -23,6 +25,9 @@ import { DECK_EXPORT_LABEL_KEYS } from '../../../lib/deckExport';
  *   text: string,
  *   busy?: boolean,
  *   actions?: Array<{ label: string, onClick: () => void, primary?: boolean, disabled?: boolean }>,
+ *   key?: string,
+ *   immediate?: boolean,
+ *   entry?: DeckExportEntry | null,
  * }} DeckExportNotice
  * @typedef {{
  *   rows: DeckRow[],
@@ -31,6 +36,7 @@ import { DECK_EXPORT_LABEL_KEYS } from '../../../lib/deckExport';
  *   viewOnly?: boolean,
  *   notice: DeckExportNotice | null,
  *   dismissNotice?: () => void,
+ *   dismissImmediate?: () => void,
  *   onExport: (format: DeckExportFormat, entry: DeckExportEntry) => void,
  * }} DeckExport
  */
@@ -56,7 +62,7 @@ function RowEnd({ status, action, tone = 'muted', spin = false }) {
  *   deck: DeckExport,
  *   t: (key: string, vars?: object) => string,
  *   entry: DeckExportEntry,
- *   html?: { onDownload: () => void } | null,
+ *   html?: { onDownload: (exportFrom?: string) => void } | null,
  * }} opts
  */
 export function deckMenuItems({ deck, t, entry, html = null }) {
@@ -67,7 +73,7 @@ export function deckMenuItems({ deck, t, entry, html = null }) {
       key: 'html',
       label: t('deckExport.htmlPage'),
       hint: <RowEnd status={t('deckExport.now')} action={t('deckExport.download')} />,
-      onClick: html.onDownload,
+      onClick: () => html.onDownload(entry),
     });
   }
   let agentRows = 0;
@@ -171,7 +177,7 @@ export function DeckExportResult({ notice, onClose, className }) {
  * Where there is no Share dialog to carry the message (`withResult`), it
  * shows under the button, with its close button.
  *
- * @param {{ deck: DeckExport, entry: DeckExportEntry, html?: { onDownload: () => void } | null, withResult?: boolean }} props
+ * @param {{ deck: DeckExport, entry: DeckExportEntry, html?: { onDownload: (exportFrom?: string) => void } | null, withResult?: boolean }} props
  */
 export function DeckExportMenu({ deck, entry, html = null, withResult = false }) {
   const { t } = useTranslation('artifacts');
@@ -204,7 +210,7 @@ export function DeckExportMenu({ deck, entry, html = null, withResult = false })
  * Web's download button on a deck: the same rows, opened from the download
  * icon, which carries a ▾ only here.
  *
- * @param {{ deck: DeckExport, html?: { onDownload: () => void } | null }} props
+ * @param {{ deck: DeckExport, html?: { onDownload: (exportFrom?: string) => void } | null }} props
  */
 export function DeckDownloadMenu({ deck, html = null }) {
   const { t } = useTranslation('artifacts');
@@ -225,6 +231,35 @@ export function DeckDownloadMenu({ deck, html = null }) {
       items={deckMenuItems({ deck, t, entry: 'download_menu', html })}
     />
   );
+}
+
+/** The ways in that sit outside the Share dialog, where its row can't be seen. */
+const MENUS_OUTSIDE_SHARE = new Set(['download_menu', 'open_menu']);
+
+/**
+ * What a click in the Web download menu or Desktop's Open menu answers at
+ * once (can't print yet, couldn't start, not saved, Drive), as a toast where
+ * the click was. A finished copy's message still waits in the Share dialog.
+ *
+ * @param {{ deck: DeckExport }} props
+ */
+export function DeckMenuToasts({ deck }) {
+  const toasts = useToastManager();
+  const shown = useRef('');
+  const { notice, dismissImmediate } = deck;
+  useEffect(() => {
+    if (!notice?.immediate || !notice.key || !MENUS_OUTSIDE_SHARE.has(notice.entry || '')) return;
+    if (shown.current === notice.key) return;
+    shown.current = notice.key;
+    const primary = notice.actions?.find((action) => action.primary && !action.disabled);
+    toasts.add({
+      title: notice.text,
+      type: notice.tone === 'error' ? 'danger' : notice.tone === 'success' ? 'success' : undefined,
+      ...(primary ? { actionProps: { children: primary.label, onClick: primary.onClick } } : {}),
+    });
+    dismissImmediate?.();
+  }, [notice, dismissImmediate, toasts]);
+  return null;
 }
 
 export default DeckExportMenu;

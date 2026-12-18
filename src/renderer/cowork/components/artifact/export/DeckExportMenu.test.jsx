@@ -162,7 +162,7 @@ describe('DeckExportMenu', () => {
 
     expect(startCopy).toHaveBeenCalledWith(prompt, expect.objectContaining({ recount: expect.any(Function) }));
     expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
-    expect(mocks.reportDownloaded).toHaveBeenCalledWith(DECK, { entry: 'viewer', kind: 'deck_export', format: 'pptx', exportFrom: 'share' });
+    expect(mocks.reportDownloaded).toHaveBeenCalledWith(DECK, { entry: 'viewer', kind: 'deck_export', format: 'pptx', exportFrom: 'share', copyAction: 'make' });
 
     const pptx = { ext: 'pptx', slug: 'retro-pptx', serveUrl: '/s/retro.pptx', draftUrl: '/d/retro.pptx' };
     rerender(<Harness chatLive chatMessages={[{ role: 'user', content: prompt }]} startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
