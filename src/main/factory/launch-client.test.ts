@@ -770,6 +770,73 @@ describe('the other launch calls', () => {
     expect(await client(vi.fn(), () => null).putHostedTab(SESSION, spawn)).toEqual({ ok: false, status: null, launchEnded: false });
   });
 
+  describe("the Claude Code folders a spawn waits to trust", () => {
+    const spawn = {
+      harness_session_id: SESSION, pid: 17, cwd: '/work', worktree: null, extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'flags',
+    } as const;
+    const trustFolders = [{ kind: 'repository', target: 'res_1', name: 'app', folder: '/work', library: false, working: true, answerable: true }] as const;
+    const VERSION = `${TARGET.origin}/api/v1/factory/version`;
+    /* A sidecar whose version route lists `markers`, or answers `status`. */
+    const sidecar = (markers: unknown, status = 200) => vi.fn<typeof globalThis.fetch>(async (url) => (String(url) === VERSION
+      ? json(status, { factory_api_version: 'abcdef012345', factory_api_markers: markers })
+      : new Response(null, { status: 204 })));
+    const putBody = (fetch: ReturnType<typeof sidecar>) => JSON.parse(String(fetch.mock.calls.find(([, init]) => init?.method === 'PUT')![1]!.body));
+
+    it('sends trust_folders to a sidecar that serves the marker', async () => {
+      const fetch = sidecar(['claude-folder-trust', 'claude-trust-wait']);
+      expect(await client(fetch).putHostedTab(SESSION, { ...spawn, trust_folders: trustFolders }, 41)).toEqual({ ok: true });
+      expect(putBody(fetch)).toEqual({ ...spawn, trust_folders: trustFolders });
+      const versionCall = fetch.mock.calls.find(([url]) => String(url) === VERSION)!;
+      expect(new Headers(versionCall[1]?.headers).get('Authorization')).toBe('Bearer bearer-token');
+    });
+
+    it.each([
+      ['lists no such marker', sidecar(['claude-folder-trust'])],
+      ['answers an integer version', vi.fn<typeof globalThis.fetch>(async (url) => (String(url) === VERSION
+        ? json(200, { factory_api_version: 110 }) : new Response(null, { status: 204 })))],
+      ['refuses the read', sidecar(['claude-trust-wait'], 500)],
+      ['lists something that is no marker list', sidecar([7, 'claude-trust-wait'])],
+    ])('leaves trust_folders off for a sidecar that %s', async (_case, fetch) => {
+      expect(await client(fetch).putHostedTab(SESSION, { ...spawn, trust_folders: trustFolders }, 41)).toEqual({ ok: true });
+      expect(putBody(fetch)).toEqual(spawn);
+    });
+
+    it('reads no markers for a spawn with no list', async () => {
+      const fetch = sidecar(['claude-trust-wait']);
+      await client(fetch).putHostedTab(SESSION, spawn, 41);
+      expect(fetch.mock.calls.map(([url]) => String(url))).not.toContain(VERSION);
+    });
+
+    it("reads a sidecar run's markers once, again after a read that failed, and again for a new run", async () => {
+      let target = TARGET;
+      let fail = true;
+      const fetch = vi.fn<typeof globalThis.fetch>(async () => (fail ? json(503, {}) : json(200, { factory_api_markers: ['claude-trust-wait'] })));
+      const c = client(fetch, () => target);
+      expect(await c.servesMarker('claude-trust-wait')).toBe(false);
+      fail = false;
+      expect(await c.servesMarker('claude-trust-wait')).toBe(true);
+      expect(await c.servesMarker('claude-folder-trust')).toBe(false);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      target = { ...TARGET, generation: 'secret-2' };
+      expect(await c.servesMarker('claude-trust-wait')).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(await client(fetch, () => null).servesMarker('claude-trust-wait')).toBe(false);
+    });
+  });
+
+  it("reads the session's resume signal signed in, and null for one out of shape or no answer", async () => {
+    const signal = { launch_seq: 41, turn_seq: 3, harness_session_id: null, hook_ready: false, state: 'waiting_on_trust' };
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => json(200, signal));
+    expect(await client(fetch).resumeSignal(SESSION)).toEqual(signal);
+    const [url, init] = fetch.mock.calls[0];
+    expect([String(url), init?.method]).toEqual([`${TARGET.origin}/api/v1/factory/sessions/${SESSION}/resume/signal`, 'GET']);
+    expect(new Headers(init?.headers).get(FACTORY_SIGNED_IN_HEADER)).toBe('1');
+    expect(await client(vi.fn(async () => json(200, { ...signal, state: 'waiting' }))).resumeSignal(SESSION)).toBeNull();
+    expect(await client(vi.fn(async () => json(404, { detail: 'session_not_found' }))).resumeSignal(SESSION)).toBeNull();
+    expect(await client(vi.fn(async () => json(503, signal))).resumeSignal(SESSION)).toBeNull();
+    expect(await client(vi.fn(), () => null).resumeSignal(SESSION)).toBeNull();
+  });
+
   it('sends a known exit alongside the original registration body for older sidecars', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }));
     const spawn = { harness_session_id: SESSION, pid: 17, cwd: '/work', worktree: null,
@@ -1302,7 +1369,7 @@ describe('a Codex tab’s answers', () => {
   });
 
   it.each([
-    ['start_line', { start_line: 'Start.' }],
+    ['start_line beside a conversation it resumes', { start_line: 'Start.' }],
     ['trust_step', { trust_step: true }],
     ['ask_first', { ask_first: true }],
     ['effort', { effort: 'ultra' }],
@@ -1312,6 +1379,13 @@ describe('a Codex tab’s answers', () => {
     ['plan_approved', { plan_approved: true }],
   ])('refuses a Claude relaunch that carries a Codex %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
+  });
+
+  it("takes Start again's start line on a Claude Code relaunch only with an empty conversation", () => {
+    const fresh = relaunched({ conversation_empty: true, start_line: 'Start work item 12.' });
+    expect(parseRelaunchAnswer(fresh, SESSION)).toEqual(fresh);
+    expect(parseRelaunchAnswer({ ...fresh, conversation_empty: false }, SESSION)).toBeNull();
+    for (const line of ['', '  ', 'a\0b', 7]) expect(parseRelaunchAnswer({ ...fresh, start_line: line }, SESSION)).toBeNull();
   });
 
   it('reads a restorable Codex row, and refuses a row with no harness', () => {

@@ -347,6 +347,7 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
     extra_folders: [], library_folders: [], claude_trust: { trusted_resources: [], declined_resources: [], trusted_folders: [], declined_folders: [] },
   }) as GoCheckAnswer;
   const client = {
+    servesMarker: async () => false,
     goCheck: async ({ session_id }: { session_id: string }) => ({
       ok: true as const, answer: answer(session_id), target: { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'g' },
     }),
@@ -715,6 +716,7 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
     };
   };
   const client = {
+    servesMarker: async () => false,
     goCheck: async ({ session_id }: { session_id: string }) => ({
       ok: true as const, answer: answer(session_id), target: { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'g' },
     }),

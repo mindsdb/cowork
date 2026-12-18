@@ -1,4 +1,5 @@
 import type { GitRoots, TrustWrite } from './claude-trust';
+import type { ResumeSignal } from '../../shared/factory-resume';
 import type { ClaudeTrust } from '../../shared/factory-contract';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
@@ -315,6 +316,14 @@ interface HarnessOptions {
   readonly overrides?: Partial<FactoryLauncherDeps>;
   readonly gitRoots?: (folder: string) => GitRoots | null;
   readonly trustWrite?: TrustWrite;
+  /* Whether the sidecar serves CLAUDE_TRUST_WAIT_MARKER. */
+  readonly trustWait?: boolean;
+  /* Claude Code's config as its read after the trust write finds it: the
+     roots it already trusts, which each recorded write adds to, or
+     `unreadable`. */
+  readonly trustedRoots?: readonly string[] | 'unreadable';
+  /* The sidecar's resume signal of the session, as Start again reads it. */
+  readonly signal?: (sessionId: string) => ResumeSignal | null;
 }
 
 function harness(options: HarnessOptions = {}): Harness {
@@ -323,6 +332,7 @@ function harness(options: HarnessOptions = {}): Harness {
   const events: LauncherEvent[] = [];
   let uuid = 0;
   const ok = (step: string) => vi.fn(async () => { order.push(step); return { ok: true as const }; });
+  const trustedRoots = new Set(options.trustedRoots === 'unreadable' ? [] : options.trustedRoots);
   const client = {
     previewWorktree: vi.fn(async (): Promise<WorktreeCall<WorktreePreview>> => okCall({ ...holderState(null), ports: {}, uncommitted: [] })),
     worktreeAuthority: vi.fn(async (): Promise<WorktreeCall<WorktreeAuthority>> => okCall({ ...holderState(null), authorized: true })),
@@ -353,6 +363,11 @@ function harness(options: HarnessOptions = {}): Harness {
       order.push('reopen');
       return options.reopen ? options.reopen(sessionId, body, launchSeq)
         : { ok: true, answer: relaunched({ session_id: sessionId }), send: proposedSend() };
+    }),
+    servesMarker: vi.fn<LaunchClient['servesMarker']>(async () => options.trustWait === true),
+    resumeSignal: vi.fn<LaunchClient['resumeSignal']>(async (sessionId) => {
+      order.push('resumeSignal');
+      return options.signal ? options.signal(sessionId) : null;
     }),
   };
   const state: Harness = {
@@ -386,8 +401,16 @@ function harness(options: HarnessOptions = {}): Harness {
       gitRoots: vi.fn<FactoryLauncherDeps['claudeTrust']['gitRoots']>(async (folder: string) => (options.gitRoots ? options.gitRoots(folder) : { kind: 'not_repository' })),
       record: vi.fn<FactoryLauncherDeps['claudeTrust']['record']>(async (_file: string, roots: readonly string[]) => {
         order.push('recordTrust');
-        return options.trustWrite ?? { kind: 'recorded', roots };
+        const written = options.trustWrite ?? { kind: 'recorded', roots };
+        if (written.kind === 'recorded') for (const root of roots) trustedRoots.add(root);
+        return written;
       }),
+      files: {
+        readText: vi.fn(async () => {
+          if (options.trustedRoots === 'unreadable') throw Object.assign(new Error('EIO'), { code: 'EIO' });
+          return JSON.stringify({ projects: Object.fromEntries([...trustedRoots].map((root) => [root, { hasTrustDialogAccepted: true }])) });
+        }),
+      },
     },
     readPermissionKeys: vi.fn(async () => options.keys ?? NO_KEYS),
     telemetryChoice: vi.fn(async () => 'cowork' as const),
@@ -1465,6 +1488,185 @@ describe('a launch on a yes', () => {
       const { args } = h.hosts[0].started[0];
       expect(args.slice(args.indexOf('--add-dir'))).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES]);
       expect(h.deps.claudeTrust.record).toHaveBeenCalledExactlyOnceWith(expect.any(String), [NOTES]);
+    });
+
+    describe('the folders a launch waits to trust', () => {
+      const REPO_A = '/Users/me/src/app';
+      const REPO_B = '/Users/me/src/api';
+      /* The working worktree is in REPO_A and the other in REPO_B; each extra
+         folder is in no repository. */
+      const twoRepos = (folder: string): GitRoots => (folder === WORKTREE
+        ? { kind: 'repository', topLevel: folder, commonDir: `${REPO_A}/.git` }
+        : folder === OTHER_WORKTREE ? { kind: 'repository', topLevel: folder, commonDir: `${REPO_B}/.git` } : { kind: 'not_repository' });
+      const spawnRow = (h: Harness, at = 0) => vi.mocked(h.client.putHostedTab).mock.calls[at][1];
+      const WAITING: ResumeSignal = { launch_seq: 41, turn_seq: 0, harness_session_id: null, hook_ready: false, state: 'waiting_on_trust' };
+      const START_LINE = 'Start work item 00000012.';
+
+      it('names on the spawn receipt each folder Claude Code still asks to trust after the write, in its order', async () => {
+        const h = harness({
+          trustWait: true, gitRoots: twoRepos,
+          answer: {
+            extra_folders: [NOTES, PROMPTS], library_folders: [PROMPTS],
+            claude_trust: trust({ trusted_resources: ['res_2'], trusted_folders: [NOTES] }),
+          },
+        });
+        expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+        expect(h.client.servesMarker).toHaveBeenCalledWith('claude-trust-wait');
+        expect(h.deps.claudeTrust.record).toHaveBeenCalledExactlyOnceWith(expect.any(String), [REPO_B, NOTES]);
+        expect(spawnRow(h).trust_folders).toEqual([
+          { kind: 'repository', target: 'res_1', name: 'wt_1', folder: WORKTREE, library: false, working: true, answerable: true },
+          { kind: 'extra_folder', target: PROMPTS, name: 'prompts', folder: PROMPTS, library: true, working: false, answerable: true },
+        ]);
+        expect(h.order.indexOf('recordTrust')).toBeLessThan(h.order.indexOf('fork'));
+      });
+
+      it('sends no list to a sidecar without the marker, and reads nothing for it', async () => {
+        const h = harness({ gitRoots: twoRepos, answer: { extra_folders: [NOTES] } });
+        expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+        expect(spawnRow(h)).not.toHaveProperty('trust_folders');
+        expect(h.deps.claudeTrust.files?.readText).not.toHaveBeenCalled();
+        expect(h.deps.claudeTrust.gitRoots).not.toHaveBeenCalled();
+      });
+
+      it("starts the tab with no list when Claude Code's config can't be read", async () => {
+        const h = harness({ trustWait: true, trustedRoots: 'unreadable', gitRoots: twoRepos });
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+        expect(h.deps.claudeTrust.files?.readText).toHaveBeenCalled();
+        expect(spawnRow(h)).not.toHaveProperty('trust_folders');
+        expect(h.hosts[0].started).toHaveLength(1);
+      });
+
+      it("starts the tab with no list when a folder's repository can't be read", async () => {
+        const h = harness({ trustWait: true, gitRoots: () => { throw new Error('git failed'); } });
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+        expect(h.deps.claudeTrust.gitRoots).toHaveBeenCalled();
+        expect(spawnRow(h)).not.toHaveProperty('trust_folders');
+        expect(h.hosts[0].started).toHaveLength(1);
+      });
+
+      it("names a restored worktree by the resource the restore route gives, and writes the trust its Project gave", async () => {
+        const h = harness({
+          trustWait: true, gitRoots: twoRepos,
+          relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, claude_trust: trust({ trusted_resources: ['res_2'] }) }) }),
+          overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE || h.order.includes('restoreWorktrees')) },
+        });
+        expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: true });
+        expect(h.deps.restoreWorktrees).toHaveBeenCalled();
+        expect(h.deps.claudeTrust.record).toHaveBeenCalledExactlyOnceWith(expect.any(String), [REPO_B]);
+        expect(spawnRow(h).trust_folders).toEqual([
+          { kind: 'repository', target: 'res_1', name: 'wt_1', folder: WORKTREE, library: false, working: true, answerable: true },
+        ]);
+      });
+
+      it('sends an empty list when Claude Code already trusts every folder', async () => {
+        const h = harness({ trustWait: true, trustedRoots: [REPO_A, REPO_B], gitRoots: twoRepos });
+        expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+        expect(spawnRow(h).trust_folders).toEqual([]);
+      });
+
+      it("names a relaunch's folders on its spawn receipt too, with no target the Project answers for a worktree of no known resource", async () => {
+        const h = harness({
+          trustWait: true, gitRoots: twoRepos, trustedRoots: [REPO_B],
+          relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, extra_folders: [NOTES] }) }),
+        });
+        expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: true });
+        expect(spawnRow(h).trust_folders).toEqual([
+          { kind: 'repository', target: WORKTREE, name: 'wt_1', folder: WORKTREE, library: false, working: true, answerable: false },
+          { kind: 'extra_folder', target: NOTES, name: 'notes', folder: NOTES, library: false, working: false, answerable: true },
+        ]);
+      });
+
+      it('Start again on a Claude Code go that waits on trust stops it as kept, writes the new trust and starts the go again with its start line', async () => {
+        const h = harness({
+          trustWait: true, gitRoots: twoRepos, signal: () => WAITING,
+          relaunch: (id) => ({ ok: true, answer: relaunched({
+            session_id: id, conversation_empty: true, start_line: START_LINE, claude_trust: trust({ trusted_resources: ['res_1'] }),
+          }) }),
+        });
+        const launcher = createFactoryLauncher(h.deps);
+        expect((await launcher.launch('ask_1')).ok).toBe(true);
+        expect(spawnRow(h).trust_folders?.[0]).toMatchObject({ folder: WORKTREE, working: true, answerable: true });
+        expect(await launcher.startAgain(SESSION)).toEqual({ ok: true });
+        expect(h.client.resumeSignal).toHaveBeenCalledExactlyOnceWith(SESSION);
+        expect(h.hosts[0].stops).toBeGreaterThan(0);
+        expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, expect.objectContaining({ quitting: true }), 41);
+        expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+        expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, expect.objectContaining({ intent: 'start_again' }), 41);
+        /* The relaunch knows the go's worktree's resource from the tab, so it
+           writes the trust the person gave since. */
+        expect(h.deps.claudeTrust.record).toHaveBeenLastCalledWith(expect.any(String), [REPO_A]);
+        const { args } = h.hosts[1].started[0];
+        expect(args.slice(-2)).toEqual(['--', START_LINE]);
+        expect(args).not.toContain('--resume');
+        expect(args[args.indexOf('--session-id') + 1]).not.toBe(HARNESS_ID);
+        /* The other repository, which the person hasn't answered, still asks, by the resource the tab knew. */
+        expect(spawnRow(h, 1).trust_folders).toEqual([
+          { kind: 'repository', target: 'res_2', name: 'wt_2', folder: OTHER_WORKTREE, library: false, working: false, answerable: true },
+        ]);
+      });
+
+      it('Start again on a restored Claude Code tab that waits on trust resumes its conversation', async () => {
+        const h = harness({ signal: () => ({ ...WAITING, launch_seq: 42 }) });
+        const launcher = createFactoryLauncher(h.deps);
+        expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: true });
+        expect(await launcher.startAgain(SESSION)).toEqual({ ok: true });
+        expect(h.hosts[0].stops).toBeGreaterThan(0);
+        expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'resume' }), 42);
+        expect(h.hosts[1].started[0].args).toContain('--resume');
+      });
+
+      it.each([
+        ['works past the prompt', { ...WAITING, state: 'working' }],
+        ['waits on trust in another launch', { ...WAITING, launch_seq: 42 }],
+      ] as const)('refuses Start again and stops nothing when the sidecar says the agent %s at the call', async (_case, signal) => {
+        const h = harness({ signal: () => signal });
+        const launcher = createFactoryLauncher(h.deps);
+        expect((await launcher.launch('ask_1')).ok).toBe(true);
+        expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason: 'not_found' });
+        expect(h.hosts[0].stops).toBe(0);
+        expect(h.client.hostedTabExit).not.toHaveBeenCalled();
+        expect(h.client.relaunch).not.toHaveBeenCalled();
+        expect(launcher.agents()[0]).toMatchObject({ running: true });
+      });
+
+      it('Start again on a waiting tab whose process already exited relaunches it without reporting the exit again', async () => {
+        const h = harness({ signal: () => WAITING, relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, conversation_empty: true, start_line: START_LINE }) }) });
+        const launcher = createFactoryLauncher(h.deps);
+        expect((await launcher.launch('ask_1')).ok).toBe(true);
+        h.hosts[0].post({ type: 'exit', exitCode: 1 });
+        await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+        expect(await launcher.startAgain(SESSION)).toEqual({ ok: true });
+        expect(h.client.hostedTabExit).toHaveBeenCalledOnce();
+        expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, expect.objectContaining({ intent: 'start_again' }), 41);
+      });
+
+      it("answers unavailable and stops nothing when the sidecar's signal can't be read", async () => {
+        const h = harness({ signal: () => null });
+        const launcher = createFactoryLauncher(h.deps);
+        expect((await launcher.launch('ask_1')).ok).toBe(true);
+        expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason: 'unavailable' });
+        expect(h.hosts[0].stops).toBe(0);
+        expect(h.client.relaunch).not.toHaveBeenCalled();
+      });
+
+      it.each(['the store changes', 'the app quits'] as const)('stops nothing when %s while the signal is read', async (change) => {
+        let scope = 'account:org';
+        const h: Harness = harness({
+          signal: () => {
+            if (change === 'the app quits') h.quitting = true;
+            else scope = 'account:other';
+            return WAITING;
+          },
+          overrides: { currentScope: () => scope },
+        });
+        const launcher = createFactoryLauncher(h.deps);
+        expect((await launcher.launch('ask_1')).ok).toBe(true);
+        expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason: 'unavailable' });
+        expect(h.hosts[0].stops).toBe(0);
+        expect(h.client.relaunch).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -7660,6 +7862,15 @@ describe('a Codex tab', () => {
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
     expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason: 'not_found' });
     expect(h.client.relaunch).not.toHaveBeenCalled();
+  });
+
+  it("sends no Claude Code trust list on a Codex spawn, and its Start again reads no agent state", async () => {
+    const { h, launcher } = codexHarness({ trustWait: true, signal: () => ({ launch_seq: 41, turn_seq: 0, harness_session_id: null, hook_ready: false, state: 'waiting_on_trust' }) });
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1]).not.toHaveProperty('trust_folders');
+    expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason: 'not_found' });
+    expect(h.client.resumeSignal).not.toHaveBeenCalled();
+    expect(h.hosts[0].stops).toBe(0);
   });
 
   it('writes no settings, so no memory folder, at a Codex launch or restore', async () => {

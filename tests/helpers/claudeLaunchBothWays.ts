@@ -116,6 +116,7 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
   let uuid = 0;
   const ok = async () => ({ ok: true as const });
   const client = {
+    servesMarker: async () => false,
     goCheck: async () => ({ ok: true as const, answer: goAnswer(shape), target: { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'g' } }),
     relaunch: async () => ({ ok: true as const, answer: relaunchAnswer(worktree, otherWorktree) }),
     registerTokens: ok, revokeTokens: ok, launchFailed: ok, repairMcpShim: ok, setVisible: ok, putHostedTab: ok, hostedTabExit: ok,

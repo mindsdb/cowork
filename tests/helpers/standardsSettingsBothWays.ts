@@ -174,6 +174,7 @@ async function captureOne(shape: SettingsShape, memoryFolder: MemoryFolderState,
   let uuid = 0;
   const ok = async () => ({ ok: true as const });
   const client = {
+    servesMarker: async () => false,
     goCheck: async (request: { readonly session_id: string; readonly harness?: StartHarness }) => {
       const answer = parseGoCheckAnswer(goBody(shape, request.session_id, folder), request.session_id, request.harness);
       if (!answer) throw new Error(`the ${shape} go answer did not parse`);
