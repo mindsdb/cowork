@@ -9,7 +9,7 @@ import matrixFile from './answeredCardMatrix.json';
 import baseColumn from './answeredCardMatrix.base-34dfd7a4.json';
 import codexTabBaseColumn from './answeredCardMatrix.base-0fe98455.json';
 import askFirstFile from './askFirstMatrix.json';
-import askFirstBase from './askFirstMatrix.base-a9fbb63c3.json';
+import askFirstBase from './askFirstMatrix.base-145c0e155.json';
 import { agent, ask, minutesAgo, snapshot } from '../inbox/inboxFixtures';
 import { parseInboxSnapshot } from '../inbox/inboxModel';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
@@ -1718,7 +1718,7 @@ async function showAskFirstCell(cell: AskFirstCell): Promise<AskFirstView> {
   return { shown, detail, sent };
 }
 
-/* Why a cell moved from the base column, captured at a9fbb63c3, the commit
+/* Why a cell moved from the base column, captured at 145c0e155, the commit
    before the work item's Mode set a Claude Code agent's permission mode.
    `button_gone`: the card shows no Ask in the Inbox on Claude Code.
    `ask_first_from_mode`: Start sends no ask_first on Claude Code, since the

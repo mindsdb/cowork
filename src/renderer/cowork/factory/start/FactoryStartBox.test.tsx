@@ -40,7 +40,7 @@ import type { FactoryStartReceipt } from '../../../../shared/factory-contract';
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import { ToastProvider } from '../../components/ui/Toast';
 import askFirstFile from './askFirstMatrix.json';
-import askFirstBase from './askFirstMatrix.base-a9fbb63c3.json';
+import askFirstBase from './askFirstMatrix.base-145c0e155.json';
 
 const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), heldSetup: vi.fn(), onOpened: vi.fn(() => () => {}), agents: vi.fn(async (): Promise<{ sessionId: string; running: boolean }[]> => []),
@@ -2066,7 +2066,7 @@ describe('Ask first', () => {
      Start box shows no permission line, so no Ask in the Inbox button and no
      line that says how the agent's asks reach the Inbox, and its request's
      pick carries no ask_first on any harness. The check runs both ways
-     against the base column, captured at a9fbb63c3: a Claude Code start
+     against the base column, captured at 145c0e155: a Claude Code start
      moves on `sent` alone, where the Mode now sets ask_first at the go, and
      a Codex tab, engine or Anton start sends what the base did. With
      ASK_FIRST_MATRIX_OUT set, the test writes what this build shows to that
