@@ -42,7 +42,9 @@
     "activityLine": "{who} {detail}",
     "openVersion": "打开版本 {version}",
     "notesInTray": "托盘中的笔记",
-    "sendTo": "发送给 {agent}"
+    "sendTo": "发送给 {agent}",
+    "startCoordinatorAndSend": "启动协调员并发送",
+    "startingCoordinator": "正在启动协调员…"
   },
   "asked": "你问过：{request}",
   "noUnread": "没有未读页面。",
@@ -415,7 +417,8 @@
     "reopenNotRecorded": "无法重新打开 {agent}：{reason}。",
     "reopenReturned": "{agent} 没有收到你的笔记。笔记已回到其页面的托盘中。",
     "reopenSkillUnavailable": "无法重新打开 {agent}：它使用的某个技能超过了 8 MB 或无法读取。请修复或关闭该技能，然后重新发送。",
-    "reopenTeamSourcesUnreadable": "无法重新打开 {agent}：Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源，然后重新发送。"
+    "reopenTeamSourcesUnreadable": "无法重新打开 {agent}：Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源，然后重新发送。",
+    "coordinatorNotStarted": "协调员没有启动，所以这次发送留在这里。打开协调员页面来启动它。"
   },
   "trayDelivery": {
     "recipient": "接收方",
@@ -453,7 +456,9 @@
     "replaceDraft": "用此回复替换尚未发送的启动草稿吗？",
     "replaceReopenDraft": "要用这些笔记替换你尚未发送给 {agent} 的消息吗？",
     "transfer": "发送给协调员",
-    "replaceAttachedDraft": "要替换你尚未发送给 {agent} 的消息并移除其附件吗？"
+    "replaceAttachedDraft": "要替换你尚未发送给 {agent} 的消息并移除其附件吗？",
+    "coordinatorOffNotice": "{project} 项目的协调员没有在运行。发送会先启动它，协调员就绪后你的笔记会送达。",
+    "coordinatorOff": "它没有在运行，所以发送会先启动它。"
   },
   "margin": {
     "comment": "评论",
@@ -475,6 +480,9 @@
     "replyUnknown": "无法确认是否送达。请重试以检查原回复的发送状态。",
     "replyRejected": "回复未发送。请检查当前段落后重试。",
     "pickComment": "段落已更改。请选择替换文本，然后选择“关联到此处”。",
-    "withdraw": "撤回回复"
+    "withdraw": "撤回回复",
+    "coordinatorOff": "协调员没有在运行。回复会先启动它，协调员就绪后你的回复会送达。",
+    "startCoordinatorAndReply": "启动协调员并回复",
+    "coordinatorNotStarted": "协调员没有启动，所以你的回复没有发送。打开协调员页面来启动它。"
   }
 }

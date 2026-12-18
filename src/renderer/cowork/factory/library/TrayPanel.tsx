@@ -129,17 +129,24 @@ export function TrayCardBody({ tray, path, project, workItem, onOpenThread }: Tr
      is a label like the card titles, not a heading. Focus goes to it once
      notes come back to the tray. */
   const writer = tray.recipient;
-  const sendLabel = tray.sending ? t('tray.sending') : writer.kind === 'none' ? t('tray.send')
-    : library('pageView.sendTo', { agent: tray.to === 'coordinator' ? library('writers.coordinator') : trayAgentName(t, snapshot, writer.sessionId, writer.name) });
+  /* A Send to a coordinator that isn't running starts it first, and says so
+     on its button and in the line under the head. */
+  const startsCoordinator = tray.to === 'coordinator' && tray.coordinatorOff;
+  const sendLabel = tray.startingCoordinator ? library('pageView.startingCoordinator') : tray.sending ? t('tray.sending')
+    : startsCoordinator ? library('pageView.startCoordinatorAndSend') : writer.kind === 'none' ? t('tray.send')
+      : library('pageView.sendTo', { agent: tray.to === 'coordinator' ? library('writers.coordinator') : trayAgentName(t, snapshot, writer.sessionId, writer.name) });
   return <div ref={box} data-tray="" className="library-tray">
     {/* The tray's keys bubble to this wrapper, which only catches them. */}
     <div role="presentation" className="contents" onKeyDown={onKeyDown}>
       {tray.failure && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">{t('tray.failures.' + tray.failure)}</p>}
       <div className="library-tray-head">
         <p className="library-tray-head__title" tabIndex={-1} data-tray-notes="">{library('pageView.notesInTray')}</p>
-        {tray.connected && <Button size="xs" disabled={tray.sending || !tray.canSend || tray.sendable.length === 0}
+        {tray.connected && <Button variant="primary" size="xs" disabled={tray.sending || !tray.canSend || tray.sendable.length === 0}
           title={shortcut('↵')} onClick={() => void send()}>{sendLabel}</Button>}
       </div>
+      {startsCoordinator && tray.noteCount > 0 && <p role="status" className="m-0 font-body text-[12.5px] leading-normal text-warning-text">
+        {library('trayDelivery.coordinatorOffNotice', { project })}
+      </p>}
       <NotesTab tray={tray} path={path} focus={focus} />
       {tray.notes.rows && tray.writer.kind === 'none' && <p className="m-0 text-[12.5px] text-ink-2">{library('trayDelivery.noWriter')}</p>}
       {tray.connected && tray.noteCount > 0 && <TraySendOptions tray={tray} project={project} workItem={workItem} />}
@@ -691,7 +698,8 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
     </>}
     {!returned && <TrayStartAction send={send} />}
     {stalled && retryError && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
-      {typeof retryError === 'object' ? namedLine : library(retryError === 'refused' ? 'traySent.retryRefused' : 'traySent.retryFailed')}
+      {typeof retryError === 'object' ? namedLine : library(retryError === 'refused' ? 'traySent.retryRefused'
+        : retryError === 'coordinator' ? 'traySent.coordinatorNotStarted' : 'traySent.retryFailed')}
     </p>}
     {proposed && retryError && retryError !== off && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
       {typeof retryError === 'object' ? namedLine : reopenAlert(retryError, proposed.go, alone, agent, t, library)}
@@ -718,6 +726,7 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
 function reopenAlert(
   error: Exclude<TrayRetryError, object>, go: TrayReopenGo, alone: boolean, agent: string, t: Translate, library: Translate,
 ): string {
+  if (error === 'coordinator') return library('traySent.coordinatorNotStarted');
   if (error === 'checkout_unavailable') return library((alone ? 'traySent.reopenOffAlone.' : 'traySent.reopenOff.') + error, { agent });
   if (error === 'anton_too_old') return t('launch.refusals.anton_too_old');
   if (error === 'window_proof_required') return library('traySent.reopenNotRecorded', { agent, reason: library('edit.reasons.window_proof_required') });

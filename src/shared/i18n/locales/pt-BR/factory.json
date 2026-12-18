@@ -1450,7 +1450,8 @@
       "save": "Não foi possível salvar sua nota.",
       "remove": "Não foi possível remover a nota.",
       "resolve": "Não foi possível resolver o envio.",
-      "takeBack": "Não foi possível devolver as notas à bandeja."
+      "takeBack": "Não foi possível devolver as notas à bandeja.",
+      "coordinator": "O coordenador não iniciou, então suas notas ficam na bandeja. Abra a página do coordenador para iniciá-lo."
     },
     "send": "Enviar",
     "sending": "Enviando…",

@@ -26,7 +26,8 @@ export interface LibraryThread {
 export type ThreadChange = 'resolve' | 'reopen' | 'reanchor' | 'orphan';
 
 export type ThreadWriteResult = 'accepted' | 'rejected' | 'unknown';
-export type ReplyResult = ThreadWriteResult | 'returned';
+/* `not_started`: a reply to a coordinator that isn't running couldn't start it, so nothing was sent. */
+export type ReplyResult = ThreadWriteResult | 'returned' | 'not_started';
 
 export function limitThreadText(value: string): string {
   return value.slice(0, codePointsAfter(value, 0, TRAY_NOTE_MAX_CHARS));
@@ -36,6 +37,8 @@ export interface ReaderThreads {
   rows: readonly LibraryThread[];
   writerName: string | null;
   coordinatorName: string | null;
+  /* The project's coordinator isn't running: a reply to it starts it first. */
+  coordinatorOff: boolean;
   create(anchor: Anchor, text: string, requestId: string): Promise<ThreadWriteResult>;
   change(thread: LibraryThread, action: ThreadChange, version: number, anchor?: Anchor): Promise<boolean>;
   move(thread: LibraryThread, version: number, line: number): Promise<boolean>;

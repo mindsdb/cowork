@@ -1,5 +1,5 @@
 import { renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryCoordinatorSession } from '../../../../shared/factory-contract';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 
@@ -17,7 +17,7 @@ import type { ResolvedStartPrefill } from '../start/firstStart';
 import { readStartPrefill } from '../start/startRequest';
 import { readCoordinator, startCoordinator } from './coordinatorApi';
 import {
-  bringCoordinator, coordinatorBringing, coordinatorStep, coordinatorTakesLine, failedLaunchKey, noClickStep, onCoordinatorBringing,
+  bringCoordinator, bringCoordinatorForSend, coordinatorBringing, coordinatorStep, coordinatorTakesLine, failedLaunchKey, noClickStep, onCoordinatorBringing,
   readCoordinatorOnStart, sameCoordinatorStep, startAsCoordinatorBring, useCoordinatorOnStart, type CoordinatorRead,
 } from './coordinatorOnStart';
 import { heldCoordinatorStart } from './heldStart';
@@ -281,6 +281,62 @@ describe('bringCoordinator', () => {
     await expect(bringCoordinator(PROJECT, { kind: 'resume', session })).resolves.toBe(false);
     host.resumeStopped = undefined;
     await expect(bringCoordinator(PROJECT, { kind: 'resume', session })).resolves.toBe(false);
+  });
+});
+
+describe('bringCoordinatorForSend', () => {
+  const started = { kind: 'started' as const, receipt: { proposal_ask_id: 'coordinator-ask', name: 'coord-alpha' } };
+  const listed = { ...session, harness: 'claude_code' as const, state: 'starting' as const };
+  const signal = () => new AbortController().signal;
+  afterEach(() => vi.useRealTimers());
+
+  it('starts one, then answers once the sidecar lists it, so the send finds it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+    vi.mocked(readCoordinator).mockResolvedValueOnce({ coordinator: null }).mockResolvedValueOnce({ coordinator: null })
+      .mockResolvedValue({ coordinator: listed });
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    const brought = bringCoordinatorForSend(PROJECT, catalog, signal());
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(brought).resolves.toBe(true);
+    expect(startCoordinator).toHaveBeenCalledTimes(1);
+    expect(readCoordinator).toHaveBeenCalledTimes(3);
+  });
+
+  it('answers false when the sidecar doesn’t list the new one in time', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+    vi.mocked(readCoordinator).mockResolvedValue({ coordinator: null });
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    const brought = bringCoordinatorForSend(PROJECT, catalog, signal());
+    await vi.advanceTimersByTimeAsync(15_500);
+    await expect(brought).resolves.toBe(false);
+  });
+
+  it('resumes a Stopped one and answers at once, since the sidecar already lists it', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue({ coordinator: session });
+    host.agents.mockResolvedValue([]);
+    host.resumeStopped!.mockResolvedValue({ ok: true });
+    await expect(bringCoordinatorForSend(PROJECT, catalog, signal())).resolves.toBe(true);
+    expect(host.resumeStopped).toHaveBeenCalledTimes(1);
+    expect(readCoordinator).toHaveBeenCalledTimes(1);
+  });
+
+  it('brings nothing for one that runs', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue({ coordinator: { ...session, state: 'idle' } });
+    await expect(bringCoordinatorForSend(PROJECT, catalog, signal())).resolves.toBe(true);
+    expect(startCoordinator).not.toHaveBeenCalled();
+    expect(host.resumeStopped).not.toHaveBeenCalled();
+  });
+
+  it('answers false, and starts nothing, when the read fails or the start fails', async () => {
+    vi.mocked(readCoordinator).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(bringCoordinatorForSend(PROJECT, catalog, signal())).resolves.toBe(false);
+    expect(startCoordinator).not.toHaveBeenCalled();
+    vi.mocked(readCoordinator).mockResolvedValue({ coordinator: null });
+    vi.mocked(startCoordinator).mockRejectedValue(new Error('refused'));
+    await expect(bringCoordinatorForSend(PROJECT, catalog, signal())).resolves.toBe(false);
+    expect(readCoordinator).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -34,7 +34,8 @@ export function ThreadComposer({ thread, actions, version, line, disabled, draft
   // Retrying the same words also preserves the original recipient.
   const to = choice && (choice.sentAt === undefined || choice.sentAt === thread.revision)
     ? choice.to : retry?.to ?? thread.to;
-  const { writerName, coordinatorName } = actions;
+  const { writerName, coordinatorName, coordinatorOff } = actions;
+  const startsCoordinator = to === 'coordinator' && coordinatorOff;
   const recipient = to === 'writer' ? writerName : coordinatorName;
   const held = disabled || Boolean(draft.sending);
   const canReply = !held && Boolean(recipient && text);
@@ -62,7 +63,8 @@ export function ThreadComposer({ thread, actions, version, line, disabled, draft
   }
   return <div className="library-thread-composer">
     {draft.result && draft.result !== 'accepted' && !returned && (draft.result !== 'unknown' || retry?.to === to) &&
-      <p role="alert" className="m-0 text-danger">{t(draft.result === 'unknown' ? 'margin.replyUnknown' : 'margin.replyRejected')}</p>}
+      <p role="alert" className="m-0 text-danger">{t(draft.result === 'unknown' ? 'margin.replyUnknown'
+        : draft.result === 'not_started' ? 'margin.coordinatorNotStarted' : 'margin.replyRejected')}</p>}
     <textarea rows={1} aria-label={t('margin.reply')}
       placeholder={initial || t('margin.reply')} value={draft.text} readOnly={held}
       onChange={event => drafts.update(id, { text: limitThreadText(event.target.value) })} />
@@ -79,8 +81,9 @@ export function ThreadComposer({ thread, actions, version, line, disabled, draft
         }} />
     </div>
     {!recipient && <p className="m-0">{t(to === 'writer' ? 'trayDelivery.unavailable' : 'trayDelivery.missing')}</p>}
+    {recipient && startsCoordinator && <p role="status" className="m-0 text-warning-text">{t('margin.coordinatorOff')}</p>}
     <Button variant="primary" className="justify-self-end" size="xs" disabled={!canReply} onClick={reply}>
-      {t('margin.reply')}
+      {t(startsCoordinator ? 'margin.startCoordinatorAndReply' : 'margin.reply')}
     </Button>
   </div>;
 }

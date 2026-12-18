@@ -4,7 +4,8 @@
  * Stopped one whose process ended, or one whose process failed, on its own
  * conversation. The user's go on it is the Start box's Start, whose tooltip
  * names it first and which brings it before Plan, the coordinator page's
- * start card, or entering Factory or picking a project
+ * start card, a Library page's send to it (bringCoordinatorForSend), whose
+ * button says it starts the coordinator first, or entering Factory or picking a project
  * (useCoordinatorOnEntry), where a start runs only on a MindsHub pick. A
  * launch warning still waits for the user's Start anyway: a bring
  * acknowledges only the warnings the Start box showed, and any other leaves
@@ -310,6 +311,38 @@ export async function bringCoordinator(projectId: string, step: CoordinatorStep,
   const outcome = await oneBring(projectId, () => bringOnce(projectId, step, seenWarnings, catalog, signal), done => done,
     joined => joined === 'dropped' || (joined === 'held' && seenWarnings.length > 0), joined => joined);
   return outcome === 'running';
+}
+
+/* How long a send waits for the sidecar to list a coordinator its click
+   started, and how often it reads again meanwhile. */
+const LISTED_WAIT_MS = 15_000;
+const LISTED_READ_MS = 500;
+
+/* Brings the project's coordinator for a send to it, as a Library page's
+   Send, a thread's Reply or a Sent row's Send to the coordinator does while
+   the coordinator isn't running. The click is the user's go on the start or
+   resume, whichever the read finds now. True once the sidecar lists a
+   coordinator that runs or is on its way: desktop main's send queue then
+   holds the send until the coordinator's tab takes input, so the notes
+   arrive with no second send. False when the read fails, the start or
+   resume doesn't go, or the sidecar doesn't list a new coordinator in
+   LISTED_WAIT_MS. */
+export async function bringCoordinatorForSend(projectId: string, catalog: StartCatalog, signal: AbortSignal): Promise<boolean> {
+  const read = await readCoordinatorOnStart(projectId, signal).catch(() => null);
+  if (read === null || signal.aborted) return false;
+  if (read.step === null) return true;
+  if (!await bringCoordinator(projectId, read.step, [], catalog, signal)) return false;
+  if (read.step.kind === 'resume') return true;
+  /* A start can answer before the sidecar records its launch, and a send
+     before then finds no coordinator. */
+  const until = Date.now() + LISTED_WAIT_MS;
+  while (!signal.aborted) {
+    const listed = await readCoordinator(projectId, signal).then(({ coordinator }) => coordinator !== null, () => false);
+    if (listed) return true;
+    if (Date.now() >= until) return false;
+    await new Promise(resolve => setTimeout(resolve, LISTED_READ_MS));
+  }
+  return false;
 }
 
 /* The coordinator page's own start, run as the project's one bring: while

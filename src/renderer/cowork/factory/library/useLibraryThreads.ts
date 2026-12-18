@@ -36,7 +36,7 @@ export function useLibraryThreads(pageId: string, headVersion: number, connected
     }
   }
   const threads: ReaderThreads | undefined = list.data ? {
-    rows: list.data, writerName, coordinatorName,
+    rows: list.data, writerName, coordinatorName, coordinatorOff: tray.coordinatorOff,
     create: (anchor, text, requestId) => act<ThreadWriteResult>(async () => {
       if (anchor.page_id !== pageId) return 'rejected';
       try {
@@ -59,6 +59,9 @@ export function useLibraryThreads(pageId: string, headVersion: number, connected
     }, false),
     reply: (thread, to, text, version, line, requestId, explicit) => act<ReplyResult>(async () => {
       if (thread.page_id !== pageId || thread.state !== 'open') return 'rejected';
+      /* A reply to a coordinator that isn't running starts it, and then
+         waits in its queue until it's ready. */
+      if (to === 'coordinator' && tray.coordinatorOff && !await tray.startCoordinator()) return 'not_started';
       const outcome = await factoryTray.send({ pageId, notes: [], to, sendAnyway: false,
         harness: to === 'writer' ? tray.writerHarness : tray.coordinatorHarness,
         threadReply: { thread_id: thread.thread_id, revision: thread.revision, version, line, to, text, request_id: requestId, to_explicit: explicit },

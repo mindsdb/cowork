@@ -1450,7 +1450,8 @@
       "save": "Impossibile salvare la nota.",
       "remove": "Impossibile rimuovere la nota.",
       "resolve": "Impossibile risolvere l’invio.",
-      "takeBack": "Impossibile riportare le note nel vassoio."
+      "takeBack": "Impossibile riportare le note nel vassoio.",
+      "coordinator": "Il coordinatore non si è avviato, quindi le tue note restano nel vassoio. Apri la pagina del coordinatore per avviarlo."
     },
     "send": "Invia",
     "sending": "Invio in corso…",

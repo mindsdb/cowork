@@ -1450,7 +1450,8 @@
       "save": "Impossible d’enregistrer votre note.",
       "remove": "Impossible de retirer la note.",
       "resolve": "Impossible de résoudre l’envoi.",
-      "takeBack": "Impossible de remettre les notes dans le panier."
+      "takeBack": "Impossible de remettre les notes dans le panier.",
+      "coordinator": "Le coordinateur n’a pas démarré, donc vos notes restent dans le panier. Ouvrez la page du coordinateur pour le démarrer."
     },
     "send": "Envoyer",
     "sending": "Envoi…",

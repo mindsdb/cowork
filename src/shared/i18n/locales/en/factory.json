@@ -1450,7 +1450,8 @@
       "save": "Couldn’t save your note.",
       "remove": "Couldn’t remove the note.",
       "resolve": "Couldn’t resolve the send.",
-      "takeBack": "Couldn’t take the notes back to the tray."
+      "takeBack": "Couldn’t take the notes back to the tray.",
+      "coordinator": "The coordinator didn’t start, so your notes stay in the tray. Open the coordinator’s page to start it."
     },
     "send": "Send",
     "sending": "Sending…",

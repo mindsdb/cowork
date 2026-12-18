@@ -1450,7 +1450,8 @@
       "save": "Ihre Notiz konnte nicht gespeichert werden.",
       "remove": "Die Notiz konnte nicht entfernt werden.",
       "resolve": "Die Sendung konnte nicht erledigt werden.",
-      "takeBack": "Die Notizen konnten nicht in die Ablage zurückgeholt werden."
+      "takeBack": "Die Notizen konnten nicht in die Ablage zurückgeholt werden.",
+      "coordinator": "Der Koordinator ist nicht gestartet, daher bleiben Ihre Notizen in der Ablage. Öffnen Sie die Seite des Koordinators, um ihn zu starten."
     },
     "send": "Senden",
     "sending": "Wird gesendet…",
