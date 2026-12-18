@@ -33,11 +33,12 @@ const VISITED_PREFIX = 'anton.coworkVisited:subject:';
 const ACCOUNT_CACHE_PREFIXES = ['anton.settingsCache:', 'anton.composerDrafts:', 'anton.orgBrandingCache:'];
 
 const FIRST_VISIT_KEY = 'anton.coworkFirstVisit';
-// The console handoff's own lifetime (consoleHandoff.js), so a link that is
+// The console handoff's own lifetime (consoleHandoff), so a link that is
 // still waiting is still read against the visit it arrived on.
 const FIRST_VISIT_MAX_AGE_MS = 10 * 60 * 1000;
 
-const decided = new Map();
+// Per account: true or false once decided, null when storage could not be read.
+const decided = new Map<string, boolean | null>();
 
 const localStore = () => {
   try { return window.localStorage; } catch { return null; }
@@ -46,7 +47,7 @@ const sessionStore = () => {
   try { return window.sessionStorage; } catch { return null; }
 };
 
-function firstVisitKeptInTab(session, sub, now) {
+function firstVisitKeptInTab(session: Storage | null, sub: string, now: number): boolean {
   try {
     const kept = JSON.parse(session?.getItem(FIRST_VISIT_KEY) ?? 'null');
     return kept?.sub === sub && typeof kept.at === 'number' && kept.at <= now && now - kept.at <= FIRST_VISIT_MAX_AGE_MS;
@@ -55,7 +56,7 @@ function firstVisitKeptInTab(session, sub, now) {
   }
 }
 
-function holdsAccountState(storage, sub) {
+function holdsAccountState(storage: Storage, sub: string): boolean {
   const subject = encodeURIComponent(sub);
   if (storage.getItem(`${VISITED_PREFIX}${subject}`) === '1') return true;
   if (storage.getItem(ANALYTICS_MERGED_SUB_KEY) === sub) return true;
@@ -70,10 +71,15 @@ function holdsAccountState(storage, sub) {
 /** Record that the token's account opened Cowork web here. The first call per
     account decides `first_visit` for this document; later calls (a refreshed
     token) change nothing. Unknown when storage cannot be read. Never throws. */
-export function noteAccountVisit(accessToken, storage = localStore(), session = sessionStore(), now = Date.now()) {
+export function noteAccountVisit(
+  accessToken?: string | null,
+  storage: Storage | null = localStore(),
+  session: Storage | null = sessionStore(),
+  now = Date.now(),
+): void {
   const sub = decodeJwtPayload(accessToken)?.sub;
   if (typeof sub !== 'string' || !sub || decided.has(sub)) return;
-  let first = null;
+  let first: boolean | null = null;
   if (firstVisitKeptInTab(session, sub, now)) {
     first = true;
   } else {
@@ -92,21 +98,21 @@ export function noteAccountVisit(accessToken, storage = localStore(), session = 
 
 /** The arrival that was the account's first visit has been recorded: anything
     later, in this document or a reload of this tab, is not a first visit. */
-export function firstVisitRecorded(sub, session = sessionStore()) {
+export function firstVisitRecorded(sub: string, session: Storage | null = sessionStore()): void {
   if (decided.get(sub) !== true) return;
   decided.set(sub, false);
   try {
-    if (JSON.parse(session?.getItem(FIRST_VISIT_KEY) ?? 'null')?.sub === sub) session.removeItem(FIRST_VISIT_KEY);
+    if (JSON.parse(session?.getItem(FIRST_VISIT_KEY) ?? 'null')?.sub === sub) session?.removeItem(FIRST_VISIT_KEY);
   } catch {}
 }
 
 /** true or false once decided for this account in this document, otherwise
     undefined (Desktop, or storage unreadable), so the property is left off. */
-export function isFirstVisit(sub) {
+export function isFirstVisit(sub: string): boolean | undefined {
   const first = decided.get(sub);
   return typeof first === 'boolean' ? first : undefined;
 }
 
-export function __resetAccountVisitForTests() {
+export function __resetAccountVisitForTests(): void {
   decided.clear();
 }

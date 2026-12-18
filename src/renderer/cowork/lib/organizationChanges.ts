@@ -2,11 +2,12 @@ import { diagnostic } from '../../../shared/diagnostics';
 // Desktop switches organization in place after the credential handoff succeeds.
 // Notify mounted organization-scoped readers without waiting for a new subject
 // or a reload. The subject keeps a late switch out of another account's state.
-const listeners = new Set();
+type OrganizationListener = (subject?: string | null) => void;
+const listeners = new Set<OrganizationListener>();
 
-export function subscribeOrganizationChanges(listener) {
+export function subscribeOrganizationChanges(listener: OrganizationListener): () => void {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => { listeners.delete(listener); };
 }
 
 /**
@@ -18,7 +19,7 @@ export function subscribeOrganizationChanges(listener) {
  * the previous organization's data with nothing in the console to say why.
  * Containing it also keeps the listeners after the thrower subscribed.
  */
-export function notifyOrganizationChanged(subject) {
+export function notifyOrganizationChanged(subject?: string | null): void {
   for (const listener of listeners) {
     try {
       listener(subject);

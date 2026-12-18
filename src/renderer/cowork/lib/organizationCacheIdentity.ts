@@ -1,19 +1,25 @@
 import { decodeJwtPayload, recordOf } from './jwtClaims';
 
-let webIdentityRequired = false;
-let documentIdentity = null;
+interface CacheIdentity {
+  subject: string;
+  organizationId: string;
+  namespace: string;
+}
 
-function storageKeyForEpoch(baseKey, epoch) {
+let webIdentityRequired = false;
+let documentIdentity: CacheIdentity | null = null;
+
+function storageKeyForEpoch(baseKey: string, epoch: string | null): string {
   return epoch === null ? baseKey : `${baseKey}:organization:${encodeURIComponent(epoch)}`;
 }
 
-function nonEmptyString(value) {
+function nonEmptyString(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const normalized = value.trim();
   return normalized || null;
 }
 
-function organizationIdFromClaim(value) {
+function organizationIdFromClaim(value: unknown): string | null {
   let claim = value;
   if (typeof claim === 'string') {
     const raw = nonEmptyString(claim);
@@ -31,7 +37,7 @@ function organizationIdFromClaim(value) {
     : null;
 }
 
-function cacheIdentityFromAccessToken(accessToken) {
+function cacheIdentityFromAccessToken(accessToken: string | null | undefined): CacheIdentity | null {
   const payload = decodeJwtPayload(accessToken);
   if (!payload) return null;
   const subject = nonEmptyString(payload.sub);
@@ -54,7 +60,7 @@ function cacheIdentityFromAccessToken(accessToken) {
  * closed. Electron and legacy tenant hosts never call this and retain their
  * existing unscoped persistence behavior.
  */
-export function requireWebOrganizationCacheIdentity() {
+export function requireWebOrganizationCacheIdentity(): void {
   webIdentityRequired = true;
   documentIdentity = null;
 }
@@ -64,7 +70,9 @@ export function requireWebOrganizationCacheIdentity() {
  * authenticated token. A later token cannot retarget an already-running heap;
  * the request boundary owns reloading that document instead.
  */
-export function pinWebOrganizationCacheIdentity(accessToken) {
+export function pinWebOrganizationCacheIdentity(
+  accessToken: string | null | undefined,
+): 'unscoped' | 'unavailable' | 'pinned' | 'matched' | 'changed' {
   if (!webIdentityRequired) return 'unscoped';
   const nextIdentity = cacheIdentityFromAccessToken(accessToken);
   if (!nextIdentity) return 'unavailable';
@@ -83,7 +91,7 @@ export function pinWebOrganizationCacheIdentity(accessToken) {
  * live same-origin switches; the token identity also separates sessions when
  * Keycloak changed on another origin while Cowork was closed.
  */
-export function storageKeyForOrganizationIdentity(baseKey, epoch) {
+export function storageKeyForOrganizationIdentity(baseKey: string, epoch: string | null): string | null {
   if (!webIdentityRequired) return storageKeyForEpoch(baseKey, epoch);
   if (documentIdentity === null) return null;
   const identityKey = `${baseKey}:${documentIdentity.namespace}`;
@@ -91,7 +99,7 @@ export function storageKeyForOrganizationIdentity(baseKey, epoch) {
 }
 
 /** Reset module state between tests. */
-export function __resetOrganizationCacheIdentityForTests() {
+export function __resetOrganizationCacheIdentityForTests(): void {
   webIdentityRequired = false;
   documentIdentity = null;
 }
