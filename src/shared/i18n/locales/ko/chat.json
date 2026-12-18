@@ -298,7 +298,8 @@
       "forMyProduct": "내 제품용으로 작성",
       "withMyEmail": "내 이메일로 해 보기",
       "saveDrafts": "내 이메일에 임시보관함으로 저장",
-      "newLeads": "평일마다 새로 추가"
+      "newLeads": "평일마다 새로 추가",
+      "followUpsWeekdays": "평일 아침마다 확인하기"
     }
   },
   "composer": {

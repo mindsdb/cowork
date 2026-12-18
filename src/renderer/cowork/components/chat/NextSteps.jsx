@@ -19,6 +19,7 @@ const LABEL_KEYS = {
   [NEXT_STEP.WITH_MY_EMAIL]: 'chatView.nextSteps.withMyEmail',
   [NEXT_STEP.SAVE_DRAFTS]: 'chatView.nextSteps.saveDrafts',
   [NEXT_STEP.NEW_LEADS]: 'chatView.nextSteps.newLeads',
+  [NEXT_STEP.FOLLOW_UPS_WEEKDAYS]: 'chatView.nextSteps.followUpsWeekdays',
 };
 
 const ICONS = {
@@ -33,10 +34,11 @@ const ICONS = {
   [NEXT_STEP.WITH_MY_EMAIL]: () => Ico.mail(14),
   [NEXT_STEP.SAVE_DRAFTS]: () => Ico.mail(14),
   [NEXT_STEP.NEW_LEADS]: () => Ico.refresh(14),
+  [NEXT_STEP.FOLLOW_UPS_WEEKDAYS]: () => Ico.refresh(14),
 };
 
 // Steps that open the schedule form, and read as done once one is saved.
-const SCHEDULE_STEPS = new Set([NEXT_STEP.SCHEDULE, NEXT_STEP.KEEP_UPDATED, NEXT_STEP.NEW_LEADS]);
+const SCHEDULE_STEPS = new Set([NEXT_STEP.SCHEDULE, NEXT_STEP.KEEP_UPDATED, NEXT_STEP.NEW_LEADS, NEXT_STEP.FOLLOW_UPS_WEEKDAYS]);
 
 /**
  * A row of next steps under a finished answer. Each one starts without

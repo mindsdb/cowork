@@ -298,7 +298,8 @@
       "forMyProduct": "为我的产品写一份",
       "withMyEmail": "用我的邮箱来做",
       "saveDrafts": "在我的邮箱中保存为草稿",
-      "newLeads": "每个工作日添加新的"
+      "newLeads": "每个工作日添加新的",
+      "followUpsWeekdays": "每个工作日早上检查"
     }
   },
   "composer": {

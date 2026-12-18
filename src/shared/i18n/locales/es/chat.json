@@ -298,7 +298,8 @@
       "forMyProduct": "Escribe una para mi producto",
       "withMyEmail": "Haz esto con mi correo",
       "saveDrafts": "Guarda estos como borradores en mi correo",
-      "newLeads": "Añade nuevos cada día laborable"
+      "newLeads": "Añade nuevos cada día laborable",
+      "followUpsWeekdays": "Revisarlo cada mañana de lunes a viernes"
     }
   },
   "composer": {

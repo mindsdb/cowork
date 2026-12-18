@@ -128,7 +128,7 @@ import { ServedModelLabel } from '../components/chat/ServedModelLabel';
 import { NextSteps } from '../components/chat/NextSteps';
 import { getDraft } from '../lib/draftStore';
 import {
-  hasEmailConnection, newLeadsScheduleFor, nextStepsFor, offersNextSteps, refreshRequestOf, refreshScheduleFor,
+  followUpsScheduleFor, followUpsScheduleState, hasEmailConnection, newLeadsScheduleFor, nextStepsFor, offersNextSteps, refreshRequestOf, refreshScheduleFor,
   reportScheduleState, scheduledPromptFor,
 } from '../lib/nextSteps';
 import { shownStopReason } from '../lib/stopReasons';
@@ -4820,8 +4820,11 @@ export default function ChatView({
                     const firstUserIdx = visibleMessages.findIndex((row) => row.role === 'user');
                     const refreshRequest = refreshRequestOf(visibleMessages, m);
                     const refresh = refreshScheduleFor({ refreshRequest, answer: m })
-                      ?? newLeadsScheduleFor({ userMessage, answer: m });
-                    const reportState = refresh ? reportScheduleState(schedules, refresh.slug) : null;
+                      ?? newLeadsScheduleFor({ userMessage, answer: m })
+                      ?? followUpsScheduleFor({ userMessage });
+                    const reportState = refresh?.slug
+                      ? reportScheduleState(schedules, refresh.slug)
+                      : refresh ? followUpsScheduleState(schedules) : null;
                     const { resultKind, steps } = nextStepsFor({
                       firstUserText: firstUserIdx >= 0 ? visibleMessages[firstUserIdx].content : '',
                       userMessage,
@@ -4836,7 +4839,7 @@ export default function ChatView({
                       canEmail: !!onConnectEmail || hasEmailConnection(connectors),
                     });
                     const answerKey = `${task.id}:${messageKey(m, i)}`;
-                    const scheduleKey = refresh ? `${task.id}:report:${refresh.slug}` : answerKey;
+                    const scheduleKey = refresh?.slug ? `${task.id}:report:${refresh.slug}` : answerKey;
                     return (
                       <NextSteps
                         answerKey={answerKey}

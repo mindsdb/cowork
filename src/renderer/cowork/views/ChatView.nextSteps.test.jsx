@@ -200,6 +200,32 @@ describe('next steps under an answer', () => {
 
   });
 
+  it('offers to check for follow-ups every weekday morning after doing it on their email, once', () => {
+    const followUps = TASK_MODES.find((m) => m.id === 'email').samples[2].prompt;
+    const own = "Now do the same with my own email instead of the sample: look at my email threads from the last three weeks, find the ones where I wrote last and have heard nothing for five days or more, and write a follow-up for each the same way. Save each follow-up as a draft reply in its own thread. Don't send, delete or change anything else.";
+    const task = taskWith([
+      { id: 'u1', role: 'user', content: followUps },
+      { id: 'a1', role: 'assistant', content: 'Here they are.', steps: [] },
+      { id: 'u2', role: 'user', content: own },
+      { id: 'a2', role: 'assistant', content: 'Saved 3 drafts.', steps: [] },
+    ]);
+    const onScheduleFromChat = vi.fn();
+    const view = (schedules) => (
+      <ChatView task={task} onSend={vi.fn()} onScheduleFromChat={onScheduleFromChat} connectors={[{ engine: 'gmail', name: 'gmail' }]} schedules={schedules} />
+    );
+    const offer = () => screen.queryByRole('button', { name: 'Check for these every weekday morning' });
+    const { rerender } = render(view([]));
+    fireEvent.click(offer());
+    const form = onScheduleFromChat.mock.calls[0][0];
+    expect(form).toMatchObject({ cadence: 'weekdays', time: '08:00', projectId: 'p1', answerKey: 'conv-a:m:a2' });
+    expect(form.prompt).toMatch(/draft reply in that thread/);
+
+    // One already there, even made from another chat: not offered again.
+    rerender(view([{ id: 's', state: 'active', prompt: form.prompt }]));
+    expect(offer()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Scheduled ✓' })).toBeDisabled();
+  });
+
   it('offers no email step where nothing can connect an email, as in a Compare pane', () => {
     const turn = [
       { id: 'u1', role: 'user', content: TASK_MODES.find((m) => m.id === 'email').samples[2].prompt },

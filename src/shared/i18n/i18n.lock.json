@@ -45899,6 +45899,40 @@
       "text": "416a895b5912"
     }
   },
+  "chat:chatView.nextSteps.followUpsWeekdays": {
+    "de": {
+      "from": "69b168500d71",
+      "text": "35f2fd858dae"
+    },
+    "es": {
+      "from": "69b168500d71",
+      "text": "dfa18893c9fd"
+    },
+    "fr": {
+      "from": "69b168500d71",
+      "text": "35268feaea84"
+    },
+    "it": {
+      "from": "69b168500d71",
+      "text": "41f01ce5a747"
+    },
+    "ja": {
+      "from": "69b168500d71",
+      "text": "ccde94f07bce"
+    },
+    "ko": {
+      "from": "69b168500d71",
+      "text": "d9f1c979093a"
+    },
+    "pt-BR": {
+      "from": "69b168500d71",
+      "text": "c60de01a5f93"
+    },
+    "zh-CN": {
+      "from": "69b168500d71",
+      "text": "be3a84808f9c"
+    }
+  },
   "chat:chatView.nextSteps.forMyProduct": {
     "de": {
       "from": "b86b190b16dc",
@@ -56167,40 +56201,6 @@
       "text": "822fb37dba29"
     }
   },
-  "chat:taskModes.email.arrivals.marketing.heading": {
-    "de": {
-      "from": "9b61ef9f9dbf",
-      "text": "19e5118cb8ee"
-    },
-    "es": {
-      "from": "9b61ef9f9dbf",
-      "text": "d77a6bdcfe86"
-    },
-    "fr": {
-      "from": "9b61ef9f9dbf",
-      "text": "87ba51aacbf9"
-    },
-    "it": {
-      "from": "9b61ef9f9dbf",
-      "text": "344d9fcd1585"
-    },
-    "ja": {
-      "from": "9b61ef9f9dbf",
-      "text": "fb4d9cd272a0"
-    },
-    "ko": {
-      "from": "9b61ef9f9dbf",
-      "text": "efb0e2bc31c0"
-    },
-    "pt-BR": {
-      "from": "9b61ef9f9dbf",
-      "text": "89bd3f56a9f7"
-    },
-    "zh-CN": {
-      "from": "9b61ef9f9dbf",
-      "text": "bb0c63a86d67"
-    }
-  },
   "chat:taskModes.email.arrivals.follow-ups.heading": {
     "de": {
       "from": "f7cdfcfa3b69",
@@ -56233,6 +56233,40 @@
     "zh-CN": {
       "from": "f7cdfcfa3b69",
       "text": "a34d018d21d6"
+    }
+  },
+  "chat:taskModes.email.arrivals.marketing.heading": {
+    "de": {
+      "from": "9b61ef9f9dbf",
+      "text": "19e5118cb8ee"
+    },
+    "es": {
+      "from": "9b61ef9f9dbf",
+      "text": "d77a6bdcfe86"
+    },
+    "fr": {
+      "from": "9b61ef9f9dbf",
+      "text": "87ba51aacbf9"
+    },
+    "it": {
+      "from": "9b61ef9f9dbf",
+      "text": "344d9fcd1585"
+    },
+    "ja": {
+      "from": "9b61ef9f9dbf",
+      "text": "fb4d9cd272a0"
+    },
+    "ko": {
+      "from": "9b61ef9f9dbf",
+      "text": "efb0e2bc31c0"
+    },
+    "pt-BR": {
+      "from": "9b61ef9f9dbf",
+      "text": "89bd3f56a9f7"
+    },
+    "zh-CN": {
+      "from": "9b61ef9f9dbf",
+      "text": "bb0c63a86d67"
     }
   },
   "chat:taskModes.email.arrivals.prospecting.heading": {

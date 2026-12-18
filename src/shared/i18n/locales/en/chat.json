@@ -298,7 +298,8 @@
       "forMyProduct": "Write one for my product",
       "withMyEmail": "Do this with my email",
       "saveDrafts": "Save these as drafts in my email",
-      "newLeads": "Add new ones every weekday"
+      "newLeads": "Add new ones every weekday",
+      "followUpsWeekdays": "Check for these every weekday morning"
     }
   },
   "composer": {

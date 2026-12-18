@@ -27,6 +27,7 @@ export const NEXT_STEP = Object.freeze({
   WITH_MY_EMAIL: 'with_my_email',
   SAVE_DRAFTS: 'save_drafts',
   NEW_LEADS: 'new_leads',
+  FOLLOW_UPS_WEEKDAYS: 'follow_ups_weekdays',
 });
 
 export const RESULT_KIND = Object.freeze({
@@ -206,6 +207,10 @@ export function refreshRequestOf(messages, answer) {
   return request;
 }
 
+// Whether a message is the follow-ups example redone on the person's email.
+const asksForOwnFollowUps = (message) => messageText(message?.content).trim()
+  .startsWith(NEXT_STEP_PROMPTS[NEXT_STEP.WITH_MY_EMAIL].trim());
+
 // The person's own version of an email example: a message that starts from
 // the step's words, 'leads' or 'campaign', or null.
 function ownEmailRequestOf(message) {
@@ -270,6 +275,8 @@ export function nextStepsFor(turn, { canSchedule = true, canAttach = true, canEm
   const own = ownEmailRequestOf(turn?.userMessage);
   if (own) steps.push(NEXT_STEP.SAVE_DRAFTS);
   if (own === 'leads' && canSchedule && turnHasArtifact(turn?.answer)) steps.push(NEXT_STEP.NEW_LEADS);
+  // Follow-ups done on their own email: the same check every weekday morning.
+  if (canSchedule && asksForOwnFollowUps(turn?.userMessage)) steps.push(NEXT_STEP.FOLLOW_UPS_WEEKDAYS);
   // A report made from public data that moves on can be kept current at its
   // own link, after a follow-up that changed it too.
   if (turn?.refreshRequest) {
@@ -368,17 +375,50 @@ export function newLeadsScheduleFor({ userMessage = null, answer = null } = {}) 
 }
 
 /**
+ * The schedule that looks for quiet threads in the person's own email every
+ * weekday at 8:00 and saves a follow-up draft to each, or null when the turn
+ * did not answer the follow-ups example redone on their email. Each run starts
+ * without this chat, so the message says the whole job.
+ */
+export function followUpsScheduleFor({ userMessage = null } = {}) {
+  if (!asksForOwnFollowUps(userMessage)) return null;
+  return {
+    slug: null,
+    form: {
+      title: 'Follow-ups for quiet email threads',
+      cadence: 'weekdays',
+      time: '08:00',
+      prompt: FOLLOW_UPS_SCHEDULE_PROMPT,
+    },
+  };
+}
+
+export const FOLLOW_UPS_SCHEDULE_PROMPT = [
+  'Look at my email threads from the last three weeks and find the ones where I wrote last and have heard nothing for five days or more.',
+  'For each, write a short follow-up that picks up something said in its own thread and asks for one thing, with a greeting and a sign-off, and save it as a draft reply in that thread.',
+  'Skip any thread that already has a draft reply, so a thread never gets a second one.',
+  "Never send an email, and don't delete or change anything else. In your reply, list the drafts you saved, or say that there were none.",
+].join(' ');
+
+const scheduleState = (schedules, matches) => {
+  const states = (schedules || []).filter((s) => matches(s?.prompt || '')).map((s) => s.state);
+  if (states.includes('active')) return 'active';
+  return states.some((state) => state === 'paused' || state === 'auto_paused') ? 'paused' : null;
+};
+
+/**
  * Whether a schedule already updates the report, found by the slug its message
  * names: 'active', 'paused' (there to resume, so a second one would run twice
  * once it is), or null.
  */
 export function reportScheduleState(schedules, slug) {
   if (!slug) return null;
-  const states = (schedules || [])
-    .filter((s) => (s?.prompt || '').includes(`(slug: ${slug})`))
-    .map((s) => s.state);
-  if (states.includes('active')) return 'active';
-  return states.some((state) => state === 'paused' || state === 'auto_paused') ? 'paused' : null;
+  return scheduleState(schedules, (prompt) => prompt.includes(`(slug: ${slug})`));
+}
+
+/** The same for the weekday follow-ups schedule, found by its message. */
+export function followUpsScheduleState(schedules) {
+  return scheduleState(schedules, (prompt) => prompt === FOLLOW_UPS_SCHEDULE_PROMPT);
 }
 
 /** The text a schedule made from this turn runs: the message it answered. */

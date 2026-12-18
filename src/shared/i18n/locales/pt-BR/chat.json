@@ -298,7 +298,8 @@
       "forMyProduct": "Escreva uma para o meu produto",
       "withMyEmail": "Faça isso com o meu e-mail",
       "saveDrafts": "Salve estes como rascunhos no meu e-mail",
-      "newLeads": "Adicione novos a cada dia útil"
+      "newLeads": "Adicione novos a cada dia útil",
+      "followUpsWeekdays": "Verificar toda manhã de dia útil"
     }
   },
   "composer": {

@@ -11,6 +11,9 @@ import {
   hasEmailConnection,
   hasMarkdownTable,
   newLeadsScheduleFor,
+  followUpsScheduleFor,
+  followUpsScheduleState,
+  FOLLOW_UPS_SCHEDULE_PROMPT,
   NEXT_STEP_PROMPTS,
   nextStepsFor,
   offersNextSteps,
@@ -404,6 +407,36 @@ describe("email examples, then the person's own email", () => {
     expect(form.prompt).toMatch(/don't send, email, message or share anything, even if that request asks for it/);
     expect(newLeadsScheduleFor({ userMessage: asks(OWN_LAUNCH), answer: page('launch') })).toBeNull();
     expect(newLeadsScheduleFor({ userMessage: asks(OWN_LEADS), answer: answer() })).toBeNull();
+  });
+
+  it('after follow-ups done on their own email, offers the same check every weekday morning', () => {
+    const own = { firstUserText: emailPrompt('Find the emails nobody answered'), userMessage: asks(NEXT_STEP_PROMPTS[NEXT_STEP.WITH_MY_EMAIL]), answer: answer() };
+    expect(nextStepsFor(own).steps).toEqual([NEXT_STEP.FOLLOW_UPS_WEEKDAYS]);
+    expect(nextStepsFor(own, { canSchedule: false }).steps).toEqual([]);
+    // Not after the example itself, nor after another request in that chat.
+    expect(nextStepsFor(first(emailPrompt('Find the emails nobody answered'))).steps).not.toContain(NEXT_STEP.FOLLOW_UPS_WEEKDAYS);
+    expect(nextStepsFor({ ...own, userMessage: asks('Make them shorter') }).steps).toEqual([]);
+  });
+
+  it('checks the email on weekdays at 8:00, saving drafts only and never a second one per thread', () => {
+    const { slug, form } = followUpsScheduleFor({ userMessage: asks(NEXT_STEP_PROMPTS[NEXT_STEP.WITH_MY_EMAIL]) });
+    expect(slug).toBeNull();
+    expect(form).toMatchObject({ cadence: 'weekdays', time: '08:00', prompt: FOLLOW_UPS_SCHEDULE_PROMPT });
+    expect(form.prompt).toMatch(/draft reply in that thread/);
+    expect(form.prompt).toMatch(/already has a draft reply/);
+    expect(form.prompt).toMatch(/Never send an email/);
+    // A run starts without the chat, so it can't lean on "the same way".
+    expect(form.prompt).not.toMatch(/the same way|the sample/);
+    expect(followUpsScheduleFor({ userMessage: asks('Make them shorter') })).toBeNull();
+  });
+
+  it('finds a weekday follow-ups schedule already there, so a second is not offered', () => {
+    const one = (state, prompt = FOLLOW_UPS_SCHEDULE_PROMPT) => [{ id: 's', state, prompt }];
+    expect(followUpsScheduleState(one('active'))).toBe('active');
+    expect(followUpsScheduleState(one('paused'))).toBe('paused');
+    expect(followUpsScheduleState(one('auto_paused'))).toBe('paused');
+    expect(followUpsScheduleState(one('active', 'Something else'))).toBeNull();
+    expect(followUpsScheduleState([])).toBeNull();
   });
 
   it("counts Gmail or Outlook as the person's email, and nothing else", () => {

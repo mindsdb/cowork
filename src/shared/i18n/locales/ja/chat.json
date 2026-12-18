@@ -298,7 +298,8 @@
       "forMyProduct": "自分の製品用に書く",
       "withMyEmail": "自分のメールで同じことをする",
       "saveDrafts": "メールに下書きとして保存",
-      "newLeads": "平日ごとに新しい候補を追加"
+      "newLeads": "平日ごとに新しい候補を追加",
+      "followUpsWeekdays": "平日の毎朝チェックする"
     }
   },
   "composer": {

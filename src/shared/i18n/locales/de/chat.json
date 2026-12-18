@@ -298,7 +298,8 @@
       "forMyProduct": "Schreib eine für mein Produkt",
       "withMyEmail": "Mach das mit meinen E-Mails",
       "saveDrafts": "Als Entwürfe in meinem E-Mail-Konto speichern",
-      "newLeads": "Jeden Werktag neue hinzufügen"
+      "newLeads": "Jeden Werktag neue hinzufügen",
+      "followUpsWeekdays": "Das jeden Werktag morgens prüfen"
     }
   },
   "composer": {
