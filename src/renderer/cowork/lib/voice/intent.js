@@ -1,7 +1,9 @@
 // What the person meant, for a running computer task (ENG-5770,
 // ARCHITECTURE.md section 4). Each final segment of what they said goes to
-// POST /decide with the intent tools, beside everything else the call does
-// (GPT-Live still hears it and the operator still gets its delegations):
+// POST /decide as purpose "voice_intent" (the server holds the intent tools,
+// voice_tools.py), beside everything else the call does: GPT-Live still
+// hears it and the operator still gets its delegations. This is the one
+// place intent is decided:
 //
 //   answer_question  nothing to do: GPT-Live has the task's state and answers
 //   append_to_objective {text}   added to the objective as is, no model
@@ -13,8 +15,8 @@
 //   end_call         hangs up
 //   (none)           chit-chat, which GPT-Live handles
 //
-// No call back (nothing cleared the router's threshold) means the operator
-// path decides, as before. Only a task that is still going is routed: with
+// No call back (nothing cleared the router's threshold) means nothing more
+// here: GPT-Live's own delegation to the operator handles what needs action. Only a task that is still going is routed: with
 // none, the operator starts one (operate_computer).
 
 import { FINISHED, compactState } from './taskState';
@@ -25,18 +27,6 @@ const fn = (name, description, properties = {}) => ({
   type: 'function',
   function: { name, description, parameters: { type: 'object', properties, required: Object.keys(properties), additionalProperties: false } },
 });
-
-// The same as cowork-server's voice_tools.INTENT_TOOLS; the router adds its
-// own "none" (chit-chat, which GPT-Live answers itself).
-export const INTENT_TOOLS = [
-  fn('answer_question', 'The person asks about the task or what is happening (how it is going, what you are doing, what you found); nothing about the task changes.'),
-  fn('append_to_objective', 'The person adds a detail to what the running task is doing without changing its aim: an extra thing to include, a preference, a detail it needs.', { text: { type: 'string', description: "The detail to add, in the person's words." } }),
-  fn('update_objective', 'The person changes what the running task should achieve: a different person, app, date, place or result than they asked for before.'),
-  fn('new_objective', 'The person asks for something to be done on the computer that no running task is doing: open, find, start, write or set up something in an app.', { text: { type: 'string', description: "What to achieve, in the person's words." } }),
-  fn('stop_task', 'The person wants the running task stopped, cancelled or left alone.'),
-  fn('confirm', "The task is waiting for the person to confirm a step, and they answer it: yes, go ahead, or no, don't.", { yes: { type: 'boolean', description: 'Whether they said yes, go ahead.' } }),
-  fn('end_call', "The person wants to end the call or stop listening: goodbye, that's all, stop listening."),
-];
 
 export const REWRITE_TOOL = fn('set_objective', 'The task\'s objective rewritten with the person\'s change.', {
   text: { type: 'string', description: 'The whole new objective, one sentence.' },
@@ -72,11 +62,11 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
   const state = {
     utterance: said.slice(0, 500),
     recent_utterances: recent.slice(-RECENT_UTTERANCES).map((u) => String(u).slice(0, 500)),
-    task: JSON.stringify(compactState(task.get())).slice(0, 4000),
+    task: JSON.stringify(compactState(task.get())).slice(0, 8000),
   };
   let answer;
   try {
-    answer = await decide({ tools: INTENT_TOOLS, state, purpose: 'intent' });
+    answer = await decide({ state, purpose: 'voice_intent' });
   } catch {
     return { tool: null };
   }

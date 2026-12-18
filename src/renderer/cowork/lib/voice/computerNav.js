@@ -3,8 +3,9 @@
 //
 //   observe: the app's controls (Electron main reads its accessibility tree,
 //            or the browser pane's page), cut to at most 25 candidates
-//   decide:  POST /decide with the step tools (click, type, press_key,
-//            scroll, done, ask_person) over those candidates
+//   decide:  POST /decide, purpose "voice_step": the server builds the step
+//            tools (click, type, press_key, scroll, done, ask_person) over
+//            the state's controls and input names (voice_tools.py)
 //   act:     through the accessibility API (or the pane's own steps)
 //   verify:  the next observation; a click or typing that changed nothing on
 //            screen is marked so, and the decision model sees it.
@@ -31,18 +32,12 @@ export const UNCLEAR_P = 0.6;
 export const APP_START_MS = 2_500;
 export const STEP_FORMAT = 'voice_agent.step/1';
 
-const KEYS = ['return', 'escape', 'tab', 'down', 'up'];
 const RISKY = /\b(call|calls|calling|dial|meet|meeting|join|video|phone|send|sends|sending|submit|post|publish|share|buy|purchase|order|checkout|pay|payment|delete|remove|erase|trash)\b/i;
 
 /** Whether an objective or a control's label implies calling, sending, buying, paying, deleting or posting. */
 export function needsConfirmation(text) {
   return RISKY.test(String(text ?? ''));
 }
-
-const fn = (name, description, properties = {}, required = Object.keys(properties)) => ({
-  type: 'function',
-  function: { name, description, parameters: { type: 'object', properties, required, additionalProperties: false } },
-});
 
 /** A control as its value's description, as cowork-server's voice_tools.candidate_line words it. */
 export function candidateLine(c) {
@@ -54,31 +49,10 @@ export function candidateLine(c) {
   return line;
 }
 
-/**
- * The step tools over one observation, the same as cowork-server's
- * voice_tools.step_tools (the eval asks them the same way): targets are the
- * candidate ids, typing comes only with inputs.
- */
-export function stepTools(observation, inputNames = []) {
-  const { candidates } = observation;
-  const target = { description: 'The control to act on.', oneOf: candidates.map((c) => ({ const: c.id, description: candidateLine(c) })) };
-  const tools = [];
-  if (candidates.length) tools.push(fn('click', 'Press a button, link, menu item, tab, checkbox or list row.', { target }));
-  if (candidates.length && inputNames.length) {
-    tools.push(fn('type', "Type one of the named inputs into a text field, when the objective needs that text there and the field doesn't hold it yet.", {
-      target, input: { type: 'string', enum: inputNames, description: 'Which named input to type.' },
-    }));
-  }
-  tools.push(fn('press_key', 'Press a key: return to submit or open, escape to close, tab to move on, down or up in a list.', { key: { type: 'string', enum: KEYS, description: 'The key.' } }));
-  if (candidates.length) {
-    tools.push(fn('scroll', "Scroll a list or area, when what the objective needs isn't visible yet.", {
-      target, direction: { type: 'string', enum: ['up', 'down'], description: 'Which way.' },
-    }));
-  }
-  tools.push(fn('done', 'The objective is reached: the last steps and the screen show it happened.'));
-  tools.push(fn('ask_person', "Stuck: the screen doesn't show how to go on, or the objective needs something only the person can give or decide."));
-  return tools;
-}
+// The most of each the server takes in a voice_step state.
+export const MAX_CONTROLS = 25;
+export const MAX_INPUTS = 8;
+export const MAX_LAST_STEPS = 9;
 
 /** The decision state for one step, as voice_tools.step_state shapes it. */
 export function stepState(state, observation) {
@@ -87,9 +61,9 @@ export function stepState(state, observation) {
     objective: compact.objective,
     app: observation.app,
     window: observation.window_title,
-    controls: observation.candidates.map((c) => `${c.id}: ${candidateLine(c)}`),
-    inputs: compact.inputs,
-    last_steps: compact.earlier_steps ? [compact.earlier_steps, ...compact.steps] : compact.steps,
+    controls: observation.candidates.slice(0, MAX_CONTROLS).map((c) => `${c.id}: ${candidateLine(c)}`),
+    inputs: compact.inputs.slice(0, MAX_INPUTS),
+    last_steps: (compact.earlier_steps ? [compact.earlier_steps, ...compact.steps] : compact.steps).slice(-MAX_LAST_STEPS),
   };
 }
 
@@ -134,20 +108,19 @@ export async function runComputerTask(task, {
     previous = signature(observation);
     task.update({ observation: { app: observation.app, window: observation.window_title, summary: `${observation.candidates.length} controls` } });
 
-    const tools = stepTools(observation, Object.keys(objective.inputs || {}));
     const state = stepState(task.get(), observation);
     const started = now();
     let answer;
     let framed = false;
     try {
-      answer = await decide({ tools, state, purpose: 'computer_step' });
+      answer = await decide({ state, purpose: 'voice_step' });
       const call = answer.tool_calls?.[0];
       const labelled = observation.candidates.some((c) => c.label);
       if (frames && (!call || call.p < UNCLEAR_P || !labelled)) {
         const shot = await nav('capture', {});
         if (shot?.frame) {
           framed = true;
-          answer = await decide({ tools, state, images: [`data:image/jpeg;base64,${shot.frame}`], purpose: 'computer_step' });
+          answer = await decide({ state, images: [`data:image/jpeg;base64,${shot.frame}`], purpose: 'voice_step' });
         }
       }
     } catch (err) {
@@ -167,7 +140,6 @@ export async function runComputerTask(task, {
       objective: { text: objective.text, version: objective.version, inputs: Object.keys(objective.inputs || {}) },
       history: state.last_steps,
       candidates: observation.candidates,
-      tools: tools.map((t) => t.function.name),
       frame: null,
       chosen: call ? { name: call.name, arguments: call.arguments, p: call.p } : null,
       expected: null,

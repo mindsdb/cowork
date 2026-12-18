@@ -2527,14 +2527,6 @@ describe('voiceOperate', () => {
     expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).capabilities).toEqual(['open_app', 'call_contact']);
   });
 
-  it('sends the call context as fields when given (ENG-5766)', async () => {
-    globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
-    const context = { route: 'task', task_id: 't1', call_task_id: 't1', call_busy: false };
-    await voiceOperate([{ role: 'user', content: 'Add a chart.' }], 'On screen: the task (id t1)', undefined, context);
-    await voiceOperate([{ role: 'user', content: 'Add a chart.' }], 'On screen: the task (id t1)');
-    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).call_context).toEqual(context);
-    expect(JSON.parse(globalThis.fetch.mock.calls[1][1].body)).not.toHaveProperty('call_context');
-  });
 });
 
 describe('decide (ENG-5770)', () => {
@@ -2547,11 +2539,15 @@ describe('decide (ENG-5770)', () => {
       ],
       ms: 310, model: 'jev-latest', fast_path: false,
     }));
-    const tools = [{ type: 'function', function: { name: 'click', parameters: { type: 'object', properties: {} } } }];
-    const answer = await decide({ tools, state: { objective: 'x' }, purpose: 'computer_step', threshold: 0 });
+    const answer = await decide({ state: { objective: 'x' }, purpose: 'voice_step' });
     const [url, init] = globalThis.fetch.mock.calls[0];
     expect(String(url)).toMatch(/\/api\/v1\/decide$/);
-    expect(JSON.parse(init.body)).toEqual({ tools, state: { objective: 'x' }, purpose: 'computer_step', threshold: 0 });
+    // A named purpose: the server builds its tools, so none are sent.
+    expect(JSON.parse(init.body)).toEqual({ state: { objective: 'x' }, purpose: 'voice_step' });
+    // Other callers send their own tools (the objective rewrite).
+    const tools = [{ type: 'function', function: { name: 'set_objective', parameters: { type: 'object', properties: {} } } }];
+    await decide({ tools, state: { objective: 'x' }, purpose: 'objective_rewrite', threshold: 0 });
+    expect(JSON.parse(globalThis.fetch.mock.calls[1][1].body)).toEqual({ tools, state: { objective: 'x' }, purpose: 'objective_rewrite', threshold: 0 });
     expect(answer.tool_calls).toEqual([
       { id: 'a', name: 'click', arguments: { target: 'c2' }, p: 0.91 },
       { id: 'b', name: 'done', arguments: {}, p: 0.5 },
@@ -2567,8 +2563,10 @@ describe('decide (ENG-5770)', () => {
 
   it('voiceOperate sends the running computer task as task_state', async () => {
     globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
-    await voiceOperate([{ role: 'user', content: 'how is it going' }], 's', undefined, undefined, { objective: 'x', status: 'running' });
-    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).task_state).toEqual({ objective: 'x', status: 'running' });
+    await voiceOperate([{ role: 'user', content: 'how is it going' }], 's', undefined, { objective: 'x', status: 'running' });
+    const body = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
+    expect(body.task_state).toEqual({ objective: 'x', status: 'running' });
+    expect(body).not.toHaveProperty('call_context');
   });
 });
 

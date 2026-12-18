@@ -1,17 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { INTENT_TOOLS, parseInputs, routeIntent } from './intent';
+import { parseInputs, routeIntent } from './intent';
 import { createTaskState } from './taskState';
 
 const call = (name, args = {}, p = 0.95) => ({ tool_calls: [{ id: 'x', name, arguments: args, p }], model: 'jev', ms: 200 });
 const task = () => createTaskState({ text: 'start a Zoom call with Ana', inputs: { contact: 'Ana' }, app: 'zoom.us' });
-
-describe('INTENT_TOOLS', () => {
-  it('are the server intent tools, without none (the router adds it)', () => {
-    expect(INTENT_TOOLS.map((t) => t.function.name)).toEqual([
-      'answer_question', 'append_to_objective', 'update_objective', 'new_objective', 'stop_task', 'confirm', 'end_call',
-    ]);
-  });
-});
 
 describe('parseInputs', () => {
   it('reads name=value pairs', () => {
@@ -33,9 +25,11 @@ describe('routeIntent', () => {
     const decide = vi.fn(async () => call('answer_question'));
     const t = task();
     expect(await routeIntent({ utterance: 'how is it going?', recent: ['a', 'b', 'c', 'd', 'e'], task: t }, { decide })).toMatchObject({ tool: 'answer_question' });
-    const { state, purpose, tools } = decide.mock.calls[0][0];
-    expect(purpose).toBe('intent');
-    expect(tools).toBe(INTENT_TOOLS);
+    const sent = decide.mock.calls[0][0];
+    const { state, purpose } = sent;
+    // The server holds the intent tools: none are sent.
+    expect(purpose).toBe('voice_intent');
+    expect(sent).not.toHaveProperty('tools');
     expect(state.utterance).toBe('how is it going?');
     expect(state.recent_utterances).toEqual(['b', 'c', 'd', 'e']);
     expect(JSON.parse(state.task)).toMatchObject({ objective: 'start a Zoom call with Ana', status: 'running', inputs: ['contact'] });
