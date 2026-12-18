@@ -60,9 +60,9 @@ export interface PageWorldState {
   /** What `markFields` saw before a type step's click: the text fields shown
       then and the box of the field the step names. */
   marked?: { id: number; fields: WeakSet<Element>; box: Box } | null;
-  /** Each on-screen element at the last page read: its role, name, centre in
-      page coordinates and the text around it, so a node the page redraws in
-      place keeps its number. */
+  /** The on-screen elements at the last page read whose role and name no
+      other on-screen element shared, with their centre in page coordinates,
+      so a node the page redraws in place keeps its number. */
   lastSeen?: Map<number, SeenElement>;
 }
 
@@ -71,7 +71,6 @@ export interface SeenElement {
   name: string;
   x: number;
   y: number;
-  around: string;
 }
 
 export interface Box {
@@ -405,18 +404,6 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
 
   /* How far a redrawn node's centre may sit from the one it replaces. */
   const REDRAWN_PX = 8;
-  const MAX_AROUND = 80;
-  /* The start of the nearest container's text that says more than the
-     element's own: the card or row around a button. */
-  const textAround = (el: Element): string => {
-    const own = clean(el.textContent, MAX_AROUND);
-    let at = el.parentElement;
-    for (let level = 0; at && level < 4; level += 1, at = at.parentElement) {
-      const text = clean(at.textContent, MAX_AROUND);
-      if (text !== own) return text;
-    }
-    return '';
-  };
 
   /* The element's id in this document, numbering it when it has none yet. */
   const idOf = (el: Element): number => {
@@ -1108,8 +1095,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const snapshot = (maxText: number, maxElements: number) => {
     /* An on-screen element the page dropped since the last read keeps its
        number for a new node drawn in its place, as a person sees the same
-       button: same role, name and centre (within REDRAWN_PX), and the same
-       text around it, which tells a re-sorted card's "Select" apart. */
+       button: same role, name and centre (within REDRAWN_PX), and that role
+       and name on no other on-screen element, then or now. A repeated
+       "Delete" or "Select" gets a new number: the item beside it may have
+       changed, and the approval card shows only the name. */
     const gone = new Map<number, SeenElement>();
     for (const [id, el] of world.ids) {
       if (!el.isConnected) {
@@ -1120,17 +1109,26 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       }
     }
     const centreOf = (box: Box) => ({ x: box.x + box.width / 2 + (win.scrollX || 0), y: box.y + box.height / 2 + (win.scrollY || 0) });
+    const keyOf = (role: string, name: string) => `${role}\u0000${name}`;
+    const countNames = (found: Array<{ el: Element; role: string }>): Map<string, number> => {
+      const counts = new Map<string, number>();
+      for (const { el, role } of found) {
+        const key = keyOf(role, nameOf(el, role));
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      return counts;
+    };
+    let shownNames: Map<string, number> | null = null;
     const adopt = (el: Element, role: string, box: Box): number | undefined => {
       if (!gone.size || world.byElement.has(el)) return undefined;
       const at = centreOf(box);
       let name: string | null = null;
-      let around: string | null = null;
       for (const [id, was] of gone) {
         if (was.role !== role || Math.abs(was.x - at.x) > REDRAWN_PX || Math.abs(was.y - at.y) > REDRAWN_PX) continue;
         name ??= nameOf(el, role);
         if (was.name !== name) continue;
-        around ??= textAround(el);
-        if (was.around !== around) continue;
+        shownNames ??= countNames(onScreen);
+        if (shownNames.get(keyOf(role, name)) !== 1) continue;
         gone.delete(id);
         world.ids.set(id, el);
         world.byElement.set(el, id);
@@ -1187,9 +1185,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         });
       }
     }
+    const seenNames = new Map<string, number>();
+    elements.slice(0, onScreen.length).forEach((entry) => {
+      const key = keyOf(String(entry.role), String(entry.name));
+      seenNames.set(key, (seenNames.get(key) ?? 0) + 1);
+    });
     world.lastSeen = new Map();
-    picked.slice(0, onScreen.length).forEach(({ el, role, box }, index) => {
-      world.lastSeen?.set(Number(elements[index].id), { role, name: String(elements[index].name), ...centreOf(box), around: textAround(el) });
+    picked.slice(0, onScreen.length).forEach(({ role, box }, index) => {
+      const name = String(elements[index].name);
+      if (seenNames.get(keyOf(role, name)) === 1) world.lastSeen?.set(Number(elements[index].id), { role, name, ...centreOf(box) });
     });
     const tables = markGrids(listedEls, elements, onScreen.length);
     const months = markDayGrids(listedEls, elements, picked.map((found) => found.order), onScreen.length, tables.grids.length + 1);

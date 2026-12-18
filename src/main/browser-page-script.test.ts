@@ -1079,6 +1079,16 @@ describe('a node the page redraws in place', () => {
     expect(idOfName(snapshot(world), 'Применить')[0]).not.toBe(before);
   });
 
+  it('gives new numbers to repeated "Delete" buttons when the rows are drawn again', () => {
+    const row = (item: string, y: number) => `<div><span>${item}</span><span><button data-at="600,${y}">Edit</button><button data-at="740,${y}">Delete</button></span></div>`;
+    const world = freshWorld();
+    draw(row('Item A', 100) + row('Item B', 200));
+    const before = idOfName(snapshot(world), 'Delete');
+    // A was deleted elsewhere and the list redrawn: B sits where A was.
+    draw(row('Item B', 100));
+    expect(idOfName(snapshot(world), 'Delete').filter((id) => before.includes(id))).toEqual([]);
+  });
+
   it('gives new numbers to "Select" buttons whose cards were re-sorted under them', () => {
     const card = (flight: string, y: number) => `<div><span>${flight}</span><button data-at="700,${y}">Select</button></div>`;
     const world = freshWorld();
