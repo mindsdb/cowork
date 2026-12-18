@@ -1705,6 +1705,11 @@
       "sharedRepository": "Due cartelle del progetto sono nello stesso repository, quindi non possono lavorare entrambe direttamente nella cartella. Scegli Worktree.",
       "gitUnavailable": "Le attività di codice su Windows richiedono Git. Installa Git per Windows, quindi verifica di nuovo. Se hai scelto un percorso di installazione personalizzato, aggiungi Git a PATH e riavvia l’app."
     },
+    "setupLocal": "Configura Locale",
+    "setupNotice": "Lavora in questa cartella senza Git. Windows può chiedere l’autorizzazione di amministratore. A ogni turno la sandbox offline accede temporaneamente agli attributi delle cartelle superiori.",
+    "setupFailed": "Configurazione della sandbox Windows non riuscita. Controlla la richiesta di Windows e riprova.",
+    "gitOptional": "Per i Worktree installa Git.",
+    "sandboxOnly": "Scegli un livello di autorizzazione con sandbox per Locale.",
     "installGitWindows": "Installa Git per Windows",
     "checkAgain": "Verifica di nuovo",
     "checkFailed": "Impossibile verificare la disponibilità di Git. Riprova."

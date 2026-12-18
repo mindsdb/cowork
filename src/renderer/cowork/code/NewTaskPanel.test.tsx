@@ -65,6 +65,7 @@ vi.mock('./api', () => ({
       last_seen_at: '2026-08-23T09:00:00Z',
       capabilities: { platform: 'windows', architecture: 'x64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['powershell'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: null },
     }] })),
+    setupWindowsLocal: vi.fn(),
     initializeGit: vi.fn(),
     workspaceModes: vi.fn(async () => ({ supported: ['worktree'], default: 'worktree' })),
     computers: vi.fn(async () => ({ items: [{
@@ -260,6 +261,32 @@ describe('NewTaskPanel', () => {
     await act(async () => complete({ supported: [], default: null, worktree_unavailable_code: 'git_unavailable' }));
     expect(screen.getByRole('button', { name: /start task/i })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Install Git for Windows' })).not.toBeInTheDocument();
+  });
+
+  it('retries Windows setup without Git and starts Local only after consent', async () => {
+    const user = userEvent.setup();
+    vi.mocked(codingApi.workspaceModes).mockResolvedValue({ supported: [], default: null,
+      windows_local_setup: true, worktree_unavailable_code: 'git_unavailable' });
+    vi.mocked(codingApi.setupWindowsLocal).mockRejectedValueOnce(new Error('cancelled'))
+      .mockResolvedValueOnce({ supported: ['in_place'], default: 'in_place', windows_local_ready: true,
+        worktree_unavailable_code: 'git_unavailable' });
+    const onCreate = vi.fn(async () => {});
+    render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol"
+      models={models} modelMeta={modelMeta} {...projectProps} selectedProjectId={null} onCreate={onCreate} />);
+    await user.click(screen.getByRole('button', { name: 'Choose folder' }));
+    await waitFor(() => expect(codingApi.workspaceModes).toHaveBeenCalledWith(null, undefined, 'C:\\Users\\Ian & Team\\plain folder'));
+    const setup = await screen.findByRole('button', { name: 'Set up Local' });
+    expect(codingApi.setupWindowsLocal).not.toHaveBeenCalled();
+    await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Fix it');
+    await user.click(setup);
+    expect(await screen.findByText(/Windows sandbox setup failed/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /start task/i })).toBeDisabled();
+    await user.click(setup);
+    expect(await screen.findByText('Local · your folder')).toBeInTheDocument();
+    expect(codingApi.initializeGit).not.toHaveBeenCalled();
+    expect(onCreate).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /start task/i }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ workspaceMode: 'in_place' })));
   });
 
   it('shows Local for a plain folder, initializes Git on request, and explains the first commit', async () => {
