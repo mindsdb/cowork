@@ -33,6 +33,7 @@ const ACCOUNT_KEYS = {
   'mindshub-code-terminal:session-1': 'term-a',
   'mindshub-code-terminal:session-2': 'term-b',
   'cowork.deckCopies.deck-1': '{"pptx":{"status":"ready"}}',
+  'cowork.deckQueue.page-1': '{"at":1,"texts":["copy request"]}',
 };
 
 const UNRELATED_KEYS = {

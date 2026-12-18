@@ -26,10 +26,10 @@ vi.mock('../../../lib/artifactDownload', () => ({ saveArtifactFile: mocks.saveAr
 import { DeckDownloadMenu, DeckExportMenu, DeckExportResult, DeckMenuToasts } from './DeckExportMenu';
 import { ToastProvider } from '../../ui/Toast';
 import { useDeckExport } from './useDeckExport';
-import { deckCopyPrompt, updateDeckCopies } from '../../../lib/deckExport';
+import { deckCopyPrompt } from '../../../lib/deckExport';
 import { ConversationTranscriptsContext } from '../../../lib/chatTranscriptContext';
-import { reportTurnEnd, TURN_STOPPED } from '../../../lib/voice/turnEnds';
-import { provideQueuedTexts, reportQueueDropped } from '../../../lib/queueDrops';
+import { reportTurnEnd, TURN_NOT_SENT, TURN_STOPPED } from '../../../lib/voice/turnEnds';
+import { PAGE_ID, queueChanged, reportQueueDropped } from '../../../lib/queueDrops';
 
 const DECK = { id: 'c'.repeat(32), slug: 'retro-cccccccc', title: 'Retro', projectId: 'p1', mtime: 1000 };
 const ALL = ['pdf', 'pptx', 'google-slides'];
@@ -271,101 +271,52 @@ const keptFromAnotherPage = (extra = {}) => window.localStorage.setItem(`cowork.
   pptx: { format: 'pptx', status: 'running', prompt, before: 0, startedAt: Date.now(), chatId: 'chat-1', page: 'gone', ...extra },
 }));
 
-// Another tab's page, still holding the copy in its queue, says so.
-const beatFromAnotherTab = () => updateDeckCopies(DECK.id, (stored) => ({ ...stored, pptx: { ...stored.pptx, heldAt: Date.now() } }));
+// The pages the browser says are open, by their lock.
+const openPages = (...pages) => Object.defineProperty(window.navigator, 'locks', {
+  configurable: true,
+  value: {
+    request: () => new Promise(() => {}),
+    query: async () => ({ held: pages.map((page) => ({ name: `cowork.page.${page}` })) }),
+  },
+});
+// What another page's queue said it held, last.
+const heldBy = (page, texts) => window.localStorage.setItem(`cowork.deckQueue.${page}`, JSON.stringify({ at: Date.now(), texts }));
+const pptxPrompt = () => deckCopyPrompt(DECK, 'pptx');
+const idleChat = [{ role: 'user', content: 'something else' }, { role: 'assistant', content: 'done' }];
 
 describe('a copy waiting in a queue', () => {
-  it('ends as Didn\'t finish once the page that queued it is gone (a reload)', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      keptFromAnotherPage({ queued: true, heldAt: Date.now() });
-      render(<Page chat={[{ role: 'user', content: 'something else' }, { role: 'assistant', content: 'done' }]} startCopy={sendToChat()} />);
-      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
-      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
-      expect(screen.getByRole('button', { name: /^Export/ })).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+  afterEach(() => { queueChanged([]); });
+
+  it('ends as Didn\'t finish once the page whose queue held it is gone (a reload)', async () => {
+    openPages();
+    keptFromAnotherPage({ page: 'gone', started: true });
+    heldBy('gone', [pptxPrompt()]);
+    render(<Page chat={idleChat} startCopy={sendToChat()} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Export/ })).toBeInTheDocument());
     expect(await rows()).toEqual([
       'PDFInstantSave', "PowerPointDidn't finishTry again", 'Google SlidesAbout a minuteMake',
     ]);
   });
 
-  it('keeps waiting while another tab still holds it, whatever this tab\'s chat shows', async () => {
+  it('keeps waiting while the page holding it is open, with its viewer closed or its tab hidden', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      keptFromAnotherPage({ queued: true, heldAt: Date.now() });
-      render(<Page chat={[{ role: 'user', content: 'something else' }, { role: 'assistant', content: 'done' }]} startCopy={sendToChat()} />);
-      for (let i = 0; i < 30; i += 1) {
-        await act(async () => { beatFromAnotherTab(); await vi.advanceTimersByTimeAsync(2_000); });
-      }
+      openPages('other');
+      keptFromAnotherPage({ page: 'other', started: true });
+      heldBy('other', [pptxPrompt()]);
+      render(<Page chat={idleChat} startCopy={sendToChat()} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(11 * 60_000); });
       expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('says in its record whether this page\'s queue holds it or has sent it', async () => {
-    const pptxPrompt = deckCopyPrompt(DECK, 'pptx');
-    let held = [pptxPrompt];
-    const stop = provideQueuedTexts(() => held);
-    try {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      render(<Page chat={[{ role: 'user', content: 'something else' }, { role: '_streaming' }]} startCopy={sendToChat()} />);
-      await userEvent.click(screen.getByRole('button', { name: /export/i }));
-      await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
-      const kept = () => JSON.parse(window.localStorage.getItem(`cowork.deckCopies.${DECK.id}`)).pptx;
-      await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
-      expect(kept().queued).toBe(true);
-      held = [];
-      await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
-      expect(kept().queued).toBe(false);
-    } finally {
-      vi.useRealTimers();
-      stop();
-    }
-  });
-
-  it('isn\'t failed by a Stop of the turn it waits behind when Stop leaves it queued', async () => {
-    const startCopy = sendToChat();
-    render(<Page chat={[{ role: 'user', content: 'something else' }, { role: '_streaming' }]} startCopy={startCopy} />);
-    await userEvent.click(screen.getByRole('button', { name: /export/i }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
-    // Another tab's Stop: this tab's queue keeps the copy, which runs next.
-    await act(async () => {
-      reportTurnEnd(['chat-1'], { error: TURN_STOPPED });
-      await new Promise((resolve) => { setTimeout(resolve, 50); });
-    });
-    expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
-  });
-
-  it('is made in the chat when the running task takes it (Add to task)', async () => {
-    render(<Page chat={[{ role: 'user', content: 'something else' }, { role: '_streaming' }]} startCopy={sendToChat()} />);
-    await userEvent.click(screen.getByRole('button', { name: /export/i }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
-    act(() => { reportQueueDropped('chat-1', [{ text: deckCopyPrompt(DECK, 'pptx') }], { taken: true }); });
-    expect(await screen.findByText("See this deck's chat for the copy.")).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Export/ })).toBeInTheDocument();
-  });
-});
-
-describe('a copy sent to a chat this page can\'t see', () => {
-  it('stays Making… in a tab that never sees the turn another tab started', async () => {
+  it('is not lost when its page sent it before going, even while its chat loads', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      keptFromAnotherPage({ queued: false, heldAt: Date.now() });
-      render(<Page chat={[{ role: 'user', content: 'something else' }, { role: 'assistant', content: 'done' }]} startCopy={sendToChat()} />);
-      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('stays Making… after a reload while its chat is not loaded yet', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      keptFromAnotherPage({ queued: false, heldAt: Date.now() });
+      openPages();
+      keptFromAnotherPage({ page: 'gone', started: true });
       render(<Page chat={[]} startCopy={sendToChat()} />);
       await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
       expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
@@ -374,14 +325,86 @@ describe('a copy sent to a chat this page can\'t see', () => {
     }
   });
 
+  it('is stored as held while this page\'s queue holds it, and no longer once it leaves', async () => {
+    openPages(PAGE_ID);
+    render(<Page chat={[{ role: 'user', content: 'something else' }, { role: '_streaming' }]} startCopy={sendToChat()} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+    const stored = () => JSON.parse(window.localStorage.getItem(`cowork.deckQueue.${PAGE_ID}`) || 'null');
+    act(() => { queueChanged(['another message', pptxPrompt()]); });
+    expect(stored().texts).toEqual([pptxPrompt()]);
+    act(() => { queueChanged(['another message']); });
+    expect(stored()).toBeNull();
+  });
+
+  it('isn\'t failed by a Stop of the turn it waits behind when Stop leaves it queued', async () => {
+    openPages(PAGE_ID);
+    render(<Page chat={[{ role: 'user', content: 'something else' }, { role: '_streaming' }]} startCopy={sendToChat()} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+    act(() => { queueChanged([pptxPrompt()]); });
+    // Another tab's Stop: this tab's queue keeps the copy, which runs next.
+    await act(async () => {
+      reportTurnEnd(['chat-1'], { error: TURN_STOPPED });
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+    });
+    expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+  });
+
+  it('ends as Didn\'t finish when its chat couldn\'t send it after it left the queue', async () => {
+    openPages(PAGE_ID);
+    render(<Page chat={idleChat} startCopy={sendToChat()} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+    act(() => { reportTurnEnd(['chat-1'], { error: TURN_NOT_SENT }); });
+    expect(await screen.findByText(/Couldn't make the copy/)).toBeInTheDocument();
+  });
+
+  it('is made in the chat when the running task takes it', async () => {
+    render(<Page chat={[{ role: 'user', content: 'something else' }, { role: '_streaming' }]} startCopy={sendToChat()} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+    act(() => { reportQueueDropped('chat-1', [{ text: pptxPrompt() }], { taken: true }); });
+    expect(await screen.findByText("See this deck's chat for the copy.")).toBeInTheDocument();
+  });
+});
+
+describe('a copy sent to a chat this page can\'t see', () => {
+  it('stays Making… in a tab that never sees the turn another tab started', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      openPages('other');
+      keptFromAnotherPage({ page: 'other', started: true });
+      render(<Page chat={idleChat} startCopy={sendToChat()} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('counts a Stop of its turn as a failure in a viewer that doesn\'t follow its chat', async () => {
-    keptFromAnotherPage({ queued: false, heldAt: Date.now() });
+    openPages('other');
+    keptFromAnotherPage({ page: 'other', started: true });
     render(<Page unfollowed chat={[]} startCopy={sendToChat()} />);
     await act(async () => {
       reportTurnEnd(['chat-1'], { error: TURN_STOPPED });
       await new Promise((resolve) => { setTimeout(resolve, 50); });
     });
     expect(await screen.findByText(/Couldn't make the copy/)).toBeInTheDocument();
+  });
+
+  it('isn\'t failed by a Stop while its request is still on its way to the chat', async () => {
+    openPages(PAGE_ID);
+    const pending = vi.fn((_prompt, { onTarget }) => { onTarget('chat-1'); return new Promise(() => {}); });
+    render(<Page unfollowed chat={[]} startCopy={pending} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+    await act(async () => {
+      reportTurnEnd(['chat-1'], { error: TURN_STOPPED });
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+    });
+    expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
   });
 });
 

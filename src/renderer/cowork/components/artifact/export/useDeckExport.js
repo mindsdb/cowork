@@ -25,8 +25,8 @@ import { saveArtifactFile } from '../../../lib/artifactDownload';
 import { trackDataSourceConnected } from '../../../lib/analytics';
 import { connectViaWebRedirect } from '../../../lib/connectViaWebRedirect';
 import { reportDownloaded } from '../../../lib/artifactShareAnalytics';
-import { isQueuedHere, onQueueDropped } from '../../../lib/queueDrops';
-import { TURN_STOPPED, waitForTurnEnd } from '../../../lib/voice/turnEnds';
+import { isHeldBy, onQueueDropped, PAGE_ID, pageAlive, subscribeHeld, watchQueued } from '../../../lib/queueDrops';
+import { TURN_NOT_SENT, TURN_STOPPED, waitForTurnEnd } from '../../../lib/voice/turnEnds';
 import {
   AGENT_DECK_EXPORTS, artifactDeckExports, currentEarlierCopy, deckCopiesSnapshot, deckCopyIsCurrent, deckCopyOutcome,
   deckCopyPrompt, deckRowState, driveCannotConnect, isAgentDeckExport, settleDeckCopy, subscribeDeckCopies,
@@ -44,15 +44,8 @@ const NOTICE_MS = 6_000;
 const UNSEEN_COPY_MS = 10 * 60_000;
 /** A finished copy's message shows only in the visit it finished in. */
 const VISIT_STARTED_AT = Date.now();
-/**
- * This page load. A busy chat's queue lives in the page that queued the
- * prompt and is lost with it (a reload, a closed tab), so while the copy waits
- * there that page says so, every HELD_BEAT_MS, in the copy's record.
- */
-const PAGE_ID = `${VISIT_STARTED_AT}-${Math.random().toString(36).slice(2)}`;
-const HELD_BEAT_MS = 2_000;
-/** A copy still queued whose page has stopped saying so for this long was lost with it. */
-const HELD_STALE_MS = 15_000;
+/** How often a viewer asks whether the page holding a queued copy is still open. */
+const OWNER_CHECK_MS = 5_000;
 /** The time, for handlers and timers; never read while rendering. */
 const now = () => Date.now();
 
@@ -196,7 +189,7 @@ export function useDeckExport({
     const id = deckId;
     /** @type {DeckCopyRecord} */
     const record = {
-      format, status: 'running', prompt, before: countInChat(prompt), startedAt: now(), entry, page: PAGE_ID, queued: true, heldAt: now(),
+      format, status: 'running', prompt, before: countInChat(prompt), startedAt: now(), entry, page: PAGE_ID,
     };
     updateDeckCopies(id, (stored) => ({ ...stored, [format]: record }));
     setStartedHere(`${id}:${format}:${record.startedAt}`);
@@ -205,6 +198,7 @@ export function useDeckExport({
         ? { ...stored, [format]: { ...stored[format], ...change } }
         : stored
     ));
+    watchQueued(prompt);
     let started;
     try {
       started = await startCopy(prompt, {
@@ -224,6 +218,7 @@ export function useDeckExport({
       setLocalNotice({ deckId: id, at: now(), tone: 'error', text: tr('couldNotStart'), entry });
       return;
     }
+    update({ started: true });
     reportDownloaded(artifact, { entry: 'viewer', kind: 'deck_export', format, exportFrom: entry, copyAction: 'make' });
     setLocalNotice({ deckId: id, at: now(), tone: 'info', text: tr('started'), busy: true, entry });
   };
@@ -351,48 +346,43 @@ export function useDeckExport({
   const promptInChat = !!outcome && (outcome.running || outcome.status !== 'pending');
   const followsChat = !!copyMessages;
 
-  // The page that started a copy says, in its record, whether its queue still
-  // holds the prompt (a busy chat) or has sent it. Read from the queue itself,
-  // never from what a chat shows: another tab never sees a turn it didn't start,
+  // Whether the copy waits in the queue of the page that started it (a busy
+  // chat), as that page's queue last said: read from the queue, never from
+  // what a chat shows, since another tab never sees a turn it didn't start
   // and a chat known only from the task list shows no messages at all.
-  const holds = !!running && running.page === PAGE_ID;
-  const heldFormat = holds ? running.format : null;
-  const heldStartedAt = holds ? running.startedAt : 0;
-  const heldPrompt = holds ? running.prompt : '';
+  const ownerPage = running?.page;
+  const ownerPrompt = running?.prompt || '';
+  const held = useSyncExternalStore(subscribeHeld, () => !!ownerPage && isHeldBy(ownerPage, ownerPrompt));
+  const elsewhere = !!ownerPage && ownerPage !== PAGE_ID;
+  // For a copy another page holds: whether that page is still open.
+  const [owner, setOwner] = useState(/** @type {{ page: string, alive: boolean | null } | null} */ (null));
   useEffect(() => {
-    if (!heldFormat) return undefined;
-    const mark = () => {
-      const queued = isQueuedHere(heldPrompt);
-      updateDeckCopies(deckId, (stored) => {
-        const record = stored[heldFormat];
-        if (record?.status !== 'running' || record.startedAt !== heldStartedAt) return stored;
-        if (!queued && record.queued === false) return stored;
-        return { ...stored, [heldFormat]: { ...record, queued, ...(queued ? { heldAt: now() } : {}) } };
-      });
+    if (!held || !elsewhere || !ownerPage) return undefined;
+    let live = true;
+    const check = () => {
+      void pageAlive(ownerPage).then((alive) => { if (live) setOwner({ page: ownerPage, alive }); });
     };
-    mark();
-    const timer = window.setInterval(mark, HELD_BEAT_MS);
-    window.addEventListener('pagehide', mark);
-    return () => { window.clearInterval(timer); window.removeEventListener('pagehide', mark); };
-  }, [heldFormat, heldStartedAt, heldPrompt, deckId]);
+    check();
+    const timer = window.setInterval(check, OWNER_CHECK_MS);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [held, elsewhere, ownerPage]);
+  // undefined until the browser has answered; null when it can't tell.
+  const ownerAlive = elsewhere ? (owner?.page === ownerPage ? owner.alive : undefined) : true;
 
-  // Still queued in a page that stopped saying so: that page is gone, and its
-  // queue with it, so nothing will send the copy.
-  const lostWithPage = !!running && running.queued === true && running.page !== PAGE_ID && !promptInChat;
+  // Still queued in a page that is gone: its queue went with it, so nothing
+  // will send the copy.
+  const lostWithPage = !!running && held && ownerAlive === false && !promptInChat;
   useEffect(() => {
-    if (!lostWithPage || !running) return undefined;
-    const timer = window.setTimeout(
-      () => finishCopy(deckId, running, { status: 'failed' }),
-      Math.max(0, (running.heldAt || running.startedAt) + HELD_STALE_MS - now()),
-    );
-    return () => window.clearTimeout(timer);
+    if (lostWithPage && running) finishCopy(deckId, running, { status: 'failed' });
   }, [lostWithPage, running, deckId]);
 
   // A copy that left the queue but whose turn this viewer never sees (a chat
   // it doesn't follow, or one not loaded) stops showing as running once it is
   // old enough, and points at the chat, where it still arrives. Measured from
-  // when it started, so a reload can't reset it. One seen running stays.
-  const unseen = !!running && running.queued !== true && !promptInChat;
+  // when it started, so a reload can't reset it. One seen running stays, and
+  // so does one waiting in an open page's queue.
+  const sent = !!running && !held && (!!running.started || elsewhere);
+  const unseen = !!running && !promptInChat && (sent || (held && ownerAlive === null));
   useEffect(() => {
     if (!unseen || !running) return undefined;
     const timer = window.setTimeout(
@@ -405,12 +395,14 @@ export function useDeckExport({
   // Stop ends the copy's turn at once, sometimes before it wrote a reply to
   // read: the app reports every turn's end, and a stopped one says so. It was
   // the copy's turn when the chat shows the copy's prompt, or, for a chat this
-  // viewer doesn't follow, once the copy has left the queue. One still queued
-  // ends when Stop drops it from the queue (onQueueDropped), and runs if Stop
-  // left it there (another tab's Stop, or one queued during the cancel).
-  const stopsCopy = promptInChat || (!followsChat && running?.queued === false);
-  const stopsCopyRef = useRef(false);
-  useEffect(() => { stopsCopyRef.current = stopsCopy; }, [stopsCopy]);
+  // viewer doesn't follow, once the copy was sent. One still queued ends when
+  // Stop drops it from the queue (onQueueDropped), and runs if Stop left it
+  // there (another tab's Stop, or one queued during the cancel). A queued
+  // copy the chat then failed to send ("not sent") ends too.
+  const stopsCopy = promptInChat || (!followsChat && sent);
+  const notSentEndsCopy = followsChat && sent && !promptInChat;
+  const endsRef = useRef({ stopsCopy: false, notSentEndsCopy: false });
+  useEffect(() => { endsRef.current = { stopsCopy, notSentEndsCopy }; }, [stopsCopy, notSentEndsCopy]);
   useEffect(() => {
     if (!running?.chatId) return undefined;
     let waiting = null;
@@ -419,8 +411,12 @@ export function useDeckExport({
       waiting = waitForTurnEnd(running.chatId);
       void waiting.promise.then(({ error }) => {
         if (!live) return;
-        if (error === TURN_STOPPED && stopsCopyRef.current) finishCopy(deckId, running, { status: 'failed' });
-        else wait();
+        const ends = endsRef.current;
+        if ((error === TURN_STOPPED && ends.stopsCopy) || (error === TURN_NOT_SENT && ends.notSentEndsCopy)) {
+          finishCopy(deckId, running, { status: 'failed' });
+        } else {
+          wait();
+        }
       });
     };
     wait();
