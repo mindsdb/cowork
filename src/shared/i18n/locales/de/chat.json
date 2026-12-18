@@ -912,7 +912,12 @@
     "needsCredits": "Laden Sie Guthaben auf, um den Sprachmodus zu nutzen.",
     "needsCreditsMobile": "Der Sprachmodus braucht Guthaben auf Ihrem Konto.",
     "addCredits": "Guthaben aufladen",
-    "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
+    "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+    "stop": "Stopp",
+    "stopListening": "Zuhören beenden und Anruf beenden",
+    "tapForUpdate": "Tippen für ein gesprochenes Update",
+    "activityStep": "Jetzt: {step}",
+    "activityRequest": "In Arbeit: {request}"
   },
   "connectorDraft": {
     "notSaved": "Connector-Vorlage · nicht gespeichert",

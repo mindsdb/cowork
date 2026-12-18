@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isActingRole, isRiskyControl, riskCategory,
+} from './voice-risky-actions';
+
+describe('isRiskyControl', () => {
+  it('stops at the controls seen to misfire on a Mac: Zoom\'s Phone tab and a "Send me a copy" checkbox', () => {
+    expect(isRiskyControl('AXButton', 'Phone, 4 of 6')).toBe(false);
+    expect(isRiskyControl('AXCheckBox', 'Send me a copy')).toBe(false);
+    expect(isRiskyControl('checkbox', 'Send me a copy')).toBe(false);
+  });
+  it('reads page roles as well as AX roles', () => {
+    expect(isRiskyControl('button', 'Send')).toBe(true);
+    expect(isRiskyControl('link', 'Buy now')).toBe(true);
+    expect(isRiskyControl('textbox', 'Send')).toBe(false);
+  });
+});
+
+describe('isActingRole', () => {
+  it.each(['AXButton', 'AXLink', 'AXMenuItem', 'button', 'link', 'menuitem', 'menubutton', 'menubaritem'])('%j acts', (role) => expect(isActingRole(role)).toBe(true));
+  it.each(['AXTab', 'AXCheckBox', 'AXRow', 'AXTextField', 'tab', 'checkbox', 'row', 'textfield', ''])('%j selects', (role) => expect(isActingRole(role)).toBe(false));
+});
+
+describe('the "Ask before" categories', () => {
+  it.each([
+    ['Delete', 'delete'], ['Delete account', 'delete'], ['Remove', 'delete'], ['Move to Trash', 'delete'], ['Erase', 'delete'], ['Empty Trash', 'delete'], ['Yes, delete', 'delete'], ['Permanently delete', 'delete'], ['Move to Bin', 'delete'], ['Empty Bin', 'delete'], ['Confirm purchase', 'buy'], ['Confirm your order', 'buy'],
+    ['Buy now', 'buy'], ['Place order', 'buy'], ['Order', 'buy'], ['Pay', 'buy'], ['Pay now', 'buy'], ['Check out', 'buy'],
+    ['Send', 'send'], ['Post', 'send'], ['Call', 'send'], ['Meet', 'send'], ['Join', 'send'], ['Video call', 'send'], ['Start Meeting', 'send'],
+  ])('a button %j is %s', (label, category) => {
+    expect(riskCategory('button', label)).toBe(category);
+    expect(riskCategory('AXButton', label)).toBe(category);
+  });
+
+  it.each(['Contacts', 'Order history', 'Call history', 'Callout', 'Search', 'Video'])('a button %j is none', (label) => {
+    expect(riskCategory('button', label)).toBeNull();
+  });
+
+  it('by default only deleting asks: sending, posting, calling, buying and paying go ahead', () => {
+    expect(ASK_BEFORE_DEFAULTS).toEqual({ delete: true, buy: false, send: false });
+    expect(asksBefore('button', 'Delete Note')).toBe('delete');
+    for (const label of ['Send', 'Post', 'Call', 'Buy now', 'Pay']) expect(asksBefore('button', label)).toBeNull();
+  });
+
+  it('each switch makes its own category ask, and only it', () => {
+    expect(asksBefore('button', 'Buy now', { delete: true, buy: true, send: false })).toBe('buy');
+    expect(asksBefore('button', 'Send', { delete: true, buy: true, send: false })).toBeNull();
+    expect(asksBefore('button', 'Send', { delete: false, buy: false, send: true })).toBe('send');
+    expect(asksBefore('button', 'Call', { delete: false, buy: false, send: true })).toBe('send');
+  });
+
+  it('with "Deleting something" off (and the others off), nothing ever asks', () => {
+    const off = { delete: false, buy: false, send: false };
+    for (const label of ['Delete', 'Move to Trash', 'Send', 'Buy now', 'Call']) expect(asksBefore('button', label, off)).toBeNull();
+    // A dry run still stops before them all.
+    expect(isRiskyControl('button', 'Send')).toBe(true);
+  });
+
+  it('reads saved switches, each a boolean, else its default', () => {
+    expect(askBeforeOf(undefined)).toEqual(ASK_BEFORE_DEFAULTS);
+    expect(askBeforeOf({ delete: false, buy: 'yes', send: true, extra: true })).toEqual({ delete: false, buy: false, send: true });
+  });
+});

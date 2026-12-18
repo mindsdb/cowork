@@ -39,6 +39,7 @@ import OrgBrandingFields from './OrgBrandingFields';
 import BrowserSettingsSection from './BrowserSettingsSection';
 import DecisionModelSettingsGroup from './DecisionModelSettingsGroup';
 import VoiceSettingsSection from './VoiceSettingsSection';
+import ComputerSettingsSection, { ComputerHelperNotBuilt } from './ComputerSettingsSection';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 import ComputersSettingsSection from './ComputersSettingsSection';
 import { FACTORY_SECTION_IDS, navItemsForHost, SIDECAR_FREE_SECTION_IDS } from './settingsNavigation';
@@ -2293,6 +2294,24 @@ export default function SettingsView({
         </SettingsGroup>
 
         <BrowserSettingsSection settings={settings} setSetting={setSetting} agentLabel={agentLabel || 'Anton'} signedInToMindsHub={PLATFORM_UI && isSsoConnected} />
+
+        {/* "Talk to your Mac": only on a macOS shell that ships the helper. Its
+            disclosure names the provider the planning role runs on. */}
+        {!host.supportsComputerControl && host.computerHelperMissing && <ComputerHelperNotBuilt />}
+        {host.supportsComputerControl && (
+          <ComputerSettingsSection
+            settings={settings}
+            setSetting={setSetting}
+            agentLabel={agentLabel || 'Anton'}
+            zdr={jevZdrOff}
+            zdrUnknown={zdrStateUnknown}
+            providerName={(() => {
+              const type = providerValueToType(settings.planningProvider) || 'minds-cloud';
+              const card = providers.find((p) => p.type === type);
+              return card ? providerDisplayName(card) : (typeLabels[type] || type);
+            })()}
+          />
+        )}
 
         {/* Voice calls run on MindsHub: only when it is the LLM provider. */}
         {llmViaMindsHub(settings) && <VoiceSettingsSection agentLabel={agentLabel || 'Anton'} zdr={jevZdrOff} zdrUnknown={zdrStateUnknown} />}

@@ -912,7 +912,12 @@
     "needsCredits": "Você precisa adicionar créditos à sua conta para usar o modo de voz.",
     "needsCreditsMobile": "O modo de voz precisa de créditos na sua conta.",
     "addCredits": "Adicionar créditos",
-    "askAdmin": "Peça a um administrador da sua organização para adicionar fundos."
+    "askAdmin": "Peça a um administrador da sua organização para adicionar fundos.",
+    "stop": "Parar",
+    "stopListening": "Parar de ouvir e encerrar a chamada",
+    "tapForUpdate": "Toque para ouvir como está indo",
+    "activityStep": "Agora: {step}",
+    "activityRequest": "Trabalhando em: {request}"
   },
   "connectorDraft": {
     "notSaved": "Modelo de conector · não salvo",

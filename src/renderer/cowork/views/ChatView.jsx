@@ -3014,7 +3014,8 @@ export default function ChatView({
   // A mid-task send holds its queue slot while the server decides (ENG-4194);
   // the running turn already shows it as "Sending…", so the chip appears only
   // if that turn ends first.
-  const shownQueue = queuedMessages.filter((q) => !(q.addonOffer && isStreaming));
+  // A request spoken on a voice call isn't shown as typed (ENG-5766): the call's card shows the work.
+  const shownQueue = queuedMessages.filter((q) => !(q.addonOffer && isStreaming) && q.origin !== 'voice');
   // Memoised so the transcript memos keyed on it hold between renders that
   // leave the messages alone.
   const visibleMessages = useMemo(() => task.messages.filter((m) => m.role !== '_streaming'), [task.messages]);
@@ -3432,7 +3433,7 @@ export default function ChatView({
       {phoneBrowserExpanded && (
         <div className={`phone-browser-strip${needsUser ? ' is-asking' : ''}`}>
           {callLive ? (
-            <VoiceOrb call={phoneCall} onClick={() => setBrowserMinimized(true)} />
+            <VoiceOrb call={phoneCall} onClick={() => { setBrowserMinimized(true); phoneCall.giveUpdate?.(); }} />
           ) : onStartVoiceCall ? (
             <button
               type="button"
@@ -4084,6 +4085,9 @@ export default function ChatView({
               if (m.role === 'user') {
                 // An old quick-edit request: the card after it shows it.
                 if (quickEditPlan.hidden.has(i)) return null;
+                // Spoken on a voice call (`origin: 'voice'`, kept by the
+                // server): Anton got it, but it isn't shown as if typed (ENG-5766).
+                if (m.origin === 'voice') return null;
                 const orphan = isOrphanUser(i);
                 // A question the server never saw has no id; it is removed
                 // locally, by the row itself, once nothing is streaming.
