@@ -102,9 +102,14 @@ describe("look_at_screen's words", () => {
 describe("whether Cowork's own window may show a secret", () => {
   it('is sensitive with Settings open or a password field in the page, and names Settings without reading it', () => {
     expect(ownWindowSensitive(true, null)).toBe(true);
-    expect(ownWindowSensitive(false, { querySelector: () => null })).toBe(false);
-    expect(ownWindowSensitive(false, { querySelector: () => ({}) })).toBe(true);
-    expect(ownWindowSensitive(false, { querySelector: () => { throw new Error('x'); } })).toBe(true);
+    const page = (html) => { const d = document.implementation.createHTMLDocument(''); d.body.innerHTML = html; return d; };
+    expect(ownWindowSensitive(false, page('<input type="text"><input type="search">'))).toBe(false);
+    expect(ownWindowSensitive(false, page('<input type="Password">'))).toBe(true);
+    expect(ownWindowSensitive(false, page('<input type="text" autocomplete="current-password">'))).toBe(true);
+    expect(ownWindowSensitive(false, page('<input autocomplete="new-password">'))).toBe(true);
+    expect(ownWindowSensitive(false, page('<input autocomplete="username">'))).toBe(false);
+    expect(ownWindowSensitive(false, null)).toBe(false);
+    expect(ownWindowSensitive(false, { querySelectorAll: () => { throw new Error('x'); } })).toBe(true);
     expect(coworkInFront({ route: 'task', currentTask: { title: 'Q3' }, settingsOpen: true })).toEqual({ view: 'settings' });
   });
 });

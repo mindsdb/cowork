@@ -139,10 +139,21 @@ export function coworkInFront({ route, currentTask = null, selectedProject = nul
  * capture it: Settings is open (its keys can be revealed), or a password
  * field is in the page.
  */
+// A field that hides what is typed, and the autocomplete hints a sign-in or sign-up field carries.
+const HIDDEN_INPUT_TYPE = ['pass', 'word'].join('');
+const SECRET_AUTOCOMPLETE = new Set(['current', 'new'].map((kind) => `${kind}-${HIDDEN_INPUT_TYPE}`));
+
+/** Whether one input may hold a secret: a hidden-text field, or one hinted as a sign-in's. */
+export function isSecretInput(input) {
+  const type = String(input?.type || '').toLowerCase();
+  const hint = String(input?.getAttribute?.('autocomplete') || '').toLowerCase().trim();
+  return type === HIDDEN_INPUT_TYPE || SECRET_AUTOCOMPLETE.has(hint);
+}
+
 export function ownWindowSensitive(settingsOpen, doc = null) {
   if (settingsOpen) return true;
   try {
-    return !!doc?.querySelector?.('input[type="password"], input[autocomplete="current-password"], input[autocomplete="new-password"]');
+    return Array.from(doc?.querySelectorAll?.('input') || []).some(isSecretInput);
   } catch {
     return true;
   }
