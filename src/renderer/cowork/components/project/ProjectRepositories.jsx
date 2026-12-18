@@ -6,6 +6,10 @@ import { applyCommandDrafts, ProjectResourcesEditor, resourceLocation } from '..
 import { servesFactoryApiVersion } from '../../factory/factoryVersion';
 import { rereadFactoryVersion, useFactoryVersion } from '../../factory/useFactoryVersion';
 import { ProjectConnections } from '../../factory/projects/ProjectConnections';
+import { ClaudeTrustLine } from '../../factory/projects/ClaudeTrustLine';
+import { ClaudeTrustQuestion } from '../../factory/projects/ClaudeTrustQuestion';
+import { claudeTrustQuestionDue, dismissClaudeTrustQuestion, targetKey } from '../../factory/projects/claudeTrust';
+import { useClaudeTrust, useClaudeTrustDismissals } from '../../factory/projects/useClaudeTrust';
 import { FactoryProjectKindsRow } from '../../factory/projectSettings/FactoryProjectKindsRow';
 import { useLibraryFolderOverlap } from '../../factory/projectSettings/FactoryProjectLibraryFolderRow';
 import { useSharedContextDraft } from '../../factory/projectSettings/FactoryProjectSharedContextRow';
@@ -38,7 +42,9 @@ function unparsedCommand(resources, drafts) {
 
 /* onOpenProjectSettings, when given, opens Factory's Project settings in this
    card's place and calls back once it closes, so the card reads the project
-   again; without it, the card's own dialog edits the repositories. */
+   again; without it, the card's own dialog edits the repositories. It is
+   given only while Factory runs the project's agents, so it also turns on
+   the Claude Code trust question and each repository's trust line. */
 export default function ProjectRepositories({ project, connections, onNavigateToConnectors, onOpenProjectKinds, onOpenProjectSettings, allowRepositoryImport = false, suspended = false }) {
   const { t } = useTranslation('code');
   const { t: tFactory } = useTranslation('factory');
@@ -73,6 +79,22 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
   const probeFailed = factoryVersion?.kind === 'failed';
   const supportsConnections = servesFactoryApiVersion(factoryVersion, 2);
   const editing = draft !== null;
+  /* Whether Factory's Project settings, opened from this card, is open. */
+  const [factorySettingsOpen, setFactorySettingsOpen] = useState(false);
+  const trust = useClaudeTrust(project.id, { active: Boolean(onOpenProjectSettings), revision });
+  const trustRows = trust.load.kind === 'ready' ? trust.load.rows : null;
+  const trustDismissals = useClaudeTrustDismissals();
+  /* Set by a repository's Answer, which opens the question again. */
+  const [answering, setAnswering] = useState(false);
+  const questionShown = trustRows !== null && !suspended && !editing && !factorySettingsOpen
+    && (answering || claudeTrustQuestionDue(trustDismissals, project.id, trustRows));
+  /* Every way the question closes keeps the folders it listed out of the
+     next automatic opening, so only a folder listed later opens it again. */
+  const closeQuestion = () => {
+    if (trustRows) dismissClaudeTrustQuestion(project.id, trustRows);
+    setAnswering(false);
+  };
+  const trustRowOf = (resource) => trustRows?.find((row) => targetKey(row.target) === targetKey({ kind: 'repository', target: resource.id }));
 
   useEffect(() => {
     if (!editing) return;
@@ -180,19 +202,25 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
         {resources?.length > 0 && <ul className="m-0 flex w-full list-none flex-col gap-2 p-0">
           {resources.map((resource) => {
             const location = resourceLocation(resource);
+            const trustRow = trustRowOf(resource);
             return <li key={resource.id} className="min-w-0 text-sm text-ink-2">
               <div className="flex flex-wrap items-baseline gap-x-2">
                 <span className="break-all font-medium">{resource.name}</span>
                 {resource.default_branch && <code className="text-xs text-ink-3">{resource.default_branch}</code>}
               </div>
               {location !== resource.name && <code className="block break-all text-xs text-ink-3">{location}</code>}
+              {trustRow && <ClaudeTrustLine row={trustRow} rows={trustRows} place="card"
+                onTrust={(row) => trust.save([{ kind: row.target.kind, target: row.target.target, trusted: true }])}
+                onAnswer={() => setAnswering(true)} />}
             </li>;
           })}
         </ul>}
         {loadError && <Alert variant="danger">{loadError}</Alert>}
-        {resources && <Button size="sm" variant="subtle" disabled={connectionsSaving || resourcesRevision !== revision} onClick={() => (onOpenProjectSettings
-          ? onOpenProjectSettings(() => setRevision((value) => value + 1))
-          : startDraft(resourceProject))}>{t('projectSettings.title')}</Button>}
+        {resources && <Button size="sm" variant="subtle" disabled={connectionsSaving || resourcesRevision !== revision} onClick={() => {
+          if (!onOpenProjectSettings) return startDraft(resourceProject);
+          setFactorySettingsOpen(true);
+          onOpenProjectSettings(() => { setFactorySettingsOpen(false); setRevision((value) => value + 1); });
+        }}>{t('projectSettings.title')}</Button>}
         {loadError && <Button size="sm" variant="subtle" onClick={() => {
           setLoadError(''); setRevision((value) => value + 1);
         }}>{t('repositoryPicker.tryAgain')}</Button>}
@@ -243,6 +271,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
           <Button variant="primary" onClick={save} disabled={saving || cloning || settingsConflict || missingBranch.length > 0 || overlapRefused}>{t('projectSettings.save')}</Button>
         </ModalFooter>
       </Modal>}
+      {questionShown && <ClaudeTrustQuestion projectName={project.name} rows={trustRows} onSave={trust.save} onStale={trust.reread} onClose={closeQuestion} />}
     </RailCard>
     {(probeFailed || (supportsConnections && resources)) && (
       <RailCard title={tFactory('connections.title')} defaultOpen keepMounted>

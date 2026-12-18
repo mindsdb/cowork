@@ -8,7 +8,9 @@
  * menu. The row's work item is its group's bar, so the row doesn't name it.
  * The row grows a second line only for what the columns can't say: what
  * Cowork can't see of the agent, what it started without, its state's own
- * line with Stop now or Force stop beside it, or "Working on your notes,
+ * line with Stop now or Force stop beside it, or with Answer while a Claude
+ * Code agent waits to trust a folder the Project's trust question answers
+ * (ClaudeTrustWaitQuestion), or "Working on your notes,
  * from the tray · 3 min" in a plain line's place while a tray send to the
  * agent is `read` (trayReadingSince), its records line, the cost's notes, a
  * stop request's answer and what waits to be typed into its tab.
@@ -42,7 +44,7 @@
  * stop beside it and the request's answer under it. Its dot shows its state,
  * and it draws no box.
  */
-import { useId, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { useId, useState, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { ChevronDown, ChevronRight, Terminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { cn } from '../../lib/cn';
@@ -57,6 +59,7 @@ import { Tooltip } from '../../components/ui/Tooltip';
 import type { MenuItem } from '../../components/ui/Menu';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { MindsHubAccessNotice, type MindsHubAccess } from '../agent/MindsHubAccess';
+import { answersTrustWait, ClaudeTrustWaitQuestion } from '../projects/ClaudeTrustWait';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { useAgentResume } from '../resume/AgentResume';
 import { SkillRefusal } from '../launch/LaunchChecks';
@@ -76,10 +79,11 @@ import { SendQueueList } from '../queue/SendQueueList';
 import { StopNowResult, useStopRequests, type StopNowOptions, type StopNowState } from '../useStopNow';
 import {
   agentTitle, costAlone, costCell, harnessModel, lineTone, offersStop, offersStopNow, recordsLine, rowLabel, rowStateTime, stateLine,
-  stateWord, stepText, STOP_LINES, stopLineAction, toolsLine, watchLine, writtenPage, type CostCell, type LineTone, type StateTime,
+  stateWord, stepText, STOP_LINES, stopLineAction, toolsLine, trustWaitFolder, watchLine, writtenPage, type CostCell, type LineTone, type StateTime,
   type StopLineAction,
 } from './agentsLabels';
 import { canDeleteRecords, coordinatorOf, type AgentsAttempt, type RowStep } from './agentsModel';
+import { terminalPromptText } from './terminalPromptText';
 import type { AttemptEnd } from './attemptReasons';
 import './agents-list.css';
 
@@ -312,6 +316,8 @@ export function AgentRow({
     : stateLine(t, inbox, agent, now, i18n.language);
   /* A line that only repeats the state's word, as a plain "Failed" does, adds nothing under it. */
   const line = ownLine === state.word ? null : ownLine;
+  /* A prompt's line, which no tray line replaces, sets a trust wait's folder path in code type. */
+  const lineText = terminalPromptText(t, agent) ?? line;
   const tone: LineTone = readingSince ? 'progress' : lineTone(agent.line_code);
   /* The tray line, about the user's own send, wins over the page an Anton
      agent wrote last. */
@@ -340,6 +346,12 @@ export function AgentRow({
     ? { id: 'delete-records', label: t('row.deleteRecords'), danger: true, onClick: () => onDeleteRecords(agent) }
     : { id: 'delete-records', label: t('row.deleteRecordsOnceStopped'), disabled: true });
   const lineAction = stopLineAction(agent.action_code);
+  /* Answer, beside the line of a Claude Code agent waiting to trust a folder
+     the Project's trust question answers. The question stays open whatever
+     the line does meanwhile. */
+  const waitFolder = trustWaitFolder(agent);
+  const answerFolder = !quiet && answersTrustWait(waitFolder) ? waitFolder : null;
+  const [answering, setAnswering] = useState(false);
 
   const stepWords = stepText(t, step);
   const picks = harnessModel(t, agent, models);
@@ -372,7 +384,9 @@ export function AgentRow({
     {tools && <span className="factory-agents__line text-ink-2">{tools}</span>}
     {page ? <PageLine page={page} projectId={agent.project_id} onOpenPage={onOpenPage} />
       : line && <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-        <span className={cn('factory-agents__line', TONE_INK[tone])} data-tray-reading={readingSince ? '' : undefined}>{line}</span>
+        <span className={cn('factory-agents__line', TONE_INK[tone])} data-tray-reading={readingSince ? '' : undefined}>{lineText}</span>
+        {answerFolder && <Button size="xs" className="shrink-0" aria-label={factoryT('claudeTrust.row.answerLabel', { name: answerFolder.name })}
+          onClick={() => setAnswering(true)}>{factoryT('claudeTrust.row.answer')}</Button>}
         {lineAction && <StopLineButton action={lineAction} state={stopState} onStop={options => { void stopNow(options); }} />}
       </span>}
     {artifacts.length > 0 && <ArtifactLinks artifacts={artifacts} onOpenArtifact={onOpenArtifact} />}
@@ -424,7 +438,9 @@ export function AgentRow({
         {stoppable && <span id={stopHintId} hidden>{t('row.stopHint')}</span>}
       </span>
     </>}
-    detail={detail} />{resume.popover}</>;
+    detail={detail} />{resume.popover}
+    {answering && <ClaudeTrustWaitQuestion projectId={agent.project_id} sessionId={agent.session_id} agentName={title}
+      onClose={() => setAnswering(false)} />}</>;
 }
 
 /* A chip the row gives up in a narrow list (agents-list.css): step 1, the

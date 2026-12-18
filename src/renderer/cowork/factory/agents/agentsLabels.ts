@@ -11,7 +11,10 @@ import { effortLabel } from '../../code/reasoning';
 import { formatResetTime, formatUsd } from '../../lib/usageWarnings';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { modelName } from '../agent/agentPage';
-import type { AgentLatestPage, SessionState } from '../../../../shared/factory-contract';
+import type { AgentLatestPage, ClaudeTrustWaitFolder, SessionState } from '../../../../shared/factory-contract';
+import { host } from '../../../platform/host';
+import { displayFolder } from '../../terminal/userTerminalLabels';
+import { TEXT_SLOT } from '../../lib/textSlot';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
 import { dateTitle, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, waitsElsewhere, type Translate } from '../inbox/inboxLabels';
@@ -129,7 +132,7 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
     case 'ended_by_user': return t('line.endedByUser');
     case 'waiting_on_trust':
     case 'waiting_on_setup':
-    case 'waiting_on_approval': return terminalPromptLine(t, agent.line_code);
+    case 'waiting_on_approval': return terminalPromptLine(t, agent);
     case 'waiting_outside': {
       if (!args.reason) return null;
       const left = args.until ? (Date.parse(args.until) - now) / 1000 : 0;
@@ -252,12 +255,57 @@ export function writtenPage(agent: InboxAgent): AgentLatestPage | null {
 /* The lines that send the user to a prompt in the agent's terminal. */
 const TERMINAL_PROMPT_LINES: ReadonlySet<LineCode> = new Set(['waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval']);
 
+/* What a terminal prompt's line reads of an agent's row. */
+export type PromptRow = Pick<InboxAgent, 'harness' | 'line_code' | 'line_args'>;
+
+/* The first folder a Claude Code agent waits to trust at Claude Code's
+   folder-trust prompt (line_args.trust_folder), or null for any other row,
+   a Codex row's trust step and a Claude Code row whose spawn named no folder
+   among them. */
+export function trustWaitFolder(row: PromptRow | null): ClaudeTrustWaitFolder | null {
+  return row !== null && row.harness === 'claude_code' && row.line_code === 'waiting_on_trust' ? row.line_args.trust_folder : null;
+}
+
+/* A trust wait's line, with TEXT_SLOT where the folder goes: "Waiting to
+   trust mindsdb/anton", or "… and 2 more folders". A folder the Project's
+   trust question can't answer reads as its path (`path`), since its name is
+   only the path's last part, and one inside a repository adds the
+   repository the sidecar names (ClaudeTrustWaitFolder.inside): "Waiting to
+   trust ~/code/cowork/docs, inside mindsdb/cowork". */
+export interface TrustWaitLine {
+  readonly words: string;
+  readonly folder: string;
+  readonly path: boolean;
+}
+
+/* The line of a Claude Code agent at its folder-trust prompt whose spawn
+   named the folder (trustWaitFolder), or null for any other row. */
+export function trustWaitLine(t: Translate, row: PromptRow | null): TrustWaitLine | null {
+  const folder = trustWaitFolder(row);
+  if (row === null || folder === null) return null;
+  const more = row.line_args.more_folders;
+  const keys = folder.inside === undefined
+    ? { one: 'line.waitingToTrust', more: 'line.waitingToTrustMore' }
+    : { one: 'line.waitingToTrustInside', more: 'line.waitingToTrustInsideMore' };
+  return {
+    words: t(more > 0 ? keys.more : keys.one, { folder: TEXT_SLOT, count: more, repository: folder.inside }),
+    folder: folder.answerable ? folder.name : displayFolder(folder.folder, host.homeDir),
+    path: !folder.answerable,
+  };
+}
+
 /* The state line of an agent that waits on a prompt in its terminal that
-   opens no ask, as the Agents row and the agent's Chat show it; null for any
-   other line. `t` is the `factoryAgents` translator. */
-export function terminalPromptLine(t: Translate, lineCode: LineCode | null): string | null {
-  switch (lineCode) {
-    case 'waiting_on_trust': return t('line.waitingOnTrust');
+   opens no ask, as plain text; null for any other line. A Claude Code agent
+   at its folder-trust prompt names the folder (trustWaitLine), which the
+   Agents row and the agent's Chat set in code type where it is a path
+   (TerminalPromptText). `t` is the `factoryAgents` translator. */
+export function terminalPromptLine(t: Translate, row: PromptRow | null): string | null {
+  if (row === null) return null;
+  switch (row.line_code) {
+    case 'waiting_on_trust': {
+      const wait = trustWaitLine(t, row);
+      return wait ? wait.words.split(TEXT_SLOT).join(wait.folder) : t('line.waitingOnTrust');
+    }
     case 'waiting_on_setup': return t('line.waitingOnSetup');
     case 'waiting_on_approval': return t('line.waitingOnApproval');
     default: return null;

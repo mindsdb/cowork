@@ -1,0 +1,8 @@
+/* The Claude Code trust question's folder list: the dialog's repository list
+   (.code-project-list in code.css) with no remove button, so a row keeps
+   12 px at its right end for its choice. */
+.claude-trust-list .code-project-resource__row { padding-right: 12px; }
+
+/* A picked Don't trust reads as chosen, on --surface-2 with a --line-2
+   border and --ink text, beside a picked Trust in the primary look. */
+.claude-trust-pick .btn.default[aria-pressed="true"] { border-color: var(--line-2); background: var(--surface-2); color: var(--ink); }

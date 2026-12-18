@@ -56,6 +56,9 @@ const NO_FACTORY_LAUNCH: FactoryLaunchBridge = {
   /* Nor an extra folder: the row adds each pick as the sidecar's Save
      decides, with no warning. */
   checkExtraFolders: async () => null,
+  /* Nor Claude Code's own trust: the Project's question asks about every
+     folder. */
+  readClaudeTrust: async () => null,
 };
 
 /* The launcher as host.ts exposes it, from the preload's `factoryLaunch`

@@ -2167,5 +2167,44 @@
     "triggerElsewhere": "Projeto: {name}. {count, plural, one {# solicitação espera} other {# solicitações esperam}} em outros projetos. Trocar de projeto",
     "needsYou": "{count, plural, one {# solicitação precisa de você} other {# solicitações precisam de você}}",
     "projectSettings": "Configurações do projeto"
+  },
+  "claudeTrust": {
+    "question": {
+      "title": "Confiar nestas pastas para o Claude Code?",
+      "lead": "Os agentes do Claude Code da Factory trabalham nos repositórios e nas pastas extras de {project}. O Claude Code pergunta antes de trabalhar em uma pasta em que você não confiou, em toda sessão nova. Responda aqui uma vez só.",
+      "waitLead": "{agent} aguarda o Claude Code confiar nestas pastas. Salve suas respostas, e o Cowork inicia {agent} de novo no Terminal: com as pastas em que você confia e sem as outras.",
+      "allows": "Confiar permite que o Claude Code, nessa pasta:",
+      "allowsFiles": "leia, edite e execute os arquivos dela;",
+      "allowsSettings": "carregue as configurações de {settings}, os hooks e as skills dela. Um hook executa o próprio código quando uma sessão começa.",
+      "holds": "Sua resposta vale para o seu próprio Claude Code neste Mac, em todas as sessões, não só nas da Factory.",
+      "repositories": "Repositórios",
+      "folders": "Pastas extras",
+      "dontTrust": "Não confiar",
+      "trust": "Confiar",
+      "alreadyTrusted": "O Claude Code já confia nela",
+      "perSession": "Pergunta a cada sessão",
+      "footer": "O Cowork grava a confiança nas configurações do Claude Code quando o próximo agente do Claude Code começa. Mude uma resposta depois pelo cartão Repositórios ou pela linha Pastas extras.",
+      "later": "Agora não",
+      "trustAll": "Confiar em todas",
+      "save": "Salvar respostas",
+      "saveAndStart": "Salvar e iniciar {agent} de novo",
+      "changed": "Uma pasta desta lista não está mais no projeto, então o Cowork leu a lista de novo. Confira suas respostas e salve.",
+      "saveFailed": "Não foi possível salvar suas respostas. Tente de novo.",
+      "readFailed": "Não foi possível ler as pastas deste projeto. Feche e clique em Responder de novo."
+    },
+    "insideLong": "Dentro de {repository}. O Claude Code confia em um repositório inteiro ou em nada, então pergunta sobre esta pasta a cada sessão.",
+    "insideLongUnnamed": "Dentro de um repositório. O Claude Code confia em um repositório inteiro ou em nada, então pergunta sobre esta pasta a cada sessão.",
+    "insideShort": "Dentro de {repository}, então o Claude Code pergunta sobre ela a cada sessão.",
+    "insideShortUnnamed": "Dentro de um repositório, então o Claude Code pergunta sobre ela a cada sessão.",
+    "row": {
+      "notTrusted": "Sem confiança para o Claude Code",
+      "notTrustedFolder": "Sem confiança para o Claude Code. Os agentes do Claude Code começam sem ela.",
+      "trust": "Confiar",
+      "trustLabel": "Confiar em {name} para o Claude Code",
+      "trustFailed": "Não foi possível salvar. Tente de novo.",
+      "asksEachSession": "O Claude Code pergunta a cada sessão",
+      "answer": "Responder",
+      "answerLabel": "Responder se o Claude Code pode trabalhar em {name}"
+    }
   }
 }

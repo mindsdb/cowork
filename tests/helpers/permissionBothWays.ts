@@ -344,9 +344,10 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
     session_id: sessionId, launch_seq: 41, name: `${agent}-12`, flow_agent: agent, work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code',
     launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, mode: 'manual',
     permission_mode: permissionMode, start_line: 'Start work item 12.', memory_md: '', auto_memory_directory: null, plugin_skills: [], sideload_locked: false,
-    extra_folders: [], library_folders: [], read_folders: [],
+    extra_folders: [], library_folders: [], read_folders: [], claude_trust: { trusted_resources: [], declined_resources: [], trusted_folders: [], declined_folders: [] },
   }) as GoCheckAnswer;
   const client = {
+    servesMarker: async () => false,
     goCheck: async ({ session_id }: { session_id: string }) => ({
       ok: true as const, answer: answer(session_id), target: { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'g' },
     }),
@@ -374,6 +375,12 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
     }),
     releaseWorktrees: async () => ({ skipped: null, removed: ['wt_1'], error: null }),
     mainCheckoutRoot: (folder) => layout.mainCheckoutRoot(folder),
+    /* No answer reaches these launches, so nothing may record Claude Code
+       folder trust: a call fails the launch. */
+    claudeTrust: {
+      gitRoots: async () => { throw new Error('no folder trust in this run'); },
+      record: async () => { throw new Error('no folder trust in this run'); },
+    },
     readPermissionKeys: ({ workingFolder, mainCheckoutRoot, env }) => readClaudePermissionKeys({
       ...claudeConfigLocations(env, '/nonexistent-home'), workingFolder, mainCheckoutRoot, managedDir: layout.managed,
     }),
@@ -695,7 +702,7 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
     session_id: sessionId, launch_seq: 41, name: `${cell.agent}-12`, flow_agent: cell.agent, work_item_id: workItemId, harness: 'claude_code',
     launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, mode: 'manual', permission_mode: null,
     start_line: 'Start work item 12.', memory_md: '', auto_memory_directory: null, plugin_skills: SIDELOAD_SKILLS, sideload_locked: cell.locked,
-    extra_folders: [], library_folders: [], read_folders: [],
+    extra_folders: [], library_folders: [], read_folders: [], claude_trust: { trusted_resources: [], declined_resources: [], trusted_folders: [], declined_folders: [] },
   }) as GoCheckAnswer;
   const relaunchAnswer = async (sessionId: string) => {
     const folder = await folderFor(sessionId);
@@ -705,9 +712,11 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
       model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
       permission_mode: null, conversation_empty: false, memory_md: '', auto_memory_directory: null, plugin_skills: SIDELOAD_SKILLS, sideload_locked: cell.locked,
       tab_open: true, ports: {}, start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, extra_folders: [], library_folders: [], read_folders: [],
+      claude_trust: { trusted_resources: [], declined_resources: [], trusted_folders: [], declined_folders: [] },
     };
   };
   const client = {
+    servesMarker: async () => false,
     goCheck: async ({ session_id }: { session_id: string }) => ({
       ok: true as const, answer: answer(session_id), target: { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'g' },
     }),
@@ -743,6 +752,12 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
     folderExists: async () => true,
     realpath: (path: string) => realpath(path),
     mainCheckoutRoot: (folder: string) => mainCheckoutRoot(folder),
+    /* No answer reaches these launches, so nothing may record Claude Code
+       folder trust: a call fails the launch. */
+    claudeTrust: {
+      gitRoots: async () => { throw new Error('no folder trust in this run'); },
+      record: async () => { throw new Error('no folder trust in this run'); },
+    },
     readPermissionKeys: ({ workingFolder, mainCheckoutRoot: checkout, env: tabEnv }: { workingFolder: string; mainCheckoutRoot: string | null; env: Readonly<Record<string, string>> }) =>
       readClaudePermissionKeys({ ...claudeConfigLocations(tabEnv, home), workingFolder, mainCheckoutRoot: checkout, managedDir: managed }),
     telemetryChoice: async () => 'cowork',

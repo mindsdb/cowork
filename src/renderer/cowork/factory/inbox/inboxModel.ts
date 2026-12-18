@@ -19,9 +19,9 @@ import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from 
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
   ASK_ID_MAX_CHARS, FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, KEPT_ACTIONS, KEPT_CUTS, KEPT_SHOWS, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS,
-  isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
+  CLAUDE_TRUST_TARGET_KINDS, isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
-  type CloseHandoff, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
+  type ClaudeTrustWaitFolder, type CloseHandoff, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
   type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
@@ -122,6 +122,12 @@ export interface LineArgs {
   until: string | null;
   /* A cause this build doesn't name reads as null. */
   cause: WrapUpCause | null;
+  /* Only with a Claude Code row's waiting_on_trust: the first folder its
+     process asks to trust, and how many more it asks about after it. null
+     and 0 from a sidecar older than the fields, from a spawn that named no
+     folder, and for a folder kind this build doesn't know. */
+  trust_folder: ClaudeTrustWaitFolder | null;
+  more_folders: number;
 }
 
 /* An agent as the snapshot's `sessions` part carries it (SessionRow). The
@@ -580,6 +586,19 @@ export function optionalTexts(value: unknown): string[] | null {
   return value === undefined || value === null ? null : texts(value);
 }
 
+function trustWaitFolder(value: unknown): ClaudeTrustWaitFolder | null {
+  if (value === undefined || value === null) return null;
+  const folder = record(value);
+  const kind = known(CLAUDE_TRUST_TARGET_KINDS, text(folder.kind));
+  if (kind === null) return null;
+  const inside = optionalText(folder.inside);
+  return {
+    kind, target: text(folder.target), name: text(folder.name), folder: text(folder.folder),
+    library: boolean(folder.library), working: boolean(folder.working), answerable: boolean(folder.answerable),
+    ...(inside === null ? {} : { inside }),
+  };
+}
+
 function lineArgs(value: unknown): LineArgs {
   const args = value === undefined || value === null ? {} : record(value);
   return {
@@ -589,6 +608,8 @@ function lineArgs(value: unknown): LineArgs {
     reason: optionalText(args.reason),
     until: optionalStamp(args.until),
     cause: known(WRAP_UP_CAUSES, optionalText(args.cause)),
+    trust_folder: trustWaitFolder(args.trust_folder),
+    more_folders: args.more_folders === undefined || args.more_folders === null ? 0 : count(args.more_folders),
   };
 }
 

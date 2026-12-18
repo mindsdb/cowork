@@ -1,5 +1,6 @@
 import { isAbsolute, posix, win32 } from 'node:path';
 import {
+  CLAUDE_TRUST_WAIT_MARKER,
   CODEX_CONVERSATION_ID_PATTERN,
   CODEX_HOME_MAX_CHARS,
   ENGINE_RECORDS_DELETED,
@@ -67,7 +68,8 @@ import {
   decodedHeader, refusedSkill, refusedSkillDependency, type EndAgentResult, type RelaunchNoReason, type WriteUnansweredReason, type WriteUnavailableReason,
 } from '../../shared/factory-launch';
 export { refusedSkill } from '../../shared/factory-launch';
-import { SESSION_RESUME_MISSING_TRANSCRIPT_PATH } from '../../shared/factory-resume';
+import { isResumeSignal, SESSION_RESUME_MISSING_TRANSCRIPT_PATH, SESSION_RESUME_SIGNAL_PATH, type ResumeSignal } from '../../shared/factory-resume';
+import { parseClaudeTrust } from './claude-trust';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { UI_LOCALE_HEADER, type SupportedLocale } from '../../shared/i18n/locales';
 
@@ -233,7 +235,19 @@ export interface LaunchClient {
   /* Reopens an ended hosted writer with a Proposed tray send's notes, on the
      user's recorded go (HOSTED_TAB_REOPEN_PATH). It reads as the relaunch. */
   reopen(sessionId: string, body: TrayReopenRequest, launchSeq: number): Promise<ReopenResult>;
+  /* Whether the proven sidecar lists `marker` among the Factory API markers
+     it speaks (GET FACTORY_API_VERSION_PATH), read once per sidecar run.
+     False when no proven sidecar answered with a readable list. */
+  servesMarker(marker: string): Promise<boolean>;
+  /* The session's launch and state as the sidecar's projection holds them
+     now (SESSION_RESUME_SIGNAL_PATH), or null when no proven sidecar
+     answered with a readable signal. */
+  resumeSignal(sessionId: string): Promise<ResumeSignal | null>;
 }
+
+/* The route that answers the sidecar's Factory API markers
+   (FACTORY_VERSION_PATH in src/renderer/cowork/factory/factoryVersion.js). */
+export const FACTORY_API_VERSION_PATH = '/api/v1/factory/version';
 
 const GO_CHECK_TIMEOUT_MS = GO_CHECK_TIMEOUT_SECONDS * 1000;
 const CALL_TIMEOUT_MS = 10_000;
@@ -400,8 +414,9 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
   const libraryFolders = parseLibraryFolders(b.library_folders);
+  const claudeTrust = parseClaudeTrust(b.claude_trust);
   const readFolders = parseReadFolders(b.read_folders);
-  if (!extraFolders || !libraryFolders || !readFolders) return null;
+  if (!extraFolders || !libraryFolders || !claudeTrust || !readFolders) return null;
   return {
     session_id: sessionId,
     launch_seq: b.launch_seq,
@@ -427,6 +442,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     ...(typeof b.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: b.factory_plugin_enabled }),
     sideload_locked: b.sideload_locked,
     extra_folders: extraFolders,
+    claude_trust: claudeTrust,
     library_folders: libraryFolders,
     read_folders: readFolders,
   };
@@ -521,13 +537,20 @@ export function parseHeldPlanGo(value: unknown): HeldPlanGo | undefined {
   return { permission_mode: value.permission_mode, line, note: note !== null && note.trim() !== '' ? note : null };
 }
 
+/* A relaunch's start line as a CLI argument takes it: text with a word and
+   no NUL. */
+function startLineText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '' && !value.includes('\0');
+}
+
 /* The relaunch's yes, only when every field has the contract's type and it
    names the session the request named. The folders are absolute, the
    conversation id is its harness's form and the name holds no NUL, since
    they become the CLI's arguments. The agent and its work item pair as the
    go check's answer pairs them. Each harness's answer takes its own efforts
-   and leaves the other harness's fields empty. A Codex answer carries at
-   most one of a trust step and a start line, and a pick hint only when it
+   and leaves the other harness's fields empty. A Claude Code answer
+   carries a start line only with an empty conversation, and a Codex answer
+   at most one of a trust step and a start line, and a pick hint only when it
    opens Codex's picker. A Codex answer's plan_approved, which lets the
    resume take the agent's after-approval setting, holds only for an
    ask-first agent that writes code and resumes its conversation by id,
@@ -554,8 +577,9 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
   const libraryFolders = parseLibraryFolders(b.library_folders);
+  const claudeTrust = parseClaudeTrust(b.claude_trust);
   const readFolders = parseReadFolders(b.read_folders);
-  if (!extraFolders || !libraryFolders || !readFolders) return null;
+  if (!extraFolders || !libraryFolders || !claudeTrust || !readFolders) return null;
   const startLine = b.start_line ?? null;
   const trustStep = b.trust_step ?? false;
   const askFirst = b.ask_first ?? false;
@@ -564,7 +588,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (typeof trustStep !== 'boolean' || typeof askFirst !== 'boolean' || typeof planApproved !== 'boolean' || !stringOrNull(pickHint)) return null;
   const fields = {
     session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, cwd: b.cwd, worktree: b.worktree,
-    extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, library_folders: libraryFolders, read_folders: readFolders, model: b.model,
+    extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, claude_trust: claudeTrust, library_folders: libraryFolders, read_folders: readFolders, model: b.model,
     conversation_empty: b.conversation_empty,
     memory_md: b.memory_md, auto_memory_directory: b.auto_memory_directory, plugin_skills: pluginSkills,
     ...(typeof b.plugin_skills_next === 'number' && { plugin_skills_next: b.plugin_skills_next }),
@@ -584,7 +608,10 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (!isSessionId(b.harness_session_id) || typeof b.ultracode !== 'boolean' || !stringOrNull(b.resume_model)) return null;
     if (!harnessOffers(effort) || !harnessOffers(resumeEffort)) return null;
     if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
-    if (startLine !== null || trustStep || pickHint !== null) return null;
+    if (trustStep || pickHint !== null) return null;
+    /* Start again's start line starts a fresh session, so it comes only
+       with an empty conversation. */
+    if (startLine !== null && (!startLineText(startLine) || !b.conversation_empty)) return null;
     /* The sidecar sends an approved plan only for a writer whose go asked first in the Inbox. */
     if (planApproved && (!askFirst || !writesCode(b.flow_agent))) return null;
     const heldPlanGo = parseHeldPlanGo(b.held_plan_go);
@@ -594,7 +621,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
       ...(typeof b.project_id === 'string' && { project_id: b.project_id }), harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
       resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
       permission_mode: b.permission_mode, ...(heldPlanGo && { held_plan_go: heldPlanGo }),
-      start_line: null, trust_step: false, ask_first: askFirst, plan_approved: planApproved, pick_hint: null,
+      start_line: startLine, trust_step: false, ask_first: askFirst, plan_approved: planApproved, pick_hint: null,
     };
   }
   if (b.harness !== 'codex_tab' || !conversationIdOrNull(b.harness, b.harness_session_id)) return null;
@@ -602,7 +629,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   const resumeEffort = { harness: b.harness, effort: b.resume_effort } as const;
   if (!harnessOffers(effort) || !harnessOffers(resumeEffort)) return null;
   if (b.ultracode !== false || b.resume_model !== null || b.permission_pick !== null || b.permission_mode !== null) return null;
-  if (startLine !== null && (typeof startLine !== 'string' || startLine.trim() === '' || startLine.includes('\0'))) return null;
+  if (startLine !== null && !startLineText(startLine)) return null;
   if (trustStep && startLine !== null) return null;
   if (planApproved && (!askFirst || !writesCode(b.flow_agent) || b.harness_session_id === null || trustStep || startLine !== null)) return null;
   if (pickHint !== null && (b.harness_session_id !== null || startLine !== null || trustStep)) return null;
@@ -796,6 +823,32 @@ export async function reportMissingTranscript(
 export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
   const goCheckTimeoutMs = deps.goCheckTimeoutMs ?? GO_CHECK_TIMEOUT_MS;
   const callTimeoutMs = deps.callTimeoutMs ?? CALL_TIMEOUT_MS;
+  /* Each sidecar run's markers, by its generation. A read that failed is
+     not kept, so the next call asks again. */
+  const servedMarkers = new Map<string, Promise<readonly string[] | null>>();
+
+  /* The markers the proven sidecar lists, or null when it answered no
+     readable list. */
+  async function readMarkers(): Promise<readonly string[] | null> {
+    const sent = await callSidecar(deps, { method: 'GET', path: FACTORY_API_VERSION_PATH, timeoutMs: callTimeoutMs });
+    if (sent.kind !== 'response' || !sent.response.ok) return null;
+    const body = await readJson(sent.response);
+    const markers = isRecord(body) ? body.factory_api_markers : undefined;
+    return Array.isArray(markers) && markers.every((marker) => typeof marker === 'string') ? markers : null;
+  }
+
+  async function servesMarker(marker: string): Promise<boolean> {
+    const target = deps.sidecar();
+    if (!target) return false;
+    let read = servedMarkers.get(target.generation);
+    if (!read) {
+      read = readMarkers();
+      servedMarkers.set(target.generation, read);
+    }
+    const markers = await read;
+    if (markers === null && servedMarkers.get(target.generation) === read) servedMarkers.delete(target.generation);
+    return markers !== null && markers.includes(marker);
+  }
 
   /* The sidecar's answer, or null when there is no proven sidecar or the
      call got no answer: a timeout, a refused redirect or a transport failure. */
@@ -964,10 +1017,12 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
     launchFailed: (sessionId, reason, askId, expectedOpenedSeq) => call('POST', sessionPath(LAUNCH_FAILED_PATH, sessionId), {
       reason, ask_id: askId, expected_opened_seq: expectedOpenedSeq,
     }),
-    async putHostedTab(sessionId, { knownExit, project_skills_off, ...body }, seq) {
+    async putHostedTab(sessionId, { knownExit, project_skills_off, trust_folders, ...rest }, seq) {
       const headers = launchHeaders(seq);
       if (project_skills_off === true) headers[PROJECT_SKILLS_OFF_HEADER] = '1';
       if (knownExit) headers[KNOWN_EXIT_HEADER] = JSON.stringify(knownExit);
+      /* A sidecar without the marker refuses a field it doesn't know. */
+      const body = trust_folders !== undefined && await servesMarker(CLAUDE_TRUST_WAIT_MARKER) ? { ...rest, trust_folders } : rest;
       const response = await send('PUT', sessionPath(HOSTED_TAB_PATH, sessionId), body, headers);
       if (!response) return { ok: false, status: null, launchEnded: false };
       if (response.ok) {
@@ -1007,6 +1062,13 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
     async reopen(sessionId, body, seq) {
       const result = await postRelaunch(HOSTED_TAB_REOPEN_PATH, sessionId, body, seq, json => (isRecord(json) ? json.launch : undefined));
       return result.ok ? { ok: true, answer: result.answer, send: isRecord(result.json) ? result.json.send : undefined } : result;
+    },
+    servesMarker,
+    async resumeSignal(sessionId) {
+      const response = await send('GET', sessionPath(SESSION_RESUME_SIGNAL_PATH, sessionId), undefined, { [FACTORY_SIGNED_IN_HEADER]: '1' });
+      if (!response?.ok) return null;
+      const signal = await readJson(response);
+      return isResumeSignal(signal) ? signal : null;
     },
   };
 

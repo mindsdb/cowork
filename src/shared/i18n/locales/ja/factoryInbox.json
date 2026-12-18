@@ -777,6 +777,8 @@
       "linear_update": "{agent} が Linear での {target} の更新を求めています"
     },
     "trust_pending": "{agent} のターミナルで信頼の確認に答えてください",
+    "trustPendingFolder": "{agent} が {target} の信頼を待っています",
+    "trustPendingFolders": "{count, plural, other {{agent} が {target} とほか # 個のフォルダーの信頼を待っています}}",
     "setup_pending": "{agent} のターミナルで Claude Code のセットアップを完了してください",
     "waiting": "{agent} があなたを待っています",
     "report": {

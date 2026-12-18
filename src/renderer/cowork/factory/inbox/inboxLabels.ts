@@ -254,6 +254,13 @@ function names(params: InboxNewLineParams, value: NamedValue): boolean {
   return typeof named === 'string' ? named.trim() !== '' : Boolean(named?.length);
 }
 
+/* A Claude Code agent's trust_pending line that names the folder it waits
+   to trust, "Build waits to trust mindsdb/anton", with "and 2 more folders"
+   when the sidecar counts more. Without a folder it reads as before. */
+function trustPendingKey(params: InboxNewLineParams): string {
+  return params.count ? 'trustPendingFolders' : 'trustPendingFolder';
+}
+
 /* A New row's one line on what changed, such as "Build asks to run npm
    test" or "PR #812 merged", or null for a code this build doesn't know or
    a line that lacks its value.
@@ -264,7 +271,8 @@ export function newLineText(t: Translate, line: NewLine): string | null {
   const required = code === null ? undefined : REQUIRED[code];
   if (code === null || (required && params[required] === undefined)) return null;
   const unnamed = UNNAMED[code];
-  const key = unnamed && !names(params, unnamed.needs) ? unnamed.key : code;
+  const key = code === 'trust_pending' && names(params, 'target') ? trustPendingKey(params)
+    : unnamed && !names(params, unnamed.needs) ? unnamed.key : code;
   const agentName = (agent: FlowAgent | undefined) => (agent ? t('agents.' + agent) : t('workItemPage.activity.anAgent'));
   return t('newLine.' + key, {
     ...params, agent: agentName(params.agent), other_agent: agentName(params.other_agent),

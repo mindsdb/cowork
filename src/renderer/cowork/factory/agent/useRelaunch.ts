@@ -40,7 +40,7 @@ export interface Relaunch extends ResumeRefusal {
   relaunch(): Promise<void>;
 }
 
-const NO_REFUSAL: ResumeRefusal = { reason: null, missingFolder: null, libraryOverlap: null, refusedSkill: null, dependency: null };
+export const NO_REFUSAL: ResumeRefusal = { reason: null, missingFolder: null, libraryOverlap: null, refusedSkill: null, dependency: null };
 
 /*
  * Resume relaunches an agent whose process exited without Cowork asking, and

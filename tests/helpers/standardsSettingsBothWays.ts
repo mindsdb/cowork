@@ -174,6 +174,7 @@ async function captureOne(shape: SettingsShape, memoryFolder: MemoryFolderState,
   let uuid = 0;
   const ok = async () => ({ ok: true as const });
   const client = {
+    servesMarker: async () => false,
     goCheck: async (request: { readonly session_id: string; readonly harness?: StartHarness }) => {
       const answer = parseGoCheckAnswer(goBody(shape, request.session_id, folder), request.session_id, request.harness);
       if (!answer) throw new Error(`the ${shape} go answer did not parse`);
@@ -221,6 +222,12 @@ async function captureOne(shape: SettingsShape, memoryFolder: MemoryFolderState,
     }),
     releaseWorktrees: async () => ({ skipped: null, removed: [], error: null }),
     mainCheckoutRoot: async () => null,
+    /* No answer reaches these launches, so nothing may record Claude Code
+       folder trust: a call fails the launch. */
+    claudeTrust: {
+      gitRoots: async () => { throw new Error('no folder trust in this run'); },
+      record: async () => { throw new Error('no folder trust in this run'); },
+    },
     readPermissionKeys: ({ workingFolder, mainCheckoutRoot, env: keysEnv }) => readClaudePermissionKeys({
       ...claudeConfigLocations(keysEnv, '/nonexistent-home'), workingFolder, mainCheckoutRoot, managedDir: join(root, 'managed'),
     }),

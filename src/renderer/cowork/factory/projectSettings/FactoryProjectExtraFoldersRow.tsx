@@ -11,6 +11,9 @@ import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import Tooltip from '../../components/ui/Tooltip';
 import { displayFolder } from '../../terminal/userTerminalLabels';
+import { targetKey, type ClaudeTrustRow } from '../projects/claudeTrust';
+import { ClaudeTrustLine } from '../projects/ClaudeTrustLine';
+import { useClaudeTrust } from '../projects/useClaudeTrust';
 import { extraFoldersFailure, readExtraFolders, saveExtraFolders, type ExtraFoldersFailure } from './extraFolders';
 /* The list takes Code's Repositories list look, whose rules live in code.css. */
 import '../../code/code.css';
@@ -124,18 +127,21 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
 }
 
 /* The list, with a note under each folder that holds what a link in the
-   user's agent config points to (`linked`). */
-function FolderList({ folders, linked, busy, onRemove }: {
+   user's agent config points to (`linked`), and the line that says what
+   Claude Code does with a saved folder (`trust`, null while it is off). */
+function FolderList({ folders, linked, busy, onRemove, trust }: {
   folders: readonly string[];
   linked: ReadonlyMap<string, readonly ExtraFolderLink[]>;
   busy: boolean;
   onRemove: (folder: string) => void;
+  trust: { rows: readonly ClaudeTrustRow[]; onTrust: (row: ClaudeTrustRow) => Promise<void> } | null;
 }) {
   const { t } = useTranslation('factory');
   return <div className="code-project-list mb-1.5 mt-2">
     {folders.map((folder) => {
       const shown = displayFolder(folder, host.homeDir);
       const links = linked.get(folder);
+      const trustRow = trust?.rows.find((row) => targetKey(row.target) === targetKey({ kind: 'extra_folder', target: folder }));
       return <div className="code-project-resource" key={folder}>
         <div className="code-project-resource__row flex w-full items-center">
           <span className="code-project-resource__main">
@@ -156,6 +162,7 @@ function FolderList({ folders, linked, busy, onRemove }: {
           <Icon of={TriangleAlert} size={14} className="mt-px shrink-0" />
           <LinksLine textKey="linkNote" links={links} t={t} />
         </p>}
+        {trust && trustRow && <ClaudeTrustLine row={trustRow} rows={trust.rows} place="folder" onTrust={trust.onTrust} />}
       </div>;
     })}
   </div>;
@@ -269,6 +276,13 @@ export function FactoryProjectExtraFoldersRow({ projectId, disabled, pendingSave
      or saved since. */
   const savedLinkNotes = savedLinks.saved === saved ? savedLinks.links : NO_LINKS;
   const dirty = saved !== null && draft !== null && !sameList(draft, saved);
+  /* The saved list's Claude Code trust, read once the list loads and again
+     whenever it saves. */
+  const trust = useClaudeTrust(projectId, { active: saved !== null, revision: saved?.join('\u0000') ?? '' });
+  const trustLines = trust.load.kind === 'ready' ? {
+    rows: trust.load.rows,
+    onTrust: (row: ClaudeTrustRow) => trust.save([{ kind: row.target.kind, target: row.target.target, trusted: true }]),
+  } : null;
 
   const edit = (next: readonly string[]) => {
     setDraft(next);
@@ -378,7 +392,7 @@ export function FactoryProjectExtraFoldersRow({ projectId, disabled, pendingSave
         ? <p className={LINE}>{t('projectSettings.extraFolders.none')}</p>
         : <>
           <FolderList folders={folders} linked={new Map([...savedLinkNotes, ...addedLinks])} busy={Boolean(disabled) || saving}
-            onRemove={(folder) => edit(folders.filter((item) => item !== folder))} />
+            onRemove={(folder) => edit(folders.filter((item) => item !== folder))} trust={trustLines} />
           <p className={`${ICON_LINE} text-warning-text`}>
             <Icon of={TriangleAlert} size={14} className="mt-px shrink-0" />
             <span>{t('projectSettings.extraFolders.warning')}</span>

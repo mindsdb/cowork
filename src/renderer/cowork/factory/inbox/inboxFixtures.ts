@@ -40,7 +40,7 @@ export function agent(sessionId: string, workItemId: string | null, fields: Part
     pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }, conversation_count: 1, background_tasks: 0, recurring_crons: 0,
     permission_mode: null, state: 'working', state_since: minutesAgo(31), last_signal_at: minutesAgo(1),
     launched_at: null, launch_seq: null, trust_step: false, owes_start_line: false, plan_restart: null, watch_level: 'full', watch_cause: null, tools_cause: null, line_code: 'working',
-    line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null },
+    line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null, trust_folder: null, more_folders: 0 },
     unread_mail: 0, held_mail: fields.unread_mail ?? 0, mail_badge: null,
     mail_batch_id: fields.mail_badge === 'loop_stopped' || fields.mail_badge === 'permission_class' ? 'a'.repeat(64) : null,
     woken_by: null, woken_by_fallback: null, woken_by_others: 0,

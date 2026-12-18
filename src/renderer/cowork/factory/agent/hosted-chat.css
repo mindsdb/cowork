@@ -331,6 +331,11 @@
   cursor: pointer;
 }
 
+/* Answer, the trust wait's first link, keeps 6px from the line it follows. */
+.factory-chat__answer {
+  padding-left: 6px;
+}
+
 .factory-chat__open-terminal:hover {
   text-decoration: underline;
 }

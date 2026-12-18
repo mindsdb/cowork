@@ -93,6 +93,7 @@ export const IPC = {
      saved list, against the agent config folders the login shell names and
      the links inside them. */
   FACTORY_EXTRA_FOLDERS_CHECK: 'factory:extra-folders-check',
+  FACTORY_CLAUDE_TRUST_READ: 'factory:claude-trust-read',
   FACTORY_LAUNCH: 'factory:launch',
   FACTORY_HELD_SETUP: 'factory:held-setup',
   FACTORY_BRANCH_CHECK: 'factory:branch-check',

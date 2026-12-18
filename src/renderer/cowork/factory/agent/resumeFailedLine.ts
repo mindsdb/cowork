@@ -35,3 +35,23 @@ export function resumeFailedLine(refusal: ResumeRefusal, t: Translate): string {
   if (skill.layer === 'team') return t('agent.resumeSkillUnavailableTeam', { skill: skill.name, source: skill.source });
   return t(skill.layer === 'yours' ? 'agent.resumeSkillUnavailableYours' : 'agent.resumeSkillUnavailableManaged', { skill: skill.name });
 }
+
+/* Start again's refusal lines, by desktop main's reason: the hook trust a
+   Codex trust step waits for, or a sidecar too old for this build. */
+const START_AGAIN_REFUSALS: Partial<Record<ResumeFailure, string>> = {
+  hooks_untrusted: 'agent.startAgainUntrusted',
+  hooks_not_listed: 'agent.startAgainNotListed',
+  hooks_unread: 'agent.startAgainUnread',
+  relaunch_unanswered_version_mismatch: 'launch.refusals.sidecar_outdated',
+};
+
+/* Why the last Start again launched nothing, after a Codex trust step's
+   Start or Resume, or after the Save of the trust question a Claude Code
+   agent waiting on its folder-trust prompt opens. A Library folder over the
+   tab's agent config folders names both folders (libraryFolderOverlapText);
+   any reason without its own line says only that the agent didn't start.
+   `t` reads the factory namespace. */
+export function startAgainFailedLine(refusal: ResumeRefusal, t: Translate): string {
+  if (refusal.libraryOverlap !== null) return libraryFolderOverlapText(refusal.libraryOverlap, t);
+  return t((refusal.reason && START_AGAIN_REFUSALS[refusal.reason]) ?? 'agent.startAgainFailed');
+}

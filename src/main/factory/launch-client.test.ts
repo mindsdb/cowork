@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
   CODEX_HOME_MAX_CHARS, ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, ERROR_FOLDER_HEADER, ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER,
-  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, RELAUNCH_REFUSALS, type TrayReopenRequest, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
+  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, NO_CLAUDE_TRUST, RELAUNCH_REFUSALS, type TrayReopenRequest, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
   type RestorableTab,
 } from '../../shared/factory-contract';
 import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
@@ -46,6 +46,7 @@ function yes(overrides: GoCheckFields = {}): GoCheckAnswer {
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }],
     sideload_locked: false,
     extra_folders: [],
+    claude_trust: NO_CLAUDE_TRUST,
     library_folders: [],
     read_folders: [],
     ...overrides,
@@ -476,6 +477,20 @@ describe('parseGoCheckAnswer', () => {
     expect(parseGoCheckAnswer(older, SESSION)).toEqual(yes({ extra_folders: [] }));
   });
 
+  it("takes the Project's Claude Code folder trust, reads an answer without it as none, and refuses one out of shape", () => {
+    const trust = { trusted_resources: ['repo-a'], declined_resources: ['repo-b'], trusted_folders: ['/Users/me/notes'], declined_folders: ['/Users/me/scratch'] };
+    expect(parseGoCheckAnswer(yes({ claude_trust: trust }), SESSION)?.claude_trust).toEqual(trust);
+    const older: Record<string, unknown> = { ...yes() };
+    delete older.claude_trust;
+    expect(parseGoCheckAnswer(older, SESSION)?.claude_trust).toEqual(NO_CLAUDE_TRUST);
+    for (const bad of [null, [], { ...trust, trusted_folders: ['notes'] }, { ...trust, declined_folders: ['/a\0b'] },
+      { ...trust, trusted_resources: [''] }, { ...trust, declined_resources: 'repo-b' }]) {
+      expect(parseGoCheckAnswer({ ...yes(), claude_trust: bad }, SESSION)).toBeNull();
+      expect(parseRelaunchAnswer({ ...relaunched(), claude_trust: bad }, SESSION)).toBeNull();
+    }
+    expect(parseRelaunchAnswer(relaunched({ claude_trust: trust }), SESSION)).toEqual(relaunched({ claude_trust: trust }));
+  });
+
   /* The sidecar leaves the field out when the list is empty. */
   it("takes the folders the agent reads, and reads an answer without them as none", () => {
     const listed = yes({ read_folders: ['/Users/me/alpha/library/images'] });
@@ -781,6 +796,73 @@ describe('the other launch calls', () => {
     expect(await client(vi.fn(), () => null).putHostedTab(SESSION, spawn)).toEqual({ ok: false, status: null, launchEnded: false });
   });
 
+  describe("the Claude Code folders a spawn waits to trust", () => {
+    const spawn = {
+      harness_session_id: SESSION, pid: 17, cwd: '/work', worktree: null, extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'flags',
+    } as const;
+    const trustFolders = [{ kind: 'repository', target: 'res_1', name: 'app', folder: '/work', library: false, working: true, answerable: true }] as const;
+    const VERSION = `${TARGET.origin}/api/v1/factory/version`;
+    /* A sidecar whose version route lists `markers`, or answers `status`. */
+    const sidecar = (markers: unknown, status = 200) => vi.fn<typeof globalThis.fetch>(async (url) => (String(url) === VERSION
+      ? json(status, { factory_api_version: 'abcdef012345', factory_api_markers: markers })
+      : new Response(null, { status: 204 })));
+    const putBody = (fetch: ReturnType<typeof sidecar>) => JSON.parse(String(fetch.mock.calls.find(([, init]) => init?.method === 'PUT')![1]!.body));
+
+    it('sends trust_folders to a sidecar that serves the marker', async () => {
+      const fetch = sidecar(['claude-folder-trust', 'claude-trust-wait']);
+      expect(await client(fetch).putHostedTab(SESSION, { ...spawn, trust_folders: trustFolders }, 41)).toEqual({ ok: true });
+      expect(putBody(fetch)).toEqual({ ...spawn, trust_folders: trustFolders });
+      const versionCall = fetch.mock.calls.find(([url]) => String(url) === VERSION)!;
+      expect(new Headers(versionCall[1]?.headers).get('Authorization')).toBe('Bearer bearer-token');
+    });
+
+    it.each([
+      ['lists no such marker', sidecar(['claude-folder-trust'])],
+      ['answers an integer version', vi.fn<typeof globalThis.fetch>(async (url) => (String(url) === VERSION
+        ? json(200, { factory_api_version: 110 }) : new Response(null, { status: 204 })))],
+      ['refuses the read', sidecar(['claude-trust-wait'], 500)],
+      ['lists something that is no marker list', sidecar([7, 'claude-trust-wait'])],
+    ])('leaves trust_folders off for a sidecar that %s', async (_case, fetch) => {
+      expect(await client(fetch).putHostedTab(SESSION, { ...spawn, trust_folders: trustFolders }, 41)).toEqual({ ok: true });
+      expect(putBody(fetch)).toEqual(spawn);
+    });
+
+    it('reads no markers for a spawn with no list', async () => {
+      const fetch = sidecar(['claude-trust-wait']);
+      await client(fetch).putHostedTab(SESSION, spawn, 41);
+      expect(fetch.mock.calls.map(([url]) => String(url))).not.toContain(VERSION);
+    });
+
+    it("reads a sidecar run's markers once, again after a read that failed, and again for a new run", async () => {
+      let target = TARGET;
+      let fail = true;
+      const fetch = vi.fn<typeof globalThis.fetch>(async () => (fail ? json(503, {}) : json(200, { factory_api_markers: ['claude-trust-wait'] })));
+      const c = client(fetch, () => target);
+      expect(await c.servesMarker('claude-trust-wait')).toBe(false);
+      fail = false;
+      expect(await c.servesMarker('claude-trust-wait')).toBe(true);
+      expect(await c.servesMarker('claude-folder-trust')).toBe(false);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      target = { ...TARGET, generation: 'secret-2' };
+      expect(await c.servesMarker('claude-trust-wait')).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(await client(fetch, () => null).servesMarker('claude-trust-wait')).toBe(false);
+    });
+  });
+
+  it("reads the session's resume signal signed in, and null for one out of shape or no answer", async () => {
+    const signal = { launch_seq: 41, turn_seq: 3, harness_session_id: null, hook_ready: false, state: 'waiting_on_trust' };
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => json(200, signal));
+    expect(await client(fetch).resumeSignal(SESSION)).toEqual(signal);
+    const [url, init] = fetch.mock.calls[0];
+    expect([String(url), init?.method]).toEqual([`${TARGET.origin}/api/v1/factory/sessions/${SESSION}/resume/signal`, 'GET']);
+    expect(new Headers(init?.headers).get(FACTORY_SIGNED_IN_HEADER)).toBe('1');
+    expect(await client(vi.fn(async () => json(200, { ...signal, state: 'waiting' }))).resumeSignal(SESSION)).toBeNull();
+    expect(await client(vi.fn(async () => json(404, { detail: 'session_not_found' }))).resumeSignal(SESSION)).toBeNull();
+    expect(await client(vi.fn(async () => json(503, signal))).resumeSignal(SESSION)).toBeNull();
+    expect(await client(vi.fn(), () => null).resumeSignal(SESSION)).toBeNull();
+  });
+
   it('sends a known exit alongside the original registration body for older sidecars', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }));
     const spawn = { harness_session_id: SESSION, pid: 17, cwd: '/work', worktree: null,
@@ -838,7 +920,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
   return {
     session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code',
     harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], extra_folders: [],
-    library_folders: [], read_folders: [], model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
+    claude_trust: NO_CLAUDE_TRUST, library_folders: [], read_folders: [], model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },
     start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, ...overrides,
@@ -1326,7 +1408,7 @@ describe('a Codex tab’s answers', () => {
   });
 
   it.each([
-    ['start_line', { start_line: 'Start.' }],
+    ['start_line beside a conversation it resumes', { start_line: 'Start.' }],
     ['trust_step', { trust_step: true }],
     ['effort', { effort: 'ultra' }],
     ['null harness_session_id', { harness_session_id: null }],
@@ -1338,6 +1420,13 @@ describe('a Codex tab’s answers', () => {
     ['plan approval for a non-writer', { plan_approved: true, ask_first: true, flow_agent: 'start_work' }],
   ])('refuses a Claude relaunch that carries a Codex %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
+  });
+
+  it("takes Start again's start line on a Claude Code relaunch only with an empty conversation", () => {
+    const fresh = relaunched({ conversation_empty: true, start_line: 'Start work item 12.' });
+    expect(parseRelaunchAnswer(fresh, SESSION)).toEqual(fresh);
+    expect(parseRelaunchAnswer({ ...fresh, conversation_empty: false }, SESSION)).toBeNull();
+    for (const line of ['', '  ', 'a\0b', 7]) expect(parseRelaunchAnswer({ ...fresh, start_line: line }, SESSION)).toBeNull();
   });
 
   it('takes a Claude relaunch’s ask-first selection, and a writer’s plan approval under it', () => {

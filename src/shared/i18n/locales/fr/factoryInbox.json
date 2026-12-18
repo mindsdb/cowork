@@ -777,6 +777,8 @@
       "linear_update": "{agent} demande à mettre à jour {target} dans Linear"
     },
     "trust_pending": "Répondez à la demande de confiance dans le terminal de {agent}",
+    "trustPendingFolder": "{agent} attend la confiance pour {target}",
+    "trustPendingFolders": "{count, plural, one {{agent} attend la confiance pour {target} et # autre dossier} other {{agent} attend la confiance pour {target} et # autres dossiers}}",
     "setup_pending": "Terminez la configuration de Claude Code dans le terminal de {agent}",
     "waiting": "{agent} vous attend",
     "report": {

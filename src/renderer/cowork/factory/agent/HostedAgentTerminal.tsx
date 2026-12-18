@@ -1,30 +1,20 @@
 import { useId, useState } from 'react';
 import { Info, TriangleAlert } from 'lucide-react';
-import type { HostedAgentInfo, ResumeFailure } from '../../../../shared/factory-launch';
+import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { homeDir } from '../../../platform/host';
 import Tooltip from '../../components/ui/Tooltip';
 import { writesCode } from '../../../../shared/factory-worktree';
 import Button from '../../components/ui/Button';
 import { agentTitle } from '../agents/agentsLabels';
-import { libraryFolderOverlapText } from '../launch/LaunchChecks';
 import { StartLine } from '../start/StartLine';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { AgentTerminal } from './AgentTerminal';
 import { agentFolderLine, agentTopLine, planRestartingLine } from './agentPage';
+import { startAgainFailedLine } from './resumeFailedLine';
 import type { Relaunch } from './useRelaunch';
 import { useSessionEvents } from './useSessionEvents';
 import './agent-page.css';
-
-/* The trust step's refusal line, after Start or Resume: the hook trust it waits for, or a plain no.
-   A Library folder over the tab's agent config folders names both folders
-   (libraryFolderOverlapText). */
-const START_AGAIN_REFUSALS: Partial<Record<ResumeFailure, string>> = {
-  hooks_untrusted: 'agent.startAgainUntrusted',
-  hooks_not_listed: 'agent.startAgainNotListed',
-  hooks_unread: 'agent.startAgainUnread',
-  relaunch_unanswered_version_mismatch: 'launch.refusals.sidecar_outdated',
-};
 
 /* One line above a hosted Claude Code agent's Terminal names the version, the
    picks, the folder and the branch a writer works on. Its info button holds
@@ -77,8 +67,7 @@ export function TrustStep({ startAgain, hooksNotListed = false, noWriteAsks = fa
 }) {
   const { t } = useTranslation('factory');
   const line = useId();
-  const refusal = startAgain.libraryOverlap !== null ? libraryFolderOverlapText(startAgain.libraryOverlap, t)
-    : t((startAgain.reason && START_AGAIN_REFUSALS[startAgain.reason]) ?? 'agent.startAgainFailed');
+  const refusal = startAgainFailedLine(startAgain, t);
   return <div className="factory-agent__trust" role="status" aria-labelledby={line}>
     <TriangleAlert aria-hidden size={15} className="factory-agent__trust-icon" />
     <p id={line}>{t(TRUST_LINES[hooksNotListed ? 'notListed' : noWriteAsks ? 'noWriteAsks' : 'untrusted'][resumes ? 'resume' : 'startLine'])}</p>
