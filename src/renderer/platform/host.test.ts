@@ -2048,13 +2048,23 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     delete (window as unknown as Record<string, unknown>).antontron;
   });
 
-  it('are offered by a desktop shell on a Mac with the bridge call, and run in main', async () => {
+  it('are offered by a desktop shell on a Mac with the bridge calls, and run in main', async () => {
     const computerAction = vi.fn(async () => 'Opened Zoom.');
-    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction };
+    const computerNav = vi.fn(async () => ({ step: { candidates: [] } }));
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction, computerNav };
     const host = await importHost();
-    expect(host.computerCapabilities()).toEqual(['open_app', 'call_contact']);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'call_contact', 'operate_computer']);
     await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('Opened Zoom.');
     expect(computerAction).toHaveBeenCalledWith('open_app', { name: 'zoom' });
+    await expect(host.computerNav('read', { app: 'zoom.us' })).resolves.toEqual({ step: { candidates: [] } });
+    expect(computerNav).toHaveBeenCalledWith('read', { app: 'zoom.us' });
+  });
+
+  it('a Mac shell without the navigation bridge offers only open_app (ENG-5770)', async () => {
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction: vi.fn() };
+    const host = await importHost();
+    expect(host.computerCapabilities()).toEqual(['open_app']);
+    await expect(host.computerNav('read', {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac.' });
   });
 
   const shells: Array<[string, Record<string, unknown> | undefined]> = [

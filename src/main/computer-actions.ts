@@ -2,27 +2,21 @@ import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 
 // The voice call's actions on the person's own computer (ENG-5766): open an
-// installed app, and start a Zoom call with one of their contacts. The voice
-// operator offers them only to a desktop app on a Mac (the renderer lists them
-// in `capabilities`, host.ts), and the renderer reaches them only through
-// IPC.COMPUTER_ACTION, which answers the app's own main frame alone.
+// installed app. The voice operator offers it only to a desktop app on a Mac
+// (the renderer lists it in `capabilities`, host.ts), and the renderer reaches
+// it only through IPC.COMPUTER_ACTION, which answers the app's own main frame
+// alone. Anything more (starting a Zoom call, ENG-5770) goes through the
+// accessibility-tree loop in computer-nav.ts.
 //
-// - Nothing here runs a shell. `open` and `osascript` run through execFile,
-//   and a name the person said is an argument, never part of a command or of
-//   the AppleScript source (the script reads it from `argv`).
+// - Nothing here runs a shell: `open` runs through execFile.
 // - open_app opens only an app that is installed: the name is matched against
 //   the .app bundles in /Applications, ~/Applications and /System/Applications
 //   (and their Utilities folders), and the bundle's path is what `open -a` gets.
-// - call_contact scripts Zoom's own UI through System Events, which needs the
-//   Accessibility permission. It runs only with `confirmed: true` (the person
-//   said yes on the call). COWORK_CALL_CONTACT_DRY_RUN=1 stops it just before
-//   the click that starts the call, for testing without calling anyone.
 
-export const COMPUTER_ACTIONS = ['open_app', 'call_contact'] as const;
+export const COMPUTER_ACTIONS = ['open_app'] as const;
 export type ComputerAction = (typeof COMPUTER_ACTIONS)[number];
 
 export const NOT_ON_THIS_COMPUTER = 'That only works in the desktop app on a Mac.';
-export const ASK_FIRST = 'Ask the person first, then call again with confirmed=true.';
 
 export interface InstalledApp {
   name: string;
@@ -37,11 +31,6 @@ export interface ComputerDeps {
   // The .app bundle names in a folder ([] when it can't be read).
   listDir: (dir: string) => Promise<string[]>;
   execFile: ExecFile;
-  // Whether this app may script other apps' UI (Accessibility).
-  isTrusted: () => boolean;
-  // The name of this app, as System Settings lists it.
-  appName: string;
-  dryRun: boolean;
 }
 
 export function appFolders(home: string): string[] {
@@ -155,98 +144,10 @@ export async function openApp(name: unknown, deps: ComputerDeps): Promise<string
   return `Opened ${spokenName(match.app)}.`;
 }
 
-// System Settings, at the Accessibility list.
-export const ACCESSIBILITY_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility';
-
-export function accessibilityHelp(appName: string): string {
-  return `I need permission to use Zoom for you. Tell the person: open System Settings, then Privacy & Security, then Accessibility, `
-    + `turn on ${appName}, and ask again. I've opened that page for them.`;
-}
-
-/* Opens a chat with the contact in Zoom (Cmd+K, "Jump to chat with someone"),
-   then finds its call button: argv is {name, dryRun}. Prints one line:
-   "found", "dry-run", "no-button", or "no-window". The contact's name is only
-   ever typed as keystrokes, never run. */
-export const ZOOM_CALL_SCRIPT = `
-on findCallButton(theWindow)
-  tell application "System Events"
-    set wanted to {"video meeting", "start a meeting", "meet", "video call", "start video"}
-    repeat with candidate in (every button of entire contents of theWindow)
-      set label to ""
-      try
-        set label to (description of candidate as text) & " " & (name of candidate as text) & " " & (help of candidate as text)
-      end try
-      ignoring case
-        repeat with w in wanted
-          if label contains (w as text) then return candidate
-        end repeat
-      end ignoring
-    end repeat
-  end tell
-  return missing value
-end findCallButton
-
-on run argv
-  set contactName to item 1 of argv
-  set dryRun to (item 2 of argv) is "1"
-  tell application "zoom.us" to activate
-  delay 1.5
-  tell application "System Events"
-    tell process "zoom.us"
-      set frontmost to true
-      if (count of windows) is 0 then return "no-window"
-      keystroke "k" using command down
-      delay 1
-      keystroke contactName
-      delay 2
-      key code 36
-      delay 2
-      set callButton to my findCallButton(front window)
-      if callButton is missing value then return "no-button"
-      if dryRun then return "dry-run"
-      click callButton
-      return "found"
-    end tell
-  end tell
-end run
-`;
-
-export async function callContact(args: { app?: unknown; name?: unknown; confirmed?: unknown }, deps: ComputerDeps): Promise<string> {
-  if (deps.platform !== 'darwin') return NOT_ON_THIS_COMPUTER;
-  if (args?.confirmed !== true) return ASK_FIRST;
-  const app = said(args.app).toLowerCase() || 'zoom';
-  if (app !== 'zoom') return `I can only start calls in Zoom for now, not ${said(args.app)}.`;
-  const name = said(args.name);
-  if (!name) return 'Who should I call? Ask the person for the name.';
-  const match = matchApp('zoom.us', await installedApps(deps));
-  if (!('app' in match)) return "Zoom isn't installed on this computer.";
-  const askForAccess = async () => {
-    try { await deps.execFile('open', [ACCESSIBILITY_SETTINGS], { timeout: 10_000 }); } catch { /* the words still say where */ }
-    return accessibilityHelp(deps.appName);
-  };
-  if (!deps.isTrusted()) return askForAccess();
-  let outcome: string;
-  try {
-    const { stdout } = await deps.execFile('osascript', ['-e', ZOOM_CALL_SCRIPT, name, deps.dryRun ? '1' : '0'], { timeout: 30_000 });
-    outcome = stdout.trim();
-  } catch (err) {
-    // -1719/-25211: System Events was refused assistive access after all.
-    const message = String((err as { stderr?: string; message?: string })?.stderr || (err as Error)?.message || '');
-    if (/assistive|-25211|-1719/u.test(message)) return askForAccess();
-    return `I couldn't use Zoom to call ${name}.`;
-  }
-  if (outcome === 'no-window') return 'Zoom is open but not signed in. Ask the person to sign in to Zoom, then try again.';
-  if (outcome === 'no-button') return `I opened the chat with ${name} in Zoom, but couldn't find its call button. The person can start the call there.`;
-  if (outcome === 'dry-run') return `Dry run: found ${name} in Zoom and stopped before starting the call.`;
-  if (outcome === 'found') return `Calling ${name} on Zoom.`;
-  return `I couldn't use Zoom to call ${name}.`;
-}
-
 /** Runs one action; anything unknown or malformed gets a sentence, never a throw. */
 export async function runComputerAction(action: unknown, args: unknown, deps: ComputerDeps): Promise<string> {
   const given = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
   if (action === 'open_app') return openApp(given.name, deps);
-  if (action === 'call_contact') return callContact(given, deps);
   return `There is no action called ${String(action)}.`;
 }
 

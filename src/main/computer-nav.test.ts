@@ -1,0 +1,318 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  ACCESSIBILITY_PANE,
+  MAX_CANDIDATES,
+  SCREEN_PANE,
+  createComputerNav,
+  cutCandidates,
+  frameSize,
+  isRisky,
+  needsAccessibility,
+  needsScreen,
+  paneCandidates,
+  registerComputerNav,
+  type NavDeps,
+  type RawNode,
+} from './computer-nav';
+import type { PageSnapshot } from '../shared/browser-contract';
+
+const node = (path: number[], role: string, extra: Partial<RawNode> = {}): RawNode => ({ path, role, enabled: true, ...extra });
+
+describe('cutCandidates', () => {
+  const tree: RawNode[] = [
+    node([], 'AXWindow', { title: 'Zoom Workplace' }),
+    node([0], 'AXToolbar', { title: 'Top' }),
+    node([0, 0], 'AXButton', { title: 'Home' }),
+    node([0, 1], 'AXButton', { title: 'Contacts' }),
+    node([1], 'AXGroup'),
+    node([1, 0], 'AXStaticText', { value: 'Welcome' }),
+    node([1, 1], 'AXSearchField', { value: 'Ale', focused: true }),
+    node([1, 2], 'AXButton'),
+    node([1, 3], 'AXSecureTextField', { title: 'Password', value: 'hunter2' }),
+    node([1, 4], 'AXButton', { title: 'Home' }),
+    node([1, 5], 'AXImage', { actions: ['AXPress'], description: 'Avatar' }),
+    node([2], 'AXGroup', { title: 'Old' }),
+    node([2, 0], 'AXButton', { title: 'Archived', enabled: false }),
+  ];
+
+  it('keeps controls with a label or that take text, in reading order, with ids c1...', () => {
+    const { candidates, ids } = cutCandidates(tree);
+    expect(candidates.map((c) => [c.id, c.role, c.label])).toEqual([
+      ['c1', 'AXButton', 'Home'],
+      ['c2', 'AXButton', 'Contacts'],
+      ['c3', 'AXSearchField', ''],
+      ['c4', 'AXSecureTextField', 'Password'],
+      ['c5', 'AXButton', 'Home'],
+      ['c6', 'AXImage', 'Avatar'],
+      ['c7', 'AXButton', 'Archived'],
+    ]);
+    // An unlabelled button and plain text are not offered.
+    expect(candidates.some((c) => c.role === 'AXStaticText')).toBe(false);
+    expect(ids.get('c3')?.path).toEqual([1, 1]);
+  });
+
+  it('says where a control sits, its state, and never a secure field value', () => {
+    const { candidates } = cutCandidates(tree);
+    // The window itself is left out: its title goes beside the candidates.
+    expect(candidates[0].path).toBe('Top');
+    expect(candidates[2]).toMatchObject({ value: 'Ale', focused: true });
+    expect(candidates[3].value).toBe('');
+    expect(candidates[6]).toMatchObject({ enabled: false, path: 'Old' });
+  });
+
+  it('offers controls that read the same in the same place once', () => {
+    const twice = [node([], 'AXWindow', { title: 'W' }), node([0], 'AXButton', { title: 'OK' }), node([1], 'AXButton', { title: 'OK' })];
+    expect(cutCandidates(twice).candidates).toHaveLength(1);
+  });
+
+  it('keeps at most 25, preferring the focused, the enabled and the labelled, then renumbers in reading order', () => {
+    const many: RawNode[] = [node([], 'AXWindow', { title: 'W' })];
+    for (let i = 0; i < 40; i += 1) many.push(node([i], 'AXButton', { title: `Row ${i}`, enabled: i % 2 === 0 }));
+    many.push(node([40], 'AXTextField', { title: 'Search', focused: true }));
+    const { candidates } = cutCandidates(many);
+    expect(candidates).toHaveLength(MAX_CANDIDATES);
+    expect(candidates.map((c) => c.id)).toEqual(Array.from({ length: MAX_CANDIDATES }, (_, i) => `c${i + 1}`));
+    expect(candidates.at(-1)?.label).toBe('Search');
+    // All 20 enabled rows, then the first 4 disabled ones.
+    expect(candidates.filter((c) => c.enabled)).toHaveLength(21);
+    expect(candidates.filter((c) => !c.enabled).map((c) => c.label)).toEqual(['Row 1', 'Row 3', 'Row 5', 'Row 7']);
+  });
+});
+
+describe('isRisky', () => {
+  it.each(['Start Meeting', 'Call', 'Send', 'Join', 'Buy now', 'Move to Trash', 'Delete', 'Video'])('%j is risky', (label) => {
+    expect(isRisky(label)).toBe(true);
+  });
+  it.each(['Home', 'Contacts', 'Search', 'Calendar', 'Settings', 'Callout'])('%j is not', (label) => {
+    expect(isRisky(label)).toBe(false);
+  });
+});
+
+describe('frameSize', () => {
+  it('fits the longest side to 768 and keeps the aspect', () => {
+    expect(frameSize(2880, 1800)).toEqual({ width: 768, height: 480 });
+    expect(frameSize(1800, 2880)).toEqual({ width: 480, height: 768 });
+  });
+  it('leaves a small frame alone', () => {
+    expect(frameSize(600, 400)).toEqual({ width: 600, height: 400 });
+  });
+  it('keeps each side at least 280 when the longest side allows it', () => {
+    expect(frameSize(3000, 600)).toEqual({ width: 768, height: 154 });
+    expect(frameSize(1400, 500)).toEqual({ width: 768, height: 274 });
+    expect(frameSize(500, 200)).toEqual({ width: 700, height: 280 });
+  });
+  it('answers nothing for an empty frame', () => {
+    expect(frameSize(0, 100)).toEqual({ width: 0, height: 0 });
+  });
+});
+
+const TREE = {
+  app: 'zoom.us', pid: 4242, window_title: 'Zoom Workplace', window_id: 77, truncated: false, ms: 40,
+  nodes: [
+    { path: [], role: 'AXWindow', title: 'Zoom Workplace' },
+    { path: [0], role: 'AXSearchField', title: 'Search' },
+    { path: [1], role: 'AXButton', title: 'Meet' },
+    { path: [2], role: 'AXButton', title: 'Contacts' },
+  ],
+};
+
+type Exec = ReturnType<typeof vi.fn>;
+function navDeps(overrides: Partial<NavDeps> = {}): NavDeps & { execFile: Exec } {
+  let t = 1000;
+  return {
+    platform: 'darwin',
+    execFile: vi.fn(async (file: string, args: string[]) => {
+      if (file === 'osascript' && args.includes('4242')) return { stdout: '{"ok":true}', stderr: '' };
+      if (file === 'osascript') return { stdout: JSON.stringify(TREE), stderr: '' };
+      return { stdout: '', stderr: '' };
+    }),
+    isTrusted: () => true,
+    screenAccess: () => 'granted',
+    downscale: vi.fn(async (_file, size) => ({ base64: 'QUJD', ...size(2880, 1800) })),
+    tempFile: () => '/tmp/frame.png',
+    removeFile: vi.fn(async () => {}),
+    pane: () => null,
+    record: null,
+    appName: 'MindsHub Cowork',
+    dryRun: false,
+    now: () => { t += 5; return t; },
+    ...overrides,
+  } as NavDeps & { execFile: Exec };
+}
+
+describe('createComputerNav', () => {
+  it('reads the app into candidates', async () => {
+    const deps = navDeps();
+    const nav = createComputerNav(deps);
+    const read = await nav.read('zoom');
+    expect(read.observation).toMatchObject({ source: 'app', app: 'zoom.us', window_title: 'Zoom Workplace', window_id: 77, node_count: 4 });
+    expect(read.observation?.candidates.map((c) => c.label)).toEqual(['Search', 'Meet', 'Contacts']);
+    const [file, args] = deps.execFile.mock.calls[0];
+    expect(file).toBe('osascript');
+    // The app's name is an argument, never part of the script.
+    expect(args.slice(-3)).toEqual(['zoom', '600', '14']);
+  });
+
+  it('without Accessibility opens its settings and says how to grant it', async () => {
+    const deps = navDeps({ isTrusted: () => false });
+    const read = await createComputerNav(deps).read('');
+    expect(read.error).toBe(needsAccessibility('MindsHub Cowork'));
+    expect(deps.execFile).toHaveBeenCalledWith('open', [ACCESSIBILITY_PANE], expect.anything());
+  });
+
+  it.each([
+    ['no-app', "zoom isn't open."],
+    ['no-window', 'zoom.us has no window open.'],
+  ])('maps %s', async (error, said) => {
+    const deps = navDeps({ execFile: vi.fn(async () => ({ stdout: JSON.stringify({ error, app: 'zoom.us' }), stderr: '' })) });
+    expect((await createComputerNav(deps).read('zoom')).error).toBe(said);
+  });
+
+  it('is only for a Mac', async () => {
+    expect((await createComputerNav(navDeps({ platform: 'linux' })).read('')).error).toMatch(/on a Mac/);
+  });
+
+  it('acts on a candidate by its path, with text as an argument', async () => {
+    const deps = navDeps();
+    const nav = createComputerNav(deps);
+    await nav.read('zoom');
+    expect(await nav.act({ action: 'type', target: 'c1', text: 'Alejandro "x"; rm' })).toEqual({ ok: true, label: 'Search' });
+    const [, args] = deps.execFile.mock.calls[1];
+    expect(args.slice(-6)).toEqual(['4242', '[0]', 'AXSearchField', 'type', 'Alejandro "x"; rm', '']);
+    expect(args[3]).not.toContain('Alejandro');
+  });
+
+  it('presses keys by their codes and refuses others', async () => {
+    const deps = navDeps();
+    const nav = createComputerNav(deps);
+    await nav.read('zoom');
+    expect(await nav.act({ action: 'press_key', key: 'return' })).toEqual({ ok: true, label: 'return' });
+    expect(deps.execFile.mock.calls[1][1].slice(-6)).toEqual(['4242', '[]', '', 'key', '', '36']);
+    expect(await nav.act({ action: 'press_key', key: 'cmd-q' })).toEqual({ error: 'There is no key called cmd-q.' });
+  });
+
+  it('asks before a risky click, and acts once confirmed', async () => {
+    const deps = navDeps();
+    const nav = createComputerNav(deps);
+    await nav.read('zoom');
+    expect(await nav.act({ action: 'click', target: 'c2' })).toEqual({ ask: 'Meet', label: 'Meet' });
+    expect(deps.execFile).toHaveBeenCalledTimes(1);
+    expect(await nav.act({ action: 'click', target: 'c2', confirmed: true })).toEqual({ ok: true, label: 'Meet' });
+    // An ordinary click needs nothing.
+    expect(await nav.act({ action: 'click', target: 'c3' })).toEqual({ ok: true, label: 'Contacts' });
+  });
+
+  it('in a dry run stops before a risky click even when confirmed', async () => {
+    const deps = navDeps({ dryRun: true });
+    const nav = createComputerNav(deps);
+    await nav.read('zoom');
+    expect(await nav.act({ action: 'click', target: 'c2', confirmed: true })).toEqual({ dryRun: true, label: 'Meet' });
+    expect(deps.execFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a control the last read did not offer, and a changed window', async () => {
+    const deps = navDeps();
+    const nav = createComputerNav(deps);
+    expect(await nav.act({ action: 'click', target: 'c1' })).toEqual({ error: 'Nothing has been read yet.' });
+    await nav.read('zoom');
+    expect(await nav.act({ action: 'click', target: 'c9' })).toEqual({ error: 'There is no control c9.' });
+    deps.execFile.mockResolvedValueOnce({ stdout: '{"error":"changed"}', stderr: '' });
+    expect(await nav.act({ action: 'click', target: 'c3' })).toEqual({ error: 'The window changed before I could act.', label: 'Contacts' });
+  });
+
+  it('captures the window as a JPEG at most 768 px, then removes the file', async () => {
+    const deps = navDeps();
+    const nav = createComputerNav(deps);
+    await nav.read('zoom');
+    const shot = await nav.capture();
+    expect(shot).toEqual({ frame: 'QUJD', width: 768, height: 480, bytes: 3 });
+    expect(deps.execFile).toHaveBeenCalledWith('screencapture', ['-x', '-o', '-t', 'png', '-l', '77', '/tmp/frame.png'], expect.anything());
+    expect(deps.downscale).toHaveBeenCalledWith('/tmp/frame.png', expect.any(Function), 60);
+    expect(deps.removeFile).toHaveBeenCalledWith('/tmp/frame.png');
+  });
+
+  it('without Screen Recording opens its settings and says how to grant it', async () => {
+    const deps = navDeps({ screenAccess: () => 'denied' });
+    const nav = createComputerNav(deps);
+    await nav.read('zoom');
+    expect(await nav.capture()).toEqual({ error: needsScreen('MindsHub Cowork') });
+    expect(deps.execFile).toHaveBeenCalledWith('open', [SCREEN_PANE], expect.anything());
+  });
+
+  it('records a step only when recording is on', async () => {
+    expect(await createComputerNav(navDeps()).record({ n: 1 })).toEqual({ error: 'Recording is off.' });
+    const record = vi.fn(async () => {});
+    expect(await createComputerNav(navDeps({ record })).record({ n: 1 })).toEqual({ ok: true });
+    expect(record).toHaveBeenCalledWith('{"n":1}\n');
+  });
+});
+
+describe('the browser pane', () => {
+  const page: PageSnapshot = {
+    url: 'https://example.test/', title: 'Example', scroll: { y: 0, height: 100, viewport: 100 }, text: '', truncated: false, challenges: [],
+    elements: [
+      { id: 3, role: 'textbox', name: 'Search' },
+      { id: 4, role: 'button', name: 'Go' },
+      { id: 5, role: 'button', name: 'Hidden', offscreen: true },
+      { id: 6, role: 'textbox', name: 'Password', value: 'x', value_hidden: true },
+      { id: 7, role: 'button', name: 'Send', disabled: true },
+    ],
+  };
+
+  it('offers the page elements on screen as candidates', () => {
+    const { candidates, ids } = paneCandidates(page);
+    expect(candidates.map((c) => [c.id, c.role, c.label, c.value, c.enabled])).toEqual([
+      ['c1', 'AXTextField', 'Search', '', true],
+      ['c2', 'AXButton', 'Go', '', true],
+      ['c3', 'AXTextField', 'Password', '', true],
+      ['c4', 'AXButton', 'Send', '', false],
+    ]);
+    expect(ids.get('c2')).toBe(4);
+  });
+
+  it('reads and acts through the pane, with the same guard', async () => {
+    const act = vi.fn(async () => ({ ok: true }));
+    const deps = navDeps({ pane: () => ({ page: async () => page, act }) });
+    const nav = createComputerNav(deps);
+    const read = await nav.read('browser');
+    expect(read.observation).toMatchObject({ source: 'pane', app: 'Browser', window_title: 'Example' });
+    expect(await nav.act({ action: 'type', target: 'c1', text: 'hello' })).toEqual({ ok: true, label: 'Search' });
+    expect(act).toHaveBeenCalledWith({ step: { action: 'type', element: 3, text: 'hello', clear: true, submit: false }, coords: 'page', includePage: false });
+    expect(await nav.act({ action: 'press_key', key: 'return' })).toEqual({ ok: true, label: 'return' });
+    expect(act).toHaveBeenLastCalledWith({ step: { action: 'press', key: 'Enter' }, coords: 'page', includePage: false });
+    expect(await nav.act({ action: 'click', target: 'c4' })).toEqual({ ask: 'Send', label: 'Send' });
+    expect(deps.execFile).not.toHaveBeenCalled();
+  });
+
+  it('says so with no browser beside the chat', async () => {
+    expect((await createComputerNav(navDeps()).read('browser')).error).toBe("The browser isn't open beside the chat.");
+  });
+});
+
+describe('registerComputerNav', () => {
+  function setup() {
+    let handler: ((event: { senderFrame: unknown }, ...args: unknown[]) => unknown) | null = null;
+    const mainFrame = {};
+    const nav = { read: vi.fn(async () => ({})), act: vi.fn(async () => ({})), capture: vi.fn(async () => ({})), record: vi.fn(async () => ({})) };
+    registerComputerNav(
+      { handle: (_c, fn) => { handler = fn; } },
+      'voice:computer-nav',
+      () => ({ isDestroyed: () => false, webContents: { mainFrame } }),
+      nav as unknown as ReturnType<typeof createComputerNav>,
+    );
+    return { call: (frame: unknown, ...args: unknown[]) => handler!({ senderFrame: frame }, ...args), mainFrame, nav };
+  }
+
+  it('answers the main frame only', async () => {
+    const { call, nav } = setup();
+    await expect(call({}, 'read', { app: 'zoom' })).rejects.toThrow('refused');
+    expect(nav.read).not.toHaveBeenCalled();
+  });
+
+  it('passes typed arguments through and refuses unknown operations', async () => {
+    const { call, mainFrame, nav } = setup();
+    await call(mainFrame, 'act', { action: 'click', target: 'c1', confirmed: 'yes', extra: 1 });
+    expect(nav.act).toHaveBeenCalledWith({ action: 'click', target: 'c1', text: '', key: undefined, direction: undefined, confirmed: false });
+    expect(await call(mainFrame, 'shell', {})).toEqual({ error: 'There is no operation shell.' });
+  });
+});

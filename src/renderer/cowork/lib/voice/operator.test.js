@@ -258,4 +258,15 @@ describe('the call context and quick-routed turns (ENG-5766)', () => {
     expect(actions.hang_up).toHaveBeenCalledWith({});
     expect(history.find((m) => m.role === 'tool' && m.tool_call_id === 'jev_1').content).toBe('Sent to Anton in a new task.');
   });
+
+  it('sends the running computer task beside the call context (ENG-5770)', async () => {
+    const operate = vi.fn(async () => ({ content: 'Going.', tool_calls: [] }));
+    await runOperator({
+      request: 'How is it going?', history: [], snapshot: () => 'Home', actions: {}, operate,
+      callContext: () => ({ route: 'home' }), taskState: () => ({ objective: 'x', status: 'running' }),
+    });
+    await runOperator({ request: 'Hi.', history: [], snapshot: () => 'Home', actions: {}, operate, taskState: () => null });
+    expect(operate.mock.calls[0].slice(3)).toEqual([{ route: 'home' }, { objective: 'x', status: 'running' }]);
+    expect(operate.mock.calls[1].slice(3)).toEqual([undefined, undefined]);
+  });
 });

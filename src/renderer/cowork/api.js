@@ -3619,7 +3619,7 @@ async function zdrNoted(request) {
 /* One step of the voice call's operator: the call's history and what is on
    screen in, the model's next turn ({content, tool_calls: [{id, name,
    arguments}]}) out. The app runs the calls (lib/voice/operator.js). */
-export async function voiceOperate(messages, snapshot, widgets, callContext) {
+export async function voiceOperate(messages, snapshot, widgets, callContext, taskState) {
   // The actions on this computer the operator may offer (ENG-5766): only the
   // desktop app on a Mac has any. None is no field, as an older client sends.
   const capabilities = host.computerCapabilities?.() || [];
@@ -3634,10 +3634,44 @@ export async function voiceOperate(messages, snapshot, widgets, callContext) {
       messages, snapshot, widgets, ...(capabilities.length ? { capabilities } : {}),
       // Where the person is and the call's work, as fields (operator.js callContextOf).
       ...(callContext ? { call_context: callContext } : {}),
+      // The running computer task, compact (ENG-5770, lib/voice/taskState.js).
+      ...(taskState ? { task_state: taskState } : {}),
       timezone: localTimeZone() || undefined,
     }),
     onHeaders: noteOperatorRound,
   }));
+}
+
+/* The tool router (ENG-5770, cowork-server POST /decide): `tools` (OpenAI
+   tool schemas) and `state` in, the decision model's pick out as
+   {tool_calls: [{id, name, arguments, p}], ms, model, fast_path}. No call
+   means nothing cleared the threshold: the caller decides what then.
+   `images` (data URLs) only once the server takes frames (phase 2). */
+export async function decide({ tools, state, images, model, threshold, purpose, signal } = {}) {
+  const answer = await req('/decide', {
+    method: 'POST',
+    timeoutMs: 15_000,
+    signal,
+    headers: await hubHeaders(),
+    body: JSON.stringify({
+      tools, state, ...(images?.length ? { images } : {}), ...(model ? { model } : {}),
+      ...(typeof threshold === 'number' ? { threshold } : {}), ...(purpose ? { purpose } : {}),
+    }),
+  });
+  return { ...answer, tool_calls: toolCallsOf(answer) };
+}
+
+/* A decide answer's calls as {id, name, arguments: object, p}, from the flat
+   form or OpenAI's ({function: {name, arguments: "<json>"}}). */
+export function toolCallsOf(answer) {
+  return (answer?.tool_calls || []).map((call) => {
+    const fn = call?.function || {};
+    let args = call?.arguments ?? fn.arguments ?? {};
+    if (typeof args === 'string') {
+      try { args = JSON.parse(args); } catch { args = {}; }
+    }
+    return { id: call?.id || '', name: call?.name || fn.name || '', arguments: args && typeof args === 'object' ? args : {}, p: Number(call?.p ?? answer?.p ?? 0) };
+  }).filter((call) => call.name);
 }
 
 /* How an operator round was routed (`llm` or the quick router's choice), which

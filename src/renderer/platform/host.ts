@@ -428,13 +428,23 @@ export function openPendingTab(): PendingTab | null {
    preload has the bridge call; elsewhere none, so the server offers neither. */
 export function computerCapabilities(): string[] {
   if (!isElectron || typeof bridge.computerAction !== 'function' || !isMac()) return [];
-  return ['open_app', 'call_contact'];
+  // Starting a call and operating an app run on the accessibility-tree loop
+  // (ENG-5770), which a shell has only with the computerNav bridge call.
+  return typeof bridge.computerNav === 'function' ? ['open_app', 'call_contact', 'operate_computer'] : ['open_app'];
 }
 
-/** Runs one of computerCapabilities() in main; resolves the sentence for the operator. */
+/** Runs open_app in main; resolves the sentence for the operator. */
 export async function runComputerAction(action: string, args: Record<string, unknown>): Promise<string> {
-  if (!computerCapabilities().includes(action)) return 'That only works in the desktop app on a Mac.';
+  if (action !== 'open_app' || !computerCapabilities().includes(action)) return 'That only works in the desktop app on a Mac.';
   return String(await bridge.computerAction(action, args));
+}
+
+/* One operation of operate_computer's loop in main (ENG-5770): `read` the
+   front app's controls, `act` on one, or `capture` its window. Resolves the
+   main side's answer, or {error} where the shell can't. */
+export async function computerNav(op: 'read' | 'act' | 'capture', args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (!computerCapabilities().includes('operate_computer')) return { error: 'That only works in the desktop app on a Mac.' };
+  return (await bridge.computerNav(op, args)) as Record<string, unknown>;
 }
 
 export async function openPath(path: string): Promise<{ ok: boolean; reason?: string }> {
@@ -2543,6 +2553,7 @@ export const host = {
   openPendingTab,
   computerCapabilities,
   runComputerAction,
+  computerNav,
   openPath,
   showItemInFolder,
   pickCodeFolder,

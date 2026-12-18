@@ -20,6 +20,7 @@ import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { registerComputerActions } from './computer-actions';
+import { createComputerNav, registerComputerNav } from './computer-nav';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
@@ -1838,7 +1839,7 @@ function setupIPC() {
   registerUpdateHandlers(() => mainWindow);
   registerUpdateJournalHandlers();
   registerKeepAwakeHandlers();
-  // The voice call's open_app and call_contact (ENG-5766).
+  // The voice call's open_app (ENG-5766).
   const execFileAsync = promisify(execFileCb);
   registerComputerActions(ipcMain, () => mainWindow, () => ({
     platform: process.platform,
@@ -1848,9 +1849,38 @@ function setupIPC() {
       const { stdout, stderr } = await execFileAsync(file, args, { ...options, encoding: 'utf8' });
       return { stdout, stderr };
     },
+  }));
+  // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
+  registerComputerNav(ipcMain, IPC.COMPUTER_NAV, () => mainWindow, createComputerNav({
+    platform: process.platform,
+    execFile: async (file, args, options) => {
+      const { stdout, stderr } = await execFileAsync(file, args, { ...options, encoding: 'utf8' });
+      return { stdout, stderr };
+    },
     isTrusted: () => process.platform === 'darwin' && systemPreferences.isTrustedAccessibilityClient(false),
+    screenAccess: () => (process.platform === 'darwin' ? systemPreferences.getMediaAccessStatus('screen') : 'denied'),
+    downscale: async (file, size, quality) => {
+      const image = nativeImage.createFromPath(file);
+      const { width, height } = image.getSize();
+      if (!width || !height) throw new Error('empty capture');
+      const target = size(width, height);
+      const resized = target.width === width && target.height === height ? image : image.resize({ ...target, quality: 'good' });
+      return { base64: resized.toJPEG(quality).toString('base64'), ...target };
+    },
+    tempFile: () => path.join(app.getPath('temp'), `cowork-frame-${process.pid}-${Date.now()}.png`),
+    removeFile: (file) => fs.promises.rm(file, { force: true }),
+    pane: () => inAppBrowser.shownPane(),
+    // Dev only: each step the executor takes, for evals/voice_agent's step set.
+    record: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
+      ? async (line) => {
+        const dir = String(process.env.COWORK_VOICE_RECORD_DIR);
+        await fs.promises.mkdir(dir, { recursive: true });
+        await fs.promises.appendFile(path.join(dir, 'steps.jsonl'), line, 'utf8');
+      }
+      : null,
     appName: app.getName(),
-    dryRun: process.env.COWORK_CALL_CONTACT_DRY_RUN === '1',
+    dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',
+    now: () => Date.now(),
   }));
 }
 

@@ -194,6 +194,8 @@ contextBridge.exposeInMainWorld('antontron', {
   pickCodeFolder: () => ipcRenderer.invoke(IPC.CODE_PICK_FOLDER),
   // The voice call's actions on this computer (ENG-5766): resolves one sentence.
   computerAction: (action: string, args: unknown) => ipcRenderer.invoke(IPC.COMPUTER_ACTION, action, args),
+  // operate_computer's loop (ENG-5770): op is read | act | capture.
+  computerNav: (op: string, args: unknown) => ipcRenderer.invoke(IPC.COMPUTER_NAV, op, args),
 
   // Coding mode (MVP): detect a local `claude` CLI, run it in an embedded PTY.
   detectClaudeCode: () => ipcRenderer.invoke(IPC.CODING_DETECT_CLI),

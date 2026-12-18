@@ -38,6 +38,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "CODING_TERMINAL_RESIZE": "coding:terminal-resize",
   "CODING_TERMINAL_START": "coding:terminal-start",
   "COMPUTER_ACTION": "voice:computer-action",
+  "COMPUTER_NAV": "voice:computer-nav",
   "CONNECTIONS_CUSTOM_MCP_AVAILABLE": "connections:custom-mcp-available",
   "CONNECTIONS_CUSTOM_MCP_CONNECT": "connections:custom-mcp-connect",
   "CONNECTIONS_CUSTOM_MCP_DISCONNECT": "connections:custom-mcp-disconnect",
