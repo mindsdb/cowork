@@ -191,35 +191,89 @@ test('a list that fails to load says it could not load the Library', async ({ pa
   await expect(page.getByText(/Reconnecting/)).toHaveCount(0);
 });
 
-test('a folder page names its file on the gray line, cut at its end on one line, and its date in the time column', async ({ page }) => {
+test('a folder\'s Sources show in its folder group, folded by subfolder, each file indented under its folder with its date', async ({ page }) => {
   // A fixed clock keeps "Dec 3" and "Dec 4" in this year, and the Log's time known.
   await page.clock.setFixedTime(new Date('2026-12-16T09:00:00'));
   await open(page, '?theme=dark&folder=1');
   await page.getByRole('tab', { name: /^Sources/ }).click();
-  const row = (title: string) => page.getByRole('tabpanel').locator('[data-page-id]', { hasText: title });
-  const flake = row('Login flake: the cookie parser throws');
-  await expect(flake.getByText('reports/2026-12-04-login-flake.md', { exact: true })).toBeVisible();
+  const panel = page.getByRole('tabpanel');
+  const group = panel.locator('section[aria-label="notes"]');
+  await expect(group.locator('.factory-group-bar')).toHaveText('notes 3');
+  const folder = (name: string) => group.getByRole('button', { name: new RegExp(`^${name}, `) });
+  await expect(folder('reports')).toHaveAccessibleName('reports, 1 page');
+  await expect(folder('design')).toHaveAttribute('aria-expanded', 'false');
+  await folder('reports').click();
+  const flake = group.locator('[data-page-id]', { hasText: 'Login flake: the cookie parser throws' });
   await expect(flake.locator('time')).toHaveText('Dec 4');
-  await expect(row('Session store').getByText('design/Session store.md', { exact: true })).toBeVisible();
-  const long = row('Note 9').getByText(/^archive\/2025\/q4\/old\/drafts\//);
-  const line = await long.evaluate(el => ({
-    clipped: el.scrollWidth > el.clientWidth, ellipsis: getComputedStyle(el).textOverflow, height: el.getBoundingClientRect().height,
-    lineHeight: parseFloat(getComputedStyle(el).lineHeight),
-  }));
-  expect(line).toMatchObject({ clipped: true, ellipsis: 'ellipsis' });
-  expect(line.height, 'the path keeps one line').toBe(line.lineHeight);
-  /* The long path leaves its row as tall as a short path's. Note 9 is its
-     group's last row, which alone also draws the group's bottom border, so
-     each row is measured inside its borders. */
-  const inside = (title: string) => row(title).evaluate(el => {
-    const style = getComputedStyle(el);
-    return el.getBoundingClientRect().height - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth);
+  // The file's folders say where it is, so its row holds one line and names no path.
+  await expect(flake.getByText('reports/2026-12-04-login-flake.md')).toHaveCount(0);
+  const indent = (row: Locator) => row.locator('.factory-row__line').evaluate(el => parseFloat(getComputedStyle(el).paddingLeft));
+  expect(await indent(flake)).toBe(await indent(group.locator('[data-row-key="folder:reports"]')) + 16);
+  const heights = await Promise.all([flake, group.locator('[data-row-key="folder:reports"]')]
+    .map(row => row.evaluate(el => el.getBoundingClientRect().height)));
+  expect(heights[0], 'a file\'s row is as tall as its folder\'s').toBe(heights[1]);
+  // The folder's icon and its caret sit centered on the row, as the board draws them.
+  const tops = await group.locator('[data-row-key="folder:design"]').evaluate(el => {
+    const top = (selector: string) => el.querySelector(selector)!.getBoundingClientRect().top;
+    return [top('.factory-library-tree__caret'), top('.factory-library-tree__icon')];
   });
-  expect(await inside('Note 9')).toBe(await inside('Login flake: the cookie parser throws'));
+  expect(tops[1], 'the folder icon\'s top').toBe(tops[0]);
+  const row = (title: string) => panel.locator('[data-page-id]', { hasText: title });
   await page.getByRole('tab', { name: /^Project notes/ }).click();
   await expect(row('README').getByText('README.md', { exact: true })).toBeVisible();
   await expect(row('README').locator('time')).toHaveText('Dec 3');
   await expect(row('Log').locator('time')).toHaveText('today, 9:00 AM');
+});
+
+/* A notes folder shaped as a big project's: 8,864 Sources, the largest
+   folder `projects/atlas/analysis` with 618 files. */
+test('opens a notes folder of 8,864 Sources and shows its first rows within a second, its folders folded with their counts', async ({ page }) => {
+  await open(page, '?notes=1');
+  await page.waitForFunction(() => performance.getEntriesByName('library-opened').length > 0);
+  const opened = await page.evaluate(() => performance.getEntriesByName('library-opened')[0].duration);
+  const group = page.getByRole('tabpanel').locator('section[aria-label="notes"]');
+  await expect(group.locator('.factory-group-bar')).toHaveText('notes 8,864');
+  await expect(page.getByRole('tab', { name: 'Sources 8,864' })).toBeVisible();
+  await expect(group.getByRole('button', { name: /^projects, / })).toHaveAccessibleName('projects, 6,264 pages');
+  await expect(group.getByRole('button', { name: /^ledger, / })).toHaveAccessibleName('ledger, 2,000 pages');
+  // The folder's own files show under its bar; no folder's files load before it opens.
+  expect(await group.locator('[data-page-id]').count()).toBe(20);
+  test.info().annotations.push({ type: 'timing', description: `Library open with 8,864 folder Sources: ${opened.toFixed(0)} ms` });
+  expect(opened).toBeLessThan(1000);
+});
+
+test('opens a 618-file folder and scrolls to its end, showing every file, with no task over 50 ms', async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page, '?notes=1');
+  await page.evaluate(() => {
+    const tasks: number[] = [];
+    (window as unknown as { longTasks: number[] }).longTasks = tasks;
+    new PerformanceObserver(list => { for (const entry of list.getEntries()) tasks.push(entry.duration); })
+      .observe({ type: 'longtask', buffered: false });
+  });
+  const group = page.getByRole('tabpanel').locator('section[aria-label="notes"]');
+  for (const name of ['projects', 'atlas', 'analysis']) await group.getByRole('button', { name: new RegExp(`^${name}, `) }).click();
+  const files = group.locator('[data-page-id]', { hasText: 'projects/atlas/analysis note' });
+  await expect(files.first()).toBeVisible();
+  /* The list draws only the rows in view, so each step scrolls a view down
+     and keeps the files it drew, until the row that loads the rest is gone
+     and the list's end is in view. */
+  const seen = new Set<string>();
+  const panel = page.getByRole('tabpanel');
+  for (let step = 0; step < 400; step += 1) {
+    for (const id of await files.evaluateAll(rows => rows.map(row => (row as HTMLElement).dataset.pageId!))) seen.add(id);
+    const end = await panel.evaluate(element => {
+      element.scrollTop += element.clientHeight - 80;
+      return element.scrollTop + element.clientHeight >= element.scrollHeight - 1;
+    });
+    if (end && seen.size >= 618 && await group.locator('.factory-library-tree__more').count() === 0) break;
+    await page.waitForTimeout(16);
+  }
+  expect(seen.size).toBe(618);
+  await expect(group.locator('.factory-library-tree__more')).toHaveCount(0);
+  const longTasks = await page.evaluate(() => (window as unknown as { longTasks: number[] }).longTasks);
+  test.info().annotations.push({ type: 'timing', description: `Tasks over 50 ms while opening and scrolling 618 files: ${JSON.stringify(longTasks)}` });
+  expect(longTasks).toEqual([]);
 });
 
 /* The page id of the row that holds focus. */
@@ -257,7 +311,7 @@ async function switchTab(page: Page, name: RegExp) {
     tab.click();
     for (;;) {
       await new Promise(requestAnimationFrame);
-      if (tab.getAttribute('aria-selected') === 'true' && document.querySelector('[role="tabpanel"] [data-page-id]')) break;
+      if (tab.getAttribute('aria-selected') === 'true' && document.querySelector('[role="tabpanel"] [data-row-key]')) break;
     }
     await new Promise(requestAnimationFrame);
     return performance.now() - start;

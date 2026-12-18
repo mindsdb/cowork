@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { BASE } from '../../api';
-import { REPORT_WRITTEN_KIND } from '../../../../shared/factory-contract';
+import { LIBRARY_FOLDER_LEVEL_MAX, LIBRARY_FOLDER_LEVEL_PART, REPORT_WRITTEN_KIND } from '../../../../shared/factory-contract';
 import { parseReportWritten } from '../asks/types';
 import {
   LibraryHttpError,
+  isFolderTreePage,
   listPagesWithTrash,
   moveToTrash,
   readCursor,
+  readFolderLevel,
   restoreFromTrash,
   type FactoryCursor,
+  type FolderLevel,
   type PageList,
   type PageSummary,
   type WrittenVersion,
@@ -28,6 +31,42 @@ interface HeldMove {
   after: number | null;
 }
 
+/* One level of the project's own Library folder as the list holds it: the
+   newest read's counts and folders, every file loaded so far in the level's
+   order, and the part that follows them. `read` numbers the list read the
+   level's first part came with, so a later part joins it only while no
+   newer read has replaced it. */
+export interface LoadedLevel {
+  level: FolderLevel;
+  pages: readonly PageSummary[];
+  next: string | null;
+  read: number;
+}
+
+/* The list as its last read gave it: the main list, and each loaded level of
+   the project's own Library folder by its path, '' for the folder's root. */
+interface Listing extends PageList {
+  epoch: number;
+  read: number;
+  fileRead: number;
+  loadedAt: number;
+  levels: ReadonlyMap<string, LoadedLevel>;
+}
+
+const NO_LEVELS: ReadonlyMap<string, LoadedLevel> = new Map();
+
+/* How many of a level's own files a refresh reads again: every row the list
+   has loaded, at least a part and at most LIBRARY_FOLDER_LEVEL_MAX, in one
+   read with no cursor, so a row that moved since never leaves a gap. */
+function refreshLimit(loaded: LoadedLevel | undefined): number {
+  return Math.min(LIBRARY_FOLDER_LEVEL_MAX, Math.max(LIBRARY_FOLDER_LEVEL_PART, loaded?.pages.length ?? 0));
+}
+
+/* Whether `dir` is `folder` or lies inside it. */
+function within(dir: string, folder: string): boolean {
+  return dir === folder || dir.startsWith(folder + '/');
+}
+
 /* The page a `tray_send.changed` frame's data names, or null. */
 function trayPage(data: unknown): string | null {
   if (typeof data !== 'object' || data === null) return null;
@@ -38,7 +77,18 @@ function trayPage(data: unknown): string | null {
 /** The caller keys this component by store and project. A transient disconnect
  * retains its rows and cursor; changing the store discards both immediately. */
 export function useLibraryPages(projectId: string | null, online: boolean, linkedProjectId?: string) {
-  const [listing, setListing] = useState<(PageList & { epoch: number; read: number; fileRead: number; loadedAt: number }) | null>(null);
+  const [listing, setListing] = useState<Listing | null>(null);
+  /* The last list, for the reads that size a refresh or follow a part. */
+  const lastListing = useRef<Listing | null>(null);
+  useLayoutEffect(() => { lastListing.current = listing; }, [listing]);
+  /* The folders of the project's own Library folder the list has open. Every
+     folder starts folded. A refresh reads each open one again. */
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const openNow = useRef<ReadonlySet<string>>(open);
+  /* Reads an opened folder's first part, and a level's next part, while the
+     list's stream is connected. */
+  const readOpened = useRef<((dir: string) => void) | null>(null);
+  const readNext = useRef<((dir: string) => Promise<void>) | null>(null);
   // The number of list reads started, which numbers each read.
   const reads = useRef(0);
   const [moves, setMoves] = useState<ReadonlyMap<string, HeldMove>>(() => new Map());
@@ -54,6 +104,25 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
   const linkedProject = useRef(linkedProjectId);
   useLayoutEffect(() => { linkedProject.current = linkedProjectId; }, [linkedProjectId]);
   const cursor = useRef<FactoryCursor | null>(null);
+
+  /* Folds the folders, and every folder inside them, and forgets their rows. */
+  const closeFolders = useCallback((dirs: readonly string[]) => {
+    const closes = (dir: string) => dirs.some(folder => within(dir, folder));
+    if (![...openNow.current].some(closes)) return;
+    openNow.current = new Set([...openNow.current].filter(dir => !closes(dir)));
+    setOpen(openNow.current);
+    setListing(previous => previous && {
+      ...previous, levels: new Map([...previous.levels].filter(([dir]) => dir === '' || !closes(dir))),
+    });
+  }, []);
+  const openFolder = useCallback((dir: string) => {
+    if (openNow.current.has(dir)) return;
+    openNow.current = new Set(openNow.current).add(dir);
+    setOpen(openNow.current);
+    readOpened.current?.(dir);
+  }, []);
+  const closeFolder = useCallback((dir: string) => closeFolders([dir]), [closeFolders]);
+  const loadMore = useCallback((dir: string) => readNext.current?.(dir) ?? Promise.resolve(), []);
 
   useEffect(() => {
     if (!projectId || !online) return;
@@ -96,13 +165,75 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
              a version. Ordinary list reads, such as marking a page read, do not. */
           if (filesChanged) fileRead = read;
           filesChanged = false;
-          const pageList = await listPagesWithTrash(id, signal);
+          /* The main list, the folder's root and each open folder, read
+             together and shown together under one read number. */
+          const dirs = ['', ...openNow.current];
+          const loaded = lastListing.current?.levels;
+          const [pageList, ...levels] = await Promise.all([
+            listPagesWithTrash(id, signal),
+            ...dirs.map(dir => readFolderLevel(id, dir, { limit: refreshLimit(loaded?.get(dir)) }, signal)),
+          ]);
           if (signal.aborted) return;
-          setListing({ ...pageList, epoch, read, fileRead, loadedAt: Date.now() });
+          const fresh = new Map(dirs.map((dir, index): [string, LoadedLevel] => {
+            const level = levels[index];
+            return [dir, { level, pages: level.pages, next: level.next, read }];
+          }));
+          /* A folder that holds no page any more, as after its files moved
+             away, folds. */
+          const emptied = dirs.filter(dir => dir && fresh.get(dir)!.level.total === 0);
+          if (emptied.length) closeFolders(emptied);
+          setListing(previous => {
+            const kept = new Map<string, LoadedLevel>();
+            for (const [dir, level] of fresh) if (dir === '' || openNow.current.has(dir)) kept.set(dir, level);
+            /* A folder opened while this read ran keeps the part its own read brought. */
+            for (const dir of openNow.current) {
+              const opened = previous?.levels.get(dir);
+              if (!kept.has(dir) && opened) kept.set(dir, opened);
+            }
+            return { ...pageList, epoch, read, fileRead, loadedAt: Date.now(), levels: kept };
+          });
         } while (dirty);
       } catch (error) { disconnect(error); }
       finally { reading = false; }
     }
+
+    /* An opened folder's first part, shown as soon as it lands, until the
+       next refresh reads the folder with the rest. */
+    readOpened.current = dir => {
+      void readFolderLevel(id, dir, { limit: LIBRARY_FOLDER_LEVEL_PART }, signal).then(level => {
+        if (signal.aborted || !openNow.current.has(dir)) return;
+        setListing(previous => !previous || previous.levels.has(dir) ? previous : {
+          ...previous, levels: new Map(previous.levels).set(dir, { level, pages: level.pages, next: level.next, read: previous.read }),
+        });
+      }, disconnect);
+    };
+    /* A level's next part joins the rows loaded before it, unless a newer
+       read replaced them meanwhile: the list's last row then asks again. */
+    const following = new Set<string>();
+    readNext.current = async dir => {
+      const loaded = lastListing.current?.levels.get(dir);
+      if (!loaded?.next || following.has(dir)) return;
+      following.add(dir);
+      let overtaken = false;
+      try {
+        const part = await readFolderLevel(id, dir, { after: loaded.next }, signal);
+        if (signal.aborted) return;
+        const now = lastListing.current?.levels.get(dir);
+        overtaken = !now || now.read !== loaded.read || now.next !== loaded.next;
+        setListing(previous => {
+          const current = previous?.levels.get(dir);
+          if (!previous || !current || current.read !== loaded.read || current.next !== loaded.next) return previous;
+          const seen = new Set(current.pages.map(page => page.page_id));
+          const pages = [...current.pages, ...part.pages.filter(page => !seen.has(page.page_id))];
+          return { ...previous, levels: new Map(previous.levels).set(dir, { level: part, pages, next: part.next, read: current.read }) };
+        });
+      } catch (error) { disconnect(error); }
+      finally { following.delete(dir); }
+      /* A refresh that landed meanwhile replaced the rows this part follows,
+         and the row that asked for it asked again while this read ran: read
+         the part that follows the new rows. */
+      if (overtaken && !signal.aborted && (dir === '' || openNow.current.has(dir))) void readNext.current?.(dir);
+    };
 
     async function connect() {
       try {
@@ -166,9 +297,12 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
       source?.close();
       clearTimeout(timer);
       refreshCurrent.current = null;
+      readOpened.current = null;
+      readNext.current = null;
       setConnection('connecting');
     };
-  }, [projectId, online, generation]);
+  }, [projectId, online, generation, closeFolders]);
+
 
   /* Sends the move and shows the page in its new place at once. A failed
      request puts the page back where it was and rejects. A 404 says the page
@@ -194,30 +328,51 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
     hold(to);
   }, [invalidate]);
 
+  /* Every file the list has loaded from the project's own Library folder,
+     level by level. */
+  const loadedTree = useMemo(() => [...(listing?.levels ?? NO_LEVELS).values()].flatMap(level => level.pages), [listing]);
   const placed = useMemo(() => {
     const listed: PageSummary[] = [];
     const trash: PageSummary[] = [];
     const waiting: PageSummary[] = [];
-    for (const page of listing?.pages ?? []) {
+    const tree: PageSummary[] = [];
+    const placement = (page: PageSummary): Placement => {
       const held = moves.get(page.page_id);
       const holds = held && (held.after === null || listing!.read < held.after);
-      if ((holds ? held.to : page.trashed_at ? 'trashed' : 'listed') === 'trashed') trash.push(page);
+      return holds ? held.to : page.trashed_at ? 'trashed' : 'listed';
+    };
+    for (const page of listing?.pages ?? []) {
+      if (placement(page) === 'trashed') trash.push(page);
       else if (page.remind_later) waiting.push(page);
-      else listed.push(page.trashed_at ? { ...page, trashed_at: null } : page);
+      /* A folder page that a restore puts back shows in its folder once the
+         next read brings it there. */
+      else if (!isFolderTreePage({ ...page, trashed_at: null })) listed.push(page.trashed_at ? { ...page, trashed_at: null } : page);
     }
+    /* A folder page shows in Archived as soon as its archive starts. */
+    for (const page of loadedTree) (placement(page) === 'trashed' ? trash : tree).push(page);
     const moving: ReadonlySet<string> = new Set([...moves].flatMap(([pageId, held]) => held.after === null ? [pageId] : []));
-    return { listed, trash, waiting, moving };
-  }, [listing, moves]);
-  const read = useMemo(() => (listing?.pages ?? []).filter(page => !page.trashed_at), [listing]);
+    return { listed, trash, waiting, tree, moving };
+  }, [listing, loadedTree, moves]);
+  const read = useMemo(() => [...(listing?.pages ?? []).filter(page => !page.trashed_at), ...loadedTree], [listing, loadedTree]);
+  const tree = useMemo(() => ({
+    levels: listing?.levels ?? NO_LEVELS, open, openFolder, closeFolder, loadMore,
+    /* The loaded folder pages the folders show: none archived. */
+    shown: new Set(placed.tree.map(page => page.page_id)) as ReadonlySet<string>,
+  }), [listing, open, openFolder, closeFolder, loadMore, placed.tree]);
 
   return {
     /* The listed pages, which the kind tabs count and show. */
     pages: placed.listed,
     watcherStopped: listing?.watcher_stopped ?? null,
-    /* The listed pages as the last list read gave them, without the moves
-       still held. It changes only when a list read lands, never for a move
-       the window shows first. */
+    /* The listed pages as the last list read gave them, the folder pages it
+       loaded included, without the moves still held. It changes only when a
+       list read lands, never for a move the window shows first. */
     listing: read,
+    /* The project's own Library folder: each loaded level by its path, ''
+       for the root, the open folders, and the folder pages the list shows. */
+    tree,
+    /* The folder pages the list has loaded and shows in their folders. */
+    treePages: placed.tree,
     trash: placed.trash,
     waiting: placed.waiting,
     /* The pages whose archive or restore is still running. */

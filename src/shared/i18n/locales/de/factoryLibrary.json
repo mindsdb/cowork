@@ -20,6 +20,11 @@
   "groups": {
     "openWorkItem": "Arbeitselement {title} öffnen"
   },
+  "folders": {
+    "label": "{name}, {count, plural, one {# Seite} other {# Seiten}}",
+    "unreadLabel": "{name}, {count, plural, one {# ungelesene Seite} other {# ungelesene Seiten}}",
+    "loadingMore": "Weitere Seiten werden geladen…"
+  },
   "unread": "Ungelesen",
   "markUnread": "Als ungelesen markieren",
   "actions": {

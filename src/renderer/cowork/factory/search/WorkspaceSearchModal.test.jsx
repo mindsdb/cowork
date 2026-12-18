@@ -7,6 +7,7 @@ import { authFetch } from '../../api';
 import { ToastProvider } from '../../components/ui/Toast';
 import { useLibraryRequests } from '../library/libraryRequests';
 import { defaultPreferences } from '../library/pages';
+import { folderLevelAnswer } from '../library/folderTreeFixtures';
 import { FactoryViewContent } from '../workspace/FactoryViewContent';
 import { FactoryWorkspace } from '../workspace/FactoryWorkspace';
 import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
@@ -314,7 +315,7 @@ it('opens from the Library list with slash, through the workspace\'s library rou
     if (pathname.split('?')[0].endsWith('/factory/state')) return Response.json({ epoch: 1, as_of_seq: 1 });
     if (pathname.endsWith('/library/preferences')) return Response.json(defaultPreferences);
     if (pathname.endsWith('/library/pages')) return Response.json({ pages: [listed] });
-    return json([]);
+    return folderLevelAnswer([listed], url) ?? json([]);
   });
   render(<LibraryWorkspace />);
   fireEvent.click(screen.getByRole('button', { name: 'Open the Library' }));

@@ -71,7 +71,7 @@ export function documentStoreRequest(path: string, method: string): 'read' | 'wr
   const route = path.replace(/\/$/, '');
   if (method === 'GET' && [FACTORY_KIND_OF_WORK_PATH, FACTORY_DEFAULT_PICKS_PATH, FACTORY_START_PREFILL_PATH,
     FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_STANDARDS_PATH, FACTORY_MEMORY_FOLDER_PATH].includes(route)) return 'read';
-  if (method === 'GET' && /^\/api\/v1\/factory\/library\/(?:preferences|pages(?:\/[^/]+)?)\/?$/.test(path)) return 'read';
+  if (method === 'GET' && /^\/api\/v1\/factory\/library\/(?:preferences|folder-tree|pages(?:\/[^/]+)?)\/?$/.test(path)) return 'read';
   if (method === 'PATCH' && /^\/api\/v1\/factory\/library\/preferences\/?$/.test(path)) return 'write';
   if (method === 'GET' && /^\/api\/v1\/factory\/library\/pages\/[^/]+\/versions(?:\/\d+)?\/?$/.test(path)) return 'read';
   if (method === 'GET' && /^\/api\/v1\/factory\/library\/pages\/[^/]+\/files\/.+$/.test(path)) return 'read';
