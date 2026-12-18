@@ -41,7 +41,10 @@ function asCall(call) {
  *
  * A turn's tool calls may come from the model or from the server's quick
  * router (ids `jev_…`: `hang_up`, or `ask_anton` with a task id or "new"); both
- * run the same way.
+ * run the same way. A turn the decisions model chose (`route` "decision")
+ * comes with no words: its calls run, and the next round, the LLM's, speaks.
+ * A decided `hang_up` has no goodbye to wait for: `actions.hang_up` gets
+ * `{ now: true }` and the request ends there, with nothing to say.
  */
 export async function runOperator({
   request, history, snapshot, widgets = null, taskState = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
@@ -58,17 +61,20 @@ export async function runOperator({
     else turn = await (widgets ? operate(messages, snapshot(), widgets()) : operate(messages, snapshot()));
     const calls = turn?.tool_calls || [];
     if (!calls.length) return settle(String(turn?.content || '').trim() || 'Done.');
+    const decided = turn.route === 'decision';
     exchange.push({ role: 'assistant', content: turn.content || '', tool_calls: calls.map(asCall) });
     // One at a time: an action can depend on the one before (create, then move).
     for (const call of calls) {
       let result;
+      const hangUpNow = decided && call.name === 'hang_up';
       try {
         const run = actions[call.name];
-        result = run ? await run(call.arguments || {}) : `There is no action called ${call.name}.`;
+        result = run ? await run(call.arguments || {}, ...(hangUpNow ? [{ now: true }] : [])) : `There is no action called ${call.name}.`;
       } catch (err) {
         result = `That failed: ${err?.message || err}`;
       }
       exchange.push({ role: 'tool', tool_call_id: call.id, content: String(result ?? 'Done.').slice(0, MAX_RESULT_CHARS) });
+      if (hangUpNow) return settle('');
     }
   }
   return settle('That took more steps than I can take on a call. Have a look at the screen.');

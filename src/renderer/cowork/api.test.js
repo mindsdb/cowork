@@ -2516,6 +2516,17 @@ describe('voiceOperate', () => {
     });
   });
 
+  it('says how the server routed the round: a decided turn has calls and no words (ENG-5770)', async () => {
+    const decided = { content: '', tool_calls: [{ id: 'jev_1', name: 'hang_up', arguments: {} }] };
+    globalThis.fetch = vi.fn(async () => ({
+      ...jsonRes(decided),
+      headers: new Headers({ 'Content-Type': 'application/json', 'X-Operator-Route': 'decision', 'X-Operator-Model': 'jev-1.13.0' }),
+    }));
+    expect(await voiceOperate([{ role: 'user', content: 'That is all, bye.' }], 'Home')).toEqual({ ...decided, route: 'decision' });
+    globalThis.fetch = vi.fn(async () => ({ ...jsonRes({ content: 'Sure.', tool_calls: [] }), headers: new Headers({ 'Content-Type': 'application/json' }) }));
+    expect(await voiceOperate([{ role: 'user', content: 'Hi.' }], 'Home')).toEqual({ content: 'Sure.', tool_calls: [], route: '' });
+  });
+
   it("lists this computer's actions only where the host offers them (ENG-5766)", async () => {
     globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
     hostMock.computerCapabilities = () => ['open_app', 'call_contact'];

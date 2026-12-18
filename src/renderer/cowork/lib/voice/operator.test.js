@@ -37,6 +37,34 @@ describe('the voice operator', () => {
     expect(history.at(-1)).toEqual({ role: 'assistant', content: 'Made Sales and moved the task there.' });
   });
 
+  it('runs a decided turn (calls, no words) and lets the next round, the LLM, speak (ENG-5770)', async () => {
+    const operate = vi.fn()
+      .mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'jev_1', name: 'ask_anton', arguments: { request: 'Book it.', task_id: 'new' } }] })
+      .mockResolvedValueOnce({ content: 'On it.', route: 'llm', tool_calls: [] });
+    const actions = { ask_anton: vi.fn(async () => 'Started.') };
+    const said = await runOperator({ request: 'Book it.', history: [], snapshot: () => 'Home', actions, operate });
+    expect(actions.ask_anton).toHaveBeenCalledWith({ request: 'Book it.', task_id: 'new' });
+    expect(operate).toHaveBeenCalledTimes(2);
+    expect(said).toBe('On it.');
+  });
+
+  it('a decided hang_up ends the call at once: no goodbye to wait for, nothing more to say', async () => {
+    const operate = vi.fn().mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'jev_1', name: 'hang_up', arguments: {} }] });
+    const hang_up = vi.fn(() => 'Hung up.');
+    const history = [];
+    const said = await runOperator({ request: "That's all, bye.", history, snapshot: () => 'Home', actions: { hang_up }, operate });
+    expect(hang_up).toHaveBeenCalledWith({}, { now: true });
+    expect(operate).toHaveBeenCalledTimes(1);
+    expect(said).toBe('');
+    // The model's own hang_up still waits for its goodbye.
+    const llm = vi.fn()
+      .mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [{ id: 'c1', name: 'hang_up', arguments: {} }] })
+      .mockResolvedValueOnce({ content: 'Bye!', tool_calls: [] });
+    const waits = vi.fn(() => 'Hanging up once your answer is said.');
+    expect(await runOperator({ request: 'Bye.', history: [], snapshot: () => 'Home', actions: { hang_up: waits }, operate: llm })).toBe('Bye!');
+    expect(waits).toHaveBeenCalledWith({});
+  });
+
   it('sends the widgets on screen beside the snapshot, read again every round', async () => {
     const operate = vi.fn()
       .mockResolvedValueOnce({ tool_calls: [{ id: 'w', name: 'set_widget_state', arguments: { key: 'k', state: { n: 1 } } }] })

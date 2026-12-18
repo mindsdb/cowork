@@ -3636,12 +3636,15 @@ async function zdrNoted(request) {
 
 /* One step of the voice call's operator: the call's history and what is on
    screen in, the model's next turn ({content, tool_calls: [{id, name,
-   arguments}]}) out. The app runs the calls (lib/voice/operator.js). */
+   arguments}]}) out, with `route`: how the server routed it (its
+   X-Operator-Route; "decision" when the decisions model chose the calls and
+   no words come with them). The app runs the calls (lib/voice/operator.js). */
 export async function voiceOperate(messages, snapshot, widgets, taskState) {
   // The actions on this computer the operator may offer (ENG-5766): only the
   // desktop app on a Mac has any. None is no field, as an older client sends.
   const capabilities = host.computerCapabilities?.() || [];
-  return zdrNoted(req('/voice/operate', {
+  let route = '';
+  const answer = await zdrNoted(req('/voice/operate', {
     method: 'POST',
     timeoutMs: 40_000,
     headers: await hubHeaders(),
@@ -3654,8 +3657,12 @@ export async function voiceOperate(messages, snapshot, widgets, taskState) {
       ...(taskState ? { task_state: taskState } : {}),
       timezone: localTimeZone() || undefined,
     }),
-    onHeaders: noteOperatorRound,
+    onHeaders: (headers) => {
+      route = operatorRound(headers)?.route || '';
+      noteOperatorRound(headers);
+    },
   }));
+  return answer && typeof answer === 'object' ? { ...answer, route } : answer;
 }
 
 /* The tool router (ENG-5770, cowork-server POST /decide): a `purpose` whose
