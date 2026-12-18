@@ -1970,13 +1970,9 @@
     "askInInboxEngine": "这会让 {agent} 以“{mode}”运行，仅限此智能体。代码项目的模式保持不变。",
     "copySetting": "复制设置",
     "copyFailed": "无法复制设置。请选中上方的行并自行复制。",
-    "pasteMode": "在 {file} 的 {permissions} 对象中，将 {defaultMode} 设为此值，替换那里原有的值。",
-    "pasteAllowRules": "将这些条目添加到 {file} 的 {permissions} 对象中 {allow} 列表的开头，放在你自己的规则之前。",
-    "pasteAllowList": "在 {file} 的 {permissions} 对象中，将 {allow} 设为此列表。",
     "pasteConfig": "将此内容粘贴到 {file} 的开头，使其成为所有智能体的默认设置。",
     "pasteConfigReplace": "将 {file} 中的 {keys} 替换为这些行。",
-    "pasteRules": "将此内容粘贴到 {file}，Codex 将不再在这些 Git 命令前请求。",
-    "runConfig": "在 Claude Code 中运行此命令，只设置默认模式。"
+    "pasteRules": "将此内容粘贴到 {file}，Codex 将不再在这些 Git 命令前请求。"
   },
   "coordinatorPage": {
     "views": "协调者视图",

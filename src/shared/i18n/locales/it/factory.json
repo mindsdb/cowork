@@ -1970,13 +1970,9 @@
     "askInInboxEngine": "Così {agent} funziona con «{mode}», solo per questo agente. La modalità del progetto Code resta come l’hai impostata.",
     "copySetting": "Copia impostazione",
     "copyFailed": "Impossibile copiare l’impostazione. Seleziona le righe qui sopra e copiale tu.",
-    "pasteMode": "Nell’oggetto {permissions} di {file}, imposta {defaultMode} su questo valore, al posto di quello presente.",
-    "pasteAllowRules": "Aggiungi queste voci all’inizio della lista {allow} nell’oggetto {permissions} di {file}, prima delle tue regole.",
-    "pasteAllowList": "Imposta {allow} nell’oggetto {permissions} di {file} su questa lista.",
     "pasteConfig": "Incolla questo all’inizio di {file} per renderlo il tuo valore predefinito per ogni agente.",
     "pasteConfigReplace": "Sostituisci {keys} in {file} con queste righe.",
-    "pasteRules": "Incolla questo in {file} così Codex non chiede più prima di questi comandi Git.",
-    "runConfig": "Esegui questo in Claude Code per impostare solo la modalità predefinita."
+    "pasteRules": "Incolla questo in {file} così Codex non chiede più prima di questi comandi Git."
   },
   "coordinatorPage": {
     "views": "Viste del coordinatore",

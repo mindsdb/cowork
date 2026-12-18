@@ -1970,13 +1970,9 @@
     "askInInboxEngine": "このエージェントに限り、{agent}を「{mode}」で実行します。コードプロジェクトのモードは変更されません。",
     "copySetting": "設定をコピー",
     "copyFailed": "設定をコピーできませんでした。上の行を選択して、手動でコピーしてください。",
-    "pasteMode": "{file} の {permissions} オブジェクトで、{defaultMode} をこの値に設定してください。既存の値がある場合は置き換えます。",
-    "pasteAllowRules": "{file} の {permissions} オブジェクトにある {allow} リストの先頭、既存のルールより前に、これらの項目を追加してください。",
-    "pasteAllowList": "{file} の {permissions} オブジェクトで、{allow} をこのリストに設定してください。",
     "pasteConfig": "これを {file} の先頭に貼り付けると、すべてのエージェントのデフォルトになります。",
     "pasteConfigReplace": "{file} の {keys} をこれらの行に置き換えてください。",
-    "pasteRules": "これを {file} に貼り付けると、Codex はこれらの Git コマンドの前に確認しなくなります。",
-    "runConfig": "Claude Code でこれを実行すると、デフォルトのモードだけを設定できます。"
+    "pasteRules": "これを {file} に貼り付けると、Codex はこれらの Git コマンドの前に確認しなくなります。"
   },
   "coordinatorPage": {
     "views": "コーディネーターの表示",

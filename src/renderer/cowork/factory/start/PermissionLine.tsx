@@ -342,21 +342,10 @@ function stopRow(stopsStart: boolean): { level?: 'warning'; icon: 'info' | 'warn
   return stopsStart ? { level: 'warning', icon: 'warning' } : { icon: 'info' };
 }
 
-/* The file a copy's text names. */
-function shownCopyFile(copy: PermissionCopy, reading: PermissionReading): string {
-  if (reading.harness === 'claude_code') return shownClaudeFile(reading);
-  return shownCodexFile(reading, copy.kind === 'codex_rules' ? 'rules/default.rules' : 'config.toml');
-}
-
-/* What to do with a copy, by its kind. */
-function pasteText(t: TFunction, copy: PermissionCopy, reading: PermissionReading): ReactNode {
-  const file = shownCopyFile(copy, reading);
-  const keys = { permissions: '"permissions"', defaultMode: '"defaultMode"', allow: '"allow"' };
+/* What to do with a Codex copy, by its kind, naming the file it sets. */
+function pasteText(t: TFunction, copy: PermissionCopy, reading: CodexPermissionReading): ReactNode {
+  const file = shownCodexFile(reading, copy.kind === 'codex_rules' ? 'rules/default.rules' : 'config.toml');
   switch (copy.kind) {
-    case 'claude_command': return t('permission.runConfig');
-    case 'claude_mode': return withCode(t, 'permission.pasteMode', {}, { file, ...keys });
-    case 'claude_allow_rules': return withCode(t, 'permission.pasteAllowRules', {}, { file, ...keys });
-    case 'claude_allow_list': return withCode(t, 'permission.pasteAllowList', {}, { file, ...keys });
     case 'codex_top': return withCode(t, 'permission.pasteConfig', {}, { file });
     case 'codex_replace': return withCode(t, 'permission.pasteConfigReplace', {}, { file, keys: copy.keys.join(', ') });
     case 'codex_rules': return withCode(t, 'permission.pasteRules', {}, { file });
@@ -406,12 +395,13 @@ export function PermissionLine({ view, flowAgent, agent, workItemMode, model, as
     lines = claudeLines(t, view.reading, agent, workItemMode === undefined ? null : claudeStartsInAutoMode(workItemMode, model, view.reading));
   }
   else lines = codexLines(t, view.reading, flowAgent, agent);
-  /* A line that keeps Start off offers no copy: the fix is the named file,
-     and a setting pasted into a file that doesn't read changes nothing. A
-     Claude Code line offers none either, since the go's --permission-mode
-     outranks any mode pasted into its files. */
-  const copies = reading && view.kind === 'reading' && view.copies && !claude && !lines.lineStopsStart
-    ? permissionCopies(flowAgent, reading) : [];
+  /* Only a Codex line offers a copy, and not one that keeps Start off: the
+     fix is the named file, and a setting pasted into a file that doesn't
+     read changes nothing. A Claude Code agent's go passes the mode its work
+     item's Mode sets, which outranks any mode pasted into its files. */
+  const codexReading = reading && reading.harness !== 'claude_code' ? reading : null;
+  const copies = codexReading && view.kind === 'reading' && view.copies && !lines.lineStopsStart
+    ? permissionCopies(flowAgent, codexReading) : [];
   const pasteId = (index: number) => `${id}-paste-${index}`;
   const copy = async (text: string) => {
     const ok = await copyText(text);
@@ -433,9 +423,9 @@ export function PermissionLine({ view, flowAgent, agent, workItemMode, model, as
       {lines.sources.map(row => <CheckRow key={row.key} {...stopRow(row.stopsStart === true)}>{row.text}</CheckRow>)}
       {recommended && <CheckRow icon="info">{withCode(t, recommended.after ? 'permission.recommendedUntilGo' : 'permission.recommended', { agent },
         recommended.after ? { setting: recommended.start, after: recommended.after } : { setting: recommended.start })}</CheckRow>}
-      {reading && open && copies.map((entry, index) => <li key={`${entry.kind}:${entry.file}`} className="factory-permission__copy">
+      {codexReading && open && copies.map((entry, index) => <li key={`${entry.kind}:${entry.file}`} className="factory-permission__copy">
         <span className="factory-permission__copy-head">
-          <span id={pasteId(index)} className="factory-permission__paste">{pasteText(t, entry, reading)}</span>
+          <span id={pasteId(index)} className="factory-permission__paste">{pasteText(t, entry, codexReading)}</span>
           {index > 0 && <button type="button" className="factory-launch-checks__action factory-permission__action"
             aria-describedby={pasteId(index)} onClick={() => copy(entry.text)}>{t('asks.copy')}</button>}
         </span>

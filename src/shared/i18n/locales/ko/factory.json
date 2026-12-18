@@ -1970,13 +1970,9 @@
     "askInInboxEngine": "이 에이전트에 한해 {agent}을(를) ‘{mode}’(으)로 실행합니다. 코드 프로젝트의 모드는 그대로 유지됩니다.",
     "copySetting": "설정 복사",
     "copyFailed": "설정을 복사하지 못했습니다. 위의 줄을 선택해 직접 복사하세요.",
-    "pasteMode": "{file}의 {permissions} 객체에서 {defaultMode}를 이 값으로 설정하세요. 기존 값이 있으면 바꿉니다.",
-    "pasteAllowRules": "{file}의 {permissions} 객체에 있는 {allow} 목록 맨 앞, 기존 규칙보다 앞에 이 항목을 추가하세요.",
-    "pasteAllowList": "{file}의 {permissions} 객체에서 {allow}를 이 목록으로 설정하세요.",
     "pasteConfig": "이 내용을 {file} 맨 위에 붙여 넣으면 모든 에이전트의 기본값이 됩니다.",
     "pasteConfigReplace": "{file}의 {keys}을(를) 이 줄로 바꾸세요.",
-    "pasteRules": "이 내용을 {file}에 붙여 넣으면 Codex가 이 Git 명령 전에 더 이상 묻지 않습니다.",
-    "runConfig": "Claude Code에서 이것을 실행해 기본 모드만 설정하세요."
+    "pasteRules": "이 내용을 {file}에 붙여 넣으면 Codex가 이 Git 명령 전에 더 이상 묻지 않습니다."
   },
   "coordinatorPage": {
     "views": "코디네이터 보기",

@@ -1970,13 +1970,9 @@
     "askInInboxEngine": "That runs {agent} on “{mode}” for this agent only. The Code Project’s mode stays as you set it.",
     "copySetting": "Copy setting",
     "copyFailed": "Couldn’t copy the setting. Select the lines above and copy them yourself.",
-    "pasteMode": "In the {permissions} object of {file}, set {defaultMode} to this value, in place of any value there.",
-    "pasteAllowRules": "Add these at the start of the {allow} list in the {permissions} object of {file}, before your own rules.",
-    "pasteAllowList": "Set {allow} in the {permissions} object of {file} to this list.",
     "pasteConfig": "Paste this at the top of {file} to make it your default for every agent.",
     "pasteConfigReplace": "Replace {keys} in {file} with these lines.",
-    "pasteRules": "Paste this into {file} so Codex stops asking before these Git commands.",
-    "runConfig": "Run this in Claude Code to set only the default mode."
+    "pasteRules": "Paste this into {file} so Codex stops asking before these Git commands."
   },
   "coordinatorPage": {
     "views": "Coordinator views",

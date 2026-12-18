@@ -471,23 +471,11 @@ export function permissionRecommendation(agent: PermissionAgent, reading: Permis
 /* The config.toml keys a Codex copy sets. */
 export type CodexConfigKey = 'approval_policy' | 'sandbox_mode' | 'default_permissions';
 
-/* What Copy setting puts on the clipboard, the absolute path of the file it
-   sets, and how the user applies it. Each kind has its own text in the
-   window, which says what to change, so a paste done as the text says keeps
-   the file valid JSON and keeps the user's own rules. */
+/* What Copy setting puts on the clipboard for a Codex agent, the absolute
+   path of the file it sets, and how the user applies it. Each kind has its
+   own text in the window, which says what to change. A Claude Code agent's
+   card offers no copy, since its work item's Mode sets its mode. */
 export type PermissionCopy =
-  /* A Claude Code command that writes permissions.defaultMode into `file`
-     itself: run it in Claude Code. */
-  | { readonly kind: 'claude_command'; readonly text: string; readonly file: string }
-  /* A JSON string, the mode: set "defaultMode" in the "permissions" object
-     of `file` to it, in place of any value there. */
-  | { readonly kind: 'claude_mode'; readonly text: string; readonly file: string }
-  /* Allow rules as JSON strings, each followed by a comma: add them at the
-     start of the "allow" list in that object, before the user's own rules. */
-  | { readonly kind: 'claude_allow_rules'; readonly text: string; readonly file: string }
-  /* A JSON list of allow rules, for a file whose "allow" list holds none:
-     set "allow" in that object to it. */
-  | { readonly kind: 'claude_allow_list'; readonly text: string; readonly file: string }
   /* config.toml lines for a file that sets none of their keys: paste them at
      the top, above any table. */
   | { readonly kind: 'codex_top'; readonly text: string; readonly file: string }
@@ -496,48 +484,6 @@ export type PermissionCopy =
   | { readonly kind: 'codex_replace'; readonly text: string; readonly file: string; readonly keys: readonly CodexConfigKey[] }
   /* rules/default.rules lines: add them to the file. */
   | { readonly kind: 'codex_rules'; readonly text: string; readonly file: string };
-
-/* The /config key that sets Claude Code's default permission mode. In
-   Claude Code 2.1.336's and 2.1.337's bundles, /config's permissionMode
-   setting writes {permissions: {defaultMode}} to the userSettings source
-   (the user's settings.json in the config folder) through
-   updateSettingsForSource, and its options are default, plan, acceptEdits,
-   auto and dontAsk. */
-export const CLAUDE_CONFIG_MODE_KEY = 'permissionMode';
-/* The oldest Claude Code whose bundle was checked for that. An older or
-   unread version gets no command copy. */
-export const CLAUDE_CODE_CONFIG_MODE_VERSION = '2.1.336';
-
-function claudeAllowRule(command: readonly string[]): string {
-  return `Bash(${command.join(' ')}:*)`;
-}
-
-/* The agent's starting recommendation as the value of "defaultMode" in the
-   "permissions" object of the user's settings file. */
-export function claudeModeCopy(agent: PermissionAgent, reading: ClaudePermissionReading): PermissionCopy {
-  return { kind: 'claude_mode', text: JSON.stringify(claudeRecommendation(agent).start), file: reading.settingsFile };
-}
-
-/* The Git commands allowed for an agent that commits, for the "allow" list
-   of that "permissions" object: rules to put at the start of the user's own
-   list, or the whole list where the file has no rules there. null for any
-   other agent. */
-export function claudeAllowCopy(agent: PermissionAgent, reading: ClaudePermissionReading): PermissionCopy | null {
-  if (!writesGit(agent)) return null;
-  const rules = GIT_COMMANDS.map(claudeAllowRule);
-  if (reading.userAllowRules) {
-    return { kind: 'claude_allow_rules', text: rules.map((rule) => `${JSON.stringify(rule)},`).join('\n'), file: reading.settingsFile };
-  }
-  return { kind: 'claude_allow_list', text: JSON.stringify(rules, null, 2), file: reading.settingsFile };
-}
-
-/* The one-line Claude Code command that sets only the agent's starting
-   recommendation as the default mode, in the same settings.json, or null
-   when the reading's Claude Code isn't known to take it. */
-export function claudeConfigCommandCopy(agent: PermissionAgent, reading: ClaudePermissionReading): PermissionCopy | null {
-  if (reading.claudeVersion === null || isOlderVersion(reading.claudeVersion, CLAUDE_CODE_CONFIG_MODE_VERSION)) return null;
-  return { kind: 'claude_command', text: `/config ${CLAUDE_CONFIG_MODE_KEY}=${claudeRecommendation(agent).start}`, file: reading.settingsFile };
-}
 
 /* The config.toml lines for the agent's starting recommendation, or null
    when the ask shows none: in place of the top-level keys the user's file
@@ -570,15 +516,10 @@ function present(copy: PermissionCopy | null): copy is PermissionCopy {
   return copy !== null;
 }
 
-/* Every copy the ask offers for the agent, in the order it shows them: for
-   Claude Code the /config command first where the version takes it, then
-   the mode and the Git rules for the settings file; for Codex the
+/* Every copy a Codex agent's ask offers, in the order it shows them: the
    config.toml lines, then the rules, and none on a config.toml it couldn't
    read. */
-export function permissionCopies(agent: PermissionAgent, reading: PermissionReading): readonly PermissionCopy[] {
-  if (reading.harness === 'claude_code') {
-    return [claudeConfigCommandCopy(agent, reading), claudeModeCopy(agent, reading), claudeAllowCopy(agent, reading)].filter(present);
-  }
+export function permissionCopies(agent: PermissionAgent, reading: CodexPermissionReading): readonly PermissionCopy[] {
   return [codexConfigCopy(agent, reading), codexRulesCopy(agent, reading)].filter(present);
 }
 
