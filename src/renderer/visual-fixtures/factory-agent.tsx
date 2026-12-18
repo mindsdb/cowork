@@ -539,7 +539,9 @@ const handoffAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('handof
   kind: 'sign_off', source: 'sidecar', session_id: fixtureAgent.sessionId, agent_name: 'Plan', work_item_id: ITEM.id,
   summary: '# Add retry to the sync job\n\nRetry the fetch, and make the write safe to repeat.', opened_at: opened(4), opened_seq: 10, storeEpoch: 1,
   handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false, then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work',
-    next_pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false } } },
+    next_pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false } },
+    /* Plan suggested Build's effort, which the picks panel tags (WI-A5-HandOff). */
+    suggested: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false } },
   ...fields,
 });
 const draftPrHandoffAsk = (): FactoryAsk => handoffAsk({ agent_name: 'Build', summary: 'Retry the fetch, with the write made safe to repeat.',

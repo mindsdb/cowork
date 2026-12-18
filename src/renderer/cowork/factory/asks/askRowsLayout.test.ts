@@ -48,8 +48,9 @@ describe('the rows of open asks', () => {
      back as quiet text in --ink-2, a rule, then the picks pill and the
      primary joined in one accent box with a 45% accent rule between them.
      At its narrowest (the visual fixtures' 300 px hand-off row) the row's
-     controls wrap inside the row, and the pair's and the pill's words end in
-     an ellipsis while the primary keeps its width, so it stays inside the row. */
+     controls wrap inside the row, the way forward wraps under the pair with
+     its rule hidden, and the pill's words end in an ellipsis down to its
+     minimum while the primary keeps its width, so it stays inside the row. */
   it("draws a sign-off's hand-off as the board's joined control, and keeps it inside the row at its narrowest", () => {
     const controls = declarations(asks, ':where(.factory-ask-rows) .factory-ask-row__controls');
     expect(controls.get('flex-wrap')).toBe('wrap');
@@ -57,7 +58,10 @@ describe('the rows of open asks', () => {
     const handOff = declarations(asks, '.factory-ask__handoff');
     expect(handOff.get('min-width')).toBe('0');
     expect(handOff.get('max-width')).toBe('100%');
+    expect(handOff.get('flex-wrap')).toBe('wrap');
     expect(declarations(asks, '.factory-ask__way-back').get('min-width')).toBe('0');
+    expect(declarations(asks, '.factory-ask__way-back').get('white-space')).toBe('nowrap');
+    expect(declarations(asks, '.factory-ask__handoff[data-wrapped] .factory-ask__handoff-rule').get('visibility')).toBe('hidden');
     expect(declarations(asks, '.factory-ask__way-back .btn.subtle').get('color')).toBe('var(--ink-2)');
     const rule = declarations(asks, '.factory-ask__handoff-rule');
     expect([rule.get('width'), rule.get('height'), rule.get('background')]).toEqual(['1px', '18px', 'var(--line-2)']);
@@ -68,7 +72,7 @@ describe('the rows of open asks', () => {
     expect(primary.get('border-left-color')).toBe('color-mix(in srgb, var(--accent) 45%, transparent)');
     expect([primary.get('border-top-left-radius'), primary.get('border-bottom-left-radius')]).toEqual(['0', '0']);
     const pill = declarations(asks, '.factory-ask__way-forward > button.meta-pill.factory-ask__next-picks');
-    expect([pill.get('flex'), pill.get('min-width'), pill.get('overflow')]).toEqual(['0 1 auto', '0', 'hidden']);
+    expect([pill.get('flex'), pill.get('min-width'), pill.get('overflow')]).toEqual(['0 1 auto', '116px', 'hidden']);
     expect([pill.get('border'), pill.get('border-right'), pill.get('height')]).toEqual(['1px solid var(--accent)', '0', '28px']);
     const text = declarations(asks, '.factory-ask__next-picks-text');
     expect([text.get('min-width'), text.get('overflow'), text.get('text-overflow'), text.get('white-space')])

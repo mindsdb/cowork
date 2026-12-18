@@ -718,11 +718,16 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
    Stop here, as one quiet pair in --ink-2 parted by a dot, then a rule, then
    the way forward, the next stage's picks pill joined to the primary in one
    accent box, with a 45% accent rule between the two. At the row's
-   narrowest the group takes its own line under the row's line, and the
-   words of the pair and of the pill end in an ellipsis before the primary
-   gives way, so the primary stays inside the row. */
-.factory-ask__handoff { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; max-width: 100%; }
-.factory-ask__way-back { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+   narrowest the group takes its own line under the row's line, the way
+   forward wraps under the pair, and the pill's words end in an ellipsis
+   down to its minimum width, so the primary stays whole inside the row. */
+.factory-ask__handoff { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 2px; min-width: 0; max-width: 100%; }
+/* The pair keeps one line. Where the row can't hold the pair and the way
+   forward, the way forward wraps to its own line at the end, and its rule,
+   then at the line's start, hides (HandOffActions sets data-wrapped). */
+.factory-ask__way-back { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 2px; min-width: 0; white-space: nowrap; }
+.factory-ask__ahead { display: inline-flex; flex: 0 1 auto; align-items: center; min-width: 0; max-width: 100%; }
+.factory-ask__handoff[data-wrapped] .factory-ask__handoff-rule { visibility: hidden; }
 .factory-ask__way-back .btn.subtle { padding: 0 8px; color: var(--ink-2); font-weight: 500; }
 .factory-ask__way-back .btn.subtle:hover { color: var(--ink); }
 .factory-ask__way-back-dot { flex: none; color: var(--ink-4); }
@@ -737,7 +742,8 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 /* Over the Details row's bordered pill (start-box.css). */
 .factory-ask__way-forward > button.meta-pill.factory-ask__next-picks {
   flex: 0 1 auto;
-  min-width: 0;
+  /* Room for about "Claude · Op…": the pill cuts its words, never itself. */
+  min-width: 116px;
   max-width: 100%;
   height: 28px;
   padding: 0 10px;
@@ -816,8 +822,9 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   gap: 7px;
   color: var(--ink);
 }
-.factory-ask__next-picks-popup .factory-picks-panel__fields > dd > :is(.meta-pill, [role="combobox"]) > svg:last-child {
+.factory-ask__next-picks-popup .factory-picks-panel__fields > dd > :is(.meta-pill, [role="combobox"]) > :last-child {
   margin-left: auto;
+  color: var(--ink-3);
 }
 @container factory-ask-rows (max-width: 639px) {
   .factory-ask-row[data-tagged] { column-gap: 8px; }

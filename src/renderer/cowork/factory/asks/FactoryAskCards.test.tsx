@@ -18,6 +18,7 @@ import { forgetStopHereWaits, STOP_HERE_CLOSE_WAIT_MS } from './stopHereWaits';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { snapshot, workItem } from '../inbox/inboxFixtures';
 import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
+import type { SuggestedPick } from '../start/suggestedPick';
 
 const base: FactoryAsk = {
   ask_id: 'first', kind: 'permission', project_id: 'demo', session_id: 'start-12', agent_name: 'Start work',
@@ -2554,7 +2555,8 @@ describe('a sign-off that says what it leads to', () => {
     expect(document.querySelector('.factory-ask__way-forward')).toBeNull();
     const primary = screen.getByRole('button', { name: 'Open draft PR' });
     expect(primary).toHaveClass('primary');
-    expect(primary.parentElement).toHaveClass('factory-ask__handoff');
+    expect(primary.parentElement).toHaveClass('factory-ask__ahead');
+    expect(primary.previousElementSibling).toHaveClass('factory-ask__handoff-rule');
     expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Revise build', 'Stop here', 'Open draft PR⌘↵']);
   });
 
@@ -2607,6 +2609,17 @@ describe('a sign-off that says what it leads to', () => {
       expect(parsed({ next_pick: unreadable })).toEqual({ next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: null });
     }
     expect(parsed({ next_agent: null, goes_on: 'draft_pr', next_pick: { harness: 'claude_code', ultracode: false } })?.next_pick).toBeNull();
+  });
+
+  it("reads a sign-off's kept suggestion, and an unreadable one as none", () => {
+    const parsed = (suggested: unknown) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [{ ...signOff('start_work'),
+      handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true, suggested } }] }).open_asks[0].handoff?.suggested;
+    expect(parsed({ harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: null }))
+      .toEqual({ harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: null });
+    expect(parsed({ effort: 'high' })).toEqual({ harness: null, model: null, effort: 'high', ultracode: null });
+    for (const unreadable of [null, undefined, 'high', { harness: 'vim' }, { effort: 3 }, { ultracode: 'yes' }]) {
+      expect(parsed(unreadable)).toBeNull();
+    }
   });
 
   it('records the pick the user chose in the pill', async () => {
@@ -2694,6 +2707,33 @@ describe('a sign-off that says what it leads to', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
       expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ next_agent: 'build',
         pick: expect.objectContaining({ launch_mode: 'own_login', model: 'sonnet', effort: 'xhigh', ultracode: true }) }));
+    });
+
+    /* Plan's sign-off with the picks it suggested for Build. */
+    const suggesting = (suggested: SuggestedPick | null): FactoryAsk => {
+      const ask = signOff('start_work');
+      return { ...ask, handoff: { ...ask.handoff!, suggested } };
+    };
+    /* As the sidecar keeps it: only the field Plan named, the rest null. */
+    const PLAN_SUGGESTS: SuggestedPick = { harness: null, model: null, effort: 'high', ultracode: null };
+
+    it('tags Effort Suggested, naming Plan as the suggester, while the pick holds the suggestion, and drops the tag once another effort is picked', async () => {
+      render(page([suggesting(PLAN_SUGGESTS)]));
+      const panel = await openPanel();
+      const effort = panel.getByRole('button', { name: 'Effort' });
+      expect(effort).toHaveTextContent(/^HighSuggested$/);
+      expect(effort).toHaveAccessibleDescription('Selected: High · Suggested. Plan suggests these picks');
+      await userEvent.click(effort);
+      await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Low' }));
+      await waitFor(() => expect(pill()).toHaveTextContent('Claude · Opus 5.5 · Low'));
+      expect(panel.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Low$/);
+    });
+
+    it('tags nothing where Plan suggested no picks', async () => {
+      render(page([suggesting(null)]));
+      const panel = await openPanel();
+      expect(panel.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^High$/);
+      expect(panel.queryByText('Suggested')).toBeNull();
     });
 
     it('closes on Escape and gives the focus back to the pill', async () => {

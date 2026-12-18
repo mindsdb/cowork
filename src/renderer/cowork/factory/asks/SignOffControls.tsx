@@ -6,7 +6,7 @@
  * its row and its Details draw them in one order (HandOffActions). The list
  * of asks holds Stop here's wait for the close (useStopHereWaits).
  */
-import { Fragment, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ChevronDown } from 'lucide-react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
@@ -26,6 +26,7 @@ import { useCliVersions } from '../useCliVersions';
 import { AskRow, AskRowIcon, RowButton } from './AskRow';
 import { endStopHereWait, endStopHereWaitsOf, useStopHereWaitList } from './stopHereWaits';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
+import type { SuggestedPick } from '../start/suggestedPick';
 import type { SignOffThen } from './types';
 
 /* The agents whose sign-off offers Stop here: Plan, and the writer after it.
@@ -89,6 +90,10 @@ export interface NextPicksPillProps extends StartCatalog {
   /** The pick it starts on: the user's, else the sidecar's `next_pick`, or
    * null where the sidecar sent none. */
   pick: FactoryStartPick | null;
+  /** The signed-off agent and the picks it suggested (the sign-off's
+   * `suggested`), which the panel's Suggested tag marks while the pick
+   * holds them, or null where it suggested none. */
+  suggestion: { by: FlowAgent; pick: SuggestedPick } | null;
   onPick: (pick: FactoryStartPick) => void;
   disabled: boolean;
 }
@@ -113,7 +118,7 @@ function pillText(t: Translate, pick: FactoryStartPick, models: StartCatalog['mo
  * reads at FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION or later, as a running
  * agent's composer decides it. Where the sidecar sent no pick, it names the
  * agent alone and stays off. */
-export function NextPicksPill({ agent, pick, onPick, disabled, models, modelMeta }: NextPicksPillProps) {
+export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, models, modelMeta }: NextPicksPillProps) {
   const { t } = useTranslation('factory');
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -132,6 +137,7 @@ export function NextPicksPill({ agent, pick, onPick, disabled, models, modelMeta
         <Popover.Popup className="factory-ask__next-picks-popup" aria-label={t('handoff.nextPicksTitle', { agent: name })}>
           {pick && <StartPicks layout="panel" agent={name} pick={pick} onChange={onPick} supported={factoryLaunch.supportsHostedClaude()}
             engineSupported={factoryLaunch.supportsEngine?.() === true} disabled={disabled} flexibleUltracode={flexibleUltracode}
+            suggested={suggestion?.pick} suggestedTip={suggestion ? t('handoff.suggests', { agent: agentName(t, suggestion.by) }) : undefined}
             models={models} modelMeta={modelMeta} />}
         </Popover.Popup>
       </Popover.Positioner>
@@ -155,33 +161,54 @@ export interface HandOff {
  * plan · Stop here", then a rule, then the way forward as one control, the
  * picks pill joined to the primary, "Claude · Opus 5.5 · High ▾ | Start
  * build ⌘↵". With no pill, where the agent's own work goes on after its
- * Sign off, the primary stands alone in its own look. The words of the
- * quiet pair and the pill shorten with an ellipsis before the primary does
- * (ask-cards.css). `describedBy` names the line every button points at.
- * `reviseInstead` is what Revise does where its note waits elsewhere, as
- * the row's Revise opens it in Details. Nothing shows with no hand-off. */
-export function HandOffActions({ handOff, describedBy, className, reviseInstead }: {
-  handOff: HandOff | null;
+ * Sign off, the primary stands alone in its own look. Where the row can't
+ * hold both, the way forward wraps to its own line at the end, and the rule
+ * before it hides. The pill's words shorten with an ellipsis down to its
+ * minimum, and the primary is never cut (ask-cards.css). `describedBy` names
+ * the line every button points at. `reviseInstead` is what Revise does
+ * where its note waits elsewhere, as the row's Revise opens it in Details.
+ * Nothing shows with no hand-off. */
+export function HandOffActions({ handOff, ...props }: HandOffGroupProps & { handOff: HandOff | null }) {
+  return handOff ? <HandOffGroup handOff={handOff} {...props} /> : null;
+}
+
+interface HandOffGroupProps {
   describedBy?: string;
   className?: string;
   reviseInstead?: Pick<ActionSpec, 'disabled' | 'onClick'>;
-}) {
-  if (!handOff) return null;
-  const { revise, stopHere, picks, primary } = handOff;
+}
+
+function HandOffGroup({ handOff: { revise, stopHere, picks, primary }, describedBy, className, reviseInstead }: HandOffGroupProps & { handOff: HandOff }) {
+  const group = useRef<HTMLDivElement>(null);
+  const [wrapped, setWrapped] = useState(false);
+  /* The way forward has wrapped when it starts below the way back. */
+  useLayoutEffect(() => {
+    const element = group.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const back = element.querySelector('.factory-ask__way-back');
+      const ahead = element.querySelector('.factory-ask__ahead');
+      setWrapped(back !== null && ahead !== null && ahead.getBoundingClientRect().top >= back.getBoundingClientRect().bottom);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const back = [revise && { ...revise, ...reviseInstead }, stopHere].filter((action): action is ActionSpec => action !== null);
   const forward = <RowButton action={primary} primary describedBy={describedBy} />;
-  return <div className={cn('factory-ask__handoff', className)}>
-    {back.length > 0 && <>
-      <span className="factory-ask__way-back">
-        {back.map((action, index) => <Fragment key={index}>
-          {index > 0 && <span aria-hidden className="factory-ask__way-back-dot">·</span>}
-          <Button size="sm" variant="subtle" className="min-w-0" disabled={action.disabled} aria-describedby={describedBy}
-            onClick={action.onClick}><span className="truncate">{action.label}</span></Button>
-        </Fragment>)}
-      </span>
-      <span aria-hidden className="factory-ask__handoff-rule" />
-    </>}
-    {picks ? <span className="factory-ask__way-forward">{picks}{forward}</span> : forward}
+  return <div ref={group} className={cn('factory-ask__handoff', className)} data-wrapped={wrapped ? '' : undefined}>
+    {back.length > 0 && <span className="factory-ask__way-back">
+      {back.map((action, index) => <Fragment key={index}>
+        {index > 0 && <span aria-hidden className="factory-ask__way-back-dot">·</span>}
+        <Button size="sm" variant="subtle" className="min-w-0" disabled={action.disabled} aria-describedby={describedBy}
+          onClick={action.onClick}><span className="truncate">{action.label}</span></Button>
+      </Fragment>)}
+    </span>}
+    <span className="factory-ask__ahead">
+      {back.length > 0 && <span aria-hidden className="factory-ask__handoff-rule" />}
+      {picks ? <span className="factory-ask__way-forward">{picks}{forward}</span> : forward}
+    </span>
   </div>;
 }
 

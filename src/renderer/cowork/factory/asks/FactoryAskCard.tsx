@@ -937,7 +937,16 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const stopHereConfirm = stopping && open && handoff?.kind === 'sign_off' && stopHereSkipped.length > 0
     ? <StopHereDialog flowAgent={handoff.flow_agent} skips={stopHereSkipped} onConfirm={() => void stopHere()} onCancel={() => setStopping(false)} /> : null;
   /* The next stage's picks pill, joined to the primary where Sign off starts the next agent. */
-  const nextPicks = nextAgent && !tabOnly && !ask.secret ? <NextPicksPill agent={nextAgent} pick={shownNextPick}
+  /* The sidecar lays a sign-off's kept suggestion over the opening to make
+     `then.next_pick` (handoffs.sign_off_then), so with a suggestion kept that
+     pick is the suggestion in full, as a next-agent proposal's recommended_*
+     fields hold it. `handoff.suggested` itself names only the fields the
+     agent named, and a field it left out must still match for the tag. */
+  const nextPick = handoff?.then?.next_pick;
+  const signedOffSuggestion = handoff?.kind === 'sign_off' && handoff.suggested && nextPick
+    ? { by: handoff.flow_agent, pick: { harness: nextPick.harness, model: nextPick.model, effort: nextPick.effort, ultracode: nextPick.ultracode } }
+    : null;
+  const nextPicks = nextAgent && !tabOnly && !ask.secret ? <NextPicksPill agent={nextAgent} pick={shownNextPick} suggestion={signedOffSuggestion}
     onPick={setChosenNextPick} disabled={!canAnswer} models={models} modelMeta={modelMeta} /> : null;
   const actions: ActionBarProps = {};
   /* A sign-off's buttons where `then` names what they lead to, which the

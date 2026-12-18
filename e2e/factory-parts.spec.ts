@@ -701,34 +701,62 @@ test.describe("a Claude Code agent's own plan and question", () => {
 
   /* The hand-off board's order (3c): Revise plan · Stop here, a rule, then
      Build's picks joined to Start build ⌘↵, then the row's Details. */
-  test('a 300px hand-off row keeps Revise plan · Stop here and the picks joined to Start build in order inside the row, and cuts only words', async ({ page }) => {
+  test('a 300px hand-off row wraps the joined control under Revise plan · Stop here, with no overlap, the pill at its minimum or wider, and Start build whole', async ({ page }) => {
     await openAgent(page, '?case=plan-cards');
     const row = page.locator('[data-state="17 · Narrowest: the hand-off row"] .factory-ask-row');
     const pill = row.getByRole('button', { name: /’s picks: / });
     await expect(pill).toContainText('Claude · Opus 5.5 · High');
     const bounds = await box(row);
+    const names = ['Revise plan', 'Stop here', /’s picks: /, /^Start build/, 'Details'];
     const parts: Awaited<ReturnType<typeof box>>[] = [];
-    for (const name of ['Revise plan', 'Stop here', /’s picks: /, /^Start build/, 'Details']) {
+    for (const name of names) {
       const button = row.getByRole('button', { name });
       await expect(button).toBeVisible();
       const part = await box(button);
       expect.soft(part.x, String(name)).toBeGreaterThanOrEqual(bounds.x);
       expect.soft(part.x + part.width, String(name)).toBeLessThanOrEqual(bounds.x + bounds.width);
+      expect.soft(part.y + part.height, String(name)).toBeLessThanOrEqual(bounds.y + bounds.height);
       parts.push(part);
     }
-    /* Left to right on one line: the way back, then the way forward, joined. */
+    /* No two parts overlap. */
+    for (const [index, a] of parts.entries()) for (const [other, b] of parts.entries()) {
+      if (other <= index) continue;
+      const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+      expect.soft(apart, `${String(names[index])} and ${String(names[other])}`).toBe(true);
+    }
     const [revise, stop, picks, start] = parts;
+    /* The pair keeps one line, and the joined control takes its own line under it, at the row's end. */
+    expect(revise.y).toBeCloseTo(stop.y, 0);
+    expect(revise.x + revise.width).toBeLessThanOrEqual(stop.x);
+    expect(picks.y).toBeGreaterThanOrEqual(stop.y + stop.height);
+    expect(start.x).toBeCloseTo(picks.x + picks.width, 0);
+    expect(start.y).toBeCloseTo(picks.y, 0);
+    const handOff = await box(row.locator('.factory-ask__handoff'));
+    expect(start.x + start.width).toBeCloseTo(handOff.x + handOff.width, 0);
+    await expect(row.locator('.factory-ask__handoff-rule')).toHaveCSS('visibility', 'hidden');
+    /* The pill keeps its minimum width and cuts its words, and Start build is never cut. */
+    const minimum = parseFloat(await style(pill, 'min-width'));
+    expect(minimum).toBeGreaterThan(0);
+    expect(picks.width).toBeGreaterThanOrEqual(minimum);
+    const words = row.locator('.factory-ask__next-picks-text');
+    await expect(words).toHaveCSS('text-overflow', 'ellipsis');
+    await expect(words).toHaveCSS('white-space', 'nowrap');
+    const startButton = row.getByRole('button', { name: /^Start build/ });
+    expect(await startButton.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  });
+
+  test('a 680px hand-off row keeps Revise plan · Stop here, the rule and the joined control on one line', async ({ page }) => {
+    await openAgent(page, '?case=plan-cards');
+    const row = page.locator('[data-state="18 · The hand-off row"] .factory-ask-row');
+    await expect(row.getByRole('button', { name: /’s picks: / })).toContainText('Claude · Opus 5.5 · High');
+    const parts = [];
+    for (const name of ['Revise plan', 'Stop here', /’s picks: /, /^Start build/]) parts.push(await box(row.getByRole('button', { name })));
+    const [revise, stop, picks, start] = parts;
+    for (const part of parts) expect(part.y + part.height / 2).toBeCloseTo(revise.y + revise.height / 2, 0);
     expect(revise.x + revise.width).toBeLessThanOrEqual(stop.x);
     expect(stop.x + stop.width).toBeLessThan(picks.x);
     expect(start.x).toBeCloseTo(picks.x + picks.width, 0);
-    expect(start.y).toBeCloseTo(picks.y, 0);
-    /* The words shrink with an ellipsis, and the primary keeps its own. */
-    for (const words of [row.locator('.factory-ask__next-picks-text'), ...await row.locator('.factory-ask__way-back .truncate').all()]) {
-      await expect(words).toHaveCSS('text-overflow', 'ellipsis');
-      await expect(words).toHaveCSS('white-space', 'nowrap');
-    }
-    const startButton = row.getByRole('button', { name: /^Start build/ });
-    expect(await startButton.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect(row.locator('.factory-ask__handoff-rule')).toHaveCSS('visibility', 'visible');
   });
 
   /* WI-A5-HandOff: Build's picks panel hangs 8px under the joined control,
@@ -745,7 +773,9 @@ test.describe("a Claude Code agent's own plan and question", () => {
     const start = await box(row.getByRole('button', { name: /^Start build/ }));
     const pill = await box(row.getByRole('button', { name: /’s picks: / }));
     expect(bounds.x + bounds.width).toBeCloseTo(start.x + start.width, 0);
-    expect(bounds.y).toBeCloseTo(pill.y + pill.height + 8, 0);
+    /* The pill sits on a half-pixel line in the row, and the panel lands on a
+       whole pixel, so the two can differ by a rounding. */
+    expect(Math.abs(bounds.y - (pill.y + pill.height + 8))).toBeLessThanOrEqual(1);
     const radios = panel.getByRole('radiogroup', { name: 'Who runs Build' }).getByRole('radio');
     await expect(radios).toHaveCount(5);
     const parts = [panel.getByText('Who runs Build', { exact: true }), ...await radios.all(), panel.locator('hr'),
@@ -763,6 +793,18 @@ test.describe("a Claude Code agent's own plan and question", () => {
       expect.soft(await radio.evaluate(element => element.scrollWidth <= element.clientWidth), await radio.getAttribute('aria-label') ?? '').toBe(true);
     }
     await expect(panel.locator('dt')).toHaveText(['Model', 'Effort', 'Ultracode']);
+    /* Model takes Effort's box: the name at the start, one down chevron at the end, no maker mark. */
+    const model = panel.getByRole('combobox', { name: 'Model' });
+    const effort = panel.getByRole('button', { name: 'Effort' });
+    for (const property of ['height', 'border-top', 'border-radius', 'background-color', 'padding-left', 'padding-right', 'color']) {
+      expect.soft(await style(model, property), property).toBe(await style(effort, property));
+    }
+    await expect(model.locator('svg')).toHaveCount(1);
+    const [modelBox, effortBox] = [await box(model), await box(effort)];
+    expect(modelBox.x).toBeCloseTo(effortBox.x, 0);
+    expect(modelBox.width).toBeCloseTo(effortBox.width, 0);
+    const chevronEnd = async (control: Locator) => { const chevron = await box(control.locator('svg').last()); return chevron.x + chevron.width; };
+    expect(await chevronEnd(model)).toBeCloseTo(await chevronEnd(effort), 0);
     await expect(panel.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', 'false');
     expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   });

@@ -31,6 +31,8 @@ import { diagnostic } from '../../../../shared/diagnostics';
 import type { WorkItem, WorkItemRepository } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
 import { parseSuggestion } from '../start/coordinatorSuggestion';
+import type { SuggestedPick } from '../start/suggestedPick';
+import { HARNESSES } from '../health/coverage';
 
 const LOGGER = 'renderer.factory';
 
@@ -1021,7 +1023,8 @@ function ask(value: unknown): FactoryAsk {
   /* A Send back's mark this build can't read reads as absent, so the redo
      waits on the user's Start. */
   const handoff = row.handoff == null ? row.handoff
-    : { ...record(row.handoff), sent_back: sentBack(record(row.handoff).sent_back), then: signOffThen(record(row.handoff).then) };
+    : { ...record(row.handoff), sent_back: sentBack(record(row.handoff).sent_back), then: signOffThen(record(row.handoff).then),
+      suggested: signOffSuggested(record(row.handoff).suggested) };
   return {
     ...(rest as unknown as FactoryAsk), handoff: handoff as FactoryAsk['handoff'], grant, questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
     agent_folder: parseAskAgentFolder(row.agent_folder),
@@ -1100,6 +1103,17 @@ function nextStagePick(value: unknown): NextStagePick | null {
   if (launchMode !== null && !isOneOf(PROPOSAL_LAUNCH_MODES, launchMode)) return null;
   if ((model !== null && typeof model !== 'string') || (effort !== null && typeof effort !== 'string') || typeof ultracode !== 'boolean') return null;
   return { harness, launch_mode: launchMode, model, effort, ultracode };
+}
+
+/* A sign-off's kept suggestion this build can't read reads as none, so
+   the picks pill tags nothing. */
+function signOffSuggested(value: unknown): SuggestedPick | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { harness = null, model = null, effort = null, ultracode = null } = value as Record<string, unknown>;
+  if (harness !== null && !isOneOf(HARNESSES, harness)) return null;
+  if ((model !== null && typeof model !== 'string') || (effort !== null && typeof effort !== 'string')
+    || (ultracode !== null && typeof ultracode !== 'boolean')) return null;
+  return { harness, model, effort, ultracode };
 }
 
 function answeredAsk(value: unknown): FactoryAsk {

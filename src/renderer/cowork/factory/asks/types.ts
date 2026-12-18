@@ -383,6 +383,12 @@ export interface FactoryAsk {
      * when the sidecar sent none or this build can't read it, and the
      * buttons then keep Sign off's and Send back's own names. */
     then?: SignOffThen | null;
+    /** Set on a sign-off ask: the picks the signed-off agent suggested for
+     * the next agent, as the sidecar keeps them (SuggestedPicks in
+     * cowork-server's cowork/factory/ask_records.py). Null while the
+     * person's "Suggest each agent's picks" is off, and when this build
+     * can't read them. The picks pill tags what the pick still holds. */
+    suggested?: SuggestedPick | null;
   } | null;
   /** The pick the user started the agent with, on a next-agent ask whose
    * Start recorded a go. Only the answers route sends it. */

@@ -36,7 +36,8 @@ export interface ModelSelectProps {
   placeholder?: string;
   emptyText?: string;
   menuLabel?: ReactNode;
-  variant?: 'field' | 'pill' | 'unstyled';
+  /** `menu-pill` is a pill drawn as a menu pill beside it: no maker mark, one down chevron. */
+  variant?: 'field' | 'pill' | 'menu-pill' | 'unstyled';
   size?: 'sm' | 'md';
   disabled?: boolean;
   loading?: boolean;

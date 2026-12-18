@@ -398,7 +398,8 @@ export function useHarnessSwitch(pick: FactoryStartPick, catalog: StartCatalog, 
 
 export function StartPicks({ agent, pick, onChange, onSwitching, supported, engineSupported = false, codexTab = true, fixedHarness, harnessLocked = false,
   pathUnknown = false,
-  settings, disabled, waitingForPrefill = false, flexibleUltracode, compact = false, layout = 'row', models = [], modelMeta, suggested, coordinatorTags }: StartCatalog & {
+  settings, disabled, waitingForPrefill = false, flexibleUltracode, compact = false, layout = 'row', models = [], modelMeta, suggested, suggestedTip,
+  coordinatorTags }: StartCatalog & {
   pick: FactoryStartPick;
   onChange: (pick: FactoryStartPick) => void;
   /* Told while a change of harness waits for Codex's models, so the surface
@@ -428,6 +429,8 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
   /** The picks a hand-off suggested. The effort pill carries a Suggested tag
    * while the pick holds them (holdsSuggestion). */
   suggested?: SuggestedPick;
+  /** The Suggested tag's tooltip for `suggested`, which names who suggested it. */
+  suggestedTip?: string;
   /** The picks the project's coordinator suggested that the pick still
    * holds: the model and effort pills carry a Suggested tag with its tooltip. */
   coordinatorTags?: CoordinatorTags;
@@ -534,7 +537,8 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
   function changeHarness(path: StartPath) {
     if (path !== harnessPath) harnessSwitch.change(path);
   }
-  const modelPicker = <ModelSelect variant="pill" size="sm" ariaLabel={t('startBox.model')} menuLabel={t('startBox.model')}
+  /* The panel draws Model in Effort's box: the name, then one down chevron. */
+  const modelPicker = <ModelSelect variant={layout === 'panel' ? 'menu-pill' : 'pill'} size="sm" ariaLabel={t('startBox.model')} menuLabel={t('startBox.model')}
     className={compact ? 'min-w-0 gap-[6px] px-[8px]' : undefined}
     trailing={modelTagged ? <SuggestedTag tip={coordinatorTags?.tip} /> : undefined}
     aria-describedby={modelTagged ? modelDescription : undefined}
@@ -562,7 +566,7 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
   const effortShown = levels.length > 0 || Boolean(pick.effort) || harnessLocked;
   const effortPicker = <EffortPill label={t('startBox.effort')} disabled={modelEffortDisabled}
     shown={(pick.effort ? effortValue : t('startBox.effort')) + ultraLabel} selected={effortValue + ultraLabel}
-    suggested={suggestedPick || effortTagged} tip={effortTagged ? coordinatorTags?.tip : undefined}
+    suggested={suggestedPick || effortTagged} tip={effortTagged ? coordinatorTags?.tip : suggestedPick ? suggestedTip : undefined}
     items={[{ id: DEFAULT, label: t('startBox.defaultEffort'),
       aria: { role: 'menuitemradio', 'aria-checked': pick.effort === null }, onClick: () => changeEffort(null) },
       ...levels.map(effort => ({ id: effort, label: effortLabel(effort),

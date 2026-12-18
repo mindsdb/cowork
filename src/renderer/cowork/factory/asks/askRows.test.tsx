@@ -895,7 +895,9 @@ describe("a sign-off's row that says what it leads to", () => {
     const order = ['Revise plan', 'Stop here', 'Claude · Opus 5.5 · High', 'Start build⌘↵'];
     expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual([...order, 'Details']);
     const handOff = row.querySelector('.factory-ask__handoff')!;
-    expect([...handOff.children].map(part => part.className)).toEqual(['factory-ask__way-back', 'factory-ask__handoff-rule', 'factory-ask__way-forward']);
+    expect([...handOff.children].map(part => part.className)).toEqual(['factory-ask__way-back', 'factory-ask__ahead']);
+    expect([...handOff.querySelector('.factory-ask__ahead')!.children].map(part => part.className))
+      .toEqual(['factory-ask__handoff-rule', 'factory-ask__way-forward']);
     expect(handOff.querySelector('.factory-ask__way-back')).toHaveTextContent('Revise plan·Stop here');
     expect([...handOff.querySelector('.factory-ask__way-forward')!.children]).toEqual([pill, within(row).getByRole('button', { name: 'Start build' })]);
     expect(within(row).getByRole('button', { name: 'Revise plan' })).toHaveClass('subtle');
