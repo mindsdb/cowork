@@ -5841,7 +5841,13 @@ function AppCore() {
     operate_computer: (args) => computerTasksRef.current.operate(args),
     call_contact: (args) => computerTasksRef.current.callContact(args),
     // The person asked to hang up: the card's X, once the goodbye is said.
-    hang_up: () => {
+    // Decided by the decisions model (`now`): no goodbye comes, so at once.
+    hang_up: (_args, { now = false } = {}) => {
+      if (now) {
+        if (!voiceCall.isOn?.()) return 'There is no call to hang up.';
+        void voiceCall.hangUp();
+        return 'Hung up.';
+      }
       if (!voiceCall.hangUpAfterAnswer()) return 'There is no call to hang up.';
       return 'Hanging up once your answer is said: say only a brief goodbye, or nothing.';
     },
