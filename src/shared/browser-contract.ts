@@ -143,6 +143,8 @@ export interface PageElement {
   checked?: boolean;
   disabled?: true;
   offscreen?: true;
+  /** The focus is on it: what typing would go into now. */
+  focused?: true;
   options?: string[];
   /** What a grid cell shows, when that differs from its name ("4" for "Monday, 4 January 2027"). */
   text?: string;

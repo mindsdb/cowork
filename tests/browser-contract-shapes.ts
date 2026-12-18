@@ -74,6 +74,7 @@ const elementShape = shape(
     checked: nullable(bool),
     disabled: bool,
     offscreen: bool,
+    focused: bool,
     // The router's: the containers around it, and whether it is in the open dialog.
     context: str,
     in_dialog: bool,

@@ -101,6 +101,16 @@ afterEach(() => {
 });
 
 describe('the isolated-world page read', () => {
+  it('marks the element the focus is on, and only that one', () => {
+    document.body.innerHTML = SIGN_IN;
+    layout();
+    (document.getElementById('email') as HTMLInputElement).focus();
+    const page = snapshot(freshWorld());
+    expect(page.elements.filter((e) => e.focused).map((e) => e.name)).toEqual(['Email']);
+    (document.activeElement as HTMLElement).blur();
+    expect(snapshot(freshWorld()).elements.some((e) => e.focused)).toBe(false);
+  });
+
   it('numbers the elements and hides every secret value', () => {
     document.body.innerHTML = SIGN_IN;
     layout();

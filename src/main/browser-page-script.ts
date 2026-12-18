@@ -462,6 +462,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
     if (isDisabled(el)) entry.disabled = true;
     if (offscreen) entry.offscreen = true;
+    if (deepActive() === el) entry.focused = true;
     return entry;
   };
 
