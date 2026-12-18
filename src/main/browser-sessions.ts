@@ -123,6 +123,8 @@ export interface TabHooks {
       agent or a page's sign-in prompt handed them: only then do downloads
       save without asking. */
   personHolds(): boolean;
+  /** Whether a person holds the browser, handed over or taken. */
+  humanHolds(): boolean;
   /** The task this tab belongs to. */
   sessionId(): string;
 }
@@ -325,6 +327,7 @@ export class BrowserSessions {
         this.emitState(session);
       },
       personHolds: () => personTookOver(session.control),
+      humanHolds: () => session.control.holder === 'human',
       sessionId: () => session.id,
     };
   }

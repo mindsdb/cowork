@@ -121,6 +121,7 @@ function setup(popupAllowed = false) {
     login: vi.fn(),
     download: vi.fn(),
     personHolds: vi.fn(() => false),
+    humanHolds: vi.fn(() => false),
     sessionId: vi.fn(() => 't-a'),
   };
   /* The profile's request events, which the test sends itself. */
@@ -509,6 +510,29 @@ describe('a read Electron holds behind a loading page', () => {
     await expect(tab.read(100)).resolves.toMatchObject({ stopped: true });
     for (const listener of contents.listeners['did-navigate']) listener();
     expect(await tab.read(100)).not.toHaveProperty('stopped');
+  });
+
+  it('never stops loading once a navigation to a new document started, though the old one was past dom-ready', async () => {
+    const { tab, contents } = setup();
+    loadingPage(contents, true);
+    // A search that commits late: no did-navigate comes before the read limit.
+    for (const listener of contents.listeners['did-start-navigation']) listener({ isMainFrame: true, isSameDocument: false });
+    vi.useFakeTimers();
+    const failed = expect(tab.read(100)).rejects.toMatchObject({ code: 'page_busy' });
+    await vi.advanceTimersByTimeAsync(PAGE_READ_TIMEOUT_MS);
+    await failed;
+    expect(contents.stop).not.toHaveBeenCalled();
+  });
+
+  it('never stops loading while a person holds the browser', async () => {
+    const { tab, contents, hooks } = setup();
+    vi.mocked(hooks.humanHolds).mockReturnValue(true);
+    loadingPage(contents, true);
+    vi.useFakeTimers();
+    const failed = expect(tab.read(100)).rejects.toMatchObject({ code: 'page_busy' });
+    await vi.advanceTimersByTimeAsync(PAGE_READ_TIMEOUT_MS);
+    await failed;
+    expect(contents.stop).not.toHaveBeenCalled();
   });
 
   it('never stops a document before its dom-ready, and answers page_busy at the read limit', async () => {
