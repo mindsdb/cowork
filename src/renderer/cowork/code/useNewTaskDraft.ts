@@ -513,7 +513,7 @@ export function useNewTaskDraft({
   const needsSetup = workspaceModeOptions.windows_local_setup && !workspaceModeOptions.supported.length;
   const unsafeLocal = workspaceModeOptions.windows_local_ready && workspaceMode === 'in_place' && permissionMode === 'full_access';
   const modeIssue = unsafeLocal ? i18n.t('workspaceMode.sandboxOnly', { ns: 'code' })
-    : needsSetup ? i18n.t('workspaceMode.setupLocal', { ns: 'code' })
+    : needsSetup ? i18n.t('workspaceMode.setupRequired', { ns: 'code' })
     : currentModeResponse?.known && (workspaceModeOptions.supported.length === 0
     || (!!repositorySetup && !workspaceModeOptions.supported.includes('worktree')))
     ? worktreeUnavailableText(workspaceModeOptions) || inPlaceUnavailableText(workspaceModeOptions) || i18n.t('workspaceMode.unavailable', { ns: 'code' })

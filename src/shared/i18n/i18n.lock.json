@@ -105977,6 +105977,40 @@
       "text": "97297e3429b1"
     }
   },
+  "code:workspaceMode.setupDetail": {
+    "de": {
+      "from": "7570bf85a762",
+      "text": "97dd857ca73e"
+    },
+    "es": {
+      "from": "7570bf85a762",
+      "text": "28cdaf87b970"
+    },
+    "fr": {
+      "from": "7570bf85a762",
+      "text": "f5865b13d90c"
+    },
+    "it": {
+      "from": "7570bf85a762",
+      "text": "2d33997ce1a6"
+    },
+    "ja": {
+      "from": "7570bf85a762",
+      "text": "9e90d146eeb5"
+    },
+    "ko": {
+      "from": "7570bf85a762",
+      "text": "08d9765d358b"
+    },
+    "pt-BR": {
+      "from": "7570bf85a762",
+      "text": "076a151202a7"
+    },
+    "zh-CN": {
+      "from": "7570bf85a762",
+      "text": "ec6c901d1dce"
+    }
+  },
   "code:workspaceMode.setupFailed": {
     "de": {
       "from": "8c358d71d2f6",
@@ -106047,36 +106081,70 @@
   },
   "code:workspaceMode.setupNotice": {
     "de": {
-      "from": "f58534d10656",
-      "text": "b83b6134ee3e"
+      "from": "631903f0b611",
+      "text": "c36d72f1cfd1"
     },
     "es": {
-      "from": "f58534d10656",
-      "text": "68076c0f48cb"
+      "from": "631903f0b611",
+      "text": "0188a956f9f4"
     },
     "fr": {
-      "from": "f58534d10656",
-      "text": "c000fd11694a"
+      "from": "631903f0b611",
+      "text": "aab1182038a9"
     },
     "it": {
-      "from": "f58534d10656",
-      "text": "28fb947d32c9"
+      "from": "631903f0b611",
+      "text": "2f94ef1c7d06"
     },
     "ja": {
-      "from": "f58534d10656",
-      "text": "63a02253a4d8"
+      "from": "631903f0b611",
+      "text": "864509b31998"
     },
     "ko": {
-      "from": "f58534d10656",
-      "text": "48e89827cf87"
+      "from": "631903f0b611",
+      "text": "4490f935bd48"
     },
     "pt-BR": {
-      "from": "f58534d10656",
-      "text": "02fdad87eeeb"
+      "from": "631903f0b611",
+      "text": "df7b1745907d"
     },
     "zh-CN": {
-      "from": "f58534d10656",
-      "text": "e6b8c4f84f41"
+      "from": "631903f0b611",
+      "text": "ccad123f35a0"
+    }
+  },
+  "code:workspaceMode.setupRequired": {
+    "de": {
+      "from": "7c8ee9eddc70",
+      "text": "9cd23f40940c"
+    },
+    "es": {
+      "from": "7c8ee9eddc70",
+      "text": "a1b65bf7f659"
+    },
+    "fr": {
+      "from": "7c8ee9eddc70",
+      "text": "629b5b501db9"
+    },
+    "it": {
+      "from": "7c8ee9eddc70",
+      "text": "1a38e416edf8"
+    },
+    "ja": {
+      "from": "7c8ee9eddc70",
+      "text": "3d6332db6ac0"
+    },
+    "ko": {
+      "from": "7c8ee9eddc70",
+      "text": "477c78f79ce9"
+    },
+    "pt-BR": {
+      "from": "7c8ee9eddc70",
+      "text": "1de17d1fb21d"
+    },
+    "zh-CN": {
+      "from": "7c8ee9eddc70",
+      "text": "4437da4b857b"
     }
   },
   "code:workspaceMode.unavailable": {

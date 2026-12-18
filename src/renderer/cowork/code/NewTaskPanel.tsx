@@ -285,7 +285,7 @@ export function NewTaskPanel({
           {draft.workspaceModeOptions.windows_local_setup && (
             <div className="flex flex-wrap items-center gap-2 px-2 py-2 text-xs text-ink-2">
               <span>{t('workspaceMode.setupNotice')}</span>
-              <Button size="sm" disabled={busy || draft.workspaceModesLoading || draft.initializingGit}
+              <Button size="sm" title={t('workspaceMode.setupDetail')} disabled={busy || draft.workspaceModesLoading || draft.initializingGit}
                 onClick={() => void draft.recheckWorkspaceModes(true)}>
                 {t('workspaceMode.setupLocal')}
               </Button>

@@ -1706,7 +1706,9 @@
       "gitUnavailable": "Les tâches de code sous Windows nécessitent Git. Installez Git pour Windows, puis vérifiez à nouveau. Si vous avez choisi un emplacement d’installation personnalisé, ajoutez Git au PATH et redémarrez l’app."
     },
     "setupLocal": "Configurer Local",
-    "setupNotice": "Travaillez dans ce dossier sans Git. Windows peut demander une autorisation administrateur. À chaque tour, le bac à sable hors ligne accède temporairement aux attributs des dossiers parents.",
+    "setupNotice": "Travaillez dans ce dossier sans Git. Windows peut demander une autorisation administrateur.",
+    "setupDetail": "À chaque tour, le bac à sable hors ligne accède temporairement aux attributs des dossiers parents.",
+    "setupRequired": "Configurez Local pour travailler dans ce dossier.",
     "setupFailed": "Échec de la configuration du bac à sable Windows. Vérifiez la demande de Windows et réessayez.",
     "gitOptional": "Installez Git pour les Worktrees.",
     "sandboxOnly": "Choisissez un niveau d’autorisation avec bac à sable pour Local.",
