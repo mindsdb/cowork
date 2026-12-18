@@ -307,6 +307,17 @@ describe('readClaudeTrustFolders', () => {
       { kind: 'trusted' }, { kind: 'not_trusted' }, { kind: 'no_root', refused: 'not_allowed' },
     ]);
     expect(await readClaudeTrustFolders(['/Users/me/wt'], join(dir, 'none.json'), deps)).toEqual([{ kind: 'not_trusted' }]);
+    /* A trusted folder above a root covers it, as Claude Code's prompt says;
+       an untrusted entry above it, or a trusted sibling, does not. */
+    await writeFile(file, JSON.stringify({ projects: {
+      '/Users/me/src': { hasTrustDialogAccepted: true }, '/Users/me/other': { hasTrustDialogAccepted: false },
+      '/Users/me/notes-old': { hasTrustDialogAccepted: true },
+    } }));
+    expect(await readClaudeTrustFolders(['/Users/me/wt', '/Users/me/other/x', '/Users/me/notes'], file, {
+      ...deps, gitRoots: async (folder) => (folder === '/Users/me/wt'
+        ? { kind: 'repository', topLevel: '/Users/me/wt', commonDir: '/Users/me/src/repo/.git' }
+        : { kind: 'not_repository' }),
+    })).toEqual([{ kind: 'trusted' }, { kind: 'not_trusted' }, { kind: 'not_trusted' }]);
     await writeFile(file, '{not json');
     expect(await readClaudeTrustFolders(['/Users/me/wt'], file, deps)).toBeNull();
   });

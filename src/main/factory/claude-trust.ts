@@ -219,9 +219,16 @@ async function readProjects(configFile: string, files: ConfigFiles): Promise<Pro
   return { kind: 'read', config: read.value, projects };
 }
 
+/* Whether Claude Code trusts `root`: its own entry, or the entry of a folder
+   above it, holds an accepted trust dialog. Claude Code's prompt says a
+   folder's lasting trust covers everything below it, so a parent the person
+   trusted in their own terminal covers each repository under it. */
 function trusted(projects: Record<string, unknown>, root: string): boolean {
-  const entry = Object.hasOwn(projects, root) ? projects[root] : undefined;
-  return isObject(entry) && entry.hasTrustDialogAccepted === true;
+  for (let folder = root; ; folder = dirname(folder)) {
+    const entry = Object.hasOwn(projects, folder) ? projects[folder] : undefined;
+    if (isObject(entry) && entry.hasTrustDialogAccepted === true) return true;
+    if (dirname(folder) === folder) return false;
+  }
 }
 
 /* Whether each root is trusted in `configFile`: null when the file couldn't
