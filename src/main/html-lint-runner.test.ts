@@ -15,6 +15,7 @@ const electron = vi.hoisted(() => {
   const state = {
     load: Promise.resolve() as Promise<void>,
     emptyPage: false as unknown,
+    overlaps: [] as unknown,
     last: null as null | { options: unknown; webContents: FakeWebContents; loadURL: ReturnType<typeof vi.fn> },
   };
   class FakeEmitter {
@@ -47,7 +48,8 @@ const electron = vi.hoisted(() => {
   class FakeWebContents extends FakeEmitter {
     session = new FakeSession();
     windowOpen: WindowOpenHandler | null = null;
-    executeJavaScript = vi.fn(async () => state.emptyPage);
+    /* The overlap check is the one that finishes animations first. */
+    executeJavaScript = vi.fn(async (code: string) => (code.includes('getAnimations') ? state.overlaps : state.emptyPage));
     setWindowOpenHandler(handler: WindowOpenHandler) { this.windowOpen = handler; }
   }
   class BrowserWindow {
@@ -75,6 +77,7 @@ import {
   LINT_PARTITION,
   LINT_SCHEME,
   SETTLE_MS,
+  decideRequest,
   lookUpLintFile,
   serveLintFile,
   startHtmlLintRunner,
@@ -85,7 +88,7 @@ import {
  * `_findings_from_result` rather than importing them (`scrub_output` left
  * out: these test messages hold nothing it redacts). */
 interface AntonFinding {
-  kind: 'console_error' | 'failed_request' | 'crashed' | 'empty_page';
+  kind: 'console_error' | 'failed_request' | 'blocked_request' | 'crashed' | 'overlap' | 'empty_page';
   detail: string;
 }
 type JsonObject = Record<string, unknown>;
@@ -119,7 +122,13 @@ function findingsFromResult(result: JsonObject): AntonFinding[] {
     /* html_lint.py joins the two with an em dash. */
     findings.push({ kind: 'failed_request', detail: `${String(req.url ?? '?')} — ${String(req.error ?? 'unknown error')}` });
   }
+  for (const req of (result.blockedRequests as JsonObject[] | null) ?? []) {
+    findings.push({ kind: 'blocked_request', detail: String(req.url ?? '?') });
+  }
   if (result.crashed) findings.push({ kind: 'crashed', detail: 'renderer process crashed while loading the page' });
+  for (const pair of ((result.overlaps as JsonObject[] | null) ?? []).slice(0, 5)) {
+    findings.push({ kind: 'overlap', detail: `"${String(pair.a ?? '?')}" and "${String(pair.b ?? '?')}"` });
+  }
   if (result.emptyPage) findings.push({ kind: 'empty_page', detail: EMPTY_PAGE_DETAIL });
   return findings;
 }
@@ -157,6 +166,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   electron.state.last = null;
   electron.state.emptyPage = false;
+  electron.state.overlaps = [];
   electron.state.load = new Promise<void>((resolve, reject) => {
     finishLoad = resolve;
     failLoad = reject;
@@ -186,6 +196,8 @@ describe('startHtmlLintRunner: the window', () => {
     ]);
     expect(window().options).toEqual({
       show: false,
+      width: 1280,
+      height: 800,
       webPreferences: {
         offscreen: true, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, disableDialogs: true, partition: LINT_PARTITION,
       },
@@ -259,7 +271,7 @@ describe('startHtmlLintRunner: the output html_lint.py parses', () => {
 
     expect(printed()).toMatch(/^RESULT_JSON_START\n.*\nRESULT_JSON_END\n$/);
     const result = extractResult(printed());
-    expect(result).toEqual({ consoleErrors: [], failedRequests: [], crashed: false, crashDetails: null, emptyPage: false });
+    expect(result).toEqual({ consoleErrors: [], failedRequests: [], blockedRequests: [], crashed: false, crashDetails: null, emptyPage: false, overlaps: [] });
     expect(findingsFromResult(result!)).toEqual([]);
     expect(electron.app.exit).toHaveBeenCalledExactlyOnceWith(0);
   });
@@ -321,8 +333,38 @@ describe('startHtmlLintRunner: the output html_lint.py parses', () => {
     await startHtmlLintRunner(page);
     await settle();
 
-    expect(window().webContents.executeJavaScript).toHaveBeenCalledOnce();
     expect(findingsFromResult(extractResult(printed())!)).toEqual([{ kind: 'empty_page', detail: EMPTY_PAGE_DETAIL }]);
+  });
+
+  it('reports text drawn over other text', async () => {
+    electron.state.overlaps = [{ a: 'Quarterly revenue by region', b: 'Updated every Monday' }];
+    await startHtmlLintRunner(page);
+    await settle();
+
+    expect(findingsFromResult(extractResult(printed())!)).toEqual([
+      { kind: 'overlap', detail: '"Quarterly revenue by region" and "Updated every Monday"' },
+    ]);
+  });
+
+  it('reports no overlap when the check returns something other than a list', async () => {
+    electron.state.overlaps = 'not a list';
+    await startHtmlLintRunner(page);
+    await settle();
+
+    expect(extractResult(printed())).toMatchObject({ overlaps: [] });
+  });
+
+  it('counts failures under the scope html_lint.py names, not the whole origin', async () => {
+    const origin = 'http://127.0.0.1:8123/';
+    await startHtmlLintRunner(`${origin}k3y/reports/page.html`, { httpOnly: true, scope: `${origin}k3y/reports/` });
+    const webRequest = window().webContents.session.webRequest;
+    webRequest.completed?.({ url: `${origin}k3y/reports/chart.js`, statusCode: 404 });
+    webRequest.completed?.({ url: `${origin}k3y/other/x.js`, statusCode: 404 });
+    await settle();
+
+    expect(findingsFromResult(extractResult(printed())!)).toEqual([
+      { kind: 'failed_request', detail: `${origin}k3y/reports/chart.js — HTTP 404` },
+    ]);
   });
 
   it('reports a renderer crash at once', async () => {
@@ -353,28 +395,102 @@ describe('startHtmlLintRunner: the output html_lint.py parses', () => {
 
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(extractResult(printed())).toEqual({ consoleErrors: [], failedRequests: [], crashed: false, crashDetails: null, emptyPage: false });
+    expect(extractResult(printed())).toEqual({ consoleErrors: [], failedRequests: [], blockedRequests: [], crashed: false, crashDetails: null, emptyPage: false, overlaps: [] });
     expect(electron.app.exit).toHaveBeenCalledExactlyOnceWith(0);
   });
 });
 
-describe('startHtmlLintRunner: network policy', () => {
+describe('decideRequest: network policy', () => {
+  const STATIC = { isUrl: false, httpOnly: false };
+  const SERVED = { isUrl: true, httpOnly: false };
+  const HTTP_ONLY = { isUrl: true, httpOnly: true };
+
+  /* A static page reaches only what the preview and a published page reach. */
   it.each([
-    { name: 'a file of the page, by its scheme', url: `${PAGE_DIR_URL}data.json`, method: 'POST', expected: {} },
-    { name: 'a file:// URL', url: 'file:///tmp/data.json', method: 'POST', expected: {} },
-    { name: 'a loopback POST', url: 'http://127.0.0.1:8123/api/items', method: 'POST', expected: {} },
-    { name: 'a localhost PUT', url: 'http://localhost:8123/api/items/1', method: 'PUT', expected: {} },
-    { name: 'an IPv6 loopback POST', url: 'http://[::1]:8123/api/items', method: 'POST', expected: {} },
-    { name: 'an external GET', url: 'https://api.example.test/items', method: 'GET', expected: {} },
-    { name: 'an external POST, answered as an empty success', url: 'https://api.example.test/items', method: 'POST', expected: { redirectURL: 'data:text/plain,' } },
-    { name: 'a URL that does not parse', url: 'not a url', method: 'POST', expected: {} },
-  ])('$name', async ({ url, method, expected }) => {
-    await startHtmlLintRunner(page);
+    { name: 'a file of the page, by its scheme', url: `${PAGE_DIR_URL}data.json`, method: 'POST', expected: 'allow' },
+    { name: 'a file:// URL', url: 'file:///tmp/data.json', method: 'POST', expected: 'allow' },
+    { name: 'a loopback POST', url: 'http://127.0.0.1:8123/api/items', method: 'POST', expected: 'allow' },
+    { name: 'a localhost PUT', url: 'http://localhost:8123/api/items/1', method: 'PUT', expected: 'allow' },
+    { name: 'an IPv6 loopback POST', url: 'http://[::1]:8123/api/items', method: 'POST', expected: 'allow' },
+    { name: 'a jsDelivr GET', url: 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js', method: 'GET', expected: 'allow' },
+    { name: 'an external GET', url: 'https://api.example.test/items', method: 'GET', expected: 'block' },
+    { name: 'an external websocket', url: 'wss://stream.example.test/', method: 'GET', expected: 'block' },
+    { name: 'a URL that does not parse', url: 'not a url', method: 'POST', expected: 'allow' },
+  ])('static page: $name', ({ url, method, expected }) => {
+    expect(decideRequest(url, method, STATIC)).toBe(expected);
+  });
+
+  /* A page its backend serves keeps its external reads; a write is answered as an empty success. */
+  it.each([
+    { name: 'an external GET', url: 'https://api.example.test/items', method: 'GET', expected: 'allow' },
+    { name: 'an external POST', url: 'https://api.example.test/items', method: 'POST', expected: 'answer-empty' },
+    { name: 'a loopback POST', url: 'http://127.0.0.1:8123/api/items', method: 'POST', expected: 'allow' },
+    { name: 'a file:// URL', url: 'file:///etc/hosts', method: 'GET', expected: 'allow' },
+    { name: 'a URL that does not parse', url: 'not a url', method: 'POST', expected: 'allow' },
+  ])('served page: $name', ({ url, method, expected }) => {
+    expect(decideRequest(url, method, SERVED)).toBe(expected);
+  });
+
+  /* Over HTTP only, the page reaches nothing but the web and in-page data. */
+  it.each([
+    { name: 'a file:// URL', url: 'file:///etc/hosts', method: 'GET', expected: 'cancel' },
+    { name: 'the lint scheme', url: `${PAGE_DIR_URL}page.html`, method: 'GET', expected: 'cancel' },
+    { name: 'a URL that does not parse', url: 'not a url', method: 'GET', expected: 'cancel' },
+    { name: 'a data: URL', url: 'data:text/plain,x', method: 'GET', expected: 'allow' },
+    { name: 'a blob: URL', url: 'blob:http://127.0.0.1:8123/0b7c', method: 'GET', expected: 'allow' },
+    { name: 'its own origin', url: 'http://127.0.0.1:8123/k3y/app.js', method: 'GET', expected: 'allow' },
+    { name: 'an external GET', url: 'https://api.example.test/items', method: 'GET', expected: 'allow' },
+    { name: 'an external POST', url: 'https://api.example.test/items', method: 'POST', expected: 'answer-empty' },
+  ])('HTTP only: $name', ({ url, method, expected }) => {
+    expect(decideRequest(url, method, HTTP_ONLY)).toBe(expected);
+  });
+});
+
+describe('startHtmlLintRunner: requests and navigation', () => {
+  it.each([
+    { decision: 'allow', target: 'http://127.0.0.1:8123/index.html', url: 'https://api.example.test/items', method: 'GET', expected: {} },
+    { decision: 'cancel', target: 'http://127.0.0.1:8123/index.html', url: 'file:///etc/hosts', method: 'GET', httpOnly: true, expected: { cancel: true } },
+    { decision: 'block', target: 'page', url: 'https://api.example.test/items', method: 'GET', expected: { cancel: true } },
+    { decision: 'answer-empty', target: 'http://127.0.0.1:8123/index.html', url: 'https://api.example.test/items', method: 'POST', expected: { redirectURL: 'data:text/plain,' } },
+  ])('answers a request it decides to $decision', async ({ target, url, method, httpOnly = false, expected }) => {
+    await startHtmlLintRunner(target === 'page' ? page : target, { httpOnly });
     const callback = vi.fn();
 
     window().webContents.session.webRequest.beforeRequest?.({ url, method }, callback);
 
     expect(callback).toHaveBeenCalledExactlyOnceWith(expected);
+  });
+
+  it('reports each host a static page may not reach as a blocked request', async () => {
+    await startHtmlLintRunner(page);
+    const beforeRequest = window().webContents.session.webRequest.beforeRequest;
+    beforeRequest?.({ url: 'https://api.example.test/items', method: 'GET' }, vi.fn());
+    beforeRequest?.({ url: 'https://cdn.jsdelivr.net/npm/x@1/x.js', method: 'GET' }, vi.fn());
+    await settle();
+
+    expect(findingsFromResult(extractResult(printed())!)).toEqual([
+      { kind: 'blocked_request', detail: 'https://api.example.test/items' },
+    ]);
+  });
+
+  it.each([
+    { event: 'will-navigate', url: 'file:///etc/hosts', stopped: true },
+    { event: 'will-frame-navigate', url: 'file:///etc/hosts', stopped: true },
+    { event: 'will-redirect', url: `${PAGE_DIR_URL}page.html`, stopped: true },
+    { event: 'will-navigate', url: 'https://example.test/', stopped: false },
+  ])('HTTP only: $event to $url is stopped: $stopped', async ({ event, url, stopped }) => {
+    await startHtmlLintRunner('http://127.0.0.1:8123/k3y/page.html', { httpOnly: true });
+    const navigation = { url, preventDefault: vi.fn() };
+
+    window().webContents.emit(event, navigation);
+
+    expect(navigation.preventDefault).toHaveBeenCalledTimes(stopped ? 1 : 0);
+  });
+
+  it('leaves navigation alone when not HTTP only', async () => {
+    await startHtmlLintRunner(page);
+
+    expect(window().webContents.listeners['will-navigate']).toBeUndefined();
   });
 });
 
