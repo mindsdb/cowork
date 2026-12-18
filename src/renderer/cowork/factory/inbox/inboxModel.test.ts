@@ -6,7 +6,7 @@ import type { RuleItem } from '../asks/types';
 import { agent, ask, DRAFT_PR, fourGroups, KEPT_QUESTION, keptAsk, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
-  agentPageAsks, buildEntries, canMoveWorkItem, canRemindWorkItem, countUpdates, entrySignature, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
+  agentPageAsks, buildEntries, stopKey, canMoveWorkItem, canRemindWorkItem, countUpdates, entrySignature, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
   parseAnswerHistory, parseInboxSnapshot, parseKeptAsk, parseLinearWrite, sideBarGroups,
   terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
@@ -1264,4 +1264,20 @@ describe('isOpenWorkItem', () => {
     expect(states.map(state => isOpenWorkItem({ state }))).toEqual([true, true, false, false, false]);
     expect(states.map(state => canRemindWorkItem({ state }))).toEqual([true, true, false, false, false]);
   });
+});
+
+it('lets no agent the window is stopping keep a closed item under In progress, and keeps those the user kept', () => {
+  const item = workItem(12, { state: 'done', closed_reason: 'done', session_ids: ['writer', 'reviewer'] });
+  const data = snapshot({ work_items: [item], sessions: [agent('writer', item.id, { launch_seq: 3 }), agent('reviewer', item.id, { name: 'Review', launch_seq: 4 })] });
+  const [kept] = buildEntries(data, Date.now(), new Set([stopKey('writer', 3)]));
+  expect(kept.standing).toBe('in_progress');
+  expect(kept.retained.map(row => row.session_id)).toEqual(['reviewer']);
+  expect(stateLabel(inbox, kept, NOW, 'en')).toMatch(/1 agent still running/i);
+  const [moved] = buildEntries(data, Date.now(), new Set([stopKey('writer', 3), stopKey('reviewer', 4)]));
+  expect(moved.retained).toEqual([]);
+  expect(moved.standing).toBe('done');
+  /* A held row redraws when a Stop changes how many agents still run. */
+  const [both] = buildEntries(data);
+  expect(both.standing).toBe('in_progress');
+  expect(entrySignature(both)).not.toBe(entrySignature(kept));
 });

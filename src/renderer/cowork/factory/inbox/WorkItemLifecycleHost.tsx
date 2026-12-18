@@ -7,16 +7,59 @@ import { useWorkItemActions, type LifecycleActions } from '../keys/workItemActio
 import { requestTodoStart } from '../start/todoStart';
 import { initialChoice, WorkItemCloseDialog, type CloseDialogState } from './WorkItemCloseDialog';
 import { lifecycleJournal, type LifecycleOperation, type PendingCheck, type SelectedStop } from './workItemLifecycleJournal';
-import { canMoveWorkItem } from './inboxModel';
+import { canMoveWorkItem, runningAgents, stopKey, type InboxEntry } from './inboxModel';
 import { reopenWorkItem, transition, undoTransition, WorkItemRestoreConflict, type CloseAction, type CloseCheck } from './workItemLifecycle';
-import type { FactoryInbox } from './useFactoryInbox';
+import type { FactoryInbox, PendingMove, PendingMoves } from './useFactoryInbox';
+import type { WorkItem } from '../workItems';
 
 const pendingKey = (id: string, pending: PendingCheck) => JSON.stringify([id, pending.reason, pending.changed_seq]);
 const hasLocalChanges = (check: CloseCheck) => Boolean(check.uncommitted_files.length || check.unpushed_branches.length);
 
+/* What a Close or Drop sets on each of its work items, as `_commit` in
+   cowork-server's cowork/factory/work_item_lifecycle.py does. */
+function closeMoves(action: CloseAction, ids: readonly string[]): PendingMoves {
+  const state = action === 'done' ? 'done' : 'dropped';
+  const move: PendingMove = { state, closed_reason: state };
+  return new Map(ids.map(id => [id, move]));
+}
+
+/* Whether the close checks will surely find something on the work item
+   `entry` shows: an agent that still runs, or an open ask at a Close. Its
+   first click then moves nothing, so the item stays in its group as the
+   confirm opens, and the confirm's button moves it. */
+function surelyConfirms(entry: InboxEntry, action: CloseAction): boolean {
+  return runningAgents(entry).length > 0 || (action === 'done' && entry.asks.length > 0);
+}
+
+/* The state Reopen gives a done or dropped item, as `_commit` sets it: a
+   to-do goes back to Draft, and a done work item to In progress. A dropped
+   work item goes back to the state it was dropped from, which the snapshot
+   doesn't carry, so it moves only with the snapshot after the answer. */
+function reopenMove(item: Pick<WorkItem, 'item_type' | 'state'>): PendingMove | null {
+  if (item.item_type === 'todo') return { state: 'draft', closed_reason: null };
+  return item.state === 'done' ? { state: 'in_progress', closed_reason: null } : null;
+}
+
+/* What a request shows from the click: its work items' moves, and the
+   agents whose Stop it asks for, which keep no closed item under In
+   progress. */
+interface Shown {
+  moves: PendingMoves;
+  stopping: readonly string[];
+}
+const NO_MOVES: PendingMoves = new Map();
+const shownMoves = (moves: PendingMoves): Shown => ({ moves, stopping: [] });
+
+/* A request's answer for one work item, and the move the request showed it
+   in, which stays until a snapshot carries the answer or a later edit. */
+interface Receipt {
+  row: CloseCheck['results'][number];
+  move: PendingMove | undefined;
+}
+
 /* Mounted once per account and snapshot epoch. Losing the store cancels dialogs,
    pending fetches, Undo callbacks, and stop dispatches belonging to that store. */
-type LifecycleInbox = Pick<FactoryInbox, 'latest' | 'applyUpdates'> & {
+type LifecycleInbox = Pick<FactoryInbox, 'latest' | 'applyUpdates' | 'moveItems' | 'clearMoves'> & {
   load: Pick<FactoryInbox['load'], 'retry' | 'stale' | 'failed' | 'live' | 'snapshot'>;
 };
 export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
@@ -34,9 +77,29 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
   const [dialog, setDialog] = useState<CloseDialogState | null>(null);
   const presented = useRef(new Set<string>());
   const announced = useRef(new Set<string>());
-  const waitingFor = useRef(new Map<string, CloseCheck['results'][number]>());
-  const itemOf = (id: string) => inbox.latest.find(({ item }) => item.id === id)?.item;
+  const waitingFor = useRef(new Map<string, Receipt>());
+  const entryOf = (id: string) => inbox.latest.find(({ item }) => item.id === id);
+  const itemOf = (id: string) => entryOf(id)?.item;
   const titleOf = (id: string) => itemOf(id)?.title ?? id;
+  /* Every move and Stop this host shows, so its unmount ends them: an
+     answer it no longer waits for must not hold an item in a state the
+     sidecar never saved. The next snapshot shows the items as they are. */
+  const showing = useRef({ moves: new Map<string, PendingMove>(), stopping: new Set<string>() });
+  const clearMovesRef = useRef(inbox.clearMoves);
+  useLayoutEffect(() => { clearMovesRef.current = inbox.clearMoves; });
+  useLayoutEffect(() => () => {
+    clearMovesRef.current(showing.current.moves, [...showing.current.stopping]);
+  }, []);
+  function show({ moves, stopping }: Shown) {
+    for (const [id, move] of moves) showing.current.moves.set(id, move);
+    for (const id of stopping) showing.current.stopping.add(id);
+    inbox.moveItems(moves, stopping);
+  }
+  function unshow({ moves, stopping }: Shown) {
+    for (const [id, move] of moves) if (showing.current.moves.get(id) === move) showing.current.moves.delete(id);
+    for (const id of stopping) showing.current.stopping.delete(id);
+    inbox.clearMoves(moves, stopping);
+  }
 
   useLayoutEffect(() => {
     const controller = new AbortController();
@@ -51,8 +114,21 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
 
   useEffect(() => journal.listen(() => setWake(value => value + 1)), [journal]);
 
-  /* Names a to-do as a to-do when every item the failed request moved is one. */
-  function failure(cause: unknown, ids: readonly string[], id?: string) {
+  /* Ends `moves`, those of a request that changed nothing: each item goes
+     back to where the request before it left it while that request's
+     snapshot is still on its way, else to where the snapshot shows it. */
+  function putBack(shown: Shown) {
+    unshow(shown);
+    show(shownMoves(new Map([...shown.moves.keys()].flatMap((id): [string, PendingMove][] => {
+      const earlier = waitingFor.current.get(id)?.move;
+      return earlier ? [[id, earlier]] : [];
+    }))));
+  }
+
+  /* Puts back each item the failed request moved, and names a to-do as a
+     to-do when every item the request moved is one. */
+  function failure(cause: unknown, ids: readonly string[], shown: Shown, id?: string) {
+    putBack(shown);
     const todos = ids.length > 0 && ids.every(item => itemOf(item)?.item_type === 'todo');
     toast.add({ id, title: t(todos ? 'lifecycle.todoFailure' : 'lifecycle.failure'), description: cause instanceof WorkItemRestoreConflict ? cause.message : undefined, type: 'danger' });
     inbox.load.retry();
@@ -66,13 +142,16 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     }, 3000));
   }
 
-  async function run(runRequest: (signal: AbortSignal) => Promise<void>, ids: readonly string[], onFailure?: () => void, failureId?: string) {
+  /* `shown` shows from the click, and only for a request that runs. */
+  async function run(runRequest: (signal: AbortSignal) => Promise<void>, ids: readonly string[], shown: Shown,
+    onFailure?: () => void, failureId?: string) {
     const signal = scope.current?.signal;
     if (!signal || signal.aborted || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
+    show(shown);
     try { await runRequest(signal); }
-    catch (cause) { if (!signal.aborted) { onFailure?.(); failure(cause, ids, failureId); } }
+    catch (cause) { if (!signal.aborted) { onFailure?.(); failure(cause, ids, shown, failureId); } }
     finally {
       if (scope.current?.signal === signal) {
         inFlight.current = false;
@@ -81,35 +160,39 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     }
   }
 
-  function refreshAfterChange(items: CloseCheck['results']) {
+  function refreshAfterChange(items: CloseCheck['results'], moves: PendingMoves) {
     // A second action (especially Undo) can supersede a receipt before its snapshot arrives.
-    for (const row of items) waitingFor.current.set(row.id, row);
+    for (const row of items) waitingFor.current.set(row.id, { row, move: moves.get(row.id) });
     inbox.load.retry();
   }
 
   // Closing a dialog can restore focus and hold the previous list again while the GET
-  // is in flight. Advance that hold when the snapshot includes this mutation or a later edit.
+  // is in flight. Advance that hold when the snapshot includes this mutation or a later edit,
+  // and end the move the request showed there, so an older snapshot never moves the item back.
   useEffect(() => {
     if (!waitingFor.current.size) return;
     let advanced = false;
+    const settled = new Map<string, PendingMove>();
     for (const { item } of inbox.latest) {
       const receipt = waitingFor.current.get(item.id);
       if (!receipt) continue;
-      const delta = Date.parse(item.updated_at) - Date.parse(receipt.updated_at);
-      if (delta > 0 || (delta === 0 && item.state === receipt.state)) {
+      const delta = Date.parse(item.updated_at) - Date.parse(receipt.row.updated_at);
+      if (delta > 0 || (delta === 0 && item.state === receipt.row.state)) {
         waitingFor.current.delete(item.id);
+        if (receipt.move) settled.set(item.id, receipt.move);
         advanced = true;
       }
     }
+    if (settled.size) unshow(shownMoves(settled));
     if (advanced) inbox.applyUpdates();
   });
 
-  async function restore(id: string, bulk: boolean, signal: AbortSignal) {
+  async function restore(id: string, bulk: boolean, signal: AbortSignal, moves: PendingMoves) {
     const items = bulk ? await undoTransition(id, signal) : await reopenWorkItem(id, signal);
-    if (!signal.aborted) refreshAfterChange(items);
+    if (!signal.aborted) refreshAfterChange(items, moves);
   }
 
-  function showUndo(operation: LifecycleOperation, check: CloseCheck, signal: AbortSignal) {
+  function showUndo(operation: LifecycleOperation, check: CloseCheck, signal: AbortSignal, undoMoves: PendingMoves) {
     const token = check.undo_token;
     if (!token || check.kind !== 'transition' || operation.pending || signal.aborted) return;
     if (announced.current.has(operation.operation_id)) return;
@@ -128,10 +211,11 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
       actionProps: { children: t('lifecycle.undo'), onClick: async () => {
         if (restoring || signal.aborted) return;
         restoring = true;
+        show(shownMoves(undoMoves));
         try {
-          await restore(token, true, signal);
+          await restore(token, true, signal, undoMoves);
           if (!signal.aborted) close();
-        } catch (cause) { if (!signal.aborted) failure(cause, operation.ids); }
+        } catch (cause) { if (!signal.aborted) failure(cause, operation.ids, shownMoves(undoMoves)); }
         finally { restoring = false; }
       } },
     });
@@ -153,6 +237,22 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
       retryLater(operation.operation_id);
       if (operation.pending) retryLater(pendingKey(operation.ids[0], operation.pending));
     };
+    /* A Close, Drop or Mark done the user asks for moves its work items from
+       the click, before any answer. A pending check's request, a replay and
+       a first click the confirm surely follows move nothing. */
+    const confirms = !operation.confirmation_token && operation.ids.some(id => {
+      const entry = entryOf(id);
+      return entry !== undefined && surelyConfirms(entry, operation.action);
+    });
+    const moves: PendingMoves = operation.pending || replayOnly || confirms ? NO_MOVES : closeMoves(operation.action, operation.ids);
+    /* The agents the confirm stops keep no item under In progress from the
+       click, as once they end; Keep running leaves its agent's item there. */
+    const shown: Shown = { moves, stopping: moves.size ? operation.stops.map(stop => stopKey(stop.session_id, stop.launch_seq)) : [] };
+    /* Its Undo returns each item it moves to the open state the item had at the click. */
+    const undoMoves = new Map([...moves.keys()].flatMap((id): [string, PendingMove][] => {
+      const item = itemOf(id);
+      return item ? [[id, { state: item.state, closed_reason: null }]] : [];
+    }));
     void run(signal => journal.exclusively(operation.operation_id, replayOnly, async () => {
       if (signal.aborted) return;
       // A pending notification can only request a preview. Any operation that might commit
@@ -161,6 +261,7 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
       const check = await transition(operation, signal, replayOnly);
       if (signal.aborted) return;
       if (check.kind === 'stale') {
+        putBack(shown);
         // A replay can also be stale because the original request never committed.
         // Let a still-current notification obtain a fresh preview in that case.
         if (operation.pending && !replayOnly) presented.current.add(pendingKey(operation.ids[0], operation.pending));
@@ -170,6 +271,8 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
         return;
       }
       if (check.needs_confirm) {
+        /* The item goes back to its group as the confirm opens; its Proceed moves it again. */
+        putBack(shown);
         if (journaled) journal.finish(operation.operation_id);
         const choices: CloseDialogState['choices'] = {};
         for (const agent of check.running_agents) {
@@ -187,7 +290,7 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
         return;
       }
       setDialog(null);
-      refreshAfterChange(check.results);
+      refreshAfterChange(check.results, moves);
       // Keep the user's original choices until the window acknowledges its last dispatch.
       // Server replay checks the exact operation and launch, even after Undo or relaunch.
       const remaining = new Set(operation.stops);
@@ -202,6 +305,8 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
           agent.stop_capability === 'graceful');
         const stopped = eligible && await factoryLaunch.stop(stop.session_id, stop.launch_seq, stop.work_item_id, operation.operation_id)
           .catch(() => false);
+        /* An agent the window couldn't stop keeps its item under In progress again. */
+        if (!stopped) unshow({ moves: NO_MOVES, stopping: [stopKey(stop.session_id, stop.launch_seq)] });
         if (signal.aborted) return;
         if (!stopped && !replayOnly) toast.add({ type: 'danger', title: t('lifecycle.stopFailed', {
           name: stopNames[operation.stops.indexOf(stop)] }) });
@@ -213,8 +318,8 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
       if (signal.aborted) return;
       if (remaining.size) postpone();
       else if (journaled) journal.finish(operation.operation_id);
-      showUndo(operation, check, signal);
-    }, postpone), operation.ids, () => {
+      showUndo(operation, check, signal, undoMoves);
+    }, postpone), operation.ids, shown, () => {
       postpone();
       if (journaled) setDialog(null);
     }, 'factory-lifecycle-failure-' + (operation.pending ? pendingKey(operation.ids[0], operation.pending) : operation.operation_id));
@@ -244,7 +349,12 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
       },
       drop: ids => { if (allowed(ids, 'drop')) begin('drop', ids); },
       inspect,
-      reopen: id => { if (!dialog) void run(signal => restore(id, false, signal), [id]); },
+      reopen: id => {
+        const item = itemOf(id);
+        const move = item && reopenMove(item);
+        const moves = new Map<string, PendingMove>(move ? [[id, move]] : []);
+        if (!dialog) void run(signal => restore(id, false, signal, moves), [id], shownMoves(moves));
+      },
       /* A to-do's Done: the sidecar moves a Draft to-do with no checks, so no dialog opens. */
       markDone: id => { if (itemOf(id)?.item_type === 'todo' && allowed([id], 'done')) begin('done', [id]); },
       start: id => {
