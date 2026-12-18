@@ -81,6 +81,8 @@ export interface HtmlLintOptions {
   httpOnly?: boolean;
   /** ANTON_HTML_LINT_SCOPE: the URL prefix failures count under, when not the target's whole origin. */
   scope?: string;
+  /** ANTON_HTML_LINT_STATIC: a URL target is a static page served over HTTP, not a running app. */
+  staticPage?: boolean;
 }
 
 /** The JSON blob between the markers, as html_lint.py parses it. */
@@ -320,7 +322,7 @@ const OVERLAP_CHECK = `(() => {
  * process registers; the app itself (app.ts) registers none. The promise
  * settles once the window and its listeners are in place; the run ends with
  * `app.exit`. */
-export function startHtmlLintRunner(targetPath: string, { httpOnly = false, scope }: HtmlLintOptions = {}): Promise<void> {
+export function startHtmlLintRunner(targetPath: string, { httpOnly = false, scope, staticPage = false }: HtmlLintOptions = {}): Promise<void> {
   app.disableHardwareAcceleration();
   protocol.registerSchemesAsPrivileged([
     { scheme: LINT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
@@ -338,6 +340,8 @@ export function startHtmlLintRunner(targetPath: string, { httpOnly = false, scop
      * page and its /api/*, so a failing route counts as the page's own
      * problem), or the scope html_lint.py names. */
     const isUrl = isHttpUrl(targetPath);
+    /* A file served over HTTP (desktop Seatbelt) is still a static page. */
+    const isStaticPage = !isUrl || staticPage;
     let targetDirUrl = isUrl ? (scope || new URL(targetPath).origin) : LINT_ORIGIN;
     if (!targetDirUrl.endsWith('/')) targetDirUrl += '/';
 
@@ -409,7 +413,7 @@ export function startHtmlLintRunner(targetPath: string, { httpOnly = false, scop
     });
 
     win.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-      const decision = decideRequest(details.url, details.method, { staticPage: !isUrl, httpOnly });
+      const decision = decideRequest(details.url, details.method, { staticPage: isStaticPage, httpOnly });
       if (decision === 'block') result.blockedRequests.push({ url: details.url });
       callback(REQUEST_RESPONSES[decision]);
     });

@@ -404,6 +404,7 @@ describe('decideRequest: network policy', () => {
   const STATIC = { staticPage: true, httpOnly: false };
   const SERVED = { staticPage: false, httpOnly: false };
   const HTTP_ONLY = { staticPage: false, httpOnly: true };
+  const STATIC_OVER_HTTP = { staticPage: true, httpOnly: true };
 
   /* A static page reaches only what the preview and a published page reach. */
   it.each([
@@ -444,6 +445,16 @@ describe('decideRequest: network policy', () => {
   ])('HTTP only: $name', ({ url, method, expected }) => {
     expect(decideRequest(url, method, HTTP_ONLY)).toBe(expected);
   });
+
+  /* A file served over HTTP keeps the static host rule and the HTTP-only limits. */
+  it.each([
+    { name: 'its own origin', url: 'http://127.0.0.1:8123/k3y/app.js', method: 'GET', expected: 'allow' },
+    { name: 'a jsDelivr GET', url: 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js', method: 'GET', expected: 'allow' },
+    { name: 'an external GET', url: 'https://api.example.test/items', method: 'GET', expected: 'block' },
+    { name: 'a file:// URL', url: 'file:///etc/hosts', method: 'GET', expected: 'cancel' },
+  ])('static page over HTTP: $name', ({ url, method, expected }) => {
+    expect(decideRequest(url, method, STATIC_OVER_HTTP)).toBe(expected);
+  });
 });
 
 describe('startHtmlLintRunner: requests and navigation', () => {
@@ -459,6 +470,15 @@ describe('startHtmlLintRunner: requests and navigation', () => {
     window().webContents.session.webRequest.beforeRequest?.({ url, method }, callback);
 
     expect(callback).toHaveBeenCalledExactlyOnceWith(expected);
+  });
+
+  it('blocks an external host for a static page html_lint.py serves over HTTP', async () => {
+    await startHtmlLintRunner('http://127.0.0.1:8123/k3y/page.html', { httpOnly: true, staticPage: true });
+    const callback = vi.fn();
+
+    window().webContents.session.webRequest.beforeRequest?.({ url: 'https://api.example.test/items', method: 'GET' }, callback);
+
+    expect(callback).toHaveBeenCalledExactlyOnceWith({ cancel: true });
   });
 
   it('reports each host a static page may not reach as a blocked request', async () => {
