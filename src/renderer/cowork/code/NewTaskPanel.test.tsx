@@ -162,6 +162,7 @@ describe('NewTaskPanel', () => {
     localStorage.removeItem('mindshub-code:last-folder');
     localStorage.removeItem('mindshub-code:workspace-mode');
     vi.mocked(codingApi.initializeGit).mockReset();
+    vi.mocked(codingApi.setupWindowsLocal).mockReset();
     vi.mocked(codingApi.workspaceModes).mockReset().mockResolvedValue({ supported: ['worktree'], default: 'worktree' });
     vi.mocked(codingApi.repositoryBranches).mockReset().mockResolvedValue({ items: ['staging', 'main'] });
     vi.mocked(codingApi.engines).mockResolvedValue([{ id: 'codex', label: 'Codex', adapter_version: '1', available: true }]);
@@ -263,7 +264,7 @@ describe('NewTaskPanel', () => {
     expect(screen.queryByRole('button', { name: 'Install Git for Windows' })).not.toBeInTheDocument();
   });
 
-  it('retries Windows setup without Git and starts Local only after consent', async () => {
+  it.each([false, true])('retries Windows setup without Git and starts Local only after consent (project %s)', async (inProject) => {
     const user = userEvent.setup();
     vi.mocked(codingApi.workspaceModes).mockResolvedValue({ supported: [], default: null,
       windows_local_setup: true, worktree_unavailable_code: 'git_unavailable' });
@@ -272,9 +273,8 @@ describe('NewTaskPanel', () => {
         worktree_unavailable_code: 'git_unavailable' });
     const onCreate = vi.fn(async () => {});
     render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol"
-      models={models} modelMeta={modelMeta} {...projectProps} selectedProjectId={null} onCreate={onCreate} />);
-    await user.click(screen.getByRole('button', { name: 'Choose folder' }));
-    await waitFor(() => expect(codingApi.workspaceModes).toHaveBeenCalledWith(null, undefined, 'C:\\Users\\Ian & Team\\plain folder'));
+      models={models} modelMeta={modelMeta} {...projectProps} projects={[{ ...project, resources: project.resources.slice(0, 1), folders: project.folders.slice(0, 1) }]} selectedProjectId={inProject ? project.id : null} onCreate={onCreate} />);
+    if (!inProject) await user.click(screen.getByRole('button', { name: 'Choose folder' }));
     const setup = await screen.findByRole('button', { name: 'Set up Local' });
     expect(codingApi.setupWindowsLocal).not.toHaveBeenCalled();
     await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Fix it');
@@ -283,6 +283,7 @@ describe('NewTaskPanel', () => {
     expect(screen.getByRole('button', { name: /start task/i })).toBeDisabled();
     await user.click(setup);
     expect(await screen.findByText('Local · your folder')).toBeInTheDocument();
+    expect(codingApi.setupWindowsLocal).toHaveBeenCalledWith(inProject ? undefined : 'C:\\Users\\Ian & Team\\plain folder', inProject ? project.id : undefined);
     expect(codingApi.initializeGit).not.toHaveBeenCalled();
     expect(onCreate).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: /start task/i }));
