@@ -56,20 +56,22 @@ export function useWorkspaceItems(scope: string, panes: WorkspacePanes, inbox: F
     });
     return () => { unselect(); unsubscribe(); };
   }, [enabled, scope]);
-  /* An agent started from a view opens in that view's pane while the view
-     still shows. From the Start box, Welcome or the Inbox list, its work item
-     opens first, so Back from the new agent shows the work item's page. */
+  /* A start opens in its view's pane while the view still shows. From the
+     Start box, Welcome or the Inbox list, it opens its work item's page, on
+     Overview, where the new session shows beside the document. On the work
+     item's own page, the page stays on the tab the user is on, and its
+     session window takes the new session. From an agent's own page, the new
+     agent's page opens in its place. */
   function started(sourceKey: string, id: string, agent: FactoryAgentInfo) {
     if (!active || current.current !== visit || visit.key !== sourceKey || id !== agent.workItemId) return;
     remember(agent);
-    const agentRoute: WorkspaceRoute = { kind: 'agent', id: agent.sessionId, ...(opensOnTerminal(agent) && { section: 'terminal' as const }) };
     const kind = visit.route.kind;
     if (kind === 'start' || kind === 'welcome' || kind === 'inbox') {
       if (!inbox.latest.some(entry => entry.item.id === id)) inbox.load.retry();
       open({ kind: 'workItem', id });
+    } else if (kind === 'agent') {
+      open({ kind: 'agent', id: agent.sessionId, ...(opensOnTerminal(agent) && { section: 'terminal' as const }) });
     }
-    if (kind === 'start' || kind === 'welcome' || kind === 'inbox' || kind === 'agent'
-      || (kind === 'workItem' && visit.route.id === id)) open(agentRoute);
   }
   function workItemOf(id: string | undefined) {
     if (!id) return undefined;

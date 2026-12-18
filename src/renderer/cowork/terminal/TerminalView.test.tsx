@@ -491,6 +491,25 @@ describe('TerminalView', () => {
     expect(focusRef.current).not.toBeNull();
   });
 
+  /* A work item's document beside its terminal keeps the caret when the
+     agent relaunches and its terminal opens again. */
+  it.each([
+    ['a text field', <textarea key="field" aria-label="Field" />],
+    ['an editable document', <div key="field" role="textbox" aria-label="Field" contentEditable suppressContentEditableWarning tabIndex={0} />],
+  ])('leaves focus in %s outside the view that held it before the view opened', async (_name, field) => {
+    xterm.holdWrites = true;
+    const onReady = vi.fn();
+    const view = render(<div>{field}</div>);
+    view.getByRole('textbox', { name: 'Field' }).focus();
+    view.rerender(<div>{field}<TerminalView source={source(page([{ seq: 1, data: 'fish ' }], 1))} label="zsh" className="screen" onReady={onReady} /></div>);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+
+    await act(async () => { xterm.held.shift()!(); });
+    expect(onReady).toHaveBeenCalledOnce();
+    expect(xterm.focus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(view.getByRole('textbox', { name: 'Field' }));
+  });
+
   it('takes focus after the window comes back during the replay and gives focus back to an element', async () => {
     xterm.holdWrites = true;
     const onReady = vi.fn();

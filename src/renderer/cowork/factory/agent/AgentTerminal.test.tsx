@@ -509,6 +509,24 @@ describe('AgentTerminal', () => {
     expect(xterm.cleared).toBe(0);
   });
 
+  /* A work item's Overview puts its document beside the terminal: the find
+     key typed there stays the document's. */
+  it('leaves the find key to a field outside the terminal, and opens the bar from the page around it', async () => {
+    launch.page.mockResolvedValue(page([{ seq: 1, data: 'x' }], 1));
+    const view = render(<div><textarea aria-label="Document" /><AgentTerminal sessionId={SESSION} findable /></div>);
+    await waitFor(() => expect(view.container.querySelector('.factory-agent__terminal:not([inert])')).not.toBeNull());
+    await act(async () => {});
+    const doc = view.getByRole('textbox', { name: 'Document' });
+    doc.focus();
+    const typed = new KeyboardEvent('keydown', { ...findKey('f'), bubbles: true, cancelable: true });
+    doc.dispatchEvent(typed);
+    expect(typed.defaultPrevented).toBe(false);
+    expect(view.queryByRole('search')).toBeNull();
+    expect(document.activeElement).toBe(doc);
+    fireEvent.keyDown(window, findKey('f'));
+    expect(view.getByRole('search', { name: 'Find in the terminal' })).toBeVisible();
+  });
+
   it('opens no find bar for a Terminal that offers none, and leaves the find key to the window', async () => {
     launch.page.mockResolvedValue(page([{ seq: 1, data: 'x' }], 1));
     const view = render(<AgentTerminal sessionId={SESSION} />);

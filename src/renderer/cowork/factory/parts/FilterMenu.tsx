@@ -185,7 +185,7 @@ export function FilterPopover({ menu, properties, onToggleValue, onSetFlag }: Fi
       <Popover.Root open={menu.open} onOpenChange={next => { if (!next) close(); }}>
         <Popover.Portal>
           <Popover.Positioner anchor={anchor} side="bottom" align="start" sideOffset={5} style={{ zIndex: 90 }}>
-            <Popover.Popup className="factory-filter-popup" aria-label={t('parts.filter.filter')} onKeyDown={moveFocus}
+            <Popover.Popup className="factory-popup factory-filter-popup" aria-label={t('parts.filter.filter')} onKeyDown={moveFocus}
               finalFocus={() => (menu.anchor?.isConnected ? menu.anchor : true)}>
               <FilterPanel key={menu.opens} start={menu.start} properties={properties} onToggleValue={onToggleValue}
                 onPickFlag={id => { onSetFlag(id); close(); }} />

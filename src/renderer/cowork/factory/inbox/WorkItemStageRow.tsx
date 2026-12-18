@@ -188,7 +188,7 @@ function StagePopover({ open, onOpenChange, trigger, label, className, children 
       {/* Kept mounted, so an answer typed into a card survives a close. */}
       <Popover.Portal keepMounted>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} style={{ zIndex: 90 }}>
-          <Popover.Popup className={'factory-stage-row__popup ' + className} aria-label={label}>{children}</Popover.Popup>
+          <Popover.Popup className={'factory-popup factory-stage-row__popup ' + className} aria-label={label}>{children}</Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
