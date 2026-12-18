@@ -350,11 +350,6 @@
         "skill": "Personne d’autre ne peut l’utiliser",
         "artifact": "Personne d’autre ne peut l’ouvrir"
       },
-      "specificTitle": "Équipes et personnes spécifiques",
-      "specificDesc": {
-        "skill": "Choisissez des équipes ou des collègues",
-        "artifact": "Choisissez des équipes, des collègues ou des e-mails externes"
-      },
       "alwaysOnLabel": "Toujours inclure dans chaque tâche",
       "thisSkill": "cette compétence",
       "alwaysOnHelp": {
@@ -663,6 +658,8 @@
     "lastFailed": "Dernier échec",
     "lastRunFailed": "Échec de la dernière exécution",
     "stoppedAtLimit": "Arrêtée à une limite",
+    "taskRefused": "Refusée",
+    "partialRefusal": "Partiellement terminée",
     "waitingForUser": "Réponse requise",
     "writesRefused": "Approbation requise",
     "done": "Terminée",
@@ -850,6 +847,7 @@
     "ranOnDefaultModel": "Modèle par défaut",
     "ranLate": "En retard",
     "modelUnavailable": "{model} n’est pas disponible ; cette exécution a donc utilisé votre modèle par défaut.",
+    "completionBreakdown": "{complete} terminées · {partial} partiellement terminées · {total} au total",
     "succeededCount": "{total, plural, one {{succeeded} exécution réussie sur #} other {{succeeded} exécutions réussies sur #}}",
     "promptAriaLabel": "Requête",
     "runs": "Exécutions",
@@ -1061,7 +1059,8 @@
       "title": "Aucun projet pour l’instant",
       "description": "Créez votre premier projet pour regrouper conversations et résultats.",
       "action": "Créer votre premier projet"
-    }
+    },
+    "viewerCantRun": "Vous pouvez consulter ce projet. Seuls son propriétaire ou un éditeur peuvent y lancer des tâches."
   },
   "scheduleStarters": {
     "heading": "Partir d’une idée",
@@ -1112,9 +1111,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "Qui peut ouvrir ce projet",
     "sharedBy": "Partagé par {name}",
-    "ownerOnly": "Seul son propriétaire peut changer avec qui il est partagé.",
     "changeFailed": "Impossible de changer qui peut ouvrir ce projet.",
     "notice": {
       "message": "Après une mise à jour, ce projet est partagé avec tout le monde chez {org}.",

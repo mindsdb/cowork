@@ -288,5 +288,8 @@
     "replaces": "Ersetzt die Zeile von {agent}",
     "reconnecting": "{agent} startet, sobald Cowork wieder verbunden ist. Versuchen Sie es dann erneut.",
     "endAndRunAgain": "Beenden und erneut ausführen"
+  },
+  "terminalImage": {
+    "pathRefused": "Das Bild wurde gespeichert, aber der Pfad seines Ordners enthält ein Zeichen, das sich nicht eingeben lässt. Deshalb wurde es nicht hinzugefügt."
   }
 }

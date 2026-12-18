@@ -288,5 +288,8 @@
     "replaces": "Sustituye la fila de {agent}",
     "reconnecting": "{agent} se inicia cuando Cowork se vuelva a conectar. Inténtalo de nuevo entonces.",
     "endAndRunAgain": "Finalizar y volver a ejecutar"
+  },
+  "terminalImage": {
+    "pathRefused": "La imagen se guardó, pero la ruta de su carpeta contiene un carácter que no se puede escribir, así que no se añadió."
   }
 }

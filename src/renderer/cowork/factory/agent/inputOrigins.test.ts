@@ -111,6 +111,27 @@ describe('submitted input origins', () => {
     ] });
   });
 
+  /* An image's path that Cowork pastes is never the user's typed words. */
+  it("marks the path Cowork pastes as pasted, and the user's own keys around it as typed", () => {
+    const terminal = new TerminalDraft();
+    key(terminal, 'a');
+    const path = "'/Users/me/alpha/images/0b6c.png' ";
+    terminal.expectPaste(path);
+    terminal.write('\x1b[200~' + path + '\x1b[201~');
+    terminal.forgetDispatch();
+    key(terminal, 'b');
+    const submitted = key(terminal, '\r');
+    expect(submitted).toEqual({ prompt: 'a' + path + 'b', spans: [
+      { start: 0, end: 1, origin: 'typed' }, { start: 1, end: 1 + path.length, origin: 'pasted' },
+      { start: 1 + path.length, end: 2 + path.length, origin: 'typed' },
+    ] });
+    const typed = submitted!.spans.filter(span => span.origin === 'typed').map(span => submitted!.prompt.slice(span.start, span.end));
+    expect(typed.join('')).toBe('ab');
+    /* The same bytes with no paste expected leave the line unmarked. */
+    terminal.write('\x1b[200~' + path + '\x1b[201~');
+    expect(key(terminal, '\r')).toBeNull();
+  });
+
   it('accepts only xterm data matching the pending IME commit', () => {
     const terminal = new TerminalDraft();
     terminal.composition('仮名');

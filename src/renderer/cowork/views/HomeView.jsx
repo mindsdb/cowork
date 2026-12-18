@@ -22,7 +22,7 @@ import { billingCopyKey, offersBilling } from '../lib/billingLinks';
 import { trackBillingOpened, setEntryAttribution, trackComposerReady, trackContinueClicked, trackContinueShown, trackExamplePicked, trackSignupLanded } from '../lib/analytics';
 import { FINISHED_STATE, ageInDays } from '../lib/finishedTasks';
 import {
-  takeConsoleHandoff, peekConsoleHandoff, markConsoleHandoffRecorded, sampleId, isUntouchedSample, OWN_WORK_START,
+  takeConsoleHandoff, takeAccountEntry, peekConsoleHandoff, markConsoleHandoffRecorded, sampleId, isUntouchedSample, OWN_WORK_START,
   RETIRED_PROMPTS, SITE_ENTRY_SOURCE, SITE_OPENS_GALLERY, SITE_OPENS_HOME, siteArrivalOpens, siteArrivalProps,
 } from '../lib/consoleHandoff';
 import { takeSignupWelcome, SIGNUP_FROM_DESKTOP } from '../lib/signupWelcome';
@@ -944,6 +944,7 @@ export default function HomeView({
   }, [siteArrival, taskMode, isMobile, onHoldUseCaseStart]);
 
   const handoffTakenRef = useRef(false);
+  const linkTakenRef = useRef(false);
   useEffect(() => {
     if (!composerUsable || handoffTakenRef.current) return;
     handoffTakenRef.current = true;
@@ -954,6 +955,7 @@ export default function HomeView({
       onLinkLetGo?.();
     }
     if (!handoff) return;
+    linkTakenRef.current = true;
     if (handoff.entrySource === SITE_ENTRY_SOURCE) {
       applySiteArrival(handoff);
       return;
@@ -995,6 +997,20 @@ export default function HomeView({
     if (!handoff.recorded) trackComposerReady(handoff.entrySource, exampleId, credited, handoff.placement);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [composerUsable]);
+
+  // The account's own sign-up entry (consoleHandoff.js holdAccountEntry) opens
+  // like a website link, but only before the person's first task: it waits
+  // until the task list has loaded empty, which a failed load followed by a
+  // retry can reach late. Someone with a task never takes it, and the held
+  // entry expires. A link or console handoff taken above wins.
+  const accountEntryDoneRef = useRef(false);
+  const applyAccountEntry = useEffectEvent((entry) => applySiteArrival(entry));
+  useEffect(() => {
+    if (!composerUsable || !firstRun || accountEntryDoneRef.current) return;
+    accountEntryDoneRef.current = true;
+    const entry = takeAccountEntry();
+    if (entry && !linkTakenRef.current) applyAccountEntry(entry);
+  }, [composerUsable, firstRun]);
 
   useEffect(() => {
     if (!ownWorkRequest || !composerUsable || codingModeEnabled) return;

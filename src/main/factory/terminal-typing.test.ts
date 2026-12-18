@@ -14,6 +14,7 @@ import {
   TYPED_WRITE_MAX_CHARS,
   typedKeys,
   typeMessage,
+  withImagePathsPasted,
   writtenParts,
   type ScreenAnswer,
   type TerminalWriteReceipt,
@@ -313,6 +314,47 @@ describe('pasted page text', () => {
     const { target, run } = typing([typed('look'), pasted('\x1b\x07'), typed(' here')]);
     await run();
     expect(target.data).toEqual(['look', ' here', '\r']);
+  });
+});
+
+describe("a Chat send's image paths", () => {
+  const IMAGES = '/Users/me/.cowork/library/p1/images';
+  const PATH = `'${IMAGES}/0b6c.png'`;
+
+  it('splits each quoted path in a read folder out as a paste, in place', () => {
+    expect(withImagePathsPasted([typed(`look at ${PATH} and ${PATH} now`)], [IMAGES])).toEqual([
+      typed('look at '), pasted(PATH), typed(' and '), pasted(PATH), typed(' now'),
+    ]);
+    expect(withImagePathsPasted([typed(`${PATH} `)], [IMAGES])).toEqual([pasted(PATH), typed(' ')]);
+  });
+
+  it("takes a folder whose path holds a quote, as shellQuoted writes it, beside the user's apostrophes", () => {
+    const folder = "/Users/me/it's here/images";
+    const quoted = "'/Users/me/it'\\''s here/images/0b6c.png'";
+    expect(withImagePathsPasted([typed(`don't miss ${quoted} it's late`)], [folder])).toEqual([
+      typed("don't miss "), pasted(quoted), typed(" it's late"),
+    ]);
+  });
+
+  it.each<[string, string]>([
+    ['a file outside the read folders', "'/Users/me/Desktop/0b6c.png'"],
+    ['a file in a folder below a read folder', `'${IMAGES}/deeper/0b6c.png'`],
+    ['the read folder itself', `'${IMAGES}/'`],
+    ['a path with no quotes', `${IMAGES}/0b6c.png`],
+    ['a quoted word that is no path', "'images'"],
+  ])('leaves %s typed', (_name, text) => {
+    expect(withImagePathsPasted([typed(`see ${text}`)], [IMAGES])).toEqual([typed(`see ${text}`)]);
+  });
+
+  it('changes nothing with no read folders, and leaves a pasted part as it is', () => {
+    expect(withImagePathsPasted([typed(`see ${PATH}`)], [])).toEqual([typed(`see ${PATH}`)]);
+    expect(withImagePathsPasted([pasted(PATH)], [IMAGES])).toEqual([pasted(PATH)]);
+  });
+
+  it('types the path as one bracketed paste between the typed words, with Enter after it', async () => {
+    const { target, run } = typing(withImagePathsPasted([typed(`look ${PATH} here`)], [IMAGES]));
+    await run();
+    expect(target.data).toEqual(['look ', `${PASTE_START}${PATH}${PASTE_END}`, ' here', '\r']);
   });
 });
 

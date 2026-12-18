@@ -67,6 +67,8 @@ export function SampleStarts({ projects, pickedId, onExample }: SampleStartsProp
   /* The GitHub account a setup gave the sample project, which the card and
      the line above the examples name. */
   const [attached, setAttached] = useState<SampleGitHubAccount | null>(null);
+  /* The example whose pick is setting the sample up, which its row shows. */
+  const [picking, setPicking] = useState<string | null>(null);
 
   /* `next` shows only when the click changed the box. */
   async function setUp(among: readonly ProjectChoice[], after: AfterSampleSetUp, next: TryState) {
@@ -105,8 +107,10 @@ export function SampleStarts({ projects, pickedId, onExample }: SampleStartsProp
       <TaskModeSamples className="" mode={{ samplesVariant: 'rows', samples }} onPick={(prompt: string) => {
         const picked = samples.find(sample => sample.prompt === prompt);
         /* That project alone, so its own checkout comes back if it was removed. */
-        if (picked) void setUp(projects.filter(row => row.id === runsIn), onExample(picked.example), { step: 'idle' });
-      }} />
+        if (!picked) return;
+        setPicking(prompt);
+        void setUp(projects.filter(row => row.id === runsIn), onExample(picked.example), { step: 'idle' }).finally(() => setPicking(null));
+      }} busyPrompt={working ? picking : null} />
       <WaitLine working={working} />
       {failed}
     </section>

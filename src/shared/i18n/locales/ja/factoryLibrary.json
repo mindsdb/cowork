@@ -248,6 +248,21 @@
       "mark": "競合："
     }
   },
+  "imageIntake": {
+    "tooLarge": "この画像は{size}です。追加できる画像は{limit}までです。",
+    "unsupported": "追加できるのはPNG、JPEG、GIF、WebPの画像だけです。",
+    "inCode": "画像はコードの外にしか追加できません。",
+    "added": "{name} · 追加済み · {size}",
+    "projectGone": "プロジェクトはもう存在しません",
+    "notAtPrompt": "エージェントがプロンプトで待機していません。待機状態になったら、もう一度画像を追加してください。",
+    "agentGone": "エージェントが停止したため、画像は追加されませんでした。",
+    "projectChange": {
+      "title": "プロジェクトを変更しますか？",
+      "body": "テキストには{project}に保存された画像{count, plural, other {# 件}}へのリンクがあります。プロジェクトを変更すると、それらのリンクは削除されます。",
+      "confirm": "変更して削除",
+      "cancel": "プロジェクトを維持"
+    }
+  },
   "add": {
     "button": "ライブラリに追加",
     "upload": "ファイルをアップロード…",

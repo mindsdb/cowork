@@ -248,6 +248,21 @@
       "mark": "冲突："
     }
   },
+  "imageIntake": {
+    "tooLarge": "此图片大小为 {size}。只能添加不超过 {limit} 的图片。",
+    "unsupported": "只能添加 PNG、JPEG、GIF 和 WebP 图片。",
+    "inCode": "图片只能添加到代码之外。",
+    "added": "{name} · 已添加 · {size}",
+    "projectGone": "项目已不存在",
+    "notAtPrompt": "代理未在提示处等待。请在它等待时再次添加图片。",
+    "agentGone": "代理已停止，因此未添加图片。",
+    "projectChange": {
+      "title": "要更改项目吗？",
+      "body": "文本链接了保存在 {project} 中的 {count, plural, other {# 张图片}}。更改项目会移除这些链接。",
+      "confirm": "更改并移除",
+      "cancel": "保留项目"
+    }
+  },
   "add": {
     "button": "添加到资料库",
     "upload": "上传文件…",

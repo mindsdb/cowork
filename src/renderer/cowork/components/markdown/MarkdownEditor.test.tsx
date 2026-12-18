@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import {
   cursorLineEnd, deleteCharBackward, deleteCharForward, deleteToLineEnd, transposeChars, undo, undoDepth,
 } from '@codemirror/commands';
+import { ensureSyntaxTree } from '@codemirror/language';
 import type { TransactionSpec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 
@@ -931,5 +932,47 @@ describe('MarkdownEditor colors', () => {
     expect([heading.get('#')?.color, body.get('[')?.color, body.get('https://x.y')?.color]).toEqual([mark, mark, mark]);
     expect(contrast(code, surface)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(mark, surface)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+/* The top-level blocks of the open text, by name and range. */
+function topBlocks(): string[] {
+  const { state } = editorView();
+  const tree = ensureSyntaxTree(state, state.doc.length, 5_000);
+  if (!tree) throw new Error('The text did not parse.');
+  const blocks: string[] = [];
+  const cursor = tree.topNode.cursor();
+  if (cursor.firstChild()) {
+    do blocks.push(`${cursor.name} ${cursor.from}-${cursor.to}`); while (cursor.nextSibling());
+  }
+  return blocks;
+}
+
+describe('the frontmatter option', () => {
+  const SKILL = '---\nname: kickoff-ticket\ndescription: Plan it.\n---\n\n# Build\n';
+
+  it('reads a leading YAML block as one plain Frontmatter block, so its last line makes no heading', () => {
+    renderEditor({ initialText: SKILL, frontmatter: true });
+    expect(topBlocks()).toEqual(['Frontmatter 0-50', 'ATXHeading1 52-59']);
+  });
+
+  it('leaves the text as Markdown without the option, as a Library page reads it', () => {
+    renderEditor({ initialText: SKILL });
+    expect(topBlocks()).toEqual(['HorizontalRule 0-3', 'SetextHeading2 4-50', 'ATXHeading1 52-59']);
+  });
+
+  it('reads a block that closes with `...` and a block in a file that breaks lines with CRLF', () => {
+    renderEditor({ initialText: '---\r\nname: x\r\n...\r\nBody', separator: '\r\n', frontmatter: true });
+    expect(topBlocks()).toEqual(['Frontmatter 0-15', 'Paragraph 16-20']);
+  });
+
+  it('reads no frontmatter after the first line', () => {
+    renderEditor({ initialText: 'Intro\n\n---\nname: x\n---\n', frontmatter: true });
+    expect(topBlocks()).not.toContainEqual(expect.stringMatching(/^Frontmatter/));
+  });
+
+  it('runs a block that never closes to the end of the text, as an unclosed code fence does', () => {
+    renderEditor({ initialText: '---\nname: x\n# Not a heading', frontmatter: true });
+    expect(topBlocks()).toEqual(['Frontmatter 0-27']);
   });
 });

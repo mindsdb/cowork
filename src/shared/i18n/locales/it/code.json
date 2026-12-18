@@ -1385,6 +1385,7 @@
     },
     "inputAriaLabel": "Istruzione aggiuntiva",
     "whenBuilding": "Durante l’esecuzione:",
+    "pendingPermission": "Turno attuale: {current} · Prossimo turno: {next}",
     "permissionsLocked": "Potrai cambiare le autorizzazioni al termine del turno in corso",
     "stopAriaLabel": "Arresta l’agente di codice",
     "stop": "Arresta",

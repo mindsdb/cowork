@@ -34,6 +34,17 @@ function timeOf(task) {
 }
 
 /**
+ * `task` with its last change moved to the end of its turn. Sending already
+ * stamps the task, and it is marked seen up to then, so without this a turn
+ * that ends after the person leaves reads as seen. Always later than the
+ * previous stamp, which may carry a server clock ahead of this device's.
+ */
+export function touchedAtTurnEnd(task, now = Date.now()) {
+  const at = Math.max(now, (timeOf(task) ?? 0) + 1);
+  return { ...task, updatedAt: new Date(at).toISOString() };
+}
+
+/**
  * The finished tasks to list, newest first: tasks the person started
  * (scheduled runs and Code tasks don't count) that aren't running, were
  * touched in the last FINISHED_MAX_AGE_DAYS, and changed since the person

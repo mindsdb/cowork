@@ -4,9 +4,11 @@
 // its audience (sharing inside the org) or its "Who can use it" choice both
 // happen here; SkillsView only opens it and reacts to the result.
 //
-// With `adapt` it is the Adapt editor for the Factory built-in in `initial`:
-// the name and description stay the built-in's, only the instructions
-// change, and Save makes the user's own version through the adapt route.
+// With `adapt` it is the Adapt editor for the Factory built-in in `initial`,
+// or with `adaptTeamItemId` too, for that team library item's skill, whose
+// name and whole text `initial` carries: the name and description stay
+// theirs, only the instructions change, and Save makes the user's own
+// version through the adapt route.
 // A thin version, made here or edited later, keeps cowork-server's thin
 // rule (thinBodyProblem): Save waits until the body meets it, and says why.
 
@@ -15,11 +17,13 @@ import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { Alert, Button, Field, Select, Input, Textarea } from './ui';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './ui/Modal';
-import SkillAudienceFields from './SkillAudienceFields';
+import { SkillAudienceEditor } from './share/SkillShareDialog';
 import { FactorySkillReferences, skillReferenceFields } from './FactorySkillReferences';
 import { AudienceList } from './RecipientRows';
 import { adaptSkillAndSync, saveSkillAndSync, setSkillAccessAndSync, setSkillSharingAndSync } from '../lib/skillsStore';
-import { adaptStartBody, builtinSkillName, thinBodyProblem } from '../lib/skillAdaptContract';
+import {
+  adaptationOrigin, adaptRefusalKey, adaptStartBody, builtinSkillName, thinBodyProblem,
+} from '../lib/skillAdaptContract';
 import {
   alwaysOnBadgeHint,
   PRIVATE_ACCESS,
@@ -74,15 +78,18 @@ const SKILL_MODAL_WIDTH = 'min(960px, 94vw)';
 const SKILL_MODAL_HEIGHT = 'min(680px, 88vh)';
 
 /* `adapt` is null, or the form ('thin' | 'copy') the Adapt dialog picked for
-   the built-in in `initial`. `finalFocus` is where focus goes when the dialog
-   closes (Modal's finalFocus). */
-export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, initial = null, adapt = null, projects = [], canShare = false, capabilities = null, orgName = null, finalFocus, factoryReferences = false }) {
+   the built-in in `initial`. `adaptTeamItemId` is the team library item the
+   adapt is of, or null for a built-in. `finalFocus` is where focus goes when
+   the dialog closes (Modal's finalFocus). */
+export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, initial = null, adapt = null, adaptTeamItemId = null, projects = [], canShare = false, capabilities = null, orgName = null, finalFocus, factoryReferences = false }) {
   const { t } = useTranslation('library');
   const isEdit = initial !== null;
   const isAdapt = isEdit && adapt !== null;
   /* A thin version: the Adapt editor's thin form, or an edit of the user's
-     own thin version of a built-in. */
+     own thin version of a built-in or a team's skill. */
   const isThin = isAdapt ? adapt === 'thin' : initial?.adaptation?.form === 'thin';
+  /* What the version follows, which names its thin header. */
+  const origin = isAdapt ? (adaptTeamItemId ? 'team' : 'built-in') : adaptationOrigin(initial?.adaptation?.adaptedFrom);
   const editorHintId = useId();
   const thinProblemId = useId();
   const [draft, setDraft] = useState({ label: '', description: '', declarative: '', project: ALL_PROJECTS, sharing: SKILL_SHARING_PRIVATE });
@@ -97,16 +104,13 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
      skill with the Share dialog's audience controls, and apply the answer
      through PUT /skills/{slug}/sharing once the skill is saved: a create's
      when it isn't Only me, an edit's only when it changed. An edit opens at
-     the skill's audience, and only someone the Share dropdown would let
+     the skill's audience, and only someone the Share dialog would let
      change it (its owner or an admin) may; anyone else reads it. */
   const asksAudience = isOrgSharingOn(capabilities);
   const canChangeAudience = !isEdit || canChangeSkillAudience(initial);
   const editsAudience = asksAudience && canChangeAudience;
   const savedAccess = isEdit ? skillAccess(initial) : PRIVATE_ACCESS;
   const [access, setAccess] = useState(PRIVATE_ACCESS);
-  const [audiencePending, setAudiencePending] = useState(false);
-  // Bumped on each open so the audience fields re-seed from the skill.
-  const [audienceKey, setAudienceKey] = useState(0);
   // Set once the skill is saved but sharing it failed: the button then
   // retries only the sharing, never a second create or save.
   const [retrySlug, setRetrySlug] = useState(null);
@@ -124,15 +128,13 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
     setWasOpen(open);
     if (open) {
       if (initial && adapt) {
-        setDraft({ label: builtinSkillName(initial.label), description: initial.description || '', declarative: adaptStartBody(adapt, initial), project: ALL_PROJECTS, sharing: SKILL_SHARING_PRIVATE });
+        setDraft({ label: builtinSkillName(initial.label), description: initial.description || '', declarative: adaptStartBody(adapt, initial, origin), project: ALL_PROJECTS, sharing: SKILL_SHARING_PRIVATE });
       } else if (initial) {
         setDraft({ label: initial.label || '', description: initial.description || '', declarative: initial.declarative || '', project: initial.projects?.[0] || ALL_PROJECTS, sharing: sharingValue(initial) });
       } else {
         setDraft({ label: '', description: '', declarative: '', project: ALL_PROJECTS, sharing: SKILL_SHARING_PRIVATE });
       }
       setAccess(initial ? skillAccess(initial) : PRIVATE_ACCESS);
-      setAudienceKey((key) => key + 1);
-      setAudiencePending(false);
       setRetrySlug(null);
       setInlineError('');
       setReferenceEdits({});
@@ -142,23 +144,30 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
 
   const setField = (key, value) =>
     setDraft((prev) => ({ ...prev, [key]: value }));
-  const thinProblem = isThin ? thinBodyProblem(draft.declarative) : null;
+  const thinProblem = isThin ? thinBodyProblem(draft.declarative, origin) : null;
 
   const handleClose = () => {
     onClose();
   };
 
-  /* The user's own version of the built-in, under its name; the adapt route
-     takes only the form and the instructions. */
+  /* The user's own version of the built-in or the team's skill, under its
+     name; the adapt route takes only the form, the instructions and the
+     team item. Each refusal of a team skill's adaptation
+     (ADAPT_REFUSAL_STATUSES) reads as its own sentence. A built-in's
+     refusal keeps the sidecar's sentence: its name-taken 409 shares the
+     code, and the team sentence would name the team's skill. */
   const submitAdapt = async () => {
     if (!draft.declarative.trim()) return;
     setBusy(true);
     try {
-      const saved = await adaptSkillAndSync(initial.label, { form: adapt, declarative: draft.declarative });
+      const saved = await adaptSkillAndSync(initial.label, {
+        form: adapt, declarative: draft.declarative, ...(adaptTeamItemId ? { teamItemId: adaptTeamItemId } : {}),
+      });
       handleClose();
       await onSaved(saved, { adapted: true });
     } catch (err) {
-      onError?.(err?.message || t('skillCard.saveFailed'));
+      const refusal = adaptTeamItemId ? adaptRefusalKey(err?.code ?? err?.header_code, err?.status) : null;
+      onError?.(refusal ? t(refusal, { name: draft.label }) : err?.message || t('skillCard.saveFailed'));
     } finally {
       setBusy(false);
     }
@@ -176,7 +185,6 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
     }
     const label = isEdit ? initial.label : draft.label.trim();
     if (!label || !draft.declarative.trim()) return;
-    if (editsAudience && audiencePending) return;
     const shareAfterSave = editsAudience && (isEdit
       ? !sameSkillAccessPayload(skillAccessPayload(access), skillAccessPayload(savedAccess))
       : !isPrivateAccess(access));
@@ -245,7 +253,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
     }
   };
 
-  const canSubmit = draft.label.trim() && draft.declarative.trim() && !busy && !(editsAudience && audiencePending) && !thinProblem && !invalidReferences;
+  const canSubmit = draft.label.trim() && draft.declarative.trim() && !busy && !thinProblem && !invalidReferences;
   const describedBy = [(isThin || isAdapt) && editorHintId, thinProblem && thinProblemId].filter(Boolean).join(' ') || undefined;
 
   return (
@@ -302,7 +310,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
               <p id={editorHintId} className="m-0 text-[12px] text-ink-3" role="note">
                 {isThin ? (
                   <>{t('skills.adapt.editorThinHint.before')}<code className="font-mono">code</code>{t('skills.adapt.editorThinHint.after')}</>
-                ) : t('skills.adapt.editorCopyHint')}
+                ) : t(origin === 'team' ? 'skills.adapt.team.editorCopyHint' : 'skills.adapt.editorCopyHint')}
               </p>
             )}
             {/* Instructions take whatever height the column has left. */}
@@ -319,7 +327,8 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
             </Field>
             {thinProblem && (
               <p id={thinProblemId} className="m-0 text-[12px] text-danger-text">
-                {t(thinProblem === 'missing_header' ? 'skills.adapt.thinHeaderMissing' : 'skills.adapt.thinNothingAfterHeader')}
+                {t(thinProblem !== 'missing_header' ? 'skills.adapt.thinNothingAfterHeader'
+                  : origin === 'team' ? 'skills.adapt.team.thinHeaderMissing' : 'skills.adapt.thinHeaderMissing')}
               </p>
             )}
             {inlineError && <Alert variant="danger">{inlineError}</Alert>}
@@ -352,15 +361,14 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
               <Field label={skillSharingLabel()} help={canChangeAudience ? undefined : t('skillModal.ownerOnlyHint')}>
                 <div role="group" aria-label={skillSharingLabel()} className="min-w-0">
                   {canChangeAudience ? (
-                    <SkillAudienceFields
-                      key={audienceKey}
+                    <SkillAudienceEditor
                       value={access}
                       onChange={setAccess}
                       capabilities={capabilities}
                       orgName={orgName}
                       // The creator can always edit their own new skill.
                       canEdit={!isEdit || canEditSkill(initial)}
-                      onPendingChange={setAudiencePending}
+                      owner={isEdit ? initial?.owner : null}
                     />
                   ) : (
                     <div className="flex min-w-0 flex-col gap-2" data-testid="skill-audience-read-only">

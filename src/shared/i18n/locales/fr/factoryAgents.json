@@ -288,5 +288,8 @@
     "replaces": "Remplace la ligne de {agent}",
     "reconnecting": "{agent} démarrera quand Cowork sera reconnecté. Réessayez à ce moment-là.",
     "endAndRunAgain": "Terminer et relancer"
+  },
+  "terminalImage": {
+    "pathRefused": "L’image a été enregistrée, mais le chemin de son dossier contient un caractère qui ne peut pas être saisi. Elle n’a donc pas été ajoutée."
   }
 }

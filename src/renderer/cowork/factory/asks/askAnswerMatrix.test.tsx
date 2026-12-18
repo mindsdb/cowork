@@ -177,3 +177,51 @@ describe('the answers each ask card offers', () => {
     expect(answers(fixtures[name])).toEqual(expected);
   });
 });
+
+/* The row of each open ask that is not an error carries one primary at
+   most, so the row says which button answers it. Plan's draft adds its own
+   case: its sign-off waits in Details, which its row's primary opens. */
+const planDraft: FactoryAsk = { ...base, kind: 'sign_off', grant: null, summary: '# Add retry to the sync job\n\nWrap the call.',
+  handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
+const pageQuestion: FactoryAsk = { ...fixtures.question, answerable_in: ['inbox'], page_id: 'pg_plan', line: 9, item_key: 'q1', page_title: 'Release plan' };
+
+describe("the primary on each open ask's row", () => {
+  it.each(Object.entries({ ...fixtures, planDraft, pageQuestion }).filter(([, ask]) => ask.state === 'open'))('%s has one primary at most', (_name, ask) => {
+    render(<FactoryAskCards layout="rows" asks={[ask]} workItemTitle={() => 'Add retry to the sync job'} onAnswer={vi.fn(async () => {})}
+      onOpenTerminal={vi.fn()} onOpenAgent={vi.fn()} />);
+    const row = document.querySelector<HTMLElement>('.factory-ask-row');
+    expect(row).not.toBeNull();
+    expect(row!.querySelectorAll('.btn.primary').length).toBeLessThanOrEqual(1);
+  });
+
+  it.each([
+    ['planDraft', planDraft, 'Review and sign off'],
+    ['signOff', fixtures.signOff, 'Sign off'],
+    ['question', fixtures.question, 'Answer'],
+    ['pageQuestion', pageQuestion, 'Answer'],
+    ['agentQuestion', fixtures.agentQuestion, 'Answer'],
+  ])('%s has its primary', (_name, ask, label) => {
+    render(<FactoryAskCards layout="rows" asks={[ask]} workItemTitle={() => 'Add retry to the sync job'} onAnswer={vi.fn(async () => {})}
+      onOpenTerminal={vi.fn()} onOpenAgent={vi.fn()} />);
+    const primary = document.querySelectorAll<HTMLElement>('.factory-ask-row .btn.primary');
+    expect([...primary].map(button => button.firstChild?.textContent)).toEqual([label]);
+  });
+
+  /* Details can't answer these, so the row offers no button that opens
+     Details to answer: a secret, an ask its terminal alone answers, a draft
+     with no opening sequence, whose Sign off Details keeps off, and a
+     question whose answer already went out. */
+  it.each([
+    ['a secret draft', { ...planDraft, secret: true }],
+    ['a draft with no opening sequence', { ...planDraft, opened_seq: null }],
+    ['a draft its terminal answers', { ...planDraft, answerable_in: ['tab'] }],
+    ['a secret question', { ...fixtures.question, secret: true }],
+    ['a question its terminal answers', { ...fixtures.question, answerable_in: ['tab'] }],
+    ['a question already sent', { ...fixtures.question, sent_at: base.opened_at }],
+  ] satisfies [string, FactoryAsk][])('%s offers neither Answer nor Review and sign off', (_name, ask) => {
+    render(<FactoryAskCards layout="rows" asks={[ask]} workItemTitle={() => 'Add retry to the sync job'} onAnswer={vi.fn(async () => {})}
+      onOpenTerminal={vi.fn()} onOpenAgent={vi.fn()} />);
+    const row = document.querySelector<HTMLElement>('.factory-ask-row')!;
+    expect(within(row).queryByRole('button', { name: /^Answer$|Review and sign off/ })).toBeNull();
+  });
+});

@@ -288,5 +288,8 @@
     "replaces": "替换 {agent} 的行",
     "reconnecting": "Cowork 重新连接后才能启动 {agent}。请届时再试。",
     "endAndRunAgain": "结束并再次运行"
+  },
+  "terminalImage": {
+    "pathRefused": "图片已保存，但其文件夹路径中含有无法输入的字符，因此未添加。"
   }
 }

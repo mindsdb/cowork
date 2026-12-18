@@ -89,6 +89,10 @@ export interface SkillAdaptation {
 export interface SkillAdaptRequest extends FactorySkillFields {
   form: SkillAdaptForm;
   declarative: string;
+  /** A team library item (`<source id>:<path of its SKILL.md>`) whose skill
+   *  the version adapts, read at its source's applied revision; absent for a
+   *  Factory built-in. */
+  teamItemId?: string;
 }
 
 /** GET /skills/{label}/update's answer: a unified diff of the built-in since

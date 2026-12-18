@@ -151,6 +151,9 @@ export function ArtifactViewerBody({
     setTextSelection,
   } = review;
   const { busy: repairBusy, setBusy: setRepairBusy } = agentReview;
+  // A viewer of a shared artifact reads its comments and leaves none
+  // (ENG-5283). A missing key is an older server, which decides per write.
+  const canComment = comments?.capabilities?.canComment !== false;
   const sourcePath = workspace.source?.path || '';
   const htmlSource = !!workspace.source && (
     workspace.source.contentType === 'html'
@@ -352,15 +355,16 @@ export function ArtifactViewerBody({
               shows with the Comments panel, and closing either turns Comments off.
               Not over a published app: its frame holds only the app's own
               code, with no comment layer to place a pin, so Comment would do
-              nothing; its comments are left in the Comments panel's composer. */}
-          {commentsOpen && commentsEnabled && previewKind !== 'published' && (
+              nothing; its comments are left in the Comments panel's composer. Nor for
+              a viewer, who reads comments but places none (ENG-5283). */}
+          {commentsOpen && commentsEnabled && previewKind !== 'published' && canComment && (
             <CommentsToolbar
               mode={layer.mode}
               onChangeMode={(on) => (layer.setPlacing ? layer.setPlacing(on) : layer.toggleMode())}
             />
           )}
           {/* Stats replaces the comments chrome, so no composer opens beside it. */}
-          {textSelection && commentsOpen && !stats?.open && (
+          {textSelection && commentsOpen && !stats?.open && canComment && (
             <TextSelectionComment
               selection={textSelection}
               onCancel={() => setTextSelection(null)}

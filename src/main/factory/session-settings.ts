@@ -50,9 +50,16 @@
  *   known reads (readGate() in ask-rules.ts). Claude Code runs both entries
  *   for those tools and takes the ask. With it, `disableAllHooks: false`,
  *   so no user, project or local setting turns the gate off.
- * - permissions: `mcp__cowork__*` allowed, the ask rules of ask-rules.ts
- *   (claudeAsks()), and no deny rule. Permission arrays merge with the
- *   user's own, and an ask rule wins over any allow rule.
+ * - permissions: `mcp__cowork__*` allowed, a Read rule for each folder the
+ *   launch answer names for reading (readFolderRule()), the ask rules of
+ *   ask-rules.ts (claudeAsks()), and no deny rule. Permission arrays merge
+ *   with the user's own, and an ask rule wins over any allow rule. A writer
+ *   that asks first in the Inbox, once the user approved its plan, also gets
+ *   an `Edit` allow for each of its worktrees and four ask rules inside each
+ *   (worktreeEditRules() below).
+ * - `"useAutoModeDuringPlan": false` for an agent that asks first in the
+ *   Inbox, so Claude Code's plan mode asks for a test or a script as
+ *   `default` does, rather than letting the auto mode classifier run it.
  * - env: CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0 always, so an MCP call that
  *   waits on the user stays in the foreground; and Cowork's telemetry block
  *   unless the user exports telemetry themselves (telemetry-choice.ts), since
@@ -91,9 +98,95 @@ import type { TelemetryChoice } from './telemetry-choice';
 
 export type { TelemetryChoice };
 
-/* The only allow rule: Cowork's own MCP tools run without an ask, except the
-   ones ask-rules.ts names. */
+/* The allow rule every session gets: Cowork's own MCP tools run without an
+   ask, except the ones ask-rules.ts names. */
 export const COWORK_ALLOW_RULE = `mcp__${COWORK_MCP_SERVER}__*`;
+
+/* Characters that make a folder's path mean more than the folder in a Claude
+   Code path rule, which follows the gitignore pattern syntax, plus the
+   parentheses that close the rule. A folder whose real path holds one gets
+   no rule, so its edits keep asking. Mirrored in cowork-server's
+   cowork/factory/worktree_edit_rules.py. */
+export const RULE_PATH_SPECIALS = '*?[]\\!#()';
+
+/* The paths inside a worktree whose edits keep asking after the user
+   approves the writer's plan, since each one runs code later: a `.git`
+   pointer file can name a Git folder whose `core.fsmonitor` runs on the next
+   `git status`, `.codex/` and `.agents/` change what a Codex agent in the
+   same worktree runs, and `.mcp.json` starts MCP servers. Claude Code
+   2.1.351 already asks for the `.git` file and `.mcp.json`, but not for
+   `.codex/` or `.agents/`. Mirrored in cowork-server's
+   cowork/factory/worktree_edit_rules.py. */
+export const CARVE_OUTS = ['.git', '.codex/**', '.agents/**', '.mcp.json'] as const;
+
+/* The tool every rule names. Claude Code applies an `Edit` rule to every
+   tool that edits files, Write included. */
+const RULE_TOOL = 'Edit';
+
+/* The rules, written as settings.json takes them. */
+export interface WorktreeEditRules {
+  readonly allow: readonly string[];
+  readonly ask: readonly string[];
+}
+
+export const NO_EDIT_RULES: WorktreeEditRules = { allow: [], ask: [] };
+
+/* `realPath` when a rule can name it, else null: a path that is the root,
+   holds a rule special character or a control character, or has a name
+   that ends in a space, which gitignore drops. */
+function ruleFolder(realPath: string): string | null {
+  if (realPath === '/') return null;
+  for (const char of realPath) {
+    const code = char.codePointAt(0) ?? 0;
+    if (RULE_PATH_SPECIALS.includes(char) || code < 0x20 || code === 0x7f) return null;
+  }
+  if (realPath.split('/').some((name) => name.endsWith(' '))) return null;
+  return realPath;
+}
+
+/* The allow and ask rules for a writer's worktrees, each named by its real
+   path, as cowork-server's worktree_edit_rules() names them in the
+   approval's hook answer. A leading `//` makes a rule's path absolute. A
+   folder that isn't absolute on POSIX, that ruleFolder() refuses, or that
+   repeats one gets none, so its edits keep asking. The real path takes the
+   nearest folder that exists, as Python's os.path.realpath does. */
+export async function worktreeEditRules(
+  folders: readonly string[], readRealPath: (folder: string) => Promise<string> = realpath,
+): Promise<WorktreeEditRules> {
+  const allow: string[] = [];
+  const ask: string[] = [];
+  for (const path of folders) {
+    if (!path.startsWith('/')) continue;
+    const real = ruleFolder(await realPathOfNearest(path, readRealPath));
+    if (real === null) continue;
+    const rule = `${RULE_TOOL}(/${real}/**)`;
+    if (allow.includes(rule)) continue;
+    allow.push(rule);
+    ask.push(...CARVE_OUTS.map((carveOut) => `${RULE_TOOL}(/${real}/${carveOut})`));
+  }
+  return { allow, ask };
+}
+
+/* The characters a Read rule's path can't hold as plain text: the glob
+   characters of the rule's gitignore-style pattern, the backslash that
+   escapes one, the parentheses that close the rule, and a line break. */
+const READ_RULE_PATH_SPECIALS = /[*?[\]{}()\\\r\n]/;
+
+/* The allow rule that lets the agent read everything under `folder`, an
+   absolute path, with no ask: `Read(//<path>/**)`, where `//` starts an
+   absolute path in Claude Code's rule syntax. It is a Read rule only, so
+   the agent still asks before any write there, and the folder never goes
+   in as an --add-dir, which would make it writable. null for a folder whose
+   path holds a character the pattern or the rule would read as something
+   other than itself (READ_RULE_PATH_SPECIALS), such as a Windows path's
+   backslashes: a rule for it could grant more or less than the folder, so
+   none goes in, and the agent asks before it reads there. */
+export function readFolderRule(folder: string): string | null {
+  const path = folder.replace(/^\/+/, '').replace(/\/+$/, '');
+  /* The root itself would open the whole disk. */
+  if (!folder.startsWith('/') || path === '' || READ_RULE_PATH_SPECIALS.test(folder)) return null;
+  return `Read(//${path}/**)`;
+}
 
 /* The sidecar listens on loopback only (SERVER_HOST in server-process.ts). */
 const SIDECAR_HOST = '127.0.0.1';
@@ -171,6 +264,7 @@ export interface SessionSettings {
   readonly env: Readonly<Record<string, string>>;
   readonly ultracode?: true;
   readonly autoMemoryDirectory?: string;
+  readonly useAutoModeDuringPlan?: false;
   /* Set with the read gate, which is a hook. Command-line settings outrank
      user, project and local settings, so a `true` in one of those can't
      turn the gate off, a worktree's own project file and one written during
@@ -200,6 +294,14 @@ export interface SessionSettingsInput {
   /* The absolute memory folder in effect for the launch's project, or null
      for none. */
   readonly autoMemoryDirectory: string | null;
+  /* The go's Ask in the Inbox. */
+  readonly askFirst: boolean;
+  /* worktreeEditRules() of the writer's worktrees once the user approved its
+     plan under Ask in the Inbox, else NO_EDIT_RULES. */
+  readonly editRules: WorktreeEditRules;
+  /* The folders the agent reads and never writes, as the go's or the
+     relaunch's answer names them (GoCheckPick.read_folders). */
+  readonly readFolders: readonly string[];
 }
 
 /* POSIX single quotes, so a path with a space or quote stays one word when
@@ -276,10 +378,18 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
   return {
     hooks,
     ...(input.asks.readGate !== null ? { disableAllHooks: false as const } : {}),
-    permissions: { allow: [COWORK_ALLOW_RULE], ask: [...input.asks.rules] },
+    permissions: {
+      allow: [
+        COWORK_ALLOW_RULE,
+        ...input.readFolders.flatMap((folder) => readFolderRule(folder) ?? []),
+        ...input.editRules.allow,
+      ],
+      ask: [...input.asks.rules, ...input.editRules.ask],
+    },
     env: { CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS: '0', ...telemetryEnv(input.telemetry) },
     ...(input.ultracodeInSettings ? { ultracode: true as const } : {}),
     ...(input.autoMemoryDirectory !== null ? { autoMemoryDirectory: input.autoMemoryDirectory } : {}),
+    ...(input.askFirst ? { useAutoModeDuringPlan: false as const } : {}),
   };
 }
 

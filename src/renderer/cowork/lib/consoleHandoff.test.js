@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   captureConsoleHandoff, takeConsoleHandoff, peekConsoleHandoff, markConsoleHandoffRecorded,
   findSample, sampleId, isUntouchedSample, siteArrivalOpens, siteArrivalProps,
+  parseAccountEntry, holdAccountEntry, takeAccountEntry, __resetAccountEntriesForTests,
 } from './consoleHandoff';
+import { noteAccountVisit, firstVisitRecorded, __resetAccountVisitForTests } from './accountVisit';
 import { captureSignupWelcome, takeSignupWelcome } from './signupWelcome';
 import { OWN_WORK_MODE } from '../components/taskmodes/taskModes';
 
@@ -332,12 +334,142 @@ describe('website handoff', () => {
   it('gives analytics the use case and the checked values', () => {
     land(FULL);
     expect(siteArrivalProps(takeConsoleHandoff())).toEqual({
-      useCase: 'slides', start: 'make', landing: 'slides-maker', campaign: 'pres_q4.v2', content: 'ad~7',
+      useCase: 'slides', start: 'make', landing: 'slides-maker', campaign: 'pres_q4.v2', content: 'ad~7', via: 'link',
     });
   });
 
   it('opens the use case in the gallery where it is offered, and on Home alone where it is not', () => {
     expect(siteArrivalOpens({ galleryOffered: true })).toBe('gallery');
     expect(siteArrivalOpens({ galleryOffered: false })).toBe('home');
+  });
+});
+
+describe('the account\'s sign-up entry', () => {
+  // A sign-up from a website link keeps what the visitor came for on the
+  // account; it comes back as the token's signup_entry claim in any browser.
+  const b64url = (obj) => btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const tokenFor = (sub, claims = {}) => `${b64url({ alg: 'none' })}.${b64url({ sub, ...claims })}.sig`;
+  const SLIDES = 'usecase=slides&start=make&campaign=spring.launch~2';
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    __resetAccountVisitForTests();
+    __resetAccountEntriesForTests();
+  });
+
+  const firstVisitWith = (claim, sub = 'user-new') => {
+    const token = tokenFor(sub, claim === undefined ? {} : { signup_entry: claim });
+    noteAccountVisit(token);
+    holdAccountEntry(token);
+  };
+
+  it('reads the use case, start and campaign, each checked as a link\'s are', () => {
+    expect(parseAccountEntry(SLIDES)).toEqual({ modeId: 'slides', start: 'make', campaign: 'spring.launch~2' });
+    expect(parseAccountEntry('usecase=slides&start=dance&campaign=<b>')).toEqual({ modeId: 'slides', start: null, campaign: null });
+  });
+
+  it('ignores a use case Cowork doesn\'t have, and anything not a string', () => {
+    expect(parseAccountEntry('usecase=time-travel&start=make')).toBeNull();
+    expect(parseAccountEntry('start=make')).toBeNull();
+    expect(parseAccountEntry('')).toBeNull();
+    expect(parseAccountEntry(['usecase=slides'])).toBeNull();
+    expect(parseAccountEntry(undefined)).toBeNull();
+  });
+
+  it('opens as a website arrival from the account on a first visit', () => {
+    firstVisitWith(SLIDES);
+    const entry = takeAccountEntry();
+    expect(entry).toMatchObject({ entrySource: 'site', start: 'make', campaign: 'spring.launch~2', via: 'account', recorded: false });
+    expect(entry.mode.id).toBe('slides');
+    expect(siteArrivalProps(entry)).toEqual({
+      useCase: 'slides', start: 'make', landing: null, campaign: 'spring.launch~2', content: null, via: 'account',
+    });
+  });
+
+  it('applies at most once', () => {
+    firstVisitWith(SLIDES);
+    expect(takeAccountEntry()).not.toBeNull();
+    expect(takeAccountEntry()).toBeNull();
+    // A refreshed token in the same document holds nothing new.
+    holdAccountEntry(tokenFor('user-new', { signup_entry: SLIDES }));
+    expect(takeAccountEntry()).toBeNull();
+  });
+
+  it('holds nothing on a later visit in the same browser', () => {
+    firstVisitWith(SLIDES);
+    takeAccountEntry();
+    firstVisitRecorded('user-new');
+    __resetAccountVisitForTests(); // a new document, in a new tab
+    __resetAccountEntriesForTests();
+    window.sessionStorage.clear();
+
+    firstVisitWith(SLIDES);
+    expect(takeAccountEntry()).toBeNull();
+  });
+
+  it('gives way to a website link with its own values, which opens as the link', () => {
+    window.history.replaceState(null, '', '/?from=site&usecase=slides&start=make&campaign=spring.launch~2');
+    captureConsoleHandoff();
+    firstVisitWith(SLIDES);
+    expect(takeAccountEntry()).toBeNull();
+    expect(takeConsoleHandoff()).toMatchObject({ start: 'make', campaign: 'spring.launch~2', via: 'link' });
+  });
+
+  it('replaces a website link it can\'t be tied to, such as another account\'s abandoned sign-up', () => {
+    window.history.replaceState(null, '', '/?from=site&usecase=slides&start=improve&campaign=someone-else');
+    captureConsoleHandoff();
+    firstVisitWith(SLIDES);
+    expect(takeConsoleHandoff()).toBeNull();
+    expect(takeAccountEntry()).toMatchObject({ start: 'make', campaign: 'spring.launch~2', via: 'account' });
+  });
+
+  it('replaces a link from the same page with another campaign', () => {
+    window.history.replaceState(null, '', '/?from=site&usecase=slides&start=make&campaign=someone-else');
+    captureConsoleHandoff();
+    firstVisitWith(SLIDES);
+    expect(takeConsoleHandoff()).toBeNull();
+    expect(takeAccountEntry()).toMatchObject({ start: 'make', campaign: 'spring.launch~2', via: 'account' });
+  });
+
+  it('leaves a website link alone for an account without an entry, and on a later visit', () => {
+    window.history.replaceState(null, '', '/?from=site&usecase=slides&start=improve');
+    captureConsoleHandoff();
+    firstVisitWith(undefined);
+    expect(takeAccountEntry()).toBeNull();
+    expect(takeConsoleHandoff()).toMatchObject({ start: 'improve', via: 'link' });
+  });
+
+  it('holds nothing for an account with no entry, or an unknown use case', () => {
+    firstVisitWith(undefined, 'user-a');
+    expect(takeAccountEntry()).toBeNull();
+    firstVisitWith('usecase=time-travel', 'user-b');
+    expect(takeAccountEntry()).toBeNull();
+  });
+
+  it('opens only for the account it was held for', () => {
+    firstVisitWith(SLIDES, 'user-a');
+    // Another account signs in to the same tab before Home took A's entry.
+    noteAccountVisit(tokenFor('user-b'));
+    holdAccountEntry(tokenFor('user-b'));
+    expect(window.sessionStorage.getItem('anton.accountEntry')).toBeNull();
+    expect(takeAccountEntry()).toBeNull();
+  });
+
+  it('is refused when taken for another account than the one held for', () => {
+    firstVisitWith(SLIDES, 'user-a');
+    expect(takeAccountEntry(window.sessionStorage, Date.now(), 'user-b')).toBeNull();
+    firstVisitWith(SLIDES, 'user-c');
+    expect(takeAccountEntry()).toMatchObject({ via: 'account', campaign: 'spring.launch~2' });
+  });
+
+  it('forgets an entry older than a round trip, and never throws on a bad token', () => {
+    const token = tokenFor('user-new', { signup_entry: SLIDES });
+    noteAccountVisit(token);
+    holdAccountEntry(token, window.sessionStorage, 1_000);
+    expect(takeAccountEntry(window.sessionStorage, 1_000 + 11 * 60 * 1000)).toBeNull();
+    expect(() => holdAccountEntry('not-a-token')).not.toThrow();
+    expect(() => holdAccountEntry(undefined)).not.toThrow();
+    window.sessionStorage.setItem('anton.accountEntry', '{nope');
+    expect(takeAccountEntry()).toBeNull();
   });
 });

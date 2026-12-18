@@ -1,20 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { isolateHistory, redo, undo } from '@codemirror/commands';
+import type { ChangeSet } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { authFetch } from '../../api';
 import MarkdownEditor from '../../components/markdown/MarkdownEditor';
 import type { LineSeparator } from '../../components/markdown/markdownEditorText';
-import { pastedImagePhrases, uploadPastedImage } from './PageEditor';
 import {
-  imageAltText, imageSize, pageImagePaste, PendingPastes, REFUSAL_HOLD_MS, type PageImageUploadResult,
-} from './pageImagePaste';
-
-vi.mock('../../api', async importOriginal => ({
-  ...await importOriginal<typeof import('../../api')>(),
-  authFetch: vi.fn(),
-  BASE: 'http://localhost/api/v1',
-}));
+  editorImagePhrases, pastedImagePhrases, type ImageAction, type ImagePhrases, type PageImageUploadResult,
+} from './imageIntake';
+import { pageImagePaste, PendingPastes, REFUSAL_HOLD_MS } from './pageImagePaste';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -47,13 +41,18 @@ function heldUpload() {
   return { upload, answer };
 }
 
+/* A Library page's editor's words: the page's for a paste, and the words
+   that say an image "can be added" for a drop. */
+const libraryPagePhrases = (action: ImageAction) => editorImagePhrases('page', action);
+
 function renderEditor({
   upload, text = '', separator = '\n', readOnly = false, pastes = new PendingPastes(), closedText = () => {},
+  phrases = pastedImagePhrases,
 }: {
   upload: (file: File) => Promise<PageImageUploadResult>; text?: string; separator?: LineSeparator; readOnly?: boolean;
-  pastes?: PendingPastes; closedText?: (text: string) => void;
+  pastes?: PendingPastes; closedText?: (text: string) => void; phrases?: (action: ImageAction) => ImagePhrases;
 }) {
-  const extensions = [pageImagePaste({ upload, phrases: pastedImagePhrases, pastes, closedText })];
+  const extensions = [pageImagePaste({ upload, phrases, pastes, closedText })];
   render(<MarkdownEditor initialText={text} separator={separator} docKey="pg_1" onChange={() => {}} onSave={() => {}}
     ariaLabel="Markdown" readOnly={readOnly} extensions={extensions} />);
   const dom = document.querySelector<HTMLElement>('.cm-editor');
@@ -88,6 +87,22 @@ function paste(view: EditorView, files: readonly File[], strings: Record<string,
   act(() => {
     taken = !fireEvent.paste(view.contentDOM, { clipboardData: clipboard(files, strings) });
   });
+  return taken;
+}
+
+/* Drops a transfer on the editor at a point the view reads as `at`, and
+   answers whether the editor took the drop. happy-dom lays nothing out, so
+   the view's reading of the point is the test's. */
+function drop(view: EditorView, files: readonly File[], at: number, strings: Record<string, string> = {}): boolean {
+  const posAtCoords = vi.spyOn(view, 'posAtCoords').mockReturnValue(at);
+  const event = createEvent.drop(view.contentDOM, { dataTransfer: clipboard(files, strings) });
+  Object.defineProperties(event, { clientX: { value: 40 }, clientY: { value: 60 } });
+  let taken = false;
+  act(() => {
+    taken = !fireEvent(view.contentDOM, event);
+  });
+  if (files.length > 0 && !view.state.readOnly) expect(posAtCoords).toHaveBeenCalledWith({ x: 40, y: 60 });
+  posAtCoords.mockRestore();
   return taken;
 }
 
@@ -318,6 +333,16 @@ describe('pasting an image into a page', () => {
     expect(upload).not.toHaveBeenCalled();
     expect(screen.queryByText('Saving image…')).toBeNull();
     expect(view.state.sliceDoc()).toBe('shot.png\nnotes.pdf');
+  });
+
+  it('leaves a Finder copy of a file that is no image to the editor, which pastes its name', () => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload });
+    const pdf = new File(['%PDF'], 'notes.pdf', { type: 'application/pdf' });
+    paste(view, [pdf], { 'text/plain': 'notes.pdf' });
+    expect(upload).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(view.state.sliceDoc()).toBe('notes.pdf');
   });
 
   it('takes the image of a file copied in Finder, whose text is only its name', async () => {
@@ -637,88 +662,153 @@ describe('PendingPastes', () => {
   });
 });
 
-describe('imageAltText', () => {
-  it.each([
-    ['ci-failure.png', 'ci-failure'],
-    ['my.photo.jpeg', 'my.photo'],
-    ['.png', 'image'],
-    ['', 'image'],
-    ['line\nbreak\r\nname.png', 'line break name'],
-    ['line separator name.png', 'line separator name'],
-    /* Two names with a backtick each would open one code span across both links. */
-    ['run`42.png', 'run\\`42'],
-    ['a<b>c.png', 'a\\<b\\>c'],
-    ['a*b_c~d$e.png', 'a\\*b\\_c\\~d\\$e'],
-  ])('reads %j as %j', (name, alt) => {
-    expect(imageAltText(name)).toBe(alt);
-  });
-});
-
-describe('imageSize', () => {
-  it.each([
-    [412 * KB, 'en', 'nearest', { unit: 'kilobytes', value: '412' }],
-    /* Kilobytes take no decimal. */
-    [307_812, 'en', 'nearest', { unit: 'kilobytes', value: '301' }],
-    [4, 'en', 'nearest', { unit: 'kilobytes', value: '1' }],
-    /* Kilobytes that round to 1024 read as megabytes. */
-    [1_048_575, 'en', 'nearest', { unit: 'megabytes', value: '1' }],
-    [Math.round(14.2 * MB), 'en', 'nearest', { unit: 'megabytes', value: '14.2' }],
-    [10 * MB, 'en', 'nearest', { unit: 'megabytes', value: '10' }],
-    [Math.round(1.5 * MB), 'de', 'nearest', { unit: 'megabytes', value: '1,5' }],
-    [10 * MB + 1, 'en', 'up', { unit: 'megabytes', value: '10.1' }],
-    [10 * MB, 'en', 'up', { unit: 'megabytes', value: '10' }],
-    [Math.round(14.2 * MB), 'en', 'up', { unit: 'megabytes', value: '14.2' }],
-  ] as const)('names %d bytes in %s, rounded to the %s', (bytes, locale, rounding, size) => {
-    expect(imageSize(bytes, locale, rounding)).toEqual(size);
-  });
-});
-
-describe('uploadPastedImage', () => {
-  const answered = (body: unknown, status: number) => vi.mocked(authFetch).mockResolvedValueOnce(Response.json(body, { status }));
-  const file = image('a.png', KB);
-
-  it('answers the link of a stored image', async () => {
-    answered({ path: 'images/x.png', link: LINK, size: 8, media_type: 'image/png' }, 201);
-    await expect(uploadPastedImage('pg_1', file)).resolves.toEqual({ ok: true, link: LINK });
+describe('dropping an image on a page', () => {
+  it('stores an image dropped on the editor where it lands, not at the caret, and names it in the drop\'s words', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Before after', phrases: libraryPagePhrases });
+    placeCaret(view, 0);
+    const file = image('shot.png', 2 * KB);
+    expect(drop(view, [file], 'Before '.length)).toBe(true);
+    expect(upload).toHaveBeenCalledExactlyOnceWith(file);
+    expect(screen.getByRole('status')).toHaveTextContent('Saving image…');
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`Before ![shot](${LINK})after`);
+    expect(screen.getByText('shot.png · added · 2 KB')).toHaveClass('cm-page-image-pasted');
   });
 
-  it.each([
-    [{ detail: { error: 'too_large', max_bytes: 10 * MB } }, 413, { ok: false, refusal: 'too_large' }],
-    [{ detail: { error: 'unsupported_image' } }, 415, { ok: false, refusal: 'unsupported' }],
-    [{ detail: { error: 'disk_full' } }, 507, { ok: false, refusal: 'failed', reason: 'the disk is full' }],
-    [{ detail: 'window_proof_required' }, 403, { ok: false, refusal: 'failed', reason: 'this window can’t prove it may write' }],
-    [{ detail: 'not_found' }, 404, { ok: false, refusal: 'failed', reason: 'the page no longer exists' }],
-    [{ detail: { error: 'images_folder_link' } }, 409, { ok: false, refusal: 'failed', reason: 'the project’s images folder is a link' }],
-    [{ detail: { error: 'images_folder_read_only' } }, 409, {
-      ok: false, refusal: 'failed', reason: 'the project’s images folder is read-only',
-    }],
-    [{ detail: { error: 'images_folder_not_a_folder' } }, 409, {
-      ok: false, refusal: 'failed', reason: 'the project’s images folder is a file, not a folder',
-    }],
-    /* The project's own Library folder, where its pasted images go, is away. */
-    [{ detail: { error: 'images_folder_missing' } }, 409, {
-      ok: false, refusal: 'failed', reason: 'the project’s Library folder isn’t there',
-    }],
-    /* The router's own 404, from a sidecar older than the route. */
-    [{ detail: 'Not Found' }, 404, {
-      ok: false, refusal: 'failed', reason: 'the Library is older than this window and can’t save edits',
-    }],
-  ])('reads %j with status %d', async (body, status, result) => {
-    answered(body, status);
-    await expect(uploadPastedImage('pg_1', file)).resolves.toEqual(result);
+  it('keeps the words of a Library page for a paste, and says an image "can be added" for a drop', () => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload, text: 'Text', phrases: libraryPagePhrases });
+    paste(view, [image('huge.png', Math.round(14.2 * MB))]);
+    expect(screen.getByRole('alert')).toHaveTextContent('That image is 14.2 MB. Images up to 10 MB paste into a page.');
+    drop(view, [image('huge.png', Math.round(14.2 * MB))], 0);
+    expect(screen.getByRole('alert')).toHaveTextContent('That image is 14.2 MB. Images up to 10 MB can be added.');
+    expect(upload).not.toHaveBeenCalled();
   });
 
-  it('reads a request with no answer as Cowork not reaching the Library', async () => {
-    vi.mocked(authFetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    await expect(uploadPastedImage('pg_1', file)).resolves.toEqual({
-      ok: false, refusal: 'failed', reason: 'Cowork can’t reach the Library',
+  it('leaves a drop of a file that is no image to the editor\'s own drop, which inserts its text', async () => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload, text: 'Text', phrases: libraryPagePhrases });
+    const notes = new File(['# Notes'], 'notes.md', { type: 'text/markdown' });
+    const posAtCoords = vi.spyOn(view, 'posAtCoords').mockReturnValue(4);
+    /* The editor's own drop reads the file, then writes through dispatch,
+       which happy-dom can't run inside a drop (see the drag of text below). */
+    const dispatch = vi.spyOn(view, 'dispatch').mockImplementation(() => {});
+    act(() => {
+      fireEvent.drop(view.contentDOM, { dataTransfer: clipboard([notes], {}) });
     });
+    await waitFor(() => expect(dispatch).toHaveBeenCalled());
+    const [[spec]] = dispatch.mock.calls as unknown as [[{ changes: ChangeSet; userEvent: string }]];
+    dispatch.mockRestore();
+    posAtCoords.mockRestore();
+    expect(spec.userEvent).toBe('input.drop');
+    expect(spec.changes.apply(view.state.doc).toString()).toBe('Text# Notes');
+    expect(upload).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('reads an upload whose wait ran out as the Library not answering in time', async () => {
-    vi.mocked(authFetch).mockRejectedValueOnce(new DOMException('signal timed out', 'TimeoutError'));
-    await expect(uploadPastedImage('pg_1', file)).resolves.toEqual({
-      ok: false, refusal: 'failed', reason: 'the Library didn’t answer in time',
-    });
+  it('stores the image of a drop and refuses the file beside it that is no image, in the drop\'s words', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, phrases: libraryPagePhrases });
+    const shot = image('shot.png', KB);
+    const pdf = new File(['%PDF'], 'notes.pdf', { type: 'application/pdf' });
+    expect(drop(view, [shot, pdf], 0)).toBe(true);
+    expect(upload.mock.calls.map(([file]) => file)).toEqual([shot]);
+    expect(screen.getByRole('alert')).toHaveTextContent('Only PNG, JPEG, GIF and WebP images can be added.');
+    await answer({ ok: true, link: LINK });
+    expect(view.state.sliceDoc()).toBe(`![shot](${LINK})`);
+  });
+
+  it('sends a dropped file with no type, as Finder can give, for the Library to read, and shows its refusal', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Text', phrases: libraryPagePhrases });
+    const untyped = image('shot', KB, '');
+    drop(view, [untyped], 4);
+    expect(upload).toHaveBeenCalledExactlyOnceWith(untyped);
+    await answer({ ok: false, refusal: 'unsupported' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Only PNG, JPEG, GIF and WebP images can be added.');
+    expect(view.state.sliceDoc()).toBe('Text');
+  });
+
+  it('leaves a drag of text, as of the editor\'s own selection, to the editor, which drops the text where it lands', () => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload, text: 'one two', phrases: libraryPagePhrases });
+    /* The editor's own drop writes through dispatch, which happy-dom can't
+       run inside a drop, since its selection event re-enters the update. */
+    const dispatch = vi.spyOn(view, 'dispatch').mockImplementation(() => {});
+    drop(view, [], 'one'.length, { Text: ' dragged' });
+    expect(upload).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    const [[spec]] = dispatch.mock.calls as unknown as [[{ changes: ChangeSet; userEvent: string }]];
+    dispatch.mockRestore();
+    expect(spec.userEvent).toBe('input.drop');
+    expect(spec.changes.apply(view.state.doc).toString()).toBe('one dragged two');
+  });
+
+  it('takes no drop in a read-only editor', () => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload, text: 'Text', readOnly: true, phrases: libraryPagePhrases });
+    drop(view, [image('a.png', KB)], 2);
+    expect(upload).not.toHaveBeenCalled();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(view.state.sliceDoc()).toBe('Text');
+  });
+
+  it.each([
+    ['a fenced code block', '```\ncode\n```\n', '```\nco'.length],
+    ['inline code', 'Use `x` here', 'Use `'.length],
+  ])('uploads nothing dropped inside %s, and says why in a red line', (_where, text, at) => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload, text, phrases: libraryPagePhrases });
+    /* The caret sits outside code: the drop's own place decides. */
+    placeCaret(view, text.length);
+    expect(drop(view, [image('a.png', KB)], at)).toBe(true);
+    expect(upload).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Images can be added outside code, not inside it.');
+    expect(view.state.sliceDoc()).toBe(text);
+  });
+
+  it('stops a drop of files at the editor, so the window\'s guard and a file drop zone around it never see it', () => {
+    const { upload } = heldUpload();
+    const view = renderEditor({ upload, text: 'Text', phrases: libraryPagePhrases });
+    const around = vi.fn();
+    document.addEventListener('drop', around);
+    try {
+      drop(view, [image('a.png', KB)], 0);
+      expect(around).not.toHaveBeenCalled();
+      const dispatch = vi.spyOn(view, 'dispatch').mockImplementation(() => {});
+      drop(view, [], 0, { Text: 'moved' });
+      dispatch.mockRestore();
+      expect(around).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener('drop', around);
+    }
+  });
+
+  it('marks a drag of files over the editor as a copy, and leaves a drag of text to the editor', () => {
+    const upload = vi.fn<(file: File) => Promise<PageImageUploadResult>>();
+    const view = renderEditor({ upload, text: 'Text', phrases: libraryPagePhrases });
+    const files = createEvent.dragOver(view.contentDOM, { dataTransfer: clipboard([image('a.png', KB)]) });
+    act(() => { fireEvent(view.contentDOM, files); });
+    expect(files.defaultPrevented).toBe(true);
+    expect((files as DragEvent).dataTransfer?.dropEffect).toBe('copy');
+    const text = createEvent.dragOver(view.contentDOM, { dataTransfer: clipboard([], { Text: 'moved' }) });
+    act(() => { fireEvent(view.contentDOM, text); });
+    expect(text.defaultPrevented).toBe(false);
+  });
+
+  it('keeps a refusal that arrives after the drop through typing until it has shown for a while', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: 'Text', phrases: libraryPagePhrases });
+    drop(view, [image('photo.png', 40 * KB)], 'Text'.length);
+    type(view, view.state.doc.length, ' more');
+    await answer({ ok: false, refusal: 'failed', reason: 'the disk is full' });
+    type(view, view.state.doc.length, ' typing');
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t save the image: the disk is full.');
+    act(() => { vi.advanceTimersByTime(REFUSAL_HOLD_MS); });
+    type(view, view.state.doc.length, ' on');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(view.state.sliceDoc()).toBe('Text more typing on');
   });
 });

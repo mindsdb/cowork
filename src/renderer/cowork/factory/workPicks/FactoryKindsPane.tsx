@@ -10,7 +10,7 @@ import Menu from '../../components/ui/Menu';
 import Select from '../../components/ui/Select';
 import { HarnessMenu } from '../harness/HarnessMenu';
 import { pathHarness } from '../harness/harnessOptions';
-import { useOpenFactorySkill } from '../projectSettings/FactoryProjectSettings';
+import { useOpenFactoryProjectSettingsIfMounted, useOpenFactorySkill } from '../projectSettings/FactoryProjectSettings';
 import { answerFor, layerOnlyBadge, skillState } from '../skills/skillLayerLabels';
 import { useSkillLayers } from '../skills/useSkillLayers';
 import { DEFAULT_START_PICK, StartPicks, useHarnessSwitch, type StartCatalog } from '../start/StartPicks';
@@ -178,6 +178,14 @@ function ScopedKindsPane({ projects, initialProjectId, initialFocusKind, onOpenS
   /* Null reads the answer a new Project gets, which "all your projects" means. */
   const { load, reload: reloadLayers } = useSkillLayers({ projectId, enabled: true });
   const openSkill = useOpenFactorySkill();
+  /* Project settings at Skills, where the person reconnects a team source
+     whose clone is gone. Every Project's settings list every team source, so
+     with all projects picked the first Project's settings open. Settings
+     covers them, so it closes and Factory comes forward first. */
+  const openProjectSettings = useOpenFactoryProjectSettingsIfMounted();
+  const settingsProjectId = projectId ?? projects[0]?.id ?? null;
+  const openSkillSettings = openProjectSettings && settingsProjectId
+    ? () => openProjectSettings(settingsProjectId, { section: 'skills', showFactory: true }) : null;
   return <section className="work-picks-pane" aria-labelledby={title}>
     <header><h2 id={title}>{t('workPicks.kindsTitle')}</h2>
       <Select variant="pill" size="sm" ariaLabel={t('workPicks.for')} label={t('workPicks.for')}
@@ -196,7 +204,8 @@ function ScopedKindsPane({ projects, initialProjectId, initialFocusKind, onOpenS
     {/* A Reset hands the kind's skill back to the built-in, so the column
         reads the layers again after each saved write. */}
     <KindSkillTree projectId={projectId} revision={treeRevision} />
-    <AdaptedSkillsCard onChanged={() => { reloadLayers(); setTreeRevision(n => n + 1); }} />
+    <AdaptedSkillsCard onChanged={() => { reloadLayers(); setTreeRevision(n => n + 1); }}
+      onOpenProjectSettings={openSkillSettings} />
   </section>;
 }
 

@@ -182,6 +182,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     extra_folders: [],
     claude_trust: NO_CLAUDE_TRUST,
     library_folders: [],
+    read_folders: [],
     ...overrides,
   } as GoCheckAnswer;
 }
@@ -245,6 +246,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     extra_folders: [],
     claude_trust: NO_CLAUDE_TRUST,
     library_folders: [],
+    read_folders: [],
     model: 'claude-sonnet-5-5',
     effort: 'high',
     ultracode: false,
@@ -1782,6 +1784,58 @@ describe('a launch on a yes', () => {
     expect(JSON.stringify(contents.settings)).toContain('t'.repeat(43));
   });
 
+  it('writes an approved Build part’s worktree edit rules, and turns plan mode’s auto mode off for every agent that asks first', async () => {
+    const settingsOf = async (answer: Partial<GoCheckAnswer>) => {
+      const h = harness({ answer: { flow_agent: 'build', ...answer } });
+      /* A Build go starts only after its branch step, as a part's does. */
+      const approval = { decision: 'start' as const, opened_seq: 7, start_line: 'Use this edit',
+        pick: { harness: 'claude_code' as const, model: null, effort: null, ultracode: false }, memory_level: null };
+      const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, {
+        expectedOpenedSeq: 7, branchApproval: approval, skillWarningRevision: 'a'.repeat(64),
+        branch: { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' },
+      });
+      expect(result.ok).toBe(true);
+      return vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings as SessionSettings;
+    };
+    const part = await settingsOf({ ask_first: true, plan_approved: true });
+    expect(part.useAutoModeDuringPlan).toBe(false);
+    expect(part.permissions.allow).toEqual(['mcp__cowork__*', `Edit(/${WORKTREE}/**)`, `Edit(/${OTHER_WORKTREE}/**)`]);
+    expect(part.permissions.ask).toEqual(expect.arrayContaining([`Edit(/${WORKTREE}/.codex/**)`, `Edit(/${OTHER_WORKTREE}/.mcp.json)`]));
+    const asking = await settingsOf({ ask_first: true });
+    expect(asking.useAutoModeDuringPlan).toBe(false);
+    expect(JSON.stringify(asking.permissions)).not.toContain('Edit(');
+    const plain = await settingsOf({});
+    expect(plain).not.toHaveProperty('useAutoModeDuringPlan');
+    expect(JSON.stringify(plain.permissions)).not.toContain('Edit(');
+  });
+
+  it('writes a writer’s worktree edit rules again on a restore and a Resume after the user approved its plan, and never in a Project folder', async () => {
+    const settingsOf = async (answer: Partial<ClaudeRelaunchAnswer>, start: 'restore' | 'resume' | 'reopen' = 'restore') => {
+      const h = harness({ relaunch: (sessionId) => ({ ok: true, answer: relaunched({ session_id: sessionId, flow_agent: 'build', ...answer }) }) });
+      const launcher = createFactoryLauncher(h.deps);
+      const result = start === 'resume'
+        ? await launcher.resumeStopped(SESSION, { launchSeq: 41, harness: 'claude_code' })
+        : await launcher.relaunch(SESSION, { intent: start, seq: 41, announce: false });
+      expect(result.ok).toBe(true);
+      return vi.mocked(h.deps.rewriteFolder).mock.calls[0][1].settings as SessionSettings;
+    };
+    for (const start of ['restore', 'resume'] as const) {
+      const approved = await settingsOf({ ask_first: true, plan_approved: true }, start);
+      expect(approved.useAutoModeDuringPlan).toBe(false);
+      expect(approved.permissions.allow).toEqual(['mcp__cowork__*', `Edit(/${WORKTREE}/**)`, `Edit(/${OTHER_WORKTREE}/**)`]);
+    }
+    /* A reopen is a new start, so it writes no rules even when an answer
+       says the plan was approved. */
+    const reopened = await settingsOf({ ask_first: true, plan_approved: true }, 'reopen');
+    expect(reopened.useAutoModeDuringPlan).toBe(false);
+    expect(JSON.stringify(reopened.permissions)).not.toContain('Edit(');
+    const before = await settingsOf({ ask_first: true });
+    expect(before.useAutoModeDuringPlan).toBe(false);
+    expect(JSON.stringify(before.permissions)).not.toContain('Edit(');
+    const projectFolder = await settingsOf({ ask_first: true, plan_approved: true, worktree: null, extra_dirs: [] });
+    expect(JSON.stringify(projectFolder.permissions)).not.toContain('Edit(');
+  });
+
   it('names the memory folder in settings.json only when one is in effect', async () => {
     const folder = '/Users/me/notes/claude-memory';
     const named = harness({ answer: { auto_memory_directory: folder } });
@@ -1792,6 +1846,16 @@ describe('a launch on a yes', () => {
     const none = harness();
     await createFactoryLauncher(none.deps).launch('ask_1');
     expect(vi.mocked(none.deps.writeFolder).mock.calls[0][1].settings).not.toHaveProperty('autoMemoryDirectory');
+  });
+
+  it("gives settings.json a read rule for each folder the go's answer names, and its typing the same folders", async () => {
+    const h = harness({ answer: { read_folders: ['/Users/me/alpha/library/images'] } });
+    const launcher = createFactoryLauncher(h.deps);
+    if (!(await launcher.launch('ask_1')).ok) throw new Error('expected a launch');
+    const settings = vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings as SessionSettings;
+    expect(settings.permissions.allow).toEqual(['mcp__cowork__*', 'Read(//Users/me/alpha/library/images/**)']);
+    /* A Chat send's image paths in these folders go in as pastes (tray-send.ts). */
+    expect(launcher.typingTerminal(SESSION)?.readFolders()).toEqual(['/Users/me/alpha/library/images']);
   });
 
   /* The sidecar checks the memory folder against its own environment, which
@@ -3791,6 +3855,14 @@ describe('a relaunch', () => {
     const none = await exitedAlone();
     expect(await none.launcher.relaunch(SESSION, { intent, announce: false, seq: 41 })).toEqual({ ok: true });
     expect(vi.mocked(none.h.deps.rewriteFolder).mock.calls[0][1].settings).not.toHaveProperty('autoMemoryDirectory');
+  });
+
+  it.each(['resume', 'restore'] as const)("gives settings.json a read rule for each folder the %s's answer names", async (intent) => {
+    const images = '/Users/me/alpha/library/images';
+    const named = await exitedAlone({ relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, read_folders: [images] }) }) });
+    expect(await named.launcher.relaunch(SESSION, { intent, announce: false, seq: 41 })).toEqual({ ok: true });
+    const settings = vi.mocked(named.h.deps.rewriteFolder).mock.calls[0][1].settings as SessionSettings;
+    expect(settings.permissions.allow).toEqual(['mcp__cowork__*', 'Read(//Users/me/alpha/library/images/**)']);
   });
 
   /* A relaunch writes its settings again, with the asks of the mode it

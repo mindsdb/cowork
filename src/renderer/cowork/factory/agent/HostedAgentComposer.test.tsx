@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatDraftRead } from '../../../../shared/factory-chat-drafts';
@@ -18,6 +18,11 @@ vi.mock('../../../platform/host', async importActual => ({
   factoryLaunch: { write: host.terminalWrite, supportsHostedClaude: () => true },
 }));
 vi.mock('../../api', async importActual => ({ ...await importActual<typeof import('../../api')>(), authFetch: vi.fn() }));
+/* The Library's store of a pasted or dropped image. */
+const store = vi.hoisted(() => vi.fn());
+vi.mock('../library/imageIntake', async importActual => ({
+  ...await importActual<typeof import('../library/imageIntake')>(), storeProjectImage: store,
+}));
 
 import { RECORDS_DELETE_CLEANUP_FAILED } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
@@ -72,7 +77,7 @@ const main = new Map<string, string>();
 /* The composer, whose rerender changes only the props it names. */
 function renderComposer(props: Partial<HostedAgentComposerProps> = {}, queue = fakeQueue()) {
   let current: HostedAgentComposerProps = {
-    sessionId: SESSION, harness: 'claude_code', agentName: 'Build', live: true, picksHeld: false, row: ROW, hosted: HOSTED, ...props,
+    sessionId: SESSION, harness: 'claude_code', agentName: 'Build', live: true, picksHeld: false, row: ROW, hosted: HOSTED, projectId: null, ...props,
   };
   const wrap = (next: HostedAgentComposerProps) => <SendQueueStoreProvider value={queue.store}><HostedAgentComposer {...next} /></SendQueueStoreProvider>;
   const view = render(wrap(current));
@@ -609,5 +614,90 @@ describe("a hosted agent's unsent Chat text", () => {
     await userEvent.type(box(), '!');
     await pause();
     expect(host.write).toHaveBeenCalledExactlyOnceWith(SESSION, 'kept by main!');
+  });
+});
+
+describe("an image pasted or dropped into a hosted agent's Chat box", () => {
+  const PROJECT = '75ede942-5d41-457a-83bb-ac8ca2a5ec20';
+  const STORED = "/Users/me/.cowork/library/p1/images/it's 0b6c.png";
+
+  function image(name = 'shot.png', type = 'image/png', size = 2048): File {
+    const file = new File([new Uint8Array(8)], name, { type });
+    Object.defineProperty(file, 'size', { value: size });
+    return file;
+  }
+
+  /* A paste's clipboard or a drop's transfer as Chromium fills it. */
+  function transfer(files: readonly File[], strings: Record<string, string> = {}) {
+    const items = [
+      ...files.map(file => ({ kind: 'file', type: file.type, getAsFile: () => file, getAsString: () => {} })),
+      ...Object.keys(strings).map(type => ({ kind: 'string', type, getAsFile: () => null, getAsString: () => {} })),
+    ];
+    return { files, items, types: [...(files.length > 0 ? ['Files'] : []), ...Object.keys(strings)], getData: (type: string) => strings[type] ?? '' };
+  }
+
+  /* A store that answers when the test says. */
+  function heldStore() {
+    let answer!: (result: unknown) => void;
+    store.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    return (absolutePath = STORED) => act(async () => { answer({ ok: true, link: '../images/0b6c.png', absolutePath }); });
+  }
+
+  beforeEach(() => { store.mockReset(); });
+
+  it('saves a pasted image, holds Send while it saves, and adds its quoted path to the text', async () => {
+    const answer = heldStore();
+    renderComposer({ projectId: PROJECT });
+    await ready();
+    await userEvent.type(box(), 'look at this');
+    const shot = image();
+    let taken = false;
+    await act(async () => { taken = !fireEvent.paste(box(), { clipboardData: transfer([shot]) }); });
+    expect(taken).toBe(true);
+    expect(store).toHaveBeenCalledWith(PROJECT, shot);
+    expect(lines()).toContain('Saving image…');
+    expect(send()).toBeDisabled();
+    await answer();
+    await waitFor(() => expect(box().value).toBe("look at this\n'/Users/me/.cowork/library/p1/images/it'\\''s 0b6c.png' "));
+    expect(lines()).not.toContain('Saving image…');
+    expect(send()).toBeEnabled();
+  });
+
+  it('saves a dropped image the same way, and refuses a dropped PDF beside it', async () => {
+    const answer = heldStore();
+    renderComposer({ projectId: PROJECT });
+    await ready();
+    await act(async () => { fireEvent.drop(box(), { dataTransfer: transfer([image(), new File(['%PDF'], 'a.pdf', { type: 'application/pdf' })]) }); });
+    await answer('/lib/images/0b6c.png');
+    await waitFor(() => expect(box().value).toBe("'/lib/images/0b6c.png' "));
+    expect(lines()).toContain('Only PNG, JPEG, GIF and WebP images can be added.');
+  });
+
+  it('leaves a paste of text to the box, and refuses an image over the limit without saving it', async () => {
+    renderComposer({ projectId: PROJECT });
+    await ready();
+    expect(fireEvent.paste(box(), { clipboardData: transfer([], { 'text/plain': 'hello' }) })).toBe(true);
+    act(() => { fireEvent.paste(box(), { clipboardData: transfer([image('huge.png', 'image/png', 200 * 1024 * 1024)]) }); });
+    expect(store).not.toHaveBeenCalled();
+    expect(lines().some(line => line.startsWith('That image is 200 MB.'))).toBe(true);
+  });
+
+  it('refuses a stored path with a control character, and adds nothing', async () => {
+    const answer = heldStore();
+    renderComposer({ projectId: PROJECT });
+    await ready();
+    await act(async () => { fireEvent.paste(box(), { clipboardData: transfer([image()]) }); });
+    await answer('/lib/al\x1b[201~pha/images/0b6c.png');
+    await waitFor(() => expect(lines()).toContain('The image was saved, but its folder’s path holds a character that can’t be typed, so it wasn’t added.'));
+    expect(box().value).toBe('');
+  });
+
+  it('takes no image before the page knows its project, or once the agent ended for good', async () => {
+    const view = renderComposer({ projectId: null });
+    await ready();
+    expect(fireEvent.paste(box(), { clipboardData: transfer([image()]) })).toBe(true);
+    view.rerender({ projectId: PROJECT, live: false });
+    expect(fireEvent.paste(box(), { clipboardData: transfer([image()]) })).toBe(true);
+    expect(store).not.toHaveBeenCalled();
   });
 });

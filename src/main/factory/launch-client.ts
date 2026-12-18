@@ -8,6 +8,7 @@ import {
   ERROR_FOLDER_HEADER,
   FACTORY_SESSION_SKILL_FILES_PATH,
   EXTRA_FOLDERS_MAX,
+  READ_FOLDERS_MAX,
   FLOW_AGENTS,
   GO_CHECK_PATH,
   GO_CHECK_TIMEOUT_SECONDS,
@@ -322,6 +323,21 @@ function parseLibraryFolders(value: unknown): string[] | null {
   return [...value];
 }
 
+/* The folders the agent reads and never writes on a go check's or a
+   relaunch's answer: a list of at most READ_FOLDERS_MAX absolute, NUL-free
+   paths, or null, which refuses the whole answer, since each becomes a read
+   rule in a Claude Code tab's settings. The sidecar leaves the field out
+   when the list is empty, so a missing field reads as no folders, and it
+   never joins NEWEST_ANSWER_FIELDS. A Codex tab gets nothing for them:
+   Cowork starts it with the user's sandbox or a read-only or
+   workspace-write one (codexAskFirstArgs in codex-args.ts), and each of
+   those reads the whole disk. */
+function parseReadFolders(value: unknown): string[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > READ_FOLDERS_MAX || !value.every(isAbsolutePath)) return null;
+  return [...value];
+}
+
 /* The folder a refusal names in ERROR_FOLDER_HEADER. null when the header
    is absent, isn't valid percent-encoding, or decodes to anything but an
    absolute, NUL-free path. */
@@ -386,6 +402,10 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (typeof b.start_line !== 'string' || typeof b.memory_md !== 'string') return null;
   if (!memoryFolderOrNull(b.auto_memory_directory)) return null;
   if (b.ask_first !== undefined && typeof b.ask_first !== 'boolean') return null;
+  if (b.plan_approved !== undefined && typeof b.plan_approved !== 'boolean') return null;
+  /* The sidecar approves a part's edits only for a Claude Code Build part
+     that asks first in the Inbox. */
+  if (b.plan_approved === true && (b.ask_first !== true || b.flow_agent !== 'build' || harness !== 'claude_code')) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
   if (b.start_line_without_plugin != null && typeof b.start_line_without_plugin !== 'string') return null;
@@ -395,13 +415,15 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   const extraFolders = parseExtraFolders(b.extra_folders);
   const libraryFolders = parseLibraryFolders(b.library_folders);
   const claudeTrust = parseClaudeTrust(b.claude_trust);
-  if (!extraFolders || !libraryFolders || !claudeTrust) return null;
+  const readFolders = parseReadFolders(b.read_folders);
+  if (!extraFolders || !libraryFolders || !claudeTrust || !readFolders) return null;
   return {
     session_id: sessionId,
     launch_seq: b.launch_seq,
     name: b.name,
     ...workItem,
     ...(b.ask_first === true && { ask_first: true }),
+    ...(b.plan_approved === true && { plan_approved: true }),
     harness,
     launch_mode: launchMode,
     ...(typeof b.project_id === 'string' && { project_id: b.project_id }),
@@ -422,6 +444,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     extra_folders: extraFolders,
     claude_trust: claudeTrust,
     library_folders: libraryFolders,
+    read_folders: readFolders,
   };
 }
 
@@ -555,7 +578,8 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   const extraFolders = parseExtraFolders(b.extra_folders);
   const libraryFolders = parseLibraryFolders(b.library_folders);
   const claudeTrust = parseClaudeTrust(b.claude_trust);
-  if (!extraFolders || !libraryFolders || !claudeTrust) return null;
+  const readFolders = parseReadFolders(b.read_folders);
+  if (!extraFolders || !libraryFolders || !claudeTrust || !readFolders) return null;
   const startLine = b.start_line ?? null;
   const trustStep = b.trust_step ?? false;
   const askFirst = b.ask_first ?? false;
@@ -564,7 +588,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (typeof trustStep !== 'boolean' || typeof askFirst !== 'boolean' || typeof planApproved !== 'boolean' || !stringOrNull(pickHint)) return null;
   const fields = {
     session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, cwd: b.cwd, worktree: b.worktree,
-    extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, claude_trust: claudeTrust, library_folders: libraryFolders, model: b.model,
+    extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, claude_trust: claudeTrust, library_folders: libraryFolders, read_folders: readFolders, model: b.model,
     conversation_empty: b.conversation_empty,
     memory_md: b.memory_md, auto_memory_directory: b.auto_memory_directory, plugin_skills: pluginSkills,
     ...(typeof b.plugin_skills_next === 'number' && { plugin_skills_next: b.plugin_skills_next }),
@@ -584,10 +608,12 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (!isSessionId(b.harness_session_id) || typeof b.ultracode !== 'boolean' || !stringOrNull(b.resume_model)) return null;
     if (!harnessOffers(effort) || !harnessOffers(resumeEffort)) return null;
     if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
-    if (trustStep || askFirst || planApproved || pickHint !== null) return null;
+    if (trustStep || pickHint !== null) return null;
     /* Start again's start line starts a fresh session, so it comes only
        with an empty conversation. */
     if (startLine !== null && (!startLineText(startLine) || !b.conversation_empty)) return null;
+    /* The sidecar sends an approved plan only for a writer whose go asked first in the Inbox. */
+    if (planApproved && (!askFirst || !writesCode(b.flow_agent))) return null;
     const heldPlanGo = parseHeldPlanGo(b.held_plan_go);
     return {
       ...fields, harness: 'claude_code', ...(b.launch_mode != null && { launch_mode: launchMode }),
@@ -595,7 +621,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
       ...(typeof b.project_id === 'string' && { project_id: b.project_id }), harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
       resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
       permission_mode: b.permission_mode, ...(heldPlanGo && { held_plan_go: heldPlanGo }),
-      start_line: startLine, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
+      start_line: startLine, trust_step: false, ask_first: askFirst, plan_approved: planApproved, pick_hint: null,
     };
   }
   if (b.harness !== 'codex_tab' || !conversationIdOrNull(b.harness, b.harness_session_id)) return null;

@@ -288,5 +288,8 @@
     "replaces": "{agent} の行を置き換えます",
     "reconnecting": "Cowork が再接続すると {agent} を開始できます。そのときにもう一度お試しください。",
     "endAndRunAgain": "終了してもう一度実行"
+  },
+  "terminalImage": {
+    "pathRefused": "画像は保存されましたが、フォルダーのパスに入力できない文字が含まれているため、追加されませんでした。"
   }
 }

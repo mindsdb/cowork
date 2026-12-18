@@ -48,6 +48,7 @@ function yes(overrides: GoCheckFields = {}): GoCheckAnswer {
     extra_folders: [],
     claude_trust: NO_CLAUDE_TRUST,
     library_folders: [],
+    read_folders: [],
     ...overrides,
   } as GoCheckAnswer;
 }
@@ -432,8 +433,24 @@ describe('parseGoCheckAnswer', () => {
     ['Library folder type', { library_folders: [7] }],
     ['Library folders', { library_folders: null }],
     ['missing library_folders', { library_folders: undefined }],
+    ['plan_approved type', { plan_approved: 'yes' }],
+    ['plan approval without the go’s ask-first selection', { plan_approved: true, flow_agent: 'build' }],
+    ['plan approval for an agent other than a Build part', { plan_approved: true, ask_first: true, flow_agent: 'review' }],
+    ['read folder', { read_folders: ['relative/images'] }],
+    ['read folder with a NUL', { read_folders: ['/Users/me/alpha/ima\u0000ges'] }],
+    ['read folder type', { read_folders: [7] }],
+    ['read folders', { read_folders: null }],
+    ['read folder count', { read_folders: Array.from({ length: 5 }, (_, i) => `/Users/me/p${i}/images`) }],
   ])('refuses a bad %s', (_field, override) => {
     expect(parseGoCheckAnswer({ ...yes(), ...override }, SESSION)).toBeNull();
+  });
+
+  it('takes a Build part’s plan approval under Ask in the Inbox, and leaves a false one out', () => {
+    const part = { ...yes(), flow_agent: 'build', ask_first: true, plan_approved: true };
+    expect(parseGoCheckAnswer(part, SESSION)).toMatchObject({ ask_first: true, plan_approved: true });
+    expect(parseGoCheckAnswer({ ...part, plan_approved: false }, SESSION)).not.toHaveProperty('plan_approved');
+    expect(parseGoCheckAnswer({ ...yes(), harness: 'codex_tab', launch_mode: null, model: 'gpt-6-astra', effort: 'ultra',
+      flow_agent: 'build', ask_first: true, plan_approved: true }, SESSION, 'codex_tab')).toBeNull();
   });
 
   it("takes every Project's Library folder on this desktop in the sidecar's order", () => {
@@ -472,6 +489,15 @@ describe('parseGoCheckAnswer', () => {
       expect(parseRelaunchAnswer({ ...relaunched(), claude_trust: bad }, SESSION)).toBeNull();
     }
     expect(parseRelaunchAnswer(relaunched({ claude_trust: trust }), SESSION)).toEqual(relaunched({ claude_trust: trust }));
+  });
+
+  /* The sidecar leaves the field out when the list is empty. */
+  it("takes the folders the agent reads, and reads an answer without them as none", () => {
+    const listed = yes({ read_folders: ['/Users/me/alpha/library/images'] });
+    expect(parseGoCheckAnswer(listed, SESSION)).toEqual(listed);
+    const empty: Record<string, unknown> = { ...yes() };
+    delete empty.read_folders;
+    expect(parseGoCheckAnswer(empty, SESSION)).toEqual(yes({ read_folders: [] }));
   });
 
   it('takes a coordinator with no work item, and only the coordinator', () => {
@@ -894,7 +920,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
   return {
     session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code',
     harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], extra_folders: [],
-    claude_trust: NO_CLAUDE_TRUST, library_folders: [], model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
+    claude_trust: NO_CLAUDE_TRUST, library_folders: [], read_folders: [], model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },
     start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, ...overrides,
@@ -1278,6 +1304,10 @@ describe('parseRelaunchAnswer', () => {
     ['Library folder with a NUL', { library_folders: ['/Users/me/no\u0000tes'] }],
     ['Library folders', { library_folders: 'not-a-list' }],
     ['missing library_folders', { library_folders: undefined }],
+    ['read folder', { read_folders: ['~/alpha/images'] }],
+    ['read folder with a NUL', { read_folders: ['/Users/me/alpha/ima\u0000ges'] }],
+    ['read folders', { read_folders: 'not-a-list' }],
+    ['read folder count', { read_folders: Array.from({ length: 5 }, (_, i) => `/Users/me/p${i}/images`) }],
   ])('refuses a bad %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
   });
@@ -1302,6 +1332,15 @@ describe('parseRelaunchAnswer', () => {
     const older: Record<string, unknown> = { ...relaunched() };
     delete older.extra_folders;
     expect(parseRelaunchAnswer(older, SESSION)).toEqual(relaunched({ extra_folders: [] }));
+  });
+
+  /* The sidecar leaves the field out when the list is empty. */
+  it("takes the folders the agent reads, and reads an answer without them as none", () => {
+    const listed = relaunched({ read_folders: ['/Users/me/alpha/library/images'] });
+    expect(parseRelaunchAnswer(listed, SESSION)).toEqual(listed);
+    const empty: Record<string, unknown> = { ...relaunched() };
+    delete empty.read_folders;
+    expect(parseRelaunchAnswer(empty, SESSION)).toEqual(relaunched({ read_folders: [] }));
   });
 });
 
@@ -1371,12 +1410,14 @@ describe('a Codex tab’s answers', () => {
   it.each([
     ['start_line beside a conversation it resumes', { start_line: 'Start.' }],
     ['trust_step', { trust_step: true }],
-    ['ask_first', { ask_first: true }],
     ['effort', { effort: 'ultra' }],
     ['null harness_session_id', { harness_session_id: null }],
     ['non-v4 harness_session_id', { harness_session_id: CODEX_ID }],
     ['pick_hint', { pick_hint: 'Start.' }],
-    ['plan_approved', { plan_approved: true }],
+    ['ask_first type', { ask_first: 'yes' }],
+    ['plan_approved type', { plan_approved: 'yes' }],
+    ['plan approval without the go’s ask-first selection', { plan_approved: true }],
+    ['plan approval for a non-writer', { plan_approved: true, ask_first: true, flow_agent: 'start_work' }],
   ])('refuses a Claude relaunch that carries a Codex %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
   });
@@ -1386,6 +1427,13 @@ describe('a Codex tab’s answers', () => {
     expect(parseRelaunchAnswer(fresh, SESSION)).toEqual(fresh);
     expect(parseRelaunchAnswer({ ...fresh, conversation_empty: false }, SESSION)).toBeNull();
     for (const line of ['', '  ', 'a\0b', 7]) expect(parseRelaunchAnswer({ ...fresh, start_line: line }, SESSION)).toBeNull();
+  });
+
+  it('takes a Claude relaunch’s ask-first selection, and a writer’s plan approval under it', () => {
+    for (const answer of [
+      relaunched({ ask_first: true }), relaunched({ ask_first: true, flow_agent: 'start_work' }),
+      ...(['build', 'debug', 'review'] as const).map((flowAgent) => relaunched({ flow_agent: flowAgent, ask_first: true, plan_approved: true })),
+    ]) expect(parseRelaunchAnswer(answer, SESSION)).toEqual(answer);
   });
 
   it('reads a restorable Codex row, and refuses a row with no harness', () => {

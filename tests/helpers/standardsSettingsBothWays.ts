@@ -117,7 +117,7 @@ function goBody(shape: SettingsShape, sessionId: string, memoryFolder: string | 
     model: codex ? 'gpt-6-astra' : 'claude-sonnet-5-5', effort: 'high', ultracode: false, mode: 'manual', permission_mode: null,
     start_line: 'Start work item 12.', memory_md: '# Rules\n', auto_memory_directory: memoryFolder,
     plugin_skills: codex ? [] : [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false,
-    extra_folders: [], library_folders: [],
+    extra_folders: [], library_folders: [], read_folders: [],
   };
 }
 
@@ -125,7 +125,7 @@ function goBody(shape: SettingsShape, sessionId: string, memoryFolder: string | 
 function relaunchBody(shape: SettingsShape, sessionId: string, worktree: string, memoryFolder: string | null): Record<string, unknown> {
   const common = {
     session_id: sessionId, launch_seq: 42, name: 'start-work-12', flow_agent: 'start_work', work_item_id: '00000012-0000-4000-8000-000000000012',
-    cwd: worktree, worktree: 'wt_1', extra_dirs: [], extra_folders: [], library_folders: [], effort: 'high', resume_effort: 'high', ultracode: false,
+    cwd: worktree, worktree: 'wt_1', extra_dirs: [], extra_folders: [], library_folders: [], read_folders: [], effort: 'high', resume_effort: 'high', ultracode: false,
     resume_model: null, permission_pick: null, permission_mode: null, conversation_empty: false, memory_md: '# Rules\n',
     auto_memory_directory: memoryFolder, tab_open: true, ports: {}, sideload_locked: false,
     start_line: null, trust_step: false, ask_first: false, pick_hint: null,

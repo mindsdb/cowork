@@ -248,6 +248,21 @@
       "mark": "Clash:"
     }
   },
+  "imageIntake": {
+    "tooLarge": "That image is {size}. Images up to {limit} can be added.",
+    "unsupported": "Only PNG, JPEG, GIF and WebP images can be added.",
+    "inCode": "Images can be added outside code, not inside it.",
+    "added": "{name} · added · {size}",
+    "projectGone": "the project no longer exists",
+    "notAtPrompt": "The agent isn’t at its prompt. Add the image again when it is.",
+    "agentGone": "The agent stopped, so the image wasn’t added.",
+    "projectChange": {
+      "title": "Change the project?",
+      "body": "The text links {count, plural, one {# image} other {# images}} saved in {project}. Changing the project removes those links.",
+      "confirm": "Change and remove",
+      "cancel": "Keep project"
+    }
+  },
   "add": {
     "button": "Add to the Library",
     "upload": "Upload a file…",

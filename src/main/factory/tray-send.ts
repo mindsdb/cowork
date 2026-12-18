@@ -68,7 +68,7 @@ import { displayWidth, rowWidth, type EditorMode, type RecentPrompt, type TakeBa
 import { RESTORE_WATCHES_MAX, type RestoreReportKind } from './restore-watch';
 import type { JoinFence, TrayJoin } from './send-queue';
 import {
-  typeMessage, writtenParts, type BoxBefore, type ScreenAnswer, type TypingClock, type TypingResult, type TypingStep, type WrittenPart,
+  typeMessage, withImagePathsPasted, writtenParts, type BoxBefore, type ScreenAnswer, type TypingClock, type TypingResult, type TypingStep, type WrittenPart,
 } from './terminal-typing';
 
 /*
@@ -563,6 +563,10 @@ export interface TextTyping {
      agent's ask-first setting takes the command that moves it to the
      after-approval one first (switchForPlanGo). */
   readonly planGo?: boolean;
+  /* The text comes from an agent's Chat box, where a pasted or dropped
+     image puts its quoted path: each such path goes in as a paste
+     (withImagePathsPasted). */
+  readonly pastesImagePaths?: boolean;
 }
 
 /* What a text send's typing came to. Desktop main reports nothing for it;
@@ -1399,6 +1403,8 @@ interface TypingJob {
   readonly tray: { readonly sendId: string; readonly pageId: string; readonly sendNow: boolean } | null;
   /* TextTyping.planGo. */
   readonly planGo?: boolean;
+  /* TextTyping.pastesImagePaths. */
+  readonly pastesImagePaths?: boolean;
   /* Reports the delivery and answers from the report. `keyed` says Cowork's
      first key reached the terminal, or may have. */
   readonly deliver: (delivery: TrayDelivery, keyed: boolean) => Promise<TraySendOutcome>;
@@ -1929,12 +1935,15 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     const boxBefore: BoxBefore = start === '' ? 'empty' : 'draft';
     /* The message as the screen check reads it, from its parts as Cowork
        types them. */
-    const message = claude ? screenMessage(writtenParts(job.parts, terminal.harness, boxBefore)) : null;
+    /* A Chat send's image paths go in as pastes, by the tab's own read
+       folders (withImagePathsPasted). */
+    const parts = job.pastesImagePaths ? withImagePathsPasted(job.parts, terminal.readFolders()) : job.parts;
+    const message = claude ? screenMessage(writtenParts(parts, terminal.harness, boxBefore)) : null;
     const takeBack = job.tray ? watchTakeBack(terminal, job.sessionId, job.tray.sendId, message) : null;
     const stopped: { verdict: ScreenVerdict | null } = { verdict: null };
     const screenAllows = claude ? screenStep(terminal, editorMode, start, stopped) : codexStep(terminal, stopped);
     const result = await typeMessage({
-      parts: job.parts, harness: terminal.harness, boxBefore, target: terminal, clock: deps.clock, mark, wallClock: deps.wallClock,
+      parts, harness: terminal.harness, boxBefore, target: terminal, clock: deps.clock, mark, wallClock: deps.wallClock,
       /* A drain that took the item stops the typing before its next write
          and before Enter, with no await between this check and the write. */
       screenAllows: async (step, written) => {
@@ -2167,6 +2176,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       sendNow: typing.sendNow, screenOverKeys: typing.screenOverKeys, fresh: false, cancelled: typing.cancelled, writing: typing.writing,
       tray: null,
       ...(typing.planGo && { planGo: true }),
+      ...(typing.pastesImagePaths && { pastesImagePaths: true }),
       deliver: async (delivery, keyed) => {
         report.delivery = delivery;
         report.keyed = keyed;

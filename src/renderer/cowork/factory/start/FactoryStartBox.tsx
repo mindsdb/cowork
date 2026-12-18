@@ -11,6 +11,7 @@ import {
 import { factoryLaunch, isWeb } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { useToastManager } from '../../components/ui/Toast';
+import { useConfirm } from '../../components/ConfirmModal';
 // @ts-expect-error ProjectPicker.jsx has no declaration file.
 import ProjectPicker from '../../components/ProjectPicker';
 import Ico from '../../components/Icons';
@@ -26,6 +27,7 @@ import { useSkillDependenciesSupported } from '../skills/skillDependencies';
 import { useSkillLayers } from '../skills/useSkillLayers';
 import { useInboxEntries } from '../inbox/inboxSnapshot';
 import { markWorkItemRead } from '../workItems';
+import { imageWords } from '../library/imageIntake';
 import { onFactoryProjectPicked, pickFactoryProject, readFactoryProject } from '../factoryProject';
 import { HostedStartComposer } from './HostedStartComposer';
 import { BranchLine } from './BranchLine';
@@ -48,6 +50,7 @@ import type { ConnectorConnection } from '../../api';
 import { hasLinearIssueLink, LinearConnectionNotice } from './LinearConnectionNotice';
 import { SampleStarts, type AfterSampleSetUp } from './SampleStarts';
 import type { StarterExample } from './starterExamples';
+import { linkedImages, useStartImages, withoutImageLinks } from './startBoxImages';
 
 const LOGGER = 'renderer.factory';
 
@@ -100,6 +103,10 @@ interface StartDraft {
    *  saves this right before the line goes, and drops the draft right after,
    *  so a draft that still holds it can't say whether the line went. */
   prepareTyped?: boolean;
+  /** The links to images this box stored in the draft's project and wrote
+   *  into its text, in the order they went in. A change of project asks
+   *  before it removes those the text still holds. */
+  imageLinks?: string[];
 }
 
 /* The pick an opening's row puts in the box, on the Claude path the user
@@ -184,7 +191,7 @@ function withoutTodo(draft: StartDraft): StartDraft {
 function onProject(draft: StartDraft, projectId: string | null): StartDraft {
   return withoutTodo({ ...draft, projectId, pick: draft.ownPicks ? draft.pick : DEFAULT_START_PICK, manualOpening: undefined,
     selectedHarness: draft.selectedHarness ?? (draft.ownPicks?.model ? draft.pick.harness ?? 'claude_code' : undefined),
-    updatePageId: undefined });
+    updatePageId: undefined, imageLinks: undefined });
 }
 
 /** Whether the draft holds nothing the user wrote or sent, so it can follow
@@ -351,6 +358,8 @@ function checkedDraft(value: unknown): StartDraft | null {
         prepareTyped: draft.prepareTyped === true || undefined,
         ownPicks: draft.ownPicks && typeof draft.ownPicks === 'object'
           ? { ...(draft.ownPicks.model === true && { model: true }), ...(draft.ownPicks.effort === true && { effort: true }) } : undefined,
+        imageLinks: Array.isArray(draft.imageLinks) && draft.imageLinks.length > 0
+          && draft.imageLinks.every(link => typeof link === 'string' && link !== '') ? draft.imageLinks : undefined,
         receipt: validRequest && receipt && typeof receipt.id === 'string' && receipt.id.length > 0
           && typeof receipt.proposal_ask_id === 'string' && receipt.proposal_ask_id.length > 0 ? receipt : null,
       };
@@ -485,6 +494,22 @@ function StartDraftForm({
   useLayoutEffect(() => () => { interaction.current++; }, []);
   const description = useRef<HTMLTextAreaElement>(null);
   const offReasonId = useId();
+  /* Images the user pastes or drops into the text go to the box's project,
+     and their links into the text. */
+  const images = useStartImages({
+    field: description,
+    target: () => {
+      const latest = current.current;
+      const projectId = latest.projectId ?? initialProjectId;
+      return { projectId: projects.some(row => row.id === projectId) ? projectId : null, text: latest.text, sent: latest.request !== null };
+    },
+    onReplace: (text, replacesText) => edit({ text }, replacesText),
+    onLink: (text, link) => {
+      const latest = current.current;
+      save({ ...latest, text, imageLinks: [...(latest.imageLinks ?? []), link] });
+    },
+  });
+  const [confirmProject, projectConfirmation] = useConfirm();
   /* Signed out, no work can start until the user signs in, which the line under the box offers. */
   const signedOut = useFactorySignedOut();
   const answering = useFactoryServiceAnswering();
@@ -643,6 +668,9 @@ function StartDraftForm({
   const watchLevelOf = (sessionId: string | undefined) => (sessionId && snapshot?.sessions.find(row => row.session_id === sessionId)?.watch_level) || null;
   function save(changed: StartDraft) {
     const next = keptBindings(changed);
+    /* An image still on its way belongs to the draft as it was: a change of
+       project or a sent request drops it. */
+    if (next.projectId !== current.current.projectId || (next.request && !current.current.request)) images.dropUploads();
     current.current = next;
     setDraft(next);
     // When the storage refuses, the in-memory draft still handles repeated clicks.
@@ -650,6 +678,7 @@ function StartDraftForm({
   }
   function resetDraft(projectId: string | null) {
     setBranchRefused(false);
+    images.dropUploads();
     save(freshDraft(projectId));
     setGeneration(value => value + 1);
   }
@@ -681,6 +710,7 @@ function StartDraftForm({
     const forget = (workItemId: string) => {
       const before = current.current;
       if (before.workItemId !== workItemId || before.request || before.receipt) return;
+      images.dropUploads();
       save(freshDraft(before.projectId));
       setGeneration(value => value + 1);
     };
@@ -701,6 +731,7 @@ function StartDraftForm({
   function edit(changes: Partial<Pick<StartDraft, 'text' | 'kind' | 'projectId' | 'pick'>>, replacesText = false) {
     const before = current.current;
     if (!before.request) {
+      if (changes.text !== undefined && changes.text !== before.text) images.edited(before.text, changes.text);
       const projectChanged = changes.projectId !== undefined && changes.projectId !== before.projectId;
       const kindChanged = changes.kind !== undefined && changes.kind !== before.kind;
       if (projectChanged) {
@@ -741,6 +772,29 @@ function StartDraftForm({
     }
   }
 
+  /* A pick in the project chip. While the text links images this box stored
+     in the current project, a dialog asks first: confirming removes those
+     links and changes the project, and cancelling keeps it. */
+  async function pickProject(projectId: string | null) {
+    const before = current.current;
+    const linked = linkedImages(before.text, before.imageLinks);
+    if (before.request || projectId === before.projectId || linked.length === 0) {
+      edit({ projectId });
+      return;
+    }
+    const words = imageWords().projectChange;
+    const from = projects.find(row => row.id === (before.projectId ?? initialProjectId));
+    const confirmed = await confirmProject({
+      title: words.title, message: words.body(linked.length, from ? from.display_name || from.name : ''),
+      confirmLabel: words.confirm, cancelLabel: words.cancel, destructive: true,
+    });
+    /* An upload that returned while the dialog showed wrote its link, which
+       goes too. A box that changed project or sent meanwhile stays as it is. */
+    const latest = current.current;
+    if (!confirmed || latest.request || latest.projectId !== before.projectId) return;
+    edit({ projectId, text: withoutImageLinks(latest.text, latest.imageLinks ?? []) });
+  }
+
   /* × on the to-do: the draft starts a new work item from its text. */
   function dropTodo() {
     const before = current.current;
@@ -767,6 +821,7 @@ function StartDraftForm({
      drops, as in `edit`. */
   const fillExample = (example: StarterExample) => afterSampleSetUp((before, projectId) => {
     interaction.current++;
+    images.dropUploads();
     const replacingContext = before.kind !== null && before.kind !== example.kind;
     save({ ...freshDraft(projectId), text: t(example.task), kind: example.kind, mode: before.mode,
       selectedHarness: replacingContext ? undefined : before.selectedHarness,
@@ -1003,7 +1058,10 @@ function StartDraftForm({
      box names a hidden copy of the reason as its description, or the
      signed-out line's own words. */
   let offReason: string | null = null;
+  /* Start waits while an image is on its way, so its link is in the text Start sends. */
+  const savingWords = images.saving ? imageWords().saving : null;
   if (signedOut) offReason = t('startBox.signedOut');
+  else if (savingWords) offReason = savingWords;
   else if (!draft.request && !project) offReason = t('startBox.offReasons.project');
   else if (!draft.request && !draft.text.trim()) offReason = t('startBox.offReasons.text');
   /* Start's tooltip says why Start is off, which coordinator Start also
@@ -1018,6 +1076,11 @@ function StartDraftForm({
      sign-out, a refused Fix my PR or to-do, and starting picks that didn't
      load. */
   const summary = <>
+    {/* "Saving image" names Start's reason when it is the one, as the signed-out line does. */}
+    {savingWords && <p role="status" id={offReason === savingWords ? offReasonId : undefined} className="factory-start__skill-line">{savingWords}</p>}
+    {images.refusals.map(refusal => <div key={refusal.id} role="alert" className="factory-start__refusal">
+      <X size={14} aria-hidden="true" /><span>{refusal.text}</span>
+    </div>)}
     {coordinatorMissed !== null && <p role="status" className="factory-start__coordinator">
       {t('startBox.coordinator.missed', { project: coordinatorMissed.label })}{' '}
       {onOpenCoordinator
@@ -1027,7 +1090,7 @@ function StartDraftForm({
     {skillLineList.map(line => <p key={line.skill} className="factory-start__skill-line">{line.text}</p>)}
     {/* The board puts the sign-in line 12px further under the box than the column's gap. */}
     {signedOut && offReason ? <SignInLine text={offReason} id={offReasonId} margin="mt-3 mb-0" />
-      : offReason && <p id={offReasonId} className="sr-only" role="status">{offReason}</p>}
+      : offReason && offReason !== savingWords && <p id={offReasonId} className="sr-only" role="status">{offReason}</p>}
     {prRefused && <div role="alert" className="factory-start__refusal">
       <X size={14} aria-hidden="true" /><span>{prRefused.message}</span>
     </div>}
@@ -1051,8 +1114,9 @@ function StartDraftForm({
         toast shows once per failure. */}
     {(preparing || prepareLine !== null) && <ToastHandle handleRef={addToast} />}
     {coordinatorMissed !== null && <CoordinatorMissedToast missed={coordinatorMissed} onOpenCoordinator={onOpenCoordinator} />}
+    {projectConfirmation}
     <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + firstAgent)} flowAgent={firstAgent} workKind={shownKind}
-      startOff={branch.startOff || Boolean(prRefused) || Boolean(todoRefused) || signedOut}
+      startOff={branch.startOff || Boolean(prRefused) || Boolean(todoRefused) || signedOut || images.saving}
       models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
       ready={Boolean(project && draft.text.trim() && (draft.request || (draftOpening && !modeUnread)) && (!draft.receipt || (opening && !recovery?.refreshing)))}
       freezeContext={Boolean(draft.request)}
@@ -1077,7 +1141,7 @@ function StartDraftForm({
         {kindTagged && <span id={kindTagId} hidden>{t('startBox.suggestedTip', { tip: suggestionTip })}</span>}
         <span className="factory-start__project">
           <ProjectPicker projects={draft.workItemId && project ? [project] : projects} project={project}
-            onChange={(next: ProjectChoice | null) => edit({ projectId: next?.id ?? null })} />
+            onChange={(next: ProjectChoice | null) => { void pickProject(next?.id ?? null); }} />
         </span>
         <Select variant="pill" size="sm" className="factory-start__kind" showLabel={false} value={shownKind ?? NO_KIND}
           ariaLabel={shownKind ? t('startBox.kind') : t('startBox.noKindName')} title={shownKind ? t('startBox.kindLabels.' + shownKind) : t('startBox.noKindName')}
@@ -1119,7 +1183,8 @@ function StartDraftForm({
         onChange={event => {
           edit({ text: event.target.value }, wholeTextSelected.current);
           wholeTextSelected.current = false;
-        }} />
+        }}
+        onPaste={images.onPaste} onDragOver={images.onDragOver} onDrop={images.onDrop} />
       {!draft.request && project && onOpenConnectors && onOpenProjectConnections && hasLinearIssueLink(draft.text) &&
         <LinearConnectionNotice key={project.id} projectId={project.id} inventory={connectors}
           onConnect={onOpenConnectors} onSelect={() => onOpenProjectConnections(project)} />}

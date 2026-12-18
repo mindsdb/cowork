@@ -6,6 +6,9 @@ export interface TaskModeSamplesProps {
   onPick: (prompt: string) => void;
   /** The space above the samples. */
   className?: string;
+  /** The prompt whose pick is still being prepared: its row shows a spinner,
+   *  and every row reads as unavailable and takes no pick. */
+  busyPrompt?: string | null;
 }
 
 export default function TaskModeSamples(props: TaskModeSamplesProps): ReactElement;

@@ -1037,6 +1037,11 @@ export interface GoCheckPick {
      main then passes the agent's Codex recommendation flags. Absent from an
      older sidecar's answer, which means false. */
   readonly ask_first?: boolean;
+  /* A Claude Code Build part's go under Ask in the Inbox, when the user
+     approved the split plan that started it: a part never plans, so its
+     settings get the writer's worktree edit rules at once. Absent from an
+     older sidecar's answer, which means false. */
+  readonly plan_approved?: boolean;
   readonly start_line: string;
   /* memory.md's text, composed by the sidecar: the user's memory, then the
      standards the agent takes. */
@@ -1080,6 +1085,16 @@ export interface GoCheckPick {
      Anton go, which the sidecar starts with its own environment. Required: an
      answer without it comes from a sidecar older than this desktop. */
   readonly library_folders: readonly string[];
+  /* Mirrored as GoCheckAnswer.read_folders in cowork-server's
+     cowork/factory/contract.py. The folders the agent reads and never
+     writes, each by its real path: the project's Library `images/`, which
+     holds the images pasted or dropped into its work item, its Terminal and
+     its Chat. Desktop main gives a Claude Code tab one read rule per folder
+     (buildSessionSettings in src/main/factory/session-settings.ts). The
+     sidecar leaves the field out when the list is empty, and desktop main
+     reads a missing field as an empty list (parseReadFolders in
+     src/main/factory/launch-client.ts). */
+  readonly read_folders: readonly string[];
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -1372,6 +1387,10 @@ interface RelaunchAnswerFields {
      cowork/factory/contract.py. As GoCheckPick's, read when the relaunch
      writes. */
   readonly library_folders: readonly string[];
+  /* Mirrored as RelaunchAnswer.read_folders in cowork-server's
+     cowork/factory/contract.py. As GoCheckPick's, read before the relaunch
+     writes. */
+  readonly read_folders: readonly string[];
   /* The agent's current pick, which a fresh session starts with. */
   readonly model: string | null;
   /* Whether the newest conversation has nothing to resume: a first start, or
@@ -1446,8 +1465,15 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
      every relaunch that resumes a conversation. */
   readonly start_line: string | null;
   readonly trust_step: false;
-  readonly ask_first: false;
-  readonly plan_approved: false;
+  /* The go's Ask in the Inbox. Claude Code resumes its recorded permission
+     flags, so this changes no flag: the session's settings get
+     `useAutoModeDuringPlan: false`, as at the go. */
+  readonly ask_first: boolean;
+  /* The user approved the writer's plan in this conversation, or the split
+     plan that started this Build part, under Ask in the Inbox, and the tab
+     has only been restored or resumed since. The session's settings then
+     get the writer's worktree edit rules (worktreeEditRules). */
+  readonly plan_approved: boolean;
   readonly pick_hint: null;
 }
 
@@ -3982,6 +4008,11 @@ export interface ProjectSharedContextWrite {
    folders one Project lists, and the longest path one may have. */
 export const EXTRA_FOLDERS_MAX = 16;
 export const EXTRA_FOLDER_MAX_CHARS = 1024;
+
+/* The most read folders one launch answer may name. The sidecar sends one,
+   the project's Library `images/` folder, and sets no bound of its own, so
+   desktop main refuses an answer that names more than a few. */
+export const READ_FOLDERS_MAX = 4;
 
 /* Mirrored as ExtraFolderRefusalCode in cowork-server's
    cowork/factory/contract.py. Why Save refused a folder, in the order Save

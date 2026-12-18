@@ -4,7 +4,9 @@ import {
   OTHER_ACTOR_LABEL,
   UNKNOWN_ACTOR_LABEL,
   actorLabel,
+  canRunProject,
   canUseSharedResource,
+  canWriteProjectFiles,
   findDefaultProject,
   isReservedProject,
   isReservedProjectName,
@@ -96,5 +98,21 @@ describe('shared resource access', () => {
     expect(isReservedProject({ name: 'general' })).toBe(true);
     expect(isReservedProject({ name: 'reports' })).toBe(false);
     expect(isReservedProject(null)).toBe(false);
+  });
+});
+
+// A viewer of a shared project (ENG-5283) starts no task in it and writes none
+// of its files. An older server sends neither key, and its projects stay usable.
+describe('project viewer capabilities', () => {
+  it.each([
+    [{ canRun: false, canWriteFiles: false }, false, false],
+    [{ canRun: true, canWriteFiles: true }, true, true],
+    [{ canRun: true, canWriteFiles: false }, true, false],
+    [{ canEditInstructions: true }, true, true],
+    [undefined, true, true],
+  ])('capabilities %j: runs %s, writes files %s', (capabilities, runs, writes) => {
+    const project = { id: 'p', name: 'planning', capabilities };
+    expect(canRunProject(project)).toBe(runs);
+    expect(canWriteProjectFiles(project)).toBe(writes);
   });
 });

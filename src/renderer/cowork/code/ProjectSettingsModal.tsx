@@ -92,6 +92,7 @@ export function ProjectSettingsModal({
   baseBranchPlaceholder,
   repositoryAccounts,
   teamSources,
+  skillsInView = false,
 }: {
   open: boolean;
   unified?: boolean;
@@ -123,6 +124,8 @@ export function ProjectSettingsModal({
   /** Shows Factory's Team sources in place of Code's skill picker. Only
    *  Factory's Project settings passes it, so Code mode's dialog keeps its picker. */
   teamSources?: TeamSourcesOptions;
+  /** Scrolls the Skills group into view once the dialog shows the project. */
+  skillsInView?: boolean;
 }) {
   const { t } = useTranslation('code');
   const { t: tFactory } = useTranslation('factory');
@@ -336,6 +339,13 @@ export function ProjectSettingsModal({
   const attachGitHub = (connectionName: string) => setSelectedConnections((current) => [...new Set([...current, `github:${connectionName}`])]);
   /* Unchecks a GitHub account under Connectors that a repository's pick checked. */
   const detachGitHub = (connectionName: string) => setSelectedConnections((current) => current.filter((key) => key !== `github:${connectionName}`));
+  /* Opened at Skills, the dialog scrolls that group into view when the
+     group first draws, which the dialog's portal does after this
+     component mounts. The ref keeps one identity, so a later render
+     scrolls nothing. */
+  const scrollSkillsIntoView = useCallback((node: HTMLFieldSetElement | null) => {
+    node?.scrollIntoView({ block: 'start' });
+  }, []);
   const accounts = useRepositoryAccounts({
     projectId: repositoryAccounts && project ? project.id : null,
     revision: reloadCount,
@@ -563,7 +573,7 @@ export function ProjectSettingsModal({
           />}
 
           {project && <>
-            <FieldSet legend={t('projectSettings.skills')}>
+            <FieldSet ref={skillsInView ? scrollSkillsIntoView : undefined} legend={t('projectSettings.skills')}>
               {teamSources?.onOpenSkill && <FactoryProjectSkillList key={JSON.stringify([accountScope, project.id])} projectName={project.name}
                 onOpen={slug => teamSources.onOpenSkill?.(slug, project.id)} openLibrary={onOpenSkills} />}
               {teamSources ? (

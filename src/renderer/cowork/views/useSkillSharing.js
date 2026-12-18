@@ -53,7 +53,7 @@ export function useSkillSharing({ showToast, reloadSkills }) {
   const teamsState = useMindsHubTeams(orgSharingOn);
 
   /* Saves who a skill reaches, or only its "always on". Throws on a refusal,
-     which the Share dropdown shows in place. */
+     which the Share dialog shows in place. */
   const saveAccess = async (skill, access) => {
     // What the skill had, and what this save leaves it with: the route keeps
     // a field the body leaves out.

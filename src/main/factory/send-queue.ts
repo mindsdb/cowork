@@ -1471,6 +1471,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       sendAnyway: how.sendAnyway, sendNow: how.sendNow, screenOverKeys: how.screenOverKeys, target, postedAt, cancelled: how.cancelled,
       writing: how.writing,
       ...(entry.box === 'plan_delivery' && entry.line === 'plan_approved' && { planGo: true }),
+      ...(entry.box === 'chat_view' && { pastesImagePaths: true }),
     });
   }
 

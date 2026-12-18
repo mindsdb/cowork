@@ -30,13 +30,9 @@
   "share": {
     "shared": "Geteilt",
     "share": "Teilen",
-    "whoCanUseSkill": "Wer diesen Skill nutzen kann",
     "changeFailed": "Die Berechtigung für diesen Skill konnte nicht geändert werden.",
     "shareNamed": "{name} teilen",
-    "dismiss": "Ausblenden",
-    "audienceLocked": "Nur der Inhaber oder ein Administrator kann ändern, wer ihn nutzen kann.",
-    "updating": "Wird aktualisiert…",
-    "update": "Aktualisieren"
+    "dismiss": "Ausblenden"
   },
   "recipients": {
     "directoryFailed": {
@@ -281,13 +277,86 @@
       },
       "editorCopyHint": "Dies ist der gesamte Text der integrierten Version. Ändern Sie, was Sie brauchen.",
       "thinHeaderMissing": "Die erste Zeile muss so bleiben, wie sie war, damit Ihre Version weiterhin die Updates der integrierten Version erhält. Stellen Sie sie wieder her, um zu speichern.",
-      "thinNothingAfterHeader": "Schreiben Sie mindestens eine Änderung unter die erste Zeile, um zu speichern."
+      "thinNothingAfterHeader": "Schreiben Sie mindestens eine Änderung unter die erste Zeile, um zu speichern.",
+      "team": {
+        "thinHint": "Ihre Version folgt dem Skill des Teams und listet nur Ihre Änderungen auf, sodass spätere Korrekturen des Teams sie weiterhin erreichen.",
+        "copyHint": "Ihre Version enthält den gesamten Text. Wenn sich der Skill des Teams ändert, sehen Sie „Update verfügbar“ und entscheiden selbst.",
+        "editorCopyHint": "Dies ist der gesamte Text des Team-Skills. Ändern Sie, was Sie brauchen.",
+        "thinHeaderMissing": "Die erste Zeile muss unverändert bleiben, damit Ihre Version weiterhin die Updates des Teams erhält. Stellen Sie sie wieder her, um zu speichern.",
+        "thin": "Von der Version des Teams ausgehen",
+        "copyHintSource": "Ihre Version enthält den gesamten Text. Wenn {source} ihn ändert, sehen Sie „Update verfügbar“ und entscheiden selbst.",
+        "thinOnlyFactory": "„Von der Version des Teams ausgehen“ gibt es nur für Factory-Skills."
+      },
+      "refusal": {
+        "adapt_form_unavailable": "„Von der Version des Teams ausgehen“ gibt es nur für einen Team-Skill, der einen Factory-Skill ersetzt. Wählen Sie stattdessen „Vollständige Kopie“.",
+        "team_skill_mismatch": "Dieser Team-Skill heißt nicht mehr {name}. Öffnen Sie die Seite „Skills“ erneut und passen Sie ihn von dort an.",
+        "team_skill_not_found": "Dieser Team-Skill ist nicht mehr in der Skills-Bibliothek.",
+        "team_skill_gone": "Cowork kann die Kopie dieser Quelle nicht lesen. Verbinden Sie sie in den Projekteinstellungen neu.",
+        "team_skill_busy": "Die Skill-Quelle des Teams ändert sich gerade oder kann nicht gelesen werden. Versuchen Sie es gleich noch einmal.",
+        "team_skill_invalid": "Der Skill des Teams lässt sich nicht kopieren: Seine SKILL.md ist kein Text, den Cowork lesen kann, oder hat keinen Frontmatter-Block, oder eine seiner Dateien hat einen Namen, den Cowork nicht kopieren kann. Korrigieren Sie ihn zuerst in seiner Quelle.",
+        "team_name_unusable": "Ein Skill-Name enthält nur Kleinbuchstaben, Ziffern und einzelne Bindestriche, daher kann dieser Team-Skill nicht unter seinem Namen angepasst werden. Benennen Sie ihn zuerst in seiner Quelle um.",
+        "team_skill_too_large": "Der Ordner dieses Team-Skills ist zu groß, um ihn in Ihre Skills zu kopieren.",
+        "skill_name_taken": "Sie haben bereits einen Skill namens {name}. Benennen Sie ihn um oder löschen Sie ihn, um den des Teams anzupassen."
+      }
     },
     "reset": {
       "action": "Auf die integrierte Version zurücksetzen",
       "title": "{name} auf die integrierte Version zurücksetzen?",
       "message": "Ihre Änderungen an {name} gehen verloren, und der Text der integrierten Version kehrt zurück.",
       "confirm": "Zurücksetzen"
+    },
+    "team": {
+      "chip": "Team",
+      "groupLabel": "Team-Skills aus {source}",
+      "sourceUnavailable": "Cowork kann die Kopie dieser Quelle nicht lesen. Verbinden Sie sie in den Projekteinstellungen neu.",
+      "pickProject": "Wählen Sie in Factory ein Projekt aus, um seine Team-Skills zu sehen.",
+      "loadFailed": "Team-Skills konnten nicht geladen werden: {error}",
+      "edit": "Bearbeiten",
+      "editLabel": "{name} bearbeiten",
+      "status": {
+        "uncommitted": "{count, plural, one {Änderungen nicht committet · # Datei} other {Änderungen nicht committet · # Dateien}}",
+        "updateAvailable": "Update verfügbar",
+        "otherBranch": "Dieser Ordner ist auf {current}. „Anwenden“ übernimmt nur Commits auf {branch}.",
+        "detached": "In diesem Ordner ist kein Branch ausgecheckt. „Anwenden“ übernimmt nur Commits auf {branch}.",
+        "openSettings": "Projekteinstellungen öffnen",
+        "readFailed": "Der Status des Ordners konnte nicht gelesen werden: {error}",
+        "retry": "Erneut versuchen"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "Dateien",
+        "fileLabel": "Datei",
+        "editorLabel": "Text von {file}",
+        "loading": "Wird geladen…",
+        "save": "Speichern",
+        "retry": "Erneut versuchen",
+        "notSaved": "Nicht gespeichert: {reason}",
+        "changedOnDisk": "Diese Datei wurde auf der Festplatte geändert, seit Sie sie geöffnet haben.",
+        "reload": "Neu laden",
+        "lostSave": "{file} in {skill} wurde nicht gespeichert: {reason}",
+        "discard": {
+          "title": "Ihre Änderungen an {file} verwerfen?",
+          "message": "Sie wurden nicht gespeichert.",
+          "confirm": "Verwerfen"
+        },
+        "title": "{name} bearbeiten",
+        "cancel": "Abbrechen",
+        "agentsRun": "Agenten verwenden weiter {revision}, bis Sie diesen Ordner committen und auf „Anwenden“ klicken."
+      },
+      "refusal": {
+        "skill_source_not_found": "Die Quelle dieses Skills ist nicht mehr in der Skills-Bibliothek.",
+        "skill_item_not_found": "Dieser Skill ist nicht mehr in seiner Quelle.",
+        "skill_source_not_folder": "Diese Quelle stammt aus einer Git-URL, deren Dateien hier nicht bearbeitet werden können.",
+        "skill_folder_unavailable": "Der Ordner der Quelle kann nicht gelesen werden: Er wurde verschoben, ist kein Git-Arbeitsverzeichnis, oder seinem Verlauf fehlt der angewendete Commit.",
+        "skill_file_not_listed": "Diese Datei gehört nicht zu den bearbeitbaren Dateien des Skill-Ordners.",
+        "skill_file_changed": "Die Datei wurde auf der Festplatte geändert, seit Sie sie geöffnet haben.",
+        "skill_file_invalid_read": "Diese Datei kann hier nicht geöffnet werden: Sie ist kein UTF-8-Text, enthält ein NUL-Zeichen oder ist größer als 512.000 Byte.",
+        "skill_file_invalid_save": "Der Text kann nicht gespeichert werden: Eine Skill-Datei enthält UTF-8-Text ohne NUL-Zeichen und höchstens 512.000 Byte.",
+        "skill_file_unwritable": "Cowork konnte die Datei nicht in den Ordner schreiben. Prüfen Sie, ob Sie dort schreiben dürfen und die Festplatte Platz hat, und versuchen Sie es dann erneut.",
+        "skill_folder_unreadable_read": "Cowork kann diesen Ordner nicht lesen. Prüfen Sie, ob Sie ihn öffnen können, und öffnen Sie dann den Editor erneut.",
+        "skill_folder_unreadable_save": "Cowork kann diesen Ordner nicht lesen. Prüfen Sie, ob Sie ihn öffnen können, und speichern Sie dann erneut.",
+        "skill_folder_git_unreadable": "Cowork konnte den Git-Status dieses Ordners nicht lesen."
+      }
     }
   },
   "connections": {

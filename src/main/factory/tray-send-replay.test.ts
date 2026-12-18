@@ -964,6 +964,7 @@ class ReplayTerminal implements TypingTerminal {
   running(): boolean { return true; }
   planGoCommand(): string | null { return null; }
   planGoTyped(): void {}
+  readFolders(): readonly string[] { return []; }
   async inputHold(): Promise<InputHold | null> { return null; }
 
   /* The pty host's restore watch, fed the screen before a recorded key and

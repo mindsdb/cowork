@@ -51,13 +51,17 @@ import {
 } from './tray-send';
 
 /* The input box's text for Cowork's writes since its last Enter, as Claude
-   Code draws them: typed words as they are, and each paste as its
-   placeholder with its line breaks. */
+   Code draws them: typed words as they are, a pasted path to an image file
+   as the image it attached, and each other paste as its placeholder with its
+   line breaks. */
 function boxText(written: readonly string[]): string {
   let pastes = 0;
+  let images = 0;
   return written.slice(written.lastIndexOf('\r') + 1).map((data) => {
     if (!data.startsWith(PASTE_START)) return data;
-    const breaks = data.slice(PASTE_START.length, -PASTE_END.length).split('\n').length - 1;
+    const inside = data.slice(PASTE_START.length, -PASTE_END.length);
+    if (/^'[^'\n]*\.png'$/u.test(inside)) return `[Image #${++images}]`;
+    const breaks = inside.split('\n').length - 1;
     pastes += 1;
     return `[Pasted text #${pastes}${breaks > 0 ? ` +${breaks} lines` : ''}]`;
   }).join('');
@@ -265,6 +269,9 @@ class FakeTerminal implements TypingTerminal {
   planGo: string | null = null;
   planGoCommand(): string | null { return this.planGo; }
   planGoTyped(): void { this.planGo = null; }
+  /* The tab's read folders, which a Chat send's image paths go in as pastes by. */
+  folders: readonly string[] = [];
+  readFolders(): readonly string[] { return this.folders; }
   inputMark(): number { return this.marks; }
   typedSince(mark: number): boolean { return this.lastKey > mark; }
   stoppedSince(mark: number): boolean { return this.lastStop > mark; }
@@ -1290,6 +1297,20 @@ describe("a released item's typing", () => {
     const textWorking = sidecar();
     expect(await text(textWorking, { writerState: 'working' })).toMatchObject({ kind: 'typed', state: 'next_step' });
     expect(textWorking.agentFresh).toEqual([true]);
+  });
+
+  /* Claude Code attaches an image path only inside a bracketed paste. */
+  it("types a Chat send's image path in the tab's read folder as a paste, and any other send's as keys", async () => {
+    const folder = '/Users/me/.cowork/library/p1/images';
+    const path = `'${folder}/0b6c.png'`;
+    const chat = sidecar();
+    chat.terminal!.folders = [folder];
+    expect(await text(chat, { text: `look ${path} here`, pastesImagePaths: true })).toMatchObject({ kind: 'typed' });
+    expect(chat.terminal!.written.join('')).toContain(`\x1b[200~${path}\x1b[201~`);
+    const other = sidecar();
+    other.terminal!.folders = [folder];
+    expect(await text(other, { text: `look ${path} here` })).toMatchObject({ kind: 'typed' });
+    expect(other.terminal!.written.join('')).not.toContain('\x1b[200~');
   });
 
   /* The last poll can predate a dialog that opened since, or the answer that
