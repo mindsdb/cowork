@@ -979,7 +979,7 @@ export function fetchVoiceStatus(): Promise<{ available: boolean; failed?: boole
 /** The browser's SDP offer in, the answer out (`{ session: { id }, transport: { sdp } }`). `mode` 'dictation' only listens. */
 export function startVoiceSession(sdp: string, voice?: string | null, mode?: string | null): Promise<any>;
 /** One step of the call's operator: resolves to the model's next turn (`{ content, tool_calls }`). */
-export function voiceOperate(messages: unknown[], snapshot: unknown, widgets?: unknown, callContext?: unknown, taskState?: unknown): Promise<any>;
+export function voiceOperate(messages: unknown[], snapshot: unknown, widgets?: unknown, taskState?: unknown): Promise<any>;
 export interface DecideCall { id: string; name: string; arguments: Record<string, any>; p: number }
 export function decide(args: { tools: unknown[]; state: unknown; images?: string[]; model?: string; threshold?: number; purpose?: string; signal?: AbortSignal }): Promise<{ tool_calls: DecideCall[]; ms?: number; model?: string; fast_path?: boolean }>;
 export function toolCallsOf(answer: unknown): DecideCall[];

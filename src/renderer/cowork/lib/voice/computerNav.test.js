@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MAX_NONE, MAX_STEPS, STEP_FORMAT, candidateLine, needsConfirmation, runComputerTask, stepState, stepTools } from './computerNav';
+import { MAX_NONE, MAX_STEPS, STEP_FORMAT, candidateLine, needsConfirmation, runComputerTask, stepState } from './computerNav';
 import { createTaskState } from './taskState';
 
 const CANDIDATES = [
@@ -40,13 +40,17 @@ describe('needsConfirmation', () => {
   });
 });
 
-describe('stepTools and stepState', () => {
-  it('match the server step tools: targets are the candidate ids, typing only with inputs', () => {
-    const tools = stepTools(observation(), ['contact']);
-    expect(tools.map((t) => t.function.name)).toEqual(['click', 'type', 'press_key', 'scroll', 'done', 'ask_person']);
-    expect(tools[0].function.parameters.properties.target.oneOf.map((o) => o.const)).toEqual(['c1', 'c2', 'c3']);
-    expect(tools[1].function.parameters.properties.input.enum).toEqual(['contact']);
-    expect(stepTools(observation([]), []).map((t) => t.function.name)).toEqual(['press_key', 'done', 'ask_person']);
+describe('stepState', () => {
+  it('keeps to the voice_step limits: 25 controls, 8 input names, 9 last steps', () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ ...CANDIDATES[1], id: `c${i + 1}`, label: `Row ${i}` }));
+    const inputs = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`in${i}`, 'v']));
+    const t = createTaskState({ text: 'x', inputs });
+    for (let i = 0; i < 12; i += 1) t.addStep({ action: 'scroll', target_label: 'List', result: 'ok' });
+    const state = stepState(t.get(), observation(many));
+    expect(state.controls).toHaveLength(25);
+    expect(state.inputs).toHaveLength(8);
+    expect(state.last_steps).toHaveLength(9);
+    expect(state.last_steps.at(-1)).toBe('12. scroll "List": ok');
   });
 
   it('describe a control as the server does', () => {
@@ -77,7 +81,9 @@ describe('runComputerTask', () => {
       ['click', 'Contacts', 'ok'], ['type', 'Search', 'ok'], ['press_key', 'return', 'ok'],
     ]);
     expect(nav).toHaveBeenCalledWith('act', expect.objectContaining({ action: 'type', target: 'c1', text: 'Ana' }));
-    expect(decide.mock.calls[0][0].purpose).toBe('computer_step');
+    // The server builds the step tools from the state: none are sent.
+    expect(decide.mock.calls[0][0].purpose).toBe('voice_step');
+    expect(decide.mock.calls[0][0]).not.toHaveProperty('tools');
     // The decision never sees what an input holds.
     expect(JSON.stringify(decide.mock.calls.map((c) => c[0].state))).not.toContain('"Ana"');
     expect(record).toHaveBeenCalledTimes(4);
@@ -209,7 +215,8 @@ describe('runComputerTask', () => {
     const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c2' }, 0.4)).mockResolvedValueOnce(call('done'));
     await runComputerTask(task(), { nav, decide, frames: true });
     expect(nav).toHaveBeenCalledWith('capture', {});
-    expect(decide.mock.calls[1][0].images).toEqual(['data:image/jpeg;base64,QUJD']);
+    expect(decide.mock.calls[1][0]).toMatchObject({ purpose: 'voice_step', images: ['data:image/jpeg;base64,QUJD'] });
+    expect(decide.mock.calls[1][0]).not.toHaveProperty('tools');
   });
 
   it('with frames off (phase 1), never captures', async () => {

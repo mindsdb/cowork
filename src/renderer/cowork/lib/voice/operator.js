@@ -35,17 +35,16 @@ function asCall(call) {
  * Resolves with what to say. `snapshot()` describes the screen now; it is read
  * every round, so it sees what the previous round's actions changed. So is
  * `widgets()`, when given: the inline artifacts and widgets live on screen
- * (screenWidgets.js), sent beside the snapshot. And `callContext()`, when
- * given: the same screen as fields (callContextOf), which the server's quick
- * routing reads instead of the snapshot's words (ENG-5766). And `taskState()`,
- * when given: the running computer task, compact (taskState.js), or null.
+ * (screenWidgets.js), sent beside the snapshot. And `taskState()`, when
+ * given: the running computer task, compact (taskState.js), or null, for
+ * the operator's context (ENG-5770).
  *
  * A turn's tool calls may come from the model or from the server's quick
  * router (ids `jev_…`: `hang_up`, or `ask_anton` with a task id or "new"); both
  * run the same way.
  */
 export async function runOperator({
-  request, history, snapshot, widgets = null, callContext = null, taskState = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
+  request, history, snapshot, widgets = null, taskState = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
 }) {
   const exchange = [{ role: 'user', content: fitRequest(request) }];
   const settle = (said) => {
@@ -55,8 +54,7 @@ export async function runOperator({
   for (let round = 0; round < maxRounds; round += 1) {
     const messages = [...history, ...exchange].slice(-MAX_HISTORY);
     let turn;
-    if (taskState) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, callContext ? callContext() : undefined, taskState() || undefined);
-    else if (callContext) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, callContext());
+    if (taskState) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState() || undefined);
     else turn = await (widgets ? operate(messages, snapshot(), widgets()) : operate(messages, snapshot()));
     const calls = turn?.tool_calls || [];
     if (!calls.length) return settle(String(turn?.content || '').trim() || 'Done.');
@@ -77,23 +75,6 @@ export async function runOperator({
 }
 
 export const isRunning = (task) => (task.messages || []).some((m) => m.role === '_streaming');
-
-/**
- * The voice operator's `call_context` (ENG-5766): what describeScreen says
- * about where the person is and the call's work, as fields. `route` is
- * "task", "project", "home" or the app's other route name.
- */
-export function callContextOf({ route, currentTask, selectedProject, callTaskId = null, callBusy = false }) {
-  let where = route || 'home';
-  if (route === 'task') where = currentTask ? 'task' : 'home';
-  else if (route === 'projects') where = selectedProject ? 'project' : 'projects';
-  return {
-    route: where,
-    task_id: route === 'task' && currentTask?.id ? String(currentTask.id) : null,
-    call_task_id: callTaskId ? String(callTaskId) : null,
-    call_busy: Boolean(callBusy),
-  };
-}
 
 /**
  * What the operator is told about the screen: where the person is, an open

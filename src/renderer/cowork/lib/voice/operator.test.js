@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../api', () => ({ voiceOperate: vi.fn() }));
 
-import { callContextOf, describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, runOperator } from './operator';
+import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, runOperator } from './operator';
 
 describe('the voice operator', () => {
   it('runs the calls in order, sends their results back and returns what to say', async () => {
@@ -218,32 +218,7 @@ describe('findTasks (ENG-4631)', () => {
   });
 });
 
-describe('the call context and quick-routed turns (ENG-5766)', () => {
-  it('is the screen as fields', () => {
-    expect(callContextOf({ route: 'task', currentTask: { id: 't1' }, callTaskId: 't1', callBusy: true }))
-      .toEqual({ route: 'task', task_id: 't1', call_task_id: 't1', call_busy: true });
-    expect(callContextOf({ route: 'home', currentTask: { id: 't1' } }))
-      .toEqual({ route: 'home', task_id: null, call_task_id: null, call_busy: false });
-    expect(callContextOf({ route: 'projects', selectedProject: { name: 'Sales' }, callTaskId: 't2' }))
-      .toEqual({ route: 'project', task_id: null, call_task_id: 't2', call_busy: false });
-    expect(callContextOf({ route: 'task', currentTask: null }).route).toBe('home');
-    expect(callContextOf({ route: 'scheduled' }).route).toBe('scheduled');
-  });
-
-  it('sends it every round, read fresh', async () => {
-    const operate = vi.fn()
-      .mockResolvedValueOnce({ tool_calls: [{ id: 'a', name: 'open_task', arguments: { task_id: 't1' } }] })
-      .mockResolvedValueOnce({ content: 'Opened.', tool_calls: [] });
-    let route = 'home';
-    const actions = { open_task: vi.fn(() => { route = 'task'; return 'Opened.'; }) };
-    await runOperator({
-      request: 'Open it.', history: [], snapshot: () => 'Home', actions, operate,
-      callContext: () => callContextOf({ route, currentTask: route === 'task' ? { id: 't1' } : null }),
-    });
-    expect(operate.mock.calls[0][3]).toMatchObject({ route: 'home', task_id: null });
-    expect(operate.mock.calls[1][3]).toMatchObject({ route: 'task', task_id: 't1' });
-  });
-
+describe('quick-routed turns and the computer task (ENG-5766, ENG-5770)', () => {
   it("runs the quick router's calls like the model's: ask_anton in a new task, and hang_up", async () => {
     const operate = vi.fn()
       .mockResolvedValueOnce({ content: '', tool_calls: [{ id: 'jev_1', name: 'ask_anton', arguments: { request: 'Book a hotel.', task_id: 'new' } }] })
@@ -252,21 +227,21 @@ describe('the call context and quick-routed turns (ENG-5766)', () => {
       .mockResolvedValueOnce({ content: 'Bye.', tool_calls: [] });
     const actions = { ask_anton: vi.fn(async () => 'Sent to Anton in a new task.'), hang_up: vi.fn(() => 'Hanging up.') };
     const history = [];
-    await runOperator({ request: 'Book a hotel.', history, snapshot: () => 'Home', actions, operate, callContext: () => ({}) });
-    await runOperator({ request: 'Bye.', history, snapshot: () => 'Home', actions, operate, callContext: () => ({}) });
+    await runOperator({ request: 'Book a hotel.', history, snapshot: () => 'Home', actions, operate });
+    await runOperator({ request: 'Bye.', history, snapshot: () => 'Home', actions, operate });
     expect(actions.ask_anton).toHaveBeenCalledWith({ request: 'Book a hotel.', task_id: 'new' });
     expect(actions.hang_up).toHaveBeenCalledWith({});
     expect(history.find((m) => m.role === 'tool' && m.tool_call_id === 'jev_1').content).toBe('Sent to Anton in a new task.');
   });
 
-  it('sends the running computer task beside the call context (ENG-5770)', async () => {
+  it('sends the running computer task, read each round (ENG-5770)', async () => {
     const operate = vi.fn(async () => ({ content: 'Going.', tool_calls: [] }));
     await runOperator({
       request: 'How is it going?', history: [], snapshot: () => 'Home', actions: {}, operate,
-      callContext: () => ({ route: 'home' }), taskState: () => ({ objective: 'x', status: 'running' }),
+      taskState: () => ({ objective: 'x', status: 'running' }),
     });
     await runOperator({ request: 'Hi.', history: [], snapshot: () => 'Home', actions: {}, operate, taskState: () => null });
-    expect(operate.mock.calls[0].slice(3)).toEqual([{ route: 'home' }, { objective: 'x', status: 'running' }]);
-    expect(operate.mock.calls[1].slice(3)).toEqual([undefined, undefined]);
+    expect(operate.mock.calls[0].slice(3)).toEqual([{ objective: 'x', status: 'running' }]);
+    expect(operate.mock.calls[1].slice(3)).toEqual([undefined]);
   });
 });

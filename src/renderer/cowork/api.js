@@ -3637,7 +3637,7 @@ async function zdrNoted(request) {
 /* One step of the voice call's operator: the call's history and what is on
    screen in, the model's next turn ({content, tool_calls: [{id, name,
    arguments}]}) out. The app runs the calls (lib/voice/operator.js). */
-export async function voiceOperate(messages, snapshot, widgets, callContext, taskState) {
+export async function voiceOperate(messages, snapshot, widgets, taskState) {
   // The actions on this computer the operator may offer (ENG-5766): only the
   // desktop app on a Mac has any. None is no field, as an older client sends.
   const capabilities = host.computerCapabilities?.() || [];
@@ -3650,8 +3650,6 @@ export async function voiceOperate(messages, snapshot, widgets, callContext, tas
     // lib/voice/screenWidgets.js), when the caller reads them.
     body: JSON.stringify({
       messages, snapshot, widgets, ...(capabilities.length ? { capabilities } : {}),
-      // Where the person is and the call's work, as fields (operator.js callContextOf).
-      ...(callContext ? { call_context: callContext } : {}),
       // The running computer task, compact (ENG-5770, lib/voice/taskState.js).
       ...(taskState ? { task_state: taskState } : {}),
       timezone: localTimeZone() || undefined,
@@ -3660,8 +3658,9 @@ export async function voiceOperate(messages, snapshot, widgets, callContext, tas
   }));
 }
 
-/* The tool router (ENG-5770, cowork-server POST /decide): `tools` (OpenAI
-   tool schemas) and `state` in, the decision model's pick out as
+/* The tool router (ENG-5770, cowork-server POST /decide): a `purpose` whose
+   tools the server holds ("voice_intent", "voice_step") or your own `tools`
+   (OpenAI tool schemas), never both, and `state` in; the decision model's pick out as
    {tool_calls: [{id, name, arguments, p}], ms, model, fast_path}. No call
    means nothing cleared the threshold: the caller decides what then.
    `images` (data URLs) only once the server takes frames (phase 2). */

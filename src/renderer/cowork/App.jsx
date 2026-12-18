@@ -222,7 +222,7 @@ import { callSnapshot } from './lib/voice/callSnapshot';
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
-import { callContextOf, describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
+import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
@@ -5875,11 +5875,7 @@ function AppCore() {
         .filter((w) => w.needs.length),
     }),
     widgets: widgetsOnScreen,
-    // The same screen as fields, for the server's quick routing (ENG-5766).
-    callContext: () => callContextOf({
-      ...callScreenRef.current, callTaskId: callTaskIdRef.current, callBusy: callWorkRef.current.busy(),
-    }),
-    // The running computer task, for the server's intent (ENG-5770).
+    // The running computer task, for the operator's context (ENG-5770).
     taskState: () => computerTasksRef.current.state(),
     actions: callActions,
   });
