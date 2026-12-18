@@ -358,6 +358,28 @@ it("draws an agent's label in bold at the start of the block it added, and moves
   expect(screen.getByText('Keep the timeout.')).toBeVisible();
 });
 
+it('draws an image the description links from the project\'s Library, not only its alt text', async () => {
+  const note = { ...summary, version: 2, body_markdown: 'Describe what the screenshot shows\n\n![shot](../images/0b6c.png)' };
+  const asked: string[] = [];
+  vi.mocked(authFetch).mockImplementation(async (url) => {
+    if (!String(url).includes('/files/')) return json(note);
+    asked.push(String(url).split('/files/')[1]);
+    return new Response(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }), { status: 200 });
+  });
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = () => 'blob:shot';
+    static revokeObjectURL = () => {};
+  });
+  try {
+    render(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} />);
+    const image = await screen.findByRole('img', { name: 'shot' });
+    expect(image.getAttribute('src')).toBe('blob:shot');
+    expect(asked).toEqual(['images/0b6c.png']);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 /* A code block under the person's paragraph has no place for a label in the
    Markdown, so the reader draws the label as a paragraph of its own before it. */
 it("draws the label of a block with no place for one in its Markdown right before that block", async () => {

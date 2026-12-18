@@ -16,6 +16,10 @@
  * its panel's do. Ultracode needs an effort to ride on, so the composer
  * never saves it with Default effort, and asks for an effort instead.
  *
+ * An image pasted or dropped into the box goes into the project's Library,
+ * and its quoted path into the text (chatImages.ts), which the queue types
+ * as a paste. Send waits while an image saves.
+ *
  * Desktop main keeps the unsent text (chatDrafts.ts) while the agent runs or
  * can resume. An agent that ended for good keeps its box, for words the
  * queue returns, but sends nothing and keeps no text.
@@ -32,6 +36,7 @@ import { draftHolds, FAILURE_LINES, REFUSAL_LINES, sendFootText, type SendFootLi
 import { SendQueueList } from '../queue/SendQueueList';
 import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
+import { useChatImages } from './chatImages';
 import { chatDraftStore, useChatDraft } from './chatDrafts';
 import { saveSessionPicks, type SessionPicksRefusal } from './sessionPicks';
 
@@ -49,6 +54,9 @@ export interface HostedAgentComposerProps extends StartCatalog {
   row: InboxAgent | null | undefined;
   /* The agent's tab in this run, whose go's pick shows until the row loads. */
   hosted: HostedAgentInfo | null;
+  /* The project whose Library stores a pasted or dropped image, or null
+     while the page doesn't know it, when the box takes no image. */
+  projectId: string | null;
 }
 
 /* What the picks' line says: the agent takes the saved picks at its next
@@ -89,7 +97,9 @@ function agentPicks(harness: HostedHarness, row: InboxAgent | null | undefined, 
   };
 }
 
-export function HostedAgentComposer({ sessionId, harness, agentName, live, picksHeld, row, hosted, models, modelMeta }: HostedAgentComposerProps) {
+export function HostedAgentComposer({
+  sessionId, harness, agentName, live, picksHeld, row, hosted, projectId, models, modelMeta,
+}: HostedAgentComposerProps) {
   const { t } = useTranslation('factory');
   const draft = useChatDraft(sessionId, live);
   const loading = draft.status === 'loading';
@@ -101,6 +111,10 @@ export function HostedAgentComposer({ sessionId, harness, agentName, live, picks
      clear after a send. */
   const inFlight = useRef<Promise<void> | null>(null);
   const [settled, setSettled] = useState(0);
+  /* A stored image's path joins the box's text after what the user typed. */
+  const images = useChatImages(live ? projectId : null, (text) => {
+    setPrefill(current => ({ text, bump: (current?.bump ?? 0) + 1, append: true, generation: draft.generation }));
+  });
 
   /* Text that came back to this agent's Chat box goes into its draft, after
      what the user typed, with the line of the last to come. Words the draft
@@ -217,9 +231,10 @@ export function HostedAgentComposer({ sessionId, harness, agentName, live, picks
       && picksLine.picks.ultracode === pick.ultracode ? 'nextResume' : null)
     : picksLine ? PICKS_FAILURE_LINES[picksLine.kind] : null);
 
-  return <footer className="factory-hosted-chat__composer chat-column">
+  return <footer className="factory-hosted-chat__composer chat-column"
+    onPasteCapture={images.onPasteCapture} onDragOverCapture={images.onDragOverCapture} onDropCapture={images.onDropCapture}>
     <Composer key={`${sessionId}:${draft.generation}`} placeholder={t('agent.chatView.composer.placeholder', { agent: agentName })}
-      canSend={text => live && Boolean(text.trim())} onSend={send} disabled={loading}
+      canSend={text => live && !images.saving && Boolean(text.trim())} onSend={send} disabled={loading}
       prefill={prefill?.generation === draft.generation ? prefill : null} hideMeta hideUsage
       draftKey={sessionId} draftStore={chatDraftStore}
       modelControl={<span className="flex min-w-0 items-center justify-end gap-1">
@@ -227,6 +242,9 @@ export function HostedAgentComposer({ sessionId, harness, agentName, live, picks
           flexibleUltracode={flexibleUltracode} disabled={picksOff} models={models} modelMeta={modelMeta} />
       </span>} />
     <SendQueueList sessionId={sessionId} session={row} className="factory-send-queue--chat" />
+    <p role="status" className={'factory-hosted-chat__foot' + (!images.line ? '' : images.line.kind === 'refused' ? ' text-warning-text' : ' text-ink-3')}>
+      {images.line?.text}
+    </p>
     {/* Mounted throughout, so a screen reader hears each line when it comes. */}
     <p role="status" className={'factory-hosted-chat__foot ' + (footLine?.kind === 'typed' ? 'text-ink-3' : 'text-warning-text')}>
       {footLine && sendFootText(t, footLine, agentName)}

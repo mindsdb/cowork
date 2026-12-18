@@ -1075,6 +1075,16 @@ export interface GoCheckPick {
      Anton go, which the sidecar starts with its own environment. Required: an
      answer without it comes from a sidecar older than this desktop. */
   readonly library_folders: readonly string[];
+  /* Mirrored as GoCheckAnswer.read_folders in cowork-server's
+     cowork/factory/contract.py. The folders the agent reads and never
+     writes, each by its real path: the project's Library `images/`, which
+     holds the images pasted or dropped into its work item, its Terminal and
+     its Chat. Desktop main gives a Claude Code tab one read rule per folder
+     (buildSessionSettings in src/main/factory/session-settings.ts). The
+     sidecar leaves the field out when the list is empty, and desktop main
+     reads a missing field as an empty list (parseReadFolders in
+     src/main/factory/launch-client.ts). */
+  readonly read_folders: readonly string[];
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -1358,6 +1368,10 @@ interface RelaunchAnswerFields {
      cowork/factory/contract.py. As GoCheckPick's, read when the relaunch
      writes. */
   readonly library_folders: readonly string[];
+  /* Mirrored as RelaunchAnswer.read_folders in cowork-server's
+     cowork/factory/contract.py. As GoCheckPick's, read before the relaunch
+     writes. */
+  readonly read_folders: readonly string[];
   /* The agent's current pick, which a fresh session starts with. */
   readonly model: string | null;
   /* Whether the newest conversation has nothing to resume: a first start, or
@@ -3963,6 +3977,11 @@ export interface ProjectSharedContextWrite {
    folders one Project lists, and the longest path one may have. */
 export const EXTRA_FOLDERS_MAX = 16;
 export const EXTRA_FOLDER_MAX_CHARS = 1024;
+
+/* The most read folders one launch answer may name. The sidecar sends one,
+   the project's Library `images/` folder, and sets no bound of its own, so
+   desktop main refuses an answer that names more than a few. */
+export const READ_FOLDERS_MAX = 4;
 
 /* Mirrored as ExtraFolderRefusalCode in cowork-server's
    cowork/factory/contract.py. Why Save refused a folder, in the order Save

@@ -1368,6 +1368,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       running: () => true,
       planGoCommand: () => null,
       planGoTyped: () => {},
+      readFolders: () => [],
       inputHold: async () => null,
       watchRestore: () => () => {},
       promptInput: (context) => counter.promptInput(SESSION, { ...context, permissionMode: null }),

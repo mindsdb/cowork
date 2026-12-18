@@ -568,32 +568,42 @@ export interface PastedImage {
   media_type: PastedImageMediaType;
 }
 
+/* An image stored where no page exists yet, as the sidecar's `ProjectImage`
+   holds it: a pasted image's fields, with `link` as a work item's note page
+   under `note/` writes it, `../images/<name>`, and the image file's absolute
+   path on this computer, for a surface that hands the image to an agent by
+   its path. */
+export interface ProjectImage extends PastedImage {
+  absolute_path: string;
+}
+
 /* What an image upload did: `stored` it, or the sidecar refused it for a
-   reason the page names on its own. `too_large`: the image is over
+   reason the window names on its own. `too_large`: the image is over
    LIBRARY_MAX_FILE_BYTES (413). `unsupported`: its bytes are no PNG, JPEG,
    GIF or WebP (415). */
-export type PageImageUpload =
-  | { ok: true; image: PastedImage }
+export type ImageUpload<Image extends PastedImage> =
+  | { ok: true; image: Image }
   | { ok: false; refusal: 'too_large' | 'unsupported' };
+export type PageImageUpload = ImageUpload<PastedImage>;
+export type ProjectImageUpload = ImageUpload<ProjectImage>;
 
-/* Stores an image the user pasted into the page under `images/` in the
-   page's project Library folder. The sidecar names the file and never reads
-   the upload's own name. Any refusal but the two PageImageUpload names
-   throws LibraryHttpError, as the page's other writes do: 404 for a page
-   gone or in the Trash, 403 `window_proof_required`, 409 with the code
-   `images_folder_link`, `images_folder_read_only`,
-   `images_folder_not_a_folder` or `images_folder_missing`, the last while
-   the project's own Library folder, which holds its images, isn't there,
-   and 507 `disk_full`. A 404's string `detail` is the error's reason: the
-   sidecar's own is `not_found`, and a sidecar older than the route answers
-   the router's `Not Found`. A 10 MiB body takes longer to send than a save,
-   so the upload waits 30 seconds. */
-export async function uploadPageImage(pageId: string, file: Blob): Promise<PageImageUpload> {
+/* Posts an image as the form field `file` to an images route, and answers
+   what it stored, whose `fields` must each be a string that isn't empty.
+   Any refusal but the two ImageUpload names throws LibraryHttpError, as the
+   Library's other writes do: 404 for a page or project gone, 403
+   `window_proof_required`, 409 with the code `images_folder_link`,
+   `images_folder_read_only`, `images_folder_not_a_folder` or
+   `images_folder_missing`, the last while the project's own Library folder,
+   which holds its images, isn't there, and 507 `disk_full`. A 404's string
+   `detail` is the error's reason: the sidecar's own is `not_found`, and a
+   sidecar older than the route answers the router's `Not Found`. A 10 MiB
+   body takes longer to send than a save, so the upload waits 30 seconds. */
+async function postImage<Image extends PastedImage>(
+  path: string, file: Blob, fields: readonly (keyof Image & string)[],
+): Promise<ImageUpload<Image>> {
   const form = new FormData();
   form.append('file', file);
-  const response = await authFetch(BASE + pagePath(pageId) + '/images', {
-    method: 'POST', body: form, signal: AbortSignal.timeout(30_000),
-  });
+  const response = await authFetch(BASE + path, { method: 'POST', body: form, signal: AbortSignal.timeout(30_000) });
   if (response.status === 413) return { ok: false, refusal: 'too_large' };
   if (response.status === 415) return { ok: false, refusal: 'unsupported' };
   if (response.status === 404) {
@@ -601,9 +611,28 @@ export async function uploadPageImage(pageId: string, file: Blob): Promise<PageI
     throw new LibraryHttpError(404, null, typeof detail === 'string' ? detail : null);
   }
   if (!response.ok) throw await refusal(response);
-  const image: PastedImage = await response.json();
-  if (typeof image.link !== 'string' || image.link === '') throw new Error('Library returned no image link');
+  const image: Image = await response.json();
+  for (const field of fields) {
+    if (typeof image[field] !== 'string' || image[field] === '') throw new Error(`Library returned no image ${field}`);
+  }
   return { ok: true, image };
+}
+
+/* Stores an image the user pasted or dropped into the page under `images/`
+   in the page's project Library folder, as postImage() says. The sidecar
+   names the file and never reads the upload's own name. Its 404 is a page
+   gone or in the Trash. */
+export function uploadPageImage(pageId: string, file: Blob): Promise<PageImageUpload> {
+  return postImage<PastedImage>(pagePath(pageId) + '/images', file, ['link']);
+}
+
+/* Stores an image under `images/` in the project's Library folder, for a
+   surface with no page yet, such as the Start box or an agent's terminal, as
+   postImage() says. Its 404 is a project the sidecar doesn't hold. */
+export function uploadProjectImage(projectId: string, file: Blob): Promise<ProjectImageUpload> {
+  return postImage<ProjectImage>(
+    '/factory/library/projects/' + encodeURIComponent(projectId) + '/images', file, ['link', 'absolute_path'],
+  );
 }
 
 /* Delete for good's body, the sidecar's `ArchivedPageDelete`: what the

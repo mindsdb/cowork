@@ -4,42 +4,20 @@ import {
   type Range, type TransactionSpec,
 } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
-import { LIBRARY_MAX_FILE_BYTES } from '../../../../shared/factory-contract';
-import { isWebAddress, selectionInCode } from '../../components/markdown/markdownCommands';
-import { extractClipboardFiles } from '../../lib/useFileDrop';
+import { inCodeAt, selectionInCode } from '../../components/markdown/markdownCommands';
+import { dragHasFiles } from '../../lib/useFileDrop';
+import {
+  droppedImageFiles, imageLink, imageRefusalText, overImageLimit, pastedImageFiles, pastesOnlyImages, type ImageAction, type ImagePhrases,
+  type PageImageUploadResult, type TransferImages,
+} from './imageIntake';
 import './page-image-paste.css';
 
-/* What the page made of one pasted image. `ok`: the Library stored it, and
-   `link` is the link the page writes to it, relative to the page's folder.
-   `too_large`: it is over LIBRARY_MAX_FILE_BYTES. `unsupported`: it is no
-   PNG, JPEG, GIF or WebP. `failed`: any other failure, which `reason` names
-   in the user's words, or null when nothing named it. */
-export type PageImageUploadResult =
-  | { ok: true; link: string }
-  | { ok: false; refusal: 'too_large' | 'unsupported' }
-  | { ok: false; refusal: 'failed'; reason: string | null };
-
-/* The words the editor shows around a pasted image, in the user's language. */
-export interface PageImagePhrases {
-  /* Shows where the image goes while it uploads. */
-  saving: string;
-  /* The refusal of an image over LIBRARY_MAX_FILE_BYTES, which names its size in bytes. */
-  tooLarge(size: number): string;
-  /* The refusal of an image the Library can't store as a PNG, JPEG, GIF or WebP. */
-  unsupported: string;
-  /* Any other failure, with its reason, or null when nothing named one. */
-  failed(reason: string | null): string;
-  /* The refusal of a paste inside code, which uploads nothing. */
-  inCode: string;
-  /* The block under a stored image's link: its clipboard name and its size in bytes. */
-  pasted(name: string, size: number): string;
-}
-
 /*
- * The pastes of one edit that are still on their way, oldest first. Their
- * images upload one paste at a time, in the order they were pasted, so two
- * pastes at one place link in that order. A save that must carry their
- * links, and anything that replaces the editor's text, runs after() them.
+ * The pastes and drops of one edit that are still on their way, oldest
+ * first. Their images upload one paste or drop at a time, in the order they
+ * came, so two at one place link in that order. A save that must carry
+ * their links, and anything that replaces the editor's text, runs after()
+ * them.
  */
 export class PendingPastes {
   private readonly running = new Set<Promise<void>>();
@@ -70,9 +48,9 @@ export class PendingPastes {
 export interface PageImagePasteOptions {
   /* Stores one image. A rejection reads as a failure with no reason. */
   upload: (file: File) => Promise<PageImageUploadResult>;
-  /* The words, read at each paste, so a paste after a change of language
-     shows the new ones. */
-  phrases: () => PageImagePhrases;
+  /* The words of a paste or of a drop, read at each one, so one after a
+     change of language shows the new ones. */
+  phrases: (action: ImageAction) => ImagePhrases;
   /* Holds each paste of the edit until its last link is in the text. */
   pastes: PendingPastes;
   /* Called with the whole text when a link goes in after the editor's view
@@ -81,67 +59,6 @@ export interface PageImagePasteOptions {
      then, and the page's closing save waits for the pastes, so it sends
      this text. */
   closedText: (text: string) => void;
-}
-
-/* A size in bytes as the editor names it: whole kilobytes under one
-   megabyte, at least 1, and megabytes with at most one decimal once the
-   kilobytes round to 1024, both counted in 1024s. */
-export interface ImageSize {
-  unit: 'kilobytes' | 'megabytes';
-  /* The amount in that unit, in the locale's digits. */
-  value: string;
-}
-
-const KILOBYTE = 1024;
-const MEGABYTE = 1024 * 1024;
-
-/* `rounding` is `up` for a refused image's size, so a size over the limit
-   never reads as the limit itself. */
-export function imageSize(bytes: number, locale: string, rounding: 'nearest' | 'up' = 'nearest'): ImageSize {
-  const round = rounding === 'up' ? Math.ceil : Math.round;
-  const kilobytes = Math.max(1, round(bytes / KILOBYTE));
-  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format;
-  if (kilobytes < 1024) return { unit: 'kilobytes', value: format(kilobytes) };
-  return { unit: 'megabytes', value: format(round(bytes * 10 / MEGABYTE) / 10) };
-}
-
-/* The alt text of an image's Markdown link: its clipboard name without the
-   extension, with each backslash, square bracket, backtick, angle bracket
-   and inline mark that pairs up (`*`, `_`, `~`, `$`) escaped, so the name
-   can't end the alt text, escape what follows, or open a code span, a tag
-   or emphasis that runs into the next link. Each line break reads as a
-   space, since a link's text holds no blank line. A name with nothing left
-   is "image". */
-export function imageAltText(name: string): string {
-  const stem = name.replace(/\.[^.]*$/, '');
-  if (stem.trim() === '') return 'image';
-  return stem.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ').replace(/[\\[\]`<>*_~$]/g, '\\$&');
-}
-
-/* Whether the clipboard holds text the editor's own paste keeps beside its
-   images, so the paste goes to the editor's handlers: `text/plain` with a
-   line that names neither a file nor the `src` of an <img> in the HTML, or
-   `text/html` with text outside its <img> elements, as a spreadsheet's copy
-   of its cells holds beside a picture of them. Finder's copy of a file adds
-   the file's name as text, and Firefox's copy of an image adds the image's
-   address, which its HTML's <img> also holds. Safari's copy of an image adds
-   only the image's web address as text, with no HTML. A browser's image copy
-   otherwise holds only an <img>. The HTML is parsed in a document that never joins the
-   page, so nothing in it loads or runs. */
-function clipboardHoldsText(data: DataTransfer, files: readonly File[]): boolean {
-  const html = data.getData('text/html');
-  const body = html.trim() === '' ? null : new DOMParser().parseFromString(html, 'text/html').body;
-  const names = new Set(files.map(file => file.name));
-  for (const img of body?.querySelectorAll('img') ?? []) {
-    const src = img.getAttribute('src')?.trim();
-    if (src) names.add(src);
-  }
-  const lines = data.getData('text/plain').split(/\r\n|[\r\n]/).map(line => line.trim()).filter(line => line !== '');
-  if (!body && files.length === 1 && lines.length === 1 && isWebAddress(lines[0])) return false;
-  if (lines.some(line => !names.has(line))) return true;
-  if (!body) return false;
-  for (const hidden of body.querySelectorAll('script, style, template')) hidden.remove();
-  return (body.textContent ?? '').trim() !== '';
 }
 
 /* What the editor draws for a paste. `saving`: one mark per paste while any
@@ -338,17 +255,6 @@ function imageDecorations(state: EditorState) {
   return Decoration.set(ranges, true);
 }
 
-/* The red line of a refused image. */
-function refusalText(
-  result: Exclude<PageImageUploadResult, { ok: true }>, file: File, phrases: PageImagePhrases,
-): string {
-  switch (result.refusal) {
-    case 'too_large': return phrases.tooLarge(file.size);
-    case 'unsupported': return phrases.unsupported;
-    case 'failed': return phrases.failed(result.reason);
-  }
-}
-
 /* One editor view's side of its pastes. Once the view closes, no image
    still waiting is sent, and a link on its way goes into the text the view
    closed with, which closedText() hands to the page. A closed view gets no
@@ -384,13 +290,13 @@ class PasteTarget {
 
 let nextPaste = 0;
 
-/* Uploads one paste's images one at a time, in clipboard order, and writes
-   each stored image's link where the paste was, each after the one before it
+/* Uploads one paste's or drop's images one at a time, in the transfer's
+   order, and writes each stored image's link where the paste was, each after the one before it
    on a line of its own. The caret at that place moves past each link. Every
    outcome lands in the editor, and a rejected upload reads as a failure, so
    the returned promise never rejects. */
 async function uploadImages(
-  target: PasteTarget, paste: number, files: readonly File[], phrases: PageImagePhrases, options: PageImagePasteOptions,
+  target: PasteTarget, paste: number, files: readonly File[], phrases: ImagePhrases, options: PageImagePasteOptions,
 ): Promise<void> {
   for (const file of files) {
     if (target.closed) break;
@@ -402,7 +308,7 @@ async function uploadImages(
     }
     if (!result.ok) {
       const id = nextRefusal++;
-      target.dispatch({ effects: imageRefused.of({ paste, id, text: refusalText(result, file, phrases) }) });
+      target.dispatch({ effects: imageRefused.of({ paste, id, text: imageRefusalText(result, file, phrases) }) });
       setTimeout(() => {
         if (!target.closed) target.dispatch({ effects: refusalReleased.of(id) });
       }, REFUSAL_HOLD_MS);
@@ -412,14 +318,14 @@ async function uploadImages(
     const saving = savingMark(state.field(imageMarks), paste);
     if (!saving) continue;
     const before = saving.linked ? state.lineBreak : '';
-    const link = `![${imageAltText(file.name)}](${result.link})`;
+    const link = imageLink(file.name, result.link);
     const changes = state.changes({ from: saving.at, insert: before + link });
     target.dispatch({
       changes,
       selection: state.selection.map(changes, 1),
       effects: imageLinked.of({
         paste, from: saving.at + before.length, to: saving.at + before.length + link.length,
-        text: phrases.pasted(file.name, file.size),
+        text: phrases.stored(file.name, file.size),
       }),
       annotations: ownLink.of(true),
       userEvent: 'input.paste',
@@ -428,40 +334,70 @@ async function uploadImages(
   target.dispatch({ effects: pasteEnded.of(paste) });
 }
 
-/* Starts a paste of image files at the selection. An image over
+/* Where a paste or a drop puts its images: the text it replaces, which a
+   drop leaves empty, and whether that place is inside code. */
+interface ImagePlace {
+  from: number;
+  to: number;
+  inCode: boolean;
+}
+
+/* Starts a paste or a drop of image files at `place`. An image over
    LIBRARY_MAX_FILE_BYTES, which the sidecar refuses with 413, is refused
-   here and never sent. A paste over a selection replaces it once an image of
-   it is sent, as any other paste does, and a paste whose every image is
-   refused changes no text. The rest uploads once the pastes before it end. */
-function pasteImages(target: PasteTarget, files: readonly File[], options: PageImagePasteOptions): void {
-  const phrases = options.phrases();
+   here and never sent, and the files beside the images that are no image
+   are refused in one line. A paste over a selection replaces it once an
+   image of it is sent, as any other paste does, and a paste whose every
+   image is refused changes no text. The rest uploads once the pastes and
+   drops before it end. */
+function pasteImages(
+  target: PasteTarget, found: Extract<TransferImages, { kind: 'images' }>, place: ImagePlace, phrases: ImagePhrases,
+  options: PageImagePasteOptions,
+): void {
   const paste = nextPaste++;
-  const { from, to } = target.state.selection.main;
-  const sent = files.filter(file => file.size <= LIBRARY_MAX_FILE_BYTES);
+  const { from, to } = place;
+  const sent = found.images.filter(file => !overImageLimit(file));
   const marks: ImageMark[] = sent.length > 0
     ? [{ kind: 'saving', paste, at: from, linked: false, text: phrases.saving }]
     : [];
-  for (const file of files) {
-    if (file.size > LIBRARY_MAX_FILE_BYTES) marks.push(refusedMark(from, phrases.tooLarge(file.size), false));
+  for (const file of found.images) {
+    if (overImageLimit(file)) marks.push(refusedMark(from, phrases.tooLarge(file.size), false));
   }
+  if (found.others.length > 0) marks.push(refusedMark(from, phrases.unsupported, false));
   const effects = pasteStarted.of(marks);
   target.dispatch(sent.length > 0 && from < to ? { changes: { from, to }, effects, userEvent: 'input.paste' } : { effects });
   if (sent.length > 0) options.pastes.add(() => uploadImages(target, paste, sent, phrases, options));
 }
 
-/* Takes a paste that carries only image files, in an editable editor,
-   before the Markdown editor's own paste handler, even when the clipboard
-   also holds the image's HTML, as a browser's image copy does. A paste that
-   carries text beside its images, as a spreadsheet's cells do, or a file
-   that is no image, as a Finder copy of a screenshot and a PDF does, goes
-   on to the editor's handlers, as does any other paste. Each image
-   uploads, shows "Saving image" where the paste was, and its Markdown link
+/* Takes a paste's or a drop's images at `place`. Images inside code are
+   refused, since a link there would read as code, and upload nothing. */
+function takeImages(
+  target: PasteTarget, found: Extract<TransferImages, { kind: 'images' }>, place: ImagePlace, phrases: ImagePhrases,
+  options: PageImagePasteOptions,
+): void {
+  if (place.inCode) target.dispatch({ effects: pasteStarted.of([refusedMark(place.from, phrases.inCode, false)]) });
+  else pasteImages(target, found, place, phrases, options);
+}
+
+/* Takes a paste or a drop of files in an editable editor, before the
+   Markdown editor's own handlers, as pastedImageFiles() and
+   droppedImageFiles() read them: a paste that carries files, even when the
+   clipboard also holds an image's HTML, as a browser's image copy does, or
+   a drop of files. A paste that carries text beside its
+   files, as a spreadsheet's cells do, goes on to the editor's handlers, as
+   does any paste or drop with no file, such as a drag of the editor's own
+   text. A paste goes where the selection is, and a drop where it lands. Each
+   image uploads, shows "Saving image" in its place, and its Markdown link
    goes there once the Library stored it, with a block under the link's line
-   that names the image. A refused image writes nothing and shows its reason
-   in a red line, which the next paste clears, and the next change too, once
-   a refusal that came after the paste has shown for REFUSAL_HOLD_MS. A
-   paste into code uploads nothing and says so in a red line, since a link
-   there would read as code. */
+   that names the image. A paste that carries any file that is no image,
+   as a Finder copy can, goes on to the editor's paste, which writes the
+   files' names. A drop with no image goes on to the editor's drop, which
+   inserts a text file's text; a drop that holds an image refuses the files
+   beside it that are no image. A refused image or file writes nothing and shows its reason in a red line, which the next paste
+   or drop clears, and the next change too, once a refusal that came after
+   the paste has shown for REFUSAL_HOLD_MS. An image into code uploads
+   nothing and says so in a red line. A drop takes the drop's own words,
+   since it is no paste. A drop of files stops at the editor, so the
+   window's guard and any file drop zone around the editor never see it. */
 export function pageImagePaste(options: PageImagePasteOptions): Extension {
   const targets = ViewPlugin.define(view => new PasteTarget(view, options.closedText));
   return [
@@ -471,20 +407,30 @@ export function pageImagePaste(options: PageImagePasteOptions): Extension {
     EditorView.decorations.compute([imageMarks], imageDecorations),
     Prec.high(EditorView.domEventHandlers({
       paste(event, view) {
-        const data = event.clipboardData;
-        if (!data || view.state.readOnly) return false;
-        const files = extractClipboardFiles(data);
-        if (files.length === 0 || files.some(file => !file.type.startsWith('image/'))
-          || clipboardHoldsText(data, files)) return false;
+        if (view.state.readOnly) return false;
+        const found = pastedImageFiles(event.clipboardData);
         const target = view.plugin(targets);
-        if (!target) return false;
+        if (!pastesOnlyImages(found) || !target) return false;
         event.preventDefault();
-        if (selectionInCode(view.state)) {
-          const at = view.state.selection.main.from;
-          view.dispatch({ effects: pasteStarted.of([refusedMark(at, options.phrases().inCode, false)]) });
-        } else {
-          pasteImages(target, files, options);
-        }
+        const { from, to } = view.state.selection.main;
+        takeImages(target, found, { from, to, inCode: selectionInCode(view.state) }, options.phrases('paste'), options);
+        return true;
+      },
+      dragover(event, view) {
+        if (view.state.readOnly || !dragHasFiles(event)) return false;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+        return true;
+      },
+      drop(event, view) {
+        if (view.state.readOnly) return false;
+        const found = droppedImageFiles(event.dataTransfer);
+        const target = view.plugin(targets);
+        if (found.kind !== 'images' || !target) return false;
+        event.preventDefault();
+        event.stopPropagation();
+        const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.head;
+        takeImages(target, found, { from: at, to: at, inCode: inCodeAt(view.state, at) }, options.phrases('drop'), options);
         return true;
       },
     })),

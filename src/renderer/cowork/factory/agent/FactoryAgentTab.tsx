@@ -412,7 +412,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
             watchCause={row?.watch_cause ?? null}
             terminalPrompt={terminalPromptLine(translateAgents, row?.line_code ?? null)} recordsDeleted={row ? row.records_deleted : null}
             store={load.snapshot ?? null} active={active && view === 'chat'} onOpenTerminal={openTerminal}
-            footer={<HostedAgentComposer sessionId={sessionId} harness={hostedChat} agentName={title} live={live}
+            footer={<HostedAgentComposer sessionId={sessionId} harness={hostedChat} agentName={title} live={live} projectId={projectId ?? null}
               picksHeld={flowAgent === 'coordinator' && running} row={row} hosted={hosted} models={models} modelMeta={modelMeta} />} />
           : <>
             {antonHandoffs.length > 0 && <div className="mx-[22px] mb-3">
@@ -435,7 +435,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           </>}
       </TabPanel>}
       {hasTerminal && <TabPanel value="terminal" keepMounted={terminalKept} className="factory-agent-tab__terminal-panel flex flex-1 flex-col [&[hidden]]:hidden">
-        {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} startAgain={trustStep ? startAgain : undefined} focused={focused && terminalVisible} />}
+        {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} startAgain={trustStep ? startAgain : undefined} focused={focused && terminalVisible}
+          projectId={projectId ?? null} />}
         {!hosted && registry === 'loading' && <p role="status" className="factory-agent-tab__empty">{t('loading', { ns: 'factoryLibrary' })}</p>}
         {stoppedTrustStep !== null && <TrustStep startAgain={startAgain} resumes={stoppedTrustStep.intent === 'resume'} />}
         {!hosted && registry === 'loaded' && stoppedTrustStep === null && <p role="status" className="factory-agent-tab__empty">{t('agent.terminalUnavailable')}</p>}

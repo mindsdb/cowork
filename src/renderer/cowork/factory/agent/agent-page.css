@@ -16,6 +16,17 @@
   font: 400 12px/1.5 var(--font-sans);
 }
 
+/* The line above an agent's Terminal while an image pasted or dropped into
+   it saves, or when it isn't added (terminalImages.ts). */
+.factory-agent__image-line {
+  margin: 0 22px 6px;
+  font: 400 12px/1.5 var(--font-sans);
+}
+
+.factory-agent__image-line:empty {
+  display: none;
+}
+
 /* A Codex picker's hint: a note like the one above it, then the go's start
    line with Copy. */
 .factory-agent__pick-hint {

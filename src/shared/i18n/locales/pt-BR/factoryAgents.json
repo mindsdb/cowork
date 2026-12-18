@@ -284,5 +284,8 @@
     "replaces": "Substitui a linha de {agent}",
     "reconnecting": "{agent} inicia quando o Cowork reconectar. Tente novamente depois.",
     "endAndRunAgain": "Encerrar e executar novamente"
+  },
+  "terminalImage": {
+    "pathRefused": "A imagem foi salva, mas o caminho da pasta contém um caractere que não pode ser digitado, por isso ela não foi adicionada."
   }
 }

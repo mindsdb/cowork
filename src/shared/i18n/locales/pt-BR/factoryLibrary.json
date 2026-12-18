@@ -248,6 +248,21 @@
       "mark": "Conflito:"
     }
   },
+  "imageIntake": {
+    "tooLarge": "Esta imagem tem {size}. Só é possível adicionar imagens de até {limit}.",
+    "unsupported": "Só é possível adicionar imagens PNG, JPEG, GIF e WebP.",
+    "inCode": "Só é possível adicionar imagens fora do código.",
+    "added": "{name} · adicionada · {size}",
+    "projectGone": "o projeto não existe mais",
+    "notAtPrompt": "O agente não está aguardando no prompt. Adicione a imagem de novo quando ele estiver.",
+    "agentGone": "O agente parou, então a imagem não foi adicionada.",
+    "projectChange": {
+      "title": "Mudar o projeto?",
+      "body": "O texto tem links para {count, plural, one {# imagem salva} other {# imagens salvas}} em {project}. Mudar o projeto remove esses links.",
+      "confirm": "Mudar e remover",
+      "cancel": "Manter o projeto"
+    }
+  },
   "add": {
     "button": "Adicionar à biblioteca",
     "upload": "Enviar um arquivo…",

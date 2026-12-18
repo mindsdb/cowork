@@ -1063,6 +1063,23 @@ describe('the box against what Cowork wrote, before each later write and its Ent
     expect(readBoxWritten(inputScreen('Notes on the intro\n[Pasted text #1 +3 lines]', 80), '', written)).toBe('other');
   });
 
+  /* Claude Code 2.1.352 drew this box for a Chat send whose image path
+     Cowork pasted, which it attached as an image. */
+  it("reads a pasted image path as Claude Code's image placeholder or its text, and nothing else", () => {
+    const path = "'/Users/me/.cowork/library/p1/images/0b6c.png'";
+    const written = [typed('What does this image show? Reply in one line. \n'), pasted(path)];
+    expect(readBoxWritten(inputScreen('What does this image show? Reply in one line.\n[Image #3]', 100), '', written)).toBe('whole');
+    expect(readBoxWritten(inputScreen(`What does this image show? Reply in one line.\n${path}`, 100), '', written)).toBe('whole');
+    expect(readBoxWritten(inputScreen('What does this image show? Reply in one line.', 100), '', written)).toBe('part');
+    /* A paste's placeholder is another paste, and an image placeholder never
+       stands for a typed path or a pasted text that names no image. */
+    expect(readBoxWritten(inputScreen('What does this image show? Reply in one line.\n[Pasted text #1]', 100), '', written)).toBe('other');
+    expect(readBoxWritten(inputScreen('What does this image show? Reply in one line.\n[Image #3]', 100), '', [written[0], typed(path)])).toBe('other');
+    expect(readBoxWritten(inputScreen('[Image #1]', 100), '', [pasted("'/Users/me/notes.pdf'")])).toBe('other');
+    expect(readBoxWritten(inputScreen('[Image #1] [Image #2]', 100), '', [pasted(path)])).toBe('other');
+    expect(readBoxWords(inputScreen('What does this image show? Reply in one line.\n[Image #3]', 100), written)).toBe('cowork');
+  });
+
   /* Claude Code 2.1.337 took a 4,000-character typed note written at once
      as four pastes and drew this row. */
   it('never reads a paste placeholder as a typed part, however long the part', () => {

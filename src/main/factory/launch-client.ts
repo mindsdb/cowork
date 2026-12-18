@@ -7,6 +7,7 @@ import {
   ERROR_FOLDER_HEADER,
   FACTORY_SESSION_SKILL_FILES_PATH,
   EXTRA_FOLDERS_MAX,
+  READ_FOLDERS_MAX,
   FLOW_AGENTS,
   GO_CHECK_PATH,
   GO_CHECK_TIMEOUT_SECONDS,
@@ -308,6 +309,21 @@ function parseLibraryFolders(value: unknown): string[] | null {
   return [...value];
 }
 
+/* The folders the agent reads and never writes on a go check's or a
+   relaunch's answer: a list of at most READ_FOLDERS_MAX absolute, NUL-free
+   paths, or null, which refuses the whole answer, since each becomes a read
+   rule in a Claude Code tab's settings. The sidecar leaves the field out
+   when the list is empty, so a missing field reads as no folders, and it
+   never joins NEWEST_ANSWER_FIELDS. A Codex tab gets nothing for them:
+   Cowork starts it with the user's sandbox or a read-only or
+   workspace-write one (codexAskFirstArgs in codex-args.ts), and each of
+   those reads the whole disk. */
+function parseReadFolders(value: unknown): string[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > READ_FOLDERS_MAX || !value.every(isAbsolutePath)) return null;
+  return [...value];
+}
+
 /* The folder a refusal names in ERROR_FOLDER_HEADER. null when the header
    is absent, isn't valid percent-encoding, or decodes to anything but an
    absolute, NUL-free path. */
@@ -380,7 +396,8 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
   const libraryFolders = parseLibraryFolders(b.library_folders);
-  if (!extraFolders || !libraryFolders) return null;
+  const readFolders = parseReadFolders(b.read_folders);
+  if (!extraFolders || !libraryFolders || !readFolders) return null;
   return {
     session_id: sessionId,
     launch_seq: b.launch_seq,
@@ -406,6 +423,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     sideload_locked: b.sideload_locked,
     extra_folders: extraFolders,
     library_folders: libraryFolders,
+    read_folders: readFolders,
   };
 }
 
@@ -531,7 +549,8 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
   const libraryFolders = parseLibraryFolders(b.library_folders);
-  if (!extraFolders || !libraryFolders) return null;
+  const readFolders = parseReadFolders(b.read_folders);
+  if (!extraFolders || !libraryFolders || !readFolders) return null;
   const startLine = b.start_line ?? null;
   const trustStep = b.trust_step ?? false;
   const askFirst = b.ask_first ?? false;
@@ -540,7 +559,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (typeof trustStep !== 'boolean' || typeof askFirst !== 'boolean' || typeof planApproved !== 'boolean' || !stringOrNull(pickHint)) return null;
   const fields = {
     session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, cwd: b.cwd, worktree: b.worktree,
-    extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, library_folders: libraryFolders, model: b.model,
+    extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, library_folders: libraryFolders, read_folders: readFolders, model: b.model,
     conversation_empty: b.conversation_empty,
     memory_md: b.memory_md, auto_memory_directory: b.auto_memory_directory, plugin_skills: pluginSkills,
     ...(typeof b.plugin_skills_next === 'number' && { plugin_skills_next: b.plugin_skills_next }),
