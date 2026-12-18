@@ -1,9 +1,8 @@
-/* The HTML lint runner a packaged build runs: a port of anton's checked-in
- * anton/core/artifacts/_html_lint_runner.js, kept line for line where
- * TypeScript allows so the two stay easy to diff. A packaged build runs this
- * copy instead of a script the environment names, which would run as this
- * signed binary's main process. anton/core/artifacts/html_lint.py reads its
- * output.
+/* The HTML lint runner a packaged build runs, and the reference copy: anton's
+ * older anton/core/artifacts/_html_lint_runner.js follows this one until anton
+ * drops it. A packaged build runs this copy instead of a script the environment
+ * names, which would run as this signed binary's main process. Its contract is
+ * the output anton/core/artifacts/html_lint.py parses.
  *
  * Target: a file path, served from its own folder (see LINT_SCHEME below), or
  * an http(s) URL (the fullstack page served by its own running backend, where
@@ -17,12 +16,9 @@
  * failed local asset requests, requests to hosts a static page may not reach,
  * whether the renderer crashed, and text drawn over other text (OVERLAP_CHECK).
  *
- * Network policy (onBeforeRequest below): runs automatically per cell,
- * unlike a human opening the artifact, so it's tighter than normal runtime.
- * Not fully closed: an external GET can still leak a little via query
- * params; same order of risk the product already accepts on preview.
+ * Network policy: see decideRequest.
  *
- * Additions over anton's copy:
+ * Beyond anton's older copy:
  * - The page gets no permission (microphone, camera, notifications and the
  *   rest). Electron grants every permission a session has no handler for, so
  *   a page that asked for the microphone here would record under this app's
@@ -87,7 +83,7 @@ export interface HtmlLintOptions {
   scope?: string;
 }
 
-/** The JSON blob between the markers. Key order matches anton's runner. */
+/** The JSON blob between the markers, as html_lint.py parses it. */
 export interface HtmlLintResult {
   consoleErrors: LintConsoleError[];
   failedRequests: LintFailedRequest[];
@@ -195,7 +191,8 @@ const REQUEST_RESPONSES: Record<RequestDecision, { cancel?: boolean; redirectURL
 
 /* Network policy for one request. The check runs automatically per cell,
  * unlike a human opening the artifact, so it's tighter than normal runtime.
- * Not fully closed: an external GET can still leak a little via query params. */
+ * Not fully closed: an external GET can still leak a little via query params;
+ * same order of risk the product already accepts on preview. */
 export function decideRequest(rawUrl: string, method: string, { isUrl, httpOnly }: { isUrl: boolean; httpOnly: boolean }): RequestDecision {
   let url: URL;
   try {

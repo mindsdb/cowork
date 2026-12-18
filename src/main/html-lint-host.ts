@@ -1,8 +1,8 @@
 /* Headless host for anton's HTML artifact checker.
  *
  * It isolates the profile and hands control to a runner. A packaged build runs
- * the runner bundled with it (html-lint-runner.ts, a port of anton's) and
- * takes only the target from the environment: a script the environment named
+ * the runner bundled with it (html-lint-runner.ts, the reference copy) and
+ * takes only the target and its settings from the environment: a script the environment named
  * would run as this signed binary's main process. An unpackaged run requires
  * the script ANTON_HTML_LINT_RUNNER names, so anton's developers can iterate
  * on anton's copy. */
