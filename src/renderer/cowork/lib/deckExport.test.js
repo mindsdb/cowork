@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   artifactDeckExports, deckCopyOutcome, deckCopyPrompt, isAgentDeckExport,
   currentEarlierCopy, driveCannotConnect, parseDeckCopyPrompt,
+  deckCopiesSnapshot, deckCopyIsCurrent, deckRowState, readDeckCopies, settleDeckCopy, subscribeDeckCopies,
+  updateDeckCopies, writeDeckCopies,
 } from './deckExport';
 
 const user = (content) => ({ role: 'user', content });
@@ -118,6 +120,22 @@ describe('deckCopyOutcome', () => {
     expect(deckCopyOutcome(messages, prompt, 0)).toEqual({ status: 'done' });
   });
 
+  it('fails when the person stopped the turn before it made a file', () => {
+    const stopped = { role: 'assistant', content: 'Stopped.', incompleteReason: 'user_stopped' };
+    expect(deckCopyOutcome([user(prompt), stopped], prompt, 0)).toEqual({ status: 'failed' });
+  });
+
+  it('keeps the file a turn wrote before it was stopped', () => {
+    const stopped = { ...reply(made('pptx')), incompleteReason: 'user_stopped' };
+    expect(deckCopyOutcome([user(prompt), stopped], prompt, 0)).toMatchObject({ status: 'ready', card: { slug: 'deck-pptx' } });
+  });
+
+  it('fails when the turn ended with no reply and the person wrote again', () => {
+    expect(deckCopyOutcome([user(prompt), user('never mind')], prompt, 0)).toEqual({ status: 'failed' });
+    // Still running while nothing follows the prompt.
+    expect(deckCopyOutcome([user(prompt)], prompt, 0)).toEqual({ status: 'pending', running: true });
+  });
+
   it('is done when the turn ended without a file (Google Slides, or an answer)', () => {
     expect(deckCopyOutcome([user(prompt), reply()], prompt, 0)).toEqual({ status: 'done' });
   });
@@ -164,5 +182,118 @@ describe('currentEarlierCopy', () => {
     expect(currentEarlierCopy([deck], 'retro', 'retro-pptx')).toBeNull();
     expect(currentEarlierCopy([{ slug: 'retro' }, { slug: 'retro-pptx', mtime: 1200 }], 'retro', 'retro-pptx')).toBeNull();
     expect(currentEarlierCopy(null, 'retro', 'retro-pptx')).toBeNull();
+  });
+});
+
+describe('kept copies', () => {
+  const record = (extra = {}) => ({ format: 'pptx', status: 'running', prompt: 'p', before: 0, startedAt: 1_000, ...extra });
+  afterEach(() => window.localStorage.clear());
+
+  it('keeps a deck\'s copies across a reload, and only that deck\'s', () => {
+    writeDeckCopies('deck-a', { pptx: record({ chatId: 'c1' }) });
+    expect(readDeckCopies('deck-a', 2_000)).toEqual({ pptx: record({ chatId: 'c1' }) });
+    expect(readDeckCopies('deck-b', 2_000)).toEqual({});
+  });
+
+  it('drops what is unreadable or a month old', () => {
+    window.localStorage.setItem('cowork.deckCopies.deck-a', '{not json');
+    expect(readDeckCopies('deck-a')).toEqual({});
+    writeDeckCopies('deck-a', { pptx: record(), 'google-slides': { format: 'google-slides', status: 'odd', prompt: 'p', startedAt: 1_000 } });
+    expect(Object.keys(readDeckCopies('deck-a', 2_000))).toEqual(['pptx']);
+    expect(readDeckCopies('deck-a', 1_000 + 31 * 24 * 60 * 60_000)).toEqual({});
+  });
+
+  it('removes the entry when no copy is left', () => {
+    writeDeckCopies('deck-a', { pptx: record() });
+    writeDeckCopies('deck-a', {});
+    expect(window.localStorage.getItem('cowork.deckCopies.deck-a')).toBeNull();
+  });
+
+  it('tells subscribers, and gives the same snapshot while nothing changed', () => {
+    const heard = vi.fn();
+    const stop = subscribeDeckCopies(heard);
+    updateDeckCopies('deck-a', (copies) => ({ ...copies, pptx: record() }));
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(deckCopiesSnapshot('deck-a')).toBe(deckCopiesSnapshot('deck-a'));
+    stop();
+    updateDeckCopies('deck-a', () => ({}));
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it('still shows a copy this visit when the browser refuses to keep it', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    try {
+      writeDeckCopies('deck-a', { pptx: record({ startedAt: Date.now() }) });
+      expect(deckCopiesSnapshot('deck-a').pptx?.status).toBe('running');
+    } finally {
+      setItem.mockRestore();
+      writeDeckCopies('deck-a', {});
+    }
+  });
+});
+
+describe('deckCopyIsCurrent', () => {
+  const ready = { format: 'pptx', status: 'ready', prompt: 'p', before: 0, startedAt: 1, finishedAt: 1_300_000, card: { slug: 'copy' } };
+
+  it('is current only while the copy is newer than the deck', () => {
+    expect(deckCopyIsCurrent(ready, [{ slug: 'deck', mtime: 1000 }, { slug: 'copy', mtime: 1200 }], 'deck')).toBe(true);
+    expect(deckCopyIsCurrent(ready, [{ slug: 'deck', mtime: 1300 }, { slug: 'copy', mtime: 1200 }], 'deck')).toBe(false);
+    expect(deckCopyIsCurrent(ready, [{ slug: 'deck', mtime: 1200 }, { slug: 'copy', mtime: 1200 }], 'deck')).toBe(false);
+  });
+
+  it('is not current when the copy or the deck is gone, or the list could not be read', () => {
+    expect(deckCopyIsCurrent(ready, [{ slug: 'deck', mtime: 1000 }], 'deck')).toBe(false);
+    expect(deckCopyIsCurrent(ready, [{ slug: 'copy', mtime: 1200 }], 'deck')).toBe(false);
+    expect(deckCopyIsCurrent(ready, null, 'deck')).toBe(false);
+  });
+
+  it('judges a Google Slides copy with no file by when it finished', () => {
+    const slides = { ...ready, format: 'google-slides', card: null, slidesUrl: 'https://docs.google.com/presentation/d/x/edit' };
+    expect(deckCopyIsCurrent(slides, [{ slug: 'deck', mtime: 1000 }], 'deck')).toBe(true);
+    expect(deckCopyIsCurrent(slides, [{ slug: 'deck', mtime: 1400 }], 'deck')).toBe(false);
+  });
+});
+
+describe('deckRowState', () => {
+  const base = { making: null, record: null, current: false, driveConnected: true, chatBusy: false };
+  const ready = { format: 'pptx', status: 'ready', card: { slug: 'c' } };
+
+  it('reads Make, Making… and, for the other format, After', () => {
+    expect(deckRowState({ ...base, format: 'pptx' })).toBe('new');
+    expect(deckRowState({ ...base, format: 'pptx', making: 'pptx' })).toBe('making');
+    expect(deckRowState({ ...base, format: 'google-slides', making: 'pptx' })).toBe('waiting');
+  });
+
+  it('reads Ready only for a current copy with something to open', () => {
+    expect(deckRowState({ ...base, format: 'pptx', record: ready, current: true })).toBe('ready');
+    expect(deckRowState({ ...base, format: 'pptx', record: ready, current: false })).toBe('new');
+    expect(deckRowState({ ...base, format: 'google-slides', record: { ...ready, format: 'google-slides' }, current: true })).toBe('new');
+  });
+
+  it('reads Didn\'t finish, Needs Google Drive, and waits for a busy chat', () => {
+    expect(deckRowState({ ...base, format: 'pptx', record: { status: 'failed' } })).toBe('failed');
+    expect(deckRowState({ ...base, format: 'google-slides', driveConnected: false })).toBe('nodrive');
+    expect(deckRowState({ ...base, format: 'pptx', chatBusy: true })).toBe('busy');
+  });
+});
+
+describe('settleDeckCopy', () => {
+  const running = (format) => ({ format, status: 'running', prompt: 'p', before: 0, startedAt: 1 });
+
+  it('keeps a Google Slides copy with its link, and its message', () => {
+    const out = settleDeckCopy(running('google-slides'), { status: 'done', slidesUrl: 'https://docs.google.com/presentation/d/x/edit' }, 5);
+    expect(out['google-slides']).toMatchObject({ status: 'ready', slidesUrl: 'https://docs.google.com/presentation/d/x/edit', finishedAt: 5 });
+    expect(out['google-slides'].result).toMatchObject({ text: 'readyGoogleSlides', tone: 'success', at: 5 });
+  });
+
+  it('keeps the PowerPoint a Google Slides copy fell back to as the PowerPoint\'s', () => {
+    const out = settleDeckCopy(running('google-slides'), { status: 'ready', card: { slug: 'c' } }, 5);
+    expect(out['google-slides']).toMatchObject({ status: 'failed', result: { text: 'slidesNotMade' } });
+    expect(out.pptx).toMatchObject({ format: 'pptx', status: 'ready', card: { slug: 'c' }, result: null });
+  });
+
+  it('offers Try again on a failure, and points at the chat otherwise', () => {
+    expect(settleDeckCopy(running('pptx'), { status: 'failed' }, 5).pptx.result).toMatchObject({ text: 'failed', tone: 'error', retry: 'pptx' });
+    expect(settleDeckCopy(running('pptx'), { status: 'done' }, 5).pptx).toMatchObject({ status: 'done', result: { text: 'inChat' } });
   });
 });

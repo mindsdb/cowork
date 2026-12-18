@@ -1,0 +1,251 @@
+// What each row of a deck's menu says through a copy's life, as a person
+// sees it: one copy at a time, Stop, a reload, a waiting copy taken out of
+// the queue, a later visit, an edited deck, and someone who can only view.
+// The menu, the hook and the kept copies run for real; the network, the save
+// transport and analytics are mocked.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const mocks = vi.hoisted(() => ({
+  reportDownloaded: vi.fn(),
+  saveArtifactFile: vi.fn(async () => true),
+  fetchDatasources: vi.fn(async () => ({ connections: [{ engine: 'google_drive' }] })),
+  fetchOAuthCatalogue: vi.fn(async () => [{ engine: 'google_drive', status: 'available' }]),
+  fetchArtifacts: vi.fn(async () => []),
+  host: { isWeb: false, oauthConnect: vi.fn(async () => ({ ok: true })), openExternal: vi.fn(async () => undefined) },
+}));
+vi.mock('../../../api', () => ({
+  fetchDatasources: mocks.fetchDatasources, fetchOAuthCatalogue: mocks.fetchOAuthCatalogue, fetchArtifacts: mocks.fetchArtifacts,
+}));
+vi.mock('../../../../platform/host', () => ({ host: mocks.host }));
+vi.mock('../../../lib/analytics', () => ({ trackDataSourceConnected: vi.fn() }));
+vi.mock('../../../lib/artifactShareAnalytics', () => ({ reportDownloaded: mocks.reportDownloaded }));
+vi.mock('../../../lib/artifactDownload', () => ({ saveArtifactFile: mocks.saveArtifactFile }));
+
+import { DeckDownloadMenu, DeckExportMenu, DeckExportResult } from './DeckExportMenu';
+import { useDeckExport } from './useDeckExport';
+import { deckCopyPrompt } from '../../../lib/deckExport';
+import { ConversationTranscriptsContext } from '../../../lib/chatTranscriptContext';
+import { reportTurnEnd, TURN_STOPPED } from '../../../lib/voice/turnEnds';
+import { reportQueueDropped } from '../../../lib/queueDrops';
+
+const DECK = { id: 'c'.repeat(32), slug: 'retro-cccccccc', title: 'Retro', projectId: 'p1', mtime: 1000 };
+const ALL = ['pdf', 'pptx', 'google-slides'];
+const prompt = deckCopyPrompt(DECK, 'pptx');
+const pptx = { ext: 'pptx', slug: 'retro-copy', serveUrl: '/s/retro.pptx' };
+const madeIt = { role: 'assistant', content: 'ok', steps: [{ badge: 'Artifact', data: pptx }] };
+
+function Viewer({ chat, formats = ALL, chatLive = false, startCopy, artifact = DECK, way = 'share' }) {
+  const deck = useDeckExport({
+    artifact,
+    workspace: { capabilities: { deckExports: formats } },
+    iframeRef: { current: { contentWindow: { postMessage() {} } } },
+    chatLive,
+    chatMessages: null,
+    chatConversationId: null,
+    canStartCopy: true,
+    startCopy,
+    countInChat: () => 0,
+  });
+  return (
+    <>
+      {way === 'download'
+        ? <DeckDownloadMenu deck={deck} html={{ onDownload: vi.fn() }} />
+        : <DeckExportMenu deck={deck} entry="share" />}
+      <DeckExportResult notice={deck.notice} onClose={deck.dismissNotice} />
+      <span data-testid="chat-size">{chat.length}</span>
+    </>
+  );
+}
+function Page(props) {
+  const lookup = (id) => (id === 'chat-1' ? { conversationId: 'chat-1', messages: props.chat } : null);
+  return (
+    <ConversationTranscriptsContext.Provider value={lookup}>
+      <Viewer {...props} />
+    </ConversationTranscriptsContext.Provider>
+  );
+}
+const sendToChat = () => vi.fn(async (_prompt, { recount, onTarget }) => {
+  recount(0);
+  onTarget('chat-1');
+  return true;
+});
+const rows = async (trigger = /export|making/i) => {
+  await userEvent.click(screen.getByRole('button', { name: trigger }));
+  return (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
+};
+const closeMenu = () => userEvent.keyboard('{Escape}');
+// The spinner draws a moving glyph; the words are what a person reads.
+const words = (texts) => texts.map((text) => text.replace(/[\u2800-\u28ff]/g, ''));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  window.localStorage.clear();
+});
+
+describe('a deck\'s menu through a copy', () => {
+  it('makes one copy at a time: the other copy waits and the button spins', async () => {
+    const startCopy = sendToChat();
+    render(<Page chat={[]} startCopy={startCopy} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+
+    expect(words(await rows(/Making PowerPoint/))).toEqual([
+      'PDFInstantSave', 'PowerPointMaking…', 'Google SlidesAfter the PowerPoint',
+    ]);
+    expect(screen.getByRole('menuitem', { name: /Google Slides/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: /^PowerPoint/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: /^PDF/ })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(startCopy).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts Stop as a failure: Didn\'t finish on the row, and the message says the deck is unchanged', async () => {
+    const startCopy = sendToChat();
+    const { rerender } = render(<Page chat={[]} startCopy={startCopy} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+    rerender(<Page chat={[{ role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} />);
+    // Stop removes the live row before any reply, and the app reports the turn stopped.
+    rerender(<Page chat={[{ role: 'user', content: prompt }]} startCopy={startCopy} />);
+    act(() => { reportTurnEnd(['chat-1'], { error: TURN_STOPPED }); });
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe("Couldn't make the copy. Your deck is unchanged.Try again"));
+    expect(await rows()).toEqual([
+      'PDFInstantSave', "PowerPointDidn't finishTry again", 'Google SlidesAbout a minuteMake',
+    ]);
+    await userEvent.click(screen.getByRole('menuitem', { name: /^PowerPoint/ }));
+    expect(startCopy).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a running copy through a reload, so a second one can\'t start', async () => {
+    const startCopy = sendToChat();
+    const first = render(<Page chat={[]} startCopy={startCopy} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+    first.unmount();
+
+    render(<Page chat={[{ role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} />);
+    expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+    expect(words(await rows(/Making PowerPoint/))).toEqual([
+      'PDFInstantSave', 'PowerPointMaking…', 'Google SlidesAfter the PowerPoint',
+    ]);
+    expect(startCopy).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends a copy still waiting behind a busy chat at once when it is taken out of the queue', async () => {
+    const startCopy = sendToChat();
+    const busy = [{ role: 'user', content: 'something else' }, { role: '_streaming' }];
+    render(<Page chat={busy} startCopy={startCopy} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+    expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+
+    act(() => { reportQueueDropped('chat-1', [{ text: prompt }]); });
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Export/ })).toBeInTheDocument());
+    expect(screen.getByRole('status').textContent).toMatch(/Couldn't make the copy/);
+  });
+
+  it('ignores a queued message that isn\'t the copy', async () => {
+    const startCopy = sendToChat();
+    render(<Page chat={[{ role: 'user', content: 'x' }, { role: '_streaming' }]} startCopy={startCopy} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+    act(() => { reportQueueDropped('chat-1', [{ text: 'another message' }]); });
+    expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+  });
+
+  it('offers a finished copy as Ready after a reload while it is newer than the deck', async () => {
+    mocks.fetchArtifacts.mockResolvedValue([{ slug: DECK.slug, mtime: 1000 }, { slug: 'retro-copy', mtime: 1200 }]);
+    const startCopy = sendToChat();
+    const first = render(<Page chat={[]} startCopy={startCopy} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+    first.rerender(<Page chat={[{ role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} />);
+    first.rerender(<Page chat={[{ role: 'user', content: prompt }, madeIt]} startCopy={startCopy} />);
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/PowerPoint ready/));
+    first.unmount();
+
+    render(<Page chat={[]} startCopy={startCopy} />);
+    await waitFor(() => expect(mocks.fetchArtifacts).toHaveBeenCalled());
+    await waitFor(async () => {
+      await closeMenu();
+      expect(await rows()).toEqual(['PDFInstantSave', 'PowerPointReadyDownload', 'Google SlidesAbout a minuteMake']);
+    });
+    await userEvent.click(screen.getByRole('menuitem', { name: /^PowerPoint/ }));
+    expect(mocks.saveArtifactFile).toHaveBeenCalledWith(pptx);
+    expect(startCopy).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Make again once the deck changed, and says the earlier copies are in the chat', async () => {
+    mocks.fetchArtifacts.mockResolvedValue([{ slug: DECK.slug, mtime: 1500 }, { slug: 'retro-copy', mtime: 1200 }]);
+    const startCopy = sendToChat();
+    const { rerender } = render(<Page chat={[]} startCopy={startCopy} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+    rerender(<Page chat={[{ role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} />);
+    rerender(<Page chat={[{ role: 'user', content: prompt }, madeIt]} startCopy={startCopy} />);
+    await waitFor(() => expect(mocks.fetchArtifacts).toHaveBeenCalled());
+
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: /^PowerPoint/ }).textContent).toBe('PowerPointAbout a minuteMake'));
+    expect(screen.getByText(/The deck changed after your last copies/)).toBeInTheDocument();
+  });
+
+  it('shows someone who can only view the deck PDF, and says who makes the copies', async () => {
+    render(<Page chat={[]} formats={['pdf']} startCopy={sendToChat()} />);
+    expect(await rows()).toEqual(['PDFInstantSave']);
+    expect(screen.getByText(/made by people who can edit this deck/)).toBeInTheDocument();
+  });
+});
+
+describe('the message a copy leaves', () => {
+  it('stays until it is closed when it has a button', async () => {
+    const startCopy = sendToChat();
+    const { rerender } = render(<Page chat={[]} startCopy={startCopy} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+    rerender(<Page chat={[{ role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} />);
+    rerender(<Page chat={[{ role: 'user', content: prompt }, madeIt]} startCopy={startCopy} />);
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/PowerPoint ready/));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Close this message' }));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('goes after a few seconds when it has none', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      function NoFrame() {
+        const deck = useDeckExport({
+          artifact: DECK, workspace: { capabilities: { deckExports: ALL } }, iframeRef: { current: null },
+          chatLive: false, chatMessages: null, chatConversationId: null, canStartCopy: true, startCopy: vi.fn(), countInChat: () => 0,
+        });
+        return <><DeckExportMenu deck={deck} entry="share" /><DeckExportResult notice={deck.notice} onClose={deck.dismissNotice} /></>;
+      }
+      render(<NoFrame />);
+      await user.click(screen.getByRole('button', { name: /export/i }));
+      await user.click(await screen.findByRole('menuitem', { name: /^PDF/ }));
+      expect(screen.getByRole('status').textContent).toMatch(/isn't ready to print/);
+      await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
+      expect(screen.queryByRole('status')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('where an export started', () => {
+  it('records the download menu as its way in', async () => {
+    render(<Page chat={[]} startCopy={sendToChat()} way="download" />);
+    expect(await rows(/download options/i)).toEqual([
+      'HTML pageNowDownload', 'PDFInstantSave', 'PowerPointAbout a minuteMake', 'Google SlidesAbout a minuteMake',
+    ]);
+    await userEvent.click(screen.getByRole('menuitem', { name: /^PowerPoint/ }));
+    await waitFor(() => expect(mocks.reportDownloaded).toHaveBeenCalledWith(
+      DECK, { entry: 'viewer', kind: 'deck_export', format: 'pptx', exportFrom: 'download_menu' },
+    ));
+  });
+});

@@ -160,7 +160,7 @@ export function trackArtifactCopyWarningAnswered(
   details?: ArtifactEventRef & { choice?: string; copiedFrom?: string },
 ): void;
 /** `format` is sent only for an `export`. */
-export function trackArtifactDownloaded(details?: ArtifactEventRef & { kind?: string; format?: string }): void;
+export function trackArtifactDownloaded(details?: ArtifactEventRef & { kind?: string; format?: string; exportFrom?: string }): void;
 
 /** A website handoff's values, from lib/consoleHandoff siteArrivalProps. */
 export interface EntryArrival {

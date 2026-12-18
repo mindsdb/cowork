@@ -18,7 +18,7 @@ import { ArtifactExportMenu } from './export/ArtifactExportMenu';
 import { reportCopyWarningAnswered, reportDownloaded, reportLinkCopied, shareSnapshot } from '../../lib/artifactShareAnalytics';
 import { copyNeedsWarning } from './publish/sharePanel';
 import { COPY_WARNING_CHOICE } from './publish/OwnerOnlyCopyWarning';
-import { DeckExportMenu } from './export/DeckExportMenu';
+import { DeckDownloadMenu, DeckExportMenu, DeckExportResult, deckMenuItems } from './export/DeckExportMenu';
 import { useTranslation } from '../../../lib/i18n';
 import EditableHeaderTitle from '../EditableHeaderTitle';
 
@@ -106,18 +106,29 @@ export function ArtifactViewerHeader({
     icon: Ico.download(14),
     onClick: onDownloadPageOnly,
   } : null;
-  const openMenuItems = [
+  /* A slide deck lists its own rows (deckMenuItems) in every way in:
+     Export, Web's download menu and Desktop's Open menu. The HTML page row
+     is the same Download as anything else's. */
+  const isDeck = deckExport?.formats.length > 0;
+  const htmlRow = canDownload ? { onDownload } : null;
+  const showInFolderItem = canOpenLocalFile ? {
+    label: host.isMac() ? t('header.showInFinder') : t('header.showInFolder'),
+    icon: Ico.openFolder(14),
+    onClick: onOpenFolder,
+  } : null;
+  const openMenuItems = isDeck ? [
+    ...deckMenuItems({ deck: deckExport, t, entry: 'open_menu', html: htmlRow }),
+    ...(pageOnlyItem || showInFolderItem ? [{ key: 'files', divider: true }] : []),
+    ...(pageOnlyItem ? [pageOnlyItem] : []),
+    ...(showInFolderItem ? [showInFolderItem] : []),
+  ] : [
     ...(canDownload ? [{
       label: t('documentPreview.download'),
       icon: Ico.download(14),
       onClick: onDownload,
     }] : []),
     ...(pageOnlyItem ? [pageOnlyItem] : []),
-    ...(canOpenLocalFile ? [{
-      label: host.isMac() ? t('header.showInFinder') : t('header.showInFolder'),
-      icon: Ico.openFolder(14),
-      onClick: onOpenFolder,
-    }] : []),
+    ...(showInFolderItem ? [showInFolderItem] : []),
   ];
 
   /* Export (the server's `exportFormats`, which cowork-server's
@@ -126,16 +137,16 @@ export function ArtifactViewerHeader({
      so no draft URL means no Export). A slide deck lists its own formats
      instead (`deckExports`), which need no draft URL and are offered in org
      mode too. */
-  const exportMenu = deckExport?.formats.length > 0 ? (
+  const deckMenu = (entry) => (
     <DeckExportMenu
       key={artifact?.id || artifact?.draftUrl}
-      formats={deckExport.formats}
-      making={deckExport.making}
-      chatBusy={deckExport.chatBusy}
-      notice={deckExport.notice}
-      onExport={deckExport.onExport}
+      deck={deckExport}
+      entry={entry}
+      html={htmlRow}
+      withResult={entry === 'header'}
     />
-  ) : exportFormats.length > 0 && artifact?.draftUrl ? (
+  );
+  const exportMenu = isDeck ? deckMenu('share') : exportFormats.length > 0 && artifact?.draftUrl ? (
     <ArtifactExportMenu
       key={artifact.draftUrl}
       draftUrl={artifact.draftUrl}
@@ -144,6 +155,11 @@ export function ArtifactViewerHeader({
     />
   ) : null;
 
+
+  // A copy's message, as a row of the Share dialog's own.
+  const deckResult = isDeck && deckExport.notice
+    ? <DeckExportResult notice={deckExport.notice} onClose={deckExport.dismissNotice} />
+    : null;
 
   /* The owner's Share button, or, for someone else's shared artifact
      (ENG-4455), the same "Shared" button opening the dialog read-only (org
@@ -159,9 +175,10 @@ export function ArtifactViewerHeader({
       onRequestClosed={onShareRequestClosed}
       chooseSignal={chooseSignal}
       headerAction={exportMenu}
+      topNotice={deckResult}
     />
   ) : !canManage && authorship && orgMode && publishable && isPublished && artifact ? (
-    <SharedArtifactButton artifact={artifact} title={title} yourRole={workspace?.capabilities?.role || null} headerAction={exportMenu} />
+    <SharedArtifactButton artifact={artifact} title={title} yourRole={workspace?.capabilities?.role || null} headerAction={exportMenu} topNotice={deckResult} />
   ) : null;
 
   return (
@@ -264,7 +281,8 @@ export function ArtifactViewerHeader({
         {/* Download is a visible control on every web host, org mode included.
             Desktop opens the file in its default app instead, and keeps
             Download in the Open button's menu. */}
-        {host.isWeb && canDownload && (
+        {host.isWeb && isDeck && <DeckDownloadMenu deck={deckExport} html={htmlRow} />}
+        {host.isWeb && !isDeck && canDownload && (
           <Tooltip content={t('documentPreview.download')}>
             <IconButton aria-label={t('documentPreview.download')} onClick={onDownload}>
               {Ico.download(16)}
@@ -305,7 +323,7 @@ export function ArtifactViewerHeader({
         {/* Export lives in the Share dialog's header (ENG-5283), so a copy
             to hand around goes past who it could be shared with first. With
             no Share button to carry it, it stays here. */}
-        {!shareButton && exportMenu}
+        {!shareButton && (isDeck ? deckMenu('header') : exportMenu)}
         {/* Download, Open and Show in folder left this menu when they became
             visible controls, so nothing appears twice. "Open in browser" and
             "Open shared link" left too: they opened the published or serve

@@ -259,6 +259,7 @@ import {
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
 import { reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
 import { operatorCallRow, sendDevText } from './lib/voice/devText';
+import { reportQueueDropped } from './lib/queueDrops';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
@@ -1924,6 +1925,7 @@ function AppCore() {
     const queued = messageQueueRef.current[taskId] || [];
     const item = queued.find((q) => q.id === itemId);
     removeFromQueue(taskId, itemId);
+    if (item) reportQueueDropped(taskId, [item]);
     if (item?.holdsOptimistic && !hasLiveTurnHere(taskId)
       && !queued.some((q) => q.id !== itemId && q.holdsOptimistic)) {
       clearOptimisticConversation(taskId);
@@ -2225,6 +2227,7 @@ function AppCore() {
       else delete next[cidToCancel];
       return next;
     };
+    reportQueueDropped(cidToCancel, (messageQueueRef.current[cidToCancel] || []).filter((item) => queuedAtClick.has(item.id)));
     // The drain below reads messageQueueRef before the state→ref effect runs.
     updateMessageQueue(withoutQueuedAtClick);
 

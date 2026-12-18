@@ -938,9 +938,11 @@ export function trackArtifactCopyWarningAnswered({ choice, copiedFrom = 'viewer_
   capture(EVENTS.ARTIFACT_COPY_WARNING_ANSWERED, { ...artifactProps(ref), choice, copied_from: copiedFrom });
 }
 
-export function trackArtifactDownloaded({ kind = 'file', format = '', ...ref } = {}) {
+export function trackArtifactDownloaded({ kind = 'file', format = '', exportFrom = '', ...ref } = {}) {
   const props = { ...artifactProps(ref), kind };
   if ((kind === 'export' || kind === 'deck_export') && format) props.format = format;
+  // Which of a deck's ways in started it: share, header, download_menu, open_menu.
+  if (kind === 'deck_export' && exportFrom) props.export_from = exportFrom;
   capture(EVENTS.ARTIFACT_DOWNLOADED, props);
 }
 
