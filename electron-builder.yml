@@ -70,7 +70,7 @@ mac:
   # src/main/macos-minimum.invariant.test.ts.
   minimumSystemVersion: "13.0"
   extendInfo:
-    NSMicrophoneUsageDescription: MindsHub Cowork uses the microphone for voice dictation in the chat composer, and to hear you while you hold the shortcut to talk to your Mac.
+    NSMicrophoneUsageDescription: MindsHub Cowork uses the microphone for voice dictation in the chat composer, and to hear you during a call with your Mac.
     NSAppleEventsUsageDescription: MindsHub Cowork can open apps and links on your Mac when you ask it to.
   # The "Talk to your Mac" helper (native/computer-helper), built universal by
   # scripts/build-computer-helper.sh from the beforePack hook. It sits in

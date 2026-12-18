@@ -130,6 +130,8 @@ import { helperBinaryPath } from './computer-helper';
 import { ComputerTray, TRAY_PX, type TrayIcon } from './computer-tray';
 import { ComputerWidgetWindow } from './computer-widget-window';
 import { COMPUTER_WIDGET_PAGE, computerControlArgument } from './main-window-preferences';
+// An unpackaged run on macOS: Settings says how to build a missing helper.
+const DEV_MAC = process.platform === 'darwin' && !app.isPackaged;
 import { spawn as spawnProcess } from 'child_process';
 import { markDownloaded } from './download-quarantine';
 import { secondLaunchHandler, whyLockRefused } from './single-instance';
@@ -206,7 +208,7 @@ function computerHelperBinary(): string | null {
 }
 const computerWidget = new ComputerWidgetWindow({
   create: (options) => new BrowserWindow(options),
-  webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported())),
+  webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_MAC)),
   load: (win) => loadComputerWidget(win),
   displayBounds: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
   cursor: () => screen.getCursorScreenPoint(),
@@ -696,7 +698,7 @@ function createWindow() {
     trafficLightPosition: process.platform === 'darwin' ? { x: 20, y: 24 } : undefined,
     backgroundColor: '#0a0a0f',
     show: false,
-    webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported())),
+    webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_MAC)),
   });
   // The in-app browser's tabs are children of this window; they close with it.
   inAppBrowser.attachWindow(mainWindow);

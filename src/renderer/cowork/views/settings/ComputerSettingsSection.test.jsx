@@ -24,7 +24,7 @@ vi.mock('../../../platform/host', () => ({
 }));
 vi.mock('../../api', () => ({ fetchComputerStatus: vi.fn() }));
 
-import ComputerSettingsSection from './ComputerSettingsSection';
+import ComputerSettingsSection, { ComputerHelperNotBuilt } from './ComputerSettingsSection';
 import { getAskBefore, resetAskBeforeForTests } from '../../lib/voice/computerAskPrefs';
 import { host } from '../../../platform/host';
 import { fetchComputerStatus } from '../../api';
@@ -142,5 +142,19 @@ describe('Settings > Computer control', () => {
   it('shows the talk shortcut', async () => {
     render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} />);
     expect(await screen.findByRole('combobox', { name: 'Talk shortcut' })).toHaveTextContent('⌃ Space');
+  });
+});
+
+describe('Settings > Computer control, for a developer', () => {
+  it('says how to build the helper when an unpackaged run has none', () => {
+    render(<ComputerHelperNotBuilt />);
+    expect(screen.getByText('Helper not built')).toBeInTheDocument();
+    expect(screen.getByText(/swift build -c release --product CoworkComputerHelper --package-path native\/computer-helper/)).toBeInTheDocument();
+  });
+
+  it("warns that ⌃Space is also macOS's input-source shortcut, only while it is the one picked", async () => {
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" />);
+    expect(await screen.findByText(/macOS also uses ⌃Space to switch input sources/)).toBeInTheDocument();
+    expect(screen.getByText('Press it once to start a call, and again to end it.')).toBeInTheDocument();
   });
 });

@@ -116,7 +116,7 @@ The [fresh-install reset function](#fresh-install-reset-macos) below wipes all o
 
 ### Local development
 
-Both dev modes expect a sibling `cowork-server` directory (override with `COWORK_SERVER_DIR`):
+Both dev modes expect a sibling `cowork-server` directory, or, in the minds monorepo, `../backend/core_api` (override with `COWORK_SERVER_DIR`):
 
 ```
 parent/

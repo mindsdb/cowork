@@ -39,7 +39,7 @@ import OrgBrandingFields from './OrgBrandingFields';
 import BrowserSettingsSection from './BrowserSettingsSection';
 import DecisionModelSettingsGroup from './DecisionModelSettingsGroup';
 import VoiceSettingsSection from './VoiceSettingsSection';
-import ComputerSettingsSection from './ComputerSettingsSection';
+import ComputerSettingsSection, { ComputerHelperNotBuilt } from './ComputerSettingsSection';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 import ComputersSettingsSection from './ComputersSettingsSection';
 import { navItemsForHost } from './settingsNavigation';
@@ -2225,6 +2225,7 @@ export default function SettingsView({
 
         {/* "Talk to your Mac": only on a macOS shell that ships the helper. Its
             disclosure names the provider the planning role runs on. */}
+        {!host.supportsComputerControl && host.computerHelperMissing && <ComputerHelperNotBuilt />}
         {host.supportsComputerControl && (
           <ComputerSettingsSection
             settings={settings}

@@ -83,6 +83,9 @@ describe('mainWindowWebPreferences', () => {
     expect(mainWindowWebPreferences(43210, computerControlArgument(true)).additionalArguments)
       .toEqual(['--cowork-server-port=43210', '--cowork-computer-control=1']);
     expect(mainWindowWebPreferences(43210, computerControlArgument(false)).additionalArguments).toEqual(['--cowork-server-port=43210']);
+    // An unpackaged run on macOS without the helper: Settings says how to build it.
+    expect(computerControlArgument(false, true)).toEqual(['--cowork-computer-helper-missing=1']);
+    expect(computerControlArgument(true, true)).toEqual(['--cowork-computer-control=1']);
   });
 });
 
@@ -112,7 +115,7 @@ describe('the main window wiring in app.ts', () => {
 
   it('builds the main window from mainWindowWebPreferences', () => {
     // The second argument is "Talk to your Mac"'s flag (computerControlArgument).
-    expect(createWindow).toContain('webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported()))');
+    expect(createWindow).toContain('webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_MAC))');
   });
 
   it('registers the guard on the main window before the window loads anything', () => {

@@ -10,6 +10,8 @@ import { useTranslation } from '../../../lib/i18n';
 import { TALK_SHORTCUT_CHOICES } from '../../../../shared/computer-contract';
 import { STOCK_PRODUCT_NAME } from '../../../../shared/product-name';
 import { productName } from '../../../lib/deploymentBrand';
+
+const HELPER_BUILD_COMMAND = 'swift build -c release --product CoworkComputerHelper --package-path native/computer-helper';
 import { setAskBefore, useAskBefore } from '../../lib/voice/computerAskPrefs';
 import { ASK_CATEGORIES } from '../../../../shared/voice-risky-actions';
 
@@ -59,6 +61,16 @@ const PERMISSIONS = ['screen', 'accessibility', 'microphone'];
 /* The server's reasons this build knows. Any other one keeps the switch off
    and locked with one general line, as main keeps the feature off for it. */
 const KNOWN_REASONS = new Set([null, undefined, 'not_desktop', 'not_registered', 'disabled', 'zdr_restricted', 'agent_unsupported', 'org_disabled']);
+
+/** An unpackaged run on macOS without the helper: how to build it, in place of the section. */
+export function ComputerHelperNotBuilt() {
+  const { t } = useTranslation('computer');
+  return (
+    <SettingsGroup title={t('settings.title')}>
+      <Section title={t('settings.helperNotBuiltTitle')} subtitle={t('settings.helperNotBuilt', { command: HELPER_BUILD_COMMAND })} />
+    </SettingsGroup>
+  );
+}
 
 export default function ComputerSettingsSection({ settings, setSetting, agentLabel = 'Anton', zdr = false, zdrUnknown = false, providerName = '' }) {
   const { t } = useTranslation('computer');
@@ -174,7 +186,7 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
             </span>
           </Section>
           <p className="m-0 pb-3 text-sm text-ink-3">{t('settings.reopenNote', { product: productName(STOCK_PRODUCT_NAME) })}</p>
-          <Section title={t('settings.shortcutTitle')} subtitle={status?.talk === 'none' ? t('settings.shortcutToggle') : t('settings.shortcutHelp')}>
+          <Section title={t('settings.shortcutTitle')} subtitle={t('settings.shortcutHelp')}>
             <Select
               value={shortcut}
               onValueChange={(value) => void changeShortcut(value)}
@@ -184,6 +196,8 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
               minWidth={140}
             />
           </Section>
+          {/* ⌃Space is also macOS's "previous input source" shortcut. */}
+          {shortcut === 'ctrl+space' && <p className="m-0 pb-3 text-sm text-ink-3">{t('settings.shortcutConflict')}</p>}
           {!voiceAvailable && <p className="m-0 pb-3 text-sm text-ink-2">{t('settings.voiceUnavailable')}</p>}
         </>
       )}

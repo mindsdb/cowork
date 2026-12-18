@@ -49,6 +49,8 @@ export function inAppBrowserExposure(electronVersion: string | undefined, browse
    the floating widget the second. Main answers Settings only from the main
    window's main frame, and the widget only from its own. */
 const supportsComputerControl = process.argv.includes('--cowork-computer-control=1');
+// An unpackaged run on macOS whose helper isn't built: Settings says how to build it.
+const computerHelperMissing = process.argv.includes('--cowork-computer-helper-missing=1');
 
 function listen<T>(channel: string) {
   return (cb: (payload: T) => void) => {
@@ -115,6 +117,7 @@ contextBridge.exposeInMainWorld('antontron', {
   ...inAppBrowserExposure(process.versions.electron, inAppBrowser),
   // "Talk to your Mac": true on macOS when this shell ships the helper.
   supportsComputerControl,
+  computerHelperMissing,
   computer: supportsComputerControl ? computerControl : undefined,
   /* Main says the local server took the in-app browser's registration
      (browser-host.ts), so the UI asks GET /browse/status again. */

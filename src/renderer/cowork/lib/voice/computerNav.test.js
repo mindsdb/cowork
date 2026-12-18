@@ -213,6 +213,10 @@ describe('runComputerTask', () => {
       chosen: { name: 'type', arguments: { target: 'c1', input: 'contact' }, p: 0.95 }, expected: null, frame: null,
     });
     expect(record.mock.calls[1][0].history).toEqual(['1. click "Contacts": ok']);
+    // step/2: the observe answer and the labelled controls, recorded live.
+    expect(STEP_FORMAT).toBe('voice_agent.step/2');
+    expect(record.mock.calls[1][0]).toMatchObject({ recorded_by: 'live', observe: { elements: expect.any(Object) } });
+    expect(record.mock.calls[1][0].candidates[0]).toMatchObject({ id: 'c1', label: expect.any(String) });
   });
 
   it(`asks the person after ${MAX_NONE} unsure answers in a row, with no consult to ask first`, async () => {

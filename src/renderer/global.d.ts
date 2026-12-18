@@ -11,6 +11,7 @@ interface AntonTronAPI {
   browser?: import('../shared/browser-contract').InAppBrowserBridge;
   /** True on macOS shells that ship the "Talk to your Mac" helper. */
   supportsComputerControl?: boolean;
+  computerHelperMissing?: boolean;
   computer?: import('../shared/computer-contract').ComputerControlBridge;
   /** Main says the local server took the in-app browser's registration. */
   onBrowserRegistered?: (cb: () => void) => () => void;

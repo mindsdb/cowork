@@ -145,6 +145,9 @@ export function onInAppBrowserRegistered(cb: () => void): () => void {
 /* "Talk to your Mac" (ENG-5748): a macOS shell that ships the helper says so
    with exactly true and exposes the computer bridge. Settings shows its
    section only then; the floating widget runs only there. */
+/** An unpackaged run on macOS whose "Talk to your Mac" helper isn't built. */
+export const computerHelperMissing: boolean = isElectron && !(bridge.supportsComputerControl === true) && bridge.computerHelperMissing === true;
+
 export const supportsComputerControl: boolean =
   isElectron && bridge.supportsComputerControl === true && typeof bridge.computer === 'object' && bridge.computer !== null;
 
@@ -2601,6 +2604,7 @@ export const host = {
   supportsDocumentPreview,
   supportsInAppBrowser,
   supportsComputerControl,
+  computerHelperMissing,
   computerControl,
   inAppBrowser,
   onInAppBrowserRegistered,

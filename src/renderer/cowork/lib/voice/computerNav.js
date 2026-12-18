@@ -56,7 +56,19 @@ export const MAX_NONE = 2;
 // An app launched for the task: its window is looked for every APP_POLL_MS, up to APP_READY_MS.
 export const APP_READY_MS = 5_000;
 export const APP_POLL_MS = 500;
-export const STEP_FORMAT = 'voice_agent.step/1';
+// step/2 (cowork-server evals/voice_agent/datasets.py): the row carries the
+// observe answer, which the eval cuts with the server's own ranking, and the
+// labelled controls as `candidates` for a person to label against.
+export const STEP_FORMAT = 'voice_agent.step/2';
+const MAX_RECORDED_CANDIDATES = 25;
+
+/** The labelled controls of a read, as a step/2 row lists them (the recorder's candidateOf). */
+export function recordedCandidates(items) {
+  return (items || [])
+    .filter((i) => i.name || /field|area|combo/i.test(i.role || ''))
+    .slice(0, MAX_RECORDED_CANDIDATES)
+    .map((i) => ({ id: `c${i.n}`, role: i.role || '', label: String(i.name || ''), value: String(i.value ?? ''), enabled: i.enabled !== false, focused: i.focused === true, path: String(i.path || '') }));
+}
 
 /**
  * Whether a click on `control` waits for the person's yes: a button, link or
@@ -340,12 +352,14 @@ export async function runComputerTask(task, {
       objective: { text: objective.text, version: objective.version, inputs: Object.keys(objective.inputs || {}) },
       history: state.last_steps,
       observe: { ...observe, frame: observe.frame ? { ...observe.frame, jpeg_b64: null } : null },
+      candidates: recordedCandidates(items),
       frame,
       chosen: call ? { name: call.name, arguments: call.arguments, p: call.p } : null,
       act: answer.act ?? null,
       expected: null,
       model: answer.model || null,
       ms,
+      recorded_by: 'live',
       recorded_at: new Date(now()).toISOString(),
     });
 

@@ -10,9 +10,12 @@ import type { WebPreferences } from 'electron';
 export const COMPUTER_WIDGET_PAGE = 'computer-widget.html';
 
 /** The argument that tells the preload this shell can control the Mac
-    (computer-host.ts): macOS with the helper binary. None otherwise. */
-export function computerControlArgument(supported: boolean): string[] {
-  return supported ? ['--cowork-computer-control=1'] : [];
+    (computer-host.ts): macOS with the helper binary. An unpackaged run on
+    macOS without the binary (`devMac`) says the helper isn't built, so
+    Settings shows how to build it. None otherwise. */
+export function computerControlArgument(supported: boolean, devMac = false): string[] {
+  if (supported) return ['--cowork-computer-control=1'];
+  return devMac ? ['--cowork-computer-helper-missing=1'] : [];
 }
 
 export function mainWindowWebPreferences(serverPort: number, extraArguments: string[] = []): WebPreferences {

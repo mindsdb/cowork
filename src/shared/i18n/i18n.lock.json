@@ -106183,36 +106183,36 @@
   },
   "computer:settings.disclosureVoice": {
     "de": {
-      "from": "2faed21b51d3",
-      "text": "f62ada2a1dbf"
+      "from": "972ff2bfa763",
+      "text": "b96ee4064755"
     },
     "es": {
-      "from": "2faed21b51d3",
-      "text": "15028adff2fd"
+      "from": "972ff2bfa763",
+      "text": "34925b35ff5a"
     },
     "fr": {
-      "from": "2faed21b51d3",
-      "text": "52b12f1cbc9c"
+      "from": "972ff2bfa763",
+      "text": "8b6908cc2bb1"
     },
     "it": {
-      "from": "2faed21b51d3",
-      "text": "de8fa781496e"
+      "from": "972ff2bfa763",
+      "text": "55164e492eeb"
     },
     "ja": {
-      "from": "2faed21b51d3",
-      "text": "ee46ee834699"
+      "from": "972ff2bfa763",
+      "text": "a575548dc11e"
     },
     "ko": {
-      "from": "2faed21b51d3",
-      "text": "f72b4cde5b9c"
+      "from": "972ff2bfa763",
+      "text": "573a2a547481"
     },
     "pt-BR": {
-      "from": "2faed21b51d3",
-      "text": "838238d21f72"
+      "from": "972ff2bfa763",
+      "text": "1e34d1a9c00a"
     },
     "zh-CN": {
-      "from": "2faed21b51d3",
-      "text": "9a550d34c672"
+      "from": "972ff2bfa763",
+      "text": "5ec2da063651"
     }
   },
   "computer:settings.granted": {
@@ -106315,6 +106315,74 @@
     "zh-CN": {
       "from": "e93976384bb3",
       "text": "1fef32e78354"
+    }
+  },
+  "computer:settings.helperNotBuilt": {
+    "de": {
+      "from": "5c017ca7e29a",
+      "text": "2467b6c266c4"
+    },
+    "es": {
+      "from": "5c017ca7e29a",
+      "text": "3d8ad470c6fa"
+    },
+    "fr": {
+      "from": "5c017ca7e29a",
+      "text": "99aaeb5fde34"
+    },
+    "it": {
+      "from": "5c017ca7e29a",
+      "text": "0da05c3f57ae"
+    },
+    "ja": {
+      "from": "5c017ca7e29a",
+      "text": "9076c656e7c5"
+    },
+    "ko": {
+      "from": "5c017ca7e29a",
+      "text": "8da846132792"
+    },
+    "pt-BR": {
+      "from": "5c017ca7e29a",
+      "text": "87f3e4713d30"
+    },
+    "zh-CN": {
+      "from": "5c017ca7e29a",
+      "text": "d38ee8e400a5"
+    }
+  },
+  "computer:settings.helperNotBuiltTitle": {
+    "de": {
+      "from": "350af8f5a1b4",
+      "text": "efc7d5545f97"
+    },
+    "es": {
+      "from": "350af8f5a1b4",
+      "text": "08f9436138b8"
+    },
+    "fr": {
+      "from": "350af8f5a1b4",
+      "text": "0d4d709b9f8a"
+    },
+    "it": {
+      "from": "350af8f5a1b4",
+      "text": "6ec3156df474"
+    },
+    "ja": {
+      "from": "350af8f5a1b4",
+      "text": "9d3c01b62df8"
+    },
+    "ko": {
+      "from": "350af8f5a1b4",
+      "text": "7ea09810ee10"
+    },
+    "pt-BR": {
+      "from": "350af8f5a1b4",
+      "text": "6d91431610a6"
+    },
+    "zh-CN": {
+      "from": "350af8f5a1b4",
+      "text": "0cec8d436f3b"
     }
   },
   "computer:settings.notGranted": {
@@ -106591,36 +106659,36 @@
   },
   "computer:settings.permission.microphoneHelp": {
     "de": {
-      "from": "57df8d91e198",
-      "text": "0be097c51a4a"
+      "from": "195ce0451fa9",
+      "text": "63c84c5c9fce"
     },
     "es": {
-      "from": "57df8d91e198",
-      "text": "e5ab6776b59c"
+      "from": "195ce0451fa9",
+      "text": "dba149717e11"
     },
     "fr": {
-      "from": "57df8d91e198",
-      "text": "faa131ce6083"
+      "from": "195ce0451fa9",
+      "text": "cf59720c5c93"
     },
     "it": {
-      "from": "57df8d91e198",
-      "text": "ba142c0ab06f"
+      "from": "195ce0451fa9",
+      "text": "28ae6e7088da"
     },
     "ja": {
-      "from": "57df8d91e198",
-      "text": "0a2ca8743a8e"
+      "from": "195ce0451fa9",
+      "text": "4363266033b3"
     },
     "ko": {
-      "from": "57df8d91e198",
-      "text": "f2715d3d6d36"
+      "from": "195ce0451fa9",
+      "text": "41f858edcf08"
     },
     "pt-BR": {
-      "from": "57df8d91e198",
-      "text": "d2d0a767147a"
+      "from": "195ce0451fa9",
+      "text": "9e662d0405fe"
     },
     "zh-CN": {
-      "from": "57df8d91e198",
-      "text": "5f0abedeccc9"
+      "from": "195ce0451fa9",
+      "text": "e2248faf3d7f"
     }
   },
   "computer:settings.permission.screen": {
@@ -106759,38 +106827,72 @@
       "text": "ae44863e197b"
     }
   },
-  "computer:settings.shortcutHelp": {
+  "computer:settings.shortcutConflict": {
     "de": {
-      "from": "a94139ed9174",
-      "text": "b5e7146c7623"
+      "from": "fc2157910b69",
+      "text": "d8dc4d22f705"
     },
     "es": {
-      "from": "a94139ed9174",
-      "text": "c84347d8ec19"
+      "from": "fc2157910b69",
+      "text": "7d95e4c03996"
     },
     "fr": {
-      "from": "a94139ed9174",
-      "text": "9d24436e4042"
+      "from": "fc2157910b69",
+      "text": "853f59c987e8"
     },
     "it": {
-      "from": "a94139ed9174",
-      "text": "a36d8cc5533f"
+      "from": "fc2157910b69",
+      "text": "2f7d2ba94f98"
     },
     "ja": {
-      "from": "a94139ed9174",
-      "text": "07a7ee355027"
+      "from": "fc2157910b69",
+      "text": "bcd27bbe79af"
     },
     "ko": {
-      "from": "a94139ed9174",
-      "text": "7bae5768210b"
+      "from": "fc2157910b69",
+      "text": "9de84d96d616"
     },
     "pt-BR": {
-      "from": "a94139ed9174",
-      "text": "f400001c09da"
+      "from": "fc2157910b69",
+      "text": "c37d0904f06e"
     },
     "zh-CN": {
-      "from": "a94139ed9174",
-      "text": "697f86ab6883"
+      "from": "fc2157910b69",
+      "text": "10b0d92877a4"
+    }
+  },
+  "computer:settings.shortcutHelp": {
+    "de": {
+      "from": "f44483b6e327",
+      "text": "4dd9f713a1e2"
+    },
+    "es": {
+      "from": "f44483b6e327",
+      "text": "c086264b21ba"
+    },
+    "fr": {
+      "from": "f44483b6e327",
+      "text": "36d82407e7f9"
+    },
+    "it": {
+      "from": "f44483b6e327",
+      "text": "89103dcf2758"
+    },
+    "ja": {
+      "from": "f44483b6e327",
+      "text": "d8ba1df6ebd4"
+    },
+    "ko": {
+      "from": "f44483b6e327",
+      "text": "cc165aa55f0f"
+    },
+    "pt-BR": {
+      "from": "f44483b6e327",
+      "text": "0223879b3920"
+    },
+    "zh-CN": {
+      "from": "f44483b6e327",
+      "text": "613b009c2044"
     }
   },
   "computer:settings.shortcutTitle": {
@@ -106825,40 +106927,6 @@
     "zh-CN": {
       "from": "f3dfb38d8417",
       "text": "7006efe4bcf8"
-    }
-  },
-  "computer:settings.shortcutToggle": {
-    "de": {
-      "from": "3efaaeb0d4b1",
-      "text": "f8013d5b56ad"
-    },
-    "es": {
-      "from": "3efaaeb0d4b1",
-      "text": "9c3f8d3f8df0"
-    },
-    "fr": {
-      "from": "3efaaeb0d4b1",
-      "text": "dc2a13c248c5"
-    },
-    "it": {
-      "from": "3efaaeb0d4b1",
-      "text": "de3806d2a1da"
-    },
-    "ja": {
-      "from": "3efaaeb0d4b1",
-      "text": "27a8a8e67014"
-    },
-    "ko": {
-      "from": "3efaaeb0d4b1",
-      "text": "ccb541015c24"
-    },
-    "pt-BR": {
-      "from": "3efaaeb0d4b1",
-      "text": "bce6aa7eeb9a"
-    },
-    "zh-CN": {
-      "from": "3efaaeb0d4b1",
-      "text": "6a99bfad19f4"
     }
   },
   "computer:settings.stopControls": {
@@ -106931,36 +106999,36 @@
   },
   "computer:settings.switchHelp": {
     "de": {
-      "from": "5975d6789430",
-      "text": "ce03d1b7e904"
+      "from": "437684fe3fe3",
+      "text": "d8dc4a2bd8ba"
     },
     "es": {
-      "from": "5975d6789430",
-      "text": "1997f5c23f86"
+      "from": "437684fe3fe3",
+      "text": "f38e3754a6be"
     },
     "fr": {
-      "from": "5975d6789430",
-      "text": "9e075aac3788"
+      "from": "437684fe3fe3",
+      "text": "f852c271b369"
     },
     "it": {
-      "from": "5975d6789430",
-      "text": "c278be66b9ac"
+      "from": "437684fe3fe3",
+      "text": "031d696f0430"
     },
     "ja": {
-      "from": "5975d6789430",
-      "text": "d81075520901"
+      "from": "437684fe3fe3",
+      "text": "3134faa23efd"
     },
     "ko": {
-      "from": "5975d6789430",
-      "text": "767529e55b19"
+      "from": "437684fe3fe3",
+      "text": "c2c6839876cc"
     },
     "pt-BR": {
-      "from": "5975d6789430",
-      "text": "fae5bd20a8bf"
+      "from": "437684fe3fe3",
+      "text": "623da8ff5c34"
     },
     "zh-CN": {
-      "from": "5975d6789430",
-      "text": "df1ce1933b17"
+      "from": "437684fe3fe3",
+      "text": "f97c73fd3781"
     }
   },
   "computer:settings.switchTitle": {
