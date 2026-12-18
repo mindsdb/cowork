@@ -254,6 +254,7 @@ export const AGENT_DECK_EXPORTS = ['pptx', 'google-slides'];
  *   before: number,
  *   chatId?: string,
  *   startedAt: number,
+ *   entry?: string,
  *   finishedAt?: number,
  *   card?: { slug?: string, mtime?: unknown } | null,
  *   slidesUrl?: string,
