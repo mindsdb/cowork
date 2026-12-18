@@ -2527,6 +2527,19 @@ describe('voiceOperate', () => {
     expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).capabilities).toEqual(['open_app', 'call_contact']);
   });
 
+  it('on web (no computer actions, no task) sends neither capabilities nor a task state, as before', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
+    hostMock.computerCapabilities = () => [];
+    try {
+      await voiceOperate([{ role: 'user', content: 'Open Zoom.' }], 'Projects: general', undefined, null);
+    } finally {
+      delete hostMock.computerCapabilities;
+    }
+    const body = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
+    expect(body).not.toHaveProperty('capabilities');
+    expect(body).not.toHaveProperty('task_state');
+  });
+
 });
 
 describe('decide (ENG-5770)', () => {

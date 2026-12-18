@@ -2069,7 +2069,7 @@ describe("the voice call's computer actions (ENG-5766)", () => {
 
   const shells: Array<[string, Record<string, unknown> | undefined]> = [
     ['web', undefined],
-    ['a desktop shell on Windows', { getPlatform: (): string => 'win32', computerAction: vi.fn() }],
+    ['a desktop shell on Windows', { getPlatform: (): string => 'win32', computerAction: vi.fn(), computerNav: vi.fn() }],
     ['an older Mac shell without the bridge call', { getPlatform: (): string => 'darwin' }],
   ];
   it.each(shells)('are not offered on %s', async (_label, bridge) => {
@@ -2077,5 +2077,10 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     const host = await importHost();
     expect(host.computerCapabilities()).toEqual([]);
     await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('That only works in the desktop app on a Mac.');
+    // No accessibility read, act or frame is reached: the bridge isn't called.
+    for (const op of ['read', 'act', 'capture'] as const) {
+      await expect(host.computerNav(op, {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac.' });
+    }
+    expect((bridge?.computerNav as ReturnType<typeof vi.fn> | undefined)?.mock?.calls ?? []).toEqual([]);
   });
 });
