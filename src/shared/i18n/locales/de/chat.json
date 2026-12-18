@@ -293,7 +293,13 @@
       "scheduled": "„{title}“ geplant",
       "scheduledDone": "Geplant ✓",
       "keepUpdated": "Jeden Montag aktualisieren",
-      "anotherTopic": "Einen zu einem anderen Thema erstellen"
+      "anotherTopic": "Einen zu einem anderen Thema erstellen",
+      "forWhatISell": "Mach das für das, was ich verkaufe",
+      "forMyProduct": "Schreib eine für mein Produkt",
+      "withMyEmail": "Mach das mit meinen E-Mails",
+      "saveDrafts": "Als Entwürfe in meinem E-Mail-Konto speichern",
+      "newLeads": "Jeden Werktag neue hinzufügen",
+      "followUpsWeekdays": "Das jeden Werktag morgens prüfen"
     }
   },
   "composer": {
@@ -660,6 +666,30 @@
         },
         "dashboard": {
           "heading": "Sehen Sie ein Dashboard, in einer Minute erstellt"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "E-Mail",
+      "chipLabel": "E-Mail",
+      "placeholder": "An wen schreibst du, und warum?",
+      "summary": "Kampagnen, erste E-Mails und Nachfassmails, bereit zum Senden.",
+      "samples": {
+        "0": "Neue Leads finden und die erste E-Mail schreiben",
+        "1": "Eine Produkteinführung in vier E-Mails schreiben",
+        "2": "Die E-Mails finden, auf die niemand geantwortet hat",
+        "3": "Einen Interessenten recherchieren und die Erstansprache entwerfen",
+        "4": "Eine priorisierte Lead-Liste erstellen"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Sieh, wie deine nächsten Kunden gefunden werden"
+        },
+        "marketing": {
+          "heading": "Sieh eine ganze E-Mail-Kampagne, für dich geschrieben"
+        },
+        "follow-ups": {
+          "heading": "Sieh, welche E-Mails eine Nachfassmail brauchen"
         }
       }
     },

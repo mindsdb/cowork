@@ -5,11 +5,13 @@ import { useTranslation } from '../../../lib/i18n';
 import { nameOfUseCase } from './galleryFilter';
 
 /* What a use case offers, in one line: its ways to start, and its finished
-   examples when it has any. */
+   examples when it has any. Its sample prompts are counted only without ways
+   to start: those already say how to begin, and a third part would wrap. */
 function offerLine(item, t) {
   return [
     item.starts ? t('gallery.useCaseStarts', { count: item.starts }) : null,
     item.examples ? t('gallery.useCaseExamples', { count: item.examples }) : null,
+    !item.starts && item.ideas ? t('gallery.useCaseIdeas', { count: item.ideas }) : null,
   ].filter(Boolean).join(' · ');
 }
 

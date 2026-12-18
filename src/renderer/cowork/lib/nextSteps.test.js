@@ -8,7 +8,13 @@ import {
   NEXT_STEP,
   RESULT_KIND,
   distinctLinkCount,
+  hasEmailConnection,
   hasMarkdownTable,
+  newLeadsScheduleFor,
+  followUpsScheduleFor,
+  followUpsScheduleState,
+  FOLLOW_UPS_SCHEDULE_PROMPT,
+  NEXT_STEP_PROMPTS,
   nextStepsFor,
   offersNextSteps,
   refreshRequestOf,
@@ -347,5 +353,111 @@ describe('a report that can be kept updated', () => {
     expect(form.prompt).toContain('"Euro rates" (slug: euro-rates)');
     expect(form.prompt).toContain("don't create a new artifact");
     expect(form.prompt).toContain(REPORT_PROMPT);
+  });
+});
+
+describe("email examples, then the person's own email", () => {
+  const emailPrompt = (label) => sampleOf('email', label).prompt;
+  const page = (slug) => answer({ steps: [{ badge: 'Artifact', label: slug, data: { title: slug, slug } }] });
+  const asks = (content) => ({ role: 'user', content });
+  const OWN_LEADS = `${NEXT_STEP_PROMPTS[NEXT_STEP.FOR_WHAT_I_SELL]}a booking tool for dental clinics`;
+  const OWN_LAUNCH = `${NEXT_STEP_PROMPTS[NEXT_STEP.FOR_MY_PRODUCT]}a tea subscription`;
+  const first = (prompt) => ({ firstUserText: prompt, userMessage: asks(prompt), isFirstTurn: true, answer: page('example') });
+  const later = (prompt, made = page('mine')) => ({ firstUserText: emailPrompt('Find new leads and write the first email'), userMessage: asks(prompt), answer: made });
+
+  it("offers the person's own version after each example, with nothing to attach", () => {
+    expect(nextStepsFor(first(emailPrompt('Find new leads and write the first email'))).steps).toEqual([NEXT_STEP.FOR_WHAT_I_SELL]);
+    expect(nextStepsFor(first(emailPrompt('Write a product launch in four emails'))).steps).toEqual([NEXT_STEP.FOR_MY_PRODUCT]);
+    expect(nextStepsFor(first(emailPrompt('Find the emails nobody answered'))).steps).toEqual([NEXT_STEP.WITH_MY_EMAIL]);
+  });
+
+  it('puts the own-version steps in the box to finish, and keeps the email steps to drafts', () => {
+    expect(NEXT_STEP_PROMPTS[NEXT_STEP.FOR_WHAT_I_SELL]).toMatch(/ $/);
+    expect(NEXT_STEP_PROMPTS[NEXT_STEP.FOR_MY_PRODUCT]).toMatch(/ $/);
+    for (const step of [NEXT_STEP.WITH_MY_EMAIL, NEXT_STEP.SAVE_DRAFTS]) {
+      expect(NEXT_STEP_PROMPTS[step]).toMatch(/draft/);
+      expect(NEXT_STEP_PROMPTS[step]).toMatch(/Don't send/);
+    }
+  });
+
+  it("after the person's own leads, offers drafts and new leads every weekday", () => {
+    expect(nextStepsFor(later(OWN_LEADS)).steps).toEqual([NEXT_STEP.SAVE_DRAFTS, NEXT_STEP.NEW_LEADS]);
+    expect(nextStepsFor(later(OWN_LEADS), { canSchedule: false }).steps).toEqual([NEXT_STEP.SAVE_DRAFTS]);
+    // No page to add to: nothing to schedule.
+    expect(nextStepsFor(later(OWN_LEADS, answer())).steps).toEqual([NEXT_STEP.SAVE_DRAFTS]);
+  });
+
+  it("after the person's own launch, offers drafts only", () => {
+    expect(nextStepsFor(later(OWN_LAUNCH)).steps).toEqual([NEXT_STEP.SAVE_DRAFTS]);
+  });
+
+  it('offers nothing of this kind for other follow-ups in an email chat', () => {
+    expect(nextStepsFor(later('Make the emails shorter')).steps).toEqual([]);
+  });
+
+  it("adds new leads to the same page on weekdays, from the person's own request, contacting no one", () => {
+    const { slug, form } = newLeadsScheduleFor({ userMessage: asks(OWN_LEADS), answer: page('dental-leads') });
+    expect(slug).toBe('dental-leads');
+    expect(form).toMatchObject({ cadence: 'weekdays', time: '08:00', title: 'dental-leads' });
+    expect(form.prompt).toContain('(slug: dental-leads)');
+    expect(form.prompt).toContain(OWN_LEADS);
+    expect(form.prompt).toMatch(/leave out any it already lists/);
+    // A run starts without the chat, so it can't lean on the example.
+    expect(form.prompt).toMatch(/companies from public news that could buy what this request sells/);
+    expect(form.prompt).toMatch(/don't send, email, message or share anything, even if that request asks for it/);
+    expect(newLeadsScheduleFor({ userMessage: asks(OWN_LAUNCH), answer: page('launch') })).toBeNull();
+    expect(newLeadsScheduleFor({ userMessage: asks(OWN_LEADS), answer: answer() })).toBeNull();
+  });
+
+  it('after follow-ups done on their own email, offers the same check every weekday morning', () => {
+    const own = { firstUserText: emailPrompt('Find the emails nobody answered'), userMessage: asks(NEXT_STEP_PROMPTS[NEXT_STEP.WITH_MY_EMAIL]), answer: answer() };
+    expect(nextStepsFor(own).steps).toEqual([NEXT_STEP.FOLLOW_UPS_WEEKDAYS]);
+    expect(nextStepsFor(own, { canSchedule: false }).steps).toEqual([]);
+    // Not after the example itself, nor after another request in that chat.
+    expect(nextStepsFor(first(emailPrompt('Find the emails nobody answered'))).steps).not.toContain(NEXT_STEP.FOLLOW_UPS_WEEKDAYS);
+    expect(nextStepsFor({ ...own, userMessage: asks('Make them shorter') }).steps).toEqual([]);
+  });
+
+  it('checks the email on weekdays at 8:00, saving drafts only and never a second one per thread', () => {
+    const { slug, form } = followUpsScheduleFor({ userMessage: asks(NEXT_STEP_PROMPTS[NEXT_STEP.WITH_MY_EMAIL]) });
+    expect(slug).toBeNull();
+    expect(form).toMatchObject({ cadence: 'weekdays', time: '08:00', prompt: FOLLOW_UPS_SCHEDULE_PROMPT });
+    expect(form.prompt).toMatch(/draft reply in that thread/);
+    expect(form.prompt).toMatch(/already has a draft reply/);
+    expect(form.prompt).toMatch(/Never send an email/);
+    // A run starts without the chat, so it can't lean on "the same way".
+    expect(form.prompt).not.toMatch(/the same way|the sample/);
+    expect(followUpsScheduleFor({ userMessage: asks('Make them shorter') })).toBeNull();
+  });
+
+  it('finds a weekday follow-ups schedule already there, so a second is not offered', () => {
+    const one = (state, prompt = FOLLOW_UPS_SCHEDULE_PROMPT) => [{ id: 's', state, prompt }];
+    expect(followUpsScheduleState(one('active'))).toBe('active');
+    expect(followUpsScheduleState(one('paused'))).toBe('paused');
+    expect(followUpsScheduleState(one('auto_paused'))).toBe('paused');
+    expect(followUpsScheduleState(one('active', 'Something else'))).toBeNull();
+    expect(followUpsScheduleState([])).toBeNull();
+  });
+
+  it("counts Gmail or Outlook as the person's email, and nothing else", () => {
+    expect(hasEmailConnection([{ engine: 'gmail', name: 'gmail' }])).toBe(true);
+    expect(hasEmailConnection([{ engine: 'outlook', name: 'work' }])).toBe(true);
+    expect(hasEmailConnection([{ engine: 'slack', name: 's' }, { engine: 'mailchimp', name: 'm' }])).toBe(false);
+    expect(hasEmailConnection(null)).toBe(false);
+    // Someone else's, or the organization's, is not where their drafts go.
+    expect(hasEmailConnection([{ engine: 'gmail', name: 'team', shared: true, managed: true }])).toBe(false);
+    // Their own mailbox that they shared stays theirs.
+    expect(hasEmailConnection([{ engine: 'gmail', name: 'mine', shared: true, managed: false }])).toBe(true);
+    expect(hasEmailConnection([{ engine: 'gmail', name: 'org', managed: true }])).toBe(false);
+    // One that has to be signed in again doesn't count until it is.
+    expect(hasEmailConnection([{ engine: 'gmail', name: 'gmail', status: 'needs_reconnect' }])).toBe(false);
+    expect(hasEmailConnection([{ engine: 'outlook', name: 'work', status: 'missing' }])).toBe(false);
+    expect(hasEmailConnection([{ engine: 'gmail', name: 'gmail', status: 'connected' }])).toBe(true);
+  });
+
+  it("offers no email step where the person can't connect an email", () => {
+    const followups = first(emailPrompt('Find the emails nobody answered'));
+    expect(nextStepsFor(followups, { canEmail: false }).steps).toEqual([]);
+    expect(nextStepsFor(later(OWN_LEADS), { canEmail: false }).steps).toEqual([NEXT_STEP.NEW_LEADS]);
   });
 });

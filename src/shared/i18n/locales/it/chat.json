@@ -293,7 +293,13 @@
       "scheduled": "“{title}” pianificata",
       "scheduledDone": "Pianificato ✓",
       "keepUpdated": "Tenerlo aggiornato ogni lunedì",
-      "anotherTopic": "Farne uno su un altro argomento"
+      "anotherTopic": "Farne uno su un altro argomento",
+      "forWhatISell": "Fallo per ciò che vendo",
+      "forMyProduct": "Scrivine una per il mio prodotto",
+      "withMyEmail": "Fallo con la mia email",
+      "saveDrafts": "Salva come bozze nella mia email",
+      "newLeads": "Aggiungine di nuovi ogni giorno feriale",
+      "followUpsWeekdays": "Controllare ogni mattina dei giorni feriali"
     }
   },
   "composer": {
@@ -660,6 +666,30 @@
         },
         "dashboard": {
           "heading": "Guarda una dashboard creata in un minuto"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "Email",
+      "chipLabel": "Email",
+      "placeholder": "A chi scrivi, e perché?",
+      "summary": "Campagne, prime email e solleciti, pronti da inviare.",
+      "samples": {
+        "0": "Trova nuovi contatti e scrivi la prima email",
+        "1": "Scrivi il lancio di un prodotto in quattro email",
+        "2": "Trova le email a cui nessuno ha risposto",
+        "3": "Fai ricerche su un potenziale cliente e prepara un primo contatto",
+        "4": "Crea una lista di lead in ordine di priorità"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Guarda i tuoi prossimi clienti trovati per te"
+        },
+        "marketing": {
+          "heading": "Guarda un'intera campagna email scritta per te"
+        },
+        "follow-ups": {
+          "heading": "Guarda quali email hanno bisogno di un sollecito"
         }
       }
     },

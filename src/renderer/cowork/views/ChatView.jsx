@@ -127,7 +127,10 @@ import { TurnActions } from '../components/chat/TurnActions';
 import { ServedModelLabel } from '../components/chat/ServedModelLabel';
 import { NextSteps } from '../components/chat/NextSteps';
 import { getDraft } from '../lib/draftStore';
-import { nextStepsFor, offersNextSteps, refreshRequestOf, refreshScheduleFor, reportScheduleState, scheduledPromptFor } from '../lib/nextSteps';
+import {
+  followUpsScheduleFor, followUpsScheduleState, hasEmailConnection, newLeadsScheduleFor, nextStepsFor, offersNextSteps, refreshRequestOf, refreshScheduleFor,
+  reportScheduleState, scheduledPromptFor,
+} from '../lib/nextSteps';
 import { shownStopReason } from '../lib/stopReasons';
 import { UserTurn } from '../components/chat/UserTurn';
 import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
@@ -2828,6 +2831,8 @@ export default function ChatView({
   // answer scheduled (lib/scheduledAnswers). Without it, no schedule step.
   onScheduleFromChat = null,
   schedules = null,
+  // Starts connecting the person's email, for a next step that works in it.
+  onConnectEmail = null,
   // Pending composer redirects from App.jsx, keyed by conversation id:
   // {[taskId]: {text, attachments, bump}}. A question appeared while messages
   // were queued for that task, so their text and files are handed back to its
@@ -4828,8 +4833,12 @@ export default function ChatView({
                     const userMessage = u >= 0 ? visibleMessages[u] : null;
                     const firstUserIdx = visibleMessages.findIndex((row) => row.role === 'user');
                     const refreshRequest = refreshRequestOf(visibleMessages, m);
-                    const refresh = refreshScheduleFor({ refreshRequest, answer: m });
-                    const reportState = refresh ? reportScheduleState(schedules, refresh.slug) : null;
+                    const refresh = refreshScheduleFor({ refreshRequest, answer: m })
+                      ?? newLeadsScheduleFor({ userMessage, answer: m })
+                      ?? followUpsScheduleFor({ userMessage });
+                    const reportState = refresh?.slug
+                      ? reportScheduleState(schedules, refresh.slug)
+                      : refresh ? followUpsScheduleState(schedules) : null;
                     const { resultKind, steps } = nextStepsFor({
                       firstUserText: firstUserIdx >= 0 ? visibleMessages[firstUserIdx].content : '',
                       userMessage,
@@ -4841,9 +4850,10 @@ export default function ChatView({
                     }, {
                       // A paused schedule is resumed on its own page, not doubled.
                       canSchedule: !!onScheduleFromChat && !!scheduledPromptFor(userMessage) && reportState !== 'paused',
+                      canEmail: !!onConnectEmail || hasEmailConnection(connectors),
                     });
                     const answerKey = `${task.id}:${messageKey(m, i)}`;
-                    const scheduleKey = refresh ? `${task.id}:report:${refresh.slug}` : answerKey;
+                    const scheduleKey = refresh?.slug ? `${task.id}:report:${refresh.slug}` : answerKey;
                     return (
                       <NextSteps
                         answerKey={answerKey}
@@ -4852,6 +4862,8 @@ export default function ChatView({
                         resultKind={resultKind}
                         steps={steps}
                         onSend={onSend}
+                        emailConnected={hasEmailConnection(connectors)}
+                        onConnectEmail={onConnectEmail}
                         onCompose={(text) => {
                           // A second click finds it already there.
                           if (getDraft(task.id).includes(text.trim())) return;

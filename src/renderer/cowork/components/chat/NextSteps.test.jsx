@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const analytics = vi.hoisted(() => ({ trackNextStepsShown: vi.fn(), trackNextStepClicked: vi.fn() }));
 vi.mock('../../lib/analytics', () => analytics);
@@ -173,5 +173,103 @@ describe('NextSteps', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Make one about something else' }));
     expect(onCompose).toHaveBeenCalledWith(NEXT_STEP_PROMPTS[NEXT_STEP.ANOTHER_TOPIC]);
     expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('asks to connect an email first when none is connected, sending nothing, and stays usable', async () => {
+    const onConnectEmail = vi.fn();
+    const { onSend } = setup([NEXT_STEP.SAVE_DRAFTS], { onConnectEmail });
+    const button = screen.getByRole('button', { name: 'Save these as drafts in my email' });
+    fireEvent.click(button);
+    expect(onConnectEmail).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('goes ahead when the connect handler finds an email connected after all', async () => {
+    const onConnectEmail = vi.fn().mockResolvedValue(true);
+    const { onSend } = setup([NEXT_STEP.SAVE_DRAFTS], { onConnectEmail });
+    const button = screen.getByRole('button', { name: 'Save these as drafts in my email' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith(NEXT_STEP_PROMPTS[NEXT_STEP.SAVE_DRAFTS], []));
+    expect(onConnectEmail).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing when the connect handler opened the connect, or failed', async () => {
+    for (const onConnectEmail of [vi.fn().mockResolvedValue(false), vi.fn().mockRejectedValue(new Error('offline'))]) {
+      const { onSend, unmount } = setup([NEXT_STEP.SAVE_DRAFTS], { onConnectEmail });
+      const button = screen.getByRole('button', { name: 'Save these as drafts in my email' });
+      fireEvent.click(button);
+      await waitFor(() => expect(button).toBeEnabled());
+      await new Promise((r) => setTimeout(r, 0));
+      fireEvent.click(button);
+      await waitFor(() => expect(onConnectEmail).toHaveBeenCalledTimes(2));
+      expect(onSend).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+
+  it('shows the clicked email step as busy while it reads, and holds the row', async () => {
+    let answer;
+    const onConnectEmail = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
+    const onCompose = vi.fn();
+    const { onSend } = setup([NEXT_STEP.SAVE_DRAFTS, NEXT_STEP.FOR_WHAT_I_SELL], { onConnectEmail, onCompose });
+    const drafts = screen.getByRole('button', { name: 'Save these as drafts in my email' });
+    const sell = screen.getByRole('button', { name: 'Do this for what I sell' });
+    fireEvent.click(drafts);
+    expect(drafts).toHaveAttribute('aria-busy', 'true');
+    expect(drafts).toBeDisabled();
+    expect(sell).toBeDisabled();
+    expect(sell).not.toHaveAttribute('aria-busy');
+    fireEvent.click(sell);
+    expect(onCompose).not.toHaveBeenCalled();
+    await act(async () => { answer(false); });
+    expect(drafts).toBeEnabled();
+    expect(drafts).not.toHaveAttribute('aria-busy');
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('neither sends nor lets a connect open once the person left the chat mid-read', async () => {
+    let answer;
+    let isCurrent;
+    const onConnectEmail = vi.fn((opts) => { isCurrent = opts.isCurrent; return new Promise((resolve) => { answer = resolve; }); });
+    const { onSend, unmount } = setup([NEXT_STEP.SAVE_DRAFTS], { onConnectEmail });
+    fireEvent.click(screen.getByRole('button', { name: 'Save these as drafts in my email' }));
+    expect(isCurrent()).toBe(true);
+    unmount();
+    expect(isCurrent()).toBe(false);
+    await act(async () => { answer(true); });
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing from an email step with no email connected, even with no way to connect one', () => {
+    const { onSend } = setup([NEXT_STEP.SAVE_DRAFTS]);
+    fireEvent.click(screen.getByRole('button', { name: 'Save these as drafts in my email' }));
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("works in the person's email once one is connected", () => {
+    const onConnectEmail = vi.fn();
+    const { onSend } = setup([NEXT_STEP.WITH_MY_EMAIL], { onConnectEmail, emailConnected: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Do this with my email' }));
+    expect(onSend).toHaveBeenCalledWith(NEXT_STEP_PROMPTS[NEXT_STEP.WITH_MY_EMAIL], []);
+    expect(onConnectEmail).not.toHaveBeenCalled();
+  });
+
+  it("starts the person's own version in the box, sending nothing", () => {
+    const onCompose = vi.fn();
+    const { onSend } = setup([NEXT_STEP.FOR_WHAT_I_SELL], { onCompose });
+    fireEvent.click(screen.getByRole('button', { name: 'Do this for what I sell' }));
+    expect(onCompose).toHaveBeenCalledWith(NEXT_STEP_PROMPTS[NEXT_STEP.FOR_WHAT_I_SELL]);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('opens the schedule form for new leads, and reads as done once saved', () => {
+    const { onSchedule } = setup([NEXT_STEP.SAVE_DRAFTS, NEXT_STEP.NEW_LEADS]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add new ones every weekday' }));
+    expect(onSchedule).toHaveBeenCalledTimes(1);
+    act(() => markAnswerScheduled('t1:m:a1'));
+    expect(screen.getByRole('button', { name: 'Scheduled ✓' })).toBeDisabled();
   });
 });

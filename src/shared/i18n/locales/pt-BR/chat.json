@@ -293,7 +293,13 @@
       "scheduled": "“{title}” agendada",
       "scheduledDone": "Agendado ✓",
       "keepUpdated": "Manter atualizado toda segunda-feira",
-      "anotherTopic": "Fazer um sobre outro assunto"
+      "anotherTopic": "Fazer um sobre outro assunto",
+      "forWhatISell": "Faça isso para o que eu vendo",
+      "forMyProduct": "Escreva uma para o meu produto",
+      "withMyEmail": "Faça isso com o meu e-mail",
+      "saveDrafts": "Salve estes como rascunhos no meu e-mail",
+      "newLeads": "Adicione novos a cada dia útil",
+      "followUpsWeekdays": "Verificar toda manhã de dia útil"
     }
   },
   "composer": {
@@ -660,6 +666,30 @@
         },
         "dashboard": {
           "heading": "Veja um painel criado em um minuto"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "E-mail",
+      "chipLabel": "E-mail",
+      "placeholder": "Para quem você está escrevendo, e por quê?",
+      "summary": "Campanhas, primeiros e-mails e follow-ups, prontos para você enviar.",
+      "samples": {
+        "0": "Encontre novos leads e escreva o primeiro e-mail",
+        "1": "Escreva o lançamento de um produto em quatro e-mails",
+        "2": "Encontre os e-mails que ninguém respondeu",
+        "3": "Pesquisar um prospect e redigir o primeiro contato",
+        "4": "Montar uma lista priorizada de leads"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Veja seus próximos clientes encontrados para você"
+        },
+        "marketing": {
+          "heading": "Veja uma campanha de e-mail inteira escrita para você"
+        },
+        "follow-ups": {
+          "heading": "Veja quais e-mails precisam de follow-up"
         }
       }
     },

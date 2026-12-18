@@ -293,7 +293,13 @@
       "scheduled": "「{title}」をスケジュールしました",
       "scheduledDone": "スケジュール済み ✓",
       "keepUpdated": "毎週月曜日に更新する",
-      "anotherTopic": "別のテーマで作る"
+      "anotherTopic": "別のテーマで作る",
+      "forWhatISell": "自分の商品で同じことをする",
+      "forMyProduct": "自分の製品用に書く",
+      "withMyEmail": "自分のメールで同じことをする",
+      "saveDrafts": "メールに下書きとして保存",
+      "newLeads": "平日ごとに新しい候補を追加",
+      "followUpsWeekdays": "平日の毎朝チェックする"
     }
   },
   "composer": {
@@ -660,6 +666,30 @@
         },
         "dashboard": {
           "heading": "1分でできるダッシュボードを見てみましょう"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "メール",
+      "chipLabel": "メール",
+      "placeholder": "誰に、何のために書きますか？",
+      "summary": "キャンペーン、最初のメール、フォローアップを、送信できる形で用意します。",
+      "samples": {
+        "0": "新しい見込み客を見つけて最初のメールを書く",
+        "1": "製品の発売を4通のメールで書く",
+        "2": "返信のないメールを見つける",
+        "3": "見込み客を調べて最初の連絡文を下書き",
+        "4": "優先順位付きのリード一覧を作る"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "次の顧客を見つける様子を見る"
+        },
+        "marketing": {
+          "heading": "メールキャンペーン一式ができあがる様子を見る"
+        },
+        "follow-ups": {
+          "heading": "フォローアップが必要なメールを見る"
         }
       }
     },

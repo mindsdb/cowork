@@ -124,7 +124,7 @@ import {
   resolveComposerAttachmentsForSend,
 } from './lib/resolveComposerAttachments';
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
-import { useReturnToConnectors } from './hooks/useReturnToConnectors';
+import { connectEmail, returnToChat, useReturnToConnectors } from './hooks/useReturnToConnectors';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { useBrowseAvailable } from './hooks/useBrowseAvailable';
@@ -3902,12 +3902,31 @@ function AppCore() {
     route,
     taskId: activeTaskId,
     onReturn: (target) => {
+      // Connected from a chat's next step: back to that chat, where the step
+      // waits to be clicked again.
+      if (target?.chat) {
+        // The connect task gets its server id when the success message is
+        // sent, often during the fetch below; under either id it is the same
+        // task, and the person is still on it.
+        const connectTask = activeTaskIdRef.current;
+        const onConnectTask = () => {
+          const active = activeTaskIdRef.current;
+          return active === connectTask
+            || tasksRef.current.some((t) => t.id === active && t.renamedFrom === connectTask);
+        };
+        returnToChat(target.chat, {
+          refresh: refreshConnectors,
+          isCurrent: () => routeRef.current === 'task' && onConnectTask(),
+          open: (chat) => { setActiveTaskId(chat); setRoute('task'); },
+        });
+        return;
+      }
       setConnectorsHighlight(target);
       setRoute('customize');
     },
   });
 
-  const handleConnectorPicked = async (connector, { existingName, editingConnection = null } = {}) => {
+  const handleConnectorPicked = async (connector, { existingName, editingConnection = null, returnToChat = false, isCurrent = null } = {}) => {
     setConnectorPickerOpen(false);
     if (!connector?.id) return;
     // Microsoft Teams (Bot) saves no credential: its own panel takes the
@@ -3938,6 +3957,9 @@ function AppCore() {
     } catch (e) {
       diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_full_spec_falling_back_to_chat", '[connectors] failed to load full spec, falling back to chat', e);
     }
+    // A step that asked for this connect, left while the spec loaded: the
+    // connect would open over wherever the person is now.
+    if (isCurrent && !isCurrent()) return;
 
     const label = full?.label || connector.label || connector.id;
     const tempId = 'tmp-connect-' + Date.now();
@@ -4035,6 +4057,7 @@ function AppCore() {
             ? { name: existingName || editingConnection.name, engine: connector.id }
             : { known: connectKnownRef.current },
         } : {}),
+        ...(returnToChat && originRoute === 'task' && originTaskId ? { _return_to_connectors: { chat: originTaskId } } : {}),
       };
       connectKnownRef.current = null;
       setDataVaultForm(tempId, connectSpec);
@@ -8728,6 +8751,12 @@ function AppCore() {
             onSwitchToAirAndResend={airAvailableForSwitch ? handleSwitchToAirAndResend : undefined}
             onScheduleFromChat={openScheduleFromChat}
             schedules={scheduled}
+            onConnectEmail={({ isCurrent } = {}) => connectEmail({
+              isCurrent,
+              fetchConnections: () => fetchDatasources().then((data) => (Array.isArray(data?.connections) ? data.connections : null)),
+              setConnections: setConnectors,
+              openConnect: ({ isCurrent: stillHere } = {}) => handleConnectorPicked({ id: 'gmail', label: 'Gmail' }, { returnToChat: true, isCurrent: stillHere }),
+            })}
             onOpenSettings={(section) => openSettings(section)}
             modelLabels={settings.modelLabels}
             codingModelDefault={settings.codingModel}
