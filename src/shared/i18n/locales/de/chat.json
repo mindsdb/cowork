@@ -354,7 +354,8 @@
       "noConnectors": "Noch keine Connectors. Fügen Sie unter {link} einen hinzu.",
       "connectAppsAndData": "Apps und Daten verbinden",
       "enableConnector": "{name} für diesen Chat aktivieren",
-      "disableConnector": "{name} für diesen Chat deaktivieren"
+      "disableConnector": "{name} für diesen Chat deaktivieren",
+      "sharedWithYou": "Mit dir geteilt"
     },
     "stop": "Generierung stoppen",
     "send": "Senden",

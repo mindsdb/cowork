@@ -374,7 +374,8 @@
       "sections": {
         "mine": "自分のもの",
         "sharedByOthers": "他のユーザーが共有",
-        "builtin": "組み込み"
+        "builtin": "組み込み",
+        "sharedWithYou": "共有されたもの"
       },
       "share": {
         "everyoneAt": "{org}の全員と共有中",
@@ -493,7 +494,9 @@
         "nameRequired": "あとで区別できるよう、この接続に名前を付けてください。",
         "tlsModeRequired": "このサーバーの証明書の検証方法を選択してください。",
         "caRequired": "CA証明書を貼り付けるか、公的な認証局を選択してください。",
-        "caTooLarge": "このCA証明書は上限の64 KiBを超えています。このサーバーに必要なチェーンのみを貼り付けてください。"
+        "caTooLarge": "このCA証明書は上限の64 KiBを超えています。このサーバーに必要なチェーンのみを貼り付けてください。",
+        "budgetRange": "{min} から {max} までの整数を入力してください。",
+        "budgetMin": "{min} 以上の整数を入力してください。"
       },
       "hints": {
         "tlsFailed": "サーバーの証明書を検証できませんでした。セルフホストのデータベースは通常、自身で生成した証明書を提示するため、クライアント側では検証できません。このサーバーがそれに該当する場合は、「Only connect if the certificate is signed by a public authority」をオフにしてください。",
@@ -622,7 +625,11 @@
       "unexpectedError": "予期しないエラーが発生しました。"
     },
     "cloudConnector": {
-      "editTitle": "{name}を編集"
+      "editTitle": "{name}を編集",
+      "maxConcurrent": "同時クエリ数",
+      "maxConcurrentHelp": "この接続を使うすべてのユーザーで、同時に実行できるクエリの数です。空欄の場合、新しい接続では 2 になり、保存済みの接続では現在の上限がそのまま使われます。",
+      "maxPerMinute": "1 分あたりのクエリ数",
+      "maxPerMinuteHelp": "この接続を使うすべてのユーザーで、1 分間に開始できるクエリの数です。空欄の場合、新しい接続では 60 になり、保存済みの接続では現在の上限がそのまま使われます。"
     },
     "artifactRepair": {
       "queued": "変更を適用中",
@@ -862,7 +869,9 @@
       "delivered": "Teams に送信済み",
       "failed": "Teams に送信されませんでした",
       "unknown": "Teams に届いていない可能性があります"
-    }
+    },
+    "connectionsLost": "{count, plural, other {この実行では {names} を利用できませんでした。}}",
+    "connectionsLostShort": "{count, plural, other {# 件のデータベースを利用できませんでした}}"
   },
   "contextFileModal": {
     "download": "ダウンロード",
