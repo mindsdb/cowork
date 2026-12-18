@@ -467,16 +467,21 @@ if (supportsComputerControl) {
   computerControl.onStatus((status) => { computerControlOn = status.enabled === true; });
 }
 
+/* Whether the voice call's steps can run here: a Mac shell with the helper
+   and the computerNav call, and Computer control on. */
+function computerStepsReady(): boolean {
+  return isElectron && isMac() && typeof bridge.computerNav === 'function' && supportsComputerControl && computerControlOn;
+}
+
 /* The actions the voice operator may offer here: open an installed app, and,
-   with Computer control on, start a Zoom call with a contact and operate an
-   app. Only a desktop shell on a Mac whose preload has the bridge calls;
-   elsewhere none, so the server offers none. */
+   with Computer control on, start a Zoom call with a contact. Only a desktop
+   shell on a Mac whose preload has the bridge calls; elsewhere none.
+   Operating an app is not listed: the server offers it from Computer
+   control's switch, the bridge's registration, the org's switch and the
+   decisions model. */
 export function computerCapabilities(): string[] {
   if (!isElectron || typeof bridge.computerAction !== 'function' || !isMac()) return [];
-  // Starting a call and operating an app run on the helper's observe and act
-  // (ENG-5770 on ENG-5748), which a shell has only with the computerNav call.
-  const operate = typeof bridge.computerNav === 'function' && supportsComputerControl && computerControlOn;
-  return operate ? ['open_app', 'call_contact', 'operate_computer'] : ['open_app'];
+  return computerStepsReady() ? ['open_app', 'call_contact'] : ['open_app'];
 }
 
 /** Runs open_app in main; resolves the sentence for the operator. */
@@ -485,14 +490,14 @@ export async function runComputerAction(action: string, args: Record<string, unk
   return String(await bridge.computerAction(action, args));
 }
 
-export type ComputerNavOp = 'read' | 'act' | 'capture' | 'confirm' | 'dismiss_confirm' | 'record';
+export type ComputerNavOp = 'read' | 'act' | 'capture' | 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record';
 
 /* One operation of operate_computer's loop in main (ENG-5770): `read` the
    app's controls, `act` on one, `capture` its window, show the `confirm`
    pill (or `dismiss_confirm` it), `record` a step. Resolves the main side's
    answer, or {error} where the shell can't or Computer control is off. */
 export async function computerNav(op: ComputerNavOp, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-  if (!computerCapabilities().includes('operate_computer')) {
+  if (!computerStepsReady()) {
     const mac = isElectron && isMac() && typeof bridge.computerNav === 'function' && supportsComputerControl;
     return {
       error: mac

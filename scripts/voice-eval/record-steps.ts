@@ -1,8 +1,10 @@
 /* Records voice_agent.step/1 episodes for cowork-server's evals/voice_agent
    step set (ENG-5770), with the desktop app's own observe code:
-   createComputerNav (the AX reader, candidate cutting, acting, dry run) for
-   apps, and the in-app browser's page reader (pageWorldSource, pageAnswer)
-   with paneCandidates for web pages, driven in a throwaway Chrome over CDP.
+   createComputerNav (candidate cutting, acting, dry run) on the
+   computer-control helper (ENG-5748: its element table, element actions and
+   window frames, through the bridge's own ComputerOps) for apps, and the
+   in-app browser's page reader (pageWorldSource, pageAnswer) with
+   paneCandidates for web pages, driven in a throwaway Chrome over CDP.
 
    Each episode is a scripted task: at every step the expected tool is
    written down by hand (a label to find among the candidates), then the
@@ -10,8 +12,9 @@
    anything for real (a setting, an event, a note, a call, an order) are
    recorded but never acted on: the episode ends there. Dry run is on.
 
-   Needs Accessibility for the terminal that runs it (System Settings >
-   Privacy & Security > Accessibility), Google Chrome, and Zoom signed in.
+   Needs the helper built (swift build in native/computer-helper),
+   Accessibility (and Screen Recording, for frames) for the terminal that
+   runs it, Google Chrome, and Zoom signed in.
    It sets apps back as it found them: closes the Finder windows and the
    Notes window it opened, quits Calendar and Zoom when it started them, and
    puts System Settings back on Screen & System Audio Recording.
@@ -26,9 +29,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import {
-  ACT_SCRIPT, READ_TREE_SCRIPT, createComputerNav, cutCandidates, paneCandidates,
-  type Candidate, type PaneDriver, type RawNode,
+  createComputerNav, cutCandidates, paneCandidates,
+  type Candidate, type HelperItem, type PaneDriver,
 } from '../../src/main/computer-nav';
+import { createComputerOps, type ComputerOps } from '../../src/main/computer-bridge';
+import { ComputerHelper, helperBinaryPath } from '../../src/main/computer-helper';
 import { pageAnswer, pageWorldSource, type RawSnapshot } from '../../src/main/browser-page-script';
 import { createTaskState } from '../../src/renderer/cowork/lib/voice/taskState';
 import { stepState, STEP_FORMAT } from '../../src/renderer/cowork/lib/voice/computerNav';
@@ -150,27 +155,57 @@ const paneDriver: PaneDriver = {
   },
 };
 
-// ---- reading, with the raw tree kept for the uncapped count --------------
-let lastRaw: { nodes: RawNode[]; ms: number; pid: number } | null = null;
+// ---- the helper, and reading with the raw table kept for the uncapped count
+const helper = new ComputerHelper({
+  binaryPath: () => helperBinaryPath({ platform: process.platform, packaged: false, resourcesPath: '', appPath: HERE }),
+  spawn: (file, args) => spawn(file, args, { stdio: ['pipe', 'pipe', 'pipe'] }),
+  ownerPids: () => [process.pid],
+  shortcut: () => 'ctrl+space',
+  onEvent: () => {},
+  onStatus: () => {},
+});
+const ops = createComputerOps({
+  token: () => '',
+  helperRequest: (method, params, timeoutMs) => helper.request(method, params, timeoutMs),
+  helperStatus: () => helper.state,
+  permissions: async () => ({ screen: true, accessibility: true, microphone: false }),
+  displays: async () => [],
+  busy: () => false,
+  stopControls: () => true,
+  // No widget here: a risky step's pill is never shown (and dry run stops it first).
+  confirm: async () => ({ approved: false, reason: 'no_widget' }),
+  overlay: () => {},
+  forbiddenRects: () => [],
+  stopped: () => {},
+});
+let lastRaw: { items: HelperItem[]; frame_seq: number; table_id: string } | null = null;
 let lastWall = 0;
-// How long the window grab itself took (screencapture, or the page's screenshot).
+// How long the window grab itself took (the helper's window frame, or the page's screenshot).
 let lastGrabMs: number | null = null;
-const exec = async (file: string, args: string[], options?: { timeout?: number; maxBuffer?: number }) => {
-  const started = Date.now();
-  const out = await run(file, args, { maxBuffer: 8 * 1024 * 1024, ...(options || {}) });
-  if (file === 'screencapture') lastGrabMs = Date.now() - started;
-  if (file === 'osascript' && args[3] === READ_TREE_SCRIPT) {
-    lastWall = Date.now() - started;
-    try { const raw = JSON.parse(out.stdout); lastRaw = raw.nodes ? raw : null; } catch { lastRaw = null; }
-  }
-  return out;
+const watched: ComputerOps = {
+  ...ops,
+  async observe(input) {
+    const started = Date.now();
+    const answer = await ops.observe(input);
+    const body = (input || {}) as { frame?: boolean; window?: boolean };
+    if (body.window) lastGrabMs = Date.now() - started;
+    if (body.frame === false) {
+      lastWall = Date.now() - started;
+      const frame = answer.frame as { seq?: number } | null;
+      const elements = answer.elements as { table_id?: string; items?: HelperItem[] } | null;
+      lastRaw = frame && typeof frame.seq === 'number' && elements?.table_id ? { items: elements.items || [], frame_seq: frame.seq, table_id: elements.table_id } : null;
+    }
+    return answer;
+  },
 };
 const nav = createComputerNav({
-  platform: 'darwin', execFile: exec, isTrusted: () => true, screenAccess: () => 'granted',
-  // The app scales with Electron's nativeImage; here, sips does the same.
+  platform: 'darwin',
+  computer: () => ({ ops: watched, permissions: () => ({ accessibility: true, screen: true }), dismissConfirm: () => {} }),
+  openPrivacy: () => {},
+  // The app scales with Electron's nativeImage; here, sips does the same (the browser page's frame).
   downscale: async (image, size, quality) => {
-    let source = typeof image === 'string' ? image : '';
-    if (!source) { source = `${WORK}/page.jpg`; writeFileSync(source, image); }
+    const source = `${WORK}/page.jpg`;
+    writeFileSync(source, image);
     const { stdout } = await run('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', source]);
     const target = size(Number(/pixelWidth: (\d+)/.exec(stdout)?.[1] || 0), Number(/pixelHeight: (\d+)/.exec(stdout)?.[1] || 0));
     if (!target.width || !target.height) throw new Error('empty capture');
@@ -178,9 +213,13 @@ const nav = createComputerNav({
     await run('sips', ['-z', String(target.height), String(target.width), '-s', 'format', 'jpeg', '-s', 'formatOptions', String(quality), source, '--out', out]);
     return { base64: readFileSync(out).toString('base64'), ...target };
   },
-  tempFile: () => `${WORK}/frame.png`, removeFile: async (file) => rmSync(file, { force: true }),
   pane: () => paneDriver, record: null, appName: 'Terminal', dryRun: true, now: Date.now,
 });
+async function startHelper(): Promise<void> {
+  helper.start();
+  for (let i = 0; i < 100 && helper.state !== 'ready'; i += 1) await sleep(100);
+  if (helper.state !== 'ready') throw new Error(`the helper is ${helper.state}: build it with swift build in native/computer-helper`);
+}
 
 // ---- episodes -------------------------------------------------------------
 type Match = { label: string | RegExp; role?: string | RegExp };
@@ -233,7 +272,7 @@ async function record(ep: Episode, out: string): Promise<void> {
       if (TREES && lastRaw) appendFileSync(TREES, `${JSON.stringify({ episode: `rec_${ep.id}`, n, hint: [ep.objective, ...Object.keys(ep.inputs || {})].join(' '), raw: lastRaw })}\n`);
       // Every candidate before the cap: the same cut with no limit.
       const all = obs.source === 'app'
-        ? (lastRaw ? cutCandidates(lastRaw.nodes, Number.MAX_SAFE_INTEGER) : null)
+        ? (lastRaw ? cutCandidates(lastRaw.items, Number.MAX_SAFE_INTEGER) : null)
         : { candidates: paneCandidates(await paneDriver.page(2000), Number.MAX_SAFE_INTEGER).candidates, ids: null };
       const target = 'target' in step ? obs.candidates.find((c) => matches(c, step.target)) : undefined;
       const inAll = 'target' in step ? all?.candidates.find((c) => matches(c, step.target)) : undefined;
@@ -269,7 +308,7 @@ async function record(ep: Episode, out: string): Promise<void> {
       appendFileSync(out, `${text}\n`);
       lines += 1;
       metrics.push({
-        episode, n, app: obs.app, source: obs.source, read_ms: obs.source === 'app' ? lastWall : obs.read_ms, inner_ms: lastRaw?.ms ?? null,
+        episode, n, app: obs.app, source: obs.source, read_ms: obs.source === 'app' ? lastWall : obs.read_ms, inner_ms: null,
         nodes: obs.node_count, candidates_all: all?.candidates.length ?? null, candidates_kept: obs.candidates.length,
         expected: expected.name, target_needed: needsTarget, target_in_kept: Boolean(target), target_in_all: Boolean(inAll),
       });
@@ -284,12 +323,16 @@ async function record(ep: Episode, out: string): Promise<void> {
       } else if (step.do === 'key') {
         result = await nav.act({ action: 'press_key', key: step.key });
       } else if (inAll && all && 'ids' in all && all.ids && lastRaw) {
-        // Cut by the cap: act on it by its path all the same, to go on.
-        const node = (all.ids as Map<string, RawNode>).get(inAll.id)!;
-        const op = { click: 'press', type: 'type', scroll: 'scroll' }[step.do as 'click'];
-        const arg = step.do === 'type' ? (ep.inputs || {})[step.input] : step.do === 'scroll' ? step.direction : '';
-        const { stdout } = await run('osascript', ['-l', 'JavaScript', '-e', ACT_SCRIPT, String(lastRaw.pid), JSON.stringify(node.path), node.role, op, arg, '']);
-        result = JSON.parse(stdout).ok ? { ok: true, label: inAll.label } : { error: stdout };
+        // Cut by the cap: act on it by its table number all the same, to go on.
+        const item = (all.ids as Map<string, HelperItem>).get(inAll.id)!;
+        const text = step.do === 'type' ? (ep.inputs || {})[step.input] : '';
+        const commands = step.do === 'type'
+          ? [{ op: 'el_focus', n: item.n }, { op: 'press', keys: ['cmd', 'a'] }, { op: 'el_type', n: item.n, text }]
+          : step.do === 'scroll' ? [{ op: 'scroll', x: item.x, y: item.y, dx: 0, dy: step.direction === 'up' ? -400 : 400 }]
+            : [{ op: 'el_press', n: item.n }];
+        const answer = await ops.act({ frame_seq: lastRaw.frame_seq, table_id: lastRaw.table_id, commands });
+        const results = (answer.results as { ok?: boolean }[] | undefined) ?? [];
+        result = results.length === commands.length && results.every((r) => r.ok) ? { ok: true, label: inAll.label } : { error: JSON.stringify(results) };
       } else {
         console.log(`  ${ep.id}: target not on screen; the episode ends`);
         break;
@@ -619,6 +662,7 @@ let NOTES_HAD_NO_WINDOW = false;
   NOTES_HAD_NO_WINDOW = (await osa('tell application "System Events" to tell process "Notes" to count windows')) === '0';
   console.log('running before:', before.join(', '), 'notes windows 0:', NOTES_HAD_NO_WINDOW);
   const chosen = only.length ? EPISODES.filter((e) => only.some((o) => e.id.startsWith(o))) : EPISODES;
+  if (chosen.some((e) => e.app !== 'browser')) await startHelper();
   if (chosen.some((e) => e.app === 'browser')) await startWeb();
   try {
     for (const ep of chosen) {
@@ -627,6 +671,7 @@ let NOTES_HAD_NO_WINDOW = false;
   } finally {
     if (chrome) await stopWeb();
     await restore(before);
+    helper.stop();
     writeFileSync(metricsOut, JSON.stringify(metrics, null, 1));
     rmSync(WORK, { recursive: true, force: true });
     console.log(`lines=${lines}`);

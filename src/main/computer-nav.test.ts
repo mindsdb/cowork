@@ -383,6 +383,43 @@ describe('createComputerNav, on the helper', () => {
     expect(await createComputerNav(navDeps({ computer: () => null }).deps).confirm('x')).toEqual({ approved: false, reason: 'no_widget', shown: false });
   });
 
+  it("observes the helper's raw table, or the app's window, for /decide", async () => {
+    const { deps, ops } = navDeps();
+    const nav = createComputerNav(deps);
+    expect(await nav.observe('zoom.us')).toEqual({ observation: OBSERVED });
+    expect(ops.observe).toHaveBeenLastCalledWith({ frame: false, elements: true, target_app: 'zoom.us' });
+    // The window: the app last read when none is named.
+    const shot = await nav.observe('', true);
+    expect((shot.observation?.frame as { jpeg_b64: string }).jpeg_b64).toBe('QUJD');
+    expect(ops.observe).toHaveBeenLastCalledWith({ window: true, elements: false, max_edge: 768, target_app: 'zoom.us' });
+  });
+
+  it('runs an /act body /decide returned on the last table, guarding a risky press or click', async () => {
+    const { deps, ops } = navDeps();
+    const nav = createComputerNav(deps);
+    const body = (commands: unknown[], table = 't9') => ({ frame_seq: 9, table_id: table, commands });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toEqual({ error: 'The window changed before I could act.' });
+    await nav.observe('zoom.us');
+    expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toEqual({ ok: true, results: [{ i: 0, ok: true }] });
+    expect(ops.act).toHaveBeenLastCalledWith(body([{ op: 'el_press', n: 3 }]));
+    // "Meet" starts a call: asked first, by its number or by a click inside it.
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toEqual({ ask: 'Meet', label: 'Meet' });
+    expect(await nav.actBody(body([{ op: 'click', x: 310, y: 205 }]))).toEqual({ ask: 'Meet', label: 'Meet' });
+    expect(ops.act).toHaveBeenCalledTimes(1);
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]), true)).toMatchObject({ ok: true });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 3 }], 't8'))).toEqual({ error: 'The window changed before I could act.' });
+    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'stale_target' }] });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: 'The window changed before I could act.' });
+  });
+
+  it('in a dry run stops a risky body even when confirmed', async () => {
+    const { deps, ops } = navDeps({ dryRun: true });
+    const nav = createComputerNav(deps);
+    await nav.observe('zoom.us');
+    expect(await nav.actBody({ frame_seq: 9, table_id: 't9', commands: [{ op: 'el_press', n: 2 }] }, true)).toEqual({ dryRun: true, label: 'Meet' });
+    expect(ops.act).not.toHaveBeenCalled();
+  });
+
   it('records a step only when recording is on', async () => {
     expect(await createComputerNav(navDeps().deps).record({ n: 1 })).toEqual({ error: 'Recording is off.' });
     const record = vi.fn(async () => {});
@@ -461,6 +498,7 @@ describe('registerComputerNav', () => {
     const nav = {
       read: vi.fn(async () => ({})), act: vi.fn(async () => ({})), capture: vi.fn(async () => ({})), record: vi.fn(async () => ({})),
       confirm: vi.fn(async () => ({})), dismissConfirm: vi.fn(() => ({ ok: true })),
+      observe: vi.fn(async () => ({})), actBody: vi.fn(async () => ({})),
     };
     registerComputerNav(
       { handle: (_c, fn) => { handler = fn; } },
@@ -491,6 +529,10 @@ describe('registerComputerNav', () => {
     expect(nav.confirm).toHaveBeenCalledWith('click "Meet" in zoom.us', 'c2');
     await call(mainFrame, 'confirm', { summary: 5 });
     expect(nav.confirm).toHaveBeenLastCalledWith('', '');
+    await call(mainFrame, 'observe', { app: 'Notes', window: true });
+    expect(nav.observe).toHaveBeenCalledWith('Notes', true, false);
+    await call(mainFrame, 'act_body', { body: { frame_seq: 1 }, confirmed: true });
+    expect(nav.actBody).toHaveBeenCalledWith({ frame_seq: 1 }, true);
     await call(mainFrame, 'dismiss_confirm', {});
     expect(nav.dismissConfirm).toHaveBeenCalled();
     expect(await call(mainFrame, 'shell', {})).toEqual({ error: 'There is no operation shell.' });

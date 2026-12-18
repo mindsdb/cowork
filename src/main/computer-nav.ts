@@ -575,6 +575,81 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
+  /* The server-side step loop (ENG-5770, one implementation on the server):
+     the helper's raw /observe answer goes to /decide voice_step, which
+     answers each call as a ready /act body. `observe` reads the app's table
+     (frame: false) or its window (window: true); `actBody` runs a body on
+     the last table read, with the same guard as `act`. */
+  let lastTable: { app: string; table_id: string; items: Map<number, HelperItem> } | null = null;
+
+  /** The helper's /observe answer for `app` ("" for the front app): its table, or with `window` its window's frame. */
+  async function observe(app = '', window = false, quiet = false): Promise<{ observation?: Record<string, unknown>; error?: string }> {
+    const gate = await ready();
+    if ('error' in gate) return gate;
+    if (window && !gate.computer.permissions().screen) {
+      if (!quiet) await deps.openPrivacy('screen');
+      return { error: needsScreen(deps.appName) };
+    }
+    const target = app || lastTable?.app || '';
+    try {
+      const answer = await gate.computer.ops.observe(window
+        ? { window: true, elements: false, max_edge: FRAME_MAX_SIDE, ...(target ? { target_app: target } : {}) }
+        : { frame: false, elements: true, ...(app ? { target_app: app } : {}) });
+      const elements = answer.elements as { table_id?: string; app?: string; items?: HelperItem[] } | null | undefined;
+      if (!window && elements?.table_id) {
+        lastTable = { app: String(elements.app || app), table_id: elements.table_id, items: new Map((elements.items || []).map((i) => [i.n, i])) };
+      }
+      return { observation: answer };
+    } catch (error) {
+      if (error instanceof ComputerError && error.code === 'permission_missing') {
+        await deps.openPrivacy(window ? 'screen' : 'accessibility');
+        return { error: window ? needsScreen(deps.appName) : needsAccessibility(deps.appName) };
+      }
+      return { error: window ? "I couldn't capture the window." : "I couldn't read the app's window." };
+    }
+  }
+
+  /* The table item a command acts on: el_press by number, a click by the smallest box holding it. */
+  function itemFor(command: Record<string, unknown>): HelperItem | undefined {
+    if (!lastTable) return undefined;
+    if (command.op === 'el_press' && typeof command.n === 'number') return lastTable.items.get(command.n);
+    if (command.op === 'click' && typeof command.x === 'number' && typeof command.y === 'number') {
+      const { x, y } = command as { x: number; y: number };
+      const hits = [...lastTable.items.values()].filter((i) => (i.w ?? 0) > 0 && (i.h ?? 0) > 0
+        && Math.abs(x - i.x) * 2 <= (i.w ?? 0) && Math.abs(y - i.y) * 2 <= (i.h ?? 0));
+      return hits.sort((a, b) => (a.w ?? 0) * (a.h ?? 0) - (b.w ?? 0) * (b.h ?? 0))[0];
+    }
+    return undefined;
+  }
+
+  /** Runs an /act body (as /decide returned it) on the last table read: a risky press stops in a dry run and asks unless `confirmed`. */
+  async function actBody(body: unknown, confirmed = false): Promise<ActAnswer & { results?: unknown[] }> {
+    const gate = await ready();
+    if ('error' in gate) return gate;
+    const given = (body && typeof body === 'object' ? body : {}) as { table_id?: unknown; commands?: unknown };
+    if (!lastTable || given.table_id !== lastTable.table_id) return { error: 'The window changed before I could act.' };
+    const commands = Array.isArray(given.commands) ? given.commands as Record<string, unknown>[] : [];
+    for (const command of commands) {
+      const item = command && typeof command === 'object' ? itemFor(command) : undefined;
+      if (!item) continue;
+      const stop = guard(axRole(item.role), clip(item.name, MAX_LABEL_CHARS), 'click', confirmed);
+      if (stop) return stop;
+    }
+    try {
+      const answer = await gate.computer.ops.act(body);
+      const results = (answer.results as { ok?: boolean; error?: string }[] | undefined) ?? [];
+      const failed = results.find((r) => !r.ok);
+      if (failed) {
+        if (failed.error === 'permission_missing') { await deps.openPrivacy('accessibility'); return { error: needsAccessibility(deps.appName), results }; }
+        return { error: actError(String(failed.error || '')), results };
+      }
+      return { ok: true, results };
+    } catch (error) {
+      if (error instanceof ComputerError && error.code === 'bad_command') return { error: "That step wasn't one I can take." };
+      return { error: "That didn't work." };
+    }
+  }
+
   /** Closes the pill: the person answered out loud. */
   function dismissConfirm(): { ok: boolean } {
     deps.computer()?.dismissConfirm();
@@ -592,10 +667,10 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
-  return { read, act, capture, confirm, dismissConfirm, record };
+  return { read, act, capture, observe, actBody, confirm, dismissConfirm, record };
 }
 
-/** IPC.COMPUTER_NAV: `op` read | act | capture | confirm | dismiss_confirm | record, for the app's own main frame only. */
+/** IPC.COMPUTER_NAV: `op` read | act | capture | observe | act_body | confirm | dismiss_confirm | record, for the app's own main frame only. */
 export function registerComputerNav(
   ipc: { handle: (channel: string, fn: (event: { senderFrame: unknown }, ...args: unknown[]) => unknown) => void },
   channel: string,
@@ -619,6 +694,8 @@ export function registerComputerNav(
       });
     }
     if (op === 'capture') return nav.capture(given.quiet === true);
+    if (op === 'observe') return nav.observe(typeof given.app === 'string' ? given.app : '', given.window === true, given.quiet === true);
+    if (op === 'act_body') return nav.actBody(given.body, given.confirmed === true);
     if (op === 'confirm') return nav.confirm(typeof given.summary === 'string' ? given.summary : '', typeof given.target === 'string' ? given.target : '');
     if (op === 'dismiss_confirm') return nav.dismissConfirm();
     if (op === 'record') return nav.record(given.step);
