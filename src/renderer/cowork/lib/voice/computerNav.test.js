@@ -35,8 +35,17 @@ const task = (extra = {}) => createTaskState({ text: 'open contacts and search f
 
 describe('needsConfirmation', () => {
   const button = (label) => ({ role: 'AXButton', label });
-  it.each(['Meet', 'Join', 'Send', 'Delete Note', 'Buy now', 'Video call'])('a button %j does', (label) => {
+  it.each(['Delete Note', 'Delete', 'Move to Trash', 'Remove', 'Empty Trash'])('by default a button %j does: deleting asks', (label) => {
     expect(needsConfirmation(button(label))).toBe(true);
+  });
+  it.each(['Meet', 'Join', 'Send', 'Post', 'Call', 'Buy now', 'Pay', 'Video call'])('by default a button %j does not: sending, calling, buying and paying go ahead', (label) => {
+    expect(needsConfirmation(button(label))).toBe(false);
+  });
+  it('asks for the categories the switches turn on, and nothing with them all off', () => {
+    expect(needsConfirmation(button('Meet'), { delete: true, buy: false, send: true })).toBe(true);
+    expect(needsConfirmation(button('Buy now'), { delete: true, buy: true, send: false })).toBe(true);
+    expect(needsConfirmation(button('Buy now'), { delete: true, buy: false, send: true })).toBe(false);
+    expect(needsConfirmation(button('Delete'), { delete: false, buy: false, send: false })).toBe(false);
   });
   it.each(['Contacts', 'Phone, 4 of 6', 'Callout', 'Search'])('a button %j does not, for a safe goal', (label) => {
     expect(needsConfirmation(button(label))).toBe(false);
@@ -223,12 +232,42 @@ describe('runComputerTask', () => {
   });
 
   describe('the confirmation guard', () => {
+    // "Sending, posting or calling" turned on: Zoom's "Meet" asks.
+    const SEND_ON = () => ({ delete: true, buy: false, send: true });
+
+    it('by default clicks "Meet" with no question, and asks before "Delete"', async () => {
+      const nav = fakeNav();
+      const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
+      const final = await runComputerTask(task({ text: 'start a Zoom call with Ana' }), { nav, decide });
+      expect(final.status).toBe('done');
+      expect(nav).toHaveBeenCalledWith('act', expect.objectContaining({ target: 'c3', confirmed: false }));
+      expect(nav.mock.calls.filter((c) => c[0] === 'confirm')).toHaveLength(0);
+      const withDelete = [...CANDIDATES, { id: 'c4', role: 'AXButton', label: 'Delete', value: '', enabled: true, focused: false, path: '' }];
+      const t = task({ text: 'delete the note', inputs: {} });
+      const nav2 = vi.fn(async (op) => (op === 'read' ? { observation: observation(withDelete) } : op === 'confirm' ? new Promise(() => {}) : { ok: true, label: 'Delete' }));
+      const running = runComputerTask(t, { nav: nav2, decide: vi.fn().mockResolvedValueOnce(call('click', { target: 'c4' })).mockResolvedValueOnce(call('done')) });
+      await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
+      expect(t.get().note).toBe('Delete in zoom.us?');
+      t.confirm(true);
+      expect((await running).status).toBe('done');
+    });
+
+    it('with every switch off, nothing asks, deleting included', async () => {
+      const withDelete = [...CANDIDATES, { id: 'c4', role: 'AXButton', label: 'Delete', value: '', enabled: true, focused: false, path: '' }];
+      const nav = vi.fn(async (op) => (op === 'read' ? { observation: observation(withDelete.map((c) => ({ ...c, value: String(Math.random()) }))) } : { ok: true, label: 'Delete' }));
+      const off = () => ({ delete: false, buy: false, send: false });
+      const final = await runComputerTask(task(), { nav, decide: vi.fn().mockResolvedValueOnce(call('click', { target: 'c4' })).mockResolvedValueOnce(call('done')), askBefore: off });
+      expect(final.status).toBe('done');
+      expect(nav).toHaveBeenCalledWith('act', expect.objectContaining({ target: 'c4', confirmed: false, ask: { delete: false, buy: false, send: false } }));
+      expect(nav.mock.calls.filter((c) => c[0] === 'confirm')).toHaveLength(0);
+    });
+
     it('asks once, at the risky click only: not before the task, not at a safe click of a risky goal', async () => {
       const t = task({ text: 'start a Zoom call with Ana' });
       const nav = fakeNav();
       const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c2' })).mockResolvedValueOnce(call('click', { target: 'c3' }))
         .mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
-      const running = runComputerTask(t, { nav, decide });
+      const running = runComputerTask(t, { nav, decide, askBefore: SEND_ON });
       await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
       // "Contacts" went ahead with no question; "Meet" waits, naming the action and who.
       expect(nav).toHaveBeenCalledWith('act', expect.objectContaining({ target: 'c2', confirmed: false }));
@@ -245,7 +284,7 @@ describe('runComputerTask', () => {
     it('stops when the person says no', async () => {
       const t = task({ text: 'start a Zoom call with Ana' });
       const nav = fakeNav();
-      const running = runComputerTask(t, { nav, decide: async () => call('click', { target: 'c3' }) });
+      const running = runComputerTask(t, { nav, decide: async () => call('click', { target: 'c3' }), askBefore: SEND_ON });
       await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
       t.confirm(false);
       expect((await running).status).toBe('stopped');
@@ -258,7 +297,7 @@ describe('runComputerTask', () => {
       // The pill stays up until it is closed.
       const nav = vi.fn((op, args) => (op === 'confirm' ? new Promise(() => {}) : base(op, args)));
       const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
-      const running = runComputerTask(t, { nav, decide });
+      const running = runComputerTask(t, { nav, decide, askBefore: SEND_ON });
       await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
       expect(nav).toHaveBeenCalledWith('confirm', { summary: 'Meet Ana?', target: 'c3', countdown_s: CONFIRM_TIMEOUT_S });
       t.confirm(true);
@@ -271,7 +310,7 @@ describe('runComputerTask', () => {
       const base = fakeNav();
       const nav = vi.fn(async (op, args) => (op === 'confirm' ? { approved: true, reason: 'approve', shown: true } : base(op, args)));
       const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
-      expect((await runComputerTask(t, { nav, decide })).status).toBe('done');
+      expect((await runComputerTask(t, { nav, decide, askBefore: SEND_ON })).status).toBe('done');
       expect(nav).toHaveBeenCalledWith('act', expect.objectContaining({ target: 'c3', confirmed: true }));
       expect(nav).not.toHaveBeenCalledWith('dismiss_confirm', {});
     });
@@ -280,7 +319,7 @@ describe('runComputerTask', () => {
       const t = task({ text: 'start a Zoom call with Ana' });
       const base = fakeNav();
       const nav = vi.fn(async (op, args) => (op === 'confirm' ? { approved: false, reason, shown: true } : base(op, args)));
-      const final = await runComputerTask(t, { nav, decide: async () => call('click', { target: 'c3' }) });
+      const final = await runComputerTask(t, { nav, decide: async () => call('click', { target: 'c3' }), askBefore: SEND_ON });
       expect(final.status).toBe('stopped');
       expect(nav.mock.calls.filter((c) => c[0] === 'act')).toHaveLength(0);
     });
@@ -290,7 +329,7 @@ describe('runComputerTask', () => {
       const base = fakeNav();
       const nav = vi.fn(async (op, args) => (op === 'confirm' ? { approved: false, reason: 'no_widget', shown: false } : base(op, args)));
       const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
-      const running = runComputerTask(t, { nav, decide });
+      const running = runComputerTask(t, { nav, decide, askBefore: SEND_ON });
       await vi.waitFor(() => expect(nav).toHaveBeenCalledWith('confirm', expect.anything()));
       await Promise.resolve();
       expect(t.get().status).toBe('waiting_confirm');
@@ -303,7 +342,7 @@ describe('runComputerTask', () => {
       const box = [...CANDIDATES, { id: 'c4', role: 'AXCheckBox', label: 'Send me a copy', value: '0', enabled: true, focused: false, path: '' }];
       const nav = vi.fn(async (op) => (op === 'read' ? { observation: observation(box.map((c, i) => ({ ...c, value: `${i}${Math.random()}` }))) } : { ok: true, label: 'Send me a copy' }));
       const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c4' })).mockResolvedValueOnce(call('done'));
-      const final = await runComputerTask(t, { nav, decide });
+      const final = await runComputerTask(t, { nav, decide, askBefore: SEND_ON });
       expect(final.status).toBe('done');
       expect(nav).toHaveBeenCalledWith('act', expect.objectContaining({ target: 'c4', confirmed: false }));
     });
@@ -325,7 +364,7 @@ describe('runComputerTask', () => {
       const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('click', { target: 'c3' }))
         .mockResolvedValueOnce(call('done'));
       // 'Meet' is a risky label: the renderer asks before main has to.
-      const running = runComputerTask(t, { nav, decide });
+      const running = runComputerTask(t, { nav, decide, askBefore: SEND_ON });
       await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
       t.confirm(true);
       expect((await running).status).toBe('done');
@@ -334,7 +373,7 @@ describe('runComputerTask', () => {
     it('a dry run stops before the click and says so', async () => {
       const t = task({ text: 'start a Zoom call with Ana' });
       const nav = fakeNav({ acts: { click: { dryRun: true, label: 'Meet' } } });
-      const running = runComputerTask(t, { nav, decide: async () => call('click', { target: 'c3' }) });
+      const running = runComputerTask(t, { nav, decide: async () => call('click', { target: 'c3' }), askBefore: SEND_ON });
       await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
       t.confirm(true);
       const final = await running;

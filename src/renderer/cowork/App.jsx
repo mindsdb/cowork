@@ -228,6 +228,7 @@ import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArt
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
 import { createComputerTasks } from './lib/voice/computerTasks';
+import { getAskBefore } from './lib/voice/computerAskPrefs';
 import {
   callNeedActions, createCallNeeds, openNeeds,
 } from './lib/voice/callNeeds';
@@ -872,6 +873,8 @@ function AppCore() {
       tell: (content) => callNeedsSeenRef.current.voiceCall?.tell(content),
       personSpeaking: () => Boolean(callNeedsSeenRef.current.voiceCall?.personSpeaking()),
       endCall: () => callNeedsSeenRef.current.voiceCall?.hangUpAfterAnswer(),
+      // Settings › Agent › Computer control › Ask before, read at each step.
+      askBefore: getAskBefore,
       // Dev only: each step for evals/voice_agent, written by main when
       // COWORK_VOICE_RECORD_DIR is set (computer-nav.ts).
       record: import.meta.env.DEV ? (step) => host.computerNav('record', { step }) : null,

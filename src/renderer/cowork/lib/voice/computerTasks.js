@@ -14,9 +14,10 @@ import { createNarrator } from './narrator';
 /**
  * `nav`, `decide`, `openApp`: as runComputerTask takes them. `tell(content)`
  * appends GPT-Live instructions, `personSpeaking()` says whether the person
- * talks now, `endCall()` hangs up. `record`: dev only.
+ * talks now, `endCall()` hangs up. `askBefore()`: the "Ask before" switches
+ * now (computerAskPrefs.js). `record`: dev only.
  */
-export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking, endCall, record = null, log = null }) {
+export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking, endCall, askBefore = undefined, record = null, log = null }) {
   let task = null;
   let narrator = null;
   let unsubscribe = null;
@@ -44,7 +45,7 @@ export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking
     const seen = narrator;
     unsubscribe = current.subscribe((state, before) => seen.observe(state, before));
     seen.observe(current.get(), null);
-    void runComputerTask(current, { nav, decide, openApp, record, log })
+    void runComputerTask(current, { nav, decide, openApp, record, log, ...(askBefore ? { askBefore } : {}) })
       .catch((err) => current.finish('failed', `It stopped on an error (${err?.message || err}).`));
     return `Started on the computer: ${text}. Don't describe the steps; updates come as the task goes, and it may ask the person to confirm before anything is sent or called.`;
   }

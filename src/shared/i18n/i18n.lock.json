@@ -105331,6 +105331,176 @@
       "text": "68b68b4eafdb"
     }
   },
+  "computer:settings.askBeforeHelp": {
+    "de": {
+      "from": "2afb2470f425",
+      "text": "fddf34e683ab"
+    },
+    "es": {
+      "from": "2afb2470f425",
+      "text": "45a2dc2032e8"
+    },
+    "fr": {
+      "from": "2afb2470f425",
+      "text": "7370f819ba9c"
+    },
+    "it": {
+      "from": "2afb2470f425",
+      "text": "d1cdcad13cea"
+    },
+    "ja": {
+      "from": "2afb2470f425",
+      "text": "fb7f5d5cf957"
+    },
+    "ko": {
+      "from": "2afb2470f425",
+      "text": "a96c7dcf550e"
+    },
+    "pt-BR": {
+      "from": "2afb2470f425",
+      "text": "8296a0bfd834"
+    },
+    "zh-CN": {
+      "from": "2afb2470f425",
+      "text": "28d69b4e9aab"
+    }
+  },
+  "computer:settings.askBeforeTitle": {
+    "de": {
+      "from": "67dda6c43f39",
+      "text": "d06b757ebc8c"
+    },
+    "es": {
+      "from": "67dda6c43f39",
+      "text": "83cc3249668f"
+    },
+    "fr": {
+      "from": "67dda6c43f39",
+      "text": "a6188a2366c4"
+    },
+    "it": {
+      "from": "67dda6c43f39",
+      "text": "26dfcf8defdb"
+    },
+    "ja": {
+      "from": "67dda6c43f39",
+      "text": "21e34eccc963"
+    },
+    "ko": {
+      "from": "67dda6c43f39",
+      "text": "70f6ef77dc63"
+    },
+    "pt-BR": {
+      "from": "67dda6c43f39",
+      "text": "e7f2d78dd15f"
+    },
+    "zh-CN": {
+      "from": "67dda6c43f39",
+      "text": "05fd7db9621f"
+    }
+  },
+  "computer:settings.askBuy": {
+    "de": {
+      "from": "15c2eedb8ad9",
+      "text": "01827f72134b"
+    },
+    "es": {
+      "from": "15c2eedb8ad9",
+      "text": "777b32fda554"
+    },
+    "fr": {
+      "from": "15c2eedb8ad9",
+      "text": "b661e338a237"
+    },
+    "it": {
+      "from": "15c2eedb8ad9",
+      "text": "a231a25e59f8"
+    },
+    "ja": {
+      "from": "15c2eedb8ad9",
+      "text": "35c4433f755f"
+    },
+    "ko": {
+      "from": "15c2eedb8ad9",
+      "text": "55de3fd51949"
+    },
+    "pt-BR": {
+      "from": "15c2eedb8ad9",
+      "text": "69ea2cbf17b0"
+    },
+    "zh-CN": {
+      "from": "15c2eedb8ad9",
+      "text": "bff842f36798"
+    }
+  },
+  "computer:settings.askDelete": {
+    "de": {
+      "from": "b7442cf367d2",
+      "text": "a38aaa2b3364"
+    },
+    "es": {
+      "from": "b7442cf367d2",
+      "text": "20a1a58ccd79"
+    },
+    "fr": {
+      "from": "b7442cf367d2",
+      "text": "df6f15dd771a"
+    },
+    "it": {
+      "from": "b7442cf367d2",
+      "text": "9be6c9e046bf"
+    },
+    "ja": {
+      "from": "b7442cf367d2",
+      "text": "a83780b79964"
+    },
+    "ko": {
+      "from": "b7442cf367d2",
+      "text": "f2b5f4d5a4c8"
+    },
+    "pt-BR": {
+      "from": "b7442cf367d2",
+      "text": "e8390419f0fc"
+    },
+    "zh-CN": {
+      "from": "b7442cf367d2",
+      "text": "92d8b5e3dc99"
+    }
+  },
+  "computer:settings.askSend": {
+    "de": {
+      "from": "99e63d1c1474",
+      "text": "0b2988d7326d"
+    },
+    "es": {
+      "from": "99e63d1c1474",
+      "text": "aeb5de6e7308"
+    },
+    "fr": {
+      "from": "99e63d1c1474",
+      "text": "b792a4c40e7d"
+    },
+    "it": {
+      "from": "99e63d1c1474",
+      "text": "8e271bb495b0"
+    },
+    "ja": {
+      "from": "99e63d1c1474",
+      "text": "2012df8cc229"
+    },
+    "ko": {
+      "from": "99e63d1c1474",
+      "text": "3d9f7f667c16"
+    },
+    "pt-BR": {
+      "from": "99e63d1c1474",
+      "text": "af7b31e43c0e"
+    },
+    "zh-CN": {
+      "from": "99e63d1c1474",
+      "text": "003566b785d7"
+    }
+  },
   "computer:settings.beta": {
     "de": {
       "from": "703390318bd5",

@@ -304,13 +304,25 @@ describe('createComputerNav, on the helper', () => {
     expect(await nav.act({ action: 'press_key', key: 'cmd-q' })).toEqual({ error: 'There is no key called cmd-q.' });
   });
 
-  it('asks before a risky click, and acts once confirmed', async () => {
+  it('by default clicks "Meet" with no question; asks when "Sending, posting or calling" is on, and acts once confirmed', async () => {
     const { deps, ops } = navDeps();
     const nav = createComputerNav(deps);
     await nav.read('zoom.us');
-    expect(await nav.act({ action: 'click', target: 'c2' })).toEqual({ ask: 'Meet', label: 'Meet' });
-    expect(ops.act).not.toHaveBeenCalled();
-    expect(await nav.act({ action: 'click', target: 'c2', confirmed: true })).toEqual({ ok: true, label: 'Meet' });
+    expect(await nav.act({ action: 'click', target: 'c2' })).toEqual({ ok: true, label: 'Meet' });
+    expect(ops.act).toHaveBeenCalledTimes(1);
+    const send = { delete: true, buy: false, send: true };
+    expect(await nav.act({ action: 'click', target: 'c2', ask: send })).toEqual({ ask: 'Meet', label: 'Meet' });
+    expect(ops.act).toHaveBeenCalledTimes(1);
+    expect(await nav.act({ action: 'click', target: 'c2', confirmed: true, ask: send })).toEqual({ ok: true, label: 'Meet' });
+  });
+
+  it('by default asks before a delete, and with "Deleting something" off clicks it', async () => {
+    const { deps, ops } = navDeps();
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, items: [...TABLE, { ...TABLE[2], n: 4, name: 'Move to Trash', x: 500 }] } });
+    const nav = createComputerNav(deps);
+    await nav.read('zoom.us');
+    expect(await nav.act({ action: 'click', target: 'c4' })).toEqual({ ask: 'Move to Trash', label: 'Move to Trash' });
+    expect(await nav.act({ action: 'click', target: 'c4', ask: { delete: false, buy: false, send: false } })).toEqual({ ok: true, label: 'Move to Trash' });
   });
 
   it('in a dry run stops before a risky click even when confirmed', async () => {
@@ -414,10 +426,13 @@ describe('createComputerNav, on the helper', () => {
     expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toEqual({ ok: true, results: [{ i: 0, ok: true }] });
     expect(ops.act).toHaveBeenLastCalledWith(body([{ op: 'el_press', n: 3 }]));
     // "Meet" starts a call: asked first, by its number or by a click inside it.
-    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toEqual({ ask: 'Meet', label: 'Meet' });
-    expect(await nav.actBody(body([{ op: 'click', x: 310, y: 205 }]))).toEqual({ ask: 'Meet', label: 'Meet' });
+    const send = { delete: true, buy: false, send: true };
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]), false, send)).toEqual({ ask: 'Meet', label: 'Meet' });
+    expect(await nav.actBody(body([{ op: 'click', x: 310, y: 205 }]), false, send)).toEqual({ ask: 'Meet', label: 'Meet' });
     expect(ops.act).toHaveBeenCalledTimes(1);
-    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]), true)).toMatchObject({ ok: true });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]), true, send)).toMatchObject({ ok: true });
+    // By default a call goes ahead with no question.
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true });
     expect(await nav.actBody(body([{ op: 'el_press', n: 3 }], 't8'))).toEqual({ error: 'The window changed before I could act.' });
     ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'stale_target' }] });
     expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: 'The window changed before I could act.' });
@@ -481,7 +496,7 @@ describe('the browser pane', () => {
     expect(act).toHaveBeenCalledWith({ step: { action: 'type', element: 3, text: 'hello', clear: true, submit: false }, coords: 'page', includePage: false });
     expect(await nav.act({ action: 'press_key', key: 'return' })).toEqual({ ok: true, label: 'return' });
     expect(act).toHaveBeenLastCalledWith({ step: { action: 'press', key: 'Enter' }, coords: 'page', includePage: false });
-    expect(await nav.act({ action: 'click', target: 'c4' })).toEqual({ ask: 'Send', label: 'Send' });
+    expect(await nav.act({ action: 'click', target: 'c4', ask: { delete: true, buy: false, send: true } })).toEqual({ ask: 'Send', label: 'Send' });
     expect(ops.act).not.toHaveBeenCalled();
   });
 
@@ -531,7 +546,9 @@ describe('registerComputerNav', () => {
     await call(mainFrame, 'read', { app: 'zoom', hint: 'start a call' });
     expect(nav.read).toHaveBeenCalledWith('zoom', 'start a call');
     await call(mainFrame, 'act', { action: 'click', target: 'c1', confirmed: 'yes', extra: 1 });
-    expect(nav.act).toHaveBeenCalledWith({ action: 'click', target: 'c1', text: '', key: undefined, direction: undefined, confirmed: false });
+    expect(nav.act).toHaveBeenCalledWith({ action: 'click', target: 'c1', text: '', key: undefined, direction: undefined, confirmed: false, ask: { delete: true, buy: false, send: false } });
+    await call(mainFrame, 'act', { action: 'click', target: 'c1', ask: { delete: false, send: true, buy: 'x' } });
+    expect(nav.act).toHaveBeenLastCalledWith(expect.objectContaining({ ask: { delete: false, buy: false, send: true } }));
     await call(mainFrame, 'capture', { quiet: true });
     expect(nav.capture).toHaveBeenLastCalledWith(true);
     await call(mainFrame, 'capture', { quiet: 'yes' });
@@ -545,7 +562,7 @@ describe('registerComputerNav', () => {
     await call(mainFrame, 'observe', { app: 'Notes', window: true });
     expect(nav.observe).toHaveBeenCalledWith('Notes', true, false);
     await call(mainFrame, 'act_body', { body: { frame_seq: 1 }, confirmed: true });
-    expect(nav.actBody).toHaveBeenCalledWith({ frame_seq: 1 }, true);
+    expect(nav.actBody).toHaveBeenCalledWith({ frame_seq: 1 }, true, { delete: true, buy: false, send: false });
     await call(mainFrame, 'dismiss_confirm', {});
     expect(nav.dismissConfirm).toHaveBeenCalled();
     expect(await call(mainFrame, 'shell', {})).toEqual({ error: 'There is no operation shell.' });

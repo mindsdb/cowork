@@ -22,6 +22,7 @@ vi.mock('../../../platform/host', () => ({
 vi.mock('../../api', () => ({ fetchComputerStatus: vi.fn() }));
 
 import ComputerSettingsSection from './ComputerSettingsSection';
+import { getAskBefore, resetAskBeforeForTests } from '../../lib/voice/computerAskPrefs';
 import { host } from '../../../platform/host';
 import { fetchComputerStatus } from '../../api';
 
@@ -29,6 +30,8 @@ beforeEach(() => {
   vi.mocked(fetchComputerStatus).mockResolvedValue({ available: true, enabled: true, reason: null, decisions_model: 'mindshub', voice_available: true });
   vi.mocked(host.computerControl.openPrivacy).mockClear();
   vi.mocked(host.computerControl.requestPermission).mockClear();
+  window.localStorage.removeItem('cowork.computerAskBefore');
+  resetAskBeforeForTests();
 });
 
 const onSettings = { computerControlEnabled: true, planningProvider: 'minds_cloud' };
@@ -42,6 +45,28 @@ describe('Settings > Computer control', () => {
     expect(screen.queryByText('Screen Recording')).not.toBeInTheDocument();
     await userEvent.click(toggle);
     expect(setSetting).toHaveBeenCalledWith('computerControlEnabled', true);
+  });
+
+  it('asks before deleting by default only, and each switch saves at once on this device', async () => {
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" agentLabel="Anton" />);
+    expect(screen.getByText('Ask before')).toBeInTheDocument();
+    expect(screen.getByText(/Anton clicks and types without asking/)).toBeInTheDocument();
+    const del = screen.getByRole('switch', { name: 'Deleting something' });
+    const buy = screen.getByRole('switch', { name: 'Buying or paying' });
+    const send = screen.getByRole('switch', { name: 'Sending, posting or calling' });
+    expect([del, buy, send].map((s) => s.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+    await userEvent.click(buy);
+    await userEvent.click(send);
+    await userEvent.click(del);
+    expect(getAskBefore()).toEqual({ delete: false, buy: true, send: true });
+    expect(JSON.parse(window.localStorage.getItem('cowork.computerAskBefore'))).toEqual({ delete: false, buy: true, send: true });
+    expect(del).toHaveAttribute('aria-checked', 'false');
+    expect(buy).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('hides "Ask before" while computer control is off', () => {
+    render(<ComputerSettingsSection settings={{}} setSetting={vi.fn()} providerName="MindsHub" />);
+    expect(screen.queryByText('Ask before')).not.toBeInTheDocument();
   });
 
   it('lists each permission with its state and a link to System Settings', async () => {

@@ -20,9 +20,11 @@
 //   most 768 px, and the same voice_step is asked again with it; the step
 //   acts only if that answer clears the threshold. The frame's size and
 //   timing go on the recorded step, never the image.
-// - One confirmation per risky action, at the moment it would happen: a
-//   click on a control whose label calls, sends, buys, pays, deletes or
-//   posts waits for the person (status waiting_confirm). That one question
+// - At most one confirmation per action, at the moment it would happen, and
+//   only for the categories the "Ask before" switches turn on (deleting by
+//   default; buying or paying, and sending, posting or calling, if the
+//   person turns them on): such a click waits for the person (status
+//   waiting_confirm). That one question
 //   ("Call Alejandro Torres?") is the helper's confirm pill beside the
 //   control and the narrator's one spoken ask at once (confirmStep): a yes
 //   either way goes on and closes the other; a no, Esc or no answer within
@@ -34,7 +36,7 @@
 //   the task is stopped.
 // - `record` (dev only) gets each step in the evals/voice_agent step-set form.
 
-import { isRiskyControl } from '../../../../shared/voice-risky-actions';
+import { ASK_BEFORE_DEFAULTS, asksBefore } from '../../../../shared/voice-risky-actions';
 import { FINISHED, compactState } from './taskState';
 
 export const MAX_STEPS = 15;
@@ -45,12 +47,13 @@ export const STEP_FORMAT = 'voice_agent.step/1';
 
 /**
  * Whether a click on `control` waits for the person's yes: a button, link or
- * menu item whose own label calls, sends, buys, pays, deletes or posts. The
- * objective doesn't make a control risky: the click on the risky control is
- * the one that asks. Tabs, checkboxes, rows and fields only select.
+ * menu item whose own label is a category the "Ask before" switches (`ask`,
+ * Settings › Agent › Computer control) turn on: deleting, by default;
+ * buying or paying, and sending, posting or calling, when the person turns
+ * them on. Everything else is clicked with no question.
  */
-export function needsConfirmation(control) {
-  return isRiskyControl(control?.role || '', control?.label || '');
+export function needsConfirmation(control, ask = ASK_BEFORE_DEFAULTS) {
+  return asksBefore(control?.role || '', control?.label || '', ask) !== null;
 }
 
 // How long a voice call waits for the yes (the pill's countdown too): people
@@ -141,6 +144,7 @@ const signature = (observation) => observation.candidates.map((c) => `${c.role}|
  */
 export async function runComputerTask(task, {
   nav, decide, openApp = null, record = null, log = null, frames = true, confirmTimeoutS = CONFIRM_TIMEOUT_S,
+  askBefore = () => ASK_BEFORE_DEFAULTS,
   wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), maxSteps = MAX_STEPS, now = Date.now,
 }) {
   let none = 0;
@@ -243,22 +247,23 @@ export async function runComputerTask(task, {
       text = String(inputs[call.arguments.input]);
     }
     const { version } = task.get().objective;
-    const ask = (what) => confirmStep(task, nav, confirmQuestion(what, task.get().objective.inputs, observation.app), target?.id || '', { timeoutS: confirmTimeoutS });
-    if (call.name === 'click' && confirmedVersion !== version && needsConfirmation(target)) {
-      const yes = await ask(label);
+    const askFor = (what) => confirmStep(task, nav, confirmQuestion(what, task.get().objective.inputs, observation.app), target?.id || '', { timeoutS: confirmTimeoutS });
+    const ask = askBefore();
+    if (call.name === 'click' && confirmedVersion !== version && needsConfirmation(target, ask)) {
+      const yes = await askFor(label);
       if (!yes || halted()) return task.get();
       confirmedVersion = version;
     }
     const done = await nav('act', {
       action: call.name, target: call.arguments.target, text, key: call.arguments.key, direction: call.arguments.direction,
-      confirmed: confirmedVersion === version,
+      confirmed: confirmedVersion === version, ask,
     });
     if (done?.dryRun) {
       task.addStep({ action: call.name, target_label: label, result: 'dry run: stopped before it', ms });
       return task.finish('stopped', `Dry run: stopped before clicking "${done.label || label}".`);
     }
     if (done?.ask) {
-      const yes = await ask(done.ask);
+      const yes = await askFor(done.ask);
       if (!yes || halted()) return task.get();
       confirmedVersion = version;
       i -= 1;

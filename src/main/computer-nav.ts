@@ -20,10 +20,11 @@
 // - Roles: the helper's (lowercased AX, "button") are mapped to AX names in
 //   one place (axRole) for the ranking, the guard and the decision model.
 // - COWORK_COMPUTER_DRY_RUN=1: a click on a button, link or menu item whose
-//   label starts a call, sends, buys, pays, deletes or posts stops before it,
+//   label deletes, buys or pays, or sends, posts or calls stops before it,
 //   and says so (isRiskyControl, src/shared/voice-risky-actions.ts). Outside
-//   a dry run such a click needs a yes: the helper's confirm pill or the
-//   person's spoken yes, whichever comes first (`confirm`).
+//   a dry run such a click asks only when its category's "Ask before" switch
+//   is on (deleting only, by default): one yes, on the helper's confirm pill
+//   or out loud, whichever comes first (`confirm`).
 // - The browser pane beside the chat (`app: "browser"`) is read and acted on
 //   through the in-app browser's own page reading and steps (browser-sessions,
 //   CDP underneath), with the page's element ids behind the candidate ids.
@@ -32,7 +33,7 @@
 
 import type { PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
-import { isRiskyControl } from '../shared/voice-risky-actions';
+import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
 
 export const MAX_CANDIDATES = 25;
@@ -334,7 +335,7 @@ const PANE_KEYS: Record<string, string> = { return: 'Enter', escape: 'Escape', t
 // The keys a step may press on an app (the helper's names).
 export const APP_KEYS = new Set(['return', 'escape', 'tab', 'down', 'up']);
 
-type Act = { action: string; target?: string; text?: string; key?: string; direction?: string; confirmed?: boolean };
+type Act = { action: string; target?: string; text?: string; key?: string; direction?: string; confirmed?: boolean; ask?: AskBefore };
 /** A captured frame: base64 JPEG, its size, and how long the capture took. */
 export type Frame = { frame?: string; width?: number; height?: number; bytes?: number; ms?: number; error?: string };
 type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string };
@@ -440,12 +441,14 @@ export function createComputerNav(deps: NavDeps) {
     };
   }
 
-  /* A click on a button, link or menu item that calls, sends, buys, pays,
-     deletes or posts is refused unless `confirmed`, and always in a dry run. */
-  function guard(role: string, label: string, action: string, confirmed: boolean): ActAnswer | null {
+  /* A click on a button, link or menu item that deletes, buys or pays, or
+     sends, posts or calls: stopped before in a dry run, whatever `ask` says;
+     otherwise refused unless `confirmed` when its category asks (the "Ask
+     before" switches, deleting only by default). */
+  function guard(role: string, label: string, action: string, confirmed: boolean, ask: AskBefore = ASK_BEFORE_DEFAULTS): ActAnswer | null {
     if (action !== 'click' || !isRisky(role, label)) return null;
     if (deps.dryRun) return { dryRun: true, label };
-    if (!confirmed) return { ask: label, label };
+    if (!confirmed && asksBefore(role, label, ask)) return { ask: label, label };
     return null;
   }
 
@@ -462,7 +465,7 @@ export function createComputerNav(deps: NavDeps) {
       step = { action: 'press', key };
     } else {
       if (!element) return { error: `There is no control ${given.target}.` };
-      const stop = guard(shown?.role || '', label, given.action, given.confirmed === true);
+      const stop = guard(shown?.role || '', label, given.action, given.confirmed === true, given.ask);
       if (stop) return stop;
       if (given.action === 'click') step = { action: 'click', target: { element }, button: 'left', clicks: 1 };
       else if (given.action === 'type') step = { action: 'type', element, text: String(given.text || ''), clear: true, submit: false };
@@ -494,7 +497,7 @@ export function createComputerNav(deps: NavDeps) {
       const shown = given.target ? last.labels.get(given.target) : undefined;
       if (!item || !shown) return { error: `There is no control ${given.target}.` };
       label = shown.label || shown.role;
-      const stop = guard(shown.role, label, given.action, given.confirmed === true);
+      const stop = guard(shown.role, label, given.action, given.confirmed === true, given.ask);
       if (stop) return stop;
       if (given.action === 'click') commands = [{ op: 'el_press', n: item.n }];
       // Replaces what the field holds: focus, select all, then insert.
@@ -627,7 +630,7 @@ export function createComputerNav(deps: NavDeps) {
   }
 
   /** Runs an /act body (as /decide returned it) on the last table read: a risky press stops in a dry run and asks unless `confirmed`. */
-  async function actBody(body: unknown, confirmed = false): Promise<ActAnswer & { results?: unknown[] }> {
+  async function actBody(body: unknown, confirmed = false, ask: AskBefore = ASK_BEFORE_DEFAULTS): Promise<ActAnswer & { results?: unknown[] }> {
     const gate = await ready();
     if ('error' in gate) return gate;
     const given = (body && typeof body === 'object' ? body : {}) as { table_id?: unknown; commands?: unknown };
@@ -636,7 +639,7 @@ export function createComputerNav(deps: NavDeps) {
     for (const command of commands) {
       const item = command && typeof command === 'object' ? itemFor(command) : undefined;
       if (!item) continue;
-      const stop = guard(axRole(item.role), clip(item.name, MAX_LABEL_CHARS), 'click', confirmed);
+      const stop = guard(axRole(item.role), clip(item.name, MAX_LABEL_CHARS), 'click', confirmed, ask);
       if (stop) return stop;
     }
     try {
@@ -695,11 +698,12 @@ export function registerComputerNav(
         key: typeof given.key === 'string' ? given.key : undefined,
         direction: typeof given.direction === 'string' ? given.direction : undefined,
         confirmed: given.confirmed === true,
+        ask: askBeforeOf(given.ask),
       });
     }
     if (op === 'capture') return nav.capture(given.quiet === true);
     if (op === 'observe') return nav.observe(typeof given.app === 'string' ? given.app : '', given.window === true, given.quiet === true);
-    if (op === 'act_body') return nav.actBody(given.body, given.confirmed === true);
+    if (op === 'act_body') return nav.actBody(given.body, given.confirmed === true, askBeforeOf(given.ask));
     if (op === 'confirm') {
       return nav.confirm(
         typeof given.summary === 'string' ? given.summary : '',

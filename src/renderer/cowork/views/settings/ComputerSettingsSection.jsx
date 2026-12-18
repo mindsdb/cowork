@@ -10,6 +10,8 @@ import { useTranslation } from '../../../lib/i18n';
 import { TALK_SHORTCUT_CHOICES } from '../../../../shared/computer-contract';
 import { STOCK_PRODUCT_NAME } from '../../../../shared/product-name';
 import { productName } from '../../../lib/deploymentBrand';
+import { setAskBefore, useAskBefore } from '../../lib/voice/computerAskPrefs';
+import { ASK_CATEGORIES } from '../../../../shared/voice-risky-actions';
 
 /* Settings > Agent > Computer control ("Talk to your Mac", ENG-5748). Shown
    only on a macOS shell that ships the helper (host.supportsComputerControl).
@@ -31,7 +33,14 @@ import { productName } from '../../../lib/deploymentBrand';
    text go to the person's own model provider; voice goes to MindsHub only
    while the key is held; and what runs the safety checks, from the server's
    GET /computer/status (`decisions_model`). No model is chosen here: every
-   model comes from the providers already configured. */
+   model comes from the providers already configured.
+
+   Under the switch, "Ask before": one switch per category of clicks that
+   wait for the person's yes (computerAskPrefs.js, the shared table in
+   voice-risky-actions.ts): deleting something on by default, buying or
+   paying and sending, posting or calling off. Saved on this device at once. */
+
+const ASK_LABELS = { delete: 'settings.askDelete', buy: 'settings.askBuy', send: 'settings.askSend' };
 
 const SHORTCUT_LABELS = {
   'ctrl+space': '⌃ Space',
@@ -55,6 +64,7 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
   const { t } = useTranslation('computer');
   const [status, setStatus] = useState(null);
   const [server, setServer] = useState(null);
+  const askBefore = useAskBefore();
 
   useEffect(() => {
     let live = true;
@@ -130,6 +140,19 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
       </Section>
       {on && (
         <>
+          <div className="pb-1" data-testid="computer-ask-before">
+            <h3 className="m-0 pb-1 text-sm font-medium text-ink">{t('settings.askBeforeTitle')}</h3>
+            <p className="m-0 pb-1 text-sm text-ink-3">{t('settings.askBeforeHelp', { agent: agentLabel })}</p>
+          </div>
+          {ASK_CATEGORIES.map(({ id }) => (
+            <Section key={id} title={t(ASK_LABELS[id])}>
+              <Switch
+                checked={askBefore[id]}
+                onCheckedChange={(value) => setAskBefore(id, value)}
+                aria-label={t(ASK_LABELS[id])}
+              />
+            </Section>
+          ))}
           {PERMISSIONS.map((kind) => {
             const granted = status?.permissions?.[kind] === true;
             return (

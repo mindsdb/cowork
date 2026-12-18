@@ -10,7 +10,9 @@ const call = (name, args = {}) => ({ tool_calls: [{ id: 'x', name, arguments: ar
 function setup(decide) {
   const nav = vi.fn(async (op) => (op === 'read' ? { observation: OBS } : { ok: true, label: 'Meet' }));
   const tell = vi.fn(() => true);
-  const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell, personSpeaking: () => false, endCall: vi.fn() });
+  // "Sending, posting or calling" turned on, so a call asks.
+  const askBefore = () => ({ delete: true, buy: false, send: true });
+  const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell, personSpeaking: () => false, endCall: vi.fn(), askBefore });
   return { tasks, nav, tell };
 }
 
