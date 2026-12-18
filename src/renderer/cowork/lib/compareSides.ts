@@ -2,15 +2,21 @@
 // tested directly. A "side" is one model's conversation; a "turn" is one user
 // message and whatever the agent answered to it.
 
-import { offeredModels } from './modelPickerOptions';
+import { offeredModels, type ModelPickerSource } from './modelPickerOptions';
 import { offersBilling } from './billingLinks';
 import { budgetScopeOf } from './budgetScope';
 import i18n from '../../lib/i18n';
+import type { ComparisonCostProps } from './analytics';
 
 /* User-facing copy, translated when it is read (never at import). */
-const tr = (key, vars) => i18n.t(`messages.compare.${key}`, { ns: 'projects', ...vars });
+const tr = (key: string, vars?: Record<string, unknown>): string => i18n.t(`messages.compare.${key}`, { ns: 'projects', ...vars });
 
-export const SIDE_LABELS = ['a', 'b'];
+export type SideLabel = 'a' | 'b';
+
+/** What each side is called wherever a person picks between them. */
+export type SideNames = Record<SideLabel, string>;
+
+export const SIDE_LABELS: SideLabel[] = ['a', 'b'];
 
 /**
  * Whether this build offers Compare Models: always with the platform UI, and
@@ -18,19 +24,25 @@ export const SIDE_LABELS = ['a', 'b'];
  * offers, as the composer shows its own picker. With the picker off every
  * question runs on the operator's models, so nothing may offer a model choice.
  */
-export function compareAvailable({ platformUi, pickerMode, models = [], modelEnabled = {} }) {
+export function compareAvailable({ platformUi, pickerMode, models = [], modelEnabled = {} }: {
+  platformUi?: boolean;
+  /** The operator's model picker mode; `'off'` offers no model choice. */
+  pickerMode?: string | null;
+  models?: ModelPickerSource[];
+  modelEnabled?: Record<string, boolean>;
+}): boolean {
   if (platformUi) return true;
   if (pickerMode === 'off') return false;
   return offeredModels(models, modelEnabled).length > 0;
 }
 
-const FAILED_ROLES = new Set(['error', 'provider_required']);
+const FAILED_ROLES = new Set<string | undefined>(['error', 'provider_required']);
 
 /** Failures that mean the account could not pay for the turn, not that the
  *  model did badly: the paid balance ran out, the free allowance did, a
  *  spending budget stopped paid models, or, on Plus or Pro with an empty
  *  wallet, a plan window ran out or the plan does not cover the model. */
-export const CREDIT_FAILURE_CODES = new Set([
+export const CREDIT_FAILURE_CODES = new Set<string | null | undefined>([
   'token_limit',
   'included_allowance_exhausted',
   'budget_exceeded',
@@ -38,8 +50,35 @@ export const CREDIT_FAILURE_CODES = new Set([
   'model_not_in_tier',
 ]);
 
-export function isCreditFailure(turn) {
+export function isCreditFailure(
+  turn: { reply?: string; failureCode?: string | null } | null | undefined,
+): boolean {
   return turn?.reply === 'failed' && CREDIT_FAILURE_CODES.has(turn.failureCode);
+}
+
+/** One user message of a side and whatever the agent answered to it. */
+export interface CompareTurn {
+  text: string;
+  userAt: string | null;
+  /** 'running' while answering, 'done' once answered, 'failed' on an error card, 'none' when nothing came. */
+  reply: 'none' | 'running' | 'done' | 'failed';
+  replyAt: string | null;
+  failureCode: string | null;
+  /** The failed message's budget scope, as the server sent it. */
+  budgetScope: unknown;
+  /** 'off' when a plan stop happened only because balance use is off. */
+  balanceUse: 'off' | null;
+}
+
+/** What these helpers read off a side's message. */
+export interface CompareMessage {
+  role?: string;
+  content?: unknown;
+  created_at?: string | null;
+  /** On a failed message: the failure's wire code. */
+  code?: string | null;
+  budgetScope?: unknown;
+  balanceUse?: string | null;
 }
 
 /**
@@ -49,8 +88,8 @@ export function isCreditFailure(turn) {
  * answer landed, 'failed' when the turn ended in an error card, and 'none' for
  * a turn that ended with nothing (a cancelled send).
  */
-export function turnsOf(messages = []) {
-  const turns = [];
+export function turnsOf(messages: ReadonlyArray<CompareMessage | null | undefined> | null = []): CompareTurn[] {
+  const turns: CompareTurn[] = [];
   for (const message of messages || []) {
     if (!message) continue;
     if (message.role === 'user') {
@@ -89,7 +128,10 @@ export function turnsOf(messages = []) {
  * or null while every turn so far went to both. A follow-up sent to one side
  * shows up here as a turn the other side lacks, or asked differently.
  */
-export function divergedAt(aTurns = [], bTurns = []) {
+export function divergedAt(
+  aTurns: ReadonlyArray<{ text: string }> = [],
+  bTurns: ReadonlyArray<{ text: string }> = [],
+): number | null {
   const shared = Math.min(aTurns.length, bTurns.length);
   for (let i = 0; i < shared; i += 1) {
     if (aTurns[i].text !== bTurns[i].text) return i;
@@ -104,7 +146,10 @@ const FINISHED = new Set(['done', 'failed']);
  * Stops at the point the sides diverged: after it, the two are no longer
  * answering the same question.
  */
-export function latestSharedTurn(aTurns = [], bTurns = []) {
+export function latestSharedTurn(
+  aTurns: ReadonlyArray<CompareTurn> = [],
+  bTurns: ReadonlyArray<CompareTurn> = [],
+): number | null {
   const diverged = divergedAt(aTurns, bTurns);
   const limit = diverged === null ? Math.min(aTurns.length, bTurns.length) : diverged;
   for (let i = limit - 1; i >= 0; i -= 1) {
@@ -120,7 +165,10 @@ export function latestSharedTurn(aTurns = [], bTurns = []) {
  * earlier turn is not offered in its place -- asking about turn 1 under a turn
  * 2 that failed would read as a question about the wrong turn.
  */
-export function judgeableTurn(aTurns = [], bTurns = []) {
+export function judgeableTurn(
+  aTurns: ReadonlyArray<CompareTurn> = [],
+  bTurns: ReadonlyArray<CompareTurn> = [],
+): number | null {
   const turn = latestSharedTurn(aTurns, bTurns);
   if (turn === null) return null;
   if (isCreditFailure(aTurns[turn]) || isCreditFailure(bTurns[turn])) return null;
@@ -131,11 +179,15 @@ export function judgeableTurn(aTurns = [], bTurns = []) {
  * Why the latest shared turn cannot be judged, or null when it can (or there
  * is none). Names the side by its model.
  */
-export function unjudgeableReason(aTurns = [], bTurns = [], names = { a: 'A', b: 'B' }) {
+export function unjudgeableReason(
+  aTurns: ReadonlyArray<CompareTurn> = [],
+  bTurns: ReadonlyArray<CompareTurn> = [],
+  names: SideNames = { a: 'A', b: 'B' },
+): string | null {
   const turn = latestSharedTurn(aTurns, bTurns);
   if (turn === null) return null;
-  const sides = { a: aTurns[turn], b: bTurns[turn] };
-  const out = ['a', 'b'].filter((l) => isCreditFailure(sides[l]));
+  const sides: Record<SideLabel, CompareTurn> = { a: aTurns[turn], b: bTurns[turn] };
+  const out = (['a', 'b'] satisfies SideLabel[]).filter((l) => isCreditFailure(sides[l]));
   if (out.length === 0 || !offersBilling()) return null;
   // Credits do not lift a budget, so a budget stop is never called running out of credits.
   const budget = out.every((l) => sides[l].failureCode === 'budget_exceeded');
@@ -151,7 +203,9 @@ export function unjudgeableReason(aTurns = [], bTurns = [], names = { a: 'A', b:
 }
 
 /** How long a finished turn took, in ms, or null when either end is unknown. */
-export function turnDurationMs(turn) {
+export function turnDurationMs(
+  turn: { userAt?: string | null; replyAt?: string | null } | null | undefined,
+): number | null {
   if (!turn?.userAt || !turn?.replyAt) return null;
   const start = Date.parse(turn.userAt);
   const end = Date.parse(turn.replyAt);
@@ -160,7 +214,9 @@ export function turnDurationMs(turn) {
 }
 
 /** Sum of the durations that are known, and how many turns contributed. */
-export function totalDurationMs(turns = []) {
+export function totalDurationMs(
+  turns: ReadonlyArray<{ userAt?: string | null; replyAt?: string | null } | null | undefined> = [],
+): { total: number; counted: number } {
   let total = 0;
   let counted = 0;
   for (const turn of turns) {
@@ -177,10 +233,10 @@ export function totalDurationMs(turns = []) {
  * A continued side keeps talking in its real project, but the comparison shows
  * only what was compared: the first `turnCount` turns and their replies.
  */
-export function messagesUpToTurn(messages = [], turnCount) {
+export function messagesUpToTurn<T extends { role?: unknown } | null | undefined>(messages: T[] = [], turnCount?: number | null): T[] {
   if (turnCount === null || turnCount === undefined) return messages;
   let seen = 0;
-  const out = [];
+  const out: T[] = [];
   for (const message of messages) {
     if (message?.role === 'user') {
       if (seen === turnCount) break;
@@ -191,14 +247,25 @@ export function messagesUpToTurn(messages = [], turnCount) {
   return out;
 }
 
+/** What sending reads off a side. */
+export interface SideSendState {
+  /** No longer part of the comparison. */
+  continued?: boolean;
+  /** Still answering. */
+  busy?: boolean;
+}
+
 /**
  * Which sides a message goes to. `target` is 'both', 'a' or 'b'. A continued
  * side is no longer part of the comparison, and a side that is still answering
  * cannot take a message; both are left out, so the caller can tell the user
  * which side it skipped.
  */
-export function sendTargets(target, sides = {}) {
-  const wanted = target === 'a' || target === 'b' ? [target] : SIDE_LABELS;
+export function sendTargets(
+  target: string,
+  sides: Partial<Record<SideLabel, SideSendState | null>> = {},
+): SideLabel[] {
+  const wanted: SideLabel[] = target === 'a' || target === 'b' ? [target] : SIDE_LABELS;
   return wanted.filter((label) => {
     const side = sides[label];
     return side && !side.continued && !side.busy;
@@ -206,14 +273,14 @@ export function sendTargets(target, sides = {}) {
 }
 
 /** The first line of a prompt, shortened, for the comparison's title. */
-export function titleFromPrompt(text, max = 80) {
+export function titleFromPrompt(text: string | null | undefined, max = 80): string {
   const line = String(text || '').trim().split('\n')[0].trim();
   if (line.length <= max) return line;
   return `${line.slice(0, max - 1).trimEnd()}…`;
 }
 
 /** "12s", "3m 04s", "1h 02m" -- a duration short enough for a pane header. */
-export function formatDuration(ms) {
+export function formatDuration(ms: number | null | undefined): string {
   if (ms === null || ms === undefined || !Number.isFinite(ms) || ms < 0) return '—';
   const seconds = Math.round(ms / 1000);
   if (seconds < 60) return `${seconds}s`;
@@ -228,7 +295,10 @@ export function formatDuration(ms) {
  * sides on the same model are told apart by effort, and by letter only when
  * even that is the same.
  */
-export function sideNames(a = {}, b = {}) {
+export function sideNames(
+  a: { name?: string | null; effort?: string | null } = {},
+  b: { name?: string | null; effort?: string | null } = {},
+): SideNames {
   const nameA = a.name || 'A';
   const nameB = b.name || 'B';
   if (nameA !== nameB) return { a: nameA, b: nameB };
@@ -238,10 +308,10 @@ export function sideNames(a = {}, b = {}) {
   return { a: `${nameA} (A)`, b: `${nameB} (B)` };
 }
 
-export const VERDICT_ORDER = ['a', 'b', 'tie', 'neither'];
+export const VERDICT_ORDER: Array<SideLabel | 'tie' | 'neither'> = ['a', 'b', 'tie', 'neither'];
 
 /** An option in "Which answer was better?": the model's name, or a non-answer. */
-export function verdictLabel(winner, names = { a: 'A', b: 'B' }) {
+export function verdictLabel(winner: string | null | undefined, names: SideNames = { a: 'A', b: 'B' }): string {
   if (winner === 'a' || winner === 'b') return names[winner];
   if (winner === 'tie') return tr('verdict.tie');
   if (winner === 'neither') return tr('verdict.neither');
@@ -253,7 +323,10 @@ export function verdictLabel(winner, names = { a: 'A', b: 'B' }) {
  * A continued side is no longer part of the comparison, whatever it is doing
  * in its project now.
  */
-export function sideStatus(turns = [], { busy = false, continued = false } = {}) {
+export function sideStatus(
+  turns: ReadonlyArray<CompareTurn> = [],
+  { busy = false, continued = false }: SideSendState = {},
+): { tone: 'muted' | 'working' | 'done' | 'failed'; label: string } {
   if (continued) return { tone: 'muted', label: tr('status.continued') };
   if (busy) return { tone: 'working', label: tr('status.working') };
   const last = turns[turns.length - 1];
@@ -270,6 +343,16 @@ export function sideStatus(turns = [], { busy = false, continued = false } = {})
   return { tone: 'muted', label: tr('status.stopped') };
 }
 
+export interface ComposerBlock {
+  message: string;
+  /** Picking a different target would let the message go out. */
+  canSwitch: boolean;
+  /** What lifts the block; `askOwner` and `askAdmin` draw no button. */
+  action?: 'recheck' | 'askOwner' | 'turnOnBalanceUse' | 'askAdmin' | 'addFunds';
+  /** Offer Add funds beside the balance-use action. */
+  addFunds?: true;
+}
+
 /**
  * Why the follow-up composer cannot send right now, or null when it can.
  * `canSwitch` is true when picking a different target would let the message
@@ -277,7 +360,22 @@ export function sideStatus(turns = [], { busy = false, continued = false } = {})
  * `starting`: 'loading', 'loadFailed', 'checkFailed', 'sending' or 'firstFailed' while the
  * comparison is not yet past its first prompt; null once it is.
  */
-export function composerBlock(target, sides = {}, names = { a: 'A', b: 'B' }, { outOfCredits = [], balanceOff = [], walletEmpty = false, starting = null, asksAdmin = false, asksOwner = false } = {}) {
+export function composerBlock(
+  target: string,
+  sides: Partial<Record<SideLabel, SideSendState | null>> = {},
+  names: SideNames = { a: 'A', b: 'B' },
+  { outOfCredits = [], balanceOff = [], walletEmpty = false, starting = null, asksAdmin = false, asksOwner = false }: {
+    /** The sides stopped for want of credits. */
+    outOfCredits?: SideLabel[];
+    /** Those of them stopped by the plan with balance use off. */
+    balanceOff?: SideLabel[];
+    walletEmpty?: boolean;
+    /** Where the comparison is before its first prompt is out; null once past it. */
+    starting?: 'loading' | 'loadFailed' | 'checkFailed' | 'sending' | 'firstFailed' | (string & {}) | null;
+    asksAdmin?: boolean;
+    asksOwner?: boolean;
+  } = {},
+): ComposerBlock | null {
   // A follow-up must come after the task both sides were given: until both
   // have loaded and the first prompt has gone out to both, nothing else goes.
   if (starting === 'loadFailed') {
@@ -326,11 +424,11 @@ export function composerBlock(target, sides = {}, names = { a: 'A', b: 'B' }, { 
     };
   }
   const available = SIDE_LABELS.filter((l) => sides[l] && !sides[l].continued && !sides[l].busy);
-  const wanted = target === 'a' || target === 'b' ? [target] : SIDE_LABELS;
+  const wanted: SideLabel[] = target === 'a' || target === 'b' ? [target] : SIDE_LABELS;
   const blocked = wanted.filter((l) => !available.includes(l));
   if (blocked.length === 0) return null;
   const canSwitch = available.length > 0;
-  const nameOf = (l) => names[l];
+  const nameOf = (l: SideLabel) => names[l];
   if (!canSwitch) {
     const working = SIDE_LABELS.filter((l) => sides[l]?.busy && !sides[l]?.continued);
     if (working.length === 2) return { message: tr('block.bothWorking'), canSwitch };
@@ -346,7 +444,7 @@ export function composerBlock(target, sides = {}, names = { a: 'A', b: 'B' }, { 
 }
 
 /** The text of the first user message, or '' when there is none yet. */
-export function firstUserText(messages = []) {
+export function firstUserText(messages: ReadonlyArray<CompareMessage | null | undefined> | null = []): string {
   const first = (messages || []).find((m) => m?.role === 'user');
   return typeof first?.content === 'string' ? first.content : '';
 }
@@ -355,7 +453,7 @@ export function firstUserText(messages = []) {
  * The messages with the first user message removed: the comparison's page
  * shows that prompt once, above both sides, instead of in each pane.
  */
-export function withoutFirstPrompt(messages = []) {
+export function withoutFirstPrompt<T extends { role?: unknown } | null | undefined>(messages: T[] = []): T[] {
   const index = (messages || []).findIndex((m) => m?.role === 'user');
   if (index === -1) return messages;
   return [...messages.slice(0, index), ...messages.slice(index + 1)];
@@ -367,13 +465,17 @@ export function withoutFirstPrompt(messages = []) {
 export const STALL_HINT_MS = 2 * 60 * 1000;
 
 /** How long a working side has been silent, when that is worth saying; else null. */
-export function silentFor(lastEventAt, now, threshold = STALL_HINT_MS) {
+export function silentFor(
+  lastEventAt: number | null | undefined,
+  now: number | null | undefined,
+  threshold = STALL_HINT_MS,
+): number | null {
   if (!Number.isFinite(lastEventAt) || !Number.isFinite(now)) return null;
-  const gap = now - lastEventAt;
+  const gap = now! - lastEventAt!;
   return gap >= threshold ? gap : null;
 }
 
-const NOTICE_RANK = { danger: 3, warning: 2, info: 1 };
+const NOTICE_RANK: Record<string, number> = { danger: 3, warning: 2, info: 1 };
 
 /**
  * Whether a side's credits notice (lib/usageWarnings) means its model cannot
@@ -383,7 +485,7 @@ const NOTICE_RANK = { danger: 3, warning: 2, info: 1 };
  * which does not stop the side. With balance use off, a pick outside the plan
  * stops it too, whatever the wallet holds (ENG-4707).
  */
-export function noticeStopsSide(notice) {
+export function noticeStopsSide(notice: { kind?: string } | null | undefined): boolean {
   return notice?.kind === 'balance_empty' || notice?.kind === 'window_exhausted' || notice?.kind === 'not_in_tier_balance_off';
 }
 
@@ -394,10 +496,12 @@ export function noticeStopsSide(notice) {
  * true when either side could not run at all. A low balance carries the reason
  * a comparison feels it first: it runs two models.
  */
-export function compareCreditNotice(notices = []) {
+export function compareCreditNotice<T extends { kind?: string; tone: string; body: string }>(
+  notices: ReadonlyArray<T | null | undefined> = [],
+): (T & { body: string; blocks: boolean }) | null {
   const ranked = notices
     .filter((n) => n && NOTICE_RANK[n.tone])
-    .sort((x, y) => NOTICE_RANK[y.tone] - NOTICE_RANK[x.tone]);
+    .sort((x, y) => NOTICE_RANK[y!.tone] - NOTICE_RANK[x!.tone]);
   const notice = ranked[0];
   if (!notice) return null;
   const blocks = notices.some(noticeStopsSide);
@@ -412,7 +516,11 @@ export function compareCreditNotice(notices = []) {
  * of turns; "A / B" once a follow-up went to one side only, so the list shows
  * that the two stopped being the same conversation.
  */
-export function turnsLabel(a = 0, b = 0, names = { a: 'A', b: 'B' }) {
+export function turnsLabel(
+  a: number | string | null = 0,
+  b: number | string | null = 0,
+  names: SideNames = { a: 'A', b: 'B' },
+): { text: string; title: string | undefined } {
   const turnsA = Number(a) || 0;
   const turnsB = Number(b) || 0;
   if (turnsA === turnsB) return { text: String(turnsA), title: undefined };
@@ -427,7 +535,7 @@ export function turnsLabel(a = 0, b = 0, names = { a: 'A', b: 'B' }) {
  * two significant figures, because comparing two cheap models is the point and
  * "$0.00" next to "$0.00" says nothing. Null when there is no figure.
  */
-export function formatEstimate(usd) {
+export function formatEstimate(usd: number | string | null | undefined): string | null {
   const n = Number(usd);
   if (usd === null || usd === undefined || !Number.isFinite(n) || n < 0) return null;
   if (n === 0) return '$0';
@@ -436,15 +544,124 @@ export function formatEstimate(usd) {
 }
 
 /** "840", "12.4K", "1.2M". */
-export function formatTokens(count) {
+export function formatTokens(count: number | string | null | undefined): string {
   const n = Number(count) || 0;
   if (n < 1000) return String(n);
   const [value, unit] = n < 1_000_000 ? [n / 1000, 'K'] : [n / 1_000_000, 'M'];
   return `${Number(value.toFixed(1))}${unit}`;
 }
 
+/** One turn of a side, from `GET /comparisons/{id}/usage`. */
+export interface TurnUsage {
+  turn: number;
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens: number;
+  cacheWriteTokens: number;
+  /** List-price estimate over the turn's priced calls; null when none were priced. */
+  estimatedCostUsd: number | null;
+  unpricedCalls: number;
+  /** Calls a plan window or the Free allowance covered whole. They add no
+   *  tokens and no cost, and are not unpriced. A server that predates the
+   *  field leaves it out. */
+  includedCalls?: number;
+}
+
+/** One side of `GET /comparisons/{id}/usage`. */
+export interface SideUsage {
+  /** False when the usage service had nothing for the side: no MindsHub
+   *  calls (a BYOK model), a server without the usage route, or a failed
+   *  read. */
+  available: boolean;
+  turns: TurnUsage[];
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens: number;
+  cacheWriteTokens: number;
+  estimatedCostUsd: number | null;
+  unpricedCalls: number;
+  /** Calls a plan window or the Free allowance covered whole, over every
+   *  turn. A server that predates the field leaves it out. */
+  includedCalls?: number;
+  /** The usage service stopped at its row cap, so the totals are a floor. */
+  truncated: boolean;
+}
+
+/** `GET /comparisons/{id}/usage`: each side's usage by its label. */
+export interface ComparisonUsage {
+  sides: Partial<Record<SideLabel, SideUsage>>;
+}
+
+/** A side's cost as last read, which the history list carries on each side. */
+export interface SideUsageSnapshot {
+  estimatedCostUsd: number | null;
+  tokens: number;
+  /** The figure leaves something out (unpriced calls, the usage service's cap). */
+  partial: boolean;
+  /** Calls a plan window or the Free allowance covered whole. They are in
+   *  neither the cost nor the tokens, and do not make the figure partial. A
+   *  snapshot taken before the field leaves it out. */
+  includedCalls?: number;
+}
+
+/** Any of the three shapes that carries a figure and its included calls. */
+export type UsageFigures = TurnUsage | SideUsage | SideUsageSnapshot;
+
+/** The fields of a `UsageFigures` that the cost helpers read; each shape has some of them. */
+interface FigureFields {
+  estimatedCostUsd?: number | null;
+  includedCalls?: number;
+  unpricedCalls?: number;
+  truncated?: boolean;
+}
+
+/** A side's cost as shown, and the caveats that make it a floor. */
+export interface SideCost {
+  text: string;
+  notes: string[];
+  partial: boolean;
+}
+
+/** A row of a side's usage table for a turn the plan covered whole: no
+ *  token count and no price. */
+export interface IncludedUsageRow {
+  label: string;
+  time: string | null;
+  included: true;
+  total?: undefined;
+}
+
+/** A row of a side's usage table with its token counts and cost: a turn, or
+ *  the side's total. */
+export interface TokenUsageRow {
+  label: string;
+  time: string | null;
+  input: string;
+  /** The input split into full-rate, cached and cache-write tokens, for the tooltip. */
+  inputDetail: string;
+  output: string;
+  tokens: string;
+  cost: string;
+  included?: undefined;
+  /** Set on the side's total, the last row. */
+  total?: true;
+}
+
+export type UsageRow = IncludedUsageRow | TokenUsageRow;
+
+/** The history's Cost cell: the plan covered everything, or a figure. */
+export type HistoryCost = { included: true; text?: undefined } | { text: string; included?: undefined };
+
+/** Both sides together, and whether that leaves something out. */
+export interface CombinedCost {
+  text: string;
+  partial: boolean;
+}
+
+type TokenCounts = Partial<Pick<TurnUsage, 'inputTokens' | 'outputTokens' | 'cachedInputTokens' | 'cacheWriteTokens'>>;
+
 /** Every token a turn or side processed: full-rate and cached input, cache writes, output. */
-export function usageTokens(usage) {
+export function usageTokens(usage: TokenCounts | null | undefined): number {
   if (!usage) return 0;
   return (usage.inputTokens || 0) + (usage.outputTokens || 0) + (usage.cachedInputTokens || 0) + (usage.cacheWriteTokens || 0);
 }
@@ -452,10 +669,8 @@ export function usageTokens(usage) {
 /**
  * Whether a turn or side carries a list-price figure: a finite
  * `estimatedCostUsd`, which the server leaves null when no call was priced.
- * @param {import('./compareSides').UsageFigures | null | undefined} usage
- * @returns {boolean}
  */
-function hasEstimate(usage) {
+function hasEstimate<U extends FigureFields>(usage: U | null | undefined): usage is U & { estimatedCostUsd: number } {
   return typeof usage?.estimatedCostUsd === 'number' && Number.isFinite(usage.estimatedCostUsd);
 }
 
@@ -469,11 +684,9 @@ function hasEstimate(usage) {
  * service stopped at its row cap, and a call past the cap may have been paid.
  * A server that predates `includedCalls` sends none, which reads as no
  * included calls.
- * @param {import('./compareSides').UsageFigures | null | undefined} usage
- * @returns {boolean}
  */
-export function allCallsIncluded(usage) {
-  if (!usage || !(usage.includedCalls > 0) || usage.unpricedCalls > 0 || usage.truncated) return false;
+export function allCallsIncluded(usage: FigureFields | null | undefined): boolean {
+  if (!usage || !((usage.includedCalls ?? 0) > 0) || (usage.unpricedCalls ?? 0) > 0 || usage.truncated) return false;
   return !hasEstimate(usage);
 }
 
@@ -482,14 +695,12 @@ export function allCallsIncluded(usage) {
  * Included calls never make it a floor. Null when the side has no priced call:
  * the usage service had nothing for it (a BYOK model, an older usage service),
  * or the plan covered every call (`allCallsIncluded`).
- * @param {import('./compareSides').SideUsage | null | undefined} usage
- * @returns {import('./compareSides').SideCost | null}
  */
-export function sideCost(usage) {
+export function sideCost(usage: SideUsage | null | undefined): SideCost | null {
   if (!usage?.available) return null;
   const text = formatEstimate(usage.estimatedCostUsd);
   if (text === null) return null;
-  const notes = [];
+  const notes: string[] = [];
   if (usage.truncated) notes.push(tr('cost.truncated'));
   if (usage.unpricedCalls) notes.push(tr('cost.unpriced'));
   const partial = notes.length > 0;
@@ -497,7 +708,7 @@ export function sideCost(usage) {
 }
 
 /** Everything that went into a prompt: full-rate input, cache reads and cache writes. */
-function inputTokens(usage) {
+function inputTokens(usage: TokenCounts | null | undefined): number {
   return (usage?.inputTokens || 0) + (usage?.cachedInputTokens || 0) + (usage?.cacheWriteTokens || 0);
 }
 
@@ -506,14 +717,14 @@ function inputTokens(usage) {
  * output tokens, cost. `inputDetail` splits the input for its tooltip. A turn
  * whose every call the plan covered carries only its label, its time and
  * `included`, so no token count or price is shown for it.
- * @param {import('./compareSides').SideUsage | null | undefined} usage
- * @param {ReadonlyArray<{ userAt: string | null, replyAt: string | null }>} [turns]
- * @returns {import('./compareSides').UsageRow[]}
  */
-export function turnUsageRows(usage, turns = []) {
+export function turnUsageRows(
+  usage: SideUsage | null | undefined,
+  turns: ReadonlyArray<{ userAt: string | null; replyAt: string | null }> = [],
+): UsageRow[] {
   if (!usage?.available) return [];
-  const time = (ms) => (ms === null ? null : formatDuration(ms));
-  const row = (label, u, ms) => ({
+  const time = (ms: number | null) => (ms === null ? null : formatDuration(ms));
+  const row = (label: string, u: TurnUsage | SideUsage, ms: number | null): TokenUsageRow => ({
     label,
     time: time(ms),
     input: formatTokens(inputTokens(u)),
@@ -526,7 +737,7 @@ export function turnUsageRows(usage, turns = []) {
     tokens: formatTokens(usageTokens(u)),
     cost: formatEstimate(u?.estimatedCostUsd) ?? tr('usage.notPriced'),
   });
-  const rows = (usage.turns || []).map((t) => {
+  const rows = (usage.turns || []).map((t): UsageRow => {
     const label = tr('usage.turn', { turn: t.turn });
     const ms = turnDurationMs(turns[t.turn - 1]);
     return allCallsIncluded(t) ? { label, time: time(ms), included: true } : row(label, t, ms);
@@ -544,10 +755,10 @@ export function turnUsageRows(usage, turns = []) {
  * snapshot carries `includedCalls` beside the figure, so a side the plan
  * covered whole adds $0 and leaves nothing out. A snapshot without
  * `includedCalls` has none.
- * @param {ReadonlyArray<{ usage?: import('./compareSides').SideUsageSnapshot | null } | null | undefined>} [sides]
- * @returns {import('./compareSides').HistoryCost | null}
  */
-export function historyCost(sides = []) {
+export function historyCost(
+  sides: ReadonlyArray<{ usage?: SideUsageSnapshot | null } | null | undefined> = [],
+): HistoryCost | null {
   const usages = sides.map((s) => s?.usage);
   const priced = usages.filter((u) => hasEstimate(u));
   const covered = usages.filter((u) => !u?.partial && allCallsIncluded(u));
@@ -570,37 +781,37 @@ export function historyCost(sides = []) {
  * reports the cost of its priced calls alone, and $0 when the plan covered
  * every call (`allCallsIncluded`). That figure leaves the covered calls out,
  * so the event says `cost_partial` and names no cheaper side.
- * @param {import('./compareSides').ComparisonUsage | null | undefined} usage
- * @param {Partial<Record<import('./compareSides').SideLabel, number>>} [turnCounts]
- * @returns {import('./analytics').ComparisonCostProps}
  */
-export function comparisonCostProps(usage, turnCounts = {}) {
+export function comparisonCostProps(
+  usage: ComparisonUsage | null | undefined,
+  turnCounts: Partial<Record<SideLabel, number>> = {},
+): ComparisonCostProps {
   const stale = SIDE_LABELS.some((label) => {
     const side = usage?.sides?.[label];
     return side?.available && (side.turns?.length ?? 0) < (turnCounts[label] ?? 0);
   });
   if (stale) return { cost_partial: true, cost_stale: true };
-  const props = { cost_partial: false };
-  const costs = {};
+  const props: ComparisonCostProps = { cost_partial: false };
+  const costs: Partial<Record<SideLabel, number>> = {};
   for (const label of SIDE_LABELS) {
     const side = usage?.sides?.[label];
     if (!side?.available) {
       props.cost_partial = true;
       continue;
     }
-    props[`tokens_${label}`] = usageTokens(side);
+    props[`tokens_${label}` as const] = usageTokens(side);
     const covered = allCallsIncluded(side);
     if (covered || hasEstimate(side)) {
       costs[label] = covered ? 0 : Number(side.estimatedCostUsd);
-      props[`cost_${label}_usd`] = costs[label];
+      props[`cost_${label}_usd` as const] = costs[label];
     } else {
       props.cost_partial = true;
     }
-    if (side.truncated || side.unpricedCalls || side.includedCalls > 0) props.cost_partial = true;
+    if (side.truncated || side.unpricedCalls || (side.includedCalls ?? 0) > 0) props.cost_partial = true;
   }
   if ('a' in costs && 'b' in costs) {
-    props.cost_total_usd = costs.a + costs.b;
-    if (!props.cost_partial) props.cheaper_side = costs.a === costs.b ? 'same' : costs.a < costs.b ? 'a' : 'b';
+    props.cost_total_usd = costs.a! + costs.b!;
+    if (!props.cost_partial) props.cheaper_side = costs.a === costs.b ? 'same' : costs.a! < costs.b! ? 'a' : 'b';
   }
   return props;
 }
@@ -609,14 +820,12 @@ export function comparisonCostProps(usage, turnCounts = {}) {
  * Both sides together, over the sides that have a figure. Null when neither
  * does. A side whose every call the plan covered adds nothing to the total and
  * leaves nothing out of it, so it never marks the total partial.
- * @param {import('./compareSides').ComparisonUsage | null | undefined} usage
- * @returns {import('./compareSides').CombinedCost | null}
  */
-export function combinedCost(usage) {
+export function combinedCost(usage: ComparisonUsage | null | undefined): CombinedCost | null {
   const sides = SIDE_LABELS.map((label) => usage?.sides?.[label]);
   const figures = sides.filter((side) => side?.available && hasEstimate(side));
   if (figures.length === 0) return null;
-  const total = figures.reduce((sum, side) => sum + Number(side.estimatedCostUsd), 0);
+  const total = figures.reduce((sum, side) => sum + Number(side!.estimatedCostUsd), 0);
   const covered = sides.filter((side) => side?.available && allCallsIncluded(side)).length;
   const partial = figures.length + covered < SIDE_LABELS.length || figures.some((side) => sideCost(side)?.partial);
   return { text: `${formatEstimate(total)}${partial ? '+' : ''}`, partial };

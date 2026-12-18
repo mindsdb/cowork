@@ -875,7 +875,7 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
   };
   // MODEL_ROUTER_ID never leaves the renderer — it's how the
   // composer represents "let this account's Settings decide"
-  // (modelCatalog.js). The server already treats a null/absent
+  // (modelCatalog.ts). The server already treats a null/absent
   // model as exactly that. With platform UI off, only the operator's
   // picker (lib/modelPicker) sends a model, and App hands it only the
   // models that picker offers. With it off, all callers use
