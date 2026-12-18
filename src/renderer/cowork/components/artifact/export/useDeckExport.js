@@ -360,8 +360,12 @@ export function useDeckExport({
   // is made there. Read by whichever viewer opens next, since the viewer is
   // usually closed when the queue changes.
   useEffect(() => {
-    if (running && !held && leftWhy) finishCopy(deckId, running, { status: leftWhy === 'taken' ? 'done' : 'failed' });
-  }, [running, held, leftWhy, deckId]);
+    // Only a reason stored for this copy: another tab may see a new copy's
+    // record before the queue's page has cleared the last one's reason.
+    if (running && !held && leftWhy && leftAt >= running.startedAt) {
+      finishCopy(deckId, running, { status: leftWhy === 'taken' ? 'done' : 'failed' });
+    }
+  }, [running, held, leftWhy, leftAt, deckId]);
   const elsewhere = !!ownerPage && ownerPage !== PAGE_ID;
   // For a copy another page holds: whether that page is still open.
   const [owner, setOwner] = useState(/** @type {{ page: string, alive: boolean | null } | null} */ (null));

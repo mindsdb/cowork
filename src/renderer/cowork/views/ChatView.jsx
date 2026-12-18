@@ -2712,6 +2712,23 @@ function BrowserWaitFooter({ announcement, message, goLabel, onGo }) {
 /** Sent for the person when they click Done after the turn that handed them the browser ended. */
 export const BROWSER_DONE_MESSAGE = 'Done: I handed the browser back to you. Carry on from where you stopped.';
 
+
+/**
+ * Sends what the artifact viewer opened from this chat asks the agent. A
+ * deck's Export copy runs as a turn of its own here, the way the app sends it
+ * from anywhere else: never the answer to the agent's question, never added
+ * to the running turn, and without the composer's staged files or the doc
+ * open beside the chat.
+ *
+ * @param {((text: string, attachments?: unknown[] | null, opts?: object) => unknown) | undefined} onSend
+ * @param {object | null | undefined} task
+ * @param {string} prompt
+ */
+export function sendFromArtifactViewer(onSend, task, prompt) {
+  if (!parseDeckCopyPrompt(prompt)) return onSend?.(prompt);
+  return onSend?.(prompt, [], { ...(task ? { targetTask: task } : {}), skipPendingAnswer: true, docContext: null });
+}
+
 export default function ChatView({
   task,
   // The last /health snapshot, for the diagnostics a user copies off a failed
@@ -5231,7 +5248,7 @@ export default function ChatView({
         onClose={() => { setPreviewArt(null); setPreviewShare(null); setPreviewViewRequest(null); }}
         onChange={(updated) => setPreviewArt(updated)}
         conversationId={task?.id || null}
-        onAddressWithAgent={({ prompt }) => onSend?.(prompt)}
+        onAddressWithAgent={({ prompt }) => sendFromArtifactViewer(onSend, task, prompt)}
       />
 
       {/* Data-vault connection form, in the app's Modal: Escape, a click

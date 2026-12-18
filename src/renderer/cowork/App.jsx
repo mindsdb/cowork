@@ -2047,7 +2047,14 @@ function AppCore() {
       plan.queueTaskId,
       (messageQueueRef.current[plan.queueTaskId] || []).filter((item) => plan.itemIds.includes(item.id)),
     );
-    plan.itemIds.forEach((itemId) => removeFromQueue(plan.queueTaskId, itemId));
+    // In one change, as Stop does: whatever follows these items sees them leave together.
+    updateMessageQueue((prev) => {
+      const arr = (prev[plan.queueTaskId] || []).filter((q) => !plan.itemIds.includes(q.id));
+      const next = { ...prev };
+      if (arr.length === 0) delete next[plan.queueTaskId];
+      else next[plan.queueTaskId] = arr;
+      return next;
+    });
     composerRedirectBumpRef.current += 1;
     // Only the newly restored batch, and only under this task's key — never
     // accumulated (that re-injects an earlier drain's text) and never into a
