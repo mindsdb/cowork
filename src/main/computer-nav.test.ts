@@ -6,6 +6,7 @@ import {
   frameSize,
   needsAccessibility,
   needsScreen,
+  ownWindowMayShowSecret,
   paneTable,
   registerComputerNav,
   screenContext,
@@ -562,6 +563,9 @@ describe('the screen as the person sees it (contract v1.4 windows)', () => {
     // Cowork itself: only when the app says nothing secret can be on it, and only while it shows.
     expect(await nav.look({ app: 'Cowork' })).toEqual({ error: "I won't capture MindsHub Cowork while Settings is open." });
     expect(await nav.look({ app: 'Cowork', ownSensitive: true })).toEqual({ error: "I won't capture MindsHub Cowork while Settings is open." });
+    // Fail closed: only an explicit false lets Cowork's own window be captured.
+    for (const said of [undefined, null, true, 'false', 0, {}]) expect(ownWindowMayShowSecret(said)).toBe(true);
+    expect(ownWindowMayShowSecret(false)).toBe(false);
     expect(capture).not.toHaveBeenCalled();
     expect(await nav.look({ app: 'Cowork', ownSensitive: false })).toEqual({ image: 'QUJD', width: 1024, height: 640, app: 'MindsHub Cowork' });
     expect(await nav.look({ app: 'electron', ownSensitive: false })).toMatchObject({ app: 'MindsHub Cowork' });

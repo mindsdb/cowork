@@ -249,6 +249,15 @@ export function paneTable(page: PageSnapshot): { items: HelperItem[]; ids: Map<n
 }
 
 /** One navigation session: the table last read, so an /act body runs on what /decide saw. */
+/**
+ * Whether Cowork's own window may show a secret, from what the renderer says
+ * with a look: fail closed. Only an explicit `false` lets it be captured; a
+ * missing, malformed or true value refuses.
+ */
+export function ownWindowMayShowSecret(said: unknown): boolean {
+  return said !== false;
+}
+
 export function createComputerNav(deps: NavDeps) {
   type AppTable = { source: 'app'; app: string; frame_seq: number; table_id: string; items: Map<number, HelperItem> };
   type PaneTable = { source: 'pane'; table_id: string; items: Map<number, HelperItem>; ids: Map<number, PageElement> };
@@ -637,7 +646,7 @@ export function createComputerNav(deps: NavDeps) {
       // This app's own window, captured by itself: only while it shows, and
       // never while it may show a secret (Settings, a revealed key). The app
       // says so with each look; anything but a plain "no" refuses.
-      if (ask.ownSensitive !== false) return { error: `I won't capture ${deps.appName} while Settings is open.` };
+      if (ownWindowMayShowSecret(ask.ownSensitive)) return { error: `I won't capture ${deps.appName} while Settings is open.` };
       if (!seen || !ownWindowShows(seen.read, deps.displays?.() ?? [])) return { error: `${deps.appName} isn't visible on screen.` };
       const own = deps.ownWindow?.();
       const shot = own ? await own.capture().catch(() => null) : null;
@@ -769,7 +778,7 @@ export function registerComputerNav(
       return nav.look({
         ...(typeof given.display === 'number' && Number.isFinite(given.display) ? { display: given.display } : {}),
         ...(typeof given.app === 'string' && given.app.trim() ? { app: given.app.trim().slice(0, 120) } : {}),
-        ...(typeof given.own_sensitive === 'boolean' ? { ownSensitive: given.own_sensitive } : {}),
+        ownSensitive: ownWindowMayShowSecret(given.own_sensitive),
       });
     }
     if (op === 'apps') return nav.apps();
