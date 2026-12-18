@@ -8806,7 +8806,7 @@ function AppCore() {
               title={tSettings('nav.title')}
               onClose={() => setSettingsOpen(false)}
               right={(
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <div className="inline-flex items-center gap-2">
                   {/* Language from any section, not only Appearance (ENG-4149). */}
                   <LanguageHeaderSelect />
                   {!ssoConnected && host.isElectron && (
@@ -8814,16 +8814,7 @@ function AppCore() {
                   <button
                     type="button"
                     onClick={async () => { setSettingsOpen(false); await handleSsoSignIn(); }}
-                    style={{
-                      display: 'inline-flex', alignItems: 'center', gap: 6,
-                      padding: '5px 11px', borderRadius: 7,
-                      border: '1px solid var(--border-subtle)',
-                      background: 'transparent',
-                      color: 'var(--ink-3)',
-                      fontFamily: 'var(--font-body)', fontSize: 12.5,
-                      cursor: 'pointer', flexShrink: 0,
-                      transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease, border-color var(--dur-hover) ease',
-                    }}
+                    className="inline-flex items-center gap-2 py-1 px-3 shrink-0" style={{ borderRadius: 7, border: '1px solid var(--border-subtle)', background: 'transparent', color: 'var(--ink-3)', fontFamily: 'var(--font-body)', fontSize: 12.5, cursor: 'pointer', transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease, border-color var(--dur-hover) ease' }}
                     onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; e.currentTarget.style.color = 'var(--ink)'; }}
                     onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--ink-3)'; }}
                   >{tSettings('header.signIn')}</button>
@@ -9085,26 +9076,17 @@ function AppCore() {
           onClose={cancelDriveAccountChoice}
         />
         <ModalBody>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className="flex flex-col gap-2">
             {(driveAccountChoice?.connections || []).map((c) => (
               <button
                 key={c.name}
                 type="button"
                 onClick={() => resolveDriveAccountChoice(c)}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 10,
-                  padding: '10px 12px', borderRadius: 8,
-                  border: '1px solid var(--border-subtle)',
-                  background: 'var(--surface)',
-                  color: 'var(--ink)',
-                  fontFamily: 'var(--font-body)', fontSize: 13.5,
-                  cursor: 'pointer', textAlign: 'left',
-                  transition: 'background var(--dur-hover) ease',
-                }}
+                className="flex items-center gap-3 p-3" style={{ borderRadius: 8, border: '1px solid var(--border-subtle)', background: 'var(--surface)', color: 'var(--ink)', fontFamily: 'var(--font-body)', fontSize: 13.5, cursor: 'pointer', textAlign: 'left', transition: 'background var(--dur-hover) ease' }}
                 onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; }}
                 onMouseOut={(e) => { e.currentTarget.style.background = 'var(--surface)'; }}
               >
-                <span style={{ color: 'var(--ink-3)', display: 'inline-flex', flexShrink: 0 }}>{Ico.googleDrive(16)}</span>
+                <span className="text-ink-3 shrink-0" style={{ display: 'inline-flex' }}>{Ico.googleDrive(16)}</span>
                 <span>{c.display_name || c.name}</span>
               </button>
             ))}
@@ -9131,26 +9113,9 @@ function AppCore() {
 
       {/* OTA update overlay — shown during auto-update download/reload */}
       {updateCurtainUp && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 9999,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          flexDirection: 'column', gap: 16,
-          background: 'rgba(10, 10, 15, 0.85)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        }}>
-          <div style={{
-            width: 40, height: 40,
-            border: '3px solid rgba(93,146,135,0.3)',
-            borderTopColor: 'var(--sage-500, #5D9287)',
-            borderRadius: '50%',
-            animation: 'spin 800ms linear infinite',
-          }} />
-          <div style={{
-            fontSize: 14, fontWeight: 500,
-            color: 'var(--text-strong, #e0e0e0)',
-            fontFamily: 'var(--font-sans)',
-          }}>
+        <div className="fixed inset-0 flex items-center justify-center flex-col gap-4" style={{ zIndex: 9999, background: 'rgba(10, 10, 15, 0.85)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}>
+          <div className="rounded-full" style={{ width: 40, height: 40, border: '3px solid rgba(93,146,135,0.3)', borderTopColor: 'var(--sage-500, #5D9287)', animation: 'spin 800ms linear infinite' }} />
+          <div className="text-base font-medium text-strong" style={{ fontFamily: 'var(--font-sans)' }}>
             {updateState.applying === 'downloading'
               ? (updateState.version
                   ? tApp('update.updatingTo', { version: updateState.version })

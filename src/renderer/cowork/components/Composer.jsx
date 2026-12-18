@@ -1527,11 +1527,7 @@ export default function Composer({
                   )}
                   {browserSwitch && (
                     <div
-                      className="menu-item flex-nowrap"
-                      style={{
-                        // cascade-forced: legacy .menu-item sets cursor:pointer.
-                        cursor: 'default',
-                      }}
+                      className="menu-item flex-nowrap cursor-default"
                       title={t('composer.menu.browserTitle', { agent: browserSwitch.agentLabel })}
                       onMouseDown={(e) => e.stopPropagation()}
                     >
@@ -1613,16 +1609,7 @@ export default function Composer({
                             return (
                               <div
                                 key={c.datasourceId != null ? `datasource:${c.datasourceId}` : `${c.engine}:${c.name}`}
-                                className="menu-item flex-nowrap"
-                                style={{
-                                  // cascade-forced: legacy .menu-item sets
-                                  // padding:8px 10px + cursor:pointer; same-
-                                  // property Tailwind utilities would lose
-                                  // to it (loads after Tailwind).
-                                  paddingLeft: 12,
-                                  paddingRight: 12,
-                                  cursor: 'default',
-                                }}
+                                className="menu-item flex-nowrap pl-3 pr-3 cursor-default"
                                 onMouseDown={(e) => e.stopPropagation()}
                               >
                                 <span className="flex-[1_1_120px] min-w-0">

@@ -26,15 +26,15 @@ export function WelcomeLoading({ status }: { status?: string | null }) {
   const { t } = useTranslation('app');
   return (
     <div
-      className="arc-root welcome-loading"
-      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 20 }}
+      className="arc-root welcome-loading items-center justify-center gap-5"
+      style={{ display: 'flex', flexDirection: 'column' }}
     >
       <OrbitMorph state="thinking" size={72} />
       <div className="arc-welcome-title">
         {t('shell.welcome', { product: productName(STOCK_PRODUCT_NAME) })}
       </div>
       {status && (
-        <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--arc-muted)' }}>
+        <div className="text-sm" style={{ lineHeight: 1.6, color: 'var(--arc-muted)' }}>
           {status}
         </div>
       )}

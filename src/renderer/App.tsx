@@ -394,12 +394,12 @@ export default function App() {
 
       {page === 'setupError' && (
         <div
-          className="arc-root welcome-loading"
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 18, padding: 24, textAlign: 'center' }}
+          className="arc-root welcome-loading items-center justify-center gap-5"
+          style={{ display: 'flex', flexDirection: 'column', padding: 24, textAlign: 'center' }}
         >
           <OrbitMorph state="thinking" size={72} />
           <div className="arc-welcome-title">{t('shell.setupErrorTitle')}</div>
-          <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--arc-muted)', maxWidth: 380 }}>
+          <div className="text-sm" style={{ lineHeight: 1.6, color: 'var(--arc-muted)', maxWidth: 380 }}>
             {t('shell.setupErrorBody')}
           </div>
           <button

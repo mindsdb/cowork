@@ -883,11 +883,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               sat a couple of thousand rows below the visible area. */}
           {filesTruncated && (
             <div
-              style={{
-                padding: '6px 2px',
-                fontSize: 11.5,
-                color: 'var(--ink-4)',
-              }}
+              className="py-2 px-1 text-xs text-ink-4"
             >
               {t('rail.context.truncated')}
             </div>

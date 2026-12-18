@@ -38,7 +38,7 @@ import { useTranslation } from '../../../lib/i18n';
 // background-image, which keeps .collection-shimmer's gradient suppressed
 // (the look Projects has always had); a bg-* utility would newly reveal it.
 function Bar({ className }: { className: string }) {
-  return <div style={{ background: 'var(--surface-2)' }} className={cn('rounded collection-shimmer', className)} />;
+  return <div className={cn('rounded collection-shimmer', className, 'bg-surface-2')} />;
 }
 
 export function SkeletonCard() {

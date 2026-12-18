@@ -602,8 +602,7 @@ export function WorkingFolderLive({
                     <span
                       role="img"
                       aria-label={authorship.label}
-                      className="inline-flex"
-                      style={{ color: 'var(--ink-4)' }}
+                      className="inline-flex text-ink-4"
                     >
                       {Ico.user(12)}
                     </span>

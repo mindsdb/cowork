@@ -84,14 +84,14 @@ export function ShellSignIn({ auth, failed = false, android = false }: { auth: S
 
   return (
     <ArcadeShell>
-      <div className="arc-stack" style={{ gap: 18, alignItems: 'center' }} data-testid="shell-sign-in">
+      <div className="arc-stack gap-5" style={{ alignItems: 'center' }} data-testid="shell-sign-in">
         <OrbitMorph state="idle" size={72} />
         <div className="arc-welcome-title">{productName(STOCK_PRODUCT_NAME)}</div>
-        <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--arc-muted)', textAlign: 'center', maxWidth: 420 }}>
+        <div className="text-sm text-center" style={{ lineHeight: 1.5, color: 'var(--arc-muted)', maxWidth: 420 }}>
           Check on your tasks, answer questions and approve next steps from anywhere.
         </div>
         {error && (
-          <div role="alert" style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--arc-red)', textAlign: 'center' }}>
+          <div role="alert" className="text-sm text-center" style={{ lineHeight: 1.5, color: 'var(--arc-red)' }}>
             {error}
           </div>
         )}
@@ -99,7 +99,7 @@ export function ShellSignIn({ auth, failed = false, android = false }: { auth: S
           {failed ? 'Try again' : 'Sign in with MindsHub'}
         </button>
         {!failed && (
-          <div style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--arc-muted)', textAlign: 'center' }}>
+          <div className="text-sm text-center" style={{ lineHeight: 1.5, color: 'var(--arc-muted)' }}>
             New to MindsHub?{' '}
             <button type="button" className="arc-link" disabled={busy} onClick={() => run('register')}>
               Create account
@@ -116,9 +116,9 @@ export function ShellUpdateRequired({ platform }: { platform: MobileShell['platf
   const store = platform === 'ios' ? 'the App Store' : 'Google Play';
   return (
     <ArcadeShell>
-      <div className="arc-stack" style={{ gap: 18, alignItems: 'center' }} data-testid="shell-update-required">
+      <div className="arc-stack gap-5" style={{ alignItems: 'center' }} data-testid="shell-update-required">
         <div className="arc-welcome-title">Update {productName(STOCK_PRODUCT_NAME)}</div>
-        <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--arc-muted)', textAlign: 'center', maxWidth: 420 }}>
+        <div className="text-sm text-center" style={{ lineHeight: 1.5, color: 'var(--arc-muted)', maxWidth: 420 }}>
           This version of the app is no longer supported. Update {productName(STOCK_PRODUCT_NAME)} from {store} to continue.
         </div>
       </div>
