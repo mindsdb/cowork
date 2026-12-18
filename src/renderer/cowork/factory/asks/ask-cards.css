@@ -713,6 +713,28 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 :where(.factory-ask-rows) .factory-ask-row:not([data-tagged]) .factory-ask-row__note { margin-inline-end: auto; }
 .factory-ask-rows .factory-ask-row .factory-ask-row__note { flex-grow: 1; }
 :where(.factory-ask-rows) .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
+/* A sign-off's next stage's picks pill, "Build · Opus 5.5 · High", on its
+   row, in its card's action bar and in its Details. It shortens before the
+   buttons do, its words ending in an ellipsis, so the row's last button
+   stays inside the row at its narrowest. */
+.factory-ask__next-picks { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; }
+.factory-ask__next-picks-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* In an action bar the pill leads, at the right end of the bar's leading slot, beside the buttons. */
+.factory-ask__next-picks-slot { display: flex; justify-content: flex-end; min-width: 0; }
+/* The pill's popover holds the Start box's picks (StartPicks). */
+.factory-ask__next-picks-popup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: min(420px, calc(100vw - 24px));
+  padding: 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  box-shadow: 0 12px 42px rgb(0 0 0 / 26%);
+  outline: none;
+}
 @container factory-ask-rows (max-width: 639px) {
   .factory-ask-row[data-tagged] { column-gap: 8px; }
   .factory-ask-row[data-tagged] .factory-ask-row__kind { width: auto; max-width: 84px; }

@@ -1,14 +1,20 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
-import { ask, minutesAgo } from '../inbox/inboxFixtures';
+import { ask, minutesAgo, snapshot, workItem } from '../inbox/inboxFixtures';
 import { askRow, checksTab, closeDetails, namedBy, openDetails } from './askRowsTesting';
 import { isRowKey } from './AskRow';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
 import { askProjectionKey, type FactoryAsk } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { forgetSpawnChecks } from '../start/spawnChecks';
+import * as startRequest from '../start/startRequest';
+import * as signOffStarts from './signOffStarts';
+import { forgetStopHereWaits } from './stopHereWaits';
+import type { CloseHandoff } from '../../../../shared/factory-contract';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
+import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
 
 const project = vi.hoisted(() => vi.fn(async (): Promise<{ resources: unknown[] }> => ({ resources: [] })));
 const openSettings = vi.hoisted(() => vi.fn());
@@ -854,5 +860,103 @@ describe("a row's chord", () => {
     fireEvent.keyDown(screen.getByTestId('row'), { key: 'Enter', ...keys });
     fireEvent.keyDown(screen.getByTestId('row'), { key: 'a', ...keys });
     expect(seen).toEqual([taken, false]);
+  });
+});
+
+/* Plan's sign-off row in a work item that runs Build and Review, as the
+   hand-off board draws it: the next stage's picks pill, Stop here, Revise
+   plan and Start build ⌘↵, whose one click signs Plan off and starts Build. */
+describe("a sign-off's row that says what it leads to", () => {
+  const planSignOff = () => ask('plan', {
+    kind: 'sign_off', session_id: 'start-1', work_item_id: 'wi_1', opened_seq: 16, agent_name: 'Start work',
+    summary: '# Add retry to the sync job\n\nThe sync job fails on the first `503`.',
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false,
+      then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work' } },
+  });
+  const close = vi.fn<LifecycleActions['close']>();
+  const page = (asks: FactoryAsk[], onAnswer: FactoryAskCardsProps['onAnswer'] = vi.fn(async () => {}), offered: CloseHandoff | null = null) =>
+    <InboxSnapshotProvider value={snapshot({ work_items: [workItem(1, { id: 'wi_1', work_kind: 'small_fix', close_handoff: offered })] })}>
+      <WorkItemActionsProvider value={{ close }}>{rows(asks, onAnswer)}</WorkItemActionsProvider>
+    </InboxSnapshotProvider>;
+  beforeEach(() => {
+    close.mockReset();
+    vi.spyOn(startRequest, 'readStartPrefill').mockResolvedValue({ prefill: { harness: 'claude_code', launch_mode: 'own_login',
+      model: 'claude-opus-5-5', effort: 'high', ultracode: false, mode: 'manual' }, prefill_source: 'kind_of_work_table' });
+  });
+  afterEach(() => { vi.restoreAllMocks(); signOffStarts.forgetSignOffStarts(); forgetStopHereWaits(); });
+
+  it('lists the pill, Stop here, Revise plan and Start build ⌘↵ in that order, and signs off and starts Build in one click', async () => {
+    const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+    render(page([planSignOff()], onAnswer));
+    const row = askRow(/Add retry to the sync job$/);
+    const pill = within(row).getByRole('button', { name: /’s picks: / });
+    await waitFor(() => expect(pill).toHaveTextContent('Build · Opus 5.5 · High'));
+    expect(pill).toHaveAccessibleName('Build’s picks: Build · Opus 5.5 · High');
+    expect(within(row).getAllByRole('button').map(button => button.textContent))
+      .toEqual(['Build · Opus 5.5 · High', 'Stop here', 'Revise plan', 'Start build⌘↵', 'Details']);
+    expect(within(row).queryByRole('button', { name: 'Review and sign off' })).toBeNull();
+    const primary = within(row).getByRole('button', { name: 'Start build' });
+    expect(primary).toHaveClass('primary');
+    expect(primary).toHaveAttribute('title', 'Sign off Plan and start Build');
+    expect(primary).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    await userEvent.click(primary);
+    expect(request).toHaveBeenCalledExactlyOnceWith({ ask_id: 'plan', project_id: 'p1', work_item_id: 'wi_1', session_id: 'start-1',
+      next_agent: 'build', pick: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false } });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'sign_off', opened_seq: 16 });
+    expect(request.mock.invocationCallOrder[0]).toBeLessThan(onAnswer.mock.invocationCallOrder[0]);
+  });
+
+  it("opens Revise plan's note in Details, focused, and sends it from there", async () => {
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+    render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Revise plan' }));
+    const details = within(await screen.findByRole('dialog'));
+    const note = details.getByRole('textbox', { name: 'Note for Plan' });
+    await waitFor(() => expect(note).toHaveFocus());
+    expect(note).toHaveAttribute('placeholder', 'What should Plan change?');
+    expect(note).toHaveAttribute('rows', '4');
+    await userEvent.type(note, 'Name the audience.');
+    await userEvent.click(details.getByRole('button', { name: 'Revise plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
+  });
+
+  /* The Sign off closes the ask, and its row leaves, so the list waits for the close. */
+  it("confirms the row's Stop here, signs Plan off with no start, and closes at the hand-off after the row leaves", async () => {
+    const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+    const view = render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    let dialog = within(await screen.findByRole('dialog', { name: 'Stop here?' }));
+    expect(dialog.getByText('Build and Review won’t run.')).toBeVisible();
+    expect(dialog.getByText('The work item closes, and its page keeps Plan’s plan.')).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'Keep working' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Stop here?' })).toBeNull());
+    expect(close).not.toHaveBeenCalled();
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    dialog = within(await screen.findByRole('dialog', { name: 'Stop here?' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Stop here' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'sign_off', opened_seq: 16 });
+    expect(request).not.toHaveBeenCalled();
+    view.rerender(page([], onAnswer));
+    expect(close).not.toHaveBeenCalled();
+    const offered: CloseHandoff = { session_id: 'start-1', sign_off_seq: 17, next_agent: 'build', handoff_seq: 18 };
+    view.rerender(page([], onAnswer, offered));
+    await waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(['wi_1'], offered));
+  });
+
+  it('signs off again with the start when Retry sends a failed Sign off again', async () => {
+    const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+    const drop = vi.spyOn(signOffStarts, 'dropSignOffStart');
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new Error('offline'); });
+    render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Start build' }));
+    const error = await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
+    expect(drop).toHaveBeenCalledExactlyOnceWith('plan');
+    onAnswer.mockResolvedValue(undefined);
+    await userEvent.click(within(error).getByRole('button', { name: 'Retry' }));
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(onAnswer).toHaveBeenLastCalledWith('plan', { decision: 'sign_off', opened_seq: 16 });
+    expect(drop).toHaveBeenCalledOnce();
   });
 });

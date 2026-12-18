@@ -699,6 +699,21 @@ test.describe("a Claude Code agent's own plan and question", () => {
     }
   });
 
+  test('a 300px hand-off row keeps its picks pill, Stop here, Revise plan and Start build inside the row', async ({ page }) => {
+    await openAgent(page, '?case=plan-cards');
+    const row = page.locator('[data-state="17 · Narrowest: the hand-off row"] .factory-ask-row');
+    const pill = row.getByRole('button', { name: /’s picks: / });
+    await expect(pill).toContainText('Build · Opus 5.5 · High');
+    const bounds = await box(row);
+    for (const name of [/’s picks: /, 'Stop here', 'Revise plan', /^Start build/, 'Details']) {
+      const button = row.getByRole('button', { name });
+      await expect(button).toBeVisible();
+      const { x, width } = await box(button);
+      expect.soft(x, String(name)).toBeGreaterThanOrEqual(bounds.x);
+      expect.soft(x + width, String(name)).toBeLessThanOrEqual(bounds.x + bounds.width);
+    }
+  });
+
   /* The tag, the state and the buttons once took the whole row, and the words
      of the ask, the only part that shrinks, were gone. A wide font, as the
      8-Bit look's and Linux's, leaves them the least room. */

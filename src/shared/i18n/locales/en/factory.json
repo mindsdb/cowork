@@ -125,6 +125,44 @@
     "notNow": "Not now",
     "signOff": "Sign off",
     "sendBack": "Send back",
+    "signOffTo": {
+      "start": {
+        "start_work": "Start plan",
+        "build": "Start build",
+        "review": "Start review",
+        "debug": "Start debug",
+        "answer": "Start answer",
+        "pr_review": "Start PR review"
+      },
+      "draftPr": "Open draft PR",
+      "linearTicket": "Create ticket",
+      "askForReviews": "Ask for reviews",
+      "postReview": "Post review"
+    },
+    "signOffStarts": "Sign off {agent} and start {next}",
+    "revise": {
+      "start_work": "Revise plan",
+      "build": "Revise build",
+      "review": "Revise review",
+      "debug": "Revise debug",
+      "answer": "Revise answer",
+      "pr_review": "Revise PR review"
+    },
+    "reviseNote": "Note for {agent}",
+    "revisePlaceholder": "What should {agent} change?",
+    "nextPicks": "{agent}’s picks: {picks}",
+    "nextPicksTitle": "{agent}’s picks",
+    "stopHere": {
+      "action": "Stop here",
+      "title": "Stop here?",
+      "skips": "{count, plural, one {{stages} won’t run.} other {{stages} won’t run.}}",
+      "closesPlan": "The work item closes, and its page keeps {agent}’s plan.",
+      "closes": "The work item closes.",
+      "keepWorking": "Keep working",
+      "confirm": "Stop here",
+      "timedOut": "{agent} is signed off, but the work item didn’t close. Close it from its page.",
+      "dismiss": "Dismiss"
+    },
     "note": "Note for the next run",
     "rerun": "Run again",
     "worktreeUnavailable": "The worktree for this agent is unavailable. You can retry Start when it’s ready."

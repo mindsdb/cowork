@@ -136339,6 +136339,74 @@
       "text": "8e1b3cb30a49"
     }
   },
+  "factory:handoff.nextPicks": {
+    "de": {
+      "from": "0b55546c8f14",
+      "text": "7a8b38437059"
+    },
+    "es": {
+      "from": "0b55546c8f14",
+      "text": "ff028b1837a5"
+    },
+    "fr": {
+      "from": "0b55546c8f14",
+      "text": "159dafb5d588"
+    },
+    "it": {
+      "from": "0b55546c8f14",
+      "text": "2e52e6959dc3"
+    },
+    "ja": {
+      "from": "0b55546c8f14",
+      "text": "63baa80154a4"
+    },
+    "ko": {
+      "from": "0b55546c8f14",
+      "text": "61d3a7db7913"
+    },
+    "pt-BR": {
+      "from": "0b55546c8f14",
+      "text": "59f49d91597b"
+    },
+    "zh-CN": {
+      "from": "0b55546c8f14",
+      "text": "e7fe029d2e89"
+    }
+  },
+  "factory:handoff.nextPicksTitle": {
+    "de": {
+      "from": "ee3217875734",
+      "text": "a4a9b509e335"
+    },
+    "es": {
+      "from": "ee3217875734",
+      "text": "a124e4608d32"
+    },
+    "fr": {
+      "from": "ee3217875734",
+      "text": "3dda953480ef"
+    },
+    "it": {
+      "from": "ee3217875734",
+      "text": "8af2319848d8"
+    },
+    "ja": {
+      "from": "ee3217875734",
+      "text": "07032bac3001"
+    },
+    "ko": {
+      "from": "ee3217875734",
+      "text": "9ca619322661"
+    },
+    "pt-BR": {
+      "from": "ee3217875734",
+      "text": "07a42e233be9"
+    },
+    "zh-CN": {
+      "from": "ee3217875734",
+      "text": "193e95794c23"
+    }
+  },
   "factory:handoff.noReport": {
     "de": {
       "from": "ab453aae4007",
@@ -136577,6 +136645,278 @@
       "text": "d29a4134309a"
     }
   },
+  "factory:handoff.revise.answer": {
+    "de": {
+      "from": "a8950fbb4e6d",
+      "text": "f38e31013adf"
+    },
+    "es": {
+      "from": "a8950fbb4e6d",
+      "text": "8353938331f0"
+    },
+    "fr": {
+      "from": "a8950fbb4e6d",
+      "text": "47d53628f9a5"
+    },
+    "it": {
+      "from": "a8950fbb4e6d",
+      "text": "7a480315eb6a"
+    },
+    "ja": {
+      "from": "a8950fbb4e6d",
+      "text": "a2ff25d594e8"
+    },
+    "ko": {
+      "from": "a8950fbb4e6d",
+      "text": "a6aac82b689f"
+    },
+    "pt-BR": {
+      "from": "a8950fbb4e6d",
+      "text": "b8f9981f82e2"
+    },
+    "zh-CN": {
+      "from": "a8950fbb4e6d",
+      "text": "4d285957be46"
+    }
+  },
+  "factory:handoff.revise.build": {
+    "de": {
+      "from": "6e61b2656e3b",
+      "text": "00d35cbebb6b"
+    },
+    "es": {
+      "from": "6e61b2656e3b",
+      "text": "71c0f699e0cb"
+    },
+    "fr": {
+      "from": "6e61b2656e3b",
+      "text": "50890330e439"
+    },
+    "it": {
+      "from": "6e61b2656e3b",
+      "text": "b0d3bd8269ef"
+    },
+    "ja": {
+      "from": "6e61b2656e3b",
+      "text": "238d6be3ee4f"
+    },
+    "ko": {
+      "from": "6e61b2656e3b",
+      "text": "aafeb5ec7a3a"
+    },
+    "pt-BR": {
+      "from": "6e61b2656e3b",
+      "text": "7272001f22be"
+    },
+    "zh-CN": {
+      "from": "6e61b2656e3b",
+      "text": "ef1a8cfbacfc"
+    }
+  },
+  "factory:handoff.revise.debug": {
+    "de": {
+      "from": "21a77fead6cf",
+      "text": "7cdbd606ad71"
+    },
+    "es": {
+      "from": "21a77fead6cf",
+      "text": "a4d7bc2b4c03"
+    },
+    "fr": {
+      "from": "21a77fead6cf",
+      "text": "bc0ac4eb1f34"
+    },
+    "it": {
+      "from": "21a77fead6cf",
+      "text": "d2d5407ca912"
+    },
+    "ja": {
+      "from": "21a77fead6cf",
+      "text": "df5051ac9fb8"
+    },
+    "ko": {
+      "from": "21a77fead6cf",
+      "text": "f6f892d34c68"
+    },
+    "pt-BR": {
+      "from": "21a77fead6cf",
+      "text": "ee03c6bf9b6f"
+    },
+    "zh-CN": {
+      "from": "21a77fead6cf",
+      "text": "96ab7501fe47"
+    }
+  },
+  "factory:handoff.revise.pr_review": {
+    "de": {
+      "from": "b3a60e6f79d8",
+      "text": "e91a6d211a80"
+    },
+    "es": {
+      "from": "b3a60e6f79d8",
+      "text": "42590e2e4046"
+    },
+    "fr": {
+      "from": "b3a60e6f79d8",
+      "text": "27cd1c9f06a8"
+    },
+    "it": {
+      "from": "b3a60e6f79d8",
+      "text": "6d77ef809974"
+    },
+    "ja": {
+      "from": "b3a60e6f79d8",
+      "text": "85418e8ace5c"
+    },
+    "ko": {
+      "from": "b3a60e6f79d8",
+      "text": "aa70c671ba19"
+    },
+    "pt-BR": {
+      "from": "b3a60e6f79d8",
+      "text": "26cb7c10f9bc"
+    },
+    "zh-CN": {
+      "from": "b3a60e6f79d8",
+      "text": "9769d9123c73"
+    }
+  },
+  "factory:handoff.revise.review": {
+    "de": {
+      "from": "4d4497b3afc6",
+      "text": "332ee979aa8a"
+    },
+    "es": {
+      "from": "4d4497b3afc6",
+      "text": "d9b972f8b1ff"
+    },
+    "fr": {
+      "from": "4d4497b3afc6",
+      "text": "4db460aea033"
+    },
+    "it": {
+      "from": "4d4497b3afc6",
+      "text": "f7db4235939b"
+    },
+    "ja": {
+      "from": "4d4497b3afc6",
+      "text": "00d5db45787e"
+    },
+    "ko": {
+      "from": "4d4497b3afc6",
+      "text": "b88a2bf2f65d"
+    },
+    "pt-BR": {
+      "from": "4d4497b3afc6",
+      "text": "4510241d5e04"
+    },
+    "zh-CN": {
+      "from": "4d4497b3afc6",
+      "text": "1deb9122aaf0"
+    }
+  },
+  "factory:handoff.revise.start_work": {
+    "de": {
+      "from": "0bdb3346296f",
+      "text": "d3e37267d2f5"
+    },
+    "es": {
+      "from": "0bdb3346296f",
+      "text": "59c3da2609ee"
+    },
+    "fr": {
+      "from": "0bdb3346296f",
+      "text": "fb5ec2f29b22"
+    },
+    "it": {
+      "from": "0bdb3346296f",
+      "text": "ce00e982f313"
+    },
+    "ja": {
+      "from": "0bdb3346296f",
+      "text": "56168c90729b"
+    },
+    "ko": {
+      "from": "0bdb3346296f",
+      "text": "7431458ebe92"
+    },
+    "pt-BR": {
+      "from": "0bdb3346296f",
+      "text": "4b5d7c852e78"
+    },
+    "zh-CN": {
+      "from": "0bdb3346296f",
+      "text": "654224eecb4c"
+    }
+  },
+  "factory:handoff.reviseNote": {
+    "de": {
+      "from": "b1bacc328178",
+      "text": "e4badb74d49f"
+    },
+    "es": {
+      "from": "b1bacc328178",
+      "text": "41f1429fb5f8"
+    },
+    "fr": {
+      "from": "b1bacc328178",
+      "text": "bee9ac059f38"
+    },
+    "it": {
+      "from": "b1bacc328178",
+      "text": "848c60d67088"
+    },
+    "ja": {
+      "from": "b1bacc328178",
+      "text": "afd55b608409"
+    },
+    "ko": {
+      "from": "b1bacc328178",
+      "text": "6702106cc5c8"
+    },
+    "pt-BR": {
+      "from": "b1bacc328178",
+      "text": "41f1429fb5f8"
+    },
+    "zh-CN": {
+      "from": "b1bacc328178",
+      "text": "386688b7c97e"
+    }
+  },
+  "factory:handoff.revisePlaceholder": {
+    "de": {
+      "from": "b2c29fe5fe5c",
+      "text": "be5b7c74dfd9"
+    },
+    "es": {
+      "from": "b2c29fe5fe5c",
+      "text": "c0043c24c158"
+    },
+    "fr": {
+      "from": "b2c29fe5fe5c",
+      "text": "5f270e02d8b3"
+    },
+    "it": {
+      "from": "b2c29fe5fe5c",
+      "text": "c4b19b39bf73"
+    },
+    "ja": {
+      "from": "b2c29fe5fe5c",
+      "text": "2bd439d7938c"
+    },
+    "ko": {
+      "from": "b2c29fe5fe5c",
+      "text": "ffb882af4683"
+    },
+    "pt-BR": {
+      "from": "b2c29fe5fe5c",
+      "text": "0740798839cb"
+    },
+    "zh-CN": {
+      "from": "b2c29fe5fe5c",
+      "text": "7647df015cef"
+    }
+  },
   "factory:handoff.runsOn": {
     "de": {
       "from": "f241b9a3deca",
@@ -136781,6 +137121,380 @@
       "text": "3e877f86f833"
     }
   },
+  "factory:handoff.signOffStarts": {
+    "de": {
+      "from": "5b392e724755",
+      "text": "6ff256542814"
+    },
+    "es": {
+      "from": "5b392e724755",
+      "text": "127a562f353e"
+    },
+    "fr": {
+      "from": "5b392e724755",
+      "text": "a12d2beda12e"
+    },
+    "it": {
+      "from": "5b392e724755",
+      "text": "c7d8787978c3"
+    },
+    "ja": {
+      "from": "5b392e724755",
+      "text": "934e2ed5a5cf"
+    },
+    "ko": {
+      "from": "5b392e724755",
+      "text": "b5c77a4111b3"
+    },
+    "pt-BR": {
+      "from": "5b392e724755",
+      "text": "4752d6fe32fb"
+    },
+    "zh-CN": {
+      "from": "5b392e724755",
+      "text": "1a6479ebb599"
+    }
+  },
+  "factory:handoff.signOffTo.askForReviews": {
+    "de": {
+      "from": "74cc4718da5f",
+      "text": "0b7c62e4b85f"
+    },
+    "es": {
+      "from": "74cc4718da5f",
+      "text": "bcaa841a88cf"
+    },
+    "fr": {
+      "from": "74cc4718da5f",
+      "text": "e15f4655e6e7"
+    },
+    "it": {
+      "from": "74cc4718da5f",
+      "text": "ed50880546ac"
+    },
+    "ja": {
+      "from": "74cc4718da5f",
+      "text": "1a49cb581c24"
+    },
+    "ko": {
+      "from": "74cc4718da5f",
+      "text": "07e8c7d9d700"
+    },
+    "pt-BR": {
+      "from": "74cc4718da5f",
+      "text": "15916f4fc7a5"
+    },
+    "zh-CN": {
+      "from": "74cc4718da5f",
+      "text": "346f0b87e5e7"
+    }
+  },
+  "factory:handoff.signOffTo.draftPr": {
+    "de": {
+      "from": "0b2547d32d2e",
+      "text": "deda3f8b2047"
+    },
+    "es": {
+      "from": "0b2547d32d2e",
+      "text": "7b66e03704eb"
+    },
+    "fr": {
+      "from": "0b2547d32d2e",
+      "text": "c06e90a933d5"
+    },
+    "it": {
+      "from": "0b2547d32d2e",
+      "text": "e54491ce3544"
+    },
+    "ja": {
+      "from": "0b2547d32d2e",
+      "text": "9fba92d5f544"
+    },
+    "ko": {
+      "from": "0b2547d32d2e",
+      "text": "7a44b8dd968f"
+    },
+    "pt-BR": {
+      "from": "0b2547d32d2e",
+      "text": "22b083970b91"
+    },
+    "zh-CN": {
+      "from": "0b2547d32d2e",
+      "text": "11781a6b4371"
+    }
+  },
+  "factory:handoff.signOffTo.linearTicket": {
+    "de": {
+      "from": "e836fc95ec54",
+      "text": "b6d447ca6871"
+    },
+    "es": {
+      "from": "e836fc95ec54",
+      "text": "77d09a644cb3"
+    },
+    "fr": {
+      "from": "e836fc95ec54",
+      "text": "441b6ed7d25f"
+    },
+    "it": {
+      "from": "e836fc95ec54",
+      "text": "1940c7be0e3b"
+    },
+    "ja": {
+      "from": "e836fc95ec54",
+      "text": "7b24a74cdccc"
+    },
+    "ko": {
+      "from": "e836fc95ec54",
+      "text": "658965e6d967"
+    },
+    "pt-BR": {
+      "from": "e836fc95ec54",
+      "text": "39bb4b1fd9da"
+    },
+    "zh-CN": {
+      "from": "e836fc95ec54",
+      "text": "7f49b9561401"
+    }
+  },
+  "factory:handoff.signOffTo.postReview": {
+    "de": {
+      "from": "c18f3c23b1ff",
+      "text": "eedce6244957"
+    },
+    "es": {
+      "from": "c18f3c23b1ff",
+      "text": "ebb5d7b71bc9"
+    },
+    "fr": {
+      "from": "c18f3c23b1ff",
+      "text": "471dcc03d8fc"
+    },
+    "it": {
+      "from": "c18f3c23b1ff",
+      "text": "7e182e2f6b4f"
+    },
+    "ja": {
+      "from": "c18f3c23b1ff",
+      "text": "8853cca52d7a"
+    },
+    "ko": {
+      "from": "c18f3c23b1ff",
+      "text": "43ba752c57db"
+    },
+    "pt-BR": {
+      "from": "c18f3c23b1ff",
+      "text": "85e6b2869371"
+    },
+    "zh-CN": {
+      "from": "c18f3c23b1ff",
+      "text": "2b83c1fd2292"
+    }
+  },
+  "factory:handoff.signOffTo.start.answer": {
+    "de": {
+      "from": "074a9f951d50",
+      "text": "d83a7051ba67"
+    },
+    "es": {
+      "from": "074a9f951d50",
+      "text": "1000b0c969b0"
+    },
+    "fr": {
+      "from": "074a9f951d50",
+      "text": "40e4fe1f6f58"
+    },
+    "it": {
+      "from": "074a9f951d50",
+      "text": "450311911abb"
+    },
+    "ja": {
+      "from": "074a9f951d50",
+      "text": "1a04f30249f3"
+    },
+    "ko": {
+      "from": "074a9f951d50",
+      "text": "7856cabccc65"
+    },
+    "pt-BR": {
+      "from": "074a9f951d50",
+      "text": "b99ce6f3d7ba"
+    },
+    "zh-CN": {
+      "from": "074a9f951d50",
+      "text": "f9a8b93a7609"
+    }
+  },
+  "factory:handoff.signOffTo.start.build": {
+    "de": {
+      "from": "7b8da15596ee",
+      "text": "e0ae6d04c707"
+    },
+    "es": {
+      "from": "7b8da15596ee",
+      "text": "b11125fd10b2"
+    },
+    "fr": {
+      "from": "7b8da15596ee",
+      "text": "aac0b5d13bda"
+    },
+    "it": {
+      "from": "7b8da15596ee",
+      "text": "177a0a516cca"
+    },
+    "ja": {
+      "from": "7b8da15596ee",
+      "text": "face703c408c"
+    },
+    "ko": {
+      "from": "7b8da15596ee",
+      "text": "e97d26f9b84c"
+    },
+    "pt-BR": {
+      "from": "7b8da15596ee",
+      "text": "452c2cd51c2a"
+    },
+    "zh-CN": {
+      "from": "7b8da15596ee",
+      "text": "89dc78866ce4"
+    }
+  },
+  "factory:handoff.signOffTo.start.debug": {
+    "de": {
+      "from": "2ed406f3477f",
+      "text": "e06ad24462b2"
+    },
+    "es": {
+      "from": "2ed406f3477f",
+      "text": "4e503b08f4c0"
+    },
+    "fr": {
+      "from": "2ed406f3477f",
+      "text": "8a21302cf97f"
+    },
+    "it": {
+      "from": "2ed406f3477f",
+      "text": "c45b68d2d0e3"
+    },
+    "ja": {
+      "from": "2ed406f3477f",
+      "text": "4bb7aab8335c"
+    },
+    "ko": {
+      "from": "2ed406f3477f",
+      "text": "b202576d6945"
+    },
+    "pt-BR": {
+      "from": "2ed406f3477f",
+      "text": "727c7f58b239"
+    },
+    "zh-CN": {
+      "from": "2ed406f3477f",
+      "text": "f69410a8bc9b"
+    }
+  },
+  "factory:handoff.signOffTo.start.pr_review": {
+    "de": {
+      "from": "66f744380007",
+      "text": "c789d179b8d9"
+    },
+    "es": {
+      "from": "66f744380007",
+      "text": "e5e7172b246b"
+    },
+    "fr": {
+      "from": "66f744380007",
+      "text": "ec3c10124706"
+    },
+    "it": {
+      "from": "66f744380007",
+      "text": "3e58887d378a"
+    },
+    "ja": {
+      "from": "66f744380007",
+      "text": "9fe651532756"
+    },
+    "ko": {
+      "from": "66f744380007",
+      "text": "2cb3fb8fdba2"
+    },
+    "pt-BR": {
+      "from": "66f744380007",
+      "text": "72c658650bf3"
+    },
+    "zh-CN": {
+      "from": "66f744380007",
+      "text": "17d56ba3bacb"
+    }
+  },
+  "factory:handoff.signOffTo.start.review": {
+    "de": {
+      "from": "1cf5ecdbaaa0",
+      "text": "e03beb7a674d"
+    },
+    "es": {
+      "from": "1cf5ecdbaaa0",
+      "text": "a1a38b6516a4"
+    },
+    "fr": {
+      "from": "1cf5ecdbaaa0",
+      "text": "1f772a485646"
+    },
+    "it": {
+      "from": "1cf5ecdbaaa0",
+      "text": "94945c64590e"
+    },
+    "ja": {
+      "from": "1cf5ecdbaaa0",
+      "text": "da940d3f84d7"
+    },
+    "ko": {
+      "from": "1cf5ecdbaaa0",
+      "text": "0116d38990d5"
+    },
+    "pt-BR": {
+      "from": "1cf5ecdbaaa0",
+      "text": "b7ffee534289"
+    },
+    "zh-CN": {
+      "from": "1cf5ecdbaaa0",
+      "text": "0c44f04479f4"
+    }
+  },
+  "factory:handoff.signOffTo.start.start_work": {
+    "de": {
+      "from": "cea38bff8977",
+      "text": "d26b0a408311"
+    },
+    "es": {
+      "from": "cea38bff8977",
+      "text": "312ded8575db"
+    },
+    "fr": {
+      "from": "cea38bff8977",
+      "text": "a756aea4e729"
+    },
+    "it": {
+      "from": "cea38bff8977",
+      "text": "4aefde735c01"
+    },
+    "ja": {
+      "from": "cea38bff8977",
+      "text": "d0e07b74178e"
+    },
+    "ko": {
+      "from": "cea38bff8977",
+      "text": "fba0ed6d3e7f"
+    },
+    "pt-BR": {
+      "from": "cea38bff8977",
+      "text": "7d3f99ad9a8e"
+    },
+    "zh-CN": {
+      "from": "cea38bff8977",
+      "text": "a9e0a014983a"
+    }
+  },
   "factory:handoff.startAgain": {
     "de": {
       "from": "f8f5a6c7c228",
@@ -136915,6 +137629,312 @@
     "zh-CN": {
       "from": "717bf05f2517",
       "text": "682aa0157376"
+    }
+  },
+  "factory:handoff.stopHere.action": {
+    "de": {
+      "from": "0b205b9f81bd",
+      "text": "81798e318f2d"
+    },
+    "es": {
+      "from": "0b205b9f81bd",
+      "text": "da3b6d6c212e"
+    },
+    "fr": {
+      "from": "0b205b9f81bd",
+      "text": "9458a375fd65"
+    },
+    "it": {
+      "from": "0b205b9f81bd",
+      "text": "ee9e0f144aa2"
+    },
+    "ja": {
+      "from": "0b205b9f81bd",
+      "text": "38969446705c"
+    },
+    "ko": {
+      "from": "0b205b9f81bd",
+      "text": "0f6654013118"
+    },
+    "pt-BR": {
+      "from": "0b205b9f81bd",
+      "text": "18e5c7ec3f90"
+    },
+    "zh-CN": {
+      "from": "0b205b9f81bd",
+      "text": "9b5a300321c7"
+    }
+  },
+  "factory:handoff.stopHere.closes": {
+    "de": {
+      "from": "dad625de3da7",
+      "text": "25a67ec2191f"
+    },
+    "es": {
+      "from": "dad625de3da7",
+      "text": "0ec6e52d0788"
+    },
+    "fr": {
+      "from": "dad625de3da7",
+      "text": "90e0616c1f3d"
+    },
+    "it": {
+      "from": "dad625de3da7",
+      "text": "a22523ac570c"
+    },
+    "ja": {
+      "from": "dad625de3da7",
+      "text": "21d1a48c7a7e"
+    },
+    "ko": {
+      "from": "dad625de3da7",
+      "text": "2c695f055393"
+    },
+    "pt-BR": {
+      "from": "dad625de3da7",
+      "text": "a28e6a659043"
+    },
+    "zh-CN": {
+      "from": "dad625de3da7",
+      "text": "a02fa401fe36"
+    }
+  },
+  "factory:handoff.stopHere.closesPlan": {
+    "de": {
+      "from": "7ff8acf0fb0a",
+      "text": "35b089398cec"
+    },
+    "es": {
+      "from": "7ff8acf0fb0a",
+      "text": "b3b8d07332bf"
+    },
+    "fr": {
+      "from": "7ff8acf0fb0a",
+      "text": "571d304e18ca"
+    },
+    "it": {
+      "from": "7ff8acf0fb0a",
+      "text": "2e241106db93"
+    },
+    "ja": {
+      "from": "7ff8acf0fb0a",
+      "text": "444f838dca59"
+    },
+    "ko": {
+      "from": "7ff8acf0fb0a",
+      "text": "a233aa87b3a4"
+    },
+    "pt-BR": {
+      "from": "7ff8acf0fb0a",
+      "text": "c031d290aa6f"
+    },
+    "zh-CN": {
+      "from": "7ff8acf0fb0a",
+      "text": "6ddf5af408eb"
+    }
+  },
+  "factory:handoff.stopHere.confirm": {
+    "de": {
+      "from": "0b205b9f81bd",
+      "text": "81798e318f2d"
+    },
+    "es": {
+      "from": "0b205b9f81bd",
+      "text": "da3b6d6c212e"
+    },
+    "fr": {
+      "from": "0b205b9f81bd",
+      "text": "9458a375fd65"
+    },
+    "it": {
+      "from": "0b205b9f81bd",
+      "text": "ee9e0f144aa2"
+    },
+    "ja": {
+      "from": "0b205b9f81bd",
+      "text": "38969446705c"
+    },
+    "ko": {
+      "from": "0b205b9f81bd",
+      "text": "0f6654013118"
+    },
+    "pt-BR": {
+      "from": "0b205b9f81bd",
+      "text": "18e5c7ec3f90"
+    },
+    "zh-CN": {
+      "from": "0b205b9f81bd",
+      "text": "9b5a300321c7"
+    }
+  },
+  "factory:handoff.stopHere.dismiss": {
+    "de": {
+      "from": "48845bff334a",
+      "text": "594ca889c442"
+    },
+    "es": {
+      "from": "48845bff334a",
+      "text": "1a878a55c594"
+    },
+    "fr": {
+      "from": "48845bff334a",
+      "text": "2dfb040a4d6d"
+    },
+    "it": {
+      "from": "48845bff334a",
+      "text": "9d0dbb55001d"
+    },
+    "ja": {
+      "from": "48845bff334a",
+      "text": "f6c244f98893"
+    },
+    "ko": {
+      "from": "48845bff334a",
+      "text": "1e8c10206f5b"
+    },
+    "pt-BR": {
+      "from": "48845bff334a",
+      "text": "1a878a55c594"
+    },
+    "zh-CN": {
+      "from": "48845bff334a",
+      "text": "3fd47edce45b"
+    }
+  },
+  "factory:handoff.stopHere.keepWorking": {
+    "de": {
+      "from": "5ed03f224664",
+      "text": "2845b8a39ef2"
+    },
+    "es": {
+      "from": "5ed03f224664",
+      "text": "20eacc41c460"
+    },
+    "fr": {
+      "from": "5ed03f224664",
+      "text": "371575e164c2"
+    },
+    "it": {
+      "from": "5ed03f224664",
+      "text": "0a0792baf691"
+    },
+    "ja": {
+      "from": "5ed03f224664",
+      "text": "3f520e7e44d3"
+    },
+    "ko": {
+      "from": "5ed03f224664",
+      "text": "84e855671130"
+    },
+    "pt-BR": {
+      "from": "5ed03f224664",
+      "text": "97c13e409eb6"
+    },
+    "zh-CN": {
+      "from": "5ed03f224664",
+      "text": "3840d570c4ef"
+    }
+  },
+  "factory:handoff.stopHere.skips": {
+    "de": {
+      "from": "bf4787d5e318",
+      "text": "8cd5588a85fb"
+    },
+    "es": {
+      "from": "bf4787d5e318",
+      "text": "cbdbfd164268"
+    },
+    "fr": {
+      "from": "bf4787d5e318",
+      "text": "9b5e1afbe120"
+    },
+    "it": {
+      "from": "bf4787d5e318",
+      "text": "c7eb6c475abe"
+    },
+    "ja": {
+      "from": "bf4787d5e318",
+      "text": "9464288a7c27"
+    },
+    "ko": {
+      "from": "bf4787d5e318",
+      "text": "883af5b01656"
+    },
+    "pt-BR": {
+      "from": "bf4787d5e318",
+      "text": "9e294fa23973"
+    },
+    "zh-CN": {
+      "from": "bf4787d5e318",
+      "text": "b7894c6a521c"
+    }
+  },
+  "factory:handoff.stopHere.timedOut": {
+    "de": {
+      "from": "ddc5e4b06c12",
+      "text": "7c1e12abdfaa"
+    },
+    "es": {
+      "from": "ddc5e4b06c12",
+      "text": "5727aecc5481"
+    },
+    "fr": {
+      "from": "ddc5e4b06c12",
+      "text": "f1f69bb9bf3e"
+    },
+    "it": {
+      "from": "ddc5e4b06c12",
+      "text": "d9f72e4b8ea2"
+    },
+    "ja": {
+      "from": "ddc5e4b06c12",
+      "text": "108b7b8814b8"
+    },
+    "ko": {
+      "from": "ddc5e4b06c12",
+      "text": "8c0243f9ad58"
+    },
+    "pt-BR": {
+      "from": "ddc5e4b06c12",
+      "text": "a0bbfd2c1fbc"
+    },
+    "zh-CN": {
+      "from": "ddc5e4b06c12",
+      "text": "a6bb745928fb"
+    }
+  },
+  "factory:handoff.stopHere.title": {
+    "de": {
+      "from": "23a87451e915",
+      "text": "eae1ddb22d2f"
+    },
+    "es": {
+      "from": "23a87451e915",
+      "text": "f4c3d135a6ad"
+    },
+    "fr": {
+      "from": "23a87451e915",
+      "text": "51f75e2028b3"
+    },
+    "it": {
+      "from": "23a87451e915",
+      "text": "45d312f6d36e"
+    },
+    "ja": {
+      "from": "23a87451e915",
+      "text": "32e07c1e9b19"
+    },
+    "ko": {
+      "from": "23a87451e915",
+      "text": "53e15605bb9a"
+    },
+    "pt-BR": {
+      "from": "23a87451e915",
+      "text": "51b580edc5f9"
+    },
+    "zh-CN": {
+      "from": "23a87451e915",
+      "text": "ebba3a4f1c53"
     }
   },
   "factory:handoff.suggests": {

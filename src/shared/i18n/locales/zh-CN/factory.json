@@ -125,6 +125,44 @@
     "notNow": "暂不启动",
     "signOff": "签核",
     "sendBack": "退回",
+    "signOffTo": {
+      "start": {
+        "start_work": "开始规划",
+        "build": "开始构建",
+        "review": "开始审查",
+        "debug": "开始调试",
+        "answer": "开始回答",
+        "pr_review": "开始 PR 审查"
+      },
+      "draftPr": "创建草稿 PR",
+      "linearTicket": "创建工单",
+      "askForReviews": "请求评审",
+      "postReview": "发布审查"
+    },
+    "signOffStarts": "签核{agent}并开始{next}",
+    "revise": {
+      "start_work": "修改规划",
+      "build": "修改构建",
+      "review": "修改审查",
+      "debug": "修改调试",
+      "answer": "修改回答",
+      "pr_review": "修改 PR 审查"
+    },
+    "reviseNote": "给{agent}的备注",
+    "revisePlaceholder": "{agent}应修改什么？",
+    "nextPicks": "{agent}的选项：{picks}",
+    "nextPicksTitle": "{agent}的选项",
+    "stopHere": {
+      "action": "到此为止",
+      "title": "到此为止？",
+      "skips": "{count, plural, other {{stages}将不会运行。}}",
+      "closesPlan": "工作项将关闭，其页面会保留{agent}的计划。",
+      "closes": "工作项将关闭。",
+      "keepWorking": "继续工作",
+      "confirm": "到此为止",
+      "timedOut": "{agent} 已签核，但工作项未关闭。请在其页面中关闭。",
+      "dismiss": "关闭"
+    },
     "note": "下次运行的备注",
     "rerun": "重新运行",
     "worktreeUnavailable": "此智能体的工作树不可用。工作树准备就绪后，你可以再次点击“启动”。"

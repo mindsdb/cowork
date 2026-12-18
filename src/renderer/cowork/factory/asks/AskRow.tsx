@@ -120,8 +120,11 @@ export function AskRow({ tone, icon, kind, text, label, title, description, note
 
 /* A row's button, with its chord's hint, such as ⌘↵, or Ctrl↵ where the
    chord is Ctrl+Enter. */
+/* A row's button from its card's action. A tooltip in words, such as "Sign
+   off Plan and start Build", shows as the button's title. */
 function RowButton({ action, primary = false, describedBy }: { action: ActionSpec; primary?: boolean; describedBy?: string }) {
   return <Button size="sm" variant={primary ? 'primary' : action.tone === 'danger' ? 'danger' : 'default'} disabled={action.disabled}
+    title={typeof action.tooltip === 'string' ? action.tooltip : undefined}
     aria-busy={action.busy || undefined} aria-keyshortcuts={action.shortcut} aria-describedby={describedBy} onClick={action.onClick}>
     {action.label}{action.shortcut && <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcutHint(action.shortcut)}</kbd>}
   </Button>;
@@ -250,8 +253,8 @@ export interface AskDetailsProps {
   content: HTMLDivElement;
   children: ReactNode;
   /* Where the focus goes as the popup opens, such as the card's Sign off
-     when a row's Review and sign off opens it. Without one, Modal's own
-     first focus. */
+     when a row's Review and sign off opens it, or the note box when a row's
+     Revise opens it. Without one, Modal's own first focus. */
   initialFocus?: () => HTMLElement | null;
 }
 

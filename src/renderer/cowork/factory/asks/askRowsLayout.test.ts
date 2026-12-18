@@ -34,12 +34,36 @@ const appStyles = readCss('src/renderer/styles.css');
 const startBox = readCss('src/renderer/cowork/factory/start/start-box.css');
 
 describe('the rows of open asks', () => {
-  it("draws the picks in the action row of Details and in a plan's Effort row as bordered pills, as on the card", () => {
+  it("draws the picks in the action row of Details, in a plan's Effort row and in a sign-off's picks pill and its popover as bordered pills, as on the card", () => {
     /* The rule's selector list ends with its combobox line, which also names the meta pills above it. */
-    const pill = declarations(startBox, ':is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) [role="combobox"]');
+    const picks = ':is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks, .factory-ask__next-picks-popup)';
+    const pill = declarations(startBox, `${picks} [role="combobox"]`);
     expect(pill.get('border')).toBe('1px solid var(--line-2)');
     expect(pill.get('height')).toBe('30px');
-    expect(startBox).toContain(':is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .meta-pill,');
+    expect(pill.get('min-width')).toBe('0');
+    expect(startBox).toContain(`${picks} .meta-pill,\nbutton.meta-pill.factory-ask__next-picks,\n`);
+  });
+
+  /* A sign-off's row at its narrowest holds the picks pill, Stop here,
+     Revise plan and Start build ⌘↵ (the visual fixtures' 300 px hand-off
+     row). The controls wrap inside the row, and the pill shortens with an
+     ellipsis before any button does, so the row's last button stays inside
+     the row. */
+  it("keeps a sign-off's hand-off row inside the row at its narrowest: the pill shrinks and cuts its words", () => {
+    const controls = declarations(asks, ':where(.factory-ask-rows) .factory-ask-row__controls');
+    expect(controls.get('flex-wrap')).toBe('wrap');
+    expect(controls.get('max-width')).toBe('100%');
+    const pill = declarations(asks, '.factory-ask__next-picks');
+    expect(pill.get('flex')).toBe('0 1 auto');
+    expect(pill.get('min-width')).toBe('0');
+    expect(pill.get('max-width')).toBe('100%');
+    expect(pill.get('overflow')).toBe('hidden');
+    const text = declarations(asks, '.factory-ask__next-picks-text');
+    expect(text.get('min-width')).toBe('0');
+    expect(text.get('overflow')).toBe('hidden');
+    expect(text.get('text-overflow')).toBe('ellipsis');
+    expect(text.get('white-space')).toBe('nowrap');
+    expect(declarations(asks, '.factory-ask__next-picks-slot').get('min-width')).toBe('0');
   });
   it('shows four 44 px rows and scrolls a fifth', () => {
     const list = declarations(asks, '.factory-ask-rows__list');
