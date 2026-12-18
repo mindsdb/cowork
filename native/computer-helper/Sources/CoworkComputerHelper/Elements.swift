@@ -12,13 +12,19 @@ enum ElementReader {
         "AXStaticText", "AXCell", "AXRow", "AXImage", "AXSlider", "AXIncrementor",
     ])
     static let actionable: Set<String> = AXNode.textRoles.union(AXNode.pressRoles).union(["AXCell", "AXRow", "AXSlider"])
+    /// What the walk reads of every node, in one round trip each.
+    static let walkAttributes: [String] = [
+        kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXChildrenAttribute,
+        kAXDescriptionAttribute, "AXPlaceholderValue", kAXIdentifierAttribute, kAXValueAttribute, kAXEnabledAttribute,
+    ]
 
     static func table(pid: pid_t, mapping: Mapping, limit: Int = ElementOrdering.defaultLimit,
                       maxNodes: Int = 4000, deadline: Double = 0.8) -> (entries: [ElementEntry<AXNode>], truncated: Bool) {
         ManualAccessibility.enable(pid)
         let root = AXNode.application(pid: pid)
         let started = Date()
-        let windows = root.windows
+        // The focused window first, so the caps cut the windows behind it, not it.
+        let windows = root.windowsFocusedFirst
         // Transient roots: context menus off the app, dialog windows, sheets and popovers in windows.
         var transient: [(AXNode, String)] = []
         func addTransient(_ n: AXNode) {
@@ -47,19 +53,23 @@ enum ElementReader {
             }
             seen += 1
             if !isRoot, transient.contains(where: { CFEqual($0.0.element, n.element) }) { continue }
-            let role = n.role, subrole = n.subrole
+            let a = n.batch(walkAttributes)
+            let role = a.string(kAXRoleAttribute), subrole = a.string(kAXSubroleAttribute)
             if ElementNaming.isSecure(role: role, subrole: subrole) { continue }
             let layer = ElementNaming.layer(role: role, subrole: subrole) ?? inherited
-            let title = n.title
-            if roles.contains(role), let f = n.frame, f.width > 1, f.height > 1,
+            let title = a.string(kAXTitleAttribute)
+            let label = a.string(kAXDescriptionAttribute)
+            if roles.contains(role), let f = a.frame, f.width > 1, f.height > 1,
                mapping.toShot(Double(f.minX), Double(f.minY)) != nil,
                let r = mapping.rectToShot(x: Double(f.minX), y: Double(f.minY), w: Double(f.width), h: Double(f.height)) {
-                let name = ElementNaming.name(title: title, label: n.label, placeholder: n.placeholder, identifier: n.identifier)
-                let rawValue = role == "AXStaticText" && name.isEmpty ? nil : n.value
+                let rawText = a.optionalString(kAXValueAttribute)
+                let name = ElementNaming.name(title: title, label: label, placeholder: a.string("AXPlaceholderValue"),
+                                              identifier: a.string(kAXIdentifierAttribute))
+                let rawValue = role == "AXStaticText" && name.isEmpty ? nil : rawText
                 let value = rawValue.map(ElementNaming.capped).flatMap { $0.isEmpty ? nil : $0 }
-                let shownName = name.isEmpty && role == "AXStaticText" ? ElementNaming.capped(n.value ?? "") : name
+                let shownName = name.isEmpty && role == "AXStaticText" ? ElementNaming.capped(rawText ?? "") : name
                 if !shownName.isEmpty || value != nil || AXNode.pressRoles.contains(role) || AXNode.textRoles.contains(role),
-                   let snap = n.snapshot() {
+                   let snap = AXNode.snapshot(a, pid: pid) {
                     let item = ElementItem(role: ElementNaming.role(role, subrole: subrole), name: shownName,
                                            value: role == "AXStaticText" ? nil : value, enabled: snap.enabled, layer: layer,
                                            dialog: dialog.isEmpty ? nil : ElementNaming.capped(dialog),
@@ -71,11 +81,11 @@ enum ElementReader {
             if !AXNode.textRoles.contains(role) {
                 let isDialog = role == "AXSheet" || role == "AXDialog"
                     || ["AXDialog", "AXSystemDialog", "AXApplicationDialog", "AXApplicationAlertDialog"].contains(subrole)
-                let childDialog = isDialog ? (title.isEmpty ? n.label : title) : dialog
+                let childDialog = isDialog ? (title.isEmpty ? label : title) : dialog
                 // A named container adds its name to the path of what is under it.
-                let own = ElementNaming.pathRoles.contains(role) ? ElementNaming.capped(title.isEmpty ? n.label : title) : ""
+                let own = ElementNaming.pathRoles.contains(role) ? ElementNaming.capped(title.isEmpty ? label : title) : ""
                 let below = own.isEmpty ? above : above + [own]
-                stack.append(contentsOf: n.children.reversed().map { ($0, childDialog, layer, false, below) })
+                stack.append(contentsOf: a.children.reversed().map { ($0, childDialog, layer, false, below) })
             }
         }
         let (numbered, over) = ElementOrdering.numbered(out, limit: limit)

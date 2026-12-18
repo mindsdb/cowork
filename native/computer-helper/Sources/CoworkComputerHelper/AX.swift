@@ -24,6 +24,23 @@ struct AXNode {
         return (value, err)
     }
 
+    /// Several attributes in one round trip (AXUIElementCopyMultipleAttributeValues):
+    /// what a walk reads per node, several times faster than one call each.
+    /// Attributes the element lacks are left out.
+    func batch(_ names: [String]) -> AXAttrs {
+        var values: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(element, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &values) == .success,
+              let arr = values as? [AnyObject] else { return AXAttrs(values: [:]) }
+        var out: [String: CFTypeRef] = [:]
+        for (i, name) in names.enumerated() where i < arr.count {
+            let v = arr[i] as CFTypeRef
+            if v is NSNull { continue }
+            if CFGetTypeID(v) == AXValueGetTypeID(), AXValueGetType(v as! AXValue) == .axError { continue }
+            out[name] = v
+        }
+        return AXAttrs(values: out)
+    }
+
     func attr(_ name: String) -> CFTypeRef? {
         let r = read(name)
         return r.error == .success ? r.value : nil
@@ -102,6 +119,15 @@ struct AXNode {
 
     var isSecure: Bool { ElementNaming.isSecure(role: role, subrole: subrole) }
 
+    /// The app's windows, the focused one first, then the main one, then the rest.
+    var windowsFocusedFirst: [AXNode] {
+        var out: [AXNode] = []
+        for case let w? in [node(kAXFocusedWindowAttribute), node(kAXMainWindowAttribute)]
+            where !out.contains(where: { CFEqual($0.element, w.element) }) { out.append(w) }
+        for w in windows where !out.contains(where: { CFEqual($0.element, w.element) }) { out.append(w) }
+        return out
+    }
+
     static let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"]
     static let pressRoles: Set<String> = [
         "AXButton", "AXCheckBox", "AXRadioButton", "AXMenuItem", "AXMenuButton", "AXPopUpButton",
@@ -110,12 +136,56 @@ struct AXNode {
 
     var isText: Bool { Self.textRoles.contains(role) }
 
+    /// The snapshot `snapshot()` would read, from attributes already read.
+    static func snapshot(_ a: AXAttrs, pid: pid_t) -> ElementSnapshot? {
+        let r = a.string(kAXRoleAttribute)
+        guard !r.isEmpty, let f = a.frame else { return nil }
+        let name = [a.string(kAXTitleAttribute), a.string(kAXDescriptionAttribute), a.string("AXPlaceholderValue"),
+                    a.string(kAXIdentifierAttribute)].joined(separator: "\u{1F}")
+        return ElementSnapshot(role: r, name: name, frame: [Double(f.minX), Double(f.minY), Double(f.width), Double(f.height)],
+                               enabled: a.enabled, pid: pid)
+    }
+
     func snapshot() -> ElementSnapshot? {
         let r = role
         guard !r.isEmpty, let f = frame else { return nil }
         let name = [title, label, placeholder, identifier].joined(separator: "\u{1F}")
         return ElementSnapshot(role: r, name: name, frame: [Double(f.minX), Double(f.minY), Double(f.width), Double(f.height)],
                                enabled: enabled, pid: pid)
+    }
+}
+
+/// Attributes read in one batch (AXNode.batch).
+struct AXAttrs {
+    let values: [String: CFTypeRef]
+
+    func string(_ name: String) -> String {
+        guard let v = values[name] else { return "" }
+        if let s = v as? String { return s }
+        if let n = v as? NSNumber { return n.stringValue }
+        return ""
+    }
+
+    func optionalString(_ name: String) -> String? {
+        guard let v = values[name] else { return nil }
+        if let s = v as? String { return s }
+        if let n = v as? NSNumber { return n.stringValue }
+        return nil
+    }
+
+    var enabled: Bool { (values[kAXEnabledAttribute] as? Bool) ?? true }
+
+    var children: [AXNode] { (values[kAXChildrenAttribute] as? [AXUIElement] ?? []).map(AXNode.init) }
+
+    /// Frame in Quartz global points (top-left origin).
+    var frame: CGRect? {
+        guard let p = values[kAXPositionAttribute], let s = values[kAXSizeAttribute],
+              CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else { return nil }
+        var point = CGPoint.zero
+        var size = CGSize.zero
+        AXValueGetValue(p as! AXValue, .cgPoint, &point)
+        AXValueGetValue(s as! AXValue, .cgSize, &size)
+        return CGRect(origin: point, size: size)
     }
 }
 

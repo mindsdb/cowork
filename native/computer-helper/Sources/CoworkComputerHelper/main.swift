@@ -269,9 +269,12 @@ final class Helper: @unchecked Sendable {
     }
 
     /// One app's element table against `mapping`, kept for /act as "t<seq>". Nil for our own app.
-    private func elements(of app: NSRunningApplication, mapping: Mapping, seq: Int) -> [String: Any]? {
+    /// An elements-only read (`frame: false`) has no frame to keep fresh: it may take longer.
+    static let elementsOnlyDeadline = 2.0
+
+    private func elements(of app: NSRunningApplication, mapping: Mapping, seq: Int, deadline: Double = 0.8) -> [String: Any]? {
         guard !ownerPids.contains(app.processIdentifier) else { return nil }
-        let (entries, truncated) = ElementReader.table(pid: app.processIdentifier, mapping: mapping)
+        let (entries, truncated) = ElementReader.table(pid: app.processIdentifier, mapping: mapping, deadline: deadline)
         let tableId = "t\(seq)"
         stateLock.lock()
         tables.add(id: tableId, pid: app.processIdentifier, entries: entries)
@@ -314,7 +317,7 @@ final class Helper: @unchecked Sendable {
             result["pointer"] = ["x": shot.x, "y": shot.y]
         }
         if p["elements"] as? Bool ?? true, let app = target {
-            result["elements"] = elements(of: app, mapping: mapping, seq: seq) ?? NSNull()
+            result["elements"] = elements(of: app, mapping: mapping, seq: seq, deadline: Self.elementsOnlyDeadline) ?? NSNull()
         }
         respond(result)
     }
