@@ -9,7 +9,13 @@ import {
   ORGANIZATION_TRANSITION_STORAGE_KEY,
   organizationEpochForTransition,
   parseOrganizationTransition,
+  type OrganizationTransition,
 } from './organizationTransitionState';
+
+export interface OrganizationReloadOptions {
+  transitionId?: string | null;
+  clearTenantState?: boolean;
+}
 
 /**
  * Keycloak's active organization is shared by every Cowork tab, while each
@@ -35,8 +41,8 @@ const RELOAD_BUDGET_MAX = 3;
 
 let storageUnavailable = false;
 let transition = DOCUMENT_ORGANIZATION_TRANSITION;
-let ownedPendingId = null;
-let pendingTimer = null;
+let ownedPendingId: string | null = null;
+let pendingTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
 let reloadStarted = false;
 let reloadQueued = false;
 /**
@@ -55,7 +61,7 @@ function readTransition() {
   }
 }
 
-function writeTransition(next) {
+function writeTransition(next: OrganizationTransition): boolean {
   transition = next;
   try {
     globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -95,7 +101,7 @@ function clearPendingTimer() {
   pendingTimer = null;
 }
 
-function schedulePendingExpiry(next) {
+function schedulePendingExpiry(next: OrganizationTransition | null) {
   clearPendingTimer();
   if (next?.phase !== 'pending') return;
   const remaining = Math.max(0, next.startedAt + PENDING_MAX_MS - Date.now());
@@ -107,15 +113,15 @@ function schedulePendingExpiry(next) {
   }, remaining);
 }
 
-function reloadWasApplied(id) {
+function reloadWasApplied(id: string) {
   return appliedReloadId === id;
 }
 
-function rememberReload(id) {
+function rememberReload(id: string) {
   appliedReloadId = id;
 }
 
-async function acquireTransitionLock() {
+async function acquireTransitionLock(): Promise<(() => void) | null> {
   const locks = globalThis.navigator?.locks;
   if (typeof locks?.request !== 'function') {
     throw new Error('Exclusive browser locks are unavailable');
@@ -140,7 +146,7 @@ async function acquireTransitionLock() {
             resolve(null);
             return;
           }
-          await new Promise((release) => {
+          await new Promise<void>((release) => {
             let released = false;
             resolve(() => {
               if (released) return;
@@ -174,7 +180,7 @@ function consumeReloadBudget() {
   let spent = 0;
   try {
     const raw = globalThis.sessionStorage?.getItem(RELOAD_BUDGET_KEY);
-    const previous = raw ? JSON.parse(raw) : null;
+    const previous: { at?: unknown; count?: unknown } | null = raw ? JSON.parse(raw) : null;
     if (
       previous
       && typeof previous.at === 'number'
@@ -204,7 +210,7 @@ function consumeReloadBudget() {
 export function prepareForOrganizationReload({
   transitionId = null,
   clearTenantState = true,
-} = {}) {
+}: OrganizationReloadOptions = {}): boolean {
   if (reloadStarted) return reloadQueued;
   reloadStarted = true;
   if (transitionId) rememberReload(transitionId);
@@ -224,10 +230,10 @@ export function prepareForOrganizationReload({
   return true;
 }
 
-function publishReload(id, applyLocally) {
+function publishReload(id: string, applyLocally: boolean) {
   const current = refreshTransition();
   const markerId = current?.id ?? id;
-  const next = {
+  const next: OrganizationTransition = {
     version: 1,
     id: markerId,
     phase: 'reload',
@@ -252,7 +258,7 @@ function publishReload(id, applyLocally) {
 }
 
 /** Persist the point after which every Cowork tab must stop acquiring tokens. */
-export async function beginOrganizationTransition(subject) {
+export async function beginOrganizationTransition(subject: string | null): Promise<string> {
   const lockRelease = await acquireTransitionLock();
   if (!lockRelease) throw new Error('Another organization transition is in progress');
   try {
@@ -270,7 +276,7 @@ export async function beginOrganizationTransition(subject) {
     }
     const id = globalThis.crypto?.randomUUID?.()
       ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const next = {
+    const next: OrganizationTransition = {
       version: 1,
       id,
       phase: 'pending',
@@ -298,7 +304,7 @@ export async function beginOrganizationTransition(subject) {
 }
 
 /** A known refusal leaves every document on its existing tenant. */
-export function releaseOrganizationTransition(id) {
+export function releaseOrganizationTransition(id: string): void {
   const current = refreshTransition();
   if (current?.id !== id || current.phase !== 'pending') {
     if (ownedPendingId === id) ownedPendingId = null;
@@ -311,12 +317,12 @@ export function releaseOrganizationTransition(id) {
 }
 
 /** Publish and apply the mandatory reload outcome in this and every other tab. */
-export function reloadForOrganizationTransition(id) {
+export function reloadForOrganizationTransition(id: string): void {
   publishReload(id, true);
 }
 
 /** Stop ordinary API token reads while this document may show another tenant. */
-export function assertOrganizationTransitionClear() {
+export function assertOrganizationTransitionClear(): void {
   if (reloadStarted) throw new Error('Organization change requires reload');
   const current = refreshTransition();
   if (!current) return;
@@ -335,7 +341,7 @@ export function assertOrganizationTransitionClear() {
   }
 }
 
-function onStorage(event) {
+function onStorage(event: StorageEvent) {
   if (event.key !== STORAGE_KEY) return;
   const next = parseOrganizationTransition(event.newValue);
   transition = next;
@@ -388,7 +394,7 @@ if (currentAtStartup && appliedReloadId !== currentStartupEpoch) {
 if (currentAtStartup?.phase === 'pending') schedulePendingExpiry(currentAtStartup);
 
 /** Reset module-lifetime state between tests. */
-export function __resetOrganizationTransitionForTests() {
+export function __resetOrganizationTransitionForTests(): void {
   clearPendingTimer();
   transition = null;
   ownedPendingId = null;

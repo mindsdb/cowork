@@ -37,13 +37,13 @@ const MAX_KEYS = 40;
 // A Map rather than a plain object: keys come from server data (conversation
 // ids, project names), and Map.set can't reach Object.prototype. Insertion
 // order gives the eviction order for free.
-function read(key) {
+function read(key: string | null): Map<string, string> {
   try {
     if (key === null) return new Map();
     const raw = window.localStorage.getItem(key);
-    const parsed = raw ? JSON.parse(raw) : null;
+    const parsed: { version?: unknown; organizationEpoch?: unknown; drafts?: unknown } | null = raw ? JSON.parse(raw) : null;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return new Map();
-    let values = parsed;
+    let values: unknown = parsed;
     if (parsed.version === CACHE_VERSION && Object.hasOwn(parsed, 'drafts')) {
       if (parsed.organizationEpoch !== organizationEpoch) return new Map();
       values = parsed.drafts;
@@ -63,8 +63,8 @@ function read(key) {
   }
 }
 
-let drafts = null;
-let hydratedStorageKey;
+let drafts: Map<string, string> | null = null;
+let hydratedStorageKey: string | null | undefined;
 
 function currentDrafts() {
   const key = storageKey();
@@ -78,7 +78,7 @@ function currentDrafts() {
 // Writes are coalesced: typing hits this on every keystroke, and
 // localStorage.setItem is synchronous + JSON-serialising. One timer per burst
 // keeps the keypress path free of I/O.
-let flushTimer = null;
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
 function flush() {
   if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
@@ -111,11 +111,11 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => { if (flushTimer) flush(); });
 }
 
-export function getDraft(key) {
+export function getDraft(key: string | null | undefined): string {
   return (key && currentDrafts().get(key)) || '';
 }
 
-export function setDraft(key, text) {
+export function setDraft(key: string | null | undefined, text: string): void {
   if (!key || typeof text !== 'string') return;
   if (!text) { clearDraft(key); return; }
   const values = currentDrafts();
@@ -123,7 +123,7 @@ export function setDraft(key, text) {
   markWorkStarted();
   values.delete(key); // re-insert so iteration order stays recency-ordered
   values.set(key, text);
-  while (values.size > MAX_KEYS) values.delete(values.keys().next().value);
+  while (values.size > MAX_KEYS) values.delete(values.keys().next().value!);
   scheduleFlush();
 }
 
@@ -131,7 +131,7 @@ export function setDraft(key, text) {
 // canonical id for a `tmp-` task (App's adoptServerId, on the first turn's
 // `response.created`). Without carrying the draft over, a follow-up the user
 // is typing while that first turn streams disappears mid-keystroke.
-export function moveDraft(fromKey, toKey) {
+export function moveDraft(fromKey: string, toKey: string): void {
   if (!fromKey || !toKey || fromKey === toKey) return;
   moveDraftAttachments(fromKey, toKey);
   const text = getDraft(fromKey);
@@ -162,7 +162,7 @@ function clearAllDrafts() {
 }
 
 /** Forget unsent text before changing organizations. */
-export function clearDraftsForOrganizationSwitch() {
+export function clearDraftsForOrganizationSwitch(): void {
   clearAllDrafts();
 }
 
@@ -170,11 +170,11 @@ export function clearDraftsForOrganizationSwitch() {
  * Test-only: the store is module-level, so each test needs the same complete
  * cleanup as an organization switch (ENG-1407).
  */
-export function __resetDraftsForTests() {
+export function __resetDraftsForTests(): void {
   clearAllDrafts();
 }
 
-export function clearDraft(key) {
+export function clearDraft(key: string | null | undefined): void {
   if (!key || !currentDrafts().delete(key)) return;
   // Flushed now, not debounced: this runs once per send or delete, so there's
   // nothing to coalesce, and deferring leaves a window where quitting brings

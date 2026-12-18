@@ -1030,7 +1030,7 @@ export default function HomeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [composerUsable]);
 
-  // The account's own sign-up entry (consoleHandoff.js holdAccountEntry) opens
+  // The account's own sign-up entry (consoleHandoff.ts holdAccountEntry) opens
   // like a website link, but only before the person's first task: it waits
   // until the task list has loaded empty, which a failed load followed by a
   // retry can reach late. Someone with a task never takes it, and the held

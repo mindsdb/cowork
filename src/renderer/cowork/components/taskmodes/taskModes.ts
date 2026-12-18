@@ -62,39 +62,97 @@
 import { HABIT_TRACKER_PROMPT } from '../onboarding/steps';
 import i18n from '../../../lib/i18n';
 
+/** An example under a mode. Picking it places `prompt` in the composer. */
+export interface TaskModeSample {
+  /** The short list text; the sample's id is derived from it. */
+  label: string;
+  /** What is placed in the composer. */
+  prompt: string;
+  plain?: boolean;
+  ownData?: boolean;
+  publicData?: boolean;
+  refreshes?: boolean;
+  next?: string;
+}
+
+/** A way to begin with a use case, offered in the Use Case Gallery. */
+export interface TaskModeStart {
+  id: string;
+  icon: string;
+  label: string;
+  description: string;
+  heading?: string;
+  placeholder: string;
+  attach?: { title: string; hint: string; accept: string };
+  fallback?: TaskModeStartFallback;
+  phoneFallback?: { start: string; label: string };
+}
+
+export interface TaskModeStartFallback {
+  start: string;
+  line: string;
+}
+
+/** The example a website link's start opens, with the heading over it. */
+export interface TaskModeArrival {
+  sample: TaskModeSample;
+  heading: string;
+}
+
+/** A task mode (use case). */
+export interface TaskMode {
+  id: string;
+  ownData?: boolean;
+  pillLabel?: string;
+  chipLabel: string;
+  chipNoun?: string;
+  summary?: string;
+  icon: string;
+  placeholder: string;
+  instruction: string;
+  rule?: string;
+  samplesVariant: 'cards' | 'rows' | 'own-work';
+  starts?: TaskModeStart[];
+  arrivals?: Record<string, TaskModeArrival>;
+  samples: TaskModeSample[];
+}
+
+/** What happened to the mode's instruction line; see modeMessage. */
+export type ModeLine = 'appended' | 'replaced_example' | 'example';
+
 // Shared by Reports and Visualization: one example, listed under both.
-const KPI_DASHBOARD = {
+const KPI_DASHBOARD: TaskModeSample = {
   label: 'Track monthly KPIs across departments',
   prompt: 'Build a KPI dashboard with monthly metrics for sales, marketing, product, and support, with trend charts. Use sample data I can replace.',
 };
 
-const REPORT_THAT_UPDATES = {
+const REPORT_THAT_UPDATES: TaskModeSample = {
   label: 'A report that updates itself',
   prompt: "Build a one-page report on how the euro moved against the dollar, pound and yen over the last 12 months, from the European Central Bank's public rates. Lead with the main finding as the headline, then three large numbers with the change for each, then one chart comparing all three as % change since the start. Show when it was last updated.",
   ownData: false,
   refreshes: true,
 };
 
-const WHY_SALES_FELL = {
+const WHY_SALES_FELL: TaskModeSample = {
   label: 'Find out why sales fell',
   prompt: 'Create a realistic sample of 200 online store orders with a few problems in it, like duplicate orders and missing values. Check the data first and tell me what you fixed. Then find which region\'s sales fell most from one month to the next and why, and show the answer as a one-page report with a chart.',
 };
 
-const PROSPECT_BRIEF = {
+const PROSPECT_BRIEF: TaskModeSample = {
   label: 'Research a prospect and draft outreach',
   prompt: 'Fernhill Freight is a made-up company for this example: a 900-person regional trucking and warehousing business in the US Midwest that is growing an e-commerce fulfillment line. Research what companies like it are dealing with right now, then write a one-page brief for a first conversation with their Head of Revenue Operations: what the company does, what is happening in its industry, likely priorities for this person, and two angles for a conversation. Then draft a short, personalized first email.',
   // Also under Wide research, whose own-data offer it keeps.
   ownData: true,
 };
 
-const LEAD_LIST = {
+const LEAD_LIST: TaskModeSample = {
   label: 'Build a ranked lead list',
   prompt: 'Find 15 mid-sized companies in Germany that make industrial machinery and could need 3D-printed prototypes. Return a ranked spreadsheet with company, what they make, size, a fit score from 0 to 100, why they fit, and a source link. Don\'t invent contact details.',
   // Also under Wide research, whose own-data offer it keeps.
   ownData: true,
 };
 
-const NEW_LEADS = {
+const NEW_LEADS: TaskModeSample = {
   label: 'Find new leads and write the first email',
   prompt: "Find three companies in the United States that announced a new warehouse or distribution center in the last 60 days, from public news. I sell Dockline, a made-up tool that books truck appointments at loading docks so drivers don't queue. For each company, say what was announced and on what date, link to the source, and write a first email under 90 words to its head of operations. Open with the news, say in one sentence what Dockline does and why it fits, and end with one easy question. Check every date against today. Start each with \"Hi there,\". Don't name or guess any person or email address, and leave out anything you can't find a source for. Make it a web page with the newest first and each email ready to copy. Don't send anything.",
   ownData: false,
@@ -102,21 +160,21 @@ const NEW_LEADS = {
   next: 'for_what_i_sell',
 };
 
-const LAUNCH_EMAILS = {
+const LAUNCH_EMAILS: TaskModeSample = {
   label: 'Write a product launch in four emails',
   prompt: "Write a four-email launch sequence for a made-up product: Morning Post, a coffee subscription. A bag of fresh beans arrives every month for $18, people can skip or pause any month, and the first bag is half price until the end of launch week. The readers signed up for news about it and haven't bought yet. Give each email one job: announce it, show how skipping works, answer the three questions people will ask, and remind them before the offer ends. Write each one out in full, in short paragraphs, under 120 words, plain and specific, with a greeting, a sign-off and one clear thing to click. Read them through once and fix any repeated or missing words. For each, give two subject lines, say which to test first and why, and the day to send it. Show it as a one-page preview where each email looks the way it would in an inbox and can be copied. Don't send anything.",
   ownData: false,
   next: 'for_my_product',
 };
 
-const UNANSWERED_EMAILS = {
+const UNANSWERED_EMAILS: TaskModeSample = {
   label: 'Find the emails nobody answered',
   prompt: "Create a realistic sample of 12 sales email threads from the last three weeks, with made-up people and companies: some answered, some still moving, and five where I wrote last and have heard nothing for five days or more. Find those five, put the most urgent first, and say in one line why each matters. Then write a short follow-up for each that picks up something said in its own thread and asks for one thing. List the threads you left alone and why. Write each follow-up out in full, as an email with a greeting and a sign-off. Make it a simple web page, laid out like a short document: one section for each follow-up with its reason above it and a button to copy it, then the threads left alone as a plain list. Don't send anything.",
   ownData: false,
   next: 'with_my_email',
 };
 
-export const TASK_MODES = [
+export const TASK_MODES: TaskMode[] = [
   {
     id: 'slides',
     ownData: true,
@@ -519,12 +577,12 @@ export const TASK_MODES = [
     line. Appended (not prepended) because the task title, sidebar preview, and
     search index all derive from the message HEAD — a leading instruction would
     make every task of a mode read identically and bury the user's actual ask. */
-const wordsOf = (text) => new Set(String(text).toLowerCase().match(/[a-z0-9']+/g) || []);
+const wordsOf = (text: unknown): Set<string> => new Set(String(text).toLowerCase().match(/[a-z0-9']+/g) || []);
 
 // Whether the text is still the picked example, however it was edited: most of
 // the example's words are still in it. Wiping the box and typing something else
 // is not an edit of the example.
-export function resemblesSample(sample, text) {
+export function resemblesSample(sample: Pick<TaskModeSample, 'prompt'>, text: string): boolean {
   const have = wordsOf(text);
   const want = [...wordsOf(sample.prompt)];
   return want.length > 0 && want.filter((w) => have.has(w)).length / want.length >= 0.5;
@@ -535,7 +593,11 @@ export function resemblesSample(sample, text) {
     the person sent something else instead, so the line would describe a
     request they did not make), or `example` (the text is an example, which
     already says what it wants). `modeLine` is null when no mode applies. */
-export function modeMessage(mode, text, pickedSample) {
+export function modeMessage(
+  mode: TaskMode | null | undefined,
+  text: string,
+  pickedSample?: TaskModeSample | null,
+): { text: string; modeLine: ModeLine | null } {
   const out = modeMessageWithoutRule(mode, text, pickedSample);
   if (!mode?.rule || out.modeLine === 'example') return out;
   const line = out.modeLine === 'appended' ? ' ' : '\n\n';
@@ -544,14 +606,18 @@ export function modeMessage(mode, text, pickedSample) {
 
 /** What a mode adds after the person's text, in each form modeMessage can
     add it, longest first, so a reader can take the app's words off again. */
-export function modeTails(mode) {
+export function modeTails(mode: TaskMode | null | undefined): string[] {
   if (!mode?.instruction) return [];
   const tails = [`\n\n${mode.instruction}`];
   if (mode.rule) tails.unshift(`\n\n${mode.instruction} ${mode.rule}`, `\n\n${mode.rule}`);
   return tails;
 }
 
-function modeMessageWithoutRule(mode, text, pickedSample) {
+function modeMessageWithoutRule(
+  mode: TaskMode | null | undefined,
+  text: string,
+  pickedSample?: TaskModeSample | null,
+): { text: string; modeLine: ModeLine | null } {
   if (!mode || !mode.instruction) return { text, modeLine: null };
   // A placed example takes the line only while it is all still there: the
   // person added text before or after it, nothing else. An edit inside it, a
@@ -576,7 +642,11 @@ function modeMessageWithoutRule(mode, text, pickedSample) {
   return { text: `${text}\n\n${mode.instruction}`, modeLine: 'appended' };
 }
 
-export function composeModeMessage(mode, text, pickedSample) {
+export function composeModeMessage(
+  mode: TaskMode | null | undefined,
+  text: string,
+  pickedSample?: TaskModeSample | null,
+): string {
   return modeMessage(mode, text, pickedSample).text;
 }
 
@@ -594,14 +664,14 @@ const FEATURED_LABELS = [
 ];
 const ALL_SAMPLES = TASK_MODES.flatMap((m) => m.samples);
 
-export const FEATURED_EXAMPLES_MODE = {
+export const FEATURED_EXAMPLES_MODE: TaskMode = {
   id: 'examples',
   chipLabel: 'Examples',
   icon: 'sparkle',
   placeholder: 'Pick an example, or describe your own task',
   instruction: '',
   samplesVariant: 'rows',
-  samples: FEATURED_LABELS.map((label) => ALL_SAMPLES.find((s) => s.label === label)).filter(Boolean),
+  samples: FEATURED_LABELS.map((label) => ALL_SAMPLES.find((s) => s.label === label)).filter((s) => s !== undefined),
 };
 
 // What the checklist's "Start with your own work" row opens on Home. Nothing
@@ -616,7 +686,7 @@ export const OWN_WORK_LEAD =
 
 // A job's label is its message text and, through sampleId, its analytics id;
 // what a person reads comes from the chat catalog (ownWork.jobs.<group>.<n>).
-const job = (label) => ({ label, prompt: label });
+const job = (label: string): TaskModeSample => ({ label, prompt: label });
 export const OWN_WORK_JOB_GROUPS = [
   {
     id: 'finance',
@@ -652,7 +722,7 @@ export const OWN_WORK_JOB_GROUPS = [
   },
 ];
 
-export const OWN_WORK_MODE = {
+export const OWN_WORK_MODE: TaskMode = {
   id: 'own-work',
   chipLabel: 'Your work',
   icon: 'attach',
@@ -663,7 +733,7 @@ export const OWN_WORK_MODE = {
 };
 
 /** The job a draft starts with, or null. */
-export function ownWorkJobIn(text) {
+export function ownWorkJobIn(text: string | null | undefined): TaskModeSample | null {
   const sent = String(text || '').trim();
   return OWN_WORK_MODE.samples.find((j) => sent.startsWith(j.prompt)) ?? null;
 }
@@ -671,12 +741,12 @@ export function ownWorkJobIn(text) {
 // Material has to say something: a letter, a number or a symbol such as an
 // emoji (survey answers can be "👍 👎 👍"). Punctuation alone, like a ":" left
 // after a job, is not something to work on.
-const saysSomething = (text) => /[\p{L}\p{N}\p{S}]/u.test(text);
+const saysSomething = (text: string): boolean => /[\p{L}\p{N}\p{S}]/u.test(text);
 
 /** Whether a draft in the own-work mode carries something of the person's:
     an attachment, text after a job left exactly as placed, or, with no such
     job, any text: an edited job is the person's own request. */
-export function hasOwnMaterial(text, attachmentCount = 0) {
+export function hasOwnMaterial(text: string | null | undefined, attachmentCount = 0): boolean {
   if (attachmentCount > 0) return true;
   const sent = String(text || '').trim();
   const job = ownWorkJobIn(sent);
@@ -685,7 +755,7 @@ export function hasOwnMaterial(text, attachmentCount = 0) {
 
 /** The message the own-work mode sends: the job, or a generic first step when
     there is none, the start-now instruction, then the person's material. */
-export function composeOwnWorkMessage(text) {
+export function composeOwnWorkMessage(text: string | null | undefined): string {
   const sent = String(text || '').trim();
   const picked = ownWorkJobIn(sent);
   const lead = picked ? picked.prompt : OWN_WORK_LEAD;
@@ -700,7 +770,7 @@ export function composeOwnWorkMessage(text) {
    its id (console links, the featured list), so it stays English in the data
    and `sampleLabel` translates it for display. `instruction` and `prompt` are
    message text the agent reads, and are never translated. */
-const DISPLAY_FIELDS = ['pillLabel', 'chipLabel', 'chipNoun', 'placeholder', 'summary'];
+const DISPLAY_FIELDS = ['pillLabel', 'chipLabel', 'chipNoun', 'placeholder', 'summary'] as const;
 for (const mode of [...TASK_MODES, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE]) {
   for (const field of DISPLAY_FIELDS) {
     if (!(field in mode)) continue;
@@ -712,7 +782,7 @@ for (const mode of [...TASK_MODES, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE]) {
   }
 }
 // A start's words, the same way: taskModes.<mode id>.starts.<start id>.<field>.
-const translated = (target, field, key) => {
+const translated = <T extends object>(target: T, field: keyof T & string, key: string): void => {
   const english = target[field];
   Object.defineProperty(target, field, {
     enumerable: true,
@@ -722,7 +792,7 @@ const translated = (target, field, key) => {
 for (const mode of TASK_MODES) {
   for (const start of mode.starts ?? []) {
     const key = `taskModes.${mode.id}.starts.${start.id}`;
-    for (const field of ['label', 'description', 'placeholder', 'heading']) {
+    for (const field of ['label', 'description', 'placeholder', 'heading'] as const) {
       if (field in start) translated(start, field, `${key}.${field}`);
     }
     if (start.phoneFallback) translated(start.phoneFallback, 'label', `${key}.phoneFallback`);
@@ -741,7 +811,10 @@ for (const mode of TASK_MODES) {
 
 /** A start's fallback line in the current language, split around the name
     of the start it offers, so the caller can make that name a control. */
-export function fallbackLine(modeId, start) {
+export function fallbackLine(
+  modeId: string,
+  start: { id: string; fallback: TaskModeStartFallback },
+): { before: string; after: string; target: TaskModeStart | null } {
   const token = '\ue000';
   const line = i18n.t(`taskModes.${modeId}.starts.${start.id}.fallback`, {
     ns: 'chat', defaultValue: start.fallback.line, start: token,
@@ -751,21 +824,21 @@ export function fallbackLine(modeId, start) {
 }
 
 /** A use case's start by id, or null. */
-export function findStart(modeId, startId) {
+export function findStart(modeId: string | null | undefined, startId: string | null | undefined): TaskModeStart | null {
   const mode = TASK_MODES.find((m) => m.id === modeId);
   return mode?.starts?.find((s) => s.id === startId) ?? null;
 }
 
 /** The example a website link's start opens for a use case, with its heading:
     `{ sample, heading }`, or null where the start is not an example. */
-export function findArrival(modeId, startId) {
+export function findArrival(modeId: string | null | undefined, startId: string | null | undefined): TaskModeArrival | null {
   const arrivals = TASK_MODES.find((m) => m.id === modeId)?.arrivals;
-  return arrivals && Object.hasOwn(arrivals, String(startId)) ? arrivals[startId] : null;
+  return arrivals && Object.hasOwn(arrivals, String(startId)) ? arrivals[String(startId)] : null;
 }
 
 /** A sample's label in the current language: built-in samples by their mode
     and position, anything else as given. */
-export function sampleLabel(sample) {
+export function sampleLabel(sample: TaskModeSample): string {
   for (const mode of TASK_MODES) {
     const index = mode.samples.indexOf(sample);
     if (index >= 0) return i18n.t(`taskModes.${mode.id}.samples.${index}`, { ns: 'chat', defaultValue: sample.label });
@@ -776,14 +849,14 @@ export function sampleLabel(sample) {
 /** Whether a finished example invites the person's own data in place of
     the sample it made up. The cross-mode Examples list holds the same sample
     objects, so each of its entries answers by the mode it comes from. */
-export function exampleTakesOwnData(sample) {
+export function exampleTakesOwnData(sample: TaskModeSample): boolean {
   const mode = TASK_MODES.find((m) => m.samples.includes(sample));
   return Boolean(sample?.ownData ?? mode?.ownData);
 }
 
 /** The example a sent message starts from, or null. The message may carry
     the person's additions or the mode's instruction after the prompt. */
-export function exampleForMessage(text) {
+export function exampleForMessage(text: unknown): TaskModeSample | null {
   const sent = typeof text === 'string' ? text.trim() : '';
   if (!sent) return null;
   for (const mode of TASK_MODES) {
@@ -794,7 +867,7 @@ export function exampleForMessage(text) {
 }
 
 /** The mode and sample whose prompt is exactly `prompt`, or null. */
-export function findSampleByPrompt(prompt) {
+export function findSampleByPrompt(prompt: string): { mode: TaskMode; sample: TaskModeSample } | null {
   for (const mode of TASK_MODES) {
     const sample = mode.samples.find((s) => s.prompt === prompt);
     if (sample) return { mode, sample };
