@@ -301,14 +301,30 @@ export type SentBack = typeof SENT_BACK_MARKS[number];
 export const SIGN_OFF_GOES_ON = ['draft_pr', 'linear_ticket', 'own_work'] as const;
 export type SignOffGoesOn = typeof SIGN_OFF_GOES_ON[number];
 
+/** The pick the ask a Sign off opens would propose for its next agent
+ * (NextStagePick in cowork-server's cowork/factory/ask_records.py): the
+ * kind's opening with the signed-off agent's suggestion laid over it. Mode
+ * stays the work item's. */
+export interface NextStagePick {
+  harness: StartHarness;
+  launch_mode: ProposalLaunchMode | null;
+  model: string | null;
+  effort: string | null;
+  ultracode: boolean;
+}
+
 /** What a sign-off's answers lead to, as the sign-off opened (SignOffThen in
  * cowork-server's cowork/factory/ask_records.py): Sign off starts
- * `next_agent`, or the agent's own work goes on (`goes_on`), and Send back
- * runs `send_back_to` again, or isn't offered when that is null. */
+ * `next_agent`, on `next_pick` where the sidecar sends one, or the agent's
+ * own work goes on (`goes_on`), and Send back runs `send_back_to` again, or
+ * isn't offered when that is null. */
 export interface SignOffThen {
   next_agent: FlowAgent | null;
   goes_on: SignOffGoesOn | null;
   send_back_to: FlowAgent | null;
+  /** Set with `next_agent` alone. Null from an older sidecar, when no start
+   * could open on the kind's picks, and when this build can't read it. */
+  next_pick: NextStagePick | null;
 }
 
 export interface FactoryAsk {
@@ -367,12 +383,6 @@ export interface FactoryAsk {
      * when the sidecar sent none or this build can't read it, and the
      * buttons then keep Sign off's and Send back's own names. */
     then?: SignOffThen | null;
-    /** Set on a sign-off ask: the picks the agent suggested for the next
-     * agent (SuggestedPicks in cowork-server's cowork/factory/ask_records.py),
-     * each laid over the next agent's own pick where it isn't null. Null when
-     * it suggested none, while "Suggest each agent's picks" is off, and when
-     * this build can't read them. */
-    suggested?: SuggestedPick | null;
   } | null;
   /** The pick the user started the agent with, on a next-agent ask whose
    * Start recorded a go. Only the answers route sends it. */

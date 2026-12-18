@@ -439,11 +439,6 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   const shared = sharedContextRoute.exec(url.pathname);
   if (shared) return Response.json({ project_id: shared[1], enabled: false });
-  /* The picks a sign-off's next agent opens on, which its picks pill shows: Opus 5.5 at High. */
-  if (url.pathname.endsWith('/kind-of-work/prefill')) {
-    return Response.json({ prefill: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false,
-      mode: 'manual' }, prefill_source: 'kind_of_work_table' });
-  }
   const plan = libraryFolderPlanRoute.exec(url.pathname);
   if (plan && plan[1] === 'library-clash') {
     return Response.json({ detail: {
@@ -534,13 +529,19 @@ const reviewRow: AskAgentRow = { name: 'review-12', flow_agent: 'review', pick: 
 const coordinatorRow: AskAgentRow = { name: 'coord-1', flow_agent: 'coordinator' };
 const noop = () => {};
 const answerNothing = async () => {};
-/* Plan's sign-off in a work item that runs Build and Review: its row shows
-   the picks pill, Stop here, Revise plan and Start build ⌘↵. */
-const handoffAsk = (): FactoryAsk => ask('handoff-12', {
+/* Plan's sign-off in a work item that runs Build and Review, in the hand-off
+   board's order (3c): Revise plan · Stop here, a rule, then Build's picks
+   joined to Start build ⌘↵. Build's sign-off before its draft PR opens no
+   next agent, so Open draft PR stands alone after the rule. */
+const handoffAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('handoff-12', {
   kind: 'sign_off', source: 'sidecar', session_id: fixtureAgent.sessionId, agent_name: 'Plan', work_item_id: ITEM.id,
   summary: '# Add retry to the sync job\n\nRetry the fetch, and make the write safe to repeat.', opened_at: opened(4), opened_seq: 10, storeEpoch: 1,
-  handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false, then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work' } },
+  handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false, then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work',
+    next_pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false } } },
+  ...fields,
 });
+const draftPrHandoffAsk = (): FactoryAsk => handoffAsk({ agent_name: 'Build', summary: 'Retry the fetch, with the write made safe to repeat.',
+  handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true, then: { next_agent: null, goes_on: 'draft_pr', send_back_to: 'build', next_pick: null } } });
 const handoffSnapshot = snapshot({ work_items: [ITEM] });
 
 /* How a frame shows its asks: as the agent page's rows, the work item
@@ -584,6 +585,9 @@ function PlanCards() {
     <InboxSnapshotProvider key="handoff" value={handoffSnapshot}>
       <WorkItemActionsProvider value={{ close: noop }}>
         {frame('17 · Narrowest: the hand-off row', 300, [handoffAsk()], workItemPage)}
+        {frame('18 · The hand-off row', 680, [handoffAsk()], workItemPage)}
+        {frame('19 · The hand-off card', 556, [handoffAsk()], { layout: 'cards' })}
+        {frame('20 · Build’s hand-off before its draft PR', 680, [draftPrHandoffAsk()], workItemPage)}
       </WorkItemActionsProvider>
     </InboxSnapshotProvider>
   </main>;

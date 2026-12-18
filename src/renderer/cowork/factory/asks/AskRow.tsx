@@ -118,11 +118,11 @@ export function AskRow({ tone, icon, kind, text, label, title, description, note
   </div>;
 }
 
-/* A row's button, with its chord's hint, such as ⌘↵, or Ctrl↵ where the
-   chord is Ctrl+Enter. */
-/* A row's button from its card's action. A tooltip in words, such as "Sign
-   off Plan and start Build", shows as the button's title. */
-function RowButton({ action, primary = false, describedBy }: { action: ActionSpec; primary?: boolean; describedBy?: string }) {
+/** A row's button from its card's action, with its chord's hint, such as ⌘↵,
+ * or Ctrl↵ where the chord is Ctrl+Enter. A tooltip in words, such as "Sign
+ * off Plan and start Build", shows as the button's title. A sign-off's
+ * hand-off draws its primary with it too (HandOffActions). */
+export function RowButton({ action, primary = false, describedBy }: { action: ActionSpec; primary?: boolean; describedBy?: string }) {
   return <Button size="sm" variant={primary ? 'primary' : action.tone === 'danger' ? 'danger' : 'default'} disabled={action.disabled}
     title={typeof action.tooltip === 'string' ? action.tooltip : undefined}
     aria-busy={action.busy || undefined} aria-keyshortcuts={action.shortcut} aria-describedby={describedBy} onClick={action.onClick}>

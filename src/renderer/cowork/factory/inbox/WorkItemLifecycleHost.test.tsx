@@ -45,10 +45,13 @@ const findings: Partial<CloseCheck> = {
 };
 
 const closeHandoff = { session_id: 'build-12', sign_off_seq: 39, next_agent: 'review' as const, handoff_seq: 40 };
+/* A sign-off's Stop here, whose own confirm already asked to close the work item. */
+const confirmedAsk = { ask_id: 'sign-off-12', session_id: 'build-12' };
 
 function Single() {
   const actions = useWorkItemActions();
   return <><button onClick={() => actions.close?.([ids[0]], closeHandoff)}>Finish hand-off</button>
+    <button onClick={() => actions.close?.([ids[0]], undefined, confirmedAsk)}>Stop here</button>
     <button onClick={() => actions.drop?.([ids[0]])}>Drop first</button><button onClick={() => actions.reopen?.(ids[0])}>Reopen item</button></>;
 }
 function host(entries = latest, showPending = false, storeKey = 'account-a', live = true, inboxSnapshot: InboxSnapshot | null = null) {
@@ -567,6 +570,47 @@ function changesCheck(unpushed: UnpushedBranch[], files = true): Partial<CloseCh
     uncommitted_files: files ? [{ work_item_id: ids[0], repo: 'mindsdb/x', branch: 'fix/foo', path: 'scratch.txt' }] : [] };
 }
 const sent = () => vi.mocked(authFetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+
+/* Stop here's confirm is the only one when Close finds nothing but the open sign-off and the agent that asks it. */
+const signOffAsk = { work_item_id: ids[0], ask_id: 'sign-off-12', summary: 'Build waits for its sign-off' };
+const signingAgent = findings.running_agents![0];
+it('confirms the close of a Stop here with no dialog when its checks find only the sign-off and its agent, and stops that agent', async () => {
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], running_agents: [signingAgent], results: [items[0]] });
+  reply({ closed: true, results: [items[0]], running_agents: [signingAgent] });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2));
+  const [preview, confirm] = sent();
+  expect(preview).toEqual({ operation_id: expect.any(String) });
+  expect(confirm).toEqual({ ...preview, confirm: true, confirmation_token: 'checked-1', keep_branches: true });
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('build-12', 32, ids[0], preview.operation_id));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it.each<[string, Partial<CloseCheck>]>([
+  ['another running agent', { running_agents: [signingAgent, { ...signingAgent, session_id: 'review-12', name: 'Review', launch_seq: 33 }] }],
+  ['another open ask', { open_asks: [signOffAsk, { work_item_id: ids[0], ask_id: 'permission-12', summary: 'Build asks to run make' }] }],
+  ['uncommitted files', { uncommitted_files: findings.uncommitted_files }],
+  ['an unpushed branch', { unpushed_branches: [{ work_item_id: ids[0], repo: 'queue', branch: 'retry-a', commits: 1, compare_error: null }] }],
+])("still shows a Stop here's checks for %s, with the sign-off among them", async (_label, more) => {
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], running_agents: [signingAgent], results: [items[0]], ...more });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+  expect(await screen.findByRole('dialog')).toBeVisible();
+  expect(authFetch).toHaveBeenCalledOnce();
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
+
+it("shows the checks of a Stop here whose confirm comes back for another confirm, as Close's do", async () => {
+  const only: Partial<CloseCheck> = { needs_confirm: true, open_asks: [signOffAsk], running_agents: [signingAgent], results: [items[0]] };
+  reply({ ...only, confirmation_token: 'checked-1' });
+  reply({ ...only, confirmation_token: 'checked-2' });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+  expect(await screen.findByRole('dialog')).toBeVisible();
+  expect(authFetch).toHaveBeenCalledTimes(2);
+  expect(factoryLaunch.stop).not.toHaveBeenCalled();
+});
 
 it("reads each unpushed branch's commits and why Cowork could not compare it, and reads a missing reason as none", async () => {
   const rows = [branch(), branch({ branch: 'fix/bar', commits: 0, compare_error: 'remote_unreachable' }),

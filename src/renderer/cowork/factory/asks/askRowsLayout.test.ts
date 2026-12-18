@@ -34,36 +34,45 @@ const appStyles = readCss('src/renderer/styles.css');
 const startBox = readCss('src/renderer/cowork/factory/start/start-box.css');
 
 describe('the rows of open asks', () => {
-  it("draws the picks in the action row of Details, in a plan's Effort row and in a sign-off's picks pill and its popover as bordered pills, as on the card", () => {
+  it("draws the picks in the action row of Details, in a plan's Effort row and in a sign-off's picks popover as bordered pills, as on the card", () => {
     /* The rule's selector list ends with its combobox line, which also names the meta pills above it. */
     const picks = ':is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks, .factory-ask__next-picks-popup)';
     const pill = declarations(startBox, `${picks} [role="combobox"]`);
     expect(pill.get('border')).toBe('1px solid var(--line-2)');
     expect(pill.get('height')).toBe('30px');
     expect(pill.get('min-width')).toBe('0');
-    expect(startBox).toContain(`${picks} .meta-pill,\nbutton.meta-pill.factory-ask__next-picks,\n`);
+    expect(startBox).toContain(`${picks} .meta-pill,\n${picks} [role="combobox"] {`);
   });
 
-  /* A sign-off's row at its narrowest holds the picks pill, Stop here,
-     Revise plan and Start build ⌘↵ (the visual fixtures' 300 px hand-off
-     row). The controls wrap inside the row, and the pill shortens with an
-     ellipsis before any button does, so the row's last button stays inside
-     the row. */
-  it("keeps a sign-off's hand-off row inside the row at its narrowest: the pill shrinks and cuts its words", () => {
+  /* A sign-off's hand-off, as the hand-off board (3c) draws it: the way
+     back as quiet text in --ink-2, a rule, then the picks pill and the
+     primary joined in one accent box with a 45% accent rule between them.
+     At its narrowest (the visual fixtures' 300 px hand-off row) the row's
+     controls wrap inside the row, and the pair's and the pill's words end in
+     an ellipsis while the primary keeps its width, so it stays inside the row. */
+  it("draws a sign-off's hand-off as the board's joined control, and keeps it inside the row at its narrowest", () => {
     const controls = declarations(asks, ':where(.factory-ask-rows) .factory-ask-row__controls');
     expect(controls.get('flex-wrap')).toBe('wrap');
     expect(controls.get('max-width')).toBe('100%');
-    const pill = declarations(asks, '.factory-ask__next-picks');
-    expect(pill.get('flex')).toBe('0 1 auto');
-    expect(pill.get('min-width')).toBe('0');
-    expect(pill.get('max-width')).toBe('100%');
-    expect(pill.get('overflow')).toBe('hidden');
+    const handOff = declarations(asks, '.factory-ask__handoff');
+    expect(handOff.get('min-width')).toBe('0');
+    expect(handOff.get('max-width')).toBe('100%');
+    expect(declarations(asks, '.factory-ask__way-back').get('min-width')).toBe('0');
+    expect(declarations(asks, '.factory-ask__way-back .btn.subtle').get('color')).toBe('var(--ink-2)');
+    const rule = declarations(asks, '.factory-ask__handoff-rule');
+    expect([rule.get('width'), rule.get('height'), rule.get('background')]).toEqual(['1px', '18px', 'var(--line-2)']);
+    const forward = declarations(asks, '.factory-ask__way-forward');
+    expect([forward.get('flex'), forward.get('min-width')]).toEqual(['0 1 auto', '0']);
+    const primary = declarations(asks, '.factory-ask__way-forward > .btn.primary');
+    expect(primary.get('flex')).toBe('none');
+    expect(primary.get('border-left-color')).toBe('color-mix(in srgb, var(--accent) 45%, transparent)');
+    expect([primary.get('border-top-left-radius'), primary.get('border-bottom-left-radius')]).toEqual(['0', '0']);
+    const pill = declarations(asks, '.factory-ask__way-forward > button.meta-pill.factory-ask__next-picks');
+    expect([pill.get('flex'), pill.get('min-width'), pill.get('overflow')]).toEqual(['0 1 auto', '0', 'hidden']);
+    expect([pill.get('border'), pill.get('border-right'), pill.get('height')]).toEqual(['1px solid var(--accent)', '0', '28px']);
     const text = declarations(asks, '.factory-ask__next-picks-text');
-    expect(text.get('min-width')).toBe('0');
-    expect(text.get('overflow')).toBe('hidden');
-    expect(text.get('text-overflow')).toBe('ellipsis');
-    expect(text.get('white-space')).toBe('nowrap');
-    expect(declarations(asks, '.factory-ask__next-picks-slot').get('min-width')).toBe('0');
+    expect([text.get('min-width'), text.get('overflow'), text.get('text-overflow'), text.get('white-space')])
+      .toEqual(['0', 'hidden', 'ellipsis', 'nowrap']);
   });
   it('shows four 44 px rows and scrolls a fifth', () => {
     const list = declarations(asks, '.factory-ask-rows__list');

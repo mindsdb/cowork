@@ -220,6 +220,7 @@
       "action": "ここで終了",
       "title": "ここで終了しますか？",
       "skips": "{count, plural, other {{stages}は実行されません。}}",
+      "stage": "{agent}",
       "closesPlan": "作業項目は閉じられ、ページには{agent}のプランが残ります。",
       "closes": "作業項目は閉じられます。",
       "keepWorking": "作業を続ける",

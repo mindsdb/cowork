@@ -713,14 +713,51 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 :where(.factory-ask-rows) .factory-ask-row:not([data-tagged]) .factory-ask-row__note { margin-inline-end: auto; }
 .factory-ask-rows .factory-ask-row .factory-ask-row__note { flex-grow: 1; }
 :where(.factory-ask-rows) .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
-/* A sign-off's next stage's picks pill, "Build · Opus 5.5 · High", on its
-   row, in its card's action bar and in its Details. It shortens before the
-   buttons do, its words ending in an ellipsis, so the row's last button
-   stays inside the row at its narrowest. */
-.factory-ask__next-picks { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; }
+/* A sign-off's hand-off (HandOffActions) on its row, its card and its
+   Details, as the hand-off board (3c) draws it: the way back, Revise and
+   Stop here, as one quiet pair in --ink-2 parted by a dot, then a rule, then
+   the way forward, the next stage's picks pill joined to the primary in one
+   accent box, with a 45% accent rule between the two. At the row's
+   narrowest the group takes its own line under the row's line, and the
+   words of the pair and of the pill end in an ellipsis before the primary
+   gives way, so the primary stays inside the row. */
+.factory-ask__handoff { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; max-width: 100%; }
+.factory-ask__way-back { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.factory-ask__way-back .btn.subtle { padding: 0 8px; color: var(--ink-2); font-weight: 500; }
+.factory-ask__way-back .btn.subtle:hover { color: var(--ink); }
+.factory-ask__way-back-dot { flex: none; color: var(--ink-4); }
+.factory-ask__handoff-rule { flex: none; width: 1px; height: 18px; margin: 0 6px; background: var(--line-2); }
+.factory-ask__way-forward { display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.factory-ask__way-forward > .btn.primary {
+  flex: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+/* Over the Details row's bordered pill (start-box.css). */
+.factory-ask__way-forward > button.meta-pill.factory-ask__next-picks {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  gap: 6px;
+  overflow: hidden;
+  border: 1px solid var(--accent);
+  border-right: 0;
+  border-radius: var(--r) 0 0 var(--r);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.factory-ask__way-forward > button.meta-pill.factory-ask__next-picks:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--ink);
+}
+.factory-ask__way-forward > button.meta-pill.factory-ask__next-picks > svg { flex: none; color: var(--ink-3); }
 .factory-ask__next-picks-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* In an action bar the pill leads, at the right end of the bar's leading slot, beside the buttons. */
-.factory-ask__next-picks-slot { display: flex; justify-content: flex-end; min-width: 0; }
 /* The pill's popover holds the Start box's picks (StartPicks). */
 .factory-ask__next-picks-popup {
   display: flex;

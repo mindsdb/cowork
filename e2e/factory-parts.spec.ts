@@ -699,19 +699,36 @@ test.describe("a Claude Code agent's own plan and question", () => {
     }
   });
 
-  test('a 300px hand-off row keeps its picks pill, Stop here, Revise plan and Start build inside the row', async ({ page }) => {
+  /* The hand-off board's order (3c): Revise plan · Stop here, a rule, then
+     Build's picks joined to Start build ⌘↵, then the row's Details. */
+  test('a 300px hand-off row keeps Revise plan · Stop here and the picks joined to Start build in order inside the row, and cuts only words', async ({ page }) => {
     await openAgent(page, '?case=plan-cards');
     const row = page.locator('[data-state="17 · Narrowest: the hand-off row"] .factory-ask-row');
     const pill = row.getByRole('button', { name: /’s picks: / });
-    await expect(pill).toContainText('Build · Opus 5.5 · High');
+    await expect(pill).toContainText('Claude · Opus 5.5 · High');
     const bounds = await box(row);
-    for (const name of [/’s picks: /, 'Stop here', 'Revise plan', /^Start build/, 'Details']) {
+    const parts: Awaited<ReturnType<typeof box>>[] = [];
+    for (const name of ['Revise plan', 'Stop here', /’s picks: /, /^Start build/, 'Details']) {
       const button = row.getByRole('button', { name });
       await expect(button).toBeVisible();
-      const { x, width } = await box(button);
-      expect.soft(x, String(name)).toBeGreaterThanOrEqual(bounds.x);
-      expect.soft(x + width, String(name)).toBeLessThanOrEqual(bounds.x + bounds.width);
+      const part = await box(button);
+      expect.soft(part.x, String(name)).toBeGreaterThanOrEqual(bounds.x);
+      expect.soft(part.x + part.width, String(name)).toBeLessThanOrEqual(bounds.x + bounds.width);
+      parts.push(part);
     }
+    /* Left to right on one line: the way back, then the way forward, joined. */
+    const [revise, stop, picks, start] = parts;
+    expect(revise.x + revise.width).toBeLessThanOrEqual(stop.x);
+    expect(stop.x + stop.width).toBeLessThan(picks.x);
+    expect(start.x).toBeCloseTo(picks.x + picks.width, 0);
+    expect(start.y).toBeCloseTo(picks.y, 0);
+    /* The words shrink with an ellipsis, and the primary keeps its own. */
+    for (const words of [row.locator('.factory-ask__next-picks-text'), ...await row.locator('.factory-ask__way-back .truncate').all()]) {
+      await expect(words).toHaveCSS('text-overflow', 'ellipsis');
+      await expect(words).toHaveCSS('white-space', 'nowrap');
+    }
+    const startButton = row.getByRole('button', { name: /^Start build/ });
+    expect(await startButton.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   });
 
   /* The tag, the state and the buttons once took the whole row, and the words

@@ -156,6 +156,7 @@
       "action": "Fermati qui",
       "title": "Fermarsi qui?",
       "skips": "{count, plural, one {{stages} non partirà.} other {{stages} non partiranno.}}",
+      "stage": "{agent}",
       "closesPlan": "L’elemento di lavoro si chiude e la sua pagina conserva il piano di {agent}.",
       "closes": "L’elemento di lavoro si chiude.",
       "keepWorking": "Continua a lavorare",

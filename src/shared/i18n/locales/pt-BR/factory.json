@@ -156,6 +156,7 @@
       "action": "Parar aqui",
       "title": "Parar aqui?",
       "skips": "{count, plural, one {{stages} não será executada.} other {{stages} não serão executadas.}}",
+      "stage": "{agent}",
       "closesPlan": "O item de trabalho é fechado, e a página dele mantém o plano de {agent}.",
       "closes": "O item de trabalho é fechado.",
       "keepWorking": "Continuar trabalhando",

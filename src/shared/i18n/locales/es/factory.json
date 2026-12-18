@@ -156,6 +156,7 @@
       "action": "Detener aquí",
       "title": "¿Detener aquí?",
       "skips": "{count, plural, one {{stages} no se ejecutará.} other {{stages} no se ejecutarán.}}",
+      "stage": "{agent}",
       "closesPlan": "El elemento de trabajo se cierra y su página conserva el plan de {agent}.",
       "closes": "El elemento de trabajo se cierra.",
       "keepWorking": "Seguir trabajando",

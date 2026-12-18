@@ -7,7 +7,7 @@ import { approvablePlan, FactoryAskCard } from './FactoryAskCard';
 import { factoryLaunch } from '../../../platform/host';
 import { ENGINE_WITHDRAWALS, EVENT_SOURCES, FINAL_HANDOFF_WITHDRAWAL, FLOW_AGENTS, NO_CODE_FLOW_AGENTS, type CloseHandoff, type FlowAgent, type WorkKind } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
-import { type AskOption, type FactoryAsk, type RuleItem, type SignOffThen } from './types';
+import { type AskOption, type FactoryAsk, type NextStagePick, type RuleItem, type SignOffThen } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { askRow, closeDetails, openDetails } from './askRowsTesting';
 import * as factoryRead from '../factoryRead';
@@ -15,8 +15,6 @@ import { parseInboxSnapshot } from '../inbox/inboxModel';
 import english from '../../../../shared/i18n/locales/en/factory.json';
 import * as signOffStarts from './signOffStarts';
 import { forgetStopHereWaits, STOP_HERE_CLOSE_WAIT_MS } from './stopHereWaits';
-import type { SuggestedPick } from '../start/suggestedPick';
-import * as startRequest from '../start/startRequest';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { snapshot, workItem } from '../inbox/inboxFixtures';
 import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
@@ -2398,10 +2396,13 @@ describe('a question of more than one line', () => {
    and Send back lead to, its Sign off starts the next agent in one click,
    and after Plan, Build and Debug it offers Stop here. */
 describe('a sign-off that says what it leads to', () => {
-  const then = (fields: Partial<SignOffThen> = {}): SignOffThen => ({ next_agent: 'build', goes_on: null, send_back_to: 'start_work', ...fields });
-  const signOff = (flowAgent: FlowAgent, fields: Partial<SignOffThen> = {}, suggested: SuggestedPick | null = null): FactoryAsk => ({
+  /* The pick the sidecar says the next agent's ask would propose. */
+  const NEXT_PICK: NextStagePick = { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false };
+  const then = (fields: Partial<SignOffThen> = {}): SignOffThen => ({ next_agent: 'build', goes_on: null, send_back_to: 'start_work',
+    next_pick: fields.next_agent === null ? null : NEXT_PICK, ...fields });
+  const signOff = (flowAgent: FlowAgent, fields: Partial<SignOffThen> = {}): FactoryAsk => ({
     ...base, grant: null, kind: 'sign_off', opened_seq: 16, summary: 'Draft for the docs.',
-    handoff: { kind: 'sign_off', flow_agent: flowAgent, report_written: true, then: then(fields), suggested } });
+    handoff: { kind: 'sign_off', flow_agent: flowAgent, report_written: true, then: then(fields) } });
   /* The asks as the work item's page shows them: in a work item of `kind`, which the window can close, with the
      close the sidecar offers at its hand-off, if any. */
   const page = (asks: FactoryAsk[], { kind = 'small_fix', close = vi.fn(), offered = null }:
@@ -2417,8 +2418,8 @@ describe('a sign-off that says what it leads to', () => {
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
   }
   const TIMED_OUT = 'Plan is signed off, but the work item didn’t close. Close it from its page.';
-  const opening = (effort = 'high') => ({ prefill: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort,
-    ultracode: false, mode: 'manual' }, prefill_source: 'kind_of_work_table' } as const);
+  /* What Stop here's close passes so its checks pass over the sign-off and its agent. */
+  const CONFIRMED = { ask_id: 'first', session_id: 'start-12' };
   const pill = () => screen.getByRole('button', { name: /’s picks: / });
   /* An answer a test queued to fail and never sent fails no later test. */
   afterEach(() => { signOffStarts.forgetSignOffStarts(); forgetStopHereWaits(); onAnswer.mockReset(); });
@@ -2434,7 +2435,6 @@ describe('a sign-off that says what it leads to', () => {
     ["PR review's own work", 'pr_review', { next_agent: null, goes_on: 'own_work', send_back_to: null }, 'Post review'],
     ["another agent's own work", 'build', { next_agent: null, goes_on: 'own_work' }, 'Sign off'],
   ])('names its primary for %s, with ⌘↵', (_label, flowAgent, fields, label) => {
-    vi.spyOn(startRequest, 'readStartPrefill').mockResolvedValue(opening());
     render(page([signOff(flowAgent, fields)]));
     const primary = screen.getByRole('button', { name: label });
     expect(primary).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
@@ -2444,7 +2444,6 @@ describe('a sign-off that says what it leads to', () => {
   it.each<[FlowAgent, string, string]>([
     ['start_work', 'Revise plan', 'Plan'], ['build', 'Revise build', 'Build'], ['debug', 'Revise debug', 'Debug'], ['review', 'Revise review', 'Review'],
   ])('names Send back for the stage it runs again (%s) and its four-line note box for it', async (sendBackTo, label, agent) => {
-    vi.spyOn(startRequest, 'readStartPrefill').mockResolvedValue(opening());
     render(page([signOff('build', { next_agent: 'review', send_back_to: sendBackTo })]));
     expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: label }));
@@ -2458,7 +2457,6 @@ describe('a sign-off that says what it leads to', () => {
   });
 
   it('offers no Send back where `then` names no stage to run again', () => {
-    vi.spyOn(startRequest, 'readStartPrefill').mockResolvedValue(opening());
     render(page([signOff('build', { next_agent: 'review', send_back_to: null })]));
     expect(screen.getByRole('button', { name: 'Start review' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: /^(Send back|Revise)/ })).toBeNull();
@@ -2470,7 +2468,6 @@ describe('a sign-off that says what it leads to', () => {
     ['small_fix', 'build', 'Review won’t run.', 'The work item closes.'],
     ['debug', 'debug', 'Review won’t run.', 'The work item closes.'],
   ])("in a %s work item, confirms %s's Stop here with the stages it skips, and Keep working sends nothing", async (kind, flowAgent, skips, closes) => {
-    vi.spyOn(startRequest, 'readStartPrefill').mockResolvedValue(opening());
     const close = vi.fn<LifecycleActions['close']>();
     render(page([signOff(flowAgent, { next_agent: flowAgent === 'start_work' ? (kind === 'debug' ? 'debug' : 'build') : 'review' })], { kind, close }));
     await userEvent.click(screen.getByRole('button', { name: 'Stop here' }));
@@ -2486,7 +2483,6 @@ describe('a sign-off that says what it leads to', () => {
   });
 
   it('signs off with no start of the next agent, then closes with the close the sidecar offers at that hand-off', async () => {
-    vi.spyOn(startRequest, 'readStartPrefill').mockResolvedValue(opening());
     const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
     const close = vi.fn<LifecycleActions['close']>();
     const view = render(page([signOff('start_work')], { close }));
@@ -2499,7 +2495,7 @@ describe('a sign-off that says what it leads to', () => {
     view.rerender(page([signOff('start_work')], { close, offered: { ...OFFERED, next_agent: 'debug' } }));
     expect(close).not.toHaveBeenCalled();
     view.rerender(page([signOff('start_work')], { close, offered: OFFERED }));
-    await waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(['12'], OFFERED));
+    await waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(['12'], OFFERED, CONFIRMED));
     /* The wait ended, so a later snapshot closes nothing more. */
     view.rerender(page([signOff('start_work')], { close, offered: { ...OFFERED, handoff_seq: 19 } }));
     expect(close).toHaveBeenCalledOnce();
@@ -2507,7 +2503,6 @@ describe('a sign-off that says what it leads to', () => {
   });
 
   it('closes nothing when the sidecar offers no close in time, and says so until dismissed', async () => {
-    vi.spyOn(startRequest, 'readStartPrefill').mockResolvedValue(opening());
     const close = vi.fn<LifecycleActions['close']>();
     const view = render(page([signOff('start_work')], { close }));
     await userEvent.click(screen.getByRole('button', { name: 'Stop here' }));
@@ -2528,7 +2523,6 @@ describe('a sign-off that says what it leads to', () => {
   });
 
   it("shows a failed Sign off's line on the card and closes nothing", async () => {
-    vi.spyOn(startRequest, 'readStartPrefill').mockResolvedValue(opening());
     const close = vi.fn<LifecycleActions['close']>();
     onAnswer.mockRejectedValueOnce(new Error('offline'));
     const view = render(page([signOff('start_work')], { close }));
@@ -2543,12 +2537,28 @@ describe('a sign-off that says what it leads to', () => {
     const close = vi.fn<LifecycleActions['close']>();
     render(page([signOff('build', { next_agent: null, goes_on: 'draft_pr', send_back_to: 'build' })], { close }));
     await stopHere();
-    expect(close).toHaveBeenCalledExactlyOnceWith(['12']);
+    expect(close).toHaveBeenCalledExactlyOnceWith(['12'], undefined, CONFIRMED);
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
+  /* The hand-off board's order (3c), on the card. */
+  it('draws Revise plan · Stop here, a rule, then the picks joined to Start build on the card, and Open draft PR alone where no next agent starts', async () => {
+    const view = render(page([signOff('start_work')]));
+    await waitFor(() => expect(pill()).toHaveTextContent('Claude · Opus 5.5 · High'));
+    const card = document.querySelector<HTMLElement>('.code-decision-tray__actions')!;
+    expect(within(card).getAllByRole('button').map(button => button.textContent))
+      .toEqual(['Revise plan', 'Stop here', 'Claude · Opus 5.5 · High', 'Start build⌘↵']);
+    expect(card.querySelector('.factory-ask__way-forward')).toContainElement(screen.getByRole('button', { name: 'Start build' }));
+    view.rerender(page([signOff('build', { next_agent: null, goes_on: 'draft_pr', send_back_to: 'build' })]));
+    expect(screen.queryByRole('button', { name: /’s picks/ })).toBeNull();
+    expect(document.querySelector('.factory-ask__way-forward')).toBeNull();
+    const primary = screen.getByRole('button', { name: 'Open draft PR' });
+    expect(primary).toHaveClass('primary');
+    expect(primary.parentElement).toHaveClass('factory-ask__handoff');
+    expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Revise build', 'Stop here', 'Open draft PR⌘↵']);
+  });
+
   it("offers no Stop here after Review, nor while the work item's kind is unknown", () => {
-    vi.spyOn(startRequest, 'readStartPrefill').mockResolvedValue(opening());
     const view = render(page([signOff('review', { next_agent: null, goes_on: 'own_work', send_back_to: 'build' })]));
     expect(screen.getByRole('button', { name: 'Ask for reviews' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Stop here' })).toBeNull();
@@ -2557,72 +2567,65 @@ describe('a sign-off that says what it leads to', () => {
     expect(screen.queryByRole('button', { name: 'Stop here' })).toBeNull();
   });
 
-  it("records the next agent's start before Sign off, on the pick the untouched pill shows", async () => {
-    const prefill = vi.spyOn(startRequest, 'readStartPrefill').mockResolvedValue(opening());
+  it("opens the pill on the sidecar's next pick, and records exactly that pick before Sign off when the pill is untouched", async () => {
     const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
     const drop = vi.spyOn(signOffStarts, 'dropSignOffStart');
-    render(page([signOff('start_work')]));
-    await waitFor(() => expect(pill()).toHaveTextContent('Build · Opus 5.5 · High'));
-    expect(pill()).toHaveAccessibleName('Build’s picks: Build · Opus 5.5 · High');
-    expect(prefill).toHaveBeenCalledWith('demo', 'small_fix', expect.any(AbortSignal), undefined);
+    const mindsHub: NextStagePick = { harness: 'claude_code', launch_mode: 'mindshub', model: 'claude-sonnet-5-5', effort: 'medium', ultracode: true };
+    render(page([signOff('start_work', { next_pick: mindsHub })]));
+    expect(pill()).toHaveTextContent('Claude · Sonnet 5.5 · Medium · Ultracode');
+    expect(pill()).toHaveAccessibleName('Build’s picks: Claude · Sonnet 5.5 · Medium · Ultracode');
     await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
     expect(request).toHaveBeenCalledExactlyOnceWith({ ask_id: 'first', project_id: 'demo', work_item_id: '12', session_id: 'start-12',
-      next_agent: 'build', pick: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false } });
+      next_agent: 'build', pick: mindsHub });
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'sign_off', opened_seq: 16 });
     expect(request.mock.invocationCallOrder[0]).toBeLessThan(onAnswer.mock.invocationCallOrder[0]);
     expect(drop).not.toHaveBeenCalled();
   });
 
-  it("opens the pill on the signed-off agent's suggestion over the kind's pick, and starts on it", async () => {
-    vi.spyOn(startRequest, 'readStartPrefill').mockResolvedValue(opening());
+  it('names the stage alone on a pill that stays off, and leaves the pick to the sidecar, where the sidecar sent no next pick', async () => {
     const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
-    render(page([signOff('start_work', {}, { harness: null, model: 'claude-sonnet-5-5', effort: 'medium', ultracode: null })]));
-    await waitFor(() => expect(pill()).toHaveTextContent('Build · Sonnet 5.5 · Medium'));
-    await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
-    expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      pick: { harness: 'claude_code', model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false } }));
-  });
-
-  it('names no pick while the pill shows none, before its read lands', async () => {
-    vi.spyOn(startRequest, 'readStartPrefill').mockReturnValue(new Promise<never>(() => {}));
-    const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
-    render(page([signOff('start_work', {}, { harness: null, model: 'claude-sonnet-5-5', effort: 'medium', ultracode: null })]));
-    expect(pill()).toHaveTextContent(/^Build$/);
-    expect(pill()).toBeDisabled();
+    render(page([signOff('start_work', { next_pick: null })]));
+    const off = screen.getByRole('button', { name: 'Build’s picks' });
+    expect(off).toHaveTextContent(/^Build$/);
+    expect(off).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
     expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ next_agent: 'build', pick: null }));
   });
 
-  it("reads a sign-off's suggested picks, and ones this build can't read as none", () => {
-    const suggested = (value: unknown) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [{ ...signOff('start_work'),
-      handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true, then: then(), suggested: value as SuggestedPick } }] })
-      .open_asks[0].handoff?.suggested;
-    expect(suggested({ harness: 'codex_tab', model: 'gpt-6', effort: 'high', ultracode: false }))
-      .toEqual({ harness: 'codex_tab', model: 'gpt-6', effort: 'high', ultracode: false });
-    expect(suggested({ effort: 'low' })).toEqual({ harness: null, model: null, effort: 'low', ultracode: null });
-    expect([suggested(undefined), suggested(null), suggested({ harness: 'vim' }), suggested({ effort: 3 }), suggested({ ultracode: 'yes' })])
-      .toEqual([null, null, null, null, null]);
+  it("reads a sign-off's next pick, an unreadable one as none with the rest of `then` kept, and none without a next agent", () => {
+    const parsed = (fields: Record<string, unknown>) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [{ ...signOff('start_work'),
+      handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true,
+        then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', ...fields } } }] }).open_asks[0].handoff?.then;
+    expect(parsed({ next_pick: { harness: 'codex_engine', launch_mode: null, model: 'gpt-6', effort: 'high', ultracode: false } })?.next_pick)
+      .toEqual({ harness: 'codex_engine', launch_mode: null, model: 'gpt-6', effort: 'high', ultracode: false });
+    expect(parsed({ next_pick: { harness: 'claude_code', launch_mode: 'mindshub', model: 'claude-opus-5-5', effort: 'high', ultracode: true } })?.next_pick)
+      .toEqual({ harness: 'claude_code', launch_mode: 'mindshub', model: 'claude-opus-5-5', effort: 'high', ultracode: true });
+    /* An absent pick, as an older sidecar sends, and one this build can't read keep `then`. */
+    expect(parsed({})).toEqual({ next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: null });
+    for (const unreadable of [{ harness: 'vim', model: null, effort: null, ultracode: false }, { harness: 'claude_code', launch_mode: 'cloud' },
+      { harness: 'claude_code', effort: 3 }, { harness: 'claude_code', ultracode: 'yes' }, 'claude_code']) {
+      expect(parsed({ next_pick: unreadable })).toEqual({ next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: null });
+    }
+    expect(parsed({ next_agent: null, goes_on: 'draft_pr', next_pick: { harness: 'claude_code', ultracode: false } })?.next_pick).toBeNull();
   });
 
   it('records the pick the user chose in the pill', async () => {
     /* The pill's picks change only in a shell that runs Claude Code, as the Start box's do. */
     vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
-    vi.spyOn(startRequest, 'readStartPrefill').mockResolvedValue(opening());
     const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
     render(page([signOff('start_work')]));
-    await waitFor(() => expect(pill()).toBeEnabled());
+    expect(pill()).toBeEnabled();
     await userEvent.click(pill());
     await userEvent.click(await screen.findByRole('button', { name: 'Effort' }));
     await userEvent.click(await screen.findByRole('menuitemradio', { name: /^Low/ }));
-    await waitFor(() => expect(pill()).toHaveTextContent('Build · Opus 5.5 · Low'));
+    await waitFor(() => expect(pill()).toHaveTextContent('Claude · Opus 5.5 · Low'));
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
     expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ next_agent: 'build',
-      pick: expect.objectContaining({ model: 'claude-opus-5-5', effort: 'low', ultracode: false }) }));
+      pick: expect.objectContaining({ harness: 'claude_code', model: 'claude-opus-5-5', effort: 'low', ultracode: false }) }));
   });
 
   it("drops the recorded start when the Sign off doesn't go through", async () => {
-    vi.spyOn(startRequest, 'readStartPrefill').mockResolvedValue(opening());
     const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
     const drop = vi.spyOn(signOffStarts, 'dropSignOffStart');
     onAnswer.mockRejectedValueOnce(new Error('offline'));

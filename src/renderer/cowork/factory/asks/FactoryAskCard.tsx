@@ -63,7 +63,7 @@ import { useWorkItemActions } from '../keys/workItemActions';
 import { dropSignOffStart, requestSignOffStart, type SignOffStartRequest } from './signOffStarts';
 import { startStopHereWait, StopHereScope } from './stopHereWaits';
 import {
-  NextPicksPill, reviseLabel, reviseNote, signOffLabel, signOffTooltip, StopHereDialog, stopHereSkips, useNextStagePick,
+  HandOffActions, NextPicksPill, reviseLabel, reviseNote, signOffLabel, signOffTooltip, StopHereDialog, stopHereSkips, type HandOff,
 } from './SignOffControls';
 import './ask-cards.css';
 import '../start/start-box.css';
@@ -615,13 +615,11 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   /* The work item's kind of work, as the Inbox's snapshot holds it, which orders its stages. */
   const workKind = useInboxSnapshot()?.work_items.find(item => item.id === ask.work_item_id)?.work_kind ?? null;
   /* The next stage's picks pill shows the pick the Sign off starts the next
-     agent on: the one the user chose in it, else the one it opens on, with
-     the signed-off agent's suggestion (useNextStagePick). Null while the
-     window holds neither. */
+     agent on: the one the user chose in it, else the one the sidecar says
+     the opened ask would propose (`then.next_pick`). Null where the sidecar
+     sent none, and the sidecar then decides the pick. */
   const [chosenNextPick, setChosenNextPick] = useState<FactoryStartPick | null>(null);
-  const signOffSuggested = ask.handoff?.kind === 'sign_off' ? ask.handoff.suggested ?? null : null;
-  const nextOpeningPick = useNextStagePick(nextAgent ? ask.project_id : null, workKind, signOffSuggested, { models, modelMeta });
-  const shownNextPick = chosenNextPick ?? nextOpeningPick;
+  const shownNextPick = chosenNextPick ?? (nextAgent ? signOffThen?.next_pick ?? null : null);
   const { close: closeWorkItem } = useWorkItemActions();
   const stopHereScope = useContext(StopHereScope);
   const [stopping, setStopping] = useState(false);
@@ -816,8 +814,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   /* Sign off, and the next agent's start it leads to: the click records that
      start right before it sends Sign off, on the pick the picks pill shows,
      and drops it when the Sign off doesn't go through (signOffStarts). The
-     start names no pick only while the pill shows none, before its read
-     lands, and the sidecar then opens the next agent on its own. A sign-off
+     start names no pick only where the sidecar sent no `next_pick`, and the
+     sidecar then opens the next agent on its own pick. A sign-off
      that leads to no next agent sends Sign off alone. */
   async function signOff(body: AskAnswer) {
     if (!sendable()) return;
@@ -919,14 +917,15 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      Sign off shows its failure here and closes nothing. Where the agent's
      own work goes on after its Sign off (`goes_on`), such as Build's draft
      PR, a Sign off would start that work, so Stop here signs nothing off and
-     closes the work item through its page's Close, whose checks run as they
-     do for Close (WorkItemLifecycleHost). */
+     closes the work item through its page's Close. Either close's checks
+     pass over this ask and its agent, which Stop here's confirm already
+     covers, and show for anything else (ConfirmedAsk). */
   async function stopHere() {
     setStopping(false);
     const { work_item_id: workItemId, session_id: sessionId } = ask;
     if (!workItemId || handoff?.kind !== 'sign_off') return;
     if (!nextAgent) {
-      closeWorkItem?.([workItemId]);
+      closeWorkItem?.([workItemId], undefined, { ask_id: ask.ask_id, session_id: sessionId });
       return;
     }
     if (!sessionId || !openedSeq || stopHereScope === null) return;
@@ -936,10 +935,14 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   }
   const stopHereConfirm = stopping && open && handoff?.kind === 'sign_off' && stopHereSkipped.length > 0
     ? <StopHereDialog flowAgent={handoff.flow_agent} skips={stopHereSkipped} onConfirm={() => void stopHere()} onCancel={() => setStopping(false)} /> : null;
-  /* The next stage's picks pill, beside the primary where Sign off starts the next agent. */
+  /* The next stage's picks pill, joined to the primary where Sign off starts the next agent. */
   const nextPicks = nextAgent && !tabOnly && !ask.secret ? <NextPicksPill agent={nextAgent} pick={shownNextPick}
     onPick={setChosenNextPick} disabled={!canAnswer} models={models} modelMeta={modelMeta} /> : null;
   const actions: ActionBarProps = {};
+  /* A sign-off's buttons where `then` names what they lead to, which the
+     card, its row and its Details draw in the hand-off's order
+     (HandOffActions). `actions` still holds them for the keys and the rest. */
+  let handOff: HandOff | null = null;
   /* Whether the secondary action sends a sign-off back, or a Codex tab
      writer's plan with Keep planning, so the note box shows. */
   let sendsBack = false;
@@ -1087,7 +1090,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
           onClick: () => editingNote ? void send({ decision: 'send_back', opened_seq: openedSeq, note }) : setEditingNote(true) };
       }
       if (stopHereSkipped.length > 0) actions.tertiary = { label: t('handoff.stopHere.action'), disabled: !canAnswer, onClick: () => setStopping(true) };
-      if (nextPicks) actions.leading = <div className="factory-ask__next-picks-slot">{nextPicks}</div>;
+      if (signOffThen) handOff = { revise: actions.secondary ?? null, stopHere: actions.tertiary ?? null, picks: nextPicks, primary: actions.primary };
     }
   }
 
@@ -1661,9 +1664,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        a send-back's note and Remember's rule wait in Details. A Claude Code
        agent's plan offers Approve plan, with the input the user typed in
        Details, and Keep planning waits in Details. A sign-off whose `then`
-       the sidecar sent carries its next stage's picks pill, Stop here,
-       Revise, which opens its note in Details, and the primary named for the
-       next stage, whose one click signs off and starts it. Plan's draft with
+       the sidecar sent carries its hand-off's buttons (HandOffActions):
+       Revise, which opens its note in Details, Stop here, and the primary
+       named for the next stage, joined to that stage's picks pill, whose one
+       click signs off and starts it. Plan's draft with
        no `then` offers no Sign off on its row: its row's Review and sign off
        opens Details, where the draft shows and Sign off waits. */
     const typed = pageQuestion || ask.kind === 'question';
@@ -1706,14 +1710,9 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       ? (resend ? <Button size="sm" onClick={() => { if (lastAnswer.current) answerAgain(lastAnswer.current); }}>{t('asks.rows.retry')}</Button>
         : !failedAnswer && !failedStart?.antonRefusal && <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>)
       : <>
-        {namedSignOff && <>
-          {nextPicks}
-          {actions.tertiary && <Button size="sm" variant="subtle" disabled={actions.tertiary.disabled} aria-describedby={describedBy}
-            onClick={actions.tertiary.onClick}>{actions.tertiary.label}</Button>}
-          {sendsBack && actions.secondary && <Button size="sm" disabled={!canAnswer} aria-describedby={describedBy}
-            onClick={reviseInDetails}>{actions.secondary.label}</Button>}
-        </>}
-        <AskRowActions actions={actions} primary={showPrimary} secondary={showSecondary} describedBy={describedBy} />
+        {handOff ? <HandOffActions describedBy={describedBy}
+          handOff={{ ...handOff, revise: handOff.revise && { ...handOff.revise, disabled: !canAnswer, onClick: reviseInDetails } }} />
+          : <AskRowActions actions={actions} primary={showPrimary} secondary={showSecondary} describedBy={describedBy} />}
         {rowChoices?.map(option => <Button key={option.label} size="sm" disabled={!canAnswer} title={option.description ?? undefined}
           aria-describedby={describedBy} onClick={() => void send({ answers: [{ index: 0, values: [optionValue(option)], text: null }] })}>{option.label}</Button>)}
         {((answerable && !rowChoices) || answersInDetails) && <Button size="sm" variant="primary" aria-describedby={describedBy} onClick={openDetails}>{t('asks.rows.answer')}</Button>}
@@ -1784,7 +1783,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
                 <div className="factory-ask__rest">{restContent}</div>
                 {answerBelow && <p className="factory-ask__answer-below">{t('asks.answerBelow')}</p>}
               </div>
-              <DetailsActions actions={actions} />
+              {handOff ? <HandOffActions handOff={handOff} className="factory-ask-details__actions" /> : <DetailsActions actions={actions} />}
             </>}
           </article>
         </div>
@@ -1811,7 +1810,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       onKeyDown={folded ? undefined : keyDown}>
     <article {...cardIdentity} ref={cardElement} className={cardClass} tabIndex={-1}>
       <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
-      <DecisionTray focusOnMount={false} label={endedSummary ?? label} actions={folded ? undefined : actions}>
+      <DecisionTray focusOnMount={false} label={endedSummary ?? label}
+        actions={folded ? undefined : handOff ? { leading: <HandOffActions handOff={handOff} /> } : actions}>
         <div className="factory-ask__body">
           {/* Folding a waiting plan draws its line, which takes the focus, as Escape's fold does. */}
           {(draftPr || linear) ? (linear || status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>

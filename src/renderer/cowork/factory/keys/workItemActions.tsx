@@ -13,9 +13,18 @@ import { PriorityMark } from '../inbox/PriorityMark';
    Bulk lifecycle commands receive the whole selection so they can confirm and undo it once. */
 type PageAction = 'rename' | 'priority' | 'due';
 
+/* An ask whose own confirm already asked to close its work item, such as a
+   sign-off's Stop here, and the agent that asked it. Close's checks show for
+   anything else they find, and pass over this ask and its agent alone
+   (WorkItemLifecycleHost). */
+export interface ConfirmedAsk {
+  ask_id: string;
+  session_id: string | null;
+}
+
 export interface LifecycleActions {
   inspect: (id: string) => void;
-  close: (ids: readonly string[], handoff?: CloseHandoff) => void;
+  close: (ids: readonly string[], handoff?: CloseHandoff, confirmed?: ConfirmedAsk) => void;
   drop: (ids: readonly string[]) => void;
   reopen: (id: string) => void;
   /* A Draft to-do's Mark done, which moves it to Done with no checks. */

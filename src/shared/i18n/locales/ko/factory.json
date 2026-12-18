@@ -220,6 +220,7 @@
       "action": "여기서 중단",
       "title": "여기서 중단할까요?",
       "skips": "{count, plural, other {{stages}은(는) 실행되지 않습니다.}}",
+      "stage": "{agent}",
       "closesPlan": "작업 항목이 닫히고, 페이지에는 {agent}의 계획이 남습니다.",
       "closes": "작업 항목이 닫힙니다.",
       "keepWorking": "계속 작업",

@@ -156,6 +156,7 @@
       "action": "Stop here",
       "title": "Stop here?",
       "skips": "{count, plural, one {{stages} won’t run.} other {{stages} won’t run.}}",
+      "stage": "{agent}",
       "closesPlan": "The work item closes, and its page keeps {agent}’s plan.",
       "closes": "The work item closes.",
       "keepWorking": "Keep working",

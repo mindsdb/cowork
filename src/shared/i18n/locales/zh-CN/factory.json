@@ -156,6 +156,7 @@
       "action": "到此为止",
       "title": "到此为止？",
       "skips": "{count, plural, other {{stages}将不会运行。}}",
+      "stage": "{agent}",
       "closesPlan": "工作项将关闭，其页面会保留{agent}的计划。",
       "closes": "工作项将关闭。",
       "keepWorking": "继续工作",

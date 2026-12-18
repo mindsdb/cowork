@@ -1,30 +1,29 @@
 /*
  * The controls a sign-off shows when the sidecar says what its answers lead
  * to (`handoff.then`): the primary button named for what Sign off does, such
- * as "Start build", the next stage's picks pill beside it, Revise named for
- * the stage it runs again, and Stop here with its confirm. The ask card, its
- * row and its Details draw them (FactoryAskCard). The list of asks holds
- * Stop here's wait for the close (useStopHereWaits).
+ * as "Start build", the next stage's picks pill joined to it, Revise named
+ * for the stage it runs again, and Stop here with its confirm. The ask card,
+ * its row and its Details draw them in one order (HandOffActions). The list
+ * of asks holds Stop here's wait for the close (useStopHereWaits).
  */
-import { useEffect, useId, type ReactElement } from 'react';
+import { Fragment, useEffect, useId, type ReactElement, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ChevronDown } from 'lucide-react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch } from '../../../platform/host';
 import type { FactoryStartPick, FlowAgent, WorkKind } from '../../../../shared/factory-contract';
+import type { ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
+import { cn } from '../../lib/cn';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
 import { flowFor } from '../flow';
-import { harnessName } from '../harness/harnessName';
+import { harnessFamilyEntry } from '../harness/harnessOptions';
 import { pickParts, type Translate } from '../inbox/inboxLabels';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useWorkItemActions } from '../keys/workItemActions';
-import type { SuggestedPick } from '../start/suggestedPick';
-import { AskRow, AskRowIcon } from './AskRow';
+import { AskRow, AskRowIcon, RowButton } from './AskRow';
 import { endStopHereWait, endStopHereWaitsOf, useStopHereWaitList } from './stopHereWaits';
-import { menuPick } from '../start/firstStart';
-import { StartPicks, useOpeningPick, type StartCatalog } from '../start/StartPicks';
-import { useStartPrefill } from '../start/useStartPrefill';
+import { StartPicks, type StartCatalog } from '../start/StartPicks';
 import type { SignOffThen } from './types';
 
 /* The agents whose sign-off offers Stop here: Plan, and the writer after it.
@@ -77,41 +76,6 @@ export function stopHereSkips(kind: WorkKind | null, flowAgent: FlowAgent): Flow
   return at === -1 ? [] : flow.slice(at + 1);
 }
 
-/** `pick` with each field the agent suggested in its place, as cowork-server
- * lays a sign-off's suggestion over the next agent's opening (suggested_pick
- * in cowork/factory/suggested_picks.py). A suggestion that names another
- * harness takes its own model and effort where it names none, and Ultracode
- * off, since the pick's belong to the harness it leaves. A move to Claude
- * Code runs on the user's own sign-in. */
-export function withSuggestion(pick: FactoryStartPick, suggested: SuggestedPick | null): FactoryStartPick {
-  if (!suggested) return pick;
-  const from = pick.harness ?? 'claude_code';
-  const harness = suggested.harness ?? from;
-  const moved = harness !== from;
-  return {
-    harness,
-    ...(harness === 'claude_code' && !moved && pick.launch_mode === 'mindshub' && { launch_mode: pick.launch_mode }),
-    model: moved || suggested.model !== null ? suggested.model : pick.model,
-    effort: moved || suggested.effort !== null ? suggested.effort : pick.effort,
-    ultracode: suggested.ultracode ?? (moved ? false : pick.ultracode),
-  };
-}
-
-/** The pick the next stage opens on, as the picks pill shows it before the
- * user changes it: the kind's own pick for the work item's project, read
- * through the Start box's reader (useStartPrefill), as the menus offer it
- * (useOpeningPick), without the work item's mode, which belongs to the work
- * item (menuPick), with the signed-off agent's suggestion laid over it
- * (withSuggestion). The Sign off then starts the next agent on this pick,
- * so the pill shows what runs. Null while `projectId` or `kind` is null,
- * while the read waits, and when it fails. */
-export function useNextStagePick(projectId: string | null, kind: WorkKind | null, suggested: SuggestedPick | null,
-  catalog: StartCatalog): FactoryStartPick | null {
-  const { opening } = useStartPrefill(kind === null ? null : projectId, kind, undefined);
-  const pick = useOpeningPick(opening ? menuPick(opening.prefill) : null, opening?.prefill_source, catalog);
-  return pick && withSuggestion(pick, suggested);
-}
-
 /* The effort's name, as the model picker names it. */
 function effortName(t: Translate, effort: string): string {
   return t('effort.levels.' + effort, { ns: 'models', defaultValue: effort });
@@ -120,37 +84,37 @@ function effortName(t: Translate, effort: string): string {
 export interface NextPicksPillProps extends StartCatalog {
   /** The agent the Sign off starts. */
   agent: FlowAgent;
-  /** The pick it starts on: the user's, else the one it opens on, or null
-   * while the window holds neither. */
+  /** The pick it starts on: the user's, else the sidecar's `next_pick`, or
+   * null where the sidecar sent none. */
   pick: FactoryStartPick | null;
   onPick: (pick: FactoryStartPick) => void;
   disabled: boolean;
 }
 
-/* The pill's words: the agent, then its picks as an agent's line names them
-   (pickParts). The harness shows only where it isn't Claude Code on the
-   user's own sign-in, the pick a Start opens on unless told otherwise. */
-function pillText(t: Translate, name: string, pick: FactoryStartPick | null, models: StartCatalog['models']): string {
-  if (!pick) return name;
+/* The pill's words: the harness by its own name, "Claude", "Codex" or
+   "Anton", then the model and the effort as an agent's line names them
+   (pickParts), and Ultracode where it's on. */
+function pillText(t: Translate, pick: FactoryStartPick, models: StartCatalog['models']): string {
   const harness = pick.harness ?? 'claude_code';
-  const ownClaude = harness === 'claude_code' && pick.launch_mode !== 'mindshub';
-  const parts = pickParts({ harness, model: pick.model, harnessName: ownClaude ? null : harnessName(t, harness, pick.launch_mode),
+  const parts = pickParts({ harness, model: pick.model, harnessName: t('harnessMenu.' + harnessFamilyEntry(harness)),
     effortName: pick.effort ? effortName(t, pick.effort) : null }, models);
-  return [name, ...parts, pick.ultracode ? t('startBox.ultracode') : null].filter(Boolean).join(' · ');
+  return [...parts, pick.ultracode ? t('startBox.ultracode') : null].filter(Boolean).join(' · ');
 }
 
-/** The next stage's picks pill, "Build · Opus 5.5 · High ▾": the agent, its
- * model and its effort (pillText). It opens the Start box's own picks
- * (StartPicks) in a popover, with no Mode, which belongs to the work item.
- * While the window holds no pick, it names the agent alone, with no model
- * or effort, and stays off. */
+/** The next stage's picks pill, "Claude · Opus 5.5 · High ▾": the harness,
+ * the model and the effort (pillText), as the left half of the hand-off's
+ * joined control (HandOffActions). Its name says whose picks they are, as
+ * "Build’s picks: Claude · Opus 5.5 · High". It opens the Start box's own
+ * picks (StartPicks) in a popover, with no Mode, which belongs to the work
+ * item. Where the sidecar sent no pick, it names the agent alone and stays
+ * off. */
 export function NextPicksPill({ agent, pick, onPick, disabled, models, modelMeta }: NextPicksPillProps) {
   const { t } = useTranslation('factory');
   const name = agentName(t, agent);
-  const text = pillText(t, name, pick, models);
+  const text = pick ? pillText(t, pick, models) : name;
   return <Popover.Root>
     <Popover.Trigger className="meta-pill factory-ask__next-picks" disabled={disabled || pick === null} title={text}
-      aria-label={t('handoff.nextPicks', { agent: name, picks: text })}>
+      aria-label={pick ? t('handoff.nextPicks', { agent: name, picks: text }) : t('handoff.nextPicksTitle', { agent: name })}>
       <span className="factory-ask__next-picks-text">{text}</span><ChevronDown size={12} aria-hidden />
     </Popover.Trigger>
     <Popover.Portal>
@@ -165,6 +129,47 @@ export function NextPicksPill({ agent, pick, onPick, disabled, models, modelMeta
   </Popover.Root>;
 }
 
+/** What a sign-off's hand-off offers, where `then` names it: the way back,
+ * Revise and Stop here, each where the sign-off offers it, and the way
+ * forward, the primary named for what Sign off leads to, with the next
+ * stage's picks pill where it starts a next agent. */
+export interface HandOff {
+  revise: ActionSpec | null;
+  stopHere: ActionSpec | null;
+  picks: ReactNode;
+  primary: ActionSpec;
+}
+
+/** A sign-off's buttons, in the order of the hand-off board (3c), on its
+ * card, its row and its Details: the way back as one quiet pair, "Revise
+ * plan · Stop here", then a rule, then the way forward as one control, the
+ * picks pill joined to the primary, "Claude · Opus 5.5 · High ▾ | Start
+ * build ⌘↵". With no pill, where the agent's own work goes on after its
+ * Sign off, the primary stands alone in its own look. The words of the
+ * quiet pair and the pill shorten with an ellipsis before the primary does
+ * (ask-cards.css). `describedBy` names the line every button points at. */
+export function HandOffActions({ handOff: { revise, stopHere, picks, primary }, describedBy, className }: {
+  handOff: HandOff;
+  describedBy?: string;
+  className?: string;
+}) {
+  const back = [revise, stopHere].filter((action): action is ActionSpec => action !== null);
+  const forward = <RowButton action={primary} primary describedBy={describedBy} />;
+  return <div className={cn('factory-ask__handoff', className)}>
+    {back.length > 0 && <>
+      <span className="factory-ask__way-back">
+        {back.map((action, index) => <Fragment key={index}>
+          {index > 0 && <span aria-hidden className="factory-ask__way-back-dot">·</span>}
+          <Button size="sm" variant="subtle" className="min-w-0" disabled={action.disabled} aria-describedby={describedBy}
+            onClick={action.onClick}><span className="truncate">{action.label}</span></Button>
+        </Fragment>)}
+      </span>
+      <span aria-hidden className="factory-ask__handoff-rule" />
+    </>}
+    {picks ? <span className="factory-ask__way-forward">{picks}{forward}</span> : forward}
+  </div>;
+}
+
 /** Stop here's confirm, in the Close dialog's look (WorkItemCloseDialog):
  * the stages it skips, that the work item closes, then Keep working and Stop
  * here. Only Stop here calls `onConfirm`. */
@@ -176,7 +181,8 @@ export function StopHereDialog({ flowAgent, skips, onConfirm, onCancel }: {
 }) {
   const { t } = useTranslation('factory');
   const titleId = useId();
-  const stages = new Intl.ListFormat(currentLocale(), { type: 'conjunction' }).format(skips.map(agent => agentName(t, agent)));
+  const stages = new Intl.ListFormat(currentLocale(), { type: 'conjunction' })
+    .format(skips.map(agent => t('handoff.stopHere.stage', { agent: agentName(t, agent) })));
   return <Modal open size="sm" width="min(500px, 92vw)" labelledBy={titleId} onClose={onCancel}>
     <ModalHeader id={titleId} title={t('handoff.stopHere.title')} />
     <ModalBody>
@@ -198,7 +204,9 @@ export function StopHereDialog({ flowAgent, skips, onConfirm, onCancel }: {
  * closes the sign-off's card. A wait closes the work item once the snapshot
  * offers the close at the hand-off its Sign off opened: the work item's
  * `close_handoff` for the signed-off session and the next agent, as Close
- * beside the next agent's Start sends it (closeCard). A wait the sidecar
+ * beside the next agent's Start sends it (closeCard). Stop here's confirm
+ * already asked for that close, so its checks pass over the signed-off
+ * agent and show only for anything else (ConfirmedAsk). A wait the sidecar
  * doesn't answer in time leaves an error row in the card's place, and the
  * list's leaving ends its waits, which closes nothing. */
 export function useStopHereWaits(scope: string): { row: ReactElement; error: boolean }[] {
@@ -211,7 +219,8 @@ export function useStopHereWaits(scope: string): { row: ReactElement; error: boo
       if (wait.scope !== scope || wait.state !== 'waiting') continue;
       const handoff = snapshot?.work_items.find(item => item.id === wait.work_item_id)?.close_handoff;
       if (handoff?.session_id !== wait.session_id || handoff.next_agent !== wait.next_agent) continue;
-      if (endStopHereWait(wait.ask_id, 'closed')) close?.([wait.work_item_id], handoff);
+      if (endStopHereWait(wait.ask_id, 'closed')) close?.([wait.work_item_id], handoff,
+        { ask_id: wait.ask_id, session_id: wait.session_id });
     }
   }, [waits, snapshot, close, scope]);
   useEffect(() => () => endStopHereWaitsOf(scope), [scope]);

@@ -12,7 +12,7 @@ import {
   ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askProjectionKey, askSource, askWaitingSince, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
   parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
   SENT_BACK_MARKS, SIGN_OFF_GOES_ON, WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type KeptAsk, type KeptShown, type MemoryChange,
-  type SentBack, type SignOffThen,
+  type NextStagePick, type SentBack, type SignOffThen,
   type LinearChange, type LinearTicketDraft, type LinearWrite, type PermissionGrant, type WorkItemChange, type WorkItemPriority,
 } from '../asks/types';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
@@ -31,7 +31,6 @@ import { diagnostic } from '../../../../shared/diagnostics';
 import type { WorkItem, WorkItemRepository } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
 import { parseSuggestion } from '../start/coordinatorSuggestion';
-import type { SuggestedPick } from '../start/suggestedPick';
 
 const LOGGER = 'renderer.factory';
 
@@ -1022,8 +1021,7 @@ function ask(value: unknown): FactoryAsk {
   /* A Send back's mark this build can't read reads as absent, so the redo
      waits on the user's Start. */
   const handoff = row.handoff == null ? row.handoff
-    : { ...record(row.handoff), sent_back: sentBack(record(row.handoff).sent_back), then: signOffThen(record(row.handoff).then),
-      suggested: signOffSuggested(record(row.handoff).suggested) };
+    : { ...record(row.handoff), sent_back: sentBack(record(row.handoff).sent_back), then: signOffThen(record(row.handoff).then) };
   return {
     ...(rest as unknown as FactoryAsk), handoff: handoff as FactoryAsk['handoff'], grant, questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
     agent_folder: parseAskAgentFolder(row.agent_folder),
@@ -1079,7 +1077,8 @@ function sentBack(value: unknown): SentBack | null {
 }
 
 /* A sign-off's `then` this build can't read reads as absent, so its buttons
-   keep their own names and its Sign off starts nothing more. */
+   keep their own names and its Sign off starts nothing more. Its next pick
+   goes with `next_agent` alone, as the sidecar pairs them. */
 function signOffThen(value: unknown): SignOffThen | null {
   if (typeof value !== 'object' || value === null) return null;
   const then = value as Record<string, unknown>;
@@ -1089,23 +1088,18 @@ function signOffThen(value: unknown): SignOffThen | null {
   const sendBackTo = agent(then.send_back_to);
   const goesOn = then.goes_on == null ? null : isOneOf(SIGN_OFF_GOES_ON, then.goes_on) ? then.goes_on : undefined;
   if (nextAgent === undefined || sendBackTo === undefined || goesOn === undefined || (nextAgent === null) === (goesOn === null)) return null;
-  return { next_agent: nextAgent, goes_on: goesOn, send_back_to: sendBackTo };
+  return { next_agent: nextAgent, goes_on: goesOn, send_back_to: sendBackTo, next_pick: nextAgent === null ? null : nextStagePick(then.next_pick) };
 }
 
-/* A sign-off's suggested picks this build can't read read as none, so its
-   picks pill opens on the kind's own pick. */
-function signOffSuggested(value: unknown): SuggestedPick | null {
+/* A next pick this build can't read reads as none, so the picks pill names
+   its stage alone and the Sign off leaves the pick to the sidecar. */
+function nextStagePick(value: unknown): NextStagePick | null {
   if (typeof value !== 'object' || value === null) return null;
-  const row = value as Record<string, unknown>;
-  const harness = row.harness ?? null;
-  const model = row.model ?? null;
-  const effort = row.effort ?? null;
-  const ultracode = row.ultracode ?? null;
-  if (harness !== null && !isOneOf(START_HARNESSES, harness)) return null;
-  if (model !== null && typeof model !== 'string') return null;
-  if (effort !== null && typeof effort !== 'string') return null;
-  if (ultracode !== null && typeof ultracode !== 'boolean') return null;
-  return { harness, model, effort, ultracode };
+  const { harness, launch_mode: launchMode = null, model = null, effort = null, ultracode = false } = value as Record<string, unknown>;
+  if (!isOneOf(START_HARNESSES, harness)) return null;
+  if (launchMode !== null && !isOneOf(PROPOSAL_LAUNCH_MODES, launchMode)) return null;
+  if ((model !== null && typeof model !== 'string') || (effort !== null && typeof effort !== 'string') || typeof ultracode !== 'boolean') return null;
+  return { harness, launch_mode: launchMode, model, effort, ultracode };
 }
 
 function answeredAsk(value: unknown): FactoryAsk {
