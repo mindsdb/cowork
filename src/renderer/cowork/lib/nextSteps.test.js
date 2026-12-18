@@ -412,7 +412,9 @@ describe("email examples, then the person's own email", () => {
     expect(hasEmailConnection([{ engine: 'slack', name: 's' }, { engine: 'mailchimp', name: 'm' }])).toBe(false);
     expect(hasEmailConnection(null)).toBe(false);
     // Someone else's, or the organization's, is not where their drafts go.
-    expect(hasEmailConnection([{ engine: 'gmail', name: 'team', shared: true }])).toBe(false);
+    expect(hasEmailConnection([{ engine: 'gmail', name: 'team', shared: true, managed: true }])).toBe(false);
+    // Their own mailbox that they shared stays theirs.
+    expect(hasEmailConnection([{ engine: 'gmail', name: 'mine', shared: true, managed: false }])).toBe(true);
     expect(hasEmailConnection([{ engine: 'gmail', name: 'org', managed: true }])).toBe(false);
   });
 

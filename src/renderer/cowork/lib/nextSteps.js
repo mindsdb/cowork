@@ -65,9 +65,10 @@ const EMAIL_ENGINES = new Set(['gmail', 'outlook']);
 
 /** Whether one of the person's connections is their email. */
 export function hasEmailConnection(connections) {
-  // One someone else shared, or the organization manages, is not theirs to
-  // save drafts in.
-  return (connections || []).some((c) => EMAIL_ENGINES.has(c?.engine) && !c.shared && !c.managed);
+  // One someone else shares with them, or the operator provides, is `managed`
+  // and not theirs to save drafts in. Their own one that they shared is
+  // `shared` without `managed`, and still theirs.
+  return (connections || []).some((c) => EMAIL_ENGINES.has(c?.engine) && !c.managed);
 }
 
 /** Steps that ask for files before anything is sent. */

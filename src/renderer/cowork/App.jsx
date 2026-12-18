@@ -107,7 +107,7 @@ import {
   resolveComposerAttachmentsForSend,
 } from './lib/resolveComposerAttachments';
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
-import { returnToChat, useReturnToConnectors } from './hooks/useReturnToConnectors';
+import { connectEmail, returnToChat, useReturnToConnectors } from './hooks/useReturnToConnectors';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { useBrowseAvailable } from './hooks/useBrowseAvailable';
@@ -8300,7 +8300,11 @@ function AppCore() {
             onSwitchToAirAndResend={airAvailableForSwitch ? handleSwitchToAirAndResend : undefined}
             onScheduleFromChat={openScheduleFromChat}
             schedules={scheduled}
-            onConnectEmail={() => handleConnectorPicked({ id: 'gmail', label: 'Gmail' }, { returnToChat: true })}
+            onConnectEmail={() => connectEmail({
+              fetchConnections: () => fetchDatasources().then((data) => (Array.isArray(data?.connections) ? data.connections : null)),
+              setConnections: setConnectors,
+              openConnect: () => handleConnectorPicked({ id: 'gmail', label: 'Gmail' }, { returnToChat: true }),
+            })}
             onOpenSettings={(section) => openSettings(section)}
             modelLabels={settings.modelLabels}
             codingModelDefault={settings.codingModel}

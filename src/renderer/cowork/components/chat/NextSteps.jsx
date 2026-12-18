@@ -45,6 +45,8 @@ const SCHEDULE_STEPS = new Set([NEXT_STEP.SCHEDULE, NEXT_STEP.KEEP_UPDATED, NEXT
  * the box for the person to finish, and the rest send at once. A step that
  * works in the person's email first asks them to connect one, when they have
  * none (`emailConnected`), and stays there to click again once they have.
+ * `onConnectEmail` may resolve true when it finds one connected after all;
+ * the step then goes ahead.
  */
 export function NextSteps({
   answerKey, scheduleKey = answerKey, alreadyScheduled = false, resultKind, steps, onSend, onSchedule, onCompose,
@@ -59,6 +61,8 @@ export function NextSteps({
   // schedule form sends nothing, so it leaves the row as it was.
   const sentRef = useRef(false);
   const [sent, setSent] = useState(false);
+  // An email step reading the connections, so a second click waits for it.
+  const checkingRef = useRef(false);
 
   // Once a schedule is saved from this answer, its step reads as done, so a
   // second click can't make a duplicate. `scheduleKey` widens that to a report
@@ -96,7 +100,14 @@ export function NextSteps({
       return;
     }
     if (EMAIL_STEPS.has(step) && !emailConnected) {
-      onConnectEmail?.();
+      // The handler reads the person's connections first: true means an
+      // email is connected after all, so the step goes ahead.
+      if (checkingRef.current) return;
+      checkingRef.current = true;
+      Promise.resolve(onConnectEmail?.())
+        .then((connected) => { if (connected === true) sendOnce(NEXT_STEP_PROMPTS[step], []); })
+        .catch(() => {})
+        .finally(() => { checkingRef.current = false; });
       return;
     }
     if (FILE_STEPS.has(step)) {

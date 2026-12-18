@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { returnToChat, useReturnToConnectors } from './useReturnToConnectors';
+import { connectEmail, returnToChat, useReturnToConnectors } from './useReturnToConnectors';
 import { clearForm, getForm, moveForm, patchForm, setForm } from '../components/datavault/formStore';
 
 const flush = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0); }); });
@@ -80,5 +80,28 @@ describe('back to the chat a connect started from', () => {
     const open = vi.fn();
     await returnToChat('conv-1', { refresh: () => Promise.reject(new Error('offline')), open });
     expect(open).toHaveBeenCalledWith('conv-1');
+  });
+});
+
+describe('an email step clicked with no email connected', () => {
+  const gmail = { engine: 'gmail', name: 'gmail' };
+
+  it('reads the connections first, and goes ahead without connecting when one is there', async () => {
+    const setConnections = vi.fn();
+    const openConnect = vi.fn();
+    await expect(connectEmail({ fetchConnections: async () => [gmail], setConnections, openConnect })).resolves.toBe(true);
+    expect(setConnections).toHaveBeenCalledWith([gmail]);
+    expect(openConnect).not.toHaveBeenCalled();
+  });
+
+  it('opens the connect when there is still none, or the read fails', async () => {
+    const setConnections = vi.fn();
+    const openConnect = vi.fn();
+    const other = { engine: 'gmail', name: 'team', shared: true, managed: true };
+    await expect(connectEmail({ fetchConnections: async () => [other], setConnections, openConnect })).resolves.toBe(false);
+    expect(setConnections).toHaveBeenCalledWith([other]);
+    await expect(connectEmail({ fetchConnections: () => Promise.reject(new Error('offline')), setConnections, openConnect })).resolves.toBe(false);
+    expect(setConnections).toHaveBeenCalledTimes(1);
+    expect(openConnect).toHaveBeenCalledTimes(2);
   });
 });

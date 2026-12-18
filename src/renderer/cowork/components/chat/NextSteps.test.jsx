@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const analytics = vi.hoisted(() => ({ trackNextStepsShown: vi.fn(), trackNextStepClicked: vi.fn() }));
 vi.mock('../../lib/analytics', () => analytics);
@@ -183,6 +183,31 @@ describe('NextSteps', () => {
     expect(onConnectEmail).toHaveBeenCalledTimes(1);
     expect(onSend).not.toHaveBeenCalled();
     expect(button).toBeEnabled();
+  });
+
+  it('goes ahead when the connect handler finds an email connected after all', async () => {
+    const onConnectEmail = vi.fn().mockResolvedValue(true);
+    const { onSend } = setup([NEXT_STEP.SAVE_DRAFTS], { onConnectEmail });
+    const button = screen.getByRole('button', { name: 'Save these as drafts in my email' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith(NEXT_STEP_PROMPTS[NEXT_STEP.SAVE_DRAFTS], []));
+    expect(onConnectEmail).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing when the connect handler opened the connect, or failed', async () => {
+    for (const onConnectEmail of [vi.fn().mockResolvedValue(false), vi.fn().mockRejectedValue(new Error('offline'))]) {
+      const { onSend, unmount } = setup([NEXT_STEP.SAVE_DRAFTS], { onConnectEmail });
+      const button = screen.getByRole('button', { name: 'Save these as drafts in my email' });
+      fireEvent.click(button);
+      await waitFor(() => expect(button).toBeEnabled());
+      await new Promise((r) => setTimeout(r, 0));
+      fireEvent.click(button);
+      await waitFor(() => expect(onConnectEmail).toHaveBeenCalledTimes(2));
+      expect(onSend).not.toHaveBeenCalled();
+      unmount();
+    }
   });
 
   it('sends nothing from an email step with no email connected, even with no way to connect one', () => {

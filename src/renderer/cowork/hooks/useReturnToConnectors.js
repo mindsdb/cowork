@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { clearForm, getForm, patchForm, subscribe } from '../components/datavault/formStore';
+import { hasEmailConnection } from '../lib/nextSteps';
 
 /**
  * A connect started from Connect Apps and Data runs in a throwaway "Connect
@@ -21,6 +22,24 @@ import { clearForm, getForm, patchForm, subscribe } from '../components/datavaul
 export async function returnToChat(chat, { refresh, open }) {
   try { await refresh(); } catch { /* the chat still opens; a later click connects again */ }
   open(chat);
+}
+
+/**
+ * An email step clicked with no email connected. The person may have
+ * connected one by a way that doesn't update the list the chat holds (the
+ * sign-in finished in the provider's tab after the connect window closed,
+ * another tab, Desktop's sign-in left mid-way), so the list is read first.
+ * Resolves true when an email is connected now, for the step to go ahead;
+ * otherwise opens the connect and resolves false. A failed read opens the
+ * connect too: asking again is safer than a step that does nothing.
+ */
+export async function connectEmail({ fetchConnections, setConnections, openConnect }) {
+  let connections = null;
+  try { connections = await fetchConnections(); } catch { /* fall through to connecting */ }
+  if (connections) setConnections(connections);
+  if (hasEmailConnection(connections)) return true;
+  openConnect();
+  return false;
 }
 
 export function useReturnToConnectors({ route, taskId, onReturn }) {
