@@ -26,7 +26,8 @@
   "orb": {
     "type": "Escribir una solicitud",
     "closeType": "Cerrar el campo de solicitud",
-    "dragHint": "Haz clic para escribir, arrastra para mover, clic derecho para más"
+    "dragHint": "Haz clic para escribir, arrastra para mover, clic derecho para más",
+    "dragHintVoice": "Haz clic para hablar, arrastra para mover, clic derecho para más"
   },
   "tray": {
     "title": "Habla con tu Mac",
@@ -106,5 +107,12 @@
     "plan": "Planificando con {agent}",
     "help": "Preguntando a {agent}",
     "look": "Mirando tu pantalla"
+  },
+  "call": {
+    "controls": "Controles de la llamada",
+    "mute": "Silenciar",
+    "unmute": "Activar micrófono",
+    "end": "Terminar llamada",
+    "stopTask": "Detener tarea"
   }
 }

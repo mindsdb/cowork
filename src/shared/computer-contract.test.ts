@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import {
   CONFIRM_ARM_MS,
   ConfirmClock,
-  DOUBLE_TAP_MS,
   INITIAL_TALK,
   parseCallAction,
   parseCallState,
@@ -256,35 +255,24 @@ describe('the confirm clock', () => {
   });
 });
 
-describe('hold-to-talk inside the call', () => {
-  it('opens the microphone while held and closes it on release', () => {
-    let s = INITIAL_TALK;
-    let r = talkInput(s, 'down', 0);
-    expect(r.action).toBe('talk_down');
-    s = r.state;
-    r = talkInput(s, 'up', 2000);
-    expect(r.action).toBe('talk_up');
+describe('the talk key and the orb start and end a hands-free call', () => {
+  it('a tap starts the call with the microphone open; letting go does nothing; a tap ends it', () => {
+    let r = talkInput(INITIAL_TALK, 'down');
+    expect(r).toEqual({ state: { inCall: true }, action: 'hands_free' });
+    expect(talkInput(r.state, 'up')).toEqual({ state: { inCall: true }, action: null });
+    r = talkInput(r.state, 'down');
+    expect(r).toEqual({ state: { inCall: false }, action: 'end' });
   });
 
-  it('turns hands-free on with a double tap, keeps the microphone open, and off the same way', () => {
-    let s = INITIAL_TALK;
-    s = talkInput(s, 'down', 0).state;
-    s = talkInput(s, 'up', 100).state;
-    let r = talkInput(s, 'down', 100 + DOUBLE_TAP_MS);
-    expect(r.action).toBe('hands_free');
-    s = r.state;
-    r = talkInput(s, 'up', 600);
-    expect(r.action).toBeNull();
-    s = r.state;
-    r = talkInput(s, 'down', 700);
-    expect(r.action).toBe('talk_up');
-    expect(r.state.handsFree).toBe(false);
+  it('a click on the orb does the same', () => {
+    const on = talkInput(INITIAL_TALK, 'click');
+    expect(on.action).toBe('hands_free');
+    expect(talkInput(on.state, 'click').action).toBe('end');
   });
 
-  it('turns hands-free on and off with a click', () => {
-    const on = talkInput(INITIAL_TALK, 'click', 0);
-    expect(on).toEqual({ state: { handsFree: true, lastUpAt: null }, action: 'hands_free' });
-    expect(talkInput(on.state, 'click', 10).action).toBe('talk_up');
+  it('takes the mute, unmute and stop-task controls', () => {
+    expect(['mic_on', 'mic_off', 'stop_task', 'end', 'hands_free'].map(parseCallAction)).toEqual(['mic_on', 'mic_off', 'stop_task', 'end', 'hands_free']);
+    expect(parseCallAction('hang_everything')).toBeNull();
   });
 
   it('checks the call state the app\'s window reports', () => {

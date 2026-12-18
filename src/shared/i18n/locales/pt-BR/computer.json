@@ -26,7 +26,8 @@
   "orb": {
     "type": "Digitar um pedido",
     "closeType": "Fechar o campo de pedido",
-    "dragHint": "Clique para digitar, arraste para mover, clique com o botão direito para mais"
+    "dragHint": "Clique para digitar, arraste para mover, clique com o botão direito para mais",
+    "dragHintVoice": "Clique para falar, arraste para mover, clique com o botão direito para mais"
   },
   "tray": {
     "title": "Fale com seu Mac",
@@ -106,5 +107,12 @@
     "plan": "Planejando com {agent}",
     "help": "Perguntando a {agent}",
     "look": "Olhando sua tela"
+  },
+  "call": {
+    "controls": "Controles da chamada",
+    "mute": "Silenciar",
+    "unmute": "Ativar microfone",
+    "end": "Encerrar chamada",
+    "stopTask": "Parar tarefa"
   }
 }

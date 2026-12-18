@@ -443,16 +443,22 @@ export class ComputerHost {
     this.fallbackAccelerator = null;
   }
 
+  /* The talk key's edges, on to the widget: a tap starts or ends the call
+     (talkInput). Whether the call listens (`talking`, the tray) follows
+     the call the app's window reports, not the key. */
+  private keyDown = false;
+
   private talk(edge: TalkEdge): void {
-    this.talking = edge === 'down';
-    this.deps.tray.setListening(this.talking);
-    // Holding the talk key brings a hidden widget back.
+    this.keyDown = edge === 'down';
+    // The talk key brings a hidden widget back.
     this.showWidget();
     this.deps.widget.sendTalk(edge);
   }
 
+  /** The fallback shortcut and the tray's Listen: one tap. */
   toggleTalk(): void {
-    this.talk(this.talking ? 'up' : 'down');
+    this.talk('down');
+    this.talk('up');
   }
 
   // ---- Helper events -------------------------------------------------------------
@@ -469,10 +475,10 @@ export class ComputerHost {
           .catch(() => undefined);
         break;
       case 'talk_down':
-        if (!this.talking) this.talk('down');
+        if (!this.keyDown) this.talk('down');
         break;
       case 'talk_up':
-        if (this.talking) this.talk('up');
+        if (this.keyDown) this.talk('up');
         break;
       case 'escape_key':
         if (this.confirm) this.answerConfirm('escape');

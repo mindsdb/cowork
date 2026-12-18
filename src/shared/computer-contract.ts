@@ -634,11 +634,11 @@ function parseCallTask(value: unknown): CallTask | null {
   };
 }
 
-/** What the widget asks of the call: hold-to-talk down and up, hands-free on or off, the end; stop_task stops the computer task and keeps the call. */
-export type CallAction = 'talk_down' | 'talk_up' | 'hands_free' | 'end' | 'stop_task';
+/** What the widget asks of the call: start it hands-free, end it, mute or unmute it (mic_off, mic_on), stop its computer task and keep it (stop_task); talk_down and talk_up, from older widgets, hold the microphone open. */
+export type CallAction = 'talk_down' | 'talk_up' | 'hands_free' | 'end' | 'stop_task' | 'mic_on' | 'mic_off';
 
 export function parseCallAction(value: unknown): CallAction | null {
-  return value === 'talk_down' || value === 'talk_up' || value === 'hands_free' || value === 'end' || value === 'stop_task' ? value : null;
+  return value === 'talk_down' || value === 'talk_up' || value === 'hands_free' || value === 'end' || value === 'stop_task' || value === 'mic_on' || value === 'mic_off' ? value : null;
 }
 
 const clamp01 = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
@@ -668,35 +668,21 @@ export function parseCallState(value: unknown): CallState | null {
 }
 
 /**
- * Hold-to-talk inside the call. Holding the shortcut starts the call (or
- * joins the one running) and opens the microphone; letting go closes it.
- * Tapping it twice within DOUBLE_TAP_MS, or clicking the orb, turns
- * hands-free on or off: the microphone then stays open. Pure, so tests can
- * drive it.
+ * The talk key and the orb, like the app's voice card: a tap (or a click)
+ * starts a hands-free call, its microphone open the whole call with the
+ * call's own turn-taking, and a tap ends it. Letting go does nothing. Pure,
+ * so tests can drive it.
  */
-export const DOUBLE_TAP_MS = 350;
-
 export interface TalkState {
-  handsFree: boolean;
-  lastUpAt: number | null;
+  /** A call is on (starting or live), as the app's window last reported it. */
+  inCall: boolean;
 }
 
-export const INITIAL_TALK: TalkState = { handsFree: false, lastUpAt: null };
+export const INITIAL_TALK: TalkState = { inCall: false };
 
-export function talkInput(state: TalkState, input: 'down' | 'up' | 'click', now: number): { state: TalkState; action: CallAction | null } {
-  if (input === 'click') {
-    const handsFree = !state.handsFree;
-    return { state: { handsFree, lastUpAt: null }, action: handsFree ? 'hands_free' : 'talk_up' };
-  }
-  if (input === 'down') {
-    if (state.lastUpAt !== null && now - state.lastUpAt <= DOUBLE_TAP_MS) {
-      const handsFree = !state.handsFree;
-      return { state: { handsFree, lastUpAt: null }, action: handsFree ? 'hands_free' : 'talk_up' };
-    }
-    return { state, action: 'talk_down' };
-  }
-  // up: hands-free keeps the microphone open.
-  return { state: { ...state, lastUpAt: now }, action: state.handsFree ? null : 'talk_up' };
+export function talkInput(state: TalkState, input: 'down' | 'up' | 'click'): { state: TalkState; action: CallAction | null } {
+  if (input === 'up') return { state, action: null };
+  return state.inCall ? { state: { inCall: false }, action: 'end' } : { state: { inCall: true }, action: 'hands_free' };
 }
 
 /** The talk key, pushed on `computer:talk`. */

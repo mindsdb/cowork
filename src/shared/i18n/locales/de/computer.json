@@ -26,7 +26,8 @@
   "orb": {
     "type": "Anfrage tippen",
     "closeType": "Anfragefeld schließen",
-    "dragHint": "Klicken zum Tippen, ziehen zum Verschieben, Rechtsklick für mehr"
+    "dragHint": "Klicken zum Tippen, ziehen zum Verschieben, Rechtsklick für mehr",
+    "dragHintVoice": "Klicken zum Sprechen, ziehen zum Verschieben, Rechtsklick für mehr"
   },
   "tray": {
     "title": "Mit Ihrem Mac sprechen",
@@ -106,5 +107,12 @@
     "plan": "Plant mit {agent}",
     "help": "Fragt {agent}",
     "look": "Schaut auf deinen Bildschirm"
+  },
+  "call": {
+    "controls": "Anrufsteuerung",
+    "mute": "Stummschalten",
+    "unmute": "Stummschaltung aufheben",
+    "end": "Anruf beenden",
+    "stopTask": "Aufgabe stoppen"
   }
 }

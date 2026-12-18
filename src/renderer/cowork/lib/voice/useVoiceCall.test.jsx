@@ -167,7 +167,7 @@ describe('a voice call', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(800); });
     await waitFor(() => expect(peer.channel.sent.some((e) => e.delegation_id === 'item_1')).toBe(true));
 
-    expect(onAsk).toHaveBeenCalledWith('Book a hotel in SF for Friday.');
+    expect(onAsk).toHaveBeenCalledWith('Book a hotel in SF for Friday.', expect.objectContaining({ filler: expect.any(String), say: expect.any(Function) }));
     const result_ = peer.channel.sent.find((e) => e.delegation_id === 'item_1');
     expect(result_).toMatchObject({ type: 'session.commentary.append', content: 'Booked the Hilton. Their desk is [phone number].' });
     expect(result.current.working).toBe(false);
@@ -359,7 +359,7 @@ describe('a voice call', () => {
       peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_go', target: 'client' } });
     });
     await act(async () => { await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS + 800); });
-    expect(onAsk).toHaveBeenCalledWith("Don't stop the task.");
+    expect(onAsk).toHaveBeenCalledWith("Don't stop the task.", expect.anything());
     expect(track.stop).not.toHaveBeenCalled();
   });
 

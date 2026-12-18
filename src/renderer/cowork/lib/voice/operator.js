@@ -48,8 +48,13 @@ function asCall(call) {
  */
 export async function runOperator({
   request, history, snapshot, widgets = null, taskState = null, context = null, onDetail = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
+  filler = '', say = null,
 }) {
-  const exchange = [{ role: 'user', content: fitRequest(request) }];
+  // GPT-Live's own line as it handed the request over ("One moment"): the
+  // operator sees it as said, so its answer doesn't say it again. It goes
+  // before the request, which the server reads as the last message.
+  const said = String(filler || '').trim();
+  const exchange = [...(said ? [{ role: 'assistant', content: said.slice(0, 400) }] : []), { role: 'user', content: fitRequest(request) }];
   const settle = (said) => {
     // A picture is for the round that asked for it: the history keeps its words.
     history.push(...exchange.map(withoutImages), { role: 'assistant', content: said });
@@ -70,6 +75,9 @@ export async function runOperator({
       return settle(String(turn?.content || '').trim() || 'Done.');
     }
     const decided = turn.route === 'decision';
+    // A decided turn's line ("Let me open Clock."), said now, before its calls run.
+    const line = decided ? String(turn.content || '').trim() : '';
+    if (line) say?.(line);
     exchange.push({ role: 'assistant', content: turn.content || '', tool_calls: calls.map(asCall) });
     // One at a time: an action can depend on the one before (create, then move).
     for (const call of calls) {
@@ -77,7 +85,8 @@ export async function runOperator({
       const hangUpNow = decided && call.name === 'hang_up';
       try {
         const run = actions[call.name];
-        result = run ? await run(call.arguments || {}, ...(hangUpNow ? [{ now: true }] : [])) : `There is no action called ${call.name}.`;
+        // `said`: what was just said for it, so the action doesn't say it again.
+        result = run ? await run(call.arguments || {}, { now: hangUpNow, said: line }) : `There is no action called ${call.name}.`;
       } catch (err) {
         result = `That failed: ${err?.message || err}`;
       }

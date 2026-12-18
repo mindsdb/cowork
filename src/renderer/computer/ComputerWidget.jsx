@@ -4,6 +4,7 @@ import { useTranslation } from '../lib/i18n';
 import { fetchComputerStatus } from '../cowork/api';
 import { onVoiceZdrOff } from '../cowork/lib/voice/zdrVoice';
 import VoiceWaves from '../cowork/components/VoiceWaves';
+import Ico from '../cowork/components/Icons';
 import { CONFIRM_ARM_MS, ConfirmClock, INITIAL_TALK, talkInput } from '../../shared/computer-contract';
 import { INITIAL_WIDGET, SETTLING, widgetLine, widgetReducer } from './widgetState';
 import { planFlight, pointAt } from './flight';
@@ -173,10 +174,12 @@ export default function ComputerWidget() {
     dispatch({ type: 'type_open' });
   }, [t]);
 
-  // ---- Talk: the app's voice call, run by the app's window. Hold to talk,
-  // tap twice (or click the orb) for hands-free. ----
+  // ---- Talk: the app's voice call, run by the app's window, as the app's
+  // voice card runs it: a tap of the shortcut (or a click on the orb) starts
+  // it hands-free, the microphone open the whole call with its own
+  // turn-taking, and a tap ends it. ----
   const talkAction = useCallback((input) => {
-    const { state, action } = talkInput(talk.current, input, Date.now());
+    const { state, action } = talkInput(talk.current, input);
     talk.current = state;
     if (action) computerControl.callControl(action);
   }, []);
@@ -199,9 +202,8 @@ export default function ComputerWidget() {
       const { call } = event;
       callLevels.user = call.userLevel;
       callLevels.agent = call.agentLevel;
-      // The call ended (or never started) on its own: hands-free is over too.
-      if (call.phase !== 'live' && call.phase !== 'starting') talk.current = INITIAL_TALK;
-      else talk.current = { ...talk.current, handsFree: call.handsFree };
+      // A tap ends the call while one is on, and starts one otherwise.
+      talk.current = { inCall: call.phase === 'live' || call.phase === 'starting' };
     }
     if (event.kind === 'turn' && event.event.type === 'failed') {
       dispatch({ type: 'failed', message: event.event.message || t('error.generic') });
@@ -312,6 +314,10 @@ export default function ComputerWidget() {
     ? t(`doing.${shown.doing.action}`, { target: shown.doing.target, agent })
     : shown.label;
   const line = statusText || legend;
+  // The call's controls, as on the app's voice card: Mute, End, and Stop while a computer task runs.
+  const inCall = model.call?.phase === 'live' || model.call?.phase === 'starting';
+  const micOn = model.call?.micOn !== false;
+  const taskRuns = inCall && ['running', 'waiting_confirm', 'waiting_help'].includes(model.call?.task?.status);
 
   // The orb flies to a target, and back home: until it lands, the flying one shows.
   const atHome = !model.preview && Math.hypot(orbAt.x - home.x, orbAt.y - home.y) < 1;
@@ -348,7 +354,7 @@ export default function ComputerWidget() {
       dragged.current = false;
       return;
     }
-    // With voice, a click turns hands-free on or off; without it, it opens the typed field.
+    // With voice, a click starts or ends the call; without it, it opens the typed field.
     if (voiceOk && !model.typing) talkAction('click');
     else dispatch({ type: model.typing ? 'type_close' : 'type_open' });
   };
@@ -406,13 +412,36 @@ export default function ComputerWidget() {
               {!voiceOk && model.typing && !notice && <span className="cw-note">{t('type.voiceUnavailable')}</span>}
             </div>
           )}
+          {inCall && (
+            <div className="cw-controls" role="group" aria-label={t('call.controls')}>
+              {taskRuns && (
+                <button type="button" className="cw-ctl cw-ctl--task" onClick={() => computerControl.callControl('stop_task')} title={t('call.stopTask')}>
+                  {Ico.stop(12)}
+                  <span>{t('call.stopTask')}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className={`cw-ctl${micOn ? '' : ' is-off'}`}
+                onClick={() => computerControl.callControl(micOn ? 'mic_off' : 'mic_on')}
+                aria-pressed={!micOn}
+                aria-label={micOn ? t('call.mute') : t('call.unmute')}
+                title={micOn ? t('call.mute') : t('call.unmute')}
+              >
+                {micOn ? Ico.mic(14) : Ico.micOff(14)}
+              </button>
+              <button type="button" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')} title={t('call.end')}>
+                {Ico.close(12)}
+              </button>
+            </div>
+          )}
           <button
             ref={orbRef}
             type="button"
             className={`voice-orb cw-orb${model.phase === 'thinking' || model.phase === 'working' ? ' is-working' : ''}`}
             data-phase={model.phase}
             aria-label={model.typing ? t('orb.closeType') : t('orb.type')}
-            title={t('orb.dragHint')}
+            title={voiceOk ? t('orb.dragHintVoice') : t('orb.dragHint')}
             onClick={onOrbClick}
             onPointerDown={onOrbPointerDown}
             onPointerMove={onOrbPointerMove}

@@ -282,6 +282,15 @@ describe('runComputerTask', () => {
     expect(final.status).toBe('done');
   });
 
+  it("doesn't say it opens the app when the operator just said so (one speaker)", async () => {
+    const say = vi.fn();
+    const nav = fakeNav({ reads: [{ error: "Clock isn't open." }, read()] });
+    await runComputerTask(createTaskState({ text: 'alarm', app: 'Clock' }), {
+      nav, decide: async () => call('done'), openApp: async () => 'Opened Clock.', say, announced: 'Let me open Clock.', wait: async () => {},
+    });
+    expect(say).not.toHaveBeenCalled();
+  });
+
   it('gives up on a launched window after 5 s, and on an app this Mac does not have, with a clear line', async () => {
     let t0 = 0;
     const nav = fakeNav({ reads: Array(20).fill({ error: "Clock isn't open." }) });

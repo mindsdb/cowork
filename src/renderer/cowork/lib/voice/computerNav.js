@@ -175,7 +175,7 @@ const signature = (items) => items.map((i) => `${i.role}|${i.name}|${i.value}|${
  * final state.
  */
 export async function runComputerTask(task, {
-  nav, decide, openApp = null, resolveApp = null, record = null, log = null, frames = true, confirmTimeoutS = CONFIRM_TIMEOUT_S,
+  nav, decide, openApp = null, resolveApp = null, announced = '', record = null, log = null, frames = true, confirmTimeoutS = CONFIRM_TIMEOUT_S,
   consult = null, consultOutcome = null, say = null, agent = 'Anton', planLine = planLines(),
   askBefore = () => ASK_BEFORE_DEFAULTS,
   wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), maxSteps = MAX_STEPS, now = Date.now,
@@ -266,7 +266,8 @@ export async function runComputerTask(task, {
     if (read?.error && app && openApp && !opened && /isn't open/.test(read.error)) {
       opened = true;
       task.update({ doing: { action: 'open', target: named.name } });
-      say?.(`Let me open ${named.name}.`);
+      // One speaker: the operator may have said it already ("Let me open Clock.").
+      if (!/\bopen/i.test(String(announced || ''))) say?.(`Let me open ${named.name}.`);
       const launched = String((await Promise.resolve(openApp(named.name)).catch(() => '')) || '');
       if (/^I couldn't find|^More than one app|didn't open/.test(launched)) return task.finish('failed', launched);
       const until = now() + APP_READY_MS;

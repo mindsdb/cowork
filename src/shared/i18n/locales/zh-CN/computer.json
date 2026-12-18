@@ -26,7 +26,8 @@
   "orb": {
     "type": "输入请求",
     "closeType": "关闭请求输入框",
-    "dragHint": "点击输入，拖动移动，右键查看更多"
+    "dragHint": "点击输入，拖动移动，右键查看更多",
+    "dragHintVoice": "点击说话，拖动移动，右键查看更多"
   },
   "tray": {
     "title": "和你的 Mac 对话",
@@ -106,5 +107,12 @@
     "plan": "正在与 {agent} 规划",
     "help": "正在询问 {agent}",
     "look": "正在查看你的屏幕"
+  },
+  "call": {
+    "controls": "通话控制",
+    "mute": "静音",
+    "unmute": "取消静音",
+    "end": "结束通话",
+    "stopTask": "停止任务"
   }
 }

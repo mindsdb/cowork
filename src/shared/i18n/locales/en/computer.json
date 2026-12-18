@@ -26,7 +26,8 @@
   "orb": {
     "type": "Type a request",
     "closeType": "Close the request field",
-    "dragHint": "Click to type, drag to move, right-click for more"
+    "dragHint": "Click to type, drag to move, right-click for more",
+    "dragHintVoice": "Click to talk, drag to move, right-click for more"
   },
   "tray": {
     "title": "Talk to your Mac",
@@ -106,5 +107,12 @@
     "plan": "Planning with {agent}",
     "help": "Asking {agent}",
     "look": "Looking at your screen"
+  },
+  "call": {
+    "controls": "Call controls",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "end": "End call",
+    "stopTask": "Stop task"
   }
 }

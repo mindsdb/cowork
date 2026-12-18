@@ -883,7 +883,7 @@ function AppCore() {
   const agentLabelRef = useRef(agentLabel);
   agentLabelRef.current = agentLabel;
   const voiceCall = useVoiceCall({
-    onAsk: (request) => operateFromCallRef.current(request),
+    onAsk: (request, spoken) => operateFromCallRef.current(request, spoken),
     context: () => callContextRef.current?.() || '',
     // Work running for the call: a quiet call hangs up and calls back once it's done.
     busy: () => callWorkRef.current.busy(),
@@ -5911,8 +5911,9 @@ function AppCore() {
     },
     // ENG-5770: a task the executor runs step by step (lib/voice/computerTasks.js).
     // call_contact is its fixed case; the call button waits for the person's yes.
-    operate_computer: (args) => computerTasksRef.current.operate(args),
-    call_contact: (args) => computerTasksRef.current.callContact(args),
+    // `said`: the operator's decided line, already spoken ("Let me open Clock."): the task doesn't say it again.
+    operate_computer: (args, { said = '' } = {}) => computerTasksRef.current.operate({ ...args, announced: said }),
+    call_contact: (args, { said = '' } = {}) => computerTasksRef.current.callContact({ ...args, announced: said }),
     // The person asked to hang up: the card's X, once the goodbye is said.
     // Decided by the decisions model (`now`): no goodbye comes, so at once.
     hang_up: (_args, { now = false } = {}) => {
@@ -5925,10 +5926,12 @@ function AppCore() {
       return 'Hanging up once your answer is said: say only a brief goodbye, or nothing.';
     },
   };
-  operateFromCallRef.current = (request) => {
+  operateFromCallRef.current = (request, { filler = '', say = null } = {}) => {
     let serverDetail = '';
     return runOperator({
     request,
+    filler,
+    say,
     history: voiceHistoryRef.current,
     snapshot: () => describeScreen({
       ...callScreenRef.current, tasks: tasksRef.current, callTaskId: callTaskIdRef.current, working: callWorkRef.current.all(),
@@ -6115,6 +6118,11 @@ function AppCore() {
       const running = voiceCallRunning(call.phase);
       if (action === 'stop_task') {
         computerTasksRef.current?.stop();
+        return;
+      }
+      // The widget's Mute: the call stays, its microphone off or back on.
+      if (action === 'mic_off' || action === 'mic_on') {
+        if (running) call.setMic(action === 'mic_on');
         return;
       }
       if (action === 'end') {

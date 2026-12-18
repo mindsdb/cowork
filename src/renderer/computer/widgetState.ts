@@ -166,6 +166,9 @@ export function widgetLine(model: WidgetModel): WidgetLine {
         return line(doing && !['read', 'look', 'plan', 'help'].includes(doing.action) ? 'acting' : 'thinking', '', doing);
     }
   }
+  // It asked a question and waits, the microphone open: the answer goes straight in.
+  const call = model.call;
+  if (call?.phase === 'live' && call.micOn && !call.agentSpeaking && !call.working && /\?\s*$/.test(call.agent || '')) return line('waiting');
   switch (model.phase) {
     case 'listening': return line('listening');
     case 'thinking': return line('thinking');

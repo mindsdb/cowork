@@ -26,7 +26,8 @@
   "orb": {
     "type": "Taper une demande",
     "closeType": "Fermer le champ de demande",
-    "dragHint": "Cliquez pour taper, faites glisser pour déplacer, clic droit pour plus"
+    "dragHint": "Cliquez pour taper, faites glisser pour déplacer, clic droit pour plus",
+    "dragHintVoice": "Cliquez pour parler, faites glisser pour déplacer, clic droit pour plus"
   },
   "tray": {
     "title": "Parlez à votre Mac",
@@ -106,5 +107,12 @@
     "plan": "Planifie avec {agent}",
     "help": "Demande à {agent}",
     "look": "Regarde votre écran"
+  },
+  "call": {
+    "controls": "Commandes de l'appel",
+    "mute": "Couper le micro",
+    "unmute": "Réactiver le micro",
+    "end": "Raccrocher",
+    "stopTask": "Arrêter la tâche"
   }
 }

@@ -369,9 +369,16 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
     }
     setWorking(true);
     workingRef.current = true;
+    // What GPT-Live said as it handed this over, for the operator's history;
+    // and a line the operator says before its answer, in this delegation.
+    const filler = agentLine.current.trim();
+    const say = (line) => {
+      if (call.current !== asking || !String(line || '').trim()) return;
+      send({ type: 'session.commentary.append', event_id: eventId('line'), delegation_id: delegationId, content: forTheAvatar(String(line), { maxChars: MAX_SPOKEN_CHARS }) });
+    };
     let content;
     try {
-      content = forTheAvatar(await onAskRef.current(request), { maxChars: MAX_SPOKEN_CHARS });
+      content = forTheAvatar(await onAskRef.current(request, { filler, say }), { maxChars: MAX_SPOKEN_CHARS });
     } catch (err) {
       content = `Anton couldn't finish it: ${withoutPhoneNumbers(err?.message || 'something went wrong').slice(0, 300)}`;
     } finally {

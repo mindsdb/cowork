@@ -105059,6 +105059,176 @@
       "text": "f3f512648742"
     }
   },
+  "computer:call.controls": {
+    "de": {
+      "from": "d65de19e549b",
+      "text": "0090c2acefbb"
+    },
+    "es": {
+      "from": "d65de19e549b",
+      "text": "07c7823641f4"
+    },
+    "fr": {
+      "from": "d65de19e549b",
+      "text": "d4923ca7b3ae"
+    },
+    "it": {
+      "from": "d65de19e549b",
+      "text": "c4162a7dc239"
+    },
+    "ja": {
+      "from": "d65de19e549b",
+      "text": "da95af2037b4"
+    },
+    "ko": {
+      "from": "d65de19e549b",
+      "text": "42ea76fde293"
+    },
+    "pt-BR": {
+      "from": "d65de19e549b",
+      "text": "d3b9dfef57d7"
+    },
+    "zh-CN": {
+      "from": "d65de19e549b",
+      "text": "b1c4b24bb268"
+    }
+  },
+  "computer:call.end": {
+    "de": {
+      "from": "2fe13d93a1f4",
+      "text": "95742a4c5ac3"
+    },
+    "es": {
+      "from": "2fe13d93a1f4",
+      "text": "43df91572f34"
+    },
+    "fr": {
+      "from": "2fe13d93a1f4",
+      "text": "67c06154af5d"
+    },
+    "it": {
+      "from": "2fe13d93a1f4",
+      "text": "5e440a6f0a2d"
+    },
+    "ja": {
+      "from": "2fe13d93a1f4",
+      "text": "6ec0ca1e6955"
+    },
+    "ko": {
+      "from": "2fe13d93a1f4",
+      "text": "12f115a61f36"
+    },
+    "pt-BR": {
+      "from": "2fe13d93a1f4",
+      "text": "8146ddb26062"
+    },
+    "zh-CN": {
+      "from": "2fe13d93a1f4",
+      "text": "add703a67977"
+    }
+  },
+  "computer:call.mute": {
+    "de": {
+      "from": "8dd6857baf02",
+      "text": "ebe98d7263f0"
+    },
+    "es": {
+      "from": "8dd6857baf02",
+      "text": "8953cc8c3228"
+    },
+    "fr": {
+      "from": "8dd6857baf02",
+      "text": "adf95471a387"
+    },
+    "it": {
+      "from": "8dd6857baf02",
+      "text": "f6c9c701a844"
+    },
+    "ja": {
+      "from": "8dd6857baf02",
+      "text": "c7fe7a921e36"
+    },
+    "ko": {
+      "from": "8dd6857baf02",
+      "text": "9b5760f8263d"
+    },
+    "pt-BR": {
+      "from": "8dd6857baf02",
+      "text": "8953cc8c3228"
+    },
+    "zh-CN": {
+      "from": "8dd6857baf02",
+      "text": "7db2e189ecb0"
+    }
+  },
+  "computer:call.stopTask": {
+    "de": {
+      "from": "cfb0029e791c",
+      "text": "210af4d4a69d"
+    },
+    "es": {
+      "from": "cfb0029e791c",
+      "text": "3b3c0b31fbc1"
+    },
+    "fr": {
+      "from": "cfb0029e791c",
+      "text": "87efe07cee9d"
+    },
+    "it": {
+      "from": "cfb0029e791c",
+      "text": "094d1296e628"
+    },
+    "ja": {
+      "from": "cfb0029e791c",
+      "text": "2824d8dd0c78"
+    },
+    "ko": {
+      "from": "cfb0029e791c",
+      "text": "aa220dbddb78"
+    },
+    "pt-BR": {
+      "from": "cfb0029e791c",
+      "text": "cf9a48df3010"
+    },
+    "zh-CN": {
+      "from": "cfb0029e791c",
+      "text": "6687ac8617e4"
+    }
+  },
+  "computer:call.unmute": {
+    "de": {
+      "from": "ce4ee4efc5e3",
+      "text": "8dfb05273d66"
+    },
+    "es": {
+      "from": "ce4ee4efc5e3",
+      "text": "0f74c8026236"
+    },
+    "fr": {
+      "from": "ce4ee4efc5e3",
+      "text": "e25b403b2410"
+    },
+    "it": {
+      "from": "ce4ee4efc5e3",
+      "text": "be8542df0726"
+    },
+    "ja": {
+      "from": "ce4ee4efc5e3",
+      "text": "a0a45e78c5f1"
+    },
+    "ko": {
+      "from": "ce4ee4efc5e3",
+      "text": "325e9c351fae"
+    },
+    "pt-BR": {
+      "from": "ce4ee4efc5e3",
+      "text": "2c42f42f33a1"
+    },
+    "zh-CN": {
+      "from": "ce4ee4efc5e3",
+      "text": "8d01732e7477"
+    }
+  },
   "computer:confirm.approve": {
     "de": {
       "from": "8af08d741b31",
@@ -105567,6 +105737,40 @@
     "zh-CN": {
       "from": "aa7fb2b7a2d5",
       "text": "e16cbe4c2572"
+    }
+  },
+  "computer:orb.dragHintVoice": {
+    "de": {
+      "from": "cc57107036ba",
+      "text": "6952ff960cd5"
+    },
+    "es": {
+      "from": "cc57107036ba",
+      "text": "c9d5aff70ec1"
+    },
+    "fr": {
+      "from": "cc57107036ba",
+      "text": "23e85259cd4c"
+    },
+    "it": {
+      "from": "cc57107036ba",
+      "text": "37999ad702bb"
+    },
+    "ja": {
+      "from": "cc57107036ba",
+      "text": "8306b35c6378"
+    },
+    "ko": {
+      "from": "cc57107036ba",
+      "text": "2cfde3a883dd"
+    },
+    "pt-BR": {
+      "from": "cc57107036ba",
+      "text": "b1e240dd8927"
+    },
+    "zh-CN": {
+      "from": "cc57107036ba",
+      "text": "b294ac651e13"
     }
   },
   "computer:orb.type": {

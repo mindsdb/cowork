@@ -65,7 +65,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     narrator = null;
   };
 
-  function start({ goal, app = '', inputs = {} }) {
+  function start({ goal, app = '', inputs = {}, announced = '' }) {
     const text = String(goal || '').trim();
     if (!text) return 'Say what to do on the computer.';
     if (task && isActive(task)) task.stop('Replaced by a new request.');
@@ -84,7 +84,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     });
     seen.observe(current.get(), null);
     const say = (line) => seen.say(line, current.get());
-    void runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, say, agent: agent(), ...(askBefore ? { askBefore } : {}) })
+    void runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, say, announced, agent: agent(), ...(askBefore ? { askBefore } : {}) })
       .catch((err) => current.finish('failed', `It stopped on an error (${err?.message || err}).`))
       .then(() => {
         const end = current.get();
@@ -102,7 +102,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
      * pill or their own spoken yes, through the intent router, can.
      * `confirmed` confirms nothing.
      */
-    operate({ goal, app, inputs }) {
+    operate({ goal, app, inputs, announced = '' }) {
       if (task?.get().status === 'waiting_confirm') return "That waits for the person's own yes or no, said out loud or on the pill; say nothing more.";
       // Stuck and asking where to go: this is the answer, and the task goes on.
       if (task?.get().status === 'waiting_help' && String(goal || '').trim()) {
@@ -111,14 +111,14 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       }
       if (task && isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return 'Already going on with what they said; say nothing more.';
       if (showApp && (isOwnApp(app) || ABOUT_THIS_APP.test(String(goal || '').trim()))) return Promise.resolve(showApp()).then((said) => String(said || 'Cowork is in front.'));
-      return start({ goal, app, inputs });
+      return start({ goal, app, inputs, announced });
     },
     /** call_contact, kept for the operator's tool: the executor starts the call. */
-    callContact({ app = 'zoom', name }) {
+    callContact({ app = 'zoom', name, announced = '' }) {
       const who = String(name || '').trim();
       if (!who) return 'Say who to call.';
       const appName = String(app || 'zoom').toLowerCase() === 'zoom' ? 'zoom.us' : String(app);
-      return this.operate({ goal: `start a Zoom video call with ${who}`, app: appName, inputs: { contact: who } });
+      return this.operate({ goal: `start a Zoom video call with ${who}`, app: appName, inputs: { contact: who }, announced });
     },
     /** One final segment of what the person said: routed only while a task runs. */
     heard(utterance) {
