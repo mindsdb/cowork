@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  decisionModelsOf,
   resolveRoleModel,
   resolveModelPickerValue,
   buildModelOptions,
@@ -1622,5 +1623,22 @@ describe('router models in Settings (MindsHub auto)', () => {
     expect(mergeRecommendedModels({ routerModels: ['auto'] }, { recommendedModels: {} }).routerModels).toEqual(['auto']);
     // An older server sends none.
     expect(mergeRecommendedModels({}, { recommendedModels: { 'minds-cloud': ['sonnet'] } }).routerModels).toEqual([]);
+  });
+});
+
+describe('decision models (ENG-5770)', () => {
+  it('reads ids or {id, label} rows, once each, and nothing else', () => {
+    expect(decisionModelsOf(['jev', { id: 'd1.3', label: 'Liquid d1.3' }, { id: 'jev' }, { label: 'x' }, '', 4, null]))
+      .toEqual([{ id: 'jev', label: 'jev' }, { id: 'd1.3', label: 'Liquid d1.3' }]);
+    expect(decisionModelsOf(undefined)).toEqual([]);
+    expect(decisionModelsOf({ jev: 1 })).toEqual([]);
+  });
+
+  it('takes a live non-empty list, and keeps the held one when an answer has none', () => {
+    const held = { decisionModels: [{ id: 'jev', label: 'jev' }] };
+    expect(mergeRecommendedModels(held, { decisionModels: ['jev', 'd1.3'] }).decisionModels)
+      .toEqual([{ id: 'jev', label: 'jev' }, { id: 'd1.3', label: 'd1.3' }]);
+    expect(mergeRecommendedModels(held, { recommendedModels: {} }).decisionModels).toEqual(held.decisionModels);
+    expect(mergeRecommendedModels({}, { decisionModels: [] }).decisionModels).toEqual([]);
   });
 });

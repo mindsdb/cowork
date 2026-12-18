@@ -6,7 +6,7 @@ import { useState } from 'react';
 vi.mock('../../api', () => ({ testDecisionModel: vi.fn() }));
 
 import { testDecisionModel } from '../../api';
-import DecisionModelSettingsGroup from './DecisionModelSettingsGroup';
+import DecisionModelSettingsGroup, { mindsDecisionChoices } from './DecisionModelSettingsGroup';
 
 const ADMIN = { canSetDecisionModel: true, decisions: null };
 
@@ -44,6 +44,20 @@ describe('DecisionModelSettingsGroup', () => {
     expect(screen.getByText('Used to route and decide actions in the agent.')).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Endpoint URL')).not.toBeInTheDocument();
+  });
+
+  it('on MindsHub lists the decision models the server lists, and picking one sets it for every decision', async () => {
+    const user = userEvent.setup();
+    const onSet = vi.fn();
+    const decisionModels = [{ id: 'jev', label: 'jev' }, { id: 'd1.3-ultra', label: 'Liquid d1.3 Ultra' }];
+    render(<Form initial={{ routing: { canSetDecisionModel: false }, planningProvider: 'minds-cloud', decisionModels }} onSet={onSet} />);
+    const picker = screen.getByRole('combobox');
+    expect(picker).toHaveTextContent('Jev');
+    await user.click(picker);
+    // The server's names, as given.
+    await user.click(await screen.findByRole('option', { name: 'Liquid d1.3 Ultra' }));
+    expect(onSet).toHaveBeenCalledWith('decisionModel', 'd1.3-ultra');
+    expect(screen.getByRole('combobox')).toHaveTextContent('Liquid d1.3 Ultra');
   });
 
   it('on MindsHub keeps the fields of a decision model the organization already set', () => {
@@ -112,5 +126,28 @@ describe('DecisionModelSettingsGroup', () => {
     expect(screen.getByLabelText('API key')).not.toHaveAttribute('placeholder', 'Saved. Type to replace it.');
     // Nothing left to remove.
     expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+  });
+});
+
+describe('mindsDecisionChoices', () => {
+  it('is Jev alone when the server lists none (an empty list, a failed call, an older server)', () => {
+    for (const decisionModels of [undefined, null, [], 'jev']) {
+      expect(mindsDecisionChoices({ decisionModels }, 'Jev')).toEqual({ options: [{ value: 'jev', label: 'Jev' }], value: 'jev' });
+    }
+  });
+
+  it('defaults to Jev when nothing is chosen, and keeps a choice the list no longer has', () => {
+    const decisionModels = [{ id: 'd1.3', label: 'd1.3' }, { id: 'jev', label: 'jev' }];
+    expect(mindsDecisionChoices({ decisionModels }, 'Jev')).toEqual({
+      options: [{ value: 'd1.3', label: 'd1.3' }, { value: 'jev', label: 'Jev' }], value: 'jev',
+    });
+    expect(mindsDecisionChoices({ decisionModels, decisionModel: 'd1.3' }).value).toBe('d1.3');
+    expect(mindsDecisionChoices({ decisionModels, decisionModel: 'gone-1' }).options[0]).toEqual({ value: 'gone-1', label: 'gone-1' });
+  });
+
+  it('shows Jev even when the list leaves it out and nothing is chosen', () => {
+    const { options, value } = mindsDecisionChoices({ decisionModels: [{ id: 'd1.3', label: 'Liquid d1.3' }] }, 'Jev');
+    expect(value).toBe('jev');
+    expect(options.map((o) => o.value)).toEqual(['jev', 'd1.3']);
   });
 });

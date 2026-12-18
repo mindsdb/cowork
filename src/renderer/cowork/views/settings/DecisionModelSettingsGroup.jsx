@@ -27,14 +27,33 @@ import ModelSelect from '../../components/ModelSelect.jsx';
 
    Signed in to a MindsHub server for inference (`mindsConnected`, which
    SettingsView knows from the provider cards; the LLM provider when it
-   isn't passed) there is nothing to set up: the decision model is Jev
-   through MindsHub Inference, a single row that says so. An organization
-   that already set its own keeps the fields, to change or remove it.
+   isn't passed) there is no endpoint to set up: the row picks one of the
+   decision models MindsHub lists (`settings.decisionModels`, from the
+   server's recommended-models answer, ENG-5770) into `decisionModel`, which
+   every decision then uses. Nothing chosen, or no list (an empty one, a
+   failed call, an older server): Jev. The names are the server's, never
+   translated. An organization that already set its own endpoint keeps the
+   fields, to change or remove it.
 
    `embedded` renders the rows alone, for the Model router card, folded
    under a Show more after the coding model. */
 
 export const DEFAULT_DECISION_MODEL = 'jev';
+
+/** The MindsHub picker's options and value: the listed models (their
+    labels as the server gives them), Jev alone when there are none, and the
+    chosen one kept even when the list no longer has it. `jevLabel` names the
+    default when the server gave no label for it. */
+export function mindsDecisionChoices(settings, jevLabel = DEFAULT_DECISION_MODEL) {
+  const listed = Array.isArray(settings?.decisionModels) ? settings.decisionModels.filter((m) => m && m.id) : [];
+  const labelOf = (id) => (id === DEFAULT_DECISION_MODEL ? jevLabel : id);
+  const options = listed.length
+    ? listed.map((m) => ({ value: m.id, label: m.label && m.label !== m.id ? m.label : labelOf(m.id) }))
+    : [{ value: DEFAULT_DECISION_MODEL, label: jevLabel }];
+  const value = String(settings?.decisionModel ?? '').trim() || DEFAULT_DECISION_MODEL;
+  if (!options.some((o) => o.value === value)) options.unshift({ value, label: labelOf(value) });
+  return { options, value };
+}
 
 export function canSetDecisionModel(settings) {
   return settings?.routing?.canSetDecisionModel === true;
@@ -71,17 +90,18 @@ export default function DecisionModelSettingsGroup({
   const viaMindsHub = mindsConnected ?? llmViaMindsHub(settings);
 
   if (viaMindsHub && !configured) {
-    // A row like the planning and coding models: its picker has the one
-    // decision model MindsHub serves, Jev.
+    // A row like the planning and coding models: its picker has the decision
+    // models MindsHub lists, Jev by default.
+    const choices = mindsDecisionChoices(settings, t('decisionModel.jev'));
     return wrap(
       <Section title={t('decisionModel.title')} subtitle={t('decisionModel.subtitle')}>
         <div className="grid gap-1 min-w-[240px]">
           <label className="grid gap-1">
             <span className="text-xs font-bold text-ink tracking-[0.02em]">{t('decisionModel.modelLabel')}</span>
             <ModelSelect
-              value={DEFAULT_DECISION_MODEL}
-              onValueChange={() => {}}
-              options={[{ value: DEFAULT_DECISION_MODEL, label: t('decisionModel.jev') }]}
+              value={choices.value}
+              onValueChange={(v) => setSetting('decisionModel', v)}
+              options={choices.options}
               aria-label={t('decisionModel.title')}
             />
           </label>
