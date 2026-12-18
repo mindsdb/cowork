@@ -490,14 +490,17 @@
     "duration": "duration:",
     "arguments": "Arguments",
     "code": "Code",
-    "args": "Args",
     "packages": "pkgs:",
     "output": "Output",
     "stderr": "Stderr",
-    "hideArgs": "Hide args",
-    "showArgs": "Show args",
-    "hideCode": "Hide code",
-    "showCode": "Show code"
+    "showMore": "Show more",
+    "showLess": "Show less",
+    "copyCode": "Copy code",
+    "copyArguments": "Copy arguments",
+    "copyOutput": "Copy output",
+    "copyStderr": "Copy stderr",
+    "copied": "Copied",
+    "copyFailed": "Could not copy"
   },
   "figure": {
     "kinds": {
