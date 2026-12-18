@@ -123,6 +123,22 @@ export function finishedSummary(task) {
   return { ...base, state: FINISHED_STATE.ANSWER, excerpt: answerExcerpt(answer.content) };
 }
 
+/**
+ * The sidebar's mark for each unseen finished task: 'failed' when its
+ * transcript shows the turn failed, otherwise 'finished'. A turn the person
+ * stopped gets no mark, since stopping it was their own doing. A transcript
+ * not loaded yet reads as finished.
+ */
+export function sidebarFinishedMarks(unseenTasks) {
+  const marks = new Map();
+  for (const task of unseenTasks || []) {
+    const state = finishedSummary(task)?.state;
+    if (state === FINISHED_STATE.STOPPED) continue;
+    marks.set(task.id, state === FINISHED_STATE.FAILED ? 'failed' : 'finished');
+  }
+  return marks;
+}
+
 /* The Continue card this list replaced kept the task it was dismissed for
    under this key; nothing reads it now. */
 const RETIRED_DISMISSED_KEY = 'anton.home.continueDismissed';

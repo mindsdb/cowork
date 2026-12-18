@@ -7,6 +7,7 @@ import {
   finishedSummary,
   forgetContinueCard,
   pickFinishedTasks,
+  sidebarFinishedMarks,
   touchedAtTurnEnd,
 } from './finishedTasks';
 
@@ -195,6 +196,22 @@ describe('finishedSummary', () => {
     expect(finishedSummary(loaded([user('Build')])).state).toBe(FINISHED_STATE.FAILED);
     // A later message with no answer is a turn that did not finish, not the earlier result.
     expect(finishedSummary(loaded([user('a'), answer('done'), user('now more')])).state).toBe(FINISHED_STATE.FAILED);
+  });
+});
+
+describe('sidebarFinishedMarks', () => {
+  it('marks failed turns as failed, others as finished, and skips stopped ones', () => {
+    const marks = sidebarFinishedMarks([
+      task('ok', daysAgo(1), { messages: [user('hi'), answer('hello')] }),
+      task('bad', daysAgo(1), { messages: [user('Build'), answer('Working'), { role: 'error', content: 'dropped' }] }),
+      task('stop', daysAgo(1), { messages: [user('Build'), answer('Halfway', { incompleteReason: 'user_stopped' })] }),
+      task('cold', daysAgo(1), { messagesStatus: 'idle' }),
+    ]);
+    expect([...marks]).toEqual([['ok', 'finished'], ['bad', 'failed'], ['cold', 'finished']]);
+  });
+
+  it('is empty without tasks', () => {
+    expect(sidebarFinishedMarks(undefined).size).toBe(0);
   });
 });
 

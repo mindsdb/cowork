@@ -354,6 +354,8 @@
     "runs": "{count, plural, one {# esecuzione} other {# esecuzioni}}",
     "agentWorking": "{agent} sta lavorando a questa attività",
     "active": "Attive",
+    "finishedUnseen": "Completata dall'ultima volta che l'hai aperta",
+    "failedUnseen": "Non riuscita dall'ultima volta che l'hai aperta",
     "taskMenu": "Menu attività",
     "scheduledTask": "Attività pianificata",
     "expand": "Espandi barra laterale",

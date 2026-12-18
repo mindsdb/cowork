@@ -354,6 +354,8 @@
     "runs": "{count, plural, other {# 次运行}}",
     "agentWorking": "{agent} 正在处理此任务",
     "active": "进行中",
+    "finishedUnseen": "自你上次打开后已完成",
+    "failedUnseen": "自你上次打开后已失败",
     "taskMenu": "任务菜单",
     "scheduledTask": "定时任务",
     "expand": "展开边栏",

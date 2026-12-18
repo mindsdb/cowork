@@ -354,6 +354,8 @@
     "runs": "{count, plural, other {#回実行}}",
     "agentWorking": "{agent}がこのタスクに取り組んでいます",
     "active": "実行中",
+    "finishedUnseen": "前回開いた後に完了しました",
+    "failedUnseen": "前回開いた後に失敗しました",
     "taskMenu": "タスクメニュー",
     "scheduledTask": "スケジュール済みタスク",
     "expand": "サイドバーを展開",

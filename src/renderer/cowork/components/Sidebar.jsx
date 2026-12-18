@@ -201,7 +201,7 @@ function RailBrand({ logo, onExpand, expandTooltip, notices }) {
   );
 }
 
-function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelete, onMoveToProject, showTimestamp = true, isActive = false, selected = false, agentLabel }) {
+function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelete, onMoveToProject, showTimestamp = true, isActive = false, finished = null, selected = false, agentLabel }) {
   const { t } = useTranslation('shell');
   const [menuOpen, setMenuOpen] = useState(false);
   const [anchorRect, setAnchorRect] = useState(null);
@@ -244,7 +244,10 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
   // shows something at rest; otherwise it floats over the row's end, so the
   // title runs to the edge and fades out early only while the kebab shows.
   const age = showTimestamp ? (relativeAge(task.updatedAt || task.subtitle) || task.subtitle || '') : '';
-  const slotAtRest = isActive || !!age;
+  // An answer that finished while the task wasn't on screen shows a dot in
+  // place of the timestamp until the task is opened, as Code's sidebar does.
+  const mark = isActive ? null : finished;
+  const slotAtRest = isActive || !!mark || !!age;
   return (
     <div
       className="relative flex"
@@ -312,6 +315,12 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
                 title={t('sidebar.agentWorking', { agent: agentLabel || 'Anton' })}
                 aria-label={t('sidebar.active')}
               />
+            ) : mark ? (
+              <span
+                className={`inline-block w-1.5 h-1.5 mr-2 rounded-full ${mark === 'failed' ? 'bg-[var(--danger)]' : 'bg-accent'}`}
+                title={t(mark === 'failed' ? 'sidebar.failedUnseen' : 'sidebar.finishedUnseen')}
+                aria-label={t(mark === 'failed' ? 'sidebar.failedUnseen' : 'sidebar.finishedUnseen')}
+              />
             ) : age}
           </span>
           <span
@@ -362,6 +371,9 @@ export default function Sidebar({
   onRetryTasks,
   pins = [],
   inFlightIds = null,
+  // Tasks whose answer finished while they weren't on screen, id → 'finished'
+  // or 'failed' (sidebarFinishedMarks), marked until they are opened.
+  finishedMarks = null,
   // Asks for a background refresh of `tasks`: hovering the rail's recents
   // calls it, so the list is current by the time it opens (ENG-5491).
   onPeekTasks = null,
@@ -1014,6 +1026,7 @@ export default function Sidebar({
                   onMoveToProject={onMoveTaskToProject}
                   showTimestamp={showCounters}
                   isActive={activeTaskIds.has(task.id)}
+                  finished={finishedMarks?.get(task.id) ?? null}
                   selected={activeTaskId === task.id}
                   agentLabel={agentLabel}
                 />
@@ -1115,6 +1128,7 @@ export default function Sidebar({
                 onMoveToProject={isGroup ? undefined : onMoveTaskToProject}
                 showTimestamp={showCounters}
                 isActive={!isGroup && activeTaskIds.has(t.id)}
+                finished={isGroup ? null : finishedMarks?.get(t.id) ?? null}
                 selected={!isGroup && activeTaskId === t.id}
                 agentLabel={agentLabel}
               />
