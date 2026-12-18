@@ -855,7 +855,8 @@ describe('Composer — harness picker honors the per-harness enable flags', () =
 
     const menu = await openAgents(userEvent.setup());
     const claude = within(menu).getByRole('menuitemradio', { name: /^Claude\b/ });
-    await waitFor(() => expect(claude).toHaveAttribute('title', "Claude Code isn't installed on this computer"));
+    /* The row's tooltip is its help, then the missing CLI's note on a line of its own. */
+    await waitFor(() => expect(claude.getAttribute('title')?.split('\n').at(-1)).toBe("Claude Code isn't installed on this computer"));
     expect(claude).toBeEnabled();
   });
 
