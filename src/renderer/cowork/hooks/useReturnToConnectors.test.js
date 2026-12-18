@@ -130,4 +130,35 @@ describe('an email step clicked with no email connected', () => {
     expect(openConnect).not.toHaveBeenCalled();
     await expect(connectEmail({ fetchConnections: async () => [gmail], setConnections: vi.fn(), openConnect, isCurrent: left })).resolves.toBe(true);
   });
+
+  it('stays busy until the connect has opened, and hands it the same check', async () => {
+    let opened;
+    const isCurrent = vi.fn(() => true);
+    const openConnect = vi.fn(() => new Promise((resolve) => { opened = resolve; }));
+    let settled = false;
+    const done = connectEmail({ fetchConnections: async () => [], setConnections: vi.fn(), openConnect, isCurrent })
+      .then((v) => { settled = true; return v; });
+    await vi.waitFor(() => expect(openConnect).toHaveBeenCalledWith({ isCurrent }));
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    opened();
+    await expect(done).resolves.toBe(false);
+  });
+
+  it('stops waiting for a connect whose setup hangs, after the same limit', async () => {
+    vi.useFakeTimers();
+    try {
+      const openConnect = vi.fn(() => new Promise(() => {}));
+      let settled = false;
+      const done = connectEmail({ fetchConnections: async () => [], setConnections: vi.fn(), openConnect, timeoutMs: 8000 })
+        .then((v) => { settled = true; return v; });
+      await vi.advanceTimersByTimeAsync(7999);
+      expect(openConnect).toHaveBeenCalledTimes(1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(done).resolves.toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

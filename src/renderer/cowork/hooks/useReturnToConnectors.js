@@ -35,7 +35,8 @@ const EMAIL_READ_TIMEOUT_MS = 8000;
  * Resolves true when an email is connected now, for the step to go ahead;
  * otherwise opens the connect and resolves false. A failed or slow read
  * opens the connect too: asking again is safer than a step that does nothing.
- * Nothing opens once `isCurrent` says the person left the chat.
+ * Nothing opens once `isCurrent` says the person left the chat; `openConnect`
+ * gets it too, to check again after its own setup read.
  */
 export async function connectEmail({
   fetchConnections, setConnections, openConnect, isCurrent = () => true, timeoutMs = EMAIL_READ_TIMEOUT_MS,
@@ -52,7 +53,15 @@ export async function connectEmail({
   if (hasEmailConnection(connections)) return true;
   // Left the chat while reading: a connect opened now would cover another one.
   if (!isCurrent()) return false;
-  openConnect();
+  // Opening reads the connector's setup first; the step stays busy until it
+  // has opened, so a second click can't open a second one, but no longer
+  // than the same limit, so a hung read can't leave the row dead.
+  let openTimer;
+  await Promise.race([
+    Promise.resolve().then(() => openConnect({ isCurrent })).catch(() => {}),
+    new Promise((resolve) => { openTimer = setTimeout(resolve, timeoutMs); }),
+  ]);
+  clearTimeout(openTimer);
   return false;
 }
 

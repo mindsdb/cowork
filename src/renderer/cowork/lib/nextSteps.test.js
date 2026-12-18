@@ -416,6 +416,10 @@ describe("email examples, then the person's own email", () => {
     // Their own mailbox that they shared stays theirs.
     expect(hasEmailConnection([{ engine: 'gmail', name: 'mine', shared: true, managed: false }])).toBe(true);
     expect(hasEmailConnection([{ engine: 'gmail', name: 'org', managed: true }])).toBe(false);
+    // One that has to be signed in again doesn't count until it is.
+    expect(hasEmailConnection([{ engine: 'gmail', name: 'gmail', status: 'needs_reconnect' }])).toBe(false);
+    expect(hasEmailConnection([{ engine: 'outlook', name: 'work', status: 'missing' }])).toBe(false);
+    expect(hasEmailConnection([{ engine: 'gmail', name: 'gmail', status: 'connected' }])).toBe(true);
   });
 
   it("offers no email step where the person can't connect an email", () => {

@@ -3814,7 +3814,7 @@ function AppCore() {
     },
   });
 
-  const handleConnectorPicked = async (connector, { existingName, editingConnection = null, returnToChat = false } = {}) => {
+  const handleConnectorPicked = async (connector, { existingName, editingConnection = null, returnToChat = false, isCurrent = null } = {}) => {
     setConnectorPickerOpen(false);
     if (!connector?.id) return;
     // Microsoft Teams (Bot) saves no credential: its own panel takes the
@@ -3845,6 +3845,9 @@ function AppCore() {
     } catch (e) {
       diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_full_spec_falling_back_to_chat", '[connectors] failed to load full spec, falling back to chat', e);
     }
+    // A step that asked for this connect, left while the spec loaded: the
+    // connect would open over wherever the person is now.
+    if (isCurrent && !isCurrent()) return;
 
     const label = full?.label || connector.label || connector.id;
     const tempId = 'tmp-connect-' + Date.now();
@@ -8304,7 +8307,7 @@ function AppCore() {
               isCurrent,
               fetchConnections: () => fetchDatasources().then((data) => (Array.isArray(data?.connections) ? data.connections : null)),
               setConnections: setConnectors,
-              openConnect: () => handleConnectorPicked({ id: 'gmail', label: 'Gmail' }, { returnToChat: true }),
+              openConnect: ({ isCurrent: stillHere } = {}) => handleConnectorPicked({ id: 'gmail', label: 'Gmail' }, { returnToChat: true, isCurrent: stillHere }),
             })}
             onOpenSettings={(section) => openSettings(section)}
             modelLabels={settings.modelLabels}

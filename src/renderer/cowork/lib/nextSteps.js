@@ -67,8 +67,10 @@ const EMAIL_ENGINES = new Set(['gmail', 'outlook']);
 export function hasEmailConnection(connections) {
   // One someone else shares with them, or the operator provides, is `managed`
   // and not theirs to save drafts in. Their own one that they shared is
-  // `shared` without `managed`, and still theirs.
-  return (connections || []).some((c) => EMAIL_ENGINES.has(c?.engine) && !c.managed);
+  // `shared` without `managed`, and still theirs. One whose grant is gone
+  // can't hold drafts until it is signed in again.
+  return (connections || []).some((c) => EMAIL_ENGINES.has(c?.engine) && !c.managed
+    && c.status !== 'needs_reconnect' && c.status !== 'missing');
 }
 
 /** Steps that ask for files before anything is sent. */
