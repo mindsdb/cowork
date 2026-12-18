@@ -149,7 +149,7 @@ function _timeoutSignal(existingSignal, timeoutMs) {
   return { signal: ctrl.signal, cancel: () => clearTimeout(timer) };
 }
 
-async function req(path, { timeoutMs, ...options } = {}) {
+async function req(path, { timeoutMs, onHeaders, ...options } = {}) {
   const { signal, cancel } = _timeoutSignal(options.signal, timeoutMs);
   try {
     const res = await authFetch(BASE + path, {
@@ -160,6 +160,7 @@ async function req(path, { timeoutMs, ...options } = {}) {
     /* responseError carries err.status, so callers can branch on the HTTP
        code (e.g. 404 fallbacks). */
     if (!res.ok) throw await responseError(res, `API ${path} returned ${res.status}`);
+    onHeaders?.(res.headers);
     if (res.status === 204) return { ok: true };
     return await res.json();
   } finally {
@@ -850,7 +851,7 @@ export function sendablePicks(model, reasoningEffort) {
   return { sendsPicks, model: sentModel, reasoningEffort: sendsEffort ? reasoningEffort : null };
 }
 
-function _streamResponse(text, { conversationId, projectName, projectId, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, output, docContext, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
+function _streamResponse(text, { conversationId, projectName, projectId, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, computer = false, output, docContext, origin, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
   markWorkStarted();
   const ctrl = turnStreamController(onEvent);
   let userMessageId = null;
@@ -918,6 +919,10 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
           // The task's Browser switch is off (ENG-3188). Only sent then, so
           // an older server never sees the key.
           ...(browserOff ? { browser: 'off' } : {}),
+          // A turn from the "Talk to your Mac" widget (ENG-5748): the server
+          // gives it the computer tool when the person's setting, the
+          // desktop's registration and the account allow. Only sent then.
+          ...(computer ? { computer: true } : {}),
           // This app shows docs: the server gives the agent its doc tools
           // only on a request that says so. A deployment without doc tools
           // (/health's docs_enabled) gets none of the doc fields.
@@ -929,6 +934,9 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
           // composer's "Write it as a doc".
           ...(docsOn && docContext ? { doc_context: docContext } : {}),
           ...(docsOn && output ? { output } : {}),
+          // A request a voice call handed to Anton (ENG-5766): the server keeps
+          // it on the user message, and the chat doesn't show it as typed.
+          ...(origin === 'voice' ? { origin } : {}),
         }),
         signal: ctrl.signal,
       });
@@ -2267,6 +2275,8 @@ export async function updateSettings(patch) {
     try {
       settings = await readSettings({ validate: false });
     } catch { /* write succeeded; keep accepted values until a read recovers */ }
+    // Main follows the "Talk to your Mac" switch from the server's status, so it reads it again now.
+    if (acceptedKeys.has('computer_control_enabled')) void host.computerControl.refresh().catch(() => {});
     return { status: 'ok', updated, committedPatch, settings };
 
   });
@@ -2318,6 +2328,12 @@ export async function testDecisionModel({ url, apiKey, model } = {}) {
     body: JSON.stringify({ url: url || null, apiKey: apiKey || null, model: model || null }),
     timeoutMs: 20_000,
   });
+}
+
+/** Saves the decisions model every decision uses (ENG-5770): one of the
+    recommended-models answer's `decisionModels`. */
+export async function saveDecisionModel(id) {
+  return req('/settings/decision_model', { method: 'PUT', body: JSON.stringify({ value: id }) });
 }
 
 export async function revealSettingKey(name) {
@@ -3577,6 +3593,18 @@ export async function duplicateLiveApp({ shareId, projectId }) {
  * @param {{ timeoutMs?: number }} [options]
  * @returns {Promise<BrowseStatus>}
  */
+/* "Talk to your Mac" (ENG-5748): {available, enabled, reason, permissions,
+   decisions_model, voice_available, voice_reason}. Null from a server that
+   predates the route (404) or one that can't be reached. Voice availability
+   reads the MindsHub credential, so it carries the same header as /voice/status. */
+export async function fetchComputerStatus({ timeoutMs = 8000 } = {}) {
+  try {
+    return await req('/computer/status', { timeoutMs, headers: await hubHeaders() });
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchBrowseStatus({ timeoutMs } = {}) {
   return req('/browse/status', { timeoutMs });
 }
@@ -3625,11 +3653,14 @@ function localTimeZone() {
 
 /* `mode` 'dictation' is the composer's mic (ENG-4630): a session that only
    listens, for its live transcript. */
-export async function startVoiceSession(sdp, voice, mode) {
+/** The headers a voice session goes with, fetched ahead so a call's start doesn't wait on them. */
+export const voiceSessionHeaders = () => hubHeaders();
+
+export async function startVoiceSession(sdp, voice, mode, headers = null) {
   return zdrNoted(req('/voice/session', {
     method: 'POST',
     timeoutMs: 40_000,
-    headers: await hubHeaders(),
+    headers: headers || await hubHeaders(),
     // The person's time zone, so the call knows their date and time.
     body: JSON.stringify({
       sdp,
@@ -3652,17 +3683,117 @@ async function zdrNoted(request) {
 
 /* One step of the voice call's operator: the call's history and what is on
    screen in, the model's next turn ({content, tool_calls: [{id, name,
-   arguments}]}) out. The app runs the calls (lib/voice/operator.js). */
-export async function voiceOperate(messages, snapshot, widgets) {
-  return zdrNoted(req('/voice/operate', {
+   arguments}]}) out, with `route`: how the server routed it (its
+   X-Operator-Route; "decision" when the decisions model chose the calls and
+   no words come with them). The app runs the calls (lib/voice/operator.js). */
+export async function voiceOperate(messages, snapshot, widgets, taskState, extra = null) {
+  // The actions on this computer the operator may offer (ENG-5766): only the
+  // desktop app on a Mac has any. None is no field, as an older client sends.
+  const capabilities = host.computerCapabilities?.() || [];
+  let route = '';
+  const answer = await zdrNoted(req('/voice/operate', {
     method: 'POST',
     timeoutMs: 40_000,
     headers: await hubHeaders(),
     // The time zone, so the operator counts dates from the person's today.
     // `widgets`: the inline artifacts and widgets live on screen (ENG-4684,
     // lib/voice/screenWidgets.js), when the caller reads them.
-    body: JSON.stringify({ messages, snapshot, widgets, timezone: localTimeZone() || undefined }),
+    body: JSON.stringify({
+      messages, snapshot, widgets, ...(capabilities.length ? { capabilities } : {}),
+      // The running computer task, compact (ENG-5770, lib/voice/taskState.js).
+      ...(taskState ? { task_state: taskState } : {}),
+      // With Computer control on: the frontmost app that isn't this one
+      // (`screen`, lib/voice/screenContext.js) and what Anton is doing here (`work`).
+      ...(extra?.screen ? { screen: extra.screen } : {}),
+      ...(extra?.work ? { work: extra.work } : {}),
+      ...(extra?.installed_apps?.length ? { installed_apps: extra.installed_apps } : {}),
+      timezone: localTimeZone() || undefined,
+    }),
+    onHeaders: (headers) => {
+      route = operatorRound(headers)?.route || '';
+      noteOperatorRound(headers);
+    },
   }));
+  return answer && typeof answer === 'object' ? { ...answer, route } : answer;
+}
+
+/* The stuck ladder's consult (ENG-5770, cowork-server POST /voice/consult):
+   {mode: "plan" | "help", objective, app, last_steps, observe (elements
+   only), images (help: the window's frame)} in, {plan: [step], next,
+   confident, where?} out. A server without it (404) answers
+   {unavailable: true}: the ladder then asks the person. */
+export async function voiceConsult(body) {
+  try {
+    return await req('/voice/consult', {
+      method: 'POST',
+      timeoutMs: 30_000,
+      headers: await hubHeaders(),
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    if (err?.status === 404 || err?.status === 405) return { unavailable: true };
+    throw err;
+  }
+}
+
+/* Whether a consult's plan worked (POST /voice/consult/outcome): one that
+   did is a lesson the server may keep. Never throws. */
+export async function voiceConsultOutcome(id, worked) {
+  try {
+    await req('/voice/consult/outcome', { method: 'POST', timeoutMs: 10_000, headers: await hubHeaders(), body: JSON.stringify({ id, worked: Boolean(worked) }) });
+  } catch { /* a lesson missed: nothing for the person to know */ }
+}
+
+/* The tool router (ENG-5770, cowork-server POST /decide): a `purpose` whose
+   tools the server holds ("voice_intent", "voice_step") or your own `tools`
+   (OpenAI tool schemas), never both, and `state` in; the decision model's pick out as
+   {tool_calls: [{id, name, arguments, p}], ms, model, fast_path}. No call
+   means nothing cleared the threshold: the caller decides what then.
+   `images`: data URLs, a step's window frame (phase 2); the server sends
+   them only to a model that takes images. */
+export async function decide({ tools, state, images, model, threshold, purpose, signal } = {}) {
+  const answer = await req('/decide', {
+    method: 'POST',
+    timeoutMs: 15_000,
+    signal,
+    headers: await hubHeaders(),
+    body: JSON.stringify({
+      tools, state, ...(images?.length ? { images } : {}), ...(model ? { model } : {}),
+      ...(typeof threshold === 'number' ? { threshold } : {}), ...(purpose ? { purpose } : {}),
+    }),
+  });
+  return { ...answer, tool_calls: toolCallsOf(answer) };
+}
+
+/* A decide answer's calls as {id, name, arguments: object, p}, from the flat
+   form or OpenAI's ({function: {name, arguments: "<json>"}}). */
+export function toolCallsOf(answer) {
+  return (answer?.tool_calls || []).map((call) => {
+    const fn = call?.function || {};
+    let args = call?.arguments ?? fn.arguments ?? {};
+    if (typeof args === 'string') {
+      try { args = JSON.parse(args); } catch { args = {}; }
+    }
+    return { id: call?.id || '', name: call?.name || fn.name || '', arguments: args && typeof args === 'object' ? args : {}, p: Number(call?.p ?? answer?.p ?? 0) };
+  }).filter((call) => call.name);
+}
+
+/* How an operator round was routed (`llm` or the quick router's choice), which
+   model answered and how long it took, as the server says in its headers:
+   logged in development only. */
+export function operatorRound(headers) {
+  const route = headers?.get?.('X-Operator-Route') || '';
+  const model = headers?.get?.('X-Operator-Model') || '';
+  const said = headers?.get?.('X-Operator-Ms');
+  const ms = said ? Number(said) : NaN;
+  if (!route && !model && !Number.isFinite(ms)) return null;
+  return { route, model, ms: Number.isFinite(ms) ? ms : null };
+}
+
+function noteOperatorRound(headers) {
+  if (!import.meta.env.DEV) return;
+  const round = operatorRound(headers);
+  if (round) console.debug('[voice-operator]', round.route || '(route not said)', round.model || '(model not said)', round.ms === null ? '' : `${round.ms} ms`);
 }
 
 /* The person typed an address in a task's browser pane: the server opens the

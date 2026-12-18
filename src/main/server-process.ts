@@ -88,6 +88,7 @@ import {
   PENDING_CLEAR_CAPABILITY,
   PENDING_CLEAR_FAILURE_LOG,
 } from './pending-credential-clear';
+import { devServerDir } from './dev-server-dir';
 import { getEnvPath, resolveUv, coworkServerBinCandidates } from './uv-paths';
 import {
   SERVER_START_CAP_MS,
@@ -526,10 +527,7 @@ export function getServerOrigin(): string {
 // packaged (the installed binary is used instead).
 function getDevServerDir(): string | null {
   if (app.isPackaged) return null;
-  if (process.env.COWORK_SERVER_DIR) {
-    return path.resolve(process.env.COWORK_SERVER_DIR);
-  }
-  return path.join(__dirname, '..', '..', '..', '..', 'cowork-server');
+  return devServerDir(path.join(__dirname, '..', '..', '..', '..'), process.env, (file) => fs.existsSync(file));
 }
 
 function getCoworkServerBin(): string | null {

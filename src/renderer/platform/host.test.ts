@@ -2042,3 +2042,72 @@ describe('a data store the backend would not open', () => {
     });
   });
 });
+
+describe("the voice call's computer actions (ENG-5766)", () => {
+  afterEach(() => {
+    delete (window as unknown as Record<string, unknown>).antontron;
+  });
+
+  /* The computer bridge as a Mac shell with the helper exposes it, its switch on or off. */
+  const computerBridge = (enabled: boolean) => {
+    const listeners: Array<(status: { enabled: boolean }) => void> = [];
+    return {
+      bridge: { getStatus: vi.fn(async () => ({ enabled })), onStatus: vi.fn((cb: (status: { enabled: boolean }) => void) => { listeners.push(cb); return () => {}; }) },
+      turn: (on: boolean) => listeners.forEach((cb) => cb({ enabled: on })),
+    };
+  };
+
+  it('are offered by a desktop shell on a Mac with Computer control on (never operate_computer: the server decides it), and run in main', async () => {
+    const computerAction = vi.fn(async () => 'Opened Zoom.');
+    const computerNav = vi.fn(async () => ({ step: { candidates: [] } }));
+    const { bridge: computer } = computerBridge(true);
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction, computerNav, supportsComputerControl: true, computer };
+    const host = await importHost();
+    await vi.waitFor(() => expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen']));
+    await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('Opened Zoom.');
+    expect(computerAction).toHaveBeenCalledWith('open_app', { name: 'zoom' });
+    await host.runComputerAction('show_cowork', {});
+    expect(computerAction).toHaveBeenLastCalledWith('show_cowork', {});
+    await expect(host.computerNav('observe', { app: 'zoom.us' })).resolves.toEqual({ step: { candidates: [] } });
+    expect(computerNav).toHaveBeenCalledWith('observe', { app: 'zoom.us' });
+  });
+
+  it('with Computer control off offer only open_app, and follow the switch', async () => {
+    const computerNav = vi.fn();
+    const { bridge: computer, turn } = computerBridge(false);
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction: vi.fn(), computerNav, supportsComputerControl: true, computer };
+    const host = await importHost();
+    await Promise.resolve();
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
+    await expect(host.computerNav('observe', {})).resolves.toEqual({ error: expect.stringMatching(/^Computer control is off/) });
+    expect(computerNav).not.toHaveBeenCalled();
+    turn(true);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen']);
+    turn(false);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
+  });
+
+  it('a Mac shell without the navigation bridge or the helper offers only open_app (ENG-5770)', async () => {
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction: vi.fn() };
+    const host = await importHost();
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
+    await expect(host.computerNav('observe', {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac.' });
+  });
+
+  const shells: Array<[string, Record<string, unknown> | undefined]> = [
+    ['web', undefined],
+    ['a desktop shell on Windows', { getPlatform: (): string => 'win32', computerAction: vi.fn(), computerNav: vi.fn() }],
+    ['an older Mac shell without the bridge call', { getPlatform: (): string => 'darwin' }],
+  ];
+  it.each(shells)('are not offered on %s', async (_label, bridge) => {
+    if (bridge) (window as unknown as Record<string, unknown>).antontron = bridge;
+    const host = await importHost();
+    expect(host.computerCapabilities()).toEqual([]);
+    await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('That only works in the desktop app on a Mac.');
+    // No accessibility read, act or frame is reached: the bridge isn't called.
+    for (const op of ['observe', 'act_body'] as const) {
+      await expect(host.computerNav(op, {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac.' });
+    }
+    expect((bridge?.computerNav as ReturnType<typeof vi.fn> | undefined)?.mock?.calls ?? []).toEqual([]);
+  });
+});

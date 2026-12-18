@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ipcRenderer } from 'electron';
 import type { InAppBrowserBridge } from '../shared/browser-contract';
 import { IPC } from '../shared/ipc-channels';
-import { mainWindowWebPreferences } from './main-window-preferences';
+import { computerControlArgument, mainWindowWebPreferences } from './main-window-preferences';
 
 const exposed = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
 
@@ -78,6 +78,15 @@ describe('mainWindowWebPreferences', () => {
     expect(preferences.additionalArguments).toEqual(['--cowork-server-port=43210']);
     expect(preferences.preload).toBe(resolve(__dirname, 'preload.js'));
   });
+
+  it('adds the computer-control flag only where the shell supports it', () => {
+    expect(mainWindowWebPreferences(43210, computerControlArgument(true)).additionalArguments)
+      .toEqual(['--cowork-server-port=43210', '--cowork-computer-control=1']);
+    expect(mainWindowWebPreferences(43210, computerControlArgument(false)).additionalArguments).toEqual(['--cowork-server-port=43210']);
+    // An unpackaged run on macOS without the helper: Settings says how to build it.
+    expect(computerControlArgument(false, true)).toEqual(['--cowork-computer-helper-missing=1']);
+    expect(computerControlArgument(true, true)).toEqual(['--cowork-computer-control=1']);
+  });
 });
 
 describe('the main window wiring in app.ts', () => {
@@ -105,7 +114,8 @@ describe('the main window wiring in app.ts', () => {
   });
 
   it('builds the main window from mainWindowWebPreferences', () => {
-    expect(createWindow).toContain('webPreferences: mainWindowWebPreferences(getServerPort())');
+    // The second argument is "Talk to your Mac"'s flag (computerControlArgument).
+    expect(createWindow).toContain('webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_MAC))');
   });
 
   it('registers the guard on the main window before the window loads anything', () => {

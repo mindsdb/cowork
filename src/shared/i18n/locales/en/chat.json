@@ -887,7 +887,12 @@
     "needsCredits": "You need to add credits to your account to use voice mode.",
     "needsCreditsMobile": "Voice mode needs credits on your account.",
     "addCredits": "Add credits",
-    "askAdmin": "Ask an admin of your organization to add funds."
+    "askAdmin": "Ask an admin of your organization to add funds.",
+    "stop": "Stop",
+    "stopListening": "Stop listening and end the call",
+    "tapForUpdate": "Tap for a spoken update",
+    "activityStep": "Now: {step}",
+    "activityRequest": "On it: {request}"
   },
   "connectorDraft": {
     "notSaved": "Connector template · not saved",

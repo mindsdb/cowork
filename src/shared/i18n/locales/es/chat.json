@@ -887,7 +887,12 @@
     "needsCredits": "Necesitas agregar créditos a tu cuenta para usar el modo de voz.",
     "needsCreditsMobile": "El modo de voz necesita créditos en tu cuenta.",
     "addCredits": "Agregar créditos",
-    "askAdmin": "Pide a un administrador de tu organización que agregue fondos."
+    "askAdmin": "Pide a un administrador de tu organización que agregue fondos.",
+    "stop": "Detener",
+    "stopListening": "Dejar de escuchar y terminar la llamada",
+    "tapForUpdate": "Toca para escuchar cómo va",
+    "activityStep": "Ahora: {step}",
+    "activityRequest": "En ello: {request}"
   },
   "connectorDraft": {
     "notSaved": "Plantilla de conector · sin guardar",

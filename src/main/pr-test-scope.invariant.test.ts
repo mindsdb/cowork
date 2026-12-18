@@ -339,6 +339,27 @@ describe('PR tests', () => {
     expect(run.output).toBe(`changed=${changed}`);
   });
 
+  it.skipIf(isWindows).each([
+    ['native/computer-helper/Sources/ComputerCore/Chords.swift', true],
+    ['scripts/build-computer-helper.sh', true],
+    ['.github/workflows/computer-helper.yml', true],
+    ['missing-diff', true],
+    ['src/main/computer-bridge.ts', false],
+  ] as const)('runs the computer helper\'s macOS tests only when the tested merge changes it: %s', (path, changed) => {
+    const filter = suite['computer-helper-changes'];
+    const git = [
+      'git() {',
+      '  [[ "$*" == "diff --name-only --no-renames -z HEAD^1 HEAD" ]] || return 1',
+      '  [[ "$TEST_FILE" != missing-diff ]] || return 2',
+      "  printf '%s\\0' \"$TEST_FILE\"",
+      '}',
+    ].join('\n');
+    const run = runStep(filter.steps!.find(s => s.id === 'diff')!.run!, { TEST_FILE: path }, git);
+    expect(run.status).toBe(0);
+    expect(run.output).toBe(`changed=${changed}`);
+    expect(suite['computer-helper'].needs).toEqual(['computer-helper-changes']);
+  });
+
   // GitHub adds success() to a job `if` without a status function, and success()
   // is false once any ancestor is skipped. `evidence` skips on opened, reopened
   // and synchronize events and on every fork PR.

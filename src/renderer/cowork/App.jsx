@@ -162,7 +162,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps} from './api';
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceConsultOutcome} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
@@ -218,13 +218,18 @@ import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
+import { callSnapshot, lookingTask, taskSnapshot } from './lib/voice/callSnapshot';
+import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSensitive, splitAnswer, turnScreenDebug, withCowork } from './lib/voice/screenContext';
+import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
-import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
+import { describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, runOperator } from './lib/voice/operator';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
+import { createComputerTasks, itemLines } from './lib/voice/computerTasks';
+import { getAskBefore } from './lib/voice/computerAskPrefs';
 import {
   callNeedActions, createCallNeeds, openNeeds,
 } from './lib/voice/callNeeds';
@@ -821,6 +826,11 @@ function AppCore() {
   // also run the app: projects, moving and stopping tasks, a task's steps, the
   // browser. Its history lives for one call.
   const operateFromCallRef = useRef(null);
+  /* "Talk to your Mac" (ENG-5748): the call the desktop widget started or
+     joined. Work this call hands Anton goes with `computer: true`, so he may
+     control the Mac. Hands-free keeps the microphone open between presses. */
+  const callComputerRef = useRef(false);
+  const callHandsFreeRef = useRef(false);
   const callScreenRef = useRef({});
   const callWorkRef = useRef(createCallWork());
   // Queued messages something waits on (lib/voice/callWork.js): the voice
@@ -842,13 +852,90 @@ function AppCore() {
   const callNeedsRef = useRef(null);
   const callNeedsSeenRef = useRef({});
   const noteCallNeedsRef = useRef(null);
+  // The call's computer task (ENG-5770, lib/voice/computerTasks.js): the
+  // executor, its narrator and the intent router over one TaskState.
+  const computerTasksRef = useRef(null);
+  // What is on the person's screen, for the operator (ENG-5770, lib/voice/screenContext.js).
+  const screenContextRef = useRef(null);
+  if (!screenContextRef.current) {
+    screenContextRef.current = createScreenContext({
+      read: () => host.computerNav('screen', {}),
+      enabled: () => host.computerScreenReady(),
+    });
+  }
+  // The installed apps' names, for the operator to pick an app that isn't running (a Mac only).
+  const appListRef = useRef(null);
+  if (!appListRef.current) {
+    appListRef.current = createScreenContext({
+      read: () => host.computerNav('apps', {}),
+      enabled: () => host.computerCapabilities().includes('open_app'),
+      pick: (answer) => (Array.isArray(answer?.apps) && answer.apps.length ? answer.apps : null),
+      freshMs: APPS_FRESH_MS,
+    });
+  }
+  // look_at_screen is running: the widget's legend says so.
+  const lookingRef = useRef(false);
+  // The whole of the operator's last long answer: shown, not spoken (the widget, or the call's card).
+  const [callDetail, setCallDetail] = useState('');
+  const callDetailRef = useRef('');
+  callDetailRef.current = callDetail;
+  // The agent's name, for the widget's legend and the stuck ladder's lines.
+  const agentLabelRef = useRef(agentLabel);
+  agentLabelRef.current = agentLabel;
   const voiceCall = useVoiceCall({
-    onAsk: (request) => operateFromCallRef.current(request),
+    onAsk: (request, spoken) => operateFromCallRef.current(request, spoken),
     context: () => callContextRef.current?.() || '',
     // Work running for the call: a quiet call hangs up and calls back once it's done.
     busy: () => callWorkRef.current.busy(),
     onAway: () => { callBackRef.current = true; setCallBackPending(true); },
+    // A tap on the card: what Anton is doing for the call, said in a sentence or two (ENG-5766).
+    update: () => describeCallActivity({ works: callWorkRef.current.all(), tasks: tasksRef.current }),
+    // Each segment the person finished saying: what it means for a running computer task.
+    onUtterance: (said) => { void computerTasksRef.current?.heard(said); },
+    // The person started speaking: read the screen now, so their request has it (Computer control on).
+    onSpeechStart: () => { void screenContextRef.current?.refresh(); void appListRef.current?.refresh(); },
+    // How long the start took, ask to live microphone (dev: the console, and the recording folder when set).
+    onTiming: (timing) => {
+      if (!import.meta.env?.DEV) return;
+      console.debug('[voice] start', timing);
+      void host.computerNav?.('timing', { timing }).catch?.(() => {});
+    },
+    // The speech arbiter's starts, cuts (by whom) and drops (dev: the console, and voice-turns.jsonl).
+    onSpeechLog: (speech) => {
+      if (!import.meta.env?.DEV) return;
+      console.debug('[voice] speech', speech);
+      void host.computerNav?.('speech_debug', { speech }).catch?.(() => {});
+    },
   });
+  if (!computerTasksRef.current) {
+    computerTasksRef.current = createComputerTasks({
+      nav: (op, args) => host.computerNav(op, args),
+      decide: decideTool,
+      openApp: (name) => host.runComputerAction('open_app', { name }),
+      // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).
+      resolveApp: (name) => host.computerNav('resolve_app', { name }),
+      // Through the call's speech arbiter: the narrator's item says how much it matters.
+      tell: (content, item) => callNeedsSeenRef.current.voiceCall?.tell(content, item),
+      endCall: () => callNeedsSeenRef.current.voiceCall?.hangUpAfterAnswer(),
+      // Settings › Agent › Computer control › Ask before, read at each step.
+      askBefore: getAskBefore,
+      // This app's own window to the front: "open Cowork", and a task's result.
+      showApp: () => host.runComputerAction('show_cowork', {}),
+      // What a finished task did, in the call's history for the server to remember.
+      onFinished: (result, id) => {
+        noteComputerResult(voiceHistoryRef.current, result, id);
+        // A read's latest items (who, the gist) show whole in the answer card; the summary is said.
+        if (result.items?.length) setCallDetail(itemLines(result.items));
+      },
+      // Stuck: Anton's plan, then his look at the screen (POST /voice/consult).
+      consult: voiceConsult,
+      consultOutcome: voiceConsultOutcome,
+      // Dev only: each step for evals/voice_agent, written by main when
+      // COWORK_VOICE_RECORD_DIR is set (computer-nav.ts).
+      record: import.meta.env.DEV ? (step) => host.computerNav('record', { step }) : null,
+      log: import.meta.env.DEV ? (line) => console.debug('[computer-task]', line) : null,
+    });
+  }
   if (!seenCallBackRef.current) {
     // The call as this render has it (callNeedsSeenRef, refreshed below).
     seenCallBackRef.current = createSeenCallBack({
@@ -889,6 +976,11 @@ function AppCore() {
   useEffect(() => {
     if (zdrEndsCall(voiceZdrOn, voiceCall.phase)) endCallForZdr(i18n.t('voiceCall.endedZdr', { ns: 'chat' }));
   }, [voiceZdrOn, voiceCall.phase, endCallForZdr]);
+  // A computer task lasts as long as its call.
+  const callUp = voiceCallRunning(voiceCall.phase);
+  useEffect(() => {
+    if (!callUp) computerTasksRef.current?.end();
+  }, [callUp]);
   // ZDR turning off: /voice/status still holds its ZDR answer, so read it again.
   const voiceZdrOff = jevOffForZdr(settings.routing);
   const voiceZdrOffRef = useRef(voiceZdrOff);
@@ -4238,6 +4330,13 @@ function AppCore() {
     setSettingsOpen(true);
   };
 
+  // The "Talk to your Mac" menu-bar item's Settings: the Agent page, where its group lives.
+  useEffect(() => host.computerControl.onOpenSettings(() => {
+    setSettingsOpenedFrom('other');
+    setSettingsSection('agent');
+    setSettingsOpen(true);
+  }), []);
+
   // A link into Settings (?settings=appearance&section=branding, captured in
   // web-main.tsx before login): open that page once, scrolled to that part.
   const [appearanceAnchor, setAppearanceAnchor] = useState(null);
@@ -4772,7 +4871,10 @@ function AppCore() {
           ? {
               ...t,
               messages: withThinkingPlaceholder(
-                [{ role: 'user', content: text, attachments: sendingAttachments, ...(docContext ? { docContext } : {}), ...(meta?.output ? { output: meta.output } : {}) }],
+                [{
+                  role: 'user', content: text, attachments: sendingAttachments, ...(docContext ? { docContext } : {}), ...(meta?.output ? { output: meta.output } : {}),
+                  ...(meta?.origin === 'voice' ? { origin: 'voice' } : {}),
+                }],
                 // New-task path: the placeholder phase is genuinely
                 // "spinning up the conversation" — anton-core has to
                 // boot the LLM session, attach memories, etc. — so
@@ -4808,8 +4910,11 @@ function AppCore() {
       attachmentIds,
       disabledConnections: disabledForSend,
       browserOff: browserOffForSend,
+      // A turn the voice call hands Anton while it is "Talk to your Mac": he may control the Mac.
+      computer: meta?.computer === true,
       output: meta?.output,
       docContext,
+      origin: meta?.origin,
       onEvent(ev) {
         if (!isCurrentStream(resolvedId, sessionCtrl)) return;
         const sid = ev?.conversation_id || ev?.response?.conversation_id;
@@ -5166,6 +5271,7 @@ function AppCore() {
         {
           ...(opts.output ? { output: opts.output } : {}),
           ...(docContext ? { docContext } : {}),
+          ...(opts.origin === 'voice' ? { origin: 'voice' } : {}),
           // Its sender marked the chat optimistic until this turn runs; removed
           // from the queue, no turn comes to drop the mark (removeQueuedItem).
           ...(opts.holdsOptimistic ? { holdsOptimistic: true } : {}),
@@ -5291,6 +5397,7 @@ function AppCore() {
             messages: withThinkingPlaceholder([...t.messages, {
               role: 'user', content: text, attachments: sendingAttachments, ...(docContext ? { docContext } : {}),
               ...(opts.output ? { output: opts.output } : {}),
+              ...(opts.origin === 'voice' ? { origin: 'voice' } : {}),
             }]),
             // "Reviving" a task (replying in an existing one) must
             // bump updatedAt locally — the server only rewrites
@@ -5387,8 +5494,10 @@ function AppCore() {
       attachmentIds,
       disabledConnections: disabledForSend,
       browserOff: browserOffForSend,
+      computer: opts.computer === true,
       output: opts.output,
       docContext,
+      origin: opts.origin,
       onEvent(ev) {
         if (!isCurrentStream(resolvedId || id, ctrl)) return;
         // Adopt the server's canonical id as soon as it lands. The
@@ -5530,14 +5639,16 @@ function AppCore() {
       const { sent, finished } = await askInTask({
         taskId: id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued, onStarting) => handleSendInTask(request, [], { targetTask: existing, onQueued, onStarting }),
+        // Anton gets it as a message; the chat doesn't show it as typed (ENG-5766).
+        send: (onQueued, onStarting) => handleSendInTask(request, [], { targetTask: existing, onQueued, onStarting, computer: callComputerRef.current, origin: 'voice' }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       return { taskId: id, finished };
     }
     const turn = waitForTurnEnd(id);
     const sent = await handleSendFromHome(request, {
-      conversationId: id, attachments: [], disabledConnections: [], ...(project ? { project } : {}),
+      conversationId: id, attachments: [], disabledConnections: [], origin: 'voice', ...(project ? { project } : {}),
+      ...(callComputerRef.current ? { computer: true } : {}),
     });
     if (sent === false) {
       turn.cancel();
@@ -5611,7 +5722,7 @@ function AppCore() {
   // here as the person, through the same handlers their clicks use. The
   // operator reads the screen each round, so it reads it from this ref, which
   // every render refreshes.
-  callScreenRef.current = { route, currentTask, selectedProject, projects };
+  callScreenRef.current = { route, currentTask, selectedProject, projects, settingsOpen };
   const callTask = (id) => {
     const task = tasksRef.current.find((t) => t.id === id);
     if (!task) throw new Error(`There is no task with the id ${id}.`);
@@ -5688,7 +5799,7 @@ function AppCore() {
       const { sent, turn } = await sendForOwnTurn({
         taskId: task.id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued, onStarting) => handleSendInTask(text, [], { targetTask: task, onQueued, onStarting }),
+        send: (onQueued, onStarting) => handleSendInTask(text, [], { targetTask: task, onQueued, onStarting, origin: 'voice' }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       const work = callWorkRef.current.add({ request: text, taskId: task.id });
@@ -5806,14 +5917,52 @@ function AppCore() {
       setTimeout(() => setVoicePrefs({ voice }), 300);
       return `Switching to ${voiceLabel(voice)}; the call reconnects in that voice.`;
     },
+    // The person's own computer (ENG-5766): offered only to the desktop app on
+    // a Mac (host.computerCapabilities), and run in Electron main.
+    open_app: ({ name }) => host.runComputerAction('open_app', { name: String(name || '') }),
+    // "Open Cowork", "show me what you did": this app's own window to the front (main).
+    show_cowork: () => host.runComputerAction('show_cowork', {}),
+    // A window as a picture for the operator (Computer control on): by
+    // default the frontmost one on the active display that isn't this app's;
+    // `display` or `app` picks another (this app's name: its own window).
+    look_at_screen: async ({ display, app } = {}) => {
+      lookingRef.current = app ? String(app) : true;
+      try {
+        const shot = await host.computerNav('look_at_screen', {
+          ...(Number.isFinite(display) ? { display } : {}),
+          ...(typeof app === 'string' && app.trim() ? { app: app.trim() } : {}),
+          // Cowork may capture itself only when nothing secret can be on it.
+          own_sensitive: ownWindowSensitive(callScreenRef.current.settingsOpen, document),
+        });
+        if (shot?.error || !shot?.image) return String(shot?.error || "I couldn't capture the window.");
+        return { text: lookedAt(shot), image: `data:image/jpeg;base64,${shot.image}` };
+      } finally {
+        lookingRef.current = false;
+      }
+    },
+    // ENG-5770: a task the executor runs step by step (lib/voice/computerTasks.js).
+    // call_contact is its fixed case; the call button waits for the person's yes.
+    // `said`: the operator's decided line, already spoken ("Let me open Clock."): the task doesn't say it again.
+    operate_computer: (args, { said = '' } = {}) => computerTasksRef.current.operate({ ...args, announced: said }),
+    call_contact: (args, { said = '' } = {}) => computerTasksRef.current.callContact({ ...args, announced: said }),
     // The person asked to hang up: the card's X, once the goodbye is said.
-    hang_up: () => {
+    // Decided by the decisions model (`now`): no goodbye comes, so at once.
+    hang_up: (_args, { now = false } = {}) => {
+      if (now) {
+        if (!voiceCall.isOn?.()) return 'There is no call to hang up.';
+        void voiceCall.hangUp();
+        return 'Hung up.';
+      }
       if (!voiceCall.hangUpAfterAnswer()) return 'There is no call to hang up.';
       return 'Hanging up once your answer is said: say only a brief goodbye, or nothing.';
     },
   };
-  operateFromCallRef.current = (request) => runOperator({
+  operateFromCallRef.current = (request, { filler = '', say = null } = {}) => {
+    let serverDetail = '';
+    return runOperator({
     request,
+    filler,
+    say,
     history: voiceHistoryRef.current,
     snapshot: () => describeScreen({
       ...callScreenRef.current, tasks: tasksRef.current, callTaskId: callTaskIdRef.current, working: callWorkRef.current.all(),
@@ -5824,8 +5973,39 @@ function AppCore() {
         .filter((w) => w.needs.length),
     }),
     widgets: widgetsOnScreen,
+    // The running computer task, for the operator's context (ENG-5770).
+    taskState: () => computerTasksRef.current.state(),
+    // With Computer control on: the screen (cached, never waited on past 200 ms) and Anton's work here.
+    // On a Mac: the installed apps; with Computer control on, the screen too (cached, never waited on past 200 ms) and Anton's work here.
+    context: host.computerCapabilities().includes('open_app') ? async () => {
+      const ready = host.computerScreenReady();
+      // Cowork in front describes itself from its own state.
+      const screen = ready ? withCowork(await screenContextRef.current.get(), {
+        ...callScreenRef.current, browserPage: pageOriginForContext(carriedPageRef.current?.() || ''), artifacts: artifactsOnScreen(),
+      }) : null;
+      if (import.meta.env?.DEV) {
+        // Dev: each turn's screen, sent or why not (the console, and the recording folder when set).
+        const status = await host.computerControl.getStatus().catch(() => null);
+        const turn = turnScreenDebug({ capabilities: host.computerCapabilities(), ready, screen, why: screenContextRef.current.why?.(), status });
+        console.debug('[voice] turn screen', turn);
+        void host.computerNav?.('turn_debug', { turn }).catch?.(() => {});
+      }
+      return {
+        ...(ready ? { screen, work: describeWork({ tasks: tasksRef.current, currentTask: callScreenRef.current.currentTask }) } : {}),
+        installed_apps: await appListRef.current.get(),
+      };
+    } : null,
     actions: callActions,
+    // The server split it already (#1419: a look's answer and its detail).
+    onDetail: (detail) => { serverDetail = detail; },
+  }).then((said) => {
+    if (serverDetail) { setCallDetail(serverDetail); return said; }
+    // Spoken short; the whole of a long answer shows on screen.
+    const { spoken, detail } = splitAnswer(said);
+    setCallDetail(detail);
+    return spoken;
   });
+  };
   // The current task's project's tasks, for the browser pane's list of the
   // project's browsers (ENG-4138, prototype).
   const projectTasksForBrowsers = useMemo(() => {
@@ -5939,7 +6119,7 @@ function AppCore() {
   // A call back needs voice calls on.
   callBackSeenRef.current = { canCallBack: voiceOn && voiceOffered };
   const startVoiceCall = voiceOn && voiceOffered && noCallRunning
-    ? () => {
+    ? ({ invokedAt = null } = {}) => {
       callTaskIdRef.current = route === 'task' && currentTask ? currentTask.id : null;
       // Calling while a call back is due: the work goes on, and its result is
       // said on this call. Work left over with nothing running anywhere is
@@ -5953,9 +6133,81 @@ function AppCore() {
       if (!anythingRunning) callWorkRef.current.clear();
       callBackRef.current = false;
       setCallBackPending(false);
-      void voiceCall.start({ voice: getVoicePrefs().voice });
+      void voiceCall.start({ voice: getVoicePrefs().voice, invokedAt });
     }
     : null;
+  /* The desktop widget's voice is this call: main hands its hold-to-talk
+     actions here, and gets the call's state back for the widget. */
+  const startVoiceCallRef = useRef(null);
+  startVoiceCallRef.current = startVoiceCall;
+  const voiceCallRef = useRef(voiceCall);
+  voiceCallRef.current = voiceCall;
+  // Whether the floating widget is up (main's Computer control status).
+  const [computerWidgetShown, setComputerWidgetShown] = useState(false);
+  useEffect(() => {
+    if (!host.supportsComputerControl) return undefined;
+    let live = true;
+    const take = (status) => { if (live) setComputerWidgetShown(status?.widgetShown === true); };
+    void host.computerControl.getStatus().then(take).catch(() => {});
+    const off = host.computerControl.onStatus(take);
+    return () => { live = false; off?.(); };
+  }, []);
+  useEffect(() => {
+    if (!host.supportsComputerControl) return undefined;
+    const unavailable = () => host.computerControl.reportCallState({ ...callSnapshot(voiceCallRef.current, callHandsFreeRef.current), phase: 'unavailable' });
+    return host.computerControl.onCallControl((action, at) => {
+      const call = voiceCallRef.current;
+      const running = voiceCallRunning(call.phase);
+      if (action === 'stop_task') {
+        computerTasksRef.current?.stop();
+        return;
+      }
+      // The widget's Mute: the call stays, its microphone off or back on.
+      if (action === 'mic_off' || action === 'mic_on') {
+        if (running) call.setMic(action === 'mic_on');
+        return;
+      }
+      if (action === 'end') {
+        callHandsFreeRef.current = false;
+        if (running) void call.hangUp();
+        return;
+      }
+      if (action === 'talk_up') {
+        if (running && !callHandsFreeRef.current) call.setMic(false);
+        return;
+      }
+      // talk_down, hands_free: start the call, or join the one that runs, and open the microphone.
+      callHandsFreeRef.current = action === 'hands_free';
+      if (!running) {
+        if (call.phase === 'ended') call.dismiss();
+        const start = startVoiceCallRef.current;
+        if (!start) { unavailable(); return; }
+        callComputerRef.current = true;
+        start({ invokedAt: at });
+        return;
+      }
+      callComputerRef.current = true;
+      if (call.lingering) call.resume();
+      call.setMic(true);
+    });
+  }, []);
+  // The call's state for the widget: at each change, and its levels while it runs.
+  const callLive = voiceCallRunning(voiceCall.phase);
+  useEffect(() => {
+    if (!callLive) callComputerRef.current = false;
+    if (!host.supportsComputerControl) return undefined;
+    // The computer task's status and what it is doing: the widget's legend.
+    const report = () => host.computerControl.reportCallState(callSnapshot(
+      voiceCallRef.current, callHandsFreeRef.current,
+      lookingRef.current ? lookingTask(lookingRef.current) : taskSnapshot(computerTasksRef.current?.current()?.get()),
+      agentLabelRef.current, callDetailRef.current,
+    ));
+    report();
+    if (!callLive) return undefined;
+    const timer = setInterval(report, 100);
+    return () => clearInterval(timer);
+  }, [callLive, voiceCall.phase, voiceCall.micOn, voiceCall.agentSpeaking, voiceCall.working, voiceCall.notice, voiceCall.captions]);
+
   // The voice call's button: a click starts a voice call; while one runs it
   // shows that, and the call's card ends it. On a desktop it takes Send's
   // place in an empty composer (ENG-5106); on a phone it sits in the top bar.
@@ -5982,7 +6234,9 @@ function AppCore() {
   const composerVoiceCall = isMobile ? null : voiceCallShortcut;
   // For the artifact viewer, which covers the floating card: the same button,
   // and the card to show inside it while a call is up.
-  const voiceCallCard = voiceCall.phase !== 'idle' ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} /> : null;
+  // What Anton is doing for the call, on its card (ENG-5766).
+  const voiceActivity = voiceCallRunning(voiceCall.phase) ? callActivity({ works: callWorkRef.current.all(), tasks }) : null;
+  const voiceCallCard = voiceCall.phase !== 'idle' && !computerWidgetShown ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} /> : null;
   const voiceCallCtx = { shortcut: voiceCallShortcut, card: voiceCallCard };
   const offTaskShortcuts = (
     // The browser's button only while the shared browser is on (Settings, beta) and offered.
@@ -5991,6 +6245,9 @@ function AppCore() {
   // Where the call's card goes: in the sidebar above its footer while the
   // sidebar is docked open, floating in that corner otherwise.
   const dockVoiceCall = !isMobile && !sidebarPopout && !sidebarCollapsedEffective;
+  // One voice surface at a time: while the floating widget is up it is the
+  // call's card, and the window shows none of its own (ENG-5748).
+  const voiceCardHere = !computerWidgetShown;
   // Folded to its icon rail, the sidebar holds the call's button above the
   // account avatar (ENG-4923), and the card floats just past the rail.
   const railVoiceCall = !isMobile && !sidebarPopout && sidebarCollapsedEffective;
@@ -6042,6 +6299,7 @@ function AppCore() {
       targetTask,
       disabledConnections: next.disabledConnections,
       ...docChoices,
+      ...(next.origin === 'voice' ? { origin: 'voice' } : {}),
     })).then((sent) => {
       // Nothing ran: whatever follows this item to its turn's end (queueWatch) stops waiting.
       if (sent === false) reportTurnEnd([taskId], { error: 'not sent' });
@@ -7869,7 +8127,7 @@ function AppCore() {
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
-          callCard={dockVoiceCall ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} /> : null}
+          callCard={dockVoiceCall && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} /> : null}
           onStartChat={(text) => {
             // Popout sidebar (narrow desktop, or Coding Mode) is an overlay
             // drawer. Close it like navigate/onOpenSchedule do, so the new
@@ -8090,7 +8348,7 @@ function AppCore() {
             projectTasks={projectTasksForBrowsers}
             onOpenTaskBrowser={(id, sessionId) => { selectTask(id); setBrowserRequest({ taskId: id, sessionId, at: Date.now() }); }}
             openBrowserSignal={taskBrowserSignal}
-            phoneCallCard={callInTaskOnPhone ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} /> : null}
+            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} /> : null}
             phoneCall={callInTaskOnPhone ? voiceCall : null}
             browserSwitch={browserSwitchShown && currentTask
               ? { on: !currentTask.browserOff, onChange: (on) => handleTaskBrowserSwitch(currentTask.id, on), agentLabel }
@@ -8680,7 +8938,7 @@ function AppCore() {
       />
       )}
 
-      {!dockVoiceCall && !callInTaskOnPhone && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} />}
+      {!dockVoiceCall && !callInTaskOnPhone && voiceCardHere && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} />}
       {/* Narrow, or off Home and Projects: the browser floats over the page. */}
       {offTaskPane && !dockOffTask && offTaskPane}
 

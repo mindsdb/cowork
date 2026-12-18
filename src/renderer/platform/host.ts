@@ -17,6 +17,7 @@ import { diagnostic } from '../../shared/diagnostics';
 import type { MindsOrg } from '../../shared/minds-orgs';
 import type { ArtifactSharePermission } from '../../shared/artifact-share-permission';
 import type { InAppBrowserBridge } from '../../shared/browser-contract';
+import type { ComputerControlBridge } from '../../shared/computer-contract';
 import { classifyStartFailure, type ServerStartErrorKind } from '../../shared/server-status';
 import type { DataStoreRefusal } from '../../shared/server-launch';
 import type { DataStoreStartFreshResult, DataStoreUpgradeResult } from '../../shared/data-store-recovery';
@@ -140,6 +141,45 @@ export function onInAppBrowserRegistered(cb: () => void): () => void {
   }
   return () => {};
 }
+
+/* "Talk to your Mac" (ENG-5748): a macOS shell that ships the helper says so
+   with exactly true and exposes the computer bridge. Settings shows its
+   section only then; the floating widget runs only there. */
+/** An unpackaged run on macOS whose "Talk to your Mac" helper isn't built. */
+export const computerHelperMissing: boolean = isElectron && !(bridge.supportsComputerControl === true) && bridge.computerHelperMissing === true;
+
+export const supportsComputerControl: boolean =
+  isElectron && bridge.supportsComputerControl === true && typeof bridge.computer === 'object' && bridge.computer !== null;
+
+const NO_COMPUTER: ComputerControlBridge = {
+  getStatus: async () => ({
+    supported: false, enabled: false, helper: 'missing', shortcut: 'ctrl+space', talk: 'none', registered: false, reason: null, stopControls: false, widgetShown: false,
+    permissions: { screen: false, accessibility: false, microphone: false },
+  }),
+  refresh: async () => NO_COMPUTER.getStatus(),
+  setShortcut: async () => NO_COMPUTER.getStatus(),
+  openPrivacy: async () => {},
+  requestPermission: async () => NO_COMPUTER.getStatus(),
+  onStatus: () => () => {},
+  onOpenSettings: () => () => {},
+  onWidgetEvent: () => () => {},
+  onTalk: () => () => {},
+  answerConfirm: () => {},
+  setPill: () => {},
+  submitText: async () => false,
+  turnEnded: () => {},
+  turnActivity: () => {},
+  setTrayLabels: () => {},
+  orbMenu: () => {},
+  cancelTurn: () => {},
+  callControl: () => {},
+  setVoiceAvailable: () => {},
+  onCallControl: () => () => {},
+  reportCallState: () => {},
+};
+
+/** The computer-control bridge, or one that does nothing where there is none. */
+export const computerControl: ComputerControlBridge = supportsComputerControl ? bridge.computer : NO_COMPUTER;
 
 // ---- Platform identity --------------------------------------------------
 
@@ -419,6 +459,65 @@ export function openPendingTab(): PendingTab | null {
       try { opened.close(); } catch { /* the tab is already gone */ }
     },
   };
+}
+
+// ---- The voice call's actions on this computer (ENG-5766) ---------------
+
+/* Whether Computer control (Settings > Agent > Computer control, ENG-5748)
+   is on: the voice call's steps run on its helper. Kept from main's status. */
+let computerControlOn = false;
+if (supportsComputerControl) {
+  void computerControl.getStatus().then((status) => { computerControlOn = status.enabled === true; }).catch(() => {});
+  computerControl.onStatus((status) => { computerControlOn = status.enabled === true; });
+}
+
+/* Whether the voice call's steps can run here: a Mac shell with the helper
+   and the computerNav call, and Computer control on. */
+function computerStepsReady(): boolean {
+  return isElectron && isMac() && typeof bridge.computerNav === 'function' && supportsComputerControl && computerControlOn;
+}
+
+/** Whether the voice call may read the screen here: the same as its steps (Computer control on, on a Mac). */
+export function computerScreenReady(): boolean {
+  return computerStepsReady();
+}
+
+/* The actions the voice operator may offer here: open an installed app,
+   bring this app's own window to the front (show_cowork), and, with Computer
+   control on, start a Zoom call with a contact and look at the frontmost
+   window that isn't this app's (look_at_screen). Only a desktop
+   shell on a Mac whose preload has the bridge calls; elsewhere none.
+   Operating an app is not listed: the server offers it from Computer
+   control's switch, the bridge's registration, the org's switch and the
+   decisions model. */
+export function computerCapabilities(): string[] {
+  if (!isElectron || typeof bridge.computerAction !== 'function' || !isMac()) return [];
+  return computerStepsReady() ? ['open_app', 'show_cowork', 'call_contact', 'look_at_screen'] : ['open_app', 'show_cowork'];
+}
+
+/** Runs open_app or show_cowork in main; resolves the sentence for the operator. */
+export async function runComputerAction(action: string, args: Record<string, unknown>): Promise<string> {
+  if ((action !== 'open_app' && action !== 'show_cowork') || !computerCapabilities().includes(action)) return 'That only works in the desktop app on a Mac.';
+  return String(await bridge.computerAction(action, args));
+}
+
+export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen' | 'apps' | 'resolve_app' | 'confirm_spoken' | 'ask_before' | 'set_ask_before' | 'timing' | 'turn_debug' | 'speech_debug' | 'tabs';
+
+/* One operation of operate_computer's loop in main (ENG-5770): `observe`
+   the app's element table (or with `window`, its window's frame), run the
+   /act body /decide answered (`act_body`), show the `confirm` pill (or
+   `dismiss_confirm` it), `record` a step. Resolves the main side's
+   answer, or {error} where the shell can't or Computer control is off. */
+export async function computerNav(op: ComputerNavOp, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (!computerStepsReady()) {
+    const mac = isElectron && isMac() && typeof bridge.computerNav === 'function' && supportsComputerControl;
+    return {
+      error: mac
+        ? 'Computer control is off. Tell the person: turn it on in Settings, then Agent, then Computer control, and ask again.'
+        : 'That only works in the desktop app on a Mac.',
+    };
+  }
+  return (await bridge.computerNav(op, args)) as Record<string, unknown>;
 }
 
 export async function openPath(path: string): Promise<{ ok: boolean; reason?: string }> {
@@ -2505,6 +2604,9 @@ export const host = {
   codeModeAvailable,
   supportsDocumentPreview,
   supportsInAppBrowser,
+  supportsComputerControl,
+  computerHelperMissing,
+  computerControl,
   inAppBrowser,
   onInAppBrowserRegistered,
   getPlatform,
@@ -2525,6 +2627,10 @@ export const host = {
   quitApp,
   openExternal,
   openPendingTab,
+  computerCapabilities,
+  computerScreenReady,
+  runComputerAction,
+  computerNav,
   openPath,
   showItemInFolder,
   pickCodeFolder,

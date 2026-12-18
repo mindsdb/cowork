@@ -887,7 +887,12 @@
     "needsCredits": "音声モードを使うには、アカウントにクレジットを追加してください。",
     "needsCreditsMobile": "音声モードにはアカウントのクレジットが必要です。",
     "addCredits": "クレジットを追加",
-    "askAdmin": "組織の管理者に残高の追加を依頼してください。"
+    "askAdmin": "組織の管理者に残高の追加を依頼してください。",
+    "stop": "停止",
+    "stopListening": "聞き取りを止めて通話を終了",
+    "tapForUpdate": "タップすると進み具合を音声で伝えます",
+    "activityStep": "現在: {step}",
+    "activityRequest": "対応中: {request}"
   },
   "connectorDraft": {
     "notSaved": "コネクタのテンプレート · 未保存",
