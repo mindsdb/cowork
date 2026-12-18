@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { deckCopyPrompt, deckCopySend } from './lib/deckExport';
+import { watchQueued } from './lib/queueDrops';
 import {
   pendingQuestionFor,
   drainQueueToInput,
@@ -63,10 +64,16 @@ describe('drainQueueToInput', () => {
     expect(drainQueueToInput([])).toBe('');
     expect(drainQueueToInput(undefined)).toBe('');
   });
-  it('leaves out a deck\'s Export copy, whose instructions are the app\'s, not the person\'s', () => {
+  it('leaves out a deck\'s Export copy the app sent, whose instructions are the app\'s, not the person\'s', () => {
     const copy = deckCopyPrompt({ slug: 'retro' }, 'pptx');
+    watchQueued(copy);
     expect(drainQueueToInput([{ text: 'first' }, { text: copy }, { text: 'second' }])).toBe('first\nsecond');
     expect(drainQueueToInput([{ text: copy }])).toBe('');
+  });
+
+  it('hands back a copy request the person pasted, like anything they typed', () => {
+    const pasted = deckCopyPrompt({ slug: 'pasted-deck' }, 'pptx');
+    expect(drainQueueToInput([{ text: pasted }])).toBe(pasted);
   });
 });
 

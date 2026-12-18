@@ -112,6 +112,11 @@ function storedBy(page) {
   }
 }
 
+/** Whether this page follows `text` as a message it queued in the background. @param {unknown} text */
+export function isWatched(text) {
+  return typeof text === 'string' && watched.has(text);
+}
+
 /** Follow a message this page is about to queue in the background. @param {string} text */
 export function watchQueued(text) {
   watched.add(text);
