@@ -583,6 +583,18 @@ describe('grids', () => {
     expect(pageAnswer(page, []).grids).toEqual(page.grids);
   });
 
+  it('leaves the month arrows in a header row out of the grid', () => {
+    document.body.innerHTML = MONTH.replace(
+      '<thead aria-hidden="true">',
+      '<thead><tr><th><button data-box aria-label="Previous month">‹</button></th><th colspan="5"></th><th><button data-box aria-label="Next month">›</button></th></tr>',
+    );
+    layout();
+    const page = snapshot(freshWorld());
+    expect(page.grids).toHaveLength(1);
+    for (const name of ['Previous month', 'Next month']) expect(page.elements.find((e) => e.name === name)?.cell).toBeUndefined();
+    expect(page.elements.filter((e) => e.cell).every((e) => e.cell!.row >= 0)).toBe(true);
+  });
+
   it('leaves a grid on screen and its label out of the text', () => {
     document.body.innerHTML = `${MONTH}<p>Prices in euros</p>`;
     placeAll();

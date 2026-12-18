@@ -547,8 +547,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     });
     const grids: PageGrid[] = [];
     const drawn: Element[] = [];
-    for (const [table, indexes] of byTable) {
+    for (const [table, found] of byTable) {
       const header = headerRows(table);
+      // A control in a header row (a month's arrows) stays a plain element.
+      const indexes = found.filter((index) => !header.includes(cellOf.get(listed[index])?.parentElement as HTMLTableRowElement));
       const rows = Array.from(table.rows).filter((row) => !header.includes(row));
       const width = Math.max(0, ...rows.map((row) => row.cells.length));
       if (indexes.length < MIN_GRID_CELLS || rows.length < 2 || width < 2) continue;
