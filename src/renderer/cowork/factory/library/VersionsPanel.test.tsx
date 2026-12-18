@@ -454,9 +454,22 @@ it('offers Retry when a version fails to load, and drops a late answer for the p
 });
 
 function libraryPage(written?: WrittenVersion, page: PageSummary = summary) {
-  return <LibraryPage summary={{ ...page, head_version: written ? 2 : page.head_version }} listed connected written={written}
+  return <LibraryPage summary={page} listed connected written={written}
     onLinkedPage={() => {}} onDisplayed={() => {}} onMarkUnread={() => {}} markDisabled={false}
     markError={null} />;
+}
+
+/* Opens the page while its head is version 2, then lands versions 3 and 4
+   and announces `written` as the stream does, with the list's row at 4. The
+   line about a saved version counts from the version the page's first read
+   showed. */
+async function announceAfterOpening(state: ReturnType<typeof sidecar>, written: WrittenVersion) {
+  const later = state.pages.p1.splice(2);
+  const view = render(libraryPage(undefined, { ...summary, head_version: 2 }));
+  expect(await screen.findByText('The cause is the NTP poll.')).toBeInTheDocument();
+  state.pages.p1.push(...later);
+  view.rerender(libraryPage(written));
+  return view;
 }
 
 /* The reader's copy of a text, which the diff's copy leaves out. */
@@ -471,7 +484,7 @@ it.each([
 ])('opens the diff of a save that raced %s from its line, in the reader’s place', async (_, actor, line, before) => {
   const state = sidecar();
   state.pages.p1[2] = { ...state.pages.p1[2], actor };
-  render(libraryPage({ version: 4, concurrent_with: 3, concurrent_actor: actor.kind, actor_name: null }));
+  await announceAfterOpening(state, { version: 4, concurrent_with: 3, concurrent_actor: actor.kind, actor_name: null });
   expect(await screen.findByText(line)).toBeInTheDocument();
   expect(inReader('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Show the diff' }));
@@ -484,8 +497,7 @@ it.each([
 });
 
 it('offers no diff on the line of a save that raced nothing', async () => {
-  sidecar();
-  render(libraryPage({ version: 4, concurrent_with: null, concurrent_actor: null, actor_name: null }));
+  await announceAfterOpening(sidecar(), { version: 4, concurrent_with: null, concurrent_actor: null, actor_name: null });
   expect(await screen.findByText('Build saved version 4')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Show the diff' })).not.toBeInTheDocument();
 });
@@ -518,7 +530,7 @@ it('names the update agent whose save followed an edit outside Cowork, and in th
   const state = sidecar();
   state.names.set('update-31', 'start-14');
   state.pages.p1[3] = { ...state.pages.p1[3], actor: { kind: 'session', id: 'update-31' } };
-  render(libraryPage({ version: 4, concurrent_with: 3, concurrent_actor: 'external', actor_name: 'start-14' }));
+  await announceAfterOpening(state, { version: 4, concurrent_with: 3, concurrent_actor: 'external', actor_name: 'start-14' });
   expect(await screen.findByText('start-14 saved version 4 after an edit outside Cowork, version 3. Both are kept.'))
     .toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Show the diff' }));
