@@ -153,7 +153,7 @@ export function FilterMenu({ menu, disabled = false, ...filters }: FilterMenuPro
  * press on the funnel lands here, so it closes the popover rather than
  * opening it again.
  */
-function PressOutside({ onPress }: { onPress: () => void }) {
+export function PressOutside({ onPress }: { onPress: () => void }) {
   useNativeOverlay(true);
   return createPortal(
     <div className="factory-filter-outside" role="presentation" onMouseDown={onPress} />,
@@ -204,9 +204,9 @@ interface FilterPanelProps extends Pick<FilterSet, 'properties' | 'onToggleValue
 
 const ROW = '[data-filter-row]';
 
-/* The arrow keys, Home and End move focus along the field and the rows. In
-   the field, Home and End keep moving the caret. */
-function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+/* The arrow keys, Home and End move focus along the field and the rows
+   (`data-filter-row`). In the field, Home and End keep moving the caret. */
+export function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
   const inField = event.target instanceof HTMLInputElement;
   const rows = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(ROW));
   const at = rows.indexOf(event.target as HTMLElement);

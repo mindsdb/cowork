@@ -496,7 +496,7 @@
       "none": "Aún no hay pasos.",
       "done": "Hecho",
       "notStarted": "Sin empezar",
-      "waitsOnYou": "espera por ti",
+      "waitsOnYou": "Espera por ti",
       "waitsOnYouStep": "{step} · espera por ti",
       "current": "En curso"
     },
@@ -547,6 +547,7 @@
         "permission": "{agent} pide tu permiso",
         "reachesPeople": "{agent} pregunta antes de contactar con personas",
         "draftPr": "{agent} pide hacer push de {head} y abrir una PR en borrador en {repo}",
+        "repositoryAdd": "{agent} pide añadir {name}",
         "sessionClose": "{agent} pide terminar",
         "other": "{agent} te pregunta"
       }
@@ -616,7 +617,22 @@
       "failed": "No se pudo iniciar Planificación. Inténtalo de nuevo.",
       "kindChanged": "El tipo de trabajo cambió a {kind}, así que no se inició nada. Revisa las opciones y haz clic en Iniciar trabajo.",
       "kindCleared": "Se quitó el tipo de trabajo, así que no se inició nada. Revisa las opciones y haz clic en Iniciar trabajo.",
-      "noReopen": "La tarjeta no se volvió a abrir con el nuevo tipo de trabajo, así que no se inició nada. Inténtalo de nuevo."
+      "noReopen": "La tarjeta no se volvió a abrir con el nuevo tipo de trabajo, así que no se inició nada. Inténtalo de nuevo.",
+      "repositories": {
+        "label": "Repositorios",
+        "chips": "Repositorios de este elemento de trabajo",
+        "remove": "Quitar {name}",
+        "add": "Agregar",
+        "others": "Los demás repositorios del proyecto",
+        "search": "Buscar repositorios…",
+        "more": "{count, plural, one {+ # repositorio más} other {+ # repositorios más}}",
+        "count": "{count} de {total}",
+        "picked": "{count} de {total} · elegidos por la coordinación {from, select, ticket {a partir del ticket} start_text {a partir de tu texto de inicio} other {a partir del contexto del proyecto}}",
+        "mixed": "{count} de {total} · {picked} elegidos por la coordinación {from, select, ticket {a partir del ticket} start_text {a partir de tu texto de inicio} other {a partir del contexto del proyecto}}, {yours} por ti",
+        "fixed": "{agent} ya está preparando las carpetas de estos repositorios, así que ahora no pueden cambiar.",
+        "failed": "Cowork no pudo guardar los repositorios. Vuelve a intentarlo.",
+        "noReopen": "La tarjeta no se volvió a abrir con los nuevos repositorios, así que no se inició nada. Vuelve a intentarlo."
+      }
     },
     "planLine": {
       "approved": "{agent} aún no ha recibido tu aprobación de su plan.",

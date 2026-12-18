@@ -1,0 +1,1 @@
+The repository_add tool opens an ask of kind repository_add whose repository_add field names the repository and the agent's reason; the window answers it with allow_once or deny, and Allow adds the repository to the work item and gives the agent a folder there.

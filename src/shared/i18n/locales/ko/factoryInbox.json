@@ -547,6 +547,7 @@
         "permission": "{agent}이(가) 권한을 요청합니다",
         "reachesPeople": "{agent}이(가) 사람에게 연락하기 전에 확인합니다",
         "draftPr": "{agent}이(가) {head}을(를) 푸시하고 {repo}에 초안 PR을 열도록 요청합니다",
+        "repositoryAdd": "{agent}이(가) {name} 추가를 요청합니다",
         "sessionClose": "{agent}이(가) 종료를 요청합니다",
         "other": "{agent}이(가) 요청합니다"
       }
@@ -616,7 +617,22 @@
       "failed": "‘기획’을 시작하지 못했습니다. 다시 시도하세요.",
       "kindChanged": "작업 종류가 {kind}(으)로 바뀌어 아무것도 시작되지 않았습니다. 선택 항목을 확인한 뒤 ‘작업 시작’을 클릭하세요.",
       "kindCleared": "작업 종류가 지워져 아무것도 시작되지 않았습니다. 선택 항목을 확인한 뒤 ‘작업 시작’을 클릭하세요.",
-      "noReopen": "카드가 새 작업 종류로 다시 열리지 않아 아무것도 시작되지 않았습니다. 다시 시도하세요."
+      "noReopen": "카드가 새 작업 종류로 다시 열리지 않아 아무것도 시작되지 않았습니다. 다시 시도하세요.",
+      "repositories": {
+        "label": "저장소",
+        "chips": "이 작업 항목의 저장소",
+        "remove": "{name} 제거",
+        "add": "추가",
+        "others": "프로젝트의 다른 저장소",
+        "search": "저장소 검색…",
+        "more": "{count, plural, other {+ 저장소 #개 더}}",
+        "count": "{total}개 중 {count}개",
+        "picked": "{total}개 중 {count}개 · {from, select, ticket {티켓을 바탕으로} start_text {시작 텍스트를 바탕으로} other {프로젝트 컨텍스트를 바탕으로}} 코디네이터가 선택",
+        "mixed": "{total}개 중 {count}개 · {picked}개는 {from, select, ticket {티켓을 바탕으로} start_text {시작 텍스트를 바탕으로} other {프로젝트 컨텍스트를 바탕으로}} 코디네이터가 선택, {yours}개는 직접 선택",
+        "fixed": "{agent}이(가) 이미 이 저장소들의 폴더를 준비하고 있어 지금은 변경할 수 없습니다.",
+        "failed": "Cowork가 저장소를 저장하지 못했습니다. 다시 시도하세요.",
+        "noReopen": "카드가 새 저장소로 다시 열리지 않아 아무것도 시작되지 않았습니다. 다시 시도하세요."
+      }
     },
     "planLine": {
       "approved": "{agent}이(가) 아직 계획 승인을 받지 못했습니다.",

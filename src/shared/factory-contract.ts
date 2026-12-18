@@ -4398,6 +4398,7 @@ export const KIND_CHANGED_REOPEN = 'work_kind_changed';
    recorded reopens with `repositories_changed` too, when its checkouts no
    longer match the work item's. */
 export const EDIT_REOPEN_REASONS = [KIND_CHANGED_REOPEN, 'repositories_changed'] as const;
+export type EditReopenReason = (typeof EDIT_REOPEN_REASONS)[number];
 
 export function isEditReopenReason(value: string | null | undefined): boolean {
   return isOneOf(EDIT_REOPEN_REASONS, value);
@@ -4756,6 +4757,33 @@ export interface WorkItemSuggestion {
   readonly coordinator_name: string;
   /* ISO 8601. */
   readonly stored_at: string;
+  /* The resource ids of the repositories the coordinator picked for the work
+     item, which the sidecar also set as its repositories while the user had
+     not changed them; null when it picked none. */
+  readonly repositories?: readonly string[] | null;
+  /* What the pick came from, for the Start card's count line; null with no pick. */
+  readonly repositories_from?: RepositoriesFrom | null;
+}
+
+/* Mirrored in cowork-server's cowork/factory/work_item_contracts.py as
+   RepositoriesFrom: what the coordinator read to pick a work item's
+   repositories. */
+export const REPOSITORIES_FROM = ['ticket', 'start_text', 'context'] as const;
+export type RepositoriesFrom = (typeof REPOSITORIES_FROM)[number];
+
+/* Mirrored in cowork-server's cowork/factory/ask_records.py as
+   RepositoryAddRequest: a running agent's ask to add one of the Project's
+   repositories to its work item (`repository_add`), on an ask of kind
+   `repository_add`. Allow (`allow_once`) adds it and gives the agent a folder
+   there; Deny (`deny`) tells the agent no. */
+export interface RepositoryAddRequest {
+  readonly resource_id: string;
+  /* The repository's name as Project settings lists it. */
+  readonly name: string;
+  /* owner/name. */
+  readonly repo: string;
+  /* The agent's one-line reason. */
+  readonly reason: string;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py: the route the

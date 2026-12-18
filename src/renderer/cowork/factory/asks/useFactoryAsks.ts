@@ -345,7 +345,7 @@ function askClose(frame: FactoryEventFrame): AskClose | null {
 }
 
 const askKinds: ReadonlySet<string> = new Set<AskKind>([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'repository_add',
   'rule_proposal', 'work_item_change', 'memory_change', 'session_close', 'kept_ask', ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 

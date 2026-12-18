@@ -438,6 +438,7 @@
       "next_agent": "下一个智能体",
       "sign_off": "签核",
       "reaches_people": "会影响其他人",
+      "repository_add": "仓库",
       "rule_proposal": "建议的规则",
       "work_item_change": "工作项变更",
       "memory_change": "记忆变更",
@@ -459,12 +460,18 @@
         "organization": "未创建 PR：GitHub 上的 {owner} 组织尚未允许此项目的 GitHub 连接。{owner} 的所有者可以在 GitHub 上批准。如果 {owner} 要求单点登录，你也可以自行为 {owner} 授权该连接的令牌。"
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent} 请求添加 {name}",
+      "asksNoAgent": "一个智能体请求添加 {name}",
+      "allow": "允许"
+    },
     "states": {
       "open": "待处理",
       "sent": "已发送",
       "answered": "已答复",
       "answeredByAuto": "已由 Auto 回答",
       "allowed": "你已允许一次",
+      "allowedByYou": "你已允许",
       "answered_in_tab": "智能体报告已继续执行",
       "answeredInChat": "已在智能体的聊天中答复",
       "withdrawn": "已撤回",

@@ -10,7 +10,7 @@
  */
 import {
   ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askProjectionKey, askSource, askWaitingSince, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
-  parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
+  parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, parseRepositoryAdd, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
   SENT_BACK_MARKS, WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type KeptAsk, type KeptShown, type MemoryChange,
   type SentBack,
   type LinearChange, type LinearTicketDraft, type LinearWrite, type PermissionGrant, type WorkItemChange, type WorkItemPriority,
@@ -34,7 +34,9 @@ import { parseSuggestion } from '../start/coordinatorSuggestion';
 
 const LOGGER = 'renderer.factory';
 
-/* The eight ask kinds that put a work item under Needs you. An agent's own
+/* The nine ask kinds that put a work item under Needs you. An agent's ask to
+   add a repository to its work item (`repository_add`) holds the agent until
+   the user answers, as a question does. An agent's own
    request to end (`session_close`) counts, so its work item waits on the
    user, while the agent's row stays where the sidecar puts it: SessionRow's
    group counts only the asks in WAITING_ASK_KINDS (cowork-server's
@@ -44,7 +46,7 @@ const LOGGER = 'renderer.factory';
    A rule card (`rule_proposal`), an outside-edit card (`memory_change`) and
    the coordinator's change card (`work_item_change`) block nothing. */
 export const BLOCKING_ASK_KINDS: ReadonlySet<FactoryAsk['kind']> = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'session_close', 'kept_ask',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'repository_add', 'session_close', 'kept_ask',
 ]);
 
 /* The literals a SessionRow carries, as cowork-server's
@@ -996,6 +998,8 @@ function ask(value: unknown): FactoryAsk {
   const draftPr = parseDraftPr(row.draft_pr);
   const linearWrite = parseLinearWrite(row.linear_write);
   if (linearWrite && (draftPr || row.kind !== 'reaches_people')) throw new MalformedBody();
+  /* Only a repository_add ask carries `repository_add`, and it always does. */
+  const repositoryAdd = parseRepositoryAdd(row.kind, row.repository_add);
   /* Only a kept card carries `kept`, and it carries its copy there alone:
      never a plan, questions, parts, a draft PR or a Linear write of its
      own, which its card would show as the live ask's and answer as one. */
@@ -1032,6 +1036,7 @@ function ask(value: unknown): FactoryAsk {
     }),
     ...(draftPr && { draft_pr: draftPr }),
     ...(linearWrite && { linear_write: linearWrite }),
+    ...(repositoryAdd && { repository_add: repositoryAdd }),
     ...(kept && { kept }),
     /* Why the sidecar reopened the ask, read as the reasons this build
        names, and any other as `other`. */
@@ -1254,7 +1259,7 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
   }).filter(ask => ask.session_id === sessionId) : [];
   const own = asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask)
     || (hostedClaude && isAgentQuestion(ask) && ask.state === 'open') || (isExternalWriteAsk(ask) && ask.state === 'open')
-    || (ask.kind === 'kept_ask' && ask.state === 'open'))
+    || ((ask.kind === 'kept_ask' || ask.kind === 'repository_add') && ask.state === 'open'))
     && ask.project_id === projectId && ask.work_item_id === workItemId && ask.session_id === sessionId);
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
 }

@@ -23,7 +23,8 @@ import type { FactoryProjectConnections } from '../cowork/api';
 import type { FlowAgent, TrayAnchor, TrayNoteList, TraySendRow, TraySendRowNote, WorkItemEvent } from '../../shared/factory-contract';
 import { SYNC_JOB_ID } from './factory-sample-ids';
 
-export const SCENES = ['start', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library'] as const;
+export const SCENES = ['start', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
+  'repo-ask'] as const;
 export type SceneName = (typeof SCENES)[number];
 
 export function isScene(value: string | null): value is SceneName {
@@ -344,6 +345,53 @@ function closeScene(): Scene {
       event(26, 'session.ended', tue(11, 13), 'retry-review', { reason: 'end_agent' }, 'launcher'),
       event(27, 'ask.answered', tue(11, 15), 'retry-review', { ask_id: 'review-sign-off', decision: 'sign_off' }, 'window'),
     ],
+  };
+}
+
+/* ENG-5761's WI-AddRepo-Ask at 11:02 AM: Plan ran 9:14 to 9:52 AM today,
+   and Build, running since 9:52 AM on mindsdb/cowork-server, has asked since
+   11:01 AM to add mindshub_frontend. The side bar lists two work items in
+   progress and one to-do, as the board does. */
+function repoAskScene(): Scene {
+  const base = baseScene();
+  const rest = others(tue(10, 28));
+  const server = { ...RETRY_REPOSITORY, resource_id: 'res-mindsdb/cowork-server', repo: 'mindsdb/cowork-server',
+    tier_key: 'github.com/mindsdb/cowork-server' };
+  const pr = { repo: server.repo, number: 812, branch: 'feat/add-retry-sync-job', session_id: 'build', linked_by: 'branch' as const,
+    merge_after: [], state: 'draft' as const, ci: 'passing' as const };
+  const item: InboxWorkItem = { ...retry, agent_step: null, repositories: [server], prs: [pr], session_ids: ['retry-start', 'build'],
+    updated_at: tue(11, 1) };
+  const plan = { ...retryStart, name: 'Plan', launched_at: tue(9, 14), state_since: tue(9, 52), last_signal_at: tue(9, 52) };
+  const waiting = { ...build, state_since: tue(11, 1), last_signal_at: tue(11, 1) };
+  const request = { resource_id: 'res-mindsdb/mindshub_frontend', name: 'mindshub_frontend', repo: 'mindsdb/mindshub_frontend',
+    reason: 'The Imports page lives there, and it should show each retry.' };
+  const addRepo = ask('add-repo', {
+    kind: 'repository_add', session_id: 'build', work_item_id: retry.id, agent_name: 'Build', source: 'mcp', answerable_in: ['inbox'],
+    summary: 'Add mindshub_frontend', opened_at: tue(11, 1), opened_seq: 24, repository_add: request,
+  });
+  const flaky = running[2].item.id;
+  const shown = {
+    work_items: rest.work_items.filter(row => row.id !== flaky && row.id !== todos[1].id),
+    sessions: rest.sessions.filter(row => row.work_item_id !== flaky),
+  };
+  const pages = pagesWith(true).map(row => row.page_id === 'calls-api' ? { ...row, updated_at: tue(10, 5) }
+    : row.page_id === 'gives-up' ? { ...row, writer_name: 'Plan' } : row);
+  return {
+    ...base,
+    snapshot: snapshot({
+      work_items: [item, ...shown.work_items], sessions: [waiting, plan, ...shown.sessions],
+      /* Review's fix plan as its Claude Code hook opens it, which the side bar reads as "Review's plan is ready". */
+      open_asks: [addRepo, ...rest.open_asks.map(row => ({ ...row, source: 'hook' as const, harness: 'claude_code' as const, summary: 'ExitPlanMode',
+        plan: 'Wait for the session cookie, not a fixed 500 ms.' }))],
+      session_costs: [cost('build', 3_100_000, 72), cost('retry-start', 620_000, 38)],
+    }),
+    events: [
+      launching(10, tue(9, 14), 'retry-start', 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
+      event(11, 'session.ended', tue(9, 52), 'retry-start', { reason: 'exit' }),
+      launching(12, tue(9, 52), 'build', 'Build', 'build', 'claude-opus-5-5', 'xhigh'),
+      event(24, 'ask.opened', tue(11, 1), 'build', { ask_id: addRepo.ask_id, kind: addRepo.kind, repository_add: request }),
+    ],
+    pages,
   };
 }
 
@@ -692,6 +740,7 @@ function libraryScene({ longPage = false, noComment = false }: SceneOptions): Sc
 export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
   switch (name) {
     case 'library': return libraryScene(options);
+    case 'repo-ask': return repoAskScene();
     case 'start': return startScene();
     case 'plan-handoff': return planHandoffScene();
     case 'rerun': return rerunScene();
