@@ -93,7 +93,6 @@
     "back": "Back",
     "forward": "Forward",
     "closePane": "Close the split view",
-    "split": "Split view",
     "otherPane": "Open a link in the other pane",
     "toggleTerminal": "Show or hide the Terminal",
     "newTerminal": "New terminal tab",
@@ -455,12 +454,10 @@
     "failed": "The answer could not be saved. Try again."
   },
   "workItemPage": {
-    "agentCount": "{count, plural, one {# agent} other {# agents}}",
     "views": "Work item views",
     "overview": "Overview",
     "rightHalf": "The agents, the findings and the details",
     "waits": "What waits on you",
-    "cardsToggle": "Details",
     "findingsFailed": "Couldn’t load this work item’s findings.",
     "descriptionFailed": "Couldn’t load the description’s history.",
     "loadError": "Couldn’t load this work item.",
@@ -584,7 +581,6 @@
       "line": "Close the work item when you’re ready."
     },
     "signOff": {
-      "open": "Open {agent}’s sign-off",
       "failed": "Couldn’t open {agent}’s sign-off.",
       "signedOff": "{agent} is already signed off.",
       "notCurrent": "{agent} isn’t this work item’s current agent.",
@@ -601,7 +597,9 @@
     "more": {
       "label": "More for this work item",
       "tooltip": "More",
-      "combine": "Combine into another work item…"
+      "combine": "Combine into another work item…",
+      "versions": "Versions of the page",
+      "endStage": "End {agent}"
     },
     "account": {
       "line": "{repo} has no GitHub connection.",
@@ -621,6 +619,12 @@
     "planLine": {
       "approved": "{agent} hasn’t got your approval of its plan yet.",
       "keepPlanning": "{agent} hasn’t got your Keep planning yet."
+    },
+    "session": {
+      "none": "No session yet."
+    },
+    "messages": {
+      "none": "No session yet, so no messages."
     }
   },
   "todoPage": {
@@ -824,5 +828,19 @@
     "clearFailed": "Couldn’t clear the reminder. Try again.",
     "closed": "Couldn’t set the reminder: {titles} {count, plural, one {is closed} other {are closed}}.",
     "outOfRange": "Couldn’t set the reminder: pick a time between now and a year from now."
+  },
+  "stageRow": {
+    "label": "Stage",
+    "asks": "{stage} asks:",
+    "answer": "Answer",
+    "answersLabel": "What {stage} asks",
+    "stepsOf": "{stage}’s steps",
+    "doneSteps": "{count, plural, one {# step} other {# steps}}",
+    "doneStepsLabel": "{count, plural, one {# step done} other {# steps done}}",
+    "openAsk": "{step} needs you. Open the answers.",
+    "openSignOff": "{step} needs you. Go to the sign-off."
+  },
+  "session": {
+    "label": "{agent}’s session"
   }
 }

@@ -1714,7 +1714,11 @@
       "noLocalCheckout": "{folder} não tem uma cópia local neste computador para trabalhar. Escolha Worktree.",
       "inPlaceUnsupportedPlatform": "Trabalhar na pasta original ainda não está disponível nesta plataforma. Escolha Worktree.",
       "inPlaceOtherComputer": "Tarefas em outro computador são executadas em uma worktree isolada. Escolha Worktree.",
-      "sharedRepository": "Duas pastas do projeto estão no mesmo repositório, então não podem trabalhar as duas diretamente na pasta. Escolha Worktree."
-    }
+      "sharedRepository": "Duas pastas do projeto estão no mesmo repositório, então não podem trabalhar as duas diretamente na pasta. Escolha Worktree.",
+      "gitUnavailable": "As tarefas de código no Windows exigem Git. Instale o Git para Windows e verifique novamente. Se você escolheu um local de instalação personalizado, adicione o Git ao PATH e reinicie o app."
+    },
+    "installGitWindows": "Instalar Git para Windows",
+    "checkAgain": "Verificar novamente",
+    "checkFailed": "Não foi possível verificar se o Git está disponível. Tente novamente."
   }
 }

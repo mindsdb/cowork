@@ -73,6 +73,13 @@ export interface PageSummary {
   writer_flow_agent: FlowAgent | null;
   work_item_id: string | null;
   work_item_title: string | null;
+  /* The page's newest version. A file the Save of a project's own Library
+     folder listed holds 0 until Cowork first reads it: the listing reads no
+     file's text, and that first read, when a page opens, keeps the file as
+     version 1 by an outside writer (the library-unread-text marker). A list
+     row may still say 0 after the page's read took version 1, so the page
+     takes its version, its first version, its versions and its threads from
+     its detail (PageDetail.version), never from a list row. */
   head_version: number;
   updated_at: string;
   read_at: string | null;
@@ -409,6 +416,10 @@ export async function listPagesWithTrash(projectId: string, signal: AbortSignal)
   return readPageList(projectId, new URLSearchParams({ project_id: projectId, include_trashed: 'true', include_reminded: 'true' }), signal);
 }
 
+/* Reads the page and its head version's text, or null for a page the
+   sidecar doesn't hold. The first read of a page with no version yet takes
+   its version 1 from the file, or throws the file's refusal when Cowork
+   can't keep the file (refusedFileState). */
 export async function readPage(pageId: string, signal: AbortSignal, projectId?: string): Promise<PageDetail | null> {
   const response = await read('/factory/library/pages/' + encodeURIComponent(pageId), signal);
   if (response.status === 404) return null;
@@ -515,17 +526,33 @@ export async function savePageVersion(pageId: string, save: PageSave): Promise<P
   return result;
 }
 
+/* The file states no version can keep. */
+export type UnkeptFileState = Exclude<PageFileState, 'ok' | 'missing'>;
+
 /* The file state each of the sidecar's file refusals names. A version
-   restore that the page's file holds back answers 409 with one of these. */
-const FILE_REFUSALS = new Map<string, PageFileState>([
+   restore that the page's file holds back answers 409 with one of these, and
+   so does the first read of a page with no version yet (head_version 0),
+   whose file Cowork can't keep as its version 1. */
+const FILE_REFUSALS = new Map<string, UnkeptFileState>([
   ['page_file_unreadable', 'unreadable'], ['page_file_not_text', 'not_text'], ['page_file_too_large', 'too_large'],
   ['page_file_link', 'link'],
 ]);
 
-/* The file state a refused version restore names, or null for any other failure. */
-export function refusedFileState(error: unknown): PageFileState | null {
+/* The file state a refused version restore or first read names, or null for
+   any other failure. */
+export function refusedFileState(error: unknown): UnkeptFileState | null {
   if (!(error instanceof LibraryHttpError) || error.status !== 409 || error.code === null) return null;
   return FILE_REFUSALS.get(error.code) ?? null;
+}
+
+/* Why the sidecar refused the first read of a page with no version yet
+   (head_version 0): a file state no version can keep, or `missing` for 409
+   `page_file_missing`, when no file is there. Null for any other failure. */
+export type FirstReadRefusal = UnkeptFileState | 'missing';
+
+export function firstReadRefusal(error: unknown): FirstReadRefusal | null {
+  if (error instanceof LibraryHttpError && error.status === 409 && error.code === 'page_file_missing') return 'missing';
+  return refusedFileState(error);
 }
 
 /* Leaving the Library lets sent writes, a save among them, finish, so only

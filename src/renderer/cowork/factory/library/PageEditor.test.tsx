@@ -2297,6 +2297,8 @@ function KeyedWorkspace({ page }: { page: PageSummary }) {
     <button type="button" onClick={() => panes.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
     <button type="button" onClick={() => panes.open(route)}>Open page</button>
     <button type="button" onClick={() => panes.open({ kind: 'workItem', id: '13', title: 'Speed up the tests' })}>Open another item</button>
+    {/* The bar offers no Split view, so the tests open the split here. */}
+    <button type="button" onClick={() => panes.split()}>Split</button>
     <FactoryWorkspace panes={panes} keysActive renderRoute={(shown, context) => shown.kind === 'page'
       ? <LibraryPage {...pageProps} summary={page} visible={context.visible} navigationActive={context.active} />
       : <p>{shown.title ?? shown.kind}</p>} />
@@ -2372,7 +2374,7 @@ it('leaves the editor alone when the shell drops focus from the other pane\'s ba
     sidecar(otherBarClicked, [PAGE_1]);
     render(<KeyedWorkspace page={otherBarClicked} />);
     const user = await typeInPane(otherBarClicked, '');
-    await user.click(screen.getByRole('button', { name: 'Split view' }));
+    await user.click(screen.getByRole('button', { name: 'Split' }));
     await user.click(screen.getByRole('button', { name: 'Open item' }));
     await user.click(screen.getAllByRole('button', { name: 'Back' })[1]);
     /* The shell drops focus from the clicked button a frame after the click. */

@@ -9,14 +9,15 @@ import { CHANNELS } from './channels';
 // non-prod kind is renamed to its channel appName. A flipped guard would
 // silently break channel isolation, so it gets a direct test.
 
-const appMock = { setName: vi.fn(), getName: vi.fn(() => 'mock-name') };
+const appMock = { setName: vi.fn(), getName: vi.fn(() => 'mock-name'), setPath: vi.fn(), commandLine: { hasSwitch: vi.fn(() => false) } };
 vi.mock('electron', () => ({ app: appMock }));
 
 const startCrashReporterMock = vi.fn();
 vi.mock('./crash-reporter', () => ({ startCrashReporter: () => startCrashReporterMock() }));
 
 const buildKindMock = vi.fn();
-vi.mock('./cowork-home', () => ({ buildKind: () => buildKindMock() }));
+const devUserDataMock = vi.fn<(hasSwitch: boolean) => string | null>(() => null);
+vi.mock('./cowork-home', () => ({ buildKind: () => buildKindMock(), devUserDataDir: (h: boolean) => devUserDataMock(h) }));
 
 async function loadForKind(kind: string): Promise<void> {
   buildKindMock.mockReturnValue(kind);
@@ -89,5 +90,18 @@ describe('app-identity — named dev runs', () => {
     stubRun('devruns', '26866');
     await expect(loadForKind('dev')).rejects.toThrow(/needs its own COWORK_SERVER_PORT/);
     expect(appMock.setName).not.toHaveBeenCalled();
+  });
+});
+
+describe('app-identity — a dev home keeps its own Electron data', () => {
+  it('moves userData into COWORK_DEV_HOME when cowork-home says so, and leaves it otherwise', async () => {
+    devUserDataMock.mockReturnValueOnce('/dev-home/electron');
+    appMock.setPath.mockClear();
+    await loadForKind('dev');
+    expect(devUserDataMock).toHaveBeenLastCalledWith(false);
+    expect(appMock.setPath).toHaveBeenCalledWith('userData', '/dev-home/electron');
+    appMock.setPath.mockClear();
+    await loadForKind('dev');
+    expect(appMock.setPath).not.toHaveBeenCalled();
   });
 });

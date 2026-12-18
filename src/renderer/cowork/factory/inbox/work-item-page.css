@@ -1,9 +1,10 @@
-/* A work item's page in Linear's layout (WI-Linear-a6 and its Wide, Narrow,
-   Findings and Edit boards on the Factory canvas): the title row and the view
-   pills across the page, then two halves, the left with the view's body and
-   the right with what waits on you, the agents and the cards. Every color is
-   a Cowork theme token or a Factory part token (parts/parts.css). Every left
-   edge in the left half sits on its 22px gutter.
+/* A work item's page in Linear's layout (design A's WI-A2 and WI-A3 boards,
+   with WI-Linear-a6's cards, on the Factory canvas): the title row, the chips,
+   the tabs and the stage row across the page, then two columns, the left
+   with the session window or the tab's body and the side with Overview's
+   document, what waits on you, the agents and the cards. Every color is a
+   Cowork theme token or a Factory part token (parts/parts.css). Every left
+   edge in the left column sits on its 22px gutter.
 
    The page measures its own width, so a split pane under 900px draws one
    column, as a narrow window does. */
@@ -24,10 +25,10 @@
   min-height: 0;
 }
 
-/* The title row: the title, then the ticket and the agent count in the
-   muted ink, then the state once, with its dot, and its buttons at its end,
-   12px inside the column as WI-Linear-a5 draws them. A long title wraps onto
-   more lines beside them. The title field keeps the gutter on both sides. */
+/* The title row: the title, then the ticket in the muted ink, then the
+   state once, with its dot, and its buttons at its end, 12px inside the
+   column as WI-Linear-a5 draws them. A long title wraps onto more lines
+   beside them. The title field keeps the gutter on both sides. */
 .factory-wi-title {
   display: flex;
   flex: none;
@@ -118,37 +119,74 @@
   font-size: 12px;
 }
 
-/* The two halves under the pills, with the rule under the pills on their
-   top edge. The page holds what waits on you first, then the left half,
-   then the rest of the right half, as the narrow page draws them; this grid
-   puts what waits on you at the top of the right half, over the rest. Each
-   half scrolls on its own: the halves scroll the right half as one, and the
-   left half stays in place at their height, scrolling its view. */
-.factory-wi__halves {
+/* The chips under the title row: the priority, the kind of work and the
+   branch, 6px apart on the title's 22px gutter. */
+.factory-wi-chips {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 22px 6px;
+}
+.factory-wi-chips:empty {
+  display: none;
+}
+.factory-wi-chips__branch code {
+  color: var(--ink-2);
+  font: 11.5px var(--font-mono);
+}
+
+/* The page's body under the tabs and the stage row, with a rule on its top
+   edge: two columns of 50% each, with no maximum, each scrolling on its own.
+   The left column holds the session window or the tab's body, and the side
+   holds Overview's document, then what waits on you, the agents, the cards
+   and Details. The page's data-tab picks the parts that show. A part a tab
+   hides keeps its place in the page, so the session window and Overview's
+   document stay mounted across a switch.
+
+   - Overview: the session window, then the side.
+   - Terminal and Chat: the session window alone, across the page.
+   - Details, Activity and Messages: the tab's body, then the side. */
+.factory-wi__body {
   display: grid;
   flex: 1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: auto 1fr;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "left side";
   min-height: 0;
-  overflow-y: auto;
   border-top: 1px solid var(--line);
-  container: factory-wi-halves / size;
 }
-/* The left half: 50% of the page at every width, holding the views. */
-.factory-wi__left {
-  position: sticky;
-  top: 0;
+.factory-wi:is([data-tab="terminal"], [data-tab="chat"]) .factory-wi__body {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "left";
+}
+.factory-wi:is([data-tab="terminal"], [data-tab="chat"]) .factory-wi__side,
+.factory-wi:is([data-tab="overview"], [data-tab="terminal"], [data-tab="chat"]) .factory-wi__main,
+.factory-wi:is([data-tab="details"], [data-tab="activity"], [data-tab="messages"]) .factory-wi__session {
+  display: none;
+}
+/* The session window fills its column, 14px under the rule and on the 22px
+   gutter, and scrolls inside itself. */
+.factory-wi__session {
   display: flex;
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  align-self: start;
+  grid-area: left;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 22px 18px;
+}
+/* The tab's body: its panel is 18px down from the rule, scrolls on its own,
+   and never hands its scroll on to the side. */
+.factory-wi__main {
+  display: flex;
+  grid-area: left;
   flex-direction: column;
   min-width: 0;
-  height: 100cqh;
+  min-height: 0;
 }
-/* A view's body: 18px down from the pills' rule, scrolling on its own, and
-   never handing its scroll on to the right half. */
-.factory-wi__main {
+.factory-wi__panel {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -159,11 +197,30 @@
   padding: 18px 22px;
   outline: none;
 }
-/* Overview stays mounted while another view shows, so its hidden panel
-   needs the display its own rule would otherwise override. */
-.factory-wi__main[hidden] {
+/* The side scrolls Overview's document and the rest under it as one. */
+.factory-wi__side {
+  display: flex;
+  grid-area: side;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 1px solid var(--line);
+}
+/* Overview's document, bare on the page's surface, 18px down from the rule. */
+.factory-wi__doc {
+  flex: none;
+  padding: 18px 22px 22px;
+  outline: none;
+}
+/* Overview's document stays mounted while another tab shows, so a hidden
+   panel needs the display its own rule would otherwise override. */
+.factory-wi__doc[hidden],
+.factory-wi__panel[hidden] {
   display: none;
 }
+
 /* In Edit the Description card fills the half, down to its bottom, and the
    Library's editor fills the card (WorkItemDescription's `fill`). In Read
    the card is as tall as its text, and the half scrolls. */
@@ -256,21 +313,26 @@
   mask-composite: exclude;
 }
 
-/* The right half, on the panel surface, with its cards 12px in: what waits
-   on you, 18px down from the pills' rule, then the rest, with the agents
-   14px under what waits on you, or 18px down when nothing waits. */
-.factory-wi__waits,
-.factory-wi__right {
-  grid-column: 2;
+/* What waits on you, the agents and the cards, on the panel surface, with
+   their cards 12px in. Under Overview's document a rule starts them. What
+   waits on you sits 18px down, then the rest, with the agents 14px under
+   what waits on you, or 18px down when nothing waits. */
+.factory-wi__rest {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
   min-width: 0;
-  border-left: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 55%, var(--bg));
+}
+.factory-wi__doc:not([hidden]) + .factory-wi__rest {
+  border-top: 1px solid var(--line);
 }
 .factory-wi__waits {
   display: flex;
-  grid-row: 1;
+  flex: none;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
   padding: 18px 12px 0;
 }
 /* Its parts are wrappers that the host always draws, so it hides once none
@@ -287,13 +349,12 @@
 }
 .factory-wi__right {
   display: flex;
-  grid-row: 2;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
   padding: 14px 12px 10px;
 }
 .factory-wi__waits:not(:has(> :not(:empty))) ~ .factory-wi__right {
-  grid-row: 1 / span 2;
   padding-top: 18px;
 }
 /* The activity's failed read, then the agents, 14px apart, and 14px over
@@ -329,7 +390,7 @@
   flex: none;
 }
 
-/* The agents run edge to edge across the right half, under their group bars. */
+/* The agents run edge to edge across the side, under their group bars. */
 .factory-wi-agents {
   display: flex;
   flex-direction: column;
@@ -506,31 +567,33 @@
 }
 
 /* Under 900px of page, one column that scrolls as one, in the page's own
-   order: what waits on you, the view's body, the agents, the cards, then
-   Details, on the left half's gutter and surface. This block follows the
-   rules it changes, so it wins over them. */
+   order: the session window or the tab's body, then the side. The session
+   window keeps a height to draw in, and takes the page's height on Terminal
+   and Chat. This block follows the rules it changes, so it wins over them. */
 @container factory-wi (width < 900px) {
-  .factory-wi__halves {
+  .factory-wi__body {
     display: flex;
     flex-direction: column;
-    gap: 16px;
     overflow-y: auto;
-    padding: 18px 22px;
   }
-  .factory-wi__left,
-  .factory-wi__right,
-  .factory-wi__top {
-    display: contents;
+  .factory-wi__session {
+    flex: none;
+    height: min(640px, 70vh);
   }
-  .factory-wi__waits {
+  .factory-wi:is([data-tab="terminal"], [data-tab="chat"]) .factory-wi__session {
+    flex: 1;
+    height: auto;
+  }
+  .factory-wi__main,
+  .factory-wi__panel,
+  .factory-wi__side {
     flex: none;
     overflow: visible;
-    padding: 0;
-    border: 0;
-    background: none;
   }
-  .factory-wi__main { flex: none; overflow: visible; padding: 0; }
-  .factory-wi-agents { margin: 0 -22px; }
+  .factory-wi__side {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
   .factory-wi-description[data-editing="true"] { flex: none; }
 }
 

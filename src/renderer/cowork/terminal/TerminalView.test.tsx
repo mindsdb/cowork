@@ -1,5 +1,6 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ILinkHandler } from '@xterm/xterm';
 import type { TerminalChunk, TerminalPage } from '../../../shared/factory-launch';
 
 type KeyHandler = (event: KeyboardEvent) => boolean;
@@ -24,6 +25,8 @@ const xterm = vi.hoisted(() => ({
   /* Holds each write's callback in `held` until the test calls it. */
   holdWrites: false,
   held: [] as Array<() => void>,
+  /* The click handler the last web-links addon was built with. */
+  webLink: null as ((event: MouseEvent, uri: string) => void) | null,
 }));
 
 const { KEY_DATA, CURSOR_QUERY, CURSOR_ANSWER, WHEEL_DOWN, MOVE_REPORT } = vi.hoisted(() => ({
@@ -114,8 +117,14 @@ vi.mock('@xterm/addon-fit', () => ({
     fit() { if (this.term) this.term.cols = xterm.fitCols; }
   },
 }));
+vi.mock('@xterm/addon-web-links', () => ({
+  WebLinksAddon: class {
+    constructor(handler: (event: MouseEvent, uri: string) => void) { xterm.webLink = handler; }
+  },
+}));
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}));
 
+import { host } from '../../platform/host';
 import { terminalKeyAction, TerminalView, type TerminalSource } from './TerminalView';
 import { PROMPT_ICON_FONTS } from './terminalFont';
 
@@ -185,6 +194,7 @@ beforeEach(() => {
   xterm.failToOpen = false;
   xterm.holdWrites = false;
   xterm.held = [];
+  xterm.webLink = null;
 });
 
 describe('terminalKeyAction, both ways', () => {
@@ -222,6 +232,24 @@ describe('terminalKeyAction, both ways', () => {
 });
 
 describe('TerminalView', () => {
+  it('opens a URL in the output and a printed hyperlink in the browser on a click, and a file: link nowhere', async () => {
+    const openExternal = vi.spyOn(host, 'openExternal').mockResolvedValue(undefined);
+    try {
+      render(<TerminalView source={source(page([], 0))} label="zsh · cowork" className="screen" />);
+      await waitFor(() => expect(xterm.webLink).not.toBeNull());
+      const click = new MouseEvent('click');
+      const range = { start: { x: 1, y: 1 }, end: { x: 1, y: 1 } };
+      const hyperlink = xterm.options.linkHandler as ILinkHandler;
+      xterm.webLink!(click, 'https://github.com/mindsdb/cowork/pull/1');
+      hyperlink.activate(click, 'https://github.com/mindsdb/cowork/pull/2', range);
+      xterm.webLink!(click, 'file:///etc/passwd');
+      hyperlink.activate(click, 'file:///etc/passwd', range);
+      expect(openExternal.mock.calls).toEqual([['https://github.com/mindsdb/cowork/pull/1'], ['https://github.com/mindsdb/cowork/pull/2']]);
+    } finally {
+      openExternal.mockRestore();
+    }
+  });
+
   it('draws the preface, the buffered page, then what arrived meanwhile past its last seq', async () => {
     const terminal = source(page([], 0));
     terminal.page.mockImplementation(async () => {

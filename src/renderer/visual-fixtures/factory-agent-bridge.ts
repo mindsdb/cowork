@@ -15,7 +15,10 @@
    Extra folder, and desktop main's check of the extra folders finds
    ~/team-prompts holding what ~/.claude/skills and ~/.codex/skills link to
    (R12-ExtraFolders-v2-eng5707). ?case=chat gives the Chat's composer an unsent draft and
-   one text waiting in the agent's queue. */
+   one text waiting in the agent's queue. ?case=links ends Build's turn with
+   a PR's URL, a hyperlink Claude Code prints for a Markdown link (OSC 8)
+   and a file: link; the bridge's openExternal keeps each address it gets in
+   `window.fixtureOpened`. */
 
 import { CLAUDE_CODE_INBOX_ANSWERS_VERSION } from '../../shared/factory-contract';
 import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
@@ -40,8 +43,11 @@ export const signOffCase = params.get('case') === 'sign-off-waiting' ? 'waiting'
   : params.get('case') === 'signed-off' ? 'signed' as const : null;
 const cliVersion = planAgent ? CLAUDE_CODE_INBOX_ANSWERS_VERSION : signOffCase ? '2.1.337' : '2.1.336';
 const chatCase = params.get('case') === 'chat';
+const linksCase = params.get('case') === 'links';
 
 const E = '\x1b[';
+/* A terminal hyperlink (OSC 8), as Claude Code prints a Markdown link. */
+const hyperlink = (url: string, text: string) => `\x1b]8;;${url}\x1b\\${text}\x1b]8;;\x1b\\`;
 const RULE = `${E}2m${'─'.repeat(96)}${E}0m`;
 const SCREEN = [
   '',
@@ -59,6 +65,12 @@ const SCREEN = [
   `${E}38;5;250m⏺${E}0m Totals round once per line in ${E}1mlineTotal()${E}0m and again in ${E}1minvoiceTotal()${E}0m, so a`,
   '  ten-line invoice can drift by a cent. Done means one rounding, at the invoice total,',
   '  with a test for the ten-line case.',
+  ...(linksCase ? [
+    '',
+    `${E}38;5;250m⏺${E}0m Opened https://github.com/mindsdb/cowork/pull/2100 for review.`,
+    `  The plan is in ${hyperlink('https://github.com/mindsdb/cowork/pull/2100/files', "the PR's files")}, and the notes are in`,
+    `  ${hyperlink('file:///etc/passwd', 'the local notes')}.`,
+  ] : []),
   '',
   RULE,
   `${E}2m❯${E}0m `,
@@ -154,7 +166,9 @@ const TEAM_PROMPTS_LINKS: ExtraFolderLink[] = [
 const checkExtraFolders = async (folders: readonly string[]): Promise<ExtraFolderCheck[]> =>
   folders.map((folder) => folder === TEAM_PROMPTS ? { kind: 'links', links: TEAM_PROMPTS_LINKS } : { kind: 'clear' });
 
-Object.assign(window, { antontron: {
+const fixtureOpened: string[] = [];
+Object.assign(window, { fixtureOpened, antontron: {
+  openExternal: async (url: string) => { fixtureOpened.push(url); },
   factorySendQueue,
   factoryChatDrafts,
   homeDir: '/Users/alex',

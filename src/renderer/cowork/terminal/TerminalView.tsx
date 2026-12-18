@@ -4,6 +4,7 @@ import type { TerminalChunk, TerminalPage } from '../../../shared/factory-launch
 import { useTranslation } from '../../lib/i18n';
 import { FACTORY_TERMINAL_FONT_SIZE, FACTORY_TERMINAL_LINE_HEIGHT, loadTerminalFont, terminalFontFamily } from './terminalFont';
 import { terminalFindKey } from './terminalFind';
+import { loadTerminalLinks } from './terminalLinks';
 import { TERMINAL_SCROLLBACK_LINES, terminalTheme, type TerminalForeground } from './terminalTheme';
 
 /* Where a view's output comes from and its input goes: one process's buffer
@@ -250,9 +251,10 @@ export function TerminalView({ source, label, className, preface = null, screenR
     };
 
     const connect = async () => {
-      const [xterm, { FitAddon }] = await Promise.all([
+      const [xterm, { FitAddon }, { WebLinksAddon }] = await Promise.all([
         import('@xterm/xterm'),
         import('@xterm/addon-fit'),
+        import('@xterm/addon-web-links'),
         import('@xterm/xterm/css/xterm.css'),
       ]);
       const fontFamily = terminalFontFamily();
@@ -280,6 +282,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
       terminal = term;
       const fitAddon = new FitAddon();
       term.loadAddon(fitAddon);
+      loadTerminalLinks(term, WebLinksAddon);
       term.open(container);
       /* The view drops typed keys until the replay ends, so it takes no
          focus until then, not even from a click, which xterm turns into

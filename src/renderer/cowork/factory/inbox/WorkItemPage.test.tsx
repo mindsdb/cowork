@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyText } from '../../lib/clipboard';
 import { ToastProvider } from '../../components/ui/Toast';
@@ -16,12 +17,15 @@ import type { PageSave, PageSummary, PageVersion } from '../library/pages';
    first keeps that load out of the edit test's wait for the editor. */
 import '../../components/markdown/MarkdownEditor';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
-import { agent, ask, DRAFT_PR_GRANT, draftPrAsk, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
+import { agent, ask, draftPrAsk, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useWorkItemHistory } from './useWorkItemHistory';
 import { WorkItemPage } from './WorkItemPage';
 import { ActivityList } from './WorkItemActivity';
+import { WorkItemSession } from './WorkItemSession';
+import { WorkItemStageRow } from './WorkItemStageRow';
+import { AgentMessages } from '../agent/AgentMessages';
 import { WorkItemRemindHost } from './WorkItemRemindHost';
 import type { AddedBlock } from './workItemView';
 
@@ -37,6 +41,13 @@ vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => ({ name: 'A
 vi.mock('../library/LibraryPage', async importOriginal => ({
   ...await importOriginal<typeof import('../library/LibraryPage')>(), WorkItemDescription: vi.fn(() => <></>),
 }));
+/* The stage row draws the open asks it gets as its answers, and the session
+   window and the messages stand in as one box each: their own tests cover them. */
+vi.mock('./WorkItemStageRow', () => ({
+  WorkItemStageRow: vi.fn(({ answers }: { answers?: ReactNode }) => <div data-testid="stage-row">{answers}</div>),
+}));
+vi.mock('./WorkItemSession', () => ({ WorkItemSession: vi.fn(() => <div data-testid="session" />) }));
+vi.mock('../agent/AgentMessages', () => ({ AgentMessages: vi.fn(({ name }: { name: string }) => <p>{`Messages of ${name}`}</p>) }));
 beforeEach(() => {
   vi.mocked(useWorkItemPages).mockReturnValue({ value: [], failed: false, retry: vi.fn() });
   vi.mocked(useDescriptionChanges).mockReturnValue({ value: [], failed: false, retry: vi.fn() });
@@ -186,36 +197,57 @@ describe("the work item page in Linear's layout", () => {
     page_id: 'note', version: n, sha256: 'v' + n, base_version: n - 1, actor: { kind: 'session', id }, summary: null, restored_from: null,
     created_at: minutesAgo(minutes), ...more });
 
-  it('shows the title, then the ticket and the agent count, then the state once with its dot', () => {
+  it('shows the title, then the ticket and the state once with its dot, and no agent count', () => {
     page();
     const heading = screen.getByRole('heading', { level: 1 });
     expect(heading).toHaveTextContent('Add retry to the sync job');
     const row = heading.parentElement as HTMLElement;
-    expect(within(row).getByText('NW-128 · 3 agents')).toBeVisible();
+    expect(within(row).getByText('NW-128')).toBeVisible();
+    expect(row).not.toHaveTextContent(/agents?\b/);
     expect(within(row).getAllByText('Needs you')).toHaveLength(1);
     expect(row.querySelectorAll('.factory-dot')).toHaveLength(1);
     expect(row.querySelector('.factory-meter, .factory-chip--ultracode')).toBeNull();
   });
 
-  /* The board at 1,440: what waits on you, the agents, the Findings card,
-     then Properties and the other cards, then Details, all in the right
-     half, and the Description alone in the left. The page holds them in the
-     narrow page's order, what waits on you first, so focus meets them as
-     that page draws them. */
-  it('puts what waits on you, then the agents grouped by state, then Findings and the cards, then Details in the right half', () => {
+  it('shows the priority, the kind and the branch in one row of chips under the title row', () => {
+    page({}, { priority: 2 });
+    const chips = screen.getByRole('heading', { level: 1 }).parentElement?.nextElementSibling as HTMLElement;
+    expect(chips).toHaveClass('factory-wi-chips');
+    expect(Array.from(chips.children, chip => chip.textContent)).toEqual(['Priority: High', 'FeatureKind: Feature', 'Branch: ' + BRANCH]);
+    expect(within(chips).getByText('Feature')).toHaveAttribute('aria-hidden', 'true');
+    expect(chips.querySelector('.factory-work-priority')).toHaveAttribute('data-priority', '2');
+  });
+
+  it('leaves out a chip the work item has no value for', () => {
+    page({}, { priority: 0, work_kind: null, branch: null });
+    expect(document.querySelector('.factory-wi-chips')?.children).toHaveLength(0);
+  });
+
+  /* Overview at 1,440: the stage row with the open asks over the page, the
+     session window on the left, and the document on the right, with what
+     waits on you, the agents, the Findings card, Properties and the other
+     cards, then Details under its end. The page holds them in the narrow
+     page's order, so focus meets them as that page draws them. */
+  it('puts the asks in the stage row, the session window on the left, and the document, then the agents and the cards, on the right', () => {
     const onOpenPage = vi.fn();
     page({ onOpenPage }, { notes_page_id: 'note' });
+    const stage = screen.getByTestId('stage-row');
+    const asks = within(stage).getByRole('region', { name: 'Plan review' });
+    const session = screen.getByTestId('session');
+    const overview = screen.getByRole('tabpanel');
     const waits = screen.getByRole('region', { name: 'What waits on you' });
     const right = screen.getByRole('complementary', { name: 'The agents, the findings and the details' });
-    const asks = within(waits).getByRole('region', { name: 'Plan review' });
-    const overview = screen.getByRole('tabpanel');
     const agents = within(right).getByRole('region', { name: 'Agents' });
     const findings = within(right).getByRole('group', { name: 'Findings' });
     const properties = within(right).getByRole('group', { name: 'Properties' });
     const details = within(right).getByRole('button', DETAILS);
-    for (const [before, after] of [[asks, overview], [overview, agents], [agents, findings], [findings, properties], [properties, details]]) {
+    for (const [before, after] of [[asks, session], [session, overview], [overview, waits], [waits, agents], [agents, findings],
+      [findings, properties], [properties, details]]) {
       expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
+    expect(within(waits).queryByRole('region', { name: 'Plan review' })).toBeNull();
+    expect(session.closest('.factory-wi__session')).not.toBeNull();
+    expect(overview.closest('.factory-wi__side')).toBe(right.closest('.factory-wi__side'));
     expect(Array.from(right.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Idle', 'Ended']);
     expect(Array.from(right.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'))).toEqual([
       'Build · Claude · your sign-in · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting on you · Waiting 2 min',
@@ -227,28 +259,34 @@ describe("the work item page in Linear's layout", () => {
     expect(Array.from(right.querySelectorAll('.factory-panel-card__toggle b'), node => node.textContent))
       .toEqual(['Findings', 'Properties', 'Steps', 'Time and cost', 'Activity']);
     expect(within(findings).getByRole('button', { expanded: true })).toHaveAccessibleName('Findings 1 page');
-    expect(overview.closest('.factory-wi__left')).not.toBeNull();
     expect(within(overview).queryByRole('complementary')).toBeNull();
-    expect(vi.mocked(WorkItemDescription).mock.lastCall?.[0]).toMatchObject({
-      notesPageId: 'note', fill: true, frame: expect.any(Function), onOpenPage,
-    });
+    /* Overview's document is the Description bare, in place, with no card. */
+    expect(vi.mocked(WorkItemDescription).mock.calls.every(([props]) => props.inPlace === true)).toBe(true);
+    expect(vi.mocked(WorkItemDescription).mock.lastCall?.[0]).toMatchObject({ notesPageId: 'note', inPlace: true, onOpenPage });
+    expect(vi.mocked(WorkItemDescription).mock.lastCall?.[0]).not.toHaveProperty('frame');
   });
 
-  it('draws the Description card with a muted line and no Edit when the work item has no Description', () => {
+  it("shows a muted line for the document, and the Details tab's card with it and no Edit, when the work item has no Description", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
+    const overview = screen.getByRole('tabpanel');
+    expect(within(overview).getByText('No description yet.')).toHaveClass('factory-wi-empty');
+    expect(within(overview).queryByRole('group', { name: 'Description' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Details' }));
     const card = within(screen.getByRole('tabpanel')).getByRole('group', { name: 'Description' });
     expect(within(card).getByText('No description yet.')).toHaveClass('factory-wi-empty');
     expect(within(card).getAllByRole('button')).toEqual([within(card).getByRole('button', { name: 'Description' })]);
     expect(WorkItemDescription).not.toHaveBeenCalled();
   });
 
-  /* "Details" alone names the cards' toggle; each ask row's Details names
-     its row, so no two buttons on the page share a name. */
-  it('names one button "Details" alone, the cards\' toggle, and an ask row\'s Details by its row', () => {
+  /* The Details tab is a tab, and each ask row's Details names its row, so
+     no two buttons on the page share a name. */
+  it('names no button "Details" alone, with the Details tab, and an ask row\'s Details by its row', () => {
     const permission = ask('perm', { kind: 'permission', session_id: 'build', work_item_id: ID, summary: 'Run npm test?' });
     page({ asks: <FactoryAskCards layout="rows" asks={[permission]} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} /> }, {}, [permission]);
-    expect(screen.getAllByRole('button', { name: 'Details' })).toEqual([screen.getByRole('button', { name: 'Details', pressed: true })]);
-    const row = within(screen.getByRole('region', { name: 'What waits on you' })).getByRole('group', { name: /Run npm test\?$/ });
+    expect(screen.queryAllByRole('button', { name: 'Details' })).toEqual([]);
+    expect(screen.getByRole('tab', { name: 'Details' })).toBeVisible();
+    const row = within(screen.getByTestId('stage-row')).getByRole('group', { name: /Run npm test\?$/ });
     expect(within(row).getByRole('button', { name: /^Details / })).toHaveAccessibleName('Details Permission Run npm test?');
   });
 
@@ -288,25 +326,7 @@ describe("the work item page in Linear's layout", () => {
     expect(within(screen.getByRole('tabpanel')).getByRole('alert')).toHaveTextContent('Couldn’t load this work item’s activity.');
   });
 
-  it('hides the cards from the toggle, and keeps what waits on you, the agents and the Findings card', async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    page();
-    const right = screen.getByRole('complementary');
-    expect(within(right).getByText('$3.72 so far')).toBeVisible();
-    expect(within(right).getByText('83%')).toBeVisible();
-    const toggle = screen.getByRole('button', { name: 'Details' });
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    expect(Array.from(right.querySelectorAll('.factory-panel-card__toggle b'), node => node.textContent)).toEqual(['Findings']);
-    expect(screen.getByRole('region', { name: 'Plan review' })).toBeVisible();
-    expect(within(right).getByRole('button', { name: /^Build · / })).toBeVisible();
-    expect(within(right).getByRole('button', DETAILS)).toBeVisible();
-    await user.click(toggle);
-    expect(within(right).getByRole('group', { name: 'Properties' })).toBeVisible();
-  });
-
-  it('opens Priority from P and Due from D with the cards hidden or Properties folded', async () => {
+  it('opens Priority from P and Due from D with Properties folded, going to Overview from the Terminal tab', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     let keys: WorkItemActions = {};
     function Keys() {
@@ -317,9 +337,9 @@ describe("the work item page in Linear's layout", () => {
     render(<FactoryWorkItemActions><Keys />
       <WorkItemPage entry={buildEntries(state)[0]} titleOf={() => undefined} models={undefined} navigationActive />
     </FactoryWorkItemActions>);
-    await user.click(screen.getByRole('button', { name: 'Details' }));
-    expect(screen.queryByRole('group', { name: 'Properties' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Terminal' }));
     act(() => keys.priority?.(ID));
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findAllByRole('menuitemradio')).toHaveLength(5);
     await user.keyboard('{Escape}');
     const properties = screen.getByRole('button', { name: 'Properties' });
@@ -335,6 +355,7 @@ describe("the work item page in Linear's layout", () => {
     page({ asks: <label>Note<input /></label> });
     await user.type(screen.getByRole('textbox', { name: 'Note' }), 'keep the timeout');
     await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    await user.click(screen.getByRole('tab', { name: 'Terminal' }));
     await user.click(screen.getByRole('tab', { name: 'Overview' }));
     expect(screen.getByRole('textbox', { name: 'Note' })).toHaveValue('keep the timeout');
   });
@@ -392,7 +413,6 @@ describe("the work item page in Linear's layout", () => {
       sources: [{ provider: 'github', ref: 'northwind/app#2', url: 'https://github.com/northwind/app/pull/2' }] });
     const panel = screen.getByRole('complementary');
     expect(within(panel).getByText(/, by Plan$/)).toBeVisible();
-    expect(within(screen.getByRole('heading', { level: 1 }).parentElement as HTMLElement).getByText('3 agents')).toBeVisible();
     await user.click(screen.getByRole('tab', { name: 'Activity' }));
     const texts = Array.from(screen.getByRole('tabpanel').querySelectorAll('.factory-wi-event__text'), node => node.textContent);
     expect(texts.at(-1)).toBe('Plan created the work item');
@@ -416,11 +436,11 @@ describe("the work item page in Linear's layout", () => {
     expect(texts()).toEqual(['Build wrote Where the sync job retries']);
   });
 
-  it('drops the Activity card on the Activity view alone, and keeps it on History', async () => {
+  it('drops the Activity card on the Activity tab alone, and keeps it on Details', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
     const panel = screen.getByRole('complementary');
-    await user.click(screen.getByRole('tab', { name: /^History/ }));
+    await user.click(screen.getByRole('tab', { name: 'Details' }));
     expect(within(panel).getByRole('group', { name: 'Activity' })).toBeVisible();
     await user.click(screen.getByRole('tab', { name: 'Activity' }));
     expect(within(panel).queryByRole('group', { name: 'Activity' })).toBeNull();
@@ -614,7 +634,7 @@ describe("the work item page in Linear's layout", () => {
     });
     const onOpenPage = vi.fn();
     const view = page({ onOpenPage }, { notes_page_id: 'note' }, [planAsk], 1, writes([]));
-    const card = (await screen.findByText('Retry the sync job.')).closest('section') as HTMLElement;
+    let card = (await screen.findByText('Retry the sync job.')).closest('section') as HTMLElement;
     await waitFor(() => expect(noteReads).toEqual(expect.arrayContaining(['page', 'versions'])));
     expect(card.querySelector('strong')).toBeNull();
 
@@ -627,14 +647,25 @@ describe("the work item page in Linear's layout", () => {
     expect(within(card).queryByText('Keep the timeout at 30 seconds.')).toBeNull();
 
     view.rerender(shown({ onOpenPage }, { notes_page_id: 'note' }, [planAsk], 1, writes([], [['note', 1]])));
+    /* The Overview's document is its open editor, which takes the append and
+       labels no block, as the boards draw it. The Details tab's Description
+       labels each agent's block. */
+    const documentBox = () => document.querySelector('section.library-in-place') as HTMLElement;
+    await waitFor(() => expect(documentBox()).toHaveTextContent('Keep the timeout at 30 seconds.'));
+    expect(within(documentBox()).queryByText('Build, 2 min ago:')).toBeNull();
+    /* The read after the change gets the page, the version list and the
+       bodies of the append and of the version it added to. The open editor
+       lists the versions for the head that moved and reads the append it
+       takes in. */
+    await waitFor(() => expect(noteReads.slice(before).sort()).toEqual(['page', 'version 1', 'version 2', 'version 2', 'versions', 'versions']));
+    await userEvent.click(screen.getByRole('tab', { name: 'Details' }));
+    card = (await screen.findAllByText('Retry the sync job.')).map(text => text.closest('section'))
+      .find(section => section && !section.classList.contains('library-in-place')) as HTMLElement;
     const label = await within(card).findByText('Build, 2 min ago:');
     expect(label.tagName).toBe('STRONG');
     expect(label.closest('p')).toHaveTextContent('Build, 2 min ago: Keep the timeout at 30 seconds.');
     expect(within(card).getByText('Retry the sync job.')).toBeVisible();
     expect(card.querySelectorAll('strong')).toHaveLength(1);
-    /* The read after the change gets the page, the version list and the
-       bodies of the append and of the version it added to. */
-    expect(noteReads.slice(before).sort()).toEqual(['page', 'version 1', 'version 2', 'versions']);
 
     /* Review appends the line Build appended. The append is Review's own
        block, labeled on its own copy, and Build's label stays on Build's. */
@@ -678,6 +709,29 @@ describe("the work item page in Linear's layout", () => {
   }
   const other = '9c1e5a7b-2d3f-4e6a-8b9c-0d1e2f3a4b5c';
 
+  /* A kept page that another view hides holds its read counts, so it reads
+     nothing for the changes it missed and reads once when it shows again. */
+  it('reads nothing while a kept view hides it, and reads once when it shows again', async () => {
+    const libraryReads = await libraryReadsOnPage();
+    const kept = (fileRead: number, visible: boolean) => <WorkspaceViewShownContext.Provider value={visible}>
+      {shown({}, { notes_page_id: 'note' }, [planAsk], fileRead, writes([]))}
+    </WorkspaceViewShownContext.Provider>;
+    const view = render(kept(1, true));
+    await waitFor(() => expect(libraryReads).toContain('pages of ' + ID));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    const first = libraryReads.filter(read => read !== 'version 1').length;
+    view.rerender(kept(1, false));
+    view.rerender(kept(2, false));
+    view.rerender(kept(3, false));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(libraryReads.filter(read => read !== 'version 1')).toHaveLength(first);
+    view.rerender(kept(3, true));
+    await waitFor(() => expect(libraryReads.filter(read => read === 'pages of ' + ID)).toHaveLength(2));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(libraryReads.filter(read => read === 'pages of ' + ID)).toHaveLength(2);
+    expect(libraryReads.filter(read => read === 'page')).toHaveLength(2);
+  });
+
   /* A version saved for another work item, such as an agent's append to
      that work item's description, reads nothing here. The Inbox counts a
      note's version by its page only, and the page list leaves notes out, so
@@ -685,7 +739,8 @@ describe("the work item page in Linear's layout", () => {
   it("reads its pages, versions and description again for a version saved for its work item, its versions and description for one saved to its note, and none for another work item's", async () => {
     const libraryReads = await libraryReadsOnPage();
     const view = render(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([])));
-    await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'version 1', 'versions']));
+    /* The description's reads, and the list of the document's open editor, which looks for a newer version. */
+    await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'version 1', 'versions', 'versions']));
 
     /* A version saved for another work item, or to its note, reads nothing. */
     libraryReads.length = 0;
@@ -712,7 +767,8 @@ describe("the work item page in Linear's layout", () => {
   it("lists its pages again for a version another work item's agent saved to a page it lists, and reads nothing for a page it doesn't list", async () => {
     const libraryReads = await libraryReadsOnPage();
     const view = render(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([])));
-    await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'version 1', 'versions']));
+    /* The description's reads, and the list of the document's open editor, which looks for a newer version. */
+    await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'version 1', 'versions', 'versions']));
 
     /* The agent on the other work item saves to that work item's own finding, which this page doesn't list. */
     libraryReads.length = 0;
@@ -742,6 +798,89 @@ describe("the work item page in Linear's layout", () => {
     await user.keyboard('{/Meta}');
     expect(onOpenAgent).toHaveBeenLastCalledWith('anton', { terminal: false, otherPane: true });
     expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1' }, true);
+  });
+
+  it('opens on Overview, with the tabs Overview, Terminal, Chat, Details, Activity and Messages in that order', () => {
+    page();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map(tab => tab.textContent)).toEqual(['Overview', 'Terminal', 'Chat', 'Details', 'Activity', 'Messages']);
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tablist', { name: 'Work item views' })).toContainElement(tabs[0]);
+    expect(screen.getByRole('article')).toHaveAttribute('data-tab', 'overview');
+  });
+
+  /* The stage row is one node outside every panel, so a switch never draws it
+     again, and it gets the current agent, the history's events and the asks. */
+  it('draws the stage row once, outside the tabs\' panels, as the same node on every tab', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page();
+    const stage = screen.getByTestId('stage-row');
+    expect(screen.getAllByTestId('stage-row')).toHaveLength(1);
+    expect(stage.closest('[role="tabpanel"]')).toBeNull();
+    expect(within(stage).getByRole('region', { name: 'Plan review' })).toBeVisible();
+    expect(vi.mocked(WorkItemStageRow).mock.lastCall?.[0]).toMatchObject({ agent: expect.objectContaining({ session_id: 'build' }),
+      events: [], live: false });
+    for (const name of ['Terminal', 'Chat', 'Details', 'Activity', 'Messages', 'Overview']) {
+      await user.click(screen.getByRole('tab', { name }));
+      expect(screen.getByTestId('stage-row')).toBe(stage);
+      expect(screen.getByRole('tablist').compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  /* One session window, moved by the layout, so the terminal never starts
+     over: Overview and Terminal show the terminal, Chat the chat, and the
+     other tabs keep it mounted with nothing to draw. */
+  it('keeps the session window as the same node on Overview, Terminal and Chat, and mounted on the other tabs', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page();
+    const session = screen.getByTestId('session');
+    const props = () => vi.mocked(WorkItemSession).mock.lastCall?.[0];
+    expect(props()).toMatchObject({ view: 'terminal', active: true, agent: expect.objectContaining({ session_id: 'build' }) });
+    await user.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(screen.getByTestId('session')).toBe(session);
+    expect(screen.getByRole('article')).toHaveAttribute('data-tab', 'terminal');
+    expect(props()).toMatchObject({ view: 'terminal', active: true });
+    await user.click(screen.getByRole('tab', { name: 'Chat' }));
+    expect(screen.getByTestId('session')).toBe(session);
+    expect(props()).toMatchObject({ view: 'chat', active: true });
+    await user.click(screen.getByRole('tab', { name: 'Details' }));
+    expect(screen.getByTestId('session')).toBe(session);
+    expect(props()).toMatchObject({ active: false });
+    await user.click(screen.getByRole('tab', { name: 'Overview' }));
+    expect(screen.getByTestId('session')).toBe(session);
+    expect(props()).toMatchObject({ view: 'terminal', active: true });
+  });
+
+  it("shows today's two halves on Details: the Description card on the left, with Edit, and the cards on the right", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page({}, { notes_page_id: 'note' });
+    const overview = screen.getByRole('tabpanel');
+    await user.click(screen.getByRole('tab', { name: 'Details' }));
+    const details = screen.getByRole('tabpanel');
+    expect(details.closest('.factory-wi__main')).not.toBeNull();
+    expect(screen.getByRole('complementary', { name: 'The agents, the findings and the details' })).toBeVisible();
+    /* The card is the second Description of the same note, drawn on Details
+       alone; Overview's document stays mounted, hidden. */
+    const card = vi.mocked(WorkItemDescription).mock.calls.map(([props]) => props).find(props => props.frame);
+    expect(card).toMatchObject({ notesPageId: 'note', fill: true });
+    expect(card?.inPlace).toBeUndefined();
+    expect(overview).not.toBeVisible();
+    expect(overview.isConnected).toBe(true);
+  });
+
+  it("shows the current agent's messages on Messages, and a muted line before any agent", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { unmount } = page();
+    await user.click(screen.getByRole('tab', { name: 'Messages' }));
+    expect(within(screen.getByRole('tabpanel')).getByText('Messages of Build')).toBeVisible();
+    expect(vi.mocked(AgentMessages).mock.lastCall?.[0]).toMatchObject({ sessionId: 'build', active: true });
+    act(() => vi.mocked(AgentMessages).mock.lastCall?.[0].openConversation());
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    unmount();
+    /* No agent of Review, the work item's step, has joined yet. */
+    page({}, { flow_step: 'review' });
+    await user.click(screen.getByRole('tab', { name: 'Messages' }));
+    expect(within(screen.getByRole('tabpanel')).getByText('No session yet, so no messages.')).toHaveClass('factory-wi-empty');
   });
 });
 
@@ -833,111 +972,6 @@ describe('a reminded work item page', () => {
   });
 });
 
-describe('the History pill', () => {
-  const signOff = ask('signed-off', { kind: 'sign_off', state: 'answered', decision: 'send_back', opened_seq: 9, session_id: 'a1', work_item_id: ID,
-    answered_at: minutesAgo(5), closed_at: minutesAgo(5), summary: 'Sign off the plan?',
-    handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true, note: 'Cover the retry limit.' } });
-  const denied = ask('denied', { state: 'answered', decision: 'deny', opened_seq: 4, session_id: 'a2', work_item_id: ID,
-    answered_at: minutesAgo(20), closed_at: minutesAgo(20), summary: 'Run rm -rf build?' });
-
-  function withAgents() {
-    return buildEntries(snapshot({
-      work_items: [workItem(12, { id: ID, title: 'Add retry to the sync job', branch: BRANCH })],
-      sessions: [agent('a1', ID), agent('a2', ID, { name: 'start-work-3f9a1c2e', flow_agent: 'start_work' })],
-    }))[0];
-  }
-
-  function serve(body: unknown) {
-    vi.mocked(authFetch).mockImplementation(async (url: string) => (String(url).includes('/factory/answers?')
-      ? new Response(JSON.stringify(body), { status: 200 }) : new Response('{}', { status: 404 })));
-  }
-
-  it('sits beside Overview and Activity with its count, and lists every agent’s answers newest first', async () => {
-    serve({ asks: [signOff, denied], next_before: null });
-    const user = userEvent.setup();
-    render(<WorkItemPage entry={withAgents()} titleOf={() => undefined} models={undefined} />);
-    const pill = await screen.findByRole('tab', { name: 'History 2' });
-    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Overview', 'Activity', 'History 2']);
-    expect(vi.mocked(authFetch).mock.calls.map(([url]) => String(url)).filter(url => url.includes('/factory/answers?')))
-      .toEqual([`http://localhost/api/v1/factory/answers?work_item_id=${ID}`]);
-    await user.click(pill);
-    const history = screen.getByRole('region', { name: 'Your answers on this work item' });
-    const rows = within(history).getAllByRole('listitem');
-    expect(rows[0]).toHaveTextContent('Build · Sign-off');
-    expect(rows[0]).toHaveTextContent('Sent back');
-    expect(rows[0]).toHaveTextContent('Your note: “Cover the retry limit.”');
-    expect(rows[1]).toHaveTextContent('Plan · Permission');
-    expect(rows[1]).toHaveTextContent('Denied');
-  });
-
-  it('lists an ask this window saw close before the sidecar’s page has it, and none it shows open', async () => {
-    serve({ asks: [denied], next_before: null });
-    const user = userEvent.setup();
-    const waiting = ask('waiting', { opened_seq: 12, session_id: 'a1', work_item_id: ID, summary: 'Run npm test?' });
-    render(<WorkItemPage entry={withAgents()} titleOf={() => undefined} models={undefined} windowAsks={[signOff, waiting]} />);
-    await user.click(await screen.findByRole('tab', { name: 'History 2' }));
-    const rows = within(screen.getByRole('region', { name: 'Your answers on this work item' })).getAllByRole('listitem');
-    expect(rows.map(row => row.getAttribute('data-factory-ask'))).toEqual(['signed-off', 'denied']);
-  });
-
-  it('reads the answers again after a change the store reports, so an allowed draft PR’s row says why it opened no PR', async () => {
-    /* The ask closes as Allow once before the push, so the first read has no
-       failure. The sidecar stores it once GitHub refuses the push, and the
-       state change that follows raises the load's fileRead. */
-    const allowed = draftPrAsk('draft', { state: 'answered', decision: 'allow_once', opened_seq: 11, session_id: 'a1', work_item_id: ID,
-      answered_at: minutesAgo(1), closed_at: minutesAgo(1), grant: DRAFT_PR_GRANT });
-    serve({ asks: [allowed], next_before: null });
-    const user = userEvent.setup();
-    const shown = withAgents();
-    const load = (fileRead: number) => ({ loading: false, failed: false, retry: vi.fn(), fileRead }) as unknown as Parameters<typeof WorkItemPage>[0]['load'];
-    const answerReads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).includes('/factory/answers?'));
-    const { rerender } = render(<WorkItemPage entry={shown} load={load(1)} titleOf={() => undefined} models={undefined} windowAsks={[allowed]} />);
-    await user.click(await screen.findByRole('tab', { name: 'History 1' }));
-    const row = () => within(screen.getByRole('region', { name: 'Your answers on this work item' })).getByRole('listitem');
-    expect(row()).toHaveTextContent('Allowed once');
-    expect(row().querySelector('.factory-answer__note')).toBeNull();
-    expect(answerReads()).toHaveLength(1);
-
-    serve({ asks: [{ ...allowed, draft_pr: { ...allowed.draft_pr!, failure: { missing: 'contents', reason: 'remote: Permission denied.' } } }],
-      next_before: null });
-    rerender(<WorkItemPage entry={shown} load={load(2)} titleOf={() => undefined} models={undefined} windowAsks={[allowed]} />);
-    await waitFor(() => expect(row()).toHaveTextContent('Not pushed: this project’s GitHub connection can’t push to mindsdb/cowork.'));
-    expect(answerReads()).toHaveLength(2);
-  });
-
-  it('reads nothing while a kept view hides it, and reads once when it shows again', async () => {
-    serve({ asks: [denied], next_before: null });
-    const shown = withAgents();
-    const load = (fileRead: number) => ({ loading: false, failed: false, retry: vi.fn(), fileRead }) as unknown as Parameters<typeof WorkItemPage>[0]['load'];
-    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => /\/factory\/(answers\?|library\/pages)/.test(String(url))).length;
-    const page = (fileRead: number, visible: boolean) => <WorkspaceViewShownContext.Provider value={visible}>
-      <WorkItemPage entry={shown} load={load(fileRead)} titleOf={() => undefined} models={undefined} />
-    </WorkspaceViewShownContext.Provider>;
-    const { rerender } = render(page(1, true));
-    await waitFor(() => expect(reads()).toBeGreaterThan(0));
-    await new Promise(resolve => setTimeout(resolve, 0));
-    const first = reads();
-    rerender(page(1, false));
-    rerender(page(2, false));
-    rerender(page(3, false));
-    await new Promise(resolve => setTimeout(resolve, 0));
-    expect(reads()).toBe(first);
-    rerender(page(3, true));
-    await waitFor(() => expect(reads()).toBe(first * 2));
-    await new Promise(resolve => setTimeout(resolve, 0));
-    expect(reads()).toBe(first * 2);
-  });
-
-  it('names the agent of an answer by the ask’s own agent name once the agent left the work item’s list', async () => {
-    serve({ asks: [{ ...denied, session_id: 'gone', agent_name: 'Review' }], next_before: null });
-    const user = userEvent.setup();
-    render(<WorkItemPage entry={withAgents()} titleOf={() => undefined} models={undefined} />);
-    await user.click(await screen.findByRole('tab', { name: 'History 1' }));
-    const row = within(screen.getByRole('region', { name: 'Your answers on this work item' })).getByRole('listitem');
-    expect(row).toHaveTextContent('Review · Permission');
-  });
-});
-
 describe("the work item's Manual / Auto switch", () => {
   const modeGroup = () => screen.getByRole('group', { name: 'Mode' });
   const option = (name: 'Manual' | 'Auto') => within(modeGroup()).getByRole('button', { name });
@@ -987,7 +1021,7 @@ describe("the work item's Manual / Auto switch", () => {
   });
 });
 
-/* The Library's own Description, in the left half's card, with the page's
+/* The Library's own Description, in the Details tab's card, with the page's
    read and save routes of the sidecar. */
 describe("the work item page's Description", () => {
   const NOTE = 'wi-page-note';
@@ -1029,7 +1063,7 @@ describe("the work item page's Description", () => {
     return { saves };
   }
 
-  it('opens the editor from the card head link in the left half, and shows the saved text after Done', async () => {
+  it("opens the editor from the Details tab's card head link, and shows the saved text after Done", async () => {
     const actual = await vi.importActual<typeof import('../library/LibraryPage')>('../library/LibraryPage');
     vi.mocked(WorkItemDescription).mockImplementation(actual.WorkItemDescription);
     const { saves } = sidecar('Retry a slow call.');
@@ -1039,21 +1073,22 @@ describe("the work item page's Description", () => {
        Library's reader. */
     render(<WorkItemPage entry={entry({ notes_page_id: NOTE })} load={load} titleOf={() => undefined} models={undefined}
       onOpenPage={vi.fn()} />);
-    const overview = screen.getByRole('tabpanel');
-    expect(await within(overview).findByText('Retry a slow call.')).toBeVisible();
-    const card = within(overview).getByRole('group', { name: 'Description' });
+    await user.click(screen.getByRole('tab', { name: 'Details' }));
+    const details = screen.getByRole('tabpanel');
+    expect(await within(details).findByText('Retry a slow call.')).toBeVisible();
+    const card = within(details).getByRole('group', { name: 'Description' });
     const frame = card.closest('.factory-wi-description') as HTMLElement;
     expect(frame).toHaveAttribute('data-editing', 'false');
     const head = card.querySelector('.factory-panel-card__head') as HTMLElement;
     await user.click(within(head).getByRole('button', { name: 'Edit' }));
-    await within(overview).findByRole('textbox', { name: 'Markdown' }, { timeout: 3000 });
+    await within(details).findByRole('textbox', { name: 'Markdown' }, { timeout: 3000 });
     expect(frame).toHaveAttribute('data-editing', 'true');
-    const view = EditorView.findFromDOM(overview.querySelector('.cm-editor') as HTMLElement);
+    const view = EditorView.findFromDOM(details.querySelector('.cm-editor') as HTMLElement);
     if (!view) throw new Error('No editor view is mounted.');
     act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: ' Cap the wait.' }, userEvent: 'input.type' }));
     await user.click(within(head).getByRole('button', { name: 'Done' }));
-    await waitFor(() => expect(within(overview).queryByRole('textbox', { name: 'Markdown' })).toBeNull());
-    expect(await within(overview).findByText('Retry a slow call. Cap the wait.')).toBeVisible();
+    await waitFor(() => expect(within(details).queryByRole('textbox', { name: 'Markdown' })).toBeNull());
+    expect(await within(details).findByText('Retry a slow call. Cap the wait.')).toBeVisible();
     expect(saves).toEqual([{ base_version: 1, body_markdown: 'Retry a slow call. Cap the wait.' }]);
     expect(frame).toHaveAttribute('data-editing', 'false');
   });
@@ -1066,21 +1101,22 @@ describe("the work item page's Description", () => {
     const load = { loading: false, failed: false, retry: vi.fn(), fileRead: 1 } as unknown as Parameters<typeof WorkItemPage>[0]['load'];
     render(<WorkItemPage entry={entry({ notes_page_id: NOTE })} load={load} titleOf={() => undefined} models={undefined}
       onOpenPage={vi.fn()} />);
-    const overview = screen.getByRole('tabpanel');
-    expect(await within(overview).findByText('Retry a slow call.')).toBeVisible();
-    const card = within(overview).getByRole('group', { name: 'Description' });
+    await user.click(screen.getByRole('tab', { name: 'Details' }));
+    const details = screen.getByRole('tabpanel');
+    expect(await within(details).findByText('Retry a slow call.')).toBeVisible();
+    const card = within(details).getByRole('group', { name: 'Description' });
     const fold = within(card).getByRole('button', { name: 'Description' });
     await user.click(fold);
     expect(fold).toHaveAttribute('aria-expanded', 'false');
     await user.click(within(card).getByRole('button', { name: 'Edit' }));
-    const editor = await within(overview).findByRole('textbox', { name: 'Markdown' }, { timeout: 3000 });
+    const editor = await within(details).findByRole('textbox', { name: 'Markdown' }, { timeout: 3000 });
     expect(fold).toHaveAttribute('aria-expanded', 'true');
     expect(editor).toBeVisible();
     /* A fold during Edit keeps the editor and its draft. */
     await user.click(fold);
     expect(fold).toHaveAttribute('aria-expanded', 'false');
-    expect(within(overview).getByRole('textbox', { name: 'Markdown', hidden: true })).not.toBeVisible();
+    expect(within(details).getByRole('textbox', { name: 'Markdown', hidden: true })).not.toBeVisible();
     await user.click(within(card).getByRole('button', { name: 'Done' }));
-    await waitFor(() => expect(within(overview).queryByRole('textbox', { name: 'Markdown', hidden: true })).toBeNull());
+    await waitFor(() => expect(within(details).queryByRole('textbox', { name: 'Markdown', hidden: true })).toBeNull());
   });
 });

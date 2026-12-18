@@ -14,6 +14,7 @@ const analytics = vi.hoisted(() => ({ trackScheduleCreated: vi.fn() }));
 vi.mock('../lib/analytics', () => analytics);
 
 import { useSchedules } from './useSchedules';
+import { isAnswerScheduled, markAnswerScheduled } from '../lib/scheduledAnswers';
 
 beforeEach(() => {
   Object.values(api).forEach((fn) => fn.mockReset());
@@ -81,6 +82,16 @@ describe('useSchedules', () => {
     expect(api.resumeSchedule).toHaveBeenCalledWith('s1');
     // every mutation refreshes so the list reflects the server
     expect(api.fetchSchedules).toHaveBeenCalledTimes(4);
+  });
+
+  it('offers an answer its schedule again once that schedule is deleted, not when the delete fails', async () => {
+    markAnswerScheduled('t1:m:a1', 's1');
+    const { result } = renderHook(() => useSchedules());
+    api.deleteSchedule.mockRejectedValueOnce(new Error('nope'));
+    await act(async () => { await expect(result.current.handleDeleteSchedule('s1')).rejects.toThrow('nope'); });
+    expect(isAnswerScheduled('t1:m:a1')).toBe(true);
+    await act(async () => { await result.current.handleDeleteSchedule('s1'); });
+    expect(isAnswerScheduled('t1:m:a1')).toBe(false);
   });
 });
 

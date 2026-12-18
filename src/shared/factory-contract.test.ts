@@ -2557,7 +2557,7 @@ describe('the factory launch contract with the sidecar', () => {
     const go = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: receipt.name, flow_agent: 'coordinator',
       work_item_id: null, harness: 'claude_code', launch_mode: 'mindshub', project_id: request.project_id, model: null, effort: null, ultracode: false,
-      mode: 'manual', permission_mode: null, ask_first: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
+      mode: 'manual', permission_mode: null, ask_first: false, plan_approved: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
       start_line_without_plugin: 'Coordinate the work for alpha.', memory_without_plugin: 'Use the project notes.',
       memory_md: '', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings', files: [] }], sideload_locked: false,
       extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], read_folders: ['/Users/me/alpha/library/images'],
@@ -3307,7 +3307,7 @@ describe('the factory launch contract with the sidecar', () => {
     priority: 2, due: '2026-12-20', notes_page_id: null, mode: 'manual',
     prompts: [{ text: 'Fix it', session_id: 's1', saved_at: '2026-12-04T11:00:00Z' }],
     combined_into: null, combined_from: [], snoozed_until: null, created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T11:00:00Z',
-    closed_reason: null, pending_close: 'merge', outcome: 'merged', finished_at: '2026-12-04T11:00:00Z',
+    closed_reason: null, dropped_from: null, pending_close: 'merge', outcome: 'merged', finished_at: '2026-12-04T11:00:00Z',
     took_hours: null, first_estimate_high_hours: 4,
   } satisfies Required<WorkItem>;
   /* The work item as GET /api/v1/factory/state carries it: the record plus

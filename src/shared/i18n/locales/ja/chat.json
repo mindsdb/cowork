@@ -291,7 +291,15 @@
       "makePage": "ページにする",
       "schedule": "スケジュールで実行する",
       "scheduled": "「{title}」をスケジュールしました",
-      "scheduledDone": "スケジュール済み ✓"
+      "scheduledDone": "スケジュール済み ✓",
+      "keepUpdated": "毎週月曜日に更新する",
+      "anotherTopic": "別のテーマで作る",
+      "forWhatISell": "自分の商品で同じことをする",
+      "forMyProduct": "自分の製品用に書く",
+      "withMyEmail": "自分のメールで同じことをする",
+      "saveDrafts": "メールに下書きとして保存",
+      "newLeads": "平日ごとに新しい候補を追加",
+      "followUpsWeekdays": "平日の毎朝チェックする"
     }
   },
   "composer": {
@@ -354,7 +362,8 @@
       "noConnectors": "コネクタはまだありません。{link}から追加できます。",
       "connectAppsAndData": "アプリとデータを接続",
       "enableConnector": "このチャットで{name}を有効にする",
-      "disableConnector": "このチャットで{name}を無効にする"
+      "disableConnector": "このチャットで{name}を無効にする",
+      "sharedWithYou": "共有されたもの"
     },
     "stop": "生成を停止",
     "send": "送信",
@@ -636,6 +645,54 @@
         }
       }
     },
+    "reports": {
+      "pillLabel": "レポート",
+      "chipLabel": "レポート",
+      "placeholder": "何についてのレポートを作りますか？",
+      "summary": "リンクで共有でき、最新の状態に保てる回答、レポート、ダッシュボード。",
+      "samples": {
+        "0": "自動で更新されるレポート",
+        "1": "売上が落ちた理由を調べる",
+        "2": "部門ごとの月次KPIを追跡",
+        "3": "今月と先月の売上を比較",
+        "4": "フィルター付きのマーケティングダッシュボードを作成"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "自動で更新されるレポートを見てみましょう"
+        },
+        "analyze": {
+          "heading": "データから何がわかるか見てみましょう"
+        },
+        "dashboard": {
+          "heading": "1分でできるダッシュボードを見てみましょう"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "メール",
+      "chipLabel": "メール",
+      "placeholder": "誰に、何のために書きますか？",
+      "summary": "キャンペーン、最初のメール、フォローアップを、送信できる形で用意します。",
+      "samples": {
+        "0": "新しい見込み客を見つけて最初のメールを書く",
+        "1": "製品の発売を4通のメールで書く",
+        "2": "返信のないメールを見つける",
+        "3": "見込み客を調べて最初の連絡文を下書き",
+        "4": "優先順位付きのリード一覧を作る"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "次の顧客を見つける様子を見る"
+        },
+        "marketing": {
+          "heading": "メールキャンペーン一式ができあがる様子を見る"
+        },
+        "follow-ups": {
+          "heading": "フォローアップが必要なメールを見る"
+        }
+      }
+    },
     "website": {
       "pillLabel": "Webサイトを作成",
       "chipLabel": "Webサイト",
@@ -911,7 +968,12 @@
     "needsCredits": "音声モードを使うには、アカウントにクレジットを追加してください。",
     "needsCreditsMobile": "音声モードにはアカウントのクレジットが必要です。",
     "addCredits": "クレジットを追加",
-    "askAdmin": "組織の管理者に残高の追加を依頼してください。"
+    "askAdmin": "組織の管理者に残高の追加を依頼してください。",
+    "stop": "停止",
+    "stopListening": "聞き取りを止めて通話を終了",
+    "tapForUpdate": "タップすると進み具合を音声で伝えます",
+    "activityStep": "現在: {step}",
+    "activityRequest": "対応中: {request}"
   },
   "connectorDraft": {
     "notSaved": "コネクタのテンプレート · 未保存",

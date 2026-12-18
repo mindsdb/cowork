@@ -44,6 +44,8 @@ vi.mock('@xterm/addon-fit', () => ({
     fit() { this.term?.resize(view.cols, view.rows); }
   },
 }));
+/* Headless xterm has no link providers. */
+vi.mock('@xterm/addon-web-links', () => ({ WebLinksAddon: class { activate() {} dispose() {} } }));
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}));
 
 import { TerminalView } from './TerminalView';

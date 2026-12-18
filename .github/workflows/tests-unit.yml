@@ -178,7 +178,7 @@ jobs:
         with:
           command: npm ci --ignore-scripts
       - run: npm run lint
-      - run: node --test scripts/lint-suppressions.test.mjs
+      - run: node --test scripts/lint-suppressions.test.mjs scripts/dev-computer-helper.test.mjs
       - name: Check and summarize lint suppressions
         # On a pull request HEAD is the merge commit, so its first parent is the
         # base branch as it stood when the merge was computed: the one commit the

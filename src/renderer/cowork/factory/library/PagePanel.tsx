@@ -35,6 +35,9 @@ interface PagePanelProps {
   /* The aside's id, which the panel's toggle names in aria-controls. */
   id: string;
   summary: PageSummary;
+  /* The page's head version, as LibraryPage takes it from the page's
+     detail, or 0 for a page with no version yet. */
+  headVersion: number;
   /* The writer's name, its session's name where the sidecar has it, or
      null when the page has none. */
   writer: string | null;
@@ -51,7 +54,7 @@ interface PagePanelProps {
   onClose: () => void;
 }
 
-export function PagePanel({ id, summary, writer, writerContext, agent, versions, comments, onSeeAll, onClose }: PagePanelProps) {
+export function PagePanel({ id, summary, headVersion, writer, writerContext, agent, versions, comments, onSeeAll, onClose }: PagePanelProps) {
   const { t } = useTranslation('factoryLibrary');
   const labels = useVersionLabels({ agent, writerSessionId: summary.writer_session_id });
   /* ] closes the panel from any of its cards. It takes Option, since German,
@@ -66,7 +69,7 @@ export function PagePanel({ id, summary, writer, writerContext, agent, versions,
     {/* The panel's keys bubble to this wrapper, which only catches them. */}
     <div role="presentation" className="contents" onKeyDown={onKeyDown}>
       <PanelCard title={t('pageView.properties')}>
-        <PageProperties summary={summary} writer={writer} writerContext={writerContext} versions={versions} labels={labels} />
+        <PageProperties summary={summary} headVersion={headVersion} writer={writer} writerContext={writerContext} versions={versions} labels={labels} />
       </PanelCard>
       {comments && <PanelCard title={t('pageView.comments')} count={comments.noteCount}>{comments.tray}</PanelCard>}
       <PanelCard title={t('pageView.activity')} action={<button type="button" className="factory-panel-card__action"
@@ -79,6 +82,7 @@ export function PagePanel({ id, summary, writer, writerContext, agent, versions,
 
 interface PagePropertiesProps {
   summary: PageSummary;
+  headVersion: number;
   writer: string | null;
   writerContext?: ReactNode;
   versions: VersionList;
@@ -86,9 +90,9 @@ interface PagePropertiesProps {
 }
 
 /* The page's work item, or its project when it has none, its kind, its
-   writer, its head version and when it changed. The work item and the
-   writer are links to their pages. */
-function PageProperties({ summary, writer, writerContext, versions, labels }: PagePropertiesProps) {
+   writer, its head version unless it has none yet, and when it changed.
+   The work item and the writer are links to their pages. */
+function PageProperties({ summary, headVersion, writer, writerContext, versions, labels }: PagePropertiesProps) {
   const { t } = useTranslation('factoryLibrary');
   const openWorkItem = useWorkItemOpener();
   const now = useNow();
@@ -97,7 +101,7 @@ function PageProperties({ summary, writer, writerContext, versions, labels }: Pa
   const sessionId = summary.writer_session_id;
   const head = versions.versions?.[0];
   /* The head version's saver, once the version list names it. */
-  const saver = head && head.version === summary.head_version ? labels.who(head) : null;
+  const saver = head && head.version === headVersion ? labels.who(head) : null;
   /* A page with no writer whose versions Auto saves, a work item's Auto
      decision log, names Auto as its writer. */
   const shownWriter = writer ?? (!sessionId && head?.actor.kind === 'auto' ? labels.who(head) : null);
@@ -124,9 +128,11 @@ function PageProperties({ summary, writer, writerContext, versions, labels }: Pa
           : <span className="library-props__text">{shownWriter}</span>}</dd>
       {writerContext && <><dt className="sr-only">{t('trayDelivery.context')}</dt><dd className="col-start-2"><small className="library-props__sentence">{writerContext}</small></dd></>}
     </>}
-    <dt>{t('pageView.version')}</dt>
-    <dd><span className="library-props__text">{t('history.version', { version: summary.head_version })}</span>
-      {saver && <small>· {saver}</small>}</dd>
+    {headVersion > 0 && <>
+      <dt>{t('pageView.version')}</dt>
+      <dd><span className="library-props__text">{t('history.version', { version: headVersion })}</span>
+        {saver && <small>· {saver}</small>}</dd>
+    </>}
     <dt>{t('pageView.updated')}</dt>
     <dd><time className="library-props__text" dateTime={summary.updated_at} title={dateTitle(summary.updated_at, currentLocale())}>{labels.at(summary.updated_at, now)}</time></dd>
   </dl>;

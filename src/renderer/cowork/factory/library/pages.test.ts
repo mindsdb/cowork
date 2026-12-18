@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
-  deleteArchivedPage, LibraryHttpError, listPagesWithTrash, listWorkItemPages, moveToTrash, readRelativeLinkPage, refusedFileState,
+  deleteArchivedPage, firstReadRefusal, LibraryHttpError, listPagesWithTrash, listWorkItemPages, moveToTrash, readPage, readRelativeLinkPage,
+  refusedFileState,
   restoreFile, restoreFromTrash, restoreVersion, uploadPageImage, uploadProjectImage, type PageSummary,
 } from './pages';
 
@@ -130,6 +131,18 @@ it('names no file state for any other failed version restore', async () => {
     expect(refusedFileState(await restoreVersion('page/1', 2, 4, RESTORE_ID).catch((thrown: unknown) => thrown))).toBeNull();
   }
   expect(refusedFileState(new Error('offline'))).toBeNull();
+});
+
+it.each([
+  ['page_file_missing', 409, 'missing'],
+  ['page_file_not_text', 409, 'not_text'],
+  ['page_file_link', 409, 'link'],
+  ['store_busy', 503, null],
+  ['disk_full', 507, null],
+  ['page_file_missing', 403, null],
+] as const)('names why the sidecar refused a first read with %s (%i)', async (code, status, refusal) => {
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: { error: code } }, { status }));
+  expect(firstReadRefusal(await readPage('page/1', new AbortController().signal).catch((thrown: unknown) => thrown))).toBe(refusal);
 });
 
 it('reads reminders, archived pages and watcher status together for the Library list', async () => {

@@ -1,4 +1,5 @@
 import type { ConnectorConnection } from '../api';
+import { normalizeWebUrl } from '../../../shared/external-url';
 import type { ProjectConnection, SourceContext } from './api';
 import i18n from '../../lib/i18n';
 
@@ -85,14 +86,7 @@ export function parseDeveloperSourceUrl(value: string): DeveloperSourceTarget | 
  * `file:`, `javascript:`, or custom application handlers.
  */
 export function safeCodeExternalUrl(value: string | null | undefined): string | null {
-  if (!value) return null;
-  try {
-    const parsed = new URL(value);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
-    return parsed.href;
-  } catch {
-    return null;
-  }
+  return normalizeWebUrl(value);
 }
 
 export function sourceContextLabel(context: SourceContext): string {

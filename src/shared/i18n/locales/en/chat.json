@@ -291,7 +291,15 @@
       "makePage": "Turn it into a page",
       "schedule": "Run this on a schedule",
       "scheduled": "Scheduled “{title}”",
-      "scheduledDone": "Scheduled ✓"
+      "scheduledDone": "Scheduled ✓",
+      "keepUpdated": "Keep it updated every Monday",
+      "anotherTopic": "Make one about something else",
+      "forWhatISell": "Do this for what I sell",
+      "forMyProduct": "Write one for my product",
+      "withMyEmail": "Do this with my email",
+      "saveDrafts": "Save these as drafts in my email",
+      "newLeads": "Add new ones every weekday",
+      "followUpsWeekdays": "Check for these every weekday morning"
     }
   },
   "composer": {
@@ -354,7 +362,8 @@
       "noConnectors": "No connectors yet. Add one in {link}.",
       "connectAppsAndData": "Connect Apps and Data",
       "enableConnector": "Enable {name} for this chat",
-      "disableConnector": "Disable {name} for this chat"
+      "disableConnector": "Disable {name} for this chat",
+      "sharedWithYou": "Shared with you"
     },
     "stop": "Stop generation",
     "send": "Send",
@@ -636,6 +645,54 @@
         }
       }
     },
+    "reports": {
+      "pillLabel": "Reports",
+      "chipLabel": "Reports",
+      "placeholder": "What do you want to report on?",
+      "summary": "Answers, reports and dashboards you can share by link and keep up to date.",
+      "samples": {
+        "0": "A report that updates itself",
+        "1": "Find out why sales fell",
+        "2": "Track monthly KPIs across departments",
+        "3": "Compare this month's sales with last month's",
+        "4": "Build a marketing dashboard with filters"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "See a report that updates itself"
+        },
+        "analyze": {
+          "heading": "See what your data could tell you"
+        },
+        "dashboard": {
+          "heading": "See a dashboard built in a minute"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "Email",
+      "chipLabel": "Email",
+      "placeholder": "Who are you writing to, and why?",
+      "summary": "Campaigns, first emails and follow-ups, ready for you to send.",
+      "samples": {
+        "0": "Find new leads and write the first email",
+        "1": "Write a product launch in four emails",
+        "2": "Find the emails nobody answered",
+        "3": "Research a prospect and draft outreach",
+        "4": "Build a ranked lead list"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "See your next customers found for you"
+        },
+        "marketing": {
+          "heading": "See a whole email campaign written for you"
+        },
+        "follow-ups": {
+          "heading": "See which emails need a follow-up"
+        }
+      }
+    },
     "website": {
       "pillLabel": "Build website",
       "chipLabel": "Website",
@@ -911,7 +968,12 @@
     "needsCredits": "You need to add credits to your account to use voice mode.",
     "needsCreditsMobile": "Voice mode needs credits on your account.",
     "addCredits": "Add credits",
-    "askAdmin": "Ask an admin of your organization to add funds."
+    "askAdmin": "Ask an admin of your organization to add funds.",
+    "stop": "Stop",
+    "stopListening": "Stop listening and end the call",
+    "tapForUpdate": "Tap for a spoken update",
+    "activityStep": "Now: {step}",
+    "activityRequest": "On it: {request}"
   },
   "connectorDraft": {
     "notSaved": "Connector template · not saved",

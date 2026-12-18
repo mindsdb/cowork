@@ -178,6 +178,26 @@ describe('ScheduleDetailView — header and summary', () => {
     expect(await screen.findByText("GPT X isn't available, so this run used your default model.")).toBeInTheDocument();
   });
 
+  it('names the databases a run lost since its last run', async () => {
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [
+      { ...RUNS[1], datasourceLost: [{ id: 69, name: 'Sales warehouse' }] },
+    ] });
+    const { user } = setup();
+    const note = await screen.findByText('A database was unavailable');
+    await user.hover(note);
+    expect(await screen.findByText('Sales warehouse was not available for this run.')).toBeInTheDocument();
+  });
+
+  it('says nothing about databases for a run that lost none, or could not tell', async () => {
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [
+      { ...RUNS[1], id: 'none', datasourceLost: [] },
+      { ...RUNS[2], id: 'unknown', datasourceLost: null },
+    ] });
+    setup();
+    await screen.findAllByText(/Succeeded|Success|Completed/);
+    expect(screen.queryByTestId('connections-lost')).toBeNull();
+  });
+
   it('marks a run that started well after its slot as late', async () => {
     vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [
       { ...RUNS[2], id: 'late', slotAt: '2026-09-29T08:30:00Z' },
