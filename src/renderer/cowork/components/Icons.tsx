@@ -110,10 +110,12 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import { Icon } from './ui/Icon';
+import type { ComponentType } from 'react';
+import type { LucideProps } from 'lucide-react';
+import { Icon, type IconSize } from './ui/Icon';
 
 // (Component, default size) → the old call-style drawer fn.
-const ico = (Cmp, d = 16) => (s = d) => <Icon of={Cmp} size={s} />;
+const ico = (Cmp: ComponentType<LucideProps>, d: IconSize = 16) => (s: IconSize = d) => <Icon of={Cmp} size={s} />;
 
 const Ico = {
   search:   ico(Search),

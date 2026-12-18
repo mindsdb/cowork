@@ -1,7 +1,25 @@
+import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import Ico from './Icons';
 import { cn } from '../lib/cn';
 import { Button, Menu } from './ui';
 import { useTranslation } from '../../lib/i18n';
+import type { ButtonSize } from './ui/Button';
+import type { MenuProps } from './ui/Menu';
+
+export interface OverflowMenuProps extends Omit<MenuProps, 'trigger'> {
+  icon?: ReactNode;
+  /** Trigger's accessible name; defaults to "More actions". */
+  label?: string;
+  title?: string;
+  disabled?: boolean;
+  /** Trigger Button size; defaults to `xxs`. */
+  size?: ButtonSize;
+  triggerClassName?: string;
+  triggerStyle?: CSSProperties;
+  stopPropagation?: boolean;
+  onTriggerClick?: (event: MouseEvent<HTMLButtonElement>) => void;
+  onTriggerKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
+}
 
 export function OverflowMenu({
   items = [],
@@ -22,7 +40,7 @@ export function OverflowMenu({
   onTriggerClick,
   onTriggerKeyDown,
   ...menuProps
-}) {
+}: OverflowMenuProps) {
   const { t } = useTranslation('shell');
   const label = labelProp === undefined ? t('ui.actionBar.moreActions') : labelProp;
   const title = titleProp === undefined ? label : titleProp;

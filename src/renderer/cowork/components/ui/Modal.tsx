@@ -31,7 +31,7 @@
 // Nothing inside the body scrolls on its own, except a capped code/log
 // block or a searchable list embedded in a longer form (a repo picker).
 
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import Ico from '../Icons';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
@@ -39,7 +39,7 @@ import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { useTranslation } from '../../../lib/i18n';
 
 // Opacity-only fade for the backdrop/popup on open/close (styled with
-// Tailwind's `data-[]:` variants, matching ui/Menu.jsx / Select.jsx — no
+// Tailwind's `data-[]:` variants, matching ui/Menu.tsx / Select.tsx — no
 // runtime-injected stylesheet needed). Opacity-only (no transform) on
 // purpose — a non-identity `transform` on an ancestor makes it the
 // containing block for `position: fixed` descendants, which broke
@@ -87,6 +87,28 @@ const LAYERS = {
 // X, Esc and the backdrop always agree.
 const ModalContext = createContext({ dismissible: true });
 
+export interface ModalProps {
+  open: boolean;
+  onClose?: () => void;
+  size?: 'sm' | 'md' | 'lg';
+  layer?: 'default' | 'palette' | 'system';
+  labelledBy?: string;
+  ariaLabel?: string;
+  closeOnBackdrop?: boolean;
+  closeOnEsc?: boolean;
+  dismissible?: boolean;
+  lockBodyScroll?: boolean;
+  width?: string | number;
+  height?: string | number;
+  maxHeight?: string | number;
+  fullBleed?: boolean;
+  placement?: 'center' | 'left' | 'right' | 'top' | 'bottom';
+  leftOffset?: number;
+  backdropWhenNested?: boolean;
+  initialFocus?: Dialog.Popup.Props['initialFocus'];
+  children?: ReactNode;
+}
+
 export function Modal({
   open,
   onClose,
@@ -131,7 +153,7 @@ export function Modal({
   // element gets it.
   initialFocus,
   children,
-}) {
+}: ModalProps) {
   const sz = SIZES[size] || SIZES.md;
   // On a phone a centered md/lg modal is a full-screen sheet: a card capped at
   // 86vh leaves its list under the keyboard. The sheet (.modal-sheet) fits
@@ -150,9 +172,10 @@ export function Modal({
   // 'escape-key' reason or the platform CloseWatcher — 'close-watcher' — on
   // Chromium/Electron). Backdrop opt-out is handled by disablePointerDismissal,
   // so no outside-press reason fires when closeOnBackdrop is false.
-  const handleOpenChange = (nextOpen, details) => {
+  const handleOpenChange = (nextOpen: boolean, details?: Dialog.Root.ChangeEventDetails) => {
     if (nextOpen) return;
-    const reason = details?.reason;
+    // A string: Chromium's 'close-watcher' is not among Base UI's typed reasons.
+    const reason: string | undefined = details?.reason;
     if ((reason === 'escape-key' || reason === 'close-watcher') && !escCloses) return;
     onClose?.();
   };
@@ -162,8 +185,8 @@ export function Modal({
   // swallows every click. Close is instant here (no exit animation), so a
   // popup still connected well after close is stranded: finish the unmount
   // Base UI skipped. Reopening clears the timer.
-  const actionsRef = useRef(null);
-  const popupRef = useRef(null);
+  const actionsRef = useRef<Dialog.Root.Actions | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (open) return undefined;
     const timer = setTimeout(() => {
@@ -257,7 +280,9 @@ export function Modal({
 // the Modal is `dismissible`. `leading` takes an icon or tile before the
 // title block.
 
-export function ModalHeader({ id, title, subtitle, onClose, right, leading }) {
+export function ModalHeader({ id, title, subtitle, onClose, right, leading }: {
+  id?: string; title?: ReactNode; subtitle?: ReactNode; onClose?: () => void; right?: ReactNode; leading?: ReactNode;
+}) {
   const { t } = useTranslation('shell');
   const { dismissible } = useContext(ModalContext);
   const showClose = Boolean(onClose) && dismissible;
@@ -329,7 +354,7 @@ export function ModalHeader({ id, title, subtitle, onClose, right, leading }) {
 // bottom border (give the TabList `border-b-0`). Tabs whose panels live in
 // the body wrap toolbar + body in `<Tabs className="contents">`.
 
-export function ModalToolbar({ children, flush = false, style }) {
+export function ModalToolbar({ children, flush = false, style }: { children?: ReactNode; flush?: boolean; style?: CSSProperties }) {
   return (
     <div style={{
       display: 'flex', alignItems: 'center', gap: 8,
@@ -352,7 +377,9 @@ export function ModalToolbar({ children, flush = false, style }) {
 // The popup is portaled outside the app root, so bare text would fall back
 // to the browser's 16px; pin it to the body size.
 
-export function ModalBody({ children, padding = '16px 18px', background, style }) {
+export function ModalBody({ children, padding = '16px 18px', background, style }: {
+  children?: ReactNode; padding?: string | number; background?: string; style?: CSSProperties;
+}) {
   return (
     <div style={{
       flex: 1, minHeight: 0, overflowY: 'auto',
@@ -374,7 +401,9 @@ export function ModalBody({ children, padding = '16px 18px', background, style }
 // the right, primary rightmost. Without `cancel` the children right-align.
 // `align` is the legacy layout knob for footers not yet on `cancel`.
 
-export function ModalFooter({ children, cancel, align = 'flex-end', style }) {
+export function ModalFooter({ children, cancel, align = 'flex-end', style }: {
+  children?: ReactNode; cancel?: ReactNode; align?: CSSProperties['justifyContent']; style?: CSSProperties;
+}) {
   return (
     <div style={{
       display: 'flex', alignItems: 'center',

@@ -17,10 +17,16 @@
 // While it is mounted the popup counts as an open overlay, so the desktop
 // browser pane's native view, which draws above the page, steps aside.
 
+import type { HTMLAttributes, MouseEventHandler } from 'react';
 import { createPortal } from 'react-dom';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
 
-export function OutsidePressLayer({ onPress, zIndex, ...rest }) {
+export interface OutsidePressLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onMouseDown' | 'style'> {
+  onPress?: MouseEventHandler<HTMLDivElement>;
+  zIndex?: number;
+}
+
+export function OutsidePressLayer({ onPress, zIndex, ...rest }: OutsidePressLayerProps) {
   useNativeOverlay(true);
   return createPortal(
     <div

@@ -10,14 +10,14 @@
 
 import { useEffect, useRef, useInsertionEffect } from 'react';
 
-export function useCloseOnFrameFocus(open, close) {
+export function useCloseOnFrameFocus(open: boolean | undefined, close: () => void): void {
   const closeRef = useRef(close);
   useInsertionEffect(() => {
     closeRef.current = close;
   });
   useEffect(() => {
     if (!open) return undefined;
-    let timer;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const onBlur = () => {
       // activeElement settles on the iframe right after the blur.
       timer = setTimeout(() => {

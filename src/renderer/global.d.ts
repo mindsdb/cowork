@@ -192,6 +192,8 @@ declare global {
     interface CSSProperties {
       WebkitAppRegion?: string;
       WebkitBackdropFilter?: string;
+      /** A custom property, such as `--cw-menu-w`, set for a stylesheet to read. */
+      [custom: `--${string}`]: string | number | undefined;
     }
   }
 }

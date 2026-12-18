@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 
 // Orbit · Morph indicator — port of the vanilla-JS reference at
 // /docs/design-guidelines/orbit-morph-implementation.html.
@@ -20,19 +20,33 @@ const PALETTE = {
   dark:  { faded: '#8A97AE', accent: 'rgb(34, 211, 238)' },
 };
 
-const svgEl = (tag, attrs) => {
+type Theme = keyof typeof PALETTE;
+export type OrbitState = 'idle' | 'thinking' | 'done';
+
+const svgEl = (tag: string, attrs?: Record<string, string | number>) => {
   const e = document.createElementNS(NS, tag);
   if (attrs) for (const k in attrs) e.setAttribute(k, String(attrs[k]));
   return e;
 };
 
-function readBodyTheme() {
+function readBodyTheme(): Theme {
   if (typeof document === 'undefined') return 'light';
   return document.body?.dataset?.theme === 'dark' ? 'dark' : 'light';
 }
 
+export interface OrbitMorphProps {
+  state?: OrbitState;
+  theme?: Theme;
+  size?: number | string;
+  className?: string;
+  style?: CSSProperties;
+  title?: string;
+  orbitPeriodMs?: number;
+  paused?: boolean;
+}
+
 export default function OrbitMorph({
-  state = 'idle',           // 'idle' | 'thinking' | 'done'
+  state = 'idle',
   theme,                    // 'light' | 'dark' — defaults to body[data-theme]
   size = 18,
   className,
@@ -45,13 +59,13 @@ export default function OrbitMorph({
   orbitPeriodMs,
   // Stops the animation while a caller keeps this instance invisible.
   paused = false,
-}) {
-  const hostRef = useRef(null);
+}: OrbitMorphProps) {
+  const hostRef = useRef<HTMLSpanElement | null>(null);
   const stateRef = useRef(state);
   const themeRef = useRef(theme || readBodyTheme());
   const orbitPeriodRef = useRef(orbitPeriodMs);
   const pausedRef = useRef(paused);
-  const syncRef = useRef(null);
+  const syncRef = useRef<(() => void) | null>(null);
 
   // Keep refs in sync so the drawing reads fresh values without remounting.
   useEffect(() => {
@@ -105,9 +119,9 @@ export default function OrbitMorph({
     let raf = 0;
     // Period of the running idle satellite animation; 0 while it is hidden.
     let satOrbitDur = 0;
-    const orbitDurFor = (s) => orbitPeriodRef.current ?? (s === 'thinking' ? 1400 : 4500);
+    const orbitDurFor = (s: OrbitState) => orbitPeriodRef.current ?? (s === 'thinking' ? 1400 : 4500);
 
-    function drawFrame(s) {
+    function drawFrame(s: OrbitState) {
       const p = PALETTE[themeRef.current] || PALETTE.light;
 
       const t = performance.now() - t0;
@@ -119,7 +133,7 @@ export default function OrbitMorph({
       const stage = Math.floor(phase * 4);
       const stageT = (phase * 4) % 1;
       const grow = stageT < 0.5 ? stageT * 2 : (1 - stageT) * 2;
-      const ease = (x) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
+      const ease = (x: number) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
       const g = ease(grow);
 
       let shape = 'dot';
@@ -255,7 +269,7 @@ export default function OrbitMorph({
       raf = requestAnimationFrame(tick);
     }
 
-    function showIdleSatellite(visible) {
+    function showIdleSatellite(visible: boolean) {
       satLayer.style.display = visible ? 'block' : 'none';
       if (!visible) {
         satLayer.style.animation = '';
