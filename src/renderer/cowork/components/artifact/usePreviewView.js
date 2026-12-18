@@ -94,18 +94,65 @@ export function normalizePreviewView(data) {
 // The parent's tag on a `restore` sent down to the shim (preview_shim.js).
 export const PREVIEW_PARENT_SOURCE = 'anton-preview-parent';
 
+/*
+ * The host's look a page in a preview frame may match (a widget's cards,
+ * ENG-5738), by name, from the app's own tokens on <body>, where skins and
+ * custom themes set them. The same tokens the browser viewer gets
+ * (browserViewerTheme), plus the card radius and the body font.
+ */
+const PREVIEW_THEME_TOKENS = {
+  bg: '--bg',
+  surface: '--surface',
+  text: '--ink',
+  muted: '--ink-3',
+  border: '--line',
+  accent: '--accent',
+  radius: '--card-radius',
+  font: '--font-body',
+};
+
+/**
+ * The host's look as `{ bg, surface, text, muted, border, accent, radius,
+ * font }` (CSS values as strings), each left out when `style` does not set it.
+ *
+ * @param {Pick<CSSStyleDeclaration, 'getPropertyValue'> | null | undefined} style
+ * @returns {Record<string, string>}
+ */
+export function previewThemeVars(style) {
+  const vars = {};
+  if (!style || typeof style.getPropertyValue !== 'function') return vars;
+  for (const [name, token] of Object.entries(PREVIEW_THEME_TOKENS)) {
+    const value = String(style.getPropertyValue(token) || '').trim();
+    if (value) vars[name] = value;
+  }
+  return vars;
+}
+
+/** The host's look now, read off <body>; {} where it cannot be read. */
+export function readPreviewThemeVars() {
+  if (typeof document === 'undefined' || !document.body || typeof getComputedStyle !== 'function') return {};
+  return previewThemeVars(getComputedStyle(document.body));
+}
+
 /**
  * Tells the page in a preview frame which theme the app shows, so a page
- * that follows it (an inline chart, ENG-4684) can match: the shim sets
- * `data-theme` and `color-scheme` on the page's root. Same channel and tag
- * as `restore`. A frame with no window yet is skipped.
+ * that follows it (an inline chart, ENG-4684; a widget, ENG-5738) can match:
+ * the shim sets `data-theme` and `color-scheme` on the page's root, and the
+ * host's look (`vars`, previewThemeVars) as `--host-<name>` variables there.
+ * Same channel and tag as `restore`. A frame with no window yet is skipped.
  *
  * @param {Window | null | undefined} win
  * @param {'light' | 'dark'} mode
+ * @param {Record<string, string>} [vars]
  */
-export function postPreviewTheme(win, mode) {
+export function postPreviewTheme(win, mode, vars = undefined) {
   if (!win || typeof win.postMessage !== 'function') return;
-  win.postMessage({ source: PREVIEW_PARENT_SOURCE, type: 'theme', mode: mode === 'dark' ? 'dark' : 'light' }, '*');
+  win.postMessage({
+    source: PREVIEW_PARENT_SOURCE,
+    type: 'theme',
+    mode: mode === 'dark' ? 'dark' : 'light',
+    ...(vars && Object.keys(vars).length ? { vars } : {}),
+  }, '*');
 }
 
 /**

@@ -1373,6 +1373,7 @@
     },
     "inputAriaLabel": "후속 지시",
     "whenBuilding": "빌드 시:",
+    "pendingPermission": "현재 턴: {current} · 다음 턴: {next}",
     "permissionsLocked": "현재 턴이 끝난 후 권한을 변경할 수 있습니다",
     "stopAriaLabel": "코딩 에이전트 중지",
     "stop": "중지",

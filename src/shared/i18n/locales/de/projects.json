@@ -350,11 +350,6 @@
         "skill": "Niemand sonst kann ihn nutzen",
         "artifact": "Niemand sonst kann dies öffnen"
       },
-      "specificTitle": "Bestimmte Teams und Personen",
-      "specificDesc": {
-        "skill": "Teams oder Kollegen auswählen",
-        "artifact": "Teams, Kollegen oder externe E-Mail-Adressen auswählen"
-      },
       "alwaysOnLabel": "Immer in jede Aufgabe einbeziehen",
       "thisSkill": "diesen Skill",
       "alwaysOnHelp": {
@@ -1061,7 +1056,8 @@
       "title": "Noch keine Projekte",
       "description": "Erstellen Sie Ihr erstes Projekt, um Unterhaltungen und Ergebnisse zu bündeln.",
       "action": "Erstes Projekt erstellen"
-    }
+    },
+    "viewerCantRun": "Sie können dieses Projekt ansehen. Nur der Inhaber oder ein Bearbeiter kann hier Aufgaben starten."
   },
   "scheduleStarters": {
     "heading": "Mit einer Idee beginnen",
@@ -1112,9 +1108,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "Wer dieses Projekt öffnen kann",
     "sharedBy": "Geteilt von {name}",
-    "ownerOnly": "Nur der Eigentümer kann ändern, mit wem es geteilt ist.",
     "changeFailed": "Konnte nicht ändern, wer dieses Projekt öffnen kann.",
     "notice": {
       "message": "Nach einem Update ist dieses Projekt mit allen bei {org} geteilt.",

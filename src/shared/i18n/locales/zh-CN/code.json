@@ -1373,6 +1373,7 @@
     },
     "inputAriaLabel": "追加指令",
     "whenBuilding": "构建时：",
+    "pendingPermission": "本轮：{current} · 下一轮：{next}",
     "permissionsLocked": "当前轮次结束后才能更改权限",
     "stopAriaLabel": "停止编程智能体",
     "stop": "停止",

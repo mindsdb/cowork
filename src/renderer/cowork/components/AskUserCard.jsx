@@ -257,10 +257,9 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
   if (positionCard && (answer || !positionLate)) return null;
 
   return (
-    // No kind row: the turn's "Question for you" step already names the card.
     <ChatCardShell
       tone="question"
-      kind={false}
+      kind={!settled && t('askUser.needsAnswer')}
       actions={actions}
       footer={settled ? (
         <>

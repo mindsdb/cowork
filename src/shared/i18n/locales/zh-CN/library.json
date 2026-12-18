@@ -30,13 +30,9 @@
   "share": {
     "shared": "已分享",
     "share": "分享",
-    "whoCanUseSkill": "谁可以使用此技能",
     "changeFailed": "无法更改此技能的使用者。",
     "shareNamed": "分享 {name}",
-    "dismiss": "关闭",
-    "audienceLocked": "只有其所有者或管理员可以更改谁能使用它。",
-    "updating": "正在更新…",
-    "update": "更新"
+    "dismiss": "关闭"
   },
   "recipients": {
     "directoryFailed": {

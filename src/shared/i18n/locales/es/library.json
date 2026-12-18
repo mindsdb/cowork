@@ -30,13 +30,9 @@
   "share": {
     "shared": "Compartido",
     "share": "Compartir",
-    "whoCanUseSkill": "Quién puede usar esta habilidad",
     "changeFailed": "No se pudo cambiar quién puede usar esta habilidad.",
     "shareNamed": "Compartir {name}",
-    "dismiss": "Cerrar",
-    "audienceLocked": "Solo su propietario o un administrador puede cambiar quién puede usarla.",
-    "updating": "Actualizando…",
-    "update": "Actualizar"
+    "dismiss": "Cerrar"
   },
   "recipients": {
     "directoryFailed": {

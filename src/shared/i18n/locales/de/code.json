@@ -1373,6 +1373,7 @@
     },
     "inputAriaLabel": "Folgeanweisung",
     "whenBuilding": "Beim Umsetzen:",
+    "pendingPermission": "Diese Runde: {current} · Nächste Runde: {next}",
     "permissionsLocked": "Berechtigungen können geändert werden, sobald der aktuelle Durchlauf abgeschlossen ist",
     "stopAriaLabel": "Coding-Agent stoppen",
     "stop": "Stoppen",

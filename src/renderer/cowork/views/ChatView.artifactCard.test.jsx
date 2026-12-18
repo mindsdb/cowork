@@ -1196,7 +1196,7 @@ describe('Share on the inline artifact card', () => {
     });
 
     it('offers no Share when the artifacts list says the person cannot edit it', () => {
-      listedById.mockReturnValue({ id: ARTIFACT_ID, slug: 'clock', capabilities: { role: 'reviewer', canEdit: false } });
+      listedById.mockReturnValue({ id: ARTIFACT_ID, slug: 'clock', capabilities: { role: 'commenter', canEdit: false } });
       render(<ChatView task={taskWithArtifact(artifactStep())} />);
       expect(share()).toBeNull();
     });
@@ -1209,7 +1209,7 @@ describe('Share on the inline artifact card', () => {
 
   it('offers no Share to someone who cannot edit the artifact', () => {
     setOrgMode(true);
-    render(<ChatView task={taskWithArtifact(artifactStep({ capabilities: { role: 'reviewer', canEdit: false, canComment: true } }))} />);
+    render(<ChatView task={taskWithArtifact(artifactStep({ capabilities: { role: 'commenter', canEdit: false, canComment: true } }))} />);
     expect(share()).toBeNull();
   });
 
@@ -1257,7 +1257,7 @@ describe('Share on the inline artifact card', () => {
     expect(screen.getByRole('button', { name: 'Preview' })).toHaveClass('btn', 'primary');
   });
 
-  it('opens the viewer with the Share panel, named as opened from the chat card', async () => {
+  it('opens the viewer with the Share dialog, named as opened from the chat card', async () => {
     const user = userEvent.setup();
     render(<ChatView task={taskWithArtifact(artifactStep())} />);
 
@@ -1269,7 +1269,7 @@ describe('Share on the inline artifact card', () => {
     expect(viewer).toHaveAttribute('data-share-entry', 'chat_card');
   });
 
-  it('opens Preview without the Share panel, as the viewer', async () => {
+  it('opens Preview without the Share dialog, as the viewer', async () => {
     const user = userEvent.setup();
     render(<ChatView task={taskWithArtifact(artifactStep())} />);
 

@@ -39,6 +39,7 @@ import SharedResourceAttribution from '../components/SharedResourceAttribution';
 import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import { useAccountUser } from '../hooks/useAccountUser';
 import {
+  canRunProject,
   canUseSharedResource,
   isReservedProject,
   ownerDisplayName,
@@ -48,7 +49,7 @@ import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrg
 import {
   groupProjectsBySection, isProjectSharingOn, projectSection, readProjectAccess,
 } from '../lib/orgSharing';
-import { ProjectNotShareable, ProjectShareMenu, ProjectSharedWithMenu } from '../components/project/ProjectShareMenu';
+import { ProjectNotShareable, ProjectShareButton } from '../components/share/ProjectShareDialog';
 import { ProjectAccessTag, ProjectSharedTags } from '../components/project/ProjectAccessTag';
 import { ProjectSharedNotice } from '../components/project/ProjectSharedNotice';
 
@@ -327,13 +328,16 @@ function ProjectDetail({
 
   const [railOpen, setRailOpen] = useState(true);
   const [shareOpen, setShareOpen] = useState(false);
-  // The Share panel belongs to the project it was opened on.
+  // The Share dialog belongs to the project it was opened on.
   const [shareProjectId, setShareProjectId] = useState(project.id);
   if (shareProjectId !== project.id) {
     setShareProjectId(project.id);
     setShareOpen(false);
   }
   const access = sharing ? readProjectAccess(project) : null;
+  // A viewer of a shared project reads it and starts no task in it (ENG-5283);
+  // the server refuses one too. Older servers send no `canRun`: runnable.
+  const canRun = canRunProject(project);
   const [menuRect, setMenuRect] = useState(null);
   const [actionFocused, setActionFocused] = useState(false);
   const kebabRef = useRef(null);
@@ -362,12 +366,12 @@ function ProjectDetail({
     onRenameSubmit?.(next);
   };
 
-  // Share / Shared (ENG-4943): the owner's dropdown, the read-only "Shared
-  // with" for anyone it's shared with, or, on the caller's own General, why
+  // Share / Shared (ENG-4943, ENG-5283): the Share dialog, read-only for
+  // anyone the project is shared with, or, on the caller's own General, why
   // it can't be shared. Always just left of the side panel's toggle.
   const shareControl = access && !editing ? (
-    project.is_default ? <ProjectNotShareable /> : access.isOwner ? (
-      <ProjectShareMenu
+    project.is_default ? <ProjectNotShareable /> : (
+      <ProjectShareButton
         project={project}
         capabilities={sharing.capabilities}
         orgName={sharing.orgName}
@@ -375,7 +379,7 @@ function ProjectDetail({
         onOpenChange={setShareOpen}
         onSaved={onSharingChanged}
       />
-    ) : <ProjectSharedWithMenu project={project} orgName={sharing.orgName} />
+    )
   ) : null;
 
   return (
@@ -532,7 +536,10 @@ function ProjectDetail({
                 codingModelDefault={codingModelDefault}
                 harnessClaudeCodeEnabled={harnessClaudeCodeEnabled}
                 sendsMeta
-                placeholder={t('projectsView.composerPlaceholder', { project: projectLabel(project) })}
+                disabled={!canRun}
+                placeholder={canRun
+                  ? t('projectsView.composerPlaceholder', { project: projectLabel(project) })
+                  : t('projectsView.viewerCantRun')}
                 // Who made the project, beside its name under the composer.
                 metaTrailing={(
                   <SharedResourceAttribution

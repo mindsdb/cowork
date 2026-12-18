@@ -14,11 +14,13 @@ import {
   isGeneratedPersonalOrgName, isIdOrganizationName, organizationLabel, orgDisplayName, personalOrgName,
 } from '../../../shared/minds-orgs';
 import { canUseSharedResource } from './sharedResourceAccess';
+import { isSharedArtifactRole } from './artifactAuthorship';
 import {
   MINDSHUB_ERROR_CODE,
   readArtifactAudience,
   readAudienceAnswer,
   readAudienceRequest,
+  SHARE_ROLE,
   skillAccessRequest,
 } from './sharingContract';
 import i18n from '../../lib/i18n';
@@ -43,7 +45,7 @@ export function isOrgSharingOn(capabilities) {
   return capabilities?.enabled === true;
 }
 
-/** Whether the artifact Share panel offers "Everyone at ‹org›": with sharing
+/** Whether the artifact Share dialog offers "Everyone at ‹org›": with sharing
     on in MindsHub mode, or on Desktop for an organization (`orgAudience`),
     where teams and people stay off. */
 export function isOrgAudienceOn(capabilities) {
@@ -194,10 +196,11 @@ export function orgShareLockReason(capabilities, kind) {
   return sharesLikeArtifact(kind) ? orgArtifactShareWithheldHint() : orgAdminOnlyHint();
 }
 
-/* The audience cards both Share panels offer, private → public. The same
-   values name the same choice on a skill and on an artifact; an artifact
-   adds Password, Public and, in MindsHub mode, Public website (served at its
-   own address, without the shell). */
+/* Who something reaches, private → public, as its tags, filters and the
+   sharing analytics name it. The same values name the same audience on a
+   skill and on an artifact; an artifact adds Password, Public and, in
+   MindsHub mode, Public website (served at its own address, without the
+   shell). The Share dialog edits it as lib/shareState's general access. */
 export const AUDIENCE_CHOICE = Object.freeze({
   PRIVATE: 'private',
   ORG: 'org',
@@ -210,18 +213,14 @@ export const AUDIENCE_CHOICE = Object.freeze({
 /** A public website's visitors are not tracked, so it has no viewer analytics. */
 export const hasViewerAnalytics = (mode) => mode !== AUDIENCE_CHOICE.WEBSITE;
 
-/** Whether the Share panel offers the analytics setting: not for Only me, which nobody else opens. */
+/** Whether the Share dialog offers the analytics setting: not for Only me, which nobody else opens. */
 export const offersViewerAnalytics = (mode) => mode !== AUDIENCE_CHOICE.PRIVATE && hasViewerAnalytics(mode);
 
 /** The private choice's title, on every surface. */
 export const onlyMeTitle = () => tr('onlyMeTitle');
-/** Its second line, for a skill and for an artifact. */
-/* Something used rather than opened (a skill, a database connection) reads "Nobody else can use it". */
+/** Its second line: something used rather than opened (a skill, a
+    database connection) reads "Nobody else can use it". */
 export const onlyMeDesc = (kind) => tr(kind === SHARED_KIND.SKILL || kind === SHARED_KIND.DATASOURCE ? 'onlyMeDesc.skill' : 'onlyMeDesc.artifact');
-/** "Specific teams and people", and its second line: an artifact also takes
-    outside emails. */
-export const specificTitle = () => tr('specificTitle');
-export const specificDesc = (kind) => tr(kind === SHARED_KIND.ARTIFACT ? 'specificDesc.artifact' : 'specificDesc.skill');
 
 /* A skill shared with teams or with everyone is recalled when it's relevant
    to a task. Someone allowed to may make it "always on": part of every task
@@ -344,10 +343,12 @@ export function recipientSummary({ teamIds = [], userIds = [], emails = [] } = {
 }
 
 /** The audience of a skill shared with nobody. */
-export const PRIVATE_ACCESS = Object.freeze({ orgAllowed: false, allowedTeamIds: [], allowedUserIds: [], alwaysOn: false });
+export const PRIVATE_ACCESS = Object.freeze({ orgAllowed: false, allowedTeamIds: [], allowedUserIds: [], alwaysOn: false, roles: null });
 
 /** A skill's `access` in one shape:
-    `{ orgAllowed, allowedTeamIds, allowedUserIds, alwaysOn }`. */
+    `{ orgAllowed, allowedTeamIds, allowedUserIds, alwaysOn, roles }`, where
+    `roles` (each principal's role, ENG-5283) is null unless the caller may
+    change it. */
 export function skillAccess(skill) {
   const said = readAudienceAnswer(skill?.access);
   const out = {
@@ -355,6 +356,7 @@ export function skillAccess(skill) {
     allowedTeamIds: said.teamIds ?? [],
     allowedUserIds: said.userIds ?? [],
     alwaysOn: said.alwaysOn === true,
+    roles: said.roles,
   };
   if (!canBeAlwaysOn(out)) out.alwaysOn = false;
   return out;
@@ -405,11 +407,12 @@ export function isPrivateAccess(access) {
   return !access.orgAllowed && access.allowedTeamIds.length === 0 && access.allowedUserIds.length === 0;
 }
 
-/** The body `PUT /skills/{slug}/sharing` takes for a skill's access. */
+/** The body `PUT /skills/{slug}/sharing` takes for a skill's access. Its
+    `roles` go too when it has any (null keeps each one's role). */
 export function skillAccessPayload(access) {
   return skillAccessRequest(
     { orgAllowed: access.orgAllowed, teamIds: access.allowedTeamIds, userIds: access.allowedUserIds },
-    { alwaysOn: access.alwaysOn === true && canBeAlwaysOn(access) },
+    { alwaysOn: access.alwaysOn === true && canBeAlwaysOn(access), roles: access.roles ?? null },
   );
 }
 
@@ -425,9 +428,11 @@ export function sameSkillAudience(a, b) {
 }
 
 /** Whether two `PUT /skills/{slug}/sharing` bodies are the same: the same
-    audience and the same "always on". */
+    audience, the same "always on" and the same roles. */
 export function sameSkillAccessPayload(a, b) {
-  return sameSkillAudience(a, b) && readAudienceRequest(a).alwaysOn === readAudienceRequest(b).alwaysOn;
+  const roles = (body) => JSON.stringify(Object.entries(body?.roles || {}).sort());
+  return sameSkillAudience(a, b) && readAudienceRequest(a).alwaysOn === readAudienceRequest(b).alwaysOn
+    && roles(a) === roles(b);
 }
 
 /** Which section of the Skills page a skill sits in. A skill without one is
@@ -445,7 +450,7 @@ export function canEditSkill(skill) {
   return canUseSharedResource(skill, 'canEdit');
 }
 
-/** Who may change who can use a skill, for the Share dropdown and the Edit
+/** Who may change who can use a skill, for the Share dialog and the Edit
     dialog alike: its owner or an admin, which the server already folds into
     the skill's own `capabilities.canShare`. Never a built-in. */
 export function canChangeSkillAudience(skill) {
@@ -516,11 +521,12 @@ export function groupSkillsByOwner(skills) {
  * under "Everyone at the org" instead of "Yours", so the groups overlapped;
  * who it reaches is its access badge and the Access filter
  * (artifactAudienceChoice). Someone else's artifact comes with
- * `capabilities.role` "reviewer" (or an owner the server could not name).
+ * a shared role, commenter or viewer (isSharedArtifactRole), or an owner the
+ * server could not name.
  */
 export function artifactSection(artifact) {
   const capabilities = artifact?.capabilities || null;
-  const owner = !(capabilities?.role === 'reviewer' || capabilities?.ownerUnknown === true);
+  const owner = !(isSharedArtifactRole(capabilities?.role) || capabilities?.ownerUnknown === true);
   return owner ? 'mine' : 'shared_with_me';
 }
 
@@ -587,7 +593,9 @@ export function groupConnectionsBySection(connections) {
  *
  * @returns {{ mode: 'private' | 'org' | 'specific', ownerUserId: string | null,
  *   isOwner: boolean, orgAllowed: boolean, allowedTeamIds: string[],
- *   allowedUserIds: string[], sharedNotice: boolean } | null}
+ *   allowedUserIds: string[], sharedNotice: boolean,
+ *   role: 'owner' | 'editor' | 'viewer' | null,
+ *   roles: Record<string, string> | null } | null}
  */
 export function readProjectAccess(project) {
   const access = project?.access;
@@ -612,8 +620,14 @@ export function readProjectAccess(project) {
     allowedTeamIds,
     allowedUserIds,
     sharedNotice: pick('shared_notice', 'sharedNotice') === true,
+    // The caller's own role (ENG-5283), and, for the owner only, each
+    // principal's role by principal key.
+    role: PROJECT_ROLES.has(access.role) ? access.role : null,
+    roles: readAudienceAnswer({ roles: access.roles }).roles,
   };
 }
+
+const PROJECT_ROLES = new Set([SHARE_ROLE.OWNER, SHARE_ROLE.EDITOR, SHARE_ROLE.VIEWER]);
 
 /** Whether project sharing shows: sharing on, and the server says who can
     see its projects. */
@@ -680,11 +694,11 @@ export function canRemoveFromProject(artifact, project) {
   if (!access?.isOwner || !artifact) return false;
   if (artifact.projectId && project?.id && artifact.projectId !== project.id) return false;
   const capabilities = artifact.capabilities || null;
-  return capabilities?.role === 'reviewer' && capabilities?.ownerUnknown !== true;
+  return isSharedArtifactRole(capabilities?.role) && capabilities?.ownerUnknown !== true;
 }
 
 /* ── Who an artifact reaches ──────────────────────────────────────────
-   Its AUDIENCE_CHOICE, the same values its Share panel offers, for its badge
+   Its AUDIENCE_CHOICE, the same values its Share dialog offers, for its badge
    and the Artifacts page's Access filter (ENG-4647), the same rule whichever
    group it sits in. */
 

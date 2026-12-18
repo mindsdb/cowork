@@ -164,7 +164,12 @@ function useMenuPosition(anchorRef, open, boundaryRef = null) {
  *   label?: string,
  *   autoFocus?: boolean,
  *   menuBoundaryRef?: import('react').RefObject<HTMLElement | null> | null,
+ *   showList?: boolean,
  * }} props
+ *
+ * `showList` false leaves out the rows of who is picked and their summary,
+ * for a caller that lists them itself (the Share dialog's people with
+ * access); the field then only adds.
  */
 export function RecipientField({
   value,
@@ -176,6 +181,7 @@ export function RecipientField({
   label,
   autoFocus = false,
   menuBoundaryRef = null,
+  showList = true,
 }) {
   const { t } = useTranslation('library');
   const consoleLink = useConsoleLink();
@@ -649,7 +655,7 @@ export function RecipientField({
           )}
         </span>
       )}
-      {rows.length > 0 && (
+      {showList && rows.length > 0 && (
         <ul
           ref={listRef}
           aria-label={t('recipients.ariaLabel')}
@@ -658,7 +664,9 @@ export function RecipientField({
           {rows.map((item) => <RecipientRow key={item.key} item={item} onRemove={() => removeItem(item)} />)}
         </ul>
       )}
-      <span className="mt-[6px] font-body text-xs leading-[1.4] text-ink-3" data-testid="recipient-summary" aria-live="polite">{held ? t('recipients.checking') : summary}</span>
+      {(showList || held) && (
+        <span className="mt-[6px] font-body text-xs leading-[1.4] text-ink-3" data-testid="recipient-summary" aria-live="polite">{held ? t('recipients.checking') : summary}</span>
+      )}
     </div>
   );
 }
