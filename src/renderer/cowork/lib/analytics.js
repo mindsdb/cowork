@@ -938,11 +938,14 @@ export function trackArtifactCopyWarningAnswered({ choice, copiedFrom = 'viewer_
   capture(EVENTS.ARTIFACT_COPY_WARNING_ANSWERED, { ...artifactProps(ref), choice, copied_from: copiedFrom });
 }
 
-export function trackArtifactDownloaded({ kind = 'file', format = '', exportFrom = '', ...ref } = {}) {
+export function trackArtifactDownloaded({ kind = 'file', format = '', exportFrom = '', copyAction = '', ...ref } = {}) {
   const props = { ...artifactProps(ref), kind };
   if ((kind === 'export' || kind === 'deck_export') && format) props.format = format;
-  // Which of a deck's ways in started it: share, header, download_menu, open_menu.
-  if (kind === 'deck_export' && exportFrom) props.export_from = exportFrom;
+  // Which of a deck's ways in it came from: share, header, download_menu,
+  // open_menu. A deck's HTML page download from its menu carries it too.
+  if (exportFrom) props.export_from = exportFrom;
+  // For a PowerPoint or Google Slides copy: make, or download / open a finished one.
+  if (kind === 'deck_export' && copyAction) props.copy_action = copyAction;
   capture(EVENTS.ARTIFACT_DOWNLOADED, props);
 }
 

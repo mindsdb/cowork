@@ -23,7 +23,11 @@ vi.mock('../share/ArtifactShareButton', () => ({
   SharedArtifactButton: () => null,
 }));
 
-import ArtifactViewerHeader from './ArtifactViewerHeader';
+import ArtifactViewerHeaderBare from './ArtifactViewerHeader';
+import { ToastProvider } from '../ui/Toast';
+
+// The app mounts one toast provider at its root; the header's deck menus use it.
+const ArtifactViewerHeader = (props) => <ToastProvider><ArtifactViewerHeaderBare {...props} /></ToastProvider>;
 
 const deck = (over = {}) => ({
   formats: ['pdf', 'pptx', 'google-slides'],
@@ -75,6 +79,7 @@ describe('a deck\'s menu, from each way in', () => {
     expect(texts()).toEqual(['HTML pageNowDownload', 'PDFInstantSave', 'PowerPointReadyDownload', 'Google SlidesAbout a minuteMake']);
     fireEvent.click(screen.getByRole('menuitem', { name: /HTML page/ }));
     expect(p.actions.onDownload).toHaveBeenCalledTimes(1);
+    expect(p.actions.onDownload).toHaveBeenCalledWith('download_menu');
   });
 
   it('starts a row from Web\'s download menu as the download menu', () => {

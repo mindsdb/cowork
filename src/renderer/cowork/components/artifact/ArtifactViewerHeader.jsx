@@ -18,7 +18,7 @@ import { ArtifactExportMenu } from './export/ArtifactExportMenu';
 import { reportCopyWarningAnswered, reportDownloaded, reportLinkCopied, shareSnapshot } from '../../lib/artifactShareAnalytics';
 import { copyNeedsWarning } from './publish/sharePanel';
 import { COPY_WARNING_CHOICE } from './publish/OwnerOnlyCopyWarning';
-import { DeckDownloadMenu, DeckExportMenu, DeckExportResult, deckMenuItems } from './export/DeckExportMenu';
+import { DeckDownloadMenu, DeckExportMenu, DeckExportResult, DeckMenuToasts, deckMenuItems } from './export/DeckExportMenu';
 import { useTranslation } from '../../../lib/i18n';
 import EditableHeaderTitle from '../EditableHeaderTitle';
 
@@ -290,6 +290,7 @@ export function ArtifactViewerHeader({
         {/* Download is a visible control on every web host, org mode included.
             Desktop opens the file in its default app instead, and keeps
             Download in the Open button's menu. */}
+        {isDeck && <DeckMenuToasts deck={deckExport} />}
         {host.isWeb && isDeck && <DeckDownloadMenu deck={deckExport} html={htmlRow} />}
         {host.isWeb && !isDeck && canDownload && (
           <Tooltip content={t('documentPreview.download')}>

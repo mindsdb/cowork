@@ -195,6 +195,6 @@ export function reportCopyWarningAnswered(artifact, { entry, choice, copiedFrom 
 }
 
 /** A download or an export saved a file. */
-export function reportDownloaded(artifact, { entry, kind = 'file', format = '', exportFrom = '' }) {
-  safely(() => trackArtifactDownloaded({ ...ref(artifact, entry), kind, format, exportFrom }));
+export function reportDownloaded(artifact, { entry, kind = 'file', format = '', exportFrom = '', copyAction = '' }) {
+  safely(() => trackArtifactDownloaded({ ...ref(artifact, entry), kind, format, exportFrom, copyAction }));
 }

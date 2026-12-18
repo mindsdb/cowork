@@ -165,7 +165,7 @@ export function useDeckExport({
     if (!isAgentDeckExport(format)) {
       const win = iframeRef.current?.contentWindow;
       if (!win) {
-        setLocalNotice({ deckId, at, tone: 'error', text: tr('printUnavailable') });
+        setLocalNotice({ deckId, at, tone: 'error', text: tr('printUnavailable'), entry });
         return;
       }
       postPreviewPrint(win);
@@ -221,15 +221,15 @@ export function useDeckExport({
         const { [format]: _dropped, ...rest } = stored;
         return rest;
       });
-      setLocalNotice({ deckId: id, at: now(), tone: 'error', text: tr('couldNotStart') });
+      setLocalNotice({ deckId: id, at: now(), tone: 'error', text: tr('couldNotStart'), entry });
       return;
     }
-    reportDownloaded(artifact, { entry: 'viewer', kind: 'deck_export', format, exportFrom: entry });
-    setLocalNotice({ deckId: id, at: now(), tone: 'info', text: tr('started'), busy: true });
+    reportDownloaded(artifact, { entry: 'viewer', kind: 'deck_export', format, exportFrom: entry, copyAction: 'make' });
+    setLocalNotice({ deckId: id, at: now(), tone: 'info', text: tr('started'), busy: true, entry });
   };
 
-  /** Connects Google Drive from a button, within its click. */
-  const connectDrive = async () => {
+  /** Connects Google Drive from a button, within its click. @param {DeckExportEntry} entry */
+  const connectDrive = async (entry) => {
     setLocalNotice(null);
     try {
       if (host.isWeb) {
@@ -240,18 +240,24 @@ export function useDeckExport({
         trackDataSourceConnected('google_drive');
       }
       setDrive((was) => ({ ...was, connected: true }));
-      setLocalNotice({ deckId, at: now(), tone: 'success', text: tr('driveConnected') });
+      setLocalNotice({ deckId, at: now(), tone: 'success', text: tr('driveConnected'), entry });
     } catch {
-      setLocalNotice({ deckId, at: now(), tone: 'error', text: tr('driveNotConnected') });
+      setLocalNotice({ deckId, at: now(), tone: 'error', text: tr('driveNotConnected'), entry });
     }
   };
 
-  const download = (card) => {
+  /** @param {object} card @param {DeckExportFormat} format @param {DeckExportEntry} entry */
+  const download = (card, format, entry) => {
     void saveArtifactFile(card).then((saved) => {
-      if (!saved) setLocalNotice({ deckId, at: now(), tone: 'error', text: tr('notSaved') });
+      if (saved) reportDownloaded(artifact, { entry: 'viewer', kind: 'deck_export', format, exportFrom: entry, copyAction: 'download' });
+      else setLocalNotice({ deckId, at: now(), tone: 'error', text: tr('notSaved'), entry });
     });
   };
-  const openSlides = (url) => { void host.openExternal(url); };
+  /** @param {string} url @param {DeckExportEntry} entry */
+  const openSlides = (url, entry) => {
+    reportDownloaded(artifact, { entry: 'viewer', kind: 'deck_export', format: 'google-slides', exportFrom: entry, copyAction: 'open' });
+    void host.openExternal(url);
+  };
 
   // The newest message a copy of this deck left in this visit, not yet used or closed.
   const finishedResult = AGENT_DECK_EXPORTS
@@ -280,6 +286,7 @@ export function useDeckExport({
       return changed ? next : stored;
     });
   }, [deckId]);
+  const dismissImmediate = useCallback(() => setLocalNotice(null), []);
   // A message without a button goes after a few seconds; one with a button
   // stays until it is used or closed. "Being made" stays while it is.
   const shownKey = shown ? `${deckId}:${shown.at}:${shown.text}` : '';
@@ -431,12 +438,12 @@ export function useDeckExport({
     const row = rows.find((item) => item.format === format);
     const record = copies[format];
     if (row?.state === 'ready' && record) {
-      if (format === 'google-slides' && record.slidesUrl) openSlides(record.slidesUrl);
-      else if (record.card) download(record.card);
+      if (format === 'google-slides' && record.slidesUrl) openSlides(record.slidesUrl, entry);
+      else if (record.card) download(record.card, format, entry);
       return;
     }
     if (row?.state === 'nodrive') {
-      void connectDrive();
+      void connectDrive(entry);
       return;
     }
     void exportAs(format, entry);
@@ -448,7 +455,7 @@ export function useDeckExport({
   if (shownLocal?.connectDrive) {
     actions = [
       { label: tr('pptxInstead'), disabled: busy, onClick: () => { void exportAs('pptx', shownLocal.entry || 'share'); } },
-      { label: tr('connectDriveButton'), primary: true, onClick: () => { void connectDrive(); } },
+      { label: tr('connectDriveButton'), primary: true, onClick: () => { void connectDrive(shownLocal.entry || 'share'); } },
     ];
   } else if (!shownLocal && finishedResult?.retry) {
     const format = finishedResult.retry;
@@ -457,8 +464,10 @@ export function useDeckExport({
     actions = [{ label: tr('tryAgain'), primary: true, disabled: busy, onClick: () => { void exportAs(format, from); } }];
   } else if (!shownLocal && finishedResult) {
     const { card, slidesUrl } = finishedResult;
-    if (card) actions.push({ label: tr('download'), primary: !slidesUrl, onClick: () => { dismiss(); download(card); } });
-    if (slidesUrl) actions.push({ label: tr('openGoogleSlides'), primary: true, onClick: () => { dismiss(); openSlides(slidesUrl); } });
+    const madeFrom = AGENT_DECK_EXPORTS.find((format) => copies[format]?.result === finishedResult);
+    const from = (madeFrom && copies[madeFrom]?.entry) || 'share';
+    if (card) actions.push({ label: tr('download'), primary: !slidesUrl, onClick: () => { dismiss(); download(card, 'pptx', from); } });
+    if (slidesUrl) actions.push({ label: tr('openGoogleSlides'), primary: true, onClick: () => { dismiss(); openSlides(slidesUrl, from); } });
   }
 
   return {
@@ -469,12 +478,18 @@ export function useDeckExport({
     edited,
     viewOnly,
     notice: shown ? {
+      key: shownKey,
       tone: shown.tone,
       text: shownLocal ? shownLocal.text : tr(finishedResult.text),
       busy: !!shownLocal?.busy,
       actions,
+      // A message a click just gave, and the way in it came from: one from a
+      // menu outside Share shows where the click was, not only in Share.
+      immediate: !!shownLocal && !shownLocal.busy,
+      entry: shownLocal?.entry || null,
     } : null,
     dismissNotice: dismiss,
+    dismissImmediate,
     onExport: choose,
   };
 }

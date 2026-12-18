@@ -23,7 +23,8 @@ vi.mock('../../../lib/analytics', () => ({ trackDataSourceConnected: vi.fn() }))
 vi.mock('../../../lib/artifactShareAnalytics', () => ({ reportDownloaded: mocks.reportDownloaded }));
 vi.mock('../../../lib/artifactDownload', () => ({ saveArtifactFile: mocks.saveArtifactFile }));
 
-import { DeckDownloadMenu, DeckExportMenu, DeckExportResult } from './DeckExportMenu';
+import { DeckDownloadMenu, DeckExportMenu, DeckExportResult, DeckMenuToasts } from './DeckExportMenu';
+import { ToastProvider } from '../../ui/Toast';
 import { useDeckExport } from './useDeckExport';
 import { deckCopyPrompt } from '../../../lib/deckExport';
 import { ConversationTranscriptsContext } from '../../../lib/chatTranscriptContext';
@@ -245,7 +246,7 @@ describe('where an export started', () => {
     ]);
     await userEvent.click(screen.getByRole('menuitem', { name: /^PowerPoint/ }));
     await waitFor(() => expect(mocks.reportDownloaded).toHaveBeenCalledWith(
-      DECK, { entry: 'viewer', kind: 'deck_export', format: 'pptx', exportFrom: 'download_menu' },
+      DECK, { entry: 'viewer', kind: 'deck_export', format: 'pptx', exportFrom: 'download_menu', copyAction: 'make' },
     ));
   });
 
@@ -370,5 +371,56 @@ describe('a copy offered on a later visit', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Open in Google Slides' }));
     expect(mocks.host.openExternal).toHaveBeenCalledWith(link);
     expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('a message from a menu outside Share', () => {
+  function OutsideShare({ entryWay }) {
+    const deck = useDeckExport({
+      artifact: DECK, workspace: { capabilities: { deckExports: ALL } }, iframeRef: { current: null },
+      chatLive: false, chatMessages: null, chatConversationId: null, canStartCopy: true, startCopy: vi.fn(), countInChat: () => 0,
+    });
+    return (
+      <ToastProvider>
+        {entryWay === 'download'
+          ? <DeckDownloadMenu deck={deck} html={{ onDownload: vi.fn() }} />
+          : <DeckExportMenu deck={deck} entry="share" />}
+        <DeckMenuToasts deck={deck} />
+        <div data-testid="share-row"><DeckExportResult notice={deck.notice} onClose={deck.dismissNotice} /></div>
+      </ToastProvider>
+    );
+  }
+
+  it('shows where the click was, as a toast, and not in the Share row', async () => {
+    render(<OutsideShare entryWay="download" />);
+    await userEvent.click(screen.getByRole('button', { name: /download options/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^PDF/ }));
+    expect(await screen.findByText(/isn't ready to print/)).toBeInTheDocument();
+    expect(screen.getByTestId('share-row')).toBeEmptyDOMElement();
+  });
+
+  it('stays in the Share row when the click was in Share', async () => {
+    render(<OutsideShare entryWay="share" />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^PDF/ }));
+    expect(screen.getByTestId('share-row').textContent).toMatch(/isn't ready to print/);
+  });
+});
+
+describe('a finished copy used from the menu', () => {
+  it('records the download and the way in it came from', async () => {
+    mocks.fetchArtifacts.mockResolvedValue([{ slug: DECK.slug, mtime: 1000 }, { slug: 'retro-copy', mtime: 1200 }]);
+    window.localStorage.setItem(`cowork.deckCopies.${DECK.id}`, JSON.stringify({
+      pptx: { format: 'pptx', status: 'ready', prompt, before: 0, startedAt: Date.now() - 60_000, finishedAt: Date.now(), card: pptx },
+    }));
+    render(<Page chat={[]} startCopy={sendToChat()} way="download" />);
+    await waitFor(async () => {
+      await closeMenu();
+      expect(await rows(/download options/i)).toContain('PowerPointReadyDownload');
+    });
+    await userEvent.click(screen.getByRole('menuitem', { name: /^PowerPoint/ }));
+    await waitFor(() => expect(mocks.reportDownloaded).toHaveBeenCalledWith(
+      DECK, { entry: 'viewer', kind: 'deck_export', format: 'pptx', exportFrom: 'download_menu', copyAction: 'download' },
+    ));
   });
 });
