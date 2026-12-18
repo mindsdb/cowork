@@ -215,7 +215,7 @@ describe('organizationLabel', () => {
 
   it('agrees with the label the token claim already used, so nothing changes on resolve', () => {
     // The claim path produces PERSONAL_ORG_LABEL for a personal organization
-    // (accountUser.js). Same value from the listing path means no flash.
+    // (accountUser.ts). Same value from the listing path means no flash.
     expect(organizationLabel({ ...PERSONAL, displayName: 'Personal Organization' }))
       .toBe(PERSONAL_ORG_LABEL);
   });

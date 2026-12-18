@@ -32,7 +32,9 @@ const AUTH_SCHEME =
   'bearer|basic|digest|token|negotiate|ntlm|apikey|api-key|key|ssws|dpop|gnap|hoba|mutual|vapid'
   + '|aws4-hmac-sha256|scram-sha-1|scram-sha-256';
 
-const SECRET_PATTERNS = [
+type Replacement = string | ((match: string, ...groups: string[]) => string);
+
+const SECRET_PATTERNS: Array<[RegExp, Replacement]> = [
   // DSN credentials: scheme://user:secret@host — keep user and host. The
   // username is optional because `redis://:pass@host` is the normal form.
   [/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/]*:)([^\s@/]+)(@)/gi, `$1${REDACTED}$3`],
@@ -78,13 +80,16 @@ const SECRET_PATTERNS = [
  * their earlier lines would take the startup records that explain a config or
  * port failure. The clipboard applies its own cap in diagnosticsText.
  *
- * @param {string|undefined|null} text Raw `recentLog` from server diagnostics.
- * @returns {string} The same text with secret-shaped values replaced. Never null.
+ * Takes the raw `recentLog` from server diagnostics and answers the same text
+ * with secret-shaped values replaced; never null.
  */
-export function scrubLog(text) {
+export function scrubLog(text: string | null | undefined): string {
   if (!text) return '';
   let out = String(text);
-  for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement);
+  for (const [pattern, replacement] of SECRET_PATTERNS) {
+    // Two calls: replace() is typed for a string or a function, not either.
+    out = typeof replacement === 'string' ? out.replace(pattern, replacement) : out.replace(pattern, replacement);
+  }
   return out;
 }
 
@@ -94,14 +99,16 @@ export function scrubLog(text) {
  * Contains only what `server:get-diagnostics` and the version readout already
  * expose. Deliberately no traceback, no request body, no credential.
  *
- * @param {object} args
- * @param {[string, string][]} args.rows Version rows from versionRows().
- * @param {string} args.requestId The turn's server-side correlation id.
- * @param {string} args.code The failure's wire code.
- * @param {string} [args.log] Raw recentLog; scrubbed here, omitted when empty.
- * @returns {string} Plain text ready for the clipboard.
+ * rows: version rows from versionRows(). requestId: the turn's server-side
+ * correlation id. code: the failure's wire code. log: raw recentLog, scrubbed
+ * here and left out when empty. Returns plain text ready for the clipboard.
  */
-export function diagnosticsText({ rows, requestId, code, log }) {
+export function diagnosticsText({ rows, requestId, code, log }: {
+  rows: [string, string][] | null | undefined;
+  requestId: string;
+  code?: string | null;
+  log?: string | null;
+}): string {
   const parts = (rows || []).map(([k, v]) => `${k}: ${v}`);
   parts.push(`Reference: ${requestId}`);
   // A failure can carry an id and no code; printing "null" helps nobody.

@@ -10,7 +10,7 @@
 //
 // Returns true on success, false if both paths failed.
 
-export async function copyText(value) {
+export async function copyText(value: unknown): Promise<boolean> {
   if (value == null) return false;
   const text = String(value);
   if (!text) return false;
@@ -76,7 +76,7 @@ export async function copyText(value) {
 // copyText: the Clipboard API first, then execCommand('copy'), whose `copy`
 // event a one-off listener fills (it fires with no selection too). Text alone
 // is the last resort. Returns true when either path wrote.
-export async function copyRich({ text, html }) {
+export async function copyRich({ text, html }: { text: string; html: string }): Promise<boolean> {
   if (!text) return false;
   try {
     if (typeof ClipboardItem === 'function' && typeof navigator !== 'undefined' && navigator.clipboard?.write) {
@@ -91,7 +91,7 @@ export async function copyRich({ text, html }) {
   }
   if (typeof document !== 'undefined') {
     let wrote = false;
-    const fill = (e) => {
+    const fill = (e: ClipboardEvent) => {
       if (!e.clipboardData) return;
       e.preventDefault();
       // Before any page `copy` handler, which would put the selection back.
@@ -118,7 +118,11 @@ export async function copyRich({ text, html }) {
 // Chromium serializes every block boundary it crossed as a trailing newline.
 // Copying a message should copy the message, so this `copy` handler drops
 // that trailing whitespace. A selection without any leaves the default copy.
-export function trimCopiedSelection(event) {
+export function trimCopiedSelection(event: {
+  preventDefault(): void;
+  clipboardData: DataTransfer | null;
+  currentTarget: EventTarget | null;
+}): void {
   const selection = typeof window !== 'undefined' ? window.getSelection() : null;
   if (!selection || selection.isCollapsed || !event?.clipboardData) return;
   const text = selection.toString();
@@ -138,13 +142,15 @@ export function trimCopiedSelection(event) {
 // inside one <strong> loses the bold, and one spanning <li>s loses its <ul>.
 // Re-wrap the fragment in shallow clones of each ancestor up to `boundary`,
 // skipping the layout divs and spans and dropping the app's own styling.
-function cloneRangeInContext(range, boundary) {
-  let content = range.cloneContents();
-  let node = range.commonAncestorContainer;
+function cloneRangeInContext(range: Range, boundary: EventTarget | null): Node {
+  let content: Node = range.cloneContents();
+  let node: Node | null = range.commonAncestorContainer;
   if (node.nodeType !== Node.ELEMENT_NODE) node = node.parentNode;
-  while (node && node !== boundary && boundary?.contains(node)) {
+  const root = boundary instanceof Node ? boundary : null;
+  // Inside `root`, every ancestor is an element.
+  while (node instanceof Element && node !== root && root?.contains(node)) {
     if (node.tagName !== 'DIV' && node.tagName !== 'SPAN') {
-      const wrapper = node.cloneNode(false);
+      const wrapper = node.cloneNode(false) as Element;
       ['class', 'style', 'id'].forEach((name) => wrapper.removeAttribute(name));
       wrapper.appendChild(content);
       content = wrapper;

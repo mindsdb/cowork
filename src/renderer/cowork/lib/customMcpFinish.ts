@@ -1,4 +1,4 @@
-// The page a custom MCP sign-in lands on; see signInFinish.js.
+// The page a custom MCP sign-in lands on; see signInFinish.ts.
 import { signInFinishPage } from './signInFinish';
 
 export const CUSTOM_MCP_FINISH_PATH = '/custom-mcp/finish';
