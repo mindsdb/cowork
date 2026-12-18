@@ -791,8 +791,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const run = runs[runs.length - 1];
       const last = run?.[run.length - 1];
       /* A new month where the number stops growing, after a jump no week row
-         makes, or at a box of another size (a "1" passengers button). */
-      const jumped = last && (Math.abs(day.box.y - last.box.y) > 2.5 * last.box.height || Math.abs(day.box.x - last.box.x) > 7.5 * last.box.width);
+         makes (days may sit up to their own width apart, as Skyscanner's
+         do), or at a box of another size (a "1" passengers button). */
+      const jumped = last && (Math.abs(day.box.y - last.box.y) > 2.5 * last.box.height || Math.abs(day.box.x - last.box.x) > 14 * last.box.width);
       const resized = last && (Math.abs(day.box.width - last.box.width) > last.box.width / 4 || Math.abs(day.box.height - last.box.height) > last.box.height / 4);
       if (!last || day.day <= last.day || jumped || resized) runs.push([day]);
       else run.push(day);

@@ -751,6 +751,9 @@ describe('months of day buttons without a table', () => {
     note?: string;
     /** A week of past days before the rows: numbers without buttons. */
     past?: number[];
+    /** The distance between two days and a day's own box, when not CELL. */
+    step?: number;
+    size?: number;
   };
   /* A month as Google marks it up: a rowgroup holding its name, an
      aria-hidden weekday row, then a box of week rows of gridcells, each
@@ -778,9 +781,10 @@ describe('months of day buttons without a table', () => {
     // The week of past days sits just above the first row of buttons.
     const past = document.getElementById(`${key}-past`);
     if (past) place(past, m.x, m.y + (Math.floor((m.first + m.days[0] - 1) / 7) - 1) * CELL, 7 * CELL, CELL);
+    const step = m.step ?? CELL;
     for (const n of m.days) {
       const at = m.first + n - 1;
-      place(document.getElementById(`${key}-${n}`)!, m.x + (at % 7) * CELL, m.y + Math.floor(at / 7) * CELL, CELL, CELL);
+      place(document.getElementById(`${key}-${n}`)!, m.x + (at % 7) * step, m.y + Math.floor(at / 7) * step, m.size ?? step, m.size ?? step);
     }
   };
   const render = (months: Month[], before = '') => {
@@ -858,6 +862,13 @@ describe('months of day buttons without a table', () => {
     } finally {
       document.documentElement.lang = '';
     }
+  });
+
+  it('draws a month whose days sit apart, as Skyscanner spaces them', () => {
+    // Days of 36 px every 52 px: Sunday to Monday is 314 px back.
+    const page = render([{ label: 'март 2027 г.', first: 0, days: range(1, 31), x: 541, y: 200, header: false, step: 52, size: 36 }]);
+    expect(page.grids.map((grid) => grid.label)).toEqual(['март 2027 г.']);
+    expect(page.elements.filter((e) => e.cell)).toHaveLength(31);
   });
 
   it('keeps a month cut by its frame, its days under their own weekdays', () => {
