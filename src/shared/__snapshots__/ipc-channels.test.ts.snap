@@ -37,6 +37,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "CODING_TERMINAL_KILL": "coding:terminal-kill",
   "CODING_TERMINAL_RESIZE": "coding:terminal-resize",
   "CODING_TERMINAL_START": "coding:terminal-start",
+  "COMPUTER_ACTION": "voice:computer-action",
   "COMPUTER_CALL_CONTROL": "computer:call-control",
   "COMPUTER_CALL_REQUEST": "computer:call-request",
   "COMPUTER_CALL_STATE": "computer:call-state",

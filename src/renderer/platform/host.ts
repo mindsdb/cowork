@@ -457,6 +457,22 @@ export function openPendingTab(): PendingTab | null {
   };
 }
 
+// ---- The voice call's actions on this computer (ENG-5766) ---------------
+
+/* The actions the voice operator may offer here: open an installed app and
+   start a Zoom call with a contact. Only a desktop shell on a Mac whose
+   preload has the bridge call; elsewhere none, so the server offers neither. */
+export function computerCapabilities(): string[] {
+  if (!isElectron || typeof bridge.computerAction !== 'function' || !isMac()) return [];
+  return ['open_app', 'call_contact'];
+}
+
+/** Runs one of computerCapabilities() in main; resolves the sentence for the operator. */
+export async function runComputerAction(action: string, args: Record<string, unknown>): Promise<string> {
+  if (!computerCapabilities().includes(action)) return 'That only works in the desktop app on a Mac.';
+  return String(await bridge.computerAction(action, args));
+}
+
 export async function openPath(path: string): Promise<{ ok: boolean; reason?: string }> {
   if (isElectron && typeof bridge.openPath === 'function') {
     return bridge.openPath(path);
@@ -2563,6 +2579,8 @@ export const host = {
   quitApp,
   openExternal,
   openPendingTab,
+  computerCapabilities,
+  runComputerAction,
   openPath,
   showItemInFolder,
   pickCodeFolder,

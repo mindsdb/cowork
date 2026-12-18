@@ -149,7 +149,7 @@ function _timeoutSignal(existingSignal, timeoutMs) {
   return { signal: ctrl.signal, cancel: () => clearTimeout(timer) };
 }
 
-async function req(path, { timeoutMs, ...options } = {}) {
+async function req(path, { timeoutMs, onHeaders, ...options } = {}) {
   const { signal, cancel } = _timeoutSignal(options.signal, timeoutMs);
   try {
     const res = await authFetch(BASE + path, {
@@ -160,6 +160,7 @@ async function req(path, { timeoutMs, ...options } = {}) {
     /* responseError carries err.status, so callers can branch on the HTTP
        code (e.g. 404 fallbacks). */
     if (!res.ok) throw await responseError(res, `API ${path} returned ${res.status}`);
+    onHeaders?.(res.headers);
     if (res.status === 204) return { ok: true };
     return await res.json();
   } finally {
@@ -3636,7 +3637,10 @@ async function zdrNoted(request) {
 /* One step of the voice call's operator: the call's history and what is on
    screen in, the model's next turn ({content, tool_calls: [{id, name,
    arguments}]}) out. The app runs the calls (lib/voice/operator.js). */
-export async function voiceOperate(messages, snapshot, widgets) {
+export async function voiceOperate(messages, snapshot, widgets, callContext) {
+  // The actions on this computer the operator may offer (ENG-5766): only the
+  // desktop app on a Mac has any. None is no field, as an older client sends.
+  const capabilities = host.computerCapabilities?.() || [];
   return zdrNoted(req('/voice/operate', {
     method: 'POST',
     timeoutMs: 40_000,
@@ -3644,8 +3648,32 @@ export async function voiceOperate(messages, snapshot, widgets) {
     // The time zone, so the operator counts dates from the person's today.
     // `widgets`: the inline artifacts and widgets live on screen (ENG-4684,
     // lib/voice/screenWidgets.js), when the caller reads them.
-    body: JSON.stringify({ messages, snapshot, widgets, timezone: localTimeZone() || undefined }),
+    body: JSON.stringify({
+      messages, snapshot, widgets, ...(capabilities.length ? { capabilities } : {}),
+      // Where the person is and the call's work, as fields (operator.js callContextOf).
+      ...(callContext ? { call_context: callContext } : {}),
+      timezone: localTimeZone() || undefined,
+    }),
+    onHeaders: noteOperatorRound,
   }));
+}
+
+/* How an operator round was routed (`llm` or the quick router's choice), which
+   model answered and how long it took, as the server says in its headers:
+   logged in development only. */
+export function operatorRound(headers) {
+  const route = headers?.get?.('X-Operator-Route') || '';
+  const model = headers?.get?.('X-Operator-Model') || '';
+  const said = headers?.get?.('X-Operator-Ms');
+  const ms = said ? Number(said) : NaN;
+  if (!route && !model && !Number.isFinite(ms)) return null;
+  return { route, model, ms: Number.isFinite(ms) ? ms : null };
+}
+
+function noteOperatorRound(headers) {
+  if (!import.meta.env.DEV) return;
+  const round = operatorRound(headers);
+  if (round) console.debug('[voice-operator]', round.route || '(route not said)', round.model || '(model not said)', round.ms === null ? '' : `${round.ms} ms`);
 }
 
 /* The person typed an address in a task's browser pane: the server opens the

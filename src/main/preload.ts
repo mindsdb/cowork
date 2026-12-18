@@ -233,6 +233,8 @@ contextBridge.exposeInMainWorld('antontron', {
   openPath:     (p: string) => ipcRenderer.invoke('shell:open-path', p),
   showItemInFolder: (p: string) => ipcRenderer.invoke(IPC.SHOW_ITEM_IN_FOLDER, p),
   pickCodeFolder: () => ipcRenderer.invoke(IPC.CODE_PICK_FOLDER),
+  // The voice call's actions on this computer (ENG-5766): resolves one sentence.
+  computerAction: (action: string, args: unknown) => ipcRenderer.invoke(IPC.COMPUTER_ACTION, action, args),
 
   // Coding mode (MVP): detect a local `claude` CLI, run it in an embedded PTY.
   detectClaudeCode: () => ipcRenderer.invoke(IPC.CODING_DETECT_CLI),
