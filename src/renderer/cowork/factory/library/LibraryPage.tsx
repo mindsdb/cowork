@@ -19,9 +19,10 @@ import { PageHeader } from '../../components/collection';
 import { LibraryKindChip, PillsRow, ViewPill } from '../parts';
 import { WorkspaceBarMenu } from '../workspace/WorkspaceBarMenu';
 import {
-  isDeletable, pageGroup, readPage, readRelativeLinkPage, type PageDetail, type PageSummary, type WrittenVersion,
+  isDeletable, pageGroup, readPage, readRelativeLinkPage, firstReadRefusal, type FirstReadRefusal, type PageDetail, type PageSummary,
+  type WrittenVersion,
 } from './pages';
-import { usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
+import { FirstReadRefusedLine, MissingFileLine, usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
 import { LibraryImageContext } from './pageImages';
 import { LibraryReader, readerTopLine, type LibraryPageText } from './LibraryReader';
 import { usePageImages } from './usePageImages';
@@ -73,19 +74,25 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
   const fileMissing = summary?.file_missing ?? false;
   const [page, setPage] = useState<PageDetail | null>(opened ?? null);
   const [error, setError] = useState(false);
+  /* The file state the last read's refusal named, when the sidecar refused
+     to read the page because Cowork can't keep its file. */
+  const [refused, setRefused] = useState<FirstReadRefusal | null>(null);
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
   const [location, setLocation] = useState({ pageId, opened });
   if (location.pageId !== pageId || location.opened !== opened) {
     setLocation({ pageId, opened });
     setPage(opened ?? null);
     setError(false);
+    setRefused(null);
   }
   const [attempt, requestAgain] = useReducer(n => n + 1, 0);
   const readSinceOpen = useRef<PageDetail | undefined>(undefined);
   useEffect(() => {
-    /* Use the linked page's initial read until a new head or file state
-       invalidates it. A link that later disappears needs a fresh read too. */
-    if (opened && opened !== readSinceOpen.current && opened.version === headVersion
+    /* Use the linked page's initial read until a newer head or a file state
+       invalidates it. A link that later disappears needs a fresh read too.
+       A list row of a file Cowork hadn't read says version 0, which the
+       read that took version 1 is already newer than. */
+    if (opened && opened !== readSinceOpen.current && opened.version >= (headVersion ?? 0)
       && (opened.file_state === 'link') === fileLink && (opened.file_state === 'missing') === fileMissing
       && refreshRead === undefined && !attempt) return;
     readSinceOpen.current = opened;
@@ -95,16 +102,22 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
         setPage(result);
         if (result) setLoadedAt(Date.now());
         setError(!result);
+        setRefused(null);
         if (!result) missing.current?.(pageId);
       }
-    }).catch(() => { if (!controller.signal.aborted) setError(true); });
+    }).catch(cause => {
+      if (controller.signal.aborted) return;
+      setError(true);
+      setRefused(firstReadRefusal(cause));
+    });
     return () => controller.abort();
   }, [pageId, projectId, headVersion, fileLink, fileMissing, attempt, opened, refreshRead]);
   function retry() {
     setError(false);
+    setRefused(null);
     requestAgain();
   }
-  return { page, error, retry, loadedAt };
+  return { page, error, refused, retry, loadedAt };
 }
 
 /* Reads the page a link on the shown page names: by id, or a relative link's
@@ -606,9 +619,22 @@ export function LibraryPage({
 }: LibraryPageProps) {
   const { t } = useTranslation('factoryLibrary');
   const { t: tReader } = useTranslation('factory');
-  const { page, error, retry, loadedAt } = usePage(initial.page_id, refreshRead, initial, opened, onMissing);
+  const { page, error, refused, retry, loadedAt } = usePage(initial.page_id, refreshRead, initial, opened, onMissing);
   const stopped = page?.watcher_stopped;
-  const [firstVersion] = useState(initial.head_version);
+  /* The version the page's first read showed, which the line about a saved
+     version counts from, and the page's head as its last read showed it,
+     which its versions, its threads, its edit and its panel follow. Both
+     come from the page's detail: the list row of a file Cowork hadn't read
+     says version 0 while the read that opened the page took version 1.
+     Another page counts from its own first read. Until the first read
+     answers, the row's head stands in. */
+  const [firstRead, setFirstRead] = useState<{ pageId: string; version: number } | null>(null);
+  if (page && firstRead?.pageId !== page.page_id) setFirstRead({ pageId: page.page_id, version: page.version });
+  const firstVersion = page && firstRead?.pageId === page.page_id ? firstRead.version : null;
+  const headVersion = page?.version ?? initial.head_version;
+  /* A first read the sidecar refused because Cowork can't keep the file of a
+     page with no version yet. */
+  const firstReadRefused = page ? null : refused;
   const summary = listed || !page ? initial : page;
   useEffect(() => { if (page) onDisplayed(page); }, [page, onDisplayed]);
   const article = useRef<HTMLElement>(null);
@@ -708,7 +734,8 @@ export function LibraryPage({
   const agent = agentNameOf(t, inbox?.sessions ?? [], {
     sessionId: summary.writer_session_id, name: summary.writer_name ?? '', flowAgent: summary.writer_flow_agent, projectId: summary.project_id,
   }) || summary.writer_session_id;
-  const saved = written && page && written.version > (openedVersion ?? firstVersion) && page.version === written.version
+  const opensAt = openedVersion ?? firstVersion;
+  const saved = written && page && opensAt !== null && written.version > opensAt && page.version === written.version
     ? written : null;
   function versionLine(version: WrittenVersion): string {
     // An agent started to update the page saves it under its own name.
@@ -750,14 +777,14 @@ export function LibraryPage({
   const [confirm, confirmation] = useConfirm();
   const writerName = tray.writer.kind === 'writer' ? trayAgentName(tReader, inbox, tray.writer.sessionId, tray.writer.name) : null;
   const coordinatorName = tray.coordinator.kind === 'writer' ? t('writers.coordinator') : null;
-  const threadList = useLibraryThreads(summary.page_id, summary.head_version, connected, trayChanged, tray,
+  const threadList = useLibraryThreads(summary.page_id, headVersion, connected, trayChanged, tray,
     writerName, coordinatorName, title => confirm({ title, destructive: true }));
   const comments = threadList.threads?.rows.filter(thread => !thread.send_ids.includes(thread.thread_id)) ?? [];
   function openMarginThread(id: string) {
     showView('page');
     showThread(id);
   }
-  const versionList = useVersionList(summary.page_id, summary.head_version, connected);
+  const versionList = useVersionList(summary.page_id, headVersion, connected);
   /* The right panel's toggle, which takes focus when ] closes the panel
      from inside it, and the Activity view, which takes it after a restore. */
   const panelToggle = useRef<HTMLButtonElement>(null);
@@ -813,6 +840,13 @@ export function LibraryPage({
       else focusLibraryHeading(article.current);
     },
   });
+  /* The line a refused first read shows. A first read that finds no file
+     (`page_file_missing`) shows the missing-file line, with no Restore file,
+     since the page has no version to write back. */
+  const firstReadLine = firstReadRefused === 'missing'
+    ? <MissingFileLine title={summary.title} restoreDisabled={!connected}
+      onRemove={moveToTrash && (() => moveToTrash())} removeDisabled={trashDisabled} />
+    : firstReadRefused && <FirstReadRefusedLine state={firstReadRefused} />;
   /* Edit opens at the line of the block at the top of the reader, so the
      switch keeps the place on the page, as Read keeps it on the way back. */
   function openEditor(current: PageDetail, focus: boolean, claim: object) {
@@ -970,6 +1004,10 @@ export function LibraryPage({
     </div>;
 
     function readColumn(): ReactNode {
+      /* Threads place on the text only while it shows the head: a newer
+         list row means a read of the page is on its way. The row of a file
+         Cowork hadn't read says version 0, which no read is older than. */
+      const showsHead = page !== null && page.version >= summary.head_version;
       const statusLines: StatusLine[] = race ? [{
         key: `${summary.page_id}:race:${race.first}:${race.second}`,
         line: versionAlert(t('versions.raced', { first: race.first, second: race.second }), { before: race.first, after: race.second }),
@@ -983,7 +1021,7 @@ export function LibraryPage({
           {watcherNotice && <div className="mb-3">{watcherNotice}</div>}
           {files.lines && <div className="mb-3 grid gap-2">{files.lines}</div>}
           {copyFailed}
-          {error && <LoadError message={t('pageLoadError')} retry={retry} />}
+          {firstReadLine || (error && <LoadError message={t('pageLoadError')} retry={retry} />)}
           {page?.asked && <p className="mb-3 font-body text-sm text-ink-2">{t('asked', { request: page.asked })}</p>}
         </div>
       </div>;
@@ -992,7 +1030,7 @@ export function LibraryPage({
         <div className="flex min-h-0 flex-1">
           <div className={diffInPage ? 'hidden' : 'flex min-h-0 flex-1 flex-col select-text'}>
             {page ? <LibraryReader pageId={page.page_id} text={page.body_markdown} path={page.path} version={page.version}
-              tray={{ ...tray.reader, threads: threadList.threads, canPlaceThreads: !error && page.version === summary.head_version && !history && !diffInPage && visible, threadTarget, onToggle: togglePanel,
+              tray={{ ...tray.reader, threads: threadList.threads, canPlaceThreads: !error && showsHead && !history && !diffInPage && visible, threadTarget, onToggle: togglePanel,
                 onOpenVersion: version => setHistory({ pageId: page.page_id, version }) }} header={headerInReader ? header : null}
               attachmentName={page.kind === 'source' ? page.attachment?.name : undefined} loadPage={loadTarget}
               initialScrollTop={returned ? returned.top : initialScrollTop} onScrollPosition={reportScroll}
@@ -1096,7 +1134,7 @@ export function LibraryPage({
         <BaseTabs.Panel ref={activityView} value="activity" className="library-page__main library-page__activity">
           {view === 'activity' && (pageDiff
             ? <div className="flex min-h-0 flex-1 flex-col">{pageDiff}</div>
-            : <VersionHistory pageId={summary.page_id} headVersion={summary.head_version} list={versionList} connected={connected}
+            : <VersionHistory pageId={summary.page_id} headVersion={headVersion} list={versionList} connected={connected}
               readOnlyReason={files.readOnlyReason} agent={agent || null} writerSessionId={summary.writer_session_id}
               editBase={edit?.baseVersion} restoreFocus={activityView}
               onCompare={(before, after) => setDiff({ pageId: summary.page_id, before, after })}
@@ -1106,7 +1144,7 @@ export function LibraryPage({
       </BaseTabs.Root>
       </div>
     </article>
-    {panelOpen && <PagePanel id={panelId} summary={summary} writer={agent || null} agent={agent || null} versions={versionList}
+    {panelOpen && <PagePanel id={panelId} summary={summary} headVersion={headVersion} writer={agent || null} agent={agent || null} versions={versionList}
       writerContext={page && summary.writer_session_id && (page.writer_context !== undefined || error) ? <>
         {!connected ? t('trayDelivery.reconnecting', { time: clockTime(loadedAt) })
           : error || !page?.writer_context || page.writer_context === 'unknown'
@@ -1144,7 +1182,7 @@ export function LibraryPage({
      failed, since the other edit restores the draft it kept. Focus stays
      with the other edit. */
   return editing
-    ? <PageEditSession page={editing.page} headVersion={summary.head_version} agent={agent || null}
+    ? <PageEditSession page={editing.page} headVersion={headVersion} agent={agent || null}
       writerSessionId={summary.writer_session_id} connected={connected} visible={visible} focusOnOpen={editing.focus}
       initialLine={editing.line} takesImages="page" handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page)}>
       {layout}</PageEditSession>

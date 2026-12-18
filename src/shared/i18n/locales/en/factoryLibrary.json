@@ -117,6 +117,12 @@
     "link": "This file is a link, so Cowork doesn't read it.",
     "tooLarge": "This file is over {limit} MB.",
     "readOnly": "{reason} The page shows its last version, read-only.",
+    "firstRead": {
+      "notText": "This file isn’t valid UTF-8 text, so Cowork can’t show the page. Fix or replace the file, then open the page again.",
+      "unreadable": "Cowork can’t read this file, so it can’t show the page. Fix the file’s permissions or replace the file, then open the page again.",
+      "link": "This file is a link, so Cowork doesn’t read it and can’t show the page. Replace the link with the file, then open the page again.",
+      "tooLarge": "This file is over {limit} MB, so Cowork can’t show the page. Shorten the file, then open the page again."
+    },
     "confirmTitle": "Restore the file?",
     "confirmBody": "Restore file writes version {version} over the file on disk. Cowork can’t keep that file as a version, so its text is gone after this.",
     "cancel": "Cancel"

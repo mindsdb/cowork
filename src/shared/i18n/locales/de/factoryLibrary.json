@@ -117,6 +117,12 @@
     "link": "Diese Datei ist ein symbolischer Link, deshalb liest Cowork sie nicht.",
     "tooLarge": "Diese Datei ist größer als {limit} MB.",
     "readOnly": "{reason} Die Seite zeigt daher ihre letzte Version schreibgeschützt an.",
+    "firstRead": {
+      "notText": "Diese Datei ist kein gültiger UTF-8-Text, deshalb kann Cowork die Seite nicht anzeigen. Korrigieren oder ersetzen Sie die Datei und öffnen Sie die Seite dann erneut.",
+      "unreadable": "Cowork kann diese Datei nicht lesen und die Seite deshalb nicht anzeigen. Korrigieren Sie die Berechtigungen der Datei oder ersetzen Sie die Datei und öffnen Sie die Seite dann erneut.",
+      "link": "Diese Datei ist ein symbolischer Link, deshalb liest Cowork sie nicht und kann die Seite nicht anzeigen. Ersetzen Sie den Link durch die Datei und öffnen Sie die Seite dann erneut.",
+      "tooLarge": "Diese Datei ist größer als {limit} MB, deshalb kann Cowork die Seite nicht anzeigen. Kürzen Sie die Datei und öffnen Sie die Seite dann erneut."
+    },
     "confirmTitle": "Datei wiederherstellen?",
     "confirmBody": "„Datei wiederherstellen“ schreibt Version {version} über die Datei auf dem Datenträger. Cowork kann diese Datei nicht als Version behalten, daher ist ihr Text danach verloren.",
     "cancel": "Abbrechen"
