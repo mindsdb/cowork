@@ -93,6 +93,8 @@ body[data-skin="8bit"] .voice-call__status--tap { border-radius: 0; }
 /* Stop: always in sight while the call listens, and hangs up at once. */
 .voice-call__stop, .voice-listening__stop { display: inline-flex; align-items: center; gap: 6px; }
 .voice-call__stop { align-self: center; }
+/* A long answer said in short: shown whole, scrolling past a few lines. */
+.voice-call__detail { margin-top: 6px; max-height: 9.5em; overflow: auto; font-size: 12px; line-height: 1.4; color: var(--ink-2); white-space: pre-wrap; user-select: text; }
 .voice-call__stop:hover, .voice-listening__stop:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
 .voice-call__stop-square { width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
 

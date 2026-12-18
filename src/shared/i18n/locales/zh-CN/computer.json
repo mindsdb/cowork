@@ -104,6 +104,7 @@
     "scroll": "正在滚动 {target}",
     "press_key": "正在按 {target}",
     "plan": "正在与 {agent} 规划",
-    "help": "正在询问 {agent}"
+    "help": "正在询问 {agent}",
+    "look": "正在查看你的屏幕"
   }
 }

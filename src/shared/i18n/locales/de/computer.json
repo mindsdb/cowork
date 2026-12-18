@@ -104,6 +104,7 @@
     "scroll": "Scrollt {target}",
     "press_key": "Drückt {target}",
     "plan": "Plant mit {agent}",
-    "help": "Fragt {agent}"
+    "help": "Fragt {agent}",
+    "look": "Schaut auf deinen Bildschirm"
   }
 }

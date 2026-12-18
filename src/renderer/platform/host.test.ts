@@ -2063,7 +2063,7 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     const { bridge: computer } = computerBridge(true);
     (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction, computerNav, supportsComputerControl: true, computer };
     const host = await importHost();
-    await vi.waitFor(() => expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact']));
+    await vi.waitFor(() => expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen']));
     await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('Opened Zoom.');
     expect(computerAction).toHaveBeenCalledWith('open_app', { name: 'zoom' });
     await host.runComputerAction('show_cowork', {});
@@ -2082,7 +2082,7 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     await expect(host.computerNav('observe', {})).resolves.toEqual({ error: expect.stringMatching(/^Computer control is off/) });
     expect(computerNav).not.toHaveBeenCalled();
     turn(true);
-    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact']);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen']);
     turn(false);
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
   });

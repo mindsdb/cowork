@@ -8,6 +8,7 @@ import {
   needsScreen,
   paneTable,
   registerComputerNav,
+  screenContext,
   type HelperItem,
   type NavDeps,
 } from './computer-nav';
@@ -380,5 +381,52 @@ describe('registerComputerNav', () => {
     await call(mainFrame, 'dismiss_confirm', {});
     expect(nav.dismissConfirm).toHaveBeenCalled();
     for (const op of ['shell', 'read', 'act', 'capture']) expect(await call(mainFrame, op, {})).toEqual({ error: `There is no operation ${op}.` });
+  });
+});
+
+describe('the screen, for the voice operator', () => {
+  const ITEMS: HelperItem[] = [
+    { n: 1, role: 'textfield', name: 'Address and search bar', value: 'https://example.com/report', focused: true, x: 1, y: 1, path: 'Report - Chrome' },
+    { n: 2, role: 'button', name: 'Reload', value: '', x: 2, y: 1, path: 'Report - Chrome' },
+    { n: 3, role: 'securetextfield', name: 'Password', value: '', secure: true, x: 3, y: 1, path: 'Report - Chrome' },
+    { n: 4, role: 'statictext', name: '', value: 'secret body text', x: 4, y: 1, path: 'Report - Chrome' },
+  ];
+
+  it('names the app, window, focused control and first labelled controls, never a value but the address', () => {
+    const screen = screenContext('Google Chrome', ITEMS);
+    expect(screen).toEqual({
+      app: 'Google Chrome', window_title: 'Report - Chrome', focused: { role: 'textfield', label: 'Address and search bar' },
+      summary: [{ role: 'textfield', label: 'Address and search bar' }, { role: 'button', label: 'Reload' }, { role: 'securetextfield', label: 'Password' }],
+      url: 'https://example.com/report',
+    });
+    expect(JSON.stringify(screen)).not.toContain('secret body text');
+  });
+
+  it('keeps 20 controls at most', () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ n: i + 1, role: 'button', name: `B${i}`, x: 0, y: 0 }));
+    expect(screenContext('X', many).summary).toHaveLength(20);
+  });
+
+  it('reads the frontmost app that is not this one, elements only, and opens no settings when a permission is off', async () => {
+    const { deps, ops, openPrivacy } = navDeps();
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Notes', items: ITEMS } } as never);
+    const nav = createComputerNav(deps);
+    const answer = await nav.screen();
+    expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true, skip_own: true });
+    expect(answer.screen?.app).toBe('Notes');
+    const off = createComputerNav(navDeps({ computer: () => ({ ops: ops as unknown as ComputerOps, permissions: () => ({ accessibility: false, screen: false }), dismissConfirm: vi.fn() }) }).deps);
+    expect(await off.screen()).toEqual({ error: 'Accessibility is off.' });
+    expect(openPrivacy).not.toHaveBeenCalled();
+    expect(await createComputerNav(navDeps({ computer: () => null }).deps).screen()).toEqual({ error: CONTROL_OFF });
+  });
+
+  it('look_at_screen captures the frontmost window that is not this one, and refuses one with a password field', async () => {
+    const { deps, ops } = navDeps();
+    ops.observe.mockResolvedValueOnce({ frame: { seq: 3, width: 1024, height: 640, jpeg_b64: 'QUJD' }, frontmost: { app: 'Notes' }, frames_held: null } as never);
+    const nav = createComputerNav(deps);
+    expect(await nav.look()).toEqual({ image: 'QUJD', width: 1024, height: 640, app: 'Notes' });
+    expect(ops.observe).toHaveBeenCalledWith({ window: true, elements: false, skip_own: true, max_edge: 1024 });
+    ops.observe.mockResolvedValueOnce({ frame: null, frames_held: { reason: 'secure_field' } } as never);
+    expect(await nav.look()).toEqual({ error: "A password field is on screen, so I won't look at it." });
   });
 });

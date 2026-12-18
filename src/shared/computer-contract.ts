@@ -137,6 +137,9 @@ export interface ObserveRequest {
   /** Contract v1.1. True: capture the target app's frontmost window alone,
       long edge at most WINDOW_MAX_EDGE, instead of the whole display. */
   window?: boolean;
+  /** Contract v1.2. With no target_app: the topmost app that isn't this one,
+      when this one is in front ("what's on my screen" asked from Cowork). */
+  skip_own?: boolean;
 }
 
 /** The longest edge of a `window: true` frame. */
@@ -177,6 +180,10 @@ export function parseObserveRequest(body: unknown): Parsed<ObserveRequest> {
   if (b.window !== undefined) {
     if (typeof b.window !== 'boolean') return refuse('window must be true or false');
     if (b.window) out.window = true;
+  }
+  if (b.skip_own !== undefined) {
+    if (typeof b.skip_own !== 'boolean') return refuse('skip_own must be true or false');
+    if (b.skip_own) out.skip_own = true;
   }
   if (out.frame === false && out.window) return refuse('frame: false takes no window');
   return ok(out);
@@ -588,11 +595,13 @@ export interface CallState {
   task: CallTask | null;
   /** The agent's name, for the legend ("Asking Anton"). */
   agentName: string;
+  /** The whole of a long answer that was said in short: shown in the widget's answer card. */
+  detail: string;
 }
 
 export const CALL_TASK_STATUSES = ['running', 'waiting_confirm', 'waiting_help', 'blocked', 'done', 'failed', 'stopped'] as const;
 // plan, help: the stuck ladder asking Anton (a plan, then a look at the screen).
-export const CALL_TASK_ACTIONS = ['read', 'open', 'click', 'type', 'scroll', 'press_key', 'plan', 'help'] as const;
+export const CALL_TASK_ACTIONS = ['read', 'open', 'click', 'type', 'scroll', 'press_key', 'plan', 'help', 'look'] as const;
 
 /**
  * The computer task as the widget shows it: how it stands, what it is doing
@@ -648,6 +657,7 @@ export function parseCallState(value: unknown): CallState | null {
     notice: text(v.notice, 300),
     task: parseCallTask(v.task),
     agentName: text(v.agentName, 40),
+    detail: typeof v.detail === 'string' ? v.detail.slice(0, 2000) : '',
   };
 }
 

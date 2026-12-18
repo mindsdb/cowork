@@ -473,16 +473,22 @@ function computerStepsReady(): boolean {
   return isElectron && isMac() && typeof bridge.computerNav === 'function' && supportsComputerControl && computerControlOn;
 }
 
+/** Whether the voice call may read the screen here: the same as its steps (Computer control on, on a Mac). */
+export function computerScreenReady(): boolean {
+  return computerStepsReady();
+}
+
 /* The actions the voice operator may offer here: open an installed app,
    bring this app's own window to the front (show_cowork), and, with Computer
-   control on, start a Zoom call with a contact. Only a desktop
+   control on, start a Zoom call with a contact and look at the frontmost
+   window that isn't this app's (look_at_screen). Only a desktop
    shell on a Mac whose preload has the bridge calls; elsewhere none.
    Operating an app is not listed: the server offers it from Computer
    control's switch, the bridge's registration, the org's switch and the
    decisions model. */
 export function computerCapabilities(): string[] {
   if (!isElectron || typeof bridge.computerAction !== 'function' || !isMac()) return [];
-  return computerStepsReady() ? ['open_app', 'show_cowork', 'call_contact'] : ['open_app', 'show_cowork'];
+  return computerStepsReady() ? ['open_app', 'show_cowork', 'call_contact', 'look_at_screen'] : ['open_app', 'show_cowork'];
 }
 
 /** Runs open_app or show_cowork in main; resolves the sentence for the operator. */
@@ -491,7 +497,7 @@ export async function runComputerAction(action: string, args: Record<string, unk
   return String(await bridge.computerAction(action, args));
 }
 
-export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record';
+export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen';
 
 /* One operation of operate_computer's loop in main (ENG-5770): `observe`
    the app's element table (or with `window`, its window's frame), run the
@@ -2617,6 +2623,7 @@ export const host = {
   openExternal,
   openPendingTab,
   computerCapabilities,
+  computerScreenReady,
   runComputerAction,
   computerNav,
   openPath,

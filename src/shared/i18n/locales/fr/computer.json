@@ -104,6 +104,7 @@
     "scroll": "Fait défiler {target}",
     "press_key": "Appuie sur {target}",
     "plan": "Planifie avec {agent}",
-    "help": "Demande à {agent}"
+    "help": "Demande à {agent}",
+    "look": "Regarde votre écran"
   }
 }

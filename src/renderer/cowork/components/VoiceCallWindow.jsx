@@ -26,6 +26,9 @@ import { trackBillingOpened } from '../lib/analytics';
 // and a tap on its status has Anton say how it's going (`giveUpdate`). While
 // the microphone is on there is always a visible Stop, which hangs up at once:
 // on the card, and on a small Listening pill while the card has faded out.
+//
+// `detail`: the whole of a long answer the call said in short ("The rest is
+// on the screen"), shown under the status.
 
 // The status line's key for each phase that has one of its own.
 const STATUS = {
@@ -33,7 +36,7 @@ const STATUS = {
   ending: 'voiceCall.ending',
 };
 
-export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = false, activity = null }) {
+export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = false, activity = null, detail = '' }) {
   const { phase, notice, working, micOn, meters, closing, lingering } = call;
   const prefs = useVoicePrefs();
   const { t } = useTranslation('chat');
@@ -159,6 +162,7 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
             ) : (
               <div className="voice-call__status">{statusLine}</div>
             )}
+            {live && detail && <div className="voice-call__detail" aria-live="polite">{detail}</div>}
             {/* Refused for want of credits (ENG-4923): straight to adding some,
                 or for a member, a line asking an admin to. */}
             {ended && call.needsCredits && offersBilling() && asksAdmin && (

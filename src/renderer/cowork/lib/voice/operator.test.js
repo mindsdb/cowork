@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../api', () => ({ voiceOperate: vi.fn() }));
 
-import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, runOperator } from './operator';
+import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, runOperator, toolContent } from './operator';
 
 describe('the voice operator', () => {
   it('runs the calls in order, sends their results back and returns what to say', async () => {
@@ -282,5 +282,30 @@ describe('noteComputerResult (ENG-5770)', () => {
       { role: 'assistant', content: '', tool_calls: [{ id: 'ct_done_ct_1', type: 'function', function: { name: 'operate_computer', arguments: JSON.stringify({ goal: 'start a meeting', app: 'zoom.us' }) } }] },
       { role: 'tool', tool_call_id: 'ct_done_ct_1', content: JSON.stringify({ finished: true, objective: 'start a meeting', app: 'zoom.us', status: 'done', outcome: 'Done.', steps: 2 }) },
     ]);
+  });
+});
+
+describe('the screen and a look at it (ENG-5770)', () => {
+  it("sends the screen and Anton's work with each round, and a picture only to the round that asked", async () => {
+    const operate = vi.fn()
+      .mockResolvedValueOnce({ tool_calls: [{ id: 't1', name: 'look_at_screen', arguments: {} }] })
+      .mockResolvedValueOnce({ content: 'Notes, on a grocery list.', tool_calls: [] });
+    const history = [];
+    const extra = { screen: { app: 'Notes' }, work: null };
+    const said = await runOperator({
+      request: "what's on my screen?", history, snapshot: () => 'Home', context: async () => extra, operate,
+      actions: { look_at_screen: async () => ({ text: 'The frontmost window, in Notes.', image: 'data:image/jpeg;base64,QUJD' }) },
+    });
+    expect(said).toBe('Notes, on a grocery list.');
+    expect(operate.mock.calls[0][4]).toEqual(extra);
+    const tool = operate.mock.calls[1][0].find((m) => m.role === 'tool');
+    expect(tool.content).toEqual([{ type: 'text', text: 'The frontmost window, in Notes.' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,QUJD' } }]);
+    expect(JSON.stringify(history)).not.toContain('QUJD');
+    expect(history.find((m) => m.role === 'tool').content).toMatch(/The frontmost window, in Notes\./);
+  });
+
+  it('a word result stays words', () => {
+    expect(toolContent('Opened Zoom.')).toBe('Opened Zoom.');
+    expect(toolContent(undefined)).toBe('Done.');
   });
 });

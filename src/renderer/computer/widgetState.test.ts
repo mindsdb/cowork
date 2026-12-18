@@ -64,7 +64,7 @@ describe('the widget state machine', () => {
 });
 
 describe('the call in the widget', () => {
-  const call = { phase: 'live' as const, micOn: true, handsFree: false, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null as CallTask | null, agentName: 'Anton' };
+  const call = { phase: 'live' as const, micOn: true, handsFree: false, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null as CallTask | null, agentName: 'Anton', detail: '' };
   const send = (c: typeof call | Record<string, unknown>, from: WidgetModel = INITIAL_WIDGET) => widgetReducer(from, { type: 'event', event: { kind: 'call', call: c as typeof call } });
 
   it('listens while the microphone is open, works while Anton speaks or works, and is done when the call ends', () => {
@@ -84,6 +84,7 @@ describe('the call in the widget', () => {
     [{ status: 'running', action: 'click', target: 'New Meeting', note: '' }, 'acting', { action: 'click', target: 'New Meeting' }, ''],
     [{ status: 'running', action: 'read', target: 'Zoom', note: '' }, 'thinking', { action: 'read', target: 'Zoom' }, ''],
     [{ status: 'running', action: 'plan', target: '', note: '' }, 'thinking', { action: 'plan', target: '' }, ''],
+    [{ status: 'running', action: 'look', target: '', note: '' }, 'thinking', { action: 'look', target: '' }, ''],
     [{ status: 'waiting_confirm', action: '', target: '', note: 'Delete Note?' }, 'waiting', null, 'Delete Note?'],
     [{ status: 'waiting_help', action: '', target: '', note: "I can't find New Meeting." }, 'needHelp', null, "I can't find New Meeting."],
     [{ status: 'done', action: '', target: '', note: '' }, 'done', null, ''],
@@ -98,6 +99,11 @@ describe('the call in the widget', () => {
     expect(widgetLine(send({ ...call, micOn: false, working: true })).status).toBe('thinking');
     expect(widgetLine(INITIAL_WIDGET).status).toBeNull();
     expect(widgetLine(run([{ type: 'failed', message: 'nope' }]))).toMatchObject({ status: 'failed', detail: 'nope' });
+  });
+
+  it('shows a long answer said in short, whole, in the answer card', () => {
+    const s = send({ ...call, micOn: false, detail: 'Your screen shows Notes with a long grocery list.' });
+    expect(s.answer).toBe('Your screen shows Notes with a long grocery list.');
   });
 
   it('opens the typed field when the call can\'t run', () => {

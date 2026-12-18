@@ -104,6 +104,7 @@
     "scroll": "Scorre {target}",
     "press_key": "Preme {target}",
     "plan": "Pianifica con {agent}",
-    "help": "Chiede a {agent}"
+    "help": "Chiede a {agent}",
+    "look": "Guarda il tuo schermo"
   }
 }

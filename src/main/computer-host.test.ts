@@ -193,7 +193,7 @@ describe('the widget\'s typed request and its voice', () => {
     expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'talk_down');
     listeners.get('computer:call-request')!({ sender: {}, senderFrame: {} }, 'dance');
     expect(win.webContents.send.mock.calls.filter(([channel]) => channel === 'computer:call-control')).toEqual([['computer:call-control', 'talk_down']]);
-    const live = { phase: 'live', micOn: true, handsFree: false, agentSpeaking: false, working: true, user: 'open Mail', agent: '', userLevel: 0.4, agentLevel: 0, notice: '', task: null, agentName: 'Anton' };
+    const live = { phase: 'live', micOn: true, handsFree: false, agentSpeaking: false, working: true, user: 'open Mail', agent: '', userLevel: 0.4, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' };
     // Only the app's window reports the call.
     listeners.get('computer:call-state')!({ senderFrame: { id: 'other' } }, live);
     expect(widget.sendEvent).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'call' }));

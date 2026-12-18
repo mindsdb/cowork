@@ -157,6 +157,35 @@ function windowTitle(items: HelperItem[]): string {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
 }
 
+/** What is on the person's screen, for the voice operator: the frontmost app that isn't this one. */
+export interface ScreenContext {
+  app: string;
+  window_title: string;
+  focused: { role: string; label: string } | null;
+  /** The first labelled controls and text, in screen order: role and label only, never a value. */
+  summary: { role: string; label: string }[];
+  url?: string;
+}
+export const SCREEN_SUMMARY_ITEMS = 20;
+const SCREEN_LABEL_CHARS = 80;
+// A browser's address field: its value is the page's address.
+const ADDRESS_FIELD = /\b(address|url|location)\b|search or (type|enter) (a )?(url|web address)/i;
+
+/** The screen context from a helper element table: labels and roles, never a field's value but a browser's address. */
+export function screenContext(app: string, items: HelperItem[]): ScreenContext {
+  const focusedItem = items.find((i) => i.focused);
+  const labelled = items.filter((i) => String(i.name || '').trim());
+  const address = items.find((i) => !i.secure && ADDRESS_FIELD.test(String(i.name || '')) && /^(https?:\/\/|[\w-]+(\.[\w-]+)+(\/|$))/i.test(String(i.value || '').trim()));
+  const url = address ? clip(String(address.value), 300) : '';
+  return {
+    app,
+    window_title: windowTitle(items),
+    focused: focusedItem ? { role: focusedItem.role, label: clip(String(focusedItem.name || ''), SCREEN_LABEL_CHARS) } : null,
+    summary: labelled.slice(0, SCREEN_SUMMARY_ITEMS).map((i) => ({ role: i.role, label: clip(String(i.name), SCREEN_LABEL_CHARS) })),
+    ...(url ? { url } : {}),
+  };
+}
+
 /* The words for an /act result that failed. */
 function actError(code: string): string {
   if (code === 'stale_target' || code === 'element_missing') return 'The window changed before I could act.';
@@ -439,10 +468,55 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
-  return { observe, actBody, confirm, dismissConfirm, record };
+  /* The voice operator's view of the screen: the frontmost app that isn't
+     this one, read as elements only, with no prompt for a missing
+     permission (it runs at every request, unasked). */
+  async function screen(): Promise<{ screen?: ScreenContext; error?: string }> {
+    if (deps.platform !== 'darwin') return notMac;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    if (!computer.permissions().accessibility) return { error: 'Accessibility is off.' };
+    try {
+      const answer = await computer.ops.observe({ frame: false, elements: true, skip_own: true });
+      const elements = answer.elements as { app?: string; items?: HelperItem[] } | null | undefined;
+      if (!elements?.items?.length) return { error: 'No other app has a window open.' };
+      return { screen: screenContext(String(elements.app || ''), elements.items.map(sendable)) };
+    } catch {
+      return { error: "I couldn't read the screen." };
+    }
+  }
+
+  /* look_at_screen: the frontmost window that isn't this one, as a JPEG
+     (longest side at most WINDOW_MAX_EDGE), with its app; password fields
+     hold it. */
+  async function look(): Promise<{ image?: string; width?: number; height?: number; app?: string; error?: string }> {
+    if (deps.platform !== 'darwin') return notMac;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    if (!computer.permissions().screen) {
+      await deps.openPrivacy('screen');
+      return { error: needsScreen(deps.appName) };
+    }
+    try {
+      const answer = await computer.ops.observe({ window: true, elements: false, skip_own: true, max_edge: 1024 });
+      if (answer.frames_held) return { error: "A password field is on screen, so I won't look at it." };
+      const frame = answer.frame as { jpeg_b64?: string | null; width?: number; height?: number } | null | undefined;
+      if (!frame?.jpeg_b64) return { error: "I couldn't capture the window." };
+      const front = answer.frontmost as { app?: string } | null | undefined;
+      return { image: frame.jpeg_b64, width: frame.width, height: frame.height, app: String(front?.app || '') };
+    } catch (error) {
+      if (error instanceof ComputerError && error.code === 'permission_missing') {
+        await deps.openPrivacy('screen');
+        return { error: needsScreen(deps.appName) };
+      }
+      return { error: "I couldn't capture the window." };
+    }
+  }
+
+  return { observe, actBody, confirm, dismissConfirm, record, screen, look };
 }
 
-/** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record, for the app's own main frame only. */
+/** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen, for the app's own main frame only. */
 export function registerComputerNav(
   ipc: { handle: (channel: string, fn: (event: { senderFrame: unknown }, ...args: unknown[]) => unknown) => void },
   channel: string,
@@ -465,6 +539,8 @@ export function registerComputerNav(
     }
     if (op === 'dismiss_confirm') return nav.dismissConfirm();
     if (op === 'record') return nav.record(given.step);
+    if (op === 'screen') return nav.screen();
+    if (op === 'look_at_screen') return nav.look();
     return { error: `There is no operation ${String(op)}.` };
   });
 }

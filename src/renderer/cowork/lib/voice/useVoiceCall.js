@@ -212,7 +212,7 @@ const eventId = (prefix) => `${prefix}_${Date.now().toString(36)}_${(eventSeq +=
  * `onAsk(request)` resolves with Anton's answer, or rejects. `context()`
  * returns background about the task, or ''.
  */
-export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance }) {
+export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance, onSpeechStart }) {
   // idle | starting | live | ending | ended
   const [phase, setPhase] = useState('idle');
   const [notice, setNotice] = useState('');
@@ -269,8 +269,11 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
   // Each segment the person finished saying (a pause of STOP_SETTLE_MS), for
   // the computer task's intent router (ENG-5770, lib/voice/intent.js).
   const onUtteranceRef = useRef(onUtterance);
+  // The person started speaking: what depends on the screen reads it now (screenContext.js).
+  const onSpeechStartRef = useRef(onSpeechStart);
   useInsertionEffect(() => {
     onUtteranceRef.current = onUtterance;
+    onSpeechStartRef.current = onSpeechStart;
   });
   // How much of `heard.utterance` already went out as a segment.
   const segmentSent = useRef(0);
@@ -443,6 +446,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
           heard.current = { ...heard.current, utterance: '', replied: false };
           segmentSent.current = 0;
         }
+        if (!heard.current.utterance) onSpeechStartRef.current?.();
         heard.current.utterance += delta;
         heardAt.current = Date.now();
         // Once they pause: "stop listening" hangs up at once.

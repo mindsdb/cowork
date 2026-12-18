@@ -74,6 +74,9 @@ describe('the contract fixtures', () => {
 describe('request guards', () => {
   it('fills the observe defaults and refuses bad values', () => {
     expect(parseObserveRequest(undefined)).toEqual({ ok: true, value: { elements: true, max_edge: 1280, timeout_ms: 1500 } });
+    // skip_own (v1.2): the topmost app that isn't this one.
+    expect(parseObserveRequest({ frame: false, skip_own: true })).toMatchObject({ ok: true, value: { frame: false, skip_own: true } });
+    expect(parseObserveRequest({ skip_own: 'yes' }).ok).toBe(false);
     expect(parseObserveRequest({ display: 1, target_app: 'Safari', elements: false, max_edge: 1280, after_seq: 41, timeout_ms: 1500 }))
       .toEqual({ ok: true, value: { display: 1, target_app: 'Safari', elements: false, max_edge: 1280, after_seq: 41, timeout_ms: 1500 } });
     expect(parseObserveRequest({ timeout_ms: 60_000 }).ok).toBe(false);
@@ -286,6 +289,8 @@ describe('hold-to-talk inside the call', () => {
     expect(parseCallState({ phase: 'live', user: 'x'.repeat(500) })!.user).toHaveLength(300);
     expect(parseCallState({ phase: 'dancing' })).toBeNull();
     expect(parseCallState({ phase: 'live' })!.task).toBeNull();
+    expect(parseCallState({ phase: 'live', detail: 'x'.repeat(3000) })!.detail).toHaveLength(2000);
+    expect(parseCallState({ phase: 'live', task: { status: 'running', action: 'look' } })!.task).toMatchObject({ action: 'look' });
     expect(parseCallState({ phase: 'live', task: { status: 'running', action: 'click', target: 'New Meeting', note: '' } })!.task)
       .toEqual({ status: 'running', action: 'click', target: 'New Meeting', note: '' });
     // An unknown action is no legend; an unknown status is no task.

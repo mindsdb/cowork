@@ -104,6 +104,7 @@
     "scroll": "Desplazando {target}",
     "press_key": "Pulsando {target}",
     "plan": "Planificando con {agent}",
-    "help": "Preguntando a {agent}"
+    "help": "Preguntando a {agent}",
+    "look": "Mirando tu pantalla"
   }
 }

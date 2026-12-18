@@ -200,6 +200,24 @@ enum Apps {
 
     static var frontmost: NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
 
+    /// The frontmost app, or, when it is one of `excluded` (this app's own),
+    /// the regular app owning the topmost normal window below it.
+    static func frontmostOther(excluding excluded: Set<pid_t>) -> NSRunningApplication? {
+        if let f = frontmost, !excluded.contains(f.processIdentifier) { return f }
+        guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return nil }
+        for w in info {
+            guard let layer = w[kCGWindowLayer as String] as? Int, layer == 0,
+                  let pid = w[kCGWindowOwnerPID as String] as? pid_t, !excluded.contains(pid),
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat],
+                  (b["Width"] ?? 0) >= 50, (b["Height"] ?? 0) >= 50,
+                  let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular else { continue }
+            return app
+        }
+        return nil
+    }
+
     /// The owner of the topmost normal window under a global point.
     static func pidAt(_ p: CGPoint) -> pid_t? {
         guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]

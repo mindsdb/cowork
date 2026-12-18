@@ -33,7 +33,10 @@ export function taskSnapshot(state, now = Date.now()) {
   };
 }
 
-export function callSnapshot(call, handsFree = false, task = null, agentName = '') {
+/** The widget's legend while look_at_screen runs. */
+export const LOOKING_TASK = { status: 'running', action: 'look', target: '', note: '' };
+
+export function callSnapshot(call, handsFree = false, task = null, agentName = '', detail = '') {
   const meters = call?.meters?.current || {};
   return {
     phase: PHASES.has(call?.phase) ? call.phase : 'idle',
@@ -48,5 +51,7 @@ export function callSnapshot(call, handsFree = false, task = null, agentName = '
     notice: String(call?.notice || ''),
     task,
     agentName: String(agentName || ''),
+    // A long answer, shown whole while it was said in short.
+    detail: String(detail || '').slice(0, 2000),
   };
 }

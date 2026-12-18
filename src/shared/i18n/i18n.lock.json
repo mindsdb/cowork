@@ -105229,6 +105229,40 @@
       "text": "f9f9c4eb2f6f"
     }
   },
+  "computer:doing.look": {
+    "de": {
+      "from": "b6f6a64acc0c",
+      "text": "6b59bfe63f6d"
+    },
+    "es": {
+      "from": "b6f6a64acc0c",
+      "text": "537e1245fcfd"
+    },
+    "fr": {
+      "from": "b6f6a64acc0c",
+      "text": "b49bb603cef3"
+    },
+    "it": {
+      "from": "b6f6a64acc0c",
+      "text": "d0f29d2b149b"
+    },
+    "ja": {
+      "from": "b6f6a64acc0c",
+      "text": "a424b3619bb7"
+    },
+    "ko": {
+      "from": "b6f6a64acc0c",
+      "text": "194bf068c30e"
+    },
+    "pt-BR": {
+      "from": "b6f6a64acc0c",
+      "text": "e294d76b784f"
+    },
+    "zh-CN": {
+      "from": "b6f6a64acc0c",
+      "text": "a262397d3679"
+    }
+  },
   "computer:doing.open": {
     "de": {
       "from": "b5dc43cf74bc",

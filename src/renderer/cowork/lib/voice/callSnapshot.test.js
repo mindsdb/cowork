@@ -12,7 +12,7 @@ describe('the call as the widget shows it', () => {
     expect(snap).toEqual({
       phase: 'live', micOn: true, handsFree: true, agentSpeaking: false, working: true,
       user: '', agent: 'Sure.', userLevel: 1, agentLevel: 0, notice: '',
-      task: { status: 'running', action: 'open', target: 'Mail', note: '' }, agentName: '',
+      task: { status: 'running', action: 'open', target: 'Mail', note: '' }, agentName: '', detail: '',
     });
   });
 

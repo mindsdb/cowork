@@ -297,7 +297,7 @@ final class Helper: @unchecked Sendable {
     /// `frame: false`: the element table alone, in a frame of the display's own
     /// points (no picture, `jpeg_b64` null), so /act still maps its pixels.
     private func observeElementsOnly(_ p: [String: Any], _ respond: ([String: Any]) -> Void) {
-        let front = Apps.frontmost
+        let front = p["skip_own"] as? Bool == true ? Apps.frontmostOther(excluding: ownerPids) : Apps.frontmost
         let target = (p["target_app"] as? String).flatMap { Apps.find($0) } ?? front
         var result: [String: Any] = [
             "frontmost": front.map { ["app": $0.localizedName ?? "", "bundle": $0.bundleIdentifier ?? "", "pid": $0.processIdentifier] }.orNull,
@@ -326,7 +326,7 @@ final class Helper: @unchecked Sendable {
     /// most 768 (or `max_edge`, if smaller), password fields blacked out or the
     /// frame held. Its pixels map to the window's own bounds.
     private func observeWindow(_ id: Any, _ p: [String: Any], _ respond: @escaping ([String: Any]) -> Void) {
-        let front = Apps.frontmost
+        let front = p["skip_own"] as? Bool == true ? Apps.frontmostOther(excluding: ownerPids) : Apps.frontmost
         guard let app = (p["target_app"] as? String).flatMap({ Apps.find($0) }) ?? front,
               !ownerPids.contains(app.processIdentifier),
               let win = WindowShot.front(of: app.processIdentifier) else {

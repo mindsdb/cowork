@@ -2538,6 +2538,16 @@ describe('voiceOperate', () => {
     expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).capabilities).toEqual(['open_app', 'call_contact']);
   });
 
+  it("carries the screen and Anton's work when given, and leaves them out when not", async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
+    await voiceOperate([{ role: 'user', content: "what's on my screen?" }], 'Home', undefined, undefined, { screen: { app: 'Notes' }, work: { task: 'Q3', status: 'idle' } });
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toMatchObject({ screen: { app: 'Notes' }, work: { task: 'Q3', status: 'idle' } });
+    await voiceOperate([{ role: 'user', content: 'hi' }], 'Home', undefined, undefined, { screen: null, work: null });
+    const body = JSON.parse(globalThis.fetch.mock.calls[1][1].body);
+    expect(body).not.toHaveProperty('screen');
+    expect(body).not.toHaveProperty('work');
+  });
+
   it('on web (no computer actions, no task) sends neither capabilities nor a task state, as before', async () => {
     globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
     hostMock.computerCapabilities = () => [];

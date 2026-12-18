@@ -104,6 +104,7 @@
     "scroll": "{target} をスクロール中",
     "press_key": "{target} を押しています",
     "plan": "{agent} と計画中",
-    "help": "{agent} に相談中"
+    "help": "{agent} に相談中",
+    "look": "画面を確認中"
   }
 }

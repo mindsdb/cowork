@@ -47,17 +47,21 @@ function asCall(call) {
  * `{ now: true }` and the request ends there, with nothing to say.
  */
 export async function runOperator({
-  request, history, snapshot, widgets = null, taskState = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
+  request, history, snapshot, widgets = null, taskState = null, context = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
 }) {
   const exchange = [{ role: 'user', content: fitRequest(request) }];
   const settle = (said) => {
-    history.push(...exchange, { role: 'assistant', content: said });
+    // A picture is for the round that asked for it: the history keeps its words.
+    history.push(...exchange.map(withoutImages), { role: 'assistant', content: said });
     return said;
   };
   for (let round = 0; round < maxRounds; round += 1) {
     const messages = [...history, ...exchange].slice(-MAX_HISTORY);
     let turn;
-    if (taskState) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState() || undefined);
+    // The screen and Anton's work (Computer control on), read once a round; never waited on long.
+    const extra = context ? await context() : null;
+    if (extra) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState ? taskState() || undefined : undefined, extra);
+    else if (taskState) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState() || undefined);
     else turn = await (widgets ? operate(messages, snapshot(), widgets()) : operate(messages, snapshot()));
     const calls = turn?.tool_calls || [];
     if (!calls.length) return settle(String(turn?.content || '').trim() || 'Done.');
@@ -73,7 +77,7 @@ export async function runOperator({
       } catch (err) {
         result = `That failed: ${err?.message || err}`;
       }
-      exchange.push({ role: 'tool', tool_call_id: call.id, content: String(result ?? 'Done.').slice(0, MAX_RESULT_CHARS) });
+      exchange.push({ role: 'tool', tool_call_id: call.id, content: toolContent(result) });
       if (hangUpNow) return settle('');
     }
   }
@@ -93,6 +97,28 @@ export function noteComputerResult(history, result, id) {
     { role: 'assistant', content: '', tool_calls: [asCall({ id: callId, name: 'operate_computer', arguments: { goal: result.objective, app: result.app } })] },
     { role: 'tool', tool_call_id: callId, content: JSON.stringify({ finished: true, ...result }).slice(0, MAX_RESULT_CHARS) },
   );
+}
+
+/**
+ * A tool's result as its message content: its words, or, for a result with a
+ * picture ({text, image: data URL}, look_at_screen), the words and the image
+ * as OpenAI content parts.
+ */
+export function toolContent(result) {
+  if (result && typeof result === 'object' && typeof result.image === 'string') {
+    return [
+      { type: 'text', text: String(result.text || 'The window.').slice(0, MAX_RESULT_CHARS) },
+      { type: 'image_url', image_url: { url: result.image } },
+    ];
+  }
+  return String(result ?? 'Done.').slice(0, MAX_RESULT_CHARS);
+}
+
+/** A message with its pictures replaced by a note, for the history. */
+function withoutImages(message) {
+  if (!Array.isArray(message.content)) return message;
+  const text = message.content.filter((p) => p.type === 'text').map((p) => p.text).join(' ');
+  return { ...message, content: `${text} (The picture was shown then.)`.trim() };
 }
 
 export const isRunning = (task) => (task.messages || []).some((m) => m.role === '_streaming');

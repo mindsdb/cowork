@@ -45,6 +45,8 @@ function withCall(state: WidgetModel, call: CallState): WidgetModel {
   }
   if (state.confirm) return next;  // the pill waits; its phase stays
   // The call's words are heard, not shown: the pill shows what is being done.
+  // A long answer said in short shows whole in the answer card.
+  if (call.detail && call.detail !== was?.detail) next.answer = call.detail;
   if (call.phase === 'starting') return { ...next, phase: 'thinking', label: '' };
   if (call.micOn && !call.agentSpeaking) return { ...next, phase: 'listening', label: '' };
   if (call.agentSpeaking || call.working) return { ...next, phase: 'working', label: '' };
@@ -161,7 +163,7 @@ export function widgetLine(model: WidgetModel): WidgetLine {
       case 'stopped': return line('stopped', task.note);
       default:
         if (model.phase === 'listening') return line('listening', '', doing);
-        return line(doing && doing.action !== 'read' && doing.action !== 'plan' && doing.action !== 'help' ? 'acting' : 'thinking', '', doing);
+        return line(doing && !['read', 'look', 'plan', 'help'].includes(doing.action) ? 'acting' : 'thinking', '', doing);
     }
   }
   switch (model.phase) {

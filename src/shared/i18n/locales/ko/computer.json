@@ -104,6 +104,7 @@
     "scroll": "{target} 스크롤 중",
     "press_key": "{target} 누르는 중",
     "plan": "{agent}와 계획 중",
-    "help": "{agent}에게 묻는 중"
+    "help": "{agent}에게 묻는 중",
+    "look": "화면을 보는 중"
   }
 }

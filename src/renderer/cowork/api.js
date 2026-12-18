@@ -3645,7 +3645,7 @@ async function zdrNoted(request) {
    arguments}]}) out, with `route`: how the server routed it (its
    X-Operator-Route; "decision" when the decisions model chose the calls and
    no words come with them). The app runs the calls (lib/voice/operator.js). */
-export async function voiceOperate(messages, snapshot, widgets, taskState) {
+export async function voiceOperate(messages, snapshot, widgets, taskState, extra = null) {
   // The actions on this computer the operator may offer (ENG-5766): only the
   // desktop app on a Mac has any. None is no field, as an older client sends.
   const capabilities = host.computerCapabilities?.() || [];
@@ -3661,6 +3661,10 @@ export async function voiceOperate(messages, snapshot, widgets, taskState) {
       messages, snapshot, widgets, ...(capabilities.length ? { capabilities } : {}),
       // The running computer task, compact (ENG-5770, lib/voice/taskState.js).
       ...(taskState ? { task_state: taskState } : {}),
+      // With Computer control on: the frontmost app that isn't this one
+      // (`screen`, lib/voice/screenContext.js) and what Anton is doing here (`work`).
+      ...(extra?.screen ? { screen: extra.screen } : {}),
+      ...(extra?.work ? { work: extra.work } : {}),
       timezone: localTimeZone() || undefined,
     }),
     onHeaders: (headers) => {

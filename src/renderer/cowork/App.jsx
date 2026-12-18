@@ -218,7 +218,8 @@ import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
-import { callSnapshot, taskSnapshot } from './lib/voice/callSnapshot';
+import { LOOKING_TASK, callSnapshot, taskSnapshot } from './lib/voice/callSnapshot';
+import { createScreenContext, describeWork, splitAnswer } from './lib/voice/screenContext';
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
@@ -854,6 +855,20 @@ function AppCore() {
   // The call's computer task (ENG-5770, lib/voice/computerTasks.js): the
   // executor, its narrator and the intent router over one TaskState.
   const computerTasksRef = useRef(null);
+  // What is on the person's screen, for the operator (ENG-5770, lib/voice/screenContext.js).
+  const screenContextRef = useRef(null);
+  if (!screenContextRef.current) {
+    screenContextRef.current = createScreenContext({
+      read: () => host.computerNav('screen', {}),
+      enabled: () => host.computerScreenReady(),
+    });
+  }
+  // look_at_screen is running: the widget's legend says so.
+  const lookingRef = useRef(false);
+  // The whole of the operator's last long answer: shown, not spoken (the widget, or the call's card).
+  const [callDetail, setCallDetail] = useState('');
+  const callDetailRef = useRef('');
+  callDetailRef.current = callDetail;
   const voiceCall = useVoiceCall({
     onAsk: (request) => operateFromCallRef.current(request),
     context: () => callContextRef.current?.() || '',
@@ -864,6 +879,8 @@ function AppCore() {
     update: () => describeCallActivity({ works: callWorkRef.current.all(), tasks: tasksRef.current }),
     // Each segment the person finished saying: what it means for a running computer task.
     onUtterance: (said) => { void computerTasksRef.current?.heard(said); },
+    // The person started speaking: read the screen now, so their request has it (Computer control on).
+    onSpeechStart: () => { void screenContextRef.current?.refresh(); },
   });
   if (!computerTasksRef.current) {
     computerTasksRef.current = createComputerTasks({
@@ -5862,6 +5879,17 @@ function AppCore() {
     open_app: ({ name }) => host.runComputerAction('open_app', { name: String(name || '') }),
     // "Open Cowork", "show me what you did": this app's own window to the front (main).
     show_cowork: () => host.runComputerAction('show_cowork', {}),
+    // The frontmost window that isn't this app's, as a picture for the operator (Computer control on).
+    look_at_screen: async () => {
+      lookingRef.current = true;
+      try {
+        const shot = await host.computerNav('look_at_screen', {});
+        if (shot?.error || !shot?.image) return String(shot?.error || "I couldn't capture the window.");
+        return { text: `The frontmost window${shot.app ? `, in ${shot.app}` : ''}.`, image: `data:image/jpeg;base64,${shot.image}` };
+      } finally {
+        lookingRef.current = false;
+      }
+    },
     // ENG-5770: a task the executor runs step by step (lib/voice/computerTasks.js).
     // call_contact is its fixed case; the call button waits for the person's yes.
     operate_computer: (args) => computerTasksRef.current.operate(args),
@@ -5892,7 +5920,17 @@ function AppCore() {
     widgets: widgetsOnScreen,
     // The running computer task, for the operator's context (ENG-5770).
     taskState: () => computerTasksRef.current.state(),
+    // With Computer control on: the screen (cached, never waited on past 200 ms) and Anton's work here.
+    context: host.computerScreenReady() ? async () => ({
+      screen: await screenContextRef.current.get(),
+      work: describeWork({ tasks: tasksRef.current, currentTask: callScreenRef.current.currentTask }),
+    }) : null,
     actions: callActions,
+  }).then((said) => {
+    // Spoken short; the whole of a long answer shows on screen.
+    const { spoken, detail } = splitAnswer(said);
+    setCallDetail(detail);
+    return spoken;
   });
   // The current task's project's tasks, for the browser pane's list of the
   // project's browsers (ENG-4138, prototype).
@@ -6078,7 +6116,11 @@ function AppCore() {
     if (!callLive) callComputerRef.current = false;
     if (!host.supportsComputerControl) return undefined;
     // The computer task's status and what it is doing: the widget's legend.
-    const report = () => host.computerControl.reportCallState(callSnapshot(voiceCallRef.current, callHandsFreeRef.current, taskSnapshot(computerTasksRef.current?.current()?.get()), agentLabelRef.current));
+    const report = () => host.computerControl.reportCallState(callSnapshot(
+      voiceCallRef.current, callHandsFreeRef.current,
+      lookingRef.current ? LOOKING_TASK : taskSnapshot(computerTasksRef.current?.current()?.get()),
+      agentLabelRef.current, callDetailRef.current,
+    ));
     report();
     if (!callLive) return undefined;
     const timer = setInterval(report, 100);
@@ -6113,7 +6155,7 @@ function AppCore() {
   // and the card to show inside it while a call is up.
   // What Anton is doing for the call, on its card (ENG-5766).
   const voiceActivity = voiceCallRunning(voiceCall.phase) ? callActivity({ works: callWorkRef.current.all(), tasks }) : null;
-  const voiceCallCard = voiceCall.phase !== 'idle' && !computerWidgetShown ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} /> : null;
+  const voiceCallCard = voiceCall.phase !== 'idle' && !computerWidgetShown ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} /> : null;
   const voiceCallCtx = { shortcut: voiceCallShortcut, card: voiceCallCard };
   const offTaskShortcuts = (
     // The browser's button only while the shared browser is on (Settings, beta) and offered.
@@ -8004,7 +8046,7 @@ function AppCore() {
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
-          callCard={dockVoiceCall && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} /> : null}
+          callCard={dockVoiceCall && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} /> : null}
           onStartChat={(text) => {
             // Popout sidebar (narrow desktop, or Coding Mode) is an overlay
             // drawer. Close it like navigate/onOpenSchedule do, so the new
@@ -8225,7 +8267,7 @@ function AppCore() {
             projectTasks={projectTasksForBrowsers}
             onOpenTaskBrowser={(id, sessionId) => { selectTask(id); setBrowserRequest({ taskId: id, sessionId, at: Date.now() }); }}
             openBrowserSignal={taskBrowserSignal}
-            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} /> : null}
+            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} /> : null}
             phoneCall={callInTaskOnPhone ? voiceCall : null}
             browserSwitch={browserSwitchShown && currentTask
               ? { on: !currentTask.browserOff, onChange: (on) => handleTaskBrowserSwitch(currentTask.id, on), agentLabel }
@@ -8815,7 +8857,7 @@ function AppCore() {
       />
       )}
 
-      {!dockVoiceCall && !callInTaskOnPhone && voiceCardHere && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} />}
+      {!dockVoiceCall && !callInTaskOnPhone && voiceCardHere && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} />}
       {/* Narrow, or off Home and Projects: the browser floats over the page. */}
       {offTaskPane && !dockOffTask && offTaskPane}
 
