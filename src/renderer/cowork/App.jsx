@@ -6113,6 +6113,10 @@ function AppCore() {
     return host.computerControl.onCallControl((action) => {
       const call = voiceCallRef.current;
       const running = voiceCallRunning(call.phase);
+      if (action === 'stop_task') {
+        computerTasksRef.current?.stop();
+        return;
+      }
       if (action === 'end') {
         callHandsFreeRef.current = false;
         if (running) void call.hangUp();

@@ -77,6 +77,9 @@ describe('request guards', () => {
     // skip_own (v1.2): the topmost app that isn't this one.
     expect(parseObserveRequest({ frame: false, skip_own: true })).toMatchObject({ ok: true, value: { frame: false, skip_own: true } });
     expect(parseObserveRequest({ skip_own: 'yes' }).ok).toBe(false);
+    // keep_stop (v1.3): report a pending stop, never clear it.
+    expect(parseObserveRequest({ frame: false, keep_stop: true })).toMatchObject({ ok: true, value: { keep_stop: true } });
+    expect(parseObserveRequest({ keep_stop: 1 }).ok).toBe(false);
     expect(parseObserveRequest({ display: 1, target_app: 'Safari', elements: false, max_edge: 1280, after_seq: 41, timeout_ms: 1500 }))
       .toEqual({ ok: true, value: { display: 1, target_app: 'Safari', elements: false, max_edge: 1280, after_seq: 41, timeout_ms: 1500 } });
     expect(parseObserveRequest({ timeout_ms: 60_000 }).ok).toBe(false);

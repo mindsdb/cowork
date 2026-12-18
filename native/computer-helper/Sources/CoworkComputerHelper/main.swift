@@ -194,11 +194,14 @@ final class Helper: @unchecked Sendable {
     private func observe(_ id: Any, _ p: [String: Any]) {
         // An observe that answers takes the pending stop: it reports it in
         // `stopped` and clears it, so anton looks before it acts again and never
-        // misses a stop. An observe that fails leaves it pending.
+        // misses a stop. An observe that fails leaves it pending. `keep_stop`
+        // (v1.3, the voice loop's and the screen context's reads) reports it
+        // and leaves it pending: a read between steps never clears a stop.
+        let keep = p["keep_stop"] as? Bool == true
         func respond(_ result: [String: Any]) {
             var r = result
             stateLock.lock()
-            r["stopped"] = stop.take()?.rawValue ?? NSNull()
+            r["stopped"] = (keep ? stop.pending : stop.take())?.rawValue ?? NSNull()
             stateLock.unlock()
             Out.respond(id, r)
         }

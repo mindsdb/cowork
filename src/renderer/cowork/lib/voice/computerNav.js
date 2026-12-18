@@ -260,7 +260,8 @@ export async function runComputerTask(task, {
     if (named.missing) return task.finish('failed', named.missing);
     const app = named.target;
     task.update({ doing: { action: 'read', target: task.get().observation.app || named.name } });
-    let read = await nav('observe', { app });
+    // The task's first read clears a stop from before it; every later one ends the task on the person's stop.
+    let read = await nav('observe', { app, ...(i === 0 ? { fresh: true } : {}) });
     // Not running: launch it, say so once, and wait for its window (never "isn't open").
     if (read?.error && app && openApp && !opened && /isn't open/.test(read.error)) {
       opened = true;
@@ -276,6 +277,7 @@ export async function runComputerTask(task, {
       } while (read?.error && /isn't open/.test(read.error) && now() < until);
     }
     if (halted()) return task.get();
+    if (read?.stopped) return task.finish('stopped', read.error || 'Stopped by the person.');
     const observe = read?.observation;
     if (read?.error || !observe) return task.finish('failed', read?.error || "I couldn't read the app.");
     const items = itemsOf(observe);
@@ -301,6 +303,8 @@ export async function runComputerTask(task, {
       if (frames && (!first || !labelled)) {
         const why = first ? 'no labelled controls' : 'below threshold';
         const shot = await nav('observe', { app: source === 'pane' ? 'browser' : where, window: true, quiet: true });
+        if (shot?.stopped) return task.finish('stopped', shot.error || 'Stopped by the person.');
+        if (halted()) return task.get();
         const picture = shot?.observation?.frame;
         if (picture?.jpeg_b64) {
           const asked = now();

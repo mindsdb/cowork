@@ -125,6 +125,8 @@ export interface NavDeps {
 
 export const needsAccessibility = (appName: string) => `I need permission to use other apps for you. Tell the person: open System Settings, then Privacy & Security, then Accessibility, turn on ${appName}, and ask again. I've opened that page for them.`;
 export const needsScreen = (appName: string) => `I need permission to see the screen. Tell the person: open System Settings, then Privacy & Security, then Screen & System Audio Recording, turn on ${appName}, then quit and reopen it. I've opened that page for them.`;
+/** A read while the person's stop is pending: the task ends. */
+export const STOPPED = 'Stopped by the person.';
 export const CONTROL_OFF = 'Computer control is off. Tell the person: turn it on in Settings, then Agent, then Computer control, and ask again.';
 
 // A frame for a decision model (ARCHITECTURE.md section 5): JPEG, longest side <= 768.
@@ -148,7 +150,7 @@ const PANE_KEYS: Record<string, string> = { return: 'Enter', escape: 'Escape', t
 
 type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string; results?: unknown[] };
 /** What `observe` answers: the observe answer as /decide takes it, its window's title, and how long the read took. */
-export type ObserveAnswer = { observation?: Record<string, unknown>; window_title?: string; read_ms?: number; error?: string };
+export type ObserveAnswer = { observation?: Record<string, unknown>; window_title?: string; read_ms?: number; error?: string; stopped?: string };
 
 /** The most common first place of the items: their window, as a title. */
 function windowTitle(items: HelperItem[]): string {
@@ -274,7 +276,13 @@ export function createComputerNav(deps: NavDeps) {
    * (`quiet`: without Screen Recording, say so but don't open System
    * Settings; the executor asks for frames on its own, mid-call).
    */
-  async function observe(app = '', window = false, quiet = false): Promise<ObserveAnswer> {
+  /**
+   * A read for the voice loop. It never clears a stop the person made (a
+   * menu-bar Stop, a takeover, Esc twice): it reads with keep_stop and
+   * answers STOPPED while one is pending. Only a task's first read (`fresh`)
+   * clears one, as it came before the task.
+   */
+  async function observe(app = '', window = false, quiet = false, fresh = false): Promise<ObserveAnswer> {
     if (app.toLowerCase() === 'browser' || (window && last?.source === 'pane' && !app)) return observePane(window);
     const gate = await ready();
     if ('error' in gate) return gate;
@@ -286,7 +294,8 @@ export function createComputerNav(deps: NavDeps) {
       }
       const target = app || (last?.source === 'app' ? last.app : '');
       try {
-        const answer = await gate.computer.ops.observe({ window: true, elements: false, max_edge: FRAME_MAX_SIDE, ...(target ? { target_app: target } : {}) });
+        const answer = await gate.computer.ops.observe({ window: true, elements: false, max_edge: FRAME_MAX_SIDE, keep_stop: true, ...(target ? { target_app: target } : {}) });
+        if (answer.stopped) return { error: STOPPED, stopped: String(answer.stopped) };
         const frame = answer.frame as { jpeg_b64?: string | null } | null | undefined;
         if (answer.frames_held) return { error: "A password field is on screen, so I won't look at it." };
         if (!frame?.jpeg_b64) return { error: "I couldn't capture the window." };
@@ -301,7 +310,7 @@ export function createComputerNav(deps: NavDeps) {
     }
     let answer: Record<string, unknown>;
     try {
-      answer = await gate.computer.ops.observe({ frame: false, elements: true, ...(app ? { target_app: app } : {}) });
+      answer = await gate.computer.ops.observe({ frame: false, elements: true, ...(fresh ? {} : { keep_stop: true }), ...(app ? { target_app: app } : {}) });
     } catch (error) {
       if (error instanceof ComputerError && error.code === 'permission_missing') {
         await deps.openPrivacy('accessibility');
@@ -309,6 +318,7 @@ export function createComputerNav(deps: NavDeps) {
       }
       return { error: "I couldn't read the app's window." };
     }
+    if (!fresh && answer.stopped) return { error: STOPPED, stopped: String(answer.stopped) };
     const held = answer.frames_held as { reason?: string } | null | undefined;
     if (held?.reason === 'accessibility_off') {
       await deps.openPrivacy('accessibility');
@@ -480,7 +490,7 @@ export function createComputerNav(deps: NavDeps) {
     if (!computer) return { error: CONTROL_OFF };
     if (!computer.permissions().accessibility) return { error: 'Accessibility is off.' };
     try {
-      const answer = await computer.ops.observe({ frame: false, elements: true, skip_own: true });
+      const answer = await computer.ops.observe({ frame: false, elements: true, skip_own: true, keep_stop: true });
       const elements = answer.elements as { app?: string; items?: HelperItem[] } | null | undefined;
       if (!elements?.items?.length) return { error: 'No other app has a window open.' };
       return { screen: screenContext(String(elements.app || ''), elements.items.map(sendable)) };
@@ -501,7 +511,7 @@ export function createComputerNav(deps: NavDeps) {
       return { error: needsScreen(deps.appName) };
     }
     try {
-      const answer = await computer.ops.observe({ window: true, elements: false, skip_own: true, max_edge: 1024 });
+      const answer = await computer.ops.observe({ window: true, elements: false, skip_own: true, keep_stop: true, max_edge: 1024 });
       if (answer.frames_held) return { error: "A password field is on screen, so I won't look at it." };
       const frame = answer.frame as { jpeg_b64?: string | null; width?: number; height?: number } | null | undefined;
       if (!frame?.jpeg_b64) return { error: "I couldn't capture the window." };
@@ -543,7 +553,7 @@ export function registerComputerNav(
     const fromApp = !!win && !win.isDestroyed() && event.senderFrame !== null && event.senderFrame === win.webContents.mainFrame;
     if (!fromApp) throw new Error('refused');
     const given = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
-    if (op === 'observe') return nav.observe(typeof given.app === 'string' ? given.app : '', given.window === true, given.quiet === true);
+    if (op === 'observe') return nav.observe(typeof given.app === 'string' ? given.app : '', given.window === true, given.quiet === true, given.fresh === true);
     if (op === 'act_body') return nav.actBody(given.body, given.confirmed === true, askBeforeOf(given.ask));
     if (op === 'confirm') {
       return nav.confirm(

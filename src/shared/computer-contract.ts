@@ -140,6 +140,8 @@ export interface ObserveRequest {
   /** Contract v1.2. With no target_app: the topmost app that isn't this one,
       when this one is in front ("what's on my screen" asked from Cowork). */
   skip_own?: boolean;
+  /** v1.3: report a pending stop in `stopped` without clearing it (the voice loop's and the screen's reads). */
+  keep_stop?: boolean;
 }
 
 /** The longest edge of a `window: true` frame. */
@@ -184,6 +186,10 @@ export function parseObserveRequest(body: unknown): Parsed<ObserveRequest> {
   if (b.skip_own !== undefined) {
     if (typeof b.skip_own !== 'boolean') return refuse('skip_own must be true or false');
     if (b.skip_own) out.skip_own = true;
+  }
+  if (b.keep_stop !== undefined) {
+    if (typeof b.keep_stop !== 'boolean') return refuse('keep_stop must be true or false');
+    if (b.keep_stop) out.keep_stop = true;
   }
   if (out.frame === false && out.window) return refuse('frame: false takes no window');
   return ok(out);
@@ -628,11 +634,11 @@ function parseCallTask(value: unknown): CallTask | null {
   };
 }
 
-/** What the widget asks of the call: hold-to-talk down and up, hands-free on or off, the end. */
-export type CallAction = 'talk_down' | 'talk_up' | 'hands_free' | 'end';
+/** What the widget asks of the call: hold-to-talk down and up, hands-free on or off, the end; stop_task stops the computer task and keeps the call. */
+export type CallAction = 'talk_down' | 'talk_up' | 'hands_free' | 'end' | 'stop_task';
 
 export function parseCallAction(value: unknown): CallAction | null {
-  return value === 'talk_down' || value === 'talk_up' || value === 'hands_free' || value === 'end' ? value : null;
+  return value === 'talk_down' || value === 'talk_up' || value === 'hands_free' || value === 'end' || value === 'stop_task' ? value : null;
 }
 
 const clamp01 = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);

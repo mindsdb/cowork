@@ -215,6 +215,20 @@ describe('the widget\'s typed request and its voice', () => {
     await vi.waitFor(() => expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'end'));
     await made.h.stop();
   });
+
+  it("ends the call's computer task, not the call, on a takeover or the menu bar's Stop", async () => {
+    const made = host();
+    const win = fakeMainWindow();
+    made.mainWin.current = win;
+    await made.h.serverStarted();
+    made.spawned[0].emit({ event: 'stopped', reason: 'user_input' });
+    await vi.waitFor(() => expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'stop_task'));
+    win.webContents.send.mockClear();
+    await made.h.trayStop();
+    expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'stop_task');
+    expect(win.webContents.send).not.toHaveBeenCalledWith('computer:call-control', 'end');
+    await made.h.stop();
+  });
 });
 
 describe('the brand, the widget\'s visibility and turning off', () => {

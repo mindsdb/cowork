@@ -484,6 +484,8 @@ export class ComputerHost {
           this.controlCall('end');
           this.deps.widget.sendEvent({ kind: 'stop' });
         } else {
+          // A takeover or a /stop: the call's computer task ends, as with Esc twice; the call goes on.
+          this.controlCall('stop_task');
           this.deps.widget.sendEvent({ kind: 'state', state: 'stopped', label: '' });
         }
         break;
@@ -892,6 +894,8 @@ export class ComputerHost {
     if (this.helper.state === 'ready') await this.helper.request('stop', {}, 5000).catch(() => undefined);
     this.answerConfirm('cancel');
     this.cancelTurn();
+    // The call's computer task too; the call goes on.
+    this.controlCall('stop_task');
     this.deps.widget.sendEvent({ kind: 'stop' });
   }
 

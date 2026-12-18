@@ -135,6 +135,10 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     /** The running task, compact, for the operator's request (task_state), or null. */
     state: () => (isActive(task) ? compactState(task.get()) : null),
     current: () => task,
+    /** The person's stop (the menu bar, a takeover, the widget's Stop): the task ends, the call goes on. */
+    stop(note = 'Stopped by the person.') {
+      if (task && isActive(task)) task.stop(note);
+    },
     /** The call ended: the task stops with it. */
     end() {
       if (task && isActive(task)) task.stop('The call ended.');

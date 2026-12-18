@@ -301,6 +301,15 @@ describe('runComputerTask', () => {
     expect(unopenable.note).toBe("I couldn't find an app called Clock on this Mac.");
   });
 
+  it("ends on the person's stop between steps (a takeover, the menu bar), and its first read clears an older one", async () => {
+    const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c2' })).mockResolvedValue(call('done'));
+    const nav = fakeNav({ reads: [read(), { error: 'Stopped by the person.', stopped: 'user_input' }] });
+    const final = await runComputerTask(task(), { nav, decide });
+    expect(final).toMatchObject({ status: 'stopped', note: 'Stopped by the person.' });
+    const reads = nav.mock.calls.filter(([op, a]) => op === 'observe' && !a.window).map(([, a]) => a.fresh === true);
+    expect(reads).toEqual([true, false]);
+  });
+
   it('marks a click that changed nothing on screen', async () => {
     const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c2' })).mockResolvedValueOnce(call('done'));
     const final = await runComputerTask(task(), { nav: fakeNav({ still: true }), decide });
@@ -429,7 +438,7 @@ describe('runComputerTask', () => {
     it('observes the app with no hint: the server ranks against the objective', async () => {
       const nav = fakeNav();
       await runComputerTask(task(), { nav, decide: async () => call('done') });
-      expect(nav).toHaveBeenCalledWith('observe', { app: 'zoom.us' });
+      expect(nav).toHaveBeenCalledWith('observe', { app: 'zoom.us', fresh: true });
     });
 
     it('fails a decided step the server gave no /act body for', async () => {

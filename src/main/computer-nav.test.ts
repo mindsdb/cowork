@@ -9,6 +9,7 @@ import {
   paneTable,
   registerComputerNav,
   screenContext,
+  STOPPED,
   type HelperItem,
   type NavDeps,
 } from './computer-nav';
@@ -81,7 +82,7 @@ describe('createComputerNav: observe', () => {
   it("answers the helper's element table, no capture, as /decide takes it, with the window's title", async () => {
     const { deps, ops } = navDeps();
     const read = await createComputerNav(deps).observe('zoom.us');
-    expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true, target_app: 'zoom.us' });
+    expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true, keep_stop: true, target_app: 'zoom.us' });
     expect(read).toEqual({
       observation: { ...OBSERVED, elements: { ...OBSERVED.elements, items: TABLE.map((i) => ({ ...i, value: i.value ?? '' })) } },
       window_title: 'Zoom Workplace', read_ms: 5,
@@ -103,7 +104,7 @@ describe('createComputerNav: observe', () => {
   it('reads the front app when none is named', async () => {
     const { deps, ops } = navDeps();
     await createComputerNav(deps).observe('');
-    expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true });
+    expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true, keep_stop: true });
   });
 
   it('says an app that is not running is not open, though the helper read the front one', async () => {
@@ -149,7 +150,7 @@ describe('createComputerNav: observe', () => {
     await nav.observe('zoom.us');
     const shot = await nav.observe('', true);
     expect((shot.observation?.frame as { jpeg_b64: string }).jpeg_b64).toBe('QUJD');
-    expect(ops.observe).toHaveBeenLastCalledWith({ window: true, elements: false, max_edge: 768, target_app: 'zoom.us' });
+    expect(ops.observe).toHaveBeenLastCalledWith({ window: true, elements: false, max_edge: 768, keep_stop: true, target_app: 'zoom.us' });
   });
 
   it('looks at nothing while a password field is on screen', async () => {
@@ -371,9 +372,9 @@ describe('registerComputerNav', () => {
     await call(mainFrame, 'confirm', { summary: 'Call Ana?', target: 'c2', countdown_s: 30 });
     expect(nav.confirm).toHaveBeenLastCalledWith('Call Ana?', 'c2', 30);
     await call(mainFrame, 'observe', { app: 'Notes', window: true });
-    expect(nav.observe).toHaveBeenCalledWith('Notes', true, false);
+    expect(nav.observe).toHaveBeenCalledWith('Notes', true, false, false);
     await call(mainFrame, 'observe', { quiet: true, window: 'yes' });
-    expect(nav.observe).toHaveBeenLastCalledWith('', false, true);
+    expect(nav.observe).toHaveBeenLastCalledWith('', false, true, false);
     await call(mainFrame, 'act_body', { body: { frame_seq: 1 }, confirmed: true });
     expect(nav.actBody).toHaveBeenCalledWith({ frame_seq: 1 }, true, { delete: true, buy: false, send: false });
     await call(mainFrame, 'act_body', { body: {}, ask: { delete: false, send: true } });
@@ -412,7 +413,7 @@ describe('the screen, for the voice operator', () => {
     ops.observe.mockResolvedValueOnce({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Notes', items: ITEMS } } as never);
     const nav = createComputerNav(deps);
     const answer = await nav.screen();
-    expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true, skip_own: true });
+    expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true, skip_own: true, keep_stop: true });
     expect(answer.screen?.app).toBe('Notes');
     const off = createComputerNav(navDeps({ computer: () => ({ ops: ops as unknown as ComputerOps, permissions: () => ({ accessibility: false, screen: false }), dismissConfirm: vi.fn() }) }).deps);
     expect(await off.screen()).toEqual({ error: 'Accessibility is off.' });
@@ -425,7 +426,7 @@ describe('the screen, for the voice operator', () => {
     ops.observe.mockResolvedValueOnce({ frame: { seq: 3, width: 1024, height: 640, jpeg_b64: 'QUJD' }, frontmost: { app: 'Notes' }, frames_held: null } as never);
     const nav = createComputerNav(deps);
     expect(await nav.look()).toEqual({ image: 'QUJD', width: 1024, height: 640, app: 'Notes' });
-    expect(ops.observe).toHaveBeenCalledWith({ window: true, elements: false, skip_own: true, max_edge: 1024 });
+    expect(ops.observe).toHaveBeenCalledWith({ window: true, elements: false, skip_own: true, keep_stop: true, max_edge: 1024 });
     ops.observe.mockResolvedValueOnce({ frame: null, frames_held: { reason: 'secure_field' } } as never);
     expect(await nav.look()).toEqual({ error: "A password field is on screen, so I won't look at it." });
   });
@@ -439,5 +440,31 @@ describe('the installed apps, for the call', () => {
     expect(await nav.resolve('clock')).toEqual({ app: { name: 'Clock', bundle: 'com.apple.clock' } });
     expect(await nav.resolve('alarms')).toEqual({ none: true });
     expect(await createComputerNav(navDeps({ platform: 'linux', apps: { list } }).deps).apps()).toEqual({ error: 'That only works in the desktop app on a Mac.' });
+  });
+});
+
+describe("the person's stop is never cleared between steps", () => {
+  it('reads with keep_stop and answers STOPPED while a stop is pending; a fresh first read clears one from before', async () => {
+    const { deps, ops } = navDeps();
+    const nav = createComputerNav(deps);
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, stopped: 'user_input' } as never);
+    expect(await nav.observe('zoom.us')).toEqual({ error: STOPPED, stopped: 'user_input' });
+    expect(ops.observe).toHaveBeenLastCalledWith({ frame: false, elements: true, keep_stop: true, target_app: 'zoom.us' });
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, stopped: 'stop_request' } as never);
+    const fresh = await nav.observe('zoom.us', false, false, true);
+    expect(fresh.error).toBeUndefined();
+    expect(ops.observe).toHaveBeenLastCalledWith({ frame: false, elements: true, target_app: 'zoom.us' });
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, frame: { ...OBSERVED.frame, jpeg_b64: 'QUJD' }, stopped: 'escape' } as never);
+    expect(await nav.observe('zoom.us', true)).toEqual({ error: STOPPED, stopped: 'escape' });
+    expect(ops.observe).toHaveBeenLastCalledWith(expect.objectContaining({ window: true, keep_stop: true }));
+  });
+
+  it('the screen and a look keep the stop too', async () => {
+    const { deps, ops } = navDeps();
+    const nav = createComputerNav(deps);
+    await nav.screen();
+    expect(ops.observe).toHaveBeenLastCalledWith(expect.objectContaining({ skip_own: true, keep_stop: true }));
+    await nav.look();
+    expect(ops.observe).toHaveBeenLastCalledWith(expect.objectContaining({ window: true, keep_stop: true }));
   });
 });

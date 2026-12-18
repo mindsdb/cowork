@@ -119,6 +119,13 @@ describe('createComputerTasks', () => {
     expect(tasks.current()).toBe(t);
   });
 
+  it("the person's stop ends the task and leaves the call", () => {
+    const { tasks } = setup(() => new Promise(() => {}));
+    tasks.operate({ goal: 'start a meeting', app: 'zoom.us' });
+    tasks.stop();
+    expect(tasks.current().get()).toMatchObject({ status: 'stopped', note: 'Stopped by the person.' });
+  });
+
   it('the call ending stops the task', () => {
     const { tasks } = setup(() => new Promise(() => {}));
     tasks.operate({ goal: 'open contacts' });
