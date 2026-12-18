@@ -2214,8 +2214,6 @@ export type LibraryFolderLimit = (typeof LIBRARY_FOLDER_LIMITS)[number];
 export const LIBRARY_SKIP_REASONS = [
   /* Over LIBRARY_MAX_BODY_BYTES. */
   'too_large',
-  /* Not valid UTF-8 text. */
-  'not_utf8',
   /* The sidecar couldn't open or read it. */
   'unreadable',
   /* A name a page can't hold. */

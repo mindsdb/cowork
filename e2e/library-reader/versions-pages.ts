@@ -1,7 +1,8 @@
 /* Clock test, a page with versions from its agent, the user and an edit made
    outside Cowork, for the Versions panel and the diff in a real browser.
-   `?versions=1` opens it at version 4. `?versions=raced` opens it just after
-   two saves from one base, with the raced line. `?versions=fails` makes the
+   `?versions=1` opens it at version 4. `?versions=raced` opens it at version
+   6, then lands two saves from one base and names the second as the list's
+   stream does, so the page shows the raced line. `?versions=fails` makes the
    version list fail. The version, list and restore routes answer here as the
    sidecar does. */
 import { defaultPreferences, type PageSummary, type PageVersionDetail, type WrittenVersion } from '../../src/renderer/cowork/factory/library/pages';
@@ -17,10 +18,18 @@ const BUILD = { kind: 'session', id: 'build-12a' } as const;
 const YOU = { kind: 'user', id: 'owner' } as const;
 const MINUTE = 60_000;
 
+/* The list's row and the stream's word on the newest version, once the
+   versions held back until the page opened land. */
+export interface LandedVersions {
+  summary: PageSummary;
+  written: WrittenVersion;
+}
+
 export interface ClockFixture {
   summary: PageSummary;
-  written: WrittenVersion | null;
   answer: (url: URL, init?: RequestInit) => Response | null;
+  /* Lands the versions held back until the page opened. Null when none waits. */
+  landAfterOpening: () => LandedVersions | null;
 }
 
 export function clockFixture(params: URLSearchParams): ClockFixture | null {
@@ -41,21 +50,31 @@ export function clockFixture(params: URLSearchParams): ClockFixture | null {
   save(watcher === 'suspected' ? { kind: 'external', id: 'session-start', name: 'start-12' } :
     { kind: 'external', id: null }, THIRD, 26 * 60);
   save(BUILD, FOURTH, 42);
-  const raced = mode === 'raced';
-  if (raced) {
+  /* The two saves from version 6, which land once the page opened at 6. */
+  const later: PageVersionDetail[] = [];
+  if (mode === 'raced') {
     save(YOU, SECOND, 30, { restored_from: 2 });
     save(YOU, FOURTH, 20, { restored_from: 4 });
     save(BUILD, FOURTH + '\nFirst take.\n', 1);
     save(BUILD, FOURTH + '\nSecond take.\n', 1, { base_version: 6 });
+    later.push(...versions.splice(6));
   }
   const head = () => versions[versions.length - 1];
   const summary: PageSummary = {
     page_id: PAGE_ID, project_id: 'project-cowork', project_name: 'cowork', kind: 'findings', title: 'Clock test',
     writer_name: null, writer_session_id: 'build-12a', writer_flow_agent: 'build', work_item_id: null,
     work_item_title: null, path: 'findings/clock-test.md', asked: null, read_at: null,
-    head_version: raced ? 6 : head().version, updated_at: head().created_at,
+    head_version: head().version, updated_at: head().created_at,
     trashed_at: null, file_missing: false, file_link: watcher === 'link',
   };
+  function landAfterOpening(): LandedVersions | null {
+    if (!later.length) return null;
+    versions.push(...later.splice(0));
+    return {
+      summary: { ...summary, head_version: head().version, updated_at: head().created_at },
+      written: { version: 8, concurrent_with: 7, concurrent_actor: 'session', actor_name: null },
+    };
+  }
   const base = '/factory/library/pages/' + PAGE_ID;
   function answer(url: URL, init?: RequestInit): Response | null {
     if (watcher) {
@@ -86,9 +105,5 @@ export function clockFixture(params: URLSearchParams): ClockFixture | null {
     save(YOU, found.body_markdown, 0, { restored_from: found.version, base_version });
     return Response.json({ page_id: PAGE_ID, version: head().version, concurrent_with: null }, { status: 201 });
   }
-  return {
-    summary,
-    written: raced ? { version: 8, concurrent_with: 7, concurrent_actor: 'session', actor_name: null } : null,
-    answer,
-  };
+  return { summary, answer, landAfterOpening };
 }

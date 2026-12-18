@@ -107,6 +107,7 @@
   },
   "file": {
     "missing": "{title}: its file is missing on disk.",
+    "missingUntitled": "This page’s file is missing on disk.",
     "missingCount": "{count, plural, one {# page’s file is missing on disk.} other {# pages’ files are missing on disk.}}",
     "restore": "Restore file",
     "remove": "Remove from the Library",
@@ -131,6 +132,7 @@
     "title": "Versions",
     "loading": "Loading the versions…",
     "loadError": "Couldn't load the versions.",
+    "empty": "This page has no versions yet.",
     "reconnecting": "Reconnecting… versions as of {time}",
     "restoreWaits": "Restore waits until Cowork reconnects.",
     "version": "Version {version}",

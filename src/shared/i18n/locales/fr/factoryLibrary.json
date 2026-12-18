@@ -107,6 +107,7 @@
   },
   "file": {
     "missing": "{title} : son fichier est introuvable sur le disque.",
+    "missingUntitled": "Le fichier de cette page est introuvable sur le disque.",
     "missingCount": "{count, plural, one {Le fichier de # page est introuvable sur le disque.} other {Les fichiers de # pages sont introuvables sur le disque.}}",
     "restore": "Restaurer le fichier",
     "remove": "Retirer de la bibliothèque",
@@ -131,6 +132,7 @@
     "title": "Versions",
     "loading": "Chargement des versions…",
     "loadError": "Impossible de charger les versions.",
+    "empty": "Cette page n’a pas encore de version.",
     "reconnecting": "Reconnexion… versions à jour à {time}",
     "restoreWaits": "La restauration attend que Cowork se reconnecte.",
     "version": "Version {version}",

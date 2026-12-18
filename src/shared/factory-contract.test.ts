@@ -4283,7 +4283,7 @@ describe('the Library folder contract with the sidecar', () => {
       LIBRARY_SKIPPED_FILES_LIMIT: 1000,
     });
     expect(LIBRARY_FOLDER_LIMITS).toEqual(['markdown_files', 'entries']);
-    expect(LIBRARY_SKIP_REASONS).toEqual(['too_large', 'not_utf8', 'unreadable', 'name']);
+    expect(LIBRARY_SKIP_REASONS).toEqual(['too_large', 'unreadable', 'name']);
     expect(LIBRARY_FOLDER_REFUSALS).toEqual([
       'library_folder_not_found', 'library_folder_link', 'library_folder_data_folder', 'library_folder_project_folder',
       'library_folder_in_use', 'library_folder_too_large', 'library_folder_file_exists', 'library_folder_already_set',
@@ -5114,7 +5114,7 @@ print(json.dumps({"path": FACTORY_SEARCH_PATH, "response": response.model_dump(m
   for (const hit of results) openFactorySearchResult(hit, open);
   expect(open.mock.calls.map(([route]) => route)).toEqual([
     { kind: 'workItem', id: '00000031-0000-4000-8000-000000000031' }, { kind: 'agent', id: 'session-12' },
-    { kind: 'page', id: 'pg_12' }, { kind: 'agent', id: 'session-12' },
+    { kind: 'page', id: 'pg_12', title: 'Login flake findings' }, { kind: 'agent', id: 'session-12' },
   ]);
 }, 30_000);
 

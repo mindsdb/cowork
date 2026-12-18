@@ -16,8 +16,8 @@ import { usePageImages } from './usePageImages';
 import { STATE_ANSWERS, WAITING_ASK_KINDS, type TrayRowAnswer } from './trayModel';
 import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
 import {
-  ANALYSIS_KINDS, applyPageAction, deleteArchivedPage, DELETABLE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_ORIGINS, PAGE_FILE_STATES,
-  PASTED_IMAGE_MEDIA_TYPES, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
+  ANALYSIS_KINDS, applyPageAction, deleteArchivedPage, DELETABLE_KINDS, FIRST_READ_REFUSALS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_ORIGINS,
+  PAGE_FILE_STATES, PASTED_IMAGE_MEDIA_TYPES, readFailure, readPage, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
   restoreVersion, savePageVersion, uploadPageImage, uploadProjectImage, type ArchivedPageDelete, type FileRestore, type PastedImage,
   type PageActor, type PageDetail, type ProjectImage,
   type PageFileState, type PageRestore,
@@ -119,6 +119,9 @@ interface SidecarContract {
   /* What a write route answers when its Library call refuses with the code
      that keys it, or null when it answers nothing. */
   refusals: Record<string, SidecarRefusal | null>;
+  /* What the page route answers to each refusal of a first read, the
+     sidecar's FirstReadRefusal, which keys it. */
+  first_read_refusals: Record<string, SidecarRefusal | null>;
   /* The same for the save route, which answers each of its refusals with
      its own status, and for the version restore's refusals it shares. */
   save_refusals: Record<string, SidecarRefusal | null>;
@@ -220,6 +223,11 @@ def version_refusal(code):
 
 #: The details save_page_version raises a refusal with: a body over the limit names its size and the limit.
 SAVE_REFUSAL_DETAILS = {"too_large": {"size": 1, "limit": 1}}
+
+def first_read_refusal(code):
+    # The page route's answer, in a desktop launch, to a first read that its
+    # store refuses with code.
+    return answer(routes.read_library_page, "get_page", LibraryError(code))
 
 def save_refusal(code):
     return answer(
@@ -380,6 +388,7 @@ print(json.dumps({
         "file_state_changed": refusal(routes.restore_library_page_file, "restore_page_file", "file_state_changed"),
         **{code: version_refusal(code) for code in ("page_file_unreadable", "page_file_not_text", "page_file_too_large", "page_file_link")},
     },
+    "first_read_refusals": {code: first_read_refusal(code) for code in typing.get_args(factory.FirstReadRefusal)},
     "save_refusals": {code: save_refusal(code) for code in typing.get_args(factory.SaveRefusal)},
     "restore_refusals": {code: version_refusal(code) for code in ("page_file_read_only", "disk_full", "store_busy")},
     "window_proof_refusal": window_proof_refusal(),
@@ -771,6 +780,16 @@ it.skipIf(!sidecar)('reads each refusal the paired sidecar\'s project image rout
   for (const [code, outcome] of outcomes) {
     vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.project_image_refusals, code));
     await expect(storeProjectImage('pj_1', file)).resolves.toEqual(outcome);
+  }
+}, 30_000);
+
+it.skipIf(!sidecar)('mirrors the paired sidecar\'s first read refusals, and offers Retry only on a busy store or a full disk', async () => {
+  const contract = readContract();
+  expect(Object.keys(contract.first_read_refusals).sort()).toEqual([...FIRST_READ_REFUSALS].sort());
+  for (const code of FIRST_READ_REFUSALS) {
+    vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.first_read_refusals, code));
+    const failure = readFailure(await readPage('pg_1', new AbortController().signal).catch((error: unknown) => error));
+    expect([code, failure.kind]).toEqual([code, code === 'store_busy' || code === 'disk_full' ? 'error' : 'refused']);
   }
 }, 30_000);
 

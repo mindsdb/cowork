@@ -107,6 +107,7 @@
   },
   "file": {
     "missing": "{title}: Die zugehörige Datei fehlt auf dem Datenträger.",
+    "missingUntitled": "Die Datei dieser Seite fehlt auf dem Datenträger.",
     "missingCount": "{count, plural, one {Die Datei von # Seite fehlt auf dem Datenträger.} other {Die Dateien von # Seiten fehlen auf dem Datenträger.}}",
     "restore": "Datei wiederherstellen",
     "remove": "Aus der Bibliothek entfernen",
@@ -131,6 +132,7 @@
     "title": "Versionen",
     "loading": "Versionen werden geladen…",
     "loadError": "Die Versionen konnten nicht geladen werden.",
+    "empty": "Diese Seite hat noch keine Versionen.",
     "reconnecting": "Verbindung wird wiederhergestellt… Versionen mit Stand {time}",
     "restoreWaits": "Wiederherstellen ist möglich, sobald Cowork wieder verbunden ist.",
     "version": "Version {version}",

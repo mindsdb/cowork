@@ -132,7 +132,7 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
       </InboxEntriesProvider></WorkItemOpenerProvider>;
     case 'page':
       return route.id && <WorkItemOpenerProvider value={onItem}>
-        <FactoryLibraryTab pageId={route.id} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading}
+        <FactoryLibraryTab pageId={route.id} title={route.title} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading}
           fallbackHeading={route.fallbackHeading} sendId={route.sendId}
           active={visible && keysActive} focused={context.active && keysActive} requests={requests} serverOnline={serverOnline} onOpenPage={onPage} onList={onList}
           epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={reportPage} />
