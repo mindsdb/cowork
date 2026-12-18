@@ -256,6 +256,8 @@ export const AGENT_DECK_EXPORTS = ['pptx', 'google-slides'];
  *   startedAt: number,
  *   entry?: string,
  *   page?: string,
+ *   queued?: boolean,
+ *   heldAt?: number,
  *   finishedAt?: number,
  *   card?: { slug?: string, mtime?: unknown } | null,
  *   slidesUrl?: string,
