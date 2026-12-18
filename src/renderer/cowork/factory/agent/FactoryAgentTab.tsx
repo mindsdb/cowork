@@ -11,7 +11,8 @@ import Button from '../../components/ui/Button';
 import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
 import { GROUP_TONES } from '../agents/AgentRow';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
-import { agentTitle, terminalPromptLine, trustWaitFolder } from '../agents/agentsLabels';
+import { agentTitle, trustWaitFolder } from '../agents/agentsLabels';
+import { terminalPromptText } from '../agents/terminalPromptText';
 import { answersTrustWait } from '../projects/ClaudeTrustWait';
 import { planRestartingLine } from './agentPage';
 import { agentStep, workItemAgents, writesCode } from '../../../../shared/factory-worktree';
@@ -414,7 +415,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
             authority={authority} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} onOutcome={onLaunchOutcome} announce={focused && view === 'chat'} />
           : hostedChat ? <HostedAgentChat sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
             watchCause={row?.watch_cause ?? null}
-            terminalPrompt={terminalPromptLine(translateAgents, row ?? null)} trustWait={trustWait} recordsDeleted={row ? row.records_deleted : null}
+            terminalPrompt={terminalPromptText(translateAgents, row ?? null)} trustWait={trustWait} recordsDeleted={row ? row.records_deleted : null}
             store={load.snapshot ?? null} active={active && view === 'chat'} onOpenTerminal={openTerminal}
             footer={<HostedAgentComposer sessionId={sessionId} harness={hostedChat} agentName={title} live={live}
               picksHeld={flowAgent === 'coordinator' && running} row={row} hosted={hosted} models={models} modelMeta={modelMeta} />} />

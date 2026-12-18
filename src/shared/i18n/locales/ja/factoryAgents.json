@@ -107,6 +107,8 @@
     "waitingOnTrust": "ターミナルで信頼の確認に回答してください",
     "waitingToTrust": "{folder} の信頼を待っています",
     "waitingToTrustMore": "{count, plural, other {{folder} とほか # 個のフォルダーの信頼を待っています}}",
+    "waitingToTrustInside": "{repository} 内の {folder} の信頼を待っています",
+    "waitingToTrustInsideMore": "{count, plural, other {{repository} 内の {folder} とほか # 個のフォルダーの信頼を待っています}}",
     "waitingOnSetup": "ターミナルで Claude Code のセットアップを完了してください",
     "waitingOnApproval": "ターミナルで所属組織の管理設定を承認してください",
     "waitingOutside": "{reason}を待っています",

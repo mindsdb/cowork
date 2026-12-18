@@ -53,9 +53,9 @@ export interface HostedAgentChatProps {
      row loads. */
   watchCause: WatchCause | null;
   /* The Agents row's own line while the agent waits on a prompt in its
-     Terminal that opens no ask (terminalPromptLine), such as Claude Code's
+     Terminal that opens no ask (terminalPromptText), such as Claude Code's
      folder trust question; null otherwise. */
-  terminalPrompt: string | null;
+  terminalPrompt: ReactNode;
   /* The folder a Claude Code agent waits to trust, with its Project, while
      the Project's trust question answers it (answersTrustWait): the notice
      then offers Answer before Open Terminal. null otherwise. */

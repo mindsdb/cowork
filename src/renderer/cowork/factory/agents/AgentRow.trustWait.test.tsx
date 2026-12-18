@@ -50,7 +50,8 @@ function rowOf(row: InboxAgent) {
 
 const ANSWER = 'Answer whether Claude Code may work in mindsdb/anton';
 const item = () => screen.getByRole('listitem');
-const lineWrapper = () => within(item()).getByText(/^Waiting to trust /).parentElement;
+/* The line's own words: a path in code type is its child. */
+const lineWrapper = () => within(item()).getByText(/^Waiting to trust/).parentElement;
 
 beforeEach(() => { platform.id = 'darwin'; });
 
@@ -71,12 +72,21 @@ describe("the Agents row of a Claude Code agent waiting to trust a folder", () =
 
   it("offers only Open Terminal for a folder the Project's question can't answer, and on Windows", () => {
     const view = render(rowOf(waiting(DOCS)));
-    expect(within(item()).getByText('Waiting to trust ~/code/cowork/docs')).toBeVisible();
+    expect(within(item()).getByText('~/code/cowork/docs').parentElement).toHaveTextContent(/^Waiting to trust ~\/code\/cowork\/docs$/);
     expect(within(item()).queryByRole('button', { name: /^Answer/ })).toBeNull();
     expect(within(item()).getByRole('button', { name: 'Open Terminal' })).toBeVisible();
     platform.id = 'win32';
     view.rerender(rowOf(waiting(ANTON)));
     expect(within(item()).queryByRole('button', { name: /^Answer/ })).toBeNull();
+  });
+
+  it('sets the path of a folder inside a repository in code type, and names the repository it sits inside', () => {
+    render(rowOf(waiting({ ...DOCS, inside: 'mindsdb/cowork' })));
+    const path = within(item()).getByText('~/code/cowork/docs');
+    expect(path.tagName).toBe('CODE');
+    expect(path.parentElement).toHaveTextContent(/^Waiting to trust ~\/code\/cowork\/docs, inside mindsdb\/cowork$/);
+    expect(within(item()).queryByRole('button', { name: /^Answer/ })).toBeNull();
+    expect(within(item()).getByRole('button', { name: 'Open Terminal' })).toBeVisible();
   });
 
   it("keeps today's line, with no Answer, for a row whose spawn named no folder and for a Codex row", () => {

@@ -41,7 +41,13 @@ export function recordsClaudeTrust(): boolean {
  * after any save (CLAUDE_TRUST_CHANGED_EVENT), and when `revision` changes,
  * and keeps the last answer until the new one lands.
  */
-export function useClaudeTrust(projectId: string, { active, revision = 0 }: { active: boolean; revision?: number | string }): {
+export function useClaudeTrust(projectId: string, { active, revision = 0, sessionId }: {
+  active: boolean;
+  revision?: number | string;
+  /* An agent waiting to trust folders: the read lists only those its
+     question answers (readClaudeTrustAnswers). */
+  sessionId?: string;
+}): {
   load: ClaudeTrustLoad;
   save: (answers: readonly ClaudeTrustAnswer[]) => Promise<void>;
   reread: () => void;
@@ -67,7 +73,7 @@ export function useClaudeTrust(projectId: string, { active, revision = 0 }: { ac
     void (async () => {
       let load: Read['load'];
       try {
-        const answers = await readClaudeTrustAnswers({ projectId, signal: controller.signal });
+        const answers = await readClaudeTrustAnswers({ projectId, sessionId, signal: controller.signal });
         const folders = answers.targets.map((target) => target.folder);
         /* A failed read of Claude Code's own trust asks about every folder. */
         const readings = folders.length === 0 ? [] : await factoryLaunch.readClaudeTrust?.(folders).catch(() => null) ?? null;
@@ -79,7 +85,7 @@ export function useClaudeTrust(projectId: string, { active, revision = 0 }: { ac
       if (!controller.signal.aborted) setRead({ projectId, load });
     })();
     return () => controller.abort();
-  }, [on, projectId, revision, changes]);
+  }, [on, projectId, sessionId, revision, changes]);
 
   const load: ClaudeTrustLoad = !on ? { kind: 'off' } : read?.projectId === projectId ? read.load : { kind: 'loading' };
   const save = async (answers: readonly ClaudeTrustAnswer[]) => {

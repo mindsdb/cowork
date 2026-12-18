@@ -346,7 +346,7 @@ import {
   type SkillLayerWinner, type SkillSourceUpdate, type SkillSourceUpdateRefusal, type WorkKind,
   CARD_CHANGED, DRAFT_PR_AGENTS, DRAFT_PR_MISSING, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
   type DraftPr, type WorkItemChangeRefusal, parsePlanRestart,
-  CLAUDE_TRUST_TARGET_KINDS, CLAUDE_TRUST_TARGET_UNKNOWN, FACTORY_PROJECT_CLAUDE_TRUST_PATH, NO_CLAUDE_TRUST,
+  CLAUDE_TRUST_SESSION_UNKNOWN, CLAUDE_TRUST_TARGET_KINDS, CLAUDE_TRUST_TARGET_UNKNOWN, FACTORY_PROJECT_CLAUDE_TRUST_PATH, NO_CLAUDE_TRUST,
   CLAUDE_TRUST_ANSWERS_MAX, CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS, CLAUDE_TRUST_WAIT_FOLDERS_MAX, CLAUDE_TRUST_WAIT_MARKER,
   type ClaudeTrustWaitFolder, type ClaudeTrust, type ClaudeTrustAnswers, type ClaudeTrustRefusalDetail, type ClaudeTrustWrite,
 } from './factory-contract';
@@ -1767,10 +1767,11 @@ describe('the factory launch contract with the sidecar', () => {
       'assert set(listed["answers"][0]) == set(contract.ClaudeTrustAnswer.model_fields)',
       'assert set(listed["targets"][0]) == set(contract.ClaudeTrustTarget.model_fields)',
       'print(json.dumps([contract.FACTORY_PROJECT_CLAUDE_TRUST_PATH, contract.CLAUDE_TRUST_TARGET_UNKNOWN,',
+      '    contract.CLAUDE_TRUST_SESSION_UNKNOWN,',
       '    [kind.value for kind in contract.ClaudeTrustTargetKind], contract.ClaudeTrust().model_dump(mode="json")]))',
     ].join('\n')], { input: JSON.stringify([listed, write, refused, launch]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([
-      FACTORY_PROJECT_CLAUDE_TRUST_PATH, CLAUDE_TRUST_TARGET_UNKNOWN, [...CLAUDE_TRUST_TARGET_KINDS], NO_CLAUDE_TRUST,
+      FACTORY_PROJECT_CLAUDE_TRUST_PATH, CLAUDE_TRUST_TARGET_UNKNOWN, CLAUDE_TRUST_SESSION_UNKNOWN, [...CLAUDE_TRUST_TARGET_KINDS], NO_CLAUDE_TRUST,
     ]);
   }, 30_000);
 
@@ -1784,6 +1785,10 @@ describe('the factory launch contract with the sidecar', () => {
     const library = {
       kind: 'extra_folder', target: '/Users/me/pages', name: 'pages', folder: '/Users/me/pages', library: true, working: false, answerable: false,
     } satisfies ClaudeTrustWaitFolder;
+    const inside = {
+      kind: 'extra_folder', target: '/Users/me/code/cowork/docs', name: 'docs', folder: '/Users/me/code/cowork/docs', library: false, working: false,
+      answerable: false, inside: '/Users/me/code/cowork',
+    } satisfies ClaudeTrustWaitFolder;
     const longest = { ...working, folder: '/' + 'a'.repeat(CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS - 1) } satisfies ClaudeTrustWaitFolder;
     const spawn = {
       harness_session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', pid: 4242, cwd: working.folder, worktree: 'wt_1', extra_dirs: [library.folder],
@@ -1796,7 +1801,7 @@ describe('the factory launch contract with the sidecar', () => {
       'folders, spawn, past = json.load(sys.stdin)',
       'for body in folders:',
       '    assert contract.ClaudeTrustWaitFolder.model_validate(body).model_dump(mode="json") == body',
-      '    assert set(body) == set(contract.ClaudeTrustWaitFolder.model_fields)',
+      '    assert set(body) | {"inside"} == set(contract.ClaudeTrustWaitFolder.model_fields)',
       'assert contract.HostedTabSpawned.model_validate(spawn).model_dump(mode="json", include=set(spawn)) == spawn',
       'for body in past:',
       '    try:',
@@ -1807,7 +1812,9 @@ describe('the factory launch contract with the sidecar', () => {
       '        raise AssertionError(body)',
       'print(json.dumps([contract.CLAUDE_TRUST_WAIT_FOLDERS_MAX, contract.CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS]))',
     ].join('\n')], {
-      input: JSON.stringify([[working, library, longest], spawn, [{ ...longest, folder: longest.folder + 'a' }, { ...working, extra: 1 }]]),
+      input: JSON.stringify([
+        [working, library, inside, longest], spawn, [{ ...longest, folder: longest.folder + 'a' }, { ...working, extra: 1 }, { ...inside, inside: '' }],
+      ]),
       encoding: 'utf8', timeout: 25_000,
     });
     expect(JSON.parse(output)).toEqual([CLAUDE_TRUST_WAIT_FOLDERS_MAX, CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS]);

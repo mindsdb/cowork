@@ -6,7 +6,7 @@ import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, StartAgainRow, TerminalChunk } from '../../../../shared/factory-launch';
 import type { QueuedText, ReturnedText, SendQueueActionOutcome, SendQueueSnapshot, SendTypeOutcome } from '../../../../shared/factory-send-queue';
-import type { SessionContinue, WorkItemEvent } from '../../../../shared/factory-contract';
+import type { ClaudeTrustWaitFolder, SessionContinue, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
 import type { ContinueResult, ResumeEdit, ResumePreview } from '../../../../shared/factory-resume';
 
@@ -1295,7 +1295,7 @@ describe("a hosted Claude Code agent's page", () => {
     const folder = {
       kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
     } as const;
-    const waiting = (trust_folder: typeof folder | { readonly answerable: false } & Omit<typeof folder, 'answerable'>) => ({
+    const waiting = (trust_folder: ClaudeTrustWaitFolder) => ({
       ...agentRow, state: 'waiting_on_trust' as const, group: 'needs_you' as const, line_code: 'waiting_on_trust' as const, watch_level: 'agent_list',
       line_args: { ...agentRow.line_args, trust_folder, more_folders: 2 },
     });
@@ -1306,6 +1306,13 @@ describe("a hosted Claude Code agent's page", () => {
     view.rerender(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [waiting({ ...folder, answerable: false })] }))}
       receipt={AGENT} />);
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', 'null');
+    /* A folder inside a repository reads as its path, in code type, and names the repository. */
+    view.rerender(<FactoryAgentTab {...props} receipt={AGENT} inbox={inboxWith(snapshot({ work_items: [item], sessions: [
+      waiting({ ...folder, kind: 'extra_folder', folder: '/Users/me/code/cowork/docs', answerable: false, inside: 'mindsdb/cowork' }),
+    ] }))} />);
+    const path = within(screen.getByTestId('hosted-chat')).getByText('/Users/me/code/cowork/docs');
+    expect(path.tagName).toBe('CODE');
+    expect(path.parentElement).toHaveTextContent('Waiting to trust /Users/me/code/cowork/docs, inside mindsdb/cowork, and 2 more folders');
   });
 
   it('gives its Chat no terminal prompt line for any other state', () => {

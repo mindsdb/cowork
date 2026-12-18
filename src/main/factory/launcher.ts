@@ -364,6 +364,8 @@ export interface FactoryLauncherDeps {
     readonly gitRoots: (folder: string, env: Readonly<Record<string, string>>) => Promise<GitRoots | null>;
     readonly record: (configFile: string, roots: readonly string[]) => Promise<TrustWrite>;
     readonly files?: ConfigFiles;
+    /* The platform `record` writes on, process.platform when absent. */
+    readonly platform?: NodeJS.Platform;
   };
   readonly readPermissionKeys: (request: PermissionKeysRequest) => Promise<ClaudePermissionKeys>;
   readonly telemetryChoice: (env: Readonly<Record<string, string>>, hostedProjectId?: string) => Promise<TelemetryChoice>;
@@ -1595,7 +1597,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const readings = await readClaudeTrustFolders(trustWaitOrder(input), globalConfigFile, {
         gitRoots: (folder) => deps.claudeTrust.gitRoots(folder, env), realpath: deps.realpath, home, files: deps.claudeTrust.files,
       });
-      const waiting = readings && trustWaitFolders({ ...input, readings });
+      const waiting = readings && trustWaitFolders({ ...input, readings, platform: deps.claudeTrust.platform ?? process.platform });
       if (waiting) return waiting;
       diagnostic(LOGGER, 'WARNING', 'factory_claude_trust_wait_unread', { session_id: sessionId });
     } catch (error) {

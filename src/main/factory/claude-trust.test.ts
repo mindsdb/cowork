@@ -87,7 +87,7 @@ describe('trustRoot', () => {
 
   it('refuses a folder inside a repository that is not a checkout root, since Claude Code would trust the whole repository', async () => {
     const roots = { '/Users/me/src/repo/docs': { kind: 'repository', topLevel: '/Users/me/src/repo', commonDir: '/Users/me/src/repo/.git' } } as const;
-    expect(await trustRoot('/Users/me/src/repo/docs', deps(roots))).toEqual({ refused: 'inside_repository' });
+    expect(await trustRoot('/Users/me/src/repo/docs', deps(roots))).toEqual({ refused: 'inside_repository', inside: '/Users/me/src/repo' });
   });
 
   it('refuses a bare repository, which has no checkout root', async () => {
@@ -321,6 +321,19 @@ describe('readClaudeTrustFolders', () => {
     await writeFile(file, '{not json');
     expect(await readClaudeTrustFolders(['/Users/me/wt'], file, deps)).toBeNull();
   });
+
+  it('names the checkout a folder inside a repository sits inside, as git names it', async () => {
+    const file = join(dir, '.claude.json');
+    await writeFile(file, JSON.stringify({ projects: {} }));
+    const deps: TrustRootDeps = {
+      gitRoots: async () => ({ kind: 'repository', topLevel: '/Users/me/code/cowork', commonDir: '/Users/me/code/cowork/.git' }),
+      realpath: async (path) => path,
+      home: '/Users/me',
+    };
+    expect(await readClaudeTrustFolders(['/Users/me/code/cowork/docs'], file, deps)).toEqual([
+      { kind: 'no_root', refused: 'inside_repository', inside: '/Users/me/code/cowork' },
+    ]);
+  });
 });
 
 describe('trustWaitFolders', () => {
@@ -334,19 +347,19 @@ describe('trustWaitFolders', () => {
 
   it("names the working folder first, then each --add-dir folder in the launch's order, and only the working folder as working", () => {
     expect(trustWaitOrder(launch)).toEqual(['/w/app', '/w/api', '/w/web', '/Users/me/notes', '/Users/me/Library Pages']);
-    const named = trustWaitFolders({ ...launch, readings: Array(5).fill(NOT_TRUSTED) });
+    const named = trustWaitFolders({ ...launch, platform: 'darwin', readings: Array(5).fill(NOT_TRUSTED) });
     expect(named?.map((entry) => [entry.folder, entry.working])).toEqual([
       ['/w/app', true], ['/w/api', false], ['/w/web', false], ['/Users/me/notes', false], ['/Users/me/Library Pages', false],
     ]);
   });
 
   it('leaves out each folder whose root Claude Code trusts after the write', () => {
-    const named = trustWaitFolders({ ...launch, readings: [TRUSTED, NOT_TRUSTED, TRUSTED, TRUSTED, NOT_TRUSTED] });
+    const named = trustWaitFolders({ ...launch, platform: 'darwin', readings: [TRUSTED, NOT_TRUSTED, TRUSTED, TRUSTED, NOT_TRUSTED] });
     expect(named?.map((entry) => entry.folder)).toEqual(['/w/api', '/Users/me/Library Pages']);
   });
 
   it("names a worktree by its resource and an extra folder by its path, each with its last part, and marks the Project's Library folder", () => {
-    expect(trustWaitFolders({ ...launch, readings: [TRUSTED, NOT_TRUSTED, TRUSTED, NOT_TRUSTED, NOT_TRUSTED] })).toEqual([
+    expect(trustWaitFolders({ ...launch, platform: 'darwin', readings: [TRUSTED, NOT_TRUSTED, TRUSTED, NOT_TRUSTED, NOT_TRUSTED] })).toEqual([
       { kind: 'repository', target: 'res_2', name: 'api', folder: '/w/api', library: false, working: false, answerable: true },
       { kind: 'extra_folder', target: '/Users/me/notes', name: 'notes', folder: '/Users/me/notes', library: false, working: false, answerable: true },
       {
@@ -357,37 +370,47 @@ describe('trustWaitFolders', () => {
   });
 
   it('names a working folder the person declined as one the Project answers: Claude Code asks for it in the tab', () => {
-    const [working] = trustWaitFolders({ ...launch, readings: [NOT_TRUSTED, TRUSTED, TRUSTED, TRUSTED, TRUSTED] }) ?? [];
+    const [working] = trustWaitFolders({ ...launch, platform: 'darwin', readings: [NOT_TRUSTED, TRUSTED, TRUSTED, TRUSTED, TRUSTED] }) ?? [];
     expect(working).toEqual({ kind: 'repository', target: 'res_1', name: 'app', folder: '/w/app', library: false, working: true, answerable: true });
   });
 
   it('names a folder inside a repository, or any folder with no root, as one only the tab answers', () => {
-    const inside: ClaudeTrustReading = { kind: 'no_root', refused: 'inside_repository' };
+    const inside: ClaudeTrustReading = { kind: 'no_root', refused: 'inside_repository', inside: '/Users/me/src/api' };
     const home: ClaudeTrustReading = { kind: 'no_root', refused: 'not_allowed' };
-    const named = trustWaitFolders({ ...launch, readings: [TRUSTED, inside, TRUSTED, home, TRUSTED] });
+    const named = trustWaitFolders({ ...launch, platform: 'darwin', readings: [TRUSTED, inside, TRUSTED, home, TRUSTED] });
     expect(named?.map((entry) => [entry.folder, entry.answerable])).toEqual([['/w/api', false], ['/Users/me/notes', false]]);
+    /* Only the folder inside a repository names the checkout it sits inside. */
+    expect(named?.map((entry) => entry.inside)).toEqual(['/Users/me/src/api', undefined]);
+    expect(named?.[1]).not.toHaveProperty('inside');
+  });
+
+  it('answers no folder on Windows, where Cowork records no lasting trust, so Answer never starts the agent into the same prompt', () => {
+    const readings = Array(5).fill(NOT_TRUSTED);
+    expect(trustWaitFolders({ ...launch, platform: 'darwin', readings })?.map((entry) => entry.answerable)).toEqual(Array(5).fill(true));
+    expect(trustWaitFolders({ ...launch, platform: 'linux', readings })?.map((entry) => entry.answerable)).toEqual(Array(5).fill(true));
+    expect(trustWaitFolders({ ...launch, platform: 'win32', readings })?.map((entry) => entry.answerable)).toEqual(Array(5).fill(false));
   });
 
   it('names a worktree of no known resource by its path, as one only the tab answers, and sends no list when that path is past a target', () => {
     const own = { ...launch, worktrees: [{ path: '/Users/me/project', resourceId: null }] as const, extraFolders: [] };
-    expect(trustWaitFolders({ ...own, readings: [NOT_TRUSTED] })).toEqual([
+    expect(trustWaitFolders({ ...own, platform: 'darwin', readings: [NOT_TRUSTED] })).toEqual([
       { kind: 'repository', target: '/Users/me/project', name: 'project', folder: '/Users/me/project', library: false, working: true, answerable: false },
     ]);
     const long = '/' + 'a'.repeat(CLAUDE_TRUST_TARGET_MAX_CHARS);
-    expect(trustWaitFolders({ ...own, worktrees: [{ path: long, resourceId: null }], readings: [NOT_TRUSTED] })).toBeNull();
-    expect(trustWaitFolders({ ...own, worktrees: [{ path: long, resourceId: 'res_9' }], readings: [NOT_TRUSTED] })).toHaveLength(1);
+    expect(trustWaitFolders({ ...own, platform: 'darwin', worktrees: [{ path: long, resourceId: null }], readings: [NOT_TRUSTED] })).toBeNull();
+    expect(trustWaitFolders({ ...own, platform: 'darwin', worktrees: [{ path: long, resourceId: 'res_9' }], readings: [NOT_TRUSTED] })).toHaveLength(1);
   });
 
   it('names at most CLAUDE_TRUST_WAIT_FOLDERS_MAX folders, the first ones', () => {
     const extraFolders = Array.from({ length: CLAUDE_TRUST_WAIT_FOLDERS_MAX + 4 }, (_, at) => `/Users/me/f${at}`);
-    const named = trustWaitFolders({ ...launch, extraFolders, readings: Array(3 + extraFolders.length).fill(NOT_TRUSTED) });
+    const named = trustWaitFolders({ ...launch, platform: 'darwin', extraFolders, readings: Array(3 + extraFolders.length).fill(NOT_TRUSTED) });
     expect(CLAUDE_TRUST_WAIT_FOLDERS_MAX).toBe(81);
     expect(named).toHaveLength(CLAUDE_TRUST_WAIT_FOLDERS_MAX);
     expect(named?.at(-1)?.folder).toBe(`/Users/me/f${CLAUDE_TRUST_WAIT_FOLDERS_MAX - 4}`);
   });
 
   it('throws on readings that are not one per folder', () => {
-    expect(() => trustWaitFolders({ ...launch, readings: [NOT_TRUSTED] })).toThrow();
-    expect(() => trustWaitFolders({ ...launch, readings: Array(6).fill(NOT_TRUSTED) })).toThrow();
+    expect(() => trustWaitFolders({ ...launch, platform: 'darwin', readings: [NOT_TRUSTED] })).toThrow();
+    expect(() => trustWaitFolders({ ...launch, platform: 'darwin', readings: Array(6).fill(NOT_TRUSTED) })).toThrow();
   });
 });

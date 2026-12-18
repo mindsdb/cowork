@@ -557,9 +557,12 @@ describe('the snapshot', () => {
     ] }).sessions[0].line_args;
     expect(read({ trust_folder: folder, more_folders: 2 })).toMatchObject({ trust_folder: folder, more_folders: 2 });
     expect(read({ trust_folder: folder })).toMatchObject({ trust_folder: folder, more_folders: 0 });
+    /* A folder inside a repository names the repository; a folder outside one has no `inside` at all. */
+    expect(read({ trust_folder: { ...folder, inside: 'mindsdb/cowork' } }).trust_folder).toEqual({ ...folder, inside: 'mindsdb/cowork' });
+    expect(read({ trust_folder: folder }).trust_folder).not.toHaveProperty('inside');
     expect(read({})).toMatchObject({ trust_folder: null, more_folders: 0 });
     expect(read({ trust_folder: { ...folder, kind: 'library' }, more_folders: 1 }).trust_folder).toBeNull();
-    for (const malformed of [{ ...folder, answerable: 'yes' }, { ...folder, name: 7 }, 'mindsdb/anton']) {
+    for (const malformed of [{ ...folder, answerable: 'yes' }, { ...folder, name: 7 }, { ...folder, inside: 7 }, 'mindsdb/anton']) {
       expect(() => read({ trust_folder: malformed }), JSON.stringify(malformed)).toThrow(MalformedBody);
     }
     expect(() => read({ trust_folder: folder, more_folders: -1 })).toThrow(MalformedBody);

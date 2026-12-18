@@ -835,11 +835,13 @@ export type ClaudeTrustRootRefusal = typeof CLAUDE_TRUST_ROOT_REFUSALS[number];
 
 /* Desktop main's answer for one folder: whether Claude Code, as the login
    shell's environment configures it, already trusts the folder, or why no
-   trust can be recorded for it. */
+   trust can be recorded for it. A folder inside a repository names, as
+   `inside`, the checkout's folder it sits inside, as git names it. */
 export type ClaudeTrustReading =
   | { readonly kind: 'trusted' }
   | { readonly kind: 'not_trusted' }
-  | { readonly kind: 'no_root'; readonly refused: ClaudeTrustRootRefusal };
+  | { readonly kind: 'no_root'; readonly refused: Exclude<ClaudeTrustRootRefusal, 'inside_repository'> }
+  | { readonly kind: 'no_root'; readonly refused: 'inside_repository'; readonly inside: string };
 
 /* The refusals desktop main's own Library folder check answers:
    library_folder_memory_folder when the folder is, holds or sits inside

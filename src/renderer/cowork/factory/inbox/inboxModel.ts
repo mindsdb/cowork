@@ -573,9 +573,11 @@ function trustWaitFolder(value: unknown): ClaudeTrustWaitFolder | null {
   const folder = record(value);
   const kind = known(CLAUDE_TRUST_TARGET_KINDS, text(folder.kind));
   if (kind === null) return null;
+  const inside = optionalText(folder.inside);
   return {
     kind, target: text(folder.target), name: text(folder.name), folder: text(folder.folder),
     library: boolean(folder.library), working: boolean(folder.working), answerable: boolean(folder.answerable),
+    ...(inside === null ? {} : { inside }),
   };
 }
 

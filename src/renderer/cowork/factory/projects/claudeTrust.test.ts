@@ -6,7 +6,7 @@ vi.mock('../../../platform/host', async (original) => ({
 }));
 
 import {
-  CLAUDE_TRUST_TARGET_UNKNOWN, FACTORY_PROJECT_CLAUDE_TRUST_PATH, type ClaudeTrustAnswers, type ClaudeTrustTarget,
+  CLAUDE_TRUST_SESSION_UNKNOWN, CLAUDE_TRUST_TARGET_UNKNOWN, FACTORY_PROJECT_CLAUDE_TRUST_PATH, type ClaudeTrustAnswers, type ClaudeTrustTarget,
 } from '../../../../shared/factory-contract';
 import type { ClaudeTrustReading } from '../../../../shared/factory-launch';
 import {
@@ -33,7 +33,7 @@ function sidecar(reply: (method: string, body: unknown) => Response | Promise<Re
     const method = init?.method ?? 'GET';
     const body = init?.body === undefined ? undefined : JSON.parse(String(init.body));
     sent.push({ method, url: String(input), body });
-    if (String(input) !== URL_ALPHA) throw new Error(`Unexpected ${method} ${String(input)}`);
+    if (String(input) !== URL_ALPHA && String(input) !== `${URL_ALPHA}?session_id=n1`) throw new Error(`Unexpected ${method} ${String(input)}`);
     return reply(method, body);
   });
   return sent;
@@ -54,6 +54,22 @@ describe('the trust route client', () => {
     const answers = await readClaudeTrustAnswers({ projectId: 'alpha', signal: new AbortController().signal });
     expect(answers).toEqual(listed([{ kind: 'repository', target: 'api-1', trusted: false }]));
     expect(sent).toEqual([{ method: 'GET', url: URL_ALPHA, body: undefined }]);
+  });
+
+  it("reads only the folders an agent waits on with the agent's session", async () => {
+    const sent = sidecar(() => Response.json(listed([], [WEB])));
+    expect(await readClaudeTrustAnswers({ projectId: 'alpha', sessionId: 'n1', signal: new AbortController().signal })).toEqual(listed([], [WEB]));
+    expect(sent).toEqual([{ method: 'GET', url: `${URL_ALPHA}?session_id=n1`, body: undefined }]);
+  });
+
+  /* One read per refusal code the route answers. An agent that no longer
+     waits on its launch reads as failed: Answer read again finds it. */
+  it.each<[string, string, ClaudeTrustFailure]>([
+    ['project', 'project_not_found', 'gone'],
+    ['session', CLAUDE_TRUST_SESSION_UNKNOWN, 'failed'],
+  ])("reads the %s refusal of an agent's read", async (_case, detail, failure) => {
+    sidecar(() => Response.json({ detail }, { status: 404 }));
+    expect(await failureOf(readClaudeTrustAnswers({ projectId: 'alpha', sessionId: 'n1', signal: new AbortController().signal }))).toBe(failure);
   });
 
   it.each([
@@ -126,7 +142,7 @@ describe('claudeTrustRows', () => {
   });
 
   it('marks a folder with no lasting trust as asked each session, with the reason', () => {
-    const rows = claudeTrustRows(listed([], [API, DOCS]), [{ kind: 'not_trusted' }, { kind: 'no_root', refused: 'inside_repository' }]);
+    const rows = claudeTrustRows(listed([], [API, DOCS]), [{ kind: 'not_trusted' }, { kind: 'no_root', refused: 'inside_repository', inside: '/Users/me/code/app' }]);
     expect(rows[1].state).toEqual({ kind: 'per_session', refused: 'inside_repository' });
   });
 

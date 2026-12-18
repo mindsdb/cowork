@@ -34,15 +34,16 @@ const ANTON: ClaudeTrustWaitFolder = {
 
 let answers: ClaudeTrustAnswer[];
 let refuseSave: boolean;
-let sent: { method: string; body: unknown }[];
+let sent: { method: string; url: string; body: unknown }[];
 
 /* The sidecar's trust route for Project p1, which holds one repository. */
 function sidecar() {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    if (String(input) !== TRUST_URL) throw new Error(`Unexpected ${String(input)}`);
+    const url = String(input);
+    if (url !== TRUST_URL && url !== `${TRUST_URL}?session_id=n1`) throw new Error(`Unexpected ${url}`);
     const method = init?.method ?? 'GET';
     const body = init?.body === undefined ? undefined : JSON.parse(String(init.body)) as { answers: ClaudeTrustAnswer[] };
-    sent.push({ method, body });
+    sent.push({ method, url, body });
     if (method === 'PUT' && refuseSave) {
       return Response.json({ detail: { code: 'claude_trust_target_unknown', kind: 'repository', target: 'anton-1' } }, { status: 422 });
     }
@@ -107,6 +108,10 @@ describe('ClaudeTrustWaitQuestion', () => {
     ]);
     expect(startAgain).toHaveBeenCalledOnce();
     expect(startAgain).toHaveBeenCalledWith('n1');
+    /* Each read lists only the folders the agent waits on; the save names the Project alone. */
+    expect(sent.map((request) => [request.method, request.url])).toEqual([
+      ['GET', `${TRUST_URL}?session_id=n1`], ['PUT', TRUST_URL], ['GET', `${TRUST_URL}?session_id=n1`],
+    ]);
   });
 
   it('starts nothing when the save is refused, and reads the folders again', async () => {

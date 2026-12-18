@@ -107,6 +107,8 @@
     "waitingOnTrust": "Answer the trust prompt in its terminal",
     "waitingToTrust": "Waiting to trust {folder}",
     "waitingToTrustMore": "{count, plural, one {Waiting to trust {folder} and # more folder} other {Waiting to trust {folder} and # more folders}}",
+    "waitingToTrustInside": "Waiting to trust {folder}, inside {repository}",
+    "waitingToTrustInsideMore": "{count, plural, one {Waiting to trust {folder}, inside {repository}, and # more folder} other {Waiting to trust {folder}, inside {repository}, and # more folders}}",
     "waitingOnSetup": "Finish Claude Code’s setup in its terminal",
     "waitingOnApproval": "Approve your organization’s managed settings in its terminal",
     "waitingOutside": "Waits for {reason}",

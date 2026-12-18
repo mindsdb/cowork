@@ -107,6 +107,8 @@
     "waitingOnTrust": "Rispondi alla richiesta di attendibilità nel suo terminale",
     "waitingToTrust": "In attesa di considerare attendibile {folder}",
     "waitingToTrustMore": "{count, plural, one {In attesa di considerare attendibili {folder} e # altra cartella} other {In attesa di considerare attendibili {folder} e altre # cartelle}}",
+    "waitingToTrustInside": "In attesa di considerare attendibile {folder}, in {repository}",
+    "waitingToTrustInsideMore": "{count, plural, one {In attesa di considerare attendibili {folder}, in {repository}, e # altra cartella} other {In attesa di considerare attendibili {folder}, in {repository}, e altre # cartelle}}",
     "waitingOnSetup": "Completa la configurazione di Claude Code nel suo terminale",
     "waitingOnApproval": "Approva le impostazioni gestite della tua organizzazione nel suo terminale",
     "waitingOutside": "Attende {reason}",

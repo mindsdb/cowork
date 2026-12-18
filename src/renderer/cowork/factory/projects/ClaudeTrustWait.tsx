@@ -20,6 +20,8 @@ export function answersTrustWait(folder: ClaudeTrustWaitFolder | null): folder i
  * folder-trust prompt: the Project's trust question in its wait form, whose
  * Save records the answers and asks desktop main to start the agent again
  * in its Terminal, so Cowork writes the trust before Claude Code starts.
+ * It lists only the folders the agent waits on that the question answers
+ * (readClaudeTrustAnswers with the agent's session).
  * Desktop main reads the agent's row again at that call and starts nothing
  * once the agent got past the prompt. Nothing starts without the Save. The
  * dialog shows once the Project's folders are read, or with why they
@@ -31,7 +33,7 @@ export function ClaudeTrustWaitQuestion({ projectId, sessionId, agentName, onClo
   agentName: string;
   onClose: () => void;
 }) {
-  const trust = useClaudeTrust(projectId, { active: true });
+  const trust = useClaudeTrust(projectId, { active: true, sessionId });
   const { load } = trust;
   if (load.kind !== 'ready' && load.kind !== 'failed') return null;
   return <ClaudeTrustQuestion

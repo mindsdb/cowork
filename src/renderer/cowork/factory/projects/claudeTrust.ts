@@ -19,9 +19,13 @@ export const CLAUDE_TRUST_MARKER = 'claude-folder-trust';
    reader of the Project's answers reads them again. */
 export const CLAUDE_TRUST_CHANGED_EVENT = 'anton:claude-trust-changed';
 
-function routeUrl(projectId: string): string {
+/* The route of the Project's answers; with `sessionId`, the read lists only
+   the folders that agent waits to trust and the question answers. */
+function routeUrl(projectId: string, sessionId?: string): string {
   const path = FACTORY_PROJECT_CLAUDE_TRUST_PATH.replace('{project_id}', encodeURIComponent(projectId));
-  return new URL(path, new URL(BASE, window.location.href)).href;
+  const url = new URL(path, new URL(BASE, window.location.href));
+  if (sessionId !== undefined) url.searchParams.set('session_id', sessionId);
+  return url.href;
 }
 
 function flag(value: unknown): boolean {
@@ -61,7 +65,9 @@ export function parseClaudeTrustAnswers(body: unknown): ClaudeTrustAnswers {
    drew. `gone` is the route's 404 for a Project that no longer exists.
    `access` is a 401 or 403, which a window that isn't the signed-in Cowork
    window gets. `failed` is everything else: another status, a body the
-   contract doesn't name, a network failure. */
+   contract doesn't name, a network failure, and the read's 404 for an agent
+   that no longer waits on its launch (CLAUDE_TRUST_SESSION_UNKNOWN), which
+   Answer read again finds. */
 export type ClaudeTrustFailure = 'refused' | 'gone' | 'access' | 'failed';
 
 export class ClaudeTrustError extends Error {
@@ -82,10 +88,10 @@ async function failureOf(response: Response): Promise<ClaudeTrustFailure> {
   }
 }
 
-async function call(projectId: string, init: RequestInit): Promise<ClaudeTrustAnswers> {
+async function call(url: string, init: RequestInit): Promise<ClaudeTrustAnswers> {
   let response: Response;
   try {
-    response = await authFetch(routeUrl(projectId), init);
+    response = await authFetch(url, init);
   } catch (error) {
     if (init.signal?.aborted) throw error;
     throw new ClaudeTrustError('failed');
@@ -98,8 +104,13 @@ async function call(projectId: string, init: RequestInit): Promise<ClaudeTrustAn
   }
 }
 
-export function readClaudeTrustAnswers({ projectId, signal }: { projectId: string; signal: AbortSignal }): Promise<ClaudeTrustAnswers> {
-  return call(projectId, { method: 'GET', signal });
+/* The Project's folders and answers. With `sessionId`, the folders are
+   only those that agent waits to trust and the question answers, in the
+   order its spawn named them, as Answer's wait form lists them. */
+export function readClaudeTrustAnswers({ projectId, sessionId, signal }: {
+  projectId: string; sessionId?: string; signal: AbortSignal;
+}): Promise<ClaudeTrustAnswers> {
+  return call(routeUrl(projectId, sessionId), { method: 'GET', signal });
 }
 
 /* Save: each answer replaces its target's earlier one, and targets the body
@@ -108,7 +119,7 @@ export function readClaudeTrustAnswers({ projectId, signal }: { projectId: strin
 export async function saveClaudeTrustAnswers({ projectId, answers }: {
   projectId: string; answers: readonly ClaudeTrustAnswer[];
 }): Promise<ClaudeTrustAnswers> {
-  const saved = await call(projectId, {
+  const saved = await call(routeUrl(projectId), {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answers }),
   });
   window.dispatchEvent(new CustomEvent(CLAUDE_TRUST_CHANGED_EVENT, { detail: projectId }));

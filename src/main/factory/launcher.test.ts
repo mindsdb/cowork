@@ -1520,6 +1520,25 @@ describe('a launch on a yes', () => {
         expect(h.order.indexOf('recordTrust')).toBeLessThan(h.order.indexOf('fork'));
       });
 
+      it('names the checkout an extra folder inside a repository sits inside, as one only the tab answers', async () => {
+        const NOTES_REPO = '/Users/me/src/notes';
+        const h = harness({
+          trustWait: true, trustedRoots: [REPO_A, REPO_B], answer: { extra_folders: [NOTES] },
+          gitRoots: (folder) => (folder === NOTES ? { kind: 'repository', topLevel: NOTES_REPO, commonDir: `${NOTES_REPO}/.git` } : twoRepos(folder)),
+        });
+        expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+        expect(spawnRow(h).trust_folders).toEqual([
+          { kind: 'extra_folder', target: NOTES, name: 'notes', folder: NOTES, library: false, working: false, answerable: false, inside: NOTES_REPO },
+        ]);
+      });
+
+      it('names no folder the question answers on Windows, where Cowork records no lasting trust', async () => {
+        const h = harness({ trustWait: true, gitRoots: twoRepos, answer: { extra_folders: [NOTES] } });
+        const windows = { ...h.deps, claudeTrust: { ...h.deps.claudeTrust, platform: 'win32' as const } };
+        expect((await createFactoryLauncher(windows).launch('ask_1')).ok).toBe(true);
+        expect(spawnRow(h).trust_folders?.map((folder: { folder: string; answerable: boolean }) => [folder.folder, folder.answerable])).toEqual([[WORKTREE, false], [OTHER_WORKTREE, false], [NOTES, false]]);
+      });
+
       it('sends no list to a sidecar without the marker, and reads nothing for it', async () => {
         const h = harness({ gitRoots: twoRepos, answer: { extra_folders: [NOTES] } });
         expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);

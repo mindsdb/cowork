@@ -689,6 +689,13 @@ describe('a Claude Code agent waiting on its folder-trust prompt', () => {
     expect(line(waiting({}, DOCS))).toEqual(Array(2).fill('Waiting to trust /Users/me/code/cowork/docs'));
   });
 
+  it('names the repository a folder sits inside, as the sidecar names it', () => {
+    const docs = { ...DOCS, inside: 'mindsdb/cowork' };
+    expect(line(waiting({}, docs))).toEqual(Array(2).fill('Waiting to trust /Users/me/code/cowork/docs, inside mindsdb/cowork'));
+    expect(terminalPromptLine(t, waiting({}, docs, 2)))
+      .toBe('Waiting to trust /Users/me/code/cowork/docs, inside mindsdb/cowork, and 2 more folders');
+  });
+
   it("keeps today's line for a Claude Code row whose spawn named no folder, and for a Codex row", () => {
     expect(line(waiting({}, null))).toEqual(Array(2).fill('Answer the trust prompt in its terminal'));
     expect(line(waiting({ harness: 'codex_tab' }))).toEqual(Array(2).fill('Answer the trust prompt in its terminal'));

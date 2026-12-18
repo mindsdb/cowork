@@ -86,7 +86,13 @@ export type GitRoots =
   | { readonly kind: 'not_repository' }
   | { readonly kind: 'repository'; readonly topLevel: string; readonly commonDir: string };
 
-export type TrustRoot = { readonly root: string } | { readonly refused: ClaudeTrustRootRefusal };
+/* The root Claude Code keys a folder's trust on, or why there is none. A
+   folder inside a repository names, as `inside`, the checkout's folder it
+   sits inside, as git names it (GitRoots.topLevel). */
+export type TrustRoot =
+  | { readonly root: string }
+  | { readonly refused: Exclude<ClaudeTrustRootRefusal, 'inside_repository'> }
+  | { readonly refused: 'inside_repository'; readonly inside: string };
 
 export interface TrustRootDeps {
   gitRoots(folder: string): Promise<GitRoots | null>;
@@ -120,7 +126,7 @@ export async function trustRoot(folder: string, deps: TrustRootDeps): Promise<Tr
   if (roots.kind === 'not_repository') {
     root = real;
   } else {
-    if (await deps.realpath(roots.topLevel) !== real) return { refused: 'inside_repository' };
+    if (await deps.realpath(roots.topLevel) !== real) return { refused: 'inside_repository', inside: roots.topLevel };
     const commonDir = await deps.realpath(roots.commonDir);
     if (basename(commonDir) !== '.git') return { refused: 'no_checkout_root' };
     root = dirname(commonDir);
@@ -255,6 +261,12 @@ async function takeLock(lockPath: string, deps: TrustWriteDeps): Promise<boolean
   }
 }
 
+/* Whether Cowork records Claude Code's lasting trust on `platform`: not on
+   Windows, where the spelling of Claude Code's project keys is unverified. */
+export function recordsClaudeTrustOn(platform: NodeJS.Platform): boolean {
+  return platform !== 'win32';
+}
+
 /* Sets `projects[root].hasTrustDialogAccepted` to true in `configFile` for
    each of `roots`, and changes nothing else in the file. It reads the file
    again under Claude Code's lock, writes a new file beside it with the same
@@ -262,7 +274,7 @@ async function takeLock(lockPath: string, deps: TrustWriteDeps): Promise<boolean
 export async function recordClaudeTrust(
   configFile: string, roots: readonly string[], deps: TrustWriteDeps = diskTrustWrites,
 ): Promise<TrustWrite> {
-  if (deps.platform === 'win32') return { kind: 'skipped', reason: 'platform' };
+  if (!recordsClaudeTrustOn(deps.platform)) return { kind: 'skipped', reason: 'platform' };
   const before = await readProjects(configFile, deps.files);
   if (before.kind !== 'read') return { kind: 'skipped', reason: before.kind };
   const missing = [...new Set(roots)].filter((root) => !trusted(before.projects, root));
@@ -312,7 +324,7 @@ export async function readClaudeTrustFolders(
   const byRoot = new Map(roots.map((root, i) => [root, marks[i]]));
   return found.map((entry): ClaudeTrustReading => ('root' in entry
     ? { kind: byRoot.get(entry.root) ? 'trusted' : 'not_trusted' }
-    : { kind: 'no_root', refused: entry.refused }));
+    : { kind: 'no_root', ...entry }));
 }
 
 /* One of a launch's worktrees: its path and the Project's resource it is a
@@ -350,16 +362,20 @@ function lastPart(folder: string): string {
    resource of names its path, which no answer reaches. The Project's trust
    question answers a folder with a root and a target, the working folder
    too, whose repository the person may have declined. A folder with no root
-   gets no lasting trust, so only the tab answers it. Each name is the
-   folder's last part: a launch holds no resource's name. null when a folder
-   with no target is longer than a target may be, so no list goes rather
-   than one the sidecar refuses. */
+   gets no lasting trust, so only the tab answers it, and one inside a
+   repository names that checkout's folder as `inside`. On `platform`, where
+   Cowork records no lasting trust (recordsClaudeTrustOn), the question
+   answers no folder: a Save there would start the agent again into the same
+   prompt. Each name is the folder's last part: a launch holds no resource's
+   name. null when a folder with no target is longer than a target may be,
+   so no list goes rather than one the sidecar refuses. */
 export function trustWaitFolders(
-  input: TrustWaitInput & { readonly readings: readonly ClaudeTrustReading[] },
+  input: TrustWaitInput & { readonly readings: readonly ClaudeTrustReading[]; readonly platform: NodeJS.Platform },
 ): ClaudeTrustWaitFolder[] | null {
   const order = trustWaitOrder(input);
   if (input.readings.length !== order.length) throw new Error('One trust reading is due for each folder of the launch');
   const libraryFolders = new Set(input.libraryFolders);
+  const records = recordsClaudeTrustOn(input.platform);
   const waiting: ClaudeTrustWaitFolder[] = [];
   for (const [at, folder] of order.entries()) {
     const reading = input.readings[at];
@@ -374,7 +390,8 @@ export function trustWaitFolders(
       folder,
       library: libraryFolders.has(folder),
       working: at === 0,
-      answerable: reading.kind === 'not_trusted' && target !== null,
+      answerable: records && reading.kind === 'not_trusted' && target !== null,
+      ...(reading.kind === 'no_root' && reading.refused === 'inside_repository' ? { inside: reading.inside } : {}),
     });
   }
   return waiting.slice(0, CLAUDE_TRUST_WAIT_FOLDERS_MAX);

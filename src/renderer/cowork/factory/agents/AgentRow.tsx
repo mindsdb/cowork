@@ -83,6 +83,7 @@ import {
   type StopLineAction,
 } from './agentsLabels';
 import { canDeleteRecords, coordinatorOf, type AgentsAttempt, type RowStep } from './agentsModel';
+import { terminalPromptText } from './terminalPromptText';
 import type { AttemptEnd } from './attemptReasons';
 import './agents-list.css';
 
@@ -315,6 +316,8 @@ export function AgentRow({
     : stateLine(t, inbox, agent, now, i18n.language);
   /* A line that only repeats the state's word, as a plain "Failed" does, adds nothing under it. */
   const line = ownLine === state.word ? null : ownLine;
+  /* A prompt's line, which no tray line replaces, sets a trust wait's folder path in code type. */
+  const lineText = terminalPromptText(t, agent) ?? line;
   const tone: LineTone = readingSince ? 'progress' : lineTone(agent.line_code);
   /* The tray line, about the user's own send, wins over the page an Anton
      agent wrote last. */
@@ -381,7 +384,7 @@ export function AgentRow({
     {tools && <span className="factory-agents__line text-ink-2">{tools}</span>}
     {page ? <PageLine page={page} projectId={agent.project_id} onOpenPage={onOpenPage} />
       : line && <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-        <span className={cn('factory-agents__line', TONE_INK[tone])} data-tray-reading={readingSince ? '' : undefined}>{line}</span>
+        <span className={cn('factory-agents__line', TONE_INK[tone])} data-tray-reading={readingSince ? '' : undefined}>{lineText}</span>
         {answerFolder && <Button size="xs" className="shrink-0" aria-label={factoryT('claudeTrust.row.answerLabel', { name: answerFolder.name })}
           onClick={() => setAnswering(true)}>{factoryT('claudeTrust.row.answer')}</Button>}
         {lineAction && <StopLineButton action={lineAction} state={stopState} onStop={options => { void stopNow(options); }} />}

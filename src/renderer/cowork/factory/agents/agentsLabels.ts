@@ -14,6 +14,7 @@ import { modelName } from '../agent/agentPage';
 import type { AgentLatestPage, ClaudeTrustWaitFolder, SessionState } from '../../../../shared/factory-contract';
 import { host } from '../../../platform/host';
 import { displayFolder } from '../../terminal/userTerminalLabels';
+import { TEXT_SLOT } from '../../lib/textSlot';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
 import { dateTitle, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, waitsElsewhere, type Translate } from '../inbox/inboxLabels';
@@ -265,24 +266,45 @@ export function trustWaitFolder(row: PromptRow | null): ClaudeTrustWaitFolder | 
   return row !== null && row.harness === 'claude_code' && row.line_code === 'waiting_on_trust' ? row.line_args.trust_folder : null;
 }
 
-/* "Waiting to trust mindsdb/anton", or "… and 2 more folders". A folder the
-   Project's trust question can't answer reads as its path, since its name is
-   only the path's last part. */
-function trustWaitLine(t: Translate, folder: ClaudeTrustWaitFolder, more: number): string {
-  const name = folder.answerable ? folder.name : displayFolder(folder.folder, host.homeDir);
-  return more > 0 ? t('line.waitingToTrustMore', { folder: name, count: more }) : t('line.waitingToTrust', { folder: name });
+/* A trust wait's line, with TEXT_SLOT where the folder goes: "Waiting to
+   trust mindsdb/anton", or "… and 2 more folders". A folder the Project's
+   trust question can't answer reads as its path (`path`), since its name is
+   only the path's last part, and one inside a repository adds the
+   repository the sidecar names (ClaudeTrustWaitFolder.inside): "Waiting to
+   trust ~/code/cowork/docs, inside mindsdb/cowork". */
+export interface TrustWaitLine {
+  readonly words: string;
+  readonly folder: string;
+  readonly path: boolean;
+}
+
+/* The line of a Claude Code agent at its folder-trust prompt whose spawn
+   named the folder (trustWaitFolder), or null for any other row. */
+export function trustWaitLine(t: Translate, row: PromptRow | null): TrustWaitLine | null {
+  const folder = trustWaitFolder(row);
+  if (row === null || folder === null) return null;
+  const more = row.line_args.more_folders;
+  const keys = folder.inside === undefined
+    ? { one: 'line.waitingToTrust', more: 'line.waitingToTrustMore' }
+    : { one: 'line.waitingToTrustInside', more: 'line.waitingToTrustInsideMore' };
+  return {
+    words: t(more > 0 ? keys.more : keys.one, { folder: TEXT_SLOT, count: more, repository: folder.inside }),
+    folder: folder.answerable ? folder.name : displayFolder(folder.folder, host.homeDir),
+    path: !folder.answerable,
+  };
 }
 
 /* The state line of an agent that waits on a prompt in its terminal that
-   opens no ask, as the Agents row and the agent's Chat show it; null for any
-   other line. A Claude Code agent at its folder-trust prompt names the
-   folder (trustWaitFolder). `t` is the `factoryAgents` translator. */
+   opens no ask, as plain text; null for any other line. A Claude Code agent
+   at its folder-trust prompt names the folder (trustWaitLine), which the
+   Agents row and the agent's Chat set in code type where it is a path
+   (TerminalPromptText). `t` is the `factoryAgents` translator. */
 export function terminalPromptLine(t: Translate, row: PromptRow | null): string | null {
   if (row === null) return null;
   switch (row.line_code) {
     case 'waiting_on_trust': {
-      const folder = trustWaitFolder(row);
-      return folder ? trustWaitLine(t, folder, row.line_args.more_folders) : t('line.waitingOnTrust');
+      const wait = trustWaitLine(t, row);
+      return wait ? wait.words.split(TEXT_SLOT).join(wait.folder) : t('line.waitingOnTrust');
     }
     case 'waiting_on_setup': return t('line.waitingOnSetup');
     case 'waiting_on_approval': return t('line.waitingOnApproval');

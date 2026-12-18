@@ -4076,6 +4076,11 @@ export const FACTORY_PROJECT_CLAUDE_TRUST_PATH = '/api/v1/factory/projects/{proj
 /* The 422 detail.code, and X-MindsHub-Error-Code, of a save that names a
    target the Project doesn't hold. The save stored nothing. */
 export const CLAUDE_TRUST_TARGET_UNKNOWN = 'claude_trust_target_unknown';
+/* The 404 detail of a read whose `session_id` query names no agent of the
+   Project with a tab on its newest launch. The read with `session_id` lists
+   only the folders that agent waits to trust and the question answers, in
+   the order its spawn named them. */
+export const CLAUDE_TRUST_SESSION_UNKNOWN = 'claude_trust_session_unknown';
 /* The most answers one PUT takes: every repository and extra folder a
    Project can list, and its Library folder. */
 export const CLAUDE_TRUST_ANSWERS_MAX = MAX_PROJECT_RESOURCES + EXTRA_FOLDERS_MAX + 1;
@@ -4157,7 +4162,12 @@ export const CLAUDE_TRUST_WAIT_FOLDER_MAX_CHARS = 32_768;
    the folder Claude Code asks about, `working` marks the launch's working
    folder, and `answerable` says whether the Project's trust question can
    answer it: false for a folder that gets no lasting trust, as one inside a
-   repository, which only the agent's terminal answers. */
+   repository, which only the agent's terminal answers. `inside` comes only
+   with a folder inside a repository's checkout: on the spawn receipt, the
+   checkout's folder as git names it (desktop main's trustRoot), and on the
+   row's line_args, the name the sidecar gives it in its place, the
+   Project's repository whose folder is that checkout, or the checkout's
+   last part. */
 export interface ClaudeTrustWaitFolder {
   readonly kind: ClaudeTrustTargetKind;
   readonly target: string;
@@ -4166,6 +4176,7 @@ export interface ClaudeTrustWaitFolder {
   readonly library: boolean;
   readonly working: boolean;
   readonly answerable: boolean;
+  readonly inside?: string;
 }
 /* cowork-server mirrors these routes and StartPrefill in
    cowork/factory/kind_pick_contract.py. */

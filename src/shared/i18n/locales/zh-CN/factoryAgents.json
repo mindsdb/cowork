@@ -107,6 +107,8 @@
     "waitingOnTrust": "请在其终端中回应信任提示",
     "waitingToTrust": "正在等待信任 {folder}",
     "waitingToTrustMore": "{count, plural, other {正在等待信任 {folder} 及另外 # 个文件夹}}",
+    "waitingToTrustInside": "正在等待信任 {repository} 中的 {folder}",
+    "waitingToTrustInsideMore": "{count, plural, other {正在等待信任 {repository} 中的 {folder} 及另外 # 个文件夹}}",
     "waitingOnSetup": "请在其终端中完成 Claude Code 的设置",
     "waitingOnApproval": "请在其终端中批准你所在组织的托管设置",
     "waitingOutside": "正在等待 {reason}",
