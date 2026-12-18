@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -2077,6 +2078,25 @@ describe("an agent's History", () => {
     await waitFor(() => expect(within(history()).getByRole('listitem'))
       .toHaveTextContent('Not pushed: this project’s GitHub connection can’t push to mindsdb/cowork.'));
     expect(second).toEqual([`/factory/answers?session_id=${AGENT.sessionId}`]);
+  });
+
+  it('reads no answers while a kept view hides it, and reads once when it shows again', async () => {
+    const reads = serveAnswers({ first: { asks: [permission], next_before: null } });
+    const inbox = (fileRead: number) => ({ ...loaded, load: { ...loaded.load, fileRead } });
+    const tab = (fileRead: number, visible: boolean) => <WorkspaceViewShownContext.Provider value={visible}>
+      <FactoryAgentTab {...props} inbox={inbox(fileRead)} receipt={AGENT} section="history" />
+    </WorkspaceViewShownContext.Provider>;
+    const { rerender } = render(tab(1, true));
+    await waitFor(() => expect(reads).toHaveLength(1));
+    rerender(tab(1, false));
+    rerender(tab(2, false));
+    rerender(tab(3, false));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(reads).toHaveLength(1);
+    rerender(tab(3, true));
+    await waitFor(() => expect(reads).toHaveLength(2));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(reads).toHaveLength(2);
   });
 
   it("reads no answers for the coordinator page's Terminal alone", async () => {

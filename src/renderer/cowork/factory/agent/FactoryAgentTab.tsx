@@ -46,6 +46,7 @@ import { ContinueCard } from './ContinueCard';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 import { HostedAgentChat } from './HostedAgentChat';
 import { HostedAgentComposer } from './HostedAgentComposer';
+import { useHeldWhileHidden } from '../workspace/workspaceViewContext';
 
 type Section = 'chat' | 'terminal' | 'messages' | 'history';
 type Outcome = 'ready' | 'error' | 'missing';
@@ -87,7 +88,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      each change the store reports. The coordinator page's Terminal alone
      shows no History, so it reads none. */
   const agentAsks = useMemo(() => inbox.asks.filter(ask => ask.session_id === sessionId), [inbox.asks, sessionId]);
-  const history = useAnswerHistory(terminalAlone ? null : { sessionId }, agentAsks, load.fileRead);
+  /* A kept tab that another view hides reads its answers once it shows again, not for each change it missed. */
+  const history = useAnswerHistory(terminalAlone ? null : { sessionId }, agentAsks, useHeldWhileHidden(load.fileRead));
   const historyCount = history.status === 'ready' ? String(history.answers.length) + (history.more ? '+' : '') : null;
   const mindsHubAccess = useMindsHubAccess(row?.project_id).get(sessionId);
   const accepted = receipt?.sessionId === sessionId ? receipt : null;
