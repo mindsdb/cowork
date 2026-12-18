@@ -35,10 +35,20 @@
 // {start}. On a phone, where Home shows the starts, `phoneFallback` takes its
 // place.
 //
+// `rule` (optional) is a line that goes with every request the person writes
+// under the mode, after `instruction`, and also when that line is left off
+// because they rewrote a placed example. It is a limit, not a description of
+// the request, so it fits whatever they asked. An example sent as written
+// doesn't get it: the example sets its own limits.
+//
+// `next` (optional, on a sample) names the next step its result offers in
+// place of the person's own data (nextSteps.js NEXT_STEP).
+//
 // `arrivals` (optional) are what a website link's `start` opens instead, for a
 // use case shown through its examples: each names the sample placed in the
 // box, ready to run, and the heading over it. A mode with them lists its
 // finished examples in the order of its samples.
+// A sample with `publicData: true` works on public data, not made-up data.
 // A sample with `refreshes: true` makes a report from public data that moves
 // on, so its result offers to keep it updated on a schedule.
 //
@@ -68,6 +78,42 @@ const REPORT_THAT_UPDATES = {
 const WHY_SALES_FELL = {
   label: 'Find out why sales fell',
   prompt: 'Create a realistic sample of 200 online store orders with a few problems in it, like duplicate orders and missing values. Check the data first and tell me what you fixed. Then find which region\'s sales fell most from one month to the next and why, and show the answer as a one-page report with a chart.',
+};
+
+const PROSPECT_BRIEF = {
+  label: 'Research a prospect and draft outreach',
+  prompt: 'Fernhill Freight is a made-up company for this example: a 900-person regional trucking and warehousing business in the US Midwest that is growing an e-commerce fulfillment line. Research what companies like it are dealing with right now, then write a one-page brief for a first conversation with their Head of Revenue Operations: what the company does, what is happening in its industry, likely priorities for this person, and two angles for a conversation. Then draft a short, personalized first email.',
+  // Also under Wide research, whose own-data offer it keeps.
+  ownData: true,
+};
+
+const LEAD_LIST = {
+  label: 'Build a ranked lead list',
+  prompt: 'Find 15 mid-sized companies in Germany that make industrial machinery and could need 3D-printed prototypes. Return a ranked spreadsheet with company, what they make, size, a fit score from 0 to 100, why they fit, and a source link. Don\'t invent contact details.',
+  // Also under Wide research, whose own-data offer it keeps.
+  ownData: true,
+};
+
+const NEW_LEADS = {
+  label: 'Find new leads and write the first email',
+  prompt: "Find three companies in the United States that announced a new warehouse or distribution center in the last 60 days, from public news. I sell Dockline, a made-up tool that books truck appointments at loading docks so drivers don't queue. For each company, say what was announced and on what date, link to the source, and write a first email under 90 words to its head of operations. Open with the news, say in one sentence what Dockline does and why it fits, and end with one easy question. Check every date against today. Start each with \"Hi there,\". Don't name or guess any person or email address, and leave out anything you can't find a source for. Make it a web page with the newest first and each email ready to copy. Don't send anything.",
+  ownData: false,
+  publicData: true,
+  next: 'for_what_i_sell',
+};
+
+const LAUNCH_EMAILS = {
+  label: 'Write a product launch in four emails',
+  prompt: "Write a four-email launch sequence for a made-up product: Morning Post, a coffee subscription. A bag of fresh beans arrives every month for $18, people can skip or pause any month, and the first bag is half price until the end of launch week. The readers signed up for news about it and haven't bought yet. Give each email one job: announce it, show how skipping works, answer the three questions people will ask, and remind them before the offer ends. Write each one out in full, in short paragraphs, under 120 words, plain and specific, with a greeting, a sign-off and one clear thing to click. Read them through once and fix any repeated or missing words. For each, give two subject lines, say which to test first and why, and the day to send it. Show it as a one-page preview where each email looks the way it would in an inbox and can be copied. Don't send anything.",
+  ownData: false,
+  next: 'for_my_product',
+};
+
+const UNANSWERED_EMAILS = {
+  label: 'Find the emails nobody answered',
+  prompt: "Create a realistic sample of 12 sales email threads from the last three weeks, with made-up people and companies: some answered, some still moving, and five where I wrote last and have heard nothing for five days or more. Find those five, put the most urgent first, and say in one line why each matters. Then write a short follow-up for each that picks up something said in its own thread and asks for one thing. List the threads you left alone and why. Write each follow-up out in full, as an email with a greeting and a sign-off. Make it a simple web page, laid out like a short document: one section for each follow-up with its reason above it and a button to copy it, then the threads left alone as a plain list. Don't send anything.",
+  ownData: false,
+  next: 'with_my_email',
 };
 
 export const TASK_MODES = [
@@ -176,6 +222,29 @@ export const TASK_MODES = [
         label: 'Build a marketing dashboard with filters',
         prompt: 'Build a marketing dashboard with spend, leads, cost per lead and conversion rate by channel over six months, with filters for channel and month that update every number and chart. Use sample data I can replace.',
       },
+    ],
+  },
+  {
+    id: 'email',
+    pillLabel: 'Email',
+    chipLabel: 'Email',
+    summary: 'Campaigns, first emails and follow-ups, ready for you to send.',
+    icon: 'mail',
+    placeholder: 'Who are you writing to, and why?',
+    instruction: 'Write the emails.',
+    rule: 'Before sending any email, show it to me and ask me first.',
+    samplesVariant: 'rows',
+    arrivals: {
+      prospecting: { sample: NEW_LEADS, heading: 'See your next customers found for you' },
+      marketing: { sample: LAUNCH_EMAILS, heading: 'See a whole email campaign written for you' },
+      'follow-ups': { sample: UNANSWERED_EMAILS, heading: 'See which emails need a follow-up' },
+    },
+    samples: [
+      NEW_LEADS,
+      LAUNCH_EMAILS,
+      UNANSWERED_EMAILS,
+      PROSPECT_BRIEF,
+      LEAD_LIST,
     ],
   },
   {
@@ -389,10 +458,7 @@ export const TASK_MODES = [
         prompt: "What's on my plate this week? Look through my recent Gmail and list my main work items with a priority and timing for each. Read only: don't send, delete or change anything.",
         plain: true,
       },
-      {
-        label: 'Research a prospect and draft outreach',
-        prompt: 'Fernhill Freight is a made-up company for this example: a 900-person regional trucking and warehousing business in the US Midwest that is growing an e-commerce fulfillment line. Research what companies like it are dealing with right now, then write a one-page brief for a first conversation with their Head of Revenue Operations: what the company does, what is happening in its industry, likely priorities for this person, and two angles for a conversation. Then draft a short, personalized first email.',
-      },
+      PROSPECT_BRIEF,
       {
         label: 'Coach me on a deal from a call transcript',
         prompt: 'Write a realistic sample sales call transcript (about a page, with speaker turns), then score the deal on budget, authority, need and timing with a quote as evidence for each, list the risks and open questions, suggest next steps, and draft the follow-up email. Afterwards I\'ll paste a real transcript.',
@@ -412,10 +478,7 @@ export const TASK_MODES = [
         prompt: 'Write a realistic sample set of lecture notes on the basics of contract law, then turn them into a study guide: key concepts, definitions in the exact wording from the notes, a glossary, and a 10-question practice quiz with answers. Save it as a document. Afterwards I\'ll attach my own slides.',
         plain: true,
       },
-      {
-        label: 'Build a ranked lead list',
-        prompt: 'Find 15 mid-sized companies in Germany that make industrial machinery and could need 3D-printed prototypes. Return a ranked spreadsheet with company, what they make, size, a fit score from 0 to 100, why they fit, and a source link. Don\'t invent contact details.',
-      },
+      LEAD_LIST,
     ],
   },
   {
@@ -473,6 +536,22 @@ export function resemblesSample(sample, text) {
     request they did not make), or `example` (the text is an example, which
     already says what it wants). `modeLine` is null when no mode applies. */
 export function modeMessage(mode, text, pickedSample) {
+  const out = modeMessageWithoutRule(mode, text, pickedSample);
+  if (!mode?.rule || out.modeLine === 'example') return out;
+  const line = out.modeLine === 'appended' ? ' ' : '\n\n';
+  return { ...out, text: `${out.text}${line}${mode.rule}` };
+}
+
+/** What a mode adds after the person's text, in each form modeMessage can
+    add it, longest first, so a reader can take the app's words off again. */
+export function modeTails(mode) {
+  if (!mode?.instruction) return [];
+  const tails = [`\n\n${mode.instruction}`];
+  if (mode.rule) tails.unshift(`\n\n${mode.instruction} ${mode.rule}`, `\n\n${mode.rule}`);
+  return tails;
+}
+
+function modeMessageWithoutRule(mode, text, pickedSample) {
   if (!mode || !mode.instruction) return { text, modeLine: null };
   // A placed example takes the line only while it is all still there: the
   // person added text before or after it, nothing else. An edit inside it, a

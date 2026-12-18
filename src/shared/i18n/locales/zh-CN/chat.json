@@ -293,7 +293,13 @@
       "scheduled": "已安排“{title}”",
       "scheduledDone": "已安排 ✓",
       "keepUpdated": "每周一更新",
-      "anotherTopic": "换个主题再做一份"
+      "anotherTopic": "换个主题再做一份",
+      "forWhatISell": "为我卖的东西做一份",
+      "forMyProduct": "为我的产品写一份",
+      "withMyEmail": "用我的邮箱来做",
+      "saveDrafts": "在我的邮箱中保存为草稿",
+      "newLeads": "每个工作日添加新的",
+      "followUpsWeekdays": "每个工作日早上检查"
     }
   },
   "composer": {
@@ -635,6 +641,30 @@
         },
         "dashboard": {
           "heading": "看一个一分钟做好的仪表板"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "邮件",
+      "chipLabel": "邮件",
+      "placeholder": "你要写给谁，为什么？",
+      "summary": "营销活动、首封邮件和跟进邮件，准备好供你发送。",
+      "samples": {
+        "0": "寻找新的潜在客户并写第一封邮件",
+        "1": "用四封邮件写一次产品发布",
+        "2": "找出没人回复的邮件",
+        "3": "调研潜在客户并起草首次联系邮件",
+        "4": "整理一份排好序的潜在客户名单"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "看看为你找到的下一批客户"
+        },
+        "marketing": {
+          "heading": "看看为你写好的完整邮件营销活动"
+        },
+        "follow-ups": {
+          "heading": "看看哪些邮件需要跟进"
         }
       }
     },

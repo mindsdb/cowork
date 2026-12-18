@@ -293,7 +293,13 @@
       "scheduled": "« {title} » planifiée",
       "scheduledDone": "Planifié ✓",
       "keepUpdated": "Le mettre à jour chaque lundi",
-      "anotherTopic": "En faire un sur un autre sujet"
+      "anotherTopic": "En faire un sur un autre sujet",
+      "forWhatISell": "Fais-le pour ce que je vends",
+      "forMyProduct": "Écris-en une pour mon produit",
+      "withMyEmail": "Fais-le avec mes e-mails",
+      "saveDrafts": "Enregistrer comme brouillons dans ma messagerie",
+      "newLeads": "En ajouter chaque jour ouvré",
+      "followUpsWeekdays": "Vérifier chaque matin en semaine"
     }
   },
   "composer": {
@@ -635,6 +641,30 @@
         },
         "dashboard": {
           "heading": "Découvrez un tableau de bord créé en une minute"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "E-mail",
+      "chipLabel": "E-mail",
+      "placeholder": "À qui écrivez-vous, et pourquoi ?",
+      "summary": "Campagnes, premiers e-mails et relances, prêts à envoyer.",
+      "samples": {
+        "0": "Trouver de nouveaux prospects et écrire le premier e-mail",
+        "1": "Écrire le lancement d'un produit en quatre e-mails",
+        "2": "Trouver les e-mails restés sans réponse",
+        "3": "Se renseigner sur un prospect et rédiger une prise de contact",
+        "4": "Dresser une liste de prospects classée"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Voyez vos prochains clients trouvés pour vous"
+        },
+        "marketing": {
+          "heading": "Voyez une campagne d'e-mails entière écrite pour vous"
+        },
+        "follow-ups": {
+          "heading": "Voyez quels e-mails demandent une relance"
         }
       }
     },

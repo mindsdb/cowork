@@ -543,7 +543,8 @@
     "useCases": "用例",
     "backToUseCases": "返回用例",
     "useCaseStarts": "{count, plural, other {# 种开始方式}}",
-    "useCaseExamples": "{count, plural, other {# 个完成的示例}}"
+    "useCaseExamples": "{count, plural, other {# 个完成的示例}}",
+    "useCaseIdeas": "{count, plural, other {# 个可尝试的想法}}"
   },
   "usageGauge": {
     "window": {

@@ -354,7 +354,13 @@ describe('a use case shown through its examples', () => {
   });
 
   it('is listed among the use cases only once it has an example to show', () => {
-    expect(listUseCases(manifest).map((item) => [item.mode.id, item.starts, item.examples])).toEqual([['slides', 3, 0], ['reports', 0, 2]]);
-    expect(listUseCases(read()).map((item) => item.mode.id)).toEqual(['slides']);
+    expect(listUseCases(manifest).map((item) => [item.mode.id, item.starts, item.examples])).toEqual([['slides', 3, 0], ['reports', 0, 2], ['email', 0, 1]]);
+    expect(listUseCases(read()).map((item) => item.mode.id)).toEqual(['slides', 'email']);
+    expect(listUseCases(read({ ...RAW, entries: RAW.entries.slice(1) })).map((item) => item.mode.id)).toEqual(['slides']);
+  });
+
+  it('shows a prospect example under Email too, after the examples the email links open', () => {
+    expect(finishedEntries(read(), 'email').map((e) => [e.id, e.mode.id])).toEqual([['research-a-prospect-and-draft-outreach', 'email']]);
+    expect(finishedEntries(read(), 'wide-research').map((e) => e.id)).toContain('research-a-prospect-and-draft-outreach');
   });
 });

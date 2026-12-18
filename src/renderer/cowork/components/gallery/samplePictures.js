@@ -26,6 +26,10 @@ const PICTURES = {
   'Find out why sales fell': TrendingUp,
   "Compare this month's sales with last month's": ChartPie,
   'Build a marketing dashboard with filters': Megaphone,
+  // Email
+  'Find new leads and write the first email': UserPlus,
+  'Write a product launch in four emails': Megaphone,
+  'Find the emails nobody answered': Reply,
   // Website
   'Build an online store for a small business': Store,
   'Build a landing page for a product launch': Rocket,

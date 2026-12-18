@@ -543,7 +543,8 @@
     "useCases": "Use cases",
     "backToUseCases": "Back to use cases",
     "useCaseStarts": "{count, plural, one {# way to start} other {# ways to start}}",
-    "useCaseExamples": "{count, plural, one {# finished example} other {# finished examples}}"
+    "useCaseExamples": "{count, plural, one {# finished example} other {# finished examples}}",
+    "useCaseIdeas": "{count, plural, one {# idea to try} other {# ideas to try}}"
   },
   "usageGauge": {
     "window": {

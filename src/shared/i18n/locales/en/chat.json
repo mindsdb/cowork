@@ -293,7 +293,13 @@
       "scheduled": "Scheduled “{title}”",
       "scheduledDone": "Scheduled ✓",
       "keepUpdated": "Keep it updated every Monday",
-      "anotherTopic": "Make one about something else"
+      "anotherTopic": "Make one about something else",
+      "forWhatISell": "Do this for what I sell",
+      "forMyProduct": "Write one for my product",
+      "withMyEmail": "Do this with my email",
+      "saveDrafts": "Save these as drafts in my email",
+      "newLeads": "Add new ones every weekday",
+      "followUpsWeekdays": "Check for these every weekday morning"
     }
   },
   "composer": {
@@ -635,6 +641,30 @@
         },
         "dashboard": {
           "heading": "See a dashboard built in a minute"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "Email",
+      "chipLabel": "Email",
+      "placeholder": "Who are you writing to, and why?",
+      "summary": "Campaigns, first emails and follow-ups, ready for you to send.",
+      "samples": {
+        "0": "Find new leads and write the first email",
+        "1": "Write a product launch in four emails",
+        "2": "Find the emails nobody answered",
+        "3": "Research a prospect and draft outreach",
+        "4": "Build a ranked lead list"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "See your next customers found for you"
+        },
+        "marketing": {
+          "heading": "See a whole email campaign written for you"
+        },
+        "follow-ups": {
+          "heading": "See which emails need a follow-up"
         }
       }
     },

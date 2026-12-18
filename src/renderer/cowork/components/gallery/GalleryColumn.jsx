@@ -149,7 +149,7 @@ function Example({ entry, openExternal }) {
 function Detail({ entry, position, total, query, onBack, onGallery = onBack, onStep, crumb, onStart, onOwnWork, onHide, openExternal, reserveCorner, focusRequest, homeState }) {
   const now = startsNow(entry, homeState);
   // A report that refreshes is made from public data, not a sample.
-  const runNote = entry.sample?.refreshes ? 'gallery.tryItPublicNote' : 'gallery.tryItNote';
+  const runNote = entry.sample?.refreshes || entry.sample?.publicData ? 'gallery.tryItPublicNote' : 'gallery.tryItNote';
   const { t } = useTranslation('shell');
   const headingRef = useRef(null);
   // Opening an example hides the row that had focus, which would drop focus to
