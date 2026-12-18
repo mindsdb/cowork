@@ -25,7 +25,9 @@ import { randomBytes } from 'crypto';
 import { mkdir, open, rename, rmdir, stat, unlink } from 'fs/promises';
 import { basename, dirname, isAbsolute } from 'path';
 import { diagnostic } from '../../shared/diagnostics';
-import { NO_CLAUDE_TRUST, type ClaudeTrust } from '../../shared/factory-contract';
+import {
+  CLAUDE_TRUST_TARGET_MAX_CHARS, CLAUDE_TRUST_WAIT_FOLDERS_MAX, NO_CLAUDE_TRUST, type ClaudeTrust, type ClaudeTrustWaitFolder,
+} from '../../shared/factory-contract';
 import type { ClaudeTrustReading, ClaudeTrustRootRefusal } from '../../shared/factory-launch';
 import { ConfigReader, diskConfigFiles, isObject, type ConfigFiles } from './permission-keys';
 import type { PreparedWorktree } from './worktrees';
@@ -131,7 +133,7 @@ export async function trustRoot(folder: string, deps: TrustRootDeps): Promise<Tr
    one included, whose repository the person trusted, and each extra folder
    the person trusted that the tab gets. */
 export function trustedFolders(input: {
-  readonly worktrees: readonly PreparedWorktree[];
+  readonly worktrees: readonly LaunchWorktree[];
   readonly extraFolders: readonly string[];
   readonly trust: ClaudeTrust;
 }): string[] {
@@ -304,4 +306,69 @@ export async function readClaudeTrustFolders(
   return found.map((entry): ClaudeTrustReading => ('root' in entry
     ? { kind: byRoot.get(entry.root) ? 'trusted' : 'not_trusted' }
     : { kind: 'no_root', refused: entry.refused }));
+}
+
+/* One of a launch's worktrees: its path and the Project's resource it is a
+   worktree of, null when desktop main doesn't know one, as for the
+   Project's own folder or a private folder. */
+export type LaunchWorktree = Pick<PreparedWorktree, 'path' | 'resourceId'>;
+
+export interface TrustWaitInput {
+  /* The working folder, then the other worktrees the launch passes with
+     --add-dir, in their order. */
+  readonly worktrees: readonly [LaunchWorktree, ...LaunchWorktree[]];
+  /* The Project's extra folders the launch passes with --add-dir after the
+     worktrees, in their order. */
+  readonly extraFolders: readonly string[];
+  /* The launch answer's library_folders: an extra folder among them is the
+     Project's own Library folder. */
+  readonly libraryFolders: readonly string[];
+}
+
+/* The folders of a launch in Claude Code's order: the working folder, then
+   each --add-dir folder as the launch passes them. */
+export function trustWaitOrder(input: TrustWaitInput): string[] {
+  return [...input.worktrees.map((entry) => entry.path), ...input.extraFolders];
+}
+
+function lastPart(folder: string): string {
+  return basename(folder) || folder;
+}
+
+/* The folders a Claude Code launch will still ask to trust, in Claude Code's
+   order (trustWaitOrder), from `readings`, Claude Code's trust of each of
+   those folders read after Cowork's own trust write. A folder whose root
+   Claude Code trusts is left out. A worktree names its resource as its
+   target, and an extra folder its path; a worktree desktop main knows no
+   resource of names its path, which no answer reaches. The Project's trust
+   question answers a folder with a root and a target, the working folder
+   too, whose repository the person may have declined. A folder with no root
+   gets no lasting trust, so only the tab answers it. Each name is the
+   folder's last part: a launch holds no resource's name. null when a folder
+   with no target is longer than a target may be, so no list goes rather
+   than one the sidecar refuses. */
+export function trustWaitFolders(
+  input: TrustWaitInput & { readonly readings: readonly ClaudeTrustReading[] },
+): ClaudeTrustWaitFolder[] | null {
+  const order = trustWaitOrder(input);
+  if (input.readings.length !== order.length) throw new Error('One trust reading is due for each folder of the launch');
+  const libraryFolders = new Set(input.libraryFolders);
+  const waiting: ClaudeTrustWaitFolder[] = [];
+  for (const [at, folder] of order.entries()) {
+    const reading = input.readings[at];
+    if (reading.kind === 'trusted') continue;
+    const worktree = at < input.worktrees.length ? input.worktrees[at] : null;
+    const target = worktree === null ? folder : worktree.resourceId;
+    if (target === null && folder.length > CLAUDE_TRUST_TARGET_MAX_CHARS) return null;
+    waiting.push({
+      kind: worktree === null ? 'extra_folder' : 'repository',
+      target: target ?? folder,
+      name: lastPart(folder),
+      folder,
+      library: libraryFolders.has(folder),
+      working: at === 0,
+      answerable: reading.kind === 'not_trusted' && target !== null,
+    });
+  }
+  return waiting.slice(0, CLAUDE_TRUST_WAIT_FOLDERS_MAX);
 }
