@@ -40,9 +40,13 @@ function withoutClaude(name: string): string {
   return name.replace(/^Claude /, '');
 }
 
-/* "Opus 5.5" for claude-opus-5-5: the line already says Claude Code. */
+/* Claude Code's model aliases, which an agent may name in place of an id. */
+const CLAUDE_ALIASES: Record<string, string> = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
+
+/* "Opus 5.5" for claude-opus-5-5, and "Haiku" for Claude Code's haiku
+   alias: the line already says Claude Code. */
 export function modelName(model: string): string {
-  return withoutClaude(modelLabel(model));
+  return CLAUDE_ALIASES[model] ?? withoutClaude(modelLabel(model));
 }
 
 /* The name Cowork's composer gives a model, as its picker shows it:

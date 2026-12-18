@@ -2692,15 +2692,15 @@ describe('a sign-off that says what it leads to', () => {
       /* With no catalog, the model menu offers Claude Code's aliases, and the
          pill names one by its id, as an agent's line does (pickParts). */
       await userEvent.click(await screen.findByRole('option', { name: 'Sonnet' }));
-      await waitFor(() => expect(pill()).toHaveTextContent(/^Claude · sonnet · High$/));
+      await waitFor(() => expect(pill()).toHaveTextContent(/^Claude · Sonnet · High$/));
       await userEvent.click(panel.getByRole('button', { name: 'Effort' }));
       await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Xhigh' }));
-      await waitFor(() => expect(pill()).toHaveTextContent(/^Claude · sonnet · Xhigh$/));
+      await waitFor(() => expect(pill()).toHaveTextContent(/^Claude · Sonnet · Xhigh$/));
       expect(panel.getAllByRole('term').map(term => term.textContent)).toEqual(['Model', 'Effort', 'Ultracode']);
       const ultracode = panel.getByRole('switch', { name: 'Ultracode' });
       expect(ultracode).toHaveAttribute('aria-checked', 'false');
       await userEvent.click(ultracode);
-      await waitFor(() => expect(pill()).toHaveTextContent(/^Claude · sonnet · Xhigh · Ultracode$/));
+      await waitFor(() => expect(pill()).toHaveTextContent(/^Claude · Sonnet · Xhigh · Ultracode$/));
       expect(panel.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', 'true');
       expect(panel.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Xhigh$/);
       await userEvent.keyboard('{Escape}');
