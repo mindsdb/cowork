@@ -6,7 +6,9 @@ import {
   createComputerNav,
   cutCandidates,
   frameSize,
+  hintWords,
   isRisky,
+  labelOf,
   needsAccessibility,
   needsScreen,
   paneCandidates,
@@ -76,6 +78,49 @@ describe('cutCandidates', () => {
     // All 20 enabled rows, then the first 4 disabled ones.
     expect(candidates.filter((c) => c.enabled)).toHaveLength(21);
     expect(candidates.filter((c) => !c.enabled).map((c) => c.label)).toEqual(['Row 1', 'Row 3', 'Row 5', 'Row 7']);
+  });
+});
+
+describe('labelOf', () => {
+  it("names a window's own buttons and an unlabelled search field by their subrole", () => {
+    expect(labelOf(node([0], 'AXButton', { subrole: 'AXZoomButton', help: 'this button also has an action to zoom the window' }))).toBe('Zoom window');
+    expect(labelOf(node([0], 'AXButton', { subrole: 'AXCloseButton' }))).toBe('Close window');
+    expect(labelOf(node([0], 'AXTextField', { subrole: 'AXSearchField' }))).toBe('Search');
+    // A title of its own wins.
+    expect(labelOf(node([0], 'AXTextField', { subrole: 'AXSearchField', title: 'Search Notes' }))).toBe('Search Notes');
+  });
+});
+
+describe('cutCandidates, with more controls than places', () => {
+  const settings = (): RawNode[] => {
+    const nodes: RawNode[] = [node([], 'AXWindow', { title: 'Settings' }), node([0], 'AXOutline', { title: 'Sidebar' })];
+    ['Wi-Fi', 'Bluetooth', 'Network', 'Battery', 'General', 'Accessibility', 'Appearance', 'Control Center', 'Desktop & Dock', 'Displays',
+      'Screen Saver', 'Spotlight', 'Wallpaper', 'Notifications', 'Sound', 'Focus', 'Screen Time', 'Lock Screen', 'Keyboard', 'Mouse',
+      'Trackpad', 'Printers', 'Game Center', 'Wallet', 'Passwords', 'Users'].forEach((label, i) => nodes.push(node([0, i], 'AXRow', { description: label })));
+    nodes.push(node([1], 'AXGroup', { title: 'Pane' }));
+    ['Light', 'Dark', 'Auto'].forEach((label, i) => nodes.push(node([1, i], 'AXButton', { title: label })));
+    return nodes;
+  };
+
+  it('lets no one container take more than a third while others have controls', () => {
+    const { candidates } = cutCandidates(settings());
+    expect(candidates).toHaveLength(MAX_CANDIDATES);
+    // The pane the person is on stays, though the sidebar alone could fill every place.
+    expect(candidates.filter((c) => c.path === 'Pane').map((c) => c.label)).toEqual(['Light', 'Dark', 'Auto']);
+    expect(candidates.filter((c) => c.path === 'Sidebar')).toHaveLength(22);
+  });
+
+  it("keeps the controls the objective's words name", () => {
+    const without = cutCandidates(settings()).candidates.map((c) => c.label);
+    expect(without).not.toContain('Users');
+    const { candidates } = cutCandidates(settings(), MAX_CANDIDATES, 'Add a new user to this Mac');
+    expect(candidates.map((c) => c.label)).not.toContain('Users');
+    const named = cutCandidates(settings(), MAX_CANDIDATES, 'Show the Users settings').candidates.map((c) => c.label);
+    expect(named).toContain('Users');
+  });
+
+  it('reads an objective as its own words, without the common ones', () => {
+    expect([...hintWords('Turn the sound volume down, then show Wi-Fi')]).toEqual(['sound', 'volume', 'down']);
   });
 });
 
@@ -182,6 +227,14 @@ describe('createComputerNav', () => {
     expect(args[3]).not.toContain('Alejandro');
   });
 
+  it('passes the objective to the cut, and a scroll its direction', async () => {
+    const deps = navDeps();
+    const nav = createComputerNav(deps);
+    await nav.read('zoom', 'open my Contacts');
+    expect(await nav.act({ action: 'scroll', target: 'c3', direction: 'up' })).toEqual({ ok: true, label: 'Contacts' });
+    expect(deps.execFile.mock.calls[1][1].slice(-6)).toEqual(['4242', '[2]', 'AXButton', 'scroll', 'up', '']);
+  });
+
   it('presses keys by their codes and refuses others', async () => {
     const deps = navDeps();
     const nav = createComputerNav(deps);
@@ -270,6 +323,15 @@ describe('the browser pane', () => {
     expect(ids.get('c2')).toBe(4);
   });
 
+  it("keeps the elements the objective's words name when the page has more than 25", () => {
+    const many: PageSnapshot = { ...page, elements: Array.from({ length: 40 }, (_, i) => ({ id: i + 1, role: 'link', name: i === 39 ? 'Pricing' : `Link ${i}` })) };
+    expect(paneCandidates(many).candidates.map((c) => c.label)).not.toContain('Pricing');
+    const { candidates, ids } = paneCandidates(many, MAX_CANDIDATES, 'open the pricing page');
+    expect(candidates).toHaveLength(MAX_CANDIDATES);
+    expect(candidates.at(-1)?.label).toBe('Pricing');
+    expect(ids.get(candidates.at(-1)!.id)).toBe(40);
+  });
+
   it('reads and acts through the pane, with the same guard', async () => {
     const act = vi.fn(async () => ({ ok: true }));
     const deps = navDeps({ pane: () => ({ page: async () => page, act }) });
@@ -311,6 +373,8 @@ describe('registerComputerNav', () => {
 
   it('passes typed arguments through and refuses unknown operations', async () => {
     const { call, mainFrame, nav } = setup();
+    await call(mainFrame, 'read', { app: 'zoom', hint: 'start a call' });
+    expect(nav.read).toHaveBeenCalledWith('zoom', 'start a call');
     await call(mainFrame, 'act', { action: 'click', target: 'c1', confirmed: 'yes', extra: 1 });
     expect(nav.act).toHaveBeenCalledWith({ action: 'click', target: 'c1', text: '', key: undefined, direction: undefined, confirmed: false });
     expect(await call(mainFrame, 'shell', {})).toEqual({ error: 'There is no operation shell.' });
