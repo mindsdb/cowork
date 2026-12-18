@@ -12,7 +12,7 @@ vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 
 import { startVoiceSession } from '../../api';
 import {
-  ABANDONED_CONNECT_MS, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, keepsScreenOn, useVoiceCall, voiceCallRunning, voiceStartFailure,
+  ABANDONED_CONNECT_MS, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, keepsScreenOn, useVoiceCall, voiceCallRunning, voiceStartFailure,
 } from './useVoiceCall';
 
 class FakeChannel {
@@ -327,6 +327,64 @@ describe('a voice call', () => {
     act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Talk soon!' }));
     await act(async () => { await vi.advanceTimersByTimeAsync(2_500); });
     expect(peer.channel.sent.at(-1)).toEqual({ type: 'session.close' });
+  });
+
+  // ENG-5766: "stop listening" shuts the call off at once, with no goodbye.
+  it('hangs up at once on "stop listening" once the person pauses, with no goodbye', async () => {
+    track.stop.mockClear();
+    const onAsk = vi.fn();
+    const hook = await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Okay, stop ' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'listening.' });
+    });
+    expect(track.stop).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS + 10); });
+    expect(track.stop).toHaveBeenCalled();
+    expect(hook.result.current.micOn).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(FOLD_MS + 10); });
+    expect(peer.channel.sent.at(-1)).toEqual({ type: 'session.close' });
+    expect(peer.channel.sent.some((e) => /goodbye/i.test(e.content || ''))).toBe(false);
+    expect(onAsk).not.toHaveBeenCalled();
+  });
+
+  it('"don\'t stop the task" is a request, and the call goes on', async () => {
+    track.stop.mockClear();
+    const onAsk = vi.fn(async () => 'Okay, it keeps going.');
+    await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: "Don't stop the task." });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_go', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS + 800); });
+    expect(onAsk).toHaveBeenCalledWith("Don't stop the task.");
+    expect(track.stop).not.toHaveBeenCalled();
+  });
+
+  it('a tap gives a spoken update of the call\'s work while nobody speaks, and waits while someone does', async () => {
+    const update = vi.fn(() => 'Working on "Book a hotel": searching hotels in SF.');
+    const hook = await started({ onAsk: vi.fn(), context: () => '', update });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'On it.' }));
+    let given;
+    act(() => { given = hook.result.current.giveUpdate(); });
+    expect(given).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    act(() => { given = hook.result.current.giveUpdate(); });
+    expect(given).toBe(true);
+    expect(peer.channel.sent.at(-1)).toMatchObject({
+      type: 'session.instructions.append', content: expect.stringContaining('searching hotels in SF'),
+    });
+  });
+
+  it('a tap with no work running says so', async () => {
+    const hook = await started({ onAsk: vi.fn(), context: () => '', update: () => '' });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    act(() => { hook.result.current.giveUpdate(); });
+    expect(peer.channel.sent.at(-1).content).toContain("isn't working on anything");
   });
 
   it('a call hung up while Anton works leaves the next call free to go quiet and end', async () => {

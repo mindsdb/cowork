@@ -850,7 +850,7 @@ export function sendablePicks(model, reasoningEffort) {
   return { sendsPicks, model: sentModel, reasoningEffort: sendsEffort ? reasoningEffort : null };
 }
 
-function _streamResponse(text, { conversationId, projectName, projectId, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, computer = false, output, docContext, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
+function _streamResponse(text, { conversationId, projectName, projectId, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, computer = false, output, docContext, origin, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
   markWorkStarted();
   const ctrl = turnStreamController(onEvent);
   let userMessageId = null;
@@ -933,6 +933,9 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
           // composer's "Write it as a doc".
           ...(docsOn && docContext ? { doc_context: docContext } : {}),
           ...(docsOn && output ? { output } : {}),
+          // A request a voice call handed to Anton (ENG-5766): the server keeps
+          // it on the user message, and the chat doesn't show it as typed.
+          ...(origin === 'voice' ? { origin } : {}),
         }),
         signal: ctrl.signal,
       });

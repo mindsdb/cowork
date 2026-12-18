@@ -886,7 +886,12 @@
     "needsCredits": "Vous devez ajouter des crédits à votre compte pour utiliser le mode vocal.",
     "needsCreditsMobile": "Le mode vocal nécessite des crédits sur votre compte.",
     "addCredits": "Ajouter des crédits",
-    "askAdmin": "Demandez à un administrateur de votre organisation d'ajouter des fonds."
+    "askAdmin": "Demandez à un administrateur de votre organisation d'ajouter des fonds.",
+    "stop": "Arrêter",
+    "stopListening": "Arrêter l'écoute et terminer l'appel",
+    "tapForUpdate": "Touchez pour un point à voix haute",
+    "activityStep": "En cours : {step}",
+    "activityRequest": "S'en occupe : {request}"
   },
   "connectorDraft": {
     "notSaved": "Modèle de connecteur · non enregistré",
