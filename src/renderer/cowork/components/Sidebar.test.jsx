@@ -1055,3 +1055,41 @@ describe('the sidebar on a first visit', () => {
     expect(projects.closest('.sidebar-rail__group')).not.toHaveClass('sidebar-rail__group--reveal');
   });
 });
+
+describe('Sidebar — a finished task is marked until opened', () => {
+  const at = new Date().toISOString();
+  const tasks = [
+    { id: 'done', title: 'Carrier rates', messages: [], updatedAt: at },
+    { id: 'bad', title: 'Supplier emails', messages: [], updatedAt: at },
+    { id: 'run', title: 'Supply plan', messages: [], updatedAt: at },
+    { id: 'seen', title: 'Vendor sheet', messages: [], updatedAt: at },
+  ];
+  const marks = new Map([['done', 'finished'], ['bad', 'failed'], ['run', 'finished']]);
+  const rowOf = (title) => screen.getByRole('button', { name: title }).parentElement;
+
+  it('marks finished and failed rows, and leaves running and seen rows alone', () => {
+    render(<Sidebar {...baseProps} tasks={tasks} tasksStatus="ready" inFlightIds={new Set(['run'])} finishedMarks={marks} />);
+    expect(within(rowOf('Carrier rates')).getByLabelText('Finished since you last opened it')).toBeInTheDocument();
+    expect(within(rowOf('Supplier emails')).getByLabelText('Failed since you last opened it')).toBeInTheDocument();
+    // Running wins over a stale mark: the row shows it is working.
+    expect(within(rowOf('Supply plan')).queryByLabelText(/since you last opened it/)).toBeNull();
+    expect(within(rowOf('Vendor sheet')).queryByLabelText(/since you last opened it/)).toBeNull();
+  });
+
+  it('shows no marks without any', () => {
+    render(<Sidebar {...baseProps} tasks={tasks} tasksStatus="ready" />);
+    expect(screen.queryByLabelText(/since you last opened it/)).toBeNull();
+  });
+
+  it('uses a neutral mark while the outcome is unknown, then shows the loaded outcome', () => {
+    const props = { ...baseProps, tasks, tasksStatus: 'ready' };
+    const { rerender } = render(<Sidebar {...props} finishedMarks={new Map([['bad', 'unseen']])} />);
+    const unknown = within(rowOf('Supplier emails')).getByLabelText('Updated since you last opened it');
+    expect(unknown).toHaveClass('bg-[var(--text-muted)]');
+    expect(unknown).not.toHaveClass('bg-accent');
+    expect(screen.queryByLabelText('Finished since you last opened it')).toBeNull();
+    rerender(<Sidebar {...props} finishedMarks={new Map([['bad', 'failed']])} />);
+    expect(within(rowOf('Supplier emails')).getByLabelText('Failed since you last opened it')).toHaveClass('bg-[var(--danger)]');
+    expect(screen.queryByLabelText('Updated since you last opened it')).toBeNull();
+  });
+});
