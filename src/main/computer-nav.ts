@@ -1,0 +1,791 @@
+// The voice call's computer navigation (ENG-5770, macOS only): main's side
+// of the voice steps' loop (lib/voice/computerNav.js). The loop is
+// observe -> POST /decide (purpose voice_step, the observe answer in its
+// state) -> /act: cowork-server ranks the element table, cuts it to 25
+// controls, has the decisions model pick a step and answers that step's
+// ready /act body (voice_tools.act_request). Main reads and acts on the
+// computer-control helper (ENG-5748), in process, through the bridge's own
+// calls (computer-bridge.ts ComputerOps): the same parsing, frame mapping,
+// refusals, stop keys and confirm pill as anton's `computer` tool. One
+// setting (Settings > Agent > Computer control), one helper, one loop.
+//
+// - observe: {frame: false, target_app}: the helper's element table alone,
+//   no capture and no Screen Recording, names and values clipped. With
+//   `window`, {window: true}: the target app's window alone, long side at
+//   most 768, password fields masked or the frame held.
+// - act_body: the /act body /decide answered, on the table last read. A
+//   typing step replaces what the field holds (focus, select all, insert).
+//   The helper checks the element is still the one read (stale_target).
+// - COWORK_COMPUTER_DRY_RUN=1: a click on a button, link or menu item whose
+//   label deletes, buys or pays, or sends, posts or calls stops before it,
+//   and says so (isRiskyControl, src/shared/voice-risky-actions.ts). Outside
+//   a dry run such a click asks only when its category's "Ask before" switch
+//   is on (deleting only, by default): the person's one yes (`confirmed`),
+//   on the helper's confirm pill or out loud, whichever comes first.
+// - The browser pane beside the chat (`app: "browser"`) reads as a table of
+//   the same shape (its page's elements, through the in-app browser's page
+//   reading), and its /act bodies run as the agent's browser steps.
+// - COWORK_VOICE_RECORD_DIR (unpackaged runs only): each step the executor
+//   takes is appended to steps.jsonl there, for evals/voice_agent.
+
+import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
+import { ComputerError } from '../shared/computer-contract';
+import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
+import type { ComputerOps } from './computer-bridge';
+import { appNames, resolveApp, type InstalledApp } from './computer-actions';
+import { browserFlavor, tabsSummary, type BrowserTabs } from './browser-tabs';
+import { lookTarget, ownWindowShows, screenLayout, withOwnName, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
+
+export const MAX_VALUE_CHARS = 80;
+export const MAX_LABEL_CHARS = 120;
+
+/** One element of the helper's table (contract v1.1). */
+export interface HelperItem {
+  n: number;
+  role: string;
+  name?: string | null;
+  value?: string | null;
+  enabled?: boolean;
+  focused?: boolean;
+  secure?: boolean;
+  layer?: string | null;
+  dialog?: string | null;
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+  path?: string;
+}
+
+const clip = (text: unknown, max: number) => {
+  const s = String(text ?? '').replace(/\s+/g, ' ').trim();
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+};
+
+/** The browser pane's page, read and acted on the way the agent's browser steps are (browser-sessions.ts). */
+export interface PaneDriver {
+  page: (maxText: number) => Promise<PageSnapshot>;
+  act: (request: StepRequest) => Promise<unknown>;
+  // The page as a JPEG (its view only, no labels drawn), for a frame.
+  screenshot?: (quality: number) => Promise<{ jpeg: Buffer; width: number; height: number }>;
+}
+
+/** Computer control, when its setting is on and the helper runs. */
+export interface ComputerAccess {
+  ops: ComputerOps;
+  permissions: () => { accessibility: boolean; screen: boolean };
+  /** Closes the confirm pill, if one is up (the person said yes or no out loud). */
+  dismissConfirm: () => void;
+}
+
+/* Size for a captured frame: longest side at most `maxSide`, each side at
+   least `minSide`, aspect kept. A frame so long and thin that both can't hold
+   keeps the longest side within `maxSide`. */
+export function frameSize(width: number, height: number, { maxSide = 768, minSide = 280 } = {}): { width: number; height: number } {
+  if (!(width > 0 && height > 0)) return { width: 0, height: 0 };
+  const longest = Math.max(width, height);
+  const shortest = Math.min(width, height);
+  let scale = Math.min(1, maxSide / longest);
+  if (shortest * scale < minSide) scale = Math.min(maxSide / longest, minSide / shortest);
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+
+/** The browser pane's page, read and acted on the way the agent's browser steps are (browser-sessions.ts). */
+export interface PaneDriver {
+  page: (maxText: number) => Promise<PageSnapshot>;
+  act: (request: StepRequest) => Promise<unknown>;
+  // The page as a JPEG (its view only, no labels drawn), for a frame.
+  screenshot?: (quality: number) => Promise<{ jpeg: Buffer; width: number; height: number }>;
+}
+
+/** Computer control, when its setting is on and the helper runs. */
+export interface ComputerAccess {
+  ops: ComputerOps;
+  permissions: () => { accessibility: boolean; screen: boolean };
+  /** Closes the confirm pill, if one is up (the person said yes or no out loud). */
+  dismissConfirm: () => void;
+}
+
+export interface NavDeps {
+  platform: NodeJS.Platform;
+  /** Null while Computer control is off (or the helper isn't there). */
+  computer: () => ComputerAccess | null;
+  /** Opens a System Settings privacy pane ("accessibility" | "screen"). */
+  openPrivacy: (pane: 'accessibility' | 'screen') => Promise<void> | void;
+  // Encoded image bytes to a JPEG at `size`, base64 without a prefix (the browser pane's frame).
+  downscale: (image: Buffer, size: (w: number, h: number) => { width: number; height: number }, quality: number) => Promise<{ base64: string; width: number; height: number }>;
+  pane: () => PaneDriver | null;
+  // Appends one line to the step recording, when recording is on (dev only).
+  record: ((line: string) => Promise<void>) | null;
+  appName: string;
+  dryRun: boolean;
+  now: () => number;
+  /** The "Ask before" switches, from main's own store (never from an act's arguments), and their save. */
+  askBefore?: () => AskBefore;
+  saveAskBefore?: (ask: AskBefore) => void;
+  /** The installed apps (computer-actions.ts createAppCatalog), on a Mac. */
+  apps?: { list: () => Promise<InstalledApp[]> } | null;
+  /** Appends a call start's timing to the recording folder (dev only), when it is set. */
+  recordDev?: ((file: 'call-timing.jsonl' | 'voice-turns.jsonl', line: string) => Promise<void>) | null;
+  /** The displays, in global points (Electron's screen; ids are CoreGraphics'). */
+  displays?: () => DisplayBounds[];
+  /** This app's own focused window: its title, and a JPEG of it for look_at_screen asked about Cowork itself. */
+  ownWindow?: () => { title: string; capture: () => Promise<{ jpeg: Buffer; width: number; height: number } | null> } | null;
+  /** A browser's tabs (browser-tabs.ts), on a Mac. */
+  tabs?: BrowserTabs | null;
+}
+
+export const needsAccessibility = (appName: string) => `I need permission to use other apps for you. Tell the person: open System Settings, then Privacy & Security, then Accessibility, turn on ${appName}, and ask again. I've opened that page for them.`;
+export const needsScreen = (appName: string) => `I need permission to see the screen. Tell the person: open System Settings, then Privacy & Security, then Screen & System Audio Recording, turn on ${appName}, then quit and reopen it. I've opened that page for them.`;
+/** A read while the person's stop is pending: the task ends. */
+export const STOPPED = 'Stopped by the person.';
+export const CONTROL_OFF = 'Computer control is off. Tell the person: turn it on in Settings, then Agent, then Computer control, and ask again.';
+
+// A frame for a decision model (ARCHITECTURE.md section 5): JPEG, longest side <= 768.
+export const FRAME_MAX_SIDE = 768;
+export const FRAME_MIN_SIDE = 280;
+export const FRAME_QUALITY = 60;
+// How long the confirm pill waits for an answer in a voice call (people
+// answer out loud more slowly than they click); running out is a no. The
+// renderer may ask for 5 to 60 seconds.
+export const CONFIRM_COUNTDOWN_S = 20;
+const MIN_VOICE_COUNTDOWN_S = 5;
+const MAX_VOICE_COUNTDOWN_S = 60;
+
+
+// The page's roles as the helper names its own (so the server ranks a page
+// as it ranks an app: it keeps unlabelled text roles).
+const PANE_ROLES: Record<string, string> = {
+  textbox: 'textfield', searchbox: 'searchfield', radio: 'radiobutton', option: 'menuitem', switch: 'checkbox',
+};
+// The page beside the chat has no tabs nor address bar of its own: the browser's chords (cmd+1, cmd+l) aren't its.
+const PANE_KEYS: Record<string, string> = { return: 'Enter', escape: 'Escape', tab: 'Tab', down: 'ArrowDown', up: 'ArrowUp', space: ' ', pagedown: 'PageDown', pageup: 'PageUp' };
+
+type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string; results?: unknown[] };
+/** What `observe` answers: the observe answer as /decide takes it, its window's title, and how long the read took. */
+export type ObserveAnswer = { observation?: Record<string, unknown>; window_title?: string; read_ms?: number; error?: string; stopped?: string };
+
+/** The most common first place of the items: their window, as a title. */
+function windowTitle(items: HelperItem[]): string {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    const first = String(item.path || '').split(' > ')[0];
+    if (first) counts.set(first, (counts.get(first) ?? 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+}
+
+/**
+ * What is on the person's screen, for the voice operator, front to back. The
+ * top-level fields are the true frontmost app and window, this app
+ * included (`own`: then the app describes itself from its own state, and
+ * `summary` is empty); `visible` the other windows the person can see; and
+ * `displays` each display, the active one first.
+ */
+export interface ScreenContext {
+  app: string;
+  own?: boolean;
+  visible?: SeenWindow[];
+  displays?: SeenDisplay[];
+  window_title: string;
+  focused: { role: string; label: string } | null;
+  /** The first labelled controls and text, in screen order: role and label only, never a value. */
+  summary: { role: string; label: string }[];
+  url?: string;
+  /** A browser in front whose tabs were read this session: its front window's tab titles (at most 15), and the one shown. */
+  tabs?: { titles: string[]; active: string };
+}
+export const SCREEN_SUMMARY_ITEMS = 20;
+const SCREEN_LABEL_CHARS = 80;
+// A browser's address field: its value is the page's address.
+const ADDRESS_FIELD = /\b(address|url|location)\b|search or (type|enter) (a )?(url|web address)/i;
+
+/** The screen context from a helper element table: labels and roles, never a field's value but a browser's address. */
+export function screenContext(app: string, items: HelperItem[]): ScreenContext {
+  const focusedItem = items.find((i) => i.focused);
+  const labelled = items.filter((i) => String(i.name || '').trim());
+  const address = items.find((i) => !i.secure && ADDRESS_FIELD.test(String(i.name || '')) && /^(https?:\/\/|[\w-]+(\.[\w-]+)+(\/|$))/i.test(String(i.value || '').trim()));
+  const url = address ? clip(String(address.value), 300) : '';
+  return {
+    app,
+    window_title: windowTitle(items),
+    focused: focusedItem ? { role: focusedItem.role, label: clip(String(focusedItem.name || ''), SCREEN_LABEL_CHARS) } : null,
+    summary: labelled.slice(0, SCREEN_SUMMARY_ITEMS).map((i) => ({ role: i.role, label: clip(String(i.name), SCREEN_LABEL_CHARS) })),
+    ...(url ? { url } : {}),
+  };
+}
+
+/* The words for an /act result that failed. */
+function actError(code: string): string {
+  if (code === 'stale_target' || code === 'element_missing') return 'The window changed before I could act.';
+  if (code === 'element_disabled') return "That control isn't available right now.";
+  if (code === 'stopped') return 'Stopped by the person.';
+  if (code === 'self_target') return "I won't act on this app's own window.";
+  return "That didn't work.";
+}
+
+/** A table item as /decide reads it: name, value and place clipped, a secret field's value never. */
+function sendable(item: HelperItem): HelperItem {
+  return {
+    ...item,
+    name: clip(item.name, MAX_LABEL_CHARS),
+    value: item.secure ? '' : clip(item.value, MAX_VALUE_CHARS),
+    ...(item.path !== undefined ? { path: clip(item.path, MAX_LABEL_CHARS) } : {}),
+  };
+}
+
+/** The page beside the chat as a table: its elements on screen, numbered from 1. */
+export function paneTable(page: PageSnapshot): { items: HelperItem[]; ids: Map<number, PageElement> } {
+  const ids = new Map<number, PageElement>();
+  const items = (page.elements || []).filter((e) => !e.offscreen).map((e, i) => {
+    ids.set(i + 1, e);
+    return sendable({
+      n: i + 1, role: PANE_ROLES[e.role] || e.role, name: e.name, value: e.value_hidden ? '' : e.value ?? '',
+      enabled: !e.disabled, secure: e.value_hidden === true, x: 0, y: 0, path: clip(page.title, 60),
+    });
+  });
+  return { items, ids };
+}
+
+/** One navigation session: the table last read, so an /act body runs on what /decide saw. */
+/**
+ * Whether Cowork's own window may show a secret, from what the renderer says
+ * with a look: fail closed. Only an explicit `false` lets it be captured; a
+ * missing, malformed or true value refuses.
+ */
+export function ownWindowMayShowSecret(said: unknown): boolean {
+  return said !== false;
+}
+
+export function createComputerNav(deps: NavDeps) {
+  type AppTable = { source: 'app'; app: string; frame_seq: number; table_id: string; items: Map<number, HelperItem> };
+  type PaneTable = { source: 'pane'; table_id: string; items: Map<number, HelperItem>; ids: Map<number, PageElement> };
+  let last: AppTable | PaneTable | null = null;
+  let paneSeq = 0;
+  const notMac = { error: 'That only works in the desktop app on a Mac.' };
+
+  /* Computer control and Accessibility, or the words for what's missing. */
+  async function ready(): Promise<{ computer: ComputerAccess } | { error: string }> {
+    if (deps.platform !== 'darwin') return notMac;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    if (!computer.permissions().accessibility) {
+      await deps.openPrivacy('accessibility');
+      return { error: needsAccessibility(deps.appName) };
+    }
+    return { computer };
+  }
+
+  async function observePane(window: boolean): Promise<ObserveAnswer> {
+    const pane = deps.pane();
+    if (!pane) return { error: "The browser isn't open beside the chat." };
+    const started = deps.now();
+    if (window) {
+      if (!pane.screenshot) return { error: "The browser isn't open beside the chat." };
+      try {
+        const page = await pane.screenshot(FRAME_QUALITY);
+        const fit = (w: number, h: number) => frameSize(w, h, { maxSide: FRAME_MAX_SIDE, minSide: FRAME_MIN_SIDE });
+        const shot = await deps.downscale(page.jpeg, fit, FRAME_QUALITY);
+        return { observation: { frame: { seq: paneSeq, width: shot.width, height: shot.height, jpeg_b64: shot.base64 }, elements: null }, read_ms: deps.now() - started };
+      } catch {
+        return { error: "I couldn't capture the page." };
+      }
+    }
+    let page: PageSnapshot;
+    try { page = await pane.page(2000); } catch { return { error: "I couldn't read the page in the browser." }; }
+    paneSeq += 1;
+    const { items, ids } = paneTable(page);
+    const table_id = `pane-${paneSeq}`;
+    last = { source: 'pane', table_id, items: new Map(items.map((i) => [i.n, i])), ids };
+    return {
+      observation: { frame: { seq: paneSeq, jpeg_b64: null }, elements: { app: 'Browser', table_id, items } },
+      window_title: page.title || page.url, read_ms: deps.now() - started,
+    };
+  }
+
+  /**
+   * The /observe answer for `app` ("" for the front app, "browser" for the
+   * browser pane): its element table, or with `window` its window's frame
+   * (`quiet`: without Screen Recording, say so but don't open System
+   * Settings; the executor asks for frames on its own, mid-call).
+   */
+  /**
+   * A read for the voice loop. It never clears a stop the person made (a
+   * menu-bar Stop, a takeover, Esc twice): it reads with keep_stop and
+   * answers STOPPED while one is pending. Only a task's first read (`fresh`)
+   * clears one, as it came before the task.
+   */
+  async function observe(app = '', window = false, quiet = false, fresh = false, text = false): Promise<ObserveAnswer> {
+    if (app.toLowerCase() === 'browser' || (window && last?.source === 'pane' && !app)) return observePane(window);
+    const gate = await ready();
+    if ('error' in gate) return gate;
+    const started = deps.now();
+    if (window) {
+      if (!gate.computer.permissions().screen) {
+        if (!quiet) await deps.openPrivacy('screen');
+        return { error: needsScreen(deps.appName) };
+      }
+      const target = app || (last?.source === 'app' ? last.app : '');
+      try {
+        const answer = await gate.computer.ops.observe({ window: true, elements: false, max_edge: FRAME_MAX_SIDE, keep_stop: true, ...(target ? { target_app: target } : {}) });
+        if (answer.stopped) return { error: STOPPED, stopped: String(answer.stopped) };
+        const frame = answer.frame as { jpeg_b64?: string | null } | null | undefined;
+        if (answer.frames_held) return { error: "A password field is on screen, so I won't look at it." };
+        if (!frame?.jpeg_b64) return { error: "I couldn't capture the window." };
+        return { observation: answer, read_ms: deps.now() - started };
+      } catch (error) {
+        if (error instanceof ComputerError && error.code === 'permission_missing') {
+          if (!quiet) await deps.openPrivacy('screen');
+          return { error: needsScreen(deps.appName) };
+        }
+        return { error: "I couldn't capture the window." };
+      }
+    }
+    let answer: Record<string, unknown>;
+    try {
+      // `text` (contract v1.5): what the windows say, for a task that reads.
+      answer = await gate.computer.ops.observe({ frame: false, elements: true, ...(text ? { text: true } : {}), ...(fresh ? {} : { keep_stop: true }), ...(app ? { target_app: app } : {}) });
+    } catch (error) {
+      if (error instanceof ComputerError && error.code === 'permission_missing') {
+        await deps.openPrivacy('accessibility');
+        return { error: needsAccessibility(deps.appName) };
+      }
+      return { error: "I couldn't read the app's window." };
+    }
+    if (!fresh && answer.stopped) return { error: STOPPED, stopped: String(answer.stopped) };
+    const held = answer.frames_held as { reason?: string } | null | undefined;
+    if (held?.reason === 'accessibility_off') {
+      await deps.openPrivacy('accessibility');
+      return { error: needsAccessibility(deps.appName) };
+    }
+    const frame = answer.frame as { seq?: number } | null | undefined;
+    const elements = answer.elements as { table_id?: string; app?: string; bundle?: string; items?: HelperItem[] } | null | undefined;
+    if (!frame || typeof frame.seq !== 'number' || !elements?.table_id) return { error: `${app || 'That app'} isn't open.` };
+    // An app that isn't running reads as the frontmost one: that is not the app asked for.
+    const asked = app.trim().toLowerCase();
+    if (asked && asked !== String(elements.app || '').toLowerCase() && asked !== String(elements.bundle || '').toLowerCase()) {
+      return { error: `${app} isn't open.` };
+    }
+    const items = (elements.items || []).map(sendable);
+    const appName = String(elements.app || app);
+    if (!items.length) return { error: `${appName} has no window open.` };
+    last = { source: 'app', app: appName, frame_seq: frame.seq, table_id: elements.table_id, items: new Map(items.map((i) => [i.n, i])) };
+    return {
+      observation: { ...answer, elements: { ...elements, items } },
+      window_title: windowTitle(items), read_ms: deps.now() - started,
+    };
+  }
+
+  /* A click on a button, link or menu item that deletes, buys or pays, or
+     sends, posts or calls: stopped before in a dry run, whatever `ask` says;
+     otherwise refused unless `confirmed` when its category asks (the "Ask
+     before" switches, deleting only by default). */
+  function guard(item: HelperItem, ask: AskBefore): ActAnswer | null {
+    const label = clip(item.name, MAX_LABEL_CHARS);
+    if (!isRiskyControl(item.role, label)) return null;
+    if (deps.dryRun) return { dryRun: true, label };
+    if (asksBefore(item.role, label, ask) && !takeApproval(item, label)) return { ask: label, label };
+    return null;
+  }
+
+  /* The person's yes, for one action only: the table, the item and its label
+     main's own confirm asked about. It is made only by main's pill answering
+     yes, or by a spoken yes reported while that very question is pending
+     (confirm_spoken), and the click it allows uses it up. */
+  type Approval = { table_id: string; n: number; label: string };
+  let pendingAsk: (Approval & { until: number }) | null = null;
+  let approval: Approval | null = null;
+  function takeApproval(item: HelperItem, label: string): boolean {
+    const ok = !!approval && !!last && approval.table_id === last.table_id && approval.n === item.n && approval.label === label;
+    if (ok) approval = null;
+    return ok;
+  }
+
+  /** A spoken yes to the question main's confirm asked (the pill closed as the person answered out loud). */
+  function confirmSpoken(): { ok: boolean } {
+    if (!pendingAsk || deps.now() > pendingAsk.until) { pendingAsk = null; return { ok: false }; }
+    const { until: _until, ...asked } = pendingAsk;
+    approval = asked;
+    pendingAsk = null;
+    return { ok: true };
+  }
+
+  /* The table item a command acts on: by number, or a click by the smallest box holding it. */
+  function itemFor(command: Record<string, unknown>): HelperItem | undefined {
+    if (!last) return undefined;
+    if (typeof command.n === 'number') return last.items.get(command.n);
+    if (command.op === 'click' && typeof command.x === 'number' && typeof command.y === 'number') {
+      const { x, y } = command as { x: number; y: number };
+      const hits = [...last.items.values()].filter((i) => (i.w ?? 0) > 0 && (i.h ?? 0) > 0
+        && Math.abs(x - i.x) * 2 <= (i.w ?? 0) && Math.abs(y - i.y) * 2 <= (i.h ?? 0));
+      return hits.sort((a, b) => (a.w ?? 0) * (a.h ?? 0) - (b.w ?? 0) * (b.h ?? 0))[0];
+    }
+    return undefined;
+  }
+
+  async function actPane(commands: Record<string, unknown>[], ids: Map<number, PageElement>, label: string): Promise<ActAnswer> {
+    const pane = deps.pane();
+    if (!pane) return { error: "The browser isn't open beside the chat." };
+    for (const command of commands) {
+      const element = typeof command.n === 'number' ? ids.get(command.n)?.id : undefined;
+      let step: StepRequest['step'];
+      if (command.op === 'press') {
+        const keys = (command.keys as unknown[] | undefined) || [];
+        const key = keys.length === 1 ? PANE_KEYS[String(keys[0])] : undefined;
+        if (!key) return { error: "That step wasn't one I can take." };
+        step = { action: 'press', key };
+      } else if (command.op === 'scroll') {
+        step = { action: 'scroll', direction: Number(command.dy) < 0 ? 'up' : 'down', amount: 600 };
+      } else if (element === undefined) {
+        return { error: 'The page changed before I could act.' };
+      } else if (command.op === 'el_press') {
+        step = { action: 'click', target: { element }, button: 'left', clicks: 1 };
+      } else if (command.op === 'el_type') {
+        step = { action: 'type', element, text: String(command.text ?? ''), clear: true, submit: false };
+      } else {
+        return { error: "That step wasn't one I can take." };
+      }
+      try {
+        await pane.act({ step, coords: 'page', includePage: false });
+      } catch {
+        return { error: "That didn't work in the browser.", label };
+      }
+    }
+    return { ok: true, label };
+  }
+
+  /**
+   * Runs an /act body (as /decide answered it, its typed text filled in) on
+   * the table last read: a risky press stops in a dry run and asks unless
+   * `confirmed` when its category asks (`ask`). A typing step replaces what
+   * the field holds.
+   */
+  async function actBody(body: unknown): Promise<ActAnswer> {
+    const ask = askBefore();
+    const given = (body && typeof body === 'object' ? body : {}) as { frame_seq?: unknown; table_id?: unknown; commands?: unknown };
+    if (!last || given.table_id !== last.table_id) return { error: 'The window changed before I could act.' };
+    const asked = Array.isArray(given.commands) ? given.commands.filter((c): c is Record<string, unknown> => !!c && typeof c === 'object') : [];
+    if (!asked.length) return { error: "That step wasn't one I can take." };
+    let label = '';
+    for (const command of asked) {
+      if (command.op === 'el_type' && typeof command.text !== 'string') return { error: 'There was nothing to type.' };
+      const item = itemFor(command);
+      const presses = command.op === 'el_press' || command.op === 'click';
+      // A press on nothing in the table could be anything: never run it unchecked.
+      if (!item && presses) return { error: 'The window changed before I could act.' };
+      if (!item) continue;
+      label ||= clip(item.name, MAX_LABEL_CHARS) || item.role;
+      if (presses) {
+        const stop = guard(item, ask);
+        if (stop) return stop;
+      }
+    }
+    if (!label) label = String((asked[0].keys as unknown[] | undefined)?.join('+') ?? '');
+    // The page's own typing step clears the field first.
+    if (last.source === 'pane') return actPane(asked, last.ids, label);
+    // Replaces what the field holds: focus, select all, then insert.
+    const commands = asked.flatMap((c) => (c.op === 'el_type' && typeof c.n === 'number'
+      ? [{ op: 'el_focus', n: c.n }, { op: 'press', keys: ['cmd', 'a'] }, c] : [c]));
+    const gate = await ready();
+    if ('error' in gate) return gate;
+    try {
+      const answer = await gate.computer.ops.act({ ...given, commands });
+      const results = (answer.results as { ok?: boolean; error?: string }[] | undefined) ?? [];
+      const failed = results.find((r) => !r.ok);
+      if (failed || results.length !== commands.length) {
+        const code = String(failed?.error || '');
+        if (code === 'permission_missing') { await deps.openPrivacy('accessibility'); return { error: needsAccessibility(deps.appName), label, results }; }
+        return { error: actError(code), label, results };
+      }
+      return { ok: true, label, results };
+    } catch (error) {
+      if (error instanceof ComputerError && error.code === 'permission_missing') { await deps.openPrivacy('accessibility'); return { error: needsAccessibility(deps.appName), label }; }
+      if (error instanceof ComputerError && error.code === 'bad_command') return { error: "That step wasn't one I can take.", label };
+      return { error: "That didn't work.", label };
+    }
+  }
+
+  /* The confirm pill for a risky step, beside the control when it has one:
+     resolves with the person's answer there. A timeout or Esc is a no; with
+     no pill to show (no widget), `shown` is false and the spoken yes alone decides. */
+  async function confirm(summary: string, target = '', countdownS = CONFIRM_COUNTDOWN_S): Promise<{ approved: boolean; reason: string; shown: boolean }> {
+    const computer = deps.platform === 'darwin' ? deps.computer() : null;
+    if (!computer) return { approved: false, reason: 'no_widget', shown: false };
+    const n = /^c(\d+)$/.exec(target)?.[1];
+    const asked = last && n ? last.items.get(Number(n)) : undefined;
+    const item = last?.source === 'app' ? asked : undefined;
+    const at = item && last?.source === 'app' ? { x: item.x, y: item.y, frame_seq: last.frame_seq } : null;
+    const countdown = Math.round(Math.min(MAX_VOICE_COUNTDOWN_S, Math.max(MIN_VOICE_COUNTDOWN_S, countdownS)));
+    // What this question is about, for one approval: none without an item in the table.
+    pendingAsk = asked && last ? { table_id: last.table_id, n: asked.n, label: clip(asked.name, MAX_LABEL_CHARS), until: deps.now() + (countdown + 5) * 1000 } : null;
+    approval = null;
+    try {
+      const answer = await computer.ops.confirm({
+        id: `voice-${deps.now().toString(36)}`, summary: clip(summary, 200) || 'Go ahead?', detail: '', target: at, countdown_s: countdown,
+      });
+      const reason = String(answer.reason || '');
+      if (answer.approved === true && pendingAsk) {
+        const { until: _until, ...yes } = pendingAsk;
+        approval = yes;
+      }
+      // Closed for a spoken answer, or never shown: confirm_spoken may still approve this one question.
+      if (answer.approved === true || (reason !== 'cancel' && reason !== 'no_widget')) pendingAsk = null;
+      return { approved: answer.approved === true, reason, shown: reason !== 'no_widget' };
+    } catch {
+      return { approved: false, reason: 'no_widget', shown: false };
+    }
+  }
+
+  /** Closes the pill: the person answered out loud. */
+  function dismissConfirm(): { ok: boolean } {
+    deps.computer()?.dismissConfirm();
+    return { ok: true };
+  }
+
+  /** Appends one step to the recording (evals/voice_agent step set), when recording is on. */
+  async function record(step: unknown): Promise<{ ok?: boolean; error?: string }> {
+    if (!deps.record) return { error: 'Recording is off.' };
+    try {
+      await deps.record(`${JSON.stringify(step)}\n`);
+      return { ok: true };
+    } catch {
+      return { error: "I couldn't write the recording." };
+    }
+  }
+
+  /* The helper's window list as the person sees it, or null (an older helper, or it failed). */
+  async function layoutOf(computer: ComputerAccess): Promise<{ read: HelperWindows; raw: HelperWindows; layout: ScreenLayout } | null> {
+    try {
+      const raw = await computer.ops.windows() as unknown as HelperWindows;
+      if (!Array.isArray(raw?.windows)) return null;
+      const read = withOwnName(raw, deps.appName);
+      return { read, raw, layout: screenLayout(read, deps.displays?.() ?? []) };
+    } catch {
+      return null;
+    }
+  }
+
+  /* The voice operator's view of the screen, as the person sees it: the
+     frontmost app and window, this app included, read as elements only;
+     the other visible windows; the displays. No prompt for a missing
+     permission (it runs at every request, unasked). For describing only:
+     acting never targets this app (skip_own). */
+  /* A browser in front, its tabs already read once this session (so this asks
+     for no permission): its front window's titles. Never waited on long. */
+  async function screenTabs(app: string): Promise<ScreenContext['tabs'] | null> {
+    if (!deps.tabs || !browserFlavor(app) || !deps.tabs.allowed(app)) return null;
+    const answer = await Promise.race([deps.tabs.list(app), new Promise<null>((r) => { setTimeout(() => r(null), 600); })]);
+    return answer && 'tabs' in answer && answer.tabs.length ? tabsSummary(answer.tabs) : null;
+  }
+
+  /**
+   * A browser's tabs (`op` "list"), or a switch to one ("switch", window
+   * and tab 1-based): Chrome, Edge, Brave, Arc and Safari. Mac only.
+   */
+  async function tabs(app: string, op: string, window = 0, tab = 0): Promise<Record<string, unknown>> {
+    if (deps.platform !== 'darwin') return notMac;
+    if (!deps.tabs || !browserFlavor(app)) return { error: `I can't list ${app || 'that app'}'s tabs.` };
+    if (op === 'switch') return deps.tabs.switchTo(app, window, tab);
+    return deps.tabs.list(app);
+  }
+
+  async function screen(): Promise<{ screen?: ScreenContext; error?: string }> {
+    if (deps.platform !== 'darwin') return notMac;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    const seen = await layoutOf(computer);
+    const around = seen ? { visible: seen.layout.visible, displays: seen.layout.displays } : {};
+    const front = seen?.layout.front ?? null;
+    // This app is in front: it describes itself from its own state.
+    if (front?.own) {
+      return { screen: { app: deps.appName, own: true, window_title: deps.ownWindow?.()?.title || front.title, focused: null, summary: [], ...around } };
+    }
+    // Without Accessibility, no controls: the window list alone still says what is where.
+    if (!computer.permissions().accessibility) {
+      return front ? { screen: { app: front.app, window_title: front.title, focused: null, summary: [], ...around } } : { error: 'Accessibility is off.' };
+    }
+    try {
+      const answer = await computer.ops.observe({ frame: false, elements: true, keep_stop: true, ...(front?.app ? { target_app: front.app } : {}) });
+      const elements = answer.elements as { app?: string; items?: HelperItem[] } | null | undefined;
+      const app = String(elements?.app || front?.app || '');
+      // An older helper (no window list): its frontmost may be this app.
+      if (!seen && app === deps.appName) return { screen: { app, own: true, window_title: deps.ownWindow?.()?.title || '', focused: null, summary: [] } };
+      if (!elements?.items?.length) {
+        return front ? { screen: { app: front.app, window_title: front.title, focused: null, summary: [], ...around } } : { error: 'No app has a window open.' };
+      }
+      const context = screenContext(app, elements.items.map(sendable));
+      const tabs = await screenTabs(app);
+      return { screen: { ...context, window_title: context.window_title || front?.title || '', ...around, ...(tabs ? { tabs } : {}) } };
+    } catch {
+      return front ? { screen: { app: front.app, window_title: front.title, focused: null, summary: [], ...around } } : { error: "I couldn't read the screen." };
+    }
+  }
+
+  /* look_at_screen: a window as a JPEG (longest side at most 1024), with
+     its app; password fields hold it. By default the frontmost window on
+     the active display that isn't this app's; `display` picks another
+     display, `app` another app, and this app's own name its own window. */
+  /* This app, by an exact name: its own (MindsHub Cowork, or Cowork), or
+     the name its own windows carry (a dev build's Electron). Not "Cowork Notes". */
+  function isOwnApp(name: string, read?: HelperWindows | null): boolean {
+    const wanted = name.trim().toLowerCase();
+    const own = new Set([deps.appName, deps.appName.replace(/^MindsHub\s+/i, '')].map((n) => n.toLowerCase()));
+    // The process's own name too (a dev build's Electron).
+    for (const w of read?.windows || []) if (w.own) own.add(w.app.toLowerCase());
+    if (read?.frontmost?.own) own.add(read.frontmost.app.toLowerCase());
+    return own.has(wanted);
+  }
+
+  async function look(ask: { display?: number; app?: string; ownSensitive?: boolean } = {}): Promise<{ image?: string; width?: number; height?: number; app?: string; display?: number | null; active_display?: boolean; displays?: number; error?: string }> {
+    if (deps.platform !== 'darwin') return notMac;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    const seen = await layoutOf(computer);
+    if (ask.app && isOwnApp(ask.app, seen?.raw)) {
+      // This app's own window, captured by itself: only while it shows, and
+      // never while it may show a secret (Settings, a revealed key). The app
+      // says so with each look; anything but a plain "no" refuses.
+      if (ownWindowMayShowSecret(ask.ownSensitive)) return { error: `I won't capture ${deps.appName} while Settings is open.` };
+      if (!seen || !ownWindowShows(seen.read, deps.displays?.() ?? [])) return { error: `${deps.appName} isn't visible on screen.` };
+      const own = deps.ownWindow?.();
+      const shot = own ? await own.capture().catch(() => null) : null;
+      if (!shot) return { error: `I can't see ${deps.appName}'s window right now.` };
+      const fitted = await deps.downscale(shot.jpeg, (w, h) => frameSize(w, h, { maxSide: 1024, minSide: 1 }), FRAME_QUALITY);
+      return { image: fitted.base64, width: fitted.width, height: fitted.height, app: deps.appName };
+    }
+    if (!computer.permissions().screen) {
+      await deps.openPrivacy('screen');
+      return { error: needsScreen(deps.appName) };
+    }
+    const displays = deps.displays?.() ?? [];
+    const aim = seen ? lookTarget(seen.read, displays, ask) : { app: ask.app || '', display: null, active: true };
+    const target = aim.app;
+    // Which screen it is, when there are several.
+    const where = displays.length > 1 ? { display: aim.display, active_display: aim.active, displays: displays.length } : {};
+    if (seen && !target) {
+      if (ask.app) return { error: "That app isn't visible on screen." };
+      return { error: ask.display !== undefined ? 'No other app has a window on that display.' : 'No other app has a window open.' };
+    }
+    try {
+      const answer = await computer.ops.observe({ window: true, elements: false, keep_stop: true, max_edge: 1024, ...(target ? { target_app: target } : { skip_own: true }) });
+      if (answer.frames_held) return { error: "A password field is on screen, so I won't look at it." };
+      const frame = answer.frame as { jpeg_b64?: string | null; width?: number; height?: number } | null | undefined;
+      if (!frame?.jpeg_b64) return { error: "I couldn't capture the window." };
+      const front = answer.frontmost as { app?: string } | null | undefined;
+      return { image: frame.jpeg_b64, width: frame.width, height: frame.height, app: target || String(front?.app || ''), ...where };
+    } catch (error) {
+      if (error instanceof ComputerError && error.code === 'permission_missing') {
+        await deps.openPrivacy('screen');
+        return { error: needsScreen(deps.appName) };
+      }
+      return { error: "I couldn't capture the window." };
+    }
+  }
+
+  /** The installed apps' names, for the operator to pick from (no Computer control needed). */
+  async function apps(): Promise<{ apps: string[] } | { error: string }> {
+    if (deps.platform !== 'darwin' || !deps.apps) return notMac;
+    try { return { apps: appNames(await deps.apps.list()) }; } catch { return { apps: [] }; }
+  }
+
+  /** The one installed app a name means ("clock", "Zoom", "zoom.us"), its bundle id with it. */
+  async function resolve(name: string): Promise<ReturnType<typeof resolveApp> | { error: string }> {
+    if (deps.platform !== 'darwin' || !deps.apps) return notMac;
+    try { return resolveApp(name, await deps.apps.list()); } catch { return { none: true }; }
+  }
+
+  const askBefore = (): AskBefore => deps.askBefore?.() ?? ASK_BEFORE_DEFAULTS;
+  function setAskBefore(ask: AskBefore): AskBefore {
+    deps.saveAskBefore?.(ask);
+    return askBefore();
+  }
+
+  /* Dev only, to the recording folder: a call start's timing (its stages in
+     ms, and the pre-roll kept), or a turn's screen (sent or why not, the
+     capabilities, the app in front). Known fields only: numbers, flags,
+     short words; never what anyone said or a window's title. */
+  async function devLog(kind: unknown, value: unknown): Promise<{ ok: true } | { error: string }> {
+    if (!deps.recordDev) return { error: 'Recording is off.' };
+    if (kind !== 'timing' && kind !== 'turn' && kind !== 'speech') return { error: 'There is no such log.' };
+    const given = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const row: Record<string, unknown> = { at: new Date(deps.now()).toISOString() };
+    const numbers = kind === 'timing'
+      ? ['total_ms', 'handoff_ms', 'mic_ms', 'offer_ms', 'session_ms', 'connect_ms', 'preroll_ms']
+      : kind === 'speech' ? ['priority', 'waited_ms'] : [];
+    for (const key of numbers) {
+      const v = given[key];
+      row[key] = typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null;
+    }
+    if (kind === 'turn') {
+      row.screen_sent = given.screen_sent === true;
+      row.why = typeof given.why === 'string' ? given.why.slice(0, 80) : null;
+      row.own = given.own === true;
+      row.front_app = typeof given.front_app === 'string' ? given.front_app.slice(0, 60) : null;
+      for (const key of ['registered', 'accessibility', 'screen_recording']) row[key] = typeof given[key] === 'boolean' ? given[key] : null;
+      for (const key of ['server_reason', 'helper']) row[key] = typeof given[key] === 'string' ? (given[key] as string).slice(0, 40) : null;
+      row.capabilities = Array.isArray(given.capabilities) ? given.capabilities.filter((c) => typeof c === 'string').slice(0, 12).map((c) => String(c).slice(0, 40)) : [];
+    }
+    if (kind === 'speech') {
+      // The speech arbiter: what started, was cut (and by what) or dropped (and why).
+      for (const key of ['event', 'source', 'by', 'why']) row[key] = typeof given[key] === 'string' ? (given[key] as string).slice(0, 60) : null;
+    }
+    try {
+      await deps.recordDev(kind === 'timing' ? 'call-timing.jsonl' : 'voice-turns.jsonl', `${JSON.stringify(row)}\n`);
+      return { ok: true };
+    } catch {
+      return { error: "I couldn't write the log." };
+    }
+  }
+
+  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, devLog, tabs };
+}
+
+/** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
+export function registerComputerNav(
+  ipc: { handle: (channel: string, fn: (event: { senderFrame: unknown }, ...args: unknown[]) => unknown) => void },
+  channel: string,
+  window: () => { isDestroyed: () => boolean; webContents: { mainFrame: unknown } } | null,
+  nav: ReturnType<typeof createComputerNav>,
+): void {
+  ipc.handle(channel, async (event, op: unknown, args: unknown) => {
+    const win = window();
+    const fromApp = !!win && !win.isDestroyed() && event.senderFrame !== null && event.senderFrame === win.webContents.mainFrame;
+    if (!fromApp) throw new Error('refused');
+    const given = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
+    if (op === 'observe') return nav.observe(typeof given.app === 'string' ? given.app : '', given.window === true, given.quiet === true, given.fresh === true, given.text === true);
+    if (op === 'tabs') {
+      const n = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? v : 0);
+      return nav.tabs(typeof given.app === 'string' ? given.app.slice(0, 120) : '', given.op === 'switch' ? 'switch' : 'list', n(given.window), n(given.tab));
+    }
+    // `confirmed` and `ask` from the window are not read: main keeps both.
+    if (op === 'act_body') return nav.actBody(given.body);
+    if (op === 'confirm_spoken') return nav.confirmSpoken();
+    // Settings › Computer control › Ask before: kept by main.
+    if (op === 'ask_before') return { ask: nav.askBefore() };
+    if (op === 'set_ask_before') return { ask: nav.setAskBefore(askBeforeOf(given.ask)) };
+    if (op === 'confirm') {
+      return nav.confirm(
+        typeof given.summary === 'string' ? given.summary : '',
+        typeof given.target === 'string' ? given.target : '',
+        typeof given.countdown_s === 'number' && Number.isFinite(given.countdown_s) ? given.countdown_s : CONFIRM_COUNTDOWN_S,
+      );
+    }
+    if (op === 'dismiss_confirm') return nav.dismissConfirm();
+    if (op === 'record') return nav.record(given.step);
+    if (op === 'screen') return nav.screen();
+    if (op === 'look_at_screen') {
+      return nav.look({
+        ...(typeof given.display === 'number' && Number.isFinite(given.display) ? { display: given.display } : {}),
+        ...(typeof given.app === 'string' && given.app.trim() ? { app: given.app.trim().slice(0, 120) } : {}),
+        ownSensitive: ownWindowMayShowSecret(given.own_sensitive),
+      });
+    }
+    if (op === 'apps') return nav.apps();
+    if (op === 'timing') return nav.devLog('timing', given.timing);
+    if (op === 'turn_debug') return nav.devLog('turn', given.turn);
+    if (op === 'speech_debug') return nav.devLog('speech', given.speech);
+    if (op === 'resolve_app') return nav.resolve(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
+    return { error: `There is no operation ${String(op)}.` };
+  });
+}

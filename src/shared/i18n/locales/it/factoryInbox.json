@@ -93,7 +93,6 @@
     "back": "Indietro",
     "forward": "Avanti",
     "closePane": "Chiudi la vista divisa",
-    "split": "Vista divisa",
     "otherPane": "Apri un link nell’altro riquadro",
     "toggleTerminal": "Mostra o nascondi il terminale",
     "newTerminal": "Nuova scheda del terminale",
@@ -455,12 +454,10 @@
     "failed": "Impossibile salvare la risposta. Riprova."
   },
   "workItemPage": {
-    "agentCount": "{count, plural, one {# agente} other {# agenti}}",
     "views": "Viste dell’elemento di lavoro",
     "overview": "Panoramica",
     "rightHalf": "Gli agenti, i risultati e i dettagli",
     "waits": "Ciò che attende te",
-    "cardsToggle": "Dettagli",
     "findingsFailed": "Impossibile caricare i risultati di questo elemento di lavoro.",
     "descriptionFailed": "Impossibile caricare la cronologia della descrizione.",
     "loadError": "Impossibile caricare questo elemento di lavoro.",
@@ -584,7 +581,6 @@
       "line": "Chiudi l’elemento di lavoro quando sei pronto."
     },
     "signOff": {
-      "open": "Apri il benestare di {agent}",
       "failed": "Impossibile aprire il benestare di {agent}.",
       "signedOff": "{agent} ha già il tuo benestare.",
       "notCurrent": "{agent} non è l’agente attuale di questo elemento di lavoro.",
@@ -601,7 +597,9 @@
     "more": {
       "label": "Altro per questo elemento di lavoro",
       "tooltip": "Altro",
-      "combine": "Combina in un altro elemento di lavoro…"
+      "combine": "Combina in un altro elemento di lavoro…",
+      "versions": "Versioni della pagina",
+      "endStage": "Termina {agent}"
     },
     "account": {
       "line": "{repo} non ha alcuna connessione GitHub.",
@@ -621,6 +619,12 @@
     "planLine": {
       "approved": "{agent} non ha ancora ricevuto la tua approvazione del suo piano.",
       "keepPlanning": "{agent} non ha ancora ricevuto il tuo Continua a pianificare."
+    },
+    "session": {
+      "none": "Ancora nessuna sessione."
+    },
+    "messages": {
+      "none": "Ancora nessuna sessione, quindi nessun messaggio."
     }
   },
   "todoPage": {
@@ -826,5 +830,19 @@
     "clearFailed": "Impossibile rimuovere il promemoria. Riprova.",
     "closed": "Impossibile impostare il promemoria: {count, plural, one {{titles} è chiuso} other {{titles} sono chiusi}}.",
     "outOfRange": "Impossibile impostare il promemoria: scegli un orario tra adesso e un anno da oggi."
+  },
+  "stageRow": {
+    "label": "Fase",
+    "asks": "{stage} chiede:",
+    "answer": "Rispondi",
+    "answersLabel": "Cosa chiede {stage}",
+    "stepsOf": "Passi di {stage}",
+    "doneSteps": "{count, plural, one {# passo} other {# passi}}",
+    "doneStepsLabel": "{count, plural, one {# passo fatto} other {# passi fatti}}",
+    "openAsk": "{step} ha bisogno di te. Apri le risposte.",
+    "openSignOff": "{step} ha bisogno di te. Vai all'approvazione."
+  },
+  "session": {
+    "label": "Sessione di {agent}"
   }
 }

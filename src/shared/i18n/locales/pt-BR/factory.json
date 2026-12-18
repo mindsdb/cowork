@@ -1316,7 +1316,6 @@
     "projectSettings": "Configurações do projeto"
   },
   "workspace": {
-    "splitView": "Visualização dividida",
     "inboxOptions": "Opções da Caixa de entrada",
     "closeSplit": "Fechar a visualização dividida",
     "resizePanes": "Redimensionar painéis",
@@ -2031,7 +2030,6 @@
   "history": {
     "tab": "Histórico",
     "title": "Suas respostas para {agent}",
-    "titleWorkItem": "Suas respostas neste item de trabalho",
     "order": "· mais recentes primeiro",
     "empty": "Nenhuma resposta ainda. Cada pedido que você responde vem para cá.",
     "loading": "Carregando suas respostas…",

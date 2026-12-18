@@ -28,8 +28,15 @@
  *   leaves seq order.
  * - A compacted event is a compaction mark, and a conversation.started a
  *   divider.
+ *
+ * The same items also come in runs by the step of the agent's flow they
+ * happened in (stepGroups). The session's events name no step, so the runs
+ * follow the agent's own reports: each Cowork `step_done` call that
+ * succeeded with an `agent_step` says the agent reached that step, and the
+ * items from that call on belong to it, up to the next report of another
+ * step. The items before the first report belong to no known step.
  */
-import type { HostedHarness, SessionEvent, SessionEventCutField } from '../../../../shared/factory-contract';
+import { COWORK_MCP_SERVER, type HostedHarness, type SessionEvent, type SessionEventCutField } from '../../../../shared/factory-contract';
 
 /* A note under an item about what the Chat can't show, each with a way to
    the Terminal: a field the append cut, an answer stored as its length only,
@@ -103,9 +110,23 @@ export interface OutlineEntry {
   readonly at: string;
 }
 
+/* A run of items in one step of the agent's flow, such as Build's `plan`. */
+export interface ChatStepGroup {
+  /* The step the agent reported reaching, as its step_done's agent_step
+     names it; null for the items before its first report. */
+  readonly step: string | null;
+  /* The first item's seq, which keys the run. */
+  readonly seq: number;
+  /* When the next run's report came, which ends this step; null for the last run. */
+  readonly endedAt: string | null;
+  readonly items: readonly ChatItem[];
+}
+
 export interface ChatModel {
   readonly items: readonly ChatItem[];
   readonly outline: readonly OutlineEntry[];
+  /* `items` in runs by step (stepGroups). */
+  readonly groups: readonly ChatStepGroup[];
 }
 
 /* The tools whose answer the sidecar stores as its length only. */
@@ -346,6 +367,33 @@ function telemetryTwins(events: readonly SessionEvent[], turns: ReadonlyMap<numb
   return twins;
 }
 
+/* The Cowork tool an agent reports each step it reaches with, as Claude
+   Code names an MCP server's tool (COWORK_MCP_SERVER). */
+const STEP_REPORT_TOOL = `mcp__${COWORK_MCP_SERVER}__step_done`;
+
+/** The step `item` reports the agent reached: a step_done call that succeeded with an agent_step; null for any other item. */
+export function reportedStep(item: ChatItem): string | null {
+  if (item.kind !== 'step' || item.tool !== STEP_REPORT_TOOL || !item.success || !isRecord(item.input)) return null;
+  const step = item.input.agent_step;
+  return typeof step === 'string' && step.trim() ? step.trim() : null;
+}
+
+/** `items` in runs by the step the agent reported reaching (reportedStep). A report of the step the run is already in, as a plan's summary after its first report, starts no new run. */
+export function stepGroups(items: readonly ChatItem[]): ChatStepGroup[] {
+  const groups: { step: string | null; seq: number; endedAt: string | null; items: ChatItem[] }[] = [];
+  for (const item of items) {
+    const step = reportedStep(item);
+    const last = groups.at(-1);
+    if (last && (step === null || step === last.step)) {
+      last.items.push(item);
+      continue;
+    }
+    if (last) last.endedAt = item.at;
+    groups.push({ step, seq: item.seq, endedAt: null, items: [item] });
+  }
+  return groups;
+}
+
 /** `events`, in seq order, as the Chat's items and outline. */
 export function chatModel(events: readonly SessionEvent[], harness: HostedHarness): ChatModel {
   const turns = turnIndexes(events);
@@ -422,5 +470,5 @@ export function chatModel(events: readonly SessionEvent[], harness: HostedHarnes
         break;
     }
   }
-  return { items, outline };
+  return { items, outline, groups: stepGroups(items) };
 }

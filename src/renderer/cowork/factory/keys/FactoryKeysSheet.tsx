@@ -77,7 +77,6 @@ const columns: readonly (readonly KeyGroup[])[] = [
         ['keys.back', '⌘', '['],
         ['keys.forward', '⌘', ']'],
         ['keys.closePane', '⌘', 'W'],
-        ['keys.split', '⌘', '\\'],
         ['keys.otherPane', '⌘', 'click'],
         ['keys.toggleTerminal', '⌘', 'J'],
         ['keys.newTerminal', '⌘', 'T'],

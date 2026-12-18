@@ -19,14 +19,15 @@ import { PageHeader } from '../../components/collection';
 import { LibraryKindChip, PillsRow, ViewPill } from '../parts';
 import { WorkspaceBarMenu } from '../workspace/WorkspaceBarMenu';
 import {
-  isDeletable, pageGroup, readPage, readRelativeLinkPage, type PageDetail, type PageSummary, type WrittenVersion,
+  isDeletable, pageGroup, readPage, readRelativeLinkPage, firstReadRefusal, type FirstReadRefusal, type PageDetail, type PageSummary,
+  type WrittenVersion,
 } from './pages';
-import { usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
+import { FirstReadRefusedLine, MissingFileLine, usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
 import { LibraryImageContext } from './pageImages';
 import { LibraryReader, readerTopLine, type LibraryPageText } from './LibraryReader';
 import { usePageImages } from './usePageImages';
 import {
-  claimPageEdit, finishPageEdit, holdsPageEditClaim, holdsRestorableDraft, PageEditSession, releasePageEdit,
+  claimPageEdit, finishPageEdit, holdsPageEditClaim, holdsRestorableDraft, PageEditSession, pageEditInUse, releasePageEdit,
   type PageEditHandle, type PageEditView,
 } from './PageEditor';
 import { relativePageTarget, type RelativePageTarget } from './relativePage';
@@ -73,19 +74,25 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
   const fileMissing = summary?.file_missing ?? false;
   const [page, setPage] = useState<PageDetail | null>(opened ?? null);
   const [error, setError] = useState(false);
+  /* The file state the last read's refusal named, when the sidecar refused
+     to read the page because Cowork can't keep its file. */
+  const [refused, setRefused] = useState<FirstReadRefusal | null>(null);
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
   const [location, setLocation] = useState({ pageId, opened });
   if (location.pageId !== pageId || location.opened !== opened) {
     setLocation({ pageId, opened });
     setPage(opened ?? null);
     setError(false);
+    setRefused(null);
   }
   const [attempt, requestAgain] = useReducer(n => n + 1, 0);
   const readSinceOpen = useRef<PageDetail | undefined>(undefined);
   useEffect(() => {
-    /* Use the linked page's initial read until a new head or file state
-       invalidates it. A link that later disappears needs a fresh read too. */
-    if (opened && opened !== readSinceOpen.current && opened.version === headVersion
+    /* Use the linked page's initial read until a newer head or a file state
+       invalidates it. A link that later disappears needs a fresh read too.
+       A list row of a file Cowork hadn't read says version 0, which the
+       read that took version 1 is already newer than. */
+    if (opened && opened !== readSinceOpen.current && opened.version >= (headVersion ?? 0)
       && (opened.file_state === 'link') === fileLink && (opened.file_state === 'missing') === fileMissing
       && refreshRead === undefined && !attempt) return;
     readSinceOpen.current = opened;
@@ -95,16 +102,22 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
         setPage(result);
         if (result) setLoadedAt(Date.now());
         setError(!result);
+        setRefused(null);
         if (!result) missing.current?.(pageId);
       }
-    }).catch(() => { if (!controller.signal.aborted) setError(true); });
+    }).catch(cause => {
+      if (controller.signal.aborted) return;
+      setError(true);
+      setRefused(firstReadRefusal(cause));
+    });
     return () => controller.abort();
   }, [pageId, projectId, headVersion, fileLink, fileMissing, attempt, opened, refreshRead]);
   function retry() {
     setError(false);
+    setRefused(null);
     requestAgain();
   }
-  return { page, error, retry, loadedAt };
+  return { page, error, refused, retry, loadedAt };
 }
 
 /* Reads the page a link on the shown page names: by id, or a relative link's
@@ -191,11 +204,12 @@ function useEditWait(pageId: string) {
 
 /* The Library and the work-item description can both show the same note.
    Both claim its one edit and wait for an earlier closing save before
-   choosing the version to open. */
+   choosing the version to open. With `opensInPlace`, the page opens its
+   edit by itself (see the effect at the end). */
 function useEditOpening(
   pageId: string, page: PageDetail | null, retry: () => void, readOnlyReason: string | null,
   focusOnOpen: RefObject<boolean>, openEditor: (current: PageDetail, focus: boolean, claim: object) => void,
-  editing: { page: PageDetail; claim: object } | null,
+  editing: { page: PageDetail; claim: object } | null, opensInPlace = false,
 ) {
   /* The edit session registers as the page's one edit as it mounts, which
      runs before this, so the claim of the wait that opened it can go. */
@@ -245,6 +259,19 @@ function useEditOpening(
       settleEditWait(wait, current, current !== null && holdsRestorableDraft(current, wait.claim), focusOnOpen.current);
     });
   });
+  /* A page that opens in place opens in Edit once it has loaded, with no
+     press and without focus, so the user types into it with one click and
+     focus stays where it is. It never opens on a read-only file, and never
+     takes the edit from another view that has it open or is about to open
+     it: the draft look above, or an Edit pressed elsewhere. It looks at each
+     render, so it opens once that edit has closed and the page draws again. */
+  useEffect(() => {
+    if (!opensInPlace || !page || editing || readOnlyReason !== null || pageEditInUse(page.page_id)) return;
+    const wait = editWait.begin(page.page_id);
+    void pageToEdit(page, retry, wait.controller.signal).then(current => {
+      settleEditWait(wait, current, holdsPageEditClaim(page.page_id, wait.claim), false);
+    });
+  });
   return startEditing;
 }
 
@@ -287,7 +314,28 @@ export interface LibraryTabTarget {
 
 export type OpenLibraryTab = (page: LibraryTabTarget, otherPane: boolean, detail?: PageDetail) => void;
 
-interface WorkItemDescriptionProps {
+type WorkItemDescriptionProps = DescriptionProps & (
+  | {
+    inPlace?: false;
+    /* Draws the Description inside a card of the host's. The card's head
+       shows `editLink`, which opens and closes the same edit as the
+       caption's link. */
+    frame?: (parts: DescriptionFrame) => ReactNode;
+  }
+  | {
+    /* Shows the note as a document open for typing, as the work item's
+       Overview does: the editor opens once the note has loaded, without
+       focus, so a click anywhere in it places the caret. It has no caption,
+       no Edit or Done and no format toolbar, and draws no card. A change
+       saves after IN_PLACE_IDLE_MS, and a newer version takes the editor's
+       place by itself while nothing is unsaved (PageEditSession's
+       followsNewer). A read-only file stays in Read, with its line. */
+    inPlace: true;
+    frame?: never;
+  }
+);
+
+interface DescriptionProps {
   notesPageId: string;
   fileRead?: number;
   onOpenPage?: OpenLibraryTab;
@@ -303,10 +351,9 @@ interface WorkItemDescriptionProps {
   /* In Edit, the editor fills the height its container gives it, as the
      work item page's left half does. Read keeps its own height. */
   fill?: boolean;
-  /* Draws the Description inside a card of the host's. The card's head
-     shows `editLink`, which opens and closes the same edit as the
-     caption's link. */
-  frame?: (parts: DescriptionFrame) => ReactNode;
+  /* Opens the Versions panel each time it moves above 0, as the work item
+     page's More menu asks, on mount too; 0 opens nothing. */
+  versionsRequest?: number;
 }
 
 /* What a host's card around the Description draws: the head line's Edit or
@@ -317,6 +364,12 @@ export interface DescriptionFrame {
   editing: boolean;
 }
 
+/* How long after the last change an in-place Description saves itself.
+   Nothing on it saves by hand, no Done and no switch back to Read, so the
+   pause that ends a line saves it, and the Library and the agents read the
+   line a moment after the user stops typing, not two minutes later. */
+const IN_PLACE_IDLE_MS = 1500;
+
 export function WorkItemDescription(props: WorkItemDescriptionProps) {
   return <Description key={props.notesPageId} {...props} />;
 }
@@ -326,7 +379,7 @@ export function WorkItemDescription(props: WorkItemDescriptionProps) {
    refresh its History without replacing the user's draft. */
 function Description({
   notesPageId: pageId, fileRead, onOpenPage, navigationActive = true, visible = true, connected = true, agentsEdit = true, blockLabels,
-  fill = false, frame,
+  fill = false, frame, inPlace = false, versionsRequest = 0,
 }: WorkItemDescriptionProps) {
   const { t } = useTranslation('factoryLibrary');
   const { page, error, retry } = usePage(pageId, fileRead);
@@ -367,6 +420,11 @@ function Description({
   const files = usePageFileLines({ page, connected, onRestored: retry, focusHeading: () => box.current?.focus() });
   const [editing, setEditing] = useState<{ page: PageDetail; focus: boolean; claim: object } | null>(null);
   const [versions, setVersions] = useState(false);
+  const [versionsAsked, setVersionsAsked] = useState(0);
+  if (versionsRequest !== versionsAsked) {
+    setVersionsAsked(versionsRequest);
+    if (versionsRequest > 0) setVersions(true);
+  }
   const [diff, setDiff] = useState<{ before: number; after: number } | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const headLink = useRef<HTMLButtonElement>(null);
@@ -374,8 +432,10 @@ function Description({
   /* The link whose Done closed the edit, which takes focus back in Read:
      the caption's or the card head's. */
   const returnFocus = useRef<'caption' | 'head' | null>(null);
-  const focusOnOpen = useRef(navigationActive);
-  useLayoutEffect(() => { focusOnOpen.current = navigationActive; }, [navigationActive]);
+  /* An in-place Description opens its editor by itself, a restored draft's
+     too, so it never takes focus from the terminal beside it. */
+  const focusOnOpen = useRef(navigationActive && !inPlace);
+  useLayoutEffect(() => { focusOnOpen.current = navigationActive && !inPlace; }, [navigationActive, inPlace]);
   useLayoutEffect(() => {
     const back = returnFocus.current;
     if (!editing && back) {
@@ -388,7 +448,13 @@ function Description({
     setDiff(null);
     setEditing({ page: current, focus, claim });
   }
-  const startEditing = useEditOpening(pageId, page, retry, files.readOnlyReason, focusOnOpen, openEditor, editing);
+  /* An in-place Description opens its edit only while it shows, and leaves
+     it to the views that show meanwhile. It opens nothing after a failed
+     read until a read answers: an opening behind this window's own save
+     reads the page again, and a read that keeps failing would read again
+     at each render. */
+  const startEditing = useEditOpening(pageId, page, retry, files.readOnlyReason, focusOnOpen, openEditor, editing,
+    inPlace && visible && !error);
   function showReader() {
     setEditing(null);
     setDiff(null);
@@ -427,16 +493,22 @@ function Description({
         <div role="presentation" className={fills ? 'flex min-h-0 flex-1 flex-col' : undefined} onClick={edit ? undefined : clickBox}>
           <section ref={box} tabIndex={-1} aria-labelledby={headingId}
             className={(fills ? 'flex min-h-0 flex-1 flex-col ' : 'grid ')
-              + 'min-w-0 gap-2 rounded-sm font-body text-[13px] leading-[1.5] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'}>
+              + 'min-w-0 gap-2 rounded-sm font-body text-[13px] leading-[1.5] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+              + (inPlace ? ' library-in-place' : '')}>
             {files.confirmModal}
             <h2 id={headingId} className="sr-only">{t('description')}</h2>
             {files.lines}
             {linkError && <LoadError message={t('reader.' + linkError, { ns: 'factory' })} />}
             {error && <LoadError message={t('pageLoadError')} retry={retry} />}
+            {/* In place, the save line sits under the text, so a save after each
+                pause never moves the line the user types in. */}
             {edit ? <>
-              {edit.statusText}
+              {!inPlace && edit.statusText}
               <StatusRegion lines={edit.notices} linesClassName="grid gap-2" />
-              <div className={diff ? 'hidden' : fills ? 'flex min-h-32 flex-1 flex-col' : 'flex min-h-32 max-h-[60vh] flex-col'}>{edit.body}</div>
+              {/* In place, the editor grows with the text, so the side around it
+                  scrolls the whole document as one, with the cards under it. */}
+              <div className={diff ? 'hidden' : fills ? 'flex min-h-32 flex-1 flex-col' : inPlace ? 'flex min-h-32 flex-col' : 'flex min-h-32 max-h-[60vh] flex-col'}>{edit.body}</div>
+              {inPlace && edit.statusText}
               <StatusRegion lines={edit.afterBody} />
             </> : !diff && (page
               ? onOpenPage ? <LibraryImageContext.Provider value={pageImages}>
@@ -449,7 +521,7 @@ function Description({
               editBase={edit?.baseVersion} onClose={() => setDiff(null)} />}
           </section>
         </div>
-        {(page || edit) && <div className="flex flex-wrap items-baseline gap-x-1 font-body text-xs text-ink-3">
+        {!inPlace && (page || edit) && <div className="flex flex-wrap items-baseline gap-x-1 font-body text-xs text-ink-3">
           <span>{t(agentsEdit ? 'descriptionEdit.shared' : 'descriptionEdit.yours')} ·</span>
           <button type="button" ref={editButton} className={buttonClass} disabled={!edit && !!files.readOnlyReason}
             onClick={() => edit ? void done(edit, 'caption') : page && void startEditing(page)}>
@@ -466,6 +538,7 @@ function Description({
   }
   const body = editing ? <PageEditSession page={editing.page} headVersion={page?.version ?? editing.page.version}
     agent={null} writerSessionId={null} connected={connected} focusOnOpen={editing.focus} visible={visible} takesImages="note"
+    idleMs={inPlace ? IN_PLACE_IDLE_MS : undefined} followsNewer={inPlace}
     handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={showReader}>{layout}</PageEditSession> : layout(null);
   if (!frame) return body;
   /* The host's card draws in Read and in Edit alike, so switching keeps it
@@ -546,9 +619,22 @@ export function LibraryPage({
 }: LibraryPageProps) {
   const { t } = useTranslation('factoryLibrary');
   const { t: tReader } = useTranslation('factory');
-  const { page, error, retry, loadedAt } = usePage(initial.page_id, refreshRead, initial, opened, onMissing);
+  const { page, error, refused, retry, loadedAt } = usePage(initial.page_id, refreshRead, initial, opened, onMissing);
   const stopped = page?.watcher_stopped;
-  const [firstVersion] = useState(initial.head_version);
+  /* The version the page's first read showed, which the line about a saved
+     version counts from, and the page's head as its last read showed it,
+     which its versions, its threads, its edit and its panel follow. Both
+     come from the page's detail: the list row of a file Cowork hadn't read
+     says version 0 while the read that opened the page took version 1.
+     Another page counts from its own first read. Until the first read
+     answers, the row's head stands in. */
+  const [firstRead, setFirstRead] = useState<{ pageId: string; version: number } | null>(null);
+  if (page && firstRead?.pageId !== page.page_id) setFirstRead({ pageId: page.page_id, version: page.version });
+  const firstVersion = page && firstRead?.pageId === page.page_id ? firstRead.version : null;
+  const headVersion = page?.version ?? initial.head_version;
+  /* A first read the sidecar refused because Cowork can't keep the file of a
+     page with no version yet. */
+  const firstReadRefused = page ? null : refused;
   const summary = listed || !page ? initial : page;
   useEffect(() => { if (page) onDisplayed(page); }, [page, onDisplayed]);
   const article = useRef<HTMLElement>(null);
@@ -648,7 +734,8 @@ export function LibraryPage({
   const agent = agentNameOf(t, inbox?.sessions ?? [], {
     sessionId: summary.writer_session_id, name: summary.writer_name ?? '', flowAgent: summary.writer_flow_agent, projectId: summary.project_id,
   }) || summary.writer_session_id;
-  const saved = written && page && written.version > (openedVersion ?? firstVersion) && page.version === written.version
+  const opensAt = openedVersion ?? firstVersion;
+  const saved = written && page && opensAt !== null && written.version > opensAt && page.version === written.version
     ? written : null;
   function versionLine(version: WrittenVersion): string {
     // An agent started to update the page saves it under its own name.
@@ -690,14 +777,14 @@ export function LibraryPage({
   const [confirm, confirmation] = useConfirm();
   const writerName = tray.writer.kind === 'writer' ? trayAgentName(tReader, inbox, tray.writer.sessionId, tray.writer.name) : null;
   const coordinatorName = tray.coordinator.kind === 'writer' ? t('writers.coordinator') : null;
-  const threadList = useLibraryThreads(summary.page_id, summary.head_version, connected, trayChanged, tray,
+  const threadList = useLibraryThreads(summary.page_id, headVersion, connected, trayChanged, tray,
     writerName, coordinatorName, title => confirm({ title, destructive: true }));
   const comments = threadList.threads?.rows.filter(thread => !thread.send_ids.includes(thread.thread_id)) ?? [];
   function openMarginThread(id: string) {
     showView('page');
     showThread(id);
   }
-  const versionList = useVersionList(summary.page_id, summary.head_version, connected);
+  const versionList = useVersionList(summary.page_id, headVersion, connected);
   /* The right panel's toggle, which takes focus when ] closes the panel
      from inside it, and the Activity view, which takes it after a restore. */
   const panelToggle = useRef<HTMLButtonElement>(null);
@@ -753,6 +840,13 @@ export function LibraryPage({
       else focusLibraryHeading(article.current);
     },
   });
+  /* The line a refused first read shows. A first read that finds no file
+     (`page_file_missing`) shows the missing-file line, with no Restore file,
+     since the page has no version to write back. */
+  const firstReadLine = firstReadRefused === 'missing'
+    ? <MissingFileLine title={summary.title} restoreDisabled={!connected}
+      onRemove={moveToTrash && (() => moveToTrash())} removeDisabled={trashDisabled} />
+    : firstReadRefused && <FirstReadRefusedLine state={firstReadRefused} />;
   /* Edit opens at the line of the block at the top of the reader, so the
      switch keeps the place on the page, as Read keeps it on the way back. */
   function openEditor(current: PageDetail, focus: boolean, claim: object) {
@@ -910,6 +1004,10 @@ export function LibraryPage({
     </div>;
 
     function readColumn(): ReactNode {
+      /* Threads place on the text only while it shows the head: a newer
+         list row means a read of the page is on its way. The row of a file
+         Cowork hadn't read says version 0, which no read is older than. */
+      const showsHead = page !== null && page.version >= summary.head_version;
       const statusLines: StatusLine[] = race ? [{
         key: `${summary.page_id}:race:${race.first}:${race.second}`,
         line: versionAlert(t('versions.raced', { first: race.first, second: race.second }), { before: race.first, after: race.second }),
@@ -923,7 +1021,7 @@ export function LibraryPage({
           {watcherNotice && <div className="mb-3">{watcherNotice}</div>}
           {files.lines && <div className="mb-3 grid gap-2">{files.lines}</div>}
           {copyFailed}
-          {error && <LoadError message={t('pageLoadError')} retry={retry} />}
+          {firstReadLine || (error && <LoadError message={t('pageLoadError')} retry={retry} />)}
           {page?.asked && <p className="mb-3 font-body text-sm text-ink-2">{t('asked', { request: page.asked })}</p>}
         </div>
       </div>;
@@ -932,7 +1030,7 @@ export function LibraryPage({
         <div className="flex min-h-0 flex-1">
           <div className={diffInPage ? 'hidden' : 'flex min-h-0 flex-1 flex-col select-text'}>
             {page ? <LibraryReader pageId={page.page_id} text={page.body_markdown} path={page.path} version={page.version}
-              tray={{ ...tray.reader, threads: threadList.threads, canPlaceThreads: !error && page.version === summary.head_version && !history && !diffInPage && visible, threadTarget, onToggle: togglePanel,
+              tray={{ ...tray.reader, threads: threadList.threads, canPlaceThreads: !error && showsHead && !history && !diffInPage && visible, threadTarget, onToggle: togglePanel,
                 onOpenVersion: version => setHistory({ pageId: page.page_id, version }) }} header={headerInReader ? header : null}
               attachmentName={page.kind === 'source' ? page.attachment?.name : undefined} loadPage={loadTarget}
               initialScrollTop={returned ? returned.top : initialScrollTop} onScrollPosition={reportScroll}
@@ -1036,7 +1134,7 @@ export function LibraryPage({
         <BaseTabs.Panel ref={activityView} value="activity" className="library-page__main library-page__activity">
           {view === 'activity' && (pageDiff
             ? <div className="flex min-h-0 flex-1 flex-col">{pageDiff}</div>
-            : <VersionHistory pageId={summary.page_id} headVersion={summary.head_version} list={versionList} connected={connected}
+            : <VersionHistory pageId={summary.page_id} headVersion={headVersion} list={versionList} connected={connected}
               readOnlyReason={files.readOnlyReason} agent={agent || null} writerSessionId={summary.writer_session_id}
               editBase={edit?.baseVersion} restoreFocus={activityView}
               onCompare={(before, after) => setDiff({ pageId: summary.page_id, before, after })}
@@ -1046,7 +1144,7 @@ export function LibraryPage({
       </BaseTabs.Root>
       </div>
     </article>
-    {panelOpen && <PagePanel id={panelId} summary={summary} writer={agent || null} agent={agent || null} versions={versionList}
+    {panelOpen && <PagePanel id={panelId} summary={summary} headVersion={headVersion} writer={agent || null} agent={agent || null} versions={versionList}
       writerContext={page && summary.writer_session_id && (page.writer_context !== undefined || error) ? <>
         {!connected ? t('trayDelivery.reconnecting', { time: clockTime(loadedAt) })
           : error || !page?.writer_context || page.writer_context === 'unknown'
@@ -1084,7 +1182,7 @@ export function LibraryPage({
      failed, since the other edit restores the draft it kept. Focus stays
      with the other edit. */
   return editing
-    ? <PageEditSession page={editing.page} headVersion={summary.head_version} agent={agent || null}
+    ? <PageEditSession page={editing.page} headVersion={headVersion} agent={agent || null}
       writerSessionId={summary.writer_session_id} connected={connected} visible={visible} focusOnOpen={editing.focus}
       initialLine={editing.line} takesImages="page" handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page)}>
       {layout}</PageEditSession>

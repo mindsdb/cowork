@@ -700,3 +700,55 @@ describe("a hosted agent's Prompts rail", () => {
     });
   });
 });
+
+describe("a hosted agent's Chat in runs by step", () => {
+  /* The agent's report that it reached `step`, at minute `minute` of the evening. */
+  const report = (seq: number, step: string, minute: number): SessionEvent => ({
+    ...tool(seq, { tool_name: 'mcp__cowork__step_done', input: { agent_step: step } }),
+    at: `2026-12-12T15:${String(minute).padStart(2, '0')}:00Z`,
+  });
+  const STEP_EVENTS = [
+    started(1, { prompt: 'Build the plan' }),
+    report(2, 'plan', 5),
+    tool(3, { input: { command: 'npm test' } }),
+    report(4, 'code', 18),
+    tool(5, { tool_name: 'Edit', input: { file_path: 'src/auth/cookie.ts' } }),
+  ];
+  const headers = () => [...document.querySelectorAll('.factory-chat__step-head')];
+
+  it("puts each step's items under its header, a step it left Done at the next step's start, and the current step with the agent's state", () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-12-12T18:00:00Z'));
+    try {
+      history({ events: STEP_EVENTS });
+      render(<HostedAgentChat {...props} stepState="Needs you" />);
+      expect(headers().map(header => header.textContent)).toEqual([expect.stringMatching(/^Build planDone today, \d{1,2}:18/), 'CodeNeeds you']);
+      /* The prompt before the first report shows with no header. */
+      const log = screen.getByRole('log');
+      expect(within(log).getByText('Build the plan').closest('.factory-chat__group')).toBeNull();
+      const [plan, code] = [...log.querySelectorAll('.factory-chat__group')];
+      /* Each run's report shows as its header alone. */
+      expect([...plan.querySelectorAll('[data-seq]')].map(item => item.getAttribute('data-seq'))).toEqual(['3']);
+      expect([...code.querySelectorAll('[data-seq]')].map(item => item.getAttribute('data-seq'))).toEqual(['5']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the current step's header at the top while its run is in view, over the items under it", () => {
+    history({ events: STEP_EVENTS });
+    render(<HostedAgentChat {...props} />);
+    expect(headers().map(header => header.getAttribute('data-current'))).toEqual([null, 'true']);
+    /* Each header sits in its own run, so it sticks only while that run is in view. */
+    expect(headers().every(header => header.parentElement?.classList.contains('factory-chat__group'))).toBe(true);
+    const sticky = rule('.factory-chat__step-head');
+    expect(sticky).toMatch(/position: sticky;\s+top: 0;\s+z-index: 1;/);
+    expect(sticky).toMatch(/background: var\(--factory-chat-step-head-surface, var\(--bg\)\);/);
+  });
+
+  it('shows no Prompts rail where its page says the step headers do its job', () => {
+    history({ events: STEP_EVENTS });
+    render(<HostedAgentChat {...props} outlineRail={false} />);
+    expect(screen.queryByRole('navigation', { name: 'Prompts' })).toBeNull();
+  });
+});

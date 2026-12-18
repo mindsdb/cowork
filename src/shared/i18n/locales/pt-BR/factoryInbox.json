@@ -93,7 +93,6 @@
     "back": "Voltar",
     "forward": "Avançar",
     "closePane": "Fechar a visualização dividida",
-    "split": "Visualização dividida",
     "otherPane": "Abrir um link no outro painel",
     "toggleTerminal": "Mostrar ou ocultar o terminal",
     "newTerminal": "Nova aba do terminal",
@@ -455,12 +454,10 @@
     "failed": "Não foi possível salvar a resposta. Tente novamente."
   },
   "workItemPage": {
-    "agentCount": "{count, plural, one {# agente} other {# agentes}}",
     "views": "Visualizações do item de trabalho",
     "overview": "Visão geral",
     "rightHalf": "Os agentes, os resultados e os detalhes",
     "waits": "O que aguarda você",
-    "cardsToggle": "Detalhes",
     "findingsFailed": "Não foi possível carregar os resultados deste item de trabalho.",
     "descriptionFailed": "Não foi possível carregar o histórico da descrição.",
     "loadError": "Não foi possível carregar este item de trabalho.",
@@ -584,7 +581,6 @@
       "line": "Feche o item de trabalho quando estiver pronto."
     },
     "signOff": {
-      "open": "Abrir a validação de {agent}",
       "failed": "Não foi possível abrir a validação de {agent}.",
       "signedOff": "{agent} já está validado.",
       "notCurrent": "{agent} não é o agente atual deste item de trabalho.",
@@ -601,7 +597,9 @@
     "more": {
       "label": "Mais opções para este item de trabalho",
       "tooltip": "Mais",
-      "combine": "Combinar com outro item de trabalho…"
+      "combine": "Combinar com outro item de trabalho…",
+      "versions": "Versões da página",
+      "endStage": "Encerrar {agent}"
     },
     "account": {
       "line": "{repo} não tem nenhuma conexão com o GitHub.",
@@ -621,6 +619,12 @@
     "planLine": {
       "approved": "{agent} ainda não recebeu sua aprovação do plano.",
       "keepPlanning": "{agent} ainda não recebeu seu Continuar planejando."
+    },
+    "session": {
+      "none": "Ainda não há sessão."
+    },
+    "messages": {
+      "none": "Ainda não há sessão, então não há mensagens."
     }
   },
   "todoPage": {
@@ -826,5 +830,19 @@
     "clearFailed": "Não foi possível remover o lembrete. Tente novamente.",
     "closed": "Não foi possível definir o lembrete: {count, plural, one {{titles} está fechado} other {{titles} estão fechados}}.",
     "outOfRange": "Não foi possível definir o lembrete: escolha um horário entre agora e daqui a um ano."
+  },
+  "stageRow": {
+    "label": "Etapa",
+    "asks": "{stage} pergunta:",
+    "answer": "Responder",
+    "answersLabel": "O que {stage} pergunta",
+    "stepsOf": "Passos de {stage}",
+    "doneSteps": "{count, plural, one {# passo} other {# passos}}",
+    "doneStepsLabel": "{count, plural, one {# passo concluído} other {# passos concluídos}}",
+    "openAsk": "{step} precisa de você. Abra as respostas.",
+    "openSignOff": "{step} precisa de você. Vá para a aprovação."
+  },
+  "session": {
+    "label": "Sessão de {agent}"
   }
 }

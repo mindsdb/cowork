@@ -1380,7 +1380,6 @@
     "projectSettings": "프로젝트 설정"
   },
   "workspace": {
-    "splitView": "분할 보기",
     "inboxOptions": "받은 편지함 옵션",
     "closeSplit": "분할 보기 닫기",
     "resizePanes": "창 크기 조절",
@@ -2031,7 +2030,6 @@
   "history": {
     "tab": "기록",
     "title": "{agent}에 대한 내 답변",
-    "titleWorkItem": "이 작업 항목에 대한 내 답변",
     "order": "· 최신순",
     "empty": "아직 답변이 없습니다. 답변한 요청은 여기로 옮겨집니다.",
     "loading": "답변을 불러오는 중…",

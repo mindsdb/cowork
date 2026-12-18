@@ -102,6 +102,16 @@ export interface PageEditSessionProps {
   /* Whether the editor takes focus as it opens: when the user pressed Edit,
      or the page's pane has the user's focus. */
   focusOnOpen?: boolean;
+  /* How long after the last change the draft saves itself, as usePageSave's
+     `idleMs`. Without it, the draft waits DRAFT_IDLE_MS. */
+  idleMs?: number;
+  /* Takes a newer version into the editor with no newer line, when the
+     draft holds nothing unsaved and the newer version builds on the draft's
+     own version: the draft then is that version's text, which the newer one
+     holds. The text keeps its caret and scroll place. Any other newer
+     version, or one whose versions fail to load, shows the newer line as
+     without it. */
+  followsNewer?: boolean;
   /* The line the editor opens at, with the caret at its start and the line
      at the top of the view: the line of the block at the top of the reader
      when Read switched to Edit. Without it, the editor opens at the top. */
@@ -158,6 +168,12 @@ export function claimPageEdit(pageId: string, claim: object): void {
 /* Whether `claim` is still the page's newest claim. */
 export function holdsPageEditClaim(pageId: string, claim: object): boolean {
   return claimedEdits.get(pageId) === claim;
+}
+
+/* Whether an edit of the page is open in the window, or a wait holds a
+   claim to open one. */
+export function pageEditInUse(pageId: string): boolean {
+  return openEdits.has(pageId) || claimedEdits.has(pageId);
 }
 
 /* Ends `claim` on the page, when it still holds it. */
@@ -434,8 +450,8 @@ function useDocumentOutline(
  * "Unsaved changes" for it all along.
  */
 export function PageEditSession({
-  page, headVersion, agent, writerSessionId, connected, visible = true, focusOnOpen = true, initialLine, takesImages,
-  handle, onBodyShown, onFinished, children,
+  page, headVersion, agent, writerSessionId, connected, visible = true, focusOnOpen = true, idleMs, followsNewer = false,
+  initialLine, takesImages, handle, onBodyShown, onFinished, children,
 }: PageEditSessionProps): ReactNode {
   const { t } = useTranslation('factoryLibrary');
   const { t: tArtifacts } = useTranslation('artifacts');
@@ -465,6 +481,10 @@ export function PageEditSession({
   const mounted = useRef(false);
   const [body, setBody] = useState<EditBody>({ kind: 'editor' });
   const [merge, setMerge] = useState<MergeRun | null>(null);
+  /* The newer version a follow left to the newer line. */
+  const [unfollowed, setUnfollowed] = useState<number | null>(null);
+  /* The newer version a follow last started on, which it starts on once. */
+  const followedVersion = useRef<number | null>(null);
   const now = useNow();
   /* The pasted images on their way into the text, and whether something the
      user asked for waits for them. */
@@ -480,6 +500,7 @@ export function PageEditSession({
     bom: file.bom,
     getText: () => textRef.current,
     afterEdits: next => pastes.after(next),
+    idleMs,
     listedIn: pageGroup(opened.kind) ? opened.project_id : undefined,
   });
   /* Hands a restored draft the user hasn't touched to the saver, which keeps
@@ -751,14 +772,23 @@ export function PageEditSession({
      in a new document, since the editor splits its lines on the file's own.
      A clean merge starts the editor's undo history over: an undo past the
      merge would bring back text without the newer version's lines while the
-     draft says it builds on that version, and the next save would drop them. */
-  async function mergeNewer(target: PageVersion) {
-    focusAtMerge.current = document.activeElement;
-    onBodyShown?.();
+     draft says it builds on that version, and the next save would drop them.
+     A `follow` (followsNewer) runs the same merge with no line of its own and
+     leaves focus where it is. It goes on only while the draft still holds its
+     base's text, so the merge takes the newer version's text whole, and
+     otherwise leaves the newer line to show. */
+  async function mergeNewer(target: PageVersion, follow = false) {
+    if (!follow) {
+      focusAtMerge.current = document.activeElement;
+      onBodyShown?.();
+    }
     mergeLoad.current?.abort();
     const controller = new AbortController();
     mergeLoad.current = controller;
-    setMerge({ version: target.version, state: 'loading' });
+    const unfollow = () => {
+      if (!controller.signal.aborted) setUnfollowed(target.version);
+    };
+    if (!follow) setMerge({ version: target.version, state: 'loading' });
     const from = mergeBase(versions, baseVersion, target);
     let base: string | null;
     let theirs: PageVersionDetail;
@@ -768,10 +798,16 @@ export function PageEditSession({
         readVersion(opened.page_id, target.version, controller.signal),
       ]);
     } catch {
-      if (!controller.signal.aborted) setMerge({ version: target.version, state: 'failed' });
+      if (follow) unfollow();
+      else if (!controller.signal.aborted) setMerge({ version: target.version, state: 'failed' });
       return;
     }
     if (controller.signal.aborted) return;
+    if (follow && (from !== baseVersion || base === null || pastes.pending()
+      || textRef.current !== splitFileText(base).text)) {
+      unfollow();
+      return;
+    }
     /* A merge replaces the whole text, or opens a new document, so a paste on
        its way writes its link into the draft first, and the merge keeps it
        where it was pasted. */
@@ -787,7 +823,9 @@ export function PageEditSession({
       return;
     }
     const baseFile = splitFileText(base);
-    if (from === baseVersion && draftText === baseFile.text && file.separator === baseFile.separator
+    /* A follow replaces the text in the open document below, which keeps the
+       caret, the scroll place and focus, where a new document drops them. */
+    if (!follow && from === baseVersion && draftText === baseFile.text && file.separator === baseFile.separator
       && file.bom === baseFile.bom) {
       openVersion(target.version, theirs.body_markdown);
       showEditor();
@@ -807,7 +845,8 @@ export function PageEditSession({
       base, draft: rewritten ? normalizeLineBreaks(draftText, separator) : draftText, theirs: theirs.body_markdown, separator,
     });
     if (!result.ok) {
-      showInPlace({ kind: 'clash', draft: draftText, theirs, clashes: result.clashes });
+      if (follow) unfollow();
+      else showInPlace({ kind: 'clash', draft: draftText, theirs, clashes: result.clashes });
       return;
     }
     const merged: EditorText = { text: result.text, separator, bom };
@@ -826,7 +865,7 @@ export function PageEditSession({
        that only takes that version in leaves nothing to save. */
     rebase(target.version, theirs.body_markdown, { separator, bom });
     if (!keepRestored()) noteChange();
-    showEditor();
+    if (!follow) showEditor();
   }
 
   /* The diff of these two versions shows in the editor's place. */
@@ -840,6 +879,20 @@ export function PageEditSession({
     if (diffShows(before, after)) showEditor();
     else showInPlace({ kind: 'diff', before, after });
   }
+
+  /* A follow starts while the editor shows a draft with nothing unsaved and
+     no restored line, while no merge or pasted image is on its way, and when
+     the newer version builds on the draft's own. The newer line stays hidden
+     while a follow can take the version, and shows once it leaves the
+     version to the line, or the user types meanwhile. */
+  const follows = followsNewer && isOpen && newer !== null && !restoredShown && body.kind === 'editor' && merge === null
+    && !waitingForPaste && (state.kind === 'clean' || state.kind === 'saved')
+    && mergeBase(versions, baseVersion, newer) === baseVersion;
+  useEffect(() => {
+    if (!follows || newer === null || followedVersion.current === newer.version) return;
+    followedVersion.current = newer.version;
+    void mergeNewer(newer, true);
+  });
 
   function reason(failure: SaveFailure): string {
     if (failure === 'too_large') {
@@ -912,7 +965,7 @@ export function PageEditSession({
       </span>
     </EditNotice> });
   }
-  if (isOpen && newer) {
+  if (isOpen && newer && !(follows && unfollowed !== newer.version)) {
     notices.push({ key: `newer:${newer.version}`, line: <NewerVersionBar newer={newer} agent={agent}
       writerSessionId={writerSessionId} onShowDiff={() => toggleDiff(baseVersion, newer.version)}
       diffShown={diffShows(baseVersion, newer.version)} showDiffRef={showDiffButton}

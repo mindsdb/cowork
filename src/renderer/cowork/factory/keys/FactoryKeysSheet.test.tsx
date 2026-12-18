@@ -28,7 +28,7 @@ describe('Factory Keys', () => {
       ['In a list', 'JK ↵ ⇧J ⌘A / E X Z esc'],
       ['On a work item', 'F2 S P D E X Z'],
       ['On an ask', '⌘↵ Tab esc'],
-      ['History, panes and the Terminal', '⌘[ ⌘] ⌘W ⌘\\ ⌘click ⌘J ⌘T ⌘esc'],
+      ['History, panes and the Terminal', '⌘[ ⌘] ⌘W ⌘click ⌘J ⌘T ⌘esc'],
     ];
     for (const [name, expected] of groups) {
       const group = within(sheet.getByRole('region', { name }));

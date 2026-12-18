@@ -1316,7 +1316,6 @@
     "projectSettings": "项目设置"
   },
   "workspace": {
-    "splitView": "拆分视图",
     "inboxOptions": "收件箱选项",
     "closeSplit": "关闭拆分视图",
     "resizePanes": "调整窗格大小",
@@ -2031,7 +2030,6 @@
   "history": {
     "tab": "历史",
     "title": "你对 {agent} 的回答",
-    "titleWorkItem": "你在此工作项上的回答",
     "order": "· 最新的在前",
     "empty": "还没有回答。你回答的每个请求都会移到这里。",
     "loading": "正在加载你的回答…",

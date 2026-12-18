@@ -54,6 +54,9 @@ export interface RefusalError extends Error {
 /** POST /projects/; `repositories` are rows such as a clone's answer. Rejects with a RefusalError when the server refuses. */
 export function createProject(name: string, path?: string, repositories?: readonly ProjectResource[]): Promise<ProjectRow>;
 
+/** A connection muted for one chat or task; a database is named by id, and one shared with the person says so. */
+export type DisabledConnection = { engine: string; name: string; datasource_id?: number; shared?: true };
+
 /**
  * fetch() wrapper that attaches the Keycloak Bearer token in web mode (Electron
  * injects the loopback token in main). Use for any direct call to the server.
@@ -107,7 +110,7 @@ export interface ConversationTask {
   reasoningEffort: string | null;
   attachments: any[];
   /** Undefined when the server sent no mutes, so local ones are kept. */
-  disabledConnections: { engine: string; name: string }[] | undefined;
+  disabledConnections: DisabledConnection[] | undefined;
   browserOff: boolean;
   pinned: boolean;
   scheduledId: string | null;
@@ -235,7 +238,7 @@ export interface StreamTurnOptions extends StreamCallbacks {
   reasoningEffort?: string | null;
   resetPicks?: string[];
   attachmentIds?: string[];
-  disabledConnections?: { engine: string; name: string }[];
+  disabledConnections?: DisabledConnection[];
   browserOff?: boolean;
   output?: unknown;
   docContext?: unknown;
@@ -368,6 +371,8 @@ export function mountProjectFilePreview(
   path: string,
 ): Promise<{ url: string; [key: string]: any }>;
 export function projectFileDownloadUrl(projectName: string, path: string): string;
+/** Absolute URL for a file in one of a Factory agent's working folders, by its absolute path. */
+export function factoryWorktreeFileUrl(sessionId: string, path: string): string;
 export function writeProjectFile(projectName: string, path: string, content?: string | null): Promise<any>;
 /** A 404 answers `{ status: 'gone', path }`. */
 export function deleteProjectFile(projectName: string, path: string): Promise<any>;
@@ -756,6 +761,8 @@ export function importSharePointFiles(
 // ── Cloud datasource connections (org mode only; each rejects outside it) ──
 
 export function listDatasourceConnections(): Promise<any>;
+/** The connections shared with the person and auth's `sharing` answer; empty and null outside org mode or on any error. */
+export function listSharedDatasourceConnections(): Promise<{ sharedWithYou: any[]; sharing: { can_share?: boolean } | null }>;
 export function createDatasourceConnection(payload: Record<string, unknown>): Promise<any>;
 export function getDatasourceConnection(connectionId: string): Promise<any>;
 /** `expectedRevision` is the revision the form was opened against; a moved one is refused with code `stale_version`. */
@@ -765,6 +772,17 @@ export function editDatasourceConnection(
   expectedRevision: unknown,
 ): Promise<any>;
 export function deleteDatasourceConnection(connectionId: string): Promise<any>;
+/** Sets who may use the connection; a name or description left undefined stays as it is. */
+export function shareDatasourceConnection(
+  connectionId: string,
+  share: {
+    orgAllowed: boolean;
+    allowedTeamIds: string[];
+    allowedUserIds: string[];
+    name?: string;
+    description?: string;
+  },
+): Promise<any>;
 export function retryDatasourceValidation(connectionId: string): Promise<any>;
 
 // ── Custom API connections ──
@@ -1074,9 +1092,15 @@ export function browserClientHints(): { timezone?: string; locale?: string };
 /** Never rejects: a failed read reads as unavailable, with `failed: true`. */
 export function fetchVoiceStatus(): Promise<{ available: boolean; failed?: boolean }>;
 /** The browser's SDP offer in, the answer out (`{ session: { id }, transport: { sdp } }`). `mode` 'dictation' only listens. */
-export function startVoiceSession(sdp: string, voice?: string | null, mode?: string | null): Promise<any>;
+/** The headers a voice session goes with, fetched ahead of the start. */
+export function voiceSessionHeaders(): Promise<Record<string, string>>;
+export function startVoiceSession(sdp: string, voice?: string | null, mode?: string | null, headers?: Record<string, string> | null): Promise<any>;
 /** One step of the call's operator: resolves to the model's next turn (`{ content, tool_calls }`). */
-export function voiceOperate(messages: unknown[], snapshot: unknown, widgets?: unknown): Promise<any>;
+export function voiceOperate(messages: unknown[], snapshot: unknown, widgets?: unknown, taskState?: unknown): Promise<any>;
+export interface DecideCall { id: string; name: string; arguments: Record<string, any>; p: number }
+export function decide(args: { tools: unknown[]; state: unknown; images?: string[]; model?: string; threshold?: number; purpose?: string; signal?: AbortSignal }): Promise<{ tool_calls: DecideCall[]; ms?: number; model?: string; fast_path?: boolean }>;
+export function toolCallsOf(answer: unknown): DecideCall[];
+export function operatorRound(headers: { get(name: string): string | null } | null | undefined): { route: string; model: string; ms: number | null } | null;
 
 /** Web only. Resolves `{ session_id }`. */
 export function openBrowserAt(conversationId: string, url: string): Promise<any>;
@@ -1156,6 +1180,8 @@ export function searchCowork(query: string): Promise<any>;
 export function fetchPins(): Promise<any>;
 export function pinTask(task: { id: string; title?: string | null; [key: string]: any }): Promise<any>;
 export function unpinTask(id: string): Promise<any>;
+/** A chat's current title, or '' when it can't be read. */
+export function fetchConversationTitle(id: string): Promise<string>;
 export function renameConversation(id: string, title: string): Promise<any>;
 /** PATCH conversation meta (`title`, `project`, `disabled_connections`, …). */
 export function patchConversation(id: string, body: Record<string, unknown>): Promise<any>;
@@ -1293,3 +1319,12 @@ export function unregisterPushDevice(token: string, options?: { timeoutMs?: numb
 export function reportContent(conversationId: string, messageId: string): Promise<{ id: string; status: "received" }>;
 
 export function reportArtifactContent(projectId: string, artifactId: string): Promise<{ id: string; status: "received" }>;
+
+/** Saves the decisions model (Settings › Agent). */
+export function saveDecisionModel(id: string): Promise<any>;
+/** GET /computer/status: Computer control's switch and voice; null when it can't be read. */
+export function fetchComputerStatus(options?: { timeoutMs?: number }): Promise<Record<string, any> | null>;
+/** POST /voice/consult: a plan or help for a stuck computer task; `unavailable` on an older server. */
+export function voiceConsult(body: Record<string, unknown>): Promise<Record<string, any>>;
+/** POST /voice/consult/outcome: whether a consult's advice worked. */
+export function voiceConsultOutcome(id: string, worked: boolean): Promise<void>;

@@ -12,7 +12,7 @@ import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { catalogModelName, modelName } from '../agent/agentPage';
 import { harnessName } from '../harness/harnessName';
 import type { PartTimeKind } from '../parts/PartTime';
-import { retainedAgents, type InboxAgent, type InboxEntry, type NewLine } from './inboxModel';
+import type { InboxAgent, InboxEntry, NewLine } from './inboxModel';
 import type { ProgressSegment } from './progress';
 
 export type Translate = (key: string, vars?: Record<string, unknown>) => string;
@@ -187,7 +187,7 @@ export function sideBarTimePart(t: Translate, entry: InboxEntry, now: number, lo
 }
 
 export function retainedLabel(t: Translate, entry: InboxEntry): string | null {
-  const count = retainedAgents(entry).length;
+  const count = entry.retained.length;
   return count ? t(entry.item.state === 'done' ? 'lifecycle.closedRunning' : 'lifecycle.droppedRunning', { count }) : null;
 }
 

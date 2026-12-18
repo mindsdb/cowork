@@ -93,7 +93,6 @@
     "back": "戻る",
     "forward": "進む",
     "closePane": "分割表示を閉じる",
-    "split": "分割表示",
     "otherPane": "もう一方のペインでリンクを開く",
     "toggleTerminal": "ターミナルの表示を切り替える",
     "newTerminal": "新しいターミナルタブ",
@@ -455,12 +454,10 @@
     "failed": "回答を保存できませんでした。もう一度お試しください。"
   },
   "workItemPage": {
-    "agentCount": "{count, plural, other {# 件のエージェント}}",
     "views": "作業項目のビュー",
     "overview": "概要",
     "rightHalf": "エージェント、調査結果、詳細",
     "waits": "あなたを待っているもの",
-    "cardsToggle": "詳細",
     "findingsFailed": "この作業項目の調査結果を読み込めませんでした。",
     "descriptionFailed": "説明の履歴を読み込めませんでした。",
     "loadError": "この作業項目を読み込めませんでした。",
@@ -584,7 +581,6 @@
       "line": "準備ができたら作業項目を閉じてください。"
     },
     "signOff": {
-      "open": "{agent}の最終承認を開く",
       "failed": "{agent}の最終承認を開けませんでした。",
       "signedOff": "{agent}はすでに最終承認済みです。",
       "notCurrent": "{agent}はこの作業項目の現在のエージェントではありません。",
@@ -601,7 +597,9 @@
     "more": {
       "label": "この作業項目のその他の操作",
       "tooltip": "その他",
-      "combine": "別の作業項目に統合…"
+      "combine": "別の作業項目に統合…",
+      "versions": "ページの版",
+      "endStage": "{agent} を終了"
     },
     "account": {
       "line": "{repo}にはGitHub接続がありません。",
@@ -621,6 +619,12 @@
     "planLine": {
       "approved": "{agent} はまだプランの承認を受け取っていません。",
       "keepPlanning": "{agent} はまだ「計画を続ける」を受け取っていません。"
+    },
+    "session": {
+      "none": "まだセッションはありません。"
+    },
+    "messages": {
+      "none": "まだセッションがないため、メッセージはありません。"
     }
   },
   "todoPage": {
@@ -826,5 +830,19 @@
     "clearFailed": "リマインダーを解除できませんでした。もう一度お試しください。",
     "closed": "リマインダーを設定できませんでした。{count, plural, other {{titles} は閉じられています}}。",
     "outOfRange": "リマインダーを設定できませんでした。今から 1 年以内の時刻を選んでください。"
+  },
+  "stageRow": {
+    "label": "ステージ",
+    "asks": "{stage} からの質問:",
+    "answer": "回答",
+    "answersLabel": "{stage} の質問",
+    "stepsOf": "{stage} のステップ",
+    "doneSteps": "{count, plural, other {# ステップ}}",
+    "doneStepsLabel": "{count, plural, other {# ステップ完了}}",
+    "openAsk": "{step} で対応が必要です。回答を開きます。",
+    "openSignOff": "{step} で対応が必要です。承認へ移動します。"
+  },
+  "session": {
+    "label": "{agent} のセッション"
   }
 }

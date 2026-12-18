@@ -16,8 +16,18 @@
  *
  * Once the history loads, the Prompts rail (ChatOutline.tsx) sits to the
  * right of the transcript and its composer, with an entry per prompt.
+ *
+ * The items come in runs by the step of the agent's flow they happened in
+ * (stepGroups in chatModel.ts), each under its step's header: a step the
+ * agent left reads Done with the time the next step began, and the last
+ * step reads the agent's state when the page gives it. Each header sticks
+ * to the top of the transcript while its run is in view, so the step at
+ * the top of the view always shows. The report that opens a run shows as
+ * its header alone. Items before the agent's first report show with no
+ * header.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Check } from 'lucide-react';
 import type { ClaudeTrustWaitFolder, HostedHarness } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import type { Translate } from '../../../../shared/i18n/translate';
@@ -30,7 +40,7 @@ import Button from '../../components/ui/Button';
 import type { StepIcon } from '../../code/activitySummary';
 import { Step, StepHead } from '../../code/EventTimeline';
 import '../../code/code.css';
-import { clockTime, dateTitle, dayLabel } from '../inbox/inboxLabels';
+import { clockTime, dateTitle, dayLabel, stepWords } from '../inbox/inboxLabels';
 import type { WatchCause } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
 import { PartTime } from '../parts';
@@ -71,6 +81,13 @@ export interface HostedAgentChatProps {
   onOpenTerminal: () => void;
   /* Drawn under the chat: the agent's composer. */
   footer?: ReactNode;
+  /* The words the current step's header reads after its name, such as
+     "Needs you"; absent or null for none. */
+  stepState?: string | null;
+  /* Whether the Prompts rail shows beside the transcript; true when absent.
+     A work item's session window has none, since its step headers do the
+     rail's job. */
+  outlineRail?: boolean;
 }
 
 /* Each note's words, by harness. A cut's note sends a Claude Code tab's
@@ -218,6 +235,23 @@ export function ChatEntry({ item, harness, agentName, now, onOpenTerminal }: Cha
   }
 }
 
+/* A step's header over its run of items: "✓ Build plan Done 10:18 AM" for
+   a step the agent left, at the time the next step began, and "Code Needs
+   you" for the current one. */
+function StepHeader({ step, endedAt, current, state, now }: {
+  step: string; endedAt: string | null; current: boolean; state: string | null; now: number;
+}) {
+  const { t, i18n } = useTranslation('factoryInbox');
+  return <h3 className="factory-chat__step-head" data-current={current || undefined}>
+    {endedAt !== null ? <Check aria-hidden size={12} className="factory-chat__step-check" /> : <span aria-hidden className="factory-chat__step-dot" />}
+    <span className="factory-chat__step-name">{t('steps.' + step, { defaultValue: stepWords(step) })}</span>
+    {endedAt !== null
+      ? <span className="factory-chat__step-state">{t('workItemPage.steps.done')}{' '}
+        <span title={dateTitle(endedAt, i18n.language)}>{dayLabel(endedAt, now, i18n.language)}</span></span>
+      : state && <span className="factory-chat__step-state">{state}</span>}
+  </h3>;
+}
+
 /* R14-AgentChat-States' two placeholder turns: each one's prompt bar and
    reply lines, as widths of the column. */
 const PLACEHOLDER_TURNS: readonly { readonly prompt: string; readonly lines: readonly string[] }[] = [
@@ -239,13 +273,14 @@ function Placeholders() {
 
 export function HostedAgentChat({
   sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, trustWait, recordsDeleted, store, active, onOpenTerminal, footer,
+  stepState = null, outlineRail = true,
 }: HostedAgentChatProps) {
   const { t, i18n } = useTranslation('factory');
   /* The Project whose trust question Answer opened, which stays open
      whatever the notice does meanwhile. */
   const [answering, setAnswering] = useState<string | null>(null);
   const history = useSessionEvents(sessionId, { active, recordsDeleted, store });
-  const { items, outline } = useMemo(() => chatModel(history.events, harness), [history.events, harness]);
+  const { items, outline, groups } = useMemo(() => chatModel(history.events, harness), [history.events, harness]);
   const now = useNow();
   const stick = useStickToBottom();
   const { follow, pause, scrollRef } = stick;
@@ -272,7 +307,9 @@ export function HostedAgentChat({
   const trustHint = harness === 'claude_code' && terminalPrompt === null && !history.events.some(event => event.kind === 'turn.started');
   /* The rail shows with the loaded history only, and only once it holds a
      prompt. A missing route reads as not loaded. */
-  const railShown = history.loaded && outline.length > 0;
+  const railShown = outlineRail && history.loaded && outline.length > 0;
+  const entry = (item: ChatItem) =>
+    <ChatEntry key={item.seq} item={item} harness={harness} agentName={agentName} now={now} onOpenTerminal={onOpenTerminal} />;
   let body: ReactNode;
   if (history.unavailable) {
     body = <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>;
@@ -291,7 +328,14 @@ export function HostedAgentChat({
         {t('agent.chatView.empty')}
         {trustHint && <>{' '}{t('agent.chatView.trustQuestion')}{' '}<OpenTerminal onOpenTerminal={onOpenTerminal} /></>}
       </p>
-        : items.map(item => <ChatEntry key={item.seq} item={item} harness={harness} agentName={agentName} now={now} onOpenTerminal={onOpenTerminal} />)}
+        : groups.map((group, index) => group.step === null
+          ? <Fragment key={group.seq}>{group.items.map(entry)}</Fragment>
+          /* The run holds its header, so the header sticks only while the run is in view. */
+          : <section key={group.seq} className="factory-chat__group">
+            <StepHeader step={group.step} endedAt={group.endedAt} current={index === groups.length - 1} state={stepState} now={now} />
+            {/* The run's first item is the report that opened it, which the header stands for. */}
+            {group.items.slice(1).map(entry)}
+          </section>)}
     </ChatScroller>;
   }
   return <section className="factory-agent factory-hosted-chat code-page">

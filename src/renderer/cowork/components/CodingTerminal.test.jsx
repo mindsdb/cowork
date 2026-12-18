@@ -11,6 +11,7 @@ const hostMock = vi.hoisted(() => ({
   startCodingTerminal: vi.fn(),
   sendCodingTerminalInput: vi.fn(),
   resizeCodingTerminal: vi.fn(),
+  openExternal: vi.fn(),
   onCodingTerminalData: () => () => {},
   onCodingTerminalExit(cb) {
     hostMock.exitListener = cb;
@@ -20,6 +21,8 @@ const hostMock = vi.hoisted(() => ({
 vi.mock('../../platform/host', () => ({ host: hostMock }));
 
 const terminals = vi.hoisted(() => []);
+/* The click handler the last web-links addon was built with. */
+const webLinks = vi.hoisted(() => ({ handler: null }));
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
     constructor(options) {
@@ -38,6 +41,9 @@ vi.mock('@xterm/xterm', () => ({
   },
 }));
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { fit() {} } }));
+vi.mock('@xterm/addon-web-links', () => ({
+  WebLinksAddon: class { constructor(handler) { webLinks.handler = handler; } },
+}));
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}));
 
 import CodingTerminal, { __resetRelaunchesForTests } from './CodingTerminal';
@@ -54,6 +60,8 @@ beforeEach(() => {
   hostMock.killCodingTerminal.mockReset().mockResolvedValue(undefined);
   hostMock.startCodingTerminal.mockReset().mockResolvedValue({ ok: true, notice: 'resumed' });
   hostMock.resizeCodingTerminal.mockReset();
+  hostMock.openExternal.mockReset().mockResolvedValue(undefined);
+  webLinks.handler = null;
   if (!globalThis.ResizeObserver) {
     globalThis.ResizeObserver = class { observe() {} disconnect() {} };
   }
@@ -404,6 +412,19 @@ describe("a saved Claude Code task's view", () => {
 
     expect(hostMock.startCodingTerminal).toHaveBeenCalledTimes(2);
     expect(terminals[0].reset).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens a URL in the output and a printed hyperlink in the browser on a click, and a file: link nowhere', async () => {
+    renderTask();
+    await waitFor(() => expect(webLinks.handler).not.toBeNull());
+    const click = new MouseEvent('click');
+    const range = { start: { x: 1, y: 1 }, end: { x: 1, y: 1 } };
+    const hyperlink = terminals.at(-1).options.linkHandler;
+    webLinks.handler(click, 'https://github.com/mindsdb/cowork/pull/1');
+    hyperlink.activate(click, 'https://github.com/mindsdb/cowork/pull/2', range);
+    webLinks.handler(click, 'file:///etc/passwd');
+    hyperlink.activate(click, 'file:///etc/passwd', range);
+    expect(hostMock.openExternal.mock.calls).toEqual([['https://github.com/mindsdb/cowork/pull/1'], ['https://github.com/mindsdb/cowork/pull/2']]);
   });
 
   it('draws in the family --font-mono names at 12.5 px over the app background', async () => {

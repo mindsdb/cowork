@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type {
   ConversationStartedData, SessionEvent, SessionEventCutField, ToolUsedData, TurnEndedData, TurnStartedData,
 } from '../../../../shared/factory-contract';
-import { chatModel, firstLine, searchScope, stepSummary, type ChatItem } from './chatModel';
+import { chatModel, firstLine, reportedStep, searchScope, stepSummary, type ChatItem } from './chatModel';
 
 const AT = '2026-12-12T15:00:00Z';
 
@@ -383,5 +383,56 @@ describe("a hosted agent's Chat", () => {
     expect(stepSummary('plain text input')).toBe('plain text input');
     expect(stepSummary(['a'])).toBe('');
     expect(stepSummary(null)).toBe('');
+  });
+
+  describe('in runs by step', () => {
+    /* The agent's report that it reached `step`, at `at`. */
+    const report = (seq: number, step: string | null, fields: Partial<ToolUsedData> = {}, at = AT) => ({
+      ...tool(seq, { tool_name: 'mcp__cowork__step_done', input: step === null ? { summary: 'Done', next: 'review' } : { agent_step: step }, ...fields }),
+      at,
+    });
+    const runs = (events: SessionEvent[]) => chatModel(events, 'claude_code').groups.map(group => [group.step, group.items.map(item => item.seq)]);
+
+    it('opens a run at each step the agent reports reaching, with the items before the first report in a run of no step', () => {
+      expect(runs([
+        started(1, { prompt: 'Build the plan' }),
+        tool(2, { input: { file_path: 'a.ts' } }),
+        report(3, 'plan'),
+        tool(4, { input: { command: 'npm test' } }),
+        report(5, 'code'),
+        tool(6, { tool_name: 'Edit', input: { file_path: 'a.ts' } }),
+        ended(7, { reply: 'Done.' }),
+      ])).toEqual([[null, [1, 2]], ['plan', [3, 4]], ['code', [5, 6, 7]]]);
+    });
+
+    it('keeps a run going through a second report of its own step, a hand-off with no step, and a refused report', () => {
+      expect(runs([
+        report(1, 'plan'),
+        report(2, 'plan', { input: { agent_step: 'plan', summary: 'The plan' } }),
+        report(3, null),
+        report(4, 'code', { success: false }),
+        tool(5, {}),
+      ])).toEqual([['plan', [1, 2, 3, 4, 5]]]);
+    });
+
+    it('ends each run at the time the next step began, and leaves the current run open', () => {
+      const { groups } = chatModel([
+        report(1, 'plan', {}, '2026-12-12T15:18:00Z'),
+        report(2, 'code', {}, '2026-12-12T15:20:00Z'),
+      ], 'claude_code');
+      expect(groups.map(group => [group.seq, group.endedAt])).toEqual([[1, '2026-12-12T15:20:00Z'], [2, null]]);
+    });
+
+    it("reads only Cowork's step_done with a step, and no otel row, which holds no input", () => {
+      const step = (event: SessionEvent) => reportedStep(chatModel([event], 'claude_code').items[0]);
+      expect(step(report(1, ' code '))).toBe('code');
+      expect(step(report(1, 'code', { tool_name: 'mcp__other__step_done' }))).toBeNull();
+      expect(step(report(1, 'code', { input: { agent_step: '  ' } }))).toBeNull();
+      expect(step(tool(1, { tool_name: 'mcp__cowork__step_done', input: { agent_step: 'code' } }, { source: 'otel' }))).toBeNull();
+    });
+
+    it('holds no run for an empty session', () => {
+      expect(chatModel([], 'claude_code').groups).toEqual([]);
+    });
   });
 });

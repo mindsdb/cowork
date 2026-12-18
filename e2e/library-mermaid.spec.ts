@@ -21,6 +21,26 @@ function readerOffset(block: Locator) {
   return block.evaluate(element => element.getBoundingClientRect().top - element.closest('.library-reader')!.getBoundingClientRect().top);
 }
 
+/* The block's offset once it has held still for five animation frames. A save paints the new version a frame or more
+   before the reader puts the block back in place, and a slow runner can take longer than two frames to get there,
+   so an offset read too early is the one between the two. */
+function settledOffset(block: Locator) {
+  return block.evaluate(element => new Promise<number>(resolve => {
+    const reader = element.closest('.library-reader')!;
+    const offset = () => element.getBoundingClientRect().top - reader.getBoundingClientRect().top;
+    let last = offset();
+    let still = 0;
+    const tick = () => {
+      const now = offset();
+      still = now === last ? still + 1 : 0;
+      last = now;
+      if (still >= 5) resolve(now);
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
+}
+
 function imageSize(image: Locator) {
   return image.evaluate(async element => {
     const img = element as HTMLImageElement;
@@ -201,8 +221,8 @@ test('saving while reading a diagram keeps its place beside a duplicate plain-co
   for (const added of ['An unrelated final paragraph.', 'Text inserted before the diagram.']) {
     await page.evaluate(() => (window as unknown as { saveVersion: () => void }).saveVersion());
     await expect(reader.getByText(added)).toBeAttached();
-    await afterLayout(page);
-    expect(Math.abs((await readerOffset(diagram)) - before)).toBeLessThanOrEqual(1);
+    // Settled before the next save, which would otherwise take its place from the frame before this one's.
+    expect(Math.abs((await settledOffset(diagram)) - before)).toBeLessThanOrEqual(1);
   }
 });
 
