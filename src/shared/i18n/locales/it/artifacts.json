@@ -412,6 +412,8 @@
     "csvShownOfTotal": "Vengono mostrate le prime {count, number} righe su {total, number}."
   },
   "header": {
+    "expandColumn": "Espandi",
+    "showChat": "Mostra la chat",
     "showInFinder": "Mostra nel Finder",
     "downloadPageOnly": "Scarica solo la pagina",
     "showInFolder": "Mostra nella cartella",

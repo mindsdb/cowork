@@ -412,6 +412,8 @@
     "csvShownOfTotal": "全{total, number}行のうち最初の{count, number}行を表示しています。"
   },
   "header": {
+    "expandColumn": "拡大表示",
+    "showChat": "チャットを表示",
     "showInFinder": "Finderで表示",
     "downloadPageOnly": "ページのみダウンロード",
     "showInFolder": "フォルダで表示",
