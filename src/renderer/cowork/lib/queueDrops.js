@@ -92,6 +92,15 @@ export function reportQueueNotSent(text) {
 }
 
 function storeHere() {
+  // Departures a day old are long past any copy still waiting on them.
+  const since = Date.now() - HELD_KEEP_MS;
+  for (const text of Object.keys(leftHere)) {
+    if (leftHere[text] >= since) continue;
+    const { [text]: _old, ...rest } = leftHere;
+    const { [text]: _oldWhy, ...restWhy } = whyHere;
+    leftHere = rest;
+    whyHere = restWhy;
+  }
   try {
     if (heldHere.length || Object.keys(leftHere).length) {
       window.localStorage.setItem(`${HELD_KEY_PREFIX}${PAGE_ID}`, JSON.stringify({
@@ -150,8 +159,6 @@ export function queueChanged(texts) {
     delete left[text];
     delete why[text];
   }
-  // A reason for a message still held was not about this departure.
-  for (const text of [...pendingWhy.keys()]) if (held.includes(text)) pendingWhy.delete(text);
   heldHere = held;
   leftHere = left;
   whyHere = why;

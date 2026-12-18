@@ -29,7 +29,7 @@ import { useDeckExport } from './useDeckExport';
 import { deckCopyPrompt } from '../../../lib/deckExport';
 import { ConversationTranscriptsContext } from '../../../lib/chatTranscriptContext';
 import { reportTurnEnd, TURN_NOT_SENT, TURN_STOPPED } from '../../../lib/voice/turnEnds';
-import { PAGE_ID, queueChanged, reportQueueDropped, reportQueueNotSent } from '../../../lib/queueDrops';
+import { leftQueueWhy, PAGE_ID, queueChanged, reportQueueDropped, reportQueueNotSent, watchQueued } from '../../../lib/queueDrops';
 
 const DECK = { id: 'c'.repeat(32), slug: 'retro-cccccccc', title: 'Retro', projectId: 'p1', mtime: 1000 };
 const ALL = ['pdf', 'pptx', 'google-slides'];
@@ -451,7 +451,7 @@ describe('a queued copy cancelled while its viewer is closed', () => {
       queueChanged([]);
     });
     reopen();
-    await waitFor(() => expect(screen.getByRole('button', { name: /^Export/ })).toBeInTheDocument());
+    expect(await screen.findByText("See this deck's chat for the copy.")).toBeInTheDocument();
     expect(await rows()).toContain('PowerPointAbout a minuteMake');
   });
 
@@ -471,6 +471,35 @@ describe('a queued copy cancelled while its viewer is closed', () => {
     }));
     render(<Page chat={idleChat} startCopy={sendToChat()} />);
     await waitFor(() => expect(screen.getByRole('button', { name: /^Export/ })).toBeInTheDocument());
+    expect(await rows()).toContain("PowerPointDidn't finishTry again");
+  });
+
+  it('ignores a reason stored for an earlier copy when another tab sees a new one first', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      openPages('other');
+      window.localStorage.setItem('cowork.deckQueue.other', JSON.stringify({
+        at: Date.now() - 60_000, texts: [], left: { [pptxPrompt()]: Date.now() - 60_000 }, why: { [pptxPrompt()]: 'dropped' },
+      }));
+      keptFromAnotherPage({ page: 'other' });
+      render(<Page chat={idleChat} startCopy={sendToChat()} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the reason of each of two copies a question drain hands back one at a time', () => {
+    const other = deckCopyPrompt({ ...DECK, id: 'deck-2', slug: 'plan-dddddddd' }, 'pptx');
+    watchQueued(pptxPrompt());
+    watchQueued(other);
+    queueChanged([pptxPrompt(), other]);
+    reportQueueDropped('chat-1', [{ text: pptxPrompt() }, { text: other }]);
+    queueChanged([other]);
+    queueChanged([]);
+    expect(leftQueueWhy(PAGE_ID, pptxPrompt())).toBe('dropped');
+    expect(leftQueueWhy(PAGE_ID, other)).toBe('dropped');
   });
 });
 

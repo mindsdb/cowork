@@ -14,7 +14,7 @@ vi.mock('../../platform/host', () => ({
   isElectron: false,
 }));
 
-import ChatView from './ChatView';
+import ChatView, { sendFromArtifactViewer } from './ChatView';
 import { deckCopyPrompt } from '../lib/deckExport';
 
 // Messages sent while Anton was working (ENG-4194), as ChatView shows them.
@@ -270,6 +270,22 @@ describe('queue chips', () => {
     renderQueue([{ id: 'q1', text }], { onAddQueuedToTask: vi.fn() });
     expect(screen.getByTestId('queued-chip')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add to current task' })).toBeNull();
+  });
+});
+
+describe('a request from the artifact viewer opened in this chat', () => {
+  it('sends a deck\'s Export copy as its own turn here: no answer, no add-on, no composer files or doc', () => {
+    const onSend = vi.fn();
+    const task = { id: 'chat-1' };
+    const text = deckCopyPrompt({ slug: 'retro' }, 'pptx');
+    sendFromArtifactViewer(onSend, task, text);
+    expect(onSend).toHaveBeenCalledWith(text, [], { targetTask: task, skipPendingAnswer: true, docContext: null });
+  });
+
+  it('sends anything else as before', () => {
+    const onSend = vi.fn();
+    sendFromArtifactViewer(onSend, { id: 'chat-1' }, 'fix the chart title');
+    expect(onSend).toHaveBeenCalledWith('fix the chart title');
   });
 });
 
