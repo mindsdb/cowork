@@ -76,7 +76,7 @@ describe('the Mode pill', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith('manual');
   });
 
-  it('draws the 420px menu from the pill\'s left edge, with each note in 12px on a 1.45 line in #8A97AE, wrapped, and the check by the name', async () => {
+  it('draws the 420px menu from the pill\'s left edge, with each note in 12px on a 1.45 line in #8A97AE, wrapped, and the check over the row by the name', async () => {
     const menu = await openMenu('auto');
     let popup: HTMLElement | null = screen.getByRole('listbox');
     while (popup && popup.style.minWidth !== '420px') popup = popup.parentElement;
@@ -91,7 +91,11 @@ describe('the Mode pill', () => {
     expect(note.getPropertyValue('contain')).toBe('inline-size');
     const option = menu.getByRole('option', { name: new RegExp('^Auto') });
     expect(getComputedStyle(option).alignItems).toBe('flex-start');
-    expect(getComputedStyle(option.lastElementChild!).marginTop).toBe('4px');
+    /* The check sits over the row, 10px from its top and right edges as the board's sits by the name, so the note
+       below it runs the option's full width and wraps where the board's does. */
+    const check = getComputedStyle(option.lastElementChild!);
+    expect(getComputedStyle(option).position).toBe('relative');
+    expect([check.position, check.top, check.right]).toEqual(['absolute', '10px', '10px']);
     expect(getComputedStyle(option).fontSize).toBe('13.5px');
     expect(getComputedStyle(option).borderRadius).toBe('8px');
     /* The board's menu stacks its parts 2px apart: Auto stands 2px under Manual, which takes no margin. */

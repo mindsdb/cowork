@@ -546,7 +546,9 @@
    12px on a 1.45 line in the muted ink, and the foot line under a rule
    inset as far as the options. A note wraps inside the menu and never
    widens it: its containment gives it no width of its own. The check sits
-   by the mode's name, 4px down, rather than centered on both lines. The
+   by the mode's name, 4px down, rather than centered on both lines, and
+   over the row rather than in a column of its own, so the note runs the
+   option's full width and wraps where the board's does. The
    picked mode's row takes the board's faint fill, 8px rounded, and the
    options stand 2px apart, as the board's menu stacks its parts. */
 :has(> .factory-start__mode-foot) {
@@ -571,6 +573,7 @@
   white-space: normal;
 }
 [role="option"]:has(.factory-start__mode-note) {
+  position: relative;
   align-items: flex-start;
   width: calc(100% - 12px);
   margin-inline: 6px;
@@ -586,7 +589,9 @@
   background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
 [role="option"]:has(.factory-start__mode-note) > :last-child {
-  margin-top: 4px;
+  position: absolute;
+  top: 10px;
+  right: 10px;
 }
 [role="option"]:has(.factory-start__mode-note) > :last-child svg {
   width: 14px;
