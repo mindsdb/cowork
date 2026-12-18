@@ -44,7 +44,7 @@
 //     always-present row below the model list (ModelSelect's "Effort"
 //     footer) rather than another filterable option.
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useCloseOnFrameFocus } from './useCloseOnFrameFocus';
 import { Combobox as BaseCombobox } from '@base-ui/react/combobox';
 import { ChevronsUpDown, Check, Info, Search } from 'lucide-react';
@@ -52,15 +52,73 @@ import { Icon } from './Icon';
 import { cn } from '../../lib/cn';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
 import { useTranslation } from '../../../lib/i18n';
-import Spinner from './Spinner.jsx';
+import Spinner from './Spinner';
 import { Tooltip } from './Tooltip';
-import { PickerMenuHeading, triggerVariants } from './Select.jsx';
+import { PickerMenuHeading, triggerVariants, type OpenChangeDetails } from './Select';
 
 const CARET_UP_DOWN = <Icon of={ChevronsUpDown} size={12} />;
 
 const CHECK = <Icon of={Check} size={12} />;
 
 const SEARCH = <Icon of={Search} size={14} />;
+
+export type ComboboxItem = {
+  value: string;
+  label: string;
+  disabled?: boolean;
+  title?: string;
+  /** Explains the row: an info icon after the label, with this as its tooltip. */
+  info?: string;
+  /** Joins the label in the row's tooltip: "label (note)". */
+  note?: string;
+  icon?: ReactNode;
+  tag?: string;
+  action?: ReactNode;
+  /** Quiet text beside the name: what the row stands for right now. */
+  detail?: string;
+  /** Shows `detail` in the warning colour. */
+  detailWarning?: boolean;
+  [key: string]: unknown;
+};
+
+export type ComboboxGroup = {
+  key: string;
+  name: string | null;
+  items: ComboboxItem[];
+  className?: string;
+};
+
+type TriggerRest = Omit<BaseCombobox.Trigger.Props, 'className' | 'style' | 'children' | 'title' | 'id' | 'disabled' | 'value'>;
+
+export interface ComboboxProps extends TriggerRest {
+  value?: string | null;
+  onValueChange?: (value: string) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean, details?: OpenChangeDetails) => void;
+  groups?: ComboboxGroup[];
+  filter?: (item: ComboboxItem, query: string, contains: (value: string, query: string) => boolean) => boolean;
+  renderValue?: (selected: ComboboxItem | null) => ReactNode;
+  footer?: ReactNode;
+  placeholder?: string;
+  searchPlaceholder?: string;
+  searchAriaLabel?: string;
+  menuLabel?: ReactNode;
+  emptyText?: string;
+  variant?: 'field' | 'unstyled';
+  size?: 'sm' | 'md';
+  disabled?: boolean;
+  loading?: boolean;
+  invalid?: boolean;
+  ariaLabel?: string;
+  title?: string;
+  id?: string;
+  width?: string | number;
+  minWidth?: string | number;
+  className?: string;
+  style?: CSSProperties;
+  zIndex?: number;
+  disableAnchorTracking?: boolean;
+}
 
 export function Combobox({
   value,
@@ -103,7 +161,7 @@ export function Combobox({
   // scroll/resize while open) is fine for a short-lived menu.
   disableAnchorTracking = false,
   ...rest
-}) {
+}: ComboboxProps) {
   const { t } = useTranslation('shell');
   const placeholder = placeholderProp === undefined ? t('ui.combobox.placeholder') : placeholderProp;
   const searchPlaceholder = searchPlaceholderProp === undefined ? t('ui.combobox.search') : searchPlaceholderProp;
@@ -115,7 +173,7 @@ export function Combobox({
   // call sites deal in string ids). A value with no matching option still
   // renders on the trigger via a synthesized entry — resilience for when
   // the saved value vanished from the list.
-  const selected = useMemo(() => {
+  const selected = useMemo((): ComboboxItem | null => {
     if (value == null || value === '') return null;
     return entries.find((o) => o.value === value) || { value, label: String(value) };
   }, [entries, value]);

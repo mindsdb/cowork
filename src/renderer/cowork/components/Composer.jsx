@@ -18,7 +18,7 @@ import {
 import { buildModelPickerOptions, modelRouterStatus, offeredModels, splitRouterOptions } from '../lib/modelPickerOptions';
 import { MODEL_REFRESH_TTL_MS } from '../lib/modelRefresh';
 import ModelSelect, { routerDetailFields } from './ModelSelect.jsx';
-import Select from './ui/Select.jsx';
+import Select from './ui/Select';
 import {
   MODEL_DEFAULT_VALUE, effortLevelsFor, effortOptions, operatorEffortOptions, resolveEffort,
 } from '../code/reasoning';

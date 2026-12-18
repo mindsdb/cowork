@@ -2,7 +2,7 @@
 //
 // These are *colored, branded* file-type icons (pdf red, csv green, docx
 // blue, a teal globe for live web apps, …), distinct from the theme-tinted
-// line icons in `components/Icons.jsx` — so they live here, colocated with
+// line icons in `components/Icons.tsx` — so they live here, colocated with
 // the resolver that maps an artifact to the right one. Design-supplied SVGs.
 //
 //   <ArtifactIcon artifact={a} size={16} />

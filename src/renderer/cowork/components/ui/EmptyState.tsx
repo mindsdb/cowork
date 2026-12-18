@@ -20,7 +20,29 @@
 //   <EmptyState size="sm" icon={Ico.search(20)} title="No matches"
 //     description="Try a filename, symbol, or phrase from the code." />
 
-import Button from './Button.tsx';
+import type { CSSProperties, ReactNode } from 'react';
+import Button from './Button';
+
+export interface EmptyStateAction {
+  label: ReactNode;
+  onClick?: () => void;
+  /** Only where the empty state is the page's sole way forward. */
+  primary?: boolean;
+  disabled?: boolean;
+  /** Layout-only, as for Button. */
+  className?: string;
+}
+
+export interface EmptyStateProps {
+  icon?: ReactNode;
+  title?: ReactNode;
+  description?: ReactNode;
+  action?: EmptyStateAction;
+  size?: 'sm' | 'md';
+  style?: CSSProperties;
+  className?: string;
+  children?: ReactNode;
+}
 
 const FONT_BODY = 'var(--font-body)';
 
@@ -48,7 +70,7 @@ export function EmptyState({
   style,
   className,
   children,
-}) {
+}: EmptyStateProps) {
   const s = SIZES[size] || SIZES.md;
   return (
     <div

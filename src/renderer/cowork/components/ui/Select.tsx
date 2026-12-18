@@ -49,7 +49,7 @@
 //   - `variant="unstyled"` — wiring only, for domain controls that use an
 //     established trigger treatment such as Composer's `meta-pill`.
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useCloseOnFrameFocus } from './useCloseOnFrameFocus';
 import { Select as BaseSelect } from '@base-ui/react/select';
 import { ChevronDown, ChevronsUpDown, Check } from 'lucide-react';
@@ -58,7 +58,7 @@ import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/cn';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
 import { useTranslation } from '../../../lib/i18n';
-import Spinner from './Spinner.jsx';
+import Spinner from './Spinner';
 
 // Exported for Combobox, which renders a popup-based trigger that
 // must look identical to a Select trigger (same tokens, same variants).
@@ -101,7 +101,7 @@ export const triggerVariants = cva(
   },
 );
 
-export function PickerMenuHeading({ children }) {
+export function PickerMenuHeading({ children }: { children?: ReactNode }) {
   if (!children) return null;
   return (
     <div className="px-[14px] pt-[9px] pb-[5px] text-[10.5px] font-semibold leading-[16px] text-ink-4 select-none">
@@ -119,8 +119,28 @@ const CHECK = <Icon of={Check} size={12} />;
 // the `{ value, label }` pairs Base UI's Root `items` prop wants — that's
 // what lets `<Select.Value>` resolve the selected item's label instead of
 // echoing back the raw value.
-function flattenForLabels(options) {
-  const out = [];
+export interface SelectOption {
+  value?: string;
+  label?: ReactNode;
+  triggerLabel?: ReactNode;
+  description?: ReactNode;
+  meta?: ReactNode;
+  disabled?: boolean;
+  title?: string;
+  icon?: ReactNode;
+  separator?: boolean;
+  group?: string;
+  options?: SelectOption[];
+}
+
+/** Why the popup opened or closed: Base UI's reason, or 'frame-focus'. */
+export interface OpenChangeDetails {
+  reason?: string;
+  isCanceled?: boolean;
+}
+
+function flattenForLabels(options: readonly (SelectOption | null | undefined | false)[]): { value: string | undefined; label: ReactNode }[] {
+  const out: { value: string | undefined; label: ReactNode }[] = [];
   for (const opt of options) {
     if (!opt || opt.separator) continue;
     if (Array.isArray(opt.options)) {
@@ -132,8 +152,8 @@ function flattenForLabels(options) {
   return out;
 }
 
-function renderOptions(options) {
-  return options.filter(Boolean).map((opt, i) => {
+function renderOptions(options: readonly (SelectOption | null | undefined | false)[]): ReactNode[] {
+  return options.filter((opt): opt is SelectOption => !!opt).map((opt, i) => {
     if (opt.separator) {
       return <BaseSelect.Separator key={`sep-${i}`} className="h-px bg-line my-[4px]" />;
     }
@@ -185,6 +205,35 @@ function renderOptions(options) {
   });
 }
 
+type TriggerRest = Omit<BaseSelect.Trigger.Props, 'className' | 'style' | 'children' | 'title' | 'id' | 'disabled' | 'value'>;
+
+export interface SelectProps extends TriggerRest {
+  value?: string;
+  onValueChange?: (value: string) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean, details?: OpenChangeDetails) => void;
+  options?: readonly (SelectOption | null | undefined | false)[];
+  placeholder?: ReactNode;
+  variant?: 'field' | 'pill' | 'quiet' | 'unstyled';
+  size?: 'md' | 'sm';
+  disabled?: boolean;
+  loading?: boolean;
+  invalid?: boolean;
+  label?: string;
+  menuLabel?: ReactNode;
+  leading?: ReactNode;
+  ariaLabel?: string;
+  title?: string;
+  id?: string;
+  name?: string;
+  width?: number | string;
+  minWidth?: number | string;
+  menuMinWidth?: number | string;
+  className?: string;
+  style?: CSSProperties;
+  zIndex?: number;
+}
+
 export function Select({
   value,
   onValueChange,
@@ -233,7 +282,7 @@ export function Select({
   // Escape hatch — forwarded straight to the trigger button (e.g.
   // `aria-describedby` to associate an inline error message).
   ...rest
-}) {
+}: SelectProps) {
   const { t } = useTranslation('shell');
   const itemsForLabels = useMemo(() => flattenForLabels(options), [options]);
   const selectedLabel = itemsForLabels.find((item) => item.value === value)?.label;
@@ -270,7 +319,7 @@ export function Select({
       name={name}
     >
       <BaseSelect.Trigger
-        // "unstyled" (mirrors Combobox.jsx, which shares this cva) skips the
+        // "unstyled" (mirrors Combobox.tsx, which shares this cva) skips the
         // field/pill trigger classes entirely so a caller's own className is
         // the sole visual definition — e.g. EffortSelect's `meta-pill`
         // (ENG-1940), which needs to look identical to ModelSelect's pill

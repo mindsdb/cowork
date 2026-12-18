@@ -52,7 +52,7 @@
 // A sample with `refreshes: true` makes a report from public data that moves
 // on, so its result offers to keep it updated on a schedule.
 //
-// `icon` is an Icons.jsx key (resolved dynamically — keep keys in sync with
+// `icon` is an Icons.tsx key (resolved dynamically — keep keys in sync with
 // that file). `samplesVariant` mirrors Manus: slides + visualization render
 // sample cards under a heading, the rest render plain rows. `chipNoun`
 // (optional) is the noun the chip's remove aria-label uses when `chipLabel`
