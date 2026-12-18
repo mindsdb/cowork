@@ -31,6 +31,7 @@ import { FactoryReadFailed } from '../factoryRead';
 import type { ResolvedStartPrefill } from '../start/firstStart';
 import { readStartPrefill, StartRequestError } from '../start/startRequest';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
+import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import { readCoordinator, startCoordinator, type CoordinatorStartAnswer } from './coordinatorApi';
 import { CoordinatorPanel, type CoordinatorPanelProps } from './CoordinatorPanel';
 import { heldCoordinatorStart, holdCoordinatorStart, releaseCoordinatorStart } from './heldStart';
@@ -90,6 +91,11 @@ const props: CoordinatorPanelProps = {
 /* The asks' stream, which also tells the panel when the store moved. */
 let asksState: { asks: FactoryAsk[]; error: boolean };
 let storeMoved: (() => void) | undefined;
+/* The window store's subscription, which keeps the chat's listener in `storeMoved`. */
+function followStoreMoves(listener: () => void) {
+  storeMoved = listener;
+  return () => { if (storeMoved === listener) storeMoved = undefined; };
+}
 
 type CardHarness = 'claude_code' | 'codex_tab';
 /* The sidecar's opening for a start card's harness: the harness's own
@@ -142,10 +148,10 @@ function queuedSnapshot(reason: SendHoldReason = 'needs_you'): SendQueueSnapshot
 
 /* The asks' stream, with `inbox` as the Inbox snapshot it holds. */
 function withInbox(inbox: InboxSnapshot) {
-  vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
-    storeMoved = options?.onStoreMoved;
+  vi.mocked(useFactoryAsks).mockImplementation(() => {
     return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0,
-      retry: vi.fn(), followUsage: vi.fn(() => () => {}), live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter() };
+      retry: vi.fn(), followUsage: vi.fn(() => () => {}), live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter(),
+      subscribeStoreMoved: followStoreMoves };
   });
 }
 
@@ -216,10 +222,10 @@ beforeEach(() => {
   history();
   asksState = { asks: [], error: false };
   storeMoved = undefined;
-  vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
-    storeMoved = options?.onStoreMoved;
+  vi.mocked(useFactoryAsks).mockImplementation(() => {
     return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0, retry: vi.fn(),
-      followUsage: vi.fn(() => () => {}), live: false, epoch: undefined, workItemChanges: new WorkItemFrameCounter() };
+      followUsage: vi.fn(() => () => {}), live: false, epoch: undefined, workItemChanges: new WorkItemFrameCounter(),
+      subscribeStoreMoved: followStoreMoves };
   });
 });
 
@@ -920,6 +926,7 @@ describe("the coordinator's rule request", () => {
     vi.mocked(useFactoryAsks).mockImplementation(() => ({
       ...asksState, loading: false, answer, undoRuleSave, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0, retry: vi.fn(),
       followUsage: vi.fn(() => () => {}), snapshot: inbox, live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter(),
+      subscribeStoreMoved: followStoreMoves,
     }));
     return { answer, undoRuleSave };
   }
@@ -991,6 +998,7 @@ describe("the coordinator's change card", () => {
     vi.mocked(useFactoryAsks).mockImplementation(() => ({
       ...asksState, loading: false, answer, undoRuleSave: vi.fn(), syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0, retry: vi.fn(),
       followUsage: vi.fn(() => () => {}), snapshot: inbox, live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter(),
+      subscribeStoreMoved: followStoreMoves,
     }));
     return answer;
   }
@@ -1176,6 +1184,7 @@ describe('with a running coordinator', () => {
     vi.mocked(useFactoryAsks).mockImplementation(() => ({
       ...asksState, loading: false, answer, undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0, retry: vi.fn(),
       followUsage: vi.fn(() => () => {}), live: false, epoch: undefined, workItemChanges: new WorkItemFrameCounter(),
+      subscribeStoreMoved: followStoreMoves,
     }));
     render(<CoordinatorPanel {...props} />);
     expect(await screen.findByRole('heading', { name: 'Anton asks: Which database?' })).toBeVisible();
@@ -1195,6 +1204,27 @@ describe('with a running coordinator', () => {
     expect(readCoordinator).toHaveBeenCalledOnce();
     act(() => storeMoved?.());
     await waitFor(() => expect(readCoordinator).toHaveBeenCalledTimes(2));
+  });
+
+  /* A kept page that doesn't show sends no read of its own while the store
+     moves, and reads once when it shows again. */
+  it('reads nothing while its kept page is hidden, and reads once when it shows again', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const panel = (shown: boolean) => <WorkspaceViewShownContext.Provider value={shown}><CoordinatorPanel {...props} /></WorkspaceViewShownContext.Provider>;
+    const view = render(panel(true));
+    await runs();
+    expect(readCoordinator).toHaveBeenCalledOnce();
+    view.rerender(panel(false));
+    act(() => { storeMoved?.(); storeMoved?.(); storeMoved?.(); });
+    await act(async () => {});
+    expect(readCoordinator).toHaveBeenCalledOnce();
+    view.rerender(panel(true));
+    await waitFor(() => expect(readCoordinator).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(readCoordinator).toHaveBeenCalledTimes(2);
+    view.rerender(panel(true));
+    await act(async () => {});
+    expect(readCoordinator).toHaveBeenCalledTimes(2);
   });
 
   it('shows its harness as words with no menu, its model and effort turned off, and says why', async () => {

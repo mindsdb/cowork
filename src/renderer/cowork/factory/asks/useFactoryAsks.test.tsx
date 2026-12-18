@@ -451,7 +451,8 @@ it("tells a view of each store change, an ask's or any other, and of a replaced 
   let current = snapshot([open]);
   vi.mocked(authFetch).mockImplementation(async () => json(current));
   const moved = vi.fn();
-  renderHook(() => useFactoryAsks('one', { onStoreMoved: moved }));
+  const view = renderHook(() => useFactoryAsks('one'));
+  view.result.current.subscribeStoreMoved(moved);
   await openStream();
   const stream = Stream.instances[0];
   expect(moved).not.toHaveBeenCalled();
@@ -472,12 +473,33 @@ it("tells a view of each store change, an ask's or any other, and of a replaced 
   expect(moved).toHaveBeenCalledTimes(heard + 1);
 });
 
+/* The window's views share one store, so each of them hears its moves, and
+   one that leaves hears no more. */
+it('tells every subscribed view of a store change, until its release', async () => {
+  vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+  const inbox = vi.fn();
+  const coordinator = vi.fn();
+  const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));
+  view.result.current.subscribeStoreMoved(inbox);
+  const release = view.result.current.subscribeStoreMoved(coordinator);
+  await openStream();
+  const stream = Stream.instances[0];
+  act(() => stream.frame('mail.sent', {}, 13));
+  expect(inbox).toHaveBeenCalledOnce();
+  expect(coordinator).toHaveBeenCalledOnce();
+  release();
+  act(() => stream.frame('mail.sent', {}, 14));
+  expect(inbox).toHaveBeenCalledTimes(2);
+  expect(coordinator).toHaveBeenCalledOnce();
+});
+
 /* A model request's telemetry changes only costs, so it moves no view to
    read again; the Inbox reads for it only while a view follows costs. */
 it("tells a view of no model request's telemetry", async () => {
   vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
   const moved = vi.fn();
-  renderHook(() => useFactoryAsks('one', { onStoreMoved: moved }));
+  const view = renderHook(() => useFactoryAsks('one'));
+  view.result.current.subscribeStoreMoved(moved);
   await openStream();
   const stream = Stream.instances[0];
   act(() => stream.frame('usage.request', {}, 13));
@@ -491,7 +513,8 @@ it("tells a view of no model request's telemetry", async () => {
 it("tells a view of no tray send's change, and the Inbox reads nothing for it", async () => {
   vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
   const moved = vi.fn();
-  renderHook(() => useFactoryAsks('one', { onStoreMoved: moved, followInbox: true }));
+  const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));
+  view.result.current.subscribeStoreMoved(moved);
   await openStream();
   const stream = Stream.instances[0];
   const reads = vi.mocked(authFetch).mock.calls.length;

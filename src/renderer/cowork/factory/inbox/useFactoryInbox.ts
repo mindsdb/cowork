@@ -12,7 +12,7 @@ import {
 
 import type { FactoryAsk } from '../asks/types';
 import { useAutoAnswers, type AutoStarts } from '../asks/useAutoAnswers';
-import { useFactoryAsks, type LibraryWrites } from '../asks/useFactoryAsks';
+import { useFactoryAsks, type LibraryWrites, type WindowAsks } from '../asks/useFactoryAsks';
 import { useFactorySignedOut } from '../account/useFactoryAccount';
 import type { WorkItemFrameCounter } from '../asks/workItemChanges';
 import type { WorkItem } from '../workItems';
@@ -165,6 +165,9 @@ export interface FactoryInbox {
      (useAutoAnswers). Absent on a fixture inbox. */
   autoStarts?: AutoStarts;
   undoRuleSave: ReturnType<typeof useFactoryAsks>['undoRuleSave'];
+  /* The window's one asks store, for a view beside the Inbox that reads it,
+     such as the coordinator's chat. */
+  windowAsks: WindowAsks;
   /* The Work items list's filter chips. They belong to the store and reset
      when Cowork relaunches. */
   chips: FilterChip[];
@@ -320,8 +323,10 @@ function rowKeepsFocus(list: HTMLElement, target: EventTarget | null, relatedTar
 export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOptions): FactoryInbox {
   const {
     asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, live, epoch,
-    workItemChanges,
+    workItemChanges, subscribeStoreMoved,
   } = useFactoryAsks(storeKey, { enabled, followInbox: true });
+  const windowAsks: WindowAsks = useMemo(() => ({ asks, answer, undoRuleSave, error, snapshot: latestSnapshot, subscribeStoreMoved }),
+    [asks, answer, undoRuleSave, error, latestSnapshot, subscribeStoreMoved]);
   const signedOut = useFactorySignedOut();
   /* The one Auto sender of the window, over the open asks the window holds. */
   const autoStarts = useAutoAnswers(asks, answer, live);
@@ -542,7 +547,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   return {
     load, asks, answer, autoStarts, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest,
     listSnapshot: held ?? latestSnapshot, listRestored, pendingUpdates, applyUpdates, holdHandlers, releaseList, view, showList, showTab, showItem, markRead,
-    moveItems, clearMoves,
+    moveItems, clearMoves, windowAsks,
   };
 }
 

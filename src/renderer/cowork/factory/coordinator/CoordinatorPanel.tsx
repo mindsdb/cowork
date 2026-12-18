@@ -59,7 +59,8 @@ import { RuleCard } from '../asks/RuleCard';
 import { askProjectionKey, isPageQuestion } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
-import { useFactoryAsks } from '../asks/useFactoryAsks';
+import { useFactoryAsks, type WindowAsks } from '../asks/useFactoryAsks';
+import { useEventsWhileShown } from '../workspace/workspaceViewContext';
 import { dateTitle } from '../inbox/inboxLabels';
 import { buildEntries, INACTIVE_SESSION_STATES, type AgentPick, type InboxSnapshot } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
@@ -191,17 +192,24 @@ interface StartedCoordinator {
 type StartCoordinator = (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
   shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
 
+/* The chat on its own, with an asks store of its own, outside a window's
+   workspace. In the workspace, the coordinator's page draws CoordinatorChat
+   on the window's store (CoordinatorPage). */
 export function CoordinatorPanel(props: CoordinatorPanelProps) {
   const view = useCoordinator(props.storeKey, props.projectId);
-  return <CoordinatorChat key={JSON.stringify([props.storeKey, props.projectId])} view={view} {...props} />;
+  const store = useFactoryAsks(props.storeKey);
+  return <CoordinatorChat key={JSON.stringify([props.storeKey, props.projectId])} view={view} windowAsks={store} {...props} />;
 }
 
-export function CoordinatorChat({ view, storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage, onOpenMemories, active = true,
-  openedFor = null }: CoordinatorPanelProps & { view: CoordinatorView }) {
+export function CoordinatorChat({ view, windowAsks, storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage, onOpenMemories, active = true,
+  openedFor = null }: CoordinatorPanelProps & { view: CoordinatorView; windowAsks: WindowAsks }) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
-  /* The asks' stream also tells the panel when to read the coordinator again. */
-  const { asks, answer, undoRuleSave, error: streamDown, snapshot } = useFactoryAsks(storeKey, { onStoreMoved: view.reload });
+  /* The window's asks store also tells the panel when to read the
+     coordinator again: at once while the page shows, and once when a kept
+     page shows again. */
+  const { asks, answer, undoRuleSave, error: streamDown, snapshot, subscribeStoreMoved } = windowAsks;
+  useEventsWhileShown(subscribeStoreMoved, view.reload);
   const queue = useSendQueueStore();
   /* Text that came back from the queue, appended to the box's draft. */
   const [prefill, setPrefill] = useState<{ text: string; bump: number; append: true } | null>(null);
