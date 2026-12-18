@@ -7,7 +7,9 @@ import userEvent from '@testing-library/user-event';
 
 vi.mock('../../hooks/useOrgSharing', async (importOriginal) => ({
   ...(await importOriginal()),
-  useMindsHubTeams: () => ({ status: 'ready', reachable: true, teams: [] }),
+  useMindsHubTeams: () => ({
+    status: 'ready', reachable: true, teams: [{ id: 't-design', display_name: 'Design team' }],
+  }),
 }));
 const api = vi.hoisted(() => ({ shareDatasourceConnection: vi.fn(async () => ({})) }));
 vi.mock('../../api', async (importOriginal) => ({ ...(await importOriginal()), ...api }));
@@ -71,7 +73,7 @@ describe('sharing a database connection', () => {
     expect(within(dialog).queryByText(/will manage this connection/)).toBeNull();
   });
 
-  it('saves "Only me" on a connection nobody shares as one empty audience, and nothing else', async () => {
+  it('saves Restricted with nobody listed as one empty audience, and nothing else', async () => {
     const { dialog, onShared } = renderDialog();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
@@ -110,6 +112,28 @@ describe('sharing a database connection', () => {
 
     expect(await within(dialog).findByText('That name is taken.')).toBeInTheDocument();
     expect(onShared).not.toHaveBeenCalled();
+  });
+
+  it('offers only Restricted and everyone at the org, with no roles on a team or on everyone', async () => {
+    const { dialog } = renderDialog({
+      connection: { ...CONNECTION, audience: { ...NOBODY, orgAllowed: true, allowedTeamIds: ['t-design'] } },
+    });
+
+    expect(within(dialog).getByText('Design team')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('combobox', { name: /^Role for/ })).toBeNull();
+    expect(within(dialog).queryByTestId('share-org-role')).toBeNull();
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'General access' }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Restricted', 'Anyone at Acme']);
+  });
+
+  it('shows you as the owner of your own connection', () => {
+    renderDialog();
+    expect(within(screen.getByRole('dialog')).getByText('Owner')).toBeInTheDocument();
+  });
+
+  it('shows no owner on an org-managed connection: every admin manages it', () => {
+    renderDialog({ connection: { ...CONNECTION, managedBy: 'org_admins' } });
+    expect(within(screen.getByRole('dialog')).queryByText('Owner')).toBeNull();
   });
 
   it('never offers outside emails or roles: a connection reaches only people in the org, who may use it', async () => {

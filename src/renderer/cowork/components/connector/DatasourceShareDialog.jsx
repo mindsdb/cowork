@@ -5,8 +5,9 @@
 // dialog uses, without roles or outside emails: a connection reaches only
 // people in the org, and they may only use it. Then a review
 // with the name and description they will see, both editable, and what they
-// will not see. Choosing "Only you" saves without the review: nobody else
-// will see anything. Auth decides who may share, and a refusal is shown in
+// will not see. Restricted with nobody listed saves without the review: nobody
+// else will see anything. An org-managed connection has no owner row: every
+// admin manages it. Auth decides who may share, and a refusal is shown in
 // its own words. An owner who may no longer share is offered only to stop
 // sharing, which auth allows without the permission.
 
@@ -31,7 +32,7 @@ const isNobody = (audience) => !audience.orgAllowed
 
 /**
  * @param {{
- *   connection: { datasourceId: number, name: string, description?: string,
+ *   connection: { datasourceId: number, name: string, description?: string, managedBy?: string | null,
  *     audience: { orgAllowed: boolean, allowedTeamIds: string[], allowedUserIds: string[] } | null },
  *   orgName?: string | null,
  *   canWiden?: boolean,
@@ -106,7 +107,7 @@ export default function DatasourceShareDialog({ connection, orgName = null, canW
                 kind={SHARED_KIND.DATASOURCE}
                 value={shareStateFromSkill(audience, { teams: teamsState.teams || NO_TEAMS })}
                 onChange={(next) => setAudience(skillAccessFromShareState(next))}
-                owner={{ you: true }}
+                owner={connection.managedBy === 'org_admins' ? null : { you: true }}
                 orgName={orgName}
                 teamsState={teamsState}
                 generalOptions={GENERAL_OPTIONS}
