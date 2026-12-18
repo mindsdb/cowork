@@ -18,6 +18,29 @@ enum ElementReader {
         kAXDescriptionAttribute, "AXPlaceholderValue", kAXIdentifierAttribute, kAXValueAttribute, kAXEnabledAttribute,
     ]
 
+    /// How many unnamed controls a read names by the text inside them: past
+    /// them a long list's rows cost more than they are worth.
+    static let maxInnerNames = 60
+
+    /// A row's, a cell's or an unnamed button's name: the first text inside
+    /// it (a static text's or a field's value or title, an image's
+    /// description), up to `depth` levels down.
+    static func innerText(_ kids: [AXNode], depth: Int) -> String {
+        var next: [AXNode] = []
+        for kid in kids {
+            let a = kid.batch([kAXRoleAttribute, kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXChildrenAttribute])
+            let role = a.string(kAXRoleAttribute)
+            if ElementNaming.isSecure(role: role, subrole: "") { continue }
+            if role == "AXStaticText" || role == "AXTextField" {
+                let v = a.string(kAXValueAttribute).isEmpty ? a.string(kAXTitleAttribute) : a.string(kAXValueAttribute)
+                if !v.trimmingCharacters(in: .whitespaces).isEmpty { return ElementNaming.capped(v) }
+            }
+            if role == "AXImage", !a.string(kAXDescriptionAttribute).isEmpty { return ElementNaming.capped(a.string(kAXDescriptionAttribute)) }
+            next += a.children
+        }
+        return depth > 1 && !next.isEmpty ? innerText(next, depth: depth - 1) : ""
+    }
+
     static func table(pid: pid_t, mapping: Mapping, limit: Int = ElementOrdering.defaultLimit,
                       maxNodes: Int = 4000, deadline: Double = 0.8) -> (entries: [ElementEntry<AXNode>], truncated: Bool) {
         ManualAccessibility.enable(pid)
@@ -46,6 +69,7 @@ enum ElementReader {
         var out: [ElementEntry<AXNode>] = []
         var seen = 0
         var cut = false
+        var innerNamed = 0
         while let (n, dialog, inherited, isRoot, above) = stack.popLast() {
             if seen >= maxNodes || out.count >= limit * 3 || Date().timeIntervalSince(started) > deadline {
                 cut = true
@@ -63,8 +87,13 @@ enum ElementReader {
                mapping.toShot(Double(f.minX), Double(f.minY)) != nil,
                let r = mapping.rectToShot(x: Double(f.minX), y: Double(f.minY), w: Double(f.width), h: Double(f.height)) {
                 let rawText = a.optionalString(kAXValueAttribute)
-                let name = ElementNaming.name(title: title, label: label, placeholder: a.string("AXPlaceholderValue"),
+                var name = ElementNaming.name(title: title, label: label, placeholder: a.string("AXPlaceholderValue"),
                                               identifier: a.string(kAXIdentifierAttribute))
+                // A row, a cell or a button is often named only by the text inside it.
+                if name.isEmpty, actionable.contains(role), !AXNode.textRoles.contains(role), innerNamed < maxInnerNames {
+                    innerNamed += 1
+                    name = innerText(a.children, depth: 2)
+                }
                 let rawValue = role == "AXStaticText" && name.isEmpty ? nil : rawText
                 let value = rawValue.map(ElementNaming.capped).flatMap { $0.isEmpty ? nil : $0 }
                 let shownName = name.isEmpty && role == "AXStaticText" ? ElementNaming.capped(rawText ?? "") : name

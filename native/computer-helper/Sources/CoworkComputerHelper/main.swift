@@ -339,7 +339,7 @@ final class Helper: @unchecked Sendable {
             "frontmost": front.map { ["app": $0.localizedName ?? "", "bundle": $0.bundleIdentifier ?? "", "pid": $0.processIdentifier] }.orNull,
             "frame": NSNull(), "elements": NSNull(), "pointer": NSNull(), "frames_held": NSNull(),
         ]
-        switch capturer.mask.verdict(display: g, changed: nil) {
+        switch capturer.mask.windowVerdict(pid: app.processIdentifier, window: g) {
         case .hold(let reason):
             result["frames_held"] = ["reason": reason, "since": epochNow()]
             respond(result)

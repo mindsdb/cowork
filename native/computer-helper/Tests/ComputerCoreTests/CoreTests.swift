@@ -150,6 +150,12 @@ import Testing
         #expect(!ElementNaming.pathRoles.contains("AXButton"))
     }
 
+    @Test func generatedIdentifiersNameNothing() {
+        #expect(ElementNaming.name(title: "", label: "", placeholder: "", identifier: "_NS:179") == "")
+        #expect(ElementNaming.name(title: "", label: "", placeholder: "", identifier: "searchField") == "searchField")
+        #expect(ElementNaming.name(title: "Send", label: "", placeholder: "", identifier: "_NS:12") == "Send")
+    }
+
     @Test func itemJSONCarriesItsPath() {
         let item = ElementItem(role: "button", name: "Mute", value: nil, enabled: true, layer: nil, dialog: nil,
                                x: 1, y: 2, w: 3, h: 4, path: "Sound > Output")

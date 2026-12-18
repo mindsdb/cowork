@@ -9,11 +9,13 @@ import ScreenCaptureKit
 enum WindowShot {
     static let maxEdge = 768
 
-    /// The frontmost normal window of `pid` (front to back, on screen): its
-    /// CGWindowID and its bounds in global points.
+    /// The window of `pid` a step works in: the one its focused (or main)
+    /// accessibility window is, picked out by place and size; else its largest
+    /// normal window on screen. Its CGWindowID and bounds in global points.
     static func front(of pid: pid_t) -> (id: CGWindowID, bounds: CGRect)? {
         guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return nil }
+        var mine: [(CGWindowID, CGRect)] = []
         for w in info {
             guard let owner = w[kCGWindowOwnerPID as String] as? pid_t, owner == pid,
                   let layer = w[kCGWindowLayer as String] as? Int, layer == 0,
@@ -21,9 +23,17 @@ enum WindowShot {
                   let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
             let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
             if r.width < 40 || r.height < 40 { continue }
-            return (num, r)
+            mine.append((num, r))
         }
-        return nil
+        let app = AXNode.application(pid: pid)
+        for case let w? in [app.node(kAXFocusedWindowAttribute), app.node(kAXMainWindowAttribute)] {
+            guard let f = w.frame else { continue }
+            let near = { (a: CGFloat, b: CGFloat) in abs(a - b) <= 2 }
+            if let hit = mine.first(where: { near($0.1.minX, f.minX) && near($0.1.minY, f.minY) && near($0.1.width, f.width) && near($0.1.height, f.height) }) {
+                return hit
+            }
+        }
+        return mine.max { $0.1.width * $0.1.height < $1.1.width * $1.1.height }
     }
 
     /// The display a window (or the pointer, without one) is on.

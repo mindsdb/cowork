@@ -189,6 +189,7 @@ const watched: ComputerOps = {
     const answer = await ops.observe(input);
     const body = (input || {}) as { frame?: boolean; window?: boolean };
     if (body.window) lastGrabMs = Date.now() - started;
+    if (body.window && answer.frames_held) console.log(`  frame held: ${JSON.stringify(answer.frames_held)}`);
     if (body.frame === false) {
       lastWall = Date.now() - started;
       const frame = answer.frame as { seq?: number } | null;

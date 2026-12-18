@@ -64,6 +64,29 @@ final class SecureFieldMask: @unchecked Sendable {
         ]
     }
 
+    /// A window-only frame (contract v1.1 `window: true`) holds that one
+    /// window's pixels, nothing over it: only its app's password fields
+    /// matter. Its scan must complete; a system password prompt still holds it.
+    func windowVerdict(pid: pid_t, window: DisplayGeometry) -> Verdict {
+        guard AXIsProcessTrusted() else { return .hold("accessibility_off") }
+        let (_, prompt) = Self.visibleApps(on: window, excluding: excluded)
+        if prompt { return .hold("password_field_unbounded") }
+        let v: Verdict
+        // One app, once per frame asked for: it may take longer than a stream frame's scans.
+        switch MaskDecision.combine([Self.scan(pid: pid, deadline: 1.0)]) {
+        case .hold(let why): v = .hold(why)
+        case .mask(let rects): v = .mask(rects.map { CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) })
+        }
+        lock.lock()
+        frames += 1
+        if case .hold(let why) = v {
+            held += 1
+            lastHold = why
+        }
+        lock.unlock()
+        return v
+    }
+
     func verdict(display: DisplayGeometry, changed: [Double]?) -> Verdict {
         let v = decide(display: display, changed: changed)
         lock.lock()
@@ -190,9 +213,9 @@ final class SecureFieldMask: @unchecked Sendable {
     }
 
     /// One app's password fields, within its own budget.
-    static func scan(pid: pid_t) -> MaskScan {
+    static func scan(pid: pid_t, deadline: Double = deadlinePerApp) -> MaskScan {
         ManualAccessibility.enable(pid)
-        let until = Date().addingTimeInterval(deadlinePerApp)
+        let until = Date().addingTimeInterval(deadline)
         var budget = maxNodesPerApp
         let root = AXNode.application(pid: pid)
         var stack = root.windows
@@ -205,13 +228,19 @@ final class SecureFieldMask: @unchecked Sendable {
         while let n = stack.popLast() {
             if budget <= 0 || Date() >= until { return .incomplete }
             budget -= 1
-            let role = n.read(kAXRoleAttribute)
-            if role.error != .success && role.error != .noValue && role.error != .attributeUnsupported {
-                if role.error == .invalidUIElement { continue }  // closed meanwhile
-                return .failed
+            // Role, subrole and children in one round trip; a node whose role
+            // can't be read is read again alone, for the error it gives.
+            let a = n.batch([kAXRoleAttribute, kAXSubroleAttribute, kAXChildrenAttribute])
+            var roleS = a.string(kAXRoleAttribute)
+            if roleS.isEmpty {
+                let role = n.read(kAXRoleAttribute)
+                if role.error != .success && role.error != .noValue && role.error != .attributeUnsupported {
+                    if role.error == .invalidUIElement { continue }  // closed meanwhile
+                    return .failed
+                }
+                roleS = (role.value as? String) ?? ""
             }
-            let roleS = (role.value as? String) ?? ""
-            if ElementNaming.isSecure(role: roleS, subrole: n.subrole) {
+            if ElementNaming.isSecure(role: roleS, subrole: a.string(kAXSubroleAttribute)) {
                 if !add(n) { return .failed }  // a password field we can't place can't be masked
                 continue
             }
@@ -220,7 +249,7 @@ final class SecureFieldMask: @unchecked Sendable {
                 budget -= fields.count
                 continue
             }
-            stack.append(contentsOf: n.children)
+            stack.append(contentsOf: a.values[kAXChildrenAttribute] == nil ? n.children : a.children)
         }
         return .complete(out)
     }

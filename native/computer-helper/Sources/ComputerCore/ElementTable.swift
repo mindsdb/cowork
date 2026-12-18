@@ -117,8 +117,10 @@ public enum ElementNaming {
     }
 
     /// The first non-empty of title, description, placeholder, identifier.
+    /// AppKit's generated identifiers ("_NS:179") name nothing and are skipped.
     public static func name(title: String, label: String, placeholder: String, identifier: String) -> String {
-        capped([title, label, placeholder, identifier].first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? "")
+        let id = identifier.hasPrefix("_NS:") ? "" : identifier
+        return capped([title, label, placeholder, id].first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? "")
     }
 
     /// A password field: never listed, and nothing under it either.
