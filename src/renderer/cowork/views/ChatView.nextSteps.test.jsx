@@ -198,4 +198,13 @@ describe('next steps under an answer', () => {
     expect(onSend.mock.calls[0][0]).toMatch(/draft/);
 
   });
+
+  it('offers no email step where nothing can connect an email, as in a Compare pane', () => {
+    const turn = [
+      { id: 'u1', role: 'user', content: TASK_MODES.find((m) => m.id === 'email').samples[2].prompt },
+      { id: 'a1', role: 'assistant', content: 'Here they are.', steps: [] },
+    ];
+    render(<ChatView task={taskWith(turn)} onSend={vi.fn()} connectors={[]} />);
+    expect(screen.queryByRole('button', { name: 'Do this with my email' })).toBeNull();
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { useReturnToConnectors } from './useReturnToConnectors';
+import { returnToChat, useReturnToConnectors } from './useReturnToConnectors';
 import { clearForm, getForm, moveForm, patchForm, setForm } from '../components/datavault/formStore';
 
 const flush = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0); }); });
@@ -59,5 +59,26 @@ describe('back to Connectors after a connect started there (ENG-5106)', () => {
     act(() => { patchForm('conv-2', { form_id: 'f2', _is_success: true }); });
     await flush();
     expect(onReturn).not.toHaveBeenCalled();
+  });
+});
+
+describe('back to the chat a connect started from', () => {
+  it('opens the chat only once the connections are fetched, so its step sees the new one', async () => {
+    const order = [];
+    let finish;
+    const refresh = vi.fn(() => new Promise((resolve) => { finish = () => { order.push('fetched'); resolve(); }; }));
+    const open = vi.fn((chat) => order.push(`open ${chat}`));
+    const done = returnToChat('conv-1', { refresh, open });
+    await flush();
+    expect(open).not.toHaveBeenCalled();
+    finish();
+    await done;
+    expect(order).toEqual(['fetched', 'open conv-1']);
+  });
+
+  it('still opens the chat when the fetch fails', async () => {
+    const open = vi.fn();
+    await returnToChat('conv-1', { refresh: () => Promise.reject(new Error('offline')), open });
+    expect(open).toHaveBeenCalledWith('conv-1');
   });
 });

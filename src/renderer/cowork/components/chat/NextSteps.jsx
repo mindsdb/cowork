@@ -95,8 +95,8 @@ export function NextSteps({
       onCompose?.(NEXT_STEP_PROMPTS[step]);
       return;
     }
-    if (EMAIL_STEPS.has(step) && !emailConnected && onConnectEmail) {
-      onConnectEmail();
+    if (EMAIL_STEPS.has(step) && !emailConnected) {
+      onConnectEmail?.();
       return;
     }
     if (FILE_STEPS.has(step)) {

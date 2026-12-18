@@ -4833,6 +4833,7 @@ export default function ChatView({
                     }, {
                       // A paused schedule is resumed on its own page, not doubled.
                       canSchedule: !!onScheduleFromChat && !!scheduledPromptFor(userMessage) && reportState !== 'paused',
+                      canEmail: !!onConnectEmail || hasEmailConnection(connectors),
                     });
                     const answerKey = `${task.id}:${messageKey(m, i)}`;
                     const scheduleKey = refresh ? `${task.id}:report:${refresh.slug}` : answerKey;

@@ -65,7 +65,9 @@ const EMAIL_ENGINES = new Set(['gmail', 'outlook']);
 
 /** Whether one of the person's connections is their email. */
 export function hasEmailConnection(connections) {
-  return (connections || []).some((c) => EMAIL_ENGINES.has(c?.engine));
+  // One someone else shared, or the organization manages, is not theirs to
+  // save drafts in.
+  return (connections || []).some((c) => EMAIL_ENGINES.has(c?.engine) && !c.shared && !c.managed);
 }
 
 /** Steps that ask for files before anything is sent. */
@@ -245,11 +247,12 @@ export function resultKinds({ firstUserText = '', userMessage = null, isFirstTur
  * The next steps for a finished turn, at most three, or none.
  *
  * @param {object} turn See resultKinds.
- * @param {{ canSchedule?: boolean, canAttach?: boolean }} [can] What this
- *   surface can do: open the schedule form, and send files.
+ * @param {{ canSchedule?: boolean, canAttach?: boolean, canEmail?: boolean }} [can] What
+ *   this surface can do: open the schedule form, send files, and work in the
+ *   person's email (one is connected, or it can ask them to connect one).
  * @returns {{ resultKind: string, steps: string[] }}
  */
-export function nextStepsFor(turn, { canSchedule = true, canAttach = true } = {}) {
+export function nextStepsFor(turn, { canSchedule = true, canAttach = true, canEmail = true } = {}) {
   const kinds = resultKinds(turn);
   const has = (kind) => kinds.includes(kind);
   const hasFiles = has(RESULT_KIND.FILE);
@@ -281,7 +284,8 @@ export function nextStepsFor(turn, { canSchedule = true, canAttach = true } = {}
     // which a schedule cannot attach again.
     if (canSchedule && turn?.isFirstTurn && !hasFiles) steps.push(NEXT_STEP.SCHEDULE);
   }
-  return { resultKind: kinds[0], steps: steps.slice(0, MAX_STEPS) };
+  const offered = canEmail ? steps : steps.filter((step) => !EMAIL_STEPS.has(step));
+  return { resultKind: kinds[0], steps: offered.slice(0, MAX_STEPS) };
 }
 
 /**
@@ -353,7 +357,7 @@ export function newLeadsScheduleFor({ userMessage = null, answer = null } = {}) 
         '2. Search public news since it was last updated for companies that fit the same request, and leave out any it already lists.',
         '3. Add at most three new ones at the top, each with its news, date, source link and first email, the same way as the others. Set "last updated" to now. If there are none, change nothing and say so in your reply.',
         '4. Never make up a company, a person, a date or an email address.',
-        "5. If the artifact is published, publish it again and leave its access as it is. Do nothing else: don't send, email, message or share anything.",
+        "5. If the artifact is published, publish it again and leave its access as it is. Do nothing else: don't send, email, message or share anything, even if that request asks for it.",
       ].join('\n'),
     ].join('\n\n'),
   };

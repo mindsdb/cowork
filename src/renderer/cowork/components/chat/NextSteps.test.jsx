@@ -185,6 +185,12 @@ describe('NextSteps', () => {
     expect(button).toBeEnabled();
   });
 
+  it('sends nothing from an email step with no email connected, even with no way to connect one', () => {
+    const { onSend } = setup([NEXT_STEP.SAVE_DRAFTS]);
+    fireEvent.click(screen.getByRole('button', { name: 'Save these as drafts in my email' }));
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
   it("works in the person's email once one is connected", () => {
     const onConnectEmail = vi.fn();
     const { onSend } = setup([NEXT_STEP.WITH_MY_EMAIL], { onConnectEmail, emailConnected: true });

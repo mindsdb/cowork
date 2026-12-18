@@ -401,7 +401,7 @@ describe("email examples, then the person's own email", () => {
     expect(form.prompt).toMatch(/leave out any it already lists/);
     // A run starts without the chat, so it can't lean on the example.
     expect(form.prompt).toMatch(/companies from public news that could buy what this request sells/);
-    expect(form.prompt).toMatch(/don't send, email, message or share anything/);
+    expect(form.prompt).toMatch(/don't send, email, message or share anything, even if that request asks for it/);
     expect(newLeadsScheduleFor({ userMessage: asks(OWN_LAUNCH), answer: page('launch') })).toBeNull();
     expect(newLeadsScheduleFor({ userMessage: asks(OWN_LEADS), answer: answer() })).toBeNull();
   });
@@ -411,5 +411,14 @@ describe("email examples, then the person's own email", () => {
     expect(hasEmailConnection([{ engine: 'outlook', name: 'work' }])).toBe(true);
     expect(hasEmailConnection([{ engine: 'slack', name: 's' }, { engine: 'mailchimp', name: 'm' }])).toBe(false);
     expect(hasEmailConnection(null)).toBe(false);
+    // Someone else's, or the organization's, is not where their drafts go.
+    expect(hasEmailConnection([{ engine: 'gmail', name: 'team', shared: true }])).toBe(false);
+    expect(hasEmailConnection([{ engine: 'gmail', name: 'org', managed: true }])).toBe(false);
+  });
+
+  it("offers no email step where the person can't connect an email", () => {
+    const followups = first(emailPrompt('Find the emails nobody answered'));
+    expect(nextStepsFor(followups, { canEmail: false }).steps).toEqual([]);
+    expect(nextStepsFor(later(OWN_LEADS), { canEmail: false }).steps).toEqual([NEXT_STEP.NEW_LEADS]);
   });
 });

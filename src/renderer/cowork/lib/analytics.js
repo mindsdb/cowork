@@ -226,7 +226,7 @@ const EVENTS = {
   // artifact's card holds Preview and Share and is not part of this row: its
   // Share is counted by artifact_share_opened with entry 'chat_card'.
   NEXT_STEPS_SHOWN:         'next_steps_shown',         // { result_kind: 'example'|'file'|'artifact'|'table'|'research'|'other', steps: ('own_data'|'another_file'|'make_page'|'schedule'|'keep_updated'|'another_topic'|'for_what_i_sell'|'for_my_product'|'save_drafts'|'with_my_email'|'new_leads')[] } — once per answer per app run
-  NEXT_STEP_CLICKED:        'next_step_clicked',        // { step, result_kind, position }
+  NEXT_STEP_CLICKED:        'next_step_clicked',        // { step, result_kind, position } — step as in next_steps_shown; an email step with no email connected opens Connect Gmail instead of sending
   // The web build's offers of the desktop app, opened only when the person
   // picks an entry for something the browser can't do (lib/desktopOffer).
   // feature: 'code_mode'|'local_folder'|'connector'; entry: 'mobile_drawer'|

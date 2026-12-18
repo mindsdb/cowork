@@ -13,6 +13,16 @@ import { clearForm, getForm, patchForm, subscribe } from '../components/datavaul
  * later never jumps away from it. The spec moves with the task when its
  * temporary id becomes the server's (formStore's moveForm), and so does this.
  */
+/**
+ * Back to the chat a connect started from. Its next step reads the person's
+ * connections to know an email is connected now, and a sign-in does not
+ * always announce the new one, so the list is fetched before the chat shows.
+ */
+export async function returnToChat(chat, { refresh, open }) {
+  try { await refresh(); } catch { /* the chat still opens; a later click connects again */ }
+  open(chat);
+}
+
 export function useReturnToConnectors({ route, taskId, onReturn }) {
   const returnTo = useEffectEvent(onReturn);
   const watching = useRef(null);
