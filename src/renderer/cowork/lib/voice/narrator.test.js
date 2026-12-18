@@ -1,0 +1,87 @@
+import { describe, expect, it, vi } from 'vitest';
+import { EVERY_STEPS, MIN_GAP_MS, createNarrator, worthSaying } from './narrator';
+import { createTaskState } from './taskState';
+
+describe('worthSaying', () => {
+  const t = createTaskState({ text: 'open contacts' });
+  const s = t.get();
+  it.each([
+    ['a start', s, null, 'started'],
+    ['a status change', { ...s, status: 'waiting_confirm' }, s, 'waiting_confirm'],
+    ['a new objective', { ...s, objective: { ...s.objective, version: 2 } }, s, 'objective'],
+    ['every 3rd step', { ...s, steps: [1, 2, 3] }, { ...s, steps: [1, 2] }, 'progress'],
+    ['another step', { ...s, steps: [1, 2] }, { ...s, steps: [1] }, ''],
+    ['an observation', { ...s, observation: { app: 'Finder' } }, s, ''],
+  ])('%s', (_what, state, before, why) => {
+    expect(worthSaying(state, before)).toBe(why);
+  });
+  it('counts steps by EVERY_STEPS', () => expect(EVERY_STEPS).toBe(3));
+});
+
+function setup({ speaking = false } = {}) {
+  let now = 10_000;
+  const timers = [];
+  const send = vi.fn();
+  const talking = { on: speaking };
+  const narrator = createNarrator({
+    send, personSpeaking: () => talking.on, now: () => now,
+    setTimer: (fn, ms) => { timers.push({ fn, at: now + ms }); return timers.length; },
+    clearTimer: () => {},
+  });
+  const advance = (ms) => {
+    now += ms;
+    timers.splice(0).filter((x) => x.at <= now).forEach((x) => x.fn());
+  };
+  return { narrator, send, advance, talking, timers };
+}
+
+describe('createNarrator', () => {
+  it('says a meaningful change with the state, and keeps quiet ones current without a word', () => {
+    const { narrator, send } = setup();
+    const t = createTaskState({ text: 'open contacts' });
+    narrator.observe(t.get(), null);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0]).toMatch(/Computer task state.*"objective":"open contacts"/);
+    expect(send.mock.calls[0][0]).toMatch(/If the person isn't talking, say this now: Say in a few words that you are starting/);
+    const before = t.get();
+    t.update({ observation: { app: 'Finder', window: 'Home', summary: '' } });
+    narrator.observe(t.get(), before);
+    expect(send.mock.calls[1][0]).toMatch(/Don't say anything about this unless the person asks/);
+  });
+
+  it(`says at most one update every ${MIN_GAP_MS} ms, the latest that waited`, () => {
+    const { narrator, send, advance } = setup();
+    const t = createTaskState({ text: 'x' });
+    narrator.observe(t.get(), null);
+    const s = t.get();
+    narrator.observe({ ...s, objective: { ...s.objective, version: 2 } }, s);
+    narrator.observe({ ...s, status: 'done' }, s);
+    expect(send).toHaveBeenCalledTimes(1);
+    advance(MIN_GAP_MS);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0]).toMatch(/that it is done/);
+  });
+
+  it('never speaks over the person: it waits until they stop', () => {
+    const { narrator, send, advance, talking } = setup({ speaking: true });
+    const t = createTaskState({ text: 'x' });
+    narrator.observe(t.get(), null);
+    expect(send).not.toHaveBeenCalled();
+    advance(5_000);
+    expect(send).not.toHaveBeenCalled();
+    talking.on = false;
+    advance(600);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('a confirmation question is not replaced by a progress line', () => {
+    const { narrator, send, advance } = setup();
+    const t = createTaskState({ text: 'x' });
+    narrator.observe(t.get(), null);
+    const s = t.get();
+    narrator.observe({ ...s, status: 'waiting_confirm' }, s);
+    narrator.observe({ ...s, status: 'waiting_confirm', steps: [1, 2, 3] }, { ...s, status: 'waiting_confirm', steps: [1, 2] });
+    advance(MIN_GAP_MS);
+    expect(send.mock.calls[1][0]).toMatch(/Ask the person, in one short question/);
+  });
+});

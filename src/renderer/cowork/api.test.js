@@ -23,7 +23,7 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId }));
 const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn() }));
 vi.mock('./lib/organizationTransition', () => transitionMock);
 
-import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, operatorRound, readBrowserApproveSteps } from './api';
+import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
 import { onZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { setOrgMode } from '../lib/orgMode';
@@ -2534,6 +2534,41 @@ describe('voiceOperate', () => {
     await voiceOperate([{ role: 'user', content: 'Add a chart.' }], 'On screen: the task (id t1)');
     expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).call_context).toEqual(context);
     expect(JSON.parse(globalThis.fetch.mock.calls[1][1].body)).not.toHaveProperty('call_context');
+  });
+});
+
+describe('decide (ENG-5770)', () => {
+  it('posts the tools and the state, and reads either call form', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({
+      tool_calls: [
+        { id: 'a', type: 'function', function: { name: 'click', arguments: '{"target":"c2"}' }, p: 0.91 },
+        { id: 'b', name: 'done', arguments: {}, p: 0.5 },
+        { id: 'c', function: { name: '', arguments: '{}' } },
+      ],
+      ms: 310, model: 'jev-latest', fast_path: false,
+    }));
+    const tools = [{ type: 'function', function: { name: 'click', parameters: { type: 'object', properties: {} } } }];
+    const answer = await decide({ tools, state: { objective: 'x' }, purpose: 'computer_step', threshold: 0 });
+    const [url, init] = globalThis.fetch.mock.calls[0];
+    expect(String(url)).toMatch(/\/api\/v1\/decide$/);
+    expect(JSON.parse(init.body)).toEqual({ tools, state: { objective: 'x' }, purpose: 'computer_step', threshold: 0 });
+    expect(answer.tool_calls).toEqual([
+      { id: 'a', name: 'click', arguments: { target: 'c2' }, p: 0.91 },
+      { id: 'b', name: 'done', arguments: {}, p: 0.5 },
+    ]);
+    expect(answer).toMatchObject({ ms: 310, model: 'jev-latest', fast_path: false });
+  });
+
+  it('reads no call as none', () => {
+    expect(toolCallsOf({ tool_calls: [], fast_path: true })).toEqual([]);
+    expect(toolCallsOf(null)).toEqual([]);
+    expect(toolCallsOf({ tool_calls: [{ name: 'x', arguments: 'not json' }] })).toEqual([{ id: '', name: 'x', arguments: {}, p: 0 }]);
+  });
+
+  it('voiceOperate sends the running computer task as task_state', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
+    await voiceOperate([{ role: 'user', content: 'how is it going' }], 's', undefined, undefined, { objective: 'x', status: 'running' });
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).task_state).toEqual({ objective: 'x', status: 'running' });
   });
 });
 

@@ -379,6 +379,29 @@ describe('a voice call', () => {
     });
   });
 
+  it('hands each finished segment to onUtterance once, and tells the call from outside (ENG-5770)', async () => {
+    const onUtterance = vi.fn();
+    const hook = await started({ onAsk: vi.fn(), context: () => '', onUtterance });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Call Ana ' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'instead.' });
+    });
+    expect(hook.result.current.personSpeaking()).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS + 10); });
+    expect(onUtterance).toHaveBeenCalledWith('Call Ana instead.');
+    act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: ' With video.' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS + 10); });
+    expect(onUtterance).toHaveBeenLastCalledWith('With video.');
+    expect(onUtterance).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    expect(hook.result.current.personSpeaking()).toBe(false);
+    let told;
+    act(() => { told = hook.result.current.tell('Computer task state: ...'); });
+    expect(told).toBe(true);
+    expect(peer.channel.sent.at(-1)).toMatchObject({ type: 'session.instructions.append', content: 'Computer task state: ...' });
+  });
+
   it('a tap with no work running says so', async () => {
     const hook = await started({ onAsk: vi.fn(), context: () => '', update: () => '' });
     act(() => peer.channel.emit({ type: 'session.started' }));

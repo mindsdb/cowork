@@ -37,14 +37,15 @@ function asCall(call) {
  * `widgets()`, when given: the inline artifacts and widgets live on screen
  * (screenWidgets.js), sent beside the snapshot. And `callContext()`, when
  * given: the same screen as fields (callContextOf), which the server's quick
- * routing reads instead of the snapshot's words (ENG-5766).
+ * routing reads instead of the snapshot's words (ENG-5766). And `taskState()`,
+ * when given: the running computer task, compact (taskState.js), or null.
  *
  * A turn's tool calls may come from the model or from the server's quick
  * router (ids `jev_…`: `hang_up`, or `ask_anton` with a task id or "new"); both
  * run the same way.
  */
 export async function runOperator({
-  request, history, snapshot, widgets = null, callContext = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
+  request, history, snapshot, widgets = null, callContext = null, taskState = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
 }) {
   const exchange = [{ role: 'user', content: fitRequest(request) }];
   const settle = (said) => {
@@ -54,7 +55,8 @@ export async function runOperator({
   for (let round = 0; round < maxRounds; round += 1) {
     const messages = [...history, ...exchange].slice(-MAX_HISTORY);
     let turn;
-    if (callContext) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, callContext());
+    if (taskState) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, callContext ? callContext() : undefined, taskState() || undefined);
+    else if (callContext) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, callContext());
     else turn = await (widgets ? operate(messages, snapshot(), widgets()) : operate(messages, snapshot()));
     const calls = turn?.tool_calls || [];
     if (!calls.length) return settle(String(turn?.content || '').trim() || 'Done.');

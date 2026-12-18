@@ -162,7 +162,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps} from './api';
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
@@ -227,6 +227,7 @@ import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
+import { createComputerTasks } from './lib/voice/computerTasks';
 import {
   callNeedActions, createCallNeeds, openNeeds,
 } from './lib/voice/callNeeds';
@@ -849,6 +850,9 @@ function AppCore() {
   const callNeedsRef = useRef(null);
   const callNeedsSeenRef = useRef({});
   const noteCallNeedsRef = useRef(null);
+  // The call's computer task (ENG-5770, lib/voice/computerTasks.js): the
+  // executor, its narrator and the intent router over one TaskState.
+  const computerTasksRef = useRef(null);
   const voiceCall = useVoiceCall({
     onAsk: (request) => operateFromCallRef.current(request),
     context: () => callContextRef.current?.() || '',
@@ -857,7 +861,23 @@ function AppCore() {
     onAway: () => { callBackRef.current = true; setCallBackPending(true); },
     // A tap on the card: what Anton is doing for the call, said in a sentence or two (ENG-5766).
     update: () => describeCallActivity({ works: callWorkRef.current.all(), tasks: tasksRef.current }),
+    // Each segment the person finished saying: what it means for a running computer task.
+    onUtterance: (said) => { void computerTasksRef.current?.heard(said); },
   });
+  if (!computerTasksRef.current) {
+    computerTasksRef.current = createComputerTasks({
+      nav: (op, args) => host.computerNav(op, args),
+      decide: decideTool,
+      openApp: (name) => host.runComputerAction('open_app', { name }),
+      tell: (content) => callNeedsSeenRef.current.voiceCall?.tell(content),
+      personSpeaking: () => Boolean(callNeedsSeenRef.current.voiceCall?.personSpeaking()),
+      endCall: () => callNeedsSeenRef.current.voiceCall?.hangUpAfterAnswer(),
+      // Dev only: each step for evals/voice_agent, written by main when
+      // COWORK_VOICE_RECORD_DIR is set (computer-nav.ts).
+      record: import.meta.env.DEV ? (step) => host.computerNav('record', { step }) : null,
+      log: import.meta.env.DEV ? (line) => console.debug('[computer-task]', line) : null,
+    });
+  }
   if (!seenCallBackRef.current) {
     // The call as this render has it (callNeedsSeenRef, refreshed below).
     seenCallBackRef.current = createSeenCallBack({
@@ -898,6 +918,11 @@ function AppCore() {
   useEffect(() => {
     if (zdrEndsCall(voiceZdrOn, voiceCall.phase)) endCallForZdr(i18n.t('voiceCall.endedZdr', { ns: 'chat' }));
   }, [voiceZdrOn, voiceCall.phase, endCallForZdr]);
+  // A computer task lasts as long as its call.
+  const callUp = voiceCallRunning(voiceCall.phase);
+  useEffect(() => {
+    if (!callUp) computerTasksRef.current?.end();
+  }, [callUp]);
   // ZDR turning off: /voice/status still holds its ZDR answer, so read it again.
   const voiceZdrOff = jevOffForZdr(settings.routing);
   const voiceZdrOffRef = useRef(voiceZdrOff);
@@ -5828,10 +5853,10 @@ function AppCore() {
     // The person's own computer (ENG-5766): offered only to the desktop app on
     // a Mac (host.computerCapabilities), and run in Electron main.
     open_app: ({ name }) => host.runComputerAction('open_app', { name: String(name || '') }),
-    call_contact: ({ app, name, confirmed }) => {
-      if (confirmed !== true) return 'Ask the person first, then call again with confirmed=true.';
-      return host.runComputerAction('call_contact', { app: String(app || 'zoom'), name: String(name || ''), confirmed: true });
-    },
+    // ENG-5770: a task the executor runs step by step (lib/voice/computerTasks.js).
+    // call_contact is its fixed case; the call button waits for the person's yes.
+    operate_computer: (args) => computerTasksRef.current.operate(args),
+    call_contact: (args) => computerTasksRef.current.callContact(args),
     // The person asked to hang up: the card's X, once the goodbye is said.
     hang_up: () => {
       if (!voiceCall.hangUpAfterAnswer()) return 'There is no call to hang up.';
@@ -5854,6 +5879,8 @@ function AppCore() {
     callContext: () => callContextOf({
       ...callScreenRef.current, callTaskId: callTaskIdRef.current, callBusy: callWorkRef.current.busy(),
     }),
+    // The running computer task, for the server's intent (ENG-5770).
+    taskState: () => computerTasksRef.current.state(),
     actions: callActions,
   });
   // The current task's project's tasks, for the browser pane's list of the

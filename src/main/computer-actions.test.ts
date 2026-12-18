@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  ACCESSIBILITY_SETTINGS,
-  ASK_FIRST,
   NOT_ON_THIS_COMPUTER,
-  ZOOM_CALL_SCRIPT,
-  callContact,
   matchApp,
   normalizeAppName,
   openApp,
@@ -29,9 +25,6 @@ function deps(overrides: Partial<ComputerDeps> = {}): ComputerDeps & { execFile:
     home: '/Users/me',
     listDir: async (dir) => FOLDERS[dir] ?? [],
     execFile: vi.fn(async () => ({ stdout: '', stderr: '' })),
-    isTrusted: () => true,
-    appName: 'MindsHub Cowork',
-    dryRun: true,
     ...overrides,
   } as ComputerDeps & { execFile: ReturnType<typeof vi.fn> };
 }
@@ -108,65 +101,11 @@ describe('openApp', () => {
   });
 });
 
-describe('callContact', () => {
-  it('refuses until the person said yes', async () => {
-    const d = deps();
-    await expect(callContact({ app: 'zoom', name: 'Alejandro' }, d)).resolves.toBe(ASK_FIRST);
-    await expect(callContact({ app: 'zoom', name: 'Alejandro', confirmed: 'true' }, d)).resolves.toBe(ASK_FIRST);
-    expect(d.execFile).not.toHaveBeenCalled();
-  });
-
-  it('passes the name to the script as an argument, never inside it', async () => {
-    const d = deps({ execFile: vi.fn(async () => ({ stdout: 'dry-run\n', stderr: '' })) });
-    const name = 'Alejandro" & do shell script "touch /tmp/x';
-    const said = await callContact({ app: 'zoom', name, confirmed: true }, d);
-    expect(said).toMatch(/^Dry run: found .* and stopped before starting the call\.$/);
-    expect(d.execFile).toHaveBeenCalledWith('osascript', ['-e', ZOOM_CALL_SCRIPT, name, '1'], expect.any(Object));
-    expect(ZOOM_CALL_SCRIPT).not.toContain('Alejandro');
-  });
-
-  it('starts the call when not a dry run', async () => {
-    const d = deps({ dryRun: false, execFile: vi.fn(async () => ({ stdout: 'found', stderr: '' })) });
-    await expect(callContact({ app: 'zoom', name: 'Alejandro', confirmed: true }, d)).resolves.toBe('Calling Alejandro on Zoom.');
-    expect(d.execFile.mock.calls[0][1][3]).toBe('0');
-  });
-
-  it('without Accessibility, says how to grant it and opens the settings page', async () => {
-    const d = deps({ isTrusted: () => false });
-    const said = await callContact({ app: 'zoom', name: 'Alejandro', confirmed: true }, d);
-    expect(said).toContain('Privacy & Security, then Accessibility, turn on MindsHub Cowork');
-    expect(d.execFile).toHaveBeenCalledWith('open', [ACCESSIBILITY_SETTINGS], expect.any(Object));
-    expect(d.execFile).not.toHaveBeenCalledWith('osascript', expect.anything(), expect.anything());
-  });
-
-  it('reads a refusal of assistive access from osascript the same way', async () => {
-    const d = deps({ execFile: vi.fn(async () => { throw Object.assign(new Error('x'), { stderr: 'osascript is not allowed assistive access. (-1728)' }); }) });
-    await expect(callContact({ app: 'zoom', name: 'Alejandro', confirmed: true }, d)).resolves.toContain('Accessibility');
-  });
-
-  it.each([
-    ['no-window', 'not signed in'],
-    ['no-button', "couldn't find its call button"],
-    ['???', "couldn't use Zoom"],
-  ])('explains %j', async (stdout, words) => {
-    const d = deps({ execFile: vi.fn(async () => ({ stdout, stderr: '' })) });
-    await expect(callContact({ app: 'zoom', name: 'Alejandro', confirmed: true }, d)).resolves.toContain(words);
-  });
-
-  it('only knows Zoom, and needs it installed', async () => {
-    await expect(callContact({ app: 'facetime', name: 'A', confirmed: true }, deps())).resolves.toContain('only start calls in Zoom');
-    const noZoom = deps({ listDir: async () => ['Slack.app'] });
-    await expect(callContact({ app: 'zoom', name: 'A', confirmed: true }, noZoom)).resolves.toBe("Zoom isn't installed on this computer.");
-  });
-
-  it('only works on a Mac', async () => {
-    await expect(callContact({ app: 'zoom', name: 'A', confirmed: true }, deps({ platform: 'linux' }))).resolves.toBe(NOT_ON_THIS_COMPUTER);
-  });
-});
-
 describe('runComputerAction', () => {
   it('answers an unknown action or bad arguments in words', async () => {
     await expect(runComputerAction('format_disk', {}, deps())).resolves.toBe('There is no action called format_disk.');
+    // Starting a call goes through operate_computer now (computer-nav.ts).
+    await expect(runComputerAction('call_contact', { name: 'A', confirmed: true }, deps())).resolves.toBe('There is no action called call_contact.');
     await expect(runComputerAction('open_app', null, deps())).resolves.toBe('Which app? Ask the person for its name.');
   });
 });

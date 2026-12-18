@@ -42,6 +42,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "COMPUTER_CALL_REQUEST": "computer:call-request",
   "COMPUTER_CALL_STATE": "computer:call-state",
   "COMPUTER_CONFIRM_ANSWER": "computer:confirm-answer",
+  "COMPUTER_NAV": "voice:computer-nav",
   "COMPUTER_OPEN_PRIVACY": "computer:open-privacy",
   "COMPUTER_OPEN_SETTINGS": "computer:open-settings",
   "COMPUTER_ORB_MENU": "computer:orb-menu",

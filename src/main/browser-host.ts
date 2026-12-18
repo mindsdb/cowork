@@ -38,7 +38,9 @@ import {
   parseLoginAnswer,
   parseStageBounds,
   SESSION_ID_PATTERN,
+  type PageSnapshot,
   type StageBounds,
+  type StepRequest,
 } from '../shared/browser-contract';
 import { type Bridge, startBridge } from './browser-bridge';
 import {
@@ -234,6 +236,15 @@ export class InAppBrowserHost {
       authHeader: deps.authHeader,
       fetch: deps.fetch,
     });
+  }
+
+  /* The browser the pane shows now, for the voice call's navigation
+     (ENG-5770, computer-nav.ts): read its page's elements and act on one, the
+     way the agent's own browser steps do. Null with no browser shown. */
+  shownPane(): { page: (maxText: number) => Promise<PageSnapshot>; act: (request: StepRequest) => Promise<unknown> } | null {
+    const id = this.sessions.shownSessionId();
+    if (!id) return null;
+    return { page: (maxText) => this.sessions.page(id, maxText), act: (request) => this.sessions.action(id, request) };
   }
 
   /** Whether this shell's Electron may host the in-app browser. */

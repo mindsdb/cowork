@@ -196,7 +196,7 @@ const eventId = (prefix) => `${prefix}_${Date.now().toString(36)}_${(eventSeq +=
  * `onAsk(request)` resolves with Anton's answer, or rejects. `context()`
  * returns background about the task, or ''.
  */
-export function useVoiceCall({ onAsk, context, busy, onAway, update }) {
+export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance }) {
   // idle | starting | live | ending | ended
   const [phase, setPhase] = useState('idle');
   const [notice, setNotice] = useState('');
@@ -250,6 +250,14 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update }) {
   useInsertionEffect(() => {
     updateRef.current = update;
   });
+  // Each segment the person finished saying (a pause of STOP_SETTLE_MS), for
+  // the computer task's intent router (ENG-5770, lib/voice/intent.js).
+  const onUtteranceRef = useRef(onUtterance);
+  useInsertionEffect(() => {
+    onUtteranceRef.current = onUtterance;
+  });
+  // How much of `heard.utterance` already went out as a segment.
+  const segmentSent = useRef(0);
   // When the person last spoke, and the check for "stop listening" after it.
   const heardAt = useRef(0);
   const stopTimer = useRef(null);
@@ -411,7 +419,10 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update }) {
         lastActive.current = Date.now();
         const delta = String(event.delta || '');
         heard.current.pending += delta;
-        if (heard.current.replied) heard.current = { ...heard.current, utterance: '', replied: false };
+        if (heard.current.replied) {
+          heard.current = { ...heard.current, utterance: '', replied: false };
+          segmentSent.current = 0;
+        }
         heard.current.utterance += delta;
         heardAt.current = Date.now();
         // Once they pause: "stop listening" hangs up at once.
@@ -420,7 +431,11 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update }) {
           const current = call.current;
           if (current && !heard.current.replied && isStopListening(heard.current.utterance)) {
             void goodbyeRef.current?.(current, { now: true });
+            return;
           }
+          const segment = heard.current.utterance.slice(segmentSent.current).trim();
+          segmentSent.current = heard.current.utterance.length;
+          if (current && segment) onUtteranceRef.current?.(segment);
         }, STOP_SETTLE_MS);
         setCaptions((c) => ({ ...c, user: tail(c.last === 'user' ? c.user + delta : delta.trimStart()), last: 'user' }));
         break;
@@ -811,6 +826,15 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update }) {
     lastActive.current = now;
     return true;
   }, [send, wake]);
+  // GPT-Live instructions from outside the call (the computer task's
+  // narrator, ENG-5770). False when there is no live call.
+  const tell = useCallback((content) => {
+    const current = call.current;
+    if (!current?.live || current.ending || opening.current === 'preview') return false;
+    return Boolean(send({ type: 'session.instructions.append', event_id: eventId('task'), delegation_id: null, content: String(content || '') }));
+  }, [send]);
+  // Whether the person is talking now (or just was).
+  const personSpeaking = useCallback(() => Date.now() - heardAt.current < SPEAKING_MS, []);
   // Whether a call is up and staying (for work that finishes later).
   const isOn = useCallback(() => Boolean(call.current && !call.current.ending), []);
 
@@ -843,6 +867,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update }) {
   return {
     phase, notice, needsCredits, captions, agentSpeaking, working, micOn, meters, closing, voice, previewing,
     lingering, analyzing, start, end, cutOff, hangUp, hangUpAfterAnswer, toggleMic, setMic, announce, switchVoice, preview, signOff, callBack, isOn, armAway, resume, giveUpdate,
+    tell, personSpeaking,
     dismiss: () => { setPhase('idle'); setNotice(''); setNeedsCredits(false); },
   };
 }
