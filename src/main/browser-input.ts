@@ -31,7 +31,7 @@ import {
   type StepTarget,
 } from '../shared/browser-contract';
 import type {
-  FieldMark, FocusFieldResult, FocusResult, LocateResult, PointControl, SelectResult, Suggestions, TypingFocus, TypingTarget,
+  FieldMark, FocusFieldResult, FocusResult, LocateResult, PointControl, SelectResult, SliderReading, Suggestions, TypingFocus, TypingTarget,
 } from './browser-page-script';
 import { screenshotScale } from './browser-screenshot';
 
@@ -403,6 +403,8 @@ export interface PageReader {
   /** Focuses element `id` for a key press, unless the focus is in it already. */
   focus(id: number, editing: boolean): Promise<FocusResult>;
   select(id: number, values: string[]): Promise<SelectResult>;
+  /** Slider `id`'s place on its scale, or why it is not one. */
+  slider(id: number): Promise<SliderReading>;
   viewport(): Promise<{ width: number; height: number }>;
   /** The control a click at this point of the viewport lands on. */
   atPoint(at: Point): Promise<PointControl>;
@@ -458,6 +460,67 @@ const FIELD_OPEN_MS = 800;
    the DOM is already quiet. */
 const FOCUS_RECHECK_MS = 100;
 const FOCUS_RECHECKS = 3;
+
+/* At most this many keys move a slider in one step: about 20 s of presses,
+   inside the step's time limit. */
+const SLIDER_MAX_PRESSES = 300;
+
+/* Moves slider `id` to `target` on its own scale with the keys a person
+   would use: Home or End toward an edge nearer than the target, PageUp or
+   PageDown while far, arrows near. It stops at the target, where the value
+   stops changing, or where an arrow would pass it (keeping the nearer of the
+   two). A page whose arrows run the other way gets them swapped once. */
+async function moveSlider(host: StepHost, id: number, values: string[], start: Extract<SliderReading, { ok: true }>): Promise<void> {
+  const wanted = values.length === 1 ? values[0].trim() : '';
+  if (!/^-?\d+(\.\d+)?$/.test(wanted)) {
+    throw new BridgeError(
+      'bad_request',
+      `element ${id} is a slider: give one number on its scale, ${start.min} to ${start.max}; it is at ${start.now} (${JSON.stringify(start.text)})`,
+    );
+  }
+  const target = Math.min(Math.max(Number(wanted), start.min), start.max);
+  await host.withInput(async (input) => {
+    const focus = await host.page.focus(id, false);
+    if (!focus.ok) throw focusRefused(id, focus.reason);
+    let presses = 0;
+    const press = async (name: string): Promise<number> => {
+      await input.press(parseKeyCombo(name) as KeyPress);
+      presses += 1;
+      const read = await host.page.slider(id);
+      if (!read.ok) throw stale(id, 'is no longer a slider on the page');
+      return read.now;
+    };
+    let now = start.now;
+    if (target !== now && Math.abs(target - start.min) < Math.abs(target - now)) now = await press('Home');
+    else if (target !== now && Math.abs(start.max - target) < Math.abs(target - now)) now = await press('End');
+    let keys = { up: 'ArrowRight', down: 'ArrowLeft' };
+    let flipped = false;
+    let pages = true;
+    while (now !== target && presses < SLIDER_MAX_PRESSES) {
+      const rising = target > now;
+      const paging = pages && Math.abs(target - now) > (start.max - start.min) / 10;
+      const key = paging ? (rising ? 'PageUp' : 'PageDown') : (rising ? keys.up : keys.down);
+      const before = now;
+      now = await press(key);
+      const toward = rising ? now > before : now < before;
+      const past = rising ? now > target : now < target;
+      if (paging && (!toward || past)) {
+        pages = false;
+      } else if (paging) {
+        continue;
+      } else if (now === before) {
+        return;
+      } else if (!toward) {
+        if (flipped) return;
+        keys = { up: keys.down, down: keys.up };
+        flipped = true;
+      } else if (past) {
+        if (Math.abs(before - target) < Math.abs(now - target)) await press(rising ? keys.down : keys.up);
+        return;
+      }
+    }
+  });
+}
 
 /* Clicks text field `id` and returns the field the typing goes into: `id`, or
    a field the click opened over it and moved the focus to. The checks run
@@ -594,6 +657,9 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
       return host.pacing.sleep(step.ms);
     case 'select': {
       await intoView(host, step.element);
+      const slider = await host.page.slider(step.element);
+      if (slider.ok) return moveSlider(host, step.element, step.values, slider);
+      if (slider.reason === 'disabled') throw new BridgeError('bad_request', `element ${step.element} is a disabled slider`);
       const chosen = await host.page.select(step.element, step.values);
       if (chosen.ok) return;
       if (chosen.reason === 'not_found') throw stale(step.element, 'is no longer on the page');

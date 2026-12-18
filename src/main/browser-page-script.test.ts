@@ -16,6 +16,7 @@ import {
   type QuietResult,
   type RawSnapshot,
   type SelectResult,
+  type SliderReading,
   type Suggestions,
   type TypingFocus,
   type TypingTarget,
@@ -101,6 +102,27 @@ afterEach(() => {
 });
 
 describe('the isolated-world page read', () => {
+  it('reads a slider\'s value and its place on its scale, ARIA or native', () => {
+    document.body.innerHTML = `
+      <span data-box role="slider" tabindex="0" aria-label="Maximum layover duration" aria-valuenow="1420" aria-valuemin="0" aria-valuemax="1420" aria-valuetext="23h 40m"></span>
+      <span data-box role="slider" tabindex="0" aria-label="Volume" aria-valuenow="30"></span>
+      <input data-box type="range" aria-label="Stops" min="0" max="2" value="1">
+      <span data-box role="slider" tabindex="0" aria-label="Broken"></span>`;
+    layout();
+    const world = freshWorld();
+    const byName = Object.fromEntries(snapshot(world).elements.map((e) => [e.name, e]));
+    expect(byName['Maximum layover duration']).toMatchObject({ role: 'slider', value: '23h 40m', range: { now: 1420, min: 0, max: 1420 } });
+    expect(byName.Volume).toMatchObject({ value: '30', range: { now: 30, min: 0, max: 100 } });
+    expect(byName.Stops).toMatchObject({ role: 'slider', value: '1', range: { now: 1, min: 0, max: 2 } });
+    expect(byName.Broken.range).toBeUndefined();
+    const slider = (name: string) => pageWorld(document, world, { kind: 'slider', id: byName[name].id });
+    expect(slider('Maximum layover duration')).toEqual({ ok: true, now: 1420, min: 0, max: 1420, text: '23h 40m' } satisfies SliderReading);
+    expect(slider('Broken')).toEqual({ ok: false, reason: 'not_slider' });
+    document.querySelector('[aria-label="Volume"]')!.setAttribute('aria-disabled', 'true');
+    expect(slider('Volume')).toEqual({ ok: false, reason: 'disabled' });
+    expect(pageWorld(document, world, { kind: 'slider', id: 999 })).toEqual({ ok: false, reason: 'not_found' });
+  });
+
   it('marks the element the focus is on, and only that one', () => {
     document.body.innerHTML = SIGN_IN;
     layout();

@@ -94,6 +94,8 @@ export type PageWorldRequest =
   | { kind: 'markFields'; id: number }
   /* After that click: the field the typing goes into (TypingTarget). */
   | { kind: 'typingTarget'; id: number; select: boolean }
+  /* A slider's place on its scale and what it shows (SliderReading). */
+  | { kind: 'slider'; id: number }
   /* Focuses an element for a key press; `editing` when the key edits text. */
   | { kind: 'focus'; id: number; editing: boolean }
   | { kind: 'select'; id: number; values: string[] }
@@ -186,6 +188,11 @@ export type TypingTarget =
   | { ok: true; id: number; selected: boolean }
   | { ok: false; reason: 'not_found' | 'secret' | 'not_text' | 'unfocusable' }
   | { ok: false; reason: 'focus_elsewhere'; id: number };
+
+/** A slider's place on its own scale and what the site says it shows. */
+export type SliderReading =
+  | { ok: true; now: number; min: number; max: number; text: string }
+  | { ok: false; reason: 'not_found' | 'not_slider' | 'disabled' };
 
 /** An element focused for a key press. A secret one is left alone when the key edits text. */
 export type FocusResult =
@@ -439,6 +446,21 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return clean(img?.getAttribute('alt') || el.getAttribute('title') || el.getAttribute('placeholder'), 120);
   };
 
+  /* A slider's place on its scale: a native range input's value, min and
+     max, or an ARIA slider's aria-valuenow, -min and -max; what it shows is
+     its aria-valuetext when it has one. */
+  const sliderOf = (el: Element): { now: number; min: number; max: number; text: string } | null => {
+    const native = tagOf(el) === 'input' && inputType(el) === 'range';
+    const read = (name: string, fallback: number): number => {
+      const raw = native ? (el as HTMLInputElement)[name as 'value' | 'min' | 'max'] : el.getAttribute(`aria-value${name === 'value' ? 'now' : name}`);
+      return raw === null || raw === '' ? fallback : Number(raw);
+    };
+    if (!native && (roleOf(el) !== 'slider' || el.getAttribute('aria-valuenow') === null)) return null;
+    const scale = { now: read('value', NaN), min: read('min', 0), max: read('max', 100) };
+    if (![scale.now, scale.min, scale.max].every(Number.isFinite)) return null;
+    return { ...scale, text: clean(el.getAttribute('aria-valuetext'), MAX_VALUE_CHARS) || String(scale.now) };
+  };
+
   const describe = (el: Element, id: number, role: string, offscreen: boolean): Record<string, unknown> => {
     const entry: Record<string, unknown> = { id, role, name: nameOf(el, role) };
     const tag = tagOf(el);
@@ -463,6 +485,11 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     if (isDisabled(el)) entry.disabled = true;
     if (offscreen) entry.offscreen = true;
     if (deepActive() === el) entry.focused = true;
+    const slider = role === 'slider' ? sliderOf(el) : null;
+    if (slider) {
+      entry.value = slider.text;
+      entry.range = { now: slider.now, min: slider.min, max: slider.max };
+    }
     return entry;
   };
 
@@ -1349,6 +1376,14 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
     case 'focusField':
       return focusField(request.id, request.select);
+    case 'slider': {
+      const el = world.ids.get(request.id);
+      if (!el || !el.isConnected) return { ok: false, reason: 'not_found' };
+      const slider = sliderOf(el);
+      if (!slider) return { ok: false, reason: 'not_slider' };
+      if (isDisabled(el)) return { ok: false, reason: 'disabled' };
+      return { ok: true, ...slider };
+    }
     case 'markFields': {
       const el = world.ids.get(request.id);
       if (!el || !el.isConnected) return { ok: false, reason: 'not_found' };

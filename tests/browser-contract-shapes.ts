@@ -17,6 +17,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const str: Check = (v, p) => (typeof v === 'string' ? [] : [`${p} is not a string`]);
 const int: Check = (v, p) => (typeof v === 'number' && Number.isInteger(v) ? [] : [`${p} is not an integer`]);
 const bool: Check = (v, p) => (typeof v === 'boolean' ? [] : [`${p} is not a boolean`]);
+const num: Check = (v, p) => (typeof v === 'number' && Number.isFinite(v) ? [] : [`${p} is not a number`]);
 const literal = (...allowed: unknown[]): Check => (v, p) => (allowed.includes(v) ? [] : [`${p} is not one of ${allowed.join(', ')}`]);
 const nullable = (inner: Check): Check => (v, p) => (v === null ? [] : inner(v, p));
 const list = (inner: Check): Check => (v, p) =>
@@ -75,6 +76,7 @@ const elementShape = shape(
     disabled: bool,
     offscreen: bool,
     focused: bool,
+    range: shape({ now: num, min: num, max: num }),
     // The router's: the containers around it, and whether it is in the open dialog.
     context: str,
     in_dialog: bool,

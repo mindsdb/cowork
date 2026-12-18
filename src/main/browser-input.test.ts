@@ -12,7 +12,7 @@ import {
   type StepHost,
   withAgentInput,
 } from './browser-input';
-import type { FieldMark, LocateResult, Suggestions, TypingFocus, TypingTarget } from './browser-page-script';
+import type { FieldMark, LocateResult, SliderReading, Suggestions, TypingFocus, TypingTarget } from './browser-page-script';
 
 const pacing: Pacing = { sleep: async () => {}, random: () => 0.5 };
 
@@ -71,6 +71,7 @@ function host(over: Partial<PageReader> = {}, stepPacing: Pacing = pacing) {
     typingTarget: vi.fn(async (id: number): Promise<TypingTarget> => ({ ok: true, id, selected: true })),
     focus: vi.fn(async () => ({ ok: true as const })),
     select: vi.fn(async () => ({ ok: true as const, chosen: ['x'] })),
+    slider: vi.fn(async (): Promise<SliderReading> => ({ ok: false, reason: 'not_slider' })),
     viewport: vi.fn(async () => VIEWPORT),
     atPoint: vi.fn(async () => null),
     ...over,
@@ -522,6 +523,65 @@ describe('runStep', () => {
     const { page, stepHost } = host({ locate: vi.fn(async () => located({ covered: true })) });
     await runStep(stepHost, step({ action: 'hover', element: 4 }));
     expect(page.quiet).not.toHaveBeenCalled();
+  });
+
+  describe('a slider', () => {
+    type Slider = { now: number; min: number; max: number; step: number; page?: number; reversed?: boolean; stuck?: boolean };
+    /* A slider that moves with the keys the step sends, as Kayak's layover filter does. */
+    const sliding = (start: Slider) => {
+      const { dbg, page, stepHost } = host();
+      const pressed = () => events(dbg.sent, 'Input.dispatchKeyEvent').filter((e) => e.type === 'rawKeyDown' || e.type === 'keyDown').map((e) => String(e.key));
+      page.slider = vi.fn(async (): Promise<SliderReading> => {
+        let now = start.now;
+        for (const key of start.stuck ? [] : pressed()) {
+          const step = start.reversed ? -start.step : start.step;
+          const moves: Record<string, number> = {
+            ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step,
+            PageUp: start.page ?? 0, PageDown: -(start.page ?? 0),
+          };
+          if (key === 'Home') now = start.min;
+          else if (key === 'End') now = start.max;
+          else now = Math.min(Math.max(now + (moves[key] ?? 0), start.min), start.max);
+        }
+        return { ok: true, now, min: start.min, max: start.max, text: `${now} min` };
+      });
+      return { dbg, page, stepHost, pressed };
+    };
+
+    it('moves to a number on its scale: to the nearer edge, by pages while far, then by arrows', async () => {
+      const { page, stepHost, pressed } = sliding({ now: 1420, min: 0, max: 1420, step: 10, page: 140 });
+      await runStep(stepHost, step({ action: 'select', element: 1139, value: '180' }));
+      expect(pressed()).toEqual(['Home', 'PageUp', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight']);
+      expect(page.focus).toHaveBeenCalledWith(1139, false);
+      expect(page.select).not.toHaveBeenCalled();
+    });
+
+    it('swaps arrows that run the other way, and goes on without pages the slider ignores', async () => {
+      const { stepHost, pressed, page } = sliding({ now: 50, min: 0, max: 100, step: 1, reversed: true });
+      await runStep(stepHost, step({ action: 'select', element: 3, value: '70' }));
+      // The page key does nothing, the first arrow goes the wrong way (to 49), then 21 swapped arrows reach 70.
+      expect(pressed().slice(0, 2)).toEqual(['PageUp', 'ArrowRight']);
+      expect(pressed().filter((key) => key === 'ArrowLeft')).toHaveLength(21);
+      expect(await page.slider(3)).toMatchObject({ now: 70 });
+    });
+
+    it('stops where the value stops changing, and between two steps keeps the nearer one', async () => {
+      const stuck = sliding({ now: 50, min: 0, max: 100, step: 1, stuck: true });
+      await runStep(stuck.stepHost, step({ action: 'select', element: 3, value: '55' }));
+      expect(stuck.pressed()).toEqual(['ArrowRight']);
+      const coarse = sliding({ now: 0, min: 0, max: 100, step: 4 });
+      await runStep(coarse.stepHost, step({ action: 'select', element: 3, value: '9' }));
+      expect(await coarse.page.slider(3)).toMatchObject({ now: 8 });
+    });
+
+    it('refuses a value that is not one number, and names the scale', async () => {
+      const { stepHost, pressed } = sliding({ now: 1420, min: 0, max: 1420, step: 10 });
+      await expect(runStep(stepHost, step({ action: 'select', element: 1139, value: '3h' }))).rejects.toMatchObject({
+        code: 'bad_request',
+        message: 'element 1139 is a slider: give one number on its scale, 0 to 1420; it is at 1420 ("1420 min")',
+      });
+      expect(pressed()).toEqual([]);
+    });
   });
 
   it('scrolls a field below the screen into view before typing into it or selecting in it', async () => {
