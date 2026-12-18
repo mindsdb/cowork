@@ -84,6 +84,19 @@ describe('routeIntent', () => {
     expect(confirmAnswer("don't call him")).toBe(false);
   });
 
+  it.each(['yes', 'Yeah.', 'yes please', 'ok, go ahead', 'sure', 'do it', 'call him', "that's right", 'Yep, thanks!'])('%j alone is a yes', (said) => {
+    expect(confirmAnswer(said)).toBe(true);
+  });
+
+  it.each(['definitely not', 'no thanks', 'not now', 'absolutely not', 'yes, wait'])('%j is a no', (said) => {
+    expect(confirmAnswer(said)).toBe(false);
+  });
+
+  it.each(['I am not sure', 'Are you sure?', 'is that the right file?', 'yes?', 'sure, but which one', 'right after lunch', 'ok so what is it doing', 'yes I think so maybe'])(
+    '%j is no answer: the question waits',
+    (said) => { expect(confirmAnswer(said)).toBeNull(); },
+  );
+
   it('stops, confirms and ends the call', async () => {
     const t = task();
     const waiting = t.waitForConfirm('click "Meet"');

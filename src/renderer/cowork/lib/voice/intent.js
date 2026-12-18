@@ -48,22 +48,42 @@ export function parseInputs(text) {
   return inputs;
 }
 
-// Natural answers to the one waiting question ("Call Sam Rivera?").
-// A no wins over a yes in the same breath ("yes, wait").
-const NO = /\b(?:no|nope|nah|wait|hold on|hang on|stop|cancel|don'?t|do not|never ?mind|not now|not yet)\b/i;
-const YES = /\b(?:yes|yeah|yea|yep|yup|sure|ok(?:ay)?|alright|all right|correct|confirm(?:ed)?|absolutely|definitely|of course|please do|do it|go ahead|go for it|go on|proceed|right|affirmative|call (?:him|her|them)|send it|buy it|pay it|delete it|post it)\b/i;
+// Natural answers to the one waiting question ("Call Sam Rivera?"). Only a
+// short answer made of these words and nothing else counts: "yes", "go
+// ahead", "yeah, do it", "no", "definitely not", "yes, wait". A no wins over
+// a yes in the same breath. Anything else ("I am not sure", "are you sure?",
+// "is that the right file?") is no answer, and a question mark never is one.
+const NO_WORDS = ['no', 'nope', 'nah', 'not', 'wait', 'hold on', 'hang on', 'stop', 'cancel', "don't", 'dont', 'do not', 'never mind', 'nevermind', 'not now', 'not yet', 'no thanks'];
+const YES_WORDS = [
+  'yes', 'yeah', 'yea', 'yep', 'yup', 'sure', 'ok', 'okay', 'alright', 'all right', 'correct', 'confirm', 'confirmed',
+  'absolutely', 'definitely', 'of course', 'please do', 'do it', 'go ahead', 'go for it', 'go on', 'proceed', 'right',
+  "that's right", 'affirmative', 'call him', 'call her', 'call them', 'send it', 'buy it', 'pay it', 'delete it', 'post it',
+];
+// Words that change nothing: "yes please", "ok, thanks", "sure, go ahead then".
+const FILLER_WORDS = ['please', 'thanks', 'thank you', 'then', 'just', 'and', 'it', 'now', 'anton'];
+const phrases = (words) => words.slice().sort((a, b) => b.length - a.length).map((w) => w.replace(/ /g, '\\s+')).join('|');
+const ANSWER_WORD = new RegExp(`^(?:(${phrases(NO_WORDS)})|(${phrases(YES_WORDS)})|(?:${phrases(FILLER_WORDS)}))(?=\\s|$)\\s*`, 'i');
 
 /**
- * The person's answer to a waiting confirmation: true for a yes ("yeah",
- * "do it", "go ahead", "call him"), false for a no ("no", "wait", "stop",
- * "cancel"), null for anything else (it stays waiting).
+ * The person's answer to a waiting confirmation: true for a whole, short yes
+ * ("yeah", "do it", "go ahead", "call him"), false for a no ("no", "wait",
+ * "definitely not"), null for anything else (it stays waiting).
  */
 export function confirmAnswer(utterance) {
   const said = String(utterance || '').trim();
-  if (!said || said.length > 80) return null;
-  if (NO.test(said)) return false;
-  if (YES.test(said)) return true;
-  return null;
+  if (!said || said.length > 60 || said.includes('?')) return null;
+  let rest = said.toLowerCase().replace(/[\u2019]/g, "'").replace(/[.,!;:]+/g, ' ').replace(/\s+/g, ' ').trim();
+  let no = false;
+  let yes = false;
+  while (rest) {
+    const m = ANSWER_WORD.exec(rest);
+    if (!m) return null;
+    if (m[1]) no = true;
+    if (m[2]) yes = true;
+    rest = rest.slice(m[0].length);
+  }
+  if (no) return false;
+  return yes ? true : null;
 }
 
 // Giving up when asked for help ("stop", "never mind").
