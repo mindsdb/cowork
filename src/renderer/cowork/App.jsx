@@ -1,7 +1,7 @@
 import ProjectPicker from './components/ProjectPicker';
 import { diagnostic } from '../../shared/diagnostics';
 import { planFailureFields } from './lib/subscriptionPlan';
-import { deckCopyLineKey, parseDeckCopyPrompt } from './lib/deckExport';
+import { deckCopyLineKey, deckCopySend, parseDeckCopyPrompt } from './lib/deckExport';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import Ico from './components/Icons';
@@ -401,7 +401,9 @@ export function pendingQuestionFor(steps) {
  * back to the user to decide.
  */
 export function drainQueueToInput(queued) {
-  return (queued || []).map((m) => m.text).filter(Boolean).join('\n');
+  // A deck's Export copy is the app's own request, not the person's words:
+  // it ends as not made, and its instructions never reach the composer.
+  return (queued || []).map((m) => m.text).filter((text) => text && !parseDeckCopyPrompt(text)).join('\n');
 }
 
 /**
@@ -2055,6 +2057,8 @@ function AppCore() {
       else next[plan.queueTaskId] = arr;
       return next;
     });
+    // Nothing to hand back (only a deck's Export copy was queued): the composer stays as it is.
+    if (!plan.text && plan.attachments.length === 0) return;
     composerRedirectBumpRef.current += 1;
     // Only the newly restored batch, and only under this task's key — never
     // accumulated (that re-injects an earlier drain's text) and never into a
@@ -5306,6 +5310,9 @@ function AppCore() {
   // left the composer sits `queued` forever, polling, showing "Agent is
   // thinking…" for a turn that will never run.
   const handleSendInTask = async (text, queuedAttachments = null, opts = {}) => {
+    // A deck's Export copy is sent the same way from every surface.
+    const copySend = deckCopySend(text, queuedAttachments, opts);
+    if (copySend) return handleSendInTask(text, copySend.attachments, copySend.opts);
     // opts.targetTask lets the queue drain re-send to a specific task the
     // user may not currently be viewing (ENG-1378); a fresh composer send
     // defaults to the task on screen. opts.output and opts.docRequest are

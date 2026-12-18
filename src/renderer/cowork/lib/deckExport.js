@@ -106,6 +106,26 @@ export function parseDeckCopyPrompt(content) {
 }
 
 /**
+ * How a copy request must be sent, whichever surface sends it: a turn of its
+ * own, never the answer to the agent's question nor an add-on to the running
+ * turn, and without the composer's staged files or the doc beside the chat.
+ * Null when `text` isn't a copy request, or its send already says so.
+ *
+ * @param {unknown} text
+ * @param {unknown[] | null | undefined} attachments
+ * @param {{ skipPendingAnswer?: boolean, docContext?: unknown }} opts
+ * @returns {{ attachments: unknown[], opts: object } | null}
+ */
+export function deckCopySend(text, attachments, opts) {
+  if (!parseDeckCopyPrompt(text)) return null;
+  if (attachments != null && opts.skipPendingAnswer && opts.docContext !== undefined) return null;
+  return {
+    attachments: attachments ?? [],
+    opts: { ...opts, skipPendingAnswer: true, docContext: opts.docContext === undefined ? null : opts.docContext },
+  };
+}
+
+/**
  * The chat-namespace key of the short line a copy request shows as, in its
  * turn and as the title of a chat it starts.
  *

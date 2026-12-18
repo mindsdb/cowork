@@ -5168,7 +5168,7 @@ export default function ChatView({
           project={project}
           isStreaming={isStreaming}
           conversationId={task?.id || null}
-          onAddressWithAgent={({ prompt }) => onSend?.(prompt)}
+          onAddressWithAgent={({ prompt }) => sendFromArtifactViewer(onSend, task, prompt)}
           onOpenDoc={docSide.open}
         />
         <ContextBox

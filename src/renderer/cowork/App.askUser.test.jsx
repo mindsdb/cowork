@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { deckCopyPrompt, deckCopySend } from './lib/deckExport';
 import {
   pendingQuestionFor,
   drainQueueToInput,
@@ -61,6 +62,26 @@ describe('drainQueueToInput', () => {
   it('is empty for an empty queue', () => {
     expect(drainQueueToInput([])).toBe('');
     expect(drainQueueToInput(undefined)).toBe('');
+  });
+  it('leaves out a deck\'s Export copy, whose instructions are the app\'s, not the person\'s', () => {
+    const copy = deckCopyPrompt({ slug: 'retro' }, 'pptx');
+    expect(drainQueueToInput([{ text: 'first' }, { text: copy }, { text: 'second' }])).toBe('first\nsecond');
+    expect(drainQueueToInput([{ text: copy }])).toBe('');
+  });
+});
+
+describe('deckCopySend', () => {
+  const copy = deckCopyPrompt({ slug: 'retro' }, 'pptx');
+  it('sends a copy request as its own turn from any surface: no answer, no add-on, no composer files or doc', () => {
+    expect(deckCopySend(copy, null, {})).toEqual({ attachments: [], opts: { skipPendingAnswer: true, docContext: null } });
+    expect(deckCopySend(copy, null, { targetTask: { id: 't1' } })).toEqual({
+      attachments: [], opts: { targetTask: { id: 't1' }, skipPendingAnswer: true, docContext: null },
+    });
+  });
+
+  it('leaves a send that already says so, and anything that isn\'t a copy request, as it is', () => {
+    expect(deckCopySend(copy, [], { skipPendingAnswer: true, docContext: null })).toBeNull();
+    expect(deckCopySend('fix the chart title', null, {})).toBeNull();
   });
 });
 
