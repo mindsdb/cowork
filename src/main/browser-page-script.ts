@@ -1314,7 +1314,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         found: true,
         box,
         shown: isShown,
-        // Cut off by a panel's edge: the step's reveal scrolls the panel to it.
+        // Cut off by a panel's edge: the step's reveal tries to scroll the panel to it.
         inViewport: box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height && !clippedAway(drawn, box),
         covered: part === null,
         ...(part ? { part } : {}),
