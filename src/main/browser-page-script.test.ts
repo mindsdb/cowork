@@ -730,7 +730,7 @@ describe('months of day buttons without a table', () => {
       const week = Math.floor((m.first + n - 1) / 7);
       weeks.set(week, [...(weeks.get(week) ?? []), n]);
     }
-    const past = m.past ? `<div role="row">${m.past.map((n) => `<div role="gridcell"><div>${n}</div></div>`).join('')}</div>` : '';
+    const past = m.past ? `<div role="row" id="${key}-past">${m.past.map((n) => `<div role="gridcell"><div>${n}</div></div>`).join('')}</div>` : '';
     const rows = past + [...weeks.values()].map((days) => `<div role="row">${days.map(cell).join('')}</div>`).join('');
     return `
     <div role="rowgroup">
@@ -743,6 +743,9 @@ describe('months of day buttons without a table', () => {
   const placeMonth = (m: Month, key: string) => {
     place(document.getElementById(`${key}-label`)!, m.x, m.y - 60, 7 * CELL, 20);
     document.getElementById(`${key}-head`)?.querySelectorAll('div').forEach((head, col) => place(head, m.x + col * CELL, m.y - 30, CELL, 20));
+    // The week of past days sits just above the first row of buttons.
+    const past = document.getElementById(`${key}-past`);
+    if (past) place(past, m.x, m.y + (Math.floor((m.first + m.days[0] - 1) / 7) - 1) * CELL, 7 * CELL, CELL);
     for (const n of m.days) {
       const at = m.first + n - 1;
       place(document.getElementById(`${key}-${n}`)!, m.x + (at % 7) * CELL, m.y + Math.floor(at / 7) * CELL, CELL, CELL);

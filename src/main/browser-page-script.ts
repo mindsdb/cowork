@@ -766,7 +766,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const scanBefore = (from: Element) => {
         for (let before = from.previousElementSibling; before && !found.label; before = before.previousElementSibling) {
           const text = clean(textOf(before), MAX_MONTH_LABEL + 1);
-          if (!text) continue;
+          // Past days without buttons: neither the name nor the weekdays.
+          if (!text || /^\d{1,2}( \d{1,2})*$/.test(text)) continue;
           const words = weekdayWords(text);
           if (words) {
             found.header ??= { words, el: before };
