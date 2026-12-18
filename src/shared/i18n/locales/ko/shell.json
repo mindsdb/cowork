@@ -354,6 +354,7 @@
     "runs": "{count, plural, other {#회 실행}}",
     "agentWorking": "{agent}이(가) 이 작업을 진행하고 있습니다",
     "active": "진행 중",
+    "updatedUnseen": "마지막으로 연 이후 업데이트됨",
     "finishedUnseen": "마지막으로 연 이후 완료됨",
     "failedUnseen": "마지막으로 연 이후 실패함",
     "taskMenu": "작업 메뉴",

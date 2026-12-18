@@ -247,6 +247,8 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
   // An answer that finished while the task wasn't on screen shows a dot in
   // place of the timestamp until the task is opened, as Code's sidebar does.
   const mark = isActive ? null : finished;
+  const markLabel = mark === 'unseen' ? 'sidebar.updatedUnseen'
+    : mark === 'failed' ? 'sidebar.failedUnseen' : 'sidebar.finishedUnseen';
   const slotAtRest = isActive || !!mark || !!age;
   return (
     <div
@@ -317,9 +319,9 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
               />
             ) : mark ? (
               <span
-                className={`inline-block w-1.5 h-1.5 mr-2 rounded-full ${mark === 'failed' ? 'bg-[var(--danger)]' : 'bg-accent'}`}
-                title={t(mark === 'failed' ? 'sidebar.failedUnseen' : 'sidebar.finishedUnseen')}
-                aria-label={t(mark === 'failed' ? 'sidebar.failedUnseen' : 'sidebar.finishedUnseen')}
+                className={`inline-block w-1.5 h-1.5 mr-2 rounded-full ${mark === 'unseen' ? 'bg-[var(--text-muted)]' : mark === 'failed' ? 'bg-[var(--danger)]' : 'bg-accent'}`}
+                title={t(markLabel)}
+                aria-label={t(markLabel)}
               />
             ) : age}
           </span>
@@ -371,8 +373,8 @@ export default function Sidebar({
   onRetryTasks,
   pins = [],
   inFlightIds = null,
-  // Tasks whose answer finished while they weren't on screen, id → 'finished'
-  // or 'failed' (sidebarFinishedMarks), marked until they are opened.
+  // Unseen tasks, id → 'finished', 'failed', or 'unseen' while the transcript
+  // is unknown (sidebarFinishedMarks), marked until they are opened.
   finishedMarks = null,
   // Asks for a background refresh of `tasks`: hovering the rail's recents
   // calls it, so the list is current by the time it opens (ENG-5491).

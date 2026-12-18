@@ -354,6 +354,7 @@
     "runs": "{count, plural, one {# Ausführung} other {# Ausführungen}}",
     "agentWorking": "{agent} arbeitet an dieser Aufgabe",
     "active": "Aktiv",
+    "updatedUnseen": "Seit dem letzten Öffnen aktualisiert",
     "finishedUnseen": "Seit dem letzten Öffnen abgeschlossen",
     "failedUnseen": "Seit dem letzten Öffnen fehlgeschlagen",
     "taskMenu": "Aufgabenmenü",

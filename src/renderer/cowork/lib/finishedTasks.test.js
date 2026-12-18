@@ -56,6 +56,13 @@ describe('pickFinishedTasks', () => {
     expect(ids(pickFinishedTasks(tasks, { now: NOW }))).toEqual(['recent']);
   });
 
+  it('keeps old unseen sidebar tasks while Home still applies its age limit', () => {
+    const tasks = [task('old', daysAgo(30)), task('seen', daysAgo(31))];
+    const options = { now: NOW, isUnseen: (t) => t.id !== 'seen' };
+    expect(pickFinishedTasks(tasks, options)).toEqual([]);
+    expect(ids(pickFinishedTasks(tasks, { ...options, maxAgeDays: Infinity }))).toEqual(['old']);
+  });
+
   /* ENG-5106: the Continue card hid a task only while it ran, for an hour
      after it was touched, or once dismissed, so opening it changed nothing
      and it came back on every visit to Home. */
@@ -207,7 +214,7 @@ describe('sidebarFinishedMarks', () => {
       task('stop', daysAgo(1), { messages: [user('Build'), answer('Halfway', { incompleteReason: 'user_stopped' })] }),
       task('cold', daysAgo(1), { messagesStatus: 'idle' }),
     ]);
-    expect([...marks]).toEqual([['ok', 'finished'], ['bad', 'failed'], ['cold', 'finished']]);
+    expect([...marks]).toEqual([['ok', 'finished'], ['bad', 'failed'], ['cold', 'unseen']]);
   });
 
   it('is empty without tasks', () => {

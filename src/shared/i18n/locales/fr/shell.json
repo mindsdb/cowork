@@ -354,6 +354,7 @@
     "runs": "{count, plural, one {# exécution} other {# exécutions}}",
     "agentWorking": "{agent} travaille sur cette tâche",
     "active": "Active",
+    "updatedUnseen": "Mise à jour depuis votre dernière ouverture",
     "finishedUnseen": "Terminée depuis votre dernière ouverture",
     "failedUnseen": "Échouée depuis votre dernière ouverture",
     "taskMenu": "Menu de la tâche",

@@ -1080,4 +1080,16 @@ describe('Sidebar — a finished task is marked until opened', () => {
     render(<Sidebar {...baseProps} tasks={tasks} tasksStatus="ready" />);
     expect(screen.queryByLabelText(/since you last opened it/)).toBeNull();
   });
+
+  it('uses a neutral mark while the outcome is unknown, then shows the loaded outcome', () => {
+    const props = { ...baseProps, tasks, tasksStatus: 'ready' };
+    const { rerender } = render(<Sidebar {...props} finishedMarks={new Map([['bad', 'unseen']])} />);
+    const unknown = within(rowOf('Supplier emails')).getByLabelText('Updated since you last opened it');
+    expect(unknown).toHaveClass('bg-[var(--text-muted)]');
+    expect(unknown).not.toHaveClass('bg-accent');
+    expect(screen.queryByLabelText('Finished since you last opened it')).toBeNull();
+    rerender(<Sidebar {...props} finishedMarks={new Map([['bad', 'failed']])} />);
+    expect(within(rowOf('Supplier emails')).getByLabelText('Failed since you last opened it')).toHaveClass('bg-[var(--danger)]');
+    expect(screen.queryByLabelText('Updated since you last opened it')).toBeNull();
+  });
 });
