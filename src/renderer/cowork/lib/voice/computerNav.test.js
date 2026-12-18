@@ -106,7 +106,7 @@ describe('runComputerTask', () => {
   it(`is blocked after ${MAX_NONE} answers in a row with no tool`, async () => {
     const decide = vi.fn().mockResolvedValueOnce(none()).mockResolvedValueOnce(call('click', { target: 'c2' }))
       .mockResolvedValueOnce(none()).mockResolvedValueOnce(none());
-    const final = await runComputerTask(task(), { nav: fakeNav(), decide });
+    const final = await runComputerTask(task(), { nav: fakeNav(), decide, frames: false });
     expect(final.status).toBe('blocked');
     expect(final.note).toMatch(/couldn't tell what to do next in zoom.us/);
     expect(decide).toHaveBeenCalledTimes(4);
@@ -235,18 +235,65 @@ describe('runComputerTask', () => {
     expect(decide.mock.calls.map((c) => c[0].state.objective)).toEqual(['open contacts and search for Ana', 'open settings']);
   });
 
-  it('with frames on, captures and asks again when the step is unclear', async () => {
-    const nav = fakeNav();
-    const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c2' }, 0.4)).mockResolvedValueOnce(call('done'));
-    await runComputerTask(task(), { nav, decide, frames: true });
-    expect(nav).toHaveBeenCalledWith('capture', {});
-    expect(decide.mock.calls[1][0]).toMatchObject({ purpose: 'voice_step', images: ['data:image/jpeg;base64,QUJD'] });
-    expect(decide.mock.calls[1][0]).not.toHaveProperty('tools');
-  });
+  describe('frames', () => {
+    const shot = { frame: 'QUJD', width: 768, height: 480, bytes: 3, ms: 90 };
 
-  it('with frames off (phase 1), never captures', async () => {
-    const nav = fakeNav();
-    await runComputerTask(task(), { nav, decide: vi.fn().mockResolvedValueOnce(none()).mockResolvedValueOnce(none()) });
-    expect(nav).not.toHaveBeenCalledWith('capture', expect.anything());
+    it('when no step clears the threshold, captures the window and asks the same step again with it', async () => {
+      const nav = fakeNav();
+      nav.mockImplementation(async (op, args) => (op === 'capture' ? shot : op === 'read' ? { observation: observation() } : { ok: true, label: 'Contacts', args }));
+      const record = vi.fn();
+      const decide = vi.fn().mockResolvedValueOnce(none()).mockResolvedValueOnce(call('click', { target: 'c2' })).mockResolvedValueOnce(call('done'));
+      const final = await runComputerTask(task(), { nav, decide, record });
+      expect(nav).toHaveBeenCalledWith('capture', { quiet: true });
+      expect(decide.mock.calls[1][0]).toMatchObject({ purpose: 'voice_step', images: ['data:image/jpeg;base64,QUJD'] });
+      expect(decide.mock.calls[1][0].state).toEqual(decide.mock.calls[0][0].state);
+      expect(decide.mock.calls[1][0]).not.toHaveProperty('tools');
+      expect(nav).toHaveBeenCalledWith('act', expect.objectContaining({ action: 'click', target: 'c2' }));
+      expect(final.status).toBe('done');
+      // The step records the frame's size and timing, never the image.
+      expect(record.mock.calls[0][0].frame).toMatchObject({ width: 768, height: 480, bytes: 3, capture_ms: 90, why: 'below threshold', cleared: true });
+      expect(JSON.stringify(record.mock.calls[0][0])).not.toContain('QUJD');
+    });
+
+    it('acts only if the answer with the frame clears the threshold', async () => {
+      const nav = fakeNav();
+      nav.mockImplementation(async (op) => (op === 'capture' ? shot : op === 'read' ? { observation: observation() } : { ok: true }));
+      const decide = vi.fn().mockResolvedValue(none());
+      const final = await runComputerTask(task(), { nav, decide });
+      expect(final.status).toBe('blocked');
+      expect(nav).not.toHaveBeenCalledWith('act', expect.anything());
+      expect(decide).toHaveBeenCalledTimes(4);
+    });
+
+    it('with no labelled control, asks with a frame even after a sure answer', async () => {
+      const bare = CANDIDATES.map((c) => ({ ...c, label: '' }));
+      const nav = vi.fn(async (op) => (op === 'capture' ? shot : op === 'read' ? { observation: observation(bare) } : { ok: true }));
+      const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c2' })).mockResolvedValueOnce(call('done'));
+      const final = await runComputerTask(task(), { nav, decide });
+      expect(decide.mock.calls[1][0].images).toHaveLength(1);
+      expect(final.status).toBe('done');
+      expect(nav).not.toHaveBeenCalledWith('act', expect.anything());
+    });
+
+    it('a sure step on labelled controls never captures', async () => {
+      const nav = fakeNav();
+      await runComputerTask(task(), { nav, decide: vi.fn().mockResolvedValueOnce(call('done')) });
+      expect(nav).not.toHaveBeenCalledWith('capture', expect.anything());
+    });
+
+    it('without a frame (no Screen Recording), goes on without one and says why on the step', async () => {
+      const nav = vi.fn(async (op) => (op === 'capture' ? { error: 'Screen Recording is off.' } : { observation: observation() }));
+      const record = vi.fn();
+      const decide = vi.fn().mockResolvedValue(none());
+      await runComputerTask(task(), { nav, decide, record });
+      expect(decide).toHaveBeenCalledTimes(2);
+      expect(record.mock.calls[0][0].frame).toEqual({ error: 'Screen Recording is off.', why: 'below threshold' });
+    });
+
+    it('with frames off, never captures', async () => {
+      const nav = fakeNav();
+      await runComputerTask(task(), { nav, frames: false, decide: vi.fn().mockResolvedValueOnce(none()).mockResolvedValueOnce(none()) });
+      expect(nav).not.toHaveBeenCalledWith('capture', expect.anything());
+    });
   });
 });

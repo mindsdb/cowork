@@ -1859,8 +1859,8 @@ function setupIPC() {
     },
     isTrusted: () => process.platform === 'darwin' && systemPreferences.isTrustedAccessibilityClient(false),
     screenAccess: () => (process.platform === 'darwin' ? systemPreferences.getMediaAccessStatus('screen') : 'denied'),
-    downscale: async (file, size, quality) => {
-      const image = nativeImage.createFromPath(file);
+    downscale: async (source, size, quality) => {
+      const image = typeof source === 'string' ? nativeImage.createFromPath(source) : nativeImage.createFromBuffer(source);
       const { width, height } = image.getSize();
       if (!width || !height) throw new Error('empty capture');
       const target = size(width, height);

@@ -1,9 +1,9 @@
 // The voice call's computer navigation (ENG-5770, experiment, macOS only):
 // Electron main reads the front app's accessibility tree, cuts it to the
 // controls worth acting on, acts on one through the accessibility API, and
-// captures the front window as a small JPEG when a step is unclear (phase 2
-// of ARCHITECTURE.md). The renderer runs the loop against POST /decide
-// (lib/voice/computerNav.js).
+// captures that app's window (or the page beside the chat) as a small JPEG
+// when a step is unclear (phase 2 of ARCHITECTURE.md). The renderer runs the
+// loop against POST /decide (lib/voice/computerNav.js).
 //
 // - Reading runs one JXA script through osascript (READ_TREE_SCRIPT): the
 //   AXUIElement C API through the ObjC bridge, which is fast (one process
@@ -399,10 +399,23 @@ function run(argv) {
   const winTitle = text(win, 'AXTitle') || '';
   try {
     // Every window, not only those on screen: the app's window can be on
-    // another Space. Its title picks it out among the app's windows.
+    // another Space. Its place and size pick it out among the app's windows
+    // (Zoom has several, some untitled, some blank); its title only when
+    // those can't be read. No match, no id: never another window.
+    const pair = (v, a, b) => {
+      const d = v ? String(ObjC.unwrap(v.description) || '') : '';
+      const m = d.match(new RegExp(a + ':(-?[0-9.]+) ' + b + ':(-?[0-9.]+)'));
+      return m ? [Number(m[1]), Number(m[2])] : null;
+    };
+    const at = pair(get(win, 'AXPosition'), 'x', 'y');
+    const size = pair(get(win, 'AXSize'), 'w', 'h');
     const list = ObjC.deepUnwrap($.CGWindowListCopyWindowInfo(0, 0)) || [];
     const mine = list.filter((w) => w.kCGWindowOwnerPID === pid && w.kCGWindowLayer === 0 && w.kCGWindowBounds && w.kCGWindowBounds.Height > 60);
-    const pick = mine.find((w) => (w.kCGWindowName || '') === winTitle) || mine[0];
+    const near = (a, b) => Math.abs(a - b) <= 2;
+    const fits = (w) => at && size && near(w.kCGWindowBounds.X, at[0]) && near(w.kCGWindowBounds.Y, at[1]) && near(w.kCGWindowBounds.Width, size[0]) && near(w.kCGWindowBounds.Height, size[1]);
+    const placed = mine.filter(fits);
+    const pick = placed.find((w) => (w.kCGWindowName || '') === winTitle) || placed[0]
+      || (at && size ? null : mine.find((w) => winTitle && (w.kCGWindowName || '') === winTitle));
     if (pick) windowId = pick.kCGWindowNumber;
   } catch (e) { windowId = null; }
   return JSON.stringify({ app: appName, pid, window_title: winTitle, window_id: windowId, nodes, truncated, ms: Date.now() - t0 });
@@ -502,6 +515,8 @@ type ExecFile = (file: string, args: string[], options?: { timeout?: number; max
 export interface PaneDriver {
   page: (maxText: number) => Promise<PageSnapshot>;
   act: (request: StepRequest) => Promise<unknown>;
+  // The page as a JPEG (its view only, no labels drawn), for a frame.
+  screenshot?: (quality: number) => Promise<{ jpeg: Buffer; width: number; height: number }>;
 }
 
 export interface NavDeps {
@@ -510,8 +525,8 @@ export interface NavDeps {
   isTrusted: () => boolean;
   // 'granted' | 'denied' | 'not-determined' | ...
   screenAccess: () => string;
-  // An image file to a JPEG at `size`, base64 without a prefix.
-  downscale: (file: string, size: (w: number, h: number) => { width: number; height: number }, quality: number) => Promise<{ base64: string; width: number; height: number }>;
+  // An image (a file, or encoded bytes) to a JPEG at `size`, base64 without a prefix.
+  downscale: (image: string | Buffer, size: (w: number, h: number) => { width: number; height: number }, quality: number) => Promise<{ base64: string; width: number; height: number }>;
   tempFile: () => string;
   removeFile: (file: string) => Promise<void>;
   pane: () => PaneDriver | null;
@@ -575,6 +590,8 @@ export function paneCandidates(page: PageSnapshot, max = MAX_CANDIDATES, hint = 
 const PANE_KEYS: Record<string, string> = { return: 'Enter', escape: 'Escape', tab: 'Tab', down: 'ArrowDown', up: 'ArrowUp' };
 
 type Act = { action: string; target?: string; text?: string; key?: string; direction?: string; confirmed?: boolean };
+/** A captured frame: base64 JPEG, its size, and how long the capture took. */
+export type Frame = { frame?: string; width?: number; height?: number; bytes?: number; ms?: number; error?: string };
 type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string };
 
 /** One navigation session: the last read's ids, so an act names "c3" and main knows where it is. */
@@ -705,16 +722,38 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
-  /** The last read app's front window as a JPEG (phase 2: frames only when unclear). */
-  async function capture(): Promise<{ frame?: string; width?: number; height?: number; bytes?: number; error?: string }> {
+  /* The window last read (or the page beside the chat) as a JPEG, longest
+     side at most FRAME_MAX_SIDE, for a step the controls alone leave unclear.
+     Only that app's window is captured, never the screen. `quiet`: without
+     Screen Recording, say so but don't open System Settings (the executor
+     asks for frames on its own, mid-call). */
+  async function capture(quiet = false): Promise<Frame> {
+    if (!last) return { error: 'Nothing has been read yet.' };
+    const started = deps.now();
+    const fit = (w: number, h: number) => frameSize(w, h, { maxSide: FRAME_MAX_SIDE, minSide: FRAME_MIN_SIDE });
+    const frame = (shot: { base64: string; width: number; height: number }): Frame => ({
+      frame: shot.base64, width: shot.width, height: shot.height, bytes: Math.floor((shot.base64.length * 3) / 4), ms: deps.now() - started,
+    });
+    if (last.source === 'pane') {
+      const pane = deps.pane();
+      if (!pane?.screenshot) return { error: "The browser isn't open beside the chat." };
+      try {
+        const page = await pane.screenshot(FRAME_QUALITY);
+        return frame(await deps.downscale(page.jpeg, fit, FRAME_QUALITY));
+      } catch {
+        return { error: "I couldn't capture the page." };
+      }
+    }
     if (deps.platform !== 'darwin') return notMac;
-    if (!last || last.source !== 'app' || !last.window_id) return { error: "I couldn't find the window to look at." };
-    if (deps.screenAccess() !== 'granted') { await open(SCREEN_PANE); return { error: needsScreen(deps.appName) }; }
+    if (!last.window_id) return { error: "I couldn't find the window to look at." };
+    if (deps.screenAccess() !== 'granted') {
+      if (!quiet) await open(SCREEN_PANE);
+      return { error: needsScreen(deps.appName) };
+    }
     const file = deps.tempFile();
     try {
       await deps.execFile('screencapture', ['-x', '-o', '-t', 'png', '-l', String(Math.trunc(last.window_id)), file], { timeout: 10_000 });
-      const shot = await deps.downscale(file, (w, h) => frameSize(w, h, { maxSide: FRAME_MAX_SIDE, minSide: FRAME_MIN_SIDE }), FRAME_QUALITY);
-      return { frame: shot.base64, width: shot.width, height: shot.height, bytes: Math.floor((shot.base64.length * 3) / 4) };
+      return frame(await deps.downscale(file, fit, FRAME_QUALITY));
     } catch {
       return { error: "I couldn't capture the window." };
     } finally {
@@ -759,7 +798,7 @@ export function registerComputerNav(
         confirmed: given.confirmed === true,
       });
     }
-    if (op === 'capture') return nav.capture();
+    if (op === 'capture') return nav.capture(given.quiet === true);
     if (op === 'record') return nav.record(given.step);
     return { error: `There is no operation ${String(op)}.` };
   });

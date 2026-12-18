@@ -12,8 +12,13 @@
 //
 // - The objective can change while it runs (intent.js): each step reads the
 //   current version, so a new one takes effect at the next step.
-// - Frames only when unclear (no call, p < UNCLEAR_P, or no labelled
-//   candidates), and only once the server takes them (`frames`, phase 2).
+// - Frames (phase 2) only when a step is unclear: no call cleared the
+//   model's threshold (the server holds it per model and answers no call
+//   below it), or no control on screen has a label. Then main captures that
+//   app's window (or the page beside the chat) as a JPEG, longest side at
+//   most 768 px, and the same voice_step is asked again with it; the step
+//   acts only if that answer clears the threshold. The frame's size and
+//   timing go on the recorded step, never the image.
 // - A click that calls, sends, buys, pays, deletes or posts (by the objective
 //   or the control's label) waits for the person: status waiting_confirm, the
 //   narrator asks, and `confirm` (intent.js) resumes or stops it. A dry run
@@ -28,7 +33,6 @@ import { FINISHED, compactState } from './taskState';
 
 export const MAX_STEPS = 15;
 export const MAX_NONE = 2;
-export const UNCLEAR_P = 0.6;
 // After open_app starts the app it was asked for: time for its window.
 export const APP_START_MS = 2_500;
 export const STEP_FORMAT = 'voice_agent.step/1';
@@ -83,7 +87,7 @@ const signature = (observation) => observation.candidates.map((c) => `${c.role}|
  * final state.
  */
 export async function runComputerTask(task, {
-  nav, decide, openApp = null, record = null, log = null, frames = false, confirmed = false,
+  nav, decide, openApp = null, record = null, log = null, frames = true, confirmed = false,
   wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), maxSteps = MAX_STEPS, now = Date.now,
 }) {
   let none = 0;
@@ -120,16 +124,24 @@ export async function runComputerTask(task, {
     const state = stepState(task.get(), observation);
     const started = now();
     let answer;
-    let framed = false;
+    // The frame this step used, if any: its size and timing, never the image.
+    let frame = null;
     try {
       answer = await decide({ state, purpose: 'voice_step' });
-      const call = answer.tool_calls?.[0];
+      const first = answer.tool_calls?.[0];
       const labelled = observation.candidates.some((c) => c.label);
-      if (frames && (!call || call.p < UNCLEAR_P || !labelled)) {
-        const shot = await nav('capture', {});
+      if (frames && (!first || !labelled)) {
+        const shot = await nav('capture', { quiet: true });
         if (shot?.frame) {
-          framed = true;
+          const asked = now();
           answer = await decide({ state, images: [`data:image/jpeg;base64,${shot.frame}`], purpose: 'voice_step' });
+          const again = answer.tool_calls?.[0];
+          frame = {
+            width: shot.width, height: shot.height, bytes: shot.bytes, capture_ms: shot.ms ?? null, decide_ms: now() - asked,
+            why: first ? 'no labelled controls' : 'below threshold', cleared: Boolean(again),
+          };
+        } else {
+          frame = { error: shot?.error || 'no frame', why: first ? 'no labelled controls' : 'below threshold' };
         }
       }
     } catch (err) {
@@ -138,7 +150,7 @@ export async function runComputerTask(task, {
     if (halted()) return task.get();
     const call = answer.tool_calls?.[0] || null;
     const ms = now() - started;
-    log?.({ step: i + 1, app: observation.app, candidates: observation.candidates.length, read_ms: observation.read_ms, framed, tool: call?.name || 'none', p: call?.p, ms, model: answer.model });
+    log?.({ step: i + 1, app: observation.app, candidates: observation.candidates.length, read_ms: observation.read_ms, framed: Boolean(frame?.width), frame, tool: call?.name || 'none', p: call?.p, ms, model: answer.model });
     void record?.({
       format: STEP_FORMAT,
       episode: task.get().id,
@@ -149,7 +161,7 @@ export async function runComputerTask(task, {
       objective: { text: objective.text, version: objective.version, inputs: Object.keys(objective.inputs || {}) },
       history: state.last_steps,
       candidates: observation.candidates,
-      frame: null,
+      frame,
       chosen: call ? { name: call.name, arguments: call.arguments, p: call.p } : null,
       expected: null,
       model: answer.model || null,
