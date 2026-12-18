@@ -2,10 +2,13 @@
 // clicks wait for the person's yes, one switch per category of the shared
 // table (src/shared/voice-risky-actions.ts): deleting something (on by
 // default), buying or paying, and sending, posting or calling (both off).
-// Saved on this device and applied at once, not with the settings form,
-// until the server keeps them with the user's settings.
+// Main keeps them (computer-ask-before.ts) and its guard reads them for
+// every risky click; this is the window's copy, read from main once and
+// saved to it at once, not with the settings form. A copy on this device
+// shows them before main answers.
 
 import { useSyncExternalStore } from 'react';
+import { host } from '../../../platform/host';
 import { askBeforeOf } from '../../../../shared/voice-risky-actions';
 
 const KEY = 'cowork.computerAskBefore';
@@ -20,9 +23,26 @@ function read() {
   }
 }
 
+let loaded = false;
+// Main's switches, once: they win over this device's copy.
+function load() {
+  if (loaded) return;
+  loaded = true;
+  if (!host.computerCapabilities().includes('open_app')) return;
+  void Promise.resolve(host.computerNav('ask_before', {}))
+    .then((answer) => {
+      if (!answer?.ask) return;
+      current = askBeforeOf(answer.ask);
+      try { window.localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* shown, not kept */ }
+      listeners.forEach((fn) => fn());
+    })
+    .catch(() => {});
+}
+
 /** The switches now: {delete, buy, send}. */
 export function getAskBefore() {
   if (!current) current = read();
+  load();
   return current;
 }
 
@@ -32,6 +52,8 @@ export function setAskBefore(category, value) {
   try {
     window.localStorage.setItem(KEY, JSON.stringify(current));
   } catch { /* kept for this session */ }
+  // Main's guard reads its own copy.
+  if (host.computerCapabilities().includes('open_app')) void Promise.resolve(host.computerNav('set_ask_before', { ask: current })).catch(() => {});
   listeners.forEach((fn) => fn());
 }
 
@@ -48,4 +70,5 @@ export function useAskBefore() {
 /** For tests: forget what was read. */
 export function resetAskBeforeForTests() {
   current = null;
+  loaded = false;
 }

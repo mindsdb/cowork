@@ -119,6 +119,9 @@ export interface NavDeps {
   appName: string;
   dryRun: boolean;
   now: () => number;
+  /** The "Ask before" switches, from main's own store (never from an act's arguments), and their save. */
+  askBefore?: () => AskBefore;
+  saveAskBefore?: (ask: AskBefore) => void;
   /** The installed apps (computer-actions.ts createAppCatalog), on a Mac. */
   apps?: { list: () => Promise<InstalledApp[]> } | null;
 }
@@ -346,12 +349,34 @@ export function createComputerNav(deps: NavDeps) {
      sends, posts or calls: stopped before in a dry run, whatever `ask` says;
      otherwise refused unless `confirmed` when its category asks (the "Ask
      before" switches, deleting only by default). */
-  function guard(item: HelperItem, confirmed: boolean, ask: AskBefore): ActAnswer | null {
+  function guard(item: HelperItem, ask: AskBefore): ActAnswer | null {
     const label = clip(item.name, MAX_LABEL_CHARS);
     if (!isRiskyControl(item.role, label)) return null;
     if (deps.dryRun) return { dryRun: true, label };
-    if (!confirmed && asksBefore(item.role, label, ask)) return { ask: label, label };
+    if (asksBefore(item.role, label, ask) && !takeApproval(item, label)) return { ask: label, label };
     return null;
+  }
+
+  /* The person's yes, for one action only: the table, the item and its label
+     main's own confirm asked about. It is made only by main's pill answering
+     yes, or by a spoken yes reported while that very question is pending
+     (confirm_spoken), and the click it allows uses it up. */
+  type Approval = { table_id: string; n: number; label: string };
+  let pendingAsk: (Approval & { until: number }) | null = null;
+  let approval: Approval | null = null;
+  function takeApproval(item: HelperItem, label: string): boolean {
+    const ok = !!approval && !!last && approval.table_id === last.table_id && approval.n === item.n && approval.label === label;
+    if (ok) approval = null;
+    return ok;
+  }
+
+  /** A spoken yes to the question main's confirm asked (the pill closed as the person answered out loud). */
+  function confirmSpoken(): { ok: boolean } {
+    if (!pendingAsk || deps.now() > pendingAsk.until) { pendingAsk = null; return { ok: false }; }
+    const { until: _until, ...asked } = pendingAsk;
+    approval = asked;
+    pendingAsk = null;
+    return { ok: true };
   }
 
   /* The table item a command acts on: by number, or a click by the smallest box holding it. */
@@ -403,7 +428,8 @@ export function createComputerNav(deps: NavDeps) {
    * `confirmed` when its category asks (`ask`). A typing step replaces what
    * the field holds.
    */
-  async function actBody(body: unknown, confirmed = false, ask: AskBefore = ASK_BEFORE_DEFAULTS): Promise<ActAnswer> {
+  async function actBody(body: unknown): Promise<ActAnswer> {
+    const ask = askBefore();
     const given = (body && typeof body === 'object' ? body : {}) as { frame_seq?: unknown; table_id?: unknown; commands?: unknown };
     if (!last || given.table_id !== last.table_id) return { error: 'The window changed before I could act.' };
     const asked = Array.isArray(given.commands) ? given.commands.filter((c): c is Record<string, unknown> => !!c && typeof c === 'object') : [];
@@ -412,10 +438,13 @@ export function createComputerNav(deps: NavDeps) {
     for (const command of asked) {
       if (command.op === 'el_type' && typeof command.text !== 'string') return { error: 'There was nothing to type.' };
       const item = itemFor(command);
+      const presses = command.op === 'el_press' || command.op === 'click';
+      // A press on nothing in the table could be anything: never run it unchecked.
+      if (!item && presses) return { error: 'The window changed before I could act.' };
       if (!item) continue;
       label ||= clip(item.name, MAX_LABEL_CHARS) || item.role;
-      if (command.op === 'el_press' || command.op === 'click') {
-        const stop = guard(item, confirmed, ask);
+      if (presses) {
+        const stop = guard(item, ask);
         if (stop) return stop;
       }
     }
@@ -451,13 +480,24 @@ export function createComputerNav(deps: NavDeps) {
     const computer = deps.platform === 'darwin' ? deps.computer() : null;
     if (!computer) return { approved: false, reason: 'no_widget', shown: false };
     const n = /^c(\d+)$/.exec(target)?.[1];
-    const item = last?.source === 'app' && n ? last.items.get(Number(n)) : undefined;
+    const asked = last && n ? last.items.get(Number(n)) : undefined;
+    const item = last?.source === 'app' ? asked : undefined;
     const at = item && last?.source === 'app' ? { x: item.x, y: item.y, frame_seq: last.frame_seq } : null;
+    const countdown = Math.round(Math.min(MAX_VOICE_COUNTDOWN_S, Math.max(MIN_VOICE_COUNTDOWN_S, countdownS)));
+    // What this question is about, for one approval: none without an item in the table.
+    pendingAsk = asked && last ? { table_id: last.table_id, n: asked.n, label: clip(asked.name, MAX_LABEL_CHARS), until: deps.now() + (countdown + 5) * 1000 } : null;
+    approval = null;
     try {
       const answer = await computer.ops.confirm({
-        id: `voice-${deps.now().toString(36)}`, summary: clip(summary, 200) || 'Go ahead?', detail: '', target: at, countdown_s: Math.round(Math.min(MAX_VOICE_COUNTDOWN_S, Math.max(MIN_VOICE_COUNTDOWN_S, countdownS))),
+        id: `voice-${deps.now().toString(36)}`, summary: clip(summary, 200) || 'Go ahead?', detail: '', target: at, countdown_s: countdown,
       });
       const reason = String(answer.reason || '');
+      if (answer.approved === true && pendingAsk) {
+        const { until: _until, ...yes } = pendingAsk;
+        approval = yes;
+      }
+      // Closed for a spoken answer, or never shown: confirm_spoken may still approve this one question.
+      if (answer.approved === true || (reason !== 'cancel' && reason !== 'no_widget')) pendingAsk = null;
       return { approved: answer.approved === true, reason, shown: reason !== 'no_widget' };
     } catch {
       return { approved: false, reason: 'no_widget', shown: false };
@@ -538,7 +578,13 @@ export function createComputerNav(deps: NavDeps) {
     try { return resolveApp(name, await deps.apps.list()); } catch { return { none: true }; }
   }
 
-  return { observe, actBody, confirm, dismissConfirm, record, screen, look, apps, resolve };
+  const askBefore = (): AskBefore => deps.askBefore?.() ?? ASK_BEFORE_DEFAULTS;
+  function setAskBefore(ask: AskBefore): AskBefore {
+    deps.saveAskBefore?.(ask);
+    return askBefore();
+  }
+
+  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve };
 }
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
@@ -554,7 +600,12 @@ export function registerComputerNav(
     if (!fromApp) throw new Error('refused');
     const given = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
     if (op === 'observe') return nav.observe(typeof given.app === 'string' ? given.app : '', given.window === true, given.quiet === true, given.fresh === true);
-    if (op === 'act_body') return nav.actBody(given.body, given.confirmed === true, askBeforeOf(given.ask));
+    // `confirmed` and `ask` from the window are not read: main keeps both.
+    if (op === 'act_body') return nav.actBody(given.body);
+    if (op === 'confirm_spoken') return nav.confirmSpoken();
+    // Settings › Computer control › Ask before: kept by main.
+    if (op === 'ask_before') return { ask: nav.askBefore() };
+    if (op === 'set_ask_before') return { ask: nav.setAskBefore(askBeforeOf(given.ask)) };
     if (op === 'confirm') {
       return nav.confirm(
         typeof given.summary === 'string' ? given.summary : '',

@@ -48,7 +48,8 @@ function fakeNav({ reads = null, acts = {}, still = false, shot = SHOT, items = 
   });
 }
 /** Whether nav ran an /act body on table item `n` (confirmed or not). */
-const actedOn = (n, confirmed) => ['act_body', expect.objectContaining({ body: expect.objectContaining({ commands: [expect.objectContaining({ n })] }), confirmed })];
+// The window never says a step is confirmed or what asks: main keeps both.
+const actedOn = (n) => ['act_body', { body: expect.objectContaining({ commands: [expect.objectContaining({ n })] }) }];
 const acts = (nav) => nav.mock.calls.filter((c) => c[0] === 'act_body');
 const task = (extra = {}) => createTaskState({ text: 'open contacts and search for Ana', inputs: { contact: 'Ana' }, app: 'zoom.us', ...extra });
 
@@ -197,7 +198,7 @@ describe('runComputerTask', () => {
       ['click', 'Contacts', 'ok'], ['type', 'Search', 'ok'], ['press_key', 'return', 'ok'],
     ]);
     expect(nav).toHaveBeenCalledWith('act_body', {
-      body: { frame_seq: 1, table_id: 't1', commands: [{ op: 'el_type', n: 1, text: 'Ana' }] }, confirmed: false, ask: { delete: true, buy: false, send: false },
+      body: { frame_seq: 1, table_id: 't1', commands: [{ op: 'el_type', n: 1, text: 'Ana' }] },
     });
     // The decision gets the observe answer; the server ranks and cuts it.
     expect(decide.mock.calls[0][0].state.observe).toEqual(observation(TABLE.map((c) => ({ ...c, value: '0' }))));
@@ -345,7 +346,7 @@ describe('runComputerTask', () => {
       const off = () => ({ delete: false, buy: false, send: false });
       const final = await runComputerTask(task(), { nav, decide: vi.fn().mockResolvedValueOnce(clickDelete).mockResolvedValueOnce(call('done')), askBefore: off });
       expect(final.status).toBe('done');
-      expect(nav).toHaveBeenCalledWith('act_body', expect.objectContaining({ confirmed: false, ask: { delete: false, buy: false, send: false } }));
+      expect(nav).toHaveBeenCalledWith(...actedOn(4));
       expect(nav.mock.calls.filter((c) => c[0] === 'confirm')).toHaveLength(0);
     });
 
@@ -390,6 +391,8 @@ describe('runComputerTask', () => {
       t.confirm(true);
       expect((await running).status).toBe('done');
       expect(nav).toHaveBeenCalledWith('dismiss_confirm', {});
+      // The spoken yes is reported, so main allows that one click.
+      expect(nav).toHaveBeenCalledWith('confirm_spoken', {});
     });
 
     it('a yes on the pill goes on without a spoken one', async () => {
@@ -400,6 +403,7 @@ describe('runComputerTask', () => {
       expect((await runComputerTask(t, { nav, decide, askBefore: SEND_ON })).status).toBe('done');
       expect(nav).toHaveBeenCalledWith(...actedOn(3, true));
       expect(nav).not.toHaveBeenCalledWith('dismiss_confirm', {});
+      expect(nav).not.toHaveBeenCalledWith('confirm_spoken', {});
     });
 
     it.each(['timeout', 'escape'])('the pill running out (%s) is a no', async (reason) => {
@@ -449,17 +453,20 @@ describe('runComputerTask', () => {
     it("asks when main refuses a risky control's click, for a goal that looked safe", async () => {
       const t = task();
       let refused = false;
-      const nav = vi.fn(async (op, args) => {
+      const nav = vi.fn(async (op) => {
         if (op === 'observe') return read();
-        if (op === 'act_body' && !args.confirmed && !refused) { refused = true; return { ask: 'Meet' }; }
+        if (op === 'act_body' && !refused) { refused = true; return { ask: 'Meet' }; }
         return { ok: true, label: 'Meet' };
       });
       const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
-      // 'Meet' is a risky label: the renderer asks before main has to.
-      const running = runComputerTask(t, { nav, decide, askBefore: SEND_ON });
+      // This window's copy says nothing asks; main's own switches do.
+      const running = runComputerTask(t, { nav, decide });
       await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
       t.confirm(true);
       expect((await running).status).toBe('done');
+      // The same step, on the same table, at once: never re-read, so the yes still fits it.
+      const ops = nav.mock.calls.map(([op]) => op).filter((op) => op !== 'confirm' && op !== 'dismiss_confirm' && op !== 'record');
+      expect(ops.slice(0, 4)).toEqual(['observe', 'act_body', 'confirm_spoken', 'act_body']);
     });
 
     it('a dry run stops before the click and says so', async () => {

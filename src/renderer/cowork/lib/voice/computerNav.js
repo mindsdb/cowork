@@ -147,19 +147,22 @@ export function withText(body, inputs = {}) {
 export async function confirmStep(task, nav, question, target = '', { timeoutS = CONFIRM_TIMEOUT_S, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
   const spoken = task.waitForConfirm(question);
   let pillOpen = true;
+  let byPill = false;
   const timer = setTimer(() => task.confirm(false, `${question} It didn't go through: no answer.`), (timeoutS + 1) * 1000);
   void Promise.resolve(nav('confirm', { summary: question, target, countdown_s: timeoutS }))
     .then((answer) => {
       pillOpen = false;
       // Closed because the person answered out loud, or never shown: the spoken answer decides.
       if (typeof answer?.approved !== 'boolean' || answer.shown === false || answer.reason === 'cancel') return;
-      if (answer.approved) task.confirm(true);
+      if (answer.approved) { byPill = true; task.confirm(true); }
       else task.confirm(false, `${question} It didn't go through: ${answer.reason === 'timeout' ? 'no answer' : answer.reason === 'escape' ? 'Esc pressed' : 'the person said no'}.`);
     })
     .catch(() => { pillOpen = false; });
   const yes = await spoken;
   clearTimer(timer);
   if (pillOpen) void Promise.resolve(nav('dismiss_confirm', {})).catch(() => {});
+  // Main allows the one click it asked about only on its pill's yes, or on this spoken one, reported.
+  if (yes && !byPill) await Promise.resolve(nav('confirm_spoken', {})).catch(() => {});
   return yes;
 }
 
@@ -208,9 +211,6 @@ export async function runComputerTask(task, {
     unjudge();
   });
   let previous = null;
-  // The objective version the person confirmed at a risky click: one yes
-  // covers it, so the same action is never asked twice.
-  let confirmedVersion = 0;
   const halted = () => task.signal.aborted || FINISHED.has(task.get().status);
 
   /* One rung up the stuck ladder. Resolves true to go on (with a plan, or
@@ -370,29 +370,26 @@ export async function runComputerTask(task, {
     if (!answer.act) return task.finish('failed', 'The step came back with nothing to do.');
     const body = withText(answer.act, task.get().objective.inputs || {});
     if (!body) return task.finish('failed', 'There was nothing to type.');
-    const { version } = task.get().objective;
     const askFor = (what) => confirmStep(task, nav, confirmQuestion(what, task.get().objective.inputs, where), call.arguments.target || '', { timeoutS: confirmTimeoutS });
     const ask = askBefore();
-    if (call.name === 'click' && confirmedVersion !== version && needsConfirmation({ role: target?.role, label }, ask)) {
+    // One yes allows this one click (main keeps it): the next risky click asks again.
+    if (call.name === 'click' && needsConfirmation({ role: target?.role, label }, ask)) {
       const yes = await askFor(label);
       if (!yes || halted()) return task.get();
-      confirmedVersion = version;
     }
     // The widget's legend: "Clicking New Meeting", "Typing the title".
     task.update({ doing: { action: call.name, target: call.name === 'type' && call.arguments.input ? String(call.arguments.input) : label } });
-    const done = await nav('act_body', { body, confirmed: confirmedVersion === version, ask });
+    let done = await nav('act_body', { body });
+    if (done?.ask) {
+      // Main asks before this one: the yes allows it, on this same table, once.
+      const yes = await askFor(done.ask);
+      if (!yes || halted()) return task.get();
+      done = await nav('act_body', { body });
+      if (done?.ask) return task.finish('failed', `"${done.ask}" still wasn't allowed.`);
+    }
     if (done?.dryRun) {
       task.addStep({ action: call.name, target_label: label, result: 'dry run: stopped before it', ms });
       return task.finish('stopped', `Dry run: stopped before clicking "${done.label || label}".`);
-    }
-    if (done?.ask) {
-      const yes = await askFor(done.ask);
-      if (!yes || halted()) return task.get();
-      confirmedVersion = version;
-      // The same step again, confirmed: not a loop.
-      seen.pop();
-      i -= 1;
-      continue;
     }
     if (done?.error) {
       task.addStep({ action: call.name, target_label: label, result: `failed: ${done.error}`, ms });

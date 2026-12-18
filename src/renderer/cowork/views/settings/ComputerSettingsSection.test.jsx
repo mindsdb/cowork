@@ -10,6 +10,9 @@ const desktop = {
 vi.mock('../../../platform/host', () => ({
   host: {
     supportsComputerControl: true,
+    computerCapabilities: () => ['open_app', 'show_cowork'],
+    // Main keeps the Ask before switches: it answers its own (the defaults here) and takes each change.
+    computerNav: vi.fn(async (op, args) => (op === 'ask_before' ? { ask: { delete: true, buy: false, send: false } } : { ask: args?.ask })),
     computerControl: {
       getStatus: vi.fn(async () => desktop),
       onStatus: vi.fn(() => () => {}),
@@ -47,7 +50,7 @@ describe('Settings > Computer control', () => {
     expect(setSetting).toHaveBeenCalledWith('computerControlEnabled', true);
   });
 
-  it('asks before deleting by default only, and each switch saves at once on this device', async () => {
+  it('asks before deleting by default only, and each switch saves at once, to main and on this device', async () => {
     render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" agentLabel="Anton" />);
     expect(screen.getByText('Ask before')).toBeInTheDocument();
     expect(screen.getByText(/Anton clicks and types without asking/)).toBeInTheDocument();
@@ -60,6 +63,7 @@ describe('Settings > Computer control', () => {
     await userEvent.click(del);
     expect(getAskBefore()).toEqual({ delete: false, buy: true, send: true });
     expect(JSON.parse(window.localStorage.getItem('cowork.computerAskBefore'))).toEqual({ delete: false, buy: true, send: true });
+    expect(host.computerNav).toHaveBeenLastCalledWith('set_ask_before', { ask: { delete: false, buy: true, send: true } });
     expect(del).toHaveAttribute('aria-checked', 'false');
     expect(buy).toHaveAttribute('aria-checked', 'true');
   });

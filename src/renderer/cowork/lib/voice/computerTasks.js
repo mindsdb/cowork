@@ -97,15 +97,13 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
 
   return {
     /**
-     * operate_computer: the answer to the confirmation that waits, or a new
-     * task. A `confirmed` given at the start confirms nothing: the risky
-     * click itself asks, once (computerNav.js).
+     * operate_computer: a new task, or the person's help when it is stuck.
+     * It never answers a question that waits for the person's yes: only the
+     * pill or their own spoken yes, through the intent router, can.
+     * `confirmed` confirms nothing.
      */
-    operate({ goal, app, inputs, confirmed }) {
-      if (confirmed === true && task?.get().status === 'waiting_confirm') {
-        task.confirm(true);
-        return 'Confirmed: going ahead.';
-      }
+    operate({ goal, app, inputs }) {
+      if (task?.get().status === 'waiting_confirm') return "That waits for the person's own yes or no, said out loud or on the pill; say nothing more.";
       // Stuck and asking where to go: this is the answer, and the task goes on.
       if (task?.get().status === 'waiting_help' && String(goal || '').trim()) {
         task.setObjective({ text: `(The person's help: ${String(goal).trim()})`, append: true });
@@ -116,11 +114,11 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       return start({ goal, app, inputs });
     },
     /** call_contact, kept for the operator's tool: the executor starts the call. */
-    callContact({ app = 'zoom', name, confirmed }) {
+    callContact({ app = 'zoom', name }) {
       const who = String(name || '').trim();
       if (!who) return 'Say who to call.';
       const appName = String(app || 'zoom').toLowerCase() === 'zoom' ? 'zoom.us' : String(app);
-      return this.operate({ goal: `start a Zoom video call with ${who}`, app: appName, inputs: { contact: who }, confirmed });
+      return this.operate({ goal: `start a Zoom video call with ${who}`, app: appName, inputs: { contact: who } });
     },
     /** One final segment of what the person said: routed only while a task runs. */
     heard(utterance) {

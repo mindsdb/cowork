@@ -198,32 +198,74 @@ describe('createComputerNav: act_body', () => {
     expect(ops.act).toHaveBeenCalledTimes(1);
   });
 
-  it('with "Sending, posting or calling" on, asks before "Meet" (by its number or a click inside it), and acts once confirmed', async () => {
-    const { deps, ops } = navDeps();
+  it('with "Sending, posting or calling" on, asks before "Meet" (by its number or a click inside it); its own pill\'s yes allows that one click once', async () => {
+    let ask = { delete: true, buy: false, send: true };
+    const { deps, ops } = navDeps({ askBefore: () => ask });
     const nav = createComputerNav(deps);
     await nav.observe('zoom.us');
-    const send = { delete: true, buy: false, send: true };
-    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]), false, send)).toEqual({ ask: 'Meet', label: 'Meet' });
-    expect(await nav.actBody(body([{ op: 'click', x: 310, y: 205 }]), false, send)).toEqual({ ask: 'Meet', label: 'Meet' });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toEqual({ ask: 'Meet', label: 'Meet' });
+    expect(await nav.actBody(body([{ op: 'click', x: 310, y: 205 }]))).toEqual({ ask: 'Meet', label: 'Meet' });
     expect(ops.act).not.toHaveBeenCalled();
-    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]), true, send)).toMatchObject({ ok: true, label: 'Meet' });
+    // The window saying "confirmed" or "ask nothing" changes nothing.
+    const passed = vi.fn();
+    registerComputerNav({ handle: (_c, fn) => { passed.mockImplementation(fn); } }, 'nav', () => ({ isDestroyed: () => false, webContents: { mainFrame: 'main' } }), nav);
+    expect(await passed({ senderFrame: 'main' }, 'act_body', { body: body([{ op: 'el_press', n: 2 }]), confirmed: true, ask: { delete: false, buy: false, send: false } })).toEqual({ ask: 'Meet', label: 'Meet' });
+    // Main's pill says yes for c2: that click, once.
+    expect(await nav.confirm('Join Meet?', 'c2')).toMatchObject({ approved: true });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ ok: true });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true, label: 'Meet' });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toEqual({ ask: 'Meet', label: 'Meet' });
+    ask = { delete: true, buy: false, send: false };
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true });
+  });
+
+  it('a spoken yes counts only for the question main asked, while it waits, and only once', async () => {
+    let t = 0;
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }), now: () => t });
+    ops.confirm.mockResolvedValue({ ok: true, approved: false, reason: 'cancel' });
+    const nav = createComputerNav(deps);
+    expect(nav.confirmSpoken()).toEqual({ ok: false });
+    await nav.observe('zoom.us');
+    await nav.confirm('Join Meet?', 'c2');
+    expect(nav.confirmSpoken()).toEqual({ ok: true });
+    expect(nav.confirmSpoken()).toEqual({ ok: false });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true });
+    await nav.confirm('Join Meet?', 'c2');
+    t += 60_000;
+    expect(nav.confirmSpoken()).toEqual({ ok: false });
+    // A pill that ran out or got Esc leaves nothing to approve.
+    ops.confirm.mockResolvedValueOnce({ ok: true, approved: false, reason: 'timeout' });
+    await nav.confirm('Join Meet?', 'c2');
+    expect(nav.confirmSpoken()).toEqual({ ok: false });
   });
 
   it('by default presses "Meet" with no question, asks before "Move to Trash", and with deleting off presses it too', async () => {
-    const { deps, ops } = navDeps();
+    let ask = { delete: true, buy: false, send: false };
+    const { deps, ops } = navDeps({ askBefore: () => ask });
     ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, items: [...TABLE, { ...TABLE[2], n: 4, name: 'Move to Trash', x: 500 }] } });
     const nav = createComputerNav(deps);
     await nav.observe('zoom.us');
     expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toMatchObject({ ok: true, label: 'Meet' });
     expect(await nav.actBody(body([{ op: 'el_press', n: 4 }]))).toEqual({ ask: 'Move to Trash', label: 'Move to Trash' });
-    expect(await nav.actBody(body([{ op: 'el_press', n: 4 }]), false, { delete: false, buy: false, send: false })).toMatchObject({ ok: true });
+    ask = { delete: false, buy: false, send: false };
+    expect(await nav.actBody(body([{ op: 'el_press', n: 4 }]))).toMatchObject({ ok: true });
   });
 
-  it('in a dry run stops a risky press even when confirmed', async () => {
+  it('refuses a press on nothing in the table: a missing item or a click outside every control', async () => {
+    const { deps, ops } = navDeps();
+    const nav = createComputerNav(deps);
+    await nav.observe('zoom.us');
+    expect(await nav.actBody(body([{ op: 'el_press', n: 99 }]))).toEqual({ error: 'The window changed before I could act.' });
+    expect(await nav.actBody(body([{ op: 'click', x: 5000, y: 5000 }]))).toEqual({ error: 'The window changed before I could act.' });
+    expect(ops.act).not.toHaveBeenCalled();
+  });
+
+  it('in a dry run stops a risky press even when approved', async () => {
     const { deps, ops } = navDeps({ dryRun: true });
     const nav = createComputerNav(deps);
     await nav.observe('zoom.us');
-    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]), true)).toEqual({ dryRun: true, label: 'Meet' });
+    await nav.confirm('Join Meet?', 'c2');
+    expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toEqual({ dryRun: true, label: 'Meet' });
     expect(ops.act).not.toHaveBeenCalled();
   });
 
@@ -304,7 +346,8 @@ describe('the browser pane', () => {
 
   it('observes and runs /act bodies as the pane\'s own steps, with the same guard', async () => {
     const act = vi.fn(async () => ({ ok: true }));
-    const { deps, ops } = navDeps({ pane: () => ({ page: async () => page, act }) });
+    let ask = { delete: true, buy: false, send: false };
+    const { deps, ops } = navDeps({ pane: () => ({ page: async () => page, act }), askBefore: () => ask });
     const nav = createComputerNav(deps);
     const read = await nav.observe('browser');
     expect(read).toMatchObject({ window_title: 'Example', observation: { elements: { app: 'Browser', table_id: 'pane-1' } } });
@@ -315,7 +358,8 @@ describe('the browser pane', () => {
     expect(act).toHaveBeenLastCalledWith({ step: { action: 'press', key: 'Enter' }, coords: 'page', includePage: false });
     expect(await nav.actBody(body([{ op: 'scroll', x: 0, y: 0, dx: 0, dy: -400 }]))).toMatchObject({ ok: true });
     expect(act).toHaveBeenLastCalledWith({ step: { action: 'scroll', direction: 'up', amount: 600 }, coords: 'page', includePage: false });
-    expect(await nav.actBody(body([{ op: 'el_press', n: 4 }]), false, { delete: true, buy: false, send: true })).toEqual({ ask: 'Send', label: 'Send' });
+    ask = { delete: true, buy: false, send: true };
+    expect(await nav.actBody(body([{ op: 'el_press', n: 4 }]))).toEqual({ ask: 'Send', label: 'Send' });
     expect(await nav.actBody(body([{ op: 'el_press', n: 2 }]))).toEqual({ ok: true, label: 'Go' });
     expect(act).toHaveBeenLastCalledWith({ step: { action: 'click', target: { element: 4 }, button: 'left', clicks: 1 }, coords: 'page', includePage: false });
     expect(ops.act).not.toHaveBeenCalled();
@@ -375,10 +419,9 @@ describe('registerComputerNav', () => {
     expect(nav.observe).toHaveBeenCalledWith('Notes', true, false, false);
     await call(mainFrame, 'observe', { quiet: true, window: 'yes' });
     expect(nav.observe).toHaveBeenLastCalledWith('', false, true, false);
-    await call(mainFrame, 'act_body', { body: { frame_seq: 1 }, confirmed: true });
-    expect(nav.actBody).toHaveBeenCalledWith({ frame_seq: 1 }, true, { delete: true, buy: false, send: false });
-    await call(mainFrame, 'act_body', { body: {}, ask: { delete: false, send: true } });
-    expect(nav.actBody).toHaveBeenLastCalledWith({}, false, { delete: false, buy: false, send: true });
+    // What the window says about confirming or asking is not passed on.
+    await call(mainFrame, 'act_body', { body: { frame_seq: 1 }, confirmed: true, ask: { delete: false } });
+    expect(nav.actBody).toHaveBeenCalledWith({ frame_seq: 1 });
     await call(mainFrame, 'dismiss_confirm', {});
     expect(nav.dismissConfirm).toHaveBeenCalled();
     for (const op of ['shell', 'read', 'act', 'capture']) expect(await call(mainFrame, op, {})).toEqual({ error: `There is no operation ${op}.` });

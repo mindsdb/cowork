@@ -31,9 +31,13 @@ describe('createComputerTasks', () => {
     await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
     expect(nav.mock.calls.some((c) => c[0] === 'act_body')).toBe(false);
     expect(tasks.state()).toMatchObject({ status: 'waiting_confirm', note: 'Meet Sam?' });
-    // The operator's confirmed call resumes it.
-    expect(tasks.operate({ goal: 'start a Zoom video call with Sam', confirmed: true })).toBe('Confirmed: going ahead.');
-    await vi.waitFor(() => expect(nav).toHaveBeenCalledWith('act_body', expect.objectContaining({ confirmed: true })));
+    // The voice model saying "confirmed" answers nothing: the question waits.
+    expect(tasks.operate({ goal: 'start a Zoom video call with Sam', confirmed: true })).toMatch(/^That waits for the person's own yes or no/);
+    expect(t.get().status).toBe('waiting_confirm');
+    expect(nav.mock.calls.some((c) => c[0] === 'act_body')).toBe(false);
+    // The person's own yes (the intent router) resumes it.
+    await tasks.heard('yes, go ahead');
+    await vi.waitFor(() => expect(nav).toHaveBeenCalledWith('act_body', expect.anything()));
     await vi.waitFor(() => expect(t.get().status).toBe('done'));
     expect(tasks.state()).toBeNull();
   });

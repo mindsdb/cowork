@@ -20,6 +20,7 @@ import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { createAppCatalog, registerComputerActions } from './computer-actions';
+import { createAskBeforeStore } from './computer-ask-before';
 import { createComputerNav, registerComputerNav } from './computer-nav';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -1947,6 +1948,8 @@ function setupIPC() {
     const { stdout, stderr } = await execFileAsync(file, args, { ...options, encoding: 'utf8' });
     return { stdout, stderr };
   };
+  // Settings › Computer control › Ask before, kept here so a risky click is never allowed by what the window says.
+  const computerAskBefore = createAskBeforeStore(path.join(app.getPath('userData'), 'computer-ask-before.json'));
   // The installed apps, read at start and every 10 minutes: open_app and the call's computer tasks pick from them.
   const appCatalog = createAppCatalog({ platform: process.platform, home: app.getPath('home'), listDir: (dir) => fs.promises.readdir(dir), execFile: runFile });
   if (process.platform === 'darwin') appCatalog.start();
@@ -1987,6 +1990,8 @@ function setupIPC() {
       : null,
     appName: app.getName(),
     apps: appCatalog,
+    askBefore: () => computerAskBefore.get(),
+    saveAskBefore: (ask) => computerAskBefore.set(ask),
     dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',
     now: () => Date.now(),
   }));
