@@ -197,7 +197,7 @@ describe('an Agents row', () => {
   it('says its records were deleted under the line that says how it ended, with "records deleted" once for its time and cost', () => {
     const failed: InboxAgent = {
       ...build, group: 'stopped', state: 'failed', line_code: 'failed_exit', state_since: minutesAgo(60), records_deleted: true,
-      line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null }, conversation_count: 3,
+      line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null, trust_folder: null, more_folders: 0 }, conversation_count: 3,
     };
     const view = render(rowOf(failed, { cost }));
     const row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;

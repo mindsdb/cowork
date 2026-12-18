@@ -105,6 +105,8 @@
     "starting": "Startet…",
     "wrotePage": "Hat eine Seite geschrieben: {title}",
     "waitingOnTrust": "Beantworten Sie die Vertrauensabfrage in seinem Terminal",
+    "waitingToTrust": "Wartet darauf, {folder} zu vertrauen",
+    "waitingToTrustMore": "{count, plural, one {Wartet darauf, {folder} und # weiterem Ordner zu vertrauen} other {Wartet darauf, {folder} und # weiteren Ordnern zu vertrauen}}",
     "waitingOnSetup": "Schließen Sie die Einrichtung von Claude Code in seinem Terminal ab",
     "waitingOnApproval": "Genehmigen Sie die verwalteten Einstellungen Ihrer Organisation in seinem Terminal",
     "waitingOutside": "Wartet auf {reason}",

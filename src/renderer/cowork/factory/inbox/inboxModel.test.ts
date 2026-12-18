@@ -548,6 +548,23 @@ describe('the snapshot', () => {
     }
   });
 
+  it('reads the folder a Claude Code agent waits to trust, none from an older sidecar or of a kind this build does not know', () => {
+    const folder = {
+      kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
+    };
+    const read = (args: Record<string, unknown>) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, sessions: [
+      { ...agent('s1', null, { state: 'waiting_on_trust', line_code: 'waiting_on_trust' }), line_args: args },
+    ] }).sessions[0].line_args;
+    expect(read({ trust_folder: folder, more_folders: 2 })).toMatchObject({ trust_folder: folder, more_folders: 2 });
+    expect(read({ trust_folder: folder })).toMatchObject({ trust_folder: folder, more_folders: 0 });
+    expect(read({})).toMatchObject({ trust_folder: null, more_folders: 0 });
+    expect(read({ trust_folder: { ...folder, kind: 'library' }, more_folders: 1 }).trust_folder).toBeNull();
+    for (const malformed of [{ ...folder, answerable: 'yes' }, { ...folder, name: 7 }, 'mindsdb/anton']) {
+      expect(() => read({ trust_folder: malformed }), JSON.stringify(malformed)).toThrow(MalformedBody);
+    }
+    expect(() => read({ trust_folder: folder, more_folders: -1 })).toThrow(MalformedBody);
+  });
+
   it('reads the optional hand-off reference from older and current snapshots and rejects a malformed reference', () => {
     const read = (close_handoff: unknown) => parseInboxSnapshot({ epoch: 1, as_of_seq: 30, work_items: [{ ...workItem(1), close_handoff }] })
       .work_items[0].close_handoff;

@@ -2171,6 +2171,7 @@
     "question": {
       "title": "Confiar nestas pastas para o Claude Code?",
       "lead": "Os agentes do Claude Code da Factory trabalham nos repositórios e nas pastas extras de {project}. O Claude Code pergunta antes de trabalhar em uma pasta em que você não confiou, em toda sessão nova. Responda aqui uma vez só.",
+      "waitLead": "{agent} aguarda o Claude Code confiar nestas pastas. Salve suas respostas, e o Cowork inicia {agent} de novo no Terminal: com as pastas em que você confia e sem as outras.",
       "allows": "Confiar permite que o Claude Code, nessa pasta:",
       "allowsFiles": "leia, edite e execute os arquivos dela;",
       "allowsSettings": "carregue as configurações de {settings}, os hooks e as skills dela. Um hook executa o próprio código quando uma sessão começa.",
@@ -2185,8 +2186,10 @@
       "later": "Agora não",
       "trustAll": "Confiar em todas",
       "save": "Salvar respostas",
+      "saveAndStart": "Salvar e iniciar {agent} de novo",
       "changed": "Uma pasta desta lista não está mais no projeto, então o Cowork leu a lista de novo. Confira suas respostas e salve.",
-      "saveFailed": "Não foi possível salvar suas respostas. Tente de novo."
+      "saveFailed": "Não foi possível salvar suas respostas. Tente de novo.",
+      "readFailed": "Não foi possível ler as pastas deste projeto. Feche e clique em Responder de novo."
     },
     "insideLong": "Dentro de {repository}. O Claude Code confia em um repositório inteiro ou em nada, então pergunta sobre esta pasta a cada sessão.",
     "insideLongUnnamed": "Dentro de um repositório. O Claude Code confia em um repositório inteiro ou em nada, então pergunta sobre esta pasta a cada sessão.",

@@ -25,6 +25,13 @@ interface Read {
   readonly load: Exclude<ClaudeTrustLoad, { kind: 'off' | 'loading' }>;
 }
 
+/* Whether this window's answers reach Claude Code: a desktop window off
+   Windows, where desktop main records no lasting trust (recordClaudeTrust in
+   src/main/factory/claude-trust.ts skips it). */
+export function recordsClaudeTrust(): boolean {
+  return host.isElectron && host.getPlatform() !== 'win32';
+}
+
 /*
  * A Project's folders with what each one's row says, for the question, the
  * Repositories card and the Extra folders row. `active` is the caller's own
@@ -41,7 +48,7 @@ export function useClaudeTrust(projectId: string, { active, revision = 0 }: { ac
 } {
   const runs = active && host.isElectron;
   const version = useFactoryVersion({ enabled: runs });
-  const on = runs && servesFactoryApiMarker(version.result, CLAUDE_TRUST_MARKER) && host.getPlatform() !== 'win32';
+  const on = runs && servesFactoryApiMarker(version.result, CLAUDE_TRUST_MARKER) && recordsClaudeTrust();
   const [changes, setChanges] = useState(0);
   const [read, setRead] = useState<Read | null>(null);
 

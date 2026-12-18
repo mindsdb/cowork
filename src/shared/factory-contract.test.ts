@@ -4914,23 +4914,36 @@ describe('the Agents list contract with the sidecar', () => {
     ]);
   }, 30_000);
 
-  /* A usage limit's reset time rides on line_args.until. A field the window
-     doesn't read, or an until it can't parse, drops the time from the row's
-     line without an error. */
-  it.skipIf(!sidecar)("reads the paired sidecar's line arguments, a usage limit's reset time included", () => {
+  /* A usage limit's reset time rides on line_args.until, and the folder a
+     Claude Code agent waits to trust on trust_folder and more_folders, which
+     the sidecar leaves out when it names none. A field the window doesn't
+     read, or an until it can't parse, drops the time from the row's line
+     without an error. */
+  it.skipIf(!sidecar)("reads the paired sidecar's line arguments, a usage limit's reset time and a trust wait's folder included", () => {
+    const folder = {
+      kind: 'repository', target: 'res_1', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
+    } satisfies ClaudeTrustWaitFolder;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
       'from datetime import UTC, datetime',
+      'from cowork.factory.contract import ClaudeTrustWaitFolder',
       'from cowork.factory.session_state import LineArguments',
-      'print(LineArguments(until=datetime(2026, 12, 1, 15, tzinfo=UTC)).model_dump_json())',
-    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    const wire = JSON.parse(output) as LineArgs;
+      'folder = ClaudeTrustWaitFolder.model_validate(json.load(sys.stdin))',
+      'print(json.dumps([LineArguments(until=datetime(2026, 12, 1, 15, tzinfo=UTC)).model_dump(mode="json"),',
+      '                  LineArguments(trust_folder=folder, more_folders=2).model_dump(mode="json")]))',
+    ].join('\n')], { input: JSON.stringify(folder), encoding: 'utf8', timeout: 25_000 });
+    const [limit, waiting] = JSON.parse(output) as [Partial<LineArgs>, Partial<LineArgs>];
     const windowFields: Record<keyof LineArgs, true> = {
-      exit_code: true, background_tasks: true, recurring_crons: true, reason: true, until: true, cause: true,
+      exit_code: true, background_tasks: true, recurring_crons: true, reason: true, until: true, cause: true, trust_folder: true, more_folders: true,
     };
-    expect(Object.keys(wire).sort()).toEqual(Object.keys(windowFields).sort());
-    const row = agent('s1', null, { state: 'limit_reached', line_code: 'limit_reached', line_args: wire });
-    const [read] = parseInboxSnapshot(snapshot({ sessions: [row] })).sessions;
-    expect(read.line_args.until === null ? null : Date.parse(read.line_args.until)).toBe(Date.UTC(2026, 11, 1, 15));
+    expect([...new Set([...Object.keys(limit), ...Object.keys(waiting)])].sort()).toEqual(Object.keys(windowFields).sort());
+    const [limited, trusting] = parseInboxSnapshot(snapshot({ sessions: [
+      agent('s1', null, { state: 'limit_reached', line_code: 'limit_reached', line_args: limit as LineArgs }),
+      agent('s2', null, { state: 'waiting_on_trust', line_code: 'waiting_on_trust', line_args: waiting as LineArgs }),
+    ] })).sessions;
+    expect(limited.line_args.until === null ? null : Date.parse(limited.line_args.until)).toBe(Date.UTC(2026, 11, 1, 15));
+    expect([limited.line_args.trust_folder, limited.line_args.more_folders]).toEqual([null, 0]);
+    expect([trusting.line_args.trust_folder, trusting.line_args.more_folders]).toEqual([folder, 2]);
   }, 30_000);
 
   it.skipIf(!sidecar)("knows every cause the paired sidecar gives a wrap-up that didn't finish", () => {

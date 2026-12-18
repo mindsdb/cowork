@@ -2171,6 +2171,7 @@
     "question": {
       "title": "¿Confiar en estas carpetas para Claude Code?",
       "lead": "Los agentes de Claude Code de Factory trabajan en los repositorios y las carpetas adicionales de {project}. Claude Code pregunta antes de trabajar en una carpeta en la que no confías, en cada sesión nueva. Responde aquí una sola vez.",
+      "waitLead": "{agent} espera a que Claude Code confíe en estas carpetas. Guarda tus respuestas y Cowork iniciará {agent} de nuevo en su Terminal: con las carpetas en las que confías y sin las demás.",
       "allows": "Confiar permite a Claude Code, en esa carpeta:",
       "allowsFiles": "leer, editar y ejecutar sus archivos;",
       "allowsSettings": "cargar su configuración de {settings}, sus hooks y sus skills. Un hook ejecuta su propio código cuando empieza una sesión.",
@@ -2185,8 +2186,10 @@
       "later": "Ahora no",
       "trustAll": "Confiar en todas",
       "save": "Guardar respuestas",
+      "saveAndStart": "Guardar e iniciar {agent} de nuevo",
       "changed": "Una carpeta de esta lista ya no está en el proyecto, así que Cowork volvió a leer la lista. Revisa tus respuestas y guárdalas.",
-      "saveFailed": "No se pudieron guardar tus respuestas. Inténtalo de nuevo."
+      "saveFailed": "No se pudieron guardar tus respuestas. Inténtalo de nuevo.",
+      "readFailed": "No se pudieron leer las carpetas de este proyecto. Cierra esto y vuelve a pulsar Responder."
     },
     "insideLong": "Dentro de {repository}. Claude Code confía en un repositorio entero o en nada, así que pregunta por esta carpeta en cada sesión.",
     "insideLongUnnamed": "Dentro de un repositorio. Claude Code confía en un repositorio entero o en nada, así que pregunta por esta carpeta en cada sesión.",

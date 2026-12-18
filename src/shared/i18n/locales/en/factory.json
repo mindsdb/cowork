@@ -2171,6 +2171,7 @@
     "question": {
       "title": "Trust these folders for Claude Code?",
       "lead": "Factory’s Claude Code agents work in {project}’s repositories and extra folders. Claude Code asks before it works in a folder you haven’t trusted, in every new session. Answer once here instead.",
+      "waitLead": "{agent} waits for Claude Code to trust these folders. Save your answers, and Cowork starts {agent} again in its Terminal: with the folders you trust, and without the ones you don’t.",
       "allows": "Trust lets Claude Code, in that folder:",
       "allowsFiles": "read, edit and run its files;",
       "allowsSettings": "load its {settings} settings, hooks and skills. A hook runs its own code when a session starts.",
@@ -2185,8 +2186,10 @@
       "later": "Not now",
       "trustAll": "Trust all",
       "save": "Save answers",
+      "saveAndStart": "Save and start {agent} again",
       "changed": "A folder here is no longer in this project, so Cowork read the list again. Check your answers, then save them.",
-      "saveFailed": "Couldn’t save your answers. Try again."
+      "saveFailed": "Couldn’t save your answers. Try again.",
+      "readFailed": "Couldn’t read this project’s folders. Close this, then try Answer again."
     },
     "insideLong": "Inside {repository}. Claude Code trusts a whole repository or nothing, so it asks about this folder in each session.",
     "insideLongUnnamed": "Inside a repository. Claude Code trusts a whole repository or nothing, so it asks about this folder in each session.",

@@ -105,6 +105,8 @@
     "starting": "Iniciando…",
     "wrotePage": "Escribió una página: {title}",
     "waitingOnTrust": "Responde a la solicitud de confianza en su terminal",
+    "waitingToTrust": "Esperando para confiar en {folder}",
+    "waitingToTrustMore": "{count, plural, one {Esperando para confiar en {folder} y # carpeta más} other {Esperando para confiar en {folder} y # carpetas más}}",
     "waitingOnSetup": "Completa la configuración de Claude Code en su terminal",
     "waitingOnApproval": "Aprueba la configuración administrada de tu organización en su terminal",
     "waitingOutside": "Espera {reason}",

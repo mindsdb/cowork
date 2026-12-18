@@ -2171,6 +2171,7 @@
     "question": {
       "title": "要为 Claude Code 信任这些文件夹吗？",
       "lead": "Factory 的 Claude Code 智能体会在 {project} 的仓库和额外文件夹中工作。在你未信任的文件夹中工作之前，Claude Code 会在每个新会话中询问。请在这里一次性回答。",
+      "waitLead": "{agent} 正在等待 Claude Code 信任这些文件夹。保存你的回答后，Cowork 会在其终端中重新启动 {agent}：包含你信任的文件夹，不包含你不信任的文件夹。",
       "allows": "信任后，Claude Code 可以在该文件夹中：",
       "allowsFiles": "读取、编辑和运行其中的文件；",
       "allowsSettings": "加载其中的 {settings} 设置、钩子和技能。钩子会在会话开始时运行自己的代码。",
@@ -2185,8 +2186,10 @@
       "later": "暂不",
       "trustAll": "全部信任",
       "save": "保存回答",
+      "saveAndStart": "保存并重新启动 {agent}",
       "changed": "此列表中的一个文件夹已不在项目中，因此 Cowork 重新读取了列表。请检查你的回答，然后保存。",
-      "saveFailed": "无法保存你的回答。请重试。"
+      "saveFailed": "无法保存你的回答。请重试。",
+      "readFailed": "无法读取此项目的文件夹。请关闭后再次点击“回答”。"
     },
     "insideLong": "位于 {repository} 中。Claude Code 只能信任整个仓库，或者完全不信任，因此会在每个会话中询问此文件夹。",
     "insideLongUnnamed": "位于一个仓库中。Claude Code 只能信任整个仓库，或者完全不信任，因此会在每个会话中询问此文件夹。",

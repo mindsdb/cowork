@@ -773,6 +773,8 @@
       "linear_update": "{agent} möchte {target} in Linear aktualisieren"
     },
     "trust_pending": "Beantworte die Vertrauensabfrage im Terminal von {agent}",
+    "trustPendingFolder": "{agent} wartet darauf, {target} zu vertrauen",
+    "trustPendingFolders": "{count, plural, one {{agent} wartet darauf, {target} und # weiterem Ordner zu vertrauen} other {{agent} wartet darauf, {target} und # weiteren Ordnern zu vertrauen}}",
     "setup_pending": "Schließe die Einrichtung von Claude Code im Terminal von {agent} ab",
     "waiting": "{agent} wartet auf dich",
     "report": {

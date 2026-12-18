@@ -729,7 +729,12 @@ export interface FactoryLaunchBridge {
      step open. When this run holds no tab of the agent, as after a restart,
      `row` names the launch the agent row reads and the intent that row
      needs (StartAgainRow), and desktop main relaunches that launch with
-     that intent. An older shell reads no row and answers not_found. */
+     that intent. An older shell reads no row and answers not_found. On a
+     Claude Code tab whose agent waits on Claude Code's folder-trust prompt,
+     after the Save of the Project's trust question, it stops the tab and
+     starts the agent again, so the new trust is written before Claude Code
+     starts; desktop main reads the agent's row at the call, and answers
+     not_found once the agent no longer waits there. */
   startAgain?(sessionId: string, row?: StartAgainRow): Promise<ResumeResult>;
   /* Resumes an agent on its own conversation, in its newest launch
      (StoppedLaunch), whether or not this run holds a tab of it. Its one

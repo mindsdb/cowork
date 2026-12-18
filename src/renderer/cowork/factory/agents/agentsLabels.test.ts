@@ -5,8 +5,9 @@ import type { Translate } from '../inbox/inboxLabels';
 import { LINE_CODES, TOOLS_CAUSES, WRAP_UP_CAUSES, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
 import {
   agentTitle, costAlone, costCell, harnessLabel, lineTone, offersStop, offersStopNow, pickLine, recordsLine, rowLabel, rowStateTime,
-  stateLine, stateWord, stepText, STOP_LINES, stopLineAction, toolsLine, watchLine, workItemLabel, writtenPage,
+  stateLine, stateWord, stepText, STOP_LINES, stopLineAction, terminalPromptLine, toolsLine, trustWaitFolder, watchLine, workItemLabel, writtenPage,
 } from './agentsLabels';
+import type { ClaudeTrustWaitFolder } from '../../../../shared/factory-contract';
 
 const t = sharedTranslator('factoryAgents');
 const inbox = sharedTranslator('factoryInbox');
@@ -18,7 +19,7 @@ const today = (at: string) => `today, ${clock(at)}`;
    with the reset the sidecar sends in line_args.until. */
 const atLimit = (until: string | null, fields: Partial<InboxAgent> = {}) => agent('w1', '00000001-0000-4000-8000-000000000001', {
   state: 'limit_reached', line_code: 'limit_reached', state_since: minutesAgo(20), last_signal_at: minutesAgo(20),
-  line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until, cause: null }, ...fields,
+  line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until, cause: null, trust_folder: null, more_folders: 0 }, ...fields,
 });
 const RESET_TONIGHT = '2026-12-04T23:30:00Z';
 
@@ -461,7 +462,7 @@ describe('recordsLine', () => {
   it('says the records were deleted and what stays, under the line that says how the agent ended', () => {
     const failed = agent('f1', '00000001-0000-4000-8000-000000000001', {
       group: 'stopped', state: 'failed', line_code: 'failed_exit', records_deleted: true,
-      line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null },
+      line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null, trust_folder: null, more_folders: 0 },
     });
     expect(stateLine(t, inbox, failed, NOW, 'en')).toBe('Failed: it exited with code 1');
     expect(recordsLine(t, failed)).toBe('Records deleted · its findings and PRs stay');
@@ -495,7 +496,7 @@ describe("the lines of Stop's wrap-up", () => {
   const stopped = (fields: Partial<InboxAgent>) => agent('s1', '00000001-0000-4000-8000-000000000001', { group: 'stopped', state: 'stopped', state_since: stoppedAt, ...fields });
   const wrapUp = (cause: InboxAgent['line_args']['cause']) => stopped({
     line_code: 'stop_wrap_up_unfinished',
-    line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause },
+    line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause, trust_folder: null, more_folders: 0 },
   });
   const line = (row: InboxAgent) => stateLine(t, inbox, row, NOW, 'en');
 
@@ -655,5 +656,50 @@ describe('the page an Anton row names', () => {
     for (const harness of ['claude_code', 'codex_engine', 'codex_tab', null] as const) {
       expect(writtenPage(anton({ harness, line_code: 'working' })), String(harness)).toBeNull();
     }
+  });
+});
+
+describe('a Claude Code agent waiting on its folder-trust prompt', () => {
+  const ANTON: ClaudeTrustWaitFolder = {
+    kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
+  };
+  /* An extra folder inside a repository, which gets no lasting trust. */
+  const DOCS: ClaudeTrustWaitFolder = {
+    kind: 'extra_folder', target: '/Users/me/code/cowork/docs', name: 'docs', folder: '/Users/me/code/cowork/docs', library: false, working: false,
+    answerable: false,
+  };
+  const waiting = (fields: Partial<InboxAgent> = {}, trust_folder: ClaudeTrustWaitFolder | null = ANTON, more_folders = 0) => agent(
+    'n1', '00000001-0000-4000-8000-000000000001', {
+      group: 'needs_you', state: 'waiting_on_trust', line_code: 'waiting_on_trust', action_code: 'open_terminal', ...fields,
+      line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null, trust_folder, more_folders },
+    });
+  const line = (row: InboxAgent) => [stateLine(t, inbox, row, NOW, 'en'), terminalPromptLine(t, row)];
+
+  it('names the first folder it waits to trust, on its row and in its Chat', () => {
+    expect(line(waiting())).toEqual(['Waiting to trust mindsdb/anton', 'Waiting to trust mindsdb/anton']);
+  });
+
+  it('counts the folders it asks about after the first, in the locale’s plural', () => {
+    const cowork = { ...ANTON, name: 'mindsdb/cowork-server' };
+    expect(line(waiting({}, cowork, 2))).toEqual(Array(2).fill('Waiting to trust mindsdb/cowork-server and 2 more folders'));
+    expect(terminalPromptLine(t, waiting({}, cowork, 1))).toBe('Waiting to trust mindsdb/cowork-server and 1 more folder');
+  });
+
+  it("names a folder the Project's question can't answer by its path, since its name is only the last part", () => {
+    expect(line(waiting({}, DOCS))).toEqual(Array(2).fill('Waiting to trust /Users/me/code/cowork/docs'));
+  });
+
+  it("keeps today's line for a Claude Code row whose spawn named no folder, and for a Codex row", () => {
+    expect(line(waiting({}, null))).toEqual(Array(2).fill('Answer the trust prompt in its terminal'));
+    expect(line(waiting({ harness: 'codex_tab' }))).toEqual(Array(2).fill('Answer the trust prompt in its terminal'));
+    expect(trustWaitFolder(waiting({ harness: 'codex_tab' }))).toBeNull();
+  });
+
+  it('offers the folder only while the row waits on the trust prompt', () => {
+    expect(trustWaitFolder(waiting())).toEqual(ANTON);
+    expect(trustWaitFolder(waiting({ state: 'waiting_on_setup', line_code: 'waiting_on_setup' }))).toBeNull();
+    expect(terminalPromptLine(t, waiting({ state: 'waiting_on_setup', line_code: 'waiting_on_setup' }))).toBe('Finish Claude Code’s setup in its terminal');
+    expect(trustWaitFolder(null)).toBeNull();
+    expect(terminalPromptLine(t, null)).toBeNull();
   });
 });

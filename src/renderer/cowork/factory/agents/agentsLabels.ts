@@ -11,7 +11,9 @@ import { effortLabel } from '../../code/reasoning';
 import { formatResetTime, formatUsd } from '../../lib/usageWarnings';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { modelName } from '../agent/agentPage';
-import type { AgentLatestPage, SessionState } from '../../../../shared/factory-contract';
+import type { AgentLatestPage, ClaudeTrustWaitFolder, SessionState } from '../../../../shared/factory-contract';
+import { host } from '../../../platform/host';
+import { displayFolder } from '../../terminal/userTerminalLabels';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
 import { dateTitle, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, waitsElsewhere, type Translate } from '../inbox/inboxLabels';
@@ -129,7 +131,7 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
     case 'ended_by_user': return t('line.endedByUser');
     case 'waiting_on_trust':
     case 'waiting_on_setup':
-    case 'waiting_on_approval': return terminalPromptLine(t, agent.line_code);
+    case 'waiting_on_approval': return terminalPromptLine(t, agent);
     case 'waiting_outside': {
       if (!args.reason) return null;
       const left = args.until ? (Date.parse(args.until) - now) / 1000 : 0;
@@ -252,12 +254,36 @@ export function writtenPage(agent: InboxAgent): AgentLatestPage | null {
 /* The lines that send the user to a prompt in the agent's terminal. */
 const TERMINAL_PROMPT_LINES: ReadonlySet<LineCode> = new Set(['waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval']);
 
+/* What a terminal prompt's line reads of an agent's row. */
+export type PromptRow = Pick<InboxAgent, 'harness' | 'line_code' | 'line_args'>;
+
+/* The first folder a Claude Code agent waits to trust at Claude Code's
+   folder-trust prompt (line_args.trust_folder), or null for any other row,
+   a Codex row's trust step and a Claude Code row whose spawn named no folder
+   among them. */
+export function trustWaitFolder(row: PromptRow | null): ClaudeTrustWaitFolder | null {
+  return row !== null && row.harness === 'claude_code' && row.line_code === 'waiting_on_trust' ? row.line_args.trust_folder : null;
+}
+
+/* "Waiting to trust mindsdb/anton", or "… and 2 more folders". A folder the
+   Project's trust question can't answer reads as its path, since its name is
+   only the path's last part. */
+function trustWaitLine(t: Translate, folder: ClaudeTrustWaitFolder, more: number): string {
+  const name = folder.answerable ? folder.name : displayFolder(folder.folder, host.homeDir);
+  return more > 0 ? t('line.waitingToTrustMore', { folder: name, count: more }) : t('line.waitingToTrust', { folder: name });
+}
+
 /* The state line of an agent that waits on a prompt in its terminal that
    opens no ask, as the Agents row and the agent's Chat show it; null for any
-   other line. `t` is the `factoryAgents` translator. */
-export function terminalPromptLine(t: Translate, lineCode: LineCode | null): string | null {
-  switch (lineCode) {
-    case 'waiting_on_trust': return t('line.waitingOnTrust');
+   other line. A Claude Code agent at its folder-trust prompt names the
+   folder (trustWaitFolder). `t` is the `factoryAgents` translator. */
+export function terminalPromptLine(t: Translate, row: PromptRow | null): string | null {
+  if (row === null) return null;
+  switch (row.line_code) {
+    case 'waiting_on_trust': {
+      const folder = trustWaitFolder(row);
+      return folder ? trustWaitLine(t, folder, row.line_args.more_folders) : t('line.waitingOnTrust');
+    }
     case 'waiting_on_setup': return t('line.waitingOnSetup');
     case 'waiting_on_approval': return t('line.waitingOnApproval');
     default: return null;

@@ -81,6 +81,11 @@ vi.mock('../../../platform/host', async actual => ({
     },
   },
 }));
+/* Answer's gate stands in as the folder's own answerable flag: a desktop
+   window off Windows (ClaudeTrustWait.test.tsx tests the rest). */
+vi.mock('../projects/ClaudeTrustWait', () => ({
+  answersTrustWait: (folder: { answerable: boolean } | null) => folder?.answerable === true,
+}));
 vi.mock('./AntonAgentChat', () => ({
   AntonAgentChat: ({ sessionId, name, ended, stopped, projectedQuestionIds }: { sessionId: string; name: string; ended: boolean; stopped: boolean; projectedQuestionIds: string[] }) =>
     <div data-testid="anton-chat" data-projected-questions={projectedQuestionIds.join(',')} data-conversation={sessionId} data-ended={ended} data-stopped={stopped}>{name}</div>,
@@ -97,9 +102,9 @@ vi.mock('./EngineAgentChat', () => ({
    note's Open Terminal link and its footer, the composer, which stands in as
    its own props. */
 vi.mock('./HostedAgentChat', () => ({
-  HostedAgentChat: ({ sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, recordsDeleted, store, active, onOpenTerminal, footer }: HostedAgentChatProps) =>
+  HostedAgentChat: ({ sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, trustWait, recordsDeleted, store, active, onOpenTerminal, footer }: HostedAgentChatProps) =>
     <div data-testid="hosted-chat" data-session={sessionId} data-harness={harness} data-agent={agentName} data-watch={String(watchLevel)}
-      data-watch-cause={String(watchCause)}
+      data-watch-cause={String(watchCause)} data-trust-wait={trustWait ? `${trustWait.projectId}:${trustWait.folder.target}` : 'null'}
       data-records-deleted={String(recordsDeleted)} data-store={store ? `${store.epoch}:${store.as_of_seq}` : 'null'} data-active={String(active)}>
       {terminalPrompt !== null && <p>{terminalPrompt}</p>}
       <button type="button" onClick={onOpenTerminal}>Open the Terminal from a Chat note</button>
@@ -1284,6 +1289,23 @@ describe("a hosted Claude Code agent's page", () => {
     await userEvent.click(within(chat).getByRole('button', { name: 'Open the Terminal from a Chat note' }));
     expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByTestId('terminal')).toBeVisible();
+  });
+
+  it("names the folder a Claude Code agent waits to trust to its Chat, with Answer's folder where the Project's question answers it", () => {
+    const folder = {
+      kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
+    } as const;
+    const waiting = (trust_folder: typeof folder | { readonly answerable: false } & Omit<typeof folder, 'answerable'>) => ({
+      ...agentRow, state: 'waiting_on_trust' as const, group: 'needs_you' as const, line_code: 'waiting_on_trust' as const, watch_level: 'agent_list',
+      line_args: { ...agentRow.line_args, trust_folder, more_folders: 2 },
+    });
+    const view = render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [waiting(folder)] }))} receipt={AGENT} />);
+    const chat = screen.getByTestId('hosted-chat');
+    expect(within(chat).getByText('Waiting to trust mindsdb/anton and 2 more folders')).toBeVisible();
+    expect(chat).toHaveAttribute('data-trust-wait', `${agentRow.project_id}:res_anton`);
+    view.rerender(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [waiting({ ...folder, answerable: false })] }))}
+      receipt={AGENT} />);
+    expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', 'null');
   });
 
   it('gives its Chat no terminal prompt line for any other state', () => {

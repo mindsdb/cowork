@@ -2171,6 +2171,7 @@
     "question": {
       "title": "Faire confiance à ces dossiers pour Claude Code ?",
       "lead": "Les agents Claude Code de Factory travaillent dans les dépôts et les dossiers supplémentaires de {project}. Claude Code demande, à chaque nouvelle session, avant de travailler dans un dossier auquel vous n’avez pas fait confiance. Répondez plutôt une fois ici.",
+      "waitLead": "{agent} attend que Claude Code fasse confiance à ces dossiers. Enregistrez vos réponses, et Cowork relance {agent} dans son Terminal : avec les dossiers auxquels vous faites confiance, et sans les autres.",
       "allows": "La confiance permet à Claude Code, dans ce dossier, de :",
       "allowsFiles": "lire, modifier et exécuter ses fichiers ;",
       "allowsSettings": "charger ses réglages {settings}, ses hooks et ses skills. Un hook exécute son propre code au démarrage d’une session.",
@@ -2185,8 +2186,10 @@
       "later": "Pas maintenant",
       "trustAll": "Faire confiance à tous",
       "save": "Enregistrer les réponses",
+      "saveAndStart": "Enregistrer et relancer {agent}",
       "changed": "Un dossier de cette liste ne fait plus partie du projet, donc Cowork a relu la liste. Vérifiez vos réponses, puis enregistrez-les.",
-      "saveFailed": "Impossible d’enregistrer vos réponses. Réessayez."
+      "saveFailed": "Impossible d’enregistrer vos réponses. Réessayez.",
+      "readFailed": "Impossible de lire les dossiers de ce projet. Fermez cette fenêtre, puis cliquez à nouveau sur Répondre."
     },
     "insideLong": "Dans {repository}. Claude Code fait confiance à un dépôt entier ou à rien, donc il demande pour ce dossier à chaque session.",
     "insideLongUnnamed": "Dans un dépôt. Claude Code fait confiance à un dépôt entier ou à rien, donc il demande pour ce dossier à chaque session.",

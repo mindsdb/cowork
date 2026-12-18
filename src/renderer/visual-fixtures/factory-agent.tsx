@@ -381,7 +381,7 @@ function ChatStates() {
           <div className="chat-states__head"><b>{panel.title}</b><span>{panel.rule}</span></div>
           <div className="chat-states__body">
             <HostedAgentChat sessionId={`state-${panel.id}`} harness={panel.harness ?? 'claude_code'} agentName="Build"
-              watchLevel={panel.watchLevel ?? 'full'} watchCause={null} terminalPrompt={null} recordsDeleted={false} store={null} active onOpenTerminal={() => {}} />
+              watchLevel={panel.watchLevel ?? 'full'} watchCause={null} terminalPrompt={null} trustWait={null} recordsDeleted={false} store={null} active onOpenTerminal={() => {}} />
           </div>
         </div>)}
       </div>

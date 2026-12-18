@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 
 vi.mock('../../../platform/host', async (original) => ({
   ...await original<typeof import('../../../platform/host')>(),
@@ -8,6 +8,7 @@ vi.mock('../../../platform/host', async (original) => ({
 }));
 
 import type { ClaudeTrustAnswer, ClaudeTrustTarget } from '../../../../shared/factory-contract';
+import type { ResumeResult } from '../../../../shared/factory-launch';
 import { ClaudeTrustError, type ClaudeTrustRow, type ClaudeTrustState } from './claudeTrust';
 import { ClaudeTrustQuestion } from './ClaudeTrustQuestion';
 
@@ -124,5 +125,119 @@ describe('ClaudeTrustQuestion', () => {
     expect(within(dialog).getByText(
       'Inside a repository. Claude Code trusts a whole repository or nothing, so it asks about this folder in each session.',
     )).toBeVisible();
+  });
+});
+
+/* Opened from Build's row while Build waits on Claude Code's folder-trust prompt. */
+describe("ClaudeTrustQuestion's wait form", () => {
+  const SAVE = 'Save and start Build again';
+
+  function showWait({ rows = [row(API), row(WEB)], readFailure = null, onSave = vi.fn<(answers: readonly ClaudeTrustAnswer[]) => Promise<void>>(async () => undefined), startAgain }: {
+    rows?: ClaudeTrustRow[];
+    readFailure?: 'failed' | 'gone' | null;
+    onSave?: Mock<(answers: readonly ClaudeTrustAnswer[]) => Promise<void>>;
+    startAgain: () => Promise<ResumeResult>;
+  }) {
+    const onClose = vi.fn();
+    const onStale = vi.fn();
+    render(<ClaudeTrustQuestion wait={{ agent: 'Build', startAgain }} rows={rows} readFailure={readFailure}
+      onSave={onSave} onStale={onStale} onClose={onClose} />);
+    return { onSave, onClose, onStale, dialog: screen.getByRole('dialog', { name: 'Trust these folders for Claude Code?' }) };
+  }
+
+  const answerAll = async (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) => {
+    await user.click(within(dialog).getByRole('button', { name: 'Trust all' }));
+    await user.click(within(dialog).getByRole('button', { name: SAVE }));
+  };
+
+  it('says the agent waits, names it on Save, and leaves out the footer the Project form shows', () => {
+    const { dialog } = showWait({ startAgain: vi.fn() });
+    expect(within(dialog).getByText(
+      'Build waits for Claude Code to trust these folders. Save your answers, and Cowork starts Build again in its Terminal: '
+      + 'with the folders you trust, and without the ones you don’t.',
+    )).toBeVisible();
+    expect(within(dialog).getByRole('button', { name: SAVE })).toBeDisabled();
+    expect(within(dialog).queryByText(/Cowork writes a Trust into Claude Code’s settings/)).toBeNull();
+  });
+
+  it('saves the answers, then starts the agent again once, and closes once it started', async () => {
+    const user = userEvent.setup();
+    const order: string[] = [];
+    const onSave = vi.fn(async () => { order.push('save'); });
+    const startAgain = vi.fn(async (): Promise<ResumeResult> => { order.push('start'); return { ok: true }; });
+    const { dialog, onClose } = showWait({ onSave, startAgain });
+    await answerAll(user, dialog);
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(order).toEqual(['save', 'start']);
+    expect(onSave).toHaveBeenCalledWith([
+      { kind: 'repository', target: 'api-1', trusted: true }, { kind: 'repository', target: 'web-1', trusted: true },
+    ]);
+  });
+
+  it('starts nothing after a refused save, and reads the list again', async () => {
+    const user = userEvent.setup();
+    const startAgain = vi.fn(async (): Promise<ResumeResult> => ({ ok: true }));
+    const { dialog, onClose, onStale } = showWait({ onSave: vi.fn().mockRejectedValue(new ClaudeTrustError('refused')), startAgain });
+    await answerAll(user, dialog);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('A folder here is no longer in this project');
+    expect(onStale).toHaveBeenCalledOnce();
+    expect(startAgain).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('shows a refused Start again with no Retry, keeps the answers saved, and starts nothing more', async () => {
+    const user = userEvent.setup();
+    const startAgain = vi.fn(async (): Promise<ResumeResult> => ({ ok: false, reason: 'not_found' }));
+    const { dialog, onSave, onClose } = showWait({ startAgain });
+    await answerAll(user, dialog);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t start this agent.');
+    expect(within(dialog).queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: SAVE })).toBeDisabled();
+    expect([onSave.mock.calls.length, startAgain.mock.calls.length, onClose.mock.calls.length]).toEqual([1, 1, 0]);
+  });
+
+  it('names both folders of a Start again that a Library folder over a config folder stopped', async () => {
+    const user = userEvent.setup();
+    const overlap = { libraryFolder: '/Users/me/pages', configFolder: '/Users/me/pages/.claude' };
+    const { dialog } = showWait({ startAgain: async () => ({ ok: false, reason: 'library_folder_overlaps_config', overlap }) });
+    await answerAll(user, dialog);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('~/pages/.claude');
+  });
+
+  it("offers Retry when desktop main couldn't read the agent, which starts it again without saving again", async () => {
+    const user = userEvent.setup();
+    const startAgain = vi.fn<() => Promise<ResumeResult>>()
+      .mockResolvedValueOnce({ ok: false, reason: 'unavailable' }).mockResolvedValueOnce({ ok: true });
+    const { dialog, onSave, onClose } = showWait({ startAgain });
+    await answerAll(user, dialog);
+    await user.click(await within(dialog).findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect([onSave.mock.calls.length, startAgain.mock.calls.length]).toEqual([1, 2]);
+  });
+
+  it('says a Start again that threw failed, with no Retry', async () => {
+    const user = userEvent.setup();
+    const { dialog, onClose } = showWait({ startAgain: async () => { throw new Error('IPC gone'); } });
+    await answerAll(user, dialog);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t start this agent.');
+    expect(within(dialog).queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('starts the agent again with no save when every folder already has an answer', async () => {
+    const user = userEvent.setup();
+    const startAgain = vi.fn(async (): Promise<ResumeResult> => ({ ok: true }));
+    const { dialog, onSave, onClose } = showWait({ rows: [row(API, { kind: 'trusted' })], startAgain });
+    await user.click(within(dialog).getByRole('button', { name: SAVE }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(onSave).not.toHaveBeenCalled();
+    expect(startAgain).toHaveBeenCalledOnce();
+  });
+
+  it("says the Project's folders couldn't be read, and keeps Save off", () => {
+    const startAgain = vi.fn();
+    const { dialog } = showWait({ rows: [], readFailure: 'failed', startAgain });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t read this project’s folders. Close this, then try Answer again.');
+    expect(within(dialog).getByRole('button', { name: SAVE })).toBeDisabled();
   });
 });
