@@ -50,7 +50,7 @@ describe('follow', () => {
 });
 
 describe('a request\'s answer', () => {
-  const refusal = (status, body) => ({ ok: false, status, json: async () => body });
+  const refusal = (status, body) => new Response(JSON.stringify(body), { status });
 
   it('is the doc it read, asked for as JSON', async () => {
     api.authFetch.mockResolvedValue({ ok: true, json: async () => ({ doc: { rev: 5 } }) });
@@ -68,13 +68,13 @@ describe('a request\'s answer', () => {
 
   it('reads a refusal given as plain words', async () => {
     api.authFetch.mockResolvedValue(refusal(404, { detail: 'Doc not found' }));
-    await expect(fetchDoc('p1', 'a1')).rejects.toMatchObject({ message: 'Doc not found', status: 404, code: undefined });
+    await expect(fetchDoc('p1', 'a1')).rejects.toMatchObject({ message: 'Doc not found', status: 404, code: null });
   });
 
   it('names the status when the server says nothing readable', async () => {
     api.authFetch.mockResolvedValue(refusal(409, { detail: { code: 'stale' } }));
     await expect(fetchDoc('p1', 'a1')).rejects.toMatchObject({ message: 'Doc request failed (409)', status: 409, code: 'stale' });
-    api.authFetch.mockResolvedValue({ ok: false, status: 502, json: async () => { throw new SyntaxError('not JSON'); } });
+    api.authFetch.mockResolvedValue(new Response('<html>Bad gateway</html>', { status: 502 }));
     await expect(fetchDoc('p1', 'a1')).rejects.toMatchObject({ message: 'Doc request failed (502)', status: 502, detail: null });
   });
 
@@ -177,7 +177,7 @@ describe('version history', () => {
   });
 
   it('carries a refusal, as every doc request does', async () => {
-    api.authFetch.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({ detail: { code: 'no_version', message: 'not kept' } }) });
+    api.authFetch.mockResolvedValueOnce(new Response(JSON.stringify({ detail: { code: 'no_version', message: 'not kept' } }), { status: 404 }));
     await expect(fetchDocVersion('p1', 'a1', 99)).rejects.toMatchObject({ status: 404, code: 'no_version', message: 'not kept' });
   });
 });
@@ -213,7 +213,7 @@ describe('saved doc themes', () => {
 
   it('gives the server\'s reason for a refused save', async () => {
     api.authFetch.mockResolvedValue({
-      ok: false, status: 409, json: async () => ({ detail: { code: 'name_taken', message: 'You already have a theme named Night.' } }),
+      ok: false, status: 409, text: async () => JSON.stringify({ detail: { code: 'name_taken', message: 'You already have a theme named Night.' } }),
     });
     await expect(createDocTheme(THEME)).rejects.toMatchObject({ status: 409, code: 'name_taken', message: 'You already have a theme named Night.' });
   });
@@ -221,7 +221,7 @@ describe('saved doc themes', () => {
   it.each([
     [409, 'name_reserved'], [409, 'limit_reached'], [403, 'no_person'], [404, 'not_found'], [422, 'invalid_theme'],
   ])('passes a %i refusal on with its code %s', async (status, code) => {
-    api.authFetch.mockResolvedValue({ ok: false, status, json: async () => ({ detail: { code, message: `refused: ${code}` } }) });
+    api.authFetch.mockResolvedValue(new Response(JSON.stringify({ detail: { code, message: `refused: ${code}` } }), { status }));
     await expect(code === 'not_found' ? deleteDocTheme('th_9') : createDocTheme(THEME))
       .rejects.toMatchObject({ status, code, message: `refused: ${code}` });
   });

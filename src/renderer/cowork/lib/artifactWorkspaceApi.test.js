@@ -279,7 +279,7 @@ describe('createDraftLink', () => {
     authFetch.mockResolvedValueOnce({
       ok: false,
       status: 404,
-      json: () => Promise.resolve({ detail: 'Draft links are not available' }),
+      text: () => Promise.resolve(JSON.stringify({ detail: 'Draft links are not available' })),
     });
 
     await expect(createDraftLink('proj-1', '7db94eb8f0a54c7e9c1d2b3a4f5e6d70')).rejects.toMatchObject({
@@ -321,7 +321,7 @@ describe('loadArtifactAudience', () => {
 describe('workspace request errors', () => {
   const ARTIFACT = { id: '7db94eb8f0a54c7e9c1d2b3a4f5e6d70', projectId: 'proj-1' };
   const refuse = (status, body) => {
-    authFetch.mockResolvedValueOnce({ ok: false, status, json: () => Promise.resolve(body) });
+    authFetch.mockResolvedValueOnce({ ok: false, status, text: () => Promise.resolve(JSON.stringify(body)) });
   };
 
   it('puts a structured detail code on the error', async () => {
@@ -394,7 +394,7 @@ describe('artifact stats routes', () => {
     authFetch.mockResolvedValueOnce({
       ok: false,
       status: 409,
-      json: async () => ({
+      text: async () => JSON.stringify({
         detail: { code: 'stats_owned_by_other_account', message: 'Published under another account.' },
       }),
     });
@@ -431,7 +431,7 @@ describe('artifact stats routes', () => {
     authFetch.mockResolvedValueOnce({
       ok: false,
       status: 402,
-      json: async () => ({ detail: { code: 'credits_required', message: 'Add credits to collect viewer analytics.' } }),
+      text: async () => JSON.stringify({ detail: { code: 'credits_required', message: 'Add credits to collect viewer analytics.' } }),
     });
 
     const err = await setArtifactTracking(ARTIFACT, true).catch((e) => e);
@@ -507,7 +507,7 @@ describe('requestArtifactExport', () => {
   });
 
   it('carries the status of a refusal on the error', async () => {
-    authFetch.mockResolvedValueOnce({ ok: false, status: 429, json: () => Promise.resolve({ detail: 'busy' }) });
+    authFetch.mockResolvedValueOnce({ ok: false, status: 429, text: () => Promise.resolve(JSON.stringify({ detail: 'busy' })) });
 
     await expect(requestArtifactExport(`/api/v1/artifacts/drafts/proj-1/${ARTIFACT_ID}/report.md`, 'docx'))
       .rejects.toMatchObject({ status: 429 });

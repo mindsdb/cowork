@@ -5,6 +5,7 @@ const hostMock = vi.hoisted(() => ({
 }));
 
 vi.mock('../../platform/host', () => ({
+  host: { isWeb: false },
   getApiOrigin: () => 'http://127.0.0.1:26866',
   isElectron: true,
   serverStart: hostMock.serverStart,
@@ -176,7 +177,7 @@ describe('coding API boundary', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: false,
       status: 409,
-      json: async () => ({ detail: 'Handoff stopped before changing the source' }),
+      text: async () => JSON.stringify({ detail: 'Handoff stopped before changing the source' }),
     })));
     await expect(codingApi.apply('task-1')).rejects.toMatchObject({
       message: 'Handoff stopped before changing the source',
@@ -189,7 +190,7 @@ describe('coding API boundary', () => {
       ok: false,
       status: 409,
       headers: new Headers({ 'X-MindsHub-Error-Code': 'git_identity_missing' }),
-      json: async () => ({ detail: 'Git needs your name and email before it can commit on this computer.' }),
+      text: async () => JSON.stringify({ detail: 'Git needs your name and email before it can commit on this computer.' }),
     })));
 
     const failure = await codingApi.commit('task-1', 'Prepare change').catch((reason: unknown) => reason);
@@ -204,7 +205,7 @@ describe('coding API boundary', () => {
       ok: false,
       status: 409,
       headers: new Headers({ 'X-MindsHub-Error-Code': 'not_a_repository', 'X-MindsHub-Error-Folder': 'Caf%C3%A9' }),
-      json: async () => ({ detail: 'Café: This folder isn\'t a Git repository. Initialize Git to use a Worktree' }),
+      text: async () => JSON.stringify({ detail: 'Café: This folder isn\'t a Git repository. Initialize Git to use a Worktree' }),
     })));
     await expect(codingApi.create({ project_id: 'p1', prompt: 'Go' })).rejects.toMatchObject({
       message: 'Café isn’t a Git repository. Initialize Git to use a Worktree.',
@@ -215,7 +216,7 @@ describe('coding API boundary', () => {
       ok: false,
       status: 409,
       headers: new Headers({ 'X-MindsHub-Error-Code': 'some_future_reason' }),
-      json: async () => ({ detail: 'A reason this UI predates' }),
+      text: async () => JSON.stringify({ detail: 'A reason this UI predates' }),
     })));
     await expect(codingApi.create({ project_id: 'p1', prompt: 'Go' })).rejects.toMatchObject({
       message: 'A reason this UI predates',
@@ -226,7 +227,7 @@ describe('coding API boundary', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: false,
       status: 404,
-      json: async () => ({ detail: 'Not Found' }),
+      text: async () => JSON.stringify({ detail: 'Not Found' }),
     })));
 
     await expect(codingApi.projects()).rejects.toThrow(

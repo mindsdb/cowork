@@ -9,16 +9,11 @@ export const BASE: string;
 /** A connection muted for one chat or task; a database is named by id, and one shared with the person says so. */
 export type DisabledConnection = { engine: string; name: string; datasource_id?: number; shared?: true };
 
-/**
- * fetch() wrapper that attaches the Keycloak Bearer token in web mode (Electron
- * injects the loopback token in main). Use for any direct call to the server.
- */
-export function authFetch(url: string, options?: RequestInit): Promise<Response>;
-export const UI_LOCALE_HEADER: 'X-Cowork-UI-Locale';
-export function withUiLocale<T extends RequestInit>(options?: T): T;
-
-/** The bound a plain JSON request opts into on a "server may be dead" path. */
-export const SHORT_REQUEST_TIMEOUT_MS: number;
+// The transport and reader, declared in lib/request.d.ts.
+export type { RefusalError, ReadJsonOptions } from './lib/request';
+export {
+  authFetch, readJson, responseError, withUiLocale, UI_LOCALE_HEADER, SHORT_REQUEST_TIMEOUT_MS,
+} from './lib/request';
 
 /** A request's optional deadline; when it passes, the request aborts. */
 export interface RequestTimeout {
