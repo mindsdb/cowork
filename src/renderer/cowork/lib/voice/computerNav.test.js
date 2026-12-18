@@ -81,7 +81,7 @@ describe('needsConfirmation', () => {
 
 describe('confirmQuestion', () => {
   it.each([
-    ['Call', { contact: 'Alejandro Torres' }, 'zoom.us', 'Call Alejandro Torres?'],
+    ['Call', { contact: 'Sam Rivera' }, 'zoom.us', 'Call Sam Rivera?'],
     ['Meet', { contact: 'Ana' }, 'zoom.us', 'Meet Ana?'],
     ['Send', { to: 'Bo' }, 'Mail', 'Send to Bo?'],
     ['Delete Note', {}, 'Notes', 'Delete Note in Notes?'],
@@ -582,5 +582,11 @@ describe('the stuck ladder (ENG-5770)', () => {
     await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
     t.stop();
     expect((await running).status).toBe('stopped');
+  });
+
+  it("ends plainly on a server without the step loop (404)", async () => {
+    const decide = vi.fn(async () => { throw Object.assign(new Error('Not Found'), { status: 404 }); });
+    const final = await runComputerTask(task(), { nav: fakeNav(), decide, frames: false });
+    expect(final).toMatchObject({ status: 'failed', note: "This server can't run steps on the computer yet." });
   });
 });

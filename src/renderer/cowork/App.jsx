@@ -5913,7 +5913,9 @@ function AppCore() {
       return 'Hanging up once your answer is said: say only a brief goodbye, or nothing.';
     },
   };
-  operateFromCallRef.current = (request) => runOperator({
+  operateFromCallRef.current = (request) => {
+    let serverDetail = '';
+    return runOperator({
     request,
     history: voiceHistoryRef.current,
     snapshot: () => describeScreen({
@@ -5933,12 +5935,16 @@ function AppCore() {
       work: describeWork({ tasks: tasksRef.current, currentTask: callScreenRef.current.currentTask }),
     }) : null,
     actions: callActions,
+    // The server split it already (#1419: a look's answer and its detail).
+    onDetail: (detail) => { serverDetail = detail; },
   }).then((said) => {
+    if (serverDetail) { setCallDetail(serverDetail); return said; }
     // Spoken short; the whole of a long answer shows on screen.
     const { spoken, detail } = splitAnswer(said);
     setCallDetail(detail);
     return spoken;
   });
+  };
   // The current task's project's tasks, for the browser pane's list of the
   // project's browsers (ENG-4138, prototype).
   const projectTasksForBrowsers = useMemo(() => {

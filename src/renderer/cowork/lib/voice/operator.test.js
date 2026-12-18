@@ -304,6 +304,13 @@ describe('the screen and a look at it (ENG-5770)', () => {
     expect(history.find((m) => m.role === 'tool').content).toMatch(/The frontmost window, in Notes\./);
   });
 
+  it("hands on the server's detail for a look's answer, and says its short part", async () => {
+    const onDetail = vi.fn();
+    const operate = vi.fn().mockResolvedValueOnce({ content: 'A sales chart, up in Q3.', detail: 'Q1 10, Q2 12, Q3 18.', tool_calls: [] });
+    expect(await runOperator({ request: 'what is this chart?', history: [], snapshot: () => '', operate, onDetail, actions: {} })).toBe('A sales chart, up in Q3.');
+    expect(onDetail).toHaveBeenCalledWith('Q1 10, Q2 12, Q3 18.');
+  });
+
   it('a word result stays words', () => {
     expect(toolContent('Opened Zoom.')).toBe('Opened Zoom.');
     expect(toolContent(undefined)).toBe('Done.');

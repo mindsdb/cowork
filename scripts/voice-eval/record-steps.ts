@@ -60,7 +60,13 @@ const TREES = process.env.VOICE_EVAL_TREES || '';
 const FRAMES = process.env.VOICE_EVAL_FRAMES || '';
 
 // ---- personal content -----------------------------------------------------
-const PERSONAL = [/jorge/i, /torres/i, /maldonado/i, /@gmail/i];
+// Names to redact from the dataset: the recording person's own, given at run
+// time (VOICE_EVAL_REDACT="first,last"), never written here; and any webmail address.
+const escape = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const PERSONAL = [
+  ...(process.env.VOICE_EVAL_REDACT || '').split(',').map((w) => w.trim()).filter(Boolean).map((w) => new RegExp(escape(w), 'i')),
+  /@(gmail|icloud|me|outlook|hotmail|yahoo)\.com/i,
+];
 const scrub = (text: string) => PERSONAL.reduce((t, re) => t.replace(new RegExp(re.source, 'gi'), '[name]'), text);
 
 // ---- web: a throwaway Chrome over CDP ------------------------------------

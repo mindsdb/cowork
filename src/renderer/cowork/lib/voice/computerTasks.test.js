@@ -23,16 +23,16 @@ function setup(decide) {
 describe('createComputerTasks', () => {
   it('call_contact starts the executor on a Zoom call goal and answers at once', async () => {
     const { tasks, nav } = setup(vi.fn().mockResolvedValueOnce(call('click', { target: 'c1' })).mockResolvedValue(call('done')));
-    const said = tasks.callContact({ name: 'Alejandro' });
-    expect(said).toMatch(/^Started on the computer in zoom.us: start a Zoom video call with Alejandro\./);
+    const said = tasks.callContact({ name: 'Sam' });
+    expect(said).toMatch(/^Started on the computer in zoom.us: start a Zoom video call with Sam\./);
     const t = tasks.current();
-    expect(t.get().objective).toMatchObject({ app: 'zoom.us', inputs: { contact: 'Alejandro' } });
+    expect(t.get().objective).toMatchObject({ app: 'zoom.us', inputs: { contact: 'Sam' } });
     // A call waits for the person before its click.
     await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
     expect(nav.mock.calls.some((c) => c[0] === 'act_body')).toBe(false);
-    expect(tasks.state()).toMatchObject({ status: 'waiting_confirm', note: 'Meet Alejandro?' });
+    expect(tasks.state()).toMatchObject({ status: 'waiting_confirm', note: 'Meet Sam?' });
     // The operator's confirmed call resumes it.
-    expect(tasks.operate({ goal: 'start a Zoom video call with Alejandro', confirmed: true })).toBe('Confirmed: going ahead.');
+    expect(tasks.operate({ goal: 'start a Zoom video call with Sam', confirmed: true })).toBe('Confirmed: going ahead.');
     await vi.waitFor(() => expect(nav).toHaveBeenCalledWith('act_body', expect.objectContaining({ confirmed: true })));
     await vi.waitFor(() => expect(t.get().status).toBe('done'));
     expect(tasks.state()).toBeNull();
@@ -40,7 +40,7 @@ describe('createComputerTasks', () => {
 
   it("an operator's confirmed: true at the start skips nothing: the risky click still asks, once", async () => {
     const { tasks, nav } = setup(vi.fn().mockResolvedValueOnce(call('click', { target: 'c1' })).mockResolvedValue(call('done')));
-    tasks.callContact({ name: 'Alejandro', confirmed: true });
+    tasks.callContact({ name: 'Sam', confirmed: true });
     const t = tasks.current();
     await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
     expect(nav.mock.calls.some((c) => c[0] === 'act_body')).toBe(false);

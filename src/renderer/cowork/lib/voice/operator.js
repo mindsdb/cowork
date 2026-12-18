@@ -47,7 +47,7 @@ function asCall(call) {
  * `{ now: true }` and the request ends there, with nothing to say.
  */
 export async function runOperator({
-  request, history, snapshot, widgets = null, taskState = null, context = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
+  request, history, snapshot, widgets = null, taskState = null, context = null, onDetail = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
 }) {
   const exchange = [{ role: 'user', content: fitRequest(request) }];
   const settle = (said) => {
@@ -64,7 +64,11 @@ export async function runOperator({
     else if (taskState) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState() || undefined);
     else turn = await (widgets ? operate(messages, snapshot(), widgets()) : operate(messages, snapshot()));
     const calls = turn?.tool_calls || [];
-    if (!calls.length) return settle(String(turn?.content || '').trim() || 'Done.');
+    if (!calls.length) {
+      // The server's longer answer (a look at the screen), for showing, not saying.
+      if (turn?.detail) onDetail?.(String(turn.detail));
+      return settle(String(turn?.content || '').trim() || 'Done.');
+    }
     const decided = turn.route === 'decision';
     exchange.push({ role: 'assistant', content: turn.content || '', tool_calls: calls.map(asCall) });
     // One at a time: an action can depend on the one before (create, then move).

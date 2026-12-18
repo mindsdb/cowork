@@ -48,7 +48,7 @@ export function parseInputs(text) {
   return inputs;
 }
 
-// Natural answers to the one waiting question ("Call Alejandro Torres?").
+// Natural answers to the one waiting question ("Call Sam Rivera?").
 // A no wins over a yes in the same breath ("yes, wait").
 const NO = /\b(?:no|nope|nah|wait|hold on|hang on|stop|cancel|don'?t|do not|never ?mind|not now|not yet)\b/i;
 const YES = /\b(?:yes|yeah|yea|yep|yup|sure|ok(?:ay)?|alright|all right|correct|confirm(?:ed)?|absolutely|definitely|of course|please do|do it|go ahead|go for it|go on|proceed|right|affirmative|call (?:him|her|them)|send it|buy it|pay it|delete it|post it)\b/i;

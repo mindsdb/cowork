@@ -28,7 +28,7 @@
 //   default; buying or paying, and sending, posting or calling, if the
 //   person turns them on): such a click waits for the person (status
 //   waiting_confirm). That one question
-//   ("Call Alejandro Torres?") is the helper's confirm pill beside the
+//   ("Call Sam Rivera?") is the helper's confirm pill beside the
 //   control and the narrator's one spoken ask at once (confirmStep): a yes
 //   either way goes on and closes the other; a no, Esc or no answer within
 //   CONFIRM_TIMEOUT_S stops it. The objective alone never asks, and nothing
@@ -76,7 +76,7 @@ const TARGET_INPUTS = ['contact', 'name', 'person', 'recipient', 'to', 'item', '
 
 /**
  * The one question for a risky click, naming the action and its target from
- * the screen and the task: "Call Alejandro Torres?", "Send to Bo?",
+ * the screen and the task: "Call Sam Rivera?", "Send to Bo?",
  * "Delete in Notes?".
  */
 export function confirmQuestion(label, inputs = {}, app = '') {
@@ -290,6 +290,8 @@ export async function runComputerTask(task, {
         }
       }
     } catch (err) {
+      // A server from before the step loop (no /decide): say so plainly.
+      if (err?.status === 404 || err?.status === 405) return task.finish('failed', "This server can't run steps on the computer yet.");
       return task.finish('failed', `The decision failed (${err?.message || 'no answer'}).`);
     }
     if (halted()) return task.get();

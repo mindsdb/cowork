@@ -123,10 +123,10 @@ describe('createNarrator', () => {
     const t = createTaskState({ text: 'x' });
     narrator.observe(t.get(), null);
     const s = t.get();
-    const waiting = { ...s, status: 'waiting_confirm', note: 'Call Alejandro Torres?' };
+    const waiting = { ...s, status: 'waiting_confirm', note: 'Call Sam Rivera?' };
     narrator.observe(waiting, s);
-    expect(send.mock.calls.at(-1)[0]).toMatch(/say this now: .*"Call Alejandro Torres\?"$/);
-    expect(send.mock.calls.filter((c) => /Call Alejandro Torres/.test(c[0]) && /say this now/.test(c[0]))).toHaveLength(1);
+    expect(send.mock.calls.at(-1)[0]).toMatch(/say this now: .*"Call Sam Rivera\?"$/);
+    expect(send.mock.calls.filter((c) => /Call Sam Rivera/.test(c[0]) && /say this now/.test(c[0]))).toHaveLength(1);
     // A second question, answered on the pill before the gap passed: never said.
     const again = { ...s, status: 'waiting_confirm', note: 'Send to Bo?' };
     narrator.observe(again, { ...s, status: 'running' });
