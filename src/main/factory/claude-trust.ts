@@ -86,13 +86,16 @@ export type GitRoots =
   | { readonly kind: 'not_repository' }
   | { readonly kind: 'repository'; readonly topLevel: string; readonly commonDir: string };
 
-/* The root Claude Code keys a folder's trust on, or why there is none. A
-   folder inside a repository names, as `inside`, the checkout's folder it
-   sits inside, as git names it (GitRoots.topLevel). */
+/* The root Claude Code keys a folder's trust on, or why there is none.
+   `repository` says whether the root is a repository's main checkout, whose
+   trust Claude Code reads only from its own entry. A folder inside a
+   repository names, as `inside`, the checkout's folder it sits inside, as git
+   names it (GitRoots.topLevel), and as `repositoryRoot` that repository's
+   main checkout, null for one with no checkout root. */
 export type TrustRoot =
-  | { readonly root: string }
+  | { readonly root: string; readonly repository: boolean }
   | { readonly refused: Exclude<ClaudeTrustRootRefusal, 'inside_repository'> }
-  | { readonly refused: 'inside_repository'; readonly inside: string };
+  | { readonly refused: 'inside_repository'; readonly inside: string; readonly repositoryRoot: string | null };
 
 export interface TrustRootDeps {
   gitRoots(folder: string): Promise<GitRoots | null>;
@@ -126,13 +129,14 @@ export async function trustRoot(folder: string, deps: TrustRootDeps): Promise<Tr
   if (roots.kind === 'not_repository') {
     root = real;
   } else {
-    if (await deps.realpath(roots.topLevel) !== real) return { refused: 'inside_repository', inside: roots.topLevel };
     const commonDir = await deps.realpath(roots.commonDir);
-    if (basename(commonDir) !== '.git') return { refused: 'no_checkout_root' };
-    root = dirname(commonDir);
+    const checkout = basename(commonDir) === '.git' ? dirname(commonDir) : null;
+    if (await deps.realpath(roots.topLevel) !== real) return { refused: 'inside_repository', inside: roots.topLevel, repositoryRoot: checkout };
+    if (checkout === null) return { refused: 'no_checkout_root' };
+    root = checkout;
   }
   if (root === await deps.realpath(deps.home) || dirname(root) === root) return { refused: 'not_allowed' };
-  return { root };
+  return { root, repository: roots.kind === 'repository' };
 }
 
 /* The folders a tab's yes answers name: each prepared worktree, the working
@@ -225,24 +229,30 @@ async function readProjects(configFile: string, files: ConfigFiles): Promise<Pro
   return { kind: 'read', config: read.value, projects };
 }
 
-/* Whether Claude Code trusts `root`: its own entry, or the entry of a folder
-   above it, holds an accepted trust dialog. Claude Code's prompt says a
-   folder's lasting trust covers everything below it, so a parent the person
-   trusted in their own terminal covers each repository under it. */
-function trusted(projects: Record<string, unknown>, root: string): boolean {
-  for (let folder = root; ; folder = dirname(folder)) {
-    const entry = Object.hasOwn(projects, folder) ? projects[folder] : undefined;
-    if (isObject(entry) && entry.hasTrustDialogAccepted === true) return true;
+/* Whether `key`'s own entry holds an accepted trust dialog. */
+function ownEntryTrusted(projects: Record<string, unknown>, key: string): boolean {
+  const entry = Object.hasOwn(projects, key) ? projects[key] : undefined;
+  return isObject(entry) && entry.hasTrustDialogAccepted === true;
+}
+
+/* Whether Claude Code trusts `found`'s root, as Claude Code 2.1.352 reads it:
+   a repository's main checkout only by its own entry, so a trusted folder
+   above a repository doesn't cover it; a folder outside any repository by its
+   own entry or that of a folder above it. */
+function rootTrusted(projects: Record<string, unknown>, found: { readonly root: string; readonly repository: boolean }): boolean {
+  if (found.repository) return ownEntryTrusted(projects, found.root);
+  for (let folder = found.root; ; folder = dirname(folder)) {
+    if (ownEntryTrusted(projects, folder)) return true;
     if (dirname(folder) === folder) return false;
   }
 }
 
-/* Whether each root is trusted in `configFile`: null when the file couldn't
-   be read, and every root untrusted when the file isn't there. */
+/* Whether each key's own entry is trusted in `configFile`: null when the
+   file couldn't be read, and every key untrusted when the file isn't there. */
 export async function readTrusted(configFile: string, roots: readonly string[], files: ConfigFiles = diskConfigFiles): Promise<boolean[] | null> {
   const read = await readProjects(configFile, files);
   if (read.kind === 'unreadable') return null;
-  return roots.map((root) => read.kind === 'read' && trusted(read.projects, root));
+  return roots.map((root) => read.kind === 'read' && ownEntryTrusted(read.projects, root));
 }
 
 /* Takes Claude Code's own lock on `configFile`, waiting at most
@@ -277,7 +287,7 @@ export async function recordClaudeTrust(
   if (!recordsClaudeTrustOn(deps.platform)) return { kind: 'skipped', reason: 'platform' };
   const before = await readProjects(configFile, deps.files);
   if (before.kind !== 'read') return { kind: 'skipped', reason: before.kind };
-  const missing = [...new Set(roots)].filter((root) => !trusted(before.projects, root));
+  const missing = [...new Set(roots)].filter((root) => !ownEntryTrusted(before.projects, root));
   if (missing.length === 0) return { kind: 'already' };
   const lockPath = `${configFile}.lock`;
   if (!await takeLock(lockPath, deps)) return { kind: 'skipped', reason: 'lock_busy' };
@@ -313,18 +323,22 @@ export async function recordClaudeTrust(
 
 /* Whether Claude Code already trusts each of `folders`, in the order sent,
    as the config file `configFile` records it. null when that file couldn't
-   be read. A folder with no root Claude Code keys trust on says why. */
+   be read. A folder inside a repository whose main checkout Claude Code
+   trusts is trusted, as Claude Code starts with no prompt for it. Any other
+   folder with no root Claude Code keys trust on says why. */
 export async function readClaudeTrustFolders(
   folders: readonly string[], configFile: string, deps: TrustRootDeps & { readonly files?: ConfigFiles },
 ): Promise<ClaudeTrustReading[] | null> {
   const found = await Promise.all(folders.map((folder) => trustRoot(folder, deps)));
-  const roots = found.flatMap((entry) => ('root' in entry ? [entry.root] : []));
-  const marks = await readTrusted(configFile, roots, deps.files);
-  if (marks === null) return null;
-  const byRoot = new Map(roots.map((root, i) => [root, marks[i]]));
-  return found.map((entry): ClaudeTrustReading => ('root' in entry
-    ? { kind: byRoot.get(entry.root) ? 'trusted' : 'not_trusted' }
-    : { kind: 'no_root', ...entry }));
+  const read = await readProjects(configFile, deps.files ?? diskConfigFiles);
+  if (read.kind === 'unreadable') return null;
+  const projects = read.kind === 'read' ? read.projects : {};
+  return found.map((entry): ClaudeTrustReading => {
+    if ('root' in entry) return { kind: rootTrusted(projects, entry) ? 'trusted' : 'not_trusted' };
+    if (entry.refused !== 'inside_repository') return { kind: 'no_root', refused: entry.refused };
+    if (entry.repositoryRoot !== null && ownEntryTrusted(projects, entry.repositoryRoot)) return { kind: 'trusted' };
+    return { kind: 'no_root', refused: 'inside_repository', inside: entry.inside };
+  });
 }
 
 /* One of a launch's worktrees: its path and the Project's resource it is a

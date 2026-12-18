@@ -73,21 +73,27 @@ describe('trustRoot', () => {
       '/Users/me/src/repo': { kind: 'repository', topLevel: '/Users/me/src/repo', commonDir: '/Users/me/src/repo/.git' },
       '/Users/me/.cowork/worktrees/wt_1': { kind: 'repository', topLevel: '/Users/me/.cowork/worktrees/wt_1', commonDir: '/Users/me/src/repo/.git' },
     } as const;
-    for (const folder of Object.keys(roots)) expect(await trustRoot(folder, deps(roots))).toEqual({ root: '/Users/me/src/repo' });
+    for (const folder of Object.keys(roots)) expect(await trustRoot(folder, deps(roots))).toEqual({ root: '/Users/me/src/repo', repository: true });
   });
 
   it('keys a folder in no repository on its realpath', async () => {
-    expect(await trustRoot('/Users/me/notes', deps({}, { '/Users/me/notes': '/Volumes/data/notes' }))).toEqual({ root: '/Volumes/data/notes' });
+    expect(await trustRoot('/Users/me/notes', deps({}, { '/Users/me/notes': '/Volumes/data/notes' }))).toEqual({ root: '/Volumes/data/notes', repository: false });
   });
 
   it('keys a checkout reached through a link by realpath', async () => {
     const roots = { '/Users/me/link': { kind: 'repository', topLevel: '/Volumes/src/repo', commonDir: '/Volumes/src/repo/.git' } } as const;
-    expect(await trustRoot('/Users/me/link', deps(roots, { '/Users/me/link': '/Volumes/src/repo' }))).toEqual({ root: '/Volumes/src/repo' });
+    expect(await trustRoot('/Users/me/link', deps(roots, { '/Users/me/link': '/Volumes/src/repo' }))).toEqual({ root: '/Volumes/src/repo', repository: true });
   });
 
   it('refuses a folder inside a repository that is not a checkout root, since Claude Code would trust the whole repository', async () => {
     const roots = { '/Users/me/src/repo/docs': { kind: 'repository', topLevel: '/Users/me/src/repo', commonDir: '/Users/me/src/repo/.git' } } as const;
-    expect(await trustRoot('/Users/me/src/repo/docs', deps(roots))).toEqual({ refused: 'inside_repository', inside: '/Users/me/src/repo' });
+    expect(await trustRoot('/Users/me/src/repo/docs', deps(roots))).toEqual({
+      refused: 'inside_repository', inside: '/Users/me/src/repo', repositoryRoot: '/Users/me/src/repo',
+    });
+    const bare = { '/Users/me/src/repo.git/hooks': { kind: 'repository', topLevel: '/Users/me/src/repo.git', commonDir: '/Users/me/src/repo.git' } } as const;
+    expect(await trustRoot('/Users/me/src/repo.git/hooks', deps(bare))).toEqual({
+      refused: 'inside_repository', inside: '/Users/me/src/repo.git', repositoryRoot: null,
+    });
   });
 
   it('refuses a bare repository, which has no checkout root', async () => {
@@ -186,6 +192,14 @@ describe('recordClaudeTrust', () => {
     expect(await recordClaudeTrust(file, [ROOT], fast({ lock }))).toEqual({ kind: 'already' });
     expect(await readFile(file, 'utf8')).toBe(text);
     expect(lock).not.toHaveBeenCalled();
+  });
+
+  it('records a repository under a folder trusted earlier, since Claude Code reads a repository only by its own entry', async () => {
+    await plant({ projects: { '/Users/me/src': { hasTrustDialogAccepted: true } } });
+    expect(await recordClaudeTrust(file, [ROOT], fast())).toEqual({ kind: 'recorded', roots: [ROOT] });
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ projects: {
+      '/Users/me/src': { hasTrustDialogAccepted: true }, [ROOT]: { hasTrustDialogAccepted: true },
+    } });
   });
 
   it("waits on Claude Code's lock, never takes it from its holder, and writes nothing when it stays held", async () => {
@@ -307,17 +321,16 @@ describe('readClaudeTrustFolders', () => {
       { kind: 'trusted' }, { kind: 'not_trusted' }, { kind: 'no_root', refused: 'not_allowed' },
     ]);
     expect(await readClaudeTrustFolders(['/Users/me/wt'], join(dir, 'none.json'), deps)).toEqual([{ kind: 'not_trusted' }]);
-    /* A trusted folder above a root covers it, as Claude Code's prompt says;
-       an untrusted entry above it, or a trusted sibling, does not. */
+    /* As Claude Code 2.1.352 reads trust: a trusted folder above a folder in
+       no repository covers it, but not a repository under it, which Claude
+       Code still asks about; an untrusted entry above, or a trusted sibling,
+       covers nothing. */
     await writeFile(file, JSON.stringify({ projects: {
       '/Users/me/src': { hasTrustDialogAccepted: true }, '/Users/me/other': { hasTrustDialogAccepted: false },
       '/Users/me/notes-old': { hasTrustDialogAccepted: true },
     } }));
-    expect(await readClaudeTrustFolders(['/Users/me/wt', '/Users/me/other/x', '/Users/me/notes'], file, {
-      ...deps, gitRoots: async (folder) => (folder === '/Users/me/wt'
-        ? { kind: 'repository', topLevel: '/Users/me/wt', commonDir: '/Users/me/src/repo/.git' }
-        : { kind: 'not_repository' }),
-    })).toEqual([{ kind: 'trusted' }, { kind: 'not_trusted' }, { kind: 'not_trusted' }]);
+    expect(await readClaudeTrustFolders(['/Users/me/wt', '/Users/me/src/plain', '/Users/me/other/x', '/Users/me/notes'], file, deps))
+      .toEqual([{ kind: 'not_trusted' }, { kind: 'trusted' }, { kind: 'not_trusted' }, { kind: 'not_trusted' }]);
     await writeFile(file, '{not json');
     expect(await readClaudeTrustFolders(['/Users/me/wt'], file, deps)).toBeNull();
   });
@@ -333,6 +346,17 @@ describe('readClaudeTrustFolders', () => {
     expect(await readClaudeTrustFolders(['/Users/me/code/cowork/docs'], file, deps)).toEqual([
       { kind: 'no_root', refused: 'inside_repository', inside: '/Users/me/code/cowork' },
     ]);
+  });
+
+  it("reads a folder inside a repository as trusted when Claude Code trusts the repository's main checkout, which covers it", async () => {
+    const file = join(dir, '.claude.json');
+    await writeFile(file, JSON.stringify({ projects: { '/Users/me/code/cowork': { hasTrustDialogAccepted: true } } }));
+    const deps: TrustRootDeps = {
+      gitRoots: async () => ({ kind: 'repository', topLevel: '/Users/me/wt/cowork', commonDir: '/Users/me/code/cowork/.git' }),
+      realpath: async (path) => path,
+      home: '/Users/me',
+    };
+    expect(await readClaudeTrustFolders(['/Users/me/wt/cowork/docs'], file, deps)).toEqual([{ kind: 'trusted' }]);
   });
 });
 
