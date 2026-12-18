@@ -61,8 +61,16 @@ export function NextSteps({
   // schedule form sends nothing, so it leaves the row as it was.
   const sentRef = useRef(false);
   const [sent, setSent] = useState(false);
-  // An email step reading the connections, so a second click waits for it.
+  // The email step reading the connections: the row waits for it, and the
+  // clicked step shows as busy. A row gone by the time it answers (the person
+  // left the chat) neither sends nor opens the connect.
   const checkingRef = useRef(false);
+  const [checking, setChecking] = useState(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   // Once a schedule is saved from this answer, its step reads as done, so a
   // second click can't make a duplicate. `scheduleKey` widens that to a report
@@ -89,7 +97,7 @@ export function NextSteps({
   };
 
   const run = (step, position) => {
-    if (sentRef.current) return;
+    if (sentRef.current || checkingRef.current) return;
     trackNextStepClicked({ step, resultKind, position });
     if (SCHEDULE_STEPS.has(step)) {
       onSchedule?.();
@@ -104,10 +112,14 @@ export function NextSteps({
       // email is connected after all, so the step goes ahead.
       if (checkingRef.current) return;
       checkingRef.current = true;
-      Promise.resolve(onConnectEmail?.())
-        .then((connected) => { if (connected === true) sendOnce(NEXT_STEP_PROMPTS[step], []); })
+      setChecking(step);
+      Promise.resolve(onConnectEmail?.({ isCurrent: () => mountedRef.current }))
+        .then((connected) => { if (connected === true && mountedRef.current) sendOnce(NEXT_STEP_PROMPTS[step], []); })
         .catch(() => {})
-        .finally(() => { checkingRef.current = false; });
+        .finally(() => {
+          checkingRef.current = false;
+          if (mountedRef.current) setChecking(null);
+        });
       return;
     }
     if (FILE_STEPS.has(step)) {
@@ -134,7 +146,14 @@ export function NextSteps({
           {t('chatView.nextSteps.scheduledDone')}
         </Button>
       ) : (
-        <Button key={step} variant="default" size="sm" disabled={sent} onClick={() => run(step, position)}>
+        <Button
+          key={step}
+          variant="default"
+          size="sm"
+          disabled={sent || Boolean(checking)}
+          aria-busy={checking === step ? 'true' : undefined}
+          onClick={() => run(step, position)}
+        >
           {ICONS[step]?.()}
           {t(LABEL_KEYS[step])}
         </Button>

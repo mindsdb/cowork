@@ -104,4 +104,30 @@ describe('an email step clicked with no email connected', () => {
     expect(setConnections).toHaveBeenCalledTimes(1);
     expect(openConnect).toHaveBeenCalledTimes(2);
   });
+
+  it('asks to connect when the read is too slow, and drops a late answer', async () => {
+    vi.useFakeTimers();
+    try {
+      const setConnections = vi.fn();
+      const openConnect = vi.fn();
+      const never = () => new Promise(() => {});
+      const done = connectEmail({ fetchConnections: never, setConnections, openConnect, timeoutMs: 8000 });
+      await vi.advanceTimersByTimeAsync(7999);
+      expect(openConnect).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(done).resolves.toBe(false);
+      expect(openConnect).toHaveBeenCalledTimes(1);
+      expect(setConnections).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens nothing once the person left the chat, and still says when one is connected', async () => {
+    const openConnect = vi.fn();
+    const left = () => false;
+    await expect(connectEmail({ fetchConnections: async () => [], setConnections: vi.fn(), openConnect, isCurrent: left })).resolves.toBe(false);
+    expect(openConnect).not.toHaveBeenCalled();
+    await expect(connectEmail({ fetchConnections: async () => [gmail], setConnections: vi.fn(), openConnect, isCurrent: left })).resolves.toBe(true);
+  });
 });

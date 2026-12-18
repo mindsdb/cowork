@@ -8300,7 +8300,8 @@ function AppCore() {
             onSwitchToAirAndResend={airAvailableForSwitch ? handleSwitchToAirAndResend : undefined}
             onScheduleFromChat={openScheduleFromChat}
             schedules={scheduled}
-            onConnectEmail={() => connectEmail({
+            onConnectEmail={({ isCurrent } = {}) => connectEmail({
+              isCurrent,
               fetchConnections: () => fetchDatasources().then((data) => (Array.isArray(data?.connections) ? data.connections : null)),
               setConnections: setConnectors,
               openConnect: () => handleConnectorPicked({ id: 'gmail', label: 'Gmail' }, { returnToChat: true }),

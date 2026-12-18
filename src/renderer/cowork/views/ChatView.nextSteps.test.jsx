@@ -1,6 +1,6 @@
 // Next steps under the latest finished answer.
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 vi.mock('../../platform/host', () => ({
   host: {
@@ -170,7 +170,7 @@ describe('next steps under an answer', () => {
     expect(offer()).not.toBeNull();
   });
 
-  it("asks to connect an email before saving drafts, until one is connected, and schedules new leads on weekdays", () => {
+  it("asks to connect an email before saving drafts, until one is connected, and schedules new leads on weekdays", async () => {
     const leads = 'Do the same for what I sell, from public news. I sell a booking tool for dental clinics';
     const turn = [
       { id: 'u1', role: 'user', content: TASK_MODES.find((m) => m.id === 'email').samples[0].prompt },
@@ -190,6 +190,7 @@ describe('next steps under an answer', () => {
     expect(onScheduleFromChat.mock.calls[0][0].prompt).toContain(leads);
     fireEvent.click(screen.getByRole('button', { name: 'Save these as drafts in my email' }));
     expect(onConnectEmail).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save these as drafts in my email' })).toBeEnabled());
     expect(onSend).not.toHaveBeenCalled();
 
     rerender(<ChatView {...props} connectors={[{ engine: 'gmail', name: 'gmail' }]} />);

@@ -175,14 +175,14 @@ describe('NextSteps', () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it('asks to connect an email first when none is connected, sending nothing, and stays usable', () => {
+  it('asks to connect an email first when none is connected, sending nothing, and stays usable', async () => {
     const onConnectEmail = vi.fn();
     const { onSend } = setup([NEXT_STEP.SAVE_DRAFTS], { onConnectEmail });
     const button = screen.getByRole('button', { name: 'Save these as drafts in my email' });
     fireEvent.click(button);
     expect(onConnectEmail).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(button).toBeEnabled());
     expect(onSend).not.toHaveBeenCalled();
-    expect(button).toBeEnabled();
   });
 
   it('goes ahead when the connect handler finds an email connected after all', async () => {
@@ -208,6 +208,39 @@ describe('NextSteps', () => {
       expect(onSend).not.toHaveBeenCalled();
       unmount();
     }
+  });
+
+  it('shows the clicked email step as busy while it reads, and holds the row', async () => {
+    let answer;
+    const onConnectEmail = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
+    const onCompose = vi.fn();
+    const { onSend } = setup([NEXT_STEP.SAVE_DRAFTS, NEXT_STEP.FOR_WHAT_I_SELL], { onConnectEmail, onCompose });
+    const drafts = screen.getByRole('button', { name: 'Save these as drafts in my email' });
+    const sell = screen.getByRole('button', { name: 'Do this for what I sell' });
+    fireEvent.click(drafts);
+    expect(drafts).toHaveAttribute('aria-busy', 'true');
+    expect(drafts).toBeDisabled();
+    expect(sell).toBeDisabled();
+    expect(sell).not.toHaveAttribute('aria-busy');
+    fireEvent.click(sell);
+    expect(onCompose).not.toHaveBeenCalled();
+    await act(async () => { answer(false); });
+    expect(drafts).toBeEnabled();
+    expect(drafts).not.toHaveAttribute('aria-busy');
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('neither sends nor lets a connect open once the person left the chat mid-read', async () => {
+    let answer;
+    let isCurrent;
+    const onConnectEmail = vi.fn((opts) => { isCurrent = opts.isCurrent; return new Promise((resolve) => { answer = resolve; }); });
+    const { onSend, unmount } = setup([NEXT_STEP.SAVE_DRAFTS], { onConnectEmail });
+    fireEvent.click(screen.getByRole('button', { name: 'Save these as drafts in my email' }));
+    expect(isCurrent()).toBe(true);
+    unmount();
+    expect(isCurrent()).toBe(false);
+    await act(async () => { answer(true); });
+    expect(onSend).not.toHaveBeenCalled();
   });
 
   it('sends nothing from an email step with no email connected, even with no way to connect one', () => {
