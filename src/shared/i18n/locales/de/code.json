@@ -1705,6 +1705,13 @@
       "sharedRepository": "Zwei Projektordner liegen im selben Repository und können daher nicht beide direkt im Ordner arbeiten. Wähle Worktree.",
       "gitUnavailable": "Code-Aufgaben unter Windows erfordern Git. Installiere Git für Windows und prüfe erneut. Wenn du einen benutzerdefinierten Installationsort gewählt hast, füge Git zu PATH hinzu und starte die App neu."
     },
+    "setupLocal": "Lokal einrichten",
+    "setupNotice": "Ohne Git in diesem Ordner arbeiten. Windows kann Administratorrechte anfordern.",
+    "setupDetail": "Die Offline-Sandbox erhält pro Schritt vorübergehend Zugriff auf die Attribute der übergeordneten Ordner.",
+    "setupRequired": "Richte Lokal ein, um in diesem Ordner zu arbeiten.",
+    "setupFailed": "Windows-Sandbox konnte nicht eingerichtet werden. Prüfe die Windows-Abfrage und versuche es erneut.",
+    "gitOptional": "Installiere Git für Worktrees.",
+    "sandboxOnly": "Wähle für lokale Aufgaben eine Berechtigungsstufe mit Sandbox.",
     "installGitWindows": "Git für Windows installieren",
     "checkAgain": "Erneut prüfen",
     "checkFailed": "Git konnte nicht überprüft werden. Versuche es erneut."

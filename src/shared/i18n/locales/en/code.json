@@ -1705,6 +1705,13 @@
       "sharedRepository": "Two project folders are in the same repository, so they can’t both work in place. Choose Worktree.",
       "gitUnavailable": "Git is required for Code tasks on Windows. Install Git for Windows, then check again. If you used a custom install location, add Git to PATH and restart the app."
     },
+    "setupLocal": "Set up Local",
+    "setupNotice": "Work in this folder without Git. Windows may ask for admin approval.",
+    "setupDetail": "The offline sandbox gets temporary access to parent folder attributes during each turn.",
+    "setupRequired": "Set up Local to work in this folder.",
+    "setupFailed": "Windows sandbox setup failed. Check the Windows prompt and try again.",
+    "gitOptional": "For Worktrees, install Git.",
+    "sandboxOnly": "Choose a sandboxed permission level for Local.",
     "installGitWindows": "Install Git for Windows",
     "checkAgain": "Check again",
     "checkFailed": "Could not check for Git. Try again."

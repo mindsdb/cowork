@@ -1705,6 +1705,13 @@
       "sharedRepository": "Dos carpetas del proyecto están en el mismo repositorio, así que no pueden trabajar ambas directamente en la carpeta. Elige Worktree.",
       "gitUnavailable": "Las tareas de código en Windows requieren Git. Instala Git para Windows y vuelve a comprobar. Si elegiste una ubicación de instalación personalizada, añade Git a PATH y reinicia la app."
     },
+    "setupLocal": "Configurar Local",
+    "setupNotice": "Trabaja en esta carpeta sin Git. Windows puede pedir autorización de administrador.",
+    "setupDetail": "En cada turno, el entorno aislado sin conexión accede temporalmente a los atributos de las carpetas superiores.",
+    "setupRequired": "Configura Local para trabajar en esta carpeta.",
+    "setupFailed": "Error al configurar el entorno aislado de Windows. Revisa el aviso de Windows e inténtalo de nuevo.",
+    "gitOptional": "Para usar Worktrees, instala Git.",
+    "sandboxOnly": "Elige un nivel de permisos con aislamiento para Local.",
     "installGitWindows": "Instalar Git para Windows",
     "checkAgain": "Volver a comprobar",
     "checkFailed": "No se pudo comprobar si Git está disponible. Inténtalo de nuevo."
