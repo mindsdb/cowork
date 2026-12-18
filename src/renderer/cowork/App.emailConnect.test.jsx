@@ -19,10 +19,11 @@ vi.mock('./views/CustomizeView', () => ({
 }));
 
 vi.mock('./views/ChatView', () => ({
-  default: ({ task, onConnectEmail }) => (
+  default: ({ task, onConnectEmail, onSend }) => (
     <div>
       <div data-testid="task" data-task-id={task?.id}>{(task?.messages || []).map((m) => `${m.role}:${m.content}`).join('||')}</div>
       <button type="button" onClick={() => onConnectEmail?.({ isCurrent: () => spies.here })}>Save drafts</button>
+      <button type="button" onClick={() => onSend?.('Connected Gmail — saved to the data vault.')}>Continue</button>
     </div>
   ),
 }));
@@ -30,7 +31,7 @@ vi.mock('./views/ChatView', () => ({
 vi.mock('../platform/host');
 
 import App from './App';
-import { fetchProjects, fetchConnector, fetchDatasources } from './api';
+import { fetchProjects, fetchConnector, fetchDatasources, fetchHealth, streamMessage } from './api';
 import { getForm, patchForm } from './components/datavault/formStore';
 
 // Both connectors load a form, so each opens its connect form and no chat
@@ -41,6 +42,8 @@ fetchProjects.mockImplementation(async () => [{ id: 'general-id', name: 'general
 beforeEach(() => {
   spies.here = true;
   fetchDatasources.mockReset().mockImplementation(async () => ({ connections: [] }));
+  fetchHealth.mockImplementation(async () => ({ status: 'ok', config_ready: true }));
+  streamMessage.mockReset();
   fetchConnector.mockReset();
   window.history.replaceState(null, '', '/connect');
 });
@@ -105,5 +108,49 @@ describe('Connect Gmail from an email step', () => {
     const connect = screen.getByTestId('task').dataset.taskId;
     await act(async () => { patchForm(connect, { form_id: getForm(connect).form_id, _is_success: true }); });
     await vi.waitFor(() => expect(screen.getByTestId('task').dataset.taskId).toBe(chat));
+  });
+
+  // As the connect panel does on success: mark it, then send "Connected …",
+  // whose reply gives the connect task its server id. `renameFirst` says
+  // whether that lands before the connections fetch finishes.
+  async function succeedWithTheRealSend({ renameFirst, leave }) {
+    const { chat, loadSpec } = await fromAChatClickSaveDrafts();
+    await act(async () => { loadSpec(); });
+    await vi.waitFor(() => expect(screen.getByTestId('task').textContent).toContain('Gmail'));
+    const connect = screen.getByTestId('task').dataset.taskId;
+    let fetched;
+    fetchDatasources.mockImplementation(() => new Promise((resolve) => { fetched = () => resolve({ connections: [] }); }));
+    let rename;
+    streamMessage.mockImplementation((id, text, opts) => {
+      rename = () => opts.onEvent?.({ type: 'response.created', response: { conversation_id: 'conv-server-1' } });
+      return { abort: () => {}, done: new Promise(() => {}) };
+    });
+    await act(async () => {
+      patchForm(connect, { form_id: getForm(connect).form_id, _is_success: true });
+      screen.getByRole('button', { name: 'Continue' }).click();
+    });
+    await vi.waitFor(() => expect(rename).toBeTypeOf('function'));
+    await vi.waitFor(() => expect(fetched).toBeTypeOf('function'));
+    if (renameFirst) {
+      await act(async () => { rename(); });
+      await vi.waitFor(() => expect(screen.getByTestId('task').dataset.taskId).toBe('conv-server-1'));
+    }
+    if (leave) {
+      await userEvent.keyboard('{Control>}n{/Control}');
+      await vi.waitFor(() => expect(screen.queryByTestId('task')).toBeNull());
+    }
+    await act(async () => { fetched(); await new Promise((resolve) => setTimeout(resolve, 50)); });
+    if (!renameFirst) await act(async () => { rename(); await new Promise((resolve) => setTimeout(resolve, 50)); });
+    return { chat };
+  }
+
+  it.each([true, false])('takes someone who stayed back to the chat, the connect task renamed first: %s', async (renameFirst) => {
+    const { chat } = await succeedWithTheRealSend({ renameFirst, leave: false });
+    expect(screen.getByTestId('task').dataset.taskId).toBe(chat);
+  });
+
+  it.each([true, false])('leaves someone who went Home there, the connect task renamed first: %s', async (renameFirst) => {
+    await succeedWithTheRealSend({ renameFirst, leave: true });
+    expect(screen.queryByTestId('task')).toBeNull();
   });
 });

@@ -3803,10 +3803,18 @@ function AppCore() {
       // Connected from a chat's next step: back to that chat, where the step
       // waits to be clicked again.
       if (target?.chat) {
+        // The connect task gets its server id when the success message is
+        // sent, often during the fetch below; under either id it is the same
+        // task, and the person is still on it.
         const connectTask = activeTaskIdRef.current;
+        const onConnectTask = () => {
+          const active = activeTaskIdRef.current;
+          return active === connectTask
+            || tasksRef.current.some((t) => t.id === active && t.renamedFrom === connectTask);
+        };
         returnToChat(target.chat, {
           refresh: refreshConnectors,
-          isCurrent: () => routeRef.current === 'task' && activeTaskIdRef.current === connectTask,
+          isCurrent: () => routeRef.current === 'task' && onConnectTask(),
           open: (chat) => { setActiveTaskId(chat); setRoute('task'); },
         });
         return;
