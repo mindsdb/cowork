@@ -7,7 +7,9 @@ import {
 } from './api';
 import { getTerminalShellPreference } from './terminalPreferences';
 import { CODE_TERMINAL_FONT_SIZE, loadTerminalFont, terminalFontFamily } from '../terminal/terminalFont';
+import { loadTerminalLinks } from '../terminal/terminalLinks';
 import { TERMINAL_SCROLLBACK_LINES, terminalTheme } from '../terminal/terminalTheme';
+import { openCodeExternalUrl } from './shellLinks';
 import i18n from '../../lib/i18n';
 
 
@@ -59,9 +61,10 @@ export function TerminalScreen({
 
     const connect = async () => {
       try {
-        const [{ Terminal }, { FitAddon }] = await Promise.all([
+        const [{ Terminal }, { FitAddon }, { WebLinksAddon }] = await Promise.all([
           import('@xterm/xterm'),
           import('@xterm/addon-fit'),
+          import('@xterm/addon-web-links'),
           import('@xterm/xterm/css/xterm.css'),
         ]);
         const fontFamily = terminalFontFamily();
@@ -77,6 +80,7 @@ export function TerminalScreen({
         });
         fitAddon = new FitAddon();
         terminal.loadAddon(fitAddon);
+        loadTerminalLinks(terminal, WebLinksAddon, openCodeExternalUrl);
         terminal.open(containerRef.current);
         fitAddon.fit();
         terminal.focus();

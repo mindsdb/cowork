@@ -115,6 +115,7 @@ vi.mock('@xterm/xterm', () => ({
   },
 }));
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { fit() {} } }));
+vi.mock('@xterm/addon-web-links', () => ({ WebLinksAddon: class { activate() {} dispose() {} } }));
 vi.mock('@xterm/addon-search', () => ({
   SearchAddon: class {
     activate() {}

@@ -43,6 +43,8 @@ On a Factory work item, click the title or press F2 to rename it. Enter saves an
 
 To add a screenshot, paste it or drop it into the Start box, a work item's description, a Library page, an agent's **Terminal** or its **Chat**. Cowork saves it in the project's Library `images/` folder, which every agent of the project can read. The Start box, the description and a page get a Markdown link to the image, and the agent's start line names the image's path. On a Claude Code or Codex agent, **Terminal** and **Chat** put the image's path in the agent's input as a paste, and the agent attaches it as an image. On macOS, ⌘V pastes an image; on Windows and Linux, drop it instead. Images up to 10 MB, as PNG, JPEG, GIF or WebP, can be added. **Terminal** adds nothing while the agent isn't at its prompt, such as during a permission prompt, and says so.
 
+A click on a link in a terminal opens it in your default browser. This works in an agent's **Terminal**, your own terminal, and a Code or Claude Code task's terminal. It covers a URL in the output and a link that a program prints as a terminal hyperlink (OSC 8), such as the links in Claude Code's answers. Only `http` and `https` links open, so a `file:` link or a link to another app opens nothing. The renderer checks the scheme, and desktop main checks it again before `shell.openExternal` (`src/renderer/cowork/terminal/terminalLinks.ts`).
+
 Once you answer an ask, or it's withdrawn or expires, it leaves the work item page and the agent page. The work item's **History** pill and the agent's **History** tab list each closed ask, newest first, with your answer and any note you sent back. **Details** opens the ask read-only.
 
 ## A project's working folder
