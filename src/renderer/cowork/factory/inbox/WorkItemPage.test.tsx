@@ -634,7 +634,9 @@ describe("the work item page in Linear's layout", () => {
     const onOpenPage = vi.fn();
     const view = page({ onOpenPage }, { notes_page_id: 'note' }, [planAsk], 1, writes([]));
     let card = (await screen.findByText('Retry the sync job.')).closest('section') as HTMLElement;
-    await waitFor(() => expect(noteReads).toEqual(expect.arrayContaining(['page', 'versions'])));
+    /* The description card and the open editor each list the versions, so the first reads are settled only once
+       both lists are in. */
+    await waitFor(() => expect([...noteReads].sort()).toEqual(['page', 'versions', 'versions']));
     expect(card.querySelector('strong')).toBeNull();
 
     /* Build appends. Until the Inbox reports the change, nothing reads again. */
