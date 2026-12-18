@@ -354,7 +354,8 @@
       "noConnectors": "尚无连接器。请在 {link} 中添加。",
       "connectAppsAndData": "连接应用和数据",
       "enableConnector": "在此对话中启用 {name}",
-      "disableConnector": "在此对话中停用 {name}"
+      "disableConnector": "在此对话中停用 {name}",
+      "sharedWithYou": "与你共享"
     },
     "stop": "停止生成",
     "send": "发送",

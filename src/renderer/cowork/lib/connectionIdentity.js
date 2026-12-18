@@ -89,13 +89,21 @@ function pickerIdentity(connection) {
   return formatConnectionIdentity(connection, keepName);
 }
 
-export function listedConnectionIdentity(connection, list) {
+/**
+ * A row's title and subtitle in a list of connections, told apart from any
+ * other row that would read the same. A database shared with the person gets
+ * `sharedLabel`, so their own "Sales" and a colleague's "Sales" differ.
+ */
+export function listedConnectionIdentity(connection, list, sharedLabel) {
   const short = pickerIdentity(connection);
   const same = (other) => {
     const o = pickerIdentity(other);
     return o.title === short.title && o.subtitle === short.subtitle;
   };
   if (!(list || []).some((other) => other !== connection && same(other))) return short;
+  if (connection?.sharedWithYou && sharedLabel) {
+    return { title: short.title, subtitle: short.subtitle ? `${short.subtitle} · ${sharedLabel}` : sharedLabel };
+  }
   const slug = connection?.name || connection?.slug;
   if (!slug || short.subtitle === slug) return short;
   return { title: short.title, subtitle: short.subtitle ? `${short.subtitle} · ${slug}` : slug };

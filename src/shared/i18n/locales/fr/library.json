@@ -558,7 +558,12 @@
     "working": "En cours…",
     "tryAgain": "Réessayer",
     "removeTitle": "Retirer {name} ?",
-    "removeMessage": "Les identifiants enregistrés seront supprimés et les conversations qui utilisent cette connexion n’y auront plus accès. Vous pourrez l’ajouter de nouveau plus tard."
+    "removeMessage": "Les identifiants enregistrés seront supprimés et les conversations qui utilisent cette connexion n’y auront plus accès. Vous pourrez l’ajouter de nouveau plus tard.",
+    "description": "Description",
+    "type": "Type",
+    "status": "Statut",
+    "access": "Qui peut l'utiliser",
+    "sharedReadOnly": "Partagée avec vous. Vous pouvez l'utiliser dans les chats et les tâches, mais vous ne pouvez ni voir ses informations de connexion ni la modifier."
   },
   "connectorPicker": {
     "category": {
@@ -916,5 +921,21 @@
       "failed": "Impossible de finaliser la connexion. Reconnectez-vous depuis Cowork.",
       "close": "Fermer la fenêtre"
     }
+  },
+  "datasourceShare": {
+    "share": "Partager",
+    "title": "Partager {name}",
+    "whoCanUse": "Qui peut utiliser {name}",
+    "reviewTitle": "Vérifiez ce qu'ils verront",
+    "nameLabel": "Nom",
+    "descriptionLabel": "Description",
+    "descriptionPlaceholder": "Ce qu'elle contient et à quoi elle sert",
+    "whatTheySee": "Ils verront le nom, la description et le type de base de données. Ils ne verront ni l'hôte, ni le nom d'utilisateur, ni le mot de passe.",
+    "back": "Retour",
+    "cancel": "Annuler",
+    "next": "Suivant",
+    "save": "Enregistrer",
+    "stopOnly": "Vous ne pouvez plus partager de connexions, mais vous pouvez arrêter de partager celle-ci. Vous seul pourrez l'utiliser.",
+    "stopSharing": "Arrêter le partage"
   }
 }

@@ -29,6 +29,13 @@ import { dateLocale, describeWhen, timeZoneLabel, whenFromDate } from '../lib/sc
 import i18n, { useTranslation } from '../../lib/i18n';
 import { relativeTime } from '../lib/formatTime';
 
+/** The database connections a run had in its last run but not in this one,
+    by their latest names; none when the run could not learn what it may use. */
+export function lostConnectionNames(run) {
+  const lost = Array.isArray(run?.datasourceLost) ? run.datasourceLost : [];
+  return lost.map((entry) => (typeof entry?.name === 'string' ? entry.name.trim() : '')).filter(Boolean);
+}
+
 // How many runs show before "Show older runs".
 const RUNS_SHOWN = 20;
 
@@ -322,6 +329,20 @@ export default function ScheduleDetailView({
                     )}
                     {TEAMS_DELIVERY.includes(run.teamsDelivery) && (
                       <span>{t(`scheduleDetail.teamsDelivery.${run.teamsDelivery}`)}</span>
+                    )}
+                    {lostConnectionNames(run).length > 0 && (
+                      <Tooltip content={t('scheduleDetail.connectionsLost', {
+                        names: lostConnectionNames(run).join(', '), count: lostConnectionNames(run).length,
+                      })}>
+                        {/* A button, so the note's names reach a keyboard too. */}
+                        <button
+                          type="button"
+                          className="relative z-10 cursor-help border-0 bg-transparent p-0 text-inherit [font:inherit]"
+                          data-testid="connections-lost"
+                        >
+                          {t('scheduleDetail.connectionsLostShort', { count: lostConnectionNames(run).length })}
+                        </button>
+                      </Tooltip>
                     )}
                     {run.unavailableModel && (
                       <Tooltip content={t('scheduleDetail.modelUnavailable', { model: modelName(run.unavailableModel) })}>

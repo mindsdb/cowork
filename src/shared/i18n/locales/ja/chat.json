@@ -354,7 +354,8 @@
       "noConnectors": "コネクタはまだありません。{link}から追加できます。",
       "connectAppsAndData": "アプリとデータを接続",
       "enableConnector": "このチャットで{name}を有効にする",
-      "disableConnector": "このチャットで{name}を無効にする"
+      "disableConnector": "このチャットで{name}を無効にする",
+      "sharedWithYou": "共有されたもの"
     },
     "stop": "生成を停止",
     "send": "送信",

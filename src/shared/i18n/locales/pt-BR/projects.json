@@ -374,7 +374,8 @@
       "sections": {
         "mine": "Suas",
         "sharedByOthers": "Compartilhados por outros",
-        "builtin": "Integradas"
+        "builtin": "Integradas",
+        "sharedWithYou": "Compartilhado com você"
       },
       "share": {
         "everyoneAt": "Compartilhado com todos em {org}",
@@ -493,7 +494,9 @@
         "nameRequired": "Dê um nome a esta conexão para diferenciá-la depois.",
         "tlsModeRequired": "Escolha como o certificado deste servidor deve ser verificado.",
         "caRequired": "Cole o certificado da CA ou escolha autoridades certificadoras públicas.",
-        "caTooLarge": "Esse certificado da CA passa do limite de 64 KiB. Cole só a cadeia de que este servidor precisa."
+        "caTooLarge": "Esse certificado da CA passa do limite de 64 KiB. Cole só a cadeia de que este servidor precisa.",
+        "budgetRange": "Digite um número inteiro de {min} a {max}.",
+        "budgetMin": "Digite um número inteiro de pelo menos {min}."
       },
       "hints": {
         "tlsFailed": "Não foi possível verificar o certificado do servidor. Um banco de dados auto-hospedado costuma apresentar um certificado gerado por ele mesmo, que nenhum cliente consegue verificar. Se for o caso deste servidor, desative \"Only connect if the certificate is signed by a public authority\".",
@@ -623,7 +626,11 @@
       "unexpectedError": "Ocorreu um erro inesperado."
     },
     "cloudConnector": {
-      "editTitle": "Editar {name}"
+      "editTitle": "Editar {name}",
+      "maxConcurrent": "Consultas simultâneas",
+      "maxConcurrentHelp": "Quantas consultas desta conexão podem rodar ao mesmo tempo, para todos que a usam. Se ficar vazio, uma conexão nova permite 2 e uma salva mantém o limite atual.",
+      "maxPerMinute": "Consultas por minuto",
+      "maxPerMinuteHelp": "Quantas consultas podem começar a cada minuto, para todos que a usam. Se ficar vazio, uma conexão nova permite 60 e uma salva mantém o limite atual."
     },
     "artifactRepair": {
       "queued": "Fazendo alterações",
@@ -863,7 +870,9 @@
       "delivered": "Enviado para o Teams",
       "failed": "Não enviado para o Teams",
       "unknown": "Pode não ter chegado ao Teams"
-    }
+    },
+    "connectionsLost": "{count, plural, one {{names} não estava disponível nesta execução.} other {{names} não estavam disponíveis nesta execução.}}",
+    "connectionsLostShort": "{count, plural, one {Um banco de dados estava indisponível} other {# bancos de dados estavam indisponíveis}}"
   },
   "contextFileModal": {
     "download": "Baixar",

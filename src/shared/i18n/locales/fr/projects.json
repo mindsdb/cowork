@@ -374,7 +374,8 @@
       "sections": {
         "mine": "Les vôtres",
         "sharedByOthers": "Partagés par d’autres",
-        "builtin": "Intégrées"
+        "builtin": "Intégrées",
+        "sharedWithYou": "Partagé avec vous"
       },
       "share": {
         "everyoneAt": "Partagé avec tout le monde chez {org}",
@@ -493,7 +494,9 @@
         "nameRequired": "Donnez un nom à cette connexion pour la reconnaître plus tard.",
         "tlsModeRequired": "Choisissez comment vérifier le certificat de ce serveur.",
         "caRequired": "Collez le certificat de l’autorité de certification, ou choisissez les autorités de certification publiques.",
-        "caTooLarge": "Ce certificat d’autorité dépasse la limite de 64 Kio. Collez uniquement la chaîne dont ce serveur a besoin."
+        "caTooLarge": "Ce certificat d’autorité dépasse la limite de 64 Kio. Collez uniquement la chaîne dont ce serveur a besoin.",
+        "budgetRange": "Saisissez un nombre entier de {min} à {max}.",
+        "budgetMin": "Saisissez un nombre entier d'au moins {min}."
       },
       "hints": {
         "tlsFailed": "Le certificat du serveur n’a pas pu être vérifié. Une base de données auto-hébergée présente généralement un certificat qu’elle a généré elle-même, qu’aucun client ne peut vérifier. Si c’est le cas de ce serveur, désactivez « Only connect if the certificate is signed by a public authority ».",
@@ -623,7 +626,11 @@
       "unexpectedError": "Une erreur inattendue s’est produite."
     },
     "cloudConnector": {
-      "editTitle": "Modifier {name}"
+      "editTitle": "Modifier {name}",
+      "maxConcurrent": "Requêtes simultanées",
+      "maxConcurrentHelp": "Combien de requêtes de cette connexion peuvent s'exécuter en même temps, pour toutes les personnes qui l'utilisent. Laissé vide, une nouvelle connexion en autorise 2 et une connexion enregistrée garde sa limite actuelle.",
+      "maxPerMinute": "Requêtes par minute",
+      "maxPerMinuteHelp": "Combien de requêtes peuvent démarrer chaque minute, pour toutes les personnes qui l'utilisent. Laissé vide, une nouvelle connexion en autorise 60 et une connexion enregistrée garde sa limite actuelle."
     },
     "artifactRepair": {
       "queued": "Modifications en cours",
@@ -863,7 +870,9 @@
       "delivered": "Envoyé dans Teams",
       "failed": "Non envoyé dans Teams",
       "unknown": "N'est peut-être pas arrivé dans Teams"
-    }
+    },
+    "connectionsLost": "{count, plural, one {{names} n'était pas disponible pour cette exécution.} other {{names} n'étaient pas disponibles pour cette exécution.}}",
+    "connectionsLostShort": "{count, plural, one {Une base de données était indisponible} other {# bases de données étaient indisponibles}}"
   },
   "contextFileModal": {
     "download": "Télécharger",

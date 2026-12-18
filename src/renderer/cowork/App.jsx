@@ -8,7 +8,7 @@ import Ico from './components/Icons';
 import MoveToProjectModal from './components/MoveToProjectModal';
 import { connectSpecFor, desktopOnlyOffer, mayConnectThroughChat, toCustomConnectionRows } from './lib/customConnect';
 import { composerConnectorList } from './lib/composerConnectors';
-import { toDatasourceRows } from './lib/datasourceConnectionRows';
+import { toDatasourceRows, toSharedDatasourceRows } from './lib/datasourceConnectionRows';
 import { buildCustomConnectorRequest } from './lib/customConnectorRequest';
 import { isAntonConfigError, normalizeAntonError } from './lib/antonErrors';
 import { mergeTasksFromServer } from './lib/mergeTasks';
@@ -196,7 +196,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps} from './api';
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
@@ -1136,6 +1136,9 @@ function AppCore() {
   // merged into it would vanish the next time one ran — including on a visit
   // to the connections page.
   const [datasourceConnectors, setDatasourceConnectors] = useState([]);
+  // Whether connection sharing is on for the caller (auth answered `sharing`):
+  // a new database connection's form then offers the budget limits.
+  const [datasourceSharingOn, setDatasourceSharingOn] = useState(false);
   /** Muted vault connections for the next send (all composers); persisted on stream. */
   const [composerDisabledConnections, setComposerDisabledConnections] = useState([]);
   /** The + menu's Browser switch, off for the next new task (ENG-3188). */
@@ -2523,9 +2526,15 @@ function AppCore() {
   );
   const refreshDatasourceConnectors = useCallback(() => {
     if (!orgMode) return Promise.resolve();
-    return listDatasourceConnections()
-      .then((rows) => setDatasourceConnectors(toDatasourceRows(rows)))
-      .catch(() => setDatasourceConnectors([]));
+    // The caller's own databases and those shared with them, offered side by
+    // side in the composer and the task dialog. The shared read never throws.
+    return Promise.all([
+      listDatasourceConnections().then(toDatasourceRows).catch(() => []),
+      listSharedDatasourceConnections(),
+    ]).then(([own, { sharedWithYou, sharing }]) => {
+      setDatasourceConnectors([...own, ...toSharedDatasourceRows(sharedWithYou)]);
+      setDatasourceSharingOn(sharing != null);
+    });
   }, [orgMode]);
   const refreshCustomConnectors = useCallback(() => {
     if (!orgMode) return Promise.resolve();
@@ -3925,7 +3934,7 @@ function AppCore() {
         logo_color: full.form.logo_color || full.logo_color,
       };
       const connectSpec = {
-        ...connectSpecFor({ full, baseSpec, label, orgMode, editingConnection }),
+        ...connectSpecFor({ full, baseSpec, label, orgMode, editingConnection, sharingOn: datasourceSharingOn }),
         // Connected from Connect Apps and Data (ENG-5106): once it succeeds,
         // back there, where the one made glows, rather than staying in the
         // connect task (useReturnToConnectors).

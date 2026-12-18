@@ -170,7 +170,7 @@ export function mindsHubRetryHelps(failure) {
 }
 
 /** What sharing with everyone at the org needs, per kind of thing shared. */
-export const SHARED_KIND = Object.freeze({ SKILL: 'skill', ARTIFACT: 'artifact', PROJECT: 'project' });
+export const SHARED_KIND = Object.freeze({ SKILL: 'skill', ARTIFACT: 'artifact', PROJECT: 'project', DATASOURCE: 'datasource' });
 
 /* A project shares with everyone under the same permission an artifact does
    (ENG-4943: cowork-server refuses it with the same code). */
@@ -178,8 +178,11 @@ const sharesLikeArtifact = (kind) => kind === SHARED_KIND.ARTIFACT || kind === S
 
 /** Whether the caller may share `kind` with everyone at the org:
     `canShareSkillsOrg` for a skill, `canShareArtifactsOrg` for an artifact
-    or a project. */
+    or a project, always for a database connection. */
 export function canShareWithOrg(capabilities, kind) {
+  // Auth answers whether the caller may share a database connection at all,
+  // with no separate rule for everyone; the Share button shows only then.
+  if (kind === SHARED_KIND.DATASOURCE) return true;
   return sharesLikeArtifact(kind)
     ? capabilities?.canShareArtifactsOrg === true
     : capabilities?.canShareSkillsOrg === true;
@@ -215,8 +218,9 @@ export const offersViewerAnalytics = (mode) => mode !== AUDIENCE_CHOICE.PRIVATE 
 
 /** The private choice's title, on every surface. */
 export const onlyMeTitle = () => tr('onlyMeTitle');
-/** Its second line, for a skill and for an artifact. */
-export const onlyMeDesc = (kind) => tr(kind === SHARED_KIND.SKILL ? 'onlyMeDesc.skill' : 'onlyMeDesc.artifact');
+/** Its second line: something used rather than opened (a skill, a
+    database connection) reads "Nobody else can use it". */
+export const onlyMeDesc = (kind) => tr(kind === SHARED_KIND.SKILL || kind === SHARED_KIND.DATASOURCE ? 'onlyMeDesc.skill' : 'onlyMeDesc.artifact');
 
 /* A skill shared with teams or with everyone is recalled when it's relevant
    to a task. Someone allowed to may make it "always on": part of every task
@@ -546,12 +550,33 @@ export function groupArtifactsBySection(artifacts) {
 /* "Yours" then "Shared by others", each holding the items `sectionOf` puts
    there under `key`, in the order given; empty ones left out. Artifacts and
    projects (ENG-4943) group the same way. */
-function groupBySection(items, sectionOf, key) {
+function groupBySection(items, sectionOf, key, titles = ARTIFACT_SECTION_TITLES) {
   const buckets = { mine: [], shared_with_me: [] };
   for (const item of items || []) buckets[sectionOf(item)].push(item);
   return ARTIFACT_SECTIONS
-    .map((id) => ({ id, title: ARTIFACT_SECTION_TITLES[id](), [key]: buckets[id] }))
+    .map((id) => ({ id, title: titles[id](), [key]: buckets[id] }))
     .filter((group) => group[key].length > 0);
+}
+
+/* A connection is used rather than owned by its recipients, so its second
+   section is "Shared with you". */
+const CONNECTION_SECTION_TITLES = {
+  mine: () => tr('sections.mine'),
+  shared_with_me: () => tr('sections.sharedWithYou'),
+};
+
+/**
+ * Connections in "Yours" then "Shared with you", under `connections`, empty
+ * sections left out. `section` is each row's own: a database connection
+ * shared with the caller says `shared_with_me`; every other row is theirs.
+ */
+export function groupConnectionsBySection(connections) {
+  return groupBySection(
+    connections,
+    (connection) => (connection?.section === 'shared_with_me' ? 'shared_with_me' : 'mine'),
+    'connections',
+    CONNECTION_SECTION_TITLES,
+  );
 }
 
 /* ── Projects (ENG-4943) ───────────────────────────────────────────────
