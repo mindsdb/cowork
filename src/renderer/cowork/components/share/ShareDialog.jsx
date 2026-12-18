@@ -4,6 +4,7 @@
 // close only this dialog, and focus goes back to the Share button.
 //
 //   Q4 board update                                ⚙  ✕
+//   [topNotice]
 //   <ShareFields>: add people, the people with access, general access
 //   [notices]
 //   [Copy link · footerStart ············· footer · Done]
@@ -19,7 +20,9 @@
 // `settings` (a password, a website, viewer analytics, always on) folds out
 // under the fields as Advanced settings, from the chevron beside Copy link
 // (or a More settings button where there is no link). `headerAction` (the
-// artifact's Export) sits in the header, beside the close button. Everyone who may open the
+// artifact's Export) sits in the header, beside the close button, and
+// `topNotice` (what an export left) is the first row under the title, so it
+// pushes the fields down rather than covering them. Everyone who may open the
 // thing but not change who has access gets the same dialog `readOnly`.
 //
 // The kind's own dialog (ArtifactShareDialog, ProjectShareDialog,
@@ -51,6 +54,7 @@ import { useTranslation } from '../../../lib/i18n';
  *   notifyOffered?: boolean,
  *   settings?: import('react').ReactNode,
  *   headerAction?: import('react').ReactNode,
+ *   topNotice?: import('react').ReactNode,
  *   notices?: import('react').ReactNode,
  *   copyLink?: import('react').ReactNode,
  *   footerStart?: import('react').ReactNode,
@@ -64,7 +68,7 @@ import { useTranslation } from '../../../lib/i18n';
  */
 export function ShareDialog({
   onClose, title, kind, status, loadWhat, onRetry, value, onSave, error = '', notifyOffered = false,
-  settings = null, headerAction = null, notices = null, copyLink = null, footerStart = null, footer = null, fields,
+  settings = null, headerAction = null, topNotice = null, notices = null, copyLink = null, footerStart = null, footer = null, fields,
 }) {
   const { t } = useTranslation('artifacts');
   // Advanced settings, folded out under the fields.
@@ -178,6 +182,7 @@ export function ShareDialog({
       <ModalHeader title={title} onClose={onClose} right={headerAction} />
       <ModalBody>
         <div ref={bodyRef} tabIndex={-1} className="flex min-w-0 flex-col gap-3 outline-none" data-testid="share-dialog">
+          {topNotice}
           {ready ? (
             <ShareFields
               {...fields}

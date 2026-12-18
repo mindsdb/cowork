@@ -25,7 +25,7 @@ vi.mock('../../../lib/analytics', () => ({ trackDataSourceConnected: mocks.track
 vi.mock('../../../lib/artifactShareAnalytics', () => ({ reportDownloaded: mocks.reportDownloaded }));
 vi.mock('../../../lib/artifactDownload', () => ({ saveArtifactFile: mocks.saveArtifactFile }));
 
-import { DeckExportMenu } from './DeckExportMenu';
+import { DeckExportMenu, DeckExportResult } from './DeckExportMenu';
 import { useDeckExport } from './useDeckExport';
 import { deckCopyPrompt } from '../../../lib/deckExport';
 import { ConversationTranscriptsContext } from '../../../lib/chatTranscriptContext';
@@ -45,7 +45,12 @@ function Harness({ formats = ALL, chatLive = false, chatMessages = [], canStartC
     startCopy,
     countInChat: () => 0,
   });
-  return <DeckExportMenu {...deck} />;
+  return (
+    <>
+      <DeckExportMenu deck={deck} entry="share" />
+      <DeckExportResult notice={deck.notice} onClose={deck.dismissNotice} />
+    </>
+  );
 }
 
 async function pick(label) {
@@ -56,6 +61,7 @@ async function pick(label) {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  window.localStorage.clear();
 });
 
 describe('DeckExportMenu', () => {
@@ -64,7 +70,7 @@ describe('DeckExportMenu', () => {
     await userEvent.click(screen.getByRole('button', { name: /export/i }));
     const items = await screen.findAllByRole('menuitem');
     expect(items.map((item) => item.textContent)).toEqual([
-      'PDF', 'PowerPointAbout a minute', 'Google SlidesAbout a minute',
+      'PDFInstantSave', 'PowerPointAbout a minuteMake', 'Google SlidesAbout a minuteMake',
     ]);
   });
 
@@ -75,7 +81,7 @@ describe('DeckExportMenu', () => {
     await waitFor(() => expect(mocks.fetchDatasources).toHaveBeenCalled());
     await userEvent.click(screen.getByRole('button', { name: /export/i }));
     const items = await screen.findAllByRole('menuitem');
-    expect(items.map((item) => item.textContent)).toEqual(['PDF', 'PowerPointAbout a minute']);
+    expect(items.map((item) => item.textContent)).toEqual(['PDFInstantSave', 'PowerPointAbout a minuteMake']);
   });
 
   it('keeps Google Slides where only a connection the catalogue does not count reaches Drive', async () => {
@@ -84,7 +90,7 @@ describe('DeckExportMenu', () => {
     render(<Harness startCopy={vi.fn()} frameWindow={{ postMessage: vi.fn() }} />);
     await userEvent.click(screen.getByRole('button', { name: /export/i }));
     await waitFor(() => expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-      'PDF', 'PowerPointAbout a minute', 'Google SlidesAbout a minute',
+      'PDFInstantSave', 'PowerPointAbout a minuteMake', 'Google SlidesAbout a minuteMake',
     ]));
   });
 
@@ -94,7 +100,7 @@ describe('DeckExportMenu', () => {
     render(<Harness startCopy={vi.fn()} frameWindow={{ postMessage: vi.fn() }} />);
     await userEvent.click(screen.getByRole('button', { name: /export/i }));
     expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
-      'PDF', 'PowerPointAbout a minute',
+      'PDFInstantSave', 'PowerPointAbout a minuteMake',
     ]);
     answer([{ engine: 'google_drive', status: 'available' }]);
     await waitFor(() => expect(screen.getAllByRole('menuitem')).toHaveLength(3));
@@ -109,7 +115,7 @@ describe('DeckExportMenu', () => {
       await vi.advanceTimersByTimeAsync(5_000);
       await user.click(screen.getByRole('button', { name: /export/i }));
       expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
-        'PDF', 'PowerPointAbout a minute', 'Google SlidesAbout a minute',
+        'PDFInstantSave', 'PowerPointAbout a minuteMake', 'Google SlidesAbout a minuteMake',
       ]);
     } finally {
       vi.useRealTimers();
@@ -123,7 +129,7 @@ describe('DeckExportMenu', () => {
     await userEvent.click(screen.getByRole('button', { name: /export/i }));
     const items = await screen.findAllByRole('menuitem');
     expect(items.map((item) => item.textContent)).toEqual([
-      'PDF', 'PowerPointAbout a minute', 'Google SlidesAbout a minute',
+      'PDFInstantSave', 'PowerPointAbout a minuteMake', 'Google SlidesAbout a minuteMake',
     ]);
   });
 
@@ -132,7 +138,7 @@ describe('DeckExportMenu', () => {
     render(<Harness startCopy={vi.fn()} frameWindow={frameWindow} />);
     await pick('PDF');
     expect(frameWindow.postMessage).toHaveBeenCalledWith({ source: 'anton-preview-parent', type: 'print' }, '*');
-    expect(mocks.reportDownloaded).toHaveBeenCalledWith(DECK, { entry: 'viewer', kind: 'deck_export', format: 'pdf' });
+    expect(mocks.reportDownloaded).toHaveBeenCalledWith(DECK, { entry: 'viewer', kind: 'deck_export', format: 'pdf', exportFrom: 'share' });
   });
 
   it('says so when there is no frame to print yet', async () => {
@@ -155,9 +161,8 @@ describe('DeckExportMenu', () => {
     await pick('PowerPoint');
 
     expect(startCopy).toHaveBeenCalledWith(prompt, expect.objectContaining({ recount: expect.any(Function) }));
-    const button = screen.getByRole('button', { name: /Making PowerPoint/ });
-    expect(button).toBeDisabled();
-    expect(mocks.reportDownloaded).toHaveBeenCalledWith(DECK, { entry: 'viewer', kind: 'deck_export', format: 'pptx' });
+    expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+    expect(mocks.reportDownloaded).toHaveBeenCalledWith(DECK, { entry: 'viewer', kind: 'deck_export', format: 'pptx', exportFrom: 'share', copyAction: 'make' });
 
     const pptx = { ext: 'pptx', slug: 'retro-pptx', serveUrl: '/s/retro.pptx', draftUrl: '/d/retro.pptx' };
     rerender(<Harness chatLive chatMessages={[{ role: 'user', content: prompt }]} startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
@@ -233,10 +238,30 @@ describe('DeckExportMenu', () => {
     expect(mocks.reportDownloaded).not.toHaveBeenCalled();
   });
 
-  it('offers to connect Google Drive, or PowerPoint instead, when Drive is not connected', async () => {
-    mocks.fetchDatasources.mockResolvedValueOnce({ connections: [{ engine: 'slack' }] });
+  it('says Google Slides needs Google Drive, and connects it from its row', async () => {
+    mocks.fetchDatasources.mockResolvedValue({ connections: [{ engine: 'slack' }] });
     const startCopy = vi.fn(async () => true);
     render(<Harness startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
+    await waitFor(() => expect(mocks.fetchDatasources).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: /Google Slides/ }).textContent).toBe('Google SlidesNeeds Google DriveConnect'));
+    await userEvent.click(screen.getByRole('menuitem', { name: /Google Slides/ }));
+
+    expect(startCopy).not.toHaveBeenCalled();
+    expect(mocks.host.oauthConnect).toHaveBeenCalledWith({ engine: 'google_drive', name: '' });
+    expect(mocks.trackDataSourceConnected).toHaveBeenCalledWith('google_drive');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Choose Google Slides again/));
+    mocks.fetchDatasources.mockReset();
+    mocks.fetchDatasources.mockImplementation(async () => ({ connections: [{ engine: 'google_drive' }] }));
+  });
+
+  it('offers to connect Google Drive, or PowerPoint instead, when Drive went away since the menu was read', async () => {
+    mocks.fetchDatasources
+      .mockResolvedValueOnce({ connections: [{ engine: 'google_drive' }] })
+      .mockResolvedValueOnce({ connections: [{ engine: 'slack' }] });
+    const startCopy = vi.fn(async () => true);
+    render(<Harness startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
+    await waitFor(() => expect(mocks.fetchDatasources).toHaveBeenCalledTimes(1));
     await pick('Google Slides');
 
     await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Connect Google Drive to put this deck/));
@@ -245,15 +270,17 @@ describe('DeckExportMenu', () => {
     expect(startCopy).toHaveBeenCalledWith(deckCopyPrompt(DECK, 'pptx'), expect.anything());
   });
 
-  it('connects Google Drive and asks to pick Google Slides again', async () => {
-    mocks.fetchDatasources.mockResolvedValueOnce({ connections: [] });
-    render(<Harness startCopy={vi.fn()} frameWindow={{ postMessage: vi.fn() }} />);
+  it('holds Get PowerPoint instead while the deck\'s chat is busy', async () => {
+    mocks.fetchDatasources
+      .mockResolvedValueOnce({ connections: [{ engine: 'google_drive' }] })
+      .mockResolvedValueOnce({ connections: [] });
+    const startCopy = vi.fn(async () => true);
+    const { rerender } = render(<Harness startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
+    await waitFor(() => expect(mocks.fetchDatasources).toHaveBeenCalledTimes(1));
     await pick('Google Slides');
-    await userEvent.click(await screen.findByRole('button', { name: 'Connect Google Drive' }));
-
-    expect(mocks.host.oauthConnect).toHaveBeenCalledWith({ engine: 'google_drive', name: '' });
-    expect(mocks.trackDataSourceConnected).toHaveBeenCalledWith('google_drive');
-    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Choose Google Slides again/));
+    await screen.findByRole('button', { name: 'Get PowerPoint instead' });
+    rerender(<Harness chatLive startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
+    expect(screen.getByRole('button', { name: 'Get PowerPoint instead' })).toBeDisabled();
   });
 
   it('starts the Google Slides copy when Drive is connected', async () => {
@@ -261,24 +288,14 @@ describe('DeckExportMenu', () => {
     render(<Harness startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
     await pick('Google Slides');
     await waitFor(() => expect(startCopy).toHaveBeenCalledWith(deckCopyPrompt(DECK, 'google-slides'), expect.anything()));
-    expect(screen.getByRole('button', { name: /Making Google Slides/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Making Google Slides/ })).toBeInTheDocument();
   });
 
   it('lists only PDF in a viewer with no agent to make a copy', async () => {
     render(<Harness canStartCopy={false} startCopy={vi.fn()} frameWindow={{ postMessage: vi.fn() }} />);
     await userEvent.click(screen.getByRole('button', { name: /export/i }));
     const items = await screen.findAllByRole('menuitem');
-    expect(items.map((item) => item.textContent)).toEqual(['PDF']);
-  });
-
-  it('holds Get PowerPoint instead while the deck\'s chat is busy', async () => {
-    mocks.fetchDatasources.mockResolvedValueOnce({ connections: [] });
-    const startCopy = vi.fn(async () => true);
-    const { rerender } = render(<Harness startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
-    await pick('Google Slides');
-    await screen.findByRole('button', { name: 'Get PowerPoint instead' });
-    rerender(<Harness chatLive startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
-    expect(screen.getByRole('button', { name: 'Get PowerPoint instead' })).toBeDisabled();
+    expect(items.map((item) => item.textContent)).toEqual(['PDFInstantSave']);
   });
 
   it('offers Open in Google Slides when the Google Slides copy is made', async () => {
@@ -341,7 +358,7 @@ describe('DeckExportMenu', () => {
       const { rerender } = render(<Page chat={[]} startCopy={startCopy} />);
       await pick('PowerPoint');
       rerender(<Page chat={[{ role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} />);
-      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
       rerender(<Page chat={[{ role: 'user', content: prompt }, pptx('new', Date.now())]} startCopy={startCopy} />);
 
       await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/PowerPoint ready/));
@@ -355,7 +372,7 @@ describe('DeckExportMenu', () => {
       const { rerender } = render(<Page chat={[other, { role: '_streaming' }]} startCopy={startCopy} />);
       await pick('PowerPoint');
       rerender(<Page chat={[other, { role: 'assistant', content: 'done with that' }]} startCopy={startCopy} />);
-      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
       expect(screen.getByRole('status').textContent).not.toMatch(/See this deck's chat/);
 
       rerender(<Page chat={[other, { role: 'assistant', content: 'done with that' }, { role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} />);
@@ -381,7 +398,7 @@ describe('DeckExportMenu', () => {
       const { rerender } = render(<Page chat={[]} startCopy={startCopy} />);
       await pick('PowerPoint');
       rerender(<Page chat={[{ role: 'user', content: prompt }, { role: 'error', content: 'boom' }]} startCopy={startCopy} />);
-      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     });
 
@@ -393,9 +410,9 @@ describe('DeckExportMenu', () => {
       const { rerender } = render(<Page chat={[]} startCopy={startCopy} />);
       await pick('PowerPoint');
       rerender(<Page chat={[...failedOld, ...old]} startCopy={startCopy} />);
-      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
       rerender(<Page chat={[...old]} startCopy={startCopy} />);
-      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
 
       rerender(<Page chat={[...old, { role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} />);
       rerender(<Page chat={[...old, { role: 'user', content: prompt }, pptx('new', Date.now())]} startCopy={startCopy} />);

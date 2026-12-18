@@ -77,11 +77,11 @@ export function artifactDownloadUrl(artifact) {
  * artifact's page alone. A saved file is reported as a download, with `entry`
  * saying where it was asked for.
  */
-export async function downloadArtifactFile(artifact, { actionPath, entry = 'other', pageOnly = false } = {}) {
+export async function downloadArtifactFile(artifact, { actionPath, entry = 'other', pageOnly = false, exportFrom = '' } = {}) {
   const saved = pageOnly
     ? await saveArtifactFile(artifact, { actionPath })
     : await saveArtifactBundle(artifact, { actionPath });
-  if (saved) reportDownloaded(artifact, { entry, kind: 'file' });
+  if (saved) reportDownloaded(artifact, { entry, kind: 'file', ...(exportFrom ? { exportFrom } : {}) });
   return saved;
 }
 

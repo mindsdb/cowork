@@ -2,6 +2,8 @@ import { useRef } from 'react';
 import { diagnostic } from '../../../shared/diagnostics';
 import { sendAddon, withdrawAddon } from '../api';
 import { trackAddonAdded, trackAddonQueued, trackAddonOverridden } from '../lib/analytics';
+import { parseDeckCopyPrompt } from '../lib/deckExport';
+import { reportQueueDropped } from '../lib/queueDrops';
 import {
   addonOutcome, needsOwnTurn, newlyReturnedAddons, newAddonLocalKey, rememberOwnAddon, isOwnAddon, forgetOwnAddons,
 } from '../lib/addons';
@@ -124,7 +126,10 @@ export function useAddons({
         if (!q.addonLocalKey) continue;
         const shown = steps.find((s) => s?.badge === 'Addon' && s.data?.local_key === q.addonLocalKey);
         const state = shown?.data?.state;
-        if (state === 'read' || (state === 'added' && q.unconfirmed && !q.addonPending)) removeFromQueue(tid, q.id);
+        if (state === 'read' || (state === 'added' && q.unconfirmed && !q.addonPending)) {
+          reportQueueDropped(tid, [q], { taken: true });
+          removeFromQueue(tid, q.id);
+        }
       }
     }
   };
@@ -278,7 +283,8 @@ export function useAddons({
     const ctrl = taskId ? liveAddonCtrl(taskId) : null;
     if (!ctrl) return;
     const item = (messageQueueRef.current[taskId] || []).find((q) => q.id === itemId);
-    if (!item || item.addonPending || item.paused || (item.attachments || []).length > 0 || needsOwnTurn(item)) return;
+    // A deck's Export copy follows its own turn to the file it makes.
+    if (!item || item.addonPending || item.paused || (item.attachments || []).length > 0 || needsOwnTurn(item) || parseDeckCopyPrompt(item.text)) return;
     const localKey = newAddonLocalKey();
     rememberOwnAddon(localKey, taskId);
     updateQueueItem(taskId, itemId, { addonPending: true, addonLocalKey: localKey });
@@ -296,6 +302,7 @@ export function useAddons({
         // runs from the queue rather than not at all — unless Anton already
         // read it, when running it again would do the work twice.
         if (patch !== undefined) {
+          if (patch === null) reportQueueDropped(taskId, [item], { taken: true });
           updateQueueItem(taskId, itemId, patch === null ? null : { ...patch, queuedReason: item.queuedReason || null });
         }
       } else if (outcome.unclear) {
