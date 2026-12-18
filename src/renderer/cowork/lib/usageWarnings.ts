@@ -15,13 +15,95 @@ import { planOf, isPaidPlan, nextUpgradeTier, tierCovers, windowState, windowWar
 import { asksAdminForFunds, asksOwnerForPlan, billingAccessOf, billingCopyKey, mayTakeBillingAction, offersBilling } from './billingLinks';
 import { budgetScopeOf } from './budgetScope';
 import i18n, { currentLocale } from '../../lib/i18n';
+import type { SubscriptionPlan } from './subscriptionPlan';
+
+export interface UsageAction {
+  key: string;
+  label: string;
+  /** Only on an upgrade: the plan it buys ('plus' | 'pro'). */
+  tier?: string | null;
+}
+
+/** A hub usage `balance`, as far as these helpers read it. */
+export interface UsageBalance {
+  usd?: number | string | null;
+  alert?: string | null;
+  canConsume?: boolean | null;
+}
+
+/** A hub usage `autoTopUp`, as far as these helpers read it. */
+interface AutoTopUp {
+  enabled?: boolean;
+  status?: string | null;
+}
+
+/** A hub usage `freeTokens`: `limit` -1 is uncapped, 0 is no grant. */
+interface FreeTokens {
+  limit: number;
+  remaining: number;
+  resetsAt?: string | null;
+}
+
+/** A `/hub/usage/` read (see hooks/useHubUsage), as far as these helpers read
+ *  it. Any other field passes through to the helpers it is handed to. */
+export type UsageRead = {
+  reachable?: boolean;
+  noAccount?: boolean;
+  isBillingOwner?: boolean;
+  /** auth's `wallet.can_consume`, which a member gets without a balance. */
+  walletCanConsume?: boolean | null;
+  balance?: UsageBalance | null;
+  autoTopUp?: AutoTopUp | null;
+  freeTokens?: FreeTokens | null;
+  [field: string]: unknown;
+};
+
+/** The composer's pick: an id, a catalog option ({ id }), or none. */
+type PickedModel = string | { id?: string } | null | undefined;
+
+/** What the composer knows about the current pick. */
+export interface UsageWarningOptions {
+  /** The planning provider ('minds-cloud' | BYOK types). */
+  providerType?: string | null;
+  model?: PickedModel;
+  /** The cheapest plan covering that model, or null when unknown. */
+  coveredByTier?: string | null;
+}
+
+/** The composer's usage warning: copy, tone and actions. */
+export interface ComposerWarning {
+  kind: string;
+  tone: 'info' | 'warning' | 'danger';
+  title: string;
+  body: string;
+  dismissKey?: string;
+  actions: UsageAction[];
+}
+
+/** A change between two usage reads that a running task should hear about. */
+export interface UsageTransition {
+  kind: 'free_used' | 'free_low' | 'window_exhausted' | 'window_low' | 'auto_top_up_failed';
+  resetsAt?: string | null;
+  /** `free_low` only. */
+  fractionLeft?: number;
+  /** The window kinds only: which plan window. */
+  window?: string;
+  /** `window_low` only. */
+  percentUsed?: number;
+  /** `window_exhausted` only: the wallet pays from here. */
+  onWallet?: boolean;
+  /** `window_exhausted` only: the balance-use setting is unknown. */
+  walletIfOn?: boolean;
+}
+
+type Translate = (key: string, vars?: Record<string, unknown>) => string;
 
 /* User-facing copy, translated when it is read (never at import). */
-const tr = (key, vars) => i18n.t(`messages.usage.${key}`, { ns: 'projects', ...vars });
+const tr: Translate = (key, vars) => i18n.t(`messages.usage.${key}`, { ns: 'projects', ...vars });
 
 /* The viewer's locale for dates and times; English (and the pseudo-locale)
    format as en-US, as they always have. */
-function dateLocale() {
+function dateLocale(): string {
   const locale = currentLocale();
   return locale === 'en' || locale === 'en-XA' ? 'en-US' : locale;
 }
@@ -61,7 +143,7 @@ export const USAGE_ACTIONS = Object.freeze({
 });
 
 /** The upgrade action for `tier` ('plus' | 'pro'): "Get Plus", "Upgrade to Pro". */
-export function upgradeAction(tier) {
+export function upgradeAction(tier: string | null | undefined): UsageAction {
   return { key: 'upgrade', tier, get label() { return tr('actions.upgrade', { tier: tier || 'other' }); } };
 }
 
@@ -73,7 +155,10 @@ export function upgradeAction(tier) {
  *  session runs in (`organizationId`, `subject`): the console checks who may
  *  buy before it subscribes, and callers only offer an upgrade where one can
  *  be bought (see hooks/useUpgradeOffer). */
-export function usageActionUrl(action, { isBillingOwner = false, organizationId = null, subject = null } = {}) {
+export function usageActionUrl(
+  action: UsageAction | null | undefined,
+  { isBillingOwner = false, organizationId = null, subject = null }: { isBillingOwner?: boolean; organizationId?: string | null; subject?: string | null } = {},
+): string {
   if (action?.key === 'upgrade') return mindsUpgradeUrl(action.tier, { organizationId, subject });
   // Anyone may be scrolled to the setting; the console decides who can change it.
   if (action?.key === 'turnOnBalanceUse') return MINDS_BALANCE_USE_URL;
@@ -93,13 +178,13 @@ const BALANCE_DISMISS_STEPS_USD = [10, 5, 2.5, 1];
 /** How many of `marks` a value has fallen below. Reads a missing or
  *  unparseable value as 0, which is the deepest step: a number we cannot
  *  read is the one worth asking about, not the one worth hiding. */
-function dismissStep(value, marks) {
+function dismissStep(value: unknown, marks: readonly number[]): number {
   const n = Number(value) || 0;
   return marks.filter((mark) => n < mark).length;
 }
 
 /** Which step of the low band a balance sits in: $18 is 0, $9 is 1, $0.50 is 4. */
-export function balanceDismissStep(usd) {
+export function balanceDismissStep(usd: number | string | null | undefined): number {
   return dismissStep(usd, BALANCE_DISMISS_STEPS_USD);
 }
 
@@ -113,7 +198,7 @@ export const BALANCE_WARN_USD = 5;
 /** Whether the wallet comfortably pays for the next task: BALANCE_WARN_USD
  *  or more, or an auto top up that is working and will refill it. Nothing to
  *  tell such an account (ENG-4188, ENG-4719). */
-export function balanceCarriesNextTask(balance, autoTopUp) {
+export function balanceCarriesNextTask(balance: UsageBalance | null | undefined, autoTopUp?: AutoTopUp | null): boolean {
   if (!balance || isBalanceEmpty(balance)) return false;
   if (autoTopUp?.enabled && autoTopUp.status === 'ok') return true;
   return Number(balance.usd) >= BALANCE_WARN_USD;
@@ -122,12 +207,12 @@ export function balanceCarriesNextTask(balance, autoTopUp) {
 /* A member without billing access gets no balance, but `/me` still says
    whether the wallet can pay (`walletCanConsume`), and that answer stands in
    for the balance. A read with a balance goes by the balance alone. */
-function walletHiddenIn(usage) {
+function walletHiddenIn(usage: UsageRead | null | undefined): usage is UsageRead & { walletCanConsume: boolean } {
   return !usage?.balance && typeof usage?.walletCanConsume === 'boolean';
 }
 
 /** Whether a usage read says its wallet carries the next task. */
-function walletCarriesNextTask(usage) {
+function walletCarriesNextTask(usage: UsageRead | null | undefined): boolean {
   if (walletHiddenIn(usage)) return usage.walletCanConsume;
   return balanceCarriesNextTask(usage?.balance, usage?.autoTopUp);
 }
@@ -137,7 +222,7 @@ function walletCarriesNextTask(usage) {
  *  inside the band: `low` takes the edge (`<=`) while a step is strictly below
  *  each mark (`<`), so a read landing on exactly 0.2 shows the bar and keys its
  *  dismissal to step 0. The key is opaque, so nothing downstream cares. */
-export function freeDismissStep(fractionLeft) {
+export function freeDismissStep(fractionLeft: number | null | undefined): number {
   return dismissStep(fractionLeft, FREE_DISMISS_STEPS_FRACTION);
 }
 
@@ -149,7 +234,7 @@ export function freeDismissStep(fractionLeft) {
  *  it to "100%" puts "100% used" and "0.4% left" on the same row of Settings.
  *  Only a genuinely empty or genuinely untouched allowance reads 0% or 100%.
  */
-export function formatPercentShort(fraction) {
+export function formatPercentShort(fraction: number | string | null | undefined): string {
   const pct = Math.max(0, Math.min(100, (Number(fraction) || 0) * 100));
   if (pct > 0 && pct < 1) return `${Math.round(pct * 10) / 10}%`;
   if (pct > 99 && pct < 100) return `${Math.round(pct * 10) / 10}%`;
@@ -157,14 +242,14 @@ export function formatPercentShort(fraction) {
 }
 
 /** "$8.42", "$0.00", "-$0.25". Always two decimals so amounts line up. */
-export function formatUsd(value) {
+export function formatUsd(value: number | string | null | undefined): string {
   const n = Number(value) || 0;
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
 }
 
 /** "Sep 11" in the viewer's timezone, or null when the date is unusable. For
  *  spans that really are calendar dates; the allowance uses `formatResetTime`. */
-export function formatResetDate(iso) {
+export function formatResetDate(iso: string | number | Date | null | undefined): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
@@ -179,7 +264,7 @@ export function formatResetDate(iso) {
  *  a stale time reads as imminent. Mirrors the console's formatter
  *  (mindshub_frontend creditAlert.js).
  */
-export function formatResetTime(iso, now = new Date()) {
+export function formatResetTime(iso: string | null | undefined, now: Date = new Date()): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
@@ -203,7 +288,7 @@ export function formatResetTime(iso, now = new Date()) {
 // `fractionLeft` is a number only for a capped grant, so it doubles as the test
 // for "there is a figure worth showing": an uncapped grant has nothing to count
 // down and a missing one has nothing to count.
-function freeState(free) {
+function freeState(free: FreeTokens | null | undefined) {
   if (!free) return { out: false, low: false, available: false, fractionLeft: null };
   if (free.limit === -1) return { out: false, low: false, available: true, fractionLeft: null };
   if (!(free.limit > 0)) return { out: false, low: false, available: false, fractionLeft: null };
@@ -224,14 +309,16 @@ export const NO_FREE_GRANT_SENTENCE =
   'This account does not include free tokens. Every model uses your balance.';
 
 /** NO_FREE_GRANT_SENTENCE in the viewer's language. */
-export function noFreeGrantSentence() {
+export function noFreeGrantSentence(): string {
   return tr('noFreeGrant');
 }
 
-/**
- * @typedef {'has_room' | 'spent' | 'no_grant' | 'no_figure'} FreeAllowanceStatus
- * @typedef {{ status: FreeAllowanceStatus, resetsAt: string | null }} FreeAllowanceState
- */
+export type FreeAllowanceStatus = 'has_room' | 'spent' | 'no_grant' | 'no_figure';
+export interface FreeAllowanceState {
+  status: FreeAllowanceStatus;
+  /** The refill instant auth reported; never set for `no_grant`. */
+  resetsAt: string | null;
+}
 
 /** Where the free allowance stands, for a surface outside the composer bar
  *  that has to say so (ChatView's stopped-task cards, the Settings probe
@@ -252,10 +339,8 @@ export function noFreeGrantSentence() {
  *  never `no_grant`. `resetsAt` is the refill instant auth reported, carried
  *  whenever the read is reachable and a grant exists, because a caller that
  *  already knows the allowance is spent (the gate said so) still needs the
- *  time.
- *
- *  @returns {FreeAllowanceState} */
-export function freeAllowanceState(usage) {
+ *  time. */
+export function freeAllowanceState(usage: UsageRead | null | undefined): FreeAllowanceState {
   if (!usage?.reachable) return { status: 'no_figure', resetsAt: null };
   if (isPaidPlan(planOf(usage))) return { status: 'no_figure', resetsAt: null };
   if (usage.freeTokens?.limit === 0) return { status: 'no_grant', resetsAt: null };
@@ -269,10 +354,8 @@ export function freeAllowanceState(usage) {
  *  that offers the switch to it: `'free'` while the free allowance has room
  *  (`freeAllowanceState`), `'plan'` on Plus or Pro while no plan window is
  *  used up, since Air runs on the plan's windows there, and null when neither
- *  is known to have room.
- *
- *  @returns {'free' | 'plan' | null} */
-export function airRoom(usage) {
+ *  is known to have room. */
+export function airRoom(usage: UsageRead | null | undefined): 'free' | 'plan' | null {
   const plan = planOf(usage);
   if (isPaidPlan(plan)) return windowState(plan).exhausted ? null : 'plan';
   return freeAllowanceState(usage).status === 'has_room' ? 'free' : null;
@@ -283,20 +366,20 @@ export function airRoom(usage) {
  *  written, for the composer bar, the drained-wallet card and Settings > Usage
  *  alike. A missing balance is not an empty one, because a read without it
  *  says nothing about the wallet. */
-export function isBalanceEmpty(balance) {
+export function isBalanceEmpty(balance: UsageBalance | null | undefined): boolean {
   return !!balance && (balance.alert === 'depleted' || balance.canConsume === false);
 }
 
 /** Whether a hub usage `balance` is a wallet the next task can fall through
  *  to: present, not empty, and holding money. A wallet the auth service has
  *  not flagged but that holds nothing does not count. */
-export function isBalanceUsable(balance) {
+export function isBalanceUsable(balance: UsageBalance | null | undefined): boolean {
   return !!balance && !isBalanceEmpty(balance) && Number(balance.usd) > 0;
 }
 
 /** Whether a reachable usage read says the wallet can't pay (ENG-4707), by the
  *  `isWalletEmpty` rule; a read that says nothing about the wallet is not empty. */
-export function balanceKnownEmpty(usage) {
+export function balanceKnownEmpty(usage: UsageRead | null | undefined): boolean {
   return !!usage?.reachable && isWalletEmpty(usage);
 }
 
@@ -305,7 +388,7 @@ export function balanceKnownEmpty(usage) {
  *  wallet read itself is refused and the read carries no balance. Without it,
  *  the balance answers through `isBalanceEmpty`. A read with neither says
  *  nothing about the wallet, so it is not an empty one. */
-function isWalletEmpty(usage) {
+function isWalletEmpty(usage: UsageRead | null | undefined): boolean {
   return typeof usage?.walletCanConsume === 'boolean' ? !usage.walletCanConsume : isBalanceEmpty(usage?.balance);
 }
 
@@ -313,7 +396,7 @@ function isWalletEmpty(usage) {
  *  such as live voice (ENG-4923): money in it, or auth's own yes when the
  *  read carries no balance. An unread or unreachable usage is a no, so a
  *  surface that offers voice up front waits until it knows. */
-export function walletCanPay(usage) {
+export function walletCanPay(usage: UsageRead | null | undefined): boolean {
   if (!usage?.reachable || isWalletEmpty(usage)) return false;
   return isBalanceUsable(usage.balance) || (!usage.balance && usage.walletCanConsume === true);
 }
@@ -321,7 +404,7 @@ export function walletCanPay(usage) {
 /** What in a usage read decides model locks, as a comparable string (null if unknown). Reads
  *  the wallet through `isWalletEmpty`, so `walletCanConsume` (set for members too; never shown
  *  in UI) wins over the balance (ENG-4147). */
-export function modelAccessSignature(usage) {
+export function modelAccessSignature(usage: UsageRead | null | undefined): string | null {
   if (!usage?.reachable) return null;
   const base = `${isWalletEmpty(usage)}|${freeAllowanceState(usage).status}`;
   // A plan change moves model locks too (ENG-4186): an upgrade unlocks rows,
@@ -342,7 +425,9 @@ export function modelAccessSignature(usage) {
  *  read's. When neither is a usable future instant, the sentence offers funds
  *  alone: nothing then says the allowance resets at all, and the org may have
  *  no grant to reset. */
-export function allowanceStopCopy({ resetAt = null, usage = null } = {}) {
+export function allowanceStopCopy(
+  { resetAt = null, usage = null }: { resetAt?: string | null; usage?: UsageRead | null } = {},
+): string {
   const free = freeAllowanceState(usage);
   if (!offersBilling()) {
     if (free.status === 'no_grant') return i18n.t('providers.unavailable', { ns: 'settings' });
@@ -351,7 +436,7 @@ export function allowanceStopCopy({ resetAt = null, usage = null } = {}) {
   }
   // A member can't add funds, so the sentence asks an admin to.
   const asksAdmin = asksAdminForFunds(usage);
-  const say = (key, vars) => tr(billingCopyKey(key, { asksAdmin }), vars);
+  const say: Translate = (key, vars) => tr(billingCopyKey(key, { asksAdmin }), vars);
   if (free.status === 'no_grant') {
     return say('allowanceStop.noGrant', { noGrant: noFreeGrantSentence() });
   }
@@ -365,7 +450,7 @@ export function allowanceStopCopy({ resetAt = null, usage = null } = {}) {
  *  instant, on a desktop or a hosted turn. Without a usable one (a hosted turn
  *  from a cowork-server that predates it, say) the sentence names the event
  *  instead. */
-export function freeServingPausedCopy(resetAt, usage = null) {
+export function freeServingPausedCopy(resetAt: string | null | undefined, usage: UsageRead | null = null): string {
   const until = formatResetTime(resetAt);
   const asksAdmin = asksAdminForFunds(usage);
   return until
@@ -379,7 +464,13 @@ export function freeServingPausedCopy(resetAt, usage = null) {
  *  the hub read shows an allowance that can run it (`airRoom`), and the
  *  sentence names that allowance: the free one, or the plan's on Plus or Pro.
  *  `budgetScope` picks who can raise it; without one the copy names no role. */
-export function budgetExceededCopy({ usage = null, budgetScope = null, budgetModelLabel = null } = {}) {
+export function budgetExceededCopy({ usage = null, budgetScope = null, budgetModelLabel = null }: {
+  usage?: UsageRead | null;
+  /** Whose budget it is; picks who can raise it. */
+  budgetScope?: unknown;
+  /** Set for a per-model budget. */
+  budgetModelLabel?: string | null;
+} = {}): string {
   const scope = budgetScopeOf(budgetScope);
   // A per-model budget names its model and says the others still work.
   const model = { hasModel: budgetModelLabel ? 'true' : 'other', model: budgetModelLabel || '' };
@@ -390,7 +481,7 @@ export function budgetExceededCopy({ usage = null, budgetScope = null, budgetMod
 }
 
 /** The picked model id: an id string, a catalog option ({ id }), or null. */
-function pickedModelId(modelIn) {
+function pickedModelId(modelIn: PickedModel): string | null {
   return typeof modelIn === 'string' ? modelIn : modelIn?.id ?? null;
 }
 
@@ -399,25 +490,30 @@ function pickedModelId(modelIn) {
  *  not one either: it runs on the free allowance while that has room, as Air
  *  does. On Plus or Pro such a pick counts as paid, since the plan's windows,
  *  not the free allowance, carry it. Unknown coverage counts as paid. */
-export function isExplicitPaidModel(model, coveredByTier, plan) {
+export function isExplicitPaidModel(
+  model: string | null | undefined,
+  coveredByTier?: string | null,
+  plan?: { tier?: string | null } | null,
+): boolean {
   if (!model || model === MINDSHUB_AIR_MODEL_ID || model === MODEL_ROUTER_ID) return false;
   return isPaidPlan(plan) || coveredByTier !== 'free';
 }
 
 /* `${key}WithTime` with the reset time, or `${key}` when none is quotable. */
-function withResetTime(free, key, vars, translate = tr) {
+function withResetTime(free: FreeTokens | null | undefined, key: string, vars?: Record<string, unknown>, translate: Translate = tr): string {
   const time = formatResetTime(free?.resetsAt);
   return time ? translate(`${key}WithTime`, { ...vars, time }) : translate(key, vars);
 }
 
 /* Whether a capped allowance is nearly gone: used up, or at or under
    ALLOWANCE_NEARLY_GONE_FRACTION left. An uncapped grant never is. */
-function allowanceNearlyGone(f) {
+function allowanceNearlyGone(f: { out: boolean; fractionLeft: number | null }): boolean {
   if (f.out) return true;
   return f.fractionLeft !== null && f.fractionLeft <= ALLOWANCE_NEARLY_GONE_FRACTION;
 }
 
-export function deriveComposerWarning(usage, options = {}) {
+/** The one usage warning a composer shows for this read and pick, by the "likely to stop" rule. */
+export function deriveComposerWarning(usage: UsageRead | null | undefined, options: UsageWarningOptions = {}): ComposerWarning | null {
   if (offersBilling()) return deriveUsageWarning(usage, options);
   const { providerType = 'minds-cloud', model, coveredByTier = null } = options;
   if (!usage?.reachable || (providerType && providerType !== 'minds-cloud')) return null;
@@ -437,7 +533,8 @@ export function deriveComposerWarning(usage, options = {}) {
   const f = freeState(free);
   // Nothing at rest (ENG-4719): an allowance with room says nothing.
   if (f.fractionLeft === null || !allowanceNearlyGone(f)) return null;
-  const time = formatResetTime(free.resetsAt);
+  // A fraction exists only for a capped grant, so `free` is set here.
+  const time = formatResetTime(free!.resetsAt);
   return {
     kind: f.out ? 'free_used' : 'free_low',
     title: f.out ? tr('freeUsed.title') : tr('percentLeft', { percent: formatPercentShort(f.fractionLeft) }),
@@ -458,7 +555,7 @@ export function deriveComposerWarning(usage, options = {}) {
  * @param opts.coveredByTier the cheapest plan covering that model, or null
  *                           when unknown
  */
-export function deriveUsageWarning(usage, options = {}) {
+export function deriveUsageWarning(usage: UsageRead | null | undefined, options: UsageWarningOptions = {}): ComposerWarning | null {
   const warning = usageWarningFor(usage, options);
   if (!warning) return warning;
   // Each wallet action needs its own permission: a member is offered none of
@@ -474,17 +571,17 @@ export function deriveUsageWarning(usage, options = {}) {
   return { ...warning, body, actions };
 }
 
-function usageWarningFor(usage, {
+function usageWarningFor(usage: UsageRead | null | undefined, {
   providerType = 'minds-cloud', model: modelIn = null, coveredByTier = null,
-} = {}) {
+}: UsageWarningOptions = {}): ComposerWarning | null {
   if (!usage || !usage.reachable) return null;
   const asksAdmin = asksAdminForFunds(usage);
   // Someone who may buy credits but not change auto top up or the card is
   // told only about Add funds, the one thing they can do.
   const access = billingAccessOf(usage);
-  const fundsOnly = (permission) => offersBilling() && !!access?.topUp && !access[permission];
+  const fundsOnly = (permission: 'managePaymentMethods' | 'manageAutoTopUp') => offersBilling() && !!access?.topUp && !access[permission];
   // A member's sentences ask an admin to add funds.
-  const trBilling = (key, vars) => tr(billingCopyKey(key, { asksAdmin }), vars);
+  const trBilling: Translate = (key, vars) => tr(billingCopyKey(key, { asksAdmin }), vars);
   if (providerType && providerType !== 'minds-cloud') return null;
   const model = pickedModelId(modelIn);
 
@@ -662,7 +759,7 @@ function usageWarningFor(usage, {
 }
 
 /* Which window the copy names: the session limit ("5h") or the weekly one ("7d"). */
-const windowName = (w) => (w === '7d' ? '7d' : '5h');
+const windowName = (w: string) => (w === '7d' ? '7d' : '5h');
 
 /* The bar for a paid plan: a used-up window first (work on the plan has
    stopped), then a window at PLAN_WINDOW_NEARLY_GONE_PERCENT or more. Silent
@@ -672,14 +769,14 @@ const windowName = (w) => (w === '7d' ? '7d' : '5h');
    share of the window and when it frees up. Inside the mobile app the bar still says
    how full a window is and when it resets, but it names no wallet and offers
    no action (see billingLinks). */
-function planWindowWarning(plan, { balanceUsable: walletUsable, balanceCarries: walletCarries = false, walletEmpty = false, asksAdmin = false, asksOwner = false }) {
+function planWindowWarning(plan: SubscriptionPlan, { balanceUsable: walletUsable, balanceCarries: walletCarries = false, walletEmpty = false, asksAdmin = false, asksOwner = false }: { balanceUsable: boolean; balanceCarries?: boolean; walletEmpty?: boolean; asksAdmin?: boolean; asksOwner?: boolean }): ComposerWarning | null {
   // Someone asked to get an owner who may add funds themselves keeps Add funds, so the ask leaves funds out.
   const fundsInAsk = walletEmpty && (!asksOwner || asksAdmin);
-  const trBilling = (key, vars) => tr(billingCopyKey(key, { asksAdmin }), vars);
+  const trBilling: Translate = (key, vars) => tr(billingCopyKey(key, { asksAdmin }), vars);
   // Balance use off (ENG-4707): the wallet never pays past the plan, whatever it holds.
   const balanceOff = plan.useBalanceBeyondPlan === false;
   // Known on: the wallet copy states it; unknown: it says it depends on the setting.
-  const walletKey = (key) => (plan.useBalanceBeyondPlan === true ? key : `${key}IfOn`);
+  const walletKey = (key: string) => (plan.useBalanceBeyondPlan === true ? key : `${key}IfOn`);
   const balanceUsable = walletUsable && !balanceOff;
   if (walletCarries && !balanceOff) return null;
   const { exhausted, warning: warm } = windowState(plan);
@@ -687,10 +784,10 @@ function planWindowWarning(plan, { balanceUsable: walletUsable, balanceCarries: 
   const sells = offersBilling();
   const upgradeTier = nextUpgradeTier(plan.tier);
   const upgrade = upgradeTier ? [upgradeAction(upgradeTier)] : [];
-  const offer = (actions) => (sells ? actions : []);
-  const resets = (time) => (time ? tr('resetsAt', { time }) : '');
+  const offer = (actions: UsageAction[]) => (sells ? actions : []);
+  const resets = (time: string | null) => (time ? tr('resetsAt', { time }) : '');
   // Limits roll rather than reset on a day, which is why the time above varies.
-  const withRolling = (body, vars) => [body, tr('window.rolling', vars)].filter(Boolean).join(' ');
+  const withRolling = (body: string, vars: Record<string, unknown>) => [body, tr('window.rolling', vars)].filter(Boolean).join(' ');
   if (exhausted) {
     const time = formatResetTime(exhausted.resetsAt);
     const vars = { window: windowName(exhausted.window), time: time || '' };
@@ -730,7 +827,7 @@ function planWindowWarning(plan, { balanceUsable: walletUsable, balanceCarries: 
     const time = formatResetTime(warning.resetsAt);
     // The share left, as every usage surface says it; auth's percent_used is whole and rounded down.
     const vars = { window: windowName(warning.window), percent: `${Math.max(0, 100 - Math.round(warning.percentUsed))}%`, time: time || '' };
-    let body;
+    let body: string;
     if (!balanceUsable) body = time ? tr('window.lowThenPauseWithTime', vars) : tr('window.lowThenPause', vars);
     else if (sells) body = time ? tr(walletKey('window.lowThenWalletWithTime'), vars) : tr(walletKey('window.lowThenWallet'), vars);
     else body = resets(time);
@@ -749,7 +846,7 @@ function planWindowWarning(plan, { balanceUsable: walletUsable, balanceCarries: 
 
 /** The read the next `usageTransitions` call compares against. A failed read keeps the
  *  last known one; no read yet (account or org switch) or signing out clears it. */
-export function usageBaseline(held, read) {
+export function usageBaseline<H, R extends { reachable?: boolean; noAccount?: boolean }>(held: H, read: R | null | undefined): H | R | null {
   return !read || read.reachable || read.noAccount ? read ?? null : held;
 }
 
@@ -778,12 +875,12 @@ export function usageBaseline(held, read) {
  * cowork-server relays as `freeTokens`, so that figure moving is the plan's
  * windows moving, and the window kinds below already say so.
  */
-export function usageTransitions(prev, next, {
+export function usageTransitions(prev: UsageRead | null | undefined, next: UsageRead | null | undefined, {
   model: modelIn = null, providerType = 'minds-cloud', coveredByTier = null,
-} = {}) {
+}: UsageWarningOptions = {}): UsageTransition[] {
   if (!prev?.reachable || !next?.reachable) return [];
   if (providerType && providerType !== 'minds-cloud') return [];
-  const out = [];
+  const out: UsageTransition[] = [];
   const before = freeState(prev.freeTokens);
   const after = freeState(next.freeTokens);
   const planBefore = planOf(prev);

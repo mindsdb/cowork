@@ -13,9 +13,81 @@
 
 import i18n from '../../lib/i18n';
 import { PLAN_TIERS, cleanRequiredTier } from './subscriptionPlan';
+import type { PaidPlanTier, PlanTier } from './subscriptionPlan';
+
+/**
+ * Why MindsHub lists a model as unavailable: the gateway's own reason words, as
+ * the renderer holds them. cowork-server relays any non-empty `disabled_reason`
+ * string; `knownModelDisabledReasons` keeps only these and drops any other
+ * value, so a row with an unknown reason reads as having none ("Needs credits").
+ */
+export type ModelDisabledReason =
+  | 'model_restricted'
+  | 'zdr_restricted'
+  | 'budget_exceeded'
+  | 'wallet_empty'
+  | 'included_allowance_exhausted'
+  | 'model_not_in_tier'
+  | 'window_allowance_exhausted';
+
+/** The cheapest plan whose allowance covers a model. */
+export type CoveringTier = PlanTier;
+
+/** Picker-row fields for a model that cannot run (see unavailableModelFields). */
+export interface UnavailableModelFields {
+  disabled?: true;
+  locked?: true;
+  restricted?: true;
+  zdr?: true;
+  budgetReached?: true;
+  /** The plan does not cover this model; ModelSelect adds "Upgrade". */
+  tierLocked?: true;
+  /** The paid tier that covers a tier-locked model, when the catalog says. */
+  requiredTier?: PaidPlanTier;
+  /** Locked because a plan window is spent (window_allowance_exhausted). */
+  windowLocked?: true;
+  tag?: string;
+  title?: string;
+}
+
+/** The company that trains a model: the picker's icon identity. */
+export interface ModelMaker {
+  key: string;
+  name: string;
+  /** Matches the maker in a normalised id and label; absent on `OTHER_MAKER`. */
+  test?: RegExp;
+}
+
+/** A heading the picker lists models under. */
+export interface ModelSection {
+  key: string;
+  name: string;
+  /** The makers the section collects; absent on `OTHER_SECTION`. */
+  makers?: string[];
+}
+
+/** What sectioning reads off a picker option. */
+export interface ModelSectionOption {
+  value?: string;
+  label?: string;
+  /** MindsHub's serving-vendor field; decides the section. */
+  provider?: string;
+  /** Explicit maker key; skips the inference. */
+  maker?: string;
+}
+
+/** Where router ids come from: cowork-server's `routerModels`, else `auto` on `mindshub`. */
+export interface RouterModelMeta {
+  routerModels?: string[];
+  modelProviders?: Record<string, string>;
+}
+
+/** MindsHub's availability map: false for a model this org cannot run now. */
+type ModelEnabled = Record<string, boolean> | undefined;
+type ModelDisabledReasons = Record<string, ModelDisabledReason> | undefined;
 
 /* User-facing copy, translated when it is read (never at import). */
-const tr = (key, vars) => i18n.t(`messages.modelCatalog.${key}`, { ns: 'projects', ...vars });
+const tr = (key: string, vars?: Record<string, unknown>): string => i18n.t(`messages.modelCatalog.${key}`, { ns: 'projects', ...vars });
 
 // Declaration order = group display order in the picker (mirrors the
 // design: MindsHub first, then the frontier labs, Other last).
@@ -38,7 +110,7 @@ const MAKERS = [
   { key: 'meta', name: 'Meta', test: /\bllama\b|\bmuse\b/ },
 ];
 
-export const OTHER_MAKER = { key: 'other', name: 'Other' };
+export const OTHER_MAKER: ModelMaker = { key: 'other', name: 'Other' };
 
 // Sentinel model "id" for the composer's default pick: defer to whatever
 // this account's Settings has configured (planning/coding/router model),
@@ -52,15 +124,15 @@ export const MODEL_ROUTER_LABEL = 'Model Router';
 // account Settings to route by: the question runs on the operator's models.
 export const OPERATOR_DEFAULT_LABEL = 'Operator default';
 /** MODEL_ROUTER_LABEL in the viewer's language. */
-export function modelRouterLabel() {
+export function modelRouterLabel(): string {
   return tr('modelRouter.label');
 }
 /** OPERATOR_DEFAULT_LABEL in the viewer's language. */
-export function operatorDefaultLabel() {
+export function operatorDefaultLabel(): string {
   return tr('operatorDefault');
 }
 /* `name` and `desc` are read when shown, so they follow the language. */
-export const MODEL_ROUTER = {
+export const MODEL_ROUTER: { id: typeof MODEL_ROUTER_ID; readonly name: string; readonly desc: string } = {
   id: MODEL_ROUTER_ID,
   get name() { return modelRouterLabel(); },
   get desc() { return tr('modelRouter.desc'); },
@@ -98,7 +170,7 @@ const SECTIONS = [
   },
 ];
 
-export const OTHER_SECTION = { key: 'other', name: 'Other' };
+export const OTHER_SECTION: ModelSection = { key: 'other', name: 'Other' };
 
 /**
  * MindsHub Air's model id, named once so a rename is one edit rather than a hunt
@@ -116,14 +188,15 @@ export const MINDSHUB_AIR_MODEL_ID = 'mindshub_air';
  * one-line edit; the alternative — matching our name against the id and label — is
  * a rule that silently stops working the day a branded model isn't named after us.
  */
-export const MINDSHUB_MODEL_IDS = new Set([MINDSHUB_AIR_MODEL_ID]);
+// `undefined` is admitted so a lookup can take an option's missing value as is.
+export const MINDSHUB_MODEL_IDS = new Set<string | undefined>([MINDSHUB_AIR_MODEL_ID]);
 
 /** Every section a lookup can resolve to, Other included. */
 const ALL_SECTIONS = [...SECTIONS, OTHER_SECTION];
 
 /** maker key → section, for every maker a section claims. */
 const SECTION_BY_MAKER = new Map(
-  SECTIONS.flatMap((section) => section.makers.map((maker) => [maker, section])),
+  SECTIONS.flatMap((section) => section.makers.map((maker): [string, ModelSection] => [maker, section])),
 );
 
 // Backend `provider` values (MindsHub's policy) → the section they belong to.
@@ -153,36 +226,36 @@ export const AUTO_MODEL_ID = 'auto';
  * comes from cowork-server; an older server sends none, so `auto` served by
  * `mindshub` counts too.
  */
-export function isRouterModel(id, { routerModels, modelProviders } = {}) {
+export function isRouterModel(id: string | null | undefined, { routerModels, modelProviders }: RouterModelMeta = {}): boolean {
   if (!id) return false;
   if (Array.isArray(routerModels) && routerModels.includes(id)) return true;
   return id === AUTO_MODEL_ID && (modelProviders || {})[id] === 'mindshub';
 }
 
 /** True when Claude Code can run `id`: one fixed model, not Model Router or a router model. */
-export function isClaudeCodeModel(id, meta = {}) {
+export function isClaudeCodeModel(id: string | null | undefined, meta: RouterModelMeta = {}): boolean {
   return !!id && id !== MODEL_ROUTER_ID && !isRouterModel(id, meta || {});
 }
 
 /** `ids` without router models: for pickers that only take a fixed model. */
-export function withoutRouterModels(ids, meta = {}) {
+export function withoutRouterModels(ids: string[], meta: RouterModelMeta = {}): string[] {
   return (ids || []).filter((id) => !isRouterModel(id, meta || {}));
 }
 
 /** `models` ({ id }) without router models: Code's catalog, which runs one fixed model. */
-export function withoutRouterModelEntries(models, meta = {}) {
+export function withoutRouterModelEntries<T extends { id: string }>(models: T[], meta: RouterModelMeta = {}): T[] {
   return (models || []).filter((model) => !isRouterModel(model?.id, meta || {}));
 }
 
 /** `ids` with router models moved to the front, other order kept. */
-export function routerModelsFirst(ids, meta = {}) {
+export function routerModelsFirst(ids: string[], meta: RouterModelMeta = {}): string[] {
   const list = ids || [];
   const routers = list.filter((id) => isRouterModel(id, meta || {}));
   return routers.length ? [...routers, ...list.filter((id) => !routers.includes(id))] : list;
 }
 
 /** Row fields for a router model: MindsHub's mark and an info icon explaining it. */
-export function routerModelFields() {
+export function routerModelFields(): { maker: 'mindshub'; info: string; description: string } {
   const desc = tr('auto.desc');
   return { maker: 'mindshub', info: desc, description: desc };
 }
@@ -204,7 +277,7 @@ export function routerModelFields() {
  * An unrecognised provider or maker lands in Other, so a new one appearing in
  * the policy never needs an app release to be listed somewhere sensible.
  */
-export function modelSection(option) {
+export function modelSection(option: ModelSectionOption | null | undefined): ModelSection {
   const maker = option?.maker || modelMaker(option?.value, option?.label).key;
   // Our own models are matched by id first. `mindshub` is NOT a value auth's
   // provider enum can carry, so auth structurally cannot say "this model is
@@ -213,8 +286,8 @@ export function modelSection(option) {
   // sibling whose id and label don't say "mindshub", and our flagship would file
   // under whichever vendor currently serves it. The id is the stable thing: it is
   // the public API contract and cannot change without breaking callers.
-  if (MINDSHUB_MODEL_IDS.has(option?.value)) return SECTION_BY_MAKER.get('mindshub');
-  if (maker === 'mindshub') return SECTION_BY_MAKER.get('mindshub');
+  if (MINDSHUB_MODEL_IDS.has(option?.value)) return SECTION_BY_MAKER.get('mindshub')!;
+  if (maker === 'mindshub') return SECTION_BY_MAKER.get('mindshub')!;
   // Resolved against ALL_SECTIONS, not SECTIONS: a provider may map to Other
   // deliberately (`meta`), and that has to find a section rather than fall
   // through as if the provider were unrecognised.
@@ -234,7 +307,7 @@ export function modelSection(option) {
  * Aliases use `_`, `-`, `.` and spaces as separators; normalising them all
  * to spaces lets one word-boundary regex per maker cover id and label.
  */
-export function modelMaker(id, label = '') {
+export function modelMaker(id: string | null | undefined, label: string | null = ''): ModelMaker {
   const haystack = `${id || ''} ${label || ''}`.toLowerCase().replace(/[_\-./]/g, ' ');
   for (const maker of MAKERS) {
     if (maker.test.test(haystack)) return maker;
@@ -256,17 +329,19 @@ export function modelMaker(id, label = '') {
  *   upstream (the gateway lists the free/baseline model first), so grouping
  *   never re-ranks.
  */
-export function groupModelOptions(options) {
-  const byKey = new Map();
+export function groupModelOptions<T extends ModelSectionOption>(
+  options: ReadonlyArray<T | null | undefined> | null | undefined,
+): Array<{ key: string; name: string; items: T[] }> {
+  const byKey = new Map<string, T[]>();
   for (const opt of options || []) {
     if (!opt) continue;
     const section = modelSection(opt);
     if (!byKey.has(section.key)) byKey.set(section.key, []);
-    byKey.get(section.key).push(opt);
+    byKey.get(section.key)!.push(opt);
   }
   return ALL_SECTIONS
     .filter((s) => byKey.has(s.key))
-    .map((s) => ({ key: s.key, name: s.name, items: byKey.get(s.key) }));
+    .map((s) => ({ key: s.key, name: s.name, items: byKey.get(s.key)! }));
 }
 
 // ─── Model families (moving aliases vs frozen versions) ─────────────
@@ -303,7 +378,7 @@ export function groupModelOptions(options) {
  * Both pickers read this one predicate so they cannot disagree about which rows a
  * user may choose. They already share the family rules below for the same reason.
  */
-export function isModelLocked(modelEnabled, id) {
+export function isModelLocked(modelEnabled: ModelEnabled, id: string): boolean {
   return (modelEnabled || {})[id] === false;
 }
 
@@ -316,7 +391,7 @@ export const MODEL_RESTRICTED_REASON = 'model_restricted';
 export const RESTRICTED_MODEL_TITLE = 'An admin in your organization restricted this model.';
 
 /** RESTRICTED_MODEL_TITLE in the viewer's language. */
-export function restrictedModelTitle() {
+export function restrictedModelTitle(): string {
   return tr('restricted.title');
 }
 
@@ -324,7 +399,7 @@ export function restrictedModelTitle() {
 export const ZDR_RESTRICTED_REASON = 'zdr_restricted';
 
 /* The row tooltip for a ZDR-blocked model. */
-export function zdrRestrictedModelTitle() {
+export function zdrRestrictedModelTitle(): string {
   return tr('zdrRestricted.title');
 }
 
@@ -333,7 +408,7 @@ export function zdrRestrictedModelTitle() {
 export const BUDGET_EXCEEDED_REASON = 'budget_exceeded';
 
 /* The row tooltip for a model a spent budget stops. */
-export function budgetReachedModelTitle() {
+export function budgetReachedModelTitle(): string {
   return tr('budgetReached.title');
 }
 
@@ -350,7 +425,7 @@ export const WINDOW_ALLOWANCE_EXHAUSTED_REASON = 'window_allowance_exhausted';
    admin's model rule, zero data retention, a spent budget, the empty
    wallet, the spent allowance, a model outside the plan, and a used-up
    plan window. */
-const KNOWN_MODEL_DISABLED_REASONS = new Set([
+const KNOWN_MODEL_DISABLED_REASONS = new Set<unknown>([
   MODEL_RESTRICTED_REASON,
   ZDR_RESTRICTED_REASON,
   BUDGET_EXCEEDED_REASON,
@@ -361,7 +436,7 @@ const KNOWN_MODEL_DISABLED_REASONS = new Set([
 ]);
 
 /* The tiers a model row's `coveredByTier` may name. */
-const COVERING_TIERS = new Set(PLAN_TIERS);
+const COVERING_TIERS = new Set<unknown>(PLAN_TIERS);
 
 /**
  * cowork-server's `modelCoveredByTier` relay narrowed to known tiers, id →
@@ -369,9 +444,11 @@ const COVERING_TIERS = new Set(PLAN_TIERS);
  * covers each model. Anything else, and any input that is not a plain object,
  * gives `{}`, which every reader takes as "coverage unknown".
  */
-export function knownModelCoveredByTier(raw) {
+export function knownModelCoveredByTier(raw: unknown): Record<string, CoveringTier> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-  return Object.fromEntries(Object.entries(raw).filter(([, tier]) => COVERING_TIERS.has(tier)));
+  return Object.fromEntries(
+    Object.entries(raw).filter((entry): entry is [string, CoveringTier] => COVERING_TIERS.has(entry[1])),
+  );
 }
 
 /**
@@ -382,14 +459,11 @@ export function knownModelCoveredByTier(raw) {
  * entry whose value is not one of the known reasons is dropped, so its row
  * reads as having no reason, the same as a row from a server too old to send
  * one: "Needs credits". Anything that is not a plain object gives `{}`.
- *
- * @param {unknown} raw
- * @returns {Record<string, import('./modelCatalog').ModelDisabledReason>}
  */
-export function knownModelDisabledReasons(raw) {
+export function knownModelDisabledReasons(raw: unknown): Record<string, ModelDisabledReason> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   return Object.fromEntries(
-    Object.entries(raw).filter(([, reason]) => KNOWN_MODEL_DISABLED_REASONS.has(reason)),
+    Object.entries(raw).filter((entry): entry is [string, ModelDisabledReason] => KNOWN_MODEL_DISABLED_REASONS.has(entry[1])),
   );
 }
 
@@ -402,45 +476,30 @@ export function knownModelDisabledReasons(raw) {
  * beside `enabled: false`: the enabled map stays the authority on whether a row
  * can run, and the reason only says why it cannot.
  */
-export function isModelRestricted(modelEnabled, modelDisabledReasons, id) {
+export function isModelRestricted(modelEnabled: ModelEnabled, modelDisabledReasons: ModelDisabledReasons, id: string): boolean {
   const reason = (modelDisabledReasons || {})[id];
   return isModelLocked(modelEnabled, id)
     && (reason === MODEL_RESTRICTED_REASON || reason === ZDR_RESTRICTED_REASON);
 }
 
 /** True when `id` is unavailable because the org's zero data retention blocks it. */
-export function isModelZdrRestricted(modelEnabled, modelDisabledReasons, id) {
+export function isModelZdrRestricted(modelEnabled: ModelEnabled, modelDisabledReasons: ModelDisabledReasons, id: string): boolean {
   return isModelLocked(modelEnabled, id)
     && (modelDisabledReasons || {})[id] === ZDR_RESTRICTED_REASON;
 }
 
 /** True when `id` is unavailable because a spending budget is used up. */
-export function isModelBudgetReached(modelEnabled, modelDisabledReasons, id) {
+export function isModelBudgetReached(modelEnabled: ModelEnabled, modelDisabledReasons: ModelDisabledReasons, id: string): boolean {
   return isModelLocked(modelEnabled, id)
     && (modelDisabledReasons || {})[id] === BUDGET_EXCEEDED_REASON;
 }
 
 /** True when `id` is unavailable because the plan does not cover it and the
  *  wallet cannot pay for it (ENG-4186). */
-export function isModelNotInTier(modelEnabled, modelDisabledReasons, id) {
+export function isModelNotInTier(modelEnabled: ModelEnabled, modelDisabledReasons: ModelDisabledReasons, id: string): boolean {
   return isModelLocked(modelEnabled, id)
     && (modelDisabledReasons || {})[id] === MODEL_NOT_IN_TIER_REASON;
 }
-
-/**
- * @typedef {{
- *   disabled?: true,
- *   locked?: true,
- *   tierLocked?: true,
- *   requiredTier?: 'plus' | 'pro',
- *   restricted?: true,
- *   zdr?: true,
- *   budgetReached?: true,
- *   windowLocked?: true,
- *   tag?: string,
- *   title?: string,
- * }} UnavailableModelFields
- */
 
 /**
  * The picker-row fields for a model that cannot run, shared by both option
@@ -463,10 +522,13 @@ export function isModelNotInTier(modelEnabled, modelDisabledReasons, id) {
  *
  * `modelCoveredByTier` is optional; without it a tier-locked row is tagged
  * "Needs upgrade".
- *
- * @returns {UnavailableModelFields}
  */
-export function unavailableModelFields(modelEnabled, modelDisabledReasons, id, modelCoveredByTier = null) {
+export function unavailableModelFields(
+  modelEnabled: ModelEnabled,
+  modelDisabledReasons: ModelDisabledReasons,
+  id: string,
+  modelCoveredByTier: Record<string, CoveringTier> | null = null,
+): UnavailableModelFields {
   if (!isModelLocked(modelEnabled, id)) return {};
   if (isModelZdrRestricted(modelEnabled, modelDisabledReasons, id)) {
     return { disabled: true, restricted: true, zdr: true, tag: tr('zdrRestricted.tag'), title: zdrRestrictedModelTitle() };
@@ -495,7 +557,7 @@ export function unavailableModelFields(modelEnabled, modelDisabledReasons, id, m
 }
 
 /** True when `id` is a frozen version of some other alias. */
-export function isFrozenAlias(id, families = {}) {
+export function isFrozenAlias(id: string, families: Record<string, string> = {}): boolean {
   return !!families && !!families[id] && families[id] !== id;
 }
 
@@ -508,9 +570,9 @@ export function isFrozenAlias(id, families = {}) {
  * moves. Alone it reads fine, and marking every moving alias put the marker on
  * most rows. Presence in `families` is required, so BYOK ids never qualify.
  */
-export function latestAliasIds(ids, families = {}) {
+export function latestAliasIds(ids: string[], families: Record<string, string> = {}): Set<string> {
   const list = ids || [];
-  const latest = new Set();
+  const latest = new Set<string>();
   if (!families) return latest;
   for (const id of list) {
     if (!isFrozenAlias(id, families)) continue;
@@ -536,11 +598,11 @@ export function latestAliasIds(ids, families = {}) {
  * Statsig edit reaches the app with no deploy and no cross-reference validation on
  * the target, so neither shape is merely theoretical.
  */
-export function orderByFamily(ids, families = {}) {
+export function orderByFamily(ids: string[], families: Record<string, string> = {}): string[] {
   const list = ids || [];
-  const out = [];
-  const placed = new Set();
-  const take = (id) => {
+  const out: string[] = [];
+  const placed = new Set<string>();
+  const take = (id: string) => {
     if (placed.has(id)) return;
     placed.add(id);
     out.push(id);
@@ -549,7 +611,7 @@ export function orderByFamily(ids, families = {}) {
   // is transitive so a chain (`c → b → a`) nests under the alias at the top of it;
   // one level deep left `c` for the sweep below, which appended it in input order
   // under an unrelated sibling.
-  const takeVersionsOf = (head) => {
+  const takeVersionsOf = (head: string) => {
     for (const other of list) {
       if (other === head || placed.has(other) || families[other] !== head) continue;
       take(other);

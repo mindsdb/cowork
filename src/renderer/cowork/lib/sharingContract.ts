@@ -12,8 +12,6 @@
  * `access`, an artifact's access and its card, and
  * `GET /skills/sharing-capabilities`. A reader takes the camelCase name and
  * no other spelling.
- *
- * Shapes are typed in sharingContract.d.ts.
  */
 
 /** The request fields of an audience. */
@@ -51,12 +49,20 @@ export const AUDIENCE_VIEW_FIELD = Object.freeze({
   ROLES: 'roles',
 });
 
+type AudienceField = (typeof AUDIENCE_FIELD)[keyof typeof AUDIENCE_FIELD];
+type AudienceViewField = (typeof AUDIENCE_VIEW_FIELD)[keyof typeof AUDIENCE_VIEW_FIELD];
+
 /* ── Roles (ENG-5283) ────────────────────────────────────────────────────
    What each person, team or the whole organization may do with what is
    shared with them. Mirrors cowork-server's ShareRole, SHARE_ROLES and
    DEFAULT_SHARE_ROLE (cowork/services/sharing_contract.py). `owner` is never
    given: it is the resource's owner. Roles are offered in MindsHub mode only;
    cowork-server refuses them on Desktop. */
+
+export type ShareRole = 'viewer' | 'commenter' | 'editor' | 'owner';
+export type SharedKindName = 'artifact' | 'project' | 'skill';
+/** Roles by principal key (`user:<id>`, `team:<id>`, `email:<address>`, `org`). */
+export type RolesByPrincipal = Record<string, ShareRole>;
 
 /** A role, narrowest first. */
 export const SHARE_ROLE = Object.freeze({
@@ -67,14 +73,14 @@ export const SHARE_ROLE = Object.freeze({
 });
 
 /** The roles a share of each kind may give, narrowest first. */
-export const SHARE_ROLES = Object.freeze({
+export const SHARE_ROLES: Readonly<Record<SharedKindName, readonly ShareRole[]>> = Object.freeze({
   artifact: Object.freeze([SHARE_ROLE.VIEWER, SHARE_ROLE.COMMENTER]),
   project: Object.freeze([SHARE_ROLE.VIEWER, SHARE_ROLE.EDITOR]),
   skill: Object.freeze([SHARE_ROLE.VIEWER, SHARE_ROLE.EDITOR]),
 });
 
 /** The role someone a share newly adds gets. */
-export const DEFAULT_SHARE_ROLE = Object.freeze({
+export const DEFAULT_SHARE_ROLE: Readonly<Record<SharedKindName, ShareRole>> = Object.freeze({
   artifact: SHARE_ROLE.COMMENTER,
   project: SHARE_ROLE.EDITOR,
   skill: SHARE_ROLE.VIEWER,
@@ -84,17 +90,20 @@ export const DEFAULT_SHARE_ROLE = Object.freeze({
    outside the organization by address, or everyone in the organization.
    cowork-server stores and answers keys lowercased. */
 export const ORG_PRINCIPAL = 'org';
-export const userPrincipal = (id) => `user:${String(id).trim().toLowerCase()}`;
-export const teamPrincipal = (id) => `team:${String(id).trim().toLowerCase()}`;
-export const emailPrincipal = (address) => `email:${String(address).trim().toLowerCase()}`;
+export const userPrincipal = (id: string): string => `user:${String(id).trim().toLowerCase()}`;
+export const teamPrincipal = (id: string): string => `team:${String(id).trim().toLowerCase()}`;
+export const emailPrincipal = (address: string): string => `email:${String(address).trim().toLowerCase()}`;
 
-/**
- * The principal keys an audience names, in cowork-server's order.
- *
- * @param {{ orgAllowed?: boolean, teamIds?: string[], userIds?: string[], emails?: string[] }} audience
- * @returns {string[]}
- */
-export function audiencePrincipals({ orgAllowed = false, teamIds = [], userIds = [], emails = [] }) {
+/* An audience as a request builder takes it: a field left out is no one. */
+type AudienceInput = {
+  orgAllowed?: boolean;
+  teamIds?: readonly string[];
+  userIds?: readonly string[];
+  emails?: readonly string[];
+};
+
+/** The principal keys an audience names, in cowork-server's order. */
+export function audiencePrincipals({ orgAllowed = false, teamIds = [], userIds = [], emails = [] }: AudienceInput): string[] {
   return [...new Set([
     ...(orgAllowed ? [ORG_PRINCIPAL] : []),
     ...teamIds.map(teamPrincipal),
@@ -107,14 +116,13 @@ export function audiencePrincipals({ orgAllowed = false, teamIds = [], userIds =
  * The roles a save sends: one for each principal the audience names, as
  * `roles` gives it, else the kind's default. A key naming nobody in the
  * audience is left out, since cowork-server refuses one with a 400.
- *
- * @param {string} kind SHARED_KIND
- * @param {{ orgAllowed?: boolean, teamIds?: string[], userIds?: string[], emails?: string[] }} audience
- * @param {Record<string, string> | null | undefined} roles
- * @returns {Record<string, string>}
  */
-export function rolesRequest(kind, audience, roles) {
-  const offered = SHARE_ROLES[kind] || [];
+export function rolesRequest(
+  kind: SharedKindName,
+  audience: AudienceInput,
+  roles: Record<string, string> | null | undefined,
+): Record<string, string> {
+  const offered: readonly string[] = SHARE_ROLES[kind] || [];
   const given = roles || {};
   return Object.fromEntries(audiencePrincipals(audience).map((key) => {
     const role = given[key];
@@ -132,6 +140,30 @@ export const CAPABILITY_FIELD = Object.freeze({
   PERMISSIONS_KNOWN: 'permissionsKnown',
   TEAMS_KNOWN: 'teamsKnown',
 });
+
+/** `GET /skills/sharing-capabilities`, as the app keeps it. */
+export interface SharingCapabilities {
+  /** MindsHub mode with sharing on; every other build reads false. */
+  enabled: boolean;
+  /** `skills.share_org`: share a skill with everyone at the org. */
+  canShareSkillsOrg: boolean;
+  /** `skills.write_org`: change a skill shared with everyone that someone
+   *  else owns. */
+  canWriteSkillsOrg: boolean;
+  /** `artifacts.share_org`: share an artifact with everyone at the org. */
+  canShareArtifactsOrg: boolean;
+  /** False when cowork-server couldn't ask MindsHub for the caller's
+   *  permissions: the three `can…` flags then say nothing. */
+  permissionsKnown: boolean;
+  /** False when cowork-server couldn't ask MindsHub for the caller's teams:
+   *  skills shared with their teams are then left out. */
+  teamsKnown: boolean;
+}
+
+type CapabilityField = (typeof CAPABILITY_FIELD)[keyof typeof CAPABILITY_FIELD];
+
+/** Where a read that a sharing surface waits on stands. */
+export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 /** Where a read that a sharing surface waits on stands: not asked, on its
     way, answered, or failed. */
@@ -176,6 +208,13 @@ export const SHARE_ORG_REQUIRED_CODE = 'share_org_required';
 // Electron shell predates the bridge that sends the app secret.
 export const PUBLISH_SHELL_TOO_OLD_CODE = 'publish_shell_too_old';
 
+/** One of `GET /hub/people/`'s two lookups. */
+export interface PeopleLookup {
+  param: 'ids' | 'emails';
+  invalidCode: 'invalid_id' | 'invalid_email';
+  batchSize: number;
+}
+
 /** `GET /hub/people/`'s two lookups. `param` is the query parameter, and the
     field of a 400 `invalidCode` body that lists the values cowork-server
     refused before asking MindsHub; `batchSize` is how many one call asks. */
@@ -199,17 +238,17 @@ export const MINDSHUB_ERROR_CODE = Object.freeze({
   THROTTLED: 'mindshub_throttled',
 });
 
+/** Why a MindsHub read through cowork-server got no answer. */
+export type MindsHubFailure = 'mindshub_unreachable' | 'mindshub_refused' | 'mindshub_throttled';
+
 /**
  * Why a request to one of cowork-server's MindsHub reads failed, from the
  * error api.js's responseError throws (its `code` is read from the body's
  * top level or its `detail`). A refusal or a throttle says so; anything else,
  * a network failure or a 5xx included, is UNREACHABLE.
- *
- * @param {unknown} error
- * @returns {import('./sharingContract').MindsHubFailure}
  */
-export function readMindsHubFailure(error) {
-  const code = error?.code;
+export function readMindsHubFailure(error: unknown): MindsHubFailure {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
   if (code === MINDSHUB_ERROR_CODE.REFUSED || code === MINDSHUB_ERROR_CODE.THROTTLED) return code;
   return MINDSHUB_ERROR_CODE.UNREACHABLE;
 }
@@ -222,32 +261,67 @@ const FAILURE_RANK = [MINDSHUB_ERROR_CODE.THROTTLED, MINDSHUB_ERROR_CODE.UNREACH
  * batches, the ids a list couldn't name): a throttle, then an outage, then a
  * refusal, so a surface offers Retry whenever asking again can help one of
  * them. Null when none failed.
- *
- * @param {Iterable<import('./sharingContract').MindsHubFailure | null | undefined>} failures
- * @returns {import('./sharingContract').MindsHubFailure | null}
  */
-export function firstMindsHubFailure(failures) {
+export function firstMindsHubFailure(failures: Iterable<MindsHubFailure | null | undefined>): MindsHubFailure | null {
   const seen = new Set(failures);
   return FAILURE_RANK.find((failure) => seen.has(failure)) ?? null;
 }
 
 /* ── Reading answers ─────────────────────────────────────────────────── */
 
+/**
+ * Who something is shared with inside an org: everyone at it, teams by id,
+ * people in it by MindsHub user id, and people outside it by email (artifacts
+ * only).
+ */
+export interface Audience {
+  orgAllowed: boolean;
+  teamIds: string[];
+  userIds: string[];
+  emails: string[];
+}
+
+/** An artifact's audience, with whether only its owner may open it (null
+ *  when the answer doesn't say). */
+export interface ArtifactAudience extends Audience {
+  ownerOnly: boolean | null;
+  /** Each principal's role; null when the answer gives none. */
+  roles: RolesByPrincipal | null;
+}
+
+/** What an answer says about an audience; null where it leaves a field out. */
+export interface AudienceAnswer {
+  orgAllowed: boolean | null;
+  teamIds: string[] | null;
+  userIds: string[] | null;
+  emails: string[] | null;
+  ownerOnly: boolean | null;
+  alwaysOn: boolean | null;
+  roles: RolesByPrincipal | null;
+}
+
+/** The audience a request body names. */
+export interface RequestedAudience extends Audience {
+  ownerOnly: boolean;
+  alwaysOn: boolean;
+  roles: RolesByPrincipal | null;
+}
+
 const NO_IDS = Object.freeze([]);
 
-function stringList(value) {
+function stringList(value: unknown): string[] | null {
   return Array.isArray(value) ? value.filter((v) => typeof v === 'string' && v) : null;
 }
 
-function flag(value) {
+function flag(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null;
 }
 
-const ROLE_VALUES = new Set(Object.values(SHARE_ROLE));
+const ROLE_VALUES: ReadonlySet<unknown> = new Set(Object.values(SHARE_ROLE));
 
 /* Roles by principal key, keys lowercased; null when the answer gives none
    (an older server, or an audience it doesn't know). */
-function roleMap(value) {
+function roleMap(value: unknown): RolesByPrincipal | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   return Object.fromEntries(Object.entries(value)
     .filter(([, role]) => ROLE_VALUES.has(role))
@@ -258,12 +332,9 @@ function roleMap(value) {
  * What an answer (a save's, the access route's, a card, a skill's `access`)
  * says about its audience. A field the answer leaves out is null, so a
  * caller decides what stands in for it.
- *
- * @param {unknown} answer
- * @returns {import('./sharingContract').AudienceAnswer}
  */
-export function readAudienceAnswer(answer) {
-  const view = answer && typeof answer === 'object' ? answer : {};
+export function readAudienceAnswer(answer: unknown): AudienceAnswer {
+  const view: Partial<Record<AudienceViewField, unknown>> = answer && typeof answer === 'object' ? answer : {};
   return {
     orgAllowed: flag(view[AUDIENCE_VIEW_FIELD.ORG_ALLOWED]),
     teamIds: stringList(view[AUDIENCE_VIEW_FIELD.ALLOWED_TEAM_IDS]),
@@ -293,12 +364,9 @@ const ARTIFACT_AUDIENCE_VIEW_FIELDS = Object.freeze([
  * the audience fields as null, the way a MindsHub mode card of a restricted
  * artifact does (only `GET .../access` says who that reaches). Nothing is
  * derived from such an answer, "Only me" included.
- *
- * @param {unknown} answer
- * @returns {import('./sharingContract').ArtifactAudience | null}
  */
-export function readArtifactAudience(answer) {
-  const view = answer && typeof answer === 'object' ? answer : {};
+export function readArtifactAudience(answer: unknown): ArtifactAudience | null {
+  const view: Partial<Record<AudienceViewField, unknown>> = answer && typeof answer === 'object' ? answer : {};
   if (ARTIFACT_AUDIENCE_VIEW_FIELDS.some((field) => view[field] === null)) return null;
   const said = readAudienceAnswer(answer);
   return {
@@ -311,14 +379,9 @@ export function readArtifactAudience(answer) {
   };
 }
 
-/**
- * The audience a request body names, MindsHub mode's or desktop's.
- *
- * @param {unknown} payload
- * @returns {import('./sharingContract').RequestedAudience}
- */
-export function readAudienceRequest(payload) {
-  const body = payload && typeof payload === 'object' ? payload : {};
+/** The audience a request body names, MindsHub mode's or desktop's. */
+export function readAudienceRequest(payload: unknown): RequestedAudience {
+  const body: Partial<Record<AudienceField, unknown>> = payload && typeof payload === 'object' ? payload : {};
   return {
     orgAllowed: body[AUDIENCE_FIELD.ORG_ALLOWED] === true,
     teamIds: stringList(body[AUDIENCE_FIELD.ALLOWED_TEAM_IDS]) ?? [],
@@ -336,12 +399,9 @@ export function readAudienceRequest(payload) {
  * `GET /skills/sharing-capabilities`'s answer. Only `permissionsKnown: false`
  * or `teamsKnown: false` says MindsHub couldn't be asked; a missing one reads
  * as known.
- *
- * @param {unknown} answer
- * @returns {import('./sharingContract').SharingCapabilities}
  */
-export function readSharingCapabilities(answer) {
-  const data = answer && typeof answer === 'object' ? answer : {};
+export function readSharingCapabilities(answer: unknown): SharingCapabilities {
+  const data: Partial<Record<CapabilityField, unknown>> = answer && typeof answer === 'object' ? answer : {};
   return {
     enabled: data[CAPABILITY_FIELD.ENABLED] === true,
     canShareSkillsOrg: data[CAPABILITY_FIELD.CAN_SHARE_SKILLS_ORG] === true,
@@ -354,7 +414,69 @@ export function readSharingCapabilities(answer) {
 
 /* ── Building requests ───────────────────────────────────────────────── */
 
-function orgAudienceFields({ orgAllowed = false, teamIds = NO_IDS, userIds = NO_IDS }) {
+/** The body of `PUT /skills/{slug}/sharing` from the owner or an admin. */
+export interface SkillAccessPayload {
+  org_allowed: boolean;
+  allowed_team_ids: string[];
+  allowed_user_ids: string[];
+  always_on: boolean;
+  roles?: Record<string, string>;
+}
+
+/** `PUT /projects/{id}/sharing`'s body. */
+export interface ProjectAccessPayload {
+  org_allowed: boolean;
+  allowed_team_ids: string[];
+  allowed_user_ids: string[];
+  roles?: Record<string, string>;
+  notify?: boolean;
+}
+
+/** The same route's body from someone who may switch only "always on" (a
+ *  member of a team the skill is shared with): the route keeps the audience. */
+export interface SkillAlwaysOnPayload {
+  always_on: boolean;
+}
+
+/** Whom a save tells by email: exactly the individuals it adds. */
+export interface NotifyPayload {
+  user_ids: string[];
+  emails: string[];
+}
+
+/** MindsHub mode's restricted artifact body. */
+export interface OrgRestrictedAccessPayload {
+  mode: 'restricted';
+  org_allowed: boolean;
+  allowed_team_ids: string[];
+  allowed_user_ids: string[];
+  allowed_emails: string[];
+  owner_only: boolean;
+  roles?: Record<string, string>;
+  notify?: NotifyPayload;
+}
+
+/** Desktop's restricted body. */
+export interface DesktopRestrictedAccessPayload {
+  mode: 'restricted';
+  emails: string[];
+  org_allowed: boolean;
+  owner_only: boolean;
+  notify?: NotifyPayload;
+}
+
+/** The `access` an artifact save sends. A website (MindsHub mode only)
+    carries no other field. */
+export type ArtifactAccessPayload =
+  | { mode: 'public' }
+  | { mode: 'website' }
+  | { mode: 'password'; password: string }
+  | OrgRestrictedAccessPayload
+  | DesktopRestrictedAccessPayload;
+
+type OrgAudience = Pick<Audience, 'orgAllowed' | 'teamIds' | 'userIds'>;
+
+function orgAudienceFields({ orgAllowed = false, teamIds = NO_IDS, userIds = NO_IDS }: AudienceInput) {
   return {
     [AUDIENCE_FIELD.ORG_ALLOWED]: orgAllowed === true,
     [AUDIENCE_FIELD.ALLOWED_TEAM_IDS]: [...teamIds],
@@ -365,12 +487,11 @@ function orgAudienceFields({ orgAllowed = false, teamIds = NO_IDS, userIds = NO_
 /**
  * `PUT /skills/{slug}/sharing`'s body: who the skill reaches, and whether it
  * is part of every task for them.
- *
- * @param {Pick<import('./sharingContract').Audience, 'orgAllowed' | 'teamIds' | 'userIds'>} audience
- * @param {{ alwaysOn: boolean }} options
- * @returns {import('./sharingContract').SkillAccessPayload}
  */
-export function skillAccessRequest(audience, { alwaysOn, roles = null }) {
+export function skillAccessRequest(
+  audience: OrgAudience,
+  { alwaysOn, roles = null }: { alwaysOn: boolean; roles?: Record<string, string> | null },
+): SkillAccessPayload {
   return {
     ...orgAudienceFields(audience),
     [AUDIENCE_FIELD.ALWAYS_ON]: alwaysOn === true,
@@ -380,7 +501,7 @@ export function skillAccessRequest(audience, { alwaysOn, roles = null }) {
 
 /* `roles` for the principals `audience` names, when roles are sent at all
    (null leaves each one's role as the server holds it). */
-function rolesField(kind, audience, roles) {
+function rolesField(kind: SharedKindName, audience: AudienceInput, roles: Record<string, string> | null) {
   return roles ? { [AUDIENCE_FIELD.ROLES]: rolesRequest(kind, audience, roles) } : {};
 }
 
@@ -388,12 +509,11 @@ function rolesField(kind, audience, roles) {
  * `PUT /projects/{id}/sharing`'s body (ENG-4943): who can see the project,
  * and, when the save adds people, whether MindsHub emails them (`notify`, a
  * plain flag on this route, left out unless asked).
- *
- * @param {Pick<import('./sharingContract').Audience, 'orgAllowed' | 'teamIds' | 'userIds'>} audience
- * @param {{ notify?: boolean | null }} [options]
- * @returns {import('./sharingContract').ProjectAccessPayload}
  */
-export function projectAccessRequest(audience, { notify = null, roles = null } = {}) {
+export function projectAccessRequest(
+  audience: OrgAudience,
+  { notify = null, roles = null }: { notify?: boolean | null; roles?: Record<string, string> | null } = {},
+): ProjectAccessPayload {
   const body = { ...orgAudienceFields(audience), ...rolesField('project', audience, roles) };
   return typeof notify === 'boolean' ? { ...body, [AUDIENCE_FIELD.NOTIFY]: notify } : body;
 }
@@ -401,20 +521,16 @@ export function projectAccessRequest(audience, { notify = null, roles = null } =
 /**
  * The same route's body from someone who may switch only "always on": the
  * route keeps the audience it has.
- *
- * @returns {import('./sharingContract').SkillAlwaysOnPayload}
  */
-export function skillAlwaysOnRequest(alwaysOn) {
+export function skillAlwaysOnRequest(alwaysOn: boolean): SkillAlwaysOnPayload {
   return { [AUDIENCE_FIELD.ALWAYS_ON]: alwaysOn === true };
 }
 
-/**
- * MindsHub mode's restricted artifact body.
- *
- * @param {import('./sharingContract').Audience & { ownerOnly: boolean }} audience
- * @returns {import('./sharingContract').OrgRestrictedAccessPayload}
- */
-export function orgRestrictedAccessRequest({ emails = NO_IDS, ownerOnly, roles = null, ...audience }) {
+/** MindsHub mode's restricted artifact body. */
+export function orgRestrictedAccessRequest(
+  { emails = NO_IDS, ownerOnly, roles = null, ...audience }:
+    OrgAudience & { emails?: readonly string[]; ownerOnly: boolean; roles?: Record<string, string> | null },
+): OrgRestrictedAccessPayload {
   return {
     mode: 'restricted',
     ...orgAudienceFields(audience),
@@ -427,11 +543,10 @@ export function orgRestrictedAccessRequest({ emails = NO_IDS, ownerOnly, roles =
 /**
  * Desktop's restricted body: everyone named by email, and with `orgAllowed`
  * everyone in the publisher's organization too.
- *
- * @param {{ emails: string[], ownerOnly: boolean, orgAllowed?: boolean }} audience
- * @returns {import('./sharingContract').DesktopRestrictedAccessPayload}
  */
-export function desktopRestrictedAccessRequest({ emails, ownerOnly, orgAllowed = false }) {
+export function desktopRestrictedAccessRequest(
+  { emails, ownerOnly, orgAllowed = false }: { emails: readonly string[]; ownerOnly: boolean; orgAllowed?: boolean },
+): DesktopRestrictedAccessPayload {
   return {
     mode: 'restricted',
     [AUDIENCE_FIELD.EMAILS]: [...emails],
@@ -443,13 +558,11 @@ export function desktopRestrictedAccessRequest({ emails, ownerOnly, orgAllowed =
 /**
  * `payload` with `notify` naming the individuals to email, when there is
  * anyone to name. Only a restricted body carries it.
- *
- * @template {{ mode: string }} P
- * @param {P} payload
- * @param {{ userIds?: string[], emails?: string[] } | null | undefined} notify
- * @returns {P}
  */
-export function withNotifyRequest(payload, notify) {
+export function withNotifyRequest<P extends { mode: string }>(
+  payload: P,
+  notify: { userIds?: readonly string[]; emails?: readonly string[] } | null | undefined,
+): P {
   if (!notify || payload.mode !== 'restricted') return payload;
   const userIds = [...new Set(notify.userIds || NO_IDS)];
   const emails = [...new Set(notify.emails || NO_IDS)];
