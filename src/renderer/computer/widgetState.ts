@@ -7,7 +7,7 @@
  * done, error and stopped. `waiting` is the confirm pill.
  */
 
-import type { WidgetConfirm, WidgetEvent, WidgetState } from '../../shared/computer-contract';
+import type { CallState, WidgetConfirm, WidgetEvent, WidgetState } from '../../shared/computer-contract';
 
 export interface WidgetModel {
   phase: WidgetState;
@@ -22,11 +22,34 @@ export interface WidgetModel {
   error: string;
   /** Bumped on a stop, so the component aborts its turn once per stop. */
   stops: number;
+  /** The app's voice call, as the app's window last reported it; null with none. */
+  call: CallState | null;
 }
 
 export const INITIAL_WIDGET: WidgetModel = {
-  phase: 'idle', label: '', transcript: '', answer: '', preview: null, confirm: null, typing: false, error: '', stops: 0,
+  phase: 'idle', label: '', transcript: '', answer: '', preview: null, confirm: null, typing: false, error: '', stops: 0, call: null,
 };
+
+const LIVE = new Set(['starting', 'live']);
+
+/* The widget's phase for a call: starting reads as thinking; the open
+   microphone as listening; Anton speaking or working as working; an open
+   call that is quiet as idle. A call that ends after being up is done. */
+function withCall(state: WidgetModel, call: CallState): WidgetModel {
+  const was = state.call;
+  const next = { ...state, call };
+  if (call.phase === 'unavailable') return { ...next, typing: true };
+  if (!LIVE.has(call.phase)) {
+    if (was && LIVE.has(was.phase)) return { ...next, phase: state.phase === 'error' ? 'error' : 'done', label: call.notice };
+    return next;
+  }
+  if (state.confirm) return next;  // the pill waits; its phase stays
+  const answer = call.agent || state.answer;
+  if (call.phase === 'starting') return { ...next, phase: 'thinking', label: '' };
+  if (call.micOn && !call.agentSpeaking) return { ...next, phase: 'listening', transcript: call.user, label: '', answer };
+  if (call.agentSpeaking || call.working) return { ...next, phase: 'working', label: '', answer };
+  return { ...next, phase: state.phase === 'listening' || state.phase === 'thinking' ? 'idle' : state.phase, answer };
+}
 
 export type WidgetAction =
   | { type: 'event'; event: WidgetEvent }
@@ -90,6 +113,16 @@ export function widgetReducer(state: WidgetModel, action: WidgetAction): WidgetM
           return { ...state, phase: 'stopped', label: '', preview: null, confirm: null, stops: state.stops + 1 };
         case 'type':
           return state.confirm ? state : { ...state, typing: true };
+        case 'call':
+          return withCall(state, e.call);
+        case 'turn': {
+          const t = e.event;
+          if (t.type === 'chunk') return widgetReducer(state, { type: 'chunk', text: t.text });
+          if (t.type === 'progress') return { ...state, label: t.text, phase: state.phase === 'thinking' ? 'working' : state.phase };
+          if (t.type === 'done') return widgetReducer(state, { type: 'done' });
+          if (t.type === 'failed') return widgetReducer(state, { type: 'failed', message: t.message });
+          return state;
+        }
         default:
           return state;
       }

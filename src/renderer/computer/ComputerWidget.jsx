@@ -2,15 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import { computerControl } from '../platform/host';
 import { useTranslation } from '../lib/i18n';
 import { fetchComputerStatus } from '../cowork/api';
-import { createDictationSession } from '../cowork/lib/voice/dictationSession';
-import { joinDictated } from '../cowork/lib/voice/useDictation';
 import { onVoiceZdrOff } from '../cowork/lib/voice/zdrVoice';
 import VoiceWaves from '../cowork/components/VoiceWaves';
-import { CONFIRM_ARM_MS, ConfirmClock } from '../../shared/computer-contract';
+import { CONFIRM_ARM_MS, ConfirmClock, INITIAL_TALK, talkInput } from '../../shared/computer-contract';
 import { INITIAL_WIDGET, SETTLING, widgetReducer } from './widgetState';
 import { planFlight, pointAt } from './flight';
 import { clampHome, isDrag, ORB, placement, readHome, writeHome } from './home';
-import { postComputerTurn, widgetVoiceAvailable } from './widgetTurn';
+import { levelMeter, widgetVoiceAvailable } from './widgetTurn';
 import './computer-widget.css';
 
 /* The "Talk to your Mac" widget (ENG-5748): an orb in the corner of the
@@ -29,6 +27,11 @@ import './computer-widget.css';
 const SETTLE_MS = 2600;
 /* The stock bear, beside this page in every renderer build (public/). */
 const STOCK_ICON = './minds-icon.svg';
+
+/* The call's levels, 0..1, as the app's window last sent them (one widget per
+   page); the wave reads them through stand-in analysers. */
+const callLevels = { user: 0, agent: 0 };
+const callMeters = { current: { user: levelMeter(() => callLevels.user), agent: levelMeter(() => callLevels.agent) } };
 
 const storage = () => {
   try { return window.localStorage; } catch { return null; }
@@ -120,14 +123,11 @@ export default function ComputerWidget() {
     orbAtRef.current = p;
     setOrbAtState(p);
   }, []);
-  const meters = useRef({});
   const orbRef = useRef(null);
   const shellRef = useRef(null);
   const inputRef = useRef(null);
-  const turn = useRef(null);
-  const dictation = useRef(null);
-  const transcript = useRef('');
   const flight = useRef(0);
+  const talk = useRef(INITIAL_TALK);
 
   // ---- Voice availability: the server's word (/computer/status voice_available). ----
   useEffect(() => {
@@ -151,37 +151,17 @@ export default function ComputerWidget() {
     });
   }, [t]);
 
-  // ---- The turn. ----
-  const endTurn = useCallback(() => {
-    turn.current = null;
-    computerControl.turnEnded();
-  }, []);
-
-  /* Posts the turn; false when main refused it (it came right after the agent's
-     own input, so it could be the agent's typing). */
+  // ---- The typed request: main runs it and streams it back as `turn` events. ----
+  /* Sends the request; false when main refused it (it came right after the
+     agent's own input, so it could be the agent's typing). */
   const submit = useCallback(async (text) => {
     const request = text.trim();
     if (!request) return true;
     if (!(await computerControl.submitText(request).catch(() => false))) return false;
     setNotice('');
-    turn.current?.abort();
     dispatch({ type: 'submit', text: request });
-    let lastActivity = 0;
-    const mine = postComputerTurn(request, {
-      // At most every 10 s: enough to keep main's five-minute idle clock from firing mid-turn.
-      onActivity: () => {
-        const now = Date.now();
-        if (turn.current !== mine || now - lastActivity < 10_000) return;
-        lastActivity = now;
-        computerControl.turnActivity();
-      },
-      onChunk: (delta) => { if (turn.current === mine) dispatch({ type: 'chunk', text: delta }); },
-      onDone: () => { if (turn.current === mine) { dispatch({ type: 'done' }); endTurn(); } },
-      onError: (message) => { if (turn.current === mine) { dispatch({ type: 'failed', message: message || t('error.generic') }); endTurn(); } },
-    });
-    turn.current = mine;
     return true;
-  }, [endTurn, t]);
+  }, []);
 
   /* A refused request is kept, in the typed field, to send again. */
   const keep = useCallback((text) => {
@@ -190,45 +170,42 @@ export default function ComputerWidget() {
     dispatch({ type: 'type_open' });
   }, [t]);
 
-  // ---- Talk: hold to speak, let go to send. ----
-  useEffect(() => {
-    const session = createDictationSession({
-      mode: 'computer',
-      onText: (delta, fresh) => {
-        transcript.current = joinDictated(transcript.current, delta, fresh);
-        dispatch({ type: 'transcript', text: transcript.current });
-      },
-      onError: (message) => { if (message) dispatch({ type: 'failed', message }); },
-      onMeter: (meter) => { meters.current = meter ? { user: meter } : {}; },
-    });
-    dictation.current = session;
-    return () => session.dispose();
+  // ---- Talk: the app's voice call, run by the app's window. Hold to talk,
+  // tap twice (or click the orb) for hands-free. ----
+  const talkAction = useCallback((input) => {
+    const { state, action } = talkInput(talk.current, input, Date.now());
+    talk.current = state;
+    if (action) computerControl.callControl(action);
   }, []);
 
   useEffect(() => computerControl.onTalk((edge) => {
-    if (edge === 'down') {
-      if (!voiceOk) {
-        dispatch({ type: 'type_open' });
-        return;
-      }
-      transcript.current = '';
-      dispatch({ type: 'talk_down' });
-      void dictation.current?.start();
+    if (!voiceOk) {
+      if (edge === 'down') dispatch({ type: 'type_open' });
       return;
     }
-    if (!voiceOk) return;
-    dispatch({ type: 'talk_up' });
-    void dictation.current?.stop().then(() => {
-      const said = transcript.current.trim();
-      if (said) void submit(said).then((sent) => { if (!sent) keep(said); });
-    });
-  }), [voiceOk, submit, keep]);
+    talkAction(edge === 'down' ? 'down' : 'up');
+  }), [voiceOk, talkAction]);
 
   // ---- Main's events. ----
   useEffect(() => computerControl.onWidgetEvent((event) => {
-    if (event.kind === 'brand') setBrandIcon(event.icon || null);
-    else dispatch({ type: 'event', event });
-  }), []);
+    if (event.kind === 'brand') {
+      setBrandIcon(event.icon || null);
+      return;
+    }
+    if (event.kind === 'call') {
+      const { call } = event;
+      callLevels.user = call.userLevel;
+      callLevels.agent = call.agentLevel;
+      // The call ended (or never started) on its own: hands-free is over too.
+      if (call.phase !== 'live' && call.phase !== 'starting') talk.current = INITIAL_TALK;
+      else talk.current = { ...talk.current, handsFree: call.handsFree };
+    }
+    if (event.kind === 'turn' && event.event.type === 'failed') {
+      dispatch({ type: 'failed', message: event.event.message || t('error.generic') });
+      return;
+    }
+    dispatch({ type: 'event', event });
+  }), [t]);
 
   // ---- Home: where the person put the orb, kept on screen when the window changes size. ----
   useEffect(() => {
@@ -240,12 +217,13 @@ export default function ComputerWidget() {
     return () => window.removeEventListener('resize', resized);
   }, []);
 
+  // A stop (Esc twice, the tray) ends the typed request and the call.
   useEffect(() => {
     if (!model.stops) return;
-    turn.current?.abort();
-    void dictation.current?.stop();
-    endTurn();
-  }, [model.stops, endTurn]);
+    computerControl.cancelTurn();
+    computerControl.callControl('end');
+    talk.current = INITIAL_TALK;
+  }, [model.stops]);
 
   useEffect(() => {
     if (!SETTLING.has(model.phase)) return undefined;
@@ -270,30 +248,23 @@ export default function ComputerWidget() {
     return () => cancelAnimationFrame(flight.current);
   }, [preview, home, setOrbAt]);
 
-  // ---- Mic-level rings. ----
+  // ---- The call's level in the rings: the person's while they talk, Anton's while he speaks. ----
+  const speaking = model.phase === 'listening' || model.call?.agentSpeaking === true;
   useEffect(() => {
-    if (model.phase !== 'listening') return undefined;
+    if (!speaking) return undefined;
     const still = reducedMotion();
     const orb = orbRef.current;
-    const buf = new Uint8Array(128);
     let frame = 0;
     let smooth = 0;
     const tick = () => {
-      const analyser = meters.current.user;
-      let level = 0;
-      if (analyser) {
-        analyser.getByteFrequencyData(buf);
-        let sum = 0;
-        for (let i = 0; i < buf.length; i += 1) sum += buf[i];
-        level = Math.min(1, (sum / buf.length / 255) * 2.6);
-      }
+      const level = Math.max(callLevels.user, callLevels.agent);
       smooth += (level - smooth) * 0.3;
       orb?.style.setProperty('--orb-level', still ? (level > 0.08 ? '0.6' : '0.15') : smooth.toFixed(3));
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(frame); orb?.style.setProperty('--orb-level', '0'); };
-  }, [model.phase]);
+  }, [speaking]);
 
   // ---- The pill's rect, so main lets clicks through everywhere else. ----
   const focusWanted = model.typing || model.confirm !== null;
@@ -373,7 +344,9 @@ export default function ComputerWidget() {
       dragged.current = false;
       return;
     }
-    dispatch({ type: model.typing ? 'type_close' : 'type_open' });
+    // With voice, a click turns hands-free on or off; without it, it opens the typed field.
+    if (voiceOk && !model.typing) talkAction('click');
+    else dispatch({ type: model.typing ? 'type_close' : 'type_open' });
   };
   const onOrbContextMenu = (e) => {
     e.preventDefault();
@@ -415,7 +388,7 @@ export default function ComputerWidget() {
               ) : (
                 <span className="cw-line">{line}</span>
               )}
-              {model.phase === 'listening' && <span className="cw-waves"><VoiceWaves meters={meters} active /></span>}
+              {speaking && <span className="cw-waves"><VoiceWaves meters={callMeters} active /></span>}
               {model.typing && notice && <span className="cw-note" role="status">{notice}</span>}
               {!voiceOk && model.typing && !notice && <span className="cw-note">{t('type.voiceUnavailable')}</span>}
             </div>

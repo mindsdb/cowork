@@ -68,10 +68,13 @@ function host(switchBody: unknown = { enabled: true, reason: 'not_registered' },
   const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
     calls.push({ url, method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : undefined, headers: init.headers as Record<string, string> });
     if (url.endsWith(COMPUTER_STATUS_PATH)) return { ok: true, status: 200, json: async () => body } as Response;
+    // A typed request's stream that runs until it is cancelled.
+    if (url.endsWith('/api/v1/responses')) return new Response(new ReadableStream({ start() {} }), { status: 200 });
     return { ok: true, status: 200 } as Response;
   });
   const widget = fakeWidget();
   const tray = fakeTray();
+  const mainWin: { current: unknown } = { current: null };
   const h = new ComputerHost({
     platform: 'darwin',
     helperBinary: () => '/bin/helper',
@@ -86,13 +89,13 @@ function host(switchBody: unknown = { enabled: true, reason: 'not_registered' },
     settingsFile: () => path.join(dir, 'computer-control.json'),
     widget: widget as unknown as ComputerWidgetWindow,
     tray: tray as unknown as ComputerTray,
-    mainWindow: () => null,
+    mainWindow: () => mainWin.current as never,
     registerShortcut: vi.fn(() => true),
     unregisterShortcut: vi.fn(),
     showSettings: vi.fn(),
     buildMenu: vi.fn((template) => template as never),
   });
-  return { h, spawned, calls, widget, tray, setSwitch: (next: unknown) => { body = next; } };
+  return { h, spawned, calls, widget, tray, mainWin, fetch, setSwitch: (next: unknown) => { body = next; } };
 }
 
 describe('turning the feature on and off', () => {
@@ -143,6 +146,74 @@ describe('turning the feature on and off', () => {
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'computer-control.json'), 'utf-8'))).toEqual({ talkShortcut: 'alt+space' });
     expect(host().h.status().shortcut).toBe('alt+space');
     await expect(h.setShortcut('cmd+q')).rejects.toThrow();
+  });
+});
+
+function fakeMainWindow() {
+  const contents = { send: vi.fn(), setBackgroundThrottling: vi.fn(), isDestroyed: () => false, mainFrame: { id: 'main' } };
+  return { webContents: contents, isDestroyed: () => false };
+}
+
+describe('the widget\'s typed request and its voice', () => {
+  it('runs the typed request in main, with main\'s headers, and the widget never sees the token or the proof', async () => {
+    const made = host();
+    const { h, widget, fetch } = made;
+    await h.serverStarted();
+    made.spawned[0].emit({ event: 'ready', permissions: {} });
+    await vi.waitFor(() => expect(h.helperState()).toBe('ready'));
+    const stream = `data: ${JSON.stringify({ type: 'response.created', conversation_id: 'conv-7' })}\n\n`
+      + `data: ${JSON.stringify({ type: 'response.output_text.delta', delta: 'On it' })}\n\n`
+      + `data: ${JSON.stringify({ type: 'response.completed' })}\n\n`;
+    fetch.mockImplementation(async (url: string, init: RequestInit = {}) => {
+      made.calls.push({ url, method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : undefined, headers: init.headers as Record<string, string> });
+      if (url.endsWith('/api/v1/responses')) return new Response(stream, { status: 200 });
+      return { ok: true, status: 200, json: async () => ({ enabled: true, reason: 'not_registered' }) } as Response;
+    });
+    expect(await h.onSubmit('open Mail')).toBe(true);
+    await vi.waitFor(() => expect(widget.sendEvent).toHaveBeenCalledWith({ kind: 'turn', event: { type: 'done' } }));
+    const post = made.calls.find((c) => c.url.endsWith('/api/v1/responses'))!;
+    expect(post.headers).toMatchObject({ Authorization: 'Bearer sidecar', 'X-Cowork-Window-Proof': 'proof' });
+    expect(post.body).toMatchObject({ input: 'open Mail', computer: true });
+    expect(widget.sendEvent).toHaveBeenCalledWith({ kind: 'turn', event: { type: 'chunk', text: 'On it' } });
+    const seen = JSON.stringify([...widget.sendEvent.mock.calls, ...widget.setSticky.mock.calls]);
+    expect(seen).not.toContain('Bearer sidecar');
+    expect(seen).not.toContain('proof');
+    await h.stop();
+  });
+
+  it('hands the widget\'s call actions to the app\'s window, and the call back to the widget', async () => {
+    const made = host();
+    const { h, widget, mainWin } = made;
+    const win = fakeMainWindow();
+    mainWin.current = win;
+    await h.serverStarted();
+    const listeners = new Map<string, (event: unknown, value: unknown) => void>();
+    h.registerIpc({ handle: vi.fn(), on: (channel: string, fn: (event: unknown, value: unknown) => void) => listeners.set(channel, fn) } as never);
+    listeners.get('computer:call-request')!({ sender: {}, senderFrame: {} }, 'talk_down');
+    expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'talk_down');
+    listeners.get('computer:call-request')!({ sender: {}, senderFrame: {} }, 'dance');
+    expect(win.webContents.send.mock.calls.filter(([channel]) => channel === 'computer:call-control')).toEqual([['computer:call-control', 'talk_down']]);
+    const live = { phase: 'live', micOn: true, handsFree: false, agentSpeaking: false, working: true, user: 'open Mail', agent: '', userLevel: 0.4, agentLevel: 0, notice: '' };
+    // Only the app's window reports the call.
+    listeners.get('computer:call-state')!({ senderFrame: { id: 'other' } }, live);
+    expect(widget.sendEvent).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'call' }));
+    listeners.get('computer:call-state')!({ senderFrame: win.webContents.mainFrame }, live);
+    expect(widget.sendEvent).toHaveBeenCalledWith({ kind: 'call', call: live });
+    // A live call keeps the hidden app window running.
+    expect(win.webContents.setBackgroundThrottling).toHaveBeenLastCalledWith(false);
+    listeners.get('computer:call-state')!({ senderFrame: win.webContents.mainFrame }, { ...live, phase: 'idle', working: false });
+    expect(win.webContents.setBackgroundThrottling).toHaveBeenLastCalledWith(true);
+    await h.stop();
+  });
+
+  it('ends the call on Esc twice', async () => {
+    const made = host();
+    const win = fakeMainWindow();
+    made.mainWin.current = win;
+    await made.h.serverStarted();
+    made.spawned[0].emit({ event: 'stopped', reason: 'escape' });
+    await vi.waitFor(() => expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'end'));
+    await made.h.stop();
   });
 });
 

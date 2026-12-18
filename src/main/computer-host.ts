@@ -44,16 +44,20 @@ import {
   type DisplayInfo,
   type HelperStatus,
   isTalkShortcut,
+  parseCallAction,
+  parseCallState,
   parsePillRect,
   PRIVACY_PANE_URLS,
   type PrivacyPane,
   type TalkEdge,
+  type CallAction,
 } from '../shared/computer-contract';
 import { type ComputerBridge, type OverlayCommand, startComputerBridge } from './computer-bridge';
 import { ComputerHelper, type HelperEvent } from './computer-helper';
 import { RuntimeCredentialRegistration, type RegistrationDeps } from './browser-register';
 import type { ComputerWidgetWindow } from './computer-widget-window';
 import { type ComputerTray, orbMenuTemplate, parseTrayLabels } from './computer-tray';
+import { type RunningTurn, runComputerTurn } from './computer-turn';
 
 const PERMISSION_POLL_MS = 5000;
 const STATUS_TIMEOUT_MS = 10_000;
@@ -147,6 +151,11 @@ export class ComputerHost {
   private turnIdle: NodeJS.Timeout | null = null;
   /* A widget turn runs (from its submit to its end), whether or not the idle clock counts it busy. */
   private turnOpen = false;
+  /* The widget's typed request, run here. */
+  private turn: RunningTurn | null = null;
+  /* The app's voice call is up; work it handed Anton is running. */
+  private callLive = false;
+  private callWorking = false;
   /* The org's icon (a data: URI) for the orb and the menu-bar item; null is the stock bear. */
   private brandIcon: string | null = null;
   private shortcut = DEFAULT_TALK_SHORTCUT;
@@ -260,6 +269,8 @@ export class ComputerHost {
 
   private async turnOff(): Promise<void> {
     this.enabled = false;
+    this.cancelTurn();
+    this.controlCall('end');
     this.endTurn();
     this.widgetWantsFocus = false;
     this.widgetWindowFocused = false;
@@ -350,23 +361,34 @@ export class ComputerHost {
 
   // ---- The shortcut -----------------------------------------------------------
 
-  private readShortcut(): string {
+  /* The desktop's own settings for the feature: the talk shortcut, and the
+     conversation the widget's typed requests go to. */
+  private readSaved(): { talkShortcut?: unknown; conversationId?: unknown } {
     try {
-      const saved = JSON.parse(fs.readFileSync(this.deps.settingsFile(), 'utf-8')) as { talkShortcut?: unknown };
-      return isTalkShortcut(saved.talkShortcut) ? saved.talkShortcut : DEFAULT_TALK_SHORTCUT;
+      const saved: unknown = JSON.parse(fs.readFileSync(this.deps.settingsFile(), 'utf-8'));
+      return saved && typeof saved === 'object' ? saved as Record<string, unknown> : {};
     } catch {
-      return DEFAULT_TALK_SHORTCUT;
+      return {};
     }
+  }
+
+  private writeSaved(change: Record<string, unknown>): void {
+    try {
+      fs.writeFileSync(this.deps.settingsFile(), `${JSON.stringify({ ...this.readSaved(), ...change })}\n`, { mode: 0o600 });
+    } catch (error) {
+      diagnostic('main.computer-host', 'WARNING', 'computer_host_could_not_save_its_settings', error);
+    }
+  }
+
+  private readShortcut(): string {
+    const saved = this.readSaved().talkShortcut;
+    return isTalkShortcut(saved) ? saved : DEFAULT_TALK_SHORTCUT;
   }
 
   async setShortcut(value: unknown): Promise<ComputerStatus> {
     if (!isTalkShortcut(value)) throw new Error('bad shortcut');
     this.shortcut = value;
-    try {
-      fs.writeFileSync(this.deps.settingsFile(), `${JSON.stringify({ talkShortcut: value })}\n`, { mode: 0o600 });
-    } catch (error) {
-      diagnostic('main.computer-host', 'WARNING', 'computer_host_could_not_save_the_shortcut', error);
-    }
+    this.writeSaved({ talkShortcut: value });
     if (this.enabled && this.helper.state === 'ready') {
       try {
         const answer = await this.helper.request('set_shortcut', { shortcut: value }, 5000);
@@ -432,7 +454,10 @@ export class ComputerHost {
         break;
       case 'stopped':
         if (event.reason === 'escape') {
+          // Esc twice stops everything: the confirm, the typed request, and the call.
           this.answerConfirm('escape');
+          this.cancelTurn();
+          this.controlCall('end');
           this.deps.widget.sendEvent({ kind: 'stop' });
         } else {
           this.deps.widget.sendEvent({ kind: 'state', state: 'stopped', label: '' });
@@ -545,15 +570,87 @@ export class ComputerHost {
     if (answer) pending.done(answer);
   }
 
-  /** The widget's request is going out: refused right after the agent's own input, else the turn counts as busy. */
+  /** The widget's typed request: refused right after the agent's own input, else main runs it
+      (POST /api/v1/responses with computer: true and main's own headers) and streams it to the widget. */
   async onSubmit(value: unknown): Promise<boolean> {
-    if (typeof value !== 'string' || !value.trim()) return false;
+    if (typeof value !== 'string' || !value.trim() || value.length > 8000) return false;
     if (await this.agentInputJustNow()) return false;
     this.turnOpen = true;
     this.setTurnBusy(true);
     this.talking = false;
     this.deps.tray.setListening(false);
+    this.startTurn(value.trim());
     return true;
+  }
+
+  private startTurn(text: string): void {
+    this.turn?.cancel();
+    const saved = this.readSaved().conversationId;
+    const conversationId = typeof saved === 'string' && saved ? saved : null;
+    let retried = false;
+    const run = (cid: string | null) => {
+      const mine = runComputerTurn(this.deps, text, cid, (event) => {
+        if (this.turn !== mine) return;
+        // A conversation the server no longer has: start a new one, once.
+        if (event.type === 'failed' && cid && !retried && (event.code === 'http_404' || event.code === 'conversation_not_found')) {
+          retried = true;
+          this.writeSaved({ conversationId: null });
+          run(null);
+          return;
+        }
+        if (event.type === 'started') this.writeSaved({ conversationId: event.conversationId });
+        this.deps.widget.sendEvent({ kind: 'turn', event });
+      }, () => this.touchTurn());
+      this.turn = mine;
+      void mine.done.then(() => {
+        if (this.turn !== mine) return;
+        this.turn = null;
+        this.endTurn();
+      });
+    };
+    run(conversationId);
+  }
+
+  /** Stops the widget's typed request, if one runs. */
+  cancelTurn(): void {
+    const turn = this.turn;
+    if (!turn) return;
+    this.turn = null;
+    turn.cancel();
+    this.endTurn();
+  }
+
+  /* Hands a call action to the app's window, which runs the voice call. */
+  private controlCall(action: CallAction): void {
+    const win = this.deps.mainWindow();
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
+    win.webContents.send(IPC.COMPUTER_CALL_CONTROL, action);
+  }
+
+  /** The app's window reported its call: on to the widget; a live call keeps the window running
+      while hidden, and work the call runs counts as the turn. */
+  onCallState(value: unknown): void {
+    const call = parseCallState(value);
+    if (!call) return;
+    const live = call.phase === 'starting' || call.phase === 'live' || call.phase === 'ending';
+    const win = this.deps.mainWindow();
+    if (win && !win.isDestroyed() && !win.webContents.isDestroyed() && this.callLive !== live) {
+      win.webContents.setBackgroundThrottling(!live);
+    }
+    this.callLive = live;
+    this.talking = live && call.micOn;
+    this.deps.tray.setListening(this.talking);
+    if (call.working && !this.callWorking) {
+      this.callWorking = true;
+      this.turnOpen = true;
+      this.setTurnBusy(true);
+    } else if (!call.working && this.callWorking) {
+      this.callWorking = false;
+      if (!this.turn) this.endTurn();
+    } else if (call.working) {
+      this.touchTurn();
+    }
+    this.deps.widget.sendEvent({ kind: 'call', call });
   }
 
   /* The whole turn counts as busy for the helper, so taking over works between batches too. */
@@ -670,7 +767,17 @@ export class ComputerHost {
       this.setWidgetFocus(focus && this.widgetWindowFocused);
     });
     ipc.handle(IPC.COMPUTER_SUBMIT_TEXT, (event, value) => (this.fromWidget(event) ? this.onSubmit(value) : false));
-    widget(IPC.COMPUTER_TURN_ENDED, () => this.endTurn());
+    widget(IPC.COMPUTER_TURN_ENDED, () => { if (!this.turn && !this.callWorking) this.endTurn(); });
+    widget(IPC.COMPUTER_TURN_CANCEL, () => this.cancelTurn());
+    widget(IPC.COMPUTER_CALL_REQUEST, (value) => {
+      const action = parseCallAction(value);
+      if (action) this.controlCall(action);
+    });
+    ipc.on(IPC.COMPUTER_CALL_STATE, (event, value) => {
+      const win = this.deps.mainWindow();
+      if (!win || win.isDestroyed() || event.senderFrame !== win.webContents.mainFrame) return;
+      this.onCallState(value);
+    });
     widget(IPC.COMPUTER_TURN_ACTIVITY, () => this.turnActivity());
     widget(IPC.COMPUTER_ORB_MENU, (value) => {
       const v = (value ?? {}) as { x?: unknown; y?: unknown };
@@ -754,6 +861,7 @@ export class ComputerHost {
   async trayStop(): Promise<void> {
     if (this.helper.state === 'ready') await this.helper.request('stop', {}, 5000).catch(() => undefined);
     this.answerConfirm('cancel');
+    this.cancelTurn();
     this.deps.widget.sendEvent({ kind: 'stop' });
   }
 

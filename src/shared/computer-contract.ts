@@ -537,7 +537,98 @@ export type WidgetEvent =
   | { kind: 'stop' }
   | { kind: 'type' }
   /** The orb's icon: the organization's (a data: URI), or null for the stock bear. */
-  | { kind: 'brand'; icon: string | null };
+  | { kind: 'brand'; icon: string | null }
+  /** The widget's typed request, run by main: its streamed text, its end, or its failure. */
+  | { kind: 'turn'; event: WidgetTurnEvent }
+  /** The voice call in the app's window, as the widget shows it. */
+  | { kind: 'call'; call: CallState };
+
+export type WidgetTurnEvent =
+  | { type: 'started'; conversationId: string | null }
+  | { type: 'chunk'; text: string }
+  | { type: 'progress'; text: string }
+  | { type: 'done' }
+  | { type: 'failed'; message: string; code?: string };
+
+/**
+ * The voice call (the app's voice mode, useVoiceCall) as the widget shows it:
+ * "Talk to your Mac" is that call, run by the app's window, with control of
+ * the whole Mac. Levels are 0..1, for the wave and the rings.
+ */
+export interface CallState {
+  phase: 'idle' | 'starting' | 'live' | 'ending' | 'ended' | 'unavailable';
+  micOn: boolean;
+  handsFree: boolean;
+  agentSpeaking: boolean;
+  working: boolean;
+  user: string;
+  agent: string;
+  userLevel: number;
+  agentLevel: number;
+  notice: string;
+}
+
+/** What the widget asks of the call: hold-to-talk down and up, hands-free on or off, the end. */
+export type CallAction = 'talk_down' | 'talk_up' | 'hands_free' | 'end';
+
+export function parseCallAction(value: unknown): CallAction | null {
+  return value === 'talk_down' || value === 'talk_up' || value === 'hands_free' || value === 'end' ? value : null;
+}
+
+const clamp01 = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(-max) : '');
+const CALL_PHASES = ['idle', 'starting', 'live', 'ending', 'ended', 'unavailable'] as const;
+
+/** A call state from the app's window, checked and capped before it goes on to the widget. */
+export function parseCallState(value: unknown): CallState | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Record<string, unknown>;
+  if (!(CALL_PHASES as readonly unknown[]).includes(v.phase)) return null;
+  return {
+    phase: v.phase as CallState['phase'],
+    micOn: v.micOn === true,
+    handsFree: v.handsFree === true,
+    agentSpeaking: v.agentSpeaking === true,
+    working: v.working === true,
+    user: text(v.user, 300),
+    agent: text(v.agent, 300),
+    userLevel: clamp01(v.userLevel),
+    agentLevel: clamp01(v.agentLevel),
+    notice: text(v.notice, 300),
+  };
+}
+
+/**
+ * Hold-to-talk inside the call. Holding the shortcut starts the call (or
+ * joins the one running) and opens the microphone; letting go closes it.
+ * Tapping it twice within DOUBLE_TAP_MS, or clicking the orb, turns
+ * hands-free on or off: the microphone then stays open. Pure, so tests can
+ * drive it.
+ */
+export const DOUBLE_TAP_MS = 350;
+
+export interface TalkState {
+  handsFree: boolean;
+  lastUpAt: number | null;
+}
+
+export const INITIAL_TALK: TalkState = { handsFree: false, lastUpAt: null };
+
+export function talkInput(state: TalkState, input: 'down' | 'up' | 'click', now: number): { state: TalkState; action: CallAction | null } {
+  if (input === 'click') {
+    const handsFree = !state.handsFree;
+    return { state: { handsFree, lastUpAt: null }, action: handsFree ? 'hands_free' : 'talk_up' };
+  }
+  if (input === 'down') {
+    if (state.lastUpAt !== null && now - state.lastUpAt <= DOUBLE_TAP_MS) {
+      const handsFree = !state.handsFree;
+      return { state: { handsFree, lastUpAt: null }, action: handsFree ? 'hands_free' : 'talk_up' };
+    }
+    return { state, action: 'talk_down' };
+  }
+  // up: hands-free keeps the microphone open.
+  return { state: { ...state, lastUpAt: now }, action: state.handsFree ? null : 'talk_up' };
+}
 
 /** The talk key, pushed on `computer:talk`. */
 export type TalkEdge = 'down' | 'up';
@@ -602,8 +693,17 @@ export interface ComputerControlBridge {
   onTalk(cb: (edge: TalkEdge) => void): () => void;
   answerConfirm(answer: { id: string; choice?: 'approve' | 'cancel'; hover?: boolean }): void;
   setPill(rect: PillRect | null, focus: boolean): void;
-  /** Tells main the widget's own request goes out. False: refused, as it came right after the agent's input. */
+  /** The widget's typed request: main runs the turn (computer: true) and streams it back as `turn`
+      events. False: refused, as it came right after the agent's input. */
   submitText(text: string): Promise<boolean>;
+  /** Stops the widget's running typed request. */
+  cancelTurn(): void;
+  /** The widget asks the call (in the app's window) to talk, stop talking, go hands-free or end. */
+  callControl(action: CallAction): void;
+  /** The app's window hears the widget's call actions. */
+  onCallControl(cb: (action: CallAction) => void): () => void;
+  /** The app's window reports its call's state, for the widget. */
+  reportCallState(state: CallState): void;
   turnEnded(): void;
   /** The turn's stream showed life; main's idle clock for the turn starts over. */
   turnActivity(): void;

@@ -230,6 +230,14 @@ export const IPC = {
   COMPUTER_TURN_ACTIVITY: 'computer:turn-activity',
   // Right-click on the widget's orb: main pops up its native menu there.
   COMPUTER_ORB_MENU: 'computer:orb-menu',
+  /* The widget's voice is the app's voice call, run by the app's window: the
+     widget asks for call actions (CALL_REQUEST), main hands them to the app's
+     window (CALL_CONTROL), which reports the call back (CALL_STATE). Typed
+     requests run in main; TURN_CANCEL stops one. */
+  COMPUTER_CALL_REQUEST: 'computer:call-request',
+  COMPUTER_CALL_CONTROL: 'computer:call-control',
+  COMPUTER_CALL_STATE: 'computer:call-state',
+  COMPUTER_TURN_CANCEL: 'computer:turn-cancel',
   COMPUTER_TRAY_LABELS: 'computer:tray-labels',
   COMPUTER_OPEN_SETTINGS: 'computer:open-settings',
 } as const;

@@ -34,7 +34,11 @@ function meterFor(microphone) {
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 256;
     ctx.createMediaStreamSource(microphone).connect(analyser);
-    analyser.closeContext = () => { try { void ctx.close(); } catch { /* already closed */ } };
+    // Closing a context twice rejects (InvalidStateError): only an open one, and never unhandled.
+    analyser.closeContext = () => {
+      if (ctx.state === 'closed') return;
+      try { ctx.close().catch(() => {}); } catch { /* already closing */ }
+    };
     return analyser;
   } catch {
     return null;

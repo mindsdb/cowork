@@ -766,6 +766,14 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
     setMicOn(on);
   }, []);
 
+  /* The microphone on or off, as hold-to-talk asks ("Talk to your Mac"). */
+  const setMic = useCallback((on) => {
+    const tracks = call.current?.microphone?.getAudioTracks() || [];
+    if (!tracks.length) return;
+    tracks.forEach((t) => { t.enabled = Boolean(on); });
+    setMicOn(Boolean(on));
+  }, []);
+
   const awake = keepsScreenOn(phase);
   useEffect(() => (awake ? host.keepScreenAwake() : undefined), [awake]);
 
@@ -778,7 +786,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
 
   return {
     phase, notice, needsCredits, captions, agentSpeaking, working, micOn, meters, closing, voice, previewing,
-    lingering, analyzing, start, end, cutOff, hangUp, hangUpAfterAnswer, toggleMic, announce, switchVoice, preview, signOff, callBack, isOn, armAway, resume,
+    lingering, analyzing, start, end, cutOff, hangUp, hangUpAfterAnswer, toggleMic, setMic, announce, switchVoice, preview, signOff, callBack, isOn, armAway, resume,
     dismiss: () => { setPhase('idle'); setNotice(''); setNeedsCredits(false); },
   };
 }

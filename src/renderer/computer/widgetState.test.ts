@@ -61,3 +61,38 @@ describe('the widget state machine', () => {
     expect(run([{ type: 'event', event: { kind: 'type' } }]).typing).toBe(true);
   });
 });
+
+describe('the call in the widget', () => {
+  const call = { phase: 'live' as const, micOn: true, handsFree: false, agentSpeaking: false, working: false, user: 'open Mail', agent: '', userLevel: 0, agentLevel: 0, notice: '' };
+  const send = (c: typeof call | Record<string, unknown>, from: WidgetModel = INITIAL_WIDGET) => widgetReducer(from, { type: 'event', event: { kind: 'call', call: c as typeof call } });
+
+  it('listens while the microphone is open, works while Anton speaks or works, and is done when the call ends', () => {
+    let s = send({ ...call, phase: 'starting' });
+    expect(s.phase).toBe('thinking');
+    s = send(call, s);
+    expect(s).toMatchObject({ phase: 'listening', transcript: 'open Mail' });
+    s = send({ ...call, micOn: false, agentSpeaking: true, agent: 'Opening Mail.' }, s);
+    expect(s).toMatchObject({ phase: 'working', answer: 'Opening Mail.' });
+    s = send({ ...call, phase: 'idle', micOn: false }, s);
+    expect(s.phase).toBe('done');
+  });
+
+  it('opens the typed field when the call can\'t run', () => {
+    expect(send({ ...call, phase: 'unavailable' }).typing).toBe(true);
+  });
+
+  it('keeps the confirm pill waiting through call updates', () => {
+    const waiting = run([{ type: 'event', event: { kind: 'confirm', confirm } }]);
+    expect(send(call, waiting).phase).toBe('waiting');
+  });
+
+  it('streams a typed request main runs', () => {
+    let s = run([{ type: 'submit', text: 'open Mail' }]);
+    s = widgetReducer(s, { type: 'event', event: { kind: 'turn', event: { type: 'chunk', text: 'Done.' } } });
+    expect(s).toMatchObject({ phase: 'working', answer: 'Done.' });
+    s = widgetReducer(s, { type: 'event', event: { kind: 'turn', event: { type: 'done' } } });
+    expect(s.phase).toBe('done');
+    s = widgetReducer(s, { type: 'event', event: { kind: 'turn', event: { type: 'failed', message: 'nope' } } });
+    expect(s).toMatchObject({ phase: 'error', error: 'nope' });
+  });
+});

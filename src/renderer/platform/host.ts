@@ -168,6 +168,10 @@ const NO_COMPUTER: ComputerControlBridge = {
   turnActivity: () => {},
   setTrayLabels: () => {},
   orbMenu: () => {},
+  cancelTurn: () => {},
+  callControl: () => {},
+  onCallControl: () => () => {},
+  reportCallState: () => {},
 };
 
 /** The computer-control bridge, or one that does nothing where there is none. */

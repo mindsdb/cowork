@@ -12,16 +12,14 @@ const control = vi.hoisted(() => ({
   onTalk: vi.fn(() => () => {}),
   onWidgetEvent: vi.fn(() => () => {}),
   orbMenu: vi.fn(),
+  cancelTurn: vi.fn(),
+  callControl: vi.fn(),
 }));
-const turns = vi.hoisted(() => ({ post: vi.fn(() => ({ abort: vi.fn() })) }));
+const status = vi.hoisted(() => ({ value: { voice_available: false } }));
 
 vi.mock('../platform/host', () => ({ computerControl: control }));
-vi.mock('../cowork/api', () => ({ fetchComputerStatus: vi.fn(async () => ({ voice_available: false })) }));
-vi.mock('../cowork/lib/voice/dictationSession', () => ({
-  createDictationSession: () => ({ start: vi.fn(), stop: vi.fn(async () => {}), dispose: vi.fn() }),
-}));
+vi.mock('../cowork/api', () => ({ fetchComputerStatus: vi.fn(async () => status.value) }));
 vi.mock('../cowork/components/VoiceWaves', () => ({ default: () => null }));
-vi.mock('./widgetTurn', () => ({ postComputerTurn: turns.post, widgetVoiceAvailable: (s) => s?.voice_available === true }));
 
 import { act, fireEvent } from '@testing-library/react';
 import ComputerWidget from './ComputerWidget';
@@ -29,7 +27,9 @@ import { homeKey } from './home';
 
 beforeEach(() => {
   control.submitText.mockReset();
-  turns.post.mockClear();
+  control.callControl.mockClear();
+  control.onTalk.mockClear();
+  status.value = { voice_available: false };
 });
 
 describe('the widget\'s typed request', () => {
@@ -41,15 +41,47 @@ describe('the widget\'s typed request', () => {
     await userEvent.type(field, 'open Mail{Enter}');
     expect(await screen.findByText('Busy, try again in a moment.')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Request' })).toHaveValue('open Mail');
-    expect(turns.post).not.toHaveBeenCalled();
   });
 
-  it('sends it and clears the field when main takes it', async () => {
+  it('hands it to main, which runs it, and shows the streamed answer', async () => {
+    let send = () => {};
+    control.onWidgetEvent.mockImplementation((cb) => { send = cb; return () => {}; });
     control.submitText.mockResolvedValue(true);
     render(<ComputerWidget />);
     await userEvent.click(screen.getByRole('button', { name: 'Type a request' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Request' }), 'open Mail{Enter}');
-    await vi.waitFor(() => expect(turns.post).toHaveBeenCalledWith('open Mail', expect.anything()));
+    expect(control.submitText).toHaveBeenCalledWith('open Mail');
+    act(() => send({ kind: 'turn', event: { type: 'chunk', text: 'Mail is open.' } }));
+    expect(await screen.findByText('Mail is open.')).toBeInTheDocument();
+    control.onWidgetEvent.mockImplementation(() => () => {});
+  });
+});
+
+describe('the widget\'s voice is the app\'s call', () => {
+  it('holds to talk through the call, and taps twice for hands-free', async () => {
+    status.value = { voice_available: true };
+    let talk = () => {};
+    control.onTalk.mockImplementation((cb) => { talk = cb; return () => {}; });
+    render(<ComputerWidget />);
+    await vi.waitFor(() => expect(control.onTalk).toHaveBeenCalledTimes(2));
+    act(() => talk('down'));
+    act(() => talk('up'));
+    expect(control.callControl.mock.calls.map(([a]) => a)).toEqual(['talk_down', 'talk_up']);
+    act(() => talk('down'));
+    expect(control.callControl).toHaveBeenLastCalledWith('hands_free');
+    control.onTalk.mockImplementation(() => () => {});
+  });
+
+  it('shows the call: listening while the microphone is open, and Anton\'s line', () => {
+    let send = () => {};
+    control.onWidgetEvent.mockImplementation((cb) => { send = cb; return () => {}; });
+    render(<ComputerWidget />);
+    const call = { phase: 'live', micOn: true, handsFree: false, agentSpeaking: false, working: false, user: 'open Safari', agent: '', userLevel: 0.3, agentLevel: 0, notice: '' };
+    act(() => send({ kind: 'call', call }));
+    expect(screen.getByText('open Safari')).toBeInTheDocument();
+    act(() => send({ kind: 'call', call: { ...call, micOn: false, agentSpeaking: true, agent: 'Opening Safari now.' } }));
+    expect(screen.getByText('Opening Safari now.')).toBeInTheDocument();
+    control.onWidgetEvent.mockImplementation(() => () => {});
   });
 });
 

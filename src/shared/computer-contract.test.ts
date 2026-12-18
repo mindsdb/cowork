@@ -4,6 +4,11 @@ import { describe, expect, it } from 'vitest';
 import {
   CONFIRM_ARM_MS,
   ConfirmClock,
+  DOUBLE_TAP_MS,
+  INITIAL_TALK,
+  parseCallAction,
+  parseCallState,
+  talkInput,
   FrameGeometryRing,
   frameToGlobal,
   globalToFrame,
@@ -227,5 +232,45 @@ describe('the confirm clock', () => {
     const clock = new ConfirmClock(10, 0);
     expect(clock.click('cancel', 600)).toBe('cancel');
     expect(clock.click('approve', 700)).toBe('cancel');
+  });
+});
+
+describe('hold-to-talk inside the call', () => {
+  it('opens the microphone while held and closes it on release', () => {
+    let s = INITIAL_TALK;
+    let r = talkInput(s, 'down', 0);
+    expect(r.action).toBe('talk_down');
+    s = r.state;
+    r = talkInput(s, 'up', 2000);
+    expect(r.action).toBe('talk_up');
+  });
+
+  it('turns hands-free on with a double tap, keeps the microphone open, and off the same way', () => {
+    let s = INITIAL_TALK;
+    s = talkInput(s, 'down', 0).state;
+    s = talkInput(s, 'up', 100).state;
+    let r = talkInput(s, 'down', 100 + DOUBLE_TAP_MS);
+    expect(r.action).toBe('hands_free');
+    s = r.state;
+    r = talkInput(s, 'up', 600);
+    expect(r.action).toBeNull();
+    s = r.state;
+    r = talkInput(s, 'down', 700);
+    expect(r.action).toBe('talk_up');
+    expect(r.state.handsFree).toBe(false);
+  });
+
+  it('turns hands-free on and off with a click', () => {
+    const on = talkInput(INITIAL_TALK, 'click', 0);
+    expect(on).toEqual({ state: { handsFree: true, lastUpAt: null }, action: 'hands_free' });
+    expect(talkInput(on.state, 'click', 10).action).toBe('talk_up');
+  });
+
+  it('checks the call state the app\'s window reports', () => {
+    expect(parseCallState({ phase: 'live', micOn: true, userLevel: 4, user: 'x'.repeat(500) })).toMatchObject({ phase: 'live', micOn: true, userLevel: 1, agentLevel: 0 });
+    expect(parseCallState({ phase: 'live', user: 'x'.repeat(500) })!.user).toHaveLength(300);
+    expect(parseCallState({ phase: 'dancing' })).toBeNull();
+    expect(parseCallAction('end')).toBe('end');
+    expect(parseCallAction('open')).toBeNull();
   });
 });

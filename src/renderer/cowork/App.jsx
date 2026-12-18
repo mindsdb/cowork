@@ -218,6 +218,7 @@ import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
+import { callSnapshot } from './lib/voice/callSnapshot';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
@@ -821,6 +822,11 @@ function AppCore() {
   // also run the app: projects, moving and stopping tasks, a task's steps, the
   // browser. Its history lives for one call.
   const operateFromCallRef = useRef(null);
+  /* "Talk to your Mac" (ENG-5748): the call the desktop widget started or
+     joined. Work this call hands Anton goes with `computer: true`, so he may
+     control the Mac. Hands-free keeps the microphone open between presses. */
+  const callComputerRef = useRef(false);
+  const callHandsFreeRef = useRef(false);
   const callScreenRef = useRef({});
   const callWorkRef = useRef(createCallWork());
   // Queued messages something waits on (lib/voice/callWork.js): the voice
@@ -4794,6 +4800,8 @@ function AppCore() {
       attachmentIds,
       disabledConnections: disabledForSend,
       browserOff: browserOffForSend,
+      // A turn the voice call hands Anton while it is "Talk to your Mac": he may control the Mac.
+      computer: meta?.computer === true,
       output: meta?.output,
       docContext,
       onEvent(ev) {
@@ -5370,6 +5378,7 @@ function AppCore() {
       attachmentIds,
       disabledConnections: disabledForSend,
       browserOff: browserOffForSend,
+      computer: opts.computer === true,
       output: opts.output,
       docContext,
       onEvent(ev) {
@@ -5513,7 +5522,7 @@ function AppCore() {
       const { sent, finished } = await askInTask({
         taskId: id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued, onStarting) => handleSendInTask(request, [], { targetTask: existing, onQueued, onStarting }),
+        send: (onQueued, onStarting) => handleSendInTask(request, [], { targetTask: existing, onQueued, onStarting, computer: callComputerRef.current }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       return { taskId: id, finished };
@@ -5521,6 +5530,7 @@ function AppCore() {
     const turn = waitForTurnEnd(id);
     const sent = await handleSendFromHome(request, {
       conversationId: id, attachments: [], disabledConnections: [], ...(project ? { project } : {}),
+      ...(callComputerRef.current ? { computer: true } : {}),
     });
     if (sent === false) {
       turn.cancel();
@@ -5939,6 +5949,54 @@ function AppCore() {
       void voiceCall.start({ voice: getVoicePrefs().voice });
     }
     : null;
+  /* The desktop widget's voice is this call: main hands its hold-to-talk
+     actions here, and gets the call's state back for the widget. */
+  const startVoiceCallRef = useRef(null);
+  startVoiceCallRef.current = startVoiceCall;
+  const voiceCallRef = useRef(voiceCall);
+  voiceCallRef.current = voiceCall;
+  useEffect(() => {
+    if (!host.supportsComputerControl) return undefined;
+    const unavailable = () => host.computerControl.reportCallState({ ...callSnapshot(voiceCallRef.current, callHandsFreeRef.current), phase: 'unavailable' });
+    return host.computerControl.onCallControl((action) => {
+      const call = voiceCallRef.current;
+      const running = voiceCallRunning(call.phase);
+      if (action === 'end') {
+        callHandsFreeRef.current = false;
+        if (running) void call.hangUp();
+        return;
+      }
+      if (action === 'talk_up') {
+        if (running && !callHandsFreeRef.current) call.setMic(false);
+        return;
+      }
+      // talk_down, hands_free: start the call, or join the one that runs, and open the microphone.
+      callHandsFreeRef.current = action === 'hands_free';
+      if (!running) {
+        if (call.phase === 'ended') call.dismiss();
+        const start = startVoiceCallRef.current;
+        if (!start) { unavailable(); return; }
+        callComputerRef.current = true;
+        start();
+        return;
+      }
+      callComputerRef.current = true;
+      if (call.lingering) call.resume();
+      call.setMic(true);
+    });
+  }, []);
+  // The call's state for the widget: at each change, and its levels while it runs.
+  const callLive = voiceCallRunning(voiceCall.phase);
+  useEffect(() => {
+    if (!callLive) callComputerRef.current = false;
+    if (!host.supportsComputerControl) return undefined;
+    const report = () => host.computerControl.reportCallState(callSnapshot(voiceCallRef.current, callHandsFreeRef.current));
+    report();
+    if (!callLive) return undefined;
+    const timer = setInterval(report, 100);
+    return () => clearInterval(timer);
+  }, [callLive, voiceCall.phase, voiceCall.micOn, voiceCall.agentSpeaking, voiceCall.working, voiceCall.notice, voiceCall.captions]);
+
   // The voice call's button: a click starts a voice call; while one runs it
   // shows that, and the call's card ends it. On a desktop it takes Send's
   // place in an empty composer (ENG-5106); on a phone it sits in the top bar.
