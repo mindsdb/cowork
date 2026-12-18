@@ -1,14 +1,14 @@
 /**
  * The last org-branding answer (GET /api/v1/org-branding), kept per org so
  * the first paint after a reload is already branded instead of flashing the
- * stock look until the read lands. Same shape and rules as settingsCache.js:
+ * stock look until the read lands. Same shape and rules as settingsCache.ts:
  * the key carries this document's subject and organization, writes stop once
  * an organization switch begins, and every storage error is swallowed.
  *
  * Only what parseOrgBranding accepts is stored or returned, so a tampered
  * entry cannot put an image from another host on the page.
  */
-import { parseOrgBranding } from '../../lib/orgBranding';
+import { parseOrgBranding, type OrgBranding } from '../../lib/orgBranding';
 import {
   currentOrganizationEpoch,
   DOCUMENT_ORGANIZATION_EPOCH,
@@ -25,14 +25,14 @@ function storageKey() {
 }
 
 /** The cached answer, or null when absent, unreadable or for another epoch. */
-export function loadCachedOrgBranding() {
+export function loadCachedOrgBranding(): OrgBranding | null {
   try {
     if (currentOrganizationEpoch() !== organizationEpoch) return null;
     const key = storageKey();
     if (key === null) return null;
     const raw = globalThis.localStorage?.getItem(key);
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
+    const parsed: { version?: unknown; organizationEpoch?: unknown; branding?: unknown } | null = JSON.parse(raw);
     if (
       !parsed
       || typeof parsed !== 'object'
@@ -46,7 +46,7 @@ export function loadCachedOrgBranding() {
 }
 
 /** Remember the latest answer for the next cold start. Best-effort. */
-export function cacheOrgBranding(branding) {
+export function cacheOrgBranding(branding: OrgBranding | null | undefined): void {
   if (cacheWritesDisabled || currentOrganizationEpoch() !== organizationEpoch) return;
   try {
     if (!branding || typeof branding !== 'object') return;
@@ -66,7 +66,7 @@ export function cacheOrgBranding(branding) {
 }
 
 /** Forget the answer cached for the organization being left. Best-effort. */
-export function clearCachedOrgBranding() {
+export function clearCachedOrgBranding(): void {
   cacheWritesDisabled = true;
   try {
     const key = storageKey();
@@ -81,7 +81,7 @@ export function clearCachedOrgBranding() {
  * org switch (desktop) must not paint the org being left on the next cold
  * start if the new org's read fails.
  */
-export function forgetCachedOrgBranding() {
+export function forgetCachedOrgBranding(): void {
   try {
     const key = storageKey();
     if (key !== null) globalThis.localStorage?.removeItem(key);
@@ -91,6 +91,6 @@ export function forgetCachedOrgBranding() {
 }
 
 /** Restore the module-lifetime write guard between tests. */
-export function __resetOrgBrandingCacheForTests() {
+export function __resetOrgBrandingCacheForTests(): void {
   cacheWritesDisabled = false;
 }
