@@ -52,7 +52,6 @@ import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import {
   needsAutoClick, PermissionLine, permissionPick, permissionTarget, permissionWarns, useAskFirst, usePermissionView,
 } from '../start/PermissionLine';
-import { useRememberedAskFirst } from '../start/rememberedAskFirst';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { DEFAULT_START_PICK, startEffortLevels, StartPicks, SuggestedTag, useOpeningPick, type StartCatalog } from '../start/StartPicks';
 import type { ShownChecks } from '../start/useHostedPreflight';
@@ -218,10 +217,9 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
   const permissionShown = permission !== null && (permissionWarns(permission) || settingsStop);
   const autoClick = pick !== null && needsAutoClick(pick, ask);
   /* "Ask in the Inbox for this agent" goes as the user set it only while
-     its line shows; otherwise it goes as the Start box sends it, on the
-     remembered choice for Claude Code. */
-  const remembered = useRememberedAskFirst().on ?? true;
-  const goPick = pick && permissionPick(pick, permissionShown ? askFirst : harness === 'claude_code' && remembered, ask.permission);
+     its line shows. A Claude Code agent's line offers none: its work item's
+     Mode sets its permission mode at the go. */
+  const goPick = pick && permissionPick(pick, permissionShown && askFirst, ask.permission);
   /* The checks every next-agent Start reads, for the picks and kind the
      card shows. Until the kind's row answers, the card shows no picks and
      Start stays off. */
@@ -363,7 +361,8 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
     <div className="factory-wi-prepared__notes">
       {autoClick && <p role="note">{factory('launch.refusals.go_auto_skips_asks')}</p>}
       {permission && permissionShown && <PermissionLine key={permission.kind === 'engine' ? 'engine' : permission.reading.harness} view={permission}
-        flowAgent={flowAgent} agent={agent} askFirst={askFirst} onAskFirst={keepAskFirst} disabled={start.busy} />}
+        flowAgent={flowAgent} agent={agent} workItemMode={workItemMode} model={goPick?.model} askFirst={askFirst} onAskFirst={keepAskFirst}
+        disabled={start.busy} />}
       <HostedStartNotes start={start} agent={agent} />
     </div>
   </section>;

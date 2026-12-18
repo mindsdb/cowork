@@ -3,10 +3,10 @@ import { Info, TriangleAlert } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
-import { NO_CODE_FLOW_AGENTS, type FactoryStartPick, type FlowAgent, type StartHarness } from '../../../../shared/factory-contract';
+import { NO_CODE_FLOW_AGENTS, type FactoryStartPick, type FlowAgent, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
 import {
-  classifyPermission, codexManagedSandbox, permissionCopies, permissionRecommendation, readingSkipsAsks, settingsStopStart,
-  type ClaudeOwnScope, type ClaudePermissionReading, type ClaudeRecommendation, type ClaudeSettingsProblem, type CodexManagedSandbox,
+  claudeStartsInAutoMode, classifyPermission, codexManagedSandbox, permissionCopies, permissionRecommendation, readingSkipsAsks, settingsStopStart,
+  type ClaudeOwnScope, type ClaudePermissionReading, type CodexManagedSandbox,
   type CodexPermissionReading, type CodexRecommendation, type CodexSetting, type PermissionCopy, type PermissionHarness, type PermissionReading,
   type PermissionRecommendation,
 } from '../../../../shared/factory-permission';
@@ -14,7 +14,6 @@ import { PERMISSION_LABELS } from '../../code/permissions';
 import { copyText } from '../../lib/clipboard';
 import type { AntonApprovalGap, AskAgentFolder, AskPermission, FactoryAsk } from '../asks/types';
 import { usePanelLook } from '../workspace/panelVisible';
-import { saveRememberedAskFirst, useRememberedAskFirst } from './rememberedAskFirst';
 import '../launch/launch-checks.css';
 import './permission-line.css';
 
@@ -56,43 +55,26 @@ export function permissionPick(pick: FactoryStartPick, askFirst: boolean, permis
 }
 
 /* "Ask in the Inbox for this agent" on the harness a card shows: the user's
-   own click on that harness, else the remembered choice for Claude Code
-   (rememberedAskFirst.ts), on until the user turns it off, and off for a
-   Codex tab or the engine, whose line offers it only beside a warning.
-   A card takes the remembered choice once, when it first reads, and then
-   changes only on its own click, so a click on another card never moves a
-   pick this card's go already holds. A click on Claude Code's pick also
-   saves it for every new Claude Code agent. `forgetAskFirst` drops the
-   click, as a switch of harness or launch mode does, so each shows its own
-   default again. */
+   own click on that harness, off until then. A Codex tab's or the engine's
+   line offers it only beside its warning. A Claude Code agent's card offers
+   none, since its work item's Mode sets its permission mode at the go.
+   `forgetAskFirst` drops the click, as a switch of harness or launch mode
+   does, so each shows its own default again. */
 export function useAskFirst(harness: StartHarness): {
   askFirst: boolean;
   keepAskFirst: (on: boolean) => void;
   forgetAskFirst: () => void;
 } {
-  const remembered = useRememberedAskFirst().on;
-  const [opening, setOpening] = useState<boolean | null>(remembered);
-  if (opening === null && remembered !== null) setOpening(remembered);
   const [click, setClick] = useState<{ readonly harness: StartHarness; readonly on: boolean } | null>(null);
-  const keepAskFirst = useCallback((on: boolean) => {
-    setClick({ harness, on });
-    if (harness === 'claude_code') void saveRememberedAskFirst(on);
-  }, [harness]);
+  const keepAskFirst = useCallback((on: boolean) => setClick({ harness, on }), [harness]);
   const forgetAskFirst = useCallback(() => setClick(null), []);
-  return {
-    askFirst: click?.harness === harness ? click.on : harness === 'claude_code' && (opening ?? true),
-    keepAskFirst,
-    forgetAskFirst,
-  };
+  return { askFirst: click?.harness === harness && click.on, keepAskFirst, forgetAskFirst };
 }
 
 /* The line's state: what the user's setting means for this agent, the
-   warning when the Inbox will get no asks from it, and the copies.
-   `folderUnknown`: the sidecar named no folder for a Claude Code agent, so
-   the reading holds the user's own file alone and the line says the
-   folder's settings are unknown. */
+   warning when the Inbox will get no asks from it, and the copies. */
 export type PermissionView =
-  | { readonly kind: 'reading'; readonly reading: PermissionReading; readonly copies: boolean; readonly folderUnknown: boolean }
+  | { readonly kind: 'reading'; readonly reading: PermissionReading; readonly copies: boolean }
   | { readonly kind: 'engine'; readonly permission: AskPermission | null };
 
 /* The window shows a file as the user names it: under $CLAUDE_CONFIG_DIR or
@@ -113,10 +95,12 @@ function shownSettingsFile(scope: ClaudeOwnScope, reading: ClaudePermissionReadi
 }
 
 /* Whether the line warns that the Inbox gets no asks from the agent, which
-   offers "Ask in the Inbox for this agent". */
+   offers "Ask in the Inbox for this agent". A Claude Code agent never warns:
+   the go starts it with the --permission-mode its work item's Mode sets,
+   which outranks the mode in the user's own settings files. */
 export function permissionWarns(view: PermissionView): boolean {
   if (view.kind === 'engine') return view.permission?.skips_asks === true;
-  return readingSkipsAsks(view.reading);
+  return view.reading.harness !== 'claude_code' && readingSkipsAsks(view.reading);
 }
 
 /* Text with each `{{name}}` value in `code` shown as inline code. The values
@@ -146,12 +130,6 @@ function codexKeysText(reading: CodexPermissionReading): string | null {
     reading.defaultPermissions && `default_permissions = "${reading.defaultPermissions}"`,
   ].filter(Boolean);
   return keys.length ? keys.join(', ') : null;
-}
-
-/* The recommendation shows only where the user's own setting differs from
-   it, so an ask whose setting already matches stays one line. */
-function claudeMatches(reading: ClaudePermissionReading, recommendation: ClaudeRecommendation): boolean {
-  return reading.defaultMode === recommendation.start;
 }
 
 function codexMatches(reading: CodexPermissionReading, { start }: CodexRecommendation): boolean {
@@ -192,58 +170,26 @@ interface PermissionLines {
   readonly warningDetail: ReactNode | null;
 }
 
-const CLAUDE_UNKNOWN_LINES = {
-  not_json: 'permission.claudeUnknownNotJson',
-  bad_shape: 'permission.claudeUnknownBadShape',
-  unreadable: 'permission.claudeUnknownUnreadable',
-} as const satisfies Record<ClaudeSettingsProblem, string>;
-
-function claudeLines(t: TFunction, reading: ClaudePermissionReading, flowAgent: FlowAgent, agent: string, folderUnknown: boolean): PermissionLines {
-  const { setting, notApplied, unreadable, outranksUserFile } = classifyPermission(reading);
-  const recommendation = permissionRecommendation(flowAgent, reading);
-  const mode = reading.defaultMode ?? '';
-  const untilGo = reading.defaultMode === 'plan' && recommendation.afterPlanGo !== null;
-  /* A mode no file sets: the built-in default of an older Claude Code or
-     under disableAutoMode, or the default a refused bypassPermissions leaves. */
-  const fallback = reading.source === 'builtin' || reading.refusedBypassFallback;
-  let line: ReactNode;
-  const lineStopsStart = setting.kind === 'unknown' && unreadable !== null;
-  if (setting.kind === 'unknown' && unreadable) {
-    line = withCode(t, CLAUDE_UNKNOWN_LINES[unreadable.problem], {}, { file: shownSettingsFile(unreadable.scope, reading) });
-  } else if (setting.kind === 'builtin') {
-    line = t('permission.claudeBuiltin');
-  } else {
-    line = withCode(t, fallback ? 'permission.claudeFallbackMode' : untilGo ? 'permission.claudeLineUntilGo' : 'permission.claudeLine', {}, { mode });
-  }
-  const sources: LineRow[] = [];
-  if (notApplied) {
-    sources.push({ key: 'notApplied', text: withCode(t, 'permission.notApplied', {}, {
-      file: shownSettingsFile(notApplied.scope, reading), mode: notApplied.mode,
-    }) });
-  }
-  /* Beside a warning, the file that reads as unknown still stops Start. */
-  if (unreadable && setting.kind !== 'unknown') {
-    sources.push({ key: 'unreadable', stopsStart: true,
-      text: withCode(t, 'permission.claudeUnreadableRow', {}, { file: shownSettingsFile(unreadable.scope, reading) }) });
-  }
-  if (folderUnknown) sources.push({ key: 'folderUnknown', text: t('permission.claudeFolderUnknown', { agent }) });
-  /* Git couldn't read the shared file at the base ref; the launcher reads
-     the worktree's own copy, so this stops nothing. */
-  if (reading.sharedSettingsUnread) {
-    sources.push({ key: 'sharedUnread', text: withCode(t, 'permission.claudeSharedUnread', { agent }, { file: shownSettingsFile('project', reading) }) });
-  }
+/* A Claude Code agent's line: the permission mode its work item's Mode
+   starts it in. The go passes --permission-mode, which outranks the user's
+   own settings files (first_start.claude_permission in cowork-server):
+   Manual starts it in `default` with its asks in the Inbox, and Auto in auto
+   mode, unless its model runs none or a settings file turns auto mode off,
+   when it starts as Manual starts it. `startsInAuto` is null while the card
+   doesn't know the work item's Mode, so the line names no mode. A settings
+   file that reads as unknown still keeps Start off, since the launcher
+   reads each one. */
+function claudeLines(t: TFunction, reading: ClaudePermissionReading, agent: string, startsInAuto: boolean | null): PermissionLines {
+  const { unreadable } = reading;
   return {
-    line,
-    lineStopsStart,
-    sources,
-    recommendation: setting.kind === 'unknown' || claudeMatches(reading, recommendation) ? null : recommendation,
-    /* A paste into the user's file leaves a folder's own mode in force. */
-    copyNote: outranksUserFile && withCode(t, 'permission.outranksUserFile', {}, {
-      file: shownSettingsFile(outranksUserFile, reading), mode, userFile: shownClaudeFile(reading),
-    }),
-    notes: setting.kind === 'auto' || setting.kind === 'builtin' ? [{ key: 'auto', text: t('permission.autoNote') }] : [],
-    warning: setting.kind === 'skips_asks' ? withCode(t, 'permission.claudeSkipsAsks', {}, { push: 'git push' })
-      : setting.kind === 'dont_ask' ? t('permission.dontAsk', { agent }) : null,
+    line: startsInAuto === null ? null : t(startsInAuto ? 'permission.autoModeClaude' : 'permission.askInInboxClaude', { agent }),
+    lineStopsStart: false,
+    sources: unreadable ? [{ key: 'unreadable', stopsStart: true,
+      text: withCode(t, 'permission.claudeUnreadableRow', {}, { file: shownSettingsFile(unreadable.scope, reading) }) }] : [],
+    recommendation: null,
+    copyNote: null,
+    notes: [],
+    warning: null,
     warningDetail: null,
   };
 }
@@ -417,30 +363,23 @@ function pasteText(t: TFunction, copy: PermissionCopy, reading: PermissionReadin
   }
 }
 
-/* The mode a Claude Code agent starts in, as the card's pick sets it: its
-   default mode while "Ask in the Inbox for this agent" is on, and otherwise
-   the user's own setting, with no permission flag. A setting no file sets is
-   Claude Code's built-in default, auto mode from v2.1.283. */
-function claudeStartMode(t: TFunction, reading: PermissionReading, agent: string, askFirst: boolean): ReactNode {
-  if (askFirst) return t('permission.askInInboxClaude', { agent });
-  if (reading.harness !== 'claude_code' || reading.defaultMode === null) return t('permission.askOffClaudeBuiltin', { agent });
-  return withCode(t, 'permission.askOffClaude', { agent }, { mode: reading.defaultMode });
-}
-
 /* The line under "Before <agent> starts": the user's own setting for the
    agent's harness, read at each look and never stored, with the warning
    when the Inbox will get no asks from the agent, and Copy setting for a
    harness that reads the user's files. Cowork writes none of them.
    "Ask in the Inbox for this agent" picks ask-first permissions for this
    agent alone. A Codex tab's or the engine's line offers it beside its
-   warning, with what it does under the warning. A Claude Code agent asks
-   first unless the user turns the pick off, so its line offers it on every
-   setting: beside the warning, or in a row of its own where the warning
-   would be, with what it does under it while the pick is on. */
-export function PermissionLine({ view, flowAgent, agent, askFirst, onAskFirst, disabled }: {
+   warning, with what it does under the warning. A Claude Code agent's line
+   names the mode its work item's Mode starts it in (claudeLines), and
+   offers no pick. */
+export function PermissionLine({ view, flowAgent, agent, workItemMode, model, askFirst, onAskFirst, disabled }: {
   view: PermissionView;
   flowAgent: FlowAgent;
   agent: string;
+  /* The work item's Mode, or undefined while the card doesn't know it. */
+  workItemMode: WorkItemMode | undefined;
+  /* The model the card's pick starts the agent on. */
+  model: string | null | undefined;
   askFirst: boolean;
   onAskFirst: (on: boolean) => void;
   /* The pick is frozen: a go holds it, or its launch runs. */
@@ -456,19 +395,22 @@ export function PermissionLine({ view, flowAgent, agent, askFirst, onAskFirst, d
   const claude = view.kind === 'reading' && view.reading.harness === 'claude_code';
   /* A Codex tab's or the engine's pick follows the warning: when the setting
      no longer skips asks, the agent starts on the user's own setting. A
-     Claude Code pick stays as the card holds it, warning or not. A frozen
-     pick stays as the go recorded it, so its Retry still matches. */
+     frozen pick stays as the go recorded it, so its Retry still matches. */
   useEffect(() => {
     if (!claude && !warns && askFirst && !disabled) onAskFirst(false);
   }, [claude, warns, askFirst, disabled, onAskFirst]);
   const reading = view.kind === 'reading' ? view.reading : null;
   let lines: PermissionLines;
   if (view.kind === 'engine') lines = engineLines(t, view.permission, flowAgent, agent);
-  else if (view.reading.harness === 'claude_code') lines = claudeLines(t, view.reading, flowAgent, agent, view.folderUnknown);
+  else if (view.reading.harness === 'claude_code') {
+    lines = claudeLines(t, view.reading, agent, workItemMode === undefined ? null : claudeStartsInAutoMode(workItemMode, model, view.reading));
+  }
   else lines = codexLines(t, view.reading, flowAgent, agent);
   /* A line that keeps Start off offers no copy: the fix is the named file,
-     and a setting pasted into a file that doesn't read changes nothing. */
-  const copies = reading && view.kind === 'reading' && view.copies && !lines.lineStopsStart
+     and a setting pasted into a file that doesn't read changes nothing. A
+     Claude Code line offers none either, since the go's --permission-mode
+     outranks any mode pasted into its files. */
+  const copies = reading && view.kind === 'reading' && view.copies && !claude && !lines.lineStopsStart
     ? permissionCopies(flowAgent, reading) : [];
   const pasteId = (index: number) => `${id}-paste-${index}`;
   const copy = async (text: string) => {
@@ -479,18 +421,15 @@ export function PermissionLine({ view, flowAgent, agent, askFirst, onAskFirst, d
   const keepKey = view.kind === 'engine' ? 'permission.askInInboxEngine' : 'permission.askInInboxCodex';
   const askInInbox = <button type="button" className="factory-launch-checks__action factory-permission__action" aria-pressed={askFirst}
     disabled={disabled} onClick={() => onAskFirst(!askFirst)}>{t('permission.askInInbox')}</button>;
-  /* What the pick does shows under a Codex tab's or the engine's warning.
-     Under Claude Code's pick, the line names the mode the agent starts in,
-     on the pick or on the user's own setting. */
-  const detailShown = !claude && Boolean(lines.warning) && warns;
-  const { saveFailed } = useRememberedAskFirst();
+  /* What the pick does shows under a Codex tab's or the engine's warning. */
+  const detailShown = Boolean(lines.warning) && warns;
   return <>
     <ul className="factory-launch-checks" data-factory-permission="">
-      <CheckRow {...stopRow(lines.lineStopsStart)} action={copies.length > 0 && <button type="button" className="factory-launch-checks__action factory-permission__action"
+      {lines.line && <CheckRow {...stopRow(lines.lineStopsStart)} action={copies.length > 0 && <button type="button" className="factory-launch-checks__action factory-permission__action"
         aria-describedby={open ? pasteId(0) : undefined} onClick={async () => { setOpen(true); await copy(copies[0].text); }}>
         {t('permission.copySetting')}</button>}>
         {lines.line}
-      </CheckRow>
+      </CheckRow>}
       {lines.sources.map(row => <CheckRow key={row.key} {...stopRow(row.stopsStart === true)}>{row.text}</CheckRow>)}
       {recommended && <CheckRow icon="info">{withCode(t, recommended.after ? 'permission.recommendedUntilGo' : 'permission.recommended', { agent },
         recommended.after ? { setting: recommended.start, after: recommended.after } : { setting: recommended.start })}</CheckRow>}
@@ -507,16 +446,10 @@ export function PermissionLine({ view, flowAgent, agent, askFirst, onAskFirst, d
       {lines.warning && <CheckRow level="warning" icon="warning" action={warns && askInInbox}>
         {lines.warning}
       </CheckRow>}
-      {/* A Claude Code line with no warning holds the pick in a row of its own,
-          where the warning's row would be. */}
-      {claude && !lines.warning && <li className="factory-launch-checks__check factory-permission__pick">{askInInbox}</li>}
       {lines.warningDetail && <CheckRow icon="info">{lines.warningDetail}</CheckRow>}
       {detailShown && <li className="factory-launch-checks__check factory-permission__detail">{t(keepKey, {
         agent, ...(view.kind === 'engine' && { mode: PERMISSION_LABELS.supervised }),
       })}</li>}
-      {claude && reading && <li className="factory-launch-checks__check factory-permission__detail">
-        {claudeStartMode(t, reading, agent, askFirst)}</li>}
-      {claude && saveFailed && !disabled && <CheckRow level="warning" icon="warning">{t('permission.askSaveFailed', { agent })}</CheckRow>}
     </ul>
     {/* The live regions sit outside the list. Each copy's outcome mounts anew,
         so a second failure or a second copy is announced again. */}
@@ -602,7 +535,6 @@ export function usePermissionView(target: PermissionTarget | null, folder: AskAg
   return {
     view: reading && {
       kind: 'reading', reading, copies: !(target.harness === 'claude_code' && target.launchMode === 'mindshub'),
-      folderUnknown: target.harness === 'claude_code' && !folder,
     },
     settingsFixed,
   };

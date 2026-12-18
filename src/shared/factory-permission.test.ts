@@ -33,7 +33,7 @@ const GIT_RULES = ['Bash(git add:*)', 'Bash(git commit:*)', 'Bash(git checkout -
 function claude(fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading {
   return {
     harness: 'claude_code', defaultMode: null, source: 'builtin', refusedBypassFallback: false, notApplied: null, unreadable: null,
-    sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: SETTINGS_FILE, configDirFromEnv: false, ...fields,
+    sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: SETTINGS_FILE, autoModeDisabled: false, configDirFromEnv: false, ...fields,
   };
 }
 

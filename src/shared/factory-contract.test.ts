@@ -32,7 +32,7 @@ vi.mock('../main/server-process', () => ({ getServerOrigin: () => null, activeSt
 import { prepareBody, type PrepareRequest } from '../main/factory/worktrees';
 import { sidecarTakesConfigDir } from '../main/factory/launch-client';
 import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
-import { claudeRecommendation } from './factory-permission';
+import { claudeLacksAutoMode, claudeRecommendation } from './factory-permission';
 import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import {
@@ -129,8 +129,6 @@ import {
   type FactoryWorkSettings,
   FACTORY_WORK_SETTINGS_PATH,
   WORK_ITEM_MODES,
-  type FactoryClaudeAskFirst,
-  FACTORY_CLAUDE_ASK_FIRST_PATH,
   type FactoryCoordinatorStartReceipt,
   type FactoryCoordinatorStartRequest,
   type AgentWorkItem,
@@ -684,8 +682,6 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(FACTORY_WORK_SETTINGS_PATH).toBe('/api/v1/factory/work-settings');
     expect(WORK_ITEM_MODES).toEqual(['manual', 'auto']);
     expectTypeOf<FactoryWorkSettings>().toEqualTypeOf<{ readonly suggest_picks: boolean; readonly new_work_item_mode: 'manual' | 'auto' }>();
-    expect(FACTORY_CLAUDE_ASK_FIRST_PATH).toBe('/api/v1/factory/claude-ask-first');
-    expectTypeOf<FactoryClaudeAskFirst>().toEqualTypeOf<{ readonly on: boolean }>();
     expectTypeOf<FactoryCoordinatorStartRequest>().toEqualTypeOf<{
       readonly request_id: string; readonly project_id: string; readonly pick: FactoryStartPick; readonly memory_level: MemoryLevel | null;
     }>();
@@ -2696,20 +2692,20 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([FACTORY_WORK_SETTINGS_PATH, [...WORK_ITEM_MODES]]);
   }, 30_000);
 
-  /* The paired sidecar's remembered "Ask in the Inbox for this agent" takes
-     the body this window sends, at the path this window calls. */
-  it.skipIf(!sidecar)("accepts the remembered Ask in the Inbox in the paired sidecar", () => {
-    const setting = { on: false } satisfies FactoryClaudeAskFirst;
+  /* The paired sidecar's lacks_auto_mode answers each model as this
+     window's claudeLacksAutoMode does, so a Claude Code agent's permission
+     line names the mode the go starts it in. */
+  it.skipIf(!sidecar)("reads which models run auto mode as the paired sidecar does", () => {
+    const models = [null, '', 'sonnet', 'opus', 'claude-haiku-4-5', 'claude-sonnet-4-6', 'claude-opus-4-7[1m]', 'claude-opus-5-5',
+      'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2', 'claude-opus-5-5[1m]', 'claude-opus-6', 'claude-sonnet-4.5', 'gpt-sol-6-1'];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
-      'from cowork.factory.contract import FACTORY_CLAUDE_ASK_FIRST_PATH',
-      'from cowork.factory.work_settings import FactoryClaudeAskFirst',
-      'setting = json.load(sys.stdin)',
-      'FactoryClaudeAskFirst.model_validate(setting)',
-      'assert set(setting) == set(FactoryClaudeAskFirst.model_fields), (setting, tuple(FactoryClaudeAskFirst.model_fields))',
-      'print(json.dumps(FACTORY_CLAUDE_ASK_FIRST_PATH))',
-    ].join('\n')], { input: JSON.stringify(setting), encoding: 'utf8', timeout: 25_000 });
-    expect(JSON.parse(output)).toBe(FACTORY_CLAUDE_ASK_FIRST_PATH);
+      'from cowork.factory.contract import lacks_auto_mode',
+      'print(json.dumps([lacks_auto_mode(model=model) for model in json.load(sys.stdin)]))',
+    ].join('\n')], { input: JSON.stringify(models), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(models.map(model => claudeLacksAutoMode(model)));
+    expect(models.filter(model => claudeLacksAutoMode(model)))
+      .toEqual(['claude-haiku-4-5', 'claude-sonnet-4-6', 'claude-opus-4-7[1m]', 'claude-sonnet-4.5']);
   }, 30_000);
 
   /* The next-agent card reads each open ask's proposal as the sidecar's

@@ -128,6 +128,10 @@ export interface ClaudePermissionReading {
   /* Claude Code's version on the tab's PATH, such as "2.1.337", or null when
      it couldn't be read. */
   readonly claudeVersion: string | null;
+  /* Whether any settings file, managed settings included, sets
+     disableAutoMode to "disable", so an agent the go starts with
+     --permission-mode auto starts in `default` (claudeStartsInAutoMode). */
+  readonly autoModeDisabled: boolean;
   /* The user's settings file, which Copy setting names:
      $CLAUDE_CONFIG_DIR/settings.json when the login shell sets
      CLAUDE_CONFIG_DIR, else ~/.claude/settings.json. Absolute. */
@@ -195,6 +199,29 @@ export type PermissionReading = ClaudePermissionReading | CodexPermissionReading
 export interface ScopedDefaultMode<S extends ClaudeSettingsScope = ClaudeSettingsScope> {
   readonly scope: S;
   readonly defaultMode: ClaudePermissionMode | null;
+}
+
+/* A full Claude model id and its generation, as cowork-server's
+   _MODEL_GENERATION in cowork/factory/contract.py reads it. */
+const CLAUDE_MODEL_GENERATION = /^claude-(?:opus|sonnet|haiku|fable)-([0-9]+)(?:[-.][0-9]+)*(?:\[[a-z0-9]+\])?$/;
+/* The first generation Claude Code offers auto mode to. */
+const CLAUDE_AUTO_MODE_GENERATION = 5;
+
+/* Whether a launch on `model` can't run auto mode: a full id of an older
+   generation, such as claude-haiku-4-5. No model, or an alias such as
+   `sonnet`, gets Claude Code's current model, which runs it. Mirrors
+   lacks_auto_mode in cowork-server's cowork/factory/contract.py. */
+export function claudeLacksAutoMode(model: string | null | undefined): boolean {
+  const match = CLAUDE_MODEL_GENERATION.exec(model ?? '');
+  return match !== null && Number(match[1]) < CLAUDE_AUTO_MODE_GENERATION;
+}
+
+/* Whether a Claude Code agent of a work item in `mode` starts in auto mode.
+   The go passes --permission-mode auto for Auto on a model that runs it
+   (first_start.claude_permission in cowork-server), and a settings file that
+   turns auto mode off starts the agent in `default`, as Manual starts it. */
+export function claudeStartsInAutoMode(mode: 'manual' | 'auto', model: string | null | undefined, reading: ClaudePermissionReading): boolean {
+  return mode === 'auto' && !claudeLacksAutoMode(model) && !reading.autoModeDisabled;
 }
 
 /* What decides the mode besides the files' own defaultMode values. */

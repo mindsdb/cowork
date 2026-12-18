@@ -4802,16 +4802,6 @@ export interface FactoryWorkSettings {
   readonly new_work_item_mode: WorkItemMode;
 }
 
-/* Mirrored in cowork-server's cowork/factory/contract.py and
-   work_settings.py: the route of the remembered "Ask in the Inbox for this
-   agent" for Claude Code, whose GET and PUT carry FactoryClaudeAskFirst. On
-   when nothing is stored. A PUT needs the window's proof. */
-export const FACTORY_CLAUDE_ASK_FIRST_PATH = '/api/v1/factory/claude-ask-first';
-
-export interface FactoryClaudeAskFirst {
-  readonly on: boolean;
-}
-
 /* Mirrored in cowork-server's cowork/factory/start_box.py.
    The coordinator's start card's POST body. */
 export interface FactoryCoordinatorStartRequest {

@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 const MANUAL_NOTE = 'Waits on you at every ask.';
-const AUTO_NOTE = 'Answers the asks it can for agents on MindsHub. What reaches other people waits on you.';
+const AUTO_NOTE = 'Claude Code’s auto mode decides the asks it can. Linear, GitHub and push still wait on you.';
 const FOOT = 'Your pick stays for this project.';
 const pill = () => screen.getByRole('combobox', { name: 'Mode for this work item' });
 

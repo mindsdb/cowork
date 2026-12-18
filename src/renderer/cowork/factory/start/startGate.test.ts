@@ -23,7 +23,7 @@ const HELD = { held_by: 'build-12', holder_session_id: 'build-session' } as cons
 const READS: ClaudePermissionReading = {
   harness: 'claude_code', defaultMode: null, source: 'builtin', refusedBypassFallback: false, notApplied: null, unreadable: null,
   sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: '/Users/dev/.claude/settings.json',
-  configDirFromEnv: false,
+  autoModeDisabled: false, configDirFromEnv: false,
 };
 /* The same settings, with the user file reading as unknown. */
 const UNKNOWN: ClaudePermissionReading = { ...READS, unreadable: { scope: 'user', problem: 'not_json' } };

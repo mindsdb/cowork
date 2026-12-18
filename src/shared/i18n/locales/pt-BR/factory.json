@@ -248,7 +248,7 @@
       "foot": "Sua escolha fica salva para este projeto.",
       "notes": {
         "manual": "Aguarda você em cada solicitação.",
-        "auto": "Responde às solicitações que pode para agentes no MindsHub. O que chega a outras pessoas aguarda você."
+        "auto": "O modo auto do Claude Code decide as solicitações que pode. Linear, GitHub e push ainda aguardam você."
       }
     }
   },
@@ -1935,18 +1935,7 @@
     }
   },
   "permission": {
-    "claudeLine": "Permissões: {mode}, das suas configurações do Claude Code.",
-    "claudeLineUntilGo": "Permissões: {mode} até você aprovar o plano, das suas configurações do Claude Code.",
-    "claudeBuiltin": "Permissões: o padrão integrado do Claude Code (modo auto na v2.1.283 ou posterior).",
-    "claudeFallbackMode": "Permissões: {mode}, porque nenhum dos seus arquivos de configuração do Claude Code define um modo que o Claude Code aplica.",
-    "claudeUnknownNotJson": "Permissões: desconhecidas, porque {file} não é um JSON válido. O Claude Code ignora esse arquivo, então o agente não pode iniciar até você corrigi-lo.",
-    "claudeUnknownBadShape": "Permissões: desconhecidas, porque a verificação de configurações do Claude Code rejeita {file}. O Claude Code ignora esse arquivo, então o agente não pode iniciar até você corrigi-lo.",
-    "claudeUnknownUnreadable": "Permissões: desconhecidas, porque o Cowork não conseguiu ler {file}. O agente não pode iniciar até o Cowork conseguir lê-lo.",
     "claudeUnreadableRow": "O Cowork não conseguiu usar {file}, então o agente não pode iniciar até você corrigi-lo.",
-    "claudeFolderUnknown": "Configurações da pasta: desconhecidas, porque o Cowork não consegue saber em qual pasta {agent} vai iniciar.",
-    "claudeSharedUnread": "Configurações da pasta: desconhecidas, porque o Cowork não conseguiu ler {file} no branch de onde {agent} vai iniciar.",
-    "notApplied": "O arquivo {file} desta pasta define {mode}, que o Claude Code não aplica.",
-    "outranksUserFile": "O arquivo {file} desta pasta define {mode}, que tem prioridade sobre {userFile}.",
     "codexLine": "Permissões: {setting}, das suas configurações do Codex.",
     "codexDefaults": "Permissões: os padrões do Codex, porque suas configurações do Codex não definem nenhuma das chaves de permissão dele.",
     "codexUnknown": "Permissões: desconhecidas, porque o Cowork não conseguiu ler {file}.",
@@ -1962,9 +1951,6 @@
     "engineReadOnly": "Permissões: {mode}, porque {agent} não altera código.",
     "recommended": "Recomendado para {agent}: {setting}.",
     "recommendedUntilGo": "Recomendado para {agent}: {setting}, depois {after} quando você aprovar o plano.",
-    "autoNote": "No modo de permissão auto do Claude Code, um classificador decide em vez de perguntar a você, então a caixa de entrada mostra poucas ou nenhuma solicitação de permissão deste agente.",
-    "dontAsk": "Seu Claude Code está no modo dontAsk, então ele nega tudo o que pediria permissão. A caixa de entrada não recebe solicitações de permissão de {agent}.",
-    "claudeSkipsAsks": "Este agente é executado sem as solicitações do Claude Code, então a caixa de entrada não recebe nenhuma dele, exceto das ferramentas do Linear e do GitHub e de {push}, que ainda perguntam primeiro.",
     "codexSkipsAsks": "Este agente é executado sem as solicitações do Codex, então a caixa de entrada não recebe nenhuma dele, exceto das ferramentas do Linear e do GitHub e de {push}, que ainda perguntam primeiro.",
     "codexSkipsAsksRefuses": "Este agente é executado sem as solicitações do Codex, então a caixa de entrada não recebe nenhuma dele. O Codex recusa as ferramentas do Linear e do GitHub dele, {push} e as gravações do {gh}.",
     "codexSkipsAsksUnclear": "Este agente é executado sem as solicitações do Codex, então a caixa de entrada não recebe nenhuma dele.",
@@ -1978,10 +1964,8 @@
     "untrustedSystem": "O Codex não oferece mais suporte a {setting}, que {file} define, e não inicia com isso. Defina {key} em {userFile}, que tem prioridade sobre esse arquivo.",
     "untrustedManaged": "O Codex não oferece mais suporte a {setting}, que {file} define, e não inicia com isso. Só um administrador pode alterar esse arquivo.",
     "askInInbox": "Perguntar na caixa de entrada para este agente",
-    "askInInboxClaude": "{agent} inicia no modo padrão do Claude Code, então os pedidos de permissão dele chegam à Caixa de entrada. Novos agentes do Claude Code iniciam assim até você desativar isso, e suas configurações do Claude Code ficam como você definiu.",
-    "askOffClaude": "{agent} inicia no modo {mode}, das suas configurações do Claude Code. Novos agentes do Claude Code iniciam assim até você reativar “Perguntar na caixa de entrada para este agente”.",
-    "askOffClaudeBuiltin": "{agent} inicia com o padrão integrado do Claude Code, o modo automático a partir da v2.1.283. Novos agentes do Claude Code iniciam assim até você reativar “Perguntar na caixa de entrada para este agente”.",
-    "askSaveFailed": "O Cowork não conseguiu guardar esta escolha para novos agentes. {agent} ainda inicia como este cartão mostra.",
+    "askInInboxClaude": "{agent} inicia no modo padrão do Claude Code, então os pedidos de permissão dele chegam à Caixa de entrada.",
+    "autoModeClaude": "{agent} inicia no modo auto do Claude Code, que decide as solicitações que pode. Linear, GitHub e push ainda perguntam na Caixa de entrada.",
     "askInInboxCodex": "Assim {agent} é executado com permissões que perguntam primeiro, só para este agente. Suas configurações do Codex ficam como você definiu.",
     "askInInboxEngine": "Assim {agent} é executado em “{mode}”, só para este agente. O modo do projeto de código fica como você definiu.",
     "copySetting": "Copiar configuração",

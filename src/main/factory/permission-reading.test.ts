@@ -98,7 +98,7 @@ beforeEach(() => {
 describe('the Claude Code reading', () => {
   const claudeReading = (fields: object) => ({
     harness: 'claude_code', defaultMode: null, source: 'builtin', refusedBypassFallback: false, notApplied: null, unreadable: null,
-    sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: USER_SETTINGS, configDirFromEnv: false,
+    sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: USER_SETTINGS, autoModeDisabled: false, configDirFromEnv: false,
     ...fields,
   });
 
@@ -231,11 +231,15 @@ describe('the Claude Code reading', () => {
     });
   });
 
-  it('reads the built-in mode as default where any settings file, managed included, turns auto mode off', async () => {
+  /* The reading says so too, since the go's --permission-mode auto then
+     starts the agent in default, which the card's line names. */
+  it('reads the built-in mode as default where any settings file, managed included, turns auto mode off, and says auto mode is off', async () => {
     expect(await readClaude({ [`${MANAGED}/managed-settings.json`]: json({ disableAutoMode: 'disable' }) }))
-      .toEqual(claudeReading({ defaultMode: 'default' }));
+      .toEqual(claudeReading({ defaultMode: 'default', autoModeDisabled: true }));
     expect(await readClaude({ [USER_SETTINGS]: json({ permissions: { defaultMode: 'auto', disableAutoMode: 'disable' } }) }))
-      .toEqual(claudeReading({ defaultMode: 'default', source: 'user' }));
+      .toEqual(claudeReading({ defaultMode: 'default', source: 'user', autoModeDisabled: true }));
+    expect(await readClaude({ [USER_SETTINGS]: json({ permissions: { defaultMode: 'auto' } }) }))
+      .toEqual(claudeReading({ defaultMode: 'auto', source: 'user', autoModeDisabled: false }));
   });
 
   it('is not unknown over a managed file or .claude.json it could not read, and leaves managed settings’ mode out', async () => {
@@ -652,7 +656,7 @@ describe('what the reading leaves out', () => {
       expect(reading).toMatchObject({ defaultMode: 'acceptEdits', notApplied: { mode: 'auto', scope: 'local' } });
       expect(JSON.stringify(reading)).not.toContain('cowork-sentinel-4417');
       expect(Object.keys(reading).sort()).toEqual([
-        'claudeVersion', 'configDirFromEnv', 'defaultMode', 'harness', 'notApplied', 'refusedBypassFallback', 'settingsFile', 'sharedSettingsUnread',
+        'autoModeDisabled', 'claudeVersion', 'configDirFromEnv', 'defaultMode', 'harness', 'notApplied', 'refusedBypassFallback', 'settingsFile', 'sharedSettingsUnread',
         'source', 'unreadable', 'userAllowRules',
       ]);
       expect(diagnosticMock).not.toHaveBeenCalled();
