@@ -257,9 +257,9 @@ import {
   approveCardsForPerson, browserApprovalIds, declineBrowserApproval, isAutoApprovedCard,
 } from './lib/browserApproval';
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
-import { reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
+import { reportTurnEnd, TURN_NOT_SENT, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
 import { operatorCallRow, sendDevText } from './lib/voice/devText';
-import { provideQueuedTexts, reportQueueDropped } from './lib/queueDrops';
+import { queueChanged, reportQueueDropped } from './lib/queueDrops';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
@@ -1490,11 +1490,6 @@ function AppCore() {
   const [messageQueue, setMessageQueue] = useState({}); // { [taskId]: [{id, text, attachments}] }
   const messageQueueRef = useRef({});
   useEffect(() => { messageQueueRef.current = messageQueue; }, [messageQueue]);
-  // What this page's queue holds, for a background send that must tell
-  // "still waiting here" from "sent" (a deck's Export copy).
-  useEffect(() => provideQueuedTexts(
-    () => Object.values(messageQueueRef.current || {}).flat().map((item) => item?.text),
-  ), []);
   // `reconnectInFlight` is a mount-frozen useCallback (all its deps are
   // stable), so it cannot close over the render-fresh `drainNextQueuedMessage`
   // without also capturing a stale `handleSendInTask` (and its stale
@@ -1865,6 +1860,8 @@ function AppCore() {
   const updateMessageQueue = (update) => {
     setMessageQueue(update);
     messageQueueRef.current = update(messageQueueRef.current);
+    // What it holds now, for a background send still waiting (a deck's Export copy).
+    queueChanged(Object.values(messageQueueRef.current || {}).flat().map((item) => item?.text));
     // A message the voice call waits on that left the queue without running.
     callQueueWatchRef.current.sweep(messageQueueRef.current);
   };
@@ -6584,7 +6581,7 @@ function AppCore() {
       ...(next.origin === 'voice' ? { origin: 'voice' } : {}),
     })).then((sent) => {
       // Nothing ran: whatever follows this item to its turn's end (queueWatch) stops waiting.
-      if (sent === false) reportTurnEnd([taskId], { error: 'not sent' });
+      if (sent === false) reportTurnEnd([taskId], { error: TURN_NOT_SENT });
     }).catch(() => {
       enqueueMessage(taskId, next.text, next.attachments || [], next.disabledConnections || [], docChoices);
     });

@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { diagnostic } from '../../../shared/diagnostics';
 import { sendAddon, withdrawAddon } from '../api';
 import { trackAddonAdded, trackAddonQueued, trackAddonOverridden } from '../lib/analytics';
+import { parseDeckCopyPrompt } from '../lib/deckExport';
 import { reportQueueDropped } from '../lib/queueDrops';
 import {
   addonOutcome, needsOwnTurn, newlyReturnedAddons, newAddonLocalKey, rememberOwnAddon, isOwnAddon, forgetOwnAddons,
@@ -282,7 +283,8 @@ export function useAddons({
     const ctrl = taskId ? liveAddonCtrl(taskId) : null;
     if (!ctrl) return;
     const item = (messageQueueRef.current[taskId] || []).find((q) => q.id === itemId);
-    if (!item || item.addonPending || item.paused || (item.attachments || []).length > 0 || needsOwnTurn(item)) return;
+    // A deck's Export copy follows its own turn to the file it makes.
+    if (!item || item.addonPending || item.paused || (item.attachments || []).length > 0 || needsOwnTurn(item) || parseDeckCopyPrompt(item.text)) return;
     const localKey = newAddonLocalKey();
     rememberOwnAddon(localKey, taskId);
     updateQueueItem(taskId, itemId, { addonPending: true, addonLocalKey: localKey });

@@ -5022,7 +5022,7 @@ export default function ChatView({
                     ) : null}
                     {q.addonPending ? (
                       <span role="status" className="text-ink-3 text-sm px-1" aria-label={t('chatView.addon.addingToTask')}>…</span>
-                    ) : (onAddQueuedToTask && isStreaming && !q.paused && !String(task?.id ?? '').startsWith('tmp-') && !(q.attachments || []).length && !needsOwnTurn(q) && (
+                    ) : (onAddQueuedToTask && isStreaming && !q.paused && !String(task?.id ?? '').startsWith('tmp-') && !(q.attachments || []).length && !needsOwnTurn(q) && !parseDeckCopyPrompt(q.text) && (
                       <Tooltip content={t('chatView.addon.addToTask')}>
                         <button
                           type="button"

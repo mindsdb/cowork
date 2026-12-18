@@ -15,6 +15,7 @@ vi.mock('../../platform/host', () => ({
 }));
 
 import ChatView from './ChatView';
+import { deckCopyPrompt } from '../lib/deckExport';
 
 // Messages sent while Anton was working (ENG-4194), as ChatView shows them.
 const taskWith = (messages) => ({ id: 'conv-a', title: 'Alpha task', status: 'active', messages });
@@ -261,6 +262,13 @@ describe('queue chips', () => {
     ['it acts on a passage of a doc', {}, { docContext: { request: 'Make it three', selection: { blockIds: ['b_1'] } } }],
   ])('does not offer Add to current task when %s', (_case, props, item) => {
     renderQueue([{ id: 'q1', text: 'skip the chart', ...item }], { onAddQueuedToTask: vi.fn(), ...props });
+    expect(screen.queryByRole('button', { name: 'Add to current task' })).toBeNull();
+  });
+
+  it('does not offer Add to current task for a deck\'s Export copy, which needs its own turn', () => {
+    const text = deckCopyPrompt({ slug: 'retro' }, 'pptx');
+    renderQueue([{ id: 'q1', text }], { onAddQueuedToTask: vi.fn() });
+    expect(screen.getByTestId('queued-chip')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add to current task' })).toBeNull();
   });
 });
