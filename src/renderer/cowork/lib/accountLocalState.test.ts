@@ -32,6 +32,7 @@ const ACCOUNT_KEYS = {
   'mindshub-code:last-folder': '/Users/me/app',
   'mindshub-code-terminal:session-1': 'term-a',
   'mindshub-code-terminal:session-2': 'term-b',
+  'cowork.deckCopies.deck-1': '{"pptx":{"status":"ready"}}',
 };
 
 const UNRELATED_KEYS = {

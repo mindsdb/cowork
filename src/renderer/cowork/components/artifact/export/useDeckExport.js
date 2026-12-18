@@ -16,7 +16,7 @@
  * finished one while it is newer than the deck. Messages belong to one deck:
  * another deck in the same viewer shows none.
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useConversationTranscript } from '../../../lib/chatTranscriptContext';
 import i18n from '../../../../lib/i18n';
 import { fetchArtifacts, fetchDatasources, fetchOAuthCatalogue } from '../../../api';
@@ -44,6 +44,17 @@ const NOTICE_MS = 6_000;
 const UNSEEN_COPY_MS = 10 * 60_000;
 /** A finished copy's message shows only in the visit it finished in. */
 const VISIT_STARTED_AT = Date.now();
+/**
+ * This page load. A busy chat's queue lives in the page that queued the
+ * prompt, so a copy another page started (this tab before a reload, or another
+ * tab) whose prompt never reached its chat may have been lost with that page.
+ */
+const PAGE_ID = `${VISIT_STARTED_AT}-${Math.random().toString(36).slice(2)}`;
+/**
+ * How long a copy another page started may stay missing from its idle chat
+ * before it counts as lost: long enough for a live page to send what it queued.
+ */
+const LOST_PROMPT_MS = 15_000;
 /** The time, for handlers and timers; never read while rendering. */
 const now = () => Date.now();
 
@@ -176,6 +187,8 @@ export function useDeckExport({
         connected = true;
       }
       setDrive((was) => ({ ...was, connected }));
+      // Another copy may have started while Drive was being checked.
+      if (AGENT_DECK_EXPORTS.some((other) => deckCopiesSnapshot(deckId)[other]?.status === 'running')) return;
       if (!connected) {
         setLocalNotice({ deckId, at, tone: 'info', text: tr('connectDrive'), connectDrive: true, entry });
         return;
@@ -184,7 +197,7 @@ export function useDeckExport({
     const prompt = deckCopyPrompt(artifact, format);
     const id = deckId;
     /** @type {DeckCopyRecord} */
-    const record = { format, status: 'running', prompt, before: countInChat(prompt), startedAt: now(), entry };
+    const record = { format, status: 'running', prompt, before: countInChat(prompt), startedAt: now(), entry, page: PAGE_ID };
     updateDeckCopies(id, (stored) => ({ ...stored, [format]: record }));
     setStartedHere(`${id}:${format}:${record.startedAt}`);
     const update = (change) => updateDeckCopies(id, (stored) => (
@@ -296,7 +309,8 @@ export function useDeckExport({
         const formatsNow = {};
         for (const format of AGENT_DECK_EXPORTS) {
           const record = stored[format];
-          if (record?.status === 'ready') formatsNow[format] = deckCopyIsCurrent(record, list, deckSlug);
+          // A list that can't be read says nothing about the deck: the copy stays offered.
+          if (record?.status === 'ready') formatsNow[format] = list ? deckCopyIsCurrent(record, list, deckSlug) : true;
         }
         setCurrent({ key: checkKey, formats: formatsNow });
       });
@@ -330,18 +344,36 @@ export function useDeckExport({
   // A chat this viewer doesn't follow never reports its turn: stop showing
   // the copy as running once it is old enough, and point at the chat, where
   // it still arrives. Measured from when it started, so a reload can't reset it.
+  const followsChat = !!copyMessages;
   useEffect(() => {
-    if (!running) return undefined;
+    if (!running || followsChat) return undefined;
     const timer = window.setTimeout(
       () => finishCopy(deckId, running, { status: 'done' }),
       Math.max(0, running.startedAt + UNSEEN_COPY_MS - now()),
     );
     return () => window.clearTimeout(timer);
-  }, [running, deckId]);
+  }, [running, deckId, followsChat]);
+
+  // A copy another page started whose prompt is not in its chat, and that
+  // chat has nothing running for it to wait behind: the page that queued it
+  // is gone (a reload), so nothing will send it. A queue still held by a live
+  // tab sends it within moments of the chat going idle.
+  const promptInChat = !!outcome && (outcome.running || outcome.status !== 'pending');
+  const chatIdle = !!copyMessages && !copyMessages.some((message) => message?.role === '_streaming');
+  const lostHere = !!running && running.page !== PAGE_ID && chatIdle && !promptInChat;
+  useEffect(() => {
+    if (!lostHere || !running) return undefined;
+    const timer = window.setTimeout(() => finishCopy(deckId, running, { status: 'failed' }), LOST_PROMPT_MS);
+    return () => window.clearTimeout(timer);
+  }, [lostHere, running, deckId]);
 
   // Stop ends the copy's turn at once, sometimes before it wrote a reply to
-  // read: the app reports every turn's end, and a stopped one says so. A turn
-  // before the copy's that ends normally lets the copy run next.
+  // read: the app reports every turn's end, and a stopped one says so. Only a
+  // copy whose prompt reached the chat was the turn stopped: one still queued
+  // ends when Stop drops it from the queue (onQueueDropped), and runs if Stop
+  // left it there (another tab's Stop, or one queued during the cancel).
+  const promptInChatRef = useRef(false);
+  useEffect(() => { promptInChatRef.current = promptInChat; }, [promptInChat]);
   useEffect(() => {
     if (!running?.chatId) return undefined;
     let waiting = null;
@@ -350,7 +382,7 @@ export function useDeckExport({
       waiting = waitForTurnEnd(running.chatId);
       void waiting.promise.then(({ error }) => {
         if (!live) return;
-        if (error === TURN_STOPPED) finishCopy(deckId, running, { status: 'failed' });
+        if (error === TURN_STOPPED && promptInChatRef.current) finishCopy(deckId, running, { status: 'failed' });
         else wait();
       });
     };
@@ -426,7 +458,7 @@ export function useDeckExport({
   } else if (!shownLocal && finishedResult) {
     const { card, slidesUrl } = finishedResult;
     if (card) actions.push({ label: tr('download'), primary: !slidesUrl, onClick: () => { dismiss(); download(card); } });
-    if (slidesUrl) actions.push({ label: tr('openGoogleSlides'), primary: true, onClick: () => openSlides(slidesUrl) });
+    if (slidesUrl) actions.push({ label: tr('openGoogleSlides'), primary: true, onClick: () => { dismiss(); openSlides(slidesUrl); } });
   }
 
   return {
