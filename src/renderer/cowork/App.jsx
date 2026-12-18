@@ -219,7 +219,7 @@ import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
 import { callSnapshot, lookingTask, taskSnapshot } from './lib/voice/callSnapshot';
-import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSensitive, splitAnswer, withCowork } from './lib/voice/screenContext';
+import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSensitive, splitAnswer, turnScreenDebug, withCowork } from './lib/voice/screenContext';
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
@@ -5968,16 +5968,24 @@ function AppCore() {
     taskState: () => computerTasksRef.current.state(),
     // With Computer control on: the screen (cached, never waited on past 200 ms) and Anton's work here.
     // On a Mac: the installed apps; with Computer control on, the screen too (cached, never waited on past 200 ms) and Anton's work here.
-    context: host.computerCapabilities().includes('open_app') ? async () => ({
-      ...(host.computerScreenReady() ? {
-        // Cowork in front describes itself from its own state.
-        screen: withCowork(await screenContextRef.current.get(), {
-          ...callScreenRef.current, browserPage: pageOriginForContext(carriedPageRef.current?.() || ''), artifacts: artifactsOnScreen(),
-        }),
-        work: describeWork({ tasks: tasksRef.current, currentTask: callScreenRef.current.currentTask }),
-      } : {}),
-      installed_apps: await appListRef.current.get(),
-    }) : null,
+    context: host.computerCapabilities().includes('open_app') ? async () => {
+      const ready = host.computerScreenReady();
+      // Cowork in front describes itself from its own state.
+      const screen = ready ? withCowork(await screenContextRef.current.get(), {
+        ...callScreenRef.current, browserPage: pageOriginForContext(carriedPageRef.current?.() || ''), artifacts: artifactsOnScreen(),
+      }) : null;
+      if (import.meta.env?.DEV) {
+        // Dev: each turn's screen, sent or why not (the console, and the recording folder when set).
+        const status = await host.computerControl.getStatus().catch(() => null);
+        const turn = turnScreenDebug({ capabilities: host.computerCapabilities(), ready, screen, why: screenContextRef.current.why?.(), status });
+        console.debug('[voice] turn screen', turn);
+        void host.computerNav?.('turn_debug', { turn }).catch?.(() => {});
+      }
+      return {
+        ...(ready ? { screen, work: describeWork({ tasks: tasksRef.current, currentTask: callScreenRef.current.currentTask }) } : {}),
+        installed_apps: await appListRef.current.get(),
+      };
+    } : null,
     actions: callActions,
     // The server split it already (#1419: a look's answer and its detail).
     onDetail: (detail) => { serverDetail = detail; },

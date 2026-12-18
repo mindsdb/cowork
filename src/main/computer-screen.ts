@@ -3,7 +3,11 @@
  * DESCRIBING it to the voice operator, never for acting: the helper's
  * `windows` (contract v1.4) and Electron's displays in, out:
  *
- * - the frontmost app and window, Cowork included (`own`);
+ * - the frontmost window, Cowork's main window included (`own`): the topmost
+ *   normal window, not the active app (a click on the widget makes this app
+ *   active over another app's window). The widget's own windows (orb,
+ *   bubble, menus, overlay) sit above the normal layer, so the helper never
+ *   lists them;
  * - `visible`: the other windows the person can actually see, front to back,
  *   with roughly how much of each shows (bounds against the windows in
  *   front of it; a mostly covered window is left out, and a minimised one or
@@ -106,11 +110,12 @@ export function visibleFractions(windows: HelperWindow[], displays: DisplayBound
 /** The screen as the person sees it: the frontmost window, the other visible ones, and the displays, active first. */
 export function screenLayout(read: HelperWindows, displays: DisplayBounds[], fractions = visibleFractions(read.windows || [], displays)): ScreenLayout {
   const windows = read.windows || [];
-  const frontIndex = read.frontmost ? windows.findIndex((w) => w.pid === read.frontmost!.pid) : -1;
+  // The topmost normal window is the one in front; with none, the active app.
+  const frontIndex = windows.length ? 0 : -1;
   const frontWindow = frontIndex >= 0 ? windows[frontIndex] : null;
-  const front = read.frontmost
-    ? { app: read.frontmost.app, title: frontWindow?.title || '', own: read.frontmost.own, display: frontWindow ? displayOf(frontWindow, displays) : null }
-    : null;
+  const front = frontWindow
+    ? { app: frontWindow.app, title: frontWindow.title || '', own: frontWindow.own, display: displayOf(frontWindow, displays) }
+    : read.frontmost ? { app: read.frontmost.app, title: '', own: read.frontmost.own, display: null } : null;
   const pointerDisplay = read.pointer ? displays.find((d) => inside(read.pointer!.x, read.pointer!.y, d))?.id ?? null : null;
   const active = front?.display ?? pointerDisplay ?? displays[0]?.id ?? null;
 
@@ -167,4 +172,17 @@ export function ownWindowShows(read: HelperWindows, displays: DisplayBounds[]): 
   const fractions = visibleFractions(windows, displays);
   const active = screenLayout(read, displays, fractions).displays.find((d) => d.active)?.id ?? null;
   return windows.some((w, i) => w.own && fractions[i] >= MIN_VISIBLE && (active === null || displayOf(w, displays) === active));
+}
+
+/**
+ * The helper's read with this app's own windows under this app's name
+ * ("MindsHub Cowork"), whatever its process is called (a dev build's
+ * "Electron"), so the operator hears the name the person knows.
+ */
+export function withOwnName(read: HelperWindows, name: string): HelperWindows {
+  return {
+    ...read,
+    frontmost: read.frontmost?.own ? { ...read.frontmost, app: name } : read.frontmost,
+    windows: (read.windows || []).map((w) => (w.own ? { ...w, app: name } : w)),
+  };
 }

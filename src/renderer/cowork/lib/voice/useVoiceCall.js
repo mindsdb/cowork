@@ -43,6 +43,7 @@
 
 import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { startVoiceSession, voiceSessionHeaders } from '../../api';
+import { startPreroll } from './preroll';
 import i18n from '../../../lib/i18n';
 import { isGoodbye, isStopListening } from './goodbye';
 import { offersBilling } from '../billingLinks';
@@ -212,7 +213,7 @@ export function voiceStartFailure(err) {
  * (`mic_ms`, in parallel with the rest), the offer (`offer_ms`), the server's
  * session (`session_ms`) and the connection after it (`connect_ms`).
  */
-export function callTiming({ invoked, start, mic, offer, session, live }) {
+export function callTiming({ invoked, start, mic, offer, session, live, preroll = null }) {
   const span = (from, to) => (typeof from === 'number' && typeof to === 'number' ? Math.max(0, to - from) : null);
   return {
     total_ms: span(invoked, live),
@@ -221,6 +222,8 @@ export function callTiming({ invoked, start, mic, offer, session, live }) {
     offer_ms: span(start, offer),
     session_ms: span(offer, session),
     connect_ms: span(session, live),
+    // Speech said while connecting, sent first once live (0: none).
+    preroll_ms: typeof preroll === 'number' ? preroll : null,
   };
 }
 
@@ -230,6 +233,8 @@ export function callTiming({ invoked, start, mic, offer, session, live }) {
  */
 function stopTracks(owner) {
   if (!owner) return;
+  owner.preroll?.stop();
+  owner.preroll = null;
   owner.microphone?.getTracks().forEach((t) => t.stop());
   if (!owner.microphone && owner.opened) {
     void owner.opened.then(({ microphone }) => microphone?.getTracks().forEach((t) => t.stop()));
@@ -374,6 +379,11 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
   const goLive = useCallback((current) => {
     if (!current || call.current !== current || !current.live || !current.attached) return;
     setPhase((p) => (p === 'ending' || p === 'ended' ? p : 'live'));
+    // What was said while it connected goes first.
+    if (current.preroll && !current.prerollLive) {
+      current.prerollLive = true;
+      if (current.timing) current.timing.preroll = current.preroll.goLive();
+    }
     if (current.timing && !current.timing.live) {
       current.timing.live = Date.now();
       onTimingRef.current?.(callTiming(current.timing));
@@ -656,11 +666,27 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
       } else {
         sender = peer.addTransceiver('audio', { direction: 'sendrecv' }).sender;
         opened = navigator.mediaDevices.getUserMedia({ audio: true }).then(
-          (microphone) => { timing.mic = Date.now(); return { microphone }; },
+          (microphone) => {
+            timing.mic = Date.now();
+            // From now on, what the person says is kept until the call is live.
+            if (call.current === mine) {
+              mine.preroll = startPreroll(listening, microphone, { onCaughtUp: () => { void handBack(); } });
+            }
+            return { microphone };
+          },
           (error) => ({ error }),
         );
         mine.opened = opened;
       }
+      // Caught up: the microphone itself goes out again, and the pre-roll stops.
+      const handBack = async () => {
+        const preroll = mine.preroll;
+        const [raw] = mine.microphone?.getAudioTracks() || [];
+        if (!preroll || !raw || call.current !== mine) return;
+        mine.preroll = null;
+        try { await sender.replaceTrack(raw); } catch { /* the call is going */ }
+        preroll.stop();
+      };
       const attach = async () => {
         if (!opened) return true;
         const { microphone, error } = await opened;
@@ -671,7 +697,9 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
         if (analyzingRef.current) microphone.getAudioTracks().forEach((t) => { t.enabled = false; });
         meters.current = { ...meters.current, user: meter(microphone) };
         const [track] = microphone.getAudioTracks();
-        if (track) await sender.replaceTrack(track);
+        // The pre-roll's track while it has anything to send, else the microphone's own.
+        const outgoing = mine.preroll?.track || track;
+        if (outgoing) await sender.replaceTrack(outgoing);
         mine.attached = true;
         goLive(mine);
         return true;

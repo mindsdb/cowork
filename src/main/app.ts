@@ -1992,12 +1992,12 @@ function setupIPC() {
       : null,
     appName: app.getName(),
     apps: appCatalog,
-    // Dev only: each voice call start's timing, ask to live microphone.
-    recordTiming: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
-      ? async (line) => {
+    // Dev only: each voice call start's timing, and each turn's screen (sent or why not).
+    recordDev: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
+      ? async (file, line) => {
         const dir = String(process.env.COWORK_VOICE_RECORD_DIR);
         await fs.promises.mkdir(dir, { recursive: true });
-        await fs.promises.appendFile(path.join(dir, 'call-timing.jsonl'), line, 'utf8');
+        await fs.promises.appendFile(path.join(dir, file), line, 'utf8');
       }
       : null,
     // The displays as the helper's window list measures them (CoreGraphics ids, global points).

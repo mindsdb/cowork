@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { APPS_FRESH_MS, SCREEN_FRESH_MS, SPOKEN_ANSWER_CHARS, createScreenContext, describeWork, splitAnswer, coworkInFront, lookedAt, ownWindowSensitive, withCowork } from './screenContext';
+import { APPS_FRESH_MS, SCREEN_FRESH_MS, SPOKEN_ANSWER_CHARS, createScreenContext, describeWork, splitAnswer, coworkInFront, lookedAt, ownWindowSensitive, turnScreenDebug, withCowork } from './screenContext';
 
 const SCREEN = { app: 'Notes', window_title: 'Groceries', focused: null, summary: [] };
 
@@ -106,5 +106,32 @@ describe("whether Cowork's own window may show a secret", () => {
     expect(ownWindowSensitive(false, { querySelector: () => ({}) })).toBe(true);
     expect(ownWindowSensitive(false, { querySelector: () => { throw new Error('x'); } })).toBe(true);
     expect(coworkInFront({ route: 'task', currentTask: { title: 'Q3' }, settingsOpen: true })).toEqual({ view: 'settings' });
+  });
+});
+
+describe("a turn's screen, for the dev log", () => {
+  it('says whether it was sent and why not, with no title', () => {
+    const status = { registered: false, reason: 'not_registered', helper: 'ready', permissions: { accessibility: true, screen: false } };
+    expect(turnScreenDebug({ capabilities: [], ready: false, screen: null })).toMatchObject({ screen_sent: false, why: 'not the desktop app on a Mac' });
+    expect(turnScreenDebug({ capabilities: ['open_app', 'show_cowork'], ready: false, screen: null, status })).toMatchObject({
+      screen_sent: false, why: 'Computer control is off, or its steps are not ready', registered: false, server_reason: 'not_registered', helper: 'ready', accessibility: true, screen_recording: false,
+    });
+    expect(turnScreenDebug({ capabilities: ['open_app', 'look_at_screen'], ready: true, screen: null, why: 'Accessibility is off.' }).why).toBe('Accessibility is off.');
+    const sent = turnScreenDebug({ capabilities: ['open_app'], ready: true, screen: { app: 'MindsHub Cowork', own: true, window_title: 'Secret plan' } });
+    expect(sent).toMatchObject({ screen_sent: true, why: null, own: true, front_app: 'MindsHub Cowork', registered: null });
+    expect(JSON.stringify(sent)).not.toContain('Secret plan');
+  });
+
+  it("remembers why a read gave nothing: main's words, a failed read, or none in time", async () => {
+    let answer = { error: 'Accessibility is off.' };
+    const ctx = createScreenContext({ read: async () => answer, enabled: () => true, wait: async () => {}, freshMs: 0 });
+    await ctx.refresh();
+    expect(ctx.why()).toBe('Accessibility is off.');
+    answer = { screen: { app: 'Notes' } };
+    await ctx.refresh();
+    expect(ctx.why()).toBe('');
+    const failing = createScreenContext({ read: async () => { throw new Error('x'); }, enabled: () => true, freshMs: 0 });
+    await failing.refresh();
+    expect(failing.why()).toBe('the read failed');
   });
 });

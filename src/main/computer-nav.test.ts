@@ -568,3 +568,49 @@ describe('the screen as the person sees it (contract v1.4 windows)', () => {
     expect(capture).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("Cowork's main window is described like any other (dev Electron or packaged)", () => {
+  const displays = [{ id: 1, x: 0, y: 0, width: 1512, height: 982 }];
+  const win = (pid: number, app: string, title: string, x: number, own = false) => ({ pid, app, title, own, x, y: 0, width: 700, height: 700 });
+
+  it('is in front under its own name, and in the visible list when another window is in front', async () => {
+    for (const process of ['Electron', 'MindsHub Cowork']) {
+      const { deps, ops } = navDeps({ displays: () => displays, ownWindow: () => ({ title: 'Q3 sales', capture: async () => null }) });
+      ops.windows.mockResolvedValueOnce({ frontmost: { app: process, pid: 10, own: true }, pointer: null, windows: [win(10, process, 'Q3 sales', 0, true), win(20, 'Slack', 'general', 800)] });
+      expect((await createComputerNav(deps).screen()).screen).toMatchObject({ app: 'MindsHub Cowork', own: true, visible: [{ app: 'Slack' }] });
+      ops.windows.mockResolvedValueOnce({ frontmost: { app: process, pid: 10, own: true }, pointer: null, windows: [win(20, 'Slack', 'general', 0), win(10, process, 'Q3 sales', 600, true)] });
+      const behind = (await createComputerNav(deps).screen()).screen;
+      expect(behind?.own).toBeUndefined();
+      expect(behind?.visible?.map((v) => v.app)).toEqual(['MindsHub Cowork']);
+    }
+  });
+
+  it('without Accessibility, still says which window is in front and what else shows', async () => {
+    const { deps, ops } = navDeps({ displays: () => displays }, { accessibility: false, screen: true });
+    ops.windows.mockResolvedValueOnce({ frontmost: { app: 'Slack', pid: 20, own: false }, pointer: null, windows: [win(20, 'Slack', 'general', 0), win(30, 'Safari', 'Weather', 800)] });
+    const answer = await createComputerNav(deps).screen();
+    expect(ops.observe).not.toHaveBeenCalled();
+    expect(answer.screen).toMatchObject({ app: 'Slack', window_title: 'general', summary: [], visible: [{ app: 'Safari' }] });
+  });
+});
+
+describe('the dev logs, in the recording folder', () => {
+  it('writes a start\'s timing and a turn\'s screen with known fields only, and nothing when recording is off', async () => {
+    const recordDev = vi.fn(async () => {});
+    const nav = createComputerNav(navDeps({ recordDev }).deps);
+    expect(await nav.devLog('timing', { total_ms: 812.4, mic_ms: 'x', said: 'hello' })).toEqual({ ok: true });
+    const [file, line] = recordDev.mock.calls[0] as unknown as [string, string];
+    expect(file).toBe('call-timing.jsonl');
+    expect(JSON.parse(line)).toMatchObject({ total_ms: 812, mic_ms: null });
+    expect(line).not.toContain('hello');
+    await nav.devLog('turn', { screen_sent: false, why: 'Accessibility is off.', capabilities: ['open_app', 3], registered: true, server_reason: 'not_registered', title: 'Secret' });
+    const [turnFile, turnLine] = recordDev.mock.calls[1] as unknown as [string, string];
+    expect(turnFile).toBe('voice-turns.jsonl');
+    expect(JSON.parse(turnLine)).toMatchObject({ screen_sent: false, why: 'Accessibility is off.', capabilities: ['open_app'], registered: true, server_reason: 'not_registered' });
+    expect(turnLine).not.toContain('Secret');
+    expect(await nav.devLog('other', {})).toEqual({ error: 'There is no such log.' });
+    recordDev.mockRejectedValueOnce(new Error('disk'));
+    expect(await nav.devLog('timing', {})).toEqual({ error: "I couldn't write the log." });
+    expect(await createComputerNav(navDeps().deps).devLog('timing', {})).toEqual({ error: 'Recording is off.' });
+  });
+});

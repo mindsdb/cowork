@@ -29,6 +29,8 @@ export function createScreenContext({
   let cached = null;
   let at = -Infinity;
   let pending = null;
+  // Why the last read gave nothing: main's own words, or how it failed.
+  let lastWhy = 'not read yet';
 
   function refresh() {
     if (!enabled()) return null;
@@ -38,10 +40,11 @@ export function createScreenContext({
       .then(read)
       .then((answer) => {
         cached = pick(answer) || null;
+        lastWhy = cached ? '' : String(answer?.error || 'nothing read');
         at = now();
         return cached;
       })
-      .catch(() => null)
+      .catch(() => { lastWhy = 'the read failed'; return null; })
       .finally(() => { pending = null; });
     return pending;
   }
@@ -54,8 +57,11 @@ export function createScreenContext({
       const reading = refresh();
       if (!reading) return null;
       const fresh = await Promise.race([reading, wait(SCREEN_WAIT_MS).then(() => undefined)]);
+      if (fresh === undefined && !cached) lastWhy = `no read within ${SCREEN_WAIT_MS} ms`;
       return fresh === undefined ? cached : fresh;
     },
+    /** Why the last get() had nothing ('' when it had a screen). */
+    why: () => (cached ? '' : lastWhy),
   };
 }
 
@@ -155,4 +161,29 @@ export function lookedAt(shot) {
   if (!(shot?.displays > 1)) return `${window}.`;
   const which = shot.active_display ? 'the display the person is working on' : 'another display';
   return `${window}, on ${which} (${shot.displays} displays).`;
+}
+
+/**
+ * A turn's screen, for a dev log line: whether it was sent and, if not, why
+ * (Computer control off, not a Mac, main's reason), with the capabilities
+ * sent and the app in front. Never a window's title or what anyone said.
+ */
+export function turnScreenDebug({ capabilities = [], ready, screen, why, status = null }) {
+  const caps = Array.isArray(capabilities) ? capabilities : [];
+  const reason = !caps.includes('open_app') ? 'not the desktop app on a Mac'
+    : !ready ? 'Computer control is off, or its steps are not ready'
+      : screen ? '' : String(why || 'nothing read');
+  return {
+    screen_sent: !!screen,
+    why: reason || null,
+    own: !!screen?.own,
+    front_app: screen?.app ? String(screen.app).slice(0, 60) : null,
+    capabilities: caps,
+    // Main's view of Computer control: the server's switch and bridge, the helper, the permissions.
+    registered: status ? status.registered === true : null,
+    server_reason: status?.reason ? String(status.reason).slice(0, 40) : null,
+    helper: status ? String(status.helper || '').slice(0, 20) : null,
+    accessibility: status ? status.permissions?.accessibility === true : null,
+    screen_recording: status ? status.permissions?.screen === true : null,
+  };
 }

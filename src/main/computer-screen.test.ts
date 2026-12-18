@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayOf, lookTarget, MIN_VISIBLE, ownWindowShows, screenLayout, visibleFractions, type HelperWindow } from './computer-screen';
+import { displayOf, lookTarget, MIN_VISIBLE, ownWindowShows, screenLayout, withOwnName, visibleFractions, type HelperWindow } from './computer-screen';
 
 const displays = [{ id: 1, x: 0, y: 0, width: 1000, height: 800 }, { id: 2, x: 1000, y: 0, width: 1000, height: 800 }];
 const w = (app: string, x: number, y: number, width: number, height: number, own = false, pid = app.length): HelperWindow => ({ pid, app, title: `${app} window`, own, x, y, width, height });
@@ -68,5 +68,27 @@ describe("whether this app's own window shows", () => {
     expect(ownWindowShows({ frontmost: { app: 'Slack', pid: 2, own: false }, pointer: null, windows: [slack, own(0)] }, displays)).toBe(false);
     expect(ownWindowShows({ frontmost: { app: 'Slack', pid: 2, own: false }, pointer: null, windows: [w('Slack', 0, 0, 300, 800, false, 2), own(200)] }, displays)).toBe(true);
     expect(ownWindowShows({ frontmost: { app: 'Slack', pid: 2, own: false }, pointer: null, windows: [w('Slack', 0, 0, 300, 800, false, 2), own(1200)] }, displays)).toBe(false);
+  });
+});
+
+describe('the window in front is the topmost normal window, not the active app', () => {
+  it("is Slack's window when this app is active only by its widget, and Cowork's main window when that is on top", () => {
+    const slack = w('Slack', 0, 0, 900, 800, false, 2);
+    const cowork = w('Electron', 100, 0, 800, 800, true, 1);
+    // A click on the orb made this app active; Slack's window is still the one in front.
+    expect(screenLayout({ frontmost: { app: 'Electron', pid: 1, own: true }, pointer: null, windows: [slack, cowork] }, displays).front)
+      .toMatchObject({ app: 'Slack', own: false });
+    expect(screenLayout({ frontmost: { app: 'Slack', pid: 2, own: false }, pointer: null, windows: [cowork, slack] }, displays).front)
+      .toMatchObject({ app: 'Electron', own: true });
+    expect(screenLayout({ frontmost: { app: 'Finder', pid: 9, own: false }, pointer: null, windows: [] }, displays).front)
+      .toEqual({ app: 'Finder', title: '', own: false, display: null });
+  });
+
+  it("names this app's own windows as the person knows it, a dev build's Electron or the packaged app", () => {
+    for (const process of ['Electron', 'MindsHub Cowork']) {
+      const named = withOwnName({ frontmost: { app: process, pid: 1, own: true }, pointer: null, windows: [w(process, 0, 0, 500, 500, true, 1), w('Slack', 600, 0, 300, 300, false, 2)] }, 'MindsHub Cowork');
+      expect(named.frontmost?.app).toBe('MindsHub Cowork');
+      expect(named.windows.map((x) => x.app)).toEqual(['MindsHub Cowork', 'Slack']);
+    }
   });
 });

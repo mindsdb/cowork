@@ -33,7 +33,7 @@ import { ComputerError } from '../shared/computer-contract';
 import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
 import { appNames, resolveApp, type InstalledApp } from './computer-actions';
-import { lookTarget, ownWindowShows, screenLayout, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
+import { lookTarget, ownWindowShows, screenLayout, withOwnName, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
 export const MAX_LABEL_CHARS = 120;
@@ -126,7 +126,7 @@ export interface NavDeps {
   /** The installed apps (computer-actions.ts createAppCatalog), on a Mac. */
   apps?: { list: () => Promise<InstalledApp[]> } | null;
   /** Appends a call start's timing to the recording folder (dev only), when it is set. */
-  recordTiming?: ((line: string) => Promise<void>) | null;
+  recordDev?: ((file: 'call-timing.jsonl' | 'voice-turns.jsonl', line: string) => Promise<void>) | null;
   /** The displays, in global points (Electron's screen; ids are CoreGraphics'). */
   displays?: () => DisplayBounds[];
   /** This app's own focused window: its title, and a JPEG of it for look_at_screen asked about Cowork itself. */
@@ -538,11 +538,12 @@ export function createComputerNav(deps: NavDeps) {
   }
 
   /* The helper's window list as the person sees it, or null (an older helper, or it failed). */
-  async function layoutOf(computer: ComputerAccess): Promise<{ read: HelperWindows; layout: ScreenLayout } | null> {
+  async function layoutOf(computer: ComputerAccess): Promise<{ read: HelperWindows; raw: HelperWindows; layout: ScreenLayout } | null> {
     try {
-      const read = await computer.ops.windows() as unknown as HelperWindows;
-      if (!Array.isArray(read?.windows)) return null;
-      return { read, layout: screenLayout(read, deps.displays?.() ?? []) };
+      const raw = await computer.ops.windows() as unknown as HelperWindows;
+      if (!Array.isArray(raw?.windows)) return null;
+      const read = withOwnName(raw, deps.appName);
+      return { read, raw, layout: screenLayout(read, deps.displays?.() ?? []) };
     } catch {
       return null;
     }
@@ -557,13 +558,16 @@ export function createComputerNav(deps: NavDeps) {
     if (deps.platform !== 'darwin') return notMac;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
-    if (!computer.permissions().accessibility) return { error: 'Accessibility is off.' };
     const seen = await layoutOf(computer);
     const around = seen ? { visible: seen.layout.visible, displays: seen.layout.displays } : {};
     const front = seen?.layout.front ?? null;
     // This app is in front: it describes itself from its own state.
     if (front?.own) {
       return { screen: { app: deps.appName, own: true, window_title: deps.ownWindow?.()?.title || front.title, focused: null, summary: [], ...around } };
+    }
+    // Without Accessibility, no controls: the window list alone still says what is where.
+    if (!computer.permissions().accessibility) {
+      return front ? { screen: { app: front.app, window_title: front.title, focused: null, summary: [], ...around } } : { error: 'Accessibility is off.' };
     }
     try {
       const answer = await computer.ops.observe({ frame: false, elements: true, keep_stop: true, ...(front?.app ? { target_app: front.app } : {}) });
@@ -590,6 +594,7 @@ export function createComputerNav(deps: NavDeps) {
   function isOwnApp(name: string, read?: HelperWindows | null): boolean {
     const wanted = name.trim().toLowerCase();
     const own = new Set([deps.appName, deps.appName.replace(/^MindsHub\s+/i, '')].map((n) => n.toLowerCase()));
+    // The process's own name too (a dev build's Electron).
     for (const w of read?.windows || []) if (w.own) own.add(w.app.toLowerCase());
     if (read?.frontmost?.own) own.add(read.frontmost.app.toLowerCase());
     return own.has(wanted);
@@ -600,7 +605,7 @@ export function createComputerNav(deps: NavDeps) {
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
     const seen = await layoutOf(computer);
-    if (ask.app && isOwnApp(ask.app, seen?.read)) {
+    if (ask.app && isOwnApp(ask.app, seen?.raw)) {
       // This app's own window, captured by itself: only while it shows, and
       // never while it may show a secret (Settings, a revealed key). The app
       // says so with each look; anything but a plain "no" refuses.
@@ -659,24 +664,40 @@ export function createComputerNav(deps: NavDeps) {
     return askBefore();
   }
 
-  /* A call start's timing (dev only): its stages in ms, numbers only. */
-  async function timing(value: unknown): Promise<{ ok: true } | { error: string }> {
-    if (!deps.recordTiming) return { error: 'Recording is off.' };
+  /* Dev only, to the recording folder: a call start's timing (its stages in
+     ms, and the pre-roll kept), or a turn's screen (sent or why not, the
+     capabilities, the app in front). Known fields only: numbers, flags,
+     short words; never what anyone said or a window's title. */
+  async function devLog(kind: unknown, value: unknown): Promise<{ ok: true } | { error: string }> {
+    if (!deps.recordDev) return { error: 'Recording is off.' };
+    if (kind !== 'timing' && kind !== 'turn') return { error: 'There is no such log.' };
     const given = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
-    const row: Record<string, number | null | string> = { at: new Date(deps.now()).toISOString() };
-    for (const key of ['total_ms', 'handoff_ms', 'mic_ms', 'offer_ms', 'session_ms', 'connect_ms']) {
+    const row: Record<string, unknown> = { at: new Date(deps.now()).toISOString() };
+    const numbers = kind === 'timing'
+      ? ['total_ms', 'handoff_ms', 'mic_ms', 'offer_ms', 'session_ms', 'connect_ms', 'preroll_ms']
+      : [];
+    for (const key of numbers) {
       const v = given[key];
       row[key] = typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null;
     }
+    if (kind === 'turn') {
+      row.screen_sent = given.screen_sent === true;
+      row.why = typeof given.why === 'string' ? given.why.slice(0, 80) : null;
+      row.own = given.own === true;
+      row.front_app = typeof given.front_app === 'string' ? given.front_app.slice(0, 60) : null;
+      for (const key of ['registered', 'accessibility', 'screen_recording']) row[key] = typeof given[key] === 'boolean' ? given[key] : null;
+      for (const key of ['server_reason', 'helper']) row[key] = typeof given[key] === 'string' ? (given[key] as string).slice(0, 40) : null;
+      row.capabilities = Array.isArray(given.capabilities) ? given.capabilities.filter((c) => typeof c === 'string').slice(0, 12).map((c) => String(c).slice(0, 40)) : [];
+    }
     try {
-      await deps.recordTiming(`${JSON.stringify(row)}\n`);
+      await deps.recordDev(kind === 'timing' ? 'call-timing.jsonl' : 'voice-turns.jsonl', `${JSON.stringify(row)}\n`);
       return { ok: true };
     } catch {
-      return { error: "I couldn't write the timing." };
+      return { error: "I couldn't write the log." };
     }
   }
 
-  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, timing };
+  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, devLog };
 }
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
@@ -716,7 +737,8 @@ export function registerComputerNav(
       });
     }
     if (op === 'apps') return nav.apps();
-    if (op === 'timing') return nav.timing(given.timing);
+    if (op === 'timing') return nav.devLog('timing', given.timing);
+    if (op === 'turn_debug') return nav.devLog('turn', given.turn);
     if (op === 'resolve_app') return nav.resolve(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
     return { error: `There is no operation ${String(op)}.` };
   });

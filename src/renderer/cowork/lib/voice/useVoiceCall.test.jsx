@@ -889,8 +889,9 @@ describe('requestFor: one answer per request', () => {
 describe("a call start's timing", () => {
   it('times the ask to a live microphone, by stage', () => {
     expect(callTiming({ invoked: 1000, start: 1004, mic: 1200, offer: 1020, session: 1700, live: 1900 })).toEqual({
-      total_ms: 900, handoff_ms: 4, mic_ms: 196, offer_ms: 16, session_ms: 680, connect_ms: 200,
+      total_ms: 900, handoff_ms: 4, mic_ms: 196, offer_ms: 16, session_ms: 680, connect_ms: 200, preroll_ms: null,
     });
+    expect(callTiming({ invoked: 1, live: 2, preroll: 1200 }).preroll_ms).toBe(1200);
     expect(callTiming({ invoked: 1000, start: 1000 }).total_ms).toBeNull();
   });
 
@@ -901,5 +902,38 @@ describe("a call start's timing", () => {
     act(() => peer.channel.emit({ type: 'session.started' }));
     expect(onTiming).toHaveBeenCalledTimes(1);
     expect(onTiming.mock.calls[0][0]).toMatchObject({ total_ms: expect.any(Number), session_ms: expect.any(Number) });
+  });
+});
+
+describe('pre-roll: what is said while connecting is sent once live', () => {
+  it('sends the pre-roll track until it catches up, then the microphone itself, and stops it with the call', async () => {
+    const outTrack = { stop: vi.fn(), enabled: true };
+    let node = null;
+    const before = globalThis.AudioContext;
+    globalThis.AudioContext = class {
+      constructor() { this.state = 'running'; this.sampleRate = 1000; }
+      createAnalyser() { return { fftSize: 0, smoothingTimeConstant: 0 }; }
+      createMediaStreamSource() { return { connect: () => {}, disconnect: () => {} }; }
+      createScriptProcessor() { node = { connect: () => {}, disconnect: () => {}, onaudioprocess: null }; return node; }
+      createMediaStreamDestination() { return { stream: { getAudioTracks: () => [outTrack] } }; }
+      close() { return Promise.resolve(); }
+    };
+    try {
+      const onTiming = vi.fn();
+      const { result } = await started({ onAsk: vi.fn(), context: () => '', onTiming });
+      expect(peer.tracks).toEqual([outTrack]);
+      const input = new Float32Array(400).fill(0.25);
+      const tick = (samples) => node.onaudioprocess({ inputBuffer: { getChannelData: () => samples }, outputBuffer: { length: samples.length, getChannelData: () => new Float32Array(samples.length) } });
+      tick(input); // said while connecting
+      act(() => peer.channel.emit({ type: 'session.started' }));
+      expect(onTiming.mock.calls[0][0].preroll_ms).toBe(400);
+      tick(new Float32Array(400));
+      tick(new Float32Array(400));
+      await vi.waitFor(() => expect(peer.tracks).toEqual([outTrack, track]));
+      expect(outTrack.stop).toHaveBeenCalled();
+      await act(() => result.current.hangUp());
+    } finally {
+      globalThis.AudioContext = before;
+    }
   });
 });
