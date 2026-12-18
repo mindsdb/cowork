@@ -596,6 +596,24 @@ describe('runStep', () => {
       expect(vi.mocked(page.slider).mock.calls.length).toBeLessThan(20);
     });
 
+    it('passes the target by half the way at most when a later arrow moves further', async () => {
+      const { stepHost, page } = sliding({ now: 90, min: 0, max: 1000, step: 1 });
+      // 1 per arrow below 100, 10 above; the slider greys out at its second read, after the first batch.
+      const slider = page.slider;
+      const moves = { at: 90, reads: 0 };
+      page.slider = vi.fn(async (id: number): Promise<SliderReading> => {
+        const read = await slider(id);
+        if (!read.ok) return read;
+        const arrows = read.now - 90;
+        moves.at = 90 + Math.min(arrows, 10) + Math.max(arrows - 10, 0) * 10;
+        moves.reads += 1;
+        return moves.reads >= 3 ? { ok: false, reason: 'disabled' } : { ...read, now: moves.at };
+      });
+      await runStep(stepHost, step({ action: 'select', element: 3, value: '120' }));
+      // One arrow (91), then 14 of the 29 left: 150, where a batch of 28 would have left 290.
+      expect(moves.at).toBe(150);
+    });
+
     it('refuses a number off the scale, which is likely in other units', async () => {
       const { stepHost, pressed } = sliding({ now: 0, min: 0, max: 30, step: 1 });
       await expect(runStep(stepHost, step({ action: 'select', element: 491, value: '540' }))).rejects.toMatchObject({
@@ -610,8 +628,8 @@ describe('runStep', () => {
       const slider = stepHost.page.slider;
       stepHost.page.slider = vi.fn(async (id: number) => (pressed().length >= 3 ? { ok: false as const, reason: 'disabled' as const } : slider(id)));
       await runStep(stepHost, step({ action: 'select', element: 3, value: '9' }));
-      // One arrow, then a batch of 7 up to a step short of 9; the read after it finds the slider greyed out.
-      expect(pressed()).toHaveLength(8);
+      // One arrow, then a batch of half the 8 left; the read after it finds the slider greyed out.
+      expect(pressed()).toHaveLength(5);
     });
 
     it('names a slider that says nothing of its scale, instead of calling it a list box', async () => {
