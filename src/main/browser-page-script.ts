@@ -61,7 +61,7 @@ export interface PageWorldState {
       then and the box of the field the step names. */
   marked?: { id: number; fields: WeakSet<Element>; box: Box } | null;
   /** The on-screen elements at the last page read whose role and name no
-      other on-screen element shared, with their centre in page coordinates,
+      other listed element shared, with their centre in page coordinates,
       so a node the page redraws in place keeps its number. */
   lastSeen?: Map<number, SeenElement>;
 }
@@ -1096,7 +1096,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     /* An on-screen element the page dropped since the last read keeps its
        number for a new node drawn in its place, as a person sees the same
        button: same role, name and centre (within REDRAWN_PX), and that role
-       and name on no other on-screen element, then or now. A repeated
+       and name on no other listed element, then or now (a carousel's next
+       card waits off screen with the same "Select"). A repeated
        "Delete" or "Select" gets a new number: the item beside it may have
        changed, and the approval card shows only the name. */
     const gone = new Map<number, SeenElement>();
@@ -1127,7 +1128,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         if (was.role !== role || Math.abs(was.x - at.x) > REDRAWN_PX || Math.abs(was.y - at.y) > REDRAWN_PX) continue;
         name ??= nameOf(el, role);
         if (was.name !== name) continue;
-        shownNames ??= countNames(onScreen);
+        shownNames ??= countNames(picked);
         if (shownNames.get(keyOf(role, name)) !== 1) continue;
         gone.delete(id);
         world.ids.set(id, el);
@@ -1186,7 +1187,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       }
     }
     const seenNames = new Map<string, number>();
-    elements.slice(0, onScreen.length).forEach((entry) => {
+    elements.forEach((entry) => {
       const key = keyOf(String(entry.role), String(entry.name));
       seenNames.set(key, (seenNames.get(key) ?? 0) + 1);
     });

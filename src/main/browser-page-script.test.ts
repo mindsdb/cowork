@@ -1089,6 +1089,20 @@ describe('a node the page redraws in place', () => {
     expect(idOfName(snapshot(world), 'Delete').filter((id) => before.includes(id))).toEqual([]);
   });
 
+  it('gives a new number to a carousel\'s next card drawn where the last one was', () => {
+    const cards = (shown: string, waiting: string) => `<div id="strip" style="overflow: hidden">
+      <div><span>${shown}</span><button data-at="120,120">Select</button></div>
+      <div><span>${waiting}</span><button data-at="420,120">Select</button></div></div>`;
+    const world = freshWorld();
+    draw(cards('BA 973', 'LH 401'));
+    place(document.getElementById('strip')!, 100, 100, 200, 100);
+    const [before] = snapshot(world).elements.filter((e) => e.name === 'Select' && !e.offscreen).map((e) => e.id);
+    draw(cards('LH 401', 'BA 973'));
+    place(document.getElementById('strip')!, 100, 100, 200, 100);
+    const after = snapshot(world).elements.filter((e) => e.name === 'Select' && !e.offscreen).map((e) => e.id);
+    expect(after).not.toContain(before);
+  });
+
   it('gives new numbers to "Select" buttons whose cards were re-sorted under them', () => {
     const card = (flight: string, y: number) => `<div><span>${flight}</span><button data-at="700,${y}">Select</button></div>`;
     const world = freshWorld();
