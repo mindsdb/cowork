@@ -249,12 +249,14 @@ async function readProjectsOf(configFile: string): Promise<ConfigProjects> {
   return config.projects ?? {};
 }
 
-/* Whether Claude Code trusts `folder`'s root: the repository's main checkout
-   for a worktree, and the folder itself outside any repository; the root's
-   own entry or a folder above it holds an accepted trust dialog. */
+/* Whether Claude Code 2.1.352 trusts `folder`, as a real run shows it: a
+   worktree by its repository's main checkout's own entry, which no trusted
+   folder above that checkout covers, and a folder outside any repository by
+   its own entry or one above it. */
 function claudeTrusts(projects: ConfigProjects, root: string, folder: string): boolean {
   const repository = REPOSITORIES.find((name) => folder === worktreeOf(root, name));
-  for (let at = repository ? checkoutOf(root, repository) : folder; ; at = dirname(at)) {
+  if (repository) return projects[checkoutOf(root, repository)]?.hasTrustDialogAccepted === true;
+  for (let at = folder; ; at = dirname(at)) {
     if (projects[at]?.hasTrustDialogAccepted === true) return true;
     if (dirname(at) === at) return false;
   }
