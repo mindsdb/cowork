@@ -2420,7 +2420,7 @@ describe('a sign-off that says what it leads to', () => {
   }
   const TIMED_OUT = 'Plan is signed off, but the work item didn’t close. Close it from its page.';
   /* What Stop here's close passes so its checks pass over the sign-off and its agent. */
-  const CONFIRMED = { ask_id: 'first', session_id: 'start-12' };
+  const CONFIRMED = { ask_id: 'first', session_ids: ['start-12'] };
   const pill = () => screen.getByRole('button', { name: /’s picks: / });
   /* An answer a test queued to fail and never sent fails no later test. */
   afterEach(() => { signOffStarts.forgetSignOffStarts(); forgetStopHereWaits(); onAnswer.mockReset(); });

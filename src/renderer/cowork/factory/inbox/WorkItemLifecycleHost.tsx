@@ -18,7 +18,7 @@ const hasLocalChanges = (check: CloseCheck) => Boolean(check.uncommitted_files.l
    on its open sign-off and the agent that waits on it. */
 const foundOnly = (check: CloseCheck, confirmed: ConfirmedAsk) => !hasLocalChanges(check) && !check.unavailable.length
   && check.open_asks.every(ask => ask.ask_id === confirmed.ask_id)
-  && check.running_agents.every(agent => agent.session_id === confirmed.session_id);
+  && check.running_agents.every(agent => confirmed.session_ids.includes(agent.session_id));
 
 /* Mounted once per account and snapshot epoch. Losing the store cancels dialogs,
    pending fetches, Undo callbacks, and stop dispatches belonging to that store. */

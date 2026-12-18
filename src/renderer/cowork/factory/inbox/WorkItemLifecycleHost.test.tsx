@@ -46,12 +46,15 @@ const findings: Partial<CloseCheck> = {
 
 const closeHandoff = { session_id: 'build-12', sign_off_seq: 39, next_agent: 'review' as const, handoff_seq: 40 };
 /* A sign-off's Stop here, whose own confirm already asked to close the work item. */
-const confirmedAsk = { ask_id: 'sign-off-12', session_id: 'build-12' };
+const confirmedAsk = { ask_id: 'sign-off-12', session_ids: ['build-12'] };
+/* The same Stop here after a Revise build, which left Build's earlier attempt open. */
+const confirmedAfterRevise = { ask_id: 'sign-off-12', session_ids: ['build-12', 'build-12-first'] };
 
 function Single() {
   const actions = useWorkItemActions();
   return <><button onClick={() => actions.close?.([ids[0]], closeHandoff)}>Finish hand-off</button>
     <button onClick={() => actions.close?.([ids[0]], undefined, confirmedAsk)}>Stop here</button>
+    <button onClick={() => actions.close?.([ids[0]], undefined, confirmedAfterRevise)}>Stop here after a Revise</button>
     <button onClick={() => actions.drop?.([ids[0]])}>Drop first</button><button onClick={() => actions.reopen?.(ids[0])}>Reopen item</button></>;
 }
 function host(entries = latest, showPending = false, storeKey = 'account-a', live = true, inboxSnapshot: InboxSnapshot | null = null) {
@@ -584,6 +587,17 @@ it('confirms the close of a Stop here with no dialog when its checks find only t
   expect(preview).toEqual({ operation_id: expect.any(String) });
   expect(confirm).toEqual({ ...preview, confirm: true, confirmation_token: 'checked-1', keep_branches: true });
   await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('build-12', 32, ids[0], preview.operation_id));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it("passes over the signed-off stage's earlier attempt too, and stops both", async () => {
+  const earlier = { ...signingAgent, session_id: 'build-12-first', launch_seq: 30 };
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], running_agents: [earlier, signingAgent], results: [items[0]] });
+  reply({ closed: true, results: [items[0]], running_agents: [earlier, signingAgent] });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here after a Revise' }));
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(factoryLaunch.stop).mock.calls.map(([session]) => session).sort()).toEqual(['build-12', 'build-12-first']);
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 

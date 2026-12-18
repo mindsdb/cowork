@@ -14,12 +14,13 @@ import { PriorityMark } from '../inbox/PriorityMark';
 type PageAction = 'rename' | 'priority' | 'due';
 
 /* An ask whose own confirm already asked to close its work item, such as a
-   sign-off's Stop here, and the agent that asked it. Close's checks show for
-   anything else they find, and pass over this ask and its agent alone
-   (WorkItemLifecycleHost). */
+   sign-off's Stop here, and the sessions of the stage that asked it: the
+   asking agent and its earlier attempts, which a Revise leaves open. Close's
+   checks show for anything else they find, and pass over this ask and those
+   sessions alone (WorkItemLifecycleHost). */
 export interface ConfirmedAsk {
   ask_id: string;
-  session_id: string | null;
+  session_ids: readonly string[];
 }
 
 export interface LifecycleActions {

@@ -63,7 +63,8 @@ import { useWorkItemActions } from '../keys/workItemActions';
 import { dropSignOffStart, requestSignOffStart, type SignOffStartRequest } from './signOffStarts';
 import { startStopHereWait, StopHereScope } from './stopHereWaits';
 import {
-  HandOffActions, NextPicksPill, reviseLabel, reviseNote, signOffLabel, signOffTooltip, StopHereDialog, stopHereSkips, type HandOff,
+  HandOffActions, NextPicksPill, reviseLabel, reviseNote, signOffLabel, signOffTooltip, stopHereConfirmed, StopHereDialog, stopHereSkips,
+  type HandOff,
 } from './SignOffControls';
 import './ask-cards.css';
 import '../start/start-box.css';
@@ -613,7 +614,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const signOffThen = ask.handoff?.kind === 'sign_off' ? ask.handoff.then ?? null : null;
   const nextAgent = ask.state === 'open' ? signOffThen?.next_agent ?? null : null;
   /* The work item's kind of work, as the Inbox's snapshot holds it, which orders its stages. */
-  const workKind = useInboxSnapshot()?.work_items.find(item => item.id === ask.work_item_id)?.work_kind ?? null;
+  const inboxSnapshot = useInboxSnapshot();
+  const workKind = inboxSnapshot?.work_items.find(item => item.id === ask.work_item_id)?.work_kind ?? null;
   /* The next stage's picks pill shows the pick the Sign off starts the next
      agent on: the one the user chose in it, else the one the sidecar says
      the opened ask would propose (`then.next_pick`). Null where the sidecar
@@ -919,14 +921,14 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      own work goes on after its Sign off (`goes_on`), such as Build's draft
      PR, a Sign off would start that work, so Stop here signs nothing off and
      closes the work item through its page's Close. Either close's checks
-     pass over this ask and its agent, which Stop here's confirm already
-     covers, and show for anything else (ConfirmedAsk). */
+     pass over this ask and its stage's agents, which Stop here's confirm
+     already covers, and show for anything else (stopHereConfirmed). */
   async function stopHere() {
     setStopping(false);
     const { work_item_id: workItemId, session_id: sessionId } = ask;
     if (!workItemId || handoff?.kind !== 'sign_off') return;
     if (!nextAgent) {
-      closeWorkItem?.([workItemId], undefined, { ask_id: ask.ask_id, session_id: sessionId });
+      closeWorkItem?.([workItemId], undefined, stopHereConfirmed(inboxSnapshot, ask.ask_id, workItemId, handoff.flow_agent, sessionId));
       return;
     }
     if (!sessionId || !openedSeq || stopHereScope === null) return;

@@ -20,8 +20,9 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/
 import { flowFor } from '../flow';
 import { harnessFamilyEntry } from '../harness/harnessOptions';
 import { pickParts, type Translate } from '../inbox/inboxLabels';
+import type { InboxSnapshot } from '../inbox/inboxModel';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
-import { useWorkItemActions } from '../keys/workItemActions';
+import { useWorkItemActions, type ConfirmedAsk } from '../keys/workItemActions';
 import { useCliVersions } from '../useCliVersions';
 import { AskRow, AskRowIcon, RowButton } from './AskRow';
 import { endStopHereWait, endStopHereWaitsOf, useStopHereWaitList } from './stopHereWaits';
@@ -241,6 +242,18 @@ export function StopHereDialog({ flowAgent, skips, onConfirm, onCancel }: {
   </Modal>;
 }
 
+/** What a Stop here's confirm covers: its sign-off ask, and every session of
+ * the signed-off stage on the work item. That is the signed-off agent and
+ * its earlier attempts, which a Revise leaves open, and the confirm closes
+ * the work item past them all. */
+export function stopHereConfirmed(snapshot: InboxSnapshot | null, askId: string, workItemId: string,
+  flowAgent: FlowAgent, sessionId: string | null): ConfirmedAsk {
+  const stage = (snapshot?.sessions ?? [])
+    .filter(session => session.work_item_id === workItemId && session.flow_agent === flowAgent)
+    .map(session => session.session_id);
+  return { ask_id: askId, session_ids: [...new Set(sessionId ? [sessionId, ...stage] : stage)] };
+}
+
 /** The error rows of a list's Stop here waits, and the close each waits
  * for. The list of asks holds them (FactoryAskCards), since the Sign off
  * closes the sign-off's card. A wait closes the work item once the snapshot
@@ -248,7 +261,7 @@ export function StopHereDialog({ flowAgent, skips, onConfirm, onCancel }: {
  * `close_handoff` for the signed-off session and the next agent, as Close
  * beside the next agent's Start sends it (closeCard). Stop here's confirm
  * already asked for that close, so its checks pass over the signed-off
- * agent and show only for anything else (ConfirmedAsk). A wait the sidecar
+ * stage's agents and show only for anything else (stopHereConfirmed). A wait the sidecar
  * doesn't answer in time leaves an error row in the card's place, and the
  * list's leaving ends its waits, which closes nothing. */
 export function useStopHereWaits(scope: string): { row: ReactElement; error: boolean }[] {
@@ -262,7 +275,7 @@ export function useStopHereWaits(scope: string): { row: ReactElement; error: boo
       const handoff = snapshot?.work_items.find(item => item.id === wait.work_item_id)?.close_handoff;
       if (handoff?.session_id !== wait.session_id || handoff.next_agent !== wait.next_agent) continue;
       if (endStopHereWait(wait.ask_id, 'closed')) close?.([wait.work_item_id], handoff,
-        { ask_id: wait.ask_id, session_id: wait.session_id });
+        stopHereConfirmed(snapshot, wait.ask_id, wait.work_item_id, wait.flow_agent, wait.session_id));
     }
   }, [waits, snapshot, close, scope]);
   useEffect(() => () => endStopHereWaitsOf(scope), [scope]);
