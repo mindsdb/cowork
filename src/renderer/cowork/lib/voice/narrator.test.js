@@ -135,3 +135,18 @@ describe('createNarrator', () => {
     expect(send.mock.calls.some((c) => /Send to Bo/.test(c[0]) && /say this now/.test(c[0]))).toBe(false);
   });
 });
+
+describe('the stuck ladder on the call', () => {
+  it('says a rung\'s line once, as is, and the stuck question verbatim', () => {
+    const { narrator, send } = setup();
+    const t = createTaskState({ text: 'x' });
+    t.subscribe((state, before) => narrator.observe(state, before));
+    narrator.say('Let me check the plan with Anton.', t.get());
+    expect(send.mock.calls.at(-1)[0]).toMatch(/say exactly this now, once, and nothing more: "Let me check the plan with Anton\."$/);
+    const { narrator: n2, send: s2 } = setup();
+    const t2 = createTaskState({ text: 'x' });
+    t2.subscribe((state, before) => n2.observe(state, before));
+    void t2.waitForHelp("I'm in Zoom, but I can't find \"New Meeting\". Where should I click, or should I try something else?");
+    expect(s2.mock.calls.at(-1)[0]).toMatch(/Tell the person exactly what the note says.*"I'm in Zoom, but I can't find/);
+  });
+});

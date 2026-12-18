@@ -162,7 +162,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool} from './api';
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceConsultOutcome} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
@@ -869,6 +869,9 @@ function AppCore() {
   const [callDetail, setCallDetail] = useState('');
   const callDetailRef = useRef('');
   callDetailRef.current = callDetail;
+  // The agent's name, for the widget's legend and the stuck ladder's lines.
+  const agentLabelRef = useRef(agentLabel);
+  agentLabelRef.current = agentLabel;
   const voiceCall = useVoiceCall({
     onAsk: (request) => operateFromCallRef.current(request),
     context: () => callContextRef.current?.() || '',
@@ -896,6 +899,10 @@ function AppCore() {
       showApp: () => host.runComputerAction('show_cowork', {}),
       // What a finished task did, in the call's history for the server to remember.
       onFinished: (result, id) => noteComputerResult(voiceHistoryRef.current, result, id),
+      // Stuck: Anton's plan, then his look at the screen (POST /voice/consult).
+      consult: voiceConsult,
+      consultOutcome: voiceConsultOutcome,
+      agent: () => agentLabelRef.current || 'Anton',
       // Dev only: each step for evals/voice_agent, written by main when
       // COWORK_VOICE_RECORD_DIR is set (computer-nav.ts).
       record: import.meta.env.DEV ? (step) => host.computerNav('record', { step }) : null,
@@ -6068,8 +6075,6 @@ function AppCore() {
   startVoiceCallRef.current = startVoiceCall;
   const voiceCallRef = useRef(voiceCall);
   voiceCallRef.current = voiceCall;
-  const agentLabelRef = useRef(agentLabel);
-  agentLabelRef.current = agentLabel;
   // Whether the floating widget is up (main's Computer control status).
   const [computerWidgetShown, setComputerWidgetShown] = useState(false);
   useEffect(() => {

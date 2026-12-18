@@ -3675,6 +3675,33 @@ export async function voiceOperate(messages, snapshot, widgets, taskState, extra
   return answer && typeof answer === 'object' ? { ...answer, route } : answer;
 }
 
+/* The stuck ladder's consult (ENG-5770, cowork-server POST /voice/consult):
+   {mode: "plan" | "help", objective, app, last_steps, observe (elements
+   only), images (help: the window's frame)} in, {plan: [step], next,
+   confident, where?} out. A server without it (404) answers
+   {unavailable: true}: the ladder then asks the person. */
+export async function voiceConsult(body) {
+  try {
+    return await req('/voice/consult', {
+      method: 'POST',
+      timeoutMs: 30_000,
+      headers: await hubHeaders(),
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    if (err?.status === 404 || err?.status === 405) return { unavailable: true };
+    throw err;
+  }
+}
+
+/* Whether a consult's plan worked (POST /voice/consult/outcome): one that
+   did is a lesson the server may keep. Never throws. */
+export async function voiceConsultOutcome(id, worked) {
+  try {
+    await req('/voice/consult/outcome', { method: 'POST', timeoutMs: 10_000, headers: await hubHeaders(), body: JSON.stringify({ id, worked: Boolean(worked) }) });
+  } catch { /* a lesson missed: nothing for the person to know */ }
+}
+
 /* The tool router (ENG-5770, cowork-server POST /decide): a `purpose` whose
    tools the server holds ("voice_intent", "voice_step") or your own `tools`
    (OpenAI tool schemas), never both, and `state` in; the decision model's pick out as

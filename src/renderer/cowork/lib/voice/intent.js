@@ -66,6 +66,9 @@ export function confirmAnswer(utterance) {
   return null;
 }
 
+// Giving up when asked for help ("stop", "never mind").
+const GIVE_UP = /^(?:no,?\s+)?(?:stop|cancel|never ?mind|forget (?:it|about it)|leave it)\b/i;
+
 /** Whether a task is still going, so what the person says may be about it. */
 export const isActive = (task) => !!task && !FINISHED.has(task.get().status);
 
@@ -78,6 +81,16 @@ export const isActive = (task) => !!task && !FINISHED.has(task.get().status);
 export async function routeIntent({ utterance, recent = [], task }, { decide, endCall = null, log = null }) {
   const said = String(utterance || '').trim();
   if (!said || !isActive(task)) return { tool: null };
+  if (task.get().status === 'waiting_help') {
+    // Stuck, it asked where to go: the answer joins the objective as said, and it goes on.
+    if (GIVE_UP.test(said)) {
+      task.stop(undefined, { heard: true });
+      return { tool: 'stop_task', p: 1, rewritten: null };
+    }
+    log?.({ intent: 'help_answer', local: true });
+    task.setObjective({ text: `(The person's help: ${said})`, append: true, heard: true });
+    return { tool: 'append_to_objective', p: 1, rewritten: null };
+  }
   if (task.get().status === 'waiting_confirm') {
     // The one waiting question takes a plain yes or no, at once.
     const yes = confirmAnswer(said);

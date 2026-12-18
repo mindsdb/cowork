@@ -23,7 +23,7 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId }));
 const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn() }));
 vi.mock('./lib/organizationTransition', () => transitionMock);
 
-import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
+import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, voiceConsult, voiceConsultOutcome, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
 import { onZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { setOrgMode } from '../lib/orgMode';
@@ -2615,5 +2615,23 @@ describe('operatorRound (ENG-5766)', () => {
   it('is null when the server says neither', () => {
     expect(operatorRound(headers({}))).toBeNull();
     expect(operatorRound(null)).toBeNull();
+  });
+});
+
+describe('voiceConsult (ENG-5770)', () => {
+  it('posts the stuck step and answers the plan; a server without it (404) is unavailable', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ id: 'k1', plan: ['Click New Meeting'], next: null, confident: true, where: '' }));
+    const body = { mode: 'plan', objective: 'start a meeting', app: 'zoom.us', last_steps: [], inputs: [], observe: { elements: { items: [] } } };
+    expect(await voiceConsult(body)).toMatchObject({ id: 'k1', confident: true });
+    expect(globalThis.fetch.mock.calls[0][0]).toMatch(/\/voice\/consult$/);
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual(body);
+    globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Not Found' }, false, 404));
+    expect(await voiceConsult(body)).toEqual({ unavailable: true });
+  });
+
+  it('reports whether a plan worked, and never throws', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({}, false, 500));
+    await expect(voiceConsultOutcome('k1', true)).resolves.toBeUndefined();
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual({ id: 'k1', worked: true });
   });
 });

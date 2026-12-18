@@ -33,6 +33,7 @@ export function worthSaying(state, before) {
 const SAY = {
   // Said by the operator, from operate_computer's answer.
   started: '',
+  waiting_help: 'Tell the person exactly what the note says, once, in those words and nothing more (it is also on screen). Then wait for their answer.',
   waiting_confirm: 'Ask the person exactly the question in the note, once, in those words and nothing more (it is also on screen). Then wait for their answer.',
   done: 'Tell the person in one short sentence that it is done.',
   blocked: 'Tell the person in one short sentence where it is stuck and what they could do.',
@@ -71,9 +72,14 @@ export function createNarrator({ send, personSpeaking = () => false, now = Date.
       return;
     }
     const { state, why } = held;
+    const line = held.line;
     held = null;
     lastSpoken = now();
-    const what = why === 'waiting_confirm' ? `"${state.note}"` : `(${describeTask(state)})`;
+    if (why === 'line') {
+      send(`${context(state)}\nIf the person isn't talking, say exactly this now, once, and nothing more: "${line}"`);
+      return;
+    }
+    const what = why === 'waiting_confirm' || why === 'waiting_help' ? `"${state.note}"` : `(${describeTask(state)})`;
     send(`${context(state)}\nIf the person isn't talking, say this now: ${SAY[why] || SAY.progress} ${what}`);
   };
 
@@ -82,7 +88,7 @@ export function createNarrator({ send, personSpeaking = () => false, now = Date.
       // The legend (what it is doing this instant) is the widget's, not news.
       if (onlyDoing(state, before)) return;
       // A question answered (on the pill or out loud) before it was said is never said.
-      if (held?.why === 'waiting_confirm' && state.status !== 'waiting_confirm') held = null;
+      if ((held?.why === 'waiting_confirm' || held?.why === 'waiting_help') && state.status !== held.why) held = null;
       const why = worthSaying(state, before);
       if (!why || !SAY[why] || state.heard) {
         // Kept current without a word, so questions are answered from it.
@@ -92,6 +98,11 @@ export function createNarrator({ send, personSpeaking = () => false, now = Date.
       // Asking for a yes beats a progress line that waits.
       if (!held || why !== 'progress' || held.why === 'progress') held = { state, why };
       else held = { ...held, state };
+      if (!timer) trySay();
+    },
+    /** One line of its own, said as is (the stuck ladder's "Let me check the plan with Anton."). */
+    say(line, state) {
+      if (!held || held.why === 'progress') held = { state, why: 'line', line: String(line) };
       if (!timer) trySay();
     },
     stop() {

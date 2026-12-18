@@ -105,6 +105,20 @@ describe('createComputerTasks', () => {
     expect(id).toBe(tasks.current().get().id);
   });
 
+  it("the operator's hand-back of the person's answer to a stuck question goes into the task, never a new task", () => {
+    const { tasks } = setup(() => new Promise(() => {}));
+    tasks.operate({ goal: 'start a meeting', app: 'zoom.us' });
+    const t = tasks.current();
+    void t.waitForHelp('Where should I click?');
+    expect(tasks.operate({ goal: 'click the orange button' })).toBe('Going on with that.');
+    expect(tasks.current()).toBe(t);
+    expect(t.get()).toMatchObject({ status: 'running' });
+    expect(t.get().objective.text).toMatch(/The person's help: click the orange button/);
+    // The same answer, handed back again a moment later: not a new task.
+    expect(tasks.operate({ goal: 'the orange one' })).toMatch(/^Already going on/);
+    expect(tasks.current()).toBe(t);
+  });
+
   it('the call ending stops the task', () => {
     const { tasks } = setup(() => new Promise(() => {}));
     tasks.operate({ goal: 'open contacts' });

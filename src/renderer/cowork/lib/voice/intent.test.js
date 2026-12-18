@@ -105,3 +105,19 @@ describe('routeIntent', () => {
     expect(t.get()).toMatchObject({ status: 'running', objective: { version: 1 } });
   });
 });
+
+describe('a stuck task asking where to go (ENG-5770)', () => {
+  it("takes the person's answer into the objective as said, with no model, and a give-up stops it", async () => {
+    const t = createTaskState({ text: 'start a meeting', app: 'zoom.us' });
+    const helped = t.waitForHelp("I can't find New Meeting. Where should I click?");
+    const decide = vi.fn();
+    expect(await routeIntent({ utterance: "it's the orange button", task: t }, { decide })).toMatchObject({ tool: 'append_to_objective' });
+    expect(decide).not.toHaveBeenCalled();
+    expect(await helped).toBe(true);
+    expect(t.get()).toMatchObject({ status: 'running', heard: true });
+    expect(t.get().objective.text).toBe("start a meeting (The person's help: it's the orange button)");
+    void t.waitForHelp('Where now?');
+    await routeIntent({ utterance: 'never mind', task: t }, { decide });
+    expect(t.get().status).toBe('stopped');
+  });
+});

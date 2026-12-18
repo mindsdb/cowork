@@ -10,11 +10,13 @@
 // a yes or no, a new objective), so GPT-Live is already answering it and the
 // narrator says nothing more. Each update clears it unless it sets it.
 //
-// status: running | waiting_confirm | blocked | done | failed | stopped.
+// status: running | waiting_confirm | waiting_help | blocked | done | failed | stopped.
+// waiting_help: stuck, it asked the person where to go (stuck.js); their
+// answer joins the objective and the task goes on.
 // Whoever changes it calls `update`, and every listener hears the new state
 // with the old one, so the narrator can tell what changed.
 
-export const STATUSES = ['running', 'waiting_confirm', 'blocked', 'done', 'failed', 'stopped'];
+export const STATUSES = ['running', 'waiting_confirm', 'waiting_help', 'blocked', 'done', 'failed', 'stopped'];
 export const FINISHED = new Set(['blocked', 'done', 'failed', 'stopped']);
 // Steps kept whole in a decision's state; older ones are counted.
 export const COMPACT_STEPS = 8;
@@ -37,6 +39,8 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
   const listeners = new Set();
   // Wakes whoever waits on the person (a confirmation), with their answer.
   let answerConfirm = null;
+  // Wakes the executor stuck on the person's help, once they answer (a new objective).
+  let answerHelp = null;
   // Set once the task is stopped: the executor checks it at each step boundary.
   const controller = new AbortController();
 
@@ -58,8 +62,10 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
     },
     /** A new version of the objective: the executor takes it at its next step. */
     setObjective({ text, inputs, append = false, heard = false }) {
-      return update((s) => ({
+      const helped = state.status === 'waiting_help';
+      const next = update((s) => ({
         heard,
+        ...(helped ? { status: 'running', note: '' } : {}),
         objective: {
           ...s.objective,
           text: append ? `${s.objective.text} ${String(text || '').trim()}`.trim() : String(text || '').trim() || s.objective.text,
@@ -67,6 +73,16 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
           version: s.objective.version + 1,
         },
       }));
+      if (helped) answerHelp?.(true);
+      return next;
+    },
+    /** Stuck: asks the person `question`; resolves true once they answer (setObjective), false if the task stops. */
+    waitForHelp(question) {
+      update({ status: 'waiting_help', note: String(question || ''), doing: null });
+      return new Promise((resolve) => {
+        answerHelp = (yes) => { answerHelp = null; resolve(yes); };
+        controller.signal.addEventListener('abort', () => answerHelp?.(false), { once: true });
+      });
     },
     /** Resolves true or false once the person answers (`confirm`), or false if the task stops. */
     waitForConfirm(what) {

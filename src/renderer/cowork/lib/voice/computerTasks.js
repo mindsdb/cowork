@@ -44,13 +44,19 @@ export function taskResult(state) {
  * talks now, `endCall()` hangs up. `askBefore()`: the "Ask before" switches
  * now (computerAskPrefs.js). `onFinished(result)`: a task ended, with
  * {objective, app, status, outcome}, for the call's operator history (so the
- * server can remember what was done). `record`: dev only.
+ * server can remember what was done). `consult(body)`: POST /voice/consult
+ * for the stuck ladder ({unavailable: true} where the server has none);
+ * `agent()` the agent's name for its lines. `record`: dev only.
  */
-export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking, endCall, askBefore = undefined, showApp = null, onFinished = null, record = null, log = null }) {
+export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, agent = () => 'Anton', record = null, log = null }) {
   let task = null;
   let narrator = null;
   let unsubscribe = null;
   const recent = [];
+  // When the person last answered a stuck task's question: the operator's
+  // hand-back of the same words must not start a new task over it.
+  let helpedAt = -Infinity;
+  const HELP_ANSWER_MS = 15_000;
 
   const release = () => {
     unsubscribe?.();
@@ -72,9 +78,13 @@ export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking
     task = current;
     narrator = createNarrator({ send: (content) => tell(content), personSpeaking });
     const seen = narrator;
-    unsubscribe = current.subscribe((state, before) => seen.observe(state, before));
+    unsubscribe = current.subscribe((state, before) => {
+      if (before?.status === 'waiting_help' && state.status === 'running') helpedAt = Date.now();
+      seen.observe(state, before);
+    });
     seen.observe(current.get(), null);
-    void runComputerTask(current, { nav, decide, openApp, record, log, ...(askBefore ? { askBefore } : {}) })
+    const say = (line) => seen.say(line, current.get());
+    void runComputerTask(current, { nav, decide, openApp, record, log, consult, consultOutcome, say, agent: agent(), ...(askBefore ? { askBefore } : {}) })
       .catch((err) => current.finish('failed', `It stopped on an error (${err?.message || err}).`))
       .then(() => {
         const end = current.get();
@@ -96,6 +106,12 @@ export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking
         task.confirm(true);
         return 'Confirmed: going ahead.';
       }
+      // Stuck and asking where to go: this is the answer, and the task goes on.
+      if (task?.get().status === 'waiting_help' && String(goal || '').trim()) {
+        task.setObjective({ text: `(The person's help: ${String(goal).trim()})`, append: true });
+        return 'Going on with that.';
+      }
+      if (task && isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return 'Already going on with what they said; say nothing more.';
       if (showApp && (isOwnApp(app) || ABOUT_THIS_APP.test(String(goal || '').trim()))) return Promise.resolve(showApp()).then((said) => String(said || 'Cowork is in front.'));
       return start({ goal, app, inputs });
     },

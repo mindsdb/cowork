@@ -214,17 +214,26 @@ describe('runComputerTask', () => {
     expect(record.mock.calls[1][0].history).toEqual(['1. click "Contacts": ok']);
   });
 
-  it(`is blocked after ${MAX_NONE} answers in a row with no tool`, async () => {
+  it(`asks the person after ${MAX_NONE} unsure answers in a row, with no consult to ask first`, async () => {
+    const t = task();
     const decide = vi.fn().mockResolvedValueOnce(none()).mockResolvedValueOnce(call('click', { target: 'c2' }))
       .mockResolvedValueOnce(none()).mockResolvedValueOnce(none());
-    const final = await runComputerTask(task(), { nav: fakeNav(), decide, frames: false });
-    expect(final.status).toBe('blocked');
-    expect(final.note).toMatch(/couldn't tell what to do next in zoom.us/);
+    const running = runComputerTask(t, { nav: fakeNav(), decide, frames: false });
+    await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
+    expect(t.get().note).toBe('I\'m in zoom.us on Zoom, but I\'m not getting anywhere with "open contacts and search for Ana". Where should I click, or should I try something else?');
     expect(decide).toHaveBeenCalledTimes(4);
+    t.stop();
+    expect((await running).status).toBe('stopped');
   });
 
   it(`stops at ${MAX_STEPS} steps`, async () => {
-    const decide = vi.fn(async () => call('scroll', { target: 'c2', direction: 'down' }));
+    const steps = [['click', 'c1'], ['click', 'c2'], ['scroll', 'c1'], ['scroll', 'c2'], ['scroll', 'c3'], ['type', 'c1']];
+    let k = 0;
+    const decide = vi.fn(async () => {
+      const [name, target] = steps[k % steps.length];
+      k += 1;
+      return call(name, { target, direction: 'down', input: 'contact' });
+    });
     const final = await runComputerTask(task(), { nav: fakeNav(), decide });
     expect(final.status).toBe('blocked');
     expect(final.steps).toHaveLength(MAX_STEPS);
@@ -239,7 +248,6 @@ describe('runComputerTask', () => {
   it.each([
     ['a read error', { reads: [{ error: 'zoom.us has no window open.' }] }, call('done'), 'zoom.us has no window open.'],
     ['an act error', { acts: { click: { error: 'The window changed before I could act.' } } }, call('click', { target: 'c2' }), 'The window changed before I could act.'],
-    ['a missing control', {}, call('click', { target: 'c9' }), "The step named a control that isn't there (c9)."],
     ['an input it was not given', {}, call('type', { target: 'c1', input: 'subject' }), 'There was nothing to type.'],
   ])('fails on %s', async (_what, navArgs, answer, note) => {
     const final = await runComputerTask(task(), { nav: fakeNav(navArgs), decide: async () => answer });
@@ -302,7 +310,7 @@ describe('runComputerTask', () => {
       const t = task({ text: 'start a Zoom call with Ana' });
       const nav = fakeNav();
       const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c2' })).mockResolvedValueOnce(call('click', { target: 'c3' }))
-        .mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
+        .mockResolvedValueOnce(call('done'));
       const running = runComputerTask(t, { nav, decide, askBefore: SEND_ON });
       await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
       // "Contacts" went ahead with no question; "Meet" waits, naming the action and who.
@@ -403,8 +411,7 @@ describe('runComputerTask', () => {
         if (op === 'act_body' && !args.confirmed && !refused) { refused = true; return { ask: 'Meet' }; }
         return { ok: true, label: 'Meet' };
       });
-      const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('click', { target: 'c3' }))
-        .mockResolvedValueOnce(call('done'));
+      const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
       // 'Meet' is a risky label: the renderer asks before main has to.
       const running = runComputerTask(t, { nav, decide, askBefore: SEND_ON });
       await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
@@ -455,11 +462,14 @@ describe('runComputerTask', () => {
 
     it('acts only if the answer with the frame clears the threshold', async () => {
       const nav = fakeNav();
+      const t = task();
       const decide = vi.fn().mockResolvedValue(none());
-      const final = await runComputerTask(task(), { nav, decide });
-      expect(final.status).toBe('blocked');
+      const running = runComputerTask(t, { nav, decide });
+      await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
       expect(acts(nav)).toHaveLength(0);
       expect(decide).toHaveBeenCalledTimes(4);
+      t.stop();
+      await running;
     });
 
     it('with no labelled control, asks with a frame even after a sure answer', async () => {
@@ -483,15 +493,94 @@ describe('runComputerTask', () => {
       const nav = fakeNav({ shot: { error: 'Screen Recording is off.' } });
       const record = vi.fn();
       const decide = vi.fn().mockResolvedValue(none());
-      await runComputerTask(task(), { nav, decide, record });
+      const t = task();
+      const running = runComputerTask(t, { nav, decide, record });
+      await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
+      t.stop();
+      await running;
       expect(decide).toHaveBeenCalledTimes(2);
       expect(record.mock.calls[0][0].frame).toEqual({ error: 'Screen Recording is off.', why: 'below threshold' });
     });
 
     it('with frames off, never captures', async () => {
       const nav = fakeNav();
-      await runComputerTask(task(), { nav, frames: false, decide: vi.fn().mockResolvedValueOnce(none()).mockResolvedValueOnce(none()) });
+      const t = task();
+      const running = runComputerTask(t, { nav, frames: false, decide: vi.fn().mockResolvedValueOnce(none()).mockResolvedValueOnce(none()) });
+      await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
+      t.stop();
+      await running;
       expect(nav).not.toHaveBeenCalledWith('observe', expect.objectContaining({ window: true }));
     });
+  });
+});
+
+describe('the stuck ladder (ENG-5770)', () => {
+  // Unsure twice in a row (frames off): stuck. Then done.
+  const unsureTwice = (then = call('done')) => vi.fn().mockResolvedValueOnce(none()).mockResolvedValueOnce(none()).mockResolvedValueOnce(then);
+
+  it('first asks Anton for a plan, elements only, says one line, and steps with the plan', async () => {
+    const consult = vi.fn(async () => ({ id: 'k1', plan: ['Click Contacts', 'Search for Ana'], next: null, confident: true }));
+    const consultOutcome = vi.fn();
+    const say = vi.fn();
+    const decide = unsureTwice();
+    const t = task();
+    const doing = [];
+    t.subscribe((s) => { if (s.doing) doing.push(s.doing.action); });
+    const final = await runComputerTask(t, { nav: fakeNav(), decide, frames: false, consult, consultOutcome, say });
+    // The plan worked: the server may keep it as a lesson.
+    expect(consultOutcome).toHaveBeenCalledWith('k1', true);
+    expect(final.status).toBe('done');
+    expect(consult).toHaveBeenCalledTimes(1);
+    const body = consult.mock.calls[0][0];
+    expect(body).toMatchObject({ mode: 'plan', objective: 'open contacts and search for Ana', app: 'zoom.us', inputs: ['contact'] });
+    expect(body.observe.frame.jpeg_b64).toBeNull();
+    expect(body).not.toHaveProperty('images');
+    expect(say).toHaveBeenCalledTimes(1);
+    expect(say.mock.calls[0][0]).toMatch(/Anton/);
+    expect(doing).toContain('plan');
+    expect(decide.mock.calls[2][0].state.last_steps[0]).toBe('Plan: Click Contacts; Search for Ana');
+  });
+
+  it('still stuck, sends Anton a look at the window; still stuck, asks the person where it is, and goes on with their answer', async () => {
+    const consult = vi.fn()
+      .mockResolvedValueOnce({ plan: ['Click Contacts'], confident: true })
+      .mockResolvedValueOnce({ plan: ['Open the Meetings tab'], confident: true, where: 'Zoom on the Meetings tab' });
+    const say = vi.fn();
+    const decide = vi.fn()
+      .mockResolvedValueOnce(none()).mockResolvedValueOnce(none())
+      .mockResolvedValueOnce(none()).mockResolvedValueOnce(none())
+      .mockResolvedValueOnce(none()).mockResolvedValueOnce(none())
+      .mockResolvedValueOnce(call('done'));
+    const nav = fakeNav();
+    const t = task();
+    const running = runComputerTask(t, { nav, decide, frames: false, consult, say });
+    await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
+    expect(consult.mock.calls[1][0]).toMatchObject({ mode: 'help', images: ['data:image/jpeg;base64,QUJD'] });
+    expect(say.mock.calls.map(([l]) => l)).toEqual([expect.stringMatching(/Anton/), 'Sending Anton a look at the screen.']);
+    expect(t.get().note).toBe('I\'m in Zoom on the Meetings tab, but I can\'t get "Open the Meetings tab" to work. Where should I click, or should I try something else?');
+    expect(acts(nav)).toHaveLength(0);
+    t.setObjective({ text: '(The person\'s help: the green button)', append: true, heard: true });
+    expect((await running).status).toBe('done');
+  });
+
+  it('with no consult on the server (404), or Anton unsure, asks the person at once', async () => {
+    for (const answer of [{ unavailable: true }, { plan: [], confident: false }]) {
+      const t = task();
+      const consult = vi.fn(async () => answer);
+      const say = vi.fn();
+      const running = runComputerTask(t, { nav: fakeNav(), decide: unsureTwice(), frames: false, consult, say });
+      await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
+      expect(consult).toHaveBeenCalledTimes(1);
+      t.stop();
+      await running;
+    }
+  });
+
+  it('a step naming a control not in the table is stuck, not a failure', async () => {
+    const t = task();
+    const running = runComputerTask(t, { nav: fakeNav(), decide: async () => call('click', { target: 'c9' }) });
+    await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
+    t.stop();
+    expect((await running).status).toBe('stopped');
   });
 });

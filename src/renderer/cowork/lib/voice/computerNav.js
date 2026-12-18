@@ -34,13 +34,21 @@
 //   CONFIRM_TIMEOUT_S stops it. The objective alone never asks, and nothing
 //   asks before the task starts. A dry run (COWORK_COMPUTER_DRY_RUN=1, main)
 //   stops before such a click.
-// - Stops at `done`, at MAX_STEPS, after MAX_NONE answers in a row with no
-//   tool (blocked), on `ask_person` (blocked), on any error (failed), or when
-//   the task is stopped.
+// - Stuck (stuck.js: unsure twice, a loop, no progress, a target missing),
+//   it climbs a ladder instead of clicking around: (1) a plan from Anton
+//   (POST /voice/consult mode "plan", elements only), fed into the next
+//   steps' last_steps; (2) still stuck, Anton gets a look at the window
+//   (mode "help", with a frame); (3) still stuck, Anton not confident, or no
+//   consult on the server (404), it asks the person where it is stuck
+//   (status waiting_help) and goes on with their answer. One narrator line a
+//   rung.
+// - Stops at `done`, at MAX_STEPS, on `ask_person` (blocked), on any error
+//   (failed), or when the task is stopped.
 // - `record` (dev only) gets each step in the evals/voice_agent step-set form.
 
 import { ASK_BEFORE_DEFAULTS, asksBefore } from '../../../../shared/voice-risky-actions';
 import { FINISHED, compactState } from './taskState';
+import { HELP_LINE, planLines, stuckQuestion, stuckReason } from './stuck';
 
 export const MAX_STEPS = 15;
 export const MAX_NONE = 2;
@@ -87,15 +95,21 @@ export const MAX_INPUTS = 8;
 export const MAX_LAST_STEPS = 9;
 
 /** The voice_step state for one step: the helper's observe answer, the objective, its inputs' names and the last steps. */
-export function stepState(state, observe) {
+export function stepState(state, observe, plan = null) {
   const compact = compactState(state);
+  const steps = compact.earlier_steps ? [compact.earlier_steps, ...compact.steps] : compact.steps;
+  // Anton's plan, when the ladder asked for one, leads the steps.
+  const planned = plan?.length ? [`Plan: ${plan.join('; ')}`] : [];
   return {
     observe,
     objective: compact.objective,
     inputs: compact.inputs.slice(0, MAX_INPUTS),
-    last_steps: (compact.earlier_steps ? [compact.earlier_steps, ...compact.steps] : compact.steps).slice(-MAX_LAST_STEPS),
+    last_steps: [...planned, ...steps.slice(-(MAX_LAST_STEPS - planned.length))],
   };
 }
+
+/** The observe answer without its picture: what the consult's plan rung sees. */
+const elementsOnly = (observe) => ({ ...observe, frame: observe?.frame ? { ...observe.frame, jpeg_b64: null } : null });
 
 const itemsOf = (observe) => observe?.elements?.items || [];
 /** The table item a step's target ("c12") names: the table's own n. */
@@ -157,16 +171,72 @@ const signature = (items) => items.map((i) => `${i.role}|${i.name}|${i.value}|${
  */
 export async function runComputerTask(task, {
   nav, decide, openApp = null, record = null, log = null, frames = true, confirmTimeoutS = CONFIRM_TIMEOUT_S,
+  consult = null, consultOutcome = null, say = null, agent = 'Anton', planLine = planLines(),
   askBefore = () => ASK_BEFORE_DEFAULTS,
   wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), maxSteps = MAX_STEPS, now = Date.now,
 }) {
-  let none = 0;
+  let unsure = 0;
   let opened = false;
+  // The stuck ladder: the steps seen since the last rung, the rung reached, Anton's plan and where he says it is.
+  let seen = [];
+  let rung = 0;
+  let plan = null;
+  let spot = '';
+  // Consults whose fix isn't judged yet: it worked if the task gets done, not if it ends otherwise or asks the person.
+  let consulted = [];
+  const judge = (worked) => {
+    consulted.forEach((id) => { void Promise.resolve(consultOutcome?.(id, worked)).catch(() => {}); });
+    consulted = [];
+  };
+  const unjudge = task.subscribe((state, before) => {
+    if (state.status === before.status || !FINISHED.has(state.status)) return;
+    judge(state.status === 'done');
+    unjudge();
+  });
   let previous = null;
   // The objective version the person confirmed at a risky click: one yes
   // covers it, so the same action is never asked twice.
   let confirmedVersion = 0;
   const halted = () => task.signal.aborted || FINISHED.has(task.get().status);
+
+  /* One rung up the stuck ladder. Resolves true to go on (with a plan, or
+     the person's answer), false when the task ended meanwhile. */
+  async function climb({ observe, app, window, source }) {
+    rung += 1;
+    seen = [];
+    unsure = 0;
+    const { objective } = task.get();
+    const ask = async () => {
+      judge(false);
+      rung = 0;
+      const question = stuckQuestion({ app, window, where: spot, plan: plan || [], objective: objective.text });
+      plan = null;
+      const answered = await task.waitForHelp(question);
+      return answered && !halted();
+    };
+    if (rung >= 3 || !consult) return ask();
+    const { last_steps: lastSteps, inputs } = stepState(task.get(), observe, plan);
+    let answer;
+    if (rung === 1) {
+      say?.(planLine(agent));
+      task.update({ doing: { action: 'plan', target: '' } });
+      answer = await consult({ mode: 'plan', objective: objective.text, app, last_steps: lastSteps, inputs, observe: elementsOnly(observe) }).catch(() => null);
+    } else {
+      say?.(HELP_LINE.replace('{agent}', agent));
+      task.update({ doing: { action: 'help', target: '' } });
+      const shot = await nav('observe', { app: source === 'pane' ? 'browser' : app, window: true, quiet: true });
+      const picture = shot?.observation?.frame;
+      const images = picture?.jpeg_b64 ? [`data:image/jpeg;base64,${picture.jpeg_b64}`] : [];
+      answer = await consult({ mode: 'help', objective: objective.text, app, last_steps: lastSteps, inputs, observe: elementsOnly(observe), images }).catch(() => null);
+    }
+    if (halted()) return false;
+    if (answer?.id) consulted.push(String(answer.id));
+    // No consult on this server, no answer, or Anton unsure: the person.
+    if (!answer || answer.unavailable || answer.confident === false) return ask();
+    plan = Array.isArray(answer.plan) ? answer.plan.map(String).filter(Boolean).slice(0, 8) : plan;
+    if (typeof answer.where === 'string' && answer.where.trim()) spot = answer.where.trim().slice(0, 200);
+    return true;
+  }
 
   for (let i = 0; i < maxSteps; i += 1) {
     if (halted()) return task.get();
@@ -195,7 +265,7 @@ export async function runComputerTask(task, {
     previous = signature(items);
     task.update({ observation: { app: where, window: read.window_title || '', summary: `${items.length} controls` } });
 
-    const state = stepState(task.get(), observe);
+    const state = stepState(task.get(), observe, plan);
     const started = now();
     let answer;
     // The frame this step used, if any: its size and timing, never the image.
@@ -245,17 +315,27 @@ export async function runComputerTask(task, {
       recorded_at: new Date(now()).toISOString(),
     });
 
+    const focused = items.find((it) => it.focused);
+    const entry = { screen: `${read.window_title || ''}\n${previous}`, window: read.window_title || '', focus: focused ? `${focused.role}|${focused.name}` : '', act: '' };
     if (!call) {
-      none += 1;
+      unsure += 1;
       task.addStep({ action: 'none', target_label: '', result: 'no confident step', ms });
-      if (none >= MAX_NONE) return task.finish('blocked', `I couldn't tell what to do next in ${where}.`);
+    } else unsure = 0;
+    if (call?.name === 'done') return task.finish('done', '');
+    if (call?.name === 'ask_person') return task.finish('blocked', `I need you to take over in ${where}.`);
+    const target = call?.arguments.target ? itemFor(items, call.arguments.target) : null;
+    const missing = Boolean(call) && call.name !== 'press_key' && !target;
+    if (call && !missing) entry.act = `${call.name} ${target ? `c${target.n}` : String(call.arguments.key || '')}`;
+    seen.push(entry);
+    const stuck = stuckReason({ seen, unsure, missing });
+    if (stuck) {
+      // Before any more clicks: up the ladder.
+      log?.({ step: i + 1, stuck, rung: rung + 1 });
+      const went = await climb({ reason: stuck, observe, app: where, window: read.window_title || '', source });
+      if (!went) return task.get();
       continue;
     }
-    none = 0;
-    if (call.name === 'done') return task.finish('done', '');
-    if (call.name === 'ask_person') return task.finish('blocked', `I need you to take over in ${where}.`);
-    const target = call.arguments.target ? itemFor(items, call.arguments.target) : null;
-    if (call.name !== 'press_key' && !target) return task.finish('failed', `The step named a control that isn't there (${call.arguments.target || 'none'}).`);
+    if (!call) continue;
     const label = target?.name || String(call.arguments.key || '');
     if (!answer.act) return task.finish('failed', 'The step came back with nothing to do.');
     const body = withText(answer.act, task.get().objective.inputs || {});
@@ -279,6 +359,8 @@ export async function runComputerTask(task, {
       const yes = await askFor(done.ask);
       if (!yes || halted()) return task.get();
       confirmedVersion = version;
+      // The same step again, confirmed: not a loop.
+      seen.pop();
       i -= 1;
       continue;
     }
