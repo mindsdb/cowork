@@ -875,6 +875,8 @@ function AppCore() {
       endCall: () => callNeedsSeenRef.current.voiceCall?.hangUpAfterAnswer(),
       // Settings › Agent › Computer control › Ask before, read at each step.
       askBefore: getAskBefore,
+      // This app's own window to the front: "open Cowork", and a task's result.
+      showApp: () => host.runComputerAction('show_cowork', {}),
       // Dev only: each step for evals/voice_agent, written by main when
       // COWORK_VOICE_RECORD_DIR is set (computer-nav.ts).
       record: import.meta.env.DEV ? (step) => host.computerNav('record', { step }) : null,
@@ -5856,6 +5858,8 @@ function AppCore() {
     // The person's own computer (ENG-5766): offered only to the desktop app on
     // a Mac (host.computerCapabilities), and run in Electron main.
     open_app: ({ name }) => host.runComputerAction('open_app', { name: String(name || '') }),
+    // "Open Cowork", "show me what you did": this app's own window to the front (main).
+    show_cowork: () => host.runComputerAction('show_cowork', {}),
     // ENG-5770: a task the executor runs step by step (lib/voice/computerTasks.js).
     // call_contact is its fixed case; the call button waits for the person's yes.
     operate_computer: (args) => computerTasksRef.current.operate(args),

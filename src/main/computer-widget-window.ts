@@ -126,7 +126,11 @@ export class ComputerWidgetWindow {
     this.win = win;
     this.ready = false;
     win.setAlwaysOnTop(true, 'screen-saver');
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    // skipTransformProcessType: without it macOS turns the whole app into a
+    // UI element and back, which hides every one of its windows, the main
+    // window included, each time the widget opens. Cowork's own window must
+    // stay where the person left it.
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     win.setIgnoreMouseEvents(true, { forward: true });
     win.setContentProtection(true);
     // The widget never opens or navigates anywhere.

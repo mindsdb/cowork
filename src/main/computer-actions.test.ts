@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   NOT_ON_THIS_COMPUTER,
+  isOwnApp,
   matchApp,
   normalizeAppName,
   openApp,
@@ -107,6 +108,35 @@ describe('runComputerAction', () => {
     // Starting a call goes through operate_computer now (computer-nav.ts).
     await expect(runComputerAction('call_contact', { name: 'A', confirmed: true }, deps())).resolves.toBe('There is no action called call_contact.');
     await expect(runComputerAction('open_app', null, deps())).resolves.toBe('Which app? Ask the person for its name.');
+  });
+});
+
+describe('this app itself', () => {
+  it.each(['Cowork', 'MindsHub Cowork', 'mindshub', 'Anton', 'the app', 'Cowork.app'])('%j is this app', (name) => {
+    expect(isOwnApp(name)).toBe(true);
+  });
+  it('knows the running app by its own names, Electron in a dev run', () => {
+    expect(isOwnApp('Electron')).toBe(false);
+    expect(isOwnApp('Electron', ['Electron'])).toBe(true);
+    expect(isOwnApp('Acme Desk', ['Acme Desk'])).toBe(true);
+    expect(isOwnApp('Slack', ['Electron'])).toBe(false);
+  });
+
+  it('open_app with its name shows and focuses its own window, never `open -a` or the helper', async () => {
+    const showApp = vi.fn();
+    const d = deps({ showApp, appName: 'MindsHub Cowork', ownNames: ['Electron'] });
+    await expect(openApp('Cowork', d)).resolves.toBe('MindsHub Cowork is in front.');
+    await expect(openApp('Electron', d)).resolves.toBe('MindsHub Cowork is in front.');
+    expect(showApp).toHaveBeenCalledTimes(2);
+    expect(d.execFile).not.toHaveBeenCalled();
+  });
+
+  it('show_cowork brings its window to the front, and says so when it cannot', async () => {
+    const showApp = vi.fn();
+    await expect(runComputerAction('show_cowork', {}, deps({ showApp, appName: 'MindsHub Cowork' }))).resolves.toBe('MindsHub Cowork is in front.');
+    expect(showApp).toHaveBeenCalled();
+    await expect(runComputerAction('show_cowork', {}, deps())).resolves.toBe(NOT_ON_THIS_COMPUTER);
+    await expect(runComputerAction('show_cowork', {}, deps({ showApp: () => { throw new Error('gone'); } }))).resolves.toBe("Cowork didn't come to the front.");
   });
 });
 

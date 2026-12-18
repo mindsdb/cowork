@@ -2,7 +2,8 @@ import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 
 // The voice call's actions on the person's own computer (ENG-5766): open an
-// installed app. The voice operator offers it only to a desktop app on a Mac
+// installed app, and bring this app's own window to the front (show_cowork:
+// "open Cowork", "show me what you did", "go back to the app"). The voice operator offers it only to a desktop app on a Mac
 // (the renderer lists it in `capabilities`, host.ts), and the renderer reaches
 // it only through IPC.COMPUTER_ACTION, which answers the app's own main frame
 // alone. Anything more (starting a Zoom call, ENG-5770) goes through the
@@ -12,8 +13,12 @@ import { IPC } from '../shared/ipc-channels';
 // - open_app opens only an app that is installed: the name is matched against
 //   the .app bundles in /Applications, ~/Applications and /System/Applications
 //   (and their Utilities folders), and the bundle's path is what `open -a` gets.
+// - This app itself is never opened that way, nor acted on through the
+//   helper: open_app with one of its names ("Cowork", "MindsHub Cowork", the
+//   running app's own name, "Electron" in a dev run) shows and focuses its
+//   main window, as show_cowork does.
 
-export const COMPUTER_ACTIONS = ['open_app'] as const;
+export const COMPUTER_ACTIONS = ['open_app', 'show_cowork'] as const;
 export type ComputerAction = (typeof COMPUTER_ACTIONS)[number];
 
 export const NOT_ON_THIS_COMPUTER = 'That only works in the desktop app on a Mac.';
@@ -31,6 +36,33 @@ export interface ComputerDeps {
   // The .app bundle names in a folder ([] when it can't be read).
   listDir: (dir: string) => Promise<string[]>;
   execFile: ExecFile;
+  // Shows and focuses this app's main window (show, focus, app.focus({steal})); the name it goes by.
+  showApp?: () => void;
+  appName?: string;
+  // The names this app answers to: its product name, the running process's name.
+  ownNames?: string[];
+}
+
+// What a person calls this app, besides its own names.
+const OWN_NAMES = ['cowork', 'mindshub cowork', 'mindshub', 'minds hub', 'anton', 'app', 'this app'];
+
+/** Whether `asked` names this app itself ("Cowork", "MindsHub", "the app", its process's name). */
+export function isOwnApp(asked: unknown, ownNames: string[] = []): boolean {
+  const wanted = normalizeAppName(String(asked ?? ''));
+  if (!wanted) return false;
+  return [...OWN_NAMES, ...ownNames.map(normalizeAppName)].filter(Boolean).includes(wanted);
+}
+
+/** show_cowork: this app's main window, shown and focused. */
+export function showCowork(deps: Pick<ComputerDeps, 'showApp' | 'appName'>): string {
+  const name = deps.appName || 'Cowork';
+  if (!deps.showApp) return NOT_ON_THIS_COMPUTER;
+  try {
+    deps.showApp();
+  } catch {
+    return `${name} didn't come to the front.`;
+  }
+  return `${name} is in front.`;
 }
 
 export function appFolders(home: string): string[] {
@@ -131,6 +163,7 @@ export async function openApp(name: unknown, deps: ComputerDeps): Promise<string
   if (deps.platform !== 'darwin') return NOT_ON_THIS_COMPUTER;
   const asked = said(name);
   if (!asked) return 'Which app? Ask the person for its name.';
+  if (isOwnApp(asked, deps.ownNames)) return showCowork(deps);
   const match = matchApp(asked, await installedApps(deps));
   if ('none' in match) return `There's no app called ${asked}.`;
   if ('ambiguous' in match) {
@@ -148,6 +181,7 @@ export async function openApp(name: unknown, deps: ComputerDeps): Promise<string
 export async function runComputerAction(action: unknown, args: unknown, deps: ComputerDeps): Promise<string> {
   const given = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
   if (action === 'open_app') return openApp(given.name, deps);
+  if (action === 'show_cowork') return showCowork(deps);
   return `There is no action called ${String(action)}.`;
 }
 

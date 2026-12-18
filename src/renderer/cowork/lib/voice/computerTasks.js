@@ -5,11 +5,26 @@
 // operate_computer starts the executor and answers at once ("Started: ..."):
 // the narrator says how it goes, and what the person says next goes through
 // the intent router. A new operate_computer while one runs takes its place.
+//
+// This app itself is never a target: "open Cowork", "go back to the app",
+// "show me what you did" bring its own window to the front (`showApp`, main's
+// show_cowork), never through the helper. When a task ends the window comes
+// to the front with the result, unless the task's point was to show the
+// person another app (open, show, start or join something there).
 
 import { compactState, createTaskState } from './taskState';
 import { runComputerTask } from './computerNav';
 import { isActive, routeIntent } from './intent';
 import { createNarrator } from './narrator';
+
+// What a person calls this app (main's computer-actions.ts isOwnApp knows the running app's own names too).
+const OWN_APP = /^(?:the\s+|this\s+)?(?:mindshub\s+)?(?:cowork|mindshub|minds\s+hub|anton|app)(?:\s+app)?$/i;
+/** Whether an app name is this app. */
+export const isOwnApp = (app) => OWN_APP.test(String(app || '').trim().replace(/\.app$/i, ''));
+// A goal that is only to see this app: "open Cowork", "go back to the app", "show me what you did".
+const ABOUT_THIS_APP = /^(?:(?:open|show|switch\s+to|go\s+(?:back\s+)?to|bring\s+(?:up|back)|focus)\s+(?:me\s+)?(?:the\s+|this\s+)?(?:mindshub\s+)?(?:cowork|mindshub|anton|app)(?:\s+app)?|show\s+me(?:\s+what\s+you\s+(?:did|found|made))?|go\s+back(?:\s+to\s+the\s+app)?)[.!]?$/i;
+// A goal whose point is another app on screen: when it is done, that app stays in front.
+const SHOWS_ANOTHER_APP = /^(?:open|show|start|join|call|go\s+to|switch\s+to|bring\s+up)\b/i;
 
 /**
  * `nav`, `decide`, `openApp`: as runComputerTask takes them. `tell(content)`
@@ -17,7 +32,7 @@ import { createNarrator } from './narrator';
  * talks now, `endCall()` hangs up. `askBefore()`: the "Ask before" switches
  * now (computerAskPrefs.js). `record`: dev only.
  */
-export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking, endCall, askBefore = undefined, record = null, log = null }) {
+export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking, endCall, askBefore = undefined, showApp = null, record = null, log = null }) {
   let task = null;
   let narrator = null;
   let unsubscribe = null;
@@ -46,8 +61,13 @@ export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking
     unsubscribe = current.subscribe((state, before) => seen.observe(state, before));
     seen.observe(current.get(), null);
     void runComputerTask(current, { nav, decide, openApp, record, log, ...(askBefore ? { askBefore } : {}) })
-      .catch((err) => current.finish('failed', `It stopped on an error (${err?.message || err}).`));
-    return `Started on the computer: ${text}. Don't describe the steps; updates come as the task goes, and it may ask the person to confirm before anything is sent or called.`;
+      .catch((err) => current.finish('failed', `It stopped on an error (${err?.message || err}).`))
+      .then(() => {
+        // The result is in this app's window: in front, unless the task was to show another app.
+        const end = current.get();
+        if (task === current && !(end.status === 'done' && SHOWS_ANOTHER_APP.test(end.objective.text))) void showApp?.();
+      });
+    return `Started on the computer: ${text}. Don't describe the steps; updates come as the task goes, and it may ask the person once before deleting something (or what they set to ask about).`;
   }
 
   return {
@@ -61,6 +81,7 @@ export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking
         task.confirm(true);
         return 'Confirmed: going ahead.';
       }
+      if (showApp && (isOwnApp(app) || ABOUT_THIS_APP.test(String(goal || '').trim()))) return Promise.resolve(showApp()).then((said) => String(said || 'Cowork is in front.'));
       return start({ goal, app, inputs });
     },
     /** call_contact, kept for the operator's tool: the executor starts the call. */

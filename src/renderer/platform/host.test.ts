@@ -2063,9 +2063,11 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     const { bridge: computer } = computerBridge(true);
     (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction, computerNav, supportsComputerControl: true, computer };
     const host = await importHost();
-    await vi.waitFor(() => expect(host.computerCapabilities()).toEqual(['open_app', 'call_contact']));
+    await vi.waitFor(() => expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact']));
     await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('Opened Zoom.');
     expect(computerAction).toHaveBeenCalledWith('open_app', { name: 'zoom' });
+    await host.runComputerAction('show_cowork', {});
+    expect(computerAction).toHaveBeenLastCalledWith('show_cowork', {});
     await expect(host.computerNav('read', { app: 'zoom.us' })).resolves.toEqual({ step: { candidates: [] } });
     expect(computerNav).toHaveBeenCalledWith('read', { app: 'zoom.us' });
   });
@@ -2076,19 +2078,19 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction: vi.fn(), computerNav, supportsComputerControl: true, computer };
     const host = await importHost();
     await Promise.resolve();
-    expect(host.computerCapabilities()).toEqual(['open_app']);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
     await expect(host.computerNav('read', {})).resolves.toEqual({ error: expect.stringMatching(/^Computer control is off/) });
     expect(computerNav).not.toHaveBeenCalled();
     turn(true);
-    expect(host.computerCapabilities()).toEqual(['open_app', 'call_contact']);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact']);
     turn(false);
-    expect(host.computerCapabilities()).toEqual(['open_app']);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
   });
 
   it('a Mac shell without the navigation bridge or the helper offers only open_app (ENG-5770)', async () => {
     (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction: vi.fn() };
     const host = await importHost();
-    expect(host.computerCapabilities()).toEqual(['open_app']);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
     await expect(host.computerNav('read', {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac.' });
   });
 

@@ -1951,6 +1951,11 @@ function setupIPC() {
       const { stdout, stderr } = await execFileAsync(file, args, { ...options, encoding: 'utf8' });
       return { stdout, stderr };
     },
+    // "Open Cowork", "show me what you did": this window, never the helper or `open -a`.
+    showApp: () => focusMainWindow(),
+    appName: app.getName(),
+    // In a dev run the process is Electron: that name means this app too.
+    ownNames: [app.getName(), ...(app.isPackaged ? [] : ['Electron'])],
   }));
   // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
   registerComputerNav(ipcMain, IPC.COMPUTER_NAV, () => mainWindow, createComputerNav({

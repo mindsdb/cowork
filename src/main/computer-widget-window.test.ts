@@ -130,7 +130,8 @@ describe('the widget window', () => {
     });
     widget.show();
     expect(win.setAlwaysOnTop).toHaveBeenCalledWith(true, 'screen-saver');
-    expect(win.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, { visibleOnFullScreen: true });
+    // Never the process-type switch that hides the app's other windows (the main one).
+    expect(win.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     expect(win.setIgnoreMouseEvents).toHaveBeenCalledWith(true, { forward: true });
     expect(win.setContentProtection).toHaveBeenCalledWith(true);
     expect(widget.toLocal(150, 80)).toEqual({ x: 50, y: 30 });

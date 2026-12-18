@@ -473,20 +473,21 @@ function computerStepsReady(): boolean {
   return isElectron && isMac() && typeof bridge.computerNav === 'function' && supportsComputerControl && computerControlOn;
 }
 
-/* The actions the voice operator may offer here: open an installed app, and,
-   with Computer control on, start a Zoom call with a contact. Only a desktop
+/* The actions the voice operator may offer here: open an installed app,
+   bring this app's own window to the front (show_cowork), and, with Computer
+   control on, start a Zoom call with a contact. Only a desktop
    shell on a Mac whose preload has the bridge calls; elsewhere none.
    Operating an app is not listed: the server offers it from Computer
    control's switch, the bridge's registration, the org's switch and the
    decisions model. */
 export function computerCapabilities(): string[] {
   if (!isElectron || typeof bridge.computerAction !== 'function' || !isMac()) return [];
-  return computerStepsReady() ? ['open_app', 'call_contact'] : ['open_app'];
+  return computerStepsReady() ? ['open_app', 'show_cowork', 'call_contact'] : ['open_app', 'show_cowork'];
 }
 
-/** Runs open_app in main; resolves the sentence for the operator. */
+/** Runs open_app or show_cowork in main; resolves the sentence for the operator. */
 export async function runComputerAction(action: string, args: Record<string, unknown>): Promise<string> {
-  if (action !== 'open_app' || !computerCapabilities().includes(action)) return 'That only works in the desktop app on a Mac.';
+  if ((action !== 'open_app' && action !== 'show_cowork') || !computerCapabilities().includes(action)) return 'That only works in the desktop app on a Mac.';
   return String(await bridge.computerAction(action, args));
 }
 

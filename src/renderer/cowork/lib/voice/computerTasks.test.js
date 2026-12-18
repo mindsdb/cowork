@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createComputerTasks } from './computerTasks';
+import { createComputerTasks, isOwnApp } from './computerTasks';
 
 const OBS = {
   source: 'app', app: 'zoom.us', window_title: 'Zoom', window_id: 1, read_ms: 30, node_count: 10,
@@ -55,6 +55,39 @@ describe('createComputerTasks', () => {
     expect(t.get().note).toBe('That only works in the desktop app on a Mac.');
     expect(nav.mock.calls.map((c) => c[0])).toEqual(['read']);
     expect(decide).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['open Cowork', ''], ['go back to the app', ''], ['show me what you did', ''], ['show me', ''], ['open MindsHub', ''], ['do it', 'Cowork'],
+  ])('%j (app %j) brings this app to the front through main, never a task on the helper', async (goal, app) => {
+    const nav = vi.fn();
+    const showApp = vi.fn(async () => 'MindsHub Cowork is in front.');
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(), personSpeaking: () => false, endCall: vi.fn(), showApp });
+    await expect(tasks.operate({ goal, app })).resolves.toBe('MindsHub Cowork is in front.');
+    expect(showApp).toHaveBeenCalledTimes(1);
+    expect(nav).not.toHaveBeenCalled();
+    expect(tasks.current()).toBeNull();
+  });
+
+  it('knows what a person calls this app', () => {
+    for (const name of ['Cowork', 'MindsHub Cowork', 'the app', 'Anton', 'Cowork.app']) expect(isOwnApp(name)).toBe(true);
+    for (const name of ['Zoom', 'Notes', 'coworking space', '']) expect(isOwnApp(name)).toBe(false);
+  });
+
+  it('brings this app to the front with the result when a task ends, unless the task was to show another app', async () => {
+    const showApp = vi.fn();
+    const make = (decide) => createComputerTasks({ nav: vi.fn(async (op) => (op === 'read' ? { observation: OBS } : { ok: true, label: 'Meet' })), decide, openApp: vi.fn(), tell: vi.fn(() => true), personSpeaking: () => false, endCall: vi.fn(), showApp });
+    const a = make(vi.fn(async () => call('done')));
+    a.operate({ goal: 'turn on dark mode', app: 'System Settings' });
+    await vi.waitFor(() => expect(showApp).toHaveBeenCalledTimes(1));
+    const b = make(vi.fn(async () => call('done')));
+    b.operate({ goal: 'open my Downloads folder', app: 'Finder' });
+    await vi.waitFor(() => expect(b.current().get().status).toBe('done'));
+    await Promise.resolve();
+    expect(showApp).toHaveBeenCalledTimes(1);
+    const c = make(vi.fn(async () => { throw new Error('409'); }));
+    c.operate({ goal: 'open my Downloads folder', app: 'Finder' });
+    await vi.waitFor(() => expect(showApp).toHaveBeenCalledTimes(2));
   });
 
   it('the call ending stops the task', () => {
