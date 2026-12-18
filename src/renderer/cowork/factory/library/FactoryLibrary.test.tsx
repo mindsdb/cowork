@@ -3926,6 +3926,25 @@ it('keeps a folder page open across a list read, opened from its folder or by a 
   expect(screen.getByText('Design passage')).toBeInTheDocument();
 });
 
+it('keeps a folder page open when a list read leaves it past the files its folder has loaded', async () => {
+  const state = fixture(notesFolder());
+  state.bodies.set('r1', 'Report passage');
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await openFolder('reports');
+  fireEvent.click(await screen.findByRole('button', { name: 'Report one' }));
+  expect(await screen.findByText('Report passage')).toBeInTheDocument();
+  // 200 newer unread files now come first, so the refresh's read of the folder's first 200 files leaves Report one out.
+  state.pages = [...state.pages, ...Array.from({ length: 200 }, (_, index) => folderPage(
+    `n${index}`, 'source', `New report ${index}`, `reports/new-${index}.md`, { read_at: null, updated_at: '2026-12-10T12:00:00Z' },
+  ))];
+  const reads = listReads();
+  act(() => Stream.instances[0].event('auth', 8));
+  await waitFor(() => expect(listReads()).toBeGreaterThan(reads));
+  await settle();
+  expect(screen.getByRole('heading', { name: 'Report one' })).toBeInTheDocument();
+  expect(screen.getByText('Report passage')).toBeInTheDocument();
+});
+
 it('moves an archived folder page to Archived and out of its folder at once', async () => {
   const user = userEvent.setup();
   fixture(notesFolder());
