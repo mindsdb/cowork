@@ -122,6 +122,20 @@ describe('ClaudeTrustWaitQuestion', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("shows nothing until the Project's folders are read, so no Save can start the agent before they show", async () => {
+    let answer!: (response: Response) => void;
+    vi.mocked(globalThis.fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { answer = resolve; }));
+    show();
+    await waitFor(() => expect(answer).toBeDefined());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    answer(Response.json({
+      project_id: 'p1', targets: [{ kind: 'repository', target: 'anton-1', name: 'mindsdb/anton', folder: '/Users/me/code/anton', library: false }],
+      answers: [],
+    }));
+    const dialog = await screen.findByRole('dialog', { name: TITLE });
+    expect(within(dialog).getByRole('button', { name: SAVE })).toBeDisabled();
+  });
+
   it("says the Project's folders couldn't be read, with Save off", async () => {
     vi.mocked(globalThis.fetch).mockResolvedValue(new Response('down', { status: 503 }));
     show();
