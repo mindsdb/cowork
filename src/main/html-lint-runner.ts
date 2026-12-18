@@ -79,6 +79,14 @@ export interface LintOverlap {
   b: string;
 }
 
+/** What html_lint.py passes besides the target. */
+export interface HtmlLintOptions {
+  /** ANTON_HTML_LINT_HTTP_ONLY: the target is an http(s) URL and the page stays on the web. */
+  httpOnly?: boolean;
+  /** ANTON_HTML_LINT_SCOPE: the URL prefix failures count under, when not the target's whole origin. */
+  scope?: string;
+}
+
 /** The JSON blob between the markers. Key order matches anton's runner. */
 export interface HtmlLintResult {
   consoleErrors: LintConsoleError[];
@@ -272,7 +280,7 @@ const OVERLAP_CHECK = `(() => {
  * process registers; the app itself (app.ts) registers none. The promise
  * settles once the window and its listeners are in place; the run ends with
  * `app.exit`. */
-export function startHtmlLintRunner(targetPath: string): Promise<void> {
+export function startHtmlLintRunner(targetPath: string, { httpOnly = false, scope }: HtmlLintOptions = {}): Promise<void> {
   app.disableHardwareAcceleration();
   protocol.registerSchemesAsPrivileged([
     { scheme: LINT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
@@ -288,9 +296,9 @@ export function startHtmlLintRunner(targetPath: string): Promise<void> {
      * origin for a file, so a root-absolute reference that misses the page's
      * folder counts as well; the origin for a URL (the backend serves both the
      * page and its /api/*, so a failing route counts as the page's own
-     * problem). */
+     * problem), or the scope html_lint.py names. */
     const isUrl = /^https?:\/\//i.test(targetPath);
-    let targetDirUrl = isUrl ? new URL(targetPath).origin : LINT_ORIGIN;
+    let targetDirUrl = isUrl ? (scope || new URL(targetPath).origin) : LINT_ORIGIN;
     if (!targetDirUrl.endsWith('/')) targetDirUrl += '/';
 
     const win = new BrowserWindow({
@@ -313,6 +321,17 @@ export function startHtmlLintRunner(targetPath: string): Promise<void> {
     win.webContents.session.setPermissionCheckHandler(() => false);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.session.on('will-download', (event) => event.preventDefault());
+
+    if (httpOnly) {
+      /* Artifact files are available only through the host's checked HTTP
+       * origin. Keep every frame there or on the web, including server redirects. */
+      const restrictNavigation = (event: { url: string; preventDefault: () => void }) => {
+        if (!/^https?:\/\//i.test(event.url)) event.preventDefault();
+      };
+      win.webContents.on('will-navigate', restrictNavigation);
+      win.webContents.on('will-frame-navigate', restrictNavigation);
+      win.webContents.on('will-redirect', restrictNavigation);
+    }
 
     const hardTimeout = setTimeout(() => emitAndExit(result), HARD_TIMEOUT_MS);
 
@@ -354,7 +373,11 @@ export function startHtmlLintRunner(targetPath: string): Promise<void> {
       try {
         url = new URL(details.url);
       } catch {
-        callback({});
+        callback(httpOnly ? { cancel: true } : {});
+        return;
+      }
+      if (httpOnly && !['http:', 'https:', 'ws:', 'wss:', 'data:', 'blob:', 'about:'].includes(url.protocol)) {
+        callback({ cancel: true });
         return;
       }
       const isLocal = url.protocol === 'file:' || url.protocol === `${LINT_SCHEME}:`;

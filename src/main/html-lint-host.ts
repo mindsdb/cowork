@@ -15,6 +15,8 @@ import { startHtmlLintRunner } from './html-lint-runner';
 
 const TARGET_ENV = 'ANTON_HTML_LINT_TARGET';
 const RUNNER_ENV = 'ANTON_HTML_LINT_RUNNER';
+const HTTP_ONLY_ENV = 'ANTON_HTML_LINT_HTTP_ONLY';
+const SCOPE_ENV = 'ANTON_HTML_LINT_SCOPE';
 const PROFILE_PREFIX = 'cowork-html-lint-';
 const STALE_PROFILE_MS = 60 * 60 * 1000;
 
@@ -30,8 +32,12 @@ type LintRunner = { kind: 'bundled' } | { kind: 'script'; path: string };
  * (`lint_html`). */
 function isLintTarget(target: string | undefined): target is string {
   if (!target) return false;
-  if (/^https?:\/\//i.test(target)) return URL.canParse(target);
+  if (isUrl(target)) return URL.canParse(target);
   return path.isAbsolute(target) && isRegularFile(target);
+}
+
+function isUrl(value: string): boolean {
+  return /^https?:\/\//i.test(value);
 }
 
 /* Follows a link, as the runner's realpath of the target does. A path the
@@ -80,6 +86,17 @@ export function runHtmlLint({ packaged }: HtmlLintHostOptions): void {
     refuse(`${TARGET_ENV} must be an http(s) URL or an absolute path to an existing file`);
     return;
   }
+  /* html_lint.py sends a sandboxed session's page over HTTP only, so a file target there is a caller bug. */
+  const httpOnly = process.env[HTTP_ONLY_ENV] === '1';
+  if (httpOnly && !isUrl(target)) {
+    refuse(`${HTTP_ONLY_ENV}=1 needs an http(s) URL in ${TARGET_ENV}`);
+    return;
+  }
+  const scope = process.env[SCOPE_ENV] || undefined;
+  if (scope !== undefined && !(isUrl(scope) && URL.canParse(scope))) {
+    refuse(`${SCOPE_ENV} must be an http(s) URL`);
+    return;
+  }
   const runner = pickRunner(packaged);
   if (!runner) {
     refuse(`${RUNNER_ENV} must be an absolute path to an existing script`);
@@ -98,7 +115,7 @@ export function runHtmlLint({ packaged }: HtmlLintHostOptions): void {
   startCrashReporter();
 
   if (runner.kind === 'bundled') {
-    startHtmlLintRunner(target).catch((error: unknown) => {
+    startHtmlLintRunner(target, { httpOnly, scope }).catch((error: unknown) => {
       process.stderr.write(`html-lint: runner failed: ${String(error)}\n`);
       app.exit(1);
     });

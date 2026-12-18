@@ -92,7 +92,7 @@ describe('runHtmlLint: which runner runs', () => {
 
     runHtmlLint({ packaged: true });
 
-    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith(page);
+    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith(page, { httpOnly: false, scope: undefined });
     expect(loadsOfEnvRunner()).toBe(0);
     expect(appMock.exit).not.toHaveBeenCalled();
     /* The profile still moves before the runner opens a window. */
@@ -115,7 +115,19 @@ describe('runHtmlLint: which runner runs', () => {
 
     runHtmlLint({ packaged: true });
 
-    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:8123/index.html');
+    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:8123/index.html', { httpOnly: false, scope: undefined });
+  });
+
+  it('passes on the HTTP-only switch and the scope html_lint.py sets', () => {
+    vi.stubEnv('ANTON_HTML_LINT_TARGET', 'http://127.0.0.1:8123/k3y/reports/page.html');
+    vi.stubEnv('ANTON_HTML_LINT_HTTP_ONLY', '1');
+    vi.stubEnv('ANTON_HTML_LINT_SCOPE', 'http://127.0.0.1:8123/k3y/reports/');
+
+    runHtmlLint({ packaged: true });
+
+    expect(startHtmlLintRunnerMock).toHaveBeenCalledExactlyOnceWith(
+      'http://127.0.0.1:8123/k3y/reports/page.html', { httpOnly: true, scope: 'http://127.0.0.1:8123/k3y/reports/' },
+    );
   });
 
   it('requires the script ANTON_HTML_LINT_RUNNER names in an unpackaged run', () => {
@@ -147,8 +159,11 @@ describe('runHtmlLint: refused targets', () => {
     { name: 'a folder', target: () => fs.mkdtempSync(path.join(tmpState.dir, 'site-')) },
     { name: 'a URL that does not parse', target: () => 'http://' },
     { name: 'a scheme other than http(s)', target: () => 'javascript:alert(1)' },
-  ])('refuses $name before a profile or a runner, packaged or not', ({ target }) => {
+    { name: 'a file when only HTTP is allowed', target: writePage, env: { ANTON_HTML_LINT_HTTP_ONLY: '1' }, says: 'ANTON_HTML_LINT_HTTP_ONLY' },
+    { name: 'a scope that is not an http(s) URL', target: () => 'http://127.0.0.1:8123/page.html', env: { ANTON_HTML_LINT_SCOPE: 'file:///tmp/' }, says: 'ANTON_HTML_LINT_SCOPE' },
+  ])('refuses $name before a profile or a runner, packaged or not', ({ target, env = {}, says = 'ANTON_HTML_LINT_TARGET' }) => {
     vi.stubEnv('ANTON_HTML_LINT_TARGET', target());
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
     vi.stubEnv('ANTON_HTML_LINT_RUNNER', writeEnvRunner());
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 
@@ -157,7 +172,7 @@ describe('runHtmlLint: refused targets', () => {
     }
 
     expect(appMock.exit.mock.calls).toEqual([[2], [2]]);
-    expect(String(stderr.mock.calls[0][0])).toContain('ANTON_HTML_LINT_TARGET');
+    expect(String(stderr.mock.calls[0][0])).toContain(says);
     expect(startHtmlLintRunnerMock).not.toHaveBeenCalled();
     expect(loadsOfEnvRunner()).toBe(0);
     expect(appMock.setPath).not.toHaveBeenCalled();

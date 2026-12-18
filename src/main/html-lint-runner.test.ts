@@ -353,6 +353,19 @@ describe('startHtmlLintRunner: the output html_lint.py parses', () => {
     expect(extractResult(printed())).toMatchObject({ overlaps: [] });
   });
 
+  it('counts failures under the scope html_lint.py names, not the whole origin', async () => {
+    const origin = 'http://127.0.0.1:8123/';
+    await startHtmlLintRunner(`${origin}k3y/reports/page.html`, { httpOnly: true, scope: `${origin}k3y/reports/` });
+    const webRequest = window().webContents.session.webRequest;
+    webRequest.completed?.({ url: `${origin}k3y/reports/chart.js`, statusCode: 404 });
+    webRequest.completed?.({ url: `${origin}k3y/other/x.js`, statusCode: 404 });
+    await settle();
+
+    expect(findingsFromResult(extractResult(printed())!)).toEqual([
+      { kind: 'failed_request', detail: `${origin}k3y/reports/chart.js — HTTP 404` },
+    ]);
+  });
+
   it('reports a renderer crash at once', async () => {
     await startHtmlLintRunner(page);
     window().webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 133 });
@@ -387,8 +400,8 @@ describe('startHtmlLintRunner: the output html_lint.py parses', () => {
 });
 
 describe('startHtmlLintRunner: network policy', () => {
-  async function decide(target: string, url: string, method: string) {
-    await startHtmlLintRunner(target);
+  async function decide(target: string, url: string, method: string, options = {}) {
+    await startHtmlLintRunner(target, options);
     const callback = vi.fn();
     window().webContents.session.webRequest.beforeRequest?.({ url, method }, callback);
     return callback;
@@ -428,6 +441,40 @@ describe('startHtmlLintRunner: network policy', () => {
     { name: 'a URL that does not parse', url: 'not a url', method: 'POST', expected: {} },
   ])('served page: $name', async ({ url, method, expected }) => {
     expect(await decide('http://127.0.0.1:8123/index.html', url, method)).toHaveBeenCalledExactlyOnceWith(expected);
+  });
+
+  /* Over HTTP only, the page reaches nothing but the web and in-page data. */
+  it.each([
+    { name: 'a file:// URL', url: 'file:///etc/hosts', method: 'GET', expected: { cancel: true } },
+    { name: 'the lint scheme', url: `${PAGE_DIR_URL}page.html`, method: 'GET', expected: { cancel: true } },
+    { name: 'a URL that does not parse', url: 'not a url', method: 'GET', expected: { cancel: true } },
+    { name: 'a data: URL', url: 'data:text/plain,x', method: 'GET', expected: {} },
+    { name: 'a blob: URL', url: 'blob:http://127.0.0.1:8123/0b7c', method: 'GET', expected: {} },
+    { name: 'its own origin', url: 'http://127.0.0.1:8123/k3y/app.js', method: 'GET', expected: {} },
+    { name: 'an external GET', url: 'https://api.example.test/items', method: 'GET', expected: {} },
+  ])('HTTP only: $name', async ({ url, method, expected }) => {
+    const callback = await decide('http://127.0.0.1:8123/k3y/page.html', url, method, { httpOnly: true });
+    expect(callback).toHaveBeenCalledExactlyOnceWith(expected);
+  });
+
+  it.each([
+    { event: 'will-navigate', url: 'file:///etc/hosts', stopped: true },
+    { event: 'will-frame-navigate', url: 'file:///etc/hosts', stopped: true },
+    { event: 'will-redirect', url: `${PAGE_DIR_URL}page.html`, stopped: true },
+    { event: 'will-navigate', url: 'https://example.test/', stopped: false },
+  ])('HTTP only: $event to $url is stopped: $stopped', async ({ event, url, stopped }) => {
+    await startHtmlLintRunner('http://127.0.0.1:8123/k3y/page.html', { httpOnly: true });
+    const navigation = { url, preventDefault: vi.fn() };
+
+    window().webContents.emit(event, navigation);
+
+    expect(navigation.preventDefault).toHaveBeenCalledTimes(stopped ? 1 : 0);
+  });
+
+  it('leaves navigation alone when not HTTP only', async () => {
+    await startHtmlLintRunner(page);
+
+    expect(window().webContents.listeners['will-navigate']).toBeUndefined();
   });
 });
 
