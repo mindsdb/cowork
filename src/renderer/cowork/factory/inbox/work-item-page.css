@@ -167,7 +167,9 @@
   display: none;
 }
 /* The session window fills its column, 14px under the rule and on the 22px
-   gutter, and scrolls inside itself. */
+   gutter, and scrolls inside itself. With no session, the column scrolls
+   the Start card or the Draft's frame in its place, so a tall one keeps its
+   Start in reach. */
 .factory-wi__session {
   display: flex;
   grid-area: left;
@@ -175,6 +177,8 @@
   gap: 12px;
   min-width: 0;
   min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 14px 22px 18px;
 }
 /* The tab's body: its panel is 18px down from the rule, scrolls on its own,
@@ -339,13 +343,6 @@
    of them holds anything. */
 .factory-wi__waits:not(:has(> :not(:empty))) {
   display: none;
-}
-/* An ask's kind, in a column 64px wide, as the boards draw it, widening for
-   a longer word up to the 84px other ask rows give it. */
-.factory-wi__waits .factory-ask-row__kind {
-  width: auto;
-  min-width: 64px;
-  max-width: 84px;
 }
 .factory-wi__right {
   display: flex;
@@ -569,7 +566,9 @@
 /* Under 900px of page, one column that scrolls as one, in the page's own
    order: the session window or the tab's body, then the side. The session
    window keeps a height to draw in, and takes the page's height on Terminal
-   and Chat. This block follows the rules it changes, so it wins over them. */
+   and Chat; with no session, the column is as tall as the Start card or the
+   line in its place. This block follows the rules it changes, so it wins
+   over them. */
 @container factory-wi (width < 900px) {
   .factory-wi__body {
     display: flex;
@@ -578,6 +577,10 @@
   }
   .factory-wi__session {
     flex: none;
+    height: auto;
+    overflow: visible;
+  }
+  .factory-wi__session:has(> .factory-wi-session) {
     height: min(640px, 70vh);
   }
   .factory-wi:is([data-tab="terminal"], [data-tab="chat"]) .factory-wi__session {

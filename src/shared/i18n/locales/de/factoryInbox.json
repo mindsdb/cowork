@@ -853,8 +853,8 @@
     "stepsOf": "Schritte von {stage}",
     "doneSteps": "{count, plural, one {# Schritt} other {# Schritte}}",
     "doneStepsLabel": "{count, plural, one {# Schritt erledigt} other {# Schritte erledigt}}",
-    "openAsk": "{step} braucht dich. Antworten öffnen.",
-    "openSignOff": "{step} braucht dich. Zur Freigabe."
+    "openAsk": "{step} braucht Sie. Antworten öffnen.",
+    "openSignOff": "{step} braucht Sie. Zur Freigabe."
   },
   "session": {
     "label": "Sitzung von {agent}"

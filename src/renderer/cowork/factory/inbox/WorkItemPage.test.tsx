@@ -349,6 +349,35 @@ describe("the work item page in Linear's layout", () => {
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Due date' })).toBeVisible());
   });
 
+  it.each(['priority', 'due'] as const)('goes to Overview from the Chat tab for the %s key, and opens its editor', async action => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    let keys: WorkItemActions = {};
+    function Keys() {
+      keys = useWorkItemActions();
+      return null;
+    }
+    const state = snapshot({ work_items: [workItem(12, { id: ID, title: 'Add retry to the sync job' })] });
+    render(<FactoryWorkItemActions><Keys />
+      <WorkItemPage entry={buildEntries(state)[0]} titleOf={() => undefined} models={undefined} navigationActive />
+    </FactoryWorkItemActions>);
+    await user.click(screen.getByRole('tab', { name: 'Chat' }));
+    expect(screen.getByRole('article')).toHaveAttribute('data-tab', 'chat');
+    act(() => keys[action]?.(ID));
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('article')).toHaveAttribute('data-tab', 'overview');
+    if (action === 'priority') expect(await screen.findAllByRole('menuitemradio')).toHaveLength(5);
+    else await waitFor(() => expect(screen.getByRole('dialog', { name: 'Due date' })).toBeVisible());
+  });
+
+  /* The session's terminal takes focus only while the page's pane holds it. */
+  it.each([[false, false], [true, true], [undefined, true]] as const)(
+    "passes navigationActive %s to the session window as focused %s",
+    (navigationActive, focused) => {
+      page({ navigationActive });
+      expect(vi.mocked(WorkItemSession).mock.lastCall?.[0]).toMatchObject({ focused, active: true });
+    },
+  );
+
   it('keeps an answer typed in an ask while the user looks at Activity', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page({ asks: <label>Note<input /></label> });
@@ -634,8 +663,8 @@ describe("the work item page in Linear's layout", () => {
     const onOpenPage = vi.fn();
     const view = page({ onOpenPage }, { notes_page_id: 'note' }, [planAsk], 1, writes([]));
     let card = (await screen.findByText('Retry the sync job.')).closest('section') as HTMLElement;
-    /* The description card and the open editor each list the versions, so the first reads are settled only once
-       both lists are in. */
+    /* The Description reads the page and its versions, and the Overview's
+       open editor lists the versions too, each on its own clock. */
     await waitFor(() => expect([...noteReads].sort()).toEqual(['page', 'versions', 'versions']));
     expect(card.querySelector('strong')).toBeNull();
 
