@@ -131,10 +131,12 @@ describe('TASK_MODES data', () => {
   it('adds no instruction when a placed example is replaced by the person\'s own request', () => {
     // Every example of every mode, plain or not: what was sent is the person's
     // request, not the example's, so the mode's line would describe a request
-    // they did not make.
+    // they did not make. A mode's `rule` is a limit that fits any request, so
+    // it alone stays.
     for (const mode of TASK_MODES.filter((m) => m.instruction)) {
+      const text = mode.rule ? `plan a birthday party\n\n${mode.rule}` : 'plan a birthday party';
       for (const sample of mode.samples) {
-        expect(modeMessage(mode, 'plan a birthday party', sample)).toEqual({ text: 'plan a birthday party', modeLine: 'replaced_example' });
+        expect(modeMessage(mode, 'plan a birthday party', sample)).toEqual({ text, modeLine: 'replaced_example' });
       }
     }
   });
@@ -211,6 +213,36 @@ describe('TASK_MODES data', () => {
       'Turn meeting notes into action items',
       'Make a study guide from course material',
     ].sort());
+  });
+
+  describe('Email asks before sending anything the person asked for', () => {
+    const email = TASK_MODES.find((m) => m.id === 'email');
+    const ask = 'Before sending any email, show it to me and ask me first.';
+
+    it('adds it after the instruction to a request typed in Email', () => {
+      expect(email.rule).toBe(ask);
+      const typed = 'Thank the three clients I met this week and send it to them.';
+      expect(modeMessage(email, typed)).toEqual({ text: `${typed}\n\nWrite the emails. ${ask}`, modeLine: 'appended' });
+    });
+
+    it('keeps it when a placed example was rewritten into their own request, where the instruction is left off', () => {
+      const leads = email.samples[0];
+      const rewritten = 'Email my five newest leads and send each one a hello.';
+      expect(modeMessage(email, rewritten, leads)).toEqual({ text: `${rewritten}\n\n${ask}`, modeLine: 'replaced_example' });
+    });
+
+    it('leaves an example sent as written alone, which already says not to send', () => {
+      email.samples.forEach((sample) => {
+        expect(modeMessage(email, sample.prompt, sample)).toEqual({ text: sample.prompt, modeLine: 'example' });
+      });
+      email.samples.slice(0, 3).forEach((sample) => expect(sample.prompt).toMatch(/Don't send anything\.$/));
+    });
+
+    it('is Email\'s alone', () => {
+      expect(TASK_MODES.filter((m) => m.rule).map((m) => m.id)).toEqual(['email']);
+      const slides = TASK_MODES.find((m) => m.id === 'slides');
+      expect(composeModeMessage(slides, 'my own deck')).toBe(`my own deck\n\n${slides.instruction}`);
+    });
   });
 
   it('composeModeMessage skips the instruction for an untouched sample prompt (no doubled signal)', () => {

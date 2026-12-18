@@ -35,6 +35,12 @@
 // {start}. On a phone, where Home shows the starts, `phoneFallback` takes its
 // place.
 //
+// `rule` (optional) is a line that goes with every request the person writes
+// under the mode, after `instruction`, and also when that line is left off
+// because they rewrote a placed example. It is a limit, not a description of
+// the request, so it fits whatever they asked. An example sent as written
+// doesn't get it: the example sets its own limits.
+//
 // `next` (optional, on a sample) names the next step its result offers in
 // place of the person's own data (nextSteps.js NEXT_STEP).
 //
@@ -226,6 +232,7 @@ export const TASK_MODES = [
     icon: 'mail',
     placeholder: 'Who are you writing to, and why?',
     instruction: 'Write the emails.',
+    rule: 'Before sending any email, show it to me and ask me first.',
     samplesVariant: 'rows',
     arrivals: {
       prospecting: { sample: NEW_LEADS, heading: 'See your next customers found for you' },
@@ -529,6 +536,22 @@ export function resemblesSample(sample, text) {
     request they did not make), or `example` (the text is an example, which
     already says what it wants). `modeLine` is null when no mode applies. */
 export function modeMessage(mode, text, pickedSample) {
+  const out = modeMessageWithoutRule(mode, text, pickedSample);
+  if (!mode?.rule || out.modeLine === 'example') return out;
+  const line = out.modeLine === 'appended' ? ' ' : '\n\n';
+  return { ...out, text: `${out.text}${line}${mode.rule}` };
+}
+
+/** What a mode adds after the person's text, in each form modeMessage can
+    add it, longest first, so a reader can take the app's words off again. */
+export function modeTails(mode) {
+  if (!mode?.instruction) return [];
+  const tails = [`\n\n${mode.instruction}`];
+  if (mode.rule) tails.unshift(`\n\n${mode.instruction} ${mode.rule}`, `\n\n${mode.rule}`);
+  return tails;
+}
+
+function modeMessageWithoutRule(mode, text, pickedSample) {
   if (!mode || !mode.instruction) return { text, modeLine: null };
   // A placed example takes the line only while it is all still there: the
   // person added text before or after it, nothing else. An edit inside it, a
