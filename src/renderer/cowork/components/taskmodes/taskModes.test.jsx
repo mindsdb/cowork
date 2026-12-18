@@ -59,7 +59,7 @@ describe('TASK_MODES data', () => {
 
   it('opens each email link on an example that needs no file or connection, and works on nothing real', () => {
     const email = TASK_MODES.find((m) => m.id === 'email');
-    expect(Object.keys(email.arrivals).sort()).toEqual(['campaign', 'followups', 'prospecting']);
+    expect(Object.keys(email.arrivals).sort()).toEqual(['follow-ups', 'marketing', 'prospecting']);
     for (const { sample } of Object.values(email.arrivals)) {
       expect(sample.ownData).toBe(false);
       expect(sample.next).toBeTruthy();

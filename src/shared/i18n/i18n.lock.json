@@ -56167,7 +56167,7 @@
       "text": "822fb37dba29"
     }
   },
-  "chat:taskModes.email.arrivals.campaign.heading": {
+  "chat:taskModes.email.arrivals.marketing.heading": {
     "de": {
       "from": "9b61ef9f9dbf",
       "text": "19e5118cb8ee"
@@ -56201,7 +56201,7 @@
       "text": "bb0c63a86d67"
     }
   },
-  "chat:taskModes.email.arrivals.followups.heading": {
+  "chat:taskModes.email.arrivals.follow-ups.heading": {
     "de": {
       "from": "f7cdfcfa3b69",
       "text": "f203b462986d"

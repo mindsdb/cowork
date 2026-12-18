@@ -236,8 +236,8 @@ export const TASK_MODES = [
     samplesVariant: 'rows',
     arrivals: {
       prospecting: { sample: NEW_LEADS, heading: 'See your next customers found for you' },
-      campaign: { sample: LAUNCH_EMAILS, heading: 'See a whole email campaign written for you' },
-      followups: { sample: UNANSWERED_EMAILS, heading: 'See which emails need a follow-up' },
+      marketing: { sample: LAUNCH_EMAILS, heading: 'See a whole email campaign written for you' },
+      'follow-ups': { sample: UNANSWERED_EMAILS, heading: 'See which emails need a follow-up' },
     },
     samples: [
       NEW_LEADS,
