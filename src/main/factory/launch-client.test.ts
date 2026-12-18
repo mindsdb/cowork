@@ -432,6 +432,9 @@ describe('parseGoCheckAnswer', () => {
     ['Library folder type', { library_folders: [7] }],
     ['Library folders', { library_folders: null }],
     ['missing library_folders', { library_folders: undefined }],
+    ['plan_approved type', { plan_approved: 'yes' }],
+    ['plan approval without the go’s ask-first selection', { plan_approved: true, flow_agent: 'build' }],
+    ['plan approval for an agent other than a Build part', { plan_approved: true, ask_first: true, flow_agent: 'review' }],
     ['read folder', { read_folders: ['relative/images'] }],
     ['read folder with a NUL', { read_folders: ['/Users/me/alpha/ima\u0000ges'] }],
     ['read folder type', { read_folders: [7] }],
@@ -439,6 +442,14 @@ describe('parseGoCheckAnswer', () => {
     ['read folder count', { read_folders: Array.from({ length: 5 }, (_, i) => `/Users/me/p${i}/images`) }],
   ])('refuses a bad %s', (_field, override) => {
     expect(parseGoCheckAnswer({ ...yes(), ...override }, SESSION)).toBeNull();
+  });
+
+  it('takes a Build part’s plan approval under Ask in the Inbox, and leaves a false one out', () => {
+    const part = { ...yes(), flow_agent: 'build', ask_first: true, plan_approved: true };
+    expect(parseGoCheckAnswer(part, SESSION)).toMatchObject({ ask_first: true, plan_approved: true });
+    expect(parseGoCheckAnswer({ ...part, plan_approved: false }, SESSION)).not.toHaveProperty('plan_approved');
+    expect(parseGoCheckAnswer({ ...yes(), harness: 'codex_tab', launch_mode: null, model: 'gpt-6-astra', effort: 'ultra',
+      flow_agent: 'build', ask_first: true, plan_approved: true }, SESSION, 'codex_tab')).toBeNull();
   });
 
   it("takes every Project's Library folder on this desktop in the sidecar's order", () => {
@@ -1317,14 +1328,23 @@ describe('a Codex tab’s answers', () => {
   it.each([
     ['start_line', { start_line: 'Start.' }],
     ['trust_step', { trust_step: true }],
-    ['ask_first', { ask_first: true }],
     ['effort', { effort: 'ultra' }],
     ['null harness_session_id', { harness_session_id: null }],
     ['non-v4 harness_session_id', { harness_session_id: CODEX_ID }],
     ['pick_hint', { pick_hint: 'Start.' }],
-    ['plan_approved', { plan_approved: true }],
+    ['ask_first type', { ask_first: 'yes' }],
+    ['plan_approved type', { plan_approved: 'yes' }],
+    ['plan approval without the go’s ask-first selection', { plan_approved: true }],
+    ['plan approval for a non-writer', { plan_approved: true, ask_first: true, flow_agent: 'start_work' }],
   ])('refuses a Claude relaunch that carries a Codex %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
+  });
+
+  it('takes a Claude relaunch’s ask-first selection, and a writer’s plan approval under it', () => {
+    for (const answer of [
+      relaunched({ ask_first: true }), relaunched({ ask_first: true, flow_agent: 'start_work' }),
+      ...(['build', 'debug', 'review'] as const).map((flowAgent) => relaunched({ flow_agent: flowAgent, ask_first: true, plan_approved: true })),
+    ]) expect(parseRelaunchAnswer(answer, SESSION)).toEqual(answer);
   });
 
   it('reads a restorable Codex row, and refuses a row with no harness', () => {

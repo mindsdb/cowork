@@ -388,6 +388,10 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (typeof b.start_line !== 'string' || typeof b.memory_md !== 'string') return null;
   if (!memoryFolderOrNull(b.auto_memory_directory)) return null;
   if (b.ask_first !== undefined && typeof b.ask_first !== 'boolean') return null;
+  if (b.plan_approved !== undefined && typeof b.plan_approved !== 'boolean') return null;
+  /* The sidecar approves a part's edits only for a Claude Code Build part
+     that asks first in the Inbox. */
+  if (b.plan_approved === true && (b.ask_first !== true || b.flow_agent !== 'build' || harness !== 'claude_code')) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
   if (b.start_line_without_plugin != null && typeof b.start_line_without_plugin !== 'string') return null;
@@ -404,6 +408,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     name: b.name,
     ...workItem,
     ...(b.ask_first === true && { ask_first: true }),
+    ...(b.plan_approved === true && { plan_approved: true }),
     harness,
     launch_mode: launchMode,
     ...(typeof b.project_id === 'string' && { project_id: b.project_id }),
@@ -579,7 +584,9 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (!isSessionId(b.harness_session_id) || typeof b.ultracode !== 'boolean' || !stringOrNull(b.resume_model)) return null;
     if (!harnessOffers(effort) || !harnessOffers(resumeEffort)) return null;
     if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
-    if (startLine !== null || trustStep || askFirst || planApproved || pickHint !== null) return null;
+    if (startLine !== null || trustStep || pickHint !== null) return null;
+    /* The sidecar sends an approved plan only for a writer whose go asked first in the Inbox. */
+    if (planApproved && (!askFirst || !writesCode(b.flow_agent))) return null;
     const heldPlanGo = parseHeldPlanGo(b.held_plan_go);
     return {
       ...fields, harness: 'claude_code', ...(b.launch_mode != null && { launch_mode: launchMode }),
@@ -587,7 +594,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
       ...(typeof b.project_id === 'string' && { project_id: b.project_id }), harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
       resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
       permission_mode: b.permission_mode, ...(heldPlanGo && { held_plan_go: heldPlanGo }),
-      start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
+      start_line: null, trust_step: false, ask_first: askFirst, plan_approved: planApproved, pick_hint: null,
     };
   }
   if (b.harness !== 'codex_tab' || !conversationIdOrNull(b.harness, b.harness_session_id)) return null;

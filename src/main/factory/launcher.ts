@@ -80,7 +80,9 @@ import { buildRelaunchArgs } from './resume-args';
 import type { AgentRestart, HeldGoStart } from './plan-restart';
 import type { TranscriptMode } from './transcript-mode';
 import { screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
-import { agentConfigCheck, buildSessionSettings, memoryFolderReachesConfig, type SessionTelemetry } from './session-settings';
+import {
+  agentConfigCheck, buildSessionSettings, memoryFolderReachesConfig, worktreeEditRules, type SessionTelemetry,
+} from './session-settings';
 import { TerminalBuffer } from './terminal-buffer';
 import { mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
@@ -877,6 +879,21 @@ interface SessionFilesRequest {
   /* The folders the agent reads and never writes, as the answer names them. */
   readonly readFolders: readonly string[];
   readonly pluginSkills: readonly PluginSkill[];
+  /* The answer's ask_first. */
+  readonly askFirst: boolean;
+  /* The worktrees whose edits the user's plan approval allows: the writer's
+     working folder when a worktree route made it, and its other worktrees,
+     once the answer's plan_approved says the user approved its plan. Empty
+     otherwise, and always for a Project's own folder, which is the user's
+     checkout. */
+  readonly approvedWorktrees: readonly string[];
+}
+
+/* The worktrees a writer edits in (cowork-server's writer_worktrees()): its
+   working folder when a worktree route made it, and the worktrees of the
+   other repositories it reaches with --add-dir. */
+function writerWorktrees(cwd: string, worktree: string | null, extraDirs: readonly string[]): string[] {
+  return [...(worktree !== null ? [cwd] : []), ...extraDirs];
 }
 
 /* What a Codex go decides before the go check. The spawn reads
@@ -1827,6 +1844,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       telemetry,
       ultracodeInSettings: request.ultracode === 'settings',
       autoMemoryDirectory: reachesConfig ? null : memoryFolder,
+      askFirst: request.askFirst,
+      editRules: await worktreeEditRules(request.approvedWorktrees),
       readFolders: request.readFolders,
     });
     return {
@@ -2509,6 +2528,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           autoMemoryDirectory: answer.auto_memory_directory,
           readFolders: answer.read_folders,
           pluginSkills,
+          askFirst: answer.ask_first === true,
+          approvedWorktrees: answer.plan_approved === true ? writerWorktrees(working.path, working.worktreeId, extraDirs) : [],
         });
         const paths = sessionFilePaths(folder);
         const written = await deps.writeFolder(paths, files.contents);
@@ -3291,6 +3312,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         autoMemoryDirectory: answer.auto_memory_directory,
         readFolders: answer.read_folders,
         pluginSkills,
+        askFirst: answer.ask_first,
+        approvedWorktrees: answer.plan_approved && (intent === 'restore' || intent === 'resume')
+          ? writerWorktrees(answer.cwd, answer.worktree, answer.extra_dirs) : [],
       });
       const paths = sessionFilePaths(folder);
       const rewritten = await deps.rewriteFolder(paths, files.contents);

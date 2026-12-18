@@ -8,7 +8,7 @@ import { LAYERED_SKILL, SKILL_SCRIPT, refusedFiles, unsafeSkillMessage } from '.
 import { buildAskRules } from './ask-rules';
 import { buildClaudeArgs } from './launch-args';
 import { buildRelaunchArgs } from './resume-args';
-import { buildSessionSettings } from './session-settings';
+import { buildSessionSettings, NO_EDIT_RULES } from './session-settings';
 import { COWORK_MCP_SERVER, type PluginSkill } from '../../shared/factory-contract';
 import {
   COWORK_PLUGIN_NAME,
@@ -130,7 +130,7 @@ describe('writeSessionFolder', () => {
         asks: { rules: buildAskRules([]), readGate: null },
         telemetry: { choice: 'cowork', sidecarPort: 47_831, token: tokens.telemetry },
         ultracodeInSettings: false,
-        autoMemoryDirectory: null,
+        autoMemoryDirectory: null, askFirst: false, editRules: NO_EDIT_RULES,
         readFolders: [],
       }),
       mcpConfig: buildMcpConfig(home, folder),
@@ -320,7 +320,7 @@ describe('rewriteSessionFolder', () => {
         asks: { rules: buildAskRules([]), readGate: null },
         telemetry: { choice: 'cowork', sidecarPort: port, token: tokens.telemetry },
         ultracodeInSettings: false,
-        autoMemoryDirectory: null,
+        autoMemoryDirectory: null, askFirst: false, editRules: NO_EDIT_RULES,
         readFolders: [],
       }),
       mcpConfig: buildMcpConfig(home, folder),
@@ -512,7 +512,7 @@ describe('rewriteSessionFolder', () => {
       const settings = buildSessionSettings({
         accountHome: home, sessionFolder: paths().folder, claudeVersion: '2.1.335', asks: { rules: buildAskRules([]), readGate: null },
         telemetry: { choice: 'cowork', sidecarPort: 51_002, token: tokens.telemetry }, ultracodeInSettings: args.ultracode === 'settings',
-        autoMemoryDirectory: null,
+        autoMemoryDirectory: null, askFirst: false, editRules: NO_EDIT_RULES,
         readFolders: [],
       });
       expect(await rewriteSessionFolder(paths(), contents(tokens, 51_002, { settings }))).toEqual({ ok: true });

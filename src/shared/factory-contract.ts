@@ -1036,6 +1036,11 @@ export interface GoCheckPick {
      main then passes the agent's Codex recommendation flags. Absent from an
      older sidecar's answer, which means false. */
   readonly ask_first?: boolean;
+  /* A Claude Code Build part's go under Ask in the Inbox, when the user
+     approved the split plan that started it: a part never plans, so its
+     settings get the writer's worktree edit rules at once. Absent from an
+     older sidecar's answer, which means false. */
+  readonly plan_approved?: boolean;
   readonly start_line: string;
   /* memory.md's text, composed by the sidecar: the user's memory, then the
      standards the agent takes. */
@@ -1441,8 +1446,15 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
   readonly held_plan_go?: HeldPlanGo;
   readonly start_line: null;
   readonly trust_step: false;
-  readonly ask_first: false;
-  readonly plan_approved: false;
+  /* The go's Ask in the Inbox. Claude Code resumes its recorded permission
+     flags, so this changes no flag: the session's settings get
+     `useAutoModeDuringPlan: false`, as at the go. */
+  readonly ask_first: boolean;
+  /* The user approved the writer's plan in this conversation, or the split
+     plan that started this Build part, under Ask in the Inbox, and the tab
+     has only been restored or resumed since. The session's settings then
+     get the writer's worktree edit rules (worktreeEditRules). */
+  readonly plan_approved: boolean;
   readonly pick_hint: null;
 }
 

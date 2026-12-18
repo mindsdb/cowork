@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { READ_GATE_COMMAND, buildAskRules, readGate } from './ask-rules';
 import { OBSERVATION_DEADLINE_MS, PLAN_STOP_DEADLINE_MS } from './cowork-hook';
 import {
+  CARVE_OUTS,
   COWORK_ALLOW_RULE,
   HOOK_EVENTS,
   OBSERVATIONAL_HOOK_TIMEOUT_SECONDS,
@@ -23,8 +24,11 @@ import {
   folderReachesAgentConfig,
   hookCommand,
   memoryFolderReachesConfig,
+  NO_EDIT_RULES,
+  RULE_PATH_SPECIALS,
   readFolderRule,
   realPathOfNearest,
+  worktreeEditRules,
   type SessionSettingsInput,
 } from './session-settings';
 
@@ -48,6 +52,8 @@ function input(overrides: Partial<SessionSettingsInput> = {}): SessionSettingsIn
     telemetry: { choice: 'cowork', sidecarPort: 47_831, token: TOKEN },
     ultracodeInSettings: false,
     autoMemoryDirectory: null,
+    askFirst: false,
+    editRules: NO_EDIT_RULES,
     readFolders: [],
     ...overrides,
   };
@@ -258,12 +264,69 @@ describe('buildSessionSettings', () => {
     expect(buildSessionSettings(input())).not.toHaveProperty('autoMemoryDirectory');
   });
 
+  it('turns auto mode off during plan mode only for an agent that asks first in the Inbox', () => {
+    expect(buildSessionSettings(input({ askFirst: true })).useAutoModeDuringPlan).toBe(false);
+    expect(buildSessionSettings(input())).not.toHaveProperty('useAutoModeDuringPlan');
+  });
+
+  it('adds the worktree edit rules after Cowork’s allow rule and the ask rules', () => {
+    const rules = buildAskRules(['linear']);
+    const editRules = { allow: ['Edit(//wt/a/**)'], ask: ['Edit(//wt/a/.git)'] };
+    const settings = buildSessionSettings(input({ asks: { rules, readGate: null }, askFirst: true, editRules }));
+    expect(settings.permissions).toEqual({ allow: [COWORK_ALLOW_RULE, 'Edit(//wt/a/**)'], ask: [...rules, 'Edit(//wt/a/.git)'] });
+  });
+
   it('throws on a port or token desktop main made wrong', () => {
     for (const sidecarPort of [0, 65_536, 1.5, Number.NaN]) {
       expect(() => buildSessionSettings(input({ telemetry: { choice: 'cowork', sidecarPort, token: TOKEN } }))).toThrow();
     }
     for (const token of ['', 'a b', 'tok\nX-Other=1', 'a,b']) {
       expect(() => buildSessionSettings(input({ telemetry: { choice: 'cowork', sidecarPort: 1, token } }))).toThrow();
+    }
+  });
+});
+
+/* Folders and the allow rules they get. cowork-server's
+   tests/factory/test_worktree_edit_rules.py holds the same table for
+   worktree_edit_rules(), so both repositories write the same rule text for
+   the same folder: the approval's hook answer adds the server's, and a
+   relaunch's settings carry these. The folders sit under a root that
+   doesn't exist, so neither side's real path changes them. */
+const RULE_VECTORS: readonly (readonly [readonly string[], readonly string[]])[] = [
+  [['/vectors/wt/cowork'], ['//vectors/wt/cowork/**']],
+  [['/vectors/wt/a b'], ['//vectors/wt/a b/**']],
+  [['/vectors/wt/ünï'], ['//vectors/wt/ünï/**']],
+  [['/vectors/wt/x/../y'], ['//vectors/wt/y/**']],
+  [['/vectors/wt/x', '/vectors/wt/x/'], ['//vectors/wt/x/**']],
+  [['/vectors/wt/one', '/vectors/wt/two'], ['//vectors/wt/one/**', '//vectors/wt/two/**']],
+  [['/vectors/wt/a*b', '/vectors/wt/a?b', '/vectors/wt/a[b]', '/vectors/wt/a\\b', '/vectors/wt/!a',
+    '/vectors/wt/#a', '/vectors/wt/a(b)', '/vectors/wt/a\nb', '/vectors/wt/a\x7fb', '/vectors/wt/trailing ',
+    '/vectors/trailing /wt', 'relative/wt', '', '/'], []],
+];
+const CARVE_OUT_VECTOR = ['//vectors/wt/cowork/.git', '//vectors/wt/cowork/.codex/**', '//vectors/wt/cowork/.agents/**',
+  '//vectors/wt/cowork/.mcp.json'];
+
+describe.skipIf(process.platform === 'win32')('worktreeEditRules', () => {
+  it.each(RULE_VECTORS)('gives %j one allow at its absolute path, or none', async (folders, allow) => {
+    const rules = await worktreeEditRules(folders);
+    expect(rules.allow).toEqual(allow.map((rule) => `Edit(${rule})`));
+    expect(rules.ask).toHaveLength(allow.length * CARVE_OUTS.length);
+  });
+
+  it('keeps the four carve-outs asking inside each allowed folder', async () => {
+    expect((await worktreeEditRules(['/vectors/wt/cowork'])).ask).toEqual(CARVE_OUT_VECTOR.map((rule) => `Edit(${rule})`));
+    expect(RULE_PATH_SPECIALS).toBe('*?[]\\!#()');
+    expect(await worktreeEditRules([])).toEqual(NO_EDIT_RULES);
+  });
+
+  it('names a link’s real folder, so a rule never follows a link elsewhere', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'edit-rules-'));
+    try {
+      mkdirSync(join(root, 'real'));
+      symlinkSync(join(root, 'real'), join(root, 'link'));
+      expect((await worktreeEditRules([join(root, 'link')])).allow).toEqual([`Edit(/${realpathSync(join(root, 'real'))}/**)`]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });
