@@ -237,25 +237,12 @@ button.factory-stage-row__step:focus-visible {
   padding-bottom: 10px;
 }
 
-/* The popovers: the answers under Answer, and the folded steps' list. */
+/* The popovers, in Factory's popover look (.factory-popup in parts.css):
+   the answers under Answer, and the folded steps' list, each scrolling
+   within the room under the row. */
 .factory-stage-row__popup {
-  box-sizing: border-box;
   max-height: var(--available-height, 480px);
   overflow: auto;
-  padding: 6px;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
-  background: var(--surface-2);
-  box-shadow: var(--sh-popup);
-  color: var(--ink);
-  font: 400 13px/1.5 var(--font-sans);
-  outline: none;
-  /* The window is one drag region, so a popup opts out to take its clicks. */
-  -webkit-app-region: no-drag;
-}
-
-body[data-skin="normal"][data-theme="dark"] .factory-stage-row__popup {
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
 .factory-stage-row__answers {
@@ -303,6 +290,14 @@ body[data-skin="normal"][data-theme="dark"] .factory-stage-row__popup {
 }
 .factory-stage-row__cards:empty {
   display: none;
+}
+/* An ask row's kind, a hand-off's Sign-off included, in a column 64px wide,
+   as the boards draw it, widening for a longer word up to the 84px other
+   ask rows give it. */
+.factory-stage-row__cards .factory-ask-row__kind {
+  width: auto;
+  min-width: 64px;
+  max-width: 84px;
 }
 /* With no session, the row is its cards alone, and nothing while none draws. */
 .factory-stage-row[data-mode="none"] .factory-stage-row__cards {

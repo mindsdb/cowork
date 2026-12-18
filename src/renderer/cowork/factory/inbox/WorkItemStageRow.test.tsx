@@ -3,9 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HostedAgentInfo, ResumeResult } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
+import { focusAsk } from '../asks/focusAsk';
 import { agent, ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
 import { WorkItemStageRow, type WorkItemNotification, type WorkItemStageRowProps } from './WorkItemStageRow';
+
+/* The hand-off step's press finds the sign-off card in the row; the test reads what it asked for. */
+vi.mock('../asks/focusAsk', () => ({ focusAsk: vi.fn(() => true) }));
 
 const ID = workItemUuid(12);
 const QUESTION = 'Retry the login test 3 or 5 times in CI?';
@@ -107,6 +111,36 @@ describe('the stage row', () => {
     expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
   });
 
+  /* The notification came before the row asked: the answers open once the
+     agent's question arrives, and a close keeps them closed for the same
+     notification. */
+  it("opens the answers once the row asks, for a notification that came while it worked, and only once", async () => {
+    const notification = { kind: 'work-item', workItemId: ID, askId: question.ask_id } as WorkItemNotification;
+    const quiet = entryOf(working);
+    const asking = { ...quiet, asks: [question] };
+    const row = (entry: InboxEntry) => <WorkItemStageRow entry={entry} agent={working} events={[]} answers={ANSWERS} live stepsFit notification={notification} />;
+    const view = show({ entry: quiet, agent: working, notification });
+    expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
+    view.rerender(row(asking));
+    expect(await screen.findByTestId('answers')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => expect(screen.getByTestId('answers')).not.toBeVisible());
+    view.rerender(row(asking));
+    expect(screen.getByTestId('answers')).not.toBeVisible();
+  });
+
+  /* The popover is the ask's: a new ask opens closed. */
+  it('closes the answers when the agent asks a new question in place of the one they were open on', async () => {
+    const next = ask('q2', { kind: 'question', session_id: 'build', work_item_id: ID, summary: 'Keep the old fixture?' });
+    const view = show({ entry: { ...entryOf(waiting), asks: [question] }, agent: waiting });
+    await userEvent.click(screen.getByRole('button', { name: 'Answer' }));
+    expect(await screen.findByTestId('answers')).toBeVisible();
+    view.rerender(<WorkItemStageRow entry={{ ...entryOf(waiting), asks: [{ ...question, state: 'answered' }, next] }} agent={waiting}
+      events={[]} answers={ANSWERS} live stepsFit />);
+    expect(region()).toHaveTextContent('Build asks:Keep the old fixture?');
+    await vi.waitFor(() => expect(screen.getByTestId('answers')).not.toBeVisible());
+  });
+
   /* An ask whose session id names the agent but whose project is another
      one belongs to another agent, as the cards the row holds read it. */
   it("asks no question that another project's agent of the same session id asked", () => {
@@ -167,6 +201,16 @@ describe('the stage row', () => {
     expect(list.compareDocumentPosition(answers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(answers.closest('.factory-stage-row__line')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
+  it("focuses the sign-off's card in the row from the waiting Sign-off step", async () => {
+    vi.mocked(focusAsk).mockClear();
+    const idle = agent('build', ID, { group: 'idle', state: 'idle', line_code: null });
+    const signOff = ask('s1', { kind: 'sign_off', session_id: 'build', work_item_id: ID });
+    show({ entry: { ...entryOf(idle, { agent_step: 'sign_off' }), asks: [signOff] }, agent: idle });
+    expect(focusAsk).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: /^Sign-off needs you/ }));
+    expect(focusAsk).toHaveBeenCalledExactlyOnceWith(region(), signOff, 0);
   });
 
   describe('a hand-off whose steps do not fit', () => {

@@ -4,6 +4,7 @@ import type { TerminalChunk, TerminalPage } from '../../../shared/factory-launch
 import { useTranslation } from '../../lib/i18n';
 import { FACTORY_TERMINAL_FONT_SIZE, FACTORY_TERMINAL_LINE_HEIGHT, loadTerminalFont, terminalFontFamily } from './terminalFont';
 import { terminalFindKey } from './terminalFind';
+import { isFactoryField } from '../factory/keys/factoryKeys';
 import { loadTerminalLinks } from './terminalLinks';
 import { TERMINAL_SCROLLBACK_LINES, terminalTheme, type TerminalForeground } from './terminalTheme';
 
@@ -355,7 +356,11 @@ export function TerminalView({ source, label, className, preface = null, screenR
         container.inert = false;
         readyTerminalRef.current = term;
         term.options.screenReaderMode = screenReaderRef.current;
-        if (focusOnReadyRef.current && !interrupted) term.focus();
+        /* A field outside the view that holds focus as the view opens, such
+           as the document beside a work item's terminal when its agent
+           relaunches, keeps it, so the user's next keys never reach the agent. */
+        const typing = isFactoryField(document.activeElement) && !container.contains(document.activeElement);
+        if (focusOnReadyRef.current && !interrupted && !typing) term.focus();
         if (focusRef) focusRef.current = () => term.focus();
         if (terminalRef) terminalRef.current = term;
         onReadyRef.current?.({ interrupted });

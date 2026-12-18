@@ -830,7 +830,7 @@
     "outOfRange": "Impossible de programmer le rappel : choisissez une heure entre maintenant et dans un an."
   },
   "stageRow": {
-    "label": "Étape",
+    "label": "Phase",
     "asks": "{stage} demande :",
     "answer": "Répondre",
     "answersLabel": "Ce que demande {stage}",

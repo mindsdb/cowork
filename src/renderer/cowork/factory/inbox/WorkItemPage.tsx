@@ -495,6 +495,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
               notice={lineFor('draft', item.id)} onStart={() => calls.startDraft(item.work_kind)} />}
             {!agent && timeline.loaded && !start && !draftFrame && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
             <WorkItemSession item={item} agent={agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
+              focused={navigationActive !== false}
               load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} />
           </div>
           <div className="factory-wi__main">
