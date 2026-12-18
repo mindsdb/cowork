@@ -3663,7 +3663,8 @@ export async function voiceOperate(messages, snapshot, widgets, taskState) {
    (OpenAI tool schemas), never both, and `state` in; the decision model's pick out as
    {tool_calls: [{id, name, arguments, p}], ms, model, fast_path}. No call
    means nothing cleared the threshold: the caller decides what then.
-   `images` (data URLs) only once the server takes frames (phase 2). */
+   `images`: data URLs, a step's window frame (phase 2); the server sends
+   them only to a model that takes images. */
 export async function decide({ tools, state, images, model, threshold, purpose, signal } = {}) {
   const answer = await req('/decide', {
     method: 'POST',

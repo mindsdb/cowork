@@ -335,7 +335,7 @@ describe('createComputerNav', () => {
     const nav = createComputerNav(deps);
     await nav.read('zoom');
     const shot = await nav.capture();
-    expect(shot).toEqual({ frame: 'QUJD', width: 768, height: 480, bytes: 3 });
+    expect(shot).toEqual({ frame: 'QUJD', width: 768, height: 480, bytes: 3, ms: expect.any(Number) });
     expect(deps.execFile).toHaveBeenCalledWith('screencapture', ['-x', '-o', '-t', 'png', '-l', '77', '/tmp/frame.png'], expect.anything());
     expect(deps.downscale).toHaveBeenCalledWith('/tmp/frame.png', expect.any(Function), 60);
     expect(deps.removeFile).toHaveBeenCalledWith('/tmp/frame.png');
@@ -347,6 +347,18 @@ describe('createComputerNav', () => {
     await nav.read('zoom');
     expect(await nav.capture()).toEqual({ error: needsScreen('MindsHub Cowork') });
     expect(deps.execFile).toHaveBeenCalledWith('open', [SCREEN_PANE], expect.anything());
+  });
+
+  it('asked quietly (the executor, mid-call), says so without opening settings', async () => {
+    const deps = navDeps({ screenAccess: () => 'denied' });
+    const nav = createComputerNav(deps);
+    await nav.read('zoom');
+    expect(await nav.capture(true)).toEqual({ error: needsScreen('MindsHub Cowork') });
+    expect(deps.execFile).not.toHaveBeenCalledWith('open', expect.anything(), expect.anything());
+  });
+
+  it('captures nothing before a read', async () => {
+    expect(await createComputerNav(navDeps()).capture()).toEqual({ error: 'Nothing has been read yet.' });
   });
 
   it('records a step only when recording is on', async () => {
@@ -403,6 +415,18 @@ describe('the browser pane', () => {
     expect(deps.execFile).not.toHaveBeenCalled();
   });
 
+  it("captures the page beside the chat from the pane's own screenshot, scaled to at most 768 px", async () => {
+    const jpeg = Buffer.from('page');
+    const screenshot = vi.fn(async () => ({ jpeg, width: 1024, height: 640 }));
+    const deps = navDeps({ pane: () => ({ page: async () => page, act: vi.fn(), screenshot }) });
+    const nav = createComputerNav(deps);
+    await nav.read('browser');
+    expect(await nav.capture()).toMatchObject({ frame: 'QUJD', width: 768, height: 480, bytes: 3 });
+    expect(screenshot).toHaveBeenCalledWith(60);
+    expect(deps.downscale).toHaveBeenCalledWith(jpeg, expect.any(Function), 60);
+    expect(deps.execFile).not.toHaveBeenCalled();
+  });
+
   it('says so with no browser beside the chat', async () => {
     expect((await createComputerNav(navDeps()).read('browser')).error).toBe("The browser isn't open beside the chat.");
   });
@@ -434,6 +458,10 @@ describe('registerComputerNav', () => {
     expect(nav.read).toHaveBeenCalledWith('zoom', 'start a call');
     await call(mainFrame, 'act', { action: 'click', target: 'c1', confirmed: 'yes', extra: 1 });
     expect(nav.act).toHaveBeenCalledWith({ action: 'click', target: 'c1', text: '', key: undefined, direction: undefined, confirmed: false });
+    await call(mainFrame, 'capture', { quiet: true });
+    expect(nav.capture).toHaveBeenLastCalledWith(true);
+    await call(mainFrame, 'capture', { quiet: 'yes' });
+    expect(nav.capture).toHaveBeenLastCalledWith(false);
     expect(await call(mainFrame, 'shell', {})).toEqual({ error: 'There is no operation shell.' });
   });
 });

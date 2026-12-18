@@ -43,6 +43,11 @@ const FIXTURE = `${WORK}/voice-eval-fixture`;
 // VOICE_EVAL_TREES=<file>: every raw tree read, for replaying the cut later.
 // It holds what's on screen unredacted: keep it local, never commit it.
 const TREES = process.env.VOICE_EVAL_TREES || '';
+// VOICE_EVAL_FRAMES=<dir>: each step's frame as the app would send it (the
+// episode app's own window, or the page; never the screen), saved as
+// <dir>/<episode>/<n>.jpg with <dir>/index.jsonl. They show real windows:
+// keep them local, never commit them.
+const FRAMES = process.env.VOICE_EVAL_FRAMES || '';
 
 // ---- personal content -----------------------------------------------------
 const PERSONAL = [/jorge/i, /torres/i, /maldonado/i, /@gmail/i];
@@ -137,14 +142,23 @@ const paneDriver: PaneDriver = {
     await sleep(500);
     return { ok: true };
   },
+  async screenshot(quality) {
+    const started = Date.now();
+    const shot = await cdp('Page.captureScreenshot', { format: 'jpeg', quality });
+    lastGrabMs = Date.now() - started;
+    return { jpeg: Buffer.from(String(shot.data), 'base64'), width: 0, height: 0 };
+  },
 };
 
 // ---- reading, with the raw tree kept for the uncapped count --------------
 let lastRaw: { nodes: RawNode[]; ms: number; pid: number } | null = null;
 let lastWall = 0;
+// How long the window grab itself took (screencapture, or the page's screenshot).
+let lastGrabMs: number | null = null;
 const exec = async (file: string, args: string[], options?: { timeout?: number; maxBuffer?: number }) => {
   const started = Date.now();
   const out = await run(file, args, { maxBuffer: 8 * 1024 * 1024, ...(options || {}) });
+  if (file === 'screencapture') lastGrabMs = Date.now() - started;
   if (file === 'osascript' && args[3] === READ_TREE_SCRIPT) {
     lastWall = Date.now() - started;
     try { const raw = JSON.parse(out.stdout); lastRaw = raw.nodes ? raw : null; } catch { lastRaw = null; }
@@ -153,7 +167,18 @@ const exec = async (file: string, args: string[], options?: { timeout?: number; 
 };
 const nav = createComputerNav({
   platform: 'darwin', execFile: exec, isTrusted: () => true, screenAccess: () => 'granted',
-  downscale: async () => ({ base64: '', width: 0, height: 0 }), tempFile: () => `${WORK}/frame.png`, removeFile: async () => {},
+  // The app scales with Electron's nativeImage; here, sips does the same.
+  downscale: async (image, size, quality) => {
+    let source = typeof image === 'string' ? image : '';
+    if (!source) { source = `${WORK}/page.jpg`; writeFileSync(source, image); }
+    const { stdout } = await run('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', source]);
+    const target = size(Number(/pixelWidth: (\d+)/.exec(stdout)?.[1] || 0), Number(/pixelHeight: (\d+)/.exec(stdout)?.[1] || 0));
+    if (!target.width || !target.height) throw new Error('empty capture');
+    const out = `${WORK}/frame.jpg`;
+    await run('sips', ['-z', String(target.height), String(target.width), '-s', 'format', 'jpeg', '-s', 'formatOptions', String(quality), source, '--out', out]);
+    return { base64: readFileSync(out).toString('base64'), ...target };
+  },
+  tempFile: () => `${WORK}/frame.png`, removeFile: async (file) => rmSync(file, { force: true }),
   pane: () => paneDriver, record: null, appName: 'Terminal', dryRun: true, now: Date.now,
 });
 
@@ -204,6 +229,7 @@ async function record(ep: Episode, out: string): Promise<void> {
       // A step the screen already shows done (a tab already selected) is not taken.
       if (step.skipIf && obs.candidates.some((c) => matches(c, step.skipIf!))) { console.log(`${ep.id}: skipped, already ${String(step.skipIf.label)}`); continue; }
       n += 1;
+      if (FRAMES) await saveFrame(episode, n, obs.source, obs.app);
       if (TREES && lastRaw) appendFileSync(TREES, `${JSON.stringify({ episode: `rec_${ep.id}`, n, hint: [ep.objective, ...Object.keys(ep.inputs || {})].join(' '), raw: lastRaw })}\n`);
       // Every candidate before the cap: the same cut with no limit.
       const all = obs.source === 'app'
@@ -277,6 +303,23 @@ async function record(ep: Episode, out: string): Promise<void> {
   } finally {
     await ep.teardown?.();
   }
+}
+
+/* The frame the app would send at this step, saved locally with its size,
+   Liquid image tokens (ceil(w/32) * ceil(h/32) * 1.5) and timing. */
+async function saveFrame(episode: string, n: number, source: string, app: string): Promise<void> {
+  lastGrabMs = null;
+  const started = Date.now();
+  const shot = await nav.capture(true);
+  if (!shot.frame || !shot.width || !shot.height) { console.log(`  ${episode}#${n}: no frame (${shot.error})`); return; }
+  const dir = path.join(FRAMES, episode);
+  mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${n}.jpg`);
+  writeFileSync(file, Buffer.from(shot.frame, 'base64'));
+  appendFileSync(path.join(FRAMES, 'index.jsonl'), `${JSON.stringify({
+    episode, n, source, app, path: file, width: shot.width, height: shot.height, bytes: shot.bytes,
+    tokens: Math.ceil(shot.width / 32) * Math.ceil(shot.height / 32) * 1.5, grab_ms: lastGrabMs, capture_ms: Date.now() - started,
+  })}\n`);
 }
 
 function alsoRight(also: NonNullable<Label['also']>, candidates: Candidate[]): { name: string; arguments: Record<string, unknown> }[] {
