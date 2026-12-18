@@ -1068,6 +1068,14 @@ describe('elements cut off by an ancestor\'s edge', () => {
     }
   });
 
+  it('tells a step that an element cut off by the edge is not in view, so the step scrolls to it', () => {
+    setUp('<button data-at="120,120">In</button><button data-at="900,120">Past</button>');
+    const world = freshWorld();
+    const ids = Object.fromEntries(snapshot(world).elements.map((e) => [e.name, e.id]));
+    expect(pageWorld(document, world, { kind: 'locate', id: ids.Past, reveal: false })).toMatchObject({ found: true, inViewport: false });
+    expect(pageWorld(document, world, { kind: 'locate', id: ids.In, reveal: false })).toMatchObject({ found: true, inViewport: true });
+  });
+
   it('cuts an absolute one whose containing block is inside the strip', () => {
     const page = setUp(`<div style="position: relative"><div style="position: absolute"><button data-at="900,120">Menu</button></div></div>`);
     expect(page.elements.find((e) => e.name === 'Menu')).toMatchObject({ offscreen: true });
