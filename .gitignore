@@ -41,3 +41,4 @@ build/app-update.yml
 # scripts/preview-bundles.mjs before every build, dev server, typecheck and test run.
 src/renderer/cowork/preview/generated/
 src/renderer/public/third-party-notices.txt
+perf-results/
