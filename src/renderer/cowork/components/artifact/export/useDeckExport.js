@@ -55,7 +55,7 @@ const now = () => Date.now();
  * @typedef {'share' | 'header' | 'download_menu' | 'open_menu'} DeckExportEntry
  * @typedef {import('../../../lib/deckExport').DeckCopyRecord} DeckCopyRecord
  * @typedef {import('../../../lib/deckExport').DeckExportFormat} DeckExportFormat
- * @typedef {{ deckId: string, at: number, tone: 'info' | 'success' | 'error', text: string, busy?: boolean, connectDrive?: boolean }} DeckNotice
+ * @typedef {{ deckId: string, at: number, tone: 'info' | 'success' | 'error', text: string, busy?: boolean, connectDrive?: boolean, entry?: DeckExportEntry }} DeckNotice
  * @typedef {{ format: DeckExportFormat, state: 'instant' | 'making' | 'waiting' | 'ready' | 'failed' | 'nodrive' | 'busy' | 'new' }} DeckRow
  */
 
@@ -177,14 +177,14 @@ export function useDeckExport({
       }
       setDrive((was) => ({ ...was, connected }));
       if (!connected) {
-        setLocalNotice({ deckId, at, tone: 'info', text: tr('connectDrive'), connectDrive: true });
+        setLocalNotice({ deckId, at, tone: 'info', text: tr('connectDrive'), connectDrive: true, entry });
         return;
       }
     }
     const prompt = deckCopyPrompt(artifact, format);
     const id = deckId;
     /** @type {DeckCopyRecord} */
-    const record = { format, status: 'running', prompt, before: countInChat(prompt), startedAt: now() };
+    const record = { format, status: 'running', prompt, before: countInChat(prompt), startedAt: now(), entry };
     updateDeckCopies(id, (stored) => ({ ...stored, [format]: record }));
     setStartedHere(`${id}:${format}:${record.startedAt}`);
     const update = (change) => updateDeckCopies(id, (stored) => (
@@ -415,12 +415,14 @@ export function useDeckExport({
   let actions = [];
   if (shownLocal?.connectDrive) {
     actions = [
-      { label: tr('pptxInstead'), disabled: busy, onClick: () => { void exportAs('pptx', 'share'); } },
+      { label: tr('pptxInstead'), disabled: busy, onClick: () => { void exportAs('pptx', shownLocal.entry || 'share'); } },
       { label: tr('connectDriveButton'), primary: true, onClick: () => { void connectDrive(); } },
     ];
   } else if (!shownLocal && finishedResult?.retry) {
     const format = finishedResult.retry;
-    actions = [{ label: tr('tryAgain'), primary: true, disabled: busy, onClick: () => { void exportAs(format, 'share'); } }];
+    // Counted where the failed copy was started: the message shows wherever that was.
+    const from = copies[format]?.entry || 'share';
+    actions = [{ label: tr('tryAgain'), primary: true, disabled: busy, onClick: () => { void exportAs(format, from); } }];
   } else if (!shownLocal && finishedResult) {
     const { card, slidesUrl } = finishedResult;
     if (card) actions.push({ label: tr('download'), primary: !slidesUrl, onClick: () => { dismiss(); download(card); } });

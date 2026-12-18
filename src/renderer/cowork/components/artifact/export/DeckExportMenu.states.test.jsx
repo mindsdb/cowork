@@ -248,4 +248,18 @@ describe('where an export started', () => {
       DECK, { entry: 'viewer', kind: 'deck_export', format: 'pptx', exportFrom: 'download_menu' },
     ));
   });
+
+  it('counts Try again where the copy was started, not as Share', async () => {
+    const startCopy = sendToChat();
+    const { rerender } = render(<Page chat={[]} startCopy={startCopy} way="download" />);
+    await userEvent.click(screen.getByRole('button', { name: /download options/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^PowerPoint/ }));
+    rerender(<Page chat={[{ role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} way="download" />);
+    rerender(<Page chat={[{ role: 'user', content: prompt }]} startCopy={startCopy} way="download" />);
+    act(() => { reportTurnEnd(['chat-1'], { error: TURN_STOPPED }); });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(startCopy).toHaveBeenCalledTimes(2));
+    expect(mocks.reportDownloaded.mock.calls.map(([, info]) => info.exportFrom)).toEqual(['download_menu', 'download_menu']);
+  });
 });
