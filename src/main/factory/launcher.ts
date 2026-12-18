@@ -3483,7 +3483,15 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
        refuses a stop, and a tab of the agent that runs, on its own. */
     if (deps.quitting() || deps.currentScope() !== scope) return { ok: false, reason: 'unavailable' };
     await ended(tab, null, 'kept');
-    return relaunch(sessionId, { intent: tab.afterTrust ?? 'resume', harness: 'claude_code', announce: true, seq: tab.launchSeq });
+    /* The sidecar decides whether the agent still owes its go's start line:
+       a go, or a Start again, that no process carried past the prompt owes
+       it, through any restore or Resume since. It refuses start_again on a
+       launch that owes nothing, before it writes anything, and that agent
+       resumes its own conversation instead. */
+    const options = { harness: 'claude_code', announce: true, seq: tab.launchSeq } as const;
+    const started = await relaunch(sessionId, { ...options, intent: 'start_again' });
+    if (started.ok || started.reason !== 'not_startable_again') return started;
+    return relaunch(sessionId, { ...options, intent: 'resume' });
   }
 
   async function relaunch(sessionId: string, options: RelaunchOptions): Promise<ResumeResult> {

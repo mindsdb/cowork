@@ -1607,14 +1607,47 @@ describe('a launch on a yes', () => {
         ]);
       });
 
-      it('Start again on a restored Claude Code tab that waits on trust resumes its conversation', async () => {
-        const h = harness({ signal: () => ({ ...WAITING, launch_seq: 42 }) });
+      it('Start again on a restored Claude Code tab that waits on trust resumes its conversation once the sidecar says it owes no start line', async () => {
+        const h = harness({
+          signal: () => ({ ...WAITING, launch_seq: 42 }),
+          relaunch: (id, body) => (body.intent === 'start_again'
+            ? { ok: false, no: { kind: 'refused', code: 'not_startable_again', status: 409 } }
+            : { ok: true, answer: relaunched({ session_id: id }) }),
+        });
         const launcher = createFactoryLauncher(h.deps);
         expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: true });
         expect(await launcher.startAgain(SESSION)).toEqual({ ok: true });
         expect(h.hosts[0].stops).toBeGreaterThan(0);
-        expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'resume' }), 42);
+        expect(h.client.relaunch.mock.calls.slice(1).map(([, body, seq]) => [body.intent, seq])).toEqual([['start_again', 42], ['resume', 42]]);
         expect(h.hosts[1].started[0].args).toContain('--resume');
+      });
+
+      it('Start again on a restored Claude Code go that never got past the prompt sends its start line, as the sidecar still owes it', async () => {
+        const h = harness({
+          signal: () => ({ ...WAITING, launch_seq: 42 }),
+          relaunch: (id, body) => ({ ok: true, answer: relaunched(body.intent === 'start_again'
+            ? { session_id: id, conversation_empty: true, start_line: START_LINE }
+            : { session_id: id }) }),
+        });
+        const launcher = createFactoryLauncher(h.deps);
+        expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: true });
+        expect(await launcher.startAgain(SESSION)).toEqual({ ok: true });
+        expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'start_again' }), 42);
+        expect(h.client.relaunch).toHaveBeenCalledTimes(2);
+        const { args } = h.hosts[1].started[0];
+        expect(args.slice(-2)).toEqual(['--', START_LINE]);
+        expect(args).not.toContain('--resume');
+      });
+
+      it('Start again on a waiting Claude Code tab stops at any other refusal and resumes nothing', async () => {
+        const h = harness({
+          signal: () => WAITING,
+          relaunch: () => ({ ok: false, no: { kind: 'refused', code: 'branch_not_held', status: 409 } }),
+        });
+        const launcher = createFactoryLauncher(h.deps);
+        expect((await launcher.launch('ask_1')).ok).toBe(true);
+        expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason: 'branch_not_held' });
+        expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, expect.objectContaining({ intent: 'start_again' }), 41);
       });
 
       it.each([
