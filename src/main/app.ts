@@ -1955,22 +1955,17 @@ function setupIPC() {
   // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
   registerComputerNav(ipcMain, IPC.COMPUTER_NAV, () => mainWindow, createComputerNav({
     platform: process.platform,
-    execFile: async (file, args, options) => {
-      const { stdout, stderr } = await execFileAsync(file, args, { ...options, encoding: 'utf8' });
-      return { stdout, stderr };
-    },
-    isTrusted: () => process.platform === 'darwin' && systemPreferences.isTrustedAccessibilityClient(false),
-    screenAccess: () => (process.platform === 'darwin' ? systemPreferences.getMediaAccessStatus('screen') : 'denied'),
+    // The helper's observe and act, in process (computer-bridge.ts), while Computer control is on.
+    computer: () => computerControl.voiceAccess(),
+    openPrivacy: (pane) => computerControl.openPrivacy(pane),
     downscale: async (source, size, quality) => {
-      const image = typeof source === 'string' ? nativeImage.createFromPath(source) : nativeImage.createFromBuffer(source);
+      const image = nativeImage.createFromBuffer(source);
       const { width, height } = image.getSize();
       if (!width || !height) throw new Error('empty capture');
       const target = size(width, height);
       const resized = target.width === width && target.height === height ? image : image.resize({ ...target, quality: 'good' });
       return { base64: resized.toJPEG(quality).toString('base64'), ...target };
     },
-    tempFile: () => path.join(app.getPath('temp'), `cowork-frame-${process.pid}-${Date.now()}.png`),
-    removeFile: (file) => fs.promises.rm(file, { force: true }),
     pane: () => inAppBrowser.shownPane(),
     // Dev only: each step the executor takes, for evals/voice_agent's step set.
     record: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR

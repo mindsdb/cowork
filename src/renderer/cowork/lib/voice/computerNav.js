@@ -1,12 +1,13 @@
 // The computer task executor (ENG-5770, ARCHITECTURE.md section 5): reaches a
 // TaskState's objective on the person's Mac one control at a time.
 //
-//   observe: the app's controls (Electron main reads its accessibility tree,
-//            or the browser pane's page), cut to at most 25 candidates
+//   observe: the app's controls (main asks the computer-control helper for
+//            the app's element table, no capture, or reads the browser
+//            pane's page), cut to at most 25 candidates
 //   decide:  POST /decide, purpose "voice_step": the server builds the step
 //            tools (click, type, press_key, scroll, done, ask_person) over
 //            the state's controls and input names (voice_tools.py)
-//   act:     through the accessibility API (or the pane's own steps)
+//   act:     through the helper's element actions (or the pane's own steps)
 //   verify:  the next observation; a click or typing that changed nothing on
 //            screen is marked so, and the decision model sees it.
 //
@@ -21,8 +22,10 @@
 //   timing go on the recorded step, never the image.
 // - A click that calls, sends, buys, pays, deletes or posts (by the objective
 //   or the control's label) waits for the person: status waiting_confirm, the
-//   narrator asks, and `confirm` (intent.js) resumes or stops it. A dry run
-//   (COWORK_COMPUTER_DRY_RUN=1, main) stops before such a click.
+//   narrator asks out loud and the helper's confirm pill shows beside the
+//   control (confirmStep). Either yes goes on; a no, the pill's timeout or
+//   Esc stops it. A dry run (COWORK_COMPUTER_DRY_RUN=1, main) stops before
+//   such a click.
 // - Stops at `done`, at MAX_STEPS, after MAX_NONE answers in a row with no
 //   tool (blocked), on `ask_person` (blocked), on any error (failed), or when
 //   the task is stopped.
@@ -76,6 +79,29 @@ export function stepState(state, observation) {
     inputs: compact.inputs.slice(0, MAX_INPUTS),
     last_steps: (compact.earlier_steps ? [compact.earlier_steps, ...compact.steps] : compact.steps).slice(-MAX_LAST_STEPS),
   };
+}
+
+/**
+ * The person's yes for a risky step: out loud (task.waitForConfirm, answered
+ * through intent.js) or on the helper's confirm pill (nav "confirm"),
+ * whichever comes first. A no, the pill running out its time, or Esc on it is
+ * a no. When one side answers, the other is closed. With no pill to show,
+ * the spoken answer alone decides.
+ */
+export async function confirmStep(task, nav, what, target = '') {
+  const spoken = task.waitForConfirm(what);
+  let pillOpen = true;
+  void Promise.resolve(nav('confirm', { summary: what, target }))
+    .then((answer) => {
+      pillOpen = false;
+      // Closed because the person answered out loud, or never shown: the spoken answer decides.
+      if (typeof answer?.approved !== 'boolean' || answer.shown === false || answer.reason === 'cancel') return;
+      task.confirm(answer.approved === true);
+    })
+    .catch(() => { pillOpen = false; });
+  const yes = await spoken;
+  if (pillOpen) void Promise.resolve(nav('dismiss_confirm', {})).catch(() => {});
+  return yes;
 }
 
 const signature = (observation) => observation.candidates.map((c) => `${c.role}|${c.label}|${c.value}|${c.focused}`).join('\n');
@@ -190,7 +216,7 @@ export async function runComputerTask(task, {
     }
     const { version } = task.get().objective;
     if (call.name === 'click' && confirmedVersion !== version && needsConfirmation(target, task.get().objective.text)) {
-      const yes = await task.waitForConfirm(`click "${label}" in ${observation.app}`);
+      const yes = await confirmStep(task, nav, `click "${label}" in ${observation.app}`, target?.id || '');
       if (!yes || halted()) return task.get();
       confirmedVersion = version;
     }
@@ -203,7 +229,7 @@ export async function runComputerTask(task, {
       return task.finish('stopped', `Dry run: stopped before clicking "${done.label || label}".`);
     }
     if (done?.ask) {
-      const yes = await task.waitForConfirm(`click "${done.ask}" in ${observation.app}`);
+      const yes = await confirmStep(task, nav, `click "${done.ask}" in ${observation.app}`, target?.id || '');
       if (!yes || halted()) return task.get();
       confirmedVersion = version;
       i -= 1;

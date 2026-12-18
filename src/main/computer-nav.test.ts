@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  ACCESSIBILITY_PANE,
+  CONFIRM_COUNTDOWN_S,
+  CONTROL_OFF,
   MAX_CANDIDATES,
-  SCREEN_PANE,
+  axRole,
   createComputerNav,
   cutCandidates,
   frameSize,
@@ -10,116 +11,108 @@ import {
   relevance,
   stem,
   isRisky,
-  labelOf,
   needsAccessibility,
   needsScreen,
   paneCandidates,
   registerComputerNav,
+  type HelperItem,
   type NavDeps,
-  type RawNode,
 } from './computer-nav';
 import type { PageSnapshot } from '../shared/browser-contract';
+import { ComputerError } from '../shared/computer-contract';
+import type { ComputerOps } from './computer-bridge';
 
-const node = (path: number[], role: string, extra: Partial<RawNode> = {}): RawNode => ({ path, role, enabled: true, ...extra });
+let order = 0;
+const item = (role: string, name: string, extra: Partial<HelperItem> = {}): HelperItem => {
+  order += 1;
+  return { n: order, role, name, value: null, enabled: true, layer: null, dialog: null, x: 10 * order, y: 20, w: 40, h: 20, path: '', ...extra };
+};
+
+describe('axRole', () => {
+  it("maps the helper's roles to their AX names, in one place", () => {
+    expect(['button', 'searchfield', 'textfield', 'checkbox', 'popupbutton', 'menuitem', 'row', 'statictext', 'disclosuretriangle'].map(axRole))
+      .toEqual(['AXButton', 'AXSearchField', 'AXTextField', 'AXCheckBox', 'AXPopUpButton', 'AXMenuItem', 'AXRow', 'AXStaticText', 'AXDisclosureTriangle']);
+    expect(axRole('AXButton')).toBe('AXButton');
+    expect(axRole('levelindicator')).toBe('AXLevelindicator');
+    expect(axRole('')).toBe('AXUnknown');
+  });
+
+  it('feeds the guard: a helper button whose label sends is risky, a checkbox is not', () => {
+    expect(isRisky(axRole('button'), 'Send')).toBe(true);
+    expect(isRisky(axRole('checkbox'), 'Send me a copy')).toBe(false);
+  });
+});
 
 describe('cutCandidates', () => {
-  const tree: RawNode[] = [
-    node([], 'AXWindow', { title: 'Zoom Workplace' }),
-    node([0], 'AXToolbar', { title: 'Top' }),
-    node([0, 0], 'AXButton', { title: 'Home' }),
-    node([0, 1], 'AXButton', { title: 'Contacts' }),
-    node([1], 'AXGroup'),
-    node([1, 0], 'AXStaticText', { value: 'Welcome' }),
-    node([1, 1], 'AXSearchField', { value: 'Ale', focused: true }),
-    node([1, 2], 'AXButton'),
-    node([1, 3], 'AXSecureTextField', { title: 'Password', value: 'hunter2' }),
-    node([1, 4], 'AXButton', { title: 'Home' }),
-    node([1, 5], 'AXImage', { actions: ['AXPress'], description: 'Avatar' }),
-    node([2], 'AXGroup', { title: 'Old' }),
-    node([2, 0], 'AXButton', { title: 'Archived', enabled: false }),
+  const table = (): HelperItem[] => [
+    item('button', 'Home', { path: 'Zoom Workplace > Top' }),
+    item('button', 'Contacts', { path: 'Zoom Workplace > Top' }),
+    item('statictext', 'Welcome', { path: 'Zoom Workplace' }),
+    item('searchfield', '', { value: 'Ale', path: 'Zoom Workplace' }),
+    item('button', '', { path: 'Zoom Workplace' }),
+    item('button', 'Home', { path: 'Zoom Workplace' }),
+    item('image', 'Avatar', { path: 'Zoom Workplace' }),
+    item('button', 'Archived', { enabled: false, path: 'Zoom Workplace > Old' }),
   ];
 
-  it('keeps controls with a label or that take text, in reading order, with ids c1...', () => {
-    const { candidates, ids } = cutCandidates(tree);
+  it('keeps controls with a label or that take text, in reading order, with ids c1... mapped to table items', () => {
+    const items = table();
+    const { candidates, ids } = cutCandidates(items);
     expect(candidates.map((c) => [c.id, c.role, c.label])).toEqual([
       ['c1', 'AXButton', 'Home'],
       ['c2', 'AXButton', 'Contacts'],
       ['c3', 'AXSearchField', ''],
-      ['c4', 'AXSecureTextField', 'Password'],
-      ['c5', 'AXButton', 'Home'],
-      ['c6', 'AXImage', 'Avatar'],
-      ['c7', 'AXButton', 'Archived'],
+      ['c4', 'AXButton', 'Home'],
+      ['c5', 'AXButton', 'Archived'],
     ]);
-    // An unlabelled button and plain text are not offered.
-    expect(candidates.some((c) => c.role === 'AXStaticText')).toBe(false);
-    expect(ids.get('c3')?.path).toEqual([1, 1]);
+    // Plain text, an unlabelled button and an image are not offered.
+    expect(ids.get('c3')).toBe(items[3]);
   });
 
-  it('says where a control sits, its state, and never a secure field value', () => {
-    const { candidates } = cutCandidates(tree);
-    // The window itself is left out: its title goes beside the candidates.
-    expect(candidates[0].path).toBe('Top');
-    expect(candidates[2]).toMatchObject({ value: 'Ale', focused: true });
-    expect(candidates[3].value).toBe('');
-    expect(candidates[6]).toMatchObject({ enabled: false, path: 'Old' });
+  it("says where a control sits (the helper's path) and its state", () => {
+    const { candidates } = cutCandidates(table());
+    expect(candidates[0].path).toBe('Zoom Workplace > Top');
+    expect(candidates[2]).toMatchObject({ value: 'Ale', focused: false });
+    expect(candidates[4]).toMatchObject({ enabled: false, path: 'Zoom Workplace > Old' });
   });
 
   it('offers controls that read the same in the same place once', () => {
-    const twice = [node([], 'AXWindow', { title: 'W' }), node([0], 'AXButton', { title: 'OK' }), node([1], 'AXButton', { title: 'OK' })];
-    expect(cutCandidates(twice).candidates).toHaveLength(1);
+    expect(cutCandidates([item('button', 'OK', { path: 'W' }), item('button', 'OK', { path: 'W' })]).candidates).toHaveLength(1);
   });
 
-  it('keeps at most 25, the focused first, then the enabled in screen order, then renumbers in reading order', () => {
-    const many: RawNode[] = [node([], 'AXWindow', { title: 'W' })];
-    for (let i = 0; i < 40; i += 1) many.push(node([i], 'AXButton', { title: `Row ${i}`, enabled: i % 2 === 0 }));
-    many.push(node([40], 'AXTextField', { title: 'Search', focused: true }));
+  it('keeps at most 25, an open sheet first, then the enabled in screen order, then renumbers in reading order', () => {
+    const many: HelperItem[] = [];
+    for (let i = 0; i < 40; i += 1) many.push(item('button', `Row ${i}`, { enabled: i % 2 === 0, path: 'W' }));
+    many.push(item('button', 'Save', { layer: 'sheet', path: 'W > Sheet' }));
     const { candidates } = cutCandidates(many);
     expect(candidates).toHaveLength(MAX_CANDIDATES);
     expect(candidates.map((c) => c.id)).toEqual(Array.from({ length: MAX_CANDIDATES }, (_, i) => `c${i + 1}`));
-    expect(candidates.at(-1)?.label).toBe('Search');
-    // All 20 enabled rows, then the first 4 disabled ones.
+    expect(candidates.at(-1)?.label).toBe('Save');
     expect(candidates.filter((c) => c.enabled)).toHaveLength(21);
     expect(candidates.filter((c) => !c.enabled).map((c) => c.label)).toEqual(['Row 1', 'Row 3', 'Row 5', 'Row 7']);
   });
 });
 
-describe('labelOf', () => {
-  it("names a window's own buttons and an unlabelled search field by their subrole", () => {
-    expect(labelOf(node([0], 'AXButton', { subrole: 'AXZoomButton', help: 'this button also has an action to zoom the window' }))).toBe('Zoom window');
-    expect(labelOf(node([0], 'AXButton', { subrole: 'AXCloseButton' }))).toBe('Close window');
-    expect(labelOf(node([0], 'AXTextField', { subrole: 'AXSearchField' }))).toBe('Search');
-    // A title of its own wins.
-    expect(labelOf(node([0], 'AXTextField', { subrole: 'AXSearchField', title: 'Search Notes' }))).toBe('Search Notes');
-  });
-});
-
 describe('cutCandidates, with more controls than places', () => {
-  const settings = (): RawNode[] => {
-    const nodes: RawNode[] = [node([], 'AXWindow', { title: 'Settings' }), node([0], 'AXOutline', { title: 'Sidebar' })];
+  const settings = (): HelperItem[] => {
+    const items: HelperItem[] = [];
     ['Wi-Fi', 'Bluetooth', 'Network', 'Battery', 'General', 'Accessibility', 'Appearance', 'Control Center', 'Desktop & Dock', 'Displays',
       'Screen Saver', 'Spotlight', 'Wallpaper', 'Notifications', 'Sound', 'Focus', 'Screen Time', 'Lock Screen', 'Keyboard', 'Mouse',
-      'Trackpad', 'Printers', 'Game Center', 'Wallet', 'Passwords', 'Users'].forEach((label, i) => nodes.push(node([0, i], 'AXRow', { description: label })));
-    nodes.push(node([1], 'AXGroup', { title: 'Pane' }));
-    ['Light', 'Dark', 'Auto'].forEach((label, i) => nodes.push(node([1, i], 'AXButton', { title: label })));
-    return nodes;
+      'Trackpad', 'Printers', 'Game Center', 'Wallet', 'Passwords', 'Users'].forEach((label) => items.push(item('row', label, { path: 'Sidebar' })));
+    ['Light', 'Dark', 'Auto'].forEach((label) => items.push(item('button', label, { path: 'Pane' })));
+    return items;
   };
 
   it('lets no one container take more than a third while others have controls', () => {
     const { candidates } = cutCandidates(settings());
     expect(candidates).toHaveLength(MAX_CANDIDATES);
-    // The pane the person is on stays, though the sidebar alone could fill every place.
     expect(candidates.filter((c) => c.path === 'Pane').map((c) => c.label)).toEqual(['Light', 'Dark', 'Auto']);
     expect(candidates.filter((c) => c.path === 'Sidebar')).toHaveLength(22);
   });
 
   it("keeps the controls the objective's words name", () => {
-    const without = cutCandidates(settings()).candidates.map((c) => c.label);
-    expect(without).not.toContain('Users');
-    // "user" meets "Users": words are stemmed.
-    const { candidates } = cutCandidates(settings(), MAX_CANDIDATES, 'Add a new user to this Mac');
-    expect(candidates.map((c) => c.label)).toContain('Users');
-    const named = cutCandidates(settings(), MAX_CANDIDATES, 'Show the Users settings').candidates.map((c) => c.label);
-    expect(named).toContain('Users');
+    expect(cutCandidates(settings()).candidates.map((c) => c.label)).not.toContain('Users');
+    expect(cutCandidates(settings(), MAX_CANDIDATES, 'Add a new user to this Mac').candidates.map((c) => c.label)).toContain('Users');
   });
 
   it('reads an objective as its own words, stemmed, without the common ones, with the synonyms that name a place', () => {
@@ -139,38 +132,27 @@ describe('cutCandidates, with more controls than places', () => {
     expect(relevance('Input Sound', hint)).toBe(2);
     expect(relevance('Wallpaper', hint)).toBe(0);
     expect(relevance('anything', new Set())).toBe(0);
-    // A word of four letters or more meets a longer one it starts.
     expect(relevance('Auto', hintWords('Switch between light and dark automatically'))).toBe(1);
     expect(relevance('Date Modified', hintWords('Sort these files so the newest are first'))).toBe(1);
   });
 
   it('fills the places left one container at a time, so a long sidebar first on screen does not take them all', () => {
-    const nodes: RawNode[] = [node([], 'AXWindow', { title: 'Settings' }), node([0], 'AXOutline', { title: 'Sidebar' })];
-    for (let i = 0; i < 30; i += 1) nodes.push(node([0, i], 'AXRow', { description: `Pane ${i}` }));
-    for (let i = 0; i < 12; i += 1) nodes.push(node([1 + i], 'AXPopUpButton', { title: `Setting ${i}` }));
-    const { candidates } = cutCandidates(nodes);
+    const items: HelperItem[] = [];
+    for (let i = 0; i < 30; i += 1) items.push(item('row', `Pane ${i}`, { path: 'Sidebar' }));
+    for (let i = 0; i < 12; i += 1) items.push(item('popupbutton', `Setting ${i}`, { path: '' }));
+    const { candidates } = cutCandidates(items);
     expect(candidates.filter((c) => c.path === '')).toHaveLength(12);
     expect(candidates.filter((c) => c.path === 'Sidebar')).toHaveLength(13);
   });
 
-  it('keeps the control a synonym points to, and the pane under a matching place, over the sidebar', () => {
-    const nodes: RawNode[] = [node([], 'AXWindow', { title: 'Settings' }), node([0], 'AXOutline', { title: 'Sidebar' })];
-    for (let i = 0; i < 30; i += 1) nodes.push(node([0, i], 'AXRow', { description: i === 25 ? 'Sound' : `Pane ${i}` }));
-    nodes.push(node([1], 'AXGroup', { title: 'Sound' }));
-    for (let i = 0; i < 30; i += 1) nodes.push(node([1, i], 'AXCheckBox', { title: i === 28 ? 'Mute' : `Option ${i}` }));
-    const labels = cutCandidates(nodes, MAX_CANDIDATES, 'Mute my Mac').candidates.map((c) => c.label);
+  it("keeps the control a synonym points to, and the pane under a matching place (the item's path), over the sidebar", () => {
+    const items: HelperItem[] = [];
+    for (let i = 0; i < 30; i += 1) items.push(item('row', i === 25 ? 'Sound' : `Pane ${i}`, { path: 'Sidebar' }));
+    for (let i = 0; i < 30; i += 1) items.push(item('checkbox', i === 28 ? 'Mute' : `Option ${i}`, { path: 'Sound > Output' }));
+    const labels = cutCandidates(items, MAX_CANDIDATES, 'Mute my Mac').candidates.map((c) => c.label);
     expect(labels).toContain('Sound');
     expect(labels).toContain('Mute');
-    expect(cutCandidates(nodes, MAX_CANDIDATES, '').candidates.map((c) => c.label)).not.toContain('Mute');
-  });
-
-  it("keeps the window's default button and the focused control, wherever they are", () => {
-    const nodes: RawNode[] = [node([], 'AXWindow', { title: 'W' })];
-    for (let i = 0; i < 40; i += 1) nodes.push(node([i], 'AXButton', { title: `Row ${i}` }));
-    nodes.push(node([40], 'AXButton', { title: 'Save', default: true }));
-    nodes.push(node([41], 'AXTextField', { title: 'Name', focused: true }));
-    const labels = cutCandidates(nodes).candidates.map((c) => c.label);
-    expect(labels.slice(-2)).toEqual(['Save', 'Name']);
+    expect(cutCandidates(items, MAX_CANDIDATES, '').candidates.map((c) => c.label)).not.toContain('Mute');
   });
 });
 
@@ -208,163 +190,203 @@ describe('frameSize', () => {
   });
 });
 
-const TREE = {
-  app: 'zoom.us', pid: 4242, window_title: 'Zoom Workplace', window_id: 77, truncated: false, ms: 40,
-  nodes: [
-    { path: [], role: 'AXWindow', title: 'Zoom Workplace' },
-    { path: [0], role: 'AXSearchField', title: 'Search' },
-    { path: [1], role: 'AXButton', title: 'Meet' },
-    { path: [2], role: 'AXButton', title: 'Contacts' },
-  ],
+
+const TABLE: HelperItem[] = [
+  { n: 1, role: 'searchfield', name: 'Search', value: '', enabled: true, layer: null, dialog: null, x: 100, y: 40, w: 200, h: 22, path: 'Zoom Workplace > Top' },
+  { n: 2, role: 'button', name: 'Meet', value: null, enabled: true, layer: null, dialog: null, x: 300, y: 200, w: 60, h: 30, path: 'Zoom Workplace' },
+  { n: 3, role: 'button', name: 'Contacts', value: null, enabled: true, layer: null, dialog: null, x: 400, y: 200, w: 60, h: 30, path: 'Zoom Workplace' },
+];
+const OBSERVED = {
+  ok: true,
+  frame: { seq: 9, captured_at: 1, width: 1512, height: 982, display: 1, changed: true, changed_rect: null, jpeg_b64: null },
+  elements: { table_id: 't9', truncated: false, app: 'zoom.us', bundle: 'us.zoom.xos', pid: 4242, items: TABLE },
+  frontmost: { app: 'zoom.us', bundle: 'us.zoom.xos', pid: 4242 }, pointer: null, frames_held: null, stopped: null,
 };
 
-type Exec = ReturnType<typeof vi.fn>;
-function navDeps(overrides: Partial<NavDeps> = {}): NavDeps & { execFile: Exec } {
+type Ops = { [K in 'healthz' | 'observe' | 'act' | 'confirm' | 'overlay' | 'stop']: ReturnType<typeof vi.fn> };
+function navDeps(overrides: Partial<NavDeps> = {}, perms = { accessibility: true, screen: true }) {
   let t = 1000;
-  return {
+  const ops: Ops = {
+    healthz: vi.fn(),
+    observe: vi.fn(async (body: Record<string, unknown>) => (body.window
+      ? { ...OBSERVED, frame: { ...OBSERVED.frame, seq: 10, width: 768, height: 499, jpeg_b64: 'QUJD' }, elements: null }
+      : OBSERVED)),
+    act: vi.fn(async (body: { commands: unknown[] }) => ({ ok: true, results: body.commands.map((_, i) => ({ i, ok: true })), stopped: null, last_seq: 9 })),
+    confirm: vi.fn(async () => ({ ok: true, approved: true, reason: 'approve' })),
+    overlay: vi.fn(),
+    stop: vi.fn(),
+  };
+  const dismissConfirm = vi.fn();
+  const openPrivacy = vi.fn();
+  const deps: NavDeps = {
     platform: 'darwin',
-    execFile: vi.fn(async (file: string, args: string[]) => {
-      if (file === 'osascript' && args.includes('4242')) return { stdout: '{"ok":true}', stderr: '' };
-      if (file === 'osascript') return { stdout: JSON.stringify(TREE), stderr: '' };
-      return { stdout: '', stderr: '' };
-    }),
-    isTrusted: () => true,
-    screenAccess: () => 'granted',
-    downscale: vi.fn(async (_file, size) => ({ base64: 'QUJD', ...size(2880, 1800) })),
-    tempFile: () => '/tmp/frame.png',
-    removeFile: vi.fn(async () => {}),
+    computer: () => ({ ops: ops as unknown as ComputerOps, permissions: () => perms, dismissConfirm }),
+    openPrivacy,
+    downscale: vi.fn(async (_image, size) => ({ base64: 'QUJD', ...size(2880, 1800) })),
     pane: () => null,
     record: null,
     appName: 'MindsHub Cowork',
     dryRun: false,
     now: () => { t += 5; return t; },
     ...overrides,
-  } as NavDeps & { execFile: Exec };
+  };
+  return { deps, ops, dismissConfirm, openPrivacy };
 }
 
-describe('createComputerNav', () => {
-  it('reads the app into candidates', async () => {
-    const deps = navDeps();
-    const nav = createComputerNav(deps);
-    const read = await nav.read('zoom');
-    expect(read.observation).toMatchObject({ source: 'app', app: 'zoom.us', window_title: 'Zoom Workplace', window_id: 77, node_count: 4 });
-    expect(read.observation?.candidates.map((c) => c.label)).toEqual(['Search', 'Meet', 'Contacts']);
-    const [file, args] = deps.execFile.mock.calls[0];
-    expect(file).toBe('osascript');
-    // The app's name is an argument, never part of the script.
-    expect(args.slice(-3)).toEqual(['zoom', '600', '14']);
+describe('createComputerNav, on the helper', () => {
+  it("reads the app's element table with no capture into candidates", async () => {
+    const { deps, ops } = navDeps();
+    const read = await createComputerNav(deps).read('zoom.us', 'open my Contacts');
+    expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true, target_app: 'zoom.us' });
+    expect(read.observation).toMatchObject({ source: 'app', app: 'zoom.us', pid: 4242, window_title: 'Zoom Workplace', window_id: null, node_count: 3 });
+    expect(read.observation?.candidates.map((c) => [c.id, c.role, c.label, c.path])).toEqual([
+      ['c1', 'AXSearchField', 'Search', 'Zoom Workplace > Top'], ['c2', 'AXButton', 'Meet', 'Zoom Workplace'], ['c3', 'AXButton', 'Contacts', 'Zoom Workplace'],
+    ]);
+  });
+
+  it('reads the front app when none is named', async () => {
+    const { deps, ops } = navDeps();
+    await createComputerNav(deps).read('');
+    expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true });
+  });
+
+  it('says an app that is not running is not open, though the helper read the front one', async () => {
+    const { deps } = navDeps();
+    expect((await createComputerNav(deps).read('Notes')).error).toBe("Notes isn't open.");
+    expect((await createComputerNav(deps).read('us.zoom.xos')).observation?.app).toBe('zoom.us');
+  });
+
+  it('says an app with nothing on screen has no window', async () => {
+    const { deps, ops } = navDeps();
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, elements: { ...OBSERVED.elements, items: [] } });
+    expect((await createComputerNav(deps).read('zoom.us')).error).toBe('zoom.us has no window open.');
+  });
+
+  it('with Computer control off says where to turn it on', async () => {
+    const { deps } = navDeps({ computer: () => null });
+    expect((await createComputerNav(deps).read('zoom.us')).error).toBe(CONTROL_OFF);
   });
 
   it('without Accessibility opens its settings and says how to grant it', async () => {
-    const deps = navDeps({ isTrusted: () => false });
-    const read = await createComputerNav(deps).read('');
-    expect(read.error).toBe(needsAccessibility('MindsHub Cowork'));
-    expect(deps.execFile).toHaveBeenCalledWith('open', [ACCESSIBILITY_PANE], expect.anything());
+    const { deps, ops, openPrivacy } = navDeps({}, { accessibility: false, screen: true });
+    expect((await createComputerNav(deps).read('')).error).toBe(needsAccessibility('MindsHub Cowork'));
+    expect(openPrivacy).toHaveBeenCalledWith('accessibility');
+    expect(ops.observe).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['no-app', "zoom isn't open."],
-    ['no-window', 'zoom.us has no window open.'],
-  ])('maps %s', async (error, said) => {
-    const deps = navDeps({ execFile: vi.fn(async () => ({ stdout: JSON.stringify({ error, app: 'zoom.us' }), stderr: '' })) });
-    expect((await createComputerNav(deps).read('zoom')).error).toBe(said);
+  it('a helper that finds Accessibility off says the same', async () => {
+    const { deps, ops, openPrivacy } = navDeps();
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, frame: null, elements: null, frames_held: { reason: 'accessibility_off', since: 1 } });
+    expect((await createComputerNav(deps).read('')).error).toBe(needsAccessibility('MindsHub Cowork'));
+    ops.observe.mockRejectedValueOnce(new ComputerError('permission_missing', 'off'));
+    expect((await createComputerNav(deps).read('')).error).toBe(needsAccessibility('MindsHub Cowork'));
+    expect(openPrivacy).toHaveBeenCalledTimes(2);
   });
 
   it('is only for a Mac', async () => {
-    expect((await createComputerNav(navDeps({ platform: 'linux' })).read('')).error).toMatch(/on a Mac/);
+    expect((await createComputerNav(navDeps({ platform: 'linux' }).deps).read('')).error).toMatch(/on a Mac/);
   });
 
-  it('acts on a candidate by its path, with text as an argument', async () => {
-    const deps = navDeps();
+  it("acts on the table and frame the read returned: press, type (replacing what's there), key, scroll at the control", async () => {
+    const { deps, ops } = navDeps();
     const nav = createComputerNav(deps);
-    await nav.read('zoom');
-    expect(await nav.act({ action: 'type', target: 'c1', text: 'Alejandro "x"; rm' })).toEqual({ ok: true, label: 'Search' });
-    const [, args] = deps.execFile.mock.calls[1];
-    expect(args.slice(-6)).toEqual(['4242', '[0]', 'AXSearchField', 'type', 'Alejandro "x"; rm', '']);
-    expect(args[3]).not.toContain('Alejandro');
-  });
-
-  it('passes the objective to the cut, and a scroll its direction', async () => {
-    const deps = navDeps();
-    const nav = createComputerNav(deps);
-    await nav.read('zoom', 'open my Contacts');
-    expect(await nav.act({ action: 'scroll', target: 'c3', direction: 'up' })).toEqual({ ok: true, label: 'Contacts' });
-    expect(deps.execFile.mock.calls[1][1].slice(-6)).toEqual(['4242', '[2]', 'AXButton', 'scroll', 'up', '']);
-  });
-
-  it('presses keys by their codes and refuses others', async () => {
-    const deps = navDeps();
-    const nav = createComputerNav(deps);
-    await nav.read('zoom');
+    await nav.read('zoom.us');
+    expect(await nav.act({ action: 'click', target: 'c3' })).toEqual({ ok: true, label: 'Contacts' });
+    expect(ops.act).toHaveBeenLastCalledWith({ frame_seq: 9, table_id: 't9', commands: [{ op: 'el_press', n: 3 }] });
+    expect(await nav.act({ action: 'type', target: 'c1', text: 'Ana' })).toEqual({ ok: true, label: 'Search' });
+    expect(ops.act).toHaveBeenLastCalledWith({
+      frame_seq: 9, table_id: 't9', commands: [{ op: 'el_focus', n: 1 }, { op: 'press', keys: ['cmd', 'a'] }, { op: 'el_type', n: 1, text: 'Ana' }],
+    });
     expect(await nav.act({ action: 'press_key', key: 'return' })).toEqual({ ok: true, label: 'return' });
-    expect(deps.execFile.mock.calls[1][1].slice(-6)).toEqual(['4242', '[]', '', 'key', '', '36']);
+    expect(ops.act).toHaveBeenLastCalledWith({ frame_seq: 9, table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] });
+    expect(await nav.act({ action: 'scroll', target: 'c3', direction: 'up' })).toEqual({ ok: true, label: 'Contacts' });
+    expect(ops.act).toHaveBeenLastCalledWith({ frame_seq: 9, table_id: 't9', commands: [{ op: 'scroll', x: 400, y: 200, dx: 0, dy: -400 }] });
     expect(await nav.act({ action: 'press_key', key: 'cmd-q' })).toEqual({ error: 'There is no key called cmd-q.' });
   });
 
   it('asks before a risky click, and acts once confirmed', async () => {
-    const deps = navDeps();
+    const { deps, ops } = navDeps();
     const nav = createComputerNav(deps);
-    await nav.read('zoom');
+    await nav.read('zoom.us');
     expect(await nav.act({ action: 'click', target: 'c2' })).toEqual({ ask: 'Meet', label: 'Meet' });
-    expect(deps.execFile).toHaveBeenCalledTimes(1);
+    expect(ops.act).not.toHaveBeenCalled();
     expect(await nav.act({ action: 'click', target: 'c2', confirmed: true })).toEqual({ ok: true, label: 'Meet' });
-    // An ordinary click needs nothing.
-    expect(await nav.act({ action: 'click', target: 'c3' })).toEqual({ ok: true, label: 'Contacts' });
   });
 
   it('in a dry run stops before a risky click even when confirmed', async () => {
-    const deps = navDeps({ dryRun: true });
+    const { deps, ops } = navDeps({ dryRun: true });
     const nav = createComputerNav(deps);
-    await nav.read('zoom');
+    await nav.read('zoom.us');
     expect(await nav.act({ action: 'click', target: 'c2', confirmed: true })).toEqual({ dryRun: true, label: 'Meet' });
-    expect(deps.execFile).toHaveBeenCalledTimes(1);
+    expect(ops.act).not.toHaveBeenCalled();
   });
 
-  it('refuses a control the last read did not offer, and a changed window', async () => {
-    const deps = navDeps();
+  it('refuses a control the last read did not offer, and says a changed window or a stop', async () => {
+    const { deps, ops } = navDeps();
     const nav = createComputerNav(deps);
     expect(await nav.act({ action: 'click', target: 'c1' })).toEqual({ error: 'Nothing has been read yet.' });
-    await nav.read('zoom');
+    await nav.read('zoom.us');
     expect(await nav.act({ action: 'click', target: 'c9' })).toEqual({ error: 'There is no control c9.' });
-    deps.execFile.mockResolvedValueOnce({ stdout: '{"error":"changed"}', stderr: '' });
+    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'stale_target' }], stopped: null });
     expect(await nav.act({ action: 'click', target: 'c3' })).toEqual({ error: 'The window changed before I could act.', label: 'Contacts' });
+    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'stopped' }], stopped: 'escape' });
+    expect(await nav.act({ action: 'click', target: 'c3' })).toEqual({ error: 'Stopped by the person.', label: 'Contacts' });
+    ops.act.mockRejectedValueOnce(new Error('helper gone'));
+    expect(await nav.act({ action: 'click', target: 'c3' })).toEqual({ error: "That didn't work.", label: 'Contacts' });
   });
 
-  it('captures the window as a JPEG at most 768 px, then removes the file', async () => {
-    const deps = navDeps();
+  it("captures the app's window alone, at most 768 px, through the helper", async () => {
+    const { deps, ops } = navDeps();
     const nav = createComputerNav(deps);
-    await nav.read('zoom');
-    const shot = await nav.capture();
-    expect(shot).toEqual({ frame: 'QUJD', width: 768, height: 480, bytes: 3, ms: expect.any(Number) });
-    expect(deps.execFile).toHaveBeenCalledWith('screencapture', ['-x', '-o', '-t', 'png', '-l', '77', '/tmp/frame.png'], expect.anything());
-    expect(deps.downscale).toHaveBeenCalledWith('/tmp/frame.png', expect.any(Function), 60);
-    expect(deps.removeFile).toHaveBeenCalledWith('/tmp/frame.png');
+    await nav.read('zoom.us');
+    expect(await nav.capture()).toEqual({ frame: 'QUJD', width: 768, height: 499, bytes: 3, ms: expect.any(Number) });
+    expect(ops.observe).toHaveBeenLastCalledWith({ window: true, elements: false, max_edge: 768, target_app: 'zoom.us' });
   });
 
-  it('without Screen Recording opens its settings and says how to grant it', async () => {
-    const deps = navDeps({ screenAccess: () => 'denied' });
+  it('looks at nothing while a password field is on screen', async () => {
+    const { deps, ops } = navDeps();
     const nav = createComputerNav(deps);
-    await nav.read('zoom');
-    expect(await nav.capture()).toEqual({ error: needsScreen('MindsHub Cowork') });
-    expect(deps.execFile).toHaveBeenCalledWith('open', [SCREEN_PANE], expect.anything());
+    await nav.read('zoom.us');
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, frame: null, elements: null, frames_held: { reason: 'password_field_unbounded', since: 1 } });
+    expect((await nav.capture()).error).toBe("A password field is on screen, so I won't look at it.");
   });
 
-  it('asked quietly (the executor, mid-call), says so without opening settings', async () => {
-    const deps = navDeps({ screenAccess: () => 'denied' });
+  it('without Screen Recording opens its settings and says how to grant it, unless asked quietly', async () => {
+    const { deps, ops, openPrivacy } = navDeps({}, { accessibility: true, screen: false });
     const nav = createComputerNav(deps);
-    await nav.read('zoom');
+    await nav.read('zoom.us');
     expect(await nav.capture(true)).toEqual({ error: needsScreen('MindsHub Cowork') });
-    expect(deps.execFile).not.toHaveBeenCalledWith('open', expect.anything(), expect.anything());
+    expect(openPrivacy).not.toHaveBeenCalled();
+    expect(await nav.capture()).toEqual({ error: needsScreen('MindsHub Cowork') });
+    expect(openPrivacy).toHaveBeenCalledWith('screen');
+    expect(ops.observe).toHaveBeenCalledTimes(1);
   });
 
   it('captures nothing before a read', async () => {
-    expect(await createComputerNav(navDeps()).capture()).toEqual({ error: 'Nothing has been read yet.' });
+    expect(await createComputerNav(navDeps().deps).capture()).toEqual({ error: 'Nothing has been read yet.' });
+  });
+
+  it("shows the helper's confirm pill beside the control, and closes it", async () => {
+    const { deps, ops, dismissConfirm } = navDeps();
+    const nav = createComputerNav(deps);
+    await nav.read('zoom.us');
+    expect(await nav.confirm('click "Meet" in zoom.us', 'c2')).toEqual({ approved: true, reason: 'approve', shown: true });
+    expect(ops.confirm).toHaveBeenCalledWith({
+      id: expect.stringMatching(/^voice-/), summary: 'click "Meet" in zoom.us', detail: '', target: { x: 300, y: 200, frame_seq: 9 }, countdown_s: CONFIRM_COUNTDOWN_S,
+    });
+    ops.confirm.mockResolvedValueOnce({ ok: true, approved: false, reason: 'timeout' });
+    expect(await nav.confirm('click "Meet" in zoom.us')).toEqual({ approved: false, reason: 'timeout', shown: true });
+    ops.confirm.mockResolvedValueOnce({ ok: true, approved: false, reason: 'no_widget' });
+    expect(await nav.confirm('x')).toEqual({ approved: false, reason: 'no_widget', shown: false });
+    expect(nav.dismissConfirm()).toEqual({ ok: true });
+    expect(dismissConfirm).toHaveBeenCalled();
+    expect(await createComputerNav(navDeps({ computer: () => null }).deps).confirm('x')).toEqual({ approved: false, reason: 'no_widget', shown: false });
   });
 
   it('records a step only when recording is on', async () => {
-    expect(await createComputerNav(navDeps()).record({ n: 1 })).toEqual({ error: 'Recording is off.' });
+    expect(await createComputerNav(navDeps().deps).record({ n: 1 })).toEqual({ error: 'Recording is off.' });
     const record = vi.fn(async () => {});
-    expect(await createComputerNav(navDeps({ record })).record({ n: 1 })).toEqual({ ok: true });
+    expect(await createComputerNav(navDeps({ record }).deps).record({ n: 1 })).toEqual({ ok: true });
     expect(record).toHaveBeenCalledWith('{"n":1}\n');
   });
 });
@@ -403,7 +425,7 @@ describe('the browser pane', () => {
 
   it('reads and acts through the pane, with the same guard', async () => {
     const act = vi.fn(async () => ({ ok: true }));
-    const deps = navDeps({ pane: () => ({ page: async () => page, act }) });
+    const { deps, ops } = navDeps({ pane: () => ({ page: async () => page, act }) });
     const nav = createComputerNav(deps);
     const read = await nav.read('browser');
     expect(read.observation).toMatchObject({ source: 'pane', app: 'Browser', window_title: 'Example' });
@@ -412,23 +434,23 @@ describe('the browser pane', () => {
     expect(await nav.act({ action: 'press_key', key: 'return' })).toEqual({ ok: true, label: 'return' });
     expect(act).toHaveBeenLastCalledWith({ step: { action: 'press', key: 'Enter' }, coords: 'page', includePage: false });
     expect(await nav.act({ action: 'click', target: 'c4' })).toEqual({ ask: 'Send', label: 'Send' });
-    expect(deps.execFile).not.toHaveBeenCalled();
+    expect(ops.act).not.toHaveBeenCalled();
   });
 
   it("captures the page beside the chat from the pane's own screenshot, scaled to at most 768 px", async () => {
     const jpeg = Buffer.from('page');
     const screenshot = vi.fn(async () => ({ jpeg, width: 1024, height: 640 }));
-    const deps = navDeps({ pane: () => ({ page: async () => page, act: vi.fn(), screenshot }) });
+    const { deps, ops } = navDeps({ pane: () => ({ page: async () => page, act: vi.fn(), screenshot }) });
     const nav = createComputerNav(deps);
     await nav.read('browser');
     expect(await nav.capture()).toMatchObject({ frame: 'QUJD', width: 768, height: 480, bytes: 3 });
     expect(screenshot).toHaveBeenCalledWith(60);
     expect(deps.downscale).toHaveBeenCalledWith(jpeg, expect.any(Function), 60);
-    expect(deps.execFile).not.toHaveBeenCalled();
+    expect(ops.act).not.toHaveBeenCalled();
   });
 
   it('says so with no browser beside the chat', async () => {
-    expect((await createComputerNav(navDeps()).read('browser')).error).toBe("The browser isn't open beside the chat.");
+    expect((await createComputerNav(navDeps().deps).read('browser')).error).toBe("The browser isn't open beside the chat.");
   });
 });
 
@@ -436,7 +458,10 @@ describe('registerComputerNav', () => {
   function setup() {
     let handler: ((event: { senderFrame: unknown }, ...args: unknown[]) => unknown) | null = null;
     const mainFrame = {};
-    const nav = { read: vi.fn(async () => ({})), act: vi.fn(async () => ({})), capture: vi.fn(async () => ({})), record: vi.fn(async () => ({})) };
+    const nav = {
+      read: vi.fn(async () => ({})), act: vi.fn(async () => ({})), capture: vi.fn(async () => ({})), record: vi.fn(async () => ({})),
+      confirm: vi.fn(async () => ({})), dismissConfirm: vi.fn(() => ({ ok: true })),
+    };
     registerComputerNav(
       { handle: (_c, fn) => { handler = fn; } },
       'voice:computer-nav',
@@ -462,6 +487,12 @@ describe('registerComputerNav', () => {
     expect(nav.capture).toHaveBeenLastCalledWith(true);
     await call(mainFrame, 'capture', { quiet: 'yes' });
     expect(nav.capture).toHaveBeenLastCalledWith(false);
+    await call(mainFrame, 'confirm', { summary: 'click "Meet" in zoom.us', target: 'c2' });
+    expect(nav.confirm).toHaveBeenCalledWith('click "Meet" in zoom.us', 'c2');
+    await call(mainFrame, 'confirm', { summary: 5 });
+    expect(nav.confirm).toHaveBeenLastCalledWith('', '');
+    await call(mainFrame, 'dismiss_confirm', {});
+    expect(nav.dismissConfirm).toHaveBeenCalled();
     expect(await call(mainFrame, 'shell', {})).toEqual({ error: 'There is no operation shell.' });
   });
 });

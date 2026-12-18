@@ -80,6 +80,8 @@ export interface ComputerBridge {
   url: string;
   /** The geometry of the frames the bridge still maps. For tests and the widget. */
   geometry: FrameGeometryRing;
+  /** The routes as in-process calls, for main's own callers. */
+  ops: ComputerOps;
   close(): Promise<void>;
 }
 
@@ -176,23 +178,37 @@ interface BridgeState {
   capture: unknown;
 }
 
-async function route(deps: ComputerBridgeDeps, ring: FrameGeometryRing, state: BridgeState, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-  const method = req.method ?? 'GET';
-  const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
+/**
+ * The bridge's routes as calls, for the HTTP server and for main's own
+ * callers (the voice call's steps, computer-nav.ts): the same parsing, frame
+ * mapping, refusals and confirm. Each takes the route's JSON body and
+ * resolves with its JSON answer; a refusal throws a ComputerError.
+ */
+export interface ComputerOps {
+  healthz(): Promise<Record<string, unknown>>;
+  observe(input: unknown): Promise<Record<string, unknown>>;
+  act(input: unknown): Promise<Record<string, unknown>>;
+  confirm(input: unknown): Promise<Record<string, unknown>>;
+  overlay(input: unknown): Promise<Record<string, unknown>>;
+  stop(): Promise<Record<string, unknown>>;
+  /** The geometry of the frames still mapped. */
+  geometry: FrameGeometryRing;
+}
 
-  if (method === 'GET' && pathname === '/healthz') {
-    const [permissions, displays] = await Promise.all([deps.permissions(), deps.displays().catch(() => [])]);
-    sendJson(res, 200, {
-      ok: true, version: COMPUTER_BRIDGE_VERSION, helper: deps.helperStatus(), permissions, displays, busy: deps.busy(),
-      stop_controls: deps.stopControls(),
-    });
-    return;
-  }
-  if (method !== 'POST') throw new ComputerError('not_found', `no route for ${method} ${pathname}`);
-
-  switch (pathname) {
-    case '/observe': {
-      const body = checked(parseObserveRequest(await readBody(req)));
+export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
+  const ring = new FrameGeometryRing();
+  const state: BridgeState = { capture: undefined };
+  return {
+    geometry: ring,
+    async healthz() {
+      const [permissions, displays] = await Promise.all([deps.permissions(), deps.displays().catch(() => [])]);
+      return {
+        ok: true, version: COMPUTER_BRIDGE_VERSION, helper: deps.helperStatus(), permissions, displays, busy: deps.busy(),
+        stop_controls: deps.stopControls(),
+      };
+    },
+    async observe(input: unknown) {
+      const body = checked(parseObserveRequest(input));
       const result = await deps.helperRequest('observe', { ...body }, body.timeout_ms + 15_000);
       const frame = result.frame as Record<string, unknown> | null | undefined;
       if (frame && typeof frame.seq === 'number') {
@@ -205,11 +221,10 @@ async function route(deps: ComputerBridgeDeps, ring: FrameGeometryRing, state: B
         if (g) ring.add(frame.seq, g);
       }
       // `stopped`: the stop that was pending when this observe began; the helper cleared it.
-      sendJson(res, 200, { ok: true, ...result, frame: frame ? publicFrame(frame) : null, stopped: result.stopped ?? null });
-      return;
-    }
-    case '/act': {
-      const body = checked(parseActRequest(await readBody(req)));
+      return { ok: true, ...result, frame: frame ? publicFrame(frame) : null, stopped: result.stopped ?? null };
+    },
+    async act(input: unknown) {
+      const body = checked(parseActRequest(input));
       const geometry = ring.get(body.frame_seq);
       const mapped: HelperCommand[] = [];
       let failure: ActResult | null = null;
@@ -258,11 +273,10 @@ async function route(deps: ComputerBridgeDeps, ring: FrameGeometryRing, state: B
       if (failure && ranClean) results.push(failure);
       // Whatever did not run reads as skipped, one entry per command.
       for (let i = results.length; i < body.commands.length; i += 1) results.push({ i, ok: false, error: 'skipped' });
-      sendJson(res, 200, { ok: true, results, stopped, last_seq: lastSeq });
-      return;
-    }
-    case '/confirm': {
-      const body = checked(parseConfirmRequest(await readBody(req)));
+      return { ok: true, results, stopped, last_seq: lastSeq };
+    },
+    async confirm(input: unknown) {
+      const body = checked(parseConfirmRequest(input));
       let target: { gx: number; gy: number } | null = null;
       if (body.target) {
         const g = ring.get(body.target.frame_seq);
@@ -272,11 +286,10 @@ async function route(deps: ComputerBridgeDeps, ring: FrameGeometryRing, state: B
         }
       }
       const answer = await deps.confirm(body, target);
-      sendJson(res, 200, { ok: true, approved: answer.approved, reason: answer.reason });
-      return;
-    }
-    case '/overlay': {
-      const body = checked(parseOverlayRequest(await readBody(req)));
+      return { ok: true, approved: answer.approved, reason: answer.reason };
+    },
+    async overlay(input: unknown) {
+      const body = checked(parseOverlayRequest(input));
       if (body.op === 'preview') {
         const g = ring.get(body.frame_seq);
         if (g) {
@@ -286,19 +299,46 @@ async function route(deps: ComputerBridgeDeps, ring: FrameGeometryRing, state: B
       } else {
         deps.overlay(body);
       }
-      sendJson(res, 200, { ok: true });
-      return;
-    }
-    case '/stop': {
-      await readBody(req).catch(() => undefined);
+      return { ok: true };
+    },
+    async stop() {
       try {
         await deps.helperRequest('stop', {}, 5000);
       } finally {
         deps.stopped();
       }
-      sendJson(res, 200, { ok: true });
+      return { ok: true };
+    },
+  };
+}
+
+async function route(ops: ComputerOps, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  const method = req.method ?? 'GET';
+  const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
+
+  if (method === 'GET' && pathname === '/healthz') {
+    sendJson(res, 200, await ops.healthz());
+    return;
+  }
+  if (method !== 'POST') throw new ComputerError('not_found', `no route for ${method} ${pathname}`);
+
+  switch (pathname) {
+    case '/observe':
+      sendJson(res, 200, await ops.observe(await readBody(req)));
       return;
-    }
+    case '/act':
+      sendJson(res, 200, await ops.act(await readBody(req)));
+      return;
+    case '/confirm':
+      sendJson(res, 200, await ops.confirm(await readBody(req)));
+      return;
+    case '/overlay':
+      sendJson(res, 200, await ops.overlay(await readBody(req)));
+      return;
+    case '/stop':
+      await readBody(req).catch(() => undefined);
+      sendJson(res, 200, await ops.stop());
+      return;
     default:
       throw new ComputerError('not_found', `no route for ${method} ${pathname}`);
   }
@@ -306,8 +346,7 @@ async function route(deps: ComputerBridgeDeps, ring: FrameGeometryRing, state: B
 
 /** Starts the bridge on 127.0.0.1 and a free port. */
 export function startComputerBridge(deps: ComputerBridgeDeps): Promise<ComputerBridge> {
-  const ring = new FrameGeometryRing();
-  const state: BridgeState = { capture: undefined };
+  const ops = createComputerOps(deps);
   const server = http.createServer((req, res) => {
     const port = (server.address() as AddressInfo).port;
     const refused = refusal(req, port, deps.token());
@@ -317,7 +356,7 @@ export function startComputerBridge(deps: ComputerBridgeDeps): Promise<ComputerB
       sendJson(res, refused.status, refused.body());
       return;
     }
-    route(deps, ring, state, req, res).catch((error: unknown) => {
+    route(ops, req, res).catch((error: unknown) => {
       if (res.headersSent) {
         res.destroy();
         return;
@@ -342,7 +381,8 @@ export function startComputerBridge(deps: ComputerBridgeDeps): Promise<ComputerB
         address,
         port,
         url: `http://127.0.0.1:${port}`,
-        geometry: ring,
+        geometry: ops.geometry,
+        ops,
         close: () => new Promise<void>((done) => {
           server.closeAllConnections();
           server.close(() => done());

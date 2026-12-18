@@ -54,6 +54,7 @@ import {
 } from '../shared/computer-contract';
 import { type ComputerBridge, type OverlayCommand, startComputerBridge } from './computer-bridge';
 import { ComputerHelper, type HelperEvent } from './computer-helper';
+import type { ComputerAccess } from './computer-nav';
 import { RuntimeCredentialRegistration, type RegistrationDeps } from './browser-register';
 import type { ComputerWidgetWindow } from './computer-widget-window';
 import { type ComputerTray, orbMenuTemplate, parseTrayLabels } from './computer-tray';
@@ -196,6 +197,25 @@ export class ComputerHost {
 
   bridgeUrl(): string | null {
     return this.bridge?.url ?? null;
+  }
+
+  /** The voice call's steps (computer-nav.ts): the bridge's calls in process,
+      while the switch is on and the helper runs; null otherwise. */
+  voiceAccess(): ComputerAccess | null {
+    const bridge = this.bridge;
+    if (!this.enabled || !bridge || this.helper.state !== 'ready') return null;
+    return {
+      ops: bridge.ops,
+      permissions: () => ({ accessibility: this.permissionsSeen.accessibility, screen: this.permissionsSeen.screen }),
+      dismissConfirm: () => this.answerConfirm('cancel'),
+    };
+  }
+
+  /** Opens a System Settings privacy pane. */
+  async openPrivacy(pane: PrivacyPane): Promise<void> {
+    const url = PRIVACY_PANE_URLS[pane];
+    if (!url) throw new Error('bad pane');
+    await this.deps.openExternal(url);
   }
 
   // ---- The switch -----------------------------------------------------------
@@ -737,11 +757,7 @@ export class ComputerHost {
     settings(IPC.COMPUTER_STATUS_GET, () => this.status());
     settings(IPC.COMPUTER_REFRESH, () => this.refresh().then(() => this.status()));
     settings(IPC.COMPUTER_SET_SHORTCUT, (value) => this.setShortcut(value));
-    settings(IPC.COMPUTER_OPEN_PRIVACY, (pane) => {
-      const url = PRIVACY_PANE_URLS[pane as PrivacyPane];
-      if (!url) throw new Error('bad pane');
-      return this.deps.openExternal(url);
-    });
+    settings(IPC.COMPUTER_OPEN_PRIVACY, (pane) => this.openPrivacy(pane as PrivacyPane));
     settings(IPC.COMPUTER_REQUEST_PERMISSION, async (kind) => {
       if (kind === 'microphone') await this.deps.askMicrophone();
       else if ((kind === 'screen' || kind === 'accessibility') && this.helper.state === 'ready') {

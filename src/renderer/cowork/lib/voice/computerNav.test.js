@@ -181,6 +181,52 @@ describe('runComputerTask', () => {
       expect(nav.mock.calls.filter((c) => c[0] === 'act')).toHaveLength(0);
     });
 
+    it("shows the helper's confirm pill beside the control, and closes it on a spoken yes", async () => {
+      const t = task({ text: 'start a Zoom call with Ana' });
+      const base = fakeNav();
+      // The pill stays up until it is closed.
+      const nav = vi.fn((op, args) => (op === 'confirm' ? new Promise(() => {}) : base(op, args)));
+      const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
+      const running = runComputerTask(t, { nav, decide });
+      await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
+      expect(nav).toHaveBeenCalledWith('confirm', { summary: 'click "Meet" in zoom.us', target: 'c3' });
+      t.confirm(true);
+      expect((await running).status).toBe('done');
+      expect(nav).toHaveBeenCalledWith('dismiss_confirm', {});
+    });
+
+    it('a yes on the pill goes on without a spoken one', async () => {
+      const t = task({ text: 'start a Zoom call with Ana' });
+      const base = fakeNav();
+      const nav = vi.fn(async (op, args) => (op === 'confirm' ? { approved: true, reason: 'approve', shown: true } : base(op, args)));
+      const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
+      expect((await runComputerTask(t, { nav, decide })).status).toBe('done');
+      expect(nav).toHaveBeenCalledWith('act', expect.objectContaining({ target: 'c3', confirmed: true }));
+      expect(nav).not.toHaveBeenCalledWith('dismiss_confirm', {});
+    });
+
+    it.each(['timeout', 'escape'])('the pill running out (%s) is a no', async (reason) => {
+      const t = task({ text: 'start a Zoom call with Ana' });
+      const base = fakeNav();
+      const nav = vi.fn(async (op, args) => (op === 'confirm' ? { approved: false, reason, shown: true } : base(op, args)));
+      const final = await runComputerTask(t, { nav, decide: async () => call('click', { target: 'c3' }) });
+      expect(final.status).toBe('stopped');
+      expect(nav.mock.calls.filter((c) => c[0] === 'act')).toHaveLength(0);
+    });
+
+    it('with no pill to show, waits for the spoken answer', async () => {
+      const t = task({ text: 'start a Zoom call with Ana' });
+      const base = fakeNav();
+      const nav = vi.fn(async (op, args) => (op === 'confirm' ? { approved: false, reason: 'no_widget', shown: false } : base(op, args)));
+      const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
+      const running = runComputerTask(t, { nav, decide });
+      await vi.waitFor(() => expect(nav).toHaveBeenCalledWith('confirm', expect.anything()));
+      await Promise.resolve();
+      expect(t.get().status).toBe('waiting_confirm');
+      t.confirm(true);
+      expect((await running).status).toBe('done');
+    });
+
     it('does not ask before ticking a checkbox, even one that says send', async () => {
       const t = task({ text: 'send support a message' });
       const box = [...CANDIDATES, { id: 'c4', role: 'AXCheckBox', label: 'Send me a copy', value: '0', enabled: true, focused: false, path: '' }];
