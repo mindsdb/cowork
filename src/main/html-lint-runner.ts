@@ -14,7 +14,8 @@
  * blob between RESULT_JSON_START/RESULT_JSON_END on stdout: console errors
  * scoped to the page's own origin (excludes Electron's own internal
  * diagnostics, e.g. its CSP warning, filtered by source, not content),
- * failed local asset requests, and whether the renderer crashed.
+ * failed local asset requests, requests to hosts a static page may not reach,
+ * whether the renderer crashed, and text drawn over other text (OVERLAP_CHECK).
  *
  * Network policy (onBeforeRequest below): runs automatically per cell,
  * unlike a human opening the artifact, so it's tighter than normal runtime.
@@ -68,13 +69,25 @@ export interface LintFailedRequest {
   error: string;
 }
 
+export interface LintBlockedRequest {
+  url: string;
+}
+
+/** Two texts drawn over each other, each cut to its first 60 characters. */
+export interface LintOverlap {
+  a: string;
+  b: string;
+}
+
 /** The JSON blob between the markers. Key order matches anton's runner. */
 export interface HtmlLintResult {
   consoleErrors: LintConsoleError[];
   failedRequests: LintFailedRequest[];
+  blockedRequests: LintBlockedRequest[];
   crashed: boolean;
   crashDetails: RenderProcessGoneDetails | null;
   emptyPage: boolean;
+  overlaps: LintOverlap[];
 }
 
 /** What a LINT_SCHEME URL names: a file inside the target's folder, or why it names none. */
@@ -165,6 +178,94 @@ const EMPTY_PAGE_CHECK = `(() => {
   return visibleChildren.length === 0 && !hasText;
 })()`;
 
+/* Text drawn on top of other text: a headline whose second line runs into
+ * the subtitle under it, a deck's controls over its footer. Each visible
+ * text run is measured as the browser drew it (Range rects follow
+ * transforms, so a scaled slide stage is measured as shown) and every pair
+ * from two unrelated elements is compared. Skipped, so a page that hides
+ * text on purpose is not flagged: SVG text (chart labels place themselves),
+ * aria-hidden and form-option text, anything nearly transparent, anything
+ * clipped away by an overflow ancestor, and text under a fixed or sticky
+ * bar with an opaque background (the bar covers it; the reader sees one).
+ * Running animations are finished first, so the final frame is measured.
+ * At most five pairs, each named by the start of both texts. */
+const OVERLAP_CHECK = `(() => {
+  const root = document.body;
+  if (!root) return [];
+  // Measure the final frame: an entrance animation still running at the
+  // check (staggered words sliding in) is not an overlap. An infinite
+  // animation cannot finish and is measured where it is.
+  for (const animation of document.getAnimations ? document.getAnimations() : []) {
+    try { animation.finish(); } catch (_) {}
+  }
+  const IGNORE = 'svg, [aria-hidden="true"], script, style, template, noscript, select, option, datalist';
+  const alpha = (color) => {
+    const m = /rgba?\\(([^)]+)\\)/.exec(color || '');
+    if (!m) return 0;
+    const parts = m[1].split(/[ ,\\/]+/).filter(Boolean);
+    return parts.length > 3 ? parseFloat(parts[3]) : 1;
+  };
+  const pinned = (el) => {
+    for (let e = el; e && e !== root; e = e.parentElement) {
+      const pos = getComputedStyle(e).position;
+      if (pos === 'fixed' || pos === 'sticky') return e;
+    }
+    return null;
+  };
+  const opaqueUpTo = (el, top) => {
+    for (let e = el; e; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (alpha(cs.backgroundColor) >= 0.95 || cs.backgroundImage !== 'none') return true;
+      if (e === top) return false;
+    }
+    return false;
+  };
+  const shown = (el) => {
+    let opacity = 1;
+    for (let e = el; e; e = e.parentElement) opacity *= parseFloat(getComputedStyle(e).opacity);
+    return opacity >= 0.1 && getComputedStyle(el).visibility === 'visible';
+  };
+  const unclipped = (el, r) => {
+    for (let e = el.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+      const c = e.getBoundingClientRect();
+      if (r.right <= c.left || r.left >= c.right || r.bottom <= c.top || r.top >= c.bottom) return false;
+    }
+    return true;
+  };
+  const runs = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node && runs.length < 800; node = walker.nextNode()) {
+    const text = node.textContent.replace(/\\s+/g, ' ').trim();
+    const el = node.parentElement;
+    if (!text || !el || el.closest(IGNORE) || !shown(el)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const r of range.getClientRects()) {
+      if (r.width > 2 && r.height > 4 && unclipped(el, r)) runs.push({ el, r, text, pin: pinned(el) });
+    }
+  }
+  const found = [];
+  const seen = new Set();
+  for (let i = 0; i < runs.length; i++) {
+    for (let j = i + 1; j < runs.length; j++) {
+      const a = runs[i], b = runs[j];
+      if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+      const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+      if (w < 8 || h < 0.4 * Math.min(a.r.height, b.r.height)) continue;
+      if (a.pin !== b.pin && ((a.pin && opaqueUpTo(a.el, a.pin)) || (b.pin && opaqueUpTo(b.el, b.pin)))) continue;
+      const key = a.text + '\\u0000' + b.text;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      found.push({ a: a.text.slice(0, 60), b: b.text.slice(0, 60) });
+      if (found.length >= 5) return found;
+    }
+  }
+  return found;
+})()`;
+
 /* Starts the lint of `targetPath`. Call it before `ready`: it turns off
  * hardware acceleration and registers LINT_SCHEME as a privileged scheme, and
  * Electron accepts both only before `ready`. This is the only scheme the
@@ -179,7 +280,9 @@ export function startHtmlLintRunner(targetPath: string): Promise<void> {
   app.on('window-all-closed', () => {});
 
   return app.whenReady().then(() => {
-    const result: HtmlLintResult = { consoleErrors: [], failedRequests: [], crashed: false, crashDetails: null, emptyPage: false };
+    const result: HtmlLintResult = {
+      consoleErrors: [], failedRequests: [], blockedRequests: [], crashed: false, crashDetails: null, emptyPage: false, overlaps: [],
+    };
 
     /* "Own" scope for console errors and failed requests: the scheme's whole
      * origin for a file, so a root-absolute reference that misses the page's
@@ -192,6 +295,9 @@ export function startHtmlLintRunner(targetPath: string): Promise<void> {
 
     const win = new BrowserWindow({
       show: false,
+      /* A laptop screen, so the overlap check measures the desktop layout. */
+      width: 1280,
+      height: 800,
       webPreferences: {
         offscreen: true,
         sandbox: true,
@@ -254,11 +360,20 @@ export function startHtmlLintRunner(targetPath: string): Promise<void> {
       const isLocal = url.protocol === 'file:' || url.protocol === `${LINT_SCHEME}:`;
       /* A WHATWG URL keeps the brackets on an IPv6 host. */
       const isLoopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
+      /* A static page (a file) is loaded the way the app preview and a
+       * published page load it: they reach no host but jsDelivr. Without this
+       * a page that fetched a market API passed here and showed nothing there. */
+      const isWeb = ['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol);
+      if (!isUrl && isWeb && !isLoopback && url.hostname !== 'cdn.jsdelivr.net') {
+        result.blockedRequests.push({ url: details.url });
+        callback({ cancel: true });
+        return;
+      }
       if (isLocal || isLoopback || details.method === 'GET') {
         callback({});
         return;
       }
-      /* External, state-changing request: neutralize as an empty SUCCESS
+      /* External, state-changing request from a page its backend serves: neutralize as an empty SUCCESS
        * rather than a cancel, so a correctly-written artifact's own
        * `.catch(...)` doesn't fire and log a spurious console error that
        * would be an artifact of our interception, not a real bug. */
@@ -285,6 +400,8 @@ export function startHtmlLintRunner(targetPath: string): Promise<void> {
           clearTimeout(hardTimeout);
           if (!result.crashed) {
             result.emptyPage = (await win.webContents.executeJavaScript(EMPTY_PAGE_CHECK).catch(() => false)) === true;
+            const overlaps: unknown = await win.webContents.executeJavaScript(OVERLAP_CHECK).catch(() => []);
+            result.overlaps = Array.isArray(overlaps) ? (overlaps as LintOverlap[]) : [];
           }
           emitAndExit(result);
         }, SETTLE_MS);
