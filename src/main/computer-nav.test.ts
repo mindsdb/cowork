@@ -7,6 +7,8 @@ import {
   cutCandidates,
   frameSize,
   hintWords,
+  relevance,
+  stem,
   isRisky,
   labelOf,
   needsAccessibility,
@@ -67,7 +69,7 @@ describe('cutCandidates', () => {
     expect(cutCandidates(twice).candidates).toHaveLength(1);
   });
 
-  it('keeps at most 25, preferring the focused, the enabled and the labelled, then renumbers in reading order', () => {
+  it('keeps at most 25, the focused first, then the enabled in screen order, then renumbers in reading order', () => {
     const many: RawNode[] = [node([], 'AXWindow', { title: 'W' })];
     for (let i = 0; i < 40; i += 1) many.push(node([i], 'AXButton', { title: `Row ${i}`, enabled: i % 2 === 0 }));
     many.push(node([40], 'AXTextField', { title: 'Search', focused: true }));
@@ -113,23 +115,78 @@ describe('cutCandidates, with more controls than places', () => {
   it("keeps the controls the objective's words name", () => {
     const without = cutCandidates(settings()).candidates.map((c) => c.label);
     expect(without).not.toContain('Users');
+    // "user" meets "Users": words are stemmed.
     const { candidates } = cutCandidates(settings(), MAX_CANDIDATES, 'Add a new user to this Mac');
-    expect(candidates.map((c) => c.label)).not.toContain('Users');
+    expect(candidates.map((c) => c.label)).toContain('Users');
     const named = cutCandidates(settings(), MAX_CANDIDATES, 'Show the Users settings').candidates.map((c) => c.label);
     expect(named).toContain('Users');
   });
 
-  it('reads an objective as its own words, without the common ones', () => {
-    expect([...hintWords('Turn the sound volume down, then show Wi-Fi')]).toEqual(['sound', 'volume', 'down']);
+  it('reads an objective as its own words, stemmed, without the common ones, with the synonyms that name a place', () => {
+    expect([...hintWords('Turn the sound volume down, then show Wi-Fi')]).toEqual(['sound', 'volum', 'down']);
+    expect([...hintWords('Mute my Mac')]).toEqual(['mut', 'sound', 'mac']);
+    expect([...hintWords('Turn on dark mode')]).toEqual(['dark', 'appearanc', 'mod']);
+  });
+
+  it('stems plurals and verb endings to one word', () => {
+    expect(['notifications', 'Notification', 'muted', 'mute', 'files', 'searches', 'starting', 'class'].map(stem))
+      .toEqual(['notification', 'notification', 'mut', 'mut', 'fil', 'search', 'start', 'class']);
+  });
+
+  it('counts the objective words a label and its place share', () => {
+    const hint = hintWords('Show me which microphone is in use');
+    expect(relevance('Sound', hint)).toBe(1);
+    expect(relevance('Input Sound', hint)).toBe(2);
+    expect(relevance('Wallpaper', hint)).toBe(0);
+    expect(relevance('anything', new Set())).toBe(0);
+    // A word of four letters or more meets a longer one it starts.
+    expect(relevance('Auto', hintWords('Switch between light and dark automatically'))).toBe(1);
+    expect(relevance('Date Modified', hintWords('Sort these files so the newest are first'))).toBe(1);
+  });
+
+  it('fills the places left one container at a time, so a long sidebar first on screen does not take them all', () => {
+    const nodes: RawNode[] = [node([], 'AXWindow', { title: 'Settings' }), node([0], 'AXOutline', { title: 'Sidebar' })];
+    for (let i = 0; i < 30; i += 1) nodes.push(node([0, i], 'AXRow', { description: `Pane ${i}` }));
+    for (let i = 0; i < 12; i += 1) nodes.push(node([1 + i], 'AXPopUpButton', { title: `Setting ${i}` }));
+    const { candidates } = cutCandidates(nodes);
+    expect(candidates.filter((c) => c.path === '')).toHaveLength(12);
+    expect(candidates.filter((c) => c.path === 'Sidebar')).toHaveLength(13);
+  });
+
+  it('keeps the control a synonym points to, and the pane under a matching place, over the sidebar', () => {
+    const nodes: RawNode[] = [node([], 'AXWindow', { title: 'Settings' }), node([0], 'AXOutline', { title: 'Sidebar' })];
+    for (let i = 0; i < 30; i += 1) nodes.push(node([0, i], 'AXRow', { description: i === 25 ? 'Sound' : `Pane ${i}` }));
+    nodes.push(node([1], 'AXGroup', { title: 'Sound' }));
+    for (let i = 0; i < 30; i += 1) nodes.push(node([1, i], 'AXCheckBox', { title: i === 28 ? 'Mute' : `Option ${i}` }));
+    const labels = cutCandidates(nodes, MAX_CANDIDATES, 'Mute my Mac').candidates.map((c) => c.label);
+    expect(labels).toContain('Sound');
+    expect(labels).toContain('Mute');
+    expect(cutCandidates(nodes, MAX_CANDIDATES, '').candidates.map((c) => c.label)).not.toContain('Mute');
+  });
+
+  it("keeps the window's default button and the focused control, wherever they are", () => {
+    const nodes: RawNode[] = [node([], 'AXWindow', { title: 'W' })];
+    for (let i = 0; i < 40; i += 1) nodes.push(node([i], 'AXButton', { title: `Row ${i}` }));
+    nodes.push(node([40], 'AXButton', { title: 'Save', default: true }));
+    nodes.push(node([41], 'AXTextField', { title: 'Name', focused: true }));
+    const labels = cutCandidates(nodes).candidates.map((c) => c.label);
+    expect(labels.slice(-2)).toEqual(['Save', 'Name']);
   });
 });
 
 describe('isRisky', () => {
-  it.each(['Start Meeting', 'Call', 'Send', 'Join', 'Buy now', 'Move to Trash', 'Delete', 'Video'])('%j is risky', (label) => {
-    expect(isRisky(label)).toBe(true);
+  it.each(['Start Meeting', 'Call', 'Send', 'Join', 'Buy now', 'Move to Trash', 'Delete', 'Video call', 'Place order', 'Order', 'Order now', 'Yes, delete'])('a button %j is risky', (label) => {
+    expect(isRisky('AXButton', label)).toBe(true);
   });
-  it.each(['Home', 'Contacts', 'Search', 'Calendar', 'Settings', 'Callout'])('%j is not', (label) => {
-    expect(isRisky(label)).toBe(false);
+  it.each(['Home', 'Contacts', 'Search', 'Calendar', 'Settings', 'Callout', 'Phone, 4 of 6', 'Video', 'Order history', 'Call history', 'Shared with you'])('a button %j is not', (label) => {
+    expect(isRisky('AXButton', label)).toBe(false);
+  });
+  it('only a button, link or menu item acts: a checkbox, a tab or a row only selects', () => {
+    expect(isRisky('AXLink', 'Delete account')).toBe(true);
+    expect(isRisky('AXMenuItem', 'Move to Trash')).toBe(true);
+    expect(isRisky('AXCheckBox', 'Send me a copy')).toBe(false);
+    expect(isRisky('AXTab', 'Phone')).toBe(false);
+    expect(isRisky('AXRow', 'Delete')).toBe(false);
   });
 });
 

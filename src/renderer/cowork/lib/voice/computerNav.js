@@ -23,6 +23,7 @@
 //   the task is stopped.
 // - `record` (dev only) gets each step in the evals/voice_agent step-set form.
 
+import { isActingRole, isRiskyControl, isRiskyObjective } from '../../../../shared/voice-risky-actions';
 import { FINISHED, compactState } from './taskState';
 
 export const MAX_STEPS = 15;
@@ -32,11 +33,17 @@ export const UNCLEAR_P = 0.6;
 export const APP_START_MS = 2_500;
 export const STEP_FORMAT = 'voice_agent.step/1';
 
-const RISKY = /\b(call|calls|calling|dial|meet|meeting|join|video|phone|send|sends|sending|submit|post|publish|share|buy|purchase|order|checkout|pay|payment|delete|remove|erase|trash)\b/i;
-
-/** Whether an objective or a control's label implies calling, sending, buying, paying, deleting or posting. */
-export function needsConfirmation(text) {
-  return RISKY.test(String(text ?? ''));
+/**
+ * Whether a click on `control` waits for the person's yes: a button, link or
+ * menu item whose label calls, sends, buys, pays, deletes or posts, or, when
+ * the objective itself asks for one of those, any button, link or menu item
+ * (the last "OK" of a delete may say nothing of deleting). Tabs, checkboxes,
+ * rows and fields only select.
+ */
+export function needsConfirmation(control, objectiveText = '') {
+  const role = control?.role || '';
+  if (isRiskyControl(role, control?.label || '')) return true;
+  return isRiskyObjective(objectiveText) && isActingRole(role);
 }
 
 /** A control as its value's description, as cowork-server's voice_tools.candidate_line words it. */
@@ -90,13 +97,14 @@ export async function runComputerTask(task, {
     if (halted()) return task.get();
     const { objective } = task.get();
     const app = objective.app || '';
-    // The objective, whose words keep the controls it names in the cut.
-    let read = await nav('read', { app, hint: objective.text });
+    // The objective and its inputs' names, whose words keep the controls they name in the cut.
+    const hint = [objective.text, ...Object.keys(objective.inputs || {})].join(' ');
+    let read = await nav('read', { app, hint });
     if (read?.error && app && openApp && !opened && /isn't open/.test(read.error)) {
       opened = true;
       await openApp(app);
       await wait(APP_START_MS);
-      read = await nav('read', { app, hint: objective.text });
+      read = await nav('read', { app, hint });
     }
     if (halted()) return task.get();
     const observation = read?.observation;
@@ -169,7 +177,7 @@ export async function runComputerTask(task, {
       text = String(inputs[call.arguments.input]);
     }
     const { version } = task.get().objective;
-    if (call.name === 'click' && confirmedVersion !== version && (needsConfirmation(task.get().objective.text) || needsConfirmation(label))) {
+    if (call.name === 'click' && confirmedVersion !== version && needsConfirmation(target, task.get().objective.text)) {
       const yes = await task.waitForConfirm(`click "${label}" in ${observation.app}`);
       if (!yes || halted()) return task.get();
       confirmedVersion = version;

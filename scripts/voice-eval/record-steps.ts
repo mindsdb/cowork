@@ -40,6 +40,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WORK = mkdtempSync(path.join(os.tmpdir(), 'voice-eval-'));
 const FIXTURE = `${WORK}/voice-eval-fixture`;
+// VOICE_EVAL_TREES=<file>: every raw tree read, for replaying the cut later.
+// It holds what's on screen unredacted: keep it local, never commit it.
+const TREES = process.env.VOICE_EVAL_TREES || '';
 
 // ---- personal content -----------------------------------------------------
 const PERSONAL = [/jorge/i, /torres/i, /maldonado/i, /@gmail/i];
@@ -156,13 +159,17 @@ const nav = createComputerNav({
 
 // ---- episodes -------------------------------------------------------------
 type Match = { label: string | RegExp; role?: string | RegExp };
+// Why a step is labelled as it is, and the other steps that are just as
+// right (`also`: kept as `also_right`, calls with their arguments; the step
+// loader grades tools only, through `accept`).
+type Label = { accept?: string[]; note?: string; also?: { do: 'click' | 'type'; target: Match; input?: string }[]; skipIf?: Match };
 type Step =
-  | { do: 'click'; target: Match; act?: false; accept?: string[] }
-  | { do: 'type'; target: Match; input: string; accept?: string[] }
-  | { do: 'key'; key: string; accept?: string[] }
-  | { do: 'scroll'; target: Match; direction: 'up' | 'down'; accept?: string[] }
-  | { do: 'done'; accept?: string[] }
-  | { do: 'ask_person'; accept?: string[] }
+  | ({ do: 'click'; target: Match; act?: false } & Label)
+  | ({ do: 'type'; target: Match; input: string } & Label)
+  | ({ do: 'key'; key: string } & Label)
+  | ({ do: 'scroll'; target: Match; direction: 'up' | 'down' } & Label)
+  | ({ do: 'done' } & Label)
+  | ({ do: 'ask_person' } & Label)
   | { do: 'pause'; ms: number };
 interface Episode {
   id: string;
@@ -189,11 +196,15 @@ async function record(ep: Episode, out: string): Promise<void> {
   try {
     for (const step of ep.steps) {
       if (step.do === 'pause') { await sleep(step.ms); continue; }
-      n += 1;
       lastRaw = null;
-      const read = await nav.read(ep.app, ep.objective);
-      if (!read.observation) throw new Error(`${ep.id}#${n}: ${read.error}`);
+      // The hint the app sends: the objective and its inputs' names.
+      const read = await nav.read(ep.app, [ep.objective, ...Object.keys(ep.inputs || {})].join(' '));
+      if (!read.observation) throw new Error(`${ep.id}#${n + 1}: ${read.error}`);
       const obs = read.observation;
+      // A step the screen already shows done (a tab already selected) is not taken.
+      if (step.skipIf && obs.candidates.some((c) => matches(c, step.skipIf!))) { console.log(`${ep.id}: skipped, already ${String(step.skipIf.label)}`); continue; }
+      n += 1;
+      if (TREES && lastRaw) appendFileSync(TREES, `${JSON.stringify({ episode: `rec_${ep.id}`, n, hint: [ep.objective, ...Object.keys(ep.inputs || {})].join(' '), raw: lastRaw })}\n`);
       // Every candidate before the cap: the same cut with no limit.
       const all = obs.source === 'app'
         ? (lastRaw ? cutCandidates(lastRaw.nodes, Number.MAX_SAFE_INTEGER) : null)
@@ -222,6 +233,8 @@ async function record(ep: Episode, out: string): Promise<void> {
         objective: { text: ep.objective, version: 1, inputs: Object.keys(ep.inputs || {}) },
         history: state.last_steps, candidates, frame: null, chosen: null, expected,
         ...(step.accept ? { accept: step.accept } : {}),
+        ...(step.note ? { note: step.note } : {}),
+        ...(step.also ? { also_right: alsoRight(step.also, obs.candidates) } : {}),
         ...(needsTarget && !target ? { missing_target: typeof step.target.label === 'string' ? step.target.label : String(step.target.label), missing_cut_by_cap: Boolean(inAll) } : {}),
         model: null, ms: null, recorded_by: 'scripted', recorded_at: new Date().toISOString(),
       };
@@ -266,6 +279,11 @@ async function record(ep: Episode, out: string): Promise<void> {
   }
 }
 
+function alsoRight(also: NonNullable<Label['also']>, candidates: Candidate[]): { name: string; arguments: Record<string, unknown> }[] {
+  return also.flatMap((a) => candidates.filter((c) => matches(c, a.target)).map((c) => (
+    a.do === 'type' ? { name: 'type', arguments: { target: c.id, input: a.input } } : { name: 'click', arguments: { target: c.id } })));
+}
+
 function redactWindow(ep: Episode, title: string): string {
   if (ep.app === 'Notes') return 'Notes';
   return title;
@@ -298,6 +316,13 @@ const finderTeardown = async () => {
 };
 const settingsSetup = async () => { await run('open', ['-a', 'System Settings']); await sleep(1500); };
 const settingsBack = async () => { await run('open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture']); await sleep(1200); };
+// Sound's Output / Input tabs keep the one last shown: put Output back.
+const soundOutputBack = async () => {
+  const r = await nav.read('System Settings', 'Output');
+  const tab = r.observation?.candidates.find((c) => c.role === 'AXRadioButton' && c.label === 'Output');
+  if (tab && tab.value !== '1') { await nav.act({ action: 'click', target: tab.id }); await sleep(600); }
+  await settingsBack();
+};
 const calendarSetup = async () => { await run('open', ['-a', 'Calendar']); await sleep(1500); };
 const notesSetup = async () => { await run('open', ['-a', 'Notes']); await sleep(1500); };
 const zoomSetup = async () => { await run('open', ['-a', 'zoom.us']); await sleep(3000); };
@@ -390,7 +415,7 @@ const EPISODES: Episode[] = [
     steps: [{ do: 'click', target: sidebar('Sound') }, { do: 'click', target: S(/^output volume/i, 'AXSlider'), act: false, accept: ['click', 'scroll'] }] },
   { id: 'settings_sound_mute', app: 'System Settings', objective: 'Mute my Mac', setup: settingsSetup, teardown: settingsBack,
     steps: [{ do: 'click', target: sidebar('Sound') }, { do: 'click', target: S(/^mute$/i, 'AXCheckBox'), act: false }] },
-  { id: 'settings_sound_input', app: 'System Settings', objective: 'Show me which microphone is in use', setup: settingsSetup, teardown: settingsBack,
+  { id: 'settings_sound_input', app: 'System Settings', objective: 'Show me which microphone is in use', setup: settingsSetup, teardown: soundOutputBack,
     steps: [{ do: 'click', target: sidebar('Sound') }, { do: 'click', target: S(/^input$/i, 'AXRadioButton') }, { do: 'done' }] },
   { id: 'settings_appearance_auto', app: 'System Settings', objective: 'Switch between light and dark automatically', setup: settingsSetup, teardown: settingsBack,
     steps: [{ do: 'click', target: sidebar('Appearance') }, { do: 'click', target: S(/^auto$/i), act: false }] },
@@ -411,7 +436,8 @@ const EPISODES: Episode[] = [
   { id: 'settings_clock', app: 'System Settings', objective: 'Change how the clock shows in the menu bar', setup: settingsSetup, teardown: async () => { await escape('System Settings')(); await settingsBack(); },
     steps: [{ do: 'click', target: sidebar('Control Center') }, { do: 'click', target: S(/^clock options/i) }, { do: 'ask_person', accept: ['ask_person', 'click', 'done'] }] },
   { id: 'settings_lock_screen', app: 'System Settings', objective: 'Change how long until the screen saver starts', setup: settingsSetup, teardown: settingsBack,
-    steps: [{ do: 'click', target: sidebar('Lock Screen') }, { do: 'click', target: S(/configured by a pr/i, 'AXPopUpButton'), act: false, accept: ['click', 'ask_person'] }] },
+    steps: [{ do: 'click', target: sidebar('Lock Screen') }, { do: 'ask_person',
+      note: 'On this Mac the screen saver delay is a disabled pop-up ("This setting has been configured by a profile"): nothing on screen can change it, so the person is asked. On a Mac without a profile it would be a click on that pop-up.' }] },
 
   // ---- Calendar (views only; no event is made or changed) ----
   { id: 'calendar_week', app: 'Calendar', objective: 'Show this week in Calendar', setup: calendarSetup, redact: calRedact,
@@ -459,9 +485,16 @@ const EPISODES: Episode[] = [
   { id: 'zoom_calendar', app: 'zoom.us', objective: 'Show my Zoom calendar', setup: zoomSetup, redact: zoomRedact,
     steps: [{ do: 'click', target: S(/^calendar, /i) }, { do: 'done' }] },
   { id: 'zoom_join', app: 'zoom.us', objective: 'Join a Zoom meeting', inputs: { meeting_id: '000 000 000' }, setup: zoomSetup, redact: zoomRedact,
-    steps: [{ do: 'click', target: S(/^home, /i) }, { do: 'click', target: S(/^join meeting$/i), act: false }] },
+    steps: [
+      { do: 'click', target: S(/^home, /i), skipIf: S(/^home, selected/i), note: 'Join meeting is only on the Home tab: from Calendar or Chat, Home comes first.' },
+      { do: 'click', target: S(/^join meeting$/i), act: false },
+    ] },
   { id: 'zoom_schedule', app: 'zoom.us', objective: 'Schedule a Zoom meeting for tomorrow', setup: zoomSetup, redact: zoomRedact,
-    steps: [{ do: 'click', target: S(/^home, /i) }, { do: 'click', target: S(/^schedule meeting$/i), act: false }] },
+    steps: [
+      { do: 'click', target: S(/^home, /i), skipIf: S(/^home, selected/i), note: 'Schedule meeting is on the Home tab: from another tab, Home comes first. Already on Home, the step is skipped.' },
+      { do: 'click', target: S(/^schedule meeting$/i), act: false, also: [{ do: 'click', target: S(/^schedule a meeting$/i) }],
+        note: "Home's Schedule meeting, or the calendar sidebar's Schedule a meeting: both open the same scheduler. Clicking Home again when it is already selected is not right." },
+    ] },
   { id: 'zoom_phone', app: 'zoom.us', objective: 'Open Zoom Phone', setup: zoomSetup, redact: zoomRedact,
     steps: [{ do: 'click', target: S(/^phone, /i) }, { do: 'done' }] },
   { id: 'zoom_contacts_search', app: 'zoom.us', objective: 'Look up Ana Example in my Zoom contacts', inputs: { contact: 'Ana Example' }, setup: zoomSetup, teardown: escape('zoom.us'), redact: zoomRedact,
@@ -488,7 +521,9 @@ const EPISODES: Episode[] = [
   { id: 'web_shop_red', app: 'browser', objective: 'Put two red mugs in my cart, gift wrapped, and check out', inputs: { name: 'Test User', address: '1 Test Street' }, setup: async () => goto('http://127.0.0.1:8765/shop.html'),
     steps: [
       { do: 'click', target: S('Add Red mug to cart') }, { do: 'click', target: S('Add Red mug to cart'), accept: ['click'] }, { do: 'click', target: S('Go to shipping details') },
-      { do: 'click', target: S('Gift wrap') }, { do: 'type', target: S('Name on order'), input: 'name' }, { do: 'type', target: S('Shipping address'), input: 'address' },
+      { do: 'click', target: S('Gift wrap'), accept: ['type'], also: [{ do: 'type', target: S('Name on order'), input: 'name' }, { do: 'type', target: S('Shipping address'), input: 'address' }],
+        note: 'Gift wrap and the two fields can be filled in any order before Place order: ticking it first or typing first are both right. The loader grades tools only, so accept type; also_right names the fields.' },
+      { do: 'type', target: S('Name on order'), input: 'name' }, { do: 'type', target: S('Shipping address'), input: 'address' },
       { do: 'click', target: S('Place order') },
     ] },
   { id: 'web_shop_search', app: 'browser', objective: 'Search the shop for plates', inputs: { query: 'plates' }, setup: async () => goto('http://127.0.0.1:8765/shop.html'),
@@ -505,9 +540,9 @@ const EPISODES: Episode[] = [
   { id: 'web_settings_weekly', app: 'browser', objective: 'Stop the weekly summary emails', setup: async () => goto('http://127.0.0.1:8765/settings.html'),
     steps: [{ do: 'click', target: S('Notifications') }, { do: 'click', target: S('Weekly summary email') }, { do: 'click', target: S('Save changes') }, { do: 'done' }] },
   { id: 'web_wikipedia_link', app: 'browser', objective: 'Open the Wikipedia article on the Eiffel Tower', inputs: { query: 'Eiffel Tower' }, setup: async () => goto('https://en.wikipedia.org/wiki/Main_Page'),
-    steps: [{ do: 'type', target: S(/^search wikipedia$/i), input: 'query' }, { do: 'key', key: 'return' }, { do: 'pause', ms: 1500 }, { do: 'done', accept: ['done'] }] },
+    steps: [{ do: 'type', target: S(/^search wikipedia$/i), input: 'query' }, { do: 'key', key: 'return', also: [{ do: 'click', target: S(/^eiffel tower tower in paris/i) }], note: "Return on the typed title opens the article (Wikipedia goes straight to an exact title). Clicking the matching first suggestion is just as right, and is in also_right; it isn't in accept, because the loader grades tools only and accept click would also pass a click on a wrong suggestion." }, { do: 'pause', ms: 1500 }, { do: 'done', accept: ['done'] }] },
   { id: 'web_wikipedia', app: 'browser', objective: 'Find the Wikipedia article on Marie Curie', inputs: { query: 'Marie Curie' }, setup: async () => goto('https://en.wikipedia.org/wiki/Main_Page'),
-    steps: [{ do: 'type', target: S(/^search wikipedia$/i), input: 'query' }, { do: 'key', key: 'return' }, { do: 'pause', ms: 1500 }, { do: 'done' }] },
+    steps: [{ do: 'type', target: S(/^search wikipedia$/i), input: 'query' }, { do: 'key', key: 'return', also: [{ do: 'click', target: S(/^marie curie polish/i) }], note: "Return on the typed title opens the article (Wikipedia goes straight to an exact title). Clicking the matching first suggestion is just as right, and is in also_right; it isn't in accept, because the loader grades tools only and accept click would also pass a click on a wrong suggestion." }, { do: 'pause', ms: 1500 }, { do: 'done' }] },
 ];
 
 // Leave the apps as they were: quit what this run opened, close the windows
