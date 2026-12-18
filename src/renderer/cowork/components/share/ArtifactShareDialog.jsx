@@ -175,7 +175,7 @@ function ArtifactShareSettings({ pub, value, save, shown, analytics }) {
  * `followsEdits`: the server republishes the shared copy after every save (a
  * doc), so there is nothing to publish by hand and no versions to pick from.
  */
-export function ArtifactShareDialog({ pub, title, followsEdits = false, headerAction = null, onClose }) {
+export function ArtifactShareDialog({ pub, title, followsEdits = false, headerAction = null, topNotice = null, onClose }) {
   const { t } = useTranslation('artifacts');
   const {
     orgMode, sharing, orgAudience, orgName, sharingStatus, sharingReady, accessStatus, permissionsUnreachable,
@@ -293,6 +293,7 @@ export function ArtifactShareDialog({ pub, title, followsEdits = false, headerAc
       notifyOffered
       notices={notices}
       headerAction={headerAction}
+      topNotice={topNotice}
       copyLink={copyLink}
       footerStart={footerStart}
       footer={footer}

@@ -1,92 +1,229 @@
 /*
- * A slide deck's Export button, in the place of ArtifactExportMenu and worn
- * like it. PDF opens the print dialog on the deck; PowerPoint and Google
- * Slides ask the agent for a copy in the deck's chat. The viewer owns the
- * copy's state, because it follows that chat: this button shows it, and the
- * message under it, with its one action (Download, Try again).
+ * A slide deck's export menu, and the message a copy leaves. One list of
+ * rows (deckMenuItems), opened three ways: Export (in the Share dialog, or
+ * in the header where there is no Share button), Web's download menu, and
+ * Desktop's Open menu. Each row says its format's state and what a click
+ * does: HTML page Download, PDF Save, PowerPoint and Google Slides Make,
+ * Making…, Ready, Didn't finish or Connect. The viewer owns the copy's
+ * state (useDeckExport), because it follows the deck's chat.
  */
 import Ico from '../../Icons';
-import { Button, Menu, Spinner } from '../../ui';
+import { Alert, Button, Menu, Spinner } from '../../ui';
+import { IconButton } from '../ArtifactViewerIconButton';
 import { cn } from '../../../lib/cn';
 import { useTranslation } from '../../../../lib/i18n';
-import { DECK_EXPORT_LABEL_KEYS, isAgentDeckExport } from '../../../lib/deckExport';
+import { DECK_EXPORT_LABEL_KEYS } from '../../../lib/deckExport';
 
 /** @typedef {import('../../../lib/deckExport').DeckExportFormat} DeckExportFormat */
+/** @typedef {import('./useDeckExport').DeckExportEntry} DeckExportEntry */
+/** @typedef {import('./useDeckExport').DeckRow} DeckRow */
 /**
  * @typedef {{
- *   tone: 'info' | 'error',
+ *   tone: 'info' | 'success' | 'error',
  *   text: string,
+ *   busy?: boolean,
  *   actions?: Array<{ label: string, onClick: () => void, primary?: boolean, disabled?: boolean }>,
  * }} DeckExportNotice
+ * @typedef {{
+ *   rows: DeckRow[],
+ *   making: DeckExportFormat | null,
+ *   edited?: boolean,
+ *   viewOnly?: boolean,
+ *   notice: DeckExportNotice | null,
+ *   dismissNotice?: () => void,
+ *   onExport: (format: DeckExportFormat, entry: DeckExportEntry) => void,
+ * }} DeckExport
  */
 
+/** The menu width every way in shares, wide enough for a row's state and action. */
+export const DECK_MENU_WIDTH = 320;
+
+/** A row's state and action, as the menu shows them on the right. */
+function RowEnd({ status, action, tone = 'muted', spin = false }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      {spin && <Spinner style={{ color: 'currentColor' }} />}
+      <span className={cn(tone === 'ready' && 'text-accent', tone === 'error' && 'text-danger')}>{status}</span>
+      {action && <span className="font-semibold text-ink">{action}</span>}
+    </span>
+  );
+}
+
 /**
+ * The deck's rows as Menu items, for any of its ways in.
+ *
  * @param {{
- *   formats: DeckExportFormat[],
- *   making: DeckExportFormat | null,
- *   chatBusy: boolean,
- *   notice: DeckExportNotice | null,
- *   onExport: (format: DeckExportFormat) => void,
- * }} props
+ *   deck: DeckExport,
+ *   t: (key: string, vars?: object) => string,
+ *   entry: DeckExportEntry,
+ *   html?: { onDownload: () => void } | null,
+ * }} opts
  */
-export function DeckExportMenu({ formats, making, chatBusy, notice, onExport }) {
+export function deckMenuItems({ deck, t, entry, html = null }) {
+  const label = (format) => t(DECK_EXPORT_LABEL_KEYS.get(format));
+  const items = [];
+  if (html) {
+    items.push({
+      key: 'html',
+      label: t('deckExport.htmlPage'),
+      hint: <RowEnd status={t('deckExport.now')} action={t('deckExport.download')} />,
+      onClick: html.onDownload,
+    });
+  }
+  let agentRows = 0;
+  for (const row of deck.rows) {
+    const { format, state } = row;
+    const item = { key: format, label: label(format), onClick: () => deck.onExport(format, entry) };
+    if (state === 'instant') {
+      items.push({ ...item, hint: <RowEnd status={t('deckExport.instant')} action={t('deckExport.save')} /> });
+      continue;
+    }
+    // The copies sit apart from what saves at once.
+    if (agentRows === 0) items.push({ key: 'copies', divider: true });
+    agentRows += 1;
+    if (state === 'making') {
+      items.push({ ...item, disabled: true, hint: <RowEnd status={t('deckExport.making')} spin /> });
+    } else if (state === 'waiting') {
+      const first = deck.making ? label(deck.making) : '';
+      items.push({ ...item, disabled: true, hint: <RowEnd status={t('deckExport.after', { format: first })} /> });
+    } else if (state === 'ready') {
+      const action = format === 'google-slides' ? t('deckExport.open') : t('deckExport.download');
+      items.push({ ...item, hint: <RowEnd status={t('deckExport.ready')} action={action} tone="ready" /> });
+    } else if (state === 'failed') {
+      items.push({ ...item, hint: <RowEnd status={t('deckExport.notFinished')} action={t('deckExport.tryAgain')} tone="error" /> });
+    } else if (state === 'nodrive') {
+      items.push({ ...item, hint: <RowEnd status={t('deckExport.needsDrive')} action={t('deckExport.connect')} /> });
+    } else if (state === 'busy') {
+      // A copy is a turn in the deck's chat, which runs one turn at a time.
+      items.push({
+        ...item, disabled: true, title: t('deckExport.waitForTask'),
+        hint: <RowEnd status={t('deckExport.aboutAMinute')} action={t('deckExport.make')} />,
+      });
+    } else {
+      items.push({ ...item, hint: <RowEnd status={t('deckExport.aboutAMinute')} action={t('deckExport.make')} /> });
+    }
+  }
+  const foot = deck.viewOnly ? t('deckExport.viewOnlyNote') : deck.edited ? t('deckExport.editedNote') : '';
+  if (foot) {
+    items.push({ key: 'foot-divider', divider: true });
+    items.push({
+      key: 'foot',
+      // As wide as the menu less its padding: the menu grows to fit a line it can't wrap.
+      heading: (
+        <span className="block whitespace-normal font-body text-[12px] leading-snug text-ink-3" style={{ maxWidth: DECK_MENU_WIDTH - 28 }}>
+          {foot}
+        </span>
+      ),
+    });
+  }
+  return items;
+}
+
+/**
+ * The message a copy leaves: what happened, its buttons, and a close button.
+ * A row of its own in the Share dialog, under the title, so it never covers
+ * the people list.
+ *
+ * @param {{ notice: DeckExportNotice | null, onClose?: () => void, className?: string }} props
+ */
+export function DeckExportResult({ notice, onClose, className }) {
   const { t } = useTranslation('artifacts');
+  if (!notice) return null;
+  const variant = notice.tone === 'error' ? 'danger' : notice.tone === 'success' ? 'success' : 'info';
+  return (
+    <Alert
+      role="status"
+      variant={variant}
+      className={className}
+      data-testid="deck-export-result"
+      icon={notice.busy ? <Spinner style={{ color: 'currentColor' }} /> : undefined}
+      actions={notice.actions?.length > 0 ? (
+        <div className="flex w-full flex-wrap justify-end gap-2">
+          {notice.actions.map((action) => (
+            <Button
+              key={action.label}
+              size="sm"
+              variant={action.primary ? 'primary' : undefined}
+              disabled={action.disabled}
+              title={action.disabled ? t('deckExport.waitForTask') : undefined}
+              onClick={action.onClick}
+            >
+              {action.label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+    >
+      <div className="flex items-start gap-2">
+        <span className="min-w-0 flex-1">{notice.text}</span>
+        {onClose && (
+          <IconButton aria-label={t('deckExport.closeMessage')} onClick={onClose} style={{ marginTop: -4, marginRight: -6 }}>
+            {Ico.close(14)}
+          </IconButton>
+        )}
+      </div>
+    </Alert>
+  );
+}
+
+/**
+ * Export: the deck's menu behind a button that shows a copy being made.
+ * Where there is no Share dialog to carry the message (`withResult`), it
+ * shows under the button, with its close button.
+ *
+ * @param {{ deck: DeckExport, entry: DeckExportEntry, html?: { onDownload: () => void } | null, withResult?: boolean }} props
+ */
+export function DeckExportMenu({ deck, entry, html = null, withResult = false }) {
+  const { t } = useTranslation('artifacts');
+  const { making } = deck;
   return (
     <div className="relative">
       <Menu
         ariaLabel={t('export.formatsAriaLabel')}
         align="end"
-        width={220}
+        width={DECK_MENU_WIDTH}
         trigger={
-          <Button size="sm" disabled={!!making}>
+          <Button size="sm">
             {making
               ? (<><Spinner style={{ color: 'currentColor' }} /> {t(making === 'google-slides' ? 'deckExport.makingGoogleSlides' : 'deckExport.makingPptx')}</>)
               : (<>{t('export.export')} <span className="inline-flex text-ink-3">{Ico.chevDown(14)}</span></>)}
           </Button>
         }
-        items={formats.map((format) => {
-          const agent = isAgentDeckExport(format);
-          // A copy is a turn in the deck's chat, which runs one turn at a time.
-          const waits = agent && chatBusy;
-          return {
-            key: format,
-            label: t(DECK_EXPORT_LABEL_KEYS.get(format)),
-            hint: agent ? t('deckExport.aboutAMinute') : undefined,
-            disabled: waits,
-            title: waits ? t('deckExport.waitForTask') : undefined,
-            onClick: () => onExport(format),
-          };
-        })}
+        items={deckMenuItems({ deck, t, entry, html })}
       />
-      <div
-        role="status"
-        className={notice
-          ? cn(
-            'absolute right-0 top-[calc(100%+6px)] z-[5] w-max max-w-[280px]',
-            'rounded-card-row bg-surface shadow-sh-popup px-3 py-2 font-body text-[12.5px] leading-snug',
-            notice.tone === 'error' ? 'text-danger' : 'text-ink-2',
-          )
-          : undefined}
-      >
-        {notice?.text}
-        {notice?.actions?.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {notice.actions.map((action) => (
-              <Button
-                key={action.label}
-                size="sm"
-                variant={action.primary ? 'primary' : undefined}
-                disabled={action.disabled}
-                title={action.disabled ? t('deckExport.waitForTask') : undefined}
-                onClick={action.onClick}
-              >
-                {action.label}
-              </Button>
-            ))}
-          </div>
-        )}
-      </div>
+      {withResult && deck.notice && (
+        <div className="absolute right-0 top-[calc(100%+6px)] z-[5] w-[300px] shadow-sh-popup">
+          <DeckExportResult notice={deck.notice} onClose={deck.dismissNotice} />
+        </div>
+      )}
     </div>
+  );
+}
+
+/**
+ * Web's download button on a deck: the same rows, opened from the download
+ * icon, which carries a ▾ only here.
+ *
+ * @param {{ deck: DeckExport, html?: { onDownload: () => void } | null }} props
+ */
+export function DeckDownloadMenu({ deck, html = null }) {
+  const { t } = useTranslation('artifacts');
+  return (
+    <Menu
+      ariaLabel={t('deckExport.downloadOptions')}
+      align="end"
+      width={DECK_MENU_WIDTH}
+      trigger={
+        <IconButton
+          aria-label={t('deckExport.downloadOptions')}
+          style={{ width: 'auto', padding: '0 6px', display: 'inline-flex', alignItems: 'center', gap: 2 }}
+        >
+          {deck.making ? <Spinner style={{ color: 'currentColor' }} /> : Ico.download(16)}
+          <span className="inline-flex text-ink-3">{Ico.chevDown(12)}</span>
+        </IconButton>
+      }
+      items={deckMenuItems({ deck, t, entry: 'download_menu', html })}
+    />
   );
 }
 

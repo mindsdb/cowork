@@ -47,7 +47,7 @@ const shared = (over = {}) => ({
 
 /* The dialog as a kind's dialog drives it: `onSave` answers true (saved)
    or false (refused, with `error`), and the saved state follows a save. */
-function Harness({ initial = shared(), kind = 'artifact', save = async () => true, error = 'Refused by the server', fields = {}, notifyOffered = false, onClose = vi.fn(), settings = null, copyLink = null, headerAction = null }) {
+function Harness({ initial = shared(), kind = 'artifact', save = async () => true, error = 'Refused by the server', fields = {}, notifyOffered = false, onClose = vi.fn(), settings = null, copyLink = null, headerAction = null, topNotice = null }) {
   const [value, setValue] = useState(initial);
   return (
     <ShareDialog
@@ -66,6 +66,7 @@ function Harness({ initial = shared(), kind = 'artifact', save = async () => tru
       settings={settings}
       copyLink={copyLink}
       headerAction={headerAction}
+      topNotice={topNotice}
       fields={{
         rolesOn: true, owner: { you: true }, orgName: 'MindsDB', teamsState: TEAMS, allowExternal: true,
         generalOptions: ALL, ...fields,
@@ -234,6 +235,16 @@ describe('ShareDialog, for the owner', () => {
     expect(within(dialog()).getByRole('button', { name: 'Export' })).toBeInTheDocument();
     await user.click(within(dialog()).getByRole('button', { name: /More settings/ }));
     expect(within(dialog()).getByText('Always on here')).toBeInTheDocument();
+  });
+
+  it('puts what an export left as the first row under the title, above the people', async () => {
+    render(<Harness topNotice={<p role="status">PowerPoint ready</p>} />);
+    const body = within(dialog()).getByTestId('share-dialog');
+    const notice = within(body).getByRole('status');
+    expect(body.firstElementChild).toBe(notice);
+    // In the flow of the dialog, not laid over it.
+    expect(notice.closest('[class*="absolute"]')).toBeNull();
+    expect(await within(body).findByText('Ana Ruiz')).toBeInTheDocument();
   });
 });
 
