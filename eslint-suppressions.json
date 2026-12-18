@@ -311,11 +311,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/lib/customMcpWebConnect.d.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/preview/DocumentPreview.test.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
