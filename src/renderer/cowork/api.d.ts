@@ -371,6 +371,8 @@ export function mountProjectFilePreview(
   path: string,
 ): Promise<{ url: string; [key: string]: any }>;
 export function projectFileDownloadUrl(projectName: string, path: string): string;
+/** Absolute URL for a file in one of a Factory agent's working folders, by its absolute path. */
+export function factoryWorktreeFileUrl(sessionId: string, path: string): string;
 export function writeProjectFile(projectName: string, path: string, content?: string | null): Promise<any>;
 /** A 404 answers `{ status: 'gone', path }`. */
 export function deleteProjectFile(projectName: string, path: string): Promise<any>;
