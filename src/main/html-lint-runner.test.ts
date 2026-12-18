@@ -77,6 +77,7 @@ import {
   LINT_PARTITION,
   LINT_SCHEME,
   SETTLE_MS,
+  decideRequest,
   lookUpLintFile,
   serveLintFile,
   startHtmlLintRunner,
@@ -399,62 +400,77 @@ describe('startHtmlLintRunner: the output html_lint.py parses', () => {
   });
 });
 
-describe('startHtmlLintRunner: network policy', () => {
-  async function decide(target: string, url: string, method: string, options = {}) {
-    await startHtmlLintRunner(target, options);
-    const callback = vi.fn();
-    window().webContents.session.webRequest.beforeRequest?.({ url, method }, callback);
-    return callback;
-  }
+describe('decideRequest: network policy', () => {
+  const STATIC = { isUrl: false, httpOnly: false };
+  const SERVED = { isUrl: true, httpOnly: false };
+  const HTTP_ONLY = { isUrl: true, httpOnly: true };
 
   /* A static page reaches only what the preview and a published page reach. */
   it.each([
-    { name: 'a file of the page, by its scheme', url: `${PAGE_DIR_URL}data.json`, method: 'POST', expected: {} },
-    { name: 'a file:// URL', url: 'file:///tmp/data.json', method: 'POST', expected: {} },
-    { name: 'a loopback POST', url: 'http://127.0.0.1:8123/api/items', method: 'POST', expected: {} },
-    { name: 'a localhost PUT', url: 'http://localhost:8123/api/items/1', method: 'PUT', expected: {} },
-    { name: 'an IPv6 loopback POST', url: 'http://[::1]:8123/api/items', method: 'POST', expected: {} },
-    { name: 'a jsDelivr GET', url: 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js', method: 'GET', expected: {} },
-    { name: 'an external GET', url: 'https://api.example.test/items', method: 'GET', expected: { cancel: true } },
-    { name: 'an external websocket', url: 'wss://stream.example.test/', method: 'GET', expected: { cancel: true } },
-    { name: 'a URL that does not parse', url: 'not a url', method: 'POST', expected: {} },
-  ])('static page: $name', async ({ url, method, expected }) => {
-    expect(await decide(page, url, method)).toHaveBeenCalledExactlyOnceWith(expected);
+    { name: 'a file of the page, by its scheme', url: `${PAGE_DIR_URL}data.json`, method: 'POST', expected: 'allow' },
+    { name: 'a file:// URL', url: 'file:///tmp/data.json', method: 'POST', expected: 'allow' },
+    { name: 'a loopback POST', url: 'http://127.0.0.1:8123/api/items', method: 'POST', expected: 'allow' },
+    { name: 'a localhost PUT', url: 'http://localhost:8123/api/items/1', method: 'PUT', expected: 'allow' },
+    { name: 'an IPv6 loopback POST', url: 'http://[::1]:8123/api/items', method: 'POST', expected: 'allow' },
+    { name: 'a jsDelivr GET', url: 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js', method: 'GET', expected: 'allow' },
+    { name: 'an external GET', url: 'https://api.example.test/items', method: 'GET', expected: 'block' },
+    { name: 'an external websocket', url: 'wss://stream.example.test/', method: 'GET', expected: 'block' },
+    { name: 'a URL that does not parse', url: 'not a url', method: 'POST', expected: 'allow' },
+  ])('static page: $name', ({ url, method, expected }) => {
+    expect(decideRequest(url, method, STATIC)).toBe(expected);
+  });
+
+  /* A page its backend serves keeps its external reads; a write is answered as an empty success. */
+  it.each([
+    { name: 'an external GET', url: 'https://api.example.test/items', method: 'GET', expected: 'allow' },
+    { name: 'an external POST', url: 'https://api.example.test/items', method: 'POST', expected: 'answer-empty' },
+    { name: 'a loopback POST', url: 'http://127.0.0.1:8123/api/items', method: 'POST', expected: 'allow' },
+    { name: 'a file:// URL', url: 'file:///etc/hosts', method: 'GET', expected: 'allow' },
+    { name: 'a URL that does not parse', url: 'not a url', method: 'POST', expected: 'allow' },
+  ])('served page: $name', ({ url, method, expected }) => {
+    expect(decideRequest(url, method, SERVED)).toBe(expected);
+  });
+
+  /* Over HTTP only, the page reaches nothing but the web and in-page data. */
+  it.each([
+    { name: 'a file:// URL', url: 'file:///etc/hosts', method: 'GET', expected: 'cancel' },
+    { name: 'the lint scheme', url: `${PAGE_DIR_URL}page.html`, method: 'GET', expected: 'cancel' },
+    { name: 'a URL that does not parse', url: 'not a url', method: 'GET', expected: 'cancel' },
+    { name: 'a data: URL', url: 'data:text/plain,x', method: 'GET', expected: 'allow' },
+    { name: 'a blob: URL', url: 'blob:http://127.0.0.1:8123/0b7c', method: 'GET', expected: 'allow' },
+    { name: 'its own origin', url: 'http://127.0.0.1:8123/k3y/app.js', method: 'GET', expected: 'allow' },
+    { name: 'an external GET', url: 'https://api.example.test/items', method: 'GET', expected: 'allow' },
+    { name: 'an external POST', url: 'https://api.example.test/items', method: 'POST', expected: 'answer-empty' },
+  ])('HTTP only: $name', ({ url, method, expected }) => {
+    expect(decideRequest(url, method, HTTP_ONLY)).toBe(expected);
+  });
+});
+
+describe('startHtmlLintRunner: requests and navigation', () => {
+  it.each([
+    { decision: 'allow', target: 'http://127.0.0.1:8123/index.html', url: 'https://api.example.test/items', method: 'GET', expected: {} },
+    { decision: 'cancel', target: 'http://127.0.0.1:8123/index.html', url: 'file:///etc/hosts', method: 'GET', httpOnly: true, expected: { cancel: true } },
+    { decision: 'block', target: 'page', url: 'https://api.example.test/items', method: 'GET', expected: { cancel: true } },
+    { decision: 'answer-empty', target: 'http://127.0.0.1:8123/index.html', url: 'https://api.example.test/items', method: 'POST', expected: { redirectURL: 'data:text/plain,' } },
+  ])('answers a request it decides to $decision', async ({ target, url, method, httpOnly = false, expected }) => {
+    await startHtmlLintRunner(target === 'page' ? page : target, { httpOnly });
+    const callback = vi.fn();
+
+    window().webContents.session.webRequest.beforeRequest?.({ url, method }, callback);
+
+    expect(callback).toHaveBeenCalledExactlyOnceWith(expected);
   });
 
   it('reports each host a static page may not reach as a blocked request', async () => {
-    await decide(page, 'https://api.example.test/items', 'GET');
-    window().webContents.session.webRequest.beforeRequest?.({ url: 'https://cdn.jsdelivr.net/npm/x@1/x.js', method: 'GET' }, vi.fn());
+    await startHtmlLintRunner(page);
+    const beforeRequest = window().webContents.session.webRequest.beforeRequest;
+    beforeRequest?.({ url: 'https://api.example.test/items', method: 'GET' }, vi.fn());
+    beforeRequest?.({ url: 'https://cdn.jsdelivr.net/npm/x@1/x.js', method: 'GET' }, vi.fn());
     await settle();
 
     expect(findingsFromResult(extractResult(printed())!)).toEqual([
       { kind: 'blocked_request', detail: 'https://api.example.test/items' },
     ]);
-  });
-
-  /* A page its backend serves keeps its external reads; a write is answered as an empty success. */
-  it.each([
-    { name: 'an external GET', url: 'https://api.example.test/items', method: 'GET', expected: {} },
-    { name: 'an external POST, answered as an empty success', url: 'https://api.example.test/items', method: 'POST', expected: { redirectURL: 'data:text/plain,' } },
-    { name: 'a loopback POST', url: 'http://127.0.0.1:8123/api/items', method: 'POST', expected: {} },
-    { name: 'a file:// URL', url: 'file:///etc/hosts', method: 'GET', expected: {} },
-    { name: 'a URL that does not parse', url: 'not a url', method: 'POST', expected: {} },
-  ])('served page: $name', async ({ url, method, expected }) => {
-    expect(await decide('http://127.0.0.1:8123/index.html', url, method)).toHaveBeenCalledExactlyOnceWith(expected);
-  });
-
-  /* Over HTTP only, the page reaches nothing but the web and in-page data. */
-  it.each([
-    { name: 'a file:// URL', url: 'file:///etc/hosts', method: 'GET', expected: { cancel: true } },
-    { name: 'the lint scheme', url: `${PAGE_DIR_URL}page.html`, method: 'GET', expected: { cancel: true } },
-    { name: 'a URL that does not parse', url: 'not a url', method: 'GET', expected: { cancel: true } },
-    { name: 'a data: URL', url: 'data:text/plain,x', method: 'GET', expected: {} },
-    { name: 'a blob: URL', url: 'blob:http://127.0.0.1:8123/0b7c', method: 'GET', expected: {} },
-    { name: 'its own origin', url: 'http://127.0.0.1:8123/k3y/app.js', method: 'GET', expected: {} },
-    { name: 'an external GET', url: 'https://api.example.test/items', method: 'GET', expected: {} },
-  ])('HTTP only: $name', async ({ url, method, expected }) => {
-    const callback = await decide('http://127.0.0.1:8123/k3y/page.html', url, method, { httpOnly: true });
-    expect(callback).toHaveBeenCalledExactlyOnceWith(expected);
   });
 
   it.each([

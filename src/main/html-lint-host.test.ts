@@ -10,7 +10,10 @@ const { appMock, startCrashReporterMock, startHtmlLintRunnerMock, tmpState } = v
 }));
 vi.mock('electron', () => ({ app: appMock }));
 vi.mock('./crash-reporter', () => ({ startCrashReporter: () => startCrashReporterMock() }));
-vi.mock('./html-lint-runner', () => ({ startHtmlLintRunner: startHtmlLintRunnerMock }));
+vi.mock('./html-lint-runner', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./html-lint-runner')>()),
+  startHtmlLintRunner: startHtmlLintRunnerMock,
+}));
 
 // Keeps the profile sweep and mkdtemp inside a per-test dir, away from the real tmpdir.
 vi.mock('os', async (importOriginal) => {

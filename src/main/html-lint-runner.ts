@@ -172,6 +172,49 @@ export async function serveLintFile(root: string, request: Request): Promise<Res
   return new Response(new Uint8Array(body), { headers: { 'content-type': contentTypeFor(lookup.file) } });
 }
 
+const WEB_PROTOCOLS = ['http:', 'https:', 'ws:', 'wss:'];
+/* Not the web, but in-page data a page served over HTTP only may still use. */
+const IN_PAGE_PROTOCOLS = ['data:', 'blob:', 'about:'];
+
+export function isHttpUrl(value: string): boolean {
+  return /^https?:\/\//i.test(value);
+}
+
+/** What the runner does with one request from the page. */
+export type RequestDecision = 'allow' | 'cancel' | 'block' | 'answer-empty';
+
+const REQUEST_RESPONSES: Record<RequestDecision, { cancel?: boolean; redirectURL?: string }> = {
+  allow: {},
+  cancel: { cancel: true },
+  /* Cancelled, and reported to html_lint.py as a blocked request. */
+  block: { cancel: true },
+  /* An empty success rather than a cancel, so a correctly-written page's own
+   * `.catch(...)` doesn't fire and log a console error our interception caused. */
+  'answer-empty': { redirectURL: 'data:text/plain,' },
+};
+
+/* Network policy for one request. The check runs automatically per cell,
+ * unlike a human opening the artifact, so it's tighter than normal runtime.
+ * Not fully closed: an external GET can still leak a little via query params. */
+export function decideRequest(rawUrl: string, method: string, { isUrl, httpOnly }: { isUrl: boolean; httpOnly: boolean }): RequestDecision {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return httpOnly ? 'cancel' : 'allow';
+  }
+  if (httpOnly && !WEB_PROTOCOLS.includes(url.protocol) && !IN_PAGE_PROTOCOLS.includes(url.protocol)) return 'cancel';
+  const isLocal = url.protocol === 'file:' || url.protocol === `${LINT_SCHEME}:`;
+  /* A WHATWG URL keeps the brackets on an IPv6 host. */
+  const isLoopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
+  /* A static page (a file) reaches only what the app preview and a published
+   * page reach: no host but jsDelivr. Else a page that fetched a market API passed here and showed nothing there. */
+  if (!isUrl && WEB_PROTOCOLS.includes(url.protocol) && !isLoopback && url.hostname !== 'cdn.jsdelivr.net') return 'block';
+  if (isLocal || isLoopback || method === 'GET') return 'allow';
+  /* An external, state-changing request from a page its backend serves. */
+  return 'answer-empty';
+}
+
 /* Heuristic, not authoritative: true only when the body has neither visible
  * text nor a non-script/style/meta child element. Catches "nothing rendered
  * at all" (e.g. a page whose entire markup got swallowed as text by an
@@ -297,7 +340,7 @@ export function startHtmlLintRunner(targetPath: string, { httpOnly = false, scop
      * folder counts as well; the origin for a URL (the backend serves both the
      * page and its /api/*, so a failing route counts as the page's own
      * problem), or the scope html_lint.py names. */
-    const isUrl = /^https?:\/\//i.test(targetPath);
+    const isUrl = isHttpUrl(targetPath);
     let targetDirUrl = isUrl ? (scope || new URL(targetPath).origin) : LINT_ORIGIN;
     if (!targetDirUrl.endsWith('/')) targetDirUrl += '/';
 
@@ -326,7 +369,7 @@ export function startHtmlLintRunner(targetPath: string, { httpOnly = false, scop
       /* Artifact files are available only through the host's checked HTTP
        * origin. Keep every frame there or on the web, including server redirects. */
       const restrictNavigation = (event: { url: string; preventDefault: () => void }) => {
-        if (!/^https?:\/\//i.test(event.url)) event.preventDefault();
+        if (!isHttpUrl(event.url)) event.preventDefault();
       };
       win.webContents.on('will-navigate', restrictNavigation);
       win.webContents.on('will-frame-navigate', restrictNavigation);
@@ -369,38 +412,9 @@ export function startHtmlLintRunner(targetPath: string, { httpOnly = false, scop
     });
 
     win.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-      let url: URL;
-      try {
-        url = new URL(details.url);
-      } catch {
-        callback(httpOnly ? { cancel: true } : {});
-        return;
-      }
-      if (httpOnly && !['http:', 'https:', 'ws:', 'wss:', 'data:', 'blob:', 'about:'].includes(url.protocol)) {
-        callback({ cancel: true });
-        return;
-      }
-      const isLocal = url.protocol === 'file:' || url.protocol === `${LINT_SCHEME}:`;
-      /* A WHATWG URL keeps the brackets on an IPv6 host. */
-      const isLoopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
-      /* A static page (a file) is loaded the way the app preview and a
-       * published page load it: they reach no host but jsDelivr. Without this
-       * a page that fetched a market API passed here and showed nothing there. */
-      const isWeb = ['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol);
-      if (!isUrl && isWeb && !isLoopback && url.hostname !== 'cdn.jsdelivr.net') {
-        result.blockedRequests.push({ url: details.url });
-        callback({ cancel: true });
-        return;
-      }
-      if (isLocal || isLoopback || details.method === 'GET') {
-        callback({});
-        return;
-      }
-      /* External, state-changing request from a page its backend serves: neutralize as an empty SUCCESS
-       * rather than a cancel, so a correctly-written artifact's own
-       * `.catch(...)` doesn't fire and log a spurious console error that
-       * would be an artifact of our interception, not a real bug. */
-      callback({ redirectURL: 'data:text/plain,' });
+      const decision = decideRequest(details.url, details.method, { isUrl, httpOnly });
+      if (decision === 'block') result.blockedRequests.push({ url: details.url });
+      callback(REQUEST_RESPONSES[decision]);
     });
 
     let pageUrl = targetPath;
