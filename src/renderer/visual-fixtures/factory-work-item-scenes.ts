@@ -873,7 +873,7 @@ const FLAKY_CHAT: SessionEvent[] = [
   flakyChatEvent(2, 10, { kind: 'turn.started', data: { turn_index: 1, opened_by: 'start_line', command: null, spans: [],
     prompt: 'Build Plan’s plan for Fix the flaky login test (NW-131).' } }),
   /* Build reports each step it reaches (step_done), which the Chat heads its runs with. */
-  flakyTool(3, 10, 'mcp__cowork__step_done', { agent_step: 'build_plan' }, null),
+  flakyTool(3, 10, 'mcp__cowork__step_done', { agent_step: 'plan' }, null),
   flakyTool(4, 12, 'Read', { file_path: 'src/auth/cookie.ts' }, null),
   flakyTool(5, 13, 'Read', { file_path: 'tests/auth/login.spec.ts' }, null),
   flakyTool(6, 16, 'Bash', { command: 'pnpm test login --repeat 20' }, '17 passed, 3 failed'),

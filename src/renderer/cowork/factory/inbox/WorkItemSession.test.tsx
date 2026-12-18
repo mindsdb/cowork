@@ -1,6 +1,9 @@
 import { render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostedAgentInfo } from '../../../../shared/factory-launch';
+import { factoryLaunch } from '../../../platform/host';
 import { agent, snapshot, workItem } from './inboxFixtures';
 import type { InboxAgent } from './inboxModel';
 
@@ -11,10 +14,11 @@ vi.mock('../agent/AgentTerminal', () => ({
     <div data-testid="terminal" data-session={sessionId} data-focused={String(focused)} />,
 }));
 vi.mock('../agent/HostedAgentChat', () => ({
-  HostedAgentChat: ({ active, stepState, outlineRail }: { active: boolean; stepState?: string | null; outlineRail?: boolean }) =>
-    <div data-testid="hosted-chat" data-active={String(active)} data-step-state={stepState ?? ''} data-rail={String(outlineRail)} />,
+  HostedAgentChat: ({ active, stepState, outlineRail, footer }: { active: boolean; stepState?: string | null; outlineRail?: boolean; footer?: ReactNode }) =>
+    <div data-testid="hosted-chat" data-active={String(active)} data-step-state={stepState ?? ''} data-rail={String(outlineRail)}>{footer}</div>,
 }));
-vi.mock('../agent/HostedAgentComposer', () => ({ HostedAgentComposer: () => null }));
+/* The composer records the props it got, so a test reads whether it takes sends. */
+vi.mock('../agent/HostedAgentComposer', () => ({ HostedAgentComposer: vi.fn(() => null) }));
 vi.mock('../agent/EngineAgentChat', () => ({
   EngineAgentChat: ({ active }: { active: boolean }) => <div data-testid="engine-chat" data-active={String(active)} />,
   EngineAgentRecordsDeleted: () => <p>Records deleted</p>,
@@ -27,7 +31,8 @@ vi.mock('../agent/useSessionEvents', () => ({
 }));
 vi.mock('../agent/useHostedAgent', () => ({ useHostedAgent: vi.fn(), showSession: vi.fn(() => () => {}) }));
 
-import { useHostedAgent } from '../agent/useHostedAgent';
+import { HostedAgentComposer } from '../agent/HostedAgentComposer';
+import { showSession, useHostedAgent } from '../agent/useHostedAgent';
 import { WorkItemSession, type WorkItemSessionProps } from './WorkItemSession';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
@@ -50,7 +55,20 @@ const infoLine = () => document.querySelector('.factory-wi-session > .factory-ag
 beforeEach(() => {
   vi.mocked(useHostedAgent).mockReset();
   vi.mocked(useHostedAgent).mockReturnValue({ hosted, registry: 'loaded', retry: () => {}, readAgain: () => {} });
+  vi.mocked(HostedAgentComposer).mockClear();
+  vi.mocked(showSession).mockReset();
+  vi.mocked(showSession).mockImplementation(() => () => {});
 });
+afterEach(() => { vi.restoreAllMocks(); });
+
+/* The registry read as the window makes it, over desktop main's factoryLaunch. */
+async function readRegistry() {
+  const actual = await vi.importActual<typeof import('../agent/useHostedAgent')>('../agent/useHostedAgent');
+  vi.mocked(useHostedAgent).mockImplementation(actual.useHostedAgent);
+}
+
+/* The `live` the chat's composer got last. */
+const composerLive = () => vi.mocked(HostedAgentComposer).mock.lastCall?.[0].live;
 
 describe("a work item's session window", () => {
   it('renders nothing while the work item has no agent', () => {
@@ -122,5 +140,66 @@ describe("a work item's session window", () => {
     vi.mocked(useHostedAgent).mockReturnValue({ hosted: null, registry: 'loaded', retry: () => {}, readAgain: () => {} });
     render(session());
     expect(within(box() as HTMLElement).getByRole('status')).toHaveTextContent('This agent’s Terminal is unavailable.');
+  });
+  /* The page's pane holds the focus or not: the terminal takes focus only in the pane that holds it. */
+  it.each([[false, 'false'], [true, 'true']] as const)("passes the pane's focused %s to the shown terminal as %s", (focused, shown) => {
+    render(session({ active: true, view: 'terminal', focused }));
+    expect(within(box() as HTMLElement).getByTestId('terminal')).toHaveAttribute('data-focused', shown);
+  });
+
+  /* A stopped agent can come back, so its composer takes a message meanwhile
+     and queues it; an ended agent's composer takes none. */
+  it("lets a stopped agent's composer take a message on the Chat view, which waits in the queue until it resumes", () => {
+    const stopped = agent(SESSION, item.id, { state: 'stopped', group: 'stopped' });
+    const exited: HostedAgentInfo = { ...hosted, running: false, exitCode: 0, resumable: true };
+    vi.mocked(useHostedAgent).mockReturnValue({ hosted: exited, registry: 'loaded', retry: () => {}, readAgain: () => {} });
+    render(session({ agent: stopped, view: 'chat' }));
+    expect(composerLive()).toBe(true);
+  });
+
+  it.each([true, false])("gives an ended agent's composer no sends, with its process running %s", running => {
+    const ended = agent(SESSION, item.id, { state: 'done', group: 'ended' });
+    const tab: HostedAgentInfo = { ...hosted, running, exitCode: running ? null : 0, resumable: true };
+    vi.mocked(useHostedAgent).mockReturnValue({ hosted: tab, registry: 'loaded', retry: () => {}, readAgain: () => {} });
+    render(session({ agent: ended, view: 'chat' }));
+    expect(composerLive()).toBe(false);
+  });
+
+  it('says the registry could not load, with Retry, which reads it again', async () => {
+    await readRegistry();
+    const agents = vi.spyOn(factoryLaunch, 'agents').mockRejectedValueOnce(new Error('main is gone')).mockResolvedValue([hosted]);
+    render(session());
+    const alert = await within(box() as HTMLElement).findByRole('alert');
+    expect(agents).toHaveBeenCalledOnce();
+    await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(agents).toHaveBeenCalledTimes(2);
+    expect(await within(box() as HTMLElement).findByTestId('terminal')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says the terminal loads while the registry read runs', () => {
+    vi.mocked(useHostedAgent).mockReturnValue({ hosted: null, registry: 'loading', retry: () => {}, readAgain: () => {} });
+    render(session());
+    expect(within(box() as HTMLElement).getByRole('status')).toHaveTextContent('Loading');
+    expect(screen.queryByTestId('terminal')).toBeNull();
+  });
+
+  it('tells desktop main the session shows while the window is active with a hosted agent, and releases it once the window hides', () => {
+    const release = vi.fn();
+    vi.mocked(showSession).mockImplementation(() => release);
+    const view = render(session({ active: false }));
+    expect(showSession).not.toHaveBeenCalled();
+    view.rerender(session({ active: true }));
+    expect(showSession).toHaveBeenCalledExactlyOnceWith(SESSION);
+    expect(release).not.toHaveBeenCalled();
+    view.rerender(session({ active: false }));
+    expect(release).toHaveBeenCalledOnce();
+    expect(showSession).toHaveBeenCalledOnce();
+  });
+
+  it('tells desktop main nothing shows while the registry holds no tab of the agent', () => {
+    vi.mocked(useHostedAgent).mockReturnValue({ hosted: null, registry: 'loaded', retry: () => {}, readAgain: () => {} });
+    render(session({ active: true }));
+    expect(showSession).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 /*
@@ -7,13 +8,14 @@ import { expect, test, type Page } from '@playwright/test';
  * Dark, as the fixture draws every scene, at the boards' clock: 11:02 AM on
  * Tue 1 Dec 2026, in the page's time zone (the config's). Each shot is
  * named after its board and lands in the folder WORK_ITEM_SHOTS names, else
- * in test-results/work-item-page-shots. Run it with
+ * in the repository's test-results/work-item-page-shots, which the run's own
+ * output folder leaves alone. Run it with
  * `WORK_ITEM_SHOTS=<folder> npx playwright test --config playwright.work-item-page-shots.config.ts`,
  * which alone takes this file.
  */
 
 const BOARD_TIME = new Date('2026-12-01T11:02:00-05:00');
-const OUT = process.env.WORK_ITEM_SHOTS ?? 'test-results/work-item-page-shots';
+const OUT = process.env.WORK_ITEM_SHOTS ?? resolve(__dirname, '../../test-results/work-item-page-shots');
 
 type Tab = 'Overview' | 'Terminal' | 'Chat' | 'Details';
 
@@ -41,8 +43,7 @@ const SHOTS: Shot[] = [
     board: 'WI-A5-HandOff-Long', scene: 'wi-handoff-long', tab: 'Overview',
     /* The board opens the folded done steps, where the line folds them. */
     before: async page => {
-      const fold = page.getByRole('button', { name: /steps done$/ });
-      if (await fold.count()) await fold.click();
+      await page.getByRole('button', { name: /steps done$/ }).click();
     },
   },
   { board: 'WI-A2-Stopped', scene: 'wi-stopped', tab: 'Overview' },
