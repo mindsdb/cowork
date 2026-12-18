@@ -291,7 +291,9 @@
       "makePage": "Transformar em uma página",
       "schedule": "Executar isso de forma agendada",
       "scheduled": "“{title}” agendada",
-      "scheduledDone": "Agendado ✓"
+      "scheduledDone": "Agendado ✓",
+      "keepUpdated": "Manter atualizado toda segunda-feira",
+      "anotherTopic": "Fazer um sobre outro assunto"
     }
   },
   "composer": {
@@ -609,6 +611,30 @@
           "placeholder": "Cole seu documento aqui ou anexe-o, e diga para quem é a apresentação",
           "attachTitle": "Anexe seu documento",
           "attachHint": "Word, PDF ou texto, ou cole na caixa"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "Relatórios",
+      "chipLabel": "Relatórios",
+      "placeholder": "Sobre o que você quer um relatório?",
+      "summary": "Respostas, relatórios e painéis que você pode compartilhar por link e manter atualizados.",
+      "samples": {
+        "0": "Um relatório que se atualiza sozinho",
+        "1": "Descobrir por que as vendas caíram",
+        "2": "Acompanhar KPIs mensais por departamento",
+        "3": "Comparar as vendas deste mês com as do mês passado",
+        "4": "Criar um painel de marketing com filtros"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Veja um relatório que se atualiza sozinho"
+        },
+        "analyze": {
+          "heading": "Veja o que seus dados podem revelar"
+        },
+        "dashboard": {
+          "heading": "Veja um painel criado em um minuto"
         }
       }
     },

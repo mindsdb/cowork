@@ -291,7 +291,9 @@
       "makePage": "Eine Seite daraus machen",
       "schedule": "Regelmäßig ausführen",
       "scheduled": "„{title}“ geplant",
-      "scheduledDone": "Geplant ✓"
+      "scheduledDone": "Geplant ✓",
+      "keepUpdated": "Jeden Montag aktualisieren",
+      "anotherTopic": "Einen zu einem anderen Thema erstellen"
     }
   },
   "composer": {
@@ -609,6 +611,30 @@
           "placeholder": "Fügen Sie Ihr Dokument hier ein oder hängen Sie es an, und sagen Sie, für wen der Vortrag ist",
           "attachTitle": "Dokument anhängen",
           "attachHint": "Word, PDF oder Text, oder fügen Sie es in das Feld ein"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "Berichte",
+      "chipLabel": "Berichte",
+      "placeholder": "Worüber möchten Sie einen Bericht?",
+      "summary": "Antworten, Berichte und Dashboards, die Sie per Link teilen und aktuell halten können.",
+      "samples": {
+        "0": "Ein Bericht, der sich selbst aktualisiert",
+        "1": "Herausfinden, warum der Umsatz gesunken ist",
+        "2": "Monatliche KPIs über Abteilungen hinweg verfolgen",
+        "3": "Umsatz dieses Monats mit dem des Vormonats vergleichen",
+        "4": "Ein Marketing-Dashboard mit Filtern erstellen"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Sehen Sie einen Bericht, der sich selbst aktualisiert"
+        },
+        "analyze": {
+          "heading": "Sehen Sie, was Ihre Daten verraten könnten"
+        },
+        "dashboard": {
+          "heading": "Sehen Sie ein Dashboard, in einer Minute erstellt"
         }
       }
     },

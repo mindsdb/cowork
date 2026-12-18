@@ -157,4 +157,21 @@ describe('NextSteps', () => {
     expect(onSchedule).toHaveBeenCalledTimes(1);
     for (const button of screen.getAllByRole('button')) expect(button).toBeEnabled();
   });
+
+  it('keeps a report updated through the schedule form, and reads as done for that report', () => {
+    const { onSend, onSchedule } = setup([NEXT_STEP.KEEP_UPDATED, NEXT_STEP.ANOTHER_TOPIC], { scheduleKey: 't1:report:euro' });
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it updated every Monday' }));
+    expect(onSchedule).toHaveBeenCalledTimes(1);
+    expect(onSend).not.toHaveBeenCalled();
+    act(() => markAnswerScheduled('t1:report:euro'));
+    expect(screen.getByRole('button', { name: 'Scheduled ✓' })).toBeDisabled();
+  });
+
+  it('starts a message about another topic for the person to finish, sending nothing', () => {
+    const onCompose = vi.fn();
+    const { onSend } = setup([NEXT_STEP.ANOTHER_TOPIC], { onCompose });
+    fireEvent.click(screen.getByRole('button', { name: 'Make one about something else' }));
+    expect(onCompose).toHaveBeenCalledWith(NEXT_STEP_PROMPTS[NEXT_STEP.ANOTHER_TOPIC]);
+    expect(onSend).not.toHaveBeenCalled();
+  });
 });

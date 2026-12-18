@@ -10,6 +10,7 @@ import { ALL_CATEGORIES, filterGallery, nameOfUseCase } from './galleryFilter';
 import { TASK_MODES, sampleLabel } from '../taskmodes/taskModes';
 import { Icon } from '../ui/Icon';
 import { samplePicture } from './samplePictures';
+import Thumbnail from './Thumbnail';
 import UseCaseStarts from './UseCaseStarts';
 import UseCaseList from './UseCaseList';
 
@@ -38,12 +39,6 @@ const SEARCH_SETTLE_MS = 1000;
 // The same pill tabs as the own-work panel on Home, wrapping rather than
 // scrolling sideways.
 const pillTab = 'mb-0 rounded-full border border-solid border-line-2 px-3 py-[5px] [font-family:inherit] text-[12.5px] font-medium text-[var(--frost-700)] hover:text-[var(--text-strong)] aria-[selected=true]:border-[var(--text-strong)] aria-[selected=true]:bg-[var(--text-strong)] aria-[selected=true]:text-[var(--surface-0)]';
-
-function Thumbnail({ src, className }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <span aria-hidden="true" className={`${className} bg-surface-3`} />;
-  return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className={`${className} object-cover bg-surface-3`} />;
-}
 
 function Meta({ entry }) {
   const { t } = useTranslation('shell');
@@ -153,6 +148,8 @@ function Example({ entry, openExternal }) {
 
 function Detail({ entry, position, total, query, onBack, onGallery = onBack, onStep, crumb, onStart, onOwnWork, onHide, openExternal, reserveCorner, focusRequest, homeState }) {
   const now = startsNow(entry, homeState);
+  // A report that refreshes is made from public data, not a sample.
+  const runNote = entry.sample?.refreshes ? 'gallery.tryItPublicNote' : 'gallery.tryItNote';
   const { t } = useTranslation('shell');
   const headingRef = useRef(null);
   // Opening an example hides the row that had focus, which would drop focus to
@@ -209,7 +206,7 @@ function Detail({ entry, position, total, query, onBack, onGallery = onBack, onS
           primary={{ label: t(now ? 'gallery.tryIt' : 'gallery.start'), onClick: () => onStart(entry, now) }}
           secondary={takesOwnFile(entry) && onOwnWork ? { label: t('gallery.ownFile'), onClick: onOwnWork } : null}
         />
-        <p className="m-0 text-[12px] text-ink-3 text-right">{t(now ? 'gallery.tryItNote' : 'gallery.startNote')}</p>
+        <p className="m-0 text-[12px] text-ink-3 text-right">{t(now ? runNote : 'gallery.startNote')}</p>
       </div>
     </div>
   );
@@ -355,7 +352,10 @@ export default function GalleryColumn({
   // What an opened example steps through: on a use case its finished examples
   // only, since a sample prompt has no example to open and fills the box.
   const steps = useCase ? finished : list;
-  const opened = openId ? manifest?.entries.find((entry) => entry.id === openId) ?? null : null;
+  // The use case's own copy first: an example it shares starts under it.
+  const opened = openId
+    ? steps.find((entry) => entry.id === openId) ?? manifest?.entries.find((entry) => entry.id === openId) ?? null
+    : null;
   const index = opened ? steps.findIndex((entry) => entry.id === opened.id) : -1;
 
   const open = (entry, from) => {
@@ -524,7 +524,7 @@ export default function GalleryColumn({
           ))}
           {manifest && useCase && finished.length > 0 && (
             <section aria-labelledby={finishedId} className="px-2 pt-1 pb-2 flex flex-col gap-2">
-              <h3 id={finishedId} className={sectionTitle}>{t('gallery.seeFinished')}</h3>
+              <h3 id={finishedId} className={sectionTitle}>{t(useCase.arrivals ? 'gallery.seeWorking' : 'gallery.seeFinished')}</h3>
               {finished.map((entry) => <FinishedCard key={entry.id} entry={entry} onOpen={() => open(entry, 'list')} />)}
             </section>
           )}

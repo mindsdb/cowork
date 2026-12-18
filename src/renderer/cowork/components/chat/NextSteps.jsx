@@ -12,6 +12,8 @@ const LABEL_KEYS = {
   [NEXT_STEP.ANOTHER_FILE]: 'chatView.nextSteps.anotherFile',
   [NEXT_STEP.MAKE_PAGE]: 'chatView.nextSteps.makePage',
   [NEXT_STEP.SCHEDULE]: 'chatView.nextSteps.schedule',
+  [NEXT_STEP.KEEP_UPDATED]: 'chatView.nextSteps.keepUpdated',
+  [NEXT_STEP.ANOTHER_TOPIC]: 'chatView.nextSteps.anotherTopic',
 };
 
 const ICONS = {
@@ -19,14 +21,20 @@ const ICONS = {
   [NEXT_STEP.ANOTHER_FILE]: () => Ico.attach(14),
   [NEXT_STEP.MAKE_PAGE]: () => Ico.appWindow(14),
   [NEXT_STEP.SCHEDULE]: () => Ico.clock(14),
+  [NEXT_STEP.KEEP_UPDATED]: () => Ico.refresh(14),
+  [NEXT_STEP.ANOTHER_TOPIC]: () => Ico.plus(14),
 };
+
+// Steps that open the schedule form, and read as done once one is saved.
+const SCHEDULE_STEPS = new Set([NEXT_STEP.SCHEDULE, NEXT_STEP.KEEP_UPDATED]);
 
 /**
  * A row of next steps under a finished answer. Each one starts without
  * typing: a file step opens the file picker and sends once files are picked,
- * the schedule step opens the schedule form, and the rest send at once.
+ * a schedule step opens the schedule form, another topic starts a message in
+ * the box for the person to finish, and the rest send at once.
  */
-export function NextSteps({ answerKey, resultKind, steps, onSend, onSchedule }) {
+export function NextSteps({ answerKey, scheduleKey = answerKey, alreadyScheduled = false, resultKind, steps, onSend, onSchedule, onCompose }) {
   const { t } = useTranslation('chat');
   const fileInputRef = useRef(null);
   const pendingStepRef = useRef(null);
@@ -38,12 +46,15 @@ export function NextSteps({ answerKey, resultKind, steps, onSend, onSchedule }) 
   const [sent, setSent] = useState(false);
 
   // Once a schedule is saved from this answer, its step reads as done, so a
-  // second click can't make a duplicate.
-  const scheduled = useSyncExternalStore(
+  // second click can't make a duplicate. `scheduleKey` widens that to a report
+  // later answers change: one schedule keeps it current for all of them.
+  // That lasts until a reload; `alreadyScheduled` is the person's own list.
+  const savedHere = useSyncExternalStore(
     subscribeScheduledAnswers,
-    () => isAnswerScheduled(answerKey),
+    () => isAnswerScheduled(scheduleKey),
     () => false,
   );
+  const scheduled = savedHere || alreadyScheduled;
 
   useEffect(() => {
     trackNextStepsShown(answerKey, { resultKind, steps });
@@ -61,8 +72,12 @@ export function NextSteps({ answerKey, resultKind, steps, onSend, onSchedule }) 
   const run = (step, position) => {
     if (sentRef.current) return;
     trackNextStepClicked({ step, resultKind, position });
-    if (step === NEXT_STEP.SCHEDULE) {
+    if (SCHEDULE_STEPS.has(step)) {
       onSchedule?.();
+      return;
+    }
+    if (step === NEXT_STEP.ANOTHER_TOPIC) {
+      onCompose?.(NEXT_STEP_PROMPTS[step]);
       return;
     }
     if (FILE_STEPS.has(step)) {
@@ -83,7 +98,7 @@ export function NextSteps({ answerKey, resultKind, steps, onSend, onSchedule }) 
 
   return (
     <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t('chatView.nextSteps.groupLabel')} data-testid="next-steps">
-      {steps.map((step, position) => (step === NEXT_STEP.SCHEDULE && scheduled ? (
+      {steps.map((step, position) => (SCHEDULE_STEPS.has(step) && scheduled ? (
         <Button key={step} variant="default" size="sm" disabled>
           {ICONS[step]?.()}
           {t('chatView.nextSteps.scheduledDone')}
