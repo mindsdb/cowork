@@ -193,7 +193,7 @@ const REQUEST_RESPONSES: Record<RequestDecision, { cancel?: boolean; redirectURL
  * unlike a human opening the artifact, so it's tighter than normal runtime.
  * Not fully closed: an external GET can still leak a little via query params;
  * same order of risk the product already accepts on preview. */
-export function decideRequest(rawUrl: string, method: string, { isUrl, httpOnly }: { isUrl: boolean; httpOnly: boolean }): RequestDecision {
+export function decideRequest(rawUrl: string, method: string, { staticPage, httpOnly }: { staticPage: boolean; httpOnly: boolean }): RequestDecision {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -204,9 +204,9 @@ export function decideRequest(rawUrl: string, method: string, { isUrl, httpOnly 
   const isLocal = url.protocol === 'file:' || url.protocol === `${LINT_SCHEME}:`;
   /* A WHATWG URL keeps the brackets on an IPv6 host. */
   const isLoopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
-  /* A static page (a file) reaches only what the app preview and a published
+  /* A static page reaches only what the app preview and a published
    * page reach: no host but jsDelivr. Else a page that fetched a market API passed here and showed nothing there. */
-  if (!isUrl && WEB_PROTOCOLS.includes(url.protocol) && !isLoopback && url.hostname !== 'cdn.jsdelivr.net') return 'block';
+  if (staticPage && WEB_PROTOCOLS.includes(url.protocol) && !isLoopback && url.hostname !== 'cdn.jsdelivr.net') return 'block';
   if (isLocal || isLoopback || method === 'GET') return 'allow';
   /* An external, state-changing request from a page its backend serves. */
   return 'answer-empty';
@@ -409,7 +409,7 @@ export function startHtmlLintRunner(targetPath: string, { httpOnly = false, scop
     });
 
     win.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-      const decision = decideRequest(details.url, details.method, { isUrl, httpOnly });
+      const decision = decideRequest(details.url, details.method, { staticPage: !isUrl, httpOnly });
       if (decision === 'block') result.blockedRequests.push({ url: details.url });
       callback(REQUEST_RESPONSES[decision]);
     });

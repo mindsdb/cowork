@@ -401,9 +401,9 @@ describe('startHtmlLintRunner: the output html_lint.py parses', () => {
 });
 
 describe('decideRequest: network policy', () => {
-  const STATIC = { isUrl: false, httpOnly: false };
-  const SERVED = { isUrl: true, httpOnly: false };
-  const HTTP_ONLY = { isUrl: true, httpOnly: true };
+  const STATIC = { staticPage: true, httpOnly: false };
+  const SERVED = { staticPage: false, httpOnly: false };
+  const HTTP_ONLY = { staticPage: false, httpOnly: true };
 
   /* A static page reaches only what the preview and a published page reach. */
   it.each([
