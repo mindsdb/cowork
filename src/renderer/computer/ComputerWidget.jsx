@@ -148,6 +148,9 @@ export default function ComputerWidget() {
     return () => { live = false; off(); window.removeEventListener('focus', read); };
   }, []);
 
+  // Main starts the call on the talk key's down edge, only with voice available.
+  useEffect(() => { computerControl.setVoiceAvailable?.(voiceOk); }, [voiceOk]);
+
   // ---- Tray labels in the person's language. ----
   useEffect(() => {
     computerControl.setTrayLabels({

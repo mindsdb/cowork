@@ -220,6 +220,14 @@ describe('the widget\'s typed request and its voice', () => {
     made.mainWin.current = win;
     await made.h.serverStarted();
     const controls = () => win.webContents.send.mock.calls.filter(([channel]) => channel === 'computer:call-control').map(([, a]) => a);
+    const listeners = new Map<string, (event: unknown, value: unknown) => void>();
+    made.h.registerIpc({ handle: vi.fn(), on: (channel: string, fn: (event: unknown, value: unknown) => void) => listeners.set(channel, fn) } as never);
+    // Without voice (the widget's word), the key starts nothing: the widget opens its typed field.
+    made.spawned[0].emit({ event: 'talk_down' });
+    made.spawned[0].emit({ event: 'talk_up' });
+    await vi.waitFor(() => expect(made.widget.sendTalk).toHaveBeenCalledTimes(2));
+    expect(controls()).toEqual([]);
+    listeners.get('computer:voice-available')!({ sender: {}, senderFrame: {} }, true);
     made.spawned[0].emit({ event: 'talk_down' });
     await vi.waitFor(() => expect(controls()).toEqual(['hands_free']));
     expect(win.webContents.setBackgroundThrottling).toHaveBeenLastCalledWith(false);
@@ -228,6 +236,22 @@ describe('the widget\'s typed request and its voice', () => {
     // A second tap before the window reports the call still ends it.
     made.spawned[0].emit({ event: 'talk_down' });
     await vi.waitFor(() => expect(controls()).toEqual(['hands_free', 'end']));
+    await made.h.stop();
+  });
+
+  it('with no app window, a tap asks for no call, so the next tap starts one rather than ending it', async () => {
+    const made = host();
+    await made.h.serverStarted();
+    const listeners = new Map<string, (event: unknown, value: unknown) => void>();
+    made.h.registerIpc({ handle: vi.fn(), on: (channel: string, fn: (event: unknown, value: unknown) => void) => listeners.set(channel, fn) } as never);
+    listeners.get('computer:voice-available')!({ sender: {}, senderFrame: {} }, true);
+    made.spawned[0].emit({ event: 'talk_down' });
+    made.spawned[0].emit({ event: 'talk_up' });
+    await vi.waitFor(() => expect(made.widget.sendTalk).toHaveBeenCalledTimes(2));
+    const win = fakeMainWindow();
+    made.mainWin.current = win;
+    made.spawned[0].emit({ event: 'talk_down' });
+    await vi.waitFor(() => expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'hands_free', expect.any(Number)));
     await made.h.stop();
   });
 

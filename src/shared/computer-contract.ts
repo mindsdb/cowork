@@ -757,6 +757,9 @@ export interface ComputerControlBridge {
   cancelTurn(): void;
   /** The widget asks the call (in the app's window) to talk, stop talking, go hands-free or end. */
   callControl(action: CallAction): void;
+  /** The widget says whether voice is available (the server's word), so the
+      talk key starts a call only then. Absent from an older shell. */
+  setVoiceAvailable?(available: boolean): void;
   /** The app's window hears the widget's call actions. */
   /** `at`: when main handed the action on (epoch ms; absent from an older shell). */
   onCallControl(cb: (action: CallAction, at?: number) => void): () => void;

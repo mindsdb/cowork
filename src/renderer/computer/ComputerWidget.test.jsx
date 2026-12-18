@@ -14,6 +14,7 @@ const control = vi.hoisted(() => ({
   orbMenu: vi.fn(),
   cancelTurn: vi.fn(),
   callControl: vi.fn(),
+  setVoiceAvailable: vi.fn(),
 }));
 const status = vi.hoisted(() => ({ value: { voice_available: false } }));
 
@@ -66,6 +67,8 @@ describe('the widget\'s voice is the app\'s call', () => {
     control.onWidgetEvent.mockImplementation((cb) => { send = cb; return () => {}; });
     render(<ComputerWidget />);
     await vi.waitFor(() => expect(control.onTalk).toHaveBeenCalledTimes(2));
+    // Main hears that voice is available, so its talk key starts the call.
+    expect(control.setVoiceAvailable).toHaveBeenLastCalledWith(true);
     act(() => talk('down'));
     act(() => talk('up'));
     // Main handed the call its start on the key's down edge: the widget sends nothing.

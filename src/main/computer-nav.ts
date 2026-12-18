@@ -33,7 +33,7 @@ import { ComputerError } from '../shared/computer-contract';
 import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
 import { appNames, resolveApp, type InstalledApp } from './computer-actions';
-import { lookTarget, screenLayout, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
+import { lookTarget, ownWindowShows, screenLayout, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
 export const MAX_LABEL_CHARS = 120;
@@ -585,13 +585,27 @@ export function createComputerNav(deps: NavDeps) {
      its app; password fields hold it. By default the frontmost window on
      the active display that isn't this app's; `display` picks another
      display, `app` another app, and this app's own name its own window. */
-  async function look(ask: { display?: number; app?: string } = {}): Promise<{ image?: string; width?: number; height?: number; app?: string; display?: number | null; active_display?: boolean; displays?: number; error?: string }> {
+  /* This app, by an exact name: its own (MindsHub Cowork, or Cowork), or
+     the name its own windows carry (a dev build's Electron). Not "Cowork Notes". */
+  function isOwnApp(name: string, read?: HelperWindows | null): boolean {
+    const wanted = name.trim().toLowerCase();
+    const own = new Set([deps.appName, deps.appName.replace(/^MindsHub\s+/i, '')].map((n) => n.toLowerCase()));
+    for (const w of read?.windows || []) if (w.own) own.add(w.app.toLowerCase());
+    if (read?.frontmost?.own) own.add(read.frontmost.app.toLowerCase());
+    return own.has(wanted);
+  }
+
+  async function look(ask: { display?: number; app?: string; ownSensitive?: boolean } = {}): Promise<{ image?: string; width?: number; height?: number; app?: string; display?: number | null; active_display?: boolean; displays?: number; error?: string }> {
     if (deps.platform !== 'darwin') return notMac;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
-    const wantsOwn = !!ask.app && (ask.app.trim().toLowerCase() === deps.appName.toLowerCase() || /\bcowork\b/i.test(ask.app));
-    if (wantsOwn) {
-      // This app's own window, captured by itself: no other app's fields in it.
+    const seen = await layoutOf(computer);
+    if (ask.app && isOwnApp(ask.app, seen?.read)) {
+      // This app's own window, captured by itself: only while it shows, and
+      // never while it may show a secret (Settings, a revealed key). The app
+      // says so with each look; anything but a plain "no" refuses.
+      if (ask.ownSensitive !== false) return { error: `I won't capture ${deps.appName} while Settings is open.` };
+      if (!seen || !ownWindowShows(seen.read, deps.displays?.() ?? [])) return { error: `${deps.appName} isn't visible on screen.` };
       const own = deps.ownWindow?.();
       const shot = own ? await own.capture().catch(() => null) : null;
       if (!shot) return { error: `I can't see ${deps.appName}'s window right now.` };
@@ -602,13 +616,15 @@ export function createComputerNav(deps: NavDeps) {
       await deps.openPrivacy('screen');
       return { error: needsScreen(deps.appName) };
     }
-    const seen = await layoutOf(computer);
     const displays = deps.displays?.() ?? [];
     const aim = seen ? lookTarget(seen.read, displays, ask) : { app: ask.app || '', display: null, active: true };
     const target = aim.app;
     // Which screen it is, when there are several.
     const where = displays.length > 1 ? { display: aim.display, active_display: aim.active, displays: displays.length } : {};
-    if (seen && !target) return { error: ask.display !== undefined ? 'No other app has a window on that display.' : 'No other app has a window open.' };
+    if (seen && !target) {
+      if (ask.app) return { error: "That app isn't visible on screen." };
+      return { error: ask.display !== undefined ? 'No other app has a window on that display.' : 'No other app has a window open.' };
+    }
     try {
       const answer = await computer.ops.observe({ window: true, elements: false, keep_stop: true, max_edge: 1024, ...(target ? { target_app: target } : { skip_own: true }) });
       if (answer.frames_held) return { error: "A password field is on screen, so I won't look at it." };
@@ -696,6 +712,7 @@ export function registerComputerNav(
       return nav.look({
         ...(typeof given.display === 'number' && Number.isFinite(given.display) ? { display: given.display } : {}),
         ...(typeof given.app === 'string' && given.app.trim() ? { app: given.app.trim().slice(0, 120) } : {}),
+        ...(typeof given.own_sensitive === 'boolean' ? { ownSensitive: given.own_sensitive } : {}),
       });
     }
     if (op === 'apps') return nav.apps();

@@ -104,9 +104,8 @@ export function visibleFractions(windows: HelperWindow[], displays: DisplayBound
 }
 
 /** The screen as the person sees it: the frontmost window, the other visible ones, and the displays, active first. */
-export function screenLayout(read: HelperWindows, displays: DisplayBounds[]): ScreenLayout {
+export function screenLayout(read: HelperWindows, displays: DisplayBounds[], fractions = visibleFractions(read.windows || [], displays)): ScreenLayout {
   const windows = read.windows || [];
-  const fractions = visibleFractions(windows, displays);
   const frontIndex = read.frontmost ? windows.findIndex((w) => w.pid === read.frontmost!.pid) : -1;
   const frontWindow = frontIndex >= 0 ? windows[frontIndex] : null;
   const front = read.frontmost
@@ -137,22 +136,35 @@ export function screenLayout(read: HelperWindows, displays: DisplayBounds[]): Sc
 }
 
 /**
- * The app look_at_screen captures: `app` when asked; else the frontmost
- * window on `display` (the active display by default) that isn't this
- * app's; '' when there is none.
+ * The app look_at_screen captures: `app` when asked, only with a window
+ * that shows; else the frontmost window on `display` (the active display by
+ * default) that isn't this app's; '' when there is none.
  */
 export function lookTarget(read: HelperWindows, displays: DisplayBounds[], ask: { display?: number; app?: string } = {}): { app: string; display: number | null; active: boolean } {
-  const layout = screenLayout(read, displays);
-  const activeId = layout.displays.find((d) => d.active)?.id ?? null;
   const windows = read.windows || [];
   const fractions = visibleFractions(windows, displays);
+  const layout = screenLayout(read, displays, fractions);
+  const activeId = layout.displays.find((d) => d.active)?.id ?? null;
   if (ask.app) {
     const wanted = ask.app.toLowerCase();
     const hit = windows.find((w, i) => fractions[i] >= MIN_VISIBLE && w.app.toLowerCase() === wanted);
-    const display = hit ? displayOf(hit, displays) : null;
-    return { app: ask.app, display, active: display === activeId };
+    if (!hit) return { app: '', display: null, active: false };
+    const display = displayOf(hit, displays);
+    return { app: hit.app, display, active: display === activeId };
   }
   const display = ask.display ?? activeId;
   const hit = windows.find((w, i) => !w.own && fractions[i] >= MIN_VISIBLE && (display === null || displayOf(w, displays) === display));
   return { app: hit?.app || '', display, active: display === activeId };
+}
+
+/**
+ * Whether this app's own window shows: in front, or at least MIN_VISIBLE of
+ * one of its windows on the active display.
+ */
+export function ownWindowShows(read: HelperWindows, displays: DisplayBounds[]): boolean {
+  if (read.frontmost?.own) return true;
+  const windows = read.windows || [];
+  const fractions = visibleFractions(windows, displays);
+  const active = screenLayout(read, displays, fractions).displays.find((d) => d.active)?.id ?? null;
+  return windows.some((w, i) => w.own && fractions[i] >= MIN_VISIBLE && (active === null || displayOf(w, displays) === active));
 }

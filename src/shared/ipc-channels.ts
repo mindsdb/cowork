@@ -246,4 +246,7 @@ export const IPC = {
   COMPUTER_TURN_CANCEL: 'computer:turn-cancel',
   COMPUTER_TRAY_LABELS: 'computer:tray-labels',
   COMPUTER_OPEN_SETTINGS: 'computer:open-settings',
+  /* Whether the widget's voice is available (the server's voice_available):
+     the talk key starts a call on its down edge only then. */
+  COMPUTER_VOICE_AVAILABLE: 'computer:voice-available',
 } as const;

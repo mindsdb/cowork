@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { APPS_FRESH_MS, SCREEN_FRESH_MS, SPOKEN_ANSWER_CHARS, createScreenContext, describeWork, splitAnswer, coworkInFront, lookedAt, withCowork } from './screenContext';
+import { APPS_FRESH_MS, SCREEN_FRESH_MS, SPOKEN_ANSWER_CHARS, createScreenContext, describeWork, splitAnswer, coworkInFront, lookedAt, ownWindowSensitive, withCowork } from './screenContext';
 
 const SCREEN = { app: 'Notes', window_title: 'Groceries', focused: null, summary: [] };
 
@@ -96,5 +96,15 @@ describe("look_at_screen's words", () => {
     expect(lookedAt({ app: 'Slack' })).toBe('The frontmost Slack window.');
     expect(lookedAt({ app: 'Safari', displays: 2, active_display: false })).toBe('The frontmost Safari window, on another display (2 displays).');
     expect(lookedAt({ app: 'Slack', displays: 2, active_display: true })).toBe('The frontmost Slack window, on the display the person is working on (2 displays).');
+  });
+});
+
+describe("whether Cowork's own window may show a secret", () => {
+  it('is sensitive with Settings open or a password field in the page, and names Settings without reading it', () => {
+    expect(ownWindowSensitive(true, null)).toBe(true);
+    expect(ownWindowSensitive(false, { querySelector: () => null })).toBe(false);
+    expect(ownWindowSensitive(false, { querySelector: () => ({}) })).toBe(true);
+    expect(ownWindowSensitive(false, { querySelector: () => { throw new Error('x'); } })).toBe(true);
+    expect(coworkInFront({ route: 'task', currentTask: { title: 'Q3' }, settingsOpen: true })).toEqual({ view: 'settings' });
   });
 });

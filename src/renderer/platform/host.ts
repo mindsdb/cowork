@@ -173,6 +173,7 @@ const NO_COMPUTER: ComputerControlBridge = {
   orbMenu: () => {},
   cancelTurn: () => {},
   callControl: () => {},
+  setVoiceAvailable: () => {},
   onCallControl: () => () => {},
   reportCallState: () => {},
 };

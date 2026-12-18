@@ -229,6 +229,50 @@ describe('a voice call', () => {
     expect(result.current.micOn).toBe(false);
   });
 
+  it('a microphone still opening when the person hangs up stops once it opens', async () => {
+    track.stop.mockClear();
+    let grant;
+    navigator.mediaDevices.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+    let answer;
+    startVoiceSession.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => useVoiceCall({ onAsk: vi.fn(), context: () => '' }));
+    let starting;
+    act(() => { starting = result.current.start(); });
+    await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+    await act(() => result.current.hangUp());
+    await act(async () => { grant({ getAudioTracks: () => [track], getTracks: () => [track] }); });
+    await vi.waitFor(() => expect(track.stop).toHaveBeenCalled());
+    await act(async () => { answer({ session: { id: 'live_1' }, transport: { type: 'webrtc', sdp: 'answer-sdp' } }); await starting; });
+  });
+
+  it('a session that fails stops the microphone, even one that opens after the failure', async () => {
+    track.stop.mockClear();
+    let grant;
+    navigator.mediaDevices.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+    startVoiceSession.mockRejectedValueOnce(Object.assign(new Error('no credits'), { status: 402 }));
+    const { result } = await started({ onAsk: vi.fn(), context: () => '' });
+    expect(result.current.phase).toBe('ended');
+    expect(track.stop).not.toHaveBeenCalled();
+    await act(async () => { grant({ getAudioTracks: () => [track], getTracks: () => [track] }); });
+    await vi.waitFor(() => expect(track.stop).toHaveBeenCalled());
+  });
+
+  it('says Listening only once the microphone has joined, even when the session starts first', async () => {
+    let grant;
+    navigator.mediaDevices.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+    const onTiming = vi.fn();
+    const { result } = renderHook(() => useVoiceCall({ onAsk: vi.fn(), context: () => '', onTiming }));
+    let starting;
+    act(() => { starting = result.current.start(); });
+    await vi.waitFor(() => expect(peer?.remote).toEqual({ type: 'answer', sdp: 'answer-sdp' }));
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    expect(result.current.phase).toBe('starting');
+    expect(onTiming).not.toHaveBeenCalled();
+    await act(async () => { grant({ getAudioTracks: () => [track], getTracks: () => [track] }); await starting; });
+    expect(result.current.phase).toBe('live');
+    expect(onTiming).toHaveBeenCalledTimes(1);
+  });
+
   it('cut off (ZDR turned on): the microphone stops and the card ends on the reason, and the line closes once confirmed', async () => {
     track.stop.mockClear();
     const { result } = await started({ onAsk: vi.fn(), context: () => '' });

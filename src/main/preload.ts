@@ -79,6 +79,7 @@ const computerControl: ComputerControlBridge = {
   orbMenu: (x: number, y: number) => ipcRenderer.send(IPC.COMPUTER_ORB_MENU, { x, y }),
   cancelTurn: () => ipcRenderer.send(IPC.COMPUTER_TURN_CANCEL),
   callControl: (action: CallAction) => ipcRenderer.send(IPC.COMPUTER_CALL_REQUEST, action),
+  setVoiceAvailable: (available: boolean) => ipcRenderer.send(IPC.COMPUTER_VOICE_AVAILABLE, available === true),
   // `at`: when main handed it on (epoch ms), for timing the call's start.
   onCallControl: (cb: (action: CallAction, at?: number) => void) => {
     const listener = (_: IpcRendererEvent, action: CallAction, at?: number) => cb(action, typeof at === 'number' ? at : undefined);

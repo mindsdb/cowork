@@ -112,7 +112,9 @@ export function splitAnswer(said) {
  * person sees in it, from the app's own state: the view, the task or
  * project open, and what is open beside it. Never a message's text.
  */
-export function coworkInFront({ route, currentTask = null, selectedProject = null, browserPage = '', artifacts = [] }) {
+export function coworkInFront({ route, currentTask = null, selectedProject = null, browserPage = '', artifacts = [], settingsOpen = false }) {
+  // Settings over everything: named, nothing read from it.
+  if (settingsOpen) return { view: 'settings' };
   const view = route === 'task' && currentTask ? 'task' : route === 'projects' && selectedProject ? 'project' : String(route || 'home');
   const pane = [
     ...(browserPage ? [`browser on ${browserPage}`] : []),
@@ -124,6 +126,20 @@ export function coworkInFront({ route, currentTask = null, selectedProject = nul
     ...(view === 'project' ? { project: clip(selectedProject.name, 200) } : {}),
     ...(pane.length ? { pane: pane.join('; ') } : {}),
   };
+}
+
+/**
+ * Whether Cowork's own window may show a secret, so look_at_screen must not
+ * capture it: Settings is open (its keys can be revealed), or a password
+ * field is in the page.
+ */
+export function ownWindowSensitive(settingsOpen, doc = null) {
+  if (settingsOpen) return true;
+  try {
+    return !!doc?.querySelector?.('input[type="password"], input[autocomplete="current-password"], input[autocomplete="new-password"]');
+  } catch {
+    return true;
+  }
 }
 
 /** The screen for a request: Cowork in front describes itself from its state. */

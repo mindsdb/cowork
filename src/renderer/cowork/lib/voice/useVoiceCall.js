@@ -224,6 +224,18 @@ export function callTiming({ invoked, start, mic, offer, session, live }) {
   };
 }
 
+/**
+ * Stops a call's microphone, and one still opening (the call ended or failed
+ * before it joined) once it opens, so the Mac's microphone light goes off.
+ */
+function stopTracks(owner) {
+  if (!owner) return;
+  owner.microphone?.getTracks().forEach((t) => t.stop());
+  if (!owner.microphone && owner.opened) {
+    void owner.opened.then(({ microphone }) => microphone?.getTracks().forEach((t) => t.stop()));
+  }
+}
+
 let eventSeq = 0;
 const eventId = (prefix) => `${prefix}_${Date.now().toString(36)}_${(eventSeq += 1)}`;
 
@@ -342,7 +354,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
     workingRef.current = false;
     setWorking(false);
     if (!current) return;
-    current.microphone?.getTracks().forEach((t) => t.stop());
+    stopTracks(current);
     if (current.connecting) {
       // The server is making its session: the start that asked for it closes
       // it once it is made (closeAbandoned), over this same connection.
@@ -354,6 +366,18 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
     if (current.audio) current.audio.srcObject = null;
     meters.current = { agent: null, user: null };
     current.listening?.close?.().catch?.(() => {});
+  }, []);
+
+  // The call is live once the session has started and the microphone has
+  // joined it (a first microphone prompt can hold it past session.started):
+  // only then does the card say "Listening", and the start's timing ends.
+  const goLive = useCallback((current) => {
+    if (!current || call.current !== current || !current.live || !current.attached) return;
+    setPhase((p) => (p === 'ending' || p === 'ended' ? p : 'live'));
+    if (current.timing && !current.timing.live) {
+      current.timing.live = Date.now();
+      onTimingRef.current?.(callTiming(current.timing));
+    }
   }, []);
 
   const send = useCallback((event) => {
@@ -445,13 +469,9 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
   const onEvent = useCallback((event) => {
     switch (event.type) {
       case 'session.started': {
-        setPhase('live');
         const current = call.current;
         if (current) current.live = true;
-        if (current?.timing && !current.timing.live) {
-          current.timing.live = Date.now();
-          onTimingRef.current?.(callTiming(current.timing));
-        }
+        goLive(current);
         const kind = opening.current;
         const about = kind === 'preview' ? '' : withoutPhoneNumbers(contextRef.current?.() || '').slice(0, 1800);
         if (about) send({ type: 'session.thinking.append', event_id: eventId('context'), delegation_id: null, content: about });
@@ -538,7 +558,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
         break;
       default:
     }
-  }, [cleanup, handleDelegation, send, stopAnalyzing, wake]);
+  }, [cleanup, goLive, handleDelegation, send, stopAnalyzing, wake]);
 
   // Resolves once Anton has said the line just asked for in `owner` (or it
   // never came, or that call is gone).
@@ -604,7 +624,8 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
       audio.autoplay = true;
       // Started by the click that started the call, so the browser lets it run.
       const listening = typeof AudioContext === 'function' ? new AudioContext() : null;
-      mine = { peer, audio, listening, timing };
+      // A preview has no microphone to wait for.
+      mine = { peer, audio, listening, timing, attached: kind === 'preview' };
       call.current = mine;
       const meter = (stream) => {
         if (!listening) return null;
@@ -638,6 +659,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
           (microphone) => { timing.mic = Date.now(); return { microphone }; },
           (error) => ({ error }),
         );
+        mine.opened = opened;
       }
       const attach = async () => {
         if (!opened) return true;
@@ -650,6 +672,8 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
         meters.current = { ...meters.current, user: meter(microphone) };
         const [track] = microphone.getAudioTracks();
         if (track) await sender.replaceTrack(track);
+        mine.attached = true;
+        goLive(mine);
         return true;
       };
       // The event channel exists before the offer, so it is negotiated with it.
@@ -701,7 +725,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
       setNeedsCredits(needsCreditsFailure(err));
       setPhase('ended');
     }
-  }, [cleanup, onEvent]);
+  }, [cleanup, goLive, onEvent]);
 
   const end = useCallback(async () => {
     if (!call.current) { setPhase('idle'); return; }
@@ -746,7 +770,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
 
   // The microphone of `owner` goes off now, not when the session confirms it closed.
   const stopMicrophone = useCallback((owner) => {
-    owner?.microphone?.getTracks().forEach((t) => t.stop());
+    stopTracks(owner);
     setMicOn(false);
   }, []);
 

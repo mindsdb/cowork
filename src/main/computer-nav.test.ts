@@ -553,7 +553,18 @@ describe('the screen as the person sees it (contract v1.4 windows)', () => {
     expect(ops.observe).toHaveBeenLastCalledWith(expect.objectContaining({ window: true, target_app: 'Slack' }));
     expect(await nav.look({ display: 2 })).toMatchObject({ app: 'Safari', display: 2, active_display: false });
     expect(await nav.look({ app: 'Safari' })).toMatchObject({ app: 'Safari' });
-    expect(await nav.look({ app: 'Cowork' })).toEqual({ image: 'QUJD', width: 1024, height: 640, app: 'MindsHub Cowork' });
-    expect(capture).toHaveBeenCalled();
+    // Cowork itself: only when the app says nothing secret can be on it, and only while it shows.
+    expect(await nav.look({ app: 'Cowork' })).toEqual({ error: "I won't capture MindsHub Cowork while Settings is open." });
+    expect(await nav.look({ app: 'Cowork', ownSensitive: true })).toEqual({ error: "I won't capture MindsHub Cowork while Settings is open." });
+    expect(capture).not.toHaveBeenCalled();
+    expect(await nav.look({ app: 'Cowork', ownSensitive: false })).toEqual({ image: 'QUJD', width: 1024, height: 640, app: 'MindsHub Cowork' });
+    expect(await nav.look({ app: 'electron', ownSensitive: false })).toMatchObject({ app: 'MindsHub Cowork' });
+    expect(capture).toHaveBeenCalledTimes(2);
+    // Another app with Cowork in its name is not this app; an app with no window that shows isn't captured.
+    expect(await nav.look({ app: 'Cowork Notes', ownSensitive: false })).toEqual({ error: "That app isn't visible on screen." });
+    expect(await nav.look({ app: 'Mail' })).toEqual({ error: "That app isn't visible on screen." });
+    ops.windows.mockResolvedValue({ ...read, frontmost: { app: 'Slack', pid: 20, own: false }, windows: [win(20, 'Slack', 'general', 0), win(10, 'Electron', 'Cowork', 0, true)] });
+    expect(await nav.look({ app: 'Cowork', ownSensitive: false })).toEqual({ error: "MindsHub Cowork isn't visible on screen." });
+    expect(capture).toHaveBeenCalledTimes(2);
   });
 });

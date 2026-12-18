@@ -219,7 +219,7 @@ import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
 import { callSnapshot, lookingTask, taskSnapshot } from './lib/voice/callSnapshot';
-import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, splitAnswer, withCowork } from './lib/voice/screenContext';
+import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSensitive, splitAnswer, withCowork } from './lib/voice/screenContext';
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
@@ -5704,7 +5704,7 @@ function AppCore() {
   // here as the person, through the same handlers their clicks use. The
   // operator reads the screen each round, so it reads it from this ref, which
   // every render refreshes.
-  callScreenRef.current = { route, currentTask, selectedProject, projects };
+  callScreenRef.current = { route, currentTask, selectedProject, projects, settingsOpen };
   const callTask = (id) => {
     const task = tasksRef.current.find((t) => t.id === id);
     if (!task) throw new Error(`There is no task with the id ${id}.`);
@@ -5913,6 +5913,8 @@ function AppCore() {
         const shot = await host.computerNav('look_at_screen', {
           ...(Number.isFinite(display) ? { display } : {}),
           ...(typeof app === 'string' && app.trim() ? { app: app.trim() } : {}),
+          // Cowork may capture itself only when nothing secret can be on it.
+          own_sensitive: ownWindowSensitive(callScreenRef.current.settingsOpen, document),
         });
         if (shot?.error || !shot?.image) return String(shot?.error || "I couldn't capture the window.");
         return { text: lookedAt(shot), image: `data:image/jpeg;base64,${shot.image}` };

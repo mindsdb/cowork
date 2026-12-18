@@ -453,15 +453,19 @@ export class ComputerHost {
   private keyDown = false;
   // A call was asked for and the app's window hasn't reported it yet.
   private callAsked = false;
+  /* The widget's word that voice is available: the talk key starts a call only then. */
+  private voiceOk = false;
 
   private talk(edge: TalkEdge): void {
     this.keyDown = edge === 'down';
-    const { action } = talkInput({ inCall: this.callLive || this.callAsked }, edge);
+    // Only with voice available (the widget's word): without it the key opens the typed field.
+    const { action } = this.voiceOk ? talkInput({ inCall: this.callLive || this.callAsked }, edge) : { action: null };
     if (action) {
-      this.callAsked = action === 'hands_free';
+      const starting = action === 'hands_free';
       // A hidden window runs the call: not throttled from the first moment.
-      if (this.callAsked) this.unthrottle();
-      this.controlCall(action);
+      if (starting) this.unthrottle();
+      // Asked only once the app's window has it: with no window, nothing is pending.
+      this.callAsked = this.controlCall(action) && starting;
     }
     // The talk key brings a hidden widget back.
     this.showWidget();
@@ -672,10 +676,11 @@ export class ComputerHost {
   }
 
   /* Hands a call action to the app's window, which runs the voice call. */
-  private controlCall(action: CallAction): void {
+  private controlCall(action: CallAction): boolean {
     const win = this.deps.mainWindow();
-    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return false;
     win.webContents.send(IPC.COMPUTER_CALL_CONTROL, action, Date.now());
+    return true;
   }
 
   /** The app's window reported its call: on to the widget; a live call keeps the window running
@@ -821,6 +826,7 @@ export class ComputerHost {
       const action = parseCallAction(value);
       if (action) this.controlCall(action);
     });
+    widget(IPC.COMPUTER_VOICE_AVAILABLE, (value) => { this.voiceOk = value === true; });
     ipc.on(IPC.COMPUTER_CALL_STATE, (event, value) => {
       const win = this.deps.mainWindow();
       if (!win || win.isDestroyed() || event.senderFrame !== win.webContents.mainFrame) return;

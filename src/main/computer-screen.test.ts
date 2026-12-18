@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayOf, lookTarget, MIN_VISIBLE, screenLayout, visibleFractions, type HelperWindow } from './computer-screen';
+import { displayOf, lookTarget, MIN_VISIBLE, ownWindowShows, screenLayout, visibleFractions, type HelperWindow } from './computer-screen';
 
 const displays = [{ id: 1, x: 0, y: 0, width: 1000, height: 800 }, { id: 2, x: 1000, y: 0, width: 1000, height: 800 }];
 const w = (app: string, x: number, y: number, width: number, height: number, own = false, pid = app.length): HelperWindow => ({ pid, app, title: `${app} window`, own, x, y, width, height });
@@ -54,5 +54,19 @@ describe("look_at_screen's target", () => {
     expect(lookTarget(read, displays, { display: 2 })).toEqual({ app: 'Safari', display: 2, active: false });
     expect(lookTarget(read, displays, { app: 'Safari' })).toEqual({ app: 'Safari', display: 2, active: false });
     expect(lookTarget({ ...read, windows: [read.windows[0]] }, displays).app).toBe('');
+    // An app asked for by name must show: none with no visible window.
+    expect(lookTarget(read, displays, { app: 'Mail' })).toEqual({ app: '', display: null, active: false });
+    expect(lookTarget(read, displays, { app: 'slack' }).app).toBe('Slack');
+  });
+});
+
+describe("whether this app's own window shows", () => {
+  it('in front, or partly showing on the active display; not when covered or only on another display', () => {
+    const own = (x: number) => w('Electron', x, 0, 400, 400, true, 1);
+    expect(ownWindowShows({ frontmost: { app: 'Electron', pid: 1, own: true }, pointer: null, windows: [own(0)] }, displays)).toBe(true);
+    const slack = w('Slack', 0, 0, 900, 800, false, 2);
+    expect(ownWindowShows({ frontmost: { app: 'Slack', pid: 2, own: false }, pointer: null, windows: [slack, own(0)] }, displays)).toBe(false);
+    expect(ownWindowShows({ frontmost: { app: 'Slack', pid: 2, own: false }, pointer: null, windows: [w('Slack', 0, 0, 300, 800, false, 2), own(200)] }, displays)).toBe(true);
+    expect(ownWindowShows({ frontmost: { app: 'Slack', pid: 2, own: false }, pointer: null, windows: [w('Slack', 0, 0, 300, 800, false, 2), own(1200)] }, displays)).toBe(false);
   });
 });
