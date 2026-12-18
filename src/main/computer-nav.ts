@@ -13,9 +13,14 @@
 //   read for controls alone, and the walk stops at MAX_NODES / MAX_DEPTH.
 // - Each control's address is its child-index path from the focused window.
 //   Candidate ids ("c1"...) map to those paths for one step only: the next
-//   step reads again. Acting goes through System Events (ACT_SCRIPT), which
-//   walks the same path, checks the role is still the one read, then presses,
-//   focuses and types, presses a key, or scrolls.
+//   step reads again. Acting (ACT_SCRIPT) walks the same path through the
+//   same AX calls, checks the role is still the one read, then presses (a
+//   row or cell is selected), focuses and types (System Events keystrokes),
+//   presses a key, or scrolls.
+// - The JXA bridge needs the AX functions bound with `id*` out-parameters
+//   (ObjC.bindFunction): the default bridging refuses a Ref for CFTypeRef*.
+//   A node's attributes come in one AXUIElementCopyMultipleAttributeValues
+//   call; one call per attribute was about five times slower.
 // - Nothing the person or the model said is ever part of a script: names,
 //   paths and text go in as argv. execFile, never a shell.
 // - Capturing a window needs Screen Recording, acting and reading need
@@ -87,8 +92,17 @@ const clip = (text: unknown, max: number) => {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 };
 
+// A window's own buttons carry no title, and their help text misleads
+// ("this button also has an action to zoom the window"); a search field
+// often has no label at all (Finder's).
+const SUBROLE_LABELS: Record<string, string> = {
+  AXCloseButton: 'Close window', AXMinimizeButton: 'Minimize window', AXZoomButton: 'Zoom window', AXFullScreenButton: 'Full screen',
+  AXSearchField: 'Search',
+};
+
 export function labelOf(node: RawNode): string {
-  return clip(node.title || node.description || node.help || node.placeholder || '', MAX_LABEL_CHARS);
+  const own = node.subrole ? SUBROLE_LABELS[node.subrole] : undefined;
+  return clip(node.title || node.description || own || node.help || node.placeholder || '', MAX_LABEL_CHARS);
 }
 
 export function isActionable(node: RawNode): boolean {
@@ -110,13 +124,24 @@ function pathLabel(node: RawNode, byPath: Map<string, RawNode>): string {
   return names.slice(-3).join(' > ');
 }
 
-function score(node: RawNode): number {
+// Words too common in an objective to say which control it means.
+const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'show', 'open', 'turn', 'make', 'find', 'start', 'set', 'change', 'into', 'from', 'about', 'what', 'how', 'can', 'you', 'please', 'all', 'new', 'off', 'out', 'then', 'back']);
+/** The objective's own words, for matching control labels. */
+export function hintWords(hint: string): Set<string> {
+  return new Set(String(hint || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !STOP_WORDS.has(w)));
+}
+const sharesWord = (label: string, words: Set<string>) => words.size > 0 && label.toLowerCase().split(/[^\p{L}\p{N}]+/u).some((w) => words.has(w));
+
+function score(node: RawNode, words: Set<string> = new Set()): number {
   let s = 0;
   if (node.focused) s += 50;
   if (node.enabled !== false) s += 20;
   if (TEXT_ROLES.has(node.role)) s += 15;
   if (labelOf(node)) s += 25;
   if (node.role === 'AXButton' || node.role === 'AXLink') s += 5;
+  // A control named by a word of the objective ("Sound" for "turn the alert
+  // sound down") stays in, wherever it is.
+  if (sharesWord(labelOf(node), words)) s += 40;
   // Deeper controls are more often rows of a long list.
   s -= Math.min(node.path.length, 20);
   return s;
@@ -124,12 +149,14 @@ function score(node: RawNode): number {
 
 /**
  * The controls worth offering, at most `max`, in reading order, with ids
- * "c1"... for this step. Unlabelled controls go unless they take text (a
+ * "c1"... for this step. One container gives at most a third of them while
+ * others have controls to offer. Unlabelled controls go unless they take text (a
  * search field with no label is still where to type). Controls that read
  * the same (role, label, value and place) are offered once. `ids` maps each
  * id back to the control's path.
  */
-export function cutCandidates(nodes: RawNode[], max = MAX_CANDIDATES): { candidates: Candidate[]; ids: Map<string, RawNode> } {
+export function cutCandidates(nodes: RawNode[], max = MAX_CANDIDATES, hint = ''): { candidates: Candidate[]; ids: Map<string, RawNode> } {
+  const words = hintWords(hint);
   const byPath = new Map(nodes.map((n) => [key(n.path), n]));
   const seen = new Set<string>();
   const kept: { node: RawNode; order: number; score: number; path: string }[] = [];
@@ -141,9 +168,23 @@ export function cutCandidates(nodes: RawNode[], max = MAX_CANDIDATES): { candida
     const same = `${node.role}|${label}|${clip(node.value, MAX_VALUE_CHARS)}|${where}`;
     if (seen.has(same)) return;
     seen.add(same);
-    kept.push({ node, order, score: score(node), path: where });
+    kept.push({ node, order, score: score(node, words), path: where });
   });
-  const best = kept.sort((a, b) => b.score - a.score || a.order - b.order).slice(0, max).sort((a, b) => a.order - b.order);
+  // No one container (a sidebar, a long list) takes more than a third of the
+  // places while others wait: System Settings' sidebar alone filled all 25
+  // and left out the pane the person is on, and Finder's sidebar left out
+  // the folder's own files.
+  const ranked = kept.sort((a, b) => b.score - a.score || a.order - b.order);
+  const perGroup = Math.ceil(max / 3);
+  const counts = new Map<string, number>();
+  const first: typeof kept = [];
+  const later: typeof kept = [];
+  for (const k of ranked) {
+    const n = counts.get(k.path) ?? 0;
+    counts.set(k.path, n + 1);
+    (n < perGroup ? first : later).push(k);
+  }
+  const best = [...first, ...later].slice(0, max).sort((a, b) => a.order - b.order);
   const ids = new Map<string, RawNode>();
   const candidates = best.map(({ node, path }, i) => {
     const id = `c${i + 1}`;
@@ -183,6 +224,11 @@ export function frameSize(width: number, height: number, { maxSide = 768, minSid
 export const READ_TREE_SCRIPT = `
 ObjC.import('AppKit');
 ObjC.import('ApplicationServices');
+// Bound with an out-parameter of type id: the default bridging refuses a Ref for CFTypeRef*.
+ObjC.bindFunction('AXUIElementCopyAttributeValue', ['int', ['id', 'id', 'id*']]);
+ObjC.bindFunction('AXUIElementCopyMultipleAttributeValues', ['int', ['id', 'id', 'int', 'id*']]);
+ObjC.bindFunction('AXUIElementCreateApplication', ['id', ['int']]);
+ObjC.bindFunction('CGWindowListCopyWindowInfo', ['id', ['unsigned int', 'unsigned int']]);
 function run(argv) {
   const t0 = Date.now();
   const wanted = String(argv[0] || '').toLowerCase();
@@ -197,7 +243,10 @@ function run(argv) {
       const a = apps.objectAtIndex(i);
       const name = String(ObjC.unwrap(a.localizedName) || '').toLowerCase();
       const bid = String(ObjC.unwrap(a.bundleIdentifier) || '').toLowerCase();
-      if (name === wanted || bid === wanted || name.startsWith(wanted + ' ') || name.startsWith(wanted + '.')) { app = a; break; }
+      // The bundle's file name too: Zoom runs as "Zoom" from zoom.us.app.
+      let file = '';
+      try { file = String(ObjC.unwrap(a.bundleURL.lastPathComponent) || '').replace(/[.]app$/i, '').toLowerCase(); } catch (e) { file = ''; }
+      if (name === wanted || bid === wanted || file === wanted || name.startsWith(wanted + ' ') || name.startsWith(wanted + '.')) { app = a; break; }
     }
   } else {
     app = ws.frontmostApplication;
@@ -213,20 +262,40 @@ function run(argv) {
   };
   const val = (raw) => {
     if (raw === undefined || raw === null) return undefined;
-    try { return ObjC.deepUnwrap(ObjC.castRefToObject(raw)); } catch (e) { return undefined; }
+    try { return ObjC.deepUnwrap(raw); } catch (e) { return undefined; }
   };
   const text = (el, name) => { const v = val(get(el, name)); return (typeof v === 'string' || typeof v === 'number') ? String(v) : undefined; };
+  // Every attribute a node needs in one call: one call per attribute costs
+  // about five times as much on a Finder window.
+  const NAMES = ['AXRole', 'AXTitle', 'AXDescription', 'AXSubrole', 'AXValue', 'AXHelp', 'AXPlaceholderValue', 'AXEnabled', 'AXFocused', 'AXChildren'];
+  const ATTRS = $(NAMES);
+  // deepUnwrap turns the strings and booleans into JS values and the children
+  // into an array of elements; a missing attribute comes back as an object.
+  const readNode = (el) => {
+    const out = Ref();
+    if ($.AXUIElementCopyMultipleAttributeValues(el, ATTRS, 0, out) !== 0 || !out[0]) return null;
+    let values;
+    try { values = ObjC.deepUnwrap(out[0]); } catch (e) { return null; }
+    if (!Array.isArray(values)) return null;
+    const got = {};
+    for (let i = 0; i < NAMES.length; i += 1) {
+      const v = values[i];
+      if (typeof v === 'string' || typeof v === 'boolean') got[NAMES[i]] = v;
+      else if (typeof v === 'number') got[NAMES[i]] = String(v);
+      else if (Array.isArray(v)) got[NAMES[i]] = v;
+    }
+    return got;
+  };
   // A row or a cell (or an unnamed button) is often named only by the text inside it.
-  const innerText = (el, depth) => {
-    const kids = get(el, 'AXChildren');
-    if (!kids) return undefined;
-    const arr = ObjC.castRefToObject(kids);
-    const n = Math.min(Number(arr.count), 6);
+  const innerText = (got, depth) => {
+    const arr = got && got.AXChildren;
+    if (!arr) return undefined;
+    const n = Math.min(arr.length, 6);
     for (let i = 0; i < n; i += 1) {
-      const kid = arr.objectAtIndex(i);
-      const role = text(kid, 'AXRole');
-      if (role === 'AXStaticText') { const v = text(kid, 'AXValue') || text(kid, 'AXTitle'); if (v) return v; }
-      if (role === 'AXImage') { const d = text(kid, 'AXDescription'); if (d) return d; }
+      const kid = readNode(arr[i]);
+      if (!kid) continue;
+      if (kid.AXRole === 'AXStaticText' || kid.AXRole === 'AXTextField') { const v = kid.AXValue || kid.AXTitle; if (v) return v; }
+      if (kid.AXRole === 'AXImage' && kid.AXDescription) return kid.AXDescription;
       if (depth > 0) { const v = innerText(kid, depth - 1); if (v) return v; }
     }
     return undefined;
@@ -235,51 +304,56 @@ function run(argv) {
   const win = get(root, 'AXFocusedWindow') || (() => {
     const all = get(root, 'AXWindows');
     if (!all) return undefined;
-    const arr = ObjC.castRefToObject(all);
+    const arr = all;
     return Number(arr.count) ? arr.objectAtIndex(0) : undefined;
   })();
   if (!win) return JSON.stringify({ error: 'no-window', app: appName, pid });
   const CONTROLS = ${JSON.stringify([...ACTIONABLE_ROLES])};
   const nodes = [];
+  const MAX_INNER = 60;
+  let inner = 0;
   let truncated = false;
   const queue = [{ el: win, path: [] }];
   while (queue.length) {
     const { el, path } = queue.shift();
     if (nodes.length >= maxNodes) { truncated = true; break; }
-    const role = text(el, 'AXRole') || '';
+    const got = readNode(el);
+    if (!got) continue;
+    const role = got.AXRole || '';
     const node = { path, role };
     const control = CONTROLS.indexOf(role) >= 0;
-    node.title = text(el, 'AXTitle');
+    node.title = got.AXTitle;
+    node.subrole = got.AXSubrole;
     if (control) {
-      node.subrole = text(el, 'AXSubrole');
-      node.description = text(el, 'AXDescription');
-      node.value = text(el, 'AXValue');
-      node.help = text(el, 'AXHelp');
-      node.placeholder = text(el, 'AXPlaceholderValue');
-      node.enabled = val(get(el, 'AXEnabled')) !== false;
-      node.focused = val(get(el, 'AXFocused')) === true;
-      if (!node.title && !node.description && !node.help) node.description = innerText(el, 2);
+      node.description = got.AXDescription;
+      node.value = got.AXValue;
+      node.help = got.AXHelp;
+      node.placeholder = got.AXPlaceholderValue;
+      node.enabled = got.AXEnabled !== false;
+      node.focused = got.AXFocused === true;
+      // The text inside is looked up for the first MAX_INNER controls only:
+      // past them a long list's rows cost more than they can be worth.
+      if (!node.title && !node.description && inner < MAX_INNER) { inner += 1; node.description = innerText(got, 2); }
     } else if (!node.title) {
-      node.description = text(el, 'AXDescription');
+      node.description = got.AXDescription;
     }
     nodes.push(node);
     if (path.length >= maxDepth || control) continue;
-    const kids = get(el, 'AXChildren');
-    if (!kids) continue;
-    const arr = ObjC.castRefToObject(kids);
-    const n = Number(arr.count);
-    for (let i = 0; i < n; i += 1) queue.push({ el: arr.objectAtIndex(i), path: path.concat([i]) });
+    const arr = got.AXChildren;
+    if (!arr) continue;
+    for (let i = 0; i < arr.length; i += 1) queue.push({ el: arr[i], path: path.concat([i]) });
   }
   let windowId = null;
+  const winTitle = text(win, 'AXTitle') || '';
   try {
-    const list = ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0));
-    const n = Number(list.count);
-    for (let i = 0; i < n; i += 1) {
-      const w = ObjC.deepUnwrap(list.objectAtIndex(i));
-      if (w.kCGWindowOwnerPID === pid && w.kCGWindowLayer === 0 && w.kCGWindowBounds && w.kCGWindowBounds.Height > 60) { windowId = w.kCGWindowNumber; break; }
-    }
+    // Every window, not only those on screen: the app's window can be on
+    // another Space. Its title picks it out among the app's windows.
+    const list = ObjC.deepUnwrap($.CGWindowListCopyWindowInfo(0, 0)) || [];
+    const mine = list.filter((w) => w.kCGWindowOwnerPID === pid && w.kCGWindowLayer === 0 && w.kCGWindowBounds && w.kCGWindowBounds.Height > 60);
+    const pick = mine.find((w) => (w.kCGWindowName || '') === winTitle) || mine[0];
+    if (pick) windowId = pick.kCGWindowNumber;
   } catch (e) { windowId = null; }
-  return JSON.stringify({ app: appName, pid, window_title: text(win, 'AXTitle') || '', window_id: windowId, nodes, truncated, ms: Date.now() - t0 });
+  return JSON.stringify({ app: appName, pid, window_title: winTitle, window_id: windowId, nodes, truncated, ms: Date.now() - t0 });
 }
 `;
 
@@ -287,6 +361,15 @@ function run(argv) {
 export const KEY_CODES: Record<string, number> = { return: 36, escape: 53, tab: 48, down: 125, up: 126 };
 
 export const ACT_SCRIPT = `
+ObjC.import('AppKit');
+ObjC.import('ApplicationServices');
+ObjC.import('CoreGraphics');
+ObjC.bindFunction('AXUIElementCopyAttributeValue', ['int', ['id', 'id', 'id*']]);
+ObjC.bindFunction('AXUIElementCopyActionNames', ['int', ['id', 'id*']]);
+ObjC.bindFunction('AXUIElementPerformAction', ['int', ['id', 'id']]);
+ObjC.bindFunction('AXUIElementSetAttributeValue', ['int', ['id', 'id', 'id']]);
+ObjC.bindFunction('AXUIElementCreateApplication', ['id', ['int']]);
+ObjC.bindFunction('CGWindowListCopyWindowInfo', ['id', ['unsigned int', 'unsigned int']]);
 function run(argv) {
   const pid = Number(argv[0]);
   const path = JSON.parse(argv[1] || '[]');
@@ -294,27 +377,70 @@ function run(argv) {
   const op = argv[3];
   const text = argv[4] || '';
   const keyCode = Number(argv[5] || 0);
+  const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+  if (!app || !app.processIdentifier) return JSON.stringify({ error: 'gone' });
+  app.activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
+  delay(0.1);
   const se = Application('System Events');
-  const procs = se.processes.whose({ unixId: pid });
-  if (!procs.length) return JSON.stringify({ error: 'gone' });
-  const proc = procs[0];
-  proc.frontmost = true;
   if (op === 'key') { se.keyCode(keyCode); return JSON.stringify({ ok: true }); }
-  let el = proc.attributes.byName('AXFocusedWindow').value();
-  for (const i of path) el = el.uiElements[i];
-  if (role && el.role() !== role) return JSON.stringify({ error: 'changed' });
+  const get = (el, name) => { const r = Ref(); return $.AXUIElementCopyAttributeValue(el, $(name), r) === 0 ? r[0] : undefined; };
+  let el = get($.AXUIElementCreateApplication(pid), 'AXFocusedWindow');
+  for (const i of path) {
+    const kids = el && get(el, 'AXChildren');
+    el = kids && i < Number(kids.count) ? kids.objectAtIndex(i) : undefined;
+  }
+  if (!el) return JSON.stringify({ error: 'changed' });
+  const isRole = ObjC.unwrap(get(el, 'AXRole'));
+  if (role && isRole !== role) return JSON.stringify({ error: 'changed' });
+  const actions = (() => { const r = Ref(); return $.AXUIElementCopyActionNames(el, r) === 0 && r[0] ? ObjC.deepUnwrap(r[0]) : []; })();
+  // An AXValue's point or size, from its description ("x:12.0 y:34.0", "w:… h:…").
+  const pair = (v, a, b) => {
+    const d = v ? String(ObjC.unwrap(v.description) || '') : '';
+    const m = d.match(new RegExp(a + ':(-?[0-9.]+) ' + b + ':(-?[0-9.]+)'));
+    return m ? [Number(m[1]), Number(m[2])] : null;
+  };
+  const center = () => {
+    const p = pair(get(el, 'AXPosition'), 'x', 'y');
+    const z = pair(get(el, 'AXSize'), 'w', 'h');
+    return p && z && z[0] > 0 && z[1] > 0 ? { x: p[0] + z[0] / 2, y: p[1] + z[1] / 2 } : null;
+  };
+  // A real click, only where the app's own window is the frontmost one at
+  // that point: never into whatever else is on screen there.
+  const click = () => {
+    const c = center();
+    if (!c) return false;
+    const front = ObjC.deepUnwrap($.CGWindowListCopyWindowInfo(1 | 16, 0)) || [];
+    const top = front.find((w) => w.kCGWindowLayer === 0 && w.kCGWindowBounds
+      && c.x >= w.kCGWindowBounds.X && c.x < w.kCGWindowBounds.X + w.kCGWindowBounds.Width
+      && c.y >= w.kCGWindowBounds.Y && c.y < w.kCGWindowBounds.Y + w.kCGWindowBounds.Height);
+    if (!top || top.kCGWindowOwnerPID !== pid) return false;
+    const at = $.CGPointMake(c.x, c.y);
+    $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 1, at, 0));
+    $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 2, at, 0));
+    return true;
+  };
   if (op === 'press') {
-    el.actions.byName('AXPress').perform();
-  } else if (op === 'type') {
-    try { el.focused = true; } catch (e) { el.actions.byName('AXPress').perform(); }
+    // A button presses; a row or cell (no press action) is selected, as a click would.
+    // Selecting a row through AX doesn't open it (a Finder sidebar row stays
+    // put), so a row is clicked, and selected only when it can't be.
+    if (actions.indexOf('AXPress') >= 0 && $.AXUIElementPerformAction(el, $('AXPress')) === 0) return JSON.stringify({ ok: true });
+    if (click()) return JSON.stringify({ ok: true });
+    if ((isRole === 'AXRow' || isRole === 'AXCell') && $.AXUIElementSetAttributeValue(el, $('AXSelected'), $.NSNumber.numberWithBool(true)) === 0) return JSON.stringify({ ok: true });
+    return JSON.stringify({ error: 'no-press' });
+  }
+  if (op === 'type') {
+    if ($.AXUIElementSetAttributeValue(el, $('AXFocused'), $.NSNumber.numberWithBool(true)) !== 0) click();
     delay(0.15);
     se.keystroke(text);
-  } else if (op === 'scroll') {
-    try { el.actions.byName('AXScrollDownByPage').perform(); } catch (e) { se.keyCode(121); }
-  } else {
-    return JSON.stringify({ error: 'bad-op' });
+    return JSON.stringify({ ok: true });
   }
-  return JSON.stringify({ ok: true });
+  if (op === 'scroll') {
+    const page = text === 'up' ? 'AXScrollUpByPage' : 'AXScrollDownByPage';
+    if (actions.indexOf(page) >= 0 && $.AXUIElementPerformAction(el, $(page)) === 0) return JSON.stringify({ ok: true });
+    se.keyCode(text === 'up' ? 116 : 121);
+    return JSON.stringify({ ok: true });
+  }
+  return JSON.stringify({ error: 'bad-op' });
 }
 `;
 
@@ -371,10 +497,13 @@ const PANE_ROLES: Record<string, string> = {
   button: 'AXButton', link: 'AXLink', textbox: 'AXTextField', searchbox: 'AXSearchField', combobox: 'AXComboBox',
   checkbox: 'AXCheckBox', radio: 'AXRadioButton', tab: 'AXTab', menuitem: 'AXMenuItem', option: 'AXMenuItem', switch: 'AXCheckBox',
 };
-export function paneCandidates(page: PageSnapshot, max = MAX_CANDIDATES): { candidates: Candidate[]; ids: Map<string, number> } {
+export function paneCandidates(page: PageSnapshot, max = MAX_CANDIDATES, hint = ''): { candidates: Candidate[]; ids: Map<string, number> } {
+  const words = hintWords(hint);
   const ids = new Map<string, number>();
   const visible = (page.elements || []).filter((e) => !e.offscreen && (e.name || /text|search|combo/.test(e.role)));
-  const kept = [...visible.filter((e) => !e.disabled), ...visible.filter((e) => e.disabled)].slice(0, max);
+  // Elements named by a word of the objective first, then the enabled ones.
+  const named = visible.filter((e) => sharesWord(e.name || '', words));
+  const kept = [...new Set([...named, ...visible.filter((e) => !e.disabled), ...visible.filter((e) => e.disabled)])].slice(0, max);
   const order = new Map(visible.map((e, i) => [e, i]));
   kept.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
   const candidates = kept.map((e, i) => {
@@ -409,13 +538,13 @@ export function createComputerNav(deps: NavDeps) {
   };
   const notMac = { error: 'That only works in the desktop app on a Mac.' };
 
-  async function readPane(): Promise<{ observation?: Observation; error?: string }> {
+  async function readPane(hint = ''): Promise<{ observation?: Observation; error?: string }> {
     const pane = deps.pane();
     if (!pane) return { error: "The browser isn't open beside the chat." };
     const started = deps.now();
     let page: PageSnapshot;
     try { page = await pane.page(2000); } catch { return { error: "I couldn't read the page in the browser." }; }
-    const { candidates, ids } = paneCandidates(page);
+    const { candidates, ids } = paneCandidates(page, MAX_CANDIDATES, hint);
     last = { source: 'pane', ids, labels: new Map(candidates.map((c) => [c.id, c.label])) };
     return {
       observation: {
@@ -426,8 +555,9 @@ export function createComputerNav(deps: NavDeps) {
   }
 
   /** `app`: an app's name, "" for the front app, "browser" for the browser pane. */
-  async function read(app = ''): Promise<{ observation?: Observation; error?: string }> {
-    if (app.toLowerCase() === 'browser') return readPane();
+  /** `hint`: the objective, whose words keep matching controls in the cut. */
+  async function read(app = '', hint = ''): Promise<{ observation?: Observation; error?: string }> {
+    if (app.toLowerCase() === 'browser') return readPane(hint);
     if (deps.platform !== 'darwin') return notMac;
     if (!deps.isTrusted()) { await open(ACCESSIBILITY_PANE); return { error: needsAccessibility(deps.appName) }; }
     const started = deps.now();
@@ -442,7 +572,7 @@ export function createComputerNav(deps: NavDeps) {
     if (raw.error === 'no-app') return { error: `${app || 'That app'} isn't open.` };
     if (raw.error === 'no-window') return { error: `${raw.app || app} has no window open.` };
     if (raw.error) return { error: "I couldn't read the app's window." };
-    const { candidates, ids } = cutCandidates(raw.nodes || []);
+    const { candidates, ids } = cutCandidates(raw.nodes || [], MAX_CANDIDATES, hint);
     last = { source: 'app', pid: raw.pid, window_id: raw.window_id ?? null, ids, labels: new Map(candidates.map((c) => [c.id, c.label])) };
     return {
       observation: {
@@ -507,7 +637,9 @@ export function createComputerNav(deps: NavDeps) {
       if (stop) return stop;
       const op = { click: 'press', type: 'type', scroll: 'scroll' }[given.action as 'click' | 'type' | 'scroll'];
       if (!op) return { error: `There is no action ${given.action}.` };
-      args = [String(last.pid), JSON.stringify(node.path), node.role, op, op === 'type' ? String(given.text || '') : '', ''];
+      // The text to type, or a scroll's direction.
+      const arg = op === 'type' ? String(given.text || '') : op === 'scroll' ? (given.direction === 'up' ? 'up' : 'down') : '';
+      args = [String(last.pid), JSON.stringify(node.path), node.role, op, arg, ''];
     }
     try {
       const { stdout } = await deps.execFile('osascript', ['-l', 'JavaScript', '-e', ACT_SCRIPT, ...args], { timeout: 10_000 });
@@ -565,7 +697,7 @@ export function registerComputerNav(
     const fromApp = !!win && !win.isDestroyed() && event.senderFrame !== null && event.senderFrame === win.webContents.mainFrame;
     if (!fromApp) throw new Error('refused');
     const given = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
-    if (op === 'read') return nav.read(typeof given.app === 'string' ? given.app : '');
+    if (op === 'read') return nav.read(typeof given.app === 'string' ? given.app : '', typeof given.hint === 'string' ? given.hint.slice(0, 500) : '');
     if (op === 'act') {
       return nav.act({
         action: String(given.action || ''),

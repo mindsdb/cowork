@@ -90,12 +90,13 @@ export async function runComputerTask(task, {
     if (halted()) return task.get();
     const { objective } = task.get();
     const app = objective.app || '';
-    let read = await nav('read', { app });
+    // The objective, whose words keep the controls it names in the cut.
+    let read = await nav('read', { app, hint: objective.text });
     if (read?.error && app && openApp && !opened && /isn't open/.test(read.error)) {
       opened = true;
       await openApp(app);
       await wait(APP_START_MS);
-      read = await nav('read', { app });
+      read = await nav('read', { app, hint: objective.text });
     }
     if (halted()) return task.get();
     const observation = read?.observation;
