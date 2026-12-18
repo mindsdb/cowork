@@ -957,3 +957,76 @@ test.describe("The Library folder's Save dialog in a browser", () => {
     await expect(controls).toHaveText(['Change folder…', 'Save folder…']);
   });
 });
+
+/* Links in a hosted agent's Terminal, drawn by real xterm on the agent
+   fixture (agent.html?case=links), whose bridge keeps each address its
+   openExternal gets in `window.fixtureOpened`. */
+test.describe("links in an agent's Terminal", () => {
+  /* The middle of `text` on the Terminal's screen, from the rows xterm draws. */
+  async function middleOf(page: Page, text: string) {
+    const point = await page.evaluate((wanted) => {
+      /* xterm splits a row into spans by style and draws each space as a
+         no-break space, so search each row's whole text with plain spaces. */
+      for (const row of document.querySelectorAll('.xterm-rows > div')) {
+        const nodes: Text[] = [];
+        const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text);
+        const at = nodes.map((node) => node.data).join('').replace(/\u00a0/g, ' ').indexOf(wanted);
+        if (at < 0) continue;
+        /* The text node and offset that a character of the row's text falls in. */
+        const place = (offset: number): [Text, number] => {
+          for (const node of nodes) {
+            if (offset <= node.data.length) return [node, offset];
+            offset -= node.data.length;
+          }
+          throw new Error('past the row');
+        };
+        const range = document.createRange();
+        range.setStart(...place(at));
+        range.setEnd(...place(at + wanted.length));
+        const box = range.getBoundingClientRect();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      }
+      return null;
+    }, text);
+    expect(point, `"${text}" on the Terminal's screen`).not.toBeNull();
+    return point!;
+  }
+
+  /* Points at `text` until xterm shows a link there, then clicks it. */
+  async function clickLink(page: Page, text: string) {
+    const { x, y } = await middleOf(page, text);
+    const pointer = page.locator('.factory-agent__terminal .xterm-cursor-pointer');
+    await expect(async () => {
+      await page.mouse.move(x, y - 4);
+      await page.mouse.move(x, y);
+      await expect(pointer).toHaveCount(1, { timeout: 500 });
+    }).toPass({ timeout: 10_000 });
+    await shot(page, `terminal-link-hover-${text.replace(/\W+/g, '-')}`, page.locator('.factory-agent__terminal'));
+    await page.mouse.click(x, y);
+  }
+
+  test('a click opens a URL and a printed hyperlink in the browser with no dialog, and a file: link opens nothing', async ({ page }) => {
+    const dialogs: string[] = [];
+    page.on('dialog', async (dialog) => { dialogs.push(dialog.message()); await dialog.dismiss(); });
+    await page.setViewportSize({ width: 1440, height: 850 });
+    await page.goto('/agent.html?case=links');
+    await expect(page.locator('.xterm-rows')).toContainText('the local notes');
+    const opened = () => page.evaluate(() => [...(window as unknown as { fixtureOpened: string[] }).fixtureOpened]);
+
+    await clickLink(page, 'https://github.com/mindsdb/cowork/pull/2100');
+    await expect.poll(opened).toEqual(['https://github.com/mindsdb/cowork/pull/2100']);
+
+    await clickLink(page, "the PR's files");
+    await expect.poll(opened).toEqual(['https://github.com/mindsdb/cowork/pull/2100', 'https://github.com/mindsdb/cowork/pull/2100/files']);
+
+    /* xterm offers no link for a file: hyperlink, so the pointer never shows, and a click opens nothing. */
+    const notes = await middleOf(page, 'the local notes');
+    await page.mouse.move(notes.x, notes.y);
+    await page.mouse.click(notes.x, notes.y);
+    await page.waitForTimeout(300);
+    await expect(page.locator('.factory-agent__terminal .xterm-cursor-pointer')).toHaveCount(0);
+    expect(await opened()).toHaveLength(2);
+    expect(dialogs).toEqual([]);
+  });
+});
