@@ -3772,7 +3772,7 @@ export default function ChatView({
             the right, in the same spot whether the panel is open or not.
             A chat shown as a pane has no header of its own. On a phone
             ChatHeaderPlacement moves it into MobileShell's top bar. */}
-        {!pane && (<ChatHeaderPlacement><AppHeader className="chat-route-header">
+        {!pane && (<ChatHeaderPlacement><AppHeader as={headerTarget ? 'div' : 'header'} className="chat-route-header">
           {/* Left side: [Project] › [Task] for chat tasks, or
               [Apps] › [Task] for connect-data flows (Connect Gmail,
               Modify gmail-prod, …). The connect-data flow is
