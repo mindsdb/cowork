@@ -23,9 +23,9 @@ const HELD_KEEP_MS = 24 * 60 * 60_000;
 /** @returns {any} */
 const locks = () => (typeof navigator !== 'undefined' ? navigator.locks : undefined);
 try {
-  // Held until the page goes. A page that holds a lock is also kept out of
-  // the back/forward cache, so it can't come back and send what another page
-  // already counted as lost.
+  // Held until the page goes. A page kept in the back/forward cache keeps its
+  // lock, but another page's query evicts it (Chromium's weblocks-contention),
+  // so it can't come back and send what that page then counts as lost.
   void locks()?.request(`${LOCK_PREFIX}${PAGE_ID}`, () => new Promise(() => {}))?.catch?.(() => {});
 } catch { /* no locks: pageAlive says it can't tell */ }
 
@@ -57,10 +57,37 @@ export function reportQueueDropped(taskId, items, { taken = false } = {}) {
 
 const watched = new Set();
 let heldHere = [];
+/** When each watched message left this page's queue (sent, dropped or taken). @type {Record<string, number>} */
+let leftHere = {};
+
+function storeHere() {
+  try {
+    if (heldHere.length || Object.keys(leftHere).length) {
+      window.localStorage.setItem(`${HELD_KEY_PREFIX}${PAGE_ID}`, JSON.stringify({ at: Date.now(), texts: heldHere, left: leftHere }));
+    } else {
+      window.localStorage.removeItem(`${HELD_KEY_PREFIX}${PAGE_ID}`);
+    }
+  } catch { /* storage full or blocked: other pages see nothing held */ }
+}
+
+/** @param {string} page */
+function storedBy(page) {
+  try {
+    return JSON.parse(window.localStorage.getItem(`${HELD_KEY_PREFIX}${page}`) || 'null');
+  } catch {
+    return null;
+  }
+}
 
 /** Follow a message this page is about to queue in the background. @param {string} text */
 export function watchQueued(text) {
   watched.add(text);
+  // A new copy of the same request: an earlier one's departure is not its own.
+  if (leftHere[text]) {
+    const { [text]: _earlier, ...rest } = leftHere;
+    leftHere = rest;
+    storeHere();
+  }
 }
 
 /**
@@ -72,11 +99,13 @@ export function watchQueued(text) {
 export function queueChanged(texts) {
   const held = [...watched].filter((text) => texts.includes(text));
   if (held.length === heldHere.length && held.every((text, i) => text === heldHere[i])) return;
+  const at = Date.now();
+  const left = { ...leftHere };
+  for (const text of heldHere) if (!held.includes(text)) left[text] = at;
+  for (const text of held) delete left[text];
   heldHere = held;
-  try {
-    if (held.length) window.localStorage.setItem(`${HELD_KEY_PREFIX}${PAGE_ID}`, JSON.stringify({ at: Date.now(), texts: held }));
-    else window.localStorage.removeItem(`${HELD_KEY_PREFIX}${PAGE_ID}`);
-  } catch { /* storage full or blocked: other pages see nothing held */ }
+  leftHere = left;
+  storeHere();
   for (const listener of [...heldListeners]) listener();
 }
 
@@ -89,12 +118,20 @@ export function queueChanged(texts) {
 export function isHeldBy(page, text) {
   if (!page) return false;
   if (page === PAGE_ID) return heldHere.includes(text);
-  try {
-    const stored = JSON.parse(window.localStorage.getItem(`${HELD_KEY_PREFIX}${page}`) || 'null');
-    return Array.isArray(stored?.texts) && stored.texts.includes(text);
-  } catch {
-    return false;
-  }
+  const stored = storedBy(page);
+  return Array.isArray(stored?.texts) && stored.texts.includes(text);
+}
+
+/**
+ * When `text` last left the queue of the page `page`, or 0 if it never sat
+ * there (sent at once) or that page didn't say.
+ *
+ * @param {string | undefined} page @param {string} text
+ */
+export function leftQueueAt(page, text) {
+  if (!page) return 0;
+  if (page === PAGE_ID) return leftHere[text] || 0;
+  return Number(storedBy(page)?.left?.[text]) || 0;
 }
 
 /** Calls `listener` when any page's held messages change. @param {() => void} listener */
@@ -124,12 +161,16 @@ export async function pageAlive(page) {
   }
 }
 
-// Lists left by pages long gone.
-try {
-  for (let i = window.localStorage.length - 1; i >= 0; i -= 1) {
-    const key = window.localStorage.key(i);
-    if (!key?.startsWith(HELD_KEY_PREFIX)) continue;
-    const at = Number(JSON.parse(window.localStorage.getItem(key) || 'null')?.at) || 0;
-    if (Date.now() - at > HELD_KEEP_MS) window.localStorage.removeItem(key);
-  }
-} catch { /* nothing to tidy */ }
+// Lists left by pages long gone: older than a day, and only once the browser
+// says their page is closed, so a page that has queued a copy for a day keeps it.
+void (async () => {
+  try {
+    for (let i = window.localStorage.length - 1; i >= 0; i -= 1) {
+      const key = window.localStorage.key(i);
+      if (!key?.startsWith(HELD_KEY_PREFIX)) continue;
+      const page = key.slice(HELD_KEY_PREFIX.length);
+      const at = Number(storedBy(page)?.at) || 0;
+      if (Date.now() - at > HELD_KEEP_MS && (await pageAlive(page)) !== true) window.localStorage.removeItem(key);
+    }
+  } catch { /* nothing to tidy */ }
+})();

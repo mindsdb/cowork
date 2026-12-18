@@ -25,7 +25,7 @@ import { saveArtifactFile } from '../../../lib/artifactDownload';
 import { trackDataSourceConnected } from '../../../lib/analytics';
 import { connectViaWebRedirect } from '../../../lib/connectViaWebRedirect';
 import { reportDownloaded } from '../../../lib/artifactShareAnalytics';
-import { isHeldBy, onQueueDropped, PAGE_ID, pageAlive, subscribeHeld, watchQueued } from '../../../lib/queueDrops';
+import { isHeldBy, leftQueueAt, onQueueDropped, PAGE_ID, pageAlive, subscribeHeld, watchQueued } from '../../../lib/queueDrops';
 import { TURN_NOT_SENT, TURN_STOPPED, waitForTurnEnd } from '../../../lib/voice/turnEnds';
 import {
   AGENT_DECK_EXPORTS, artifactDeckExports, currentEarlierCopy, deckCopiesSnapshot, deckCopyIsCurrent, deckCopyOutcome,
@@ -353,6 +353,7 @@ export function useDeckExport({
   const ownerPage = running?.page;
   const ownerPrompt = running?.prompt || '';
   const held = useSyncExternalStore(subscribeHeld, () => !!ownerPage && isHeldBy(ownerPage, ownerPrompt));
+  const leftAt = useSyncExternalStore(subscribeHeld, () => leftQueueAt(ownerPage, ownerPrompt));
   const elsewhere = !!ownerPage && ownerPage !== PAGE_ID;
   // For a copy another page holds: whether that page is still open.
   const [owner, setOwner] = useState(/** @type {{ page: string, alive: boolean | null } | null} */ (null));
@@ -376,21 +377,23 @@ export function useDeckExport({
     if (lostWithPage && running) finishCopy(deckId, running, { status: 'failed' });
   }, [lostWithPage, running, deckId]);
 
-  // A copy that left the queue but whose turn this viewer never sees (a chat
-  // it doesn't follow, or one not loaded) stops showing as running once it is
+  // A copy out of the queue whose turn this viewer never sees (a chat it
+  // doesn't follow, or one not loaded) stops showing as running once it is
   // old enough, and points at the chat, where it still arrives. Measured from
-  // when it started, so a reload can't reset it. One seen running stays, and
-  // so does one waiting in an open page's queue.
+  // when it left the queue (as its page stored it), else from when it
+  // started, so neither a long wait in the queue nor a reload moves it. One
+  // seen running stays, and so does one waiting in an open page's queue.
   const sent = !!running && !held && (!!running.started || elsewhere);
-  const unseen = !!running && !promptInChat && (sent || (held && ownerAlive === null));
+  const unseen = !!running && !promptInChat && (!held || ownerAlive === null);
+  const unseenFrom = running ? Math.max(running.startedAt, leftAt) : 0;
   useEffect(() => {
     if (!unseen || !running) return undefined;
     const timer = window.setTimeout(
       () => finishCopy(deckId, running, { status: 'done' }),
-      Math.max(0, running.startedAt + UNSEEN_COPY_MS - now()),
+      Math.max(0, unseenFrom + UNSEEN_COPY_MS - now()),
     );
     return () => window.clearTimeout(timer);
-  }, [unseen, running, deckId]);
+  }, [unseen, unseenFrom, running, deckId]);
 
   // Stop ends the copy's turn at once, sometimes before it wrote a reply to
   // read: the app reports every turn's end, and a stopped one says so. It was

@@ -325,7 +325,7 @@ describe('a copy waiting in a queue', () => {
     }
   });
 
-  it('is stored as held while this page\'s queue holds it, and no longer once it leaves', async () => {
+  it('is stored as held while this page\'s queue holds it, then with when it left', async () => {
     openPages(PAGE_ID);
     render(<Page chat={[{ role: 'user', content: 'something else' }, { role: '_streaming' }]} startCopy={sendToChat()} />);
     await userEvent.click(screen.getByRole('button', { name: /export/i }));
@@ -334,7 +334,8 @@ describe('a copy waiting in a queue', () => {
     act(() => { queueChanged(['another message', pptxPrompt()]); });
     expect(stored().texts).toEqual([pptxPrompt()]);
     act(() => { queueChanged(['another message']); });
-    expect(stored()).toBeNull();
+    expect(stored().texts).toEqual([]);
+    expect(stored().left[pptxPrompt()]).toEqual(expect.any(Number));
   });
 
   it('isn\'t failed by a Stop of the turn it waits behind when Stop leaves it queued', async () => {
@@ -358,6 +359,45 @@ describe('a copy waiting in a queue', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
     act(() => { reportTurnEnd(['chat-1'], { error: TURN_NOT_SENT }); });
     expect(await screen.findByText(/Couldn't make the copy/)).toBeInTheDocument();
+  });
+
+  it('keeps Making… when the queue sends it after a wait of more than ten minutes', async () => {
+    openPages(PAGE_ID);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const busy = [{ role: 'user', content: 'something else' }, { role: '_streaming' }];
+      const { rerender } = render(<Page chat={busy} startCopy={sendToChat()} />);
+      await userEvent.click(screen.getByRole('button', { name: /export/i }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+      act(() => { queueChanged([pptxPrompt()]); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(11 * 60_000); });
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+      // The queue sends it; the chat shows it a moment later.
+      act(() => { queueChanged([]); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+      rerender(<Page chat={[...idleChat, { role: 'user', content: pptxPrompt() }, { role: '_streaming' }]} startCopy={sendToChat()} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(11 * 60_000); });
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+      expect(screen.queryByText("See this deck's chat for the copy.")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops showing Making… ten minutes after a request that never got going', async () => {
+    openPages(PAGE_ID);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const pending = vi.fn((_prompt, { onTarget }) => { onTarget('chat-1'); return new Promise(() => {}); });
+      render(<Page unfollowed chat={[]} startCopy={pending} />);
+      await userEvent.click(screen.getByRole('button', { name: /export/i }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(11 * 60_000); });
+      expect(screen.getByRole('button', { name: /^Export/ })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('is made in the chat when the running task takes it', async () => {
