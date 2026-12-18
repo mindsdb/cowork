@@ -106,15 +106,35 @@ body[data-skin="8bit"] .cw-preview-label { border-radius: 0; border: 2px solid v
   .cw-ring { transition: none; }
 }
 
-/* The call's controls, as on the app's voice card: Stop (a task runs), Mute, End. */
-.cw-controls { display: flex; align-items: center; gap: 4px; pointer-events: auto; }
+/* The call's controls, inside the bubble as on the app's voice card: Stop
+   (a task runs), Mute, End; a compact row after the status, same glass. */
+.cw-pill.has-controls { padding-right: 8px; }
+.cw-controls {
+  display: flex; align-items: center; gap: 2px; margin-left: auto; flex: none;
+  padding-left: 8px; border-left: 1px solid var(--cw-line);
+}
 .cw-ctl {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  min-width: 28px; height: 28px; padding: 0 8px; border-radius: 999px;
-  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px;
+  border: 0; background: transparent; color: var(--cw-ink-2);
   font: inherit; font-size: 12px; cursor: pointer;
 }
-.cw-ctl:hover { background: var(--surface-2, var(--surface)); }
-.cw-ctl.is-off { color: var(--ink-3); }
-.cw-ctl--end { color: var(--danger, #d0453a); }
-.cw-ctl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cw-ctl:hover { background: var(--cw-line); color: var(--cw-ink); }
+.cw-ctl.is-off { color: var(--danger, #d64545); }
+.cw-ctl--task { color: var(--cw-ink); font-weight: 600; }
+.cw-ctl--end:hover { color: var(--danger, #d64545); }
+.cw-ctl:focus-visible { outline: 2px solid var(--accent, #1F9CB0); outline-offset: 1px; }
+body[data-skin="8bit"] .cw-ctl { border-radius: 0; }
+
+/* Connecting: the bubble opens from the orb and the rings grow outward,
+   until the microphone is live ("Listening"). */
+.cw-pill.is-opening { animation: cw-open 260ms cubic-bezier(.2,.8,.2,1) both; transform-origin: right center; }
+.cw-shell.is-left .cw-pill.is-opening { transform-origin: left center; }
+.cw-orb[data-phase="connecting"] .cw-ring { animation: cw-ring-open 1.1s ease-out infinite; }
+.cw-orb[data-phase="connecting"] .cw-ring--2 { animation-delay: 0.45s; }
+@keyframes cw-open { from { opacity: 0; transform: scaleX(0.55); } to { opacity: 1; transform: none; } }
+@keyframes cw-ring-open { from { opacity: 0.7; transform: scale(0.85); } to { opacity: 0; transform: scale(1.6); } }
+@media (prefers-reduced-motion: reduce) {
+  .cw-pill.is-opening, .cw-orb[data-phase="connecting"] .cw-ring { animation: none; }
+  .cw-orb[data-phase="connecting"] .cw-ring { opacity: 0.6; }
+}

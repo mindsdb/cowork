@@ -758,7 +758,8 @@ export interface ComputerControlBridge {
   /** The widget asks the call (in the app's window) to talk, stop talking, go hands-free or end. */
   callControl(action: CallAction): void;
   /** The app's window hears the widget's call actions. */
-  onCallControl(cb: (action: CallAction) => void): () => void;
+  /** `at`: when main handed the action on (epoch ms; absent from an older shell). */
+  onCallControl(cb: (action: CallAction, at?: number) => void): () => void;
   /** The app's window reports its call's state, for the widget. */
   reportCallState(state: CallState): void;
   turnEnded(): void;

@@ -88,6 +88,7 @@
     "helperNotBuilt": "Mac と話す にはヘルパーが必要です。Cowork のフォルダで {command} を実行し、Cowork を再起動してください。"
   },
   "status": {
+    "connecting": "接続中",
     "listening": "聞いています",
     "thinking": "考えています",
     "acting": "操作中",

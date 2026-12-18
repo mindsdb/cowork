@@ -33,8 +33,9 @@ export function taskSnapshot(state, now = Date.now()) {
   };
 }
 
-/** The widget's legend while look_at_screen runs. */
+/** The widget's legend while look_at_screen runs: the app it was asked to look at, when one was named. */
 export const LOOKING_TASK = { status: 'running', action: 'look', target: '', note: '' };
+export const lookingTask = (app) => (typeof app === 'string' && app ? { ...LOOKING_TASK, target: app.slice(0, 80) } : LOOKING_TASK);
 
 export function callSnapshot(call, handsFree = false, task = null, agentName = '', detail = '') {
   const meters = call?.meters?.current || {};

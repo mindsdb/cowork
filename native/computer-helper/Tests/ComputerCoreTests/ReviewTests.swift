@@ -147,3 +147,29 @@ import Testing
         #expect(WindowStack.ownerAt(CGPoint(x: 5000, y: 10), in: [ghost, notes]) == nil)
     }
 }
+
+/// The windows the person can see (contract v1.4 `windows`), front to back.
+@Suite struct VisibleWindowsTests {
+    func w(_ pid: Int, _ app: String, _ title: String, layer: Int = 0, alpha: Double = 1, x: Double = 0, width: Double = 800, height: Double = 600) -> [String: Any] {
+        ["kCGWindowOwnerPID": pid, "kCGWindowOwnerName": app, "kCGWindowName": title, "kCGWindowLayer": layer,
+         "kCGWindowAlpha": alpha, "kCGWindowBounds": ["X": x, "Y": 0.0, "Width": width, "Height": height]]
+    }
+
+    @Test func keepsNormalVisibleWindowsInOrder() {
+        let listed = WindowStack.appWindows([
+            w(1, "Control Center", "", layer: 25),
+            w(2, "Slack", "general"),
+            w(3, "Ghost", "", alpha: 0),
+            w(4, "Tiny", "", width: 20, height: 20),
+            w(5, "Safari", "Weather", x: 900),
+        ])
+        #expect(listed.map(\.app) == ["Slack", "Safari"])
+        #expect(listed[0] == VisibleWindow(pid: 2, app: "Slack", title: "general", bounds: CGRect(x: 0, y: 0, width: 800, height: 600)))
+    }
+
+    @Test func aWindowWithNoTitleKeepsAnEmptyOne() {
+        var row = w(2, "Notes", "")
+        row.removeValue(forKey: "kCGWindowName")
+        #expect(WindowStack.appWindows([row]).first?.title == "")
+    }
+}

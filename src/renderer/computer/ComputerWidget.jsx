@@ -29,6 +29,8 @@ import './computer-widget.css';
    field. */
 
 const SETTLE_MS = 2600;
+// "Connecting" gives up when the call never reports back.
+const CONNECTING_GIVE_UP_MS = 20_000;
 /* The stock bear, beside this page in every renderer build (public/). */
 const STOCK_ICON = './minds-icon.svg';
 
@@ -181,16 +183,30 @@ export default function ComputerWidget() {
   const talkAction = useCallback((input) => {
     const { state, action } = talkInput(talk.current, input);
     talk.current = state;
+    if (action === 'hands_free') dispatch({ type: 'connecting' });
     if (action) computerControl.callControl(action);
   }, []);
 
+  // The talk key: main already handed the call its start or its end on the
+  // key's down edge (computer-host.ts), so the call connects at once; here
+  // the widget only shows it.
   useEffect(() => computerControl.onTalk((edge) => {
     if (!voiceOk) {
       if (edge === 'down') dispatch({ type: 'type_open' });
       return;
     }
-    talkAction(edge === 'down' ? 'down' : 'up');
-  }), [voiceOk, talkAction]);
+    if (edge !== 'down') return;
+    const { state, action } = talkInput(talk.current, 'down');
+    talk.current = state;
+    if (action === 'hands_free') dispatch({ type: 'connecting' });
+  }), [voiceOk]);
+
+  // A call that never reports back (the app's window gone) stops "Connecting".
+  useEffect(() => {
+    if (!model.connecting) return undefined;
+    const timer = setTimeout(() => dispatch({ type: 'connecting_off' }), CONNECTING_GIVE_UP_MS);
+    return () => clearTimeout(timer);
+  }, [model.connecting]);
 
   // ---- Main's events. ----
   useEffect(() => computerControl.onWidgetEvent((event) => {
@@ -311,7 +327,8 @@ export default function ComputerWidget() {
   const agent = model.call?.agentName || 'Anton';
   const statusText = shown.status ? t(`status.${shown.status}`) : '';
   const legend = shown.doing
-    ? t(`doing.${shown.doing.action}`, { target: shown.doing.target, agent })
+    // A look at a named app says which ("Looking at Slack").
+    ? t(`doing.${shown.doing.action === 'look' && shown.doing.target ? 'read' : shown.doing.action}`, { target: shown.doing.target, agent })
     : shown.label;
   const line = statusText || legend;
   // The call's controls, as on the app's voice card: Mute, End, and Stop while a computer task runs.
@@ -381,8 +398,8 @@ export default function ComputerWidget() {
         )}
         {model.confirm && <ConfirmPill key={model.confirm.id} confirm={model.confirm} onAnswer={answerConfirm} onHover={hoverConfirm} />}
         <div className="cw-row">
-          {(line || model.typing) && (
-            <div className="cw-pill">
+          {(line || model.typing || inCall) && (
+            <div className={`cw-pill${model.connecting ? ' is-opening' : ''}${inCall ? ' has-controls' : ''}`}>
               {model.typing ? (
                 <form className="cw-type" onSubmit={sendTyped}>
                   <input
@@ -410,36 +427,36 @@ export default function ComputerWidget() {
               {speaking && <span className="cw-waves"><VoiceWaves meters={callMeters} active /></span>}
               {model.typing && notice && <span className="cw-note" role="status">{notice}</span>}
               {!voiceOk && model.typing && !notice && <span className="cw-note">{t('type.voiceUnavailable')}</span>}
-            </div>
-          )}
-          {inCall && (
-            <div className="cw-controls" role="group" aria-label={t('call.controls')}>
-              {taskRuns && (
-                <button type="button" className="cw-ctl cw-ctl--task" onClick={() => computerControl.callControl('stop_task')} title={t('call.stopTask')}>
-                  {Ico.stop(12)}
-                  <span>{t('call.stopTask')}</span>
-                </button>
+              {inCall && (
+                <div className="cw-controls" role="group" aria-label={t('call.controls')}>
+                  {taskRuns && (
+                    <button type="button" className="cw-ctl cw-ctl--task" onClick={() => computerControl.callControl('stop_task')} title={t('call.stopTask')}>
+                      {Ico.stop(12)}
+                      <span>{t('call.stopTask')}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={`cw-ctl${micOn ? '' : ' is-off'}`}
+                    onClick={() => computerControl.callControl(micOn ? 'mic_off' : 'mic_on')}
+                    aria-pressed={!micOn}
+                    aria-label={micOn ? t('call.mute') : t('call.unmute')}
+                    title={micOn ? t('call.mute') : t('call.unmute')}
+                  >
+                    {micOn ? Ico.mic(14) : Ico.micOff(14)}
+                  </button>
+                  <button type="button" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')} title={t('call.end')}>
+                    {Ico.close(12)}
+                  </button>
+                </div>
               )}
-              <button
-                type="button"
-                className={`cw-ctl${micOn ? '' : ' is-off'}`}
-                onClick={() => computerControl.callControl(micOn ? 'mic_off' : 'mic_on')}
-                aria-pressed={!micOn}
-                aria-label={micOn ? t('call.mute') : t('call.unmute')}
-                title={micOn ? t('call.mute') : t('call.unmute')}
-              >
-                {micOn ? Ico.mic(14) : Ico.micOff(14)}
-              </button>
-              <button type="button" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')} title={t('call.end')}>
-                {Ico.close(12)}
-              </button>
             </div>
           )}
           <button
             ref={orbRef}
             type="button"
             className={`voice-orb cw-orb${model.phase === 'thinking' || model.phase === 'working' ? ' is-working' : ''}`}
-            data-phase={model.phase}
+            data-phase={model.connecting ? 'connecting' : model.phase}
             aria-label={model.typing ? t('orb.closeType') : t('orb.type')}
             title={voiceOk ? t('orb.dragHintVoice') : t('orb.dragHint')}
             onClick={onOrbClick}

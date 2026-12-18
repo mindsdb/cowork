@@ -125,3 +125,25 @@ describe('the call in the widget', () => {
     expect(s).toMatchObject({ phase: 'error', error: 'nope' });
   });
 });
+
+describe('connecting, from the ask to a live microphone', () => {
+  const call = (phase: string) => ({ phase, micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' }) as never;
+  const run = (actions: WidgetAction[]) => actions.reduce(widgetReducer, INITIAL_WIDGET as WidgetModel);
+  const callEvent = (phase: string): WidgetAction => ({ type: 'event', event: { kind: 'call', call: call(phase) } });
+
+  it('says Connecting, never Thinking, until the call is live', () => {
+    const asked = run([{ type: 'connecting' }]);
+    expect(widgetLine(asked).status).toBe('connecting');
+    expect(widgetLine(run([{ type: 'connecting' }, callEvent('idle')])).status).toBe('connecting');
+    expect(widgetLine(run([{ type: 'connecting' }, callEvent('starting')])).status).toBe('connecting');
+    expect(widgetLine(run([{ type: 'connecting' }, callEvent('starting'), callEvent('live')])).status).toBe('listening');
+  });
+
+  it('stops connecting when the call fails, ends, is unavailable, or never reports', () => {
+    expect(run([{ type: 'connecting' }, callEvent('starting'), callEvent('ended')]).connecting).toBe(false);
+    expect(run([{ type: 'connecting' }, callEvent('unavailable')]).connecting).toBe(false);
+    const gaveUp = run([{ type: 'connecting' }, { type: 'connecting_off' }]);
+    expect(gaveUp.connecting).toBe(false);
+    expect(gaveUp.phase).toBe('idle');
+  });
+});

@@ -218,8 +218,8 @@ import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
-import { LOOKING_TASK, callSnapshot, taskSnapshot } from './lib/voice/callSnapshot';
-import { APPS_FRESH_MS, createScreenContext, describeWork, splitAnswer } from './lib/voice/screenContext';
+import { callSnapshot, lookingTask, taskSnapshot } from './lib/voice/callSnapshot';
+import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, splitAnswer, withCowork } from './lib/voice/screenContext';
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
@@ -894,6 +894,12 @@ function AppCore() {
     onUtterance: (said) => { void computerTasksRef.current?.heard(said); },
     // The person started speaking: read the screen now, so their request has it (Computer control on).
     onSpeechStart: () => { void screenContextRef.current?.refresh(); void appListRef.current?.refresh(); },
+    // How long the start took, ask to live microphone (dev: the console, and the recording folder when set).
+    onTiming: (timing) => {
+      if (!import.meta.env?.DEV) return;
+      console.debug('[voice] start', timing);
+      void host.computerNav?.('timing', { timing }).catch?.(() => {});
+    },
   });
   if (!computerTasksRef.current) {
     computerTasksRef.current = createComputerTasks({
@@ -5898,13 +5904,18 @@ function AppCore() {
     open_app: ({ name }) => host.runComputerAction('open_app', { name: String(name || '') }),
     // "Open Cowork", "show me what you did": this app's own window to the front (main).
     show_cowork: () => host.runComputerAction('show_cowork', {}),
-    // The frontmost window that isn't this app's, as a picture for the operator (Computer control on).
-    look_at_screen: async () => {
-      lookingRef.current = true;
+    // A window as a picture for the operator (Computer control on): by
+    // default the frontmost one on the active display that isn't this app's;
+    // `display` or `app` picks another (this app's name: its own window).
+    look_at_screen: async ({ display, app } = {}) => {
+      lookingRef.current = app ? String(app) : true;
       try {
-        const shot = await host.computerNav('look_at_screen', {});
+        const shot = await host.computerNav('look_at_screen', {
+          ...(Number.isFinite(display) ? { display } : {}),
+          ...(typeof app === 'string' && app.trim() ? { app: app.trim() } : {}),
+        });
         if (shot?.error || !shot?.image) return String(shot?.error || "I couldn't capture the window.");
-        return { text: `The frontmost window${shot.app ? `, in ${shot.app}` : ''}.`, image: `data:image/jpeg;base64,${shot.image}` };
+        return { text: lookedAt(shot), image: `data:image/jpeg;base64,${shot.image}` };
       } finally {
         lookingRef.current = false;
       }
@@ -5948,7 +5959,10 @@ function AppCore() {
     // On a Mac: the installed apps; with Computer control on, the screen too (cached, never waited on past 200 ms) and Anton's work here.
     context: host.computerCapabilities().includes('open_app') ? async () => ({
       ...(host.computerScreenReady() ? {
-        screen: await screenContextRef.current.get(),
+        // Cowork in front describes itself from its own state.
+        screen: withCowork(await screenContextRef.current.get(), {
+          ...callScreenRef.current, browserPage: pageOriginForContext(carriedPageRef.current?.() || ''), artifacts: artifactsOnScreen(),
+        }),
         work: describeWork({ tasks: tasksRef.current, currentTask: callScreenRef.current.currentTask }),
       } : {}),
       installed_apps: await appListRef.current.get(),
@@ -6077,7 +6091,7 @@ function AppCore() {
   // A call back needs voice calls on.
   callBackSeenRef.current = { canCallBack: voiceOn && voiceOffered };
   const startVoiceCall = voiceOn && voiceOffered && noCallRunning
-    ? () => {
+    ? ({ invokedAt = null } = {}) => {
       callTaskIdRef.current = route === 'task' && currentTask ? currentTask.id : null;
       // Calling while a call back is due: the work goes on, and its result is
       // said on this call. Work left over with nothing running anywhere is
@@ -6091,7 +6105,7 @@ function AppCore() {
       if (!anythingRunning) callWorkRef.current.clear();
       callBackRef.current = false;
       setCallBackPending(false);
-      void voiceCall.start({ voice: getVoicePrefs().voice });
+      void voiceCall.start({ voice: getVoicePrefs().voice, invokedAt });
     }
     : null;
   /* The desktop widget's voice is this call: main hands its hold-to-talk
@@ -6113,7 +6127,7 @@ function AppCore() {
   useEffect(() => {
     if (!host.supportsComputerControl) return undefined;
     const unavailable = () => host.computerControl.reportCallState({ ...callSnapshot(voiceCallRef.current, callHandsFreeRef.current), phase: 'unavailable' });
-    return host.computerControl.onCallControl((action) => {
+    return host.computerControl.onCallControl((action, at) => {
       const call = voiceCallRef.current;
       const running = voiceCallRunning(call.phase);
       if (action === 'stop_task') {
@@ -6141,7 +6155,7 @@ function AppCore() {
         const start = startVoiceCallRef.current;
         if (!start) { unavailable(); return; }
         callComputerRef.current = true;
-        start();
+        start({ invokedAt: at });
         return;
       }
       callComputerRef.current = true;
@@ -6157,7 +6171,7 @@ function AppCore() {
     // The computer task's status and what it is doing: the widget's legend.
     const report = () => host.computerControl.reportCallState(callSnapshot(
       voiceCallRef.current, callHandsFreeRef.current,
-      lookingRef.current ? LOOKING_TASK : taskSnapshot(computerTasksRef.current?.current()?.get()),
+      lookingRef.current ? lookingTask(lookingRef.current) : taskSnapshot(computerTasksRef.current?.current()?.get()),
       agentLabelRef.current, callDetailRef.current,
     ));
     report();

@@ -106,3 +106,37 @@ export function splitAnswer(said) {
   spoken = spoken.trim() || `${text.slice(0, SPOKEN_ANSWER_CHARS - 1).trim()}…`;
   return { spoken: `${spoken} The rest is on the screen.`, detail: text.slice(0, 2000) };
 }
+
+/**
+ * Cowork itself, when it is the window in front (`screen.own`): what the
+ * person sees in it, from the app's own state: the view, the task or
+ * project open, and what is open beside it. Never a message's text.
+ */
+export function coworkInFront({ route, currentTask = null, selectedProject = null, browserPage = '', artifacts = [] }) {
+  const view = route === 'task' && currentTask ? 'task' : route === 'projects' && selectedProject ? 'project' : String(route || 'home');
+  const pane = [
+    ...(browserPage ? [`browser on ${browserPage}`] : []),
+    ...(artifacts || []).slice(0, 3).map((a) => `artifact "${clip(a?.title || 'Untitled', 80)}"`),
+  ];
+  return {
+    view,
+    ...(view === 'task' ? { task: clip(currentTask.title || 'Untitled', 200) } : {}),
+    ...(view === 'project' ? { project: clip(selectedProject.name, 200) } : {}),
+    ...(pane.length ? { pane: pane.join('; ') } : {}),
+  };
+}
+
+/** The screen for a request: Cowork in front describes itself from its state. */
+export function withCowork(screen, state) {
+  if (!screen?.own) return screen;
+  return { ...screen, cowork: coworkInFront(state) };
+}
+
+/** look_at_screen's words beside the picture: which window, and which screen when there are several. */
+export function lookedAt(shot) {
+  const app = String(shot?.app || '').trim();
+  const window = app ? `The frontmost ${app} window` : 'The frontmost window';
+  if (!(shot?.displays > 1)) return `${window}.`;
+  const which = shot.active_display ? 'the display the person is working on' : 'another display';
+  return `${window}, on ${which} (${shot.displays} displays).`;
+}

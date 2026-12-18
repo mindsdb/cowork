@@ -24,10 +24,12 @@ export interface WidgetModel {
   stops: number;
   /** The app's voice call, as the app's window last reported it; null with none. */
   call: CallState | null;
+  /** A call was asked for and its microphone isn't live yet: "Connecting", the orb opening. */
+  connecting: boolean;
 }
 
 export const INITIAL_WIDGET: WidgetModel = {
-  phase: 'idle', label: '', transcript: '', answer: '', preview: null, confirm: null, typing: false, error: '', stops: 0, call: null,
+  phase: 'idle', label: '', transcript: '', answer: '', preview: null, confirm: null, typing: false, error: '', stops: 0, call: null, connecting: false,
 };
 
 const LIVE = new Set(['starting', 'live']);
@@ -37,7 +39,9 @@ const LIVE = new Set(['starting', 'live']);
    call that is quiet as idle. A call that ends after being up is done. */
 function withCall(state: WidgetModel, call: CallState): WidgetModel {
   const was = state.call;
-  const next = { ...state, call };
+  // Connecting until the call is live (its microphone open) or over.
+  const connecting = call.phase === 'starting' || (state.connecting && !(call.phase === 'live' || call.phase === 'ended' || call.phase === 'unavailable' || (was !== null && LIVE.has(was.phase) && !LIVE.has(call.phase))));
+  const next = { ...state, call, connecting };
   if (call.phase === 'unavailable') return { ...next, typing: true };
   if (!LIVE.has(call.phase)) {
     if (was && LIVE.has(was.phase)) return { ...next, phase: state.phase === 'error' ? 'error' : 'done', label: call.notice };
@@ -64,13 +68,19 @@ export type WidgetAction =
   | { type: 'failed'; message: string }
   | { type: 'type_open' }
   | { type: 'type_close' }
-  | { type: 'settle' };
+  | { type: 'settle' }
+  | { type: 'connecting' }
+  | { type: 'connecting_off' };
 
 /** Phases that fade back to idle on their own. */
 export const SETTLING: ReadonlySet<WidgetState> = new Set(['done', 'error', 'stopped']);
 
 export function widgetReducer(state: WidgetModel, action: WidgetAction): WidgetModel {
   switch (action.type) {
+    case 'connecting_off':
+      return state.connecting ? { ...state, connecting: false, phase: state.phase === 'thinking' ? 'idle' : state.phase } : state;
+    case 'connecting':
+      return { ...state, connecting: true, phase: 'thinking', label: '', answer: '', error: '', typing: false, preview: null };
     case 'talk_down':
       if (state.confirm) return state;
       return { ...state, phase: 'listening', label: '', transcript: '', answer: '', error: '', typing: false, preview: null };
@@ -135,7 +145,7 @@ export function widgetReducer(state: WidgetModel, action: WidgetAction): WidgetM
 }
 
 /** The pill's status word: what the widget is doing, short. */
-export type LineStatus = 'listening' | 'thinking' | 'acting' | 'speaking' | 'waiting' | 'needHelp' | 'done' | 'failed' | 'blocked' | 'stopped';
+export type LineStatus = 'connecting' | 'listening' | 'thinking' | 'acting' | 'speaking' | 'waiting' | 'needHelp' | 'done' | 'failed' | 'blocked' | 'stopped';
 
 export interface WidgetLine {
   status: LineStatus | null;
@@ -152,6 +162,8 @@ export function widgetLine(model: WidgetModel): WidgetLine {
   const task = model.call && (model.call.phase === 'live' || model.call.phase === 'starting') ? model.call.task : null;
   const line = (status: LineStatus | null, detail = '', doing: WidgetLine['doing'] = null): WidgetLine => ({ status, doing, label: doing ? '' : model.label, detail });
   if (model.phase === 'error') return line('failed', model.error);
+  // Asked for, not yet listening: "Connecting", never "Thinking" before anything was said.
+  if (model.connecting) return line('connecting');
   if (task) {
     const doing = task.action ? { action: task.action, target: task.target } : null;
     switch (task.status) {

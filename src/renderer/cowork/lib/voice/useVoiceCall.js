@@ -42,7 +42,7 @@
 //   nobody is speaking.
 
 import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
-import { startVoiceSession } from '../../api';
+import { startVoiceSession, voiceSessionHeaders } from '../../api';
 import i18n from '../../../lib/i18n';
 import { isGoodbye, isStopListening } from './goodbye';
 import { offersBilling } from '../billingLinks';
@@ -205,6 +205,25 @@ export function voiceStartFailure(err) {
   return err?.message || tr('couldNotStart');
 }
 
+/**
+ * A call start's timing, from its stamps (epoch ms): `total_ms` from the ask
+ * (the talk key, as main stamped it) to a live microphone (session.started),
+ * and each stage: the hand to the app (`handoff_ms`), the microphone opening
+ * (`mic_ms`, in parallel with the rest), the offer (`offer_ms`), the server's
+ * session (`session_ms`) and the connection after it (`connect_ms`).
+ */
+export function callTiming({ invoked, start, mic, offer, session, live }) {
+  const span = (from, to) => (typeof from === 'number' && typeof to === 'number' ? Math.max(0, to - from) : null);
+  return {
+    total_ms: span(invoked, live),
+    handoff_ms: span(invoked, start),
+    mic_ms: span(start, mic),
+    offer_ms: span(start, offer),
+    session_ms: span(offer, session),
+    connect_ms: span(session, live),
+  };
+}
+
 let eventSeq = 0;
 const eventId = (prefix) => `${prefix}_${Date.now().toString(36)}_${(eventSeq += 1)}`;
 
@@ -212,7 +231,7 @@ const eventId = (prefix) => `${prefix}_${Date.now().toString(36)}_${(eventSeq +=
  * `onAsk(request)` resolves with Anton's answer, or rejects. `context()`
  * returns background about the task, or ''.
  */
-export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance, onSpeechStart }) {
+export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance, onSpeechStart, onTiming }) {
   // idle | starting | live | ending | ended
   const [phase, setPhase] = useState('idle');
   const [notice, setNotice] = useState('');
@@ -251,6 +270,11 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
   const contextRef = useRef(context);
   useInsertionEffect(() => {
     onAskRef.current = onAsk;
+  });
+  // A start's timing ({total_ms, ...stages}), once its microphone is live.
+  const onTimingRef = useRef(onTiming);
+  useInsertionEffect(() => {
+    onTimingRef.current = onTiming;
   });
   // Whether the call has work running outside a delegation (a queued request).
   const busyRef = useRef(busy);
@@ -424,6 +448,10 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
         setPhase('live');
         const current = call.current;
         if (current) current.live = true;
+        if (current?.timing && !current.timing.live) {
+          current.timing.live = Date.now();
+          onTimingRef.current?.(callTiming(current.timing));
+        }
         const kind = opening.current;
         const about = kind === 'preview' ? '' : withoutPhoneNumbers(contextRef.current?.() || '').slice(0, 1800);
         if (about) send({ type: 'session.thinking.append', event_id: eventId('context'), delegation_id: null, content: about });
@@ -545,8 +573,12 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
     foldAndEndRef.current = foldAndEnd;
   });
 
-  const start = useCallback(async ({ voice: asked = null, kind = 'call', say = '', asks = false } = {}) => {
+  const start = useCallback(async ({ voice: asked = null, kind = 'call', say = '', asks = false, invokedAt = null } = {}) => {
     if (call.current) return;
+    // How long from the ask (the talk key, when main stamped it) to a live microphone, by stage.
+    const timing = { invoked: typeof invokedAt === 'number' ? invokedAt : Date.now(), start: Date.now() };
+    // The session's headers (the hub credential), fetched while the rest gets ready.
+    const headers = Promise.resolve().then(voiceSessionHeaders).catch(() => null);
     opening.current = kind;
     news.current = withoutPhoneNumbers(String(say)).slice(0, MAX_SPOKEN_CHARS);
     needs.current = kind === 'callBack' && asks;
@@ -572,7 +604,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
       audio.autoplay = true;
       // Started by the click that started the call, so the browser lets it run.
       const listening = typeof AudioContext === 'function' ? new AudioContext() : null;
-      mine = { peer, audio, listening };
+      mine = { peer, audio, listening, timing };
       call.current = mine;
       const meter = (stream) => {
         if (!listening) return null;
@@ -593,18 +625,33 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
         audio.play().catch(() => {});
         meters.current = { ...meters.current, agent: meter(voice) };
       });
+      // The microphone opens while the session is made, not before it: the
+      // offer carries an audio sender, and the track joins it when it's ready.
+      let opened = null;
+      let sender = null;
       if (kind === 'preview') {
         // Only listening: no microphone to ask for.
         peer.addTransceiver('audio', { direction: 'recvonly' });
       } else {
-        const microphone = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (call.current !== mine) { microphone.getTracks().forEach((t) => t.stop()); return; }
+        sender = peer.addTransceiver('audio', { direction: 'sendrecv' }).sender;
+        opened = navigator.mediaDevices.getUserMedia({ audio: true }).then(
+          (microphone) => { timing.mic = Date.now(); return { microphone }; },
+          (error) => ({ error }),
+        );
+      }
+      const attach = async () => {
+        if (!opened) return true;
+        const { microphone, error } = await opened;
+        if (error) throw error;
+        if (call.current !== mine) { microphone.getTracks().forEach((t) => t.stop()); return false; }
         mine.microphone = microphone;
         // A call-back listens only once Anton starts speaking.
         if (analyzingRef.current) microphone.getAudioTracks().forEach((t) => { t.enabled = false; });
         meters.current = { ...meters.current, user: meter(microphone) };
-        microphone.getAudioTracks().forEach((t) => peer.addTrack(t, microphone));
-      }
+        const [track] = microphone.getAudioTracks();
+        if (track) await sender.replaceTrack(track);
+        return true;
+      };
       // The event channel exists before the offer, so it is negotiated with it.
       const channel = peer.createDataChannel(CHANNEL);
       mine.channel = channel;
@@ -627,18 +674,22 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
         });
       }
       if (call.current !== mine) return; // hung up, or switched, while it started
+      timing.offer = Date.now();
       mine.connecting = true;
       let created;
       try {
-        created = await startVoiceSession(peer.localDescription.sdp, asked);
+        created = await startVoiceSession(peer.localDescription.sdp, asked, undefined, await headers);
       } finally {
         mine.connecting = false;
       }
+      timing.session = Date.now();
       if (call.current !== mine) {
         if (mine.abandoned) void closeAbandoned(mine, created?.transport?.sdp);
         return;
       }
       await peer.setRemoteDescription({ type: 'answer', sdp: created.transport.sdp });
+      // The microphone, usually open by now; without it the call can't go on.
+      if (!(await attach())) return;
     } catch (err) {
       if (mine && call.current !== mine) {
         // Hung up while the server failed to make the session: nothing to close there.

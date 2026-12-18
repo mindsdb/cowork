@@ -88,6 +88,7 @@
     "helperNotBuilt": "Fale com seu Mac precisa do auxiliar. Na pasta do Cowork, execute {command} e reinicie o Cowork."
   },
   "status": {
+    "connecting": "Conectando",
     "listening": "Ouvindo",
     "thinking": "Pensando",
     "acting": "Agindo",

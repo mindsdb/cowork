@@ -88,6 +88,7 @@
     "helperNotBuilt": "与 Mac 对话需要它的助手。请在 Cowork 文件夹中运行 {command}，然后重启 Cowork。"
   },
   "status": {
+    "connecting": "正在连接",
     "listening": "正在聆听",
     "thinking": "正在思考",
     "acting": "正在操作",

@@ -169,6 +169,11 @@ final class Helper: @unchecked Sendable {
         case "stop":
             setStop(.stopRequest)
             Out.respond(id, ["stopped": true])
+        case "windows":
+            // Contract v1.4: what the person can see, for describing the
+            // screen (never for acting): the frontmost app, Cowork included,
+            // and the normal windows on screen, front to back.
+            DispatchQueue.global(qos: .userInitiated).async { Out.respond(id, self.windows()) }
         case "observe":
             observeQueue.async { self.observe(id, params) }
         case "act":
@@ -176,6 +181,20 @@ final class Helper: @unchecked Sendable {
         default:
             Out.fail(id, "bad_command", "unknown method \(method)")
         }
+    }
+
+    func windows() -> [String: Any] {
+        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let front = Apps.frontmost
+        let pointer = CGEvent(source: nil)?.location
+        return [
+            "frontmost": front.map { ["app": $0.localizedName ?? "", "bundle": $0.bundleIdentifier ?? "", "pid": $0.processIdentifier, "own": ownerPids.contains($0.processIdentifier)] }.orNull,
+            "pointer": pointer.map { ["x": Double($0.x), "y": Double($0.y)] }.orNull,
+            "windows": WindowStack.appWindows(info).map { w in
+                ["pid": w.pid, "app": w.app, "title": w.title, "own": ownerPids.contains(w.pid),
+                 "x": Double(w.bounds.minX), "y": Double(w.bounds.minY), "width": Double(w.bounds.width), "height": Double(w.bounds.height)] as [String: Any]
+            },
+        ]
     }
 
     func status() -> [String: Any] {

@@ -198,9 +198,9 @@ describe('the widget\'s typed request and its voice', () => {
     const listeners = new Map<string, (event: unknown, value: unknown) => void>();
     h.registerIpc({ handle: vi.fn(), on: (channel: string, fn: (event: unknown, value: unknown) => void) => listeners.set(channel, fn) } as never);
     listeners.get('computer:call-request')!({ sender: {}, senderFrame: {} }, 'talk_down');
-    expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'talk_down');
+    expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'talk_down', expect.any(Number));
     listeners.get('computer:call-request')!({ sender: {}, senderFrame: {} }, 'dance');
-    expect(win.webContents.send.mock.calls.filter(([channel]) => channel === 'computer:call-control')).toEqual([['computer:call-control', 'talk_down']]);
+    expect(win.webContents.send.mock.calls.filter(([channel]) => channel === 'computer:call-control').map(([, a]) => a)).toEqual(['talk_down']);
     const live = { phase: 'live', micOn: true, handsFree: false, agentSpeaking: false, working: true, user: 'open Mail', agent: '', userLevel: 0.4, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' };
     // Only the app's window reports the call.
     listeners.get('computer:call-state')!({ senderFrame: { id: 'other' } }, live);
@@ -214,13 +214,30 @@ describe('the widget\'s typed request and its voice', () => {
     await h.stop();
   });
 
+  it('starts the call on the talk key\'s down edge itself, unthrottled, and the next tap ends it; the widget only shows it', async () => {
+    const made = host();
+    const win = fakeMainWindow();
+    made.mainWin.current = win;
+    await made.h.serverStarted();
+    const controls = () => win.webContents.send.mock.calls.filter(([channel]) => channel === 'computer:call-control').map(([, a]) => a);
+    made.spawned[0].emit({ event: 'talk_down' });
+    await vi.waitFor(() => expect(controls()).toEqual(['hands_free']));
+    expect(win.webContents.setBackgroundThrottling).toHaveBeenLastCalledWith(false);
+    expect(made.widget.sendTalk).toHaveBeenLastCalledWith('down');
+    made.spawned[0].emit({ event: 'talk_up' });
+    // A second tap before the window reports the call still ends it.
+    made.spawned[0].emit({ event: 'talk_down' });
+    await vi.waitFor(() => expect(controls()).toEqual(['hands_free', 'end']));
+    await made.h.stop();
+  });
+
   it('ends the call on Esc twice', async () => {
     const made = host();
     const win = fakeMainWindow();
     made.mainWin.current = win;
     await made.h.serverStarted();
     made.spawned[0].emit({ event: 'stopped', reason: 'escape' });
-    await vi.waitFor(() => expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'end'));
+    await vi.waitFor(() => expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'end', expect.any(Number)));
     await made.h.stop();
   });
 
@@ -230,11 +247,11 @@ describe('the widget\'s typed request and its voice', () => {
     made.mainWin.current = win;
     await made.h.serverStarted();
     made.spawned[0].emit({ event: 'stopped', reason: 'user_input' });
-    await vi.waitFor(() => expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'stop_task'));
+    await vi.waitFor(() => expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'stop_task', expect.any(Number)));
     win.webContents.send.mockClear();
     await made.h.trayStop();
-    expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'stop_task');
-    expect(win.webContents.send).not.toHaveBeenCalledWith('computer:call-control', 'end');
+    expect(win.webContents.send).toHaveBeenCalledWith('computer:call-control', 'stop_task', expect.any(Number));
+    expect(win.webContents.send).not.toHaveBeenCalledWith('computer:call-control', 'end', expect.any(Number));
     await made.h.stop();
   });
 });

@@ -27,3 +27,36 @@ public enum WindowStack {
         return nil
     }
 }
+
+/// One app window the person can see, as `windows` (contract v1.4) lists it.
+public struct VisibleWindow: Sendable, Equatable {
+    public let pid: Int32
+    public let app: String
+    public let title: String
+    public let bounds: CGRect
+
+    public init(pid: Int32, app: String, title: String, bounds: CGRect) {
+        self.pid = pid; self.app = app; self.title = title; self.bounds = bounds
+    }
+}
+
+extension WindowStack {
+    /// The normal app windows on screen, front to back: layer 0, visible
+    /// (alpha above ~0), at least 50 pt each way. A minimised window or one on
+    /// another Space isn't in an on-screen list to begin with.
+    public static func appWindows(_ info: [[String: Any]]) -> [VisibleWindow] {
+        info.compactMap { w in
+            guard (w["kCGWindowLayer"] as? Int ?? -1) == 0,
+                  (w["kCGWindowAlpha"] as? Double ?? 1) > 0.01,
+                  let pid = (w["kCGWindowOwnerPID"] as? Int).map({ Int32($0) }),
+                  let b = w["kCGWindowBounds"] as? [String: Double],
+                  (b["Width"] ?? 0) >= 50, (b["Height"] ?? 0) >= 50 else { return nil }
+            return VisibleWindow(
+                pid: pid,
+                app: w["kCGWindowOwnerName"] as? String ?? "",
+                title: String((w["kCGWindowName"] as? String ?? "").prefix(200)),
+                bounds: CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
+            )
+        }
+    }
+}

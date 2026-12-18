@@ -500,7 +500,7 @@ export async function runComputerAction(action: string, args: Record<string, unk
   return String(await bridge.computerAction(action, args));
 }
 
-export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen' | 'apps' | 'resolve_app' | 'confirm_spoken' | 'ask_before' | 'set_ask_before';
+export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen' | 'apps' | 'resolve_app' | 'confirm_spoken' | 'ask_before' | 'set_ask_before' | 'timing';
 
 /* One operation of operate_computer's loop in main (ENG-5770): `observe`
    the app's element table (or with `window`, its window's frame), run the

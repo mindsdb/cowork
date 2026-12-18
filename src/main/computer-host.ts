@@ -48,6 +48,7 @@ import {
   parseCallState,
   parsePillRect,
   PRIVACY_PANE_URLS,
+  talkInput,
   type PrivacyPane,
   type TalkEdge,
   type CallAction,
@@ -443,13 +444,25 @@ export class ComputerHost {
     this.fallbackAccelerator = null;
   }
 
-  /* The talk key's edges, on to the widget: a tap starts or ends the call
-     (talkInput). Whether the call listens (`talking`, the tray) follows
-     the call the app's window reports, not the key. */
+  /* The talk key's edges: a tap starts or ends the call (talkInput). Main
+     hands the action to the app's window at once, on the key's down edge,
+     so the call starts connecting before any widget state updates; the
+     widget gets the edge too, to show it connecting. Whether the call
+     listens (`talking`, the tray) follows the call the app's window
+     reports, not the key. */
   private keyDown = false;
+  // A call was asked for and the app's window hasn't reported it yet.
+  private callAsked = false;
 
   private talk(edge: TalkEdge): void {
     this.keyDown = edge === 'down';
+    const { action } = talkInput({ inCall: this.callLive || this.callAsked }, edge);
+    if (action) {
+      this.callAsked = action === 'hands_free';
+      // A hidden window runs the call: not throttled from the first moment.
+      if (this.callAsked) this.unthrottle();
+      this.controlCall(action);
+    }
     // The talk key brings a hidden widget back.
     this.showWidget();
     this.deps.widget.sendTalk(edge);
@@ -653,11 +666,16 @@ export class ComputerHost {
     this.endTurn();
   }
 
+  private unthrottle(): void {
+    const win = this.deps.mainWindow();
+    if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.setBackgroundThrottling(false);
+  }
+
   /* Hands a call action to the app's window, which runs the voice call. */
   private controlCall(action: CallAction): void {
     const win = this.deps.mainWindow();
     if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
-    win.webContents.send(IPC.COMPUTER_CALL_CONTROL, action);
+    win.webContents.send(IPC.COMPUTER_CALL_CONTROL, action, Date.now());
   }
 
   /** The app's window reported its call: on to the widget; a live call keeps the window running
@@ -667,10 +685,11 @@ export class ComputerHost {
     if (!call) return;
     const live = call.phase === 'starting' || call.phase === 'live' || call.phase === 'ending';
     const win = this.deps.mainWindow();
-    if (win && !win.isDestroyed() && !win.webContents.isDestroyed() && this.callLive !== live) {
+    if (win && !win.isDestroyed() && !win.webContents.isDestroyed() && (this.callLive !== live || this.callAsked)) {
       win.webContents.setBackgroundThrottling(!live);
     }
     this.callLive = live;
+    this.callAsked = false;
     this.talking = live && call.micOn;
     this.deps.tray.setListening(this.talking);
     if (call.working && !this.callWorking) {

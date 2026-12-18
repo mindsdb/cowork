@@ -58,7 +58,7 @@ describe('the widget\'s typed request', () => {
 });
 
 describe('the widget\'s voice is the app\'s call', () => {
-  it('a tap starts the call hands-free, letting go does nothing, and a tap ends it', async () => {
+  it('the talk key shows "Connecting" at once (main starts the call), until the microphone is live; a click on the orb starts and ends it', async () => {
     status.value = { voice_available: true };
     let talk = () => {};
     let send = () => {};
@@ -68,21 +68,30 @@ describe('the widget\'s voice is the app\'s call', () => {
     await vi.waitFor(() => expect(control.onTalk).toHaveBeenCalledTimes(2));
     act(() => talk('down'));
     act(() => talk('up'));
-    expect(control.callControl.mock.calls.map(([a]) => a)).toEqual(['hands_free']);
-    act(() => send({ kind: 'call', call: { phase: 'live', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' } }));
-    act(() => talk('down'));
+    // Main handed the call its start on the key's down edge: the widget sends nothing.
+    expect(control.callControl).not.toHaveBeenCalled();
+    expect(screen.getByText('Connecting')).toBeInTheDocument();
+    expect(screen.queryByText('Thinking')).not.toBeInTheDocument();
+    const call = { phase: 'starting', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' };
+    act(() => send({ kind: 'call', call }));
+    expect(screen.getByText('Connecting')).toBeInTheDocument();
+    act(() => send({ kind: 'call', call: { ...call, phase: 'live' } }));
+    expect(screen.getByText('Listening')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'End call' }));
     expect(control.callControl).toHaveBeenLastCalledWith('end');
     control.onTalk.mockImplementation(() => () => {});
     control.onWidgetEvent.mockImplementation(() => () => {});
   });
 
-  it("has the voice card's controls in a call: Mute, End, and Stop while a task runs; a question waits for the person", () => {
+  it("has the voice card's controls inside its bubble: Mute, End, and Stop while a task runs; a question waits for the person", () => {
     let send = () => {};
     control.onWidgetEvent.mockImplementation((cb) => { send = cb; return () => {}; });
     render(<ComputerWidget />);
     const call = { phase: 'live', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0.2, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' };
     act(() => send({ kind: 'call', call }));
     expect(screen.queryByRole('button', { name: 'Stop task' })).not.toBeInTheDocument();
+    // One bubble: the controls sit in the pill beside the status, not apart from it.
+    expect(screen.getByRole('group', { name: 'Call controls' }).closest('.cw-pill')).toContainElement(screen.getByText('Listening'));
     fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
     expect(control.callControl).toHaveBeenLastCalledWith('mic_off');
     act(() => send({ kind: 'call', call: { ...call, micOn: false } }));

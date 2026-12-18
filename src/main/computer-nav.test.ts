@@ -48,7 +48,7 @@ const OBSERVED = {
   frontmost: { app: 'zoom.us', bundle: 'us.zoom.xos', pid: 4242 }, pointer: null, frames_held: null, stopped: null,
 };
 
-type Ops = { [K in 'healthz' | 'observe' | 'act' | 'confirm' | 'overlay' | 'stop']: ReturnType<typeof vi.fn> };
+type Ops = { [K in 'healthz' | 'observe' | 'act' | 'confirm' | 'overlay' | 'stop' | 'windows']: ReturnType<typeof vi.fn> };
 function navDeps(overrides: Partial<NavDeps> = {}, perms = { accessibility: true, screen: true }) {
   let t = 1000;
   const ops: Ops = {
@@ -60,6 +60,8 @@ function navDeps(overrides: Partial<NavDeps> = {}, perms = { accessibility: true
     confirm: vi.fn(async () => ({ ok: true, approved: true, reason: 'approve' })),
     overlay: vi.fn(),
     stop: vi.fn(),
+    // A helper from before contract v1.4 has no window list.
+    windows: vi.fn(async (): Promise<Record<string, unknown>> => { throw new Error('unknown method windows'); }),
   };
   const dismissConfirm = vi.fn();
   const openPrivacy = vi.fn();
@@ -456,7 +458,7 @@ describe('the screen, for the voice operator', () => {
     ops.observe.mockResolvedValueOnce({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Notes', items: ITEMS } } as never);
     const nav = createComputerNav(deps);
     const answer = await nav.screen();
-    expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true, skip_own: true, keep_stop: true });
+    expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true, keep_stop: true });
     expect(answer.screen?.app).toBe('Notes');
     const off = createComputerNav(navDeps({ computer: () => ({ ops: ops as unknown as ComputerOps, permissions: () => ({ accessibility: false, screen: false }), dismissConfirm: vi.fn() }) }).deps);
     expect(await off.screen()).toEqual({ error: 'Accessibility is off.' });
@@ -469,6 +471,7 @@ describe('the screen, for the voice operator', () => {
     ops.observe.mockResolvedValueOnce({ frame: { seq: 3, width: 1024, height: 640, jpeg_b64: 'QUJD' }, frontmost: { app: 'Notes' }, frames_held: null } as never);
     const nav = createComputerNav(deps);
     expect(await nav.look()).toEqual({ image: 'QUJD', width: 1024, height: 640, app: 'Notes' });
+    // An older helper (no window list): the frontmost that isn't this app's, as before.
     expect(ops.observe).toHaveBeenCalledWith({ window: true, elements: false, skip_own: true, keep_stop: true, max_edge: 1024 });
     ops.observe.mockResolvedValueOnce({ frame: null, frames_held: { reason: 'secure_field' } } as never);
     expect(await nav.look()).toEqual({ error: "A password field is on screen, so I won't look at it." });
@@ -506,8 +509,51 @@ describe("the person's stop is never cleared between steps", () => {
     const { deps, ops } = navDeps();
     const nav = createComputerNav(deps);
     await nav.screen();
-    expect(ops.observe).toHaveBeenLastCalledWith(expect.objectContaining({ skip_own: true, keep_stop: true }));
+    expect(ops.observe).toHaveBeenLastCalledWith(expect.objectContaining({ keep_stop: true }));
     await nav.look();
     expect(ops.observe).toHaveBeenLastCalledWith(expect.objectContaining({ window: true, keep_stop: true }));
+  });
+});
+
+describe('the screen as the person sees it (contract v1.4 windows)', () => {
+  const displays = [{ id: 1, x: 0, y: 0, width: 1512, height: 982 }, { id: 2, x: 1512, y: 0, width: 1920, height: 1080 }];
+  const win = (pid: number, app: string, title: string, x: number, own = false) => ({ pid, app, title, own, x, y: 0, width: 900, height: 700 });
+
+  it('says Cowork is in front when it is, from its own state, with the windows behind it and the displays', async () => {
+    const { deps, ops } = navDeps({ displays: () => displays, ownWindow: () => ({ title: 'Q3 sales', capture: async () => null }) });
+    ops.windows.mockResolvedValueOnce({
+      frontmost: { app: 'Electron', pid: 10, own: true }, pointer: { x: 100, y: 100 },
+      windows: [win(10, 'Electron', 'Cowork', 0, true), win(20, 'Slack', 'general', 600), win(30, 'Safari', 'Weather', 1600)],
+    });
+    const answer = await createComputerNav(deps).screen();
+    expect(ops.observe).not.toHaveBeenCalled();
+    expect(answer.screen).toMatchObject({ app: 'MindsHub Cowork', own: true, window_title: 'Q3 sales', summary: [] });
+    expect(answer.screen?.visible?.map((w) => w.app)).toEqual(['Slack', 'Safari']);
+    expect(answer.screen?.displays?.map((d) => [d.id, d.active])).toEqual([[1, true], [2, false]]);
+  });
+
+  it("reads the true frontmost app's elements when another app is in front", async () => {
+    const { deps, ops } = navDeps({ displays: () => displays });
+    ops.windows.mockResolvedValueOnce({ frontmost: { app: 'Notes', pid: 20, own: false }, pointer: null, windows: [win(20, 'Notes', 'Groceries', 1600), win(10, 'Electron', 'Cowork', 0, true)] });
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Notes' } } as never);
+    const answer = await createComputerNav(deps).screen();
+    expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true, keep_stop: true, target_app: 'Notes' });
+    expect(answer.screen?.app).toBe('Notes');
+    // The active display is the one with the frontmost window, listed first.
+    expect(answer.screen?.displays?.[0]).toMatchObject({ id: 2, active: true, windows: [{ app: 'Notes', title: 'Groceries' }] });
+  });
+
+  it('looks at the active display by default, or at the display or app asked for, and at Cowork itself when named', async () => {
+    const capture = vi.fn(async () => ({ jpeg: Buffer.from('jpg'), width: 1200, height: 800 }));
+    const { deps, ops } = navDeps({ displays: () => displays, ownWindow: () => ({ title: 'Cowork', capture }) });
+    const read = { frontmost: { app: 'Electron', pid: 10, own: true }, pointer: null, windows: [win(10, 'Electron', 'Cowork', 0, true), win(20, 'Slack', 'general', 600), win(30, 'Safari', 'Weather', 1600)] };
+    ops.windows.mockResolvedValue(read);
+    const nav = createComputerNav(deps);
+    expect(await nav.look()).toMatchObject({ app: 'Slack', display: 1, active_display: true, displays: 2 });
+    expect(ops.observe).toHaveBeenLastCalledWith(expect.objectContaining({ window: true, target_app: 'Slack' }));
+    expect(await nav.look({ display: 2 })).toMatchObject({ app: 'Safari', display: 2, active_display: false });
+    expect(await nav.look({ app: 'Safari' })).toMatchObject({ app: 'Safari' });
+    expect(await nav.look({ app: 'Cowork' })).toEqual({ image: 'QUJD', width: 1024, height: 640, app: 'MindsHub Cowork' });
+    expect(capture).toHaveBeenCalled();
   });
 });

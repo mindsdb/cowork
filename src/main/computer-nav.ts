@@ -33,6 +33,7 @@ import { ComputerError } from '../shared/computer-contract';
 import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
 import { appNames, resolveApp, type InstalledApp } from './computer-actions';
+import { lookTarget, screenLayout, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
 export const MAX_LABEL_CHARS = 120;
@@ -124,6 +125,12 @@ export interface NavDeps {
   saveAskBefore?: (ask: AskBefore) => void;
   /** The installed apps (computer-actions.ts createAppCatalog), on a Mac. */
   apps?: { list: () => Promise<InstalledApp[]> } | null;
+  /** Appends a call start's timing to the recording folder (dev only), when it is set. */
+  recordTiming?: ((line: string) => Promise<void>) | null;
+  /** The displays, in global points (Electron's screen; ids are CoreGraphics'). */
+  displays?: () => DisplayBounds[];
+  /** This app's own focused window: its title, and a JPEG of it for look_at_screen asked about Cowork itself. */
+  ownWindow?: () => { title: string; capture: () => Promise<{ jpeg: Buffer; width: number; height: number } | null> } | null;
 }
 
 export const needsAccessibility = (appName: string) => `I need permission to use other apps for you. Tell the person: open System Settings, then Privacy & Security, then Accessibility, turn on ${appName}, and ask again. I've opened that page for them.`;
@@ -165,9 +172,18 @@ function windowTitle(items: HelperItem[]): string {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
 }
 
-/** What is on the person's screen, for the voice operator: the frontmost app that isn't this one. */
+/**
+ * What is on the person's screen, for the voice operator, front to back. The
+ * top-level fields are the true frontmost app and window, this app
+ * included (`own`: then the app describes itself from its own state, and
+ * `summary` is empty); `visible` the other windows the person can see; and
+ * `displays` each display, the active one first.
+ */
 export interface ScreenContext {
   app: string;
+  own?: boolean;
+  visible?: SeenWindow[];
+  displays?: SeenDisplay[];
   window_title: string;
   focused: { role: string; label: string } | null;
   /** The first labelled controls and text, in screen order: role and label only, never a value. */
@@ -521,42 +537,85 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
-  /* The voice operator's view of the screen: the frontmost app that isn't
-     this one, read as elements only, with no prompt for a missing
-     permission (it runs at every request, unasked). */
+  /* The helper's window list as the person sees it, or null (an older helper, or it failed). */
+  async function layoutOf(computer: ComputerAccess): Promise<{ read: HelperWindows; layout: ScreenLayout } | null> {
+    try {
+      const read = await computer.ops.windows() as unknown as HelperWindows;
+      if (!Array.isArray(read?.windows)) return null;
+      return { read, layout: screenLayout(read, deps.displays?.() ?? []) };
+    } catch {
+      return null;
+    }
+  }
+
+  /* The voice operator's view of the screen, as the person sees it: the
+     frontmost app and window, this app included, read as elements only;
+     the other visible windows; the displays. No prompt for a missing
+     permission (it runs at every request, unasked). For describing only:
+     acting never targets this app (skip_own). */
   async function screen(): Promise<{ screen?: ScreenContext; error?: string }> {
     if (deps.platform !== 'darwin') return notMac;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
     if (!computer.permissions().accessibility) return { error: 'Accessibility is off.' };
+    const seen = await layoutOf(computer);
+    const around = seen ? { visible: seen.layout.visible, displays: seen.layout.displays } : {};
+    const front = seen?.layout.front ?? null;
+    // This app is in front: it describes itself from its own state.
+    if (front?.own) {
+      return { screen: { app: deps.appName, own: true, window_title: deps.ownWindow?.()?.title || front.title, focused: null, summary: [], ...around } };
+    }
     try {
-      const answer = await computer.ops.observe({ frame: false, elements: true, skip_own: true, keep_stop: true });
+      const answer = await computer.ops.observe({ frame: false, elements: true, keep_stop: true, ...(front?.app ? { target_app: front.app } : {}) });
       const elements = answer.elements as { app?: string; items?: HelperItem[] } | null | undefined;
-      if (!elements?.items?.length) return { error: 'No other app has a window open.' };
-      return { screen: screenContext(String(elements.app || ''), elements.items.map(sendable)) };
+      const app = String(elements?.app || front?.app || '');
+      // An older helper (no window list): its frontmost may be this app.
+      if (!seen && app === deps.appName) return { screen: { app, own: true, window_title: deps.ownWindow?.()?.title || '', focused: null, summary: [] } };
+      if (!elements?.items?.length) {
+        return front ? { screen: { app: front.app, window_title: front.title, focused: null, summary: [], ...around } } : { error: 'No app has a window open.' };
+      }
+      const context = screenContext(app, elements.items.map(sendable));
+      return { screen: { ...context, window_title: context.window_title || front?.title || '', ...around } };
     } catch {
-      return { error: "I couldn't read the screen." };
+      return front ? { screen: { app: front.app, window_title: front.title, focused: null, summary: [], ...around } } : { error: "I couldn't read the screen." };
     }
   }
 
-  /* look_at_screen: the frontmost window that isn't this one, as a JPEG
-     (longest side at most WINDOW_MAX_EDGE), with its app; password fields
-     hold it. */
-  async function look(): Promise<{ image?: string; width?: number; height?: number; app?: string; error?: string }> {
+  /* look_at_screen: a window as a JPEG (longest side at most 1024), with
+     its app; password fields hold it. By default the frontmost window on
+     the active display that isn't this app's; `display` picks another
+     display, `app` another app, and this app's own name its own window. */
+  async function look(ask: { display?: number; app?: string } = {}): Promise<{ image?: string; width?: number; height?: number; app?: string; display?: number | null; active_display?: boolean; displays?: number; error?: string }> {
     if (deps.platform !== 'darwin') return notMac;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
+    const wantsOwn = !!ask.app && (ask.app.trim().toLowerCase() === deps.appName.toLowerCase() || /\bcowork\b/i.test(ask.app));
+    if (wantsOwn) {
+      // This app's own window, captured by itself: no other app's fields in it.
+      const own = deps.ownWindow?.();
+      const shot = own ? await own.capture().catch(() => null) : null;
+      if (!shot) return { error: `I can't see ${deps.appName}'s window right now.` };
+      const fitted = await deps.downscale(shot.jpeg, (w, h) => frameSize(w, h, { maxSide: 1024, minSide: 1 }), FRAME_QUALITY);
+      return { image: fitted.base64, width: fitted.width, height: fitted.height, app: deps.appName };
+    }
     if (!computer.permissions().screen) {
       await deps.openPrivacy('screen');
       return { error: needsScreen(deps.appName) };
     }
+    const seen = await layoutOf(computer);
+    const displays = deps.displays?.() ?? [];
+    const aim = seen ? lookTarget(seen.read, displays, ask) : { app: ask.app || '', display: null, active: true };
+    const target = aim.app;
+    // Which screen it is, when there are several.
+    const where = displays.length > 1 ? { display: aim.display, active_display: aim.active, displays: displays.length } : {};
+    if (seen && !target) return { error: ask.display !== undefined ? 'No other app has a window on that display.' : 'No other app has a window open.' };
     try {
-      const answer = await computer.ops.observe({ window: true, elements: false, skip_own: true, keep_stop: true, max_edge: 1024 });
+      const answer = await computer.ops.observe({ window: true, elements: false, keep_stop: true, max_edge: 1024, ...(target ? { target_app: target } : { skip_own: true }) });
       if (answer.frames_held) return { error: "A password field is on screen, so I won't look at it." };
       const frame = answer.frame as { jpeg_b64?: string | null; width?: number; height?: number } | null | undefined;
       if (!frame?.jpeg_b64) return { error: "I couldn't capture the window." };
       const front = answer.frontmost as { app?: string } | null | undefined;
-      return { image: frame.jpeg_b64, width: frame.width, height: frame.height, app: String(front?.app || '') };
+      return { image: frame.jpeg_b64, width: frame.width, height: frame.height, app: target || String(front?.app || ''), ...where };
     } catch (error) {
       if (error instanceof ComputerError && error.code === 'permission_missing') {
         await deps.openPrivacy('screen');
@@ -584,7 +643,24 @@ export function createComputerNav(deps: NavDeps) {
     return askBefore();
   }
 
-  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve };
+  /* A call start's timing (dev only): its stages in ms, numbers only. */
+  async function timing(value: unknown): Promise<{ ok: true } | { error: string }> {
+    if (!deps.recordTiming) return { error: 'Recording is off.' };
+    const given = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const row: Record<string, number | null | string> = { at: new Date(deps.now()).toISOString() };
+    for (const key of ['total_ms', 'handoff_ms', 'mic_ms', 'offer_ms', 'session_ms', 'connect_ms']) {
+      const v = given[key];
+      row[key] = typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null;
+    }
+    try {
+      await deps.recordTiming(`${JSON.stringify(row)}\n`);
+      return { ok: true };
+    } catch {
+      return { error: "I couldn't write the timing." };
+    }
+  }
+
+  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, timing };
 }
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
@@ -616,8 +692,14 @@ export function registerComputerNav(
     if (op === 'dismiss_confirm') return nav.dismissConfirm();
     if (op === 'record') return nav.record(given.step);
     if (op === 'screen') return nav.screen();
-    if (op === 'look_at_screen') return nav.look();
+    if (op === 'look_at_screen') {
+      return nav.look({
+        ...(typeof given.display === 'number' && Number.isFinite(given.display) ? { display: given.display } : {}),
+        ...(typeof given.app === 'string' && given.app.trim() ? { app: given.app.trim().slice(0, 120) } : {}),
+      });
+    }
     if (op === 'apps') return nav.apps();
+    if (op === 'timing') return nav.timing(given.timing);
     if (op === 'resolve_app') return nav.resolve(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
     return { error: `There is no operation ${String(op)}.` };
   });

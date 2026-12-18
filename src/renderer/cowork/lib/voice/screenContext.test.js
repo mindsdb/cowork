@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { APPS_FRESH_MS, SCREEN_FRESH_MS, SPOKEN_ANSWER_CHARS, createScreenContext, describeWork, splitAnswer } from './screenContext';
+import { APPS_FRESH_MS, SCREEN_FRESH_MS, SPOKEN_ANSWER_CHARS, createScreenContext, describeWork, splitAnswer, coworkInFront, lookedAt, withCowork } from './screenContext';
 
 const SCREEN = { app: 'Notes', window_title: 'Groceries', focused: null, summary: [] };
 
@@ -75,5 +75,26 @@ describe('splitAnswer', () => {
     expect(spoken.length).toBeLessThanOrEqual(SPOKEN_ANSWER_CHARS + 40);
     expect(spoken).toMatch(/The rest is on the screen\.$/);
     expect(detail).toBe(long.trim());
+  });
+});
+
+describe('Cowork in front describes itself from its state', () => {
+  const state = { route: 'task', currentTask: { id: 't1', title: 'Q3 sales' }, selectedProject: null, browserPage: 'example.com', artifacts: [{ title: 'Chart' }] };
+  it('adds what the person sees in Cowork only when Cowork is in front', () => {
+    expect(withCowork({ app: 'MindsHub Cowork', own: true, summary: [] }, state)).toMatchObject({
+      own: true, cowork: { view: 'task', task: 'Q3 sales', pane: 'browser on example.com; artifact "Chart"' },
+    });
+    const slack = { app: 'Slack', summary: [] };
+    expect(withCowork(slack, state)).toBe(slack);
+    expect(withCowork(null, state)).toBeNull();
+    expect(coworkInFront({ route: 'home' })).toEqual({ view: 'home' });
+  });
+});
+
+describe("look_at_screen's words", () => {
+  it('names the window, and the screen when there are several', () => {
+    expect(lookedAt({ app: 'Slack' })).toBe('The frontmost Slack window.');
+    expect(lookedAt({ app: 'Safari', displays: 2, active_display: false })).toBe('The frontmost Safari window, on another display (2 displays).');
+    expect(lookedAt({ app: 'Slack', displays: 2, active_display: true })).toBe('The frontmost Slack window, on the display the person is working on (2 displays).');
   });
 });

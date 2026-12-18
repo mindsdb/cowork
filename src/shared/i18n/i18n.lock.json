@@ -107507,6 +107507,40 @@
       "text": "e5676cc9bfc0"
     }
   },
+  "computer:status.connecting": {
+    "de": {
+      "from": "d403c686f6a1",
+      "text": "27930156a93c"
+    },
+    "es": {
+      "from": "d403c686f6a1",
+      "text": "4f40875edcc3"
+    },
+    "fr": {
+      "from": "d403c686f6a1",
+      "text": "61d695041034"
+    },
+    "it": {
+      "from": "d403c686f6a1",
+      "text": "5d9316922f3f"
+    },
+    "ja": {
+      "from": "d403c686f6a1",
+      "text": "8d7881d26710"
+    },
+    "ko": {
+      "from": "d403c686f6a1",
+      "text": "3e67e19b54b4"
+    },
+    "pt-BR": {
+      "from": "d403c686f6a1",
+      "text": "4f40875edcc3"
+    },
+    "zh-CN": {
+      "from": "d403c686f6a1",
+      "text": "694186911ae3"
+    }
+  },
   "computer:status.done": {
     "de": {
       "from": "11a6767d5674",

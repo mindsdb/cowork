@@ -191,14 +191,20 @@ export interface ComputerOps {
   confirm(input: unknown): Promise<Record<string, unknown>>;
   overlay(input: unknown): Promise<Record<string, unknown>>;
   stop(): Promise<Record<string, unknown>>;
+  /** What the person can see (contract v1.4): the frontmost app, Cowork included, and the windows on screen. Voice only, never over HTTP. */
+  windows(): Promise<Record<string, unknown>>;
   /** The geometry of the frames still mapped. */
   geometry: FrameGeometryRing;
 }
+
+// The window list is one CGWindowList call: quick, or the helper is stuck.
+const WINDOWS_TIMEOUT_MS = 3000;
 
 export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
   const ring = new FrameGeometryRing();
   const state: BridgeState = { capture: undefined };
   return {
+    windows: () => deps.helperRequest('windows', {}, WINDOWS_TIMEOUT_MS),
     geometry: ring,
     async healthz() {
       const [permissions, displays] = await Promise.all([deps.permissions(), deps.displays().catch(() => [])]);

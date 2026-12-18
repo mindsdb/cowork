@@ -88,6 +88,7 @@
     "helperNotBuilt": "Parler à votre Mac a besoin de son assistant. Dans le dossier de Cowork, exécutez {command}, puis redémarrez Cowork."
   },
   "status": {
+    "connecting": "Connexion",
     "listening": "À l’écoute",
     "thinking": "Réflexion",
     "acting": "En action",

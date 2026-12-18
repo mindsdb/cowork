@@ -88,6 +88,7 @@
     "helperNotBuilt": "Parla con il tuo Mac ha bisogno del suo helper. Nella cartella di Cowork, esegui {command}, poi riavvia Cowork."
   },
   "status": {
+    "connecting": "Connessione",
     "listening": "In ascolto",
     "thinking": "Sto pensando",
     "acting": "In azione",

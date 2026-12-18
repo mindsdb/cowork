@@ -3615,11 +3615,14 @@ function localTimeZone() {
 
 /* `mode` 'dictation' is the composer's mic (ENG-4630): a session that only
    listens, for its live transcript. */
-export async function startVoiceSession(sdp, voice, mode) {
+/** The headers a voice session goes with, fetched ahead so a call's start doesn't wait on them. */
+export const voiceSessionHeaders = () => hubHeaders();
+
+export async function startVoiceSession(sdp, voice, mode, headers = null) {
   return zdrNoted(req('/voice/session', {
     method: 'POST',
     timeoutMs: 40_000,
-    headers: await hubHeaders(),
+    headers: headers || await hubHeaders(),
     // The person's time zone, so the call knows their date and time.
     body: JSON.stringify({
       sdp,

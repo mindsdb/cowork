@@ -1992,6 +1992,29 @@ function setupIPC() {
       : null,
     appName: app.getName(),
     apps: appCatalog,
+    // Dev only: each voice call start's timing, ask to live microphone.
+    recordTiming: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
+      ? async (line) => {
+        const dir = String(process.env.COWORK_VOICE_RECORD_DIR);
+        await fs.promises.mkdir(dir, { recursive: true });
+        await fs.promises.appendFile(path.join(dir, 'call-timing.jsonl'), line, 'utf8');
+      }
+      : null,
+    // The displays as the helper's window list measures them (CoreGraphics ids, global points).
+    displays: () => screen.getAllDisplays().map((d) => ({ id: d.id, ...d.bounds })),
+    // This app's main window, when it is the one in front: its title, and a picture of it for look_at_screen.
+    ownWindow: () => {
+      const win = mainWindow;
+      if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return null;
+      return {
+        title: win.getTitle(),
+        capture: async () => {
+          const image = await win.webContents.capturePage();
+          const { width, height } = image.getSize();
+          return width && height ? { jpeg: image.toJPEG(85), width, height } : null;
+        },
+      };
+    },
     askBefore: () => computerAskBefore.get(),
     saveAskBefore: (ask) => computerAskBefore.set(ask),
     dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',

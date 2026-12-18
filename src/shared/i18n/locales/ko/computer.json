@@ -88,6 +88,7 @@
     "helperNotBuilt": "Mac과 대화하기에는 도우미가 필요합니다. Cowork 폴더에서 {command}을(를) 실행한 다음 Cowork를 다시 시작하세요."
   },
   "status": {
+    "connecting": "연결 중",
     "listening": "듣는 중",
     "thinking": "생각 중",
     "acting": "작업 중",
