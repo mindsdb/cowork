@@ -21,7 +21,7 @@ vi.mock('./views/CustomizeView', () => ({
 vi.mock('./views/ChatView', () => ({
   default: ({ task, onConnectEmail }) => (
     <div>
-      <div data-testid="task">{(task?.messages || []).map((m) => `${m.role}:${m.content}`).join('||')}</div>
+      <div data-testid="task" data-task-id={task?.id}>{(task?.messages || []).map((m) => `${m.role}:${m.content}`).join('||')}</div>
       <button type="button" onClick={() => onConnectEmail?.({ isCurrent: () => spies.here })}>Save drafts</button>
     </div>
   ),
@@ -31,6 +31,11 @@ vi.mock('../platform/host');
 
 import App from './App';
 import { fetchProjects, fetchConnector, fetchDatasources } from './api';
+import { getForm } from './components/datavault/formStore';
+
+// Both connectors load a form, so each opens its connect form and no chat
+// turn is sent (a turn's dropped stream would outlive the test).
+const spec = (id, label) => ({ id, label, form: { fields: [], methods: [{ id: 'oauth', fields: [] }] } });
 
 fetchProjects.mockImplementation(async () => [{ id: 'general-id', name: 'general', path: '/projects/general' }]);
 fetchDatasources.mockImplementation(async () => ({ connections: [] }));
@@ -44,31 +49,35 @@ beforeEach(() => {
 async function fromAChatClickSaveDrafts() {
   let gmailSpec;
   fetchConnector.mockImplementation(async (id) => {
-    if (id === 'gmail') return new Promise((_, reject) => { gmailSpec = reject; });
-    throw new Error('no form');
+    if (id === 'gmail') return new Promise((resolve) => { gmailSpec = resolve; });
+    return spec('notion', 'Notion');
   });
   render(<App />);
   await userEvent.click(await screen.findByRole('button', { name: 'Pick' }));
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
-  expect(screen.getByTestId('task').textContent).toContain('Notion');
+  const first = await screen.findByTestId('task');
+  await vi.waitFor(() => expect(first.textContent).toContain('Notion'));
+  const chat = first.dataset.taskId;
   await userEvent.click(screen.getByRole('button', { name: 'Save drafts' }));
   await vi.waitFor(() => expect(fetchConnector).toHaveBeenCalledWith('gmail'));
-  return () => gmailSpec(new Error('slow server'));
+  return { chat, loadSpec: () => gmailSpec(spec('gmail', 'Gmail')) };
 }
 
 describe('Connect Gmail from an email step', () => {
-  it('opens once Gmail\'s setup has loaded, while the person is still there', async () => {
-    const loadSpec = await fromAChatClickSaveDrafts();
-    await act(async () => { loadSpec(); await new Promise((resolve) => setTimeout(resolve, 300)); });
-    expect(screen.getByTestId('task').textContent).toContain('Gmail');
+  it("opens Gmail's connect form once its setup has loaded, set to return to the chat", async () => {
+    const { chat, loadSpec } = await fromAChatClickSaveDrafts();
+    await act(async () => { loadSpec(); });
+    await vi.waitFor(() => expect(screen.getByTestId('task').textContent).toContain('Gmail'));
+    const connect = screen.getByTestId('task').dataset.taskId;
+    expect(connect).not.toBe(chat);
+    expect(getForm(connect)?._return_to_connectors).toEqual({ chat });
   });
 
   it('opens nothing over the chat the person moved to while it loaded', async () => {
-    const loadSpec = await fromAChatClickSaveDrafts();
+    const { chat, loadSpec } = await fromAChatClickSaveDrafts();
     spies.here = false;
-    await act(async () => { loadSpec(); await new Promise((resolve) => setTimeout(resolve, 300)); });
-    const shown = screen.getByTestId('task').textContent;
-    expect(shown).toContain('Notion');
-    expect(shown).not.toContain('Gmail');
+    await act(async () => { loadSpec(); await new Promise((resolve) => setTimeout(resolve, 100)); });
+    const shown = screen.getByTestId('task');
+    expect(shown.dataset.taskId).toBe(chat);
+    expect(shown.textContent).not.toContain('Gmail');
   });
 });
