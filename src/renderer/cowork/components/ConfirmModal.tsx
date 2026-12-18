@@ -7,10 +7,30 @@
 // Usage pattern: lift state for `open` + `payload` to the parent, then
 // call onConfirm(payload) from inside this modal.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './ui/Modal';
 import { Alert, Button } from './ui';
 import { useTranslation } from '../../lib/i18n';
+
+export interface ConfirmModalProps {
+  open: boolean;
+  /** Defaults to the generic "Are you sure?" title. */
+  title?: ReactNode;
+  message?: ReactNode;
+  confirmLabel?: ReactNode;
+  cancelLabel?: ReactNode;
+  destructive?: boolean;
+  busy?: boolean;
+  confirmDisabled?: boolean;
+  dismissableWhileBusy?: boolean;
+  note?: ReactNode;
+  busyLabel?: ReactNode;
+  error?: ReactNode;
+  onClose: () => void;
+  onConfirm?: () => void | Promise<void>;
+}
+
+export type ConfirmOptions = Omit<ConfirmModalProps, 'open' | 'onClose' | 'onConfirm'>;
 
 export function ConfirmModal({
   open,
@@ -39,7 +59,7 @@ export function ConfirmModal({
   error,
   onConfirm,
   onClose,
-}) {
+}: ConfirmModalProps) {
   const { t } = useTranslation('shell');
   const title = titleProp === undefined ? t('confirm.title') : titleProp;
   const confirmLabel = confirmLabelProp === undefined ? t('confirm.confirm') : confirmLabelProp;
@@ -52,10 +72,10 @@ export function ConfirmModal({
   // Repeats are swallowed so a held Enter can't click the focused button.
   useEffect(() => {
     if (!open || !canConfirm) return undefined;
-    const onKey = (e) => {
+    const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter') return;
       if (e.repeat) { e.preventDefault(); return; }
-      if (e.target?.closest?.('button')) return;
+      if (e.target instanceof Element && e.target.closest('button')) return;
       onConfirm?.();
     };
     const arm = window.setTimeout(() => window.addEventListener('keydown', onKey));
@@ -119,12 +139,12 @@ export function ConfirmModal({
 // Awaitable stand-in for window.confirm: `const [confirm, confirmModal] =
 // useConfirm()`, render `confirmModal`, then `if (!(await confirm({ title,
 // message, confirmLabel, destructive }))) return;`.
-export function useConfirm() {
-  const [request, setRequest] = useState(null);
-  const confirm = useCallback((options) => new Promise((resolve) => {
+export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, ReactElement] {
+  const [request, setRequest] = useState<{ options: ConfirmOptions; resolve: (answer: boolean) => void } | null>(null);
+  const confirm = useCallback((options: ConfirmOptions) => new Promise<boolean>((resolve) => {
     setRequest({ options, resolve });
   }), []);
-  const settle = (answer) => {
+  const settle = (answer: boolean) => {
     request?.resolve(answer);
     setRequest(null);
   };

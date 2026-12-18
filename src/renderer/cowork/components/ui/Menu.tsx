@@ -12,7 +12,7 @@
 // replaces, with no new styling philosophy.
 //
 // Styled with `cva` + `cn()` + Tailwind's `data-[]:` arbitrary variants —
-// the pattern `Switch.tsx`/`Checkbox.tsx`/`Select.jsx` use to skin Base
+// the pattern `Switch.tsx`/`Checkbox.tsx`/`Select.tsx` use to skin Base
 // UI's data-attribute-driven states (highlighted, disabled, open/closed).
 // Not a runtime-injected stylesheet: every class here is real source
 // text Tailwind's own pipeline sees and processes.
@@ -46,7 +46,7 @@
 // arrow-key navigation). Used for identity headers like the user menu's
 // email/org block.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { useCloseOnFrameFocus } from './useCloseOnFrameFocus';
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { ChevronRight } from 'lucide-react';
@@ -110,7 +110,33 @@ const CHEVRON_RIGHT = <Icon of={ChevronRight} size={12} />;
 // and closes before the pointer arrives (ENG-5055: the account menu's
 // Language list). Anchored menus close themselves (outside press, Escape, a
 // pick), so a fly-out there ignores focus-out and keeps every other close.
-function SubmenuRoot({ anchored, children }) {
+export interface MenuItem {
+  id?: string;
+  key?: string;
+  icon?: ReactNode;
+  label?: ReactNode;
+  onClick?: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+  hint?: ReactNode;
+  title?: string;
+  keepOpen?: boolean;
+  divider?: boolean;
+  separator?: boolean;
+  submenu?: MenuItem[];
+  heading?: ReactNode;
+  /** Spread onto the item, e.g. `{ role: 'menuitemradio', 'aria-checked': true }`. */
+  aria?: Record<string, unknown>;
+}
+
+/** Why the menu opened or closed: Base UI's reason, or 'frame-focus'. */
+interface OpenChangeDetails {
+  reason?: string;
+}
+
+type MenuItems = readonly (MenuItem | null | undefined | false)[];
+
+function SubmenuRoot({ anchored, children }: { anchored: boolean; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   if (!anchored) return <BaseMenu.SubmenuRoot>{children}</BaseMenu.SubmenuRoot>;
   return (
@@ -127,7 +153,7 @@ function SubmenuRoot({ anchored, children }) {
 }
 
 /** Whether an anchored menu's fly-out stays open through this close reason. */
-export function submenuFocusOutIgnored(reason) {
+export function submenuFocusOutIgnored(reason?: string): boolean {
   return reason === 'focus-out';
 }
 
@@ -136,9 +162,12 @@ export function submenuFocusOutIgnored(reason) {
 // stack above their parent popup. `onActivate` fires after a leaf
 // item's own onClick — anchored mode passes its `onClose` here so a
 // pick reliably dismisses even though Base UI isn't driving the close.
-function renderItems(items, z, onActivate, anchored = false) {
-  return items.filter(Boolean).map((it, i) => {
-    const key = it.id || it.key || it.label || i;
+function renderItems(items: MenuItems, z: number, onActivate?: () => void, anchored = false): ReactNode[] {
+  return items.filter((it): it is MenuItem => !!it).map((it, i) => {
+    // A label that is an element would stringify to "[object Object]" for
+    // every such item, so only text labels serve as keys.
+    const textLabel = typeof it.label === 'string' || typeof it.label === 'number' ? it.label : null;
+    const key = it.id || it.key || textLabel || i;
 
     if (it.divider || it.separator) {
       return <BaseMenu.Separator key={`sep-${key}-${i}`} className="h-px bg-line my-[4px]" />;
@@ -202,6 +231,23 @@ function renderItems(items, z, onActivate, anchored = false) {
   });
 }
 
+export interface MenuProps {
+  trigger?: ReactElement;
+  items?: MenuItems;
+  open?: boolean;
+  /** A rect, an element, or a virtual element: anything with getBoundingClientRect. */
+  anchor?: DOMRect | { getBoundingClientRect(): DOMRect } | null;
+  onClose?: () => void;
+  zIndex?: number;
+  side?: 'top' | 'bottom' | 'left' | 'right';
+  align?: 'start' | 'center' | 'end';
+  sideOffset?: number;
+  width?: number;
+  ariaLabel?: string;
+  tooltip?: ReactNode;
+  onOpenChange?: (open: boolean, details?: OpenChangeDetails) => void;
+}
+
 export function Menu({
   // Trigger mode: a React element Base UI composes onto (merges
   // onClick/aria/ref). Omit for anchored mode.
@@ -217,7 +263,7 @@ export function Menu({
   // Min width of the popup (px). Items can still push it wider.
   width = 200,
   // z-index of the positioner. Default sits above default-layer modals
-  // (Modal.jsx `default` layer is 80) so a kebab inside a modal stacks
+  // (Modal.tsx `default` layer is 80) so a kebab inside a modal stacks
   // over the modal chrome. Bump for menus inside system-layer modals.
   zIndex = 95,
   ariaLabel,
@@ -232,7 +278,7 @@ export function Menu({
   // Convenience for anchored callers: fired whenever Base UI requests a
   // close (Escape, outside-click, item activation).
   onClose,
-}) {
+}: MenuProps) {
   const controlled = open !== undefined;
 
   // Anchored mode = controlled open against a trigger we don't own (the
@@ -257,7 +303,7 @@ export function Menu({
   const rootProps = controlled
     ? {
         open,
-        onOpenChange: (next, details) => {
+        onOpenChange: (next: boolean, details?: OpenChangeDetails) => {
           onOpenChange?.(next, details);
           // Critical: do NOT close an anchored menu on Base UI's own
           // signal. With no trigger, Base UI's focus/hover-out heuristics
@@ -267,14 +313,14 @@ export function Menu({
           if (!next && !anchoredMode) onClose?.();
         },
       }
-    : { open: menuOpen, onOpenChange: (next) => setMenuOpen(next) };
+    : { open: menuOpen, onOpenChange: (next: boolean) => setMenuOpen(next) };
 
   // Normalise the anchor into a virtual element Base UI/Floating UI
   // accepts. A raw DOMRect has no `getBoundingClientRect`, so wrap it;
   // an element or existing virtual element passes through untouched.
   const anchorEl = useMemo(() => {
     if (!anchor) return undefined;
-    if (typeof anchor.getBoundingClientRect === 'function') return anchor;
+    if ('getBoundingClientRect' in anchor) return anchor;
     return { getBoundingClientRect: () => anchor };
   }, [anchor]);
 
@@ -282,7 +328,7 @@ export function Menu({
   // listener is fine here (unlike mouse events — see the overlay below).
   useEffect(() => {
     if (!anchoredMode || !open) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') onClose?.(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose?.(); };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
   }, [anchoredMode, open, onClose]);

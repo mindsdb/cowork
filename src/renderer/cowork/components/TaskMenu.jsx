@@ -2,7 +2,7 @@
 //   1. Sidebar RecentItem / pinned items (kebab click)
 //   2. Chat header (with extra Schedule + Turn into skill items)
 //
-// This is a thin wrapper over the shared <Menu> primitive (ui/Menu.jsx,
+// This is a thin wrapper over the shared <Menu> primitive (ui/Menu.tsx,
 // Base UI). It keeps the controlled `open` + `anchorRect` API the call
 // sites already use, and just translates this menu's props into the
 // primitive's item array — including the "Move to project" fly-out,
