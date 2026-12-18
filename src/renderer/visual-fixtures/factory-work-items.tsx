@@ -30,10 +30,11 @@ import { useWorkspacePanes } from '../cowork/factory/workspace/useWorkspacePanes
 import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRestore';
 import { activeView, initialWorkspace, workspaceReducer } from '../cowork/factory/workspace/workspaceModel';
 import { useTranslation } from '../lib/i18n';
+import type { PageSave } from '../cowork/factory/library/pages';
 import {
-  FACTORY_START_PREFILL_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH, type StartPrefill, type TraySendList, type WorkItemEventsPage,
+  FACTORY_START_PREFILL_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH, type SessionEventsPage, type StartPrefill, type TraySendList,
+  type WorkItemEventsPage,
 } from '../../shared/factory-contract';
-import { SYNC_JOB_ID } from './factory-sample-ids';
 import { FINDING_ID, isScene, LOGIN_ID, PROJECT_ID, SCENE_REPOSITORY, sceneOf } from './factory-work-item-scenes';
 
 /* ENG-4813's work item page boards, drawn by the app's own parts in the
@@ -52,7 +53,11 @@ import { FINDING_ID, isScene, LOGIN_ID, PROJECT_ID, SCENE_REPOSITORY, sceneOf } 
    board's clock only when the page's clock is fixed at 11:02 AM on Tue
    1 Dec 2026 (11:14 AM for rerun, and 11:02 AM on Tue 15 Dec 2026 for
    library). The capture opens the More menu, the Due calendar and the
-   Activity view, and folds the side bar's groups the board folds. */
+   Activity view, and folds the side bar's groups the board folds.
+   The wi- scenes draw ENG-5776's boards on the flaky login test's page at
+   11:02 AM on Tue 1 Dec 2026, with Build's terminal or Review's chat. A
+   version the page saves of a note lands in `window.fixtureSaves`, in the
+   order it came, and the note reads as that version from then on. */
 
 const params = new URLSearchParams(window.location.search);
 const sceneName = params.get('scene');
@@ -86,7 +91,25 @@ const CONNECTIONS: ConnectorConnection[] = [
 
 const answer = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 const unanswered = new Set<string>();
-window.fetch = (input: RequestInfo | URL) => {
+/* Each version the page saves, as the versions route took it, with its page. */
+interface FixtureSave extends PageSave {
+  page_id: string;
+}
+const fixtureSaves: FixtureSave[] = [];
+Object.assign(window, { fixtureSaves });
+/* A saved version of a note, which the page and its versions read from then on. */
+function savedPage(pageId: string) {
+  const page = scene.pages.find(candidate => candidate.page_id === pageId);
+  const saves = fixtureSaves.filter(save => save.page_id === pageId);
+  const last = saves.at(-1);
+  if (!page || !last) return page;
+  const version = page.version + saves.length;
+  return { ...page, body_markdown: last.body_markdown, version, head_version: version };
+}
+const codingRoute = /\/coding\/sessions\/([^/]+)(\/events)?$/;
+const sessionEventsRoute = /\/factory\/sessions\/([^/]+)\/events$/;
+const versionsRoute = /\/factory\/library\/pages\/([^/]+)\/versions(?:\/(\d+))?$/;
+window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const path = url.pathname;
   if (sceneName === 'plan-handoff') {
@@ -102,7 +125,7 @@ window.fetch = (input: RequestInfo | URL) => {
     }
   }
   if (path.endsWith('/factory/state')) return answer(scene.snapshot);
-  if (path.endsWith(`/factory/work-items/${SYNC_JOB_ID}/events`)) {
+  if (path.endsWith(`/factory/work-items/${scene.workItemId}/events`)) {
     const after = Number(url.searchParams.get('after') ?? 0);
     const events: WorkItemEventsPage = { items: scene.events.filter(row => row.seq > after), as_of_seq: 40, epoch: scene.snapshot.epoch,
       more: false };
@@ -112,7 +135,7 @@ window.fetch = (input: RequestInfo | URL) => {
     return answer({ items: [], as_of_seq: 40, epoch: scene.snapshot.epoch, more: false } satisfies WorkItemEventsPage);
   }
   if (path === FACTORY_TRAY_SENDS_PATH && url.searchParams.has('work_item_id')) {
-    return answer({ sends: url.searchParams.get('work_item_id') === SYNC_JOB_ID ? scene.sends : [] } satisfies TraySendList);
+    return answer({ sends: url.searchParams.get('work_item_id') === scene.workItemId ? scene.sends : [] } satisfies TraySendList);
   }
   /* The tray of the Library page the scene opens: its notes and its sends. */
   if (path === FACTORY_TRAY_NOTES_PATH && scene.tray) return answer(scene.tray);
@@ -121,13 +144,30 @@ window.fetch = (input: RequestInfo | URL) => {
   }
   /* No work item was a to-do with comments. */
   if (/\/factory\/work-items\/[^/]+\/comments$/.test(path)) return answer({ comments: [] });
+  /* The current agent's chat, and an engine agent's Code task. */
+  const chat = sessionEventsRoute.exec(path);
+  if (chat) {
+    const items = scene.chatEvents.filter(row => row.session_id === decodeURIComponent(chat[1]));
+    return answer({ items, as_of_seq: items.at(-1)?.seq ?? 0, epoch: 1, more: false } satisfies SessionEventsPage);
+  }
+  const coding = codingRoute.exec(path);
+  if (coding && scene.coding?.session.id === decodeURIComponent(coding[1])) {
+    const { session, events } = scene.coding;
+    return coding[2] ? answer({ items: events, next_seq: events.length }) : answer(session);
+  }
   if (path.endsWith('/factory/library/pages')) return answer({ pages: scene.pages });
   if (path.endsWith('/factory/library/preferences')) return answer(defaultPreferences);
   const page = scene.pages.find(candidate => path.endsWith('/factory/library/pages/' + candidate.page_id));
-  if (page) return answer(page);
+  if (page) return answer(savedPage(page.page_id));
   if (/\/factory\/library\/pages\/[^/]+\/read$/.test(path)) return answer({});
+  /* A version the page saves: the recorder keeps it, and it is the head from then on. */
+  const versions = versionsRoute.exec(path);
+  if (versions && init?.method === 'POST') {
+    const save: FixtureSave = { ...JSON.parse(String(init.body)) as PageSave, page_id: decodeURIComponent(versions[1]) };
+    fixtureSaves.push(save);
+    return answer({ page_id: save.page_id, version: savedPage(save.page_id)?.version ?? 1, concurrent_with: null }, 201);
+  }
   /* The versions of the page the scene's versions name: the sync job's description, or the library scene's finding. */
-  const versions = /\/factory\/library\/pages\/([^/]+)\/versions(?:\/(\d+))?$/.exec(path);
   const pageVersions = versions ? scene.versions.filter(row => row.page_id === versions[1]) : [];
   if (versions && pageVersions.length > 0) {
     if (versions[2] === undefined) return answer({ versions: pageVersions });
@@ -165,11 +205,12 @@ window.EventSource = class extends EventTarget {
   close() { clearTimeout(this.timer); }
 } as unknown as typeof EventSource;
 
-/* The sync job's page, the work items list for R12, or the finding for ENG-5501. */
+/* The scene's work item's page, the work items list for R12, or the finding for ENG-5501. */
 function sceneLayout() {
+  const title = scene.snapshot.work_items.find(item => item.id === scene.workItemId)?.title;
   const route = sceneName === 'project' ? { kind: 'inbox' as const }
     : sceneName === 'library' ? { kind: 'page' as const, id: FINDING_ID, workItemId: LOGIN_ID }
-    : { kind: 'workItem' as const, id: SYNC_JOB_ID, title: 'Add retry to the sync job' };
+    : { kind: 'workItem' as const, id: scene.workItemId, title };
   return workspaceReducer(initialWorkspace(), { type: 'open', route, options: {} });
 }
 

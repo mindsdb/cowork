@@ -17,7 +17,7 @@ import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
 import { useWorkspaceItems } from '../workspace/useWorkspaceItems';
 import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
 import { LibraryPage, type OpenLibraryTab } from '../library/LibraryPage';
-import type { PageSummary } from '../library/pages';
+import type { PageSummary, PageVersion } from '../library/pages';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { askProjectionKey, type AskProposal, type AskQuestion, type FactoryAsk } from '../asks/types';
 import { factoryCountsOf, waitingCoordinatorProject } from '../workspace/counts';
@@ -151,6 +151,21 @@ function requestRow(text: string | RegExp): HTMLElement {
 const findRequestRow = (text: string | RegExp) => waitFor(() => requestRow(text));
 /* The words of the app's open hints (Tooltip), which Base UI draws in a portal. */
 const hints = () => Array.from(document.querySelectorAll('[data-side]'), element => element.textContent ?? '');
+/* Opens the work item page's Answer, which shows the current agent's open
+   asks in a popover under the stage row while that agent asks, each as its
+   full card (AskCardsInFull), and returns queries inside the popover.
+   `stage` is the agent's stage, which names it. */
+async function openAnswers(stage = 'Build') {
+  const row = await screen.findByRole('region', { name: 'Stage' });
+  await userEvent.click(await within(row).findByRole('button', { name: /^Answer/ }));
+  return within(await screen.findByRole('dialog', { name: `What ${stage} asks` }));
+}
+/* The full card in the open Answer popover whose heading says `question`,
+   as queries inside it. The card holds all that a row's Details held. */
+function answerCard(question: string | RegExp) {
+  const answers = within(screen.getByRole('dialog', { name: /^What .+ asks$/ }));
+  return within(answers.getByRole('heading', { name: question }).closest<HTMLElement>('[data-factory-ask]')!);
+}
 
 /* Sets the Work items list's "Rules to review" chip from its filter menu. */
 async function filterRules() {
@@ -578,17 +593,30 @@ describe('the side bar', () => {
     let version = 1;
     const fetch = vi.mocked(authFetch);
     const original = fetch.getMockImplementation()!;
+    /* Each version builds on the one before it, so Overview's open document
+       takes a newer version in by itself (followsNewer). */
+    const saved = (number: number): PageVersion => ({ page_id: 'note-2', version: number, sha256: 'sha-' + number,
+      base_version: number > 1 ? number - 1 : null, actor: { kind: 'user', id: 'owner' }, summary: null, restored_from: null,
+      created_at: '2026-12-04T11:00:00Z' });
     fetch.mockImplementation(async (url, init) => {
       if (url.endsWith('/factory/library/pages/note-2')) {
         return json({ page_id: 'note-2', kind: 'note', project_id: 'p1', version, head_version: version,
           file_state: 'ok', body_markdown: 'Description version ' + version });
       }
+      if (url.endsWith('/factory/library/pages/note-2/versions')) {
+        return json({ versions: Array.from({ length: version }, (_, index) => saved(version - index)) });
+      }
+      const number = url.match(/\/factory\/library\/pages\/note-2\/versions\/(\d+)$/)?.[1];
+      if (number) return json({ ...saved(Number(number)), body_markdown: 'Description version ' + number });
       return original(url, init);
     });
     render(<Window />);
     await openStream();
     await userEvent.click(within(group('In progress')).getByRole('button', { name: /B runs/ }));
-    expect(await screen.findByText('Description version 1')).toBeInTheDocument();
+    /* Overview's document is the note open for typing. */
+    const overview = () => screen.getByRole('tabpanel', { name: 'Overview' });
+    expect(await within(overview()).findByText('Description version 1')).toBeInTheDocument();
+    expect(await within(overview()).findByRole('textbox', { name: 'Markdown' })).toBeInTheDocument();
 
     const snapshotReads = () => fetch.mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
     const previousReads = snapshotReads();
@@ -607,7 +635,9 @@ describe('the side bar', () => {
       Stream.instances[0].dispatchEvent(new Event('factory-state-changed'));
       await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
     });
-    expect(screen.getByText('Description version 2')).toBeInTheDocument();
+    /* The note's read, then its versions' reads, before the document takes version 2. */
+    await act(async () => { await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS); });
+    expect(within(overview()).getByText('Description version 2')).toBeInTheDocument();
     expect(Stream.instances).toHaveLength(1);
   });
 
@@ -919,12 +949,13 @@ describe('the side bar', () => {
     await openStream();
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
-    const details = await openDetails(/Merge conflict/);
-    expect(await screen.findByText('src/auth.ts')).toBeVisible();
-    expect(screen.getByText('auth')).toBeVisible();
-    expect(details.getByText(/(^|· )A asks$/)).toBeVisible();
-    expect(screen.getByText(/<<<<<<< HEAD/)).toHaveTextContent('left ======= right');
-    const choice = screen.getByRole('button', { name: 'part b' });
+    await openAnswers();
+    const card = answerCard('Merge conflict');
+    expect(await card.findByText('src/auth.ts')).toBeVisible();
+    expect(card.getByText('auth')).toBeVisible();
+    expect(card.getByText(/(^|· )A asks$/)).toBeVisible();
+    expect(card.getByText(/<<<<<<< HEAD/)).toHaveTextContent('left ======= right');
+    const choice = card.getByRole('button', { name: 'part b' });
     await waitFor(() => expect(choice).toBeEnabled());
     await userEvent.click(choice);
     await waitFor(() => expect(screen.queryByRole('button', { name: 'part b' })).toBeNull());
@@ -949,8 +980,8 @@ describe('the side bar', () => {
     await openStream();
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
-    await openDetails(/Which database\?/);
-    const choice = await screen.findByRole('button', { name: 'Postgres' });
+    await openAnswers();
+    const choice = answerCard('Anton asks: Which database?').getByRole('button', { name: 'Postgres' });
     await waitFor(() => expect(choice).toBeEnabled());
     await userEvent.click(choice);
     await waitFor(() => expect(submitAnswer).toHaveBeenCalledOnce());
@@ -1082,14 +1113,16 @@ describe('the side bar', () => {
     await openStream();
     fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
     /* A hosted agent, Claude Code's or a Codex tab's, opens on its page above
-       its Terminal; the engine's ask stays on the work item's page. */
+       its Terminal; the engine's ask stays on the work item's page, as its
+       card in the open Answer. */
     if (harness !== 'codex_engine') {
       expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'agent', sessionId: 'b1', workItemId: workItemUuid(2), notification: target });
       /* The Inbox's own view stays on its list. */
       expect(screen.getByRole('tablist', { name: 'Work items' })).toBeVisible();
     } else {
       expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'item', id: workItemUuid(2), notification: target });
-      expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();
+      await screen.findByRole('dialog', { name: 'What Build asks' });
+      expect(answerCard('Run this check?').getByRole('region', { name: 'Build · Permission' })).toBeVisible();
     }
   });
 
@@ -1732,9 +1765,9 @@ describe('Work items and the work item page', () => {
   });
 
   it.each([
-    ['Allow once', 'allow_once', 'Allowed once by you', 'Allowed once'],
-    ['Deny', 'deny', 'Denied by you', 'Denied'],
-  ])('answers %s on the work item, and the answered ask leaves the page for its History', async (label, decision, outcome, answered) => {
+    ['Allow once', 'allow_once', 'Allowed once by you'],
+    ['Deny', 'deny', 'Denied by you'],
+  ])('answers %s on the work item, and the answered ask leaves the page', async (label, decision, outcome) => {
     state.open_asks = [commandAsk(), ask('ask-b', {
       work_item_id: workItemUuid(2), session_id: 'a1', harness: 'claude_code', summary: 'Another work item',
     }), ask('wrong-project', {
@@ -1751,23 +1784,24 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    const row = await page.findByRole('group', { name: /touch probe\.txt/ });
-    expect(page.queryByText('Another work item')).toBeNull();
-    expect(page.queryByText('Another project')).toBeNull();
-    await userEvent.click(within(row).getByRole('button', { name: label }));
+    const answers = await openAnswers();
+    const card = answerCard(/touch probe\.txt/);
+    for (const other of [page, answers]) {
+      expect(other.queryByText('Another work item')).toBeNull();
+      expect(other.queryByText('Another project')).toBeNull();
+    }
+    await userEvent.click(card.getByRole('button', { name: label }));
     expect(fetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/ask-a/answer', expect.objectContaining({
       method: 'POST', body: JSON.stringify({ decision }),
     }));
-    expect(await within(row).findByText('Sent')).toBeVisible();
+    /* The card's line says the answer is sent. */
+    expect(await card.findByText('Build · Sent')).toBeVisible();
     await frame({ ...state, as_of_seq: 41, open_asks: [] }, 'ask.answered', {
       ask_id: 'ask-a', opened_seq: 37, answered_in: 'inbox', decision,
     });
-    /* The answered ask leaves the work item page for its History. */
-    await waitFor(() => expect(page.queryByRole('group', { name: /touch probe\.txt/ })).toBeNull());
+    /* The answered ask leaves the work item page. */
+    await waitFor(() => expect(screen.queryByRole('heading', { name: /touch probe\.txt/ })).toBeNull());
     expect(page.queryByText(new RegExp(`· ${outcome}$`))).toBeNull();
-    await userEvent.click(page.getByRole('tab', { name: /^History/ }));
-    const history = page.getByRole('region', { name: 'Your answers on this work item' });
-    expect(await within(history).findByRole('listitem')).toHaveTextContent(answered);
   });
 
   it('keeps the Start proposal, agent question and incoming Claude permission on the same work item', async () => {
@@ -1791,12 +1825,13 @@ describe('Work items and the work item page', () => {
     const prior = reads();
     const permission = commandAsk();
     await frame({ ...state, as_of_seq: 41, open_asks: [proposal, question, permission] }, 'ask.opened', permission);
-    expect(await page.findByRole('group', { name: /touch probe\.txt/ })).toBeVisible();
-    expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
-    expect(page.getByRole('region', { name: 'Plan' })).toBeVisible();
+    /* A's own permission puts the work item's asks behind Answer. */
+    const answers = await openAnswers();
+    expect(answerCard(/touch probe\.txt/).getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
+    expect(answers.getByRole('region', { name: 'Plan' })).toBeVisible();
     expect(reads()).toBe(prior + 1);
     expect(Stream.instances).toHaveLength(1);
-    expect((await openDetails(/Which task comes first\?$/)).getByRole('button', { name: 'Run tests' })).toBeEnabled();
+    expect(answerCard('Which task comes first?').getByRole('button', { name: 'Run tests' })).toBeEnabled();
   });
 
   it('keeps a Terminal receipt while another route is open and shares one snapshot read per ask event', async () => {
@@ -1822,10 +1857,11 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    expect(await page.findByRole('button', { name: 'Allow once' })).toBeEnabled();
+    const answers = await openAnswers();
+    expect(answers.getByRole('button', { name: 'Allow once' })).toBeEnabled();
     act(() => Stream.instances[0].onerror?.());
     expect(page.getByText(/^Reconnecting… as .+ Answers wait until Cowork reconnects\.$/)).toBeVisible();
-    expect(page.getByRole('button', { name: 'Allow once' })).toBeDisabled();
+    expect(answers.getByRole('button', { name: 'Allow once' })).toBeDisabled();
   });
 
   /* The open asks' cards sit in the right half on every view, once. The
@@ -1855,9 +1891,9 @@ describe('Work items and the work item page', () => {
       .filter(text => text?.includes('ended without a hand-off'))).toEqual(['Review ended without a hand-off']);
     expect(within(view).queryByRole('button', { name: 'Run again' })).toBeNull();
     expect(within(view).queryByRole('group', { name: /Which task comes first\?/ })).toBeNull();
-    const right = page.getByRole('region', { name: 'What waits on you' });
-    expect(within(right).getByRole('button', { name: 'Run again' })).toBeVisible();
-    expect(within(right).getAllByRole('group', { name: /Which task comes first\?/ })).toHaveLength(1);
+    /* The stage row holds the open asks on every tab. */
+    expect(page.getByRole('button', { name: 'Run again' })).toBeVisible();
+    expect(page.getAllByRole('group', { name: /Which task comes first\?/ })).toHaveLength(1);
     await userEvent.click(page.getByRole('tab', { name: 'Overview' }));
     expect(page.getAllByRole('button', { name: 'Run again' })).toHaveLength(1);
   });
@@ -1873,29 +1909,36 @@ describe('Work items and the work item page', () => {
     render(<InboxWithAgentTabs />, { wrapper: ToastProvider });
     await openStream();
     const page = await openFirstItem();
-    await userEvent.click(await page.findByRole('button', { name: 'Open Terminal' }));
-    expect(await screen.findByTestId('terminal')).toHaveTextContent('a1');
+    /* The agent's tab takes the work item page's place, and its Terminal is
+       the one shown. A work item page shows a Terminal of its own, in its
+       session window. */
+    async function agentTab() {
+      await waitFor(() => expect(screen.queryByRole('article', { name: 'A asks' })).toBeNull());
+      expect(screen.getByTestId('terminal')).toHaveTextContent('a1');
+    }
+    await userEvent.click((await openAnswers()).getByRole('button', { name: 'Open Terminal' }));
+    await agentTab();
     const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
     await userEvent.click(sidebar.getByRole('button', { name: /B runs/ }));
-    expect(screen.queryByTestId('terminal')).toBeNull();
     expect(page.getByRole('heading', { name: 'B runs' })).toBeVisible();
+    expect(page.getByRole('article', { name: 'B runs' })).toContainElement(screen.getByTestId('terminal'));
     await openFirstItem();
-    await userEvent.click(page.getByRole('button', { name: 'Open Terminal' }));
-    expect(await screen.findByTestId('terminal')).toHaveTextContent('a1');
+    await userEvent.click((await openAnswers()).getByRole('button', { name: 'Open Terminal' }));
+    await agentTab();
     await frame({ ...state, as_of_seq: 41, open_asks: [] }, 'ask.answered', {
       ask_id: 'ask-a', opened_seq: 37, answered_in: 'tab',
     });
     await userEvent.click(sidebar.getByRole('button', { name: /A asks/ }));
-    expect(screen.queryByTestId('terminal')).toBeNull();
     expect(await page.findByRole('heading', { name: 'A asks' })).toBeVisible();
-    expect(page.queryByRole('group', { name: /touch probe\.txt/ })).toBeNull();
-    expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
+    expect(page.getByRole('article', { name: 'A asks' })).toContainElement(screen.getByTestId('terminal'));
+    expect(screen.queryByRole('group', { name: /touch probe\.txt/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
     expect(vi.mocked(authFetch).mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
   });
 
   it.each([
-    ['fix_plan', 'Plan approval Review’s fix plan is ready', 'Approve fix plan'],
-    ['verify', 'Plan approval Review’s plan is ready', 'Approve plan'],
+    ['fix_plan', 'Approve Review’s fix plan?', 'Approve fix plan'],
+    ['verify', 'Approve Review’s plan?', 'Approve plan'],
   ])("names Review's own plan on its work item's page by the step Review is at (%s)", async (step, name, approve) => {
     state.work_items[0] = { ...state.work_items[0], flow_step: 'review', agent_step: step };
     state.sessions[0] = { ...state.sessions[0], flow_agent: 'review', name: 'review-1' };
@@ -1905,9 +1948,11 @@ describe('Work items and the work item page', () => {
     })];
     render(<Window />);
     await openStream();
-    const page = await openFirstItem();
-    const row = await page.findByRole('group', { name });
-    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual([approve + 'Ctrl↵', 'Details']);
+    await openFirstItem();
+    await openAnswers('Review');
+    const card = answerCard(name);
+    expect(card.getByRole('region', { name: 'Plan approval' })).toHaveTextContent('Handle the empty header');
+    expect(card.getByRole('button', { name: approve })).toHaveTextContent(approve + 'Ctrl↵');
   });
 
   it("gives the work item's Fix plan step to its newest Review alone, so an older Review's plan reads as a plan", async () => {
@@ -1927,7 +1972,7 @@ describe('Work items and the work item page', () => {
     expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
   });
 
-  it("shows Build's own plan and question as rows beside an outside edit's card on its work item's page", async () => {
+  it("shows Build's own plan and question as cards behind Answer, and an outside edit's card on its work item's page", async () => {
     const hook: Partial<FactoryAsk> = { source: 'hook', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1),
       handoff: null, answerable_in: ['inbox', 'tab'] };
     state.open_asks = [
@@ -1942,10 +1987,16 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    const plan = await page.findByRole('group', { name: 'Plan approval Build’s plan is ready' });
-    expect(within(plan).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve build planCtrl↵', 'Details']);
-    const question = page.getByRole('group', { name: /Which parser\?$/ });
-    expect(within(question).getAllByRole('button').map(button => button.textContent)).toEqual(['Streaming', 'Batch', 'Details']);
+    const answers = await openAnswers();
+    expect(answers.queryByRole('region', { name: /waiting on you/ })).toBeNull();
+    const plan = answerCard('Approve Build’s plan?');
+    expect(plan.getByRole('region', { name: 'Plan approval' })).toHaveTextContent('Retry the sync job');
+    expect(plan.getByRole('button', { name: 'Approve build plan' })).toHaveTextContent('Approve build planCtrl↵');
+    const question = answerCard('Which parser?');
+    expect(within(question.getByRole('group', { name: 'Which parser?' })).getAllByRole('button').map(button => button.textContent))
+      .toEqual(['Streaming', 'Batch']);
+    expect(question.getByRole('textbox', { name: 'Your answer' })).toBeEnabled();
+    expect(question.getByRole('button', { name: 'Send answer' })).toBeVisible();
     expect(page.getByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
     expect(page.getByRole('button', { name: 'Keep' })).toBeEnabled();
   });
@@ -1957,11 +2008,11 @@ describe('Work items and the work item page', () => {
     })];
     render(<Window />);
     await openStream();
-    const page = await openFirstItem();
-    expect(await page.findByRole('group', { name: /Which branch\?$/ })).toBeVisible();
-    expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
-    expect(page.queryByRole('button', { name: 'Send answer' })).toBeNull();
-    expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
+    await openFirstItem();
+    await openAnswers();
+    expect(answerCard('Which branch?').getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
   });
 
   /* An AskUserQuestion whose multi-select option label holds ", " is one the
@@ -1979,9 +2030,9 @@ describe('Work items and the work item page', () => {
     await openStream();
     const line = () => document.querySelector(`[data-factory-inbox-sidebar] [data-work-item-id="${workItemUuid(1)}"] [data-wait-line]`);
     await waitFor(() => expect(line()?.textContent).toBe('Which checks run?'));
-    const page = await openFirstItem();
-    expect(await page.findByRole('group', { name: /Which checks run\?$/ })).toBeVisible();
-    expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
+    await openFirstItem();
+    await openAnswers();
+    expect(answerCard('Which checks run?').getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
     expect(document.body).not.toHaveTextContent('AskUserQuestion');
     view.unmount();
     state.open_asks = [question([{ ...checks, text: '' }])];
@@ -2132,13 +2183,16 @@ describe('Work items and the work item page', () => {
     expect(within(main).getByRole('button', { name: 'Priority: High' })).toBeVisible();
     expect(within(main).getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
     expect(within(main).getByText('Feature · Engineering')).toBeVisible();
+    /* Overview's document is the note bare, with no card around it. */
     const description = within(main).getByRole('region', { name: 'Description' });
-    expect(description.closest('[role="group"]')).toHaveAccessibleName('Description');
+    expect(description.closest('[role="tabpanel"]')).toHaveAccessibleName('Overview');
+    expect(description.closest('[role="group"]')).toBeNull();
     expect(within(description).getByRole('heading', { name: 'Description' })).toHaveClass('sr-only');
-    /* The open asks lead the main column, above the agents. */
-    const rows = within(main).getByRole('region', { name: '1 waiting on you' });
-    expect(within(rows).getByRole('group', { name: /Run npm test\?$/ })).toBeVisible();
-    expect(rows.compareDocumentPosition(main.querySelector('.factory-wi-agents') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    /* The open asks wait behind the stage row's Answer, above the agents. */
+    const stage = within(main).getByRole('region', { name: 'Stage' });
+    expect(stage.compareDocumentPosition(main.querySelector('.factory-wi-agents') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect((await openAnswers()).queryByRole('region', { name: /waiting on you/ })).toBeNull();
+    expect(answerCard('Run npm test?').getByRole('region', { name: 'Build 2 · Permission' })).toBeVisible();
     expect(Array.from(main.querySelectorAll('.factory-group-bar__name'), bar => bar.textContent)).toEqual(['Needs you', 'Working', 'Idle', 'Ended']);
     const agents = Array.from(main.querySelectorAll<HTMLElement>('.factory-wi-agent'));
     expect(agents.map(row => row.querySelector('.factory-row__name')?.textContent)).toEqual(['Build', 'Build', 'Review', 'Debug']);
@@ -2347,7 +2401,9 @@ it('keeps a second Build’s name on its card while the first Build’s ask come
     const view = render(<Window />);
     await openStream();
     await userEvent.click(await within(screen.getByRole('main')).findByRole('button', { name: /^B runs/ }));
-    await waitFor(() => expect(document.querySelector('[data-factory-ask="two"]')).toHaveTextContent('Build 2'));
+    /* The second Build asks, so its card waits behind Answer and names it. */
+    await openAnswers();
+    expect(answerCard('Which task, two?').getByRole('region', { name: 'Build 2 · Question' })).toBeVisible();
     view.unmount();
     Stream.instances = [];
   }

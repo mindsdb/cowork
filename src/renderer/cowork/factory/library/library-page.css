@@ -270,3 +270,22 @@
   color: var(--ink-3);
   font-size: 12.5px;
 }
+
+/* A work item's Description shown in place (WorkItemDescription's
+   `inPlace`) draws its editor bare, as the Overview board draws the
+   document: no box, no surface of its own and no format toolbar, with the
+   text on the column's left edge. Cmd-B and the editor's other shortcuts
+   still format the selection. The editor theme (markdownEditorTheme.ts)
+   sets the border, the surface and the padding with one class fewer, so
+   these win, and sets no display on the toolbar's panel. */
+.library-in-place .cm-editor {
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+.library-in-place .cm-editor .cm-panels-top {
+  display: none;
+}
+.library-in-place .cm-editor .cm-content {
+  padding: 0;
+}

@@ -26,7 +26,7 @@ import { LibraryImageContext } from './pageImages';
 import { LibraryReader, readerTopLine, type LibraryPageText } from './LibraryReader';
 import { usePageImages } from './usePageImages';
 import {
-  claimPageEdit, finishPageEdit, holdsPageEditClaim, holdsRestorableDraft, PageEditSession, releasePageEdit,
+  claimPageEdit, finishPageEdit, holdsPageEditClaim, holdsRestorableDraft, PageEditSession, pageEditInUse, releasePageEdit,
   type PageEditHandle, type PageEditView,
 } from './PageEditor';
 import { relativePageTarget, type RelativePageTarget } from './relativePage';
@@ -191,11 +191,12 @@ function useEditWait(pageId: string) {
 
 /* The Library and the work-item description can both show the same note.
    Both claim its one edit and wait for an earlier closing save before
-   choosing the version to open. */
+   choosing the version to open. With `opensInPlace`, the page opens its
+   edit by itself (see the effect at the end). */
 function useEditOpening(
   pageId: string, page: PageDetail | null, retry: () => void, readOnlyReason: string | null,
   focusOnOpen: RefObject<boolean>, openEditor: (current: PageDetail, focus: boolean, claim: object) => void,
-  editing: { page: PageDetail; claim: object } | null,
+  editing: { page: PageDetail; claim: object } | null, opensInPlace = false,
 ) {
   /* The edit session registers as the page's one edit as it mounts, which
      runs before this, so the claim of the wait that opened it can go. */
@@ -245,6 +246,19 @@ function useEditOpening(
       settleEditWait(wait, current, current !== null && holdsRestorableDraft(current, wait.claim), focusOnOpen.current);
     });
   });
+  /* A page that opens in place opens in Edit once it has loaded, with no
+     press and without focus, so the user types into it with one click and
+     focus stays where it is. It never opens on a read-only file, and never
+     takes the edit from another view that has it open or is about to open
+     it: the draft look above, or an Edit pressed elsewhere. It looks at each
+     render, so it opens once that edit has closed and the page draws again. */
+  useEffect(() => {
+    if (!opensInPlace || !page || editing || readOnlyReason !== null || pageEditInUse(page.page_id)) return;
+    const wait = editWait.begin(page.page_id);
+    void pageToEdit(page, retry, wait.controller.signal).then(current => {
+      settleEditWait(wait, current, holdsPageEditClaim(page.page_id, wait.claim), false);
+    });
+  });
   return startEditing;
 }
 
@@ -287,7 +301,28 @@ export interface LibraryTabTarget {
 
 export type OpenLibraryTab = (page: LibraryTabTarget, otherPane: boolean, detail?: PageDetail) => void;
 
-interface WorkItemDescriptionProps {
+type WorkItemDescriptionProps = DescriptionProps & (
+  | {
+    inPlace?: false;
+    /* Draws the Description inside a card of the host's. The card's head
+       shows `editLink`, which opens and closes the same edit as the
+       caption's link. */
+    frame?: (parts: DescriptionFrame) => ReactNode;
+  }
+  | {
+    /* Shows the note as a document open for typing, as the work item's
+       Overview does: the editor opens once the note has loaded, without
+       focus, so a click anywhere in it places the caret. It has no caption,
+       no Edit or Done and no format toolbar, and draws no card. A change
+       saves after IN_PLACE_IDLE_MS, and a newer version takes the editor's
+       place by itself while nothing is unsaved (PageEditSession's
+       followsNewer). A read-only file stays in Read, with its line. */
+    inPlace: true;
+    frame?: never;
+  }
+);
+
+interface DescriptionProps {
   notesPageId: string;
   fileRead?: number;
   onOpenPage?: OpenLibraryTab;
@@ -303,10 +338,9 @@ interface WorkItemDescriptionProps {
   /* In Edit, the editor fills the height its container gives it, as the
      work item page's left half does. Read keeps its own height. */
   fill?: boolean;
-  /* Draws the Description inside a card of the host's. The card's head
-     shows `editLink`, which opens and closes the same edit as the
-     caption's link. */
-  frame?: (parts: DescriptionFrame) => ReactNode;
+  /* Opens the Versions panel each time it moves above 0, as the work item
+     page's More menu asks, on mount too; 0 opens nothing. */
+  versionsRequest?: number;
 }
 
 /* What a host's card around the Description draws: the head line's Edit or
@@ -317,6 +351,12 @@ export interface DescriptionFrame {
   editing: boolean;
 }
 
+/* How long after the last change an in-place Description saves itself.
+   Nothing on it saves by hand, no Done and no switch back to Read, so the
+   pause that ends a line saves it, and the Library and the agents read the
+   line a moment after the user stops typing, not two minutes later. */
+const IN_PLACE_IDLE_MS = 1500;
+
 export function WorkItemDescription(props: WorkItemDescriptionProps) {
   return <Description key={props.notesPageId} {...props} />;
 }
@@ -326,7 +366,7 @@ export function WorkItemDescription(props: WorkItemDescriptionProps) {
    refresh its History without replacing the user's draft. */
 function Description({
   notesPageId: pageId, fileRead, onOpenPage, navigationActive = true, visible = true, connected = true, agentsEdit = true, blockLabels,
-  fill = false, frame,
+  fill = false, frame, inPlace = false, versionsRequest = 0,
 }: WorkItemDescriptionProps) {
   const { t } = useTranslation('factoryLibrary');
   const { page, error, retry } = usePage(pageId, fileRead);
@@ -367,6 +407,11 @@ function Description({
   const files = usePageFileLines({ page, connected, onRestored: retry, focusHeading: () => box.current?.focus() });
   const [editing, setEditing] = useState<{ page: PageDetail; focus: boolean; claim: object } | null>(null);
   const [versions, setVersions] = useState(false);
+  const [versionsAsked, setVersionsAsked] = useState(0);
+  if (versionsRequest !== versionsAsked) {
+    setVersionsAsked(versionsRequest);
+    if (versionsRequest > 0) setVersions(true);
+  }
   const [diff, setDiff] = useState<{ before: number; after: number } | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const headLink = useRef<HTMLButtonElement>(null);
@@ -374,8 +419,10 @@ function Description({
   /* The link whose Done closed the edit, which takes focus back in Read:
      the caption's or the card head's. */
   const returnFocus = useRef<'caption' | 'head' | null>(null);
-  const focusOnOpen = useRef(navigationActive);
-  useLayoutEffect(() => { focusOnOpen.current = navigationActive; }, [navigationActive]);
+  /* An in-place Description opens its editor by itself, a restored draft's
+     too, so it never takes focus from the terminal beside it. */
+  const focusOnOpen = useRef(navigationActive && !inPlace);
+  useLayoutEffect(() => { focusOnOpen.current = navigationActive && !inPlace; }, [navigationActive, inPlace]);
   useLayoutEffect(() => {
     const back = returnFocus.current;
     if (!editing && back) {
@@ -388,7 +435,13 @@ function Description({
     setDiff(null);
     setEditing({ page: current, focus, claim });
   }
-  const startEditing = useEditOpening(pageId, page, retry, files.readOnlyReason, focusOnOpen, openEditor, editing);
+  /* An in-place Description opens its edit only while it shows, and leaves
+     it to the views that show meanwhile. It opens nothing after a failed
+     read until a read answers: an opening behind this window's own save
+     reads the page again, and a read that keeps failing would read again
+     at each render. */
+  const startEditing = useEditOpening(pageId, page, retry, files.readOnlyReason, focusOnOpen, openEditor, editing,
+    inPlace && visible && !error);
   function showReader() {
     setEditing(null);
     setDiff(null);
@@ -427,16 +480,22 @@ function Description({
         <div role="presentation" className={fills ? 'flex min-h-0 flex-1 flex-col' : undefined} onClick={edit ? undefined : clickBox}>
           <section ref={box} tabIndex={-1} aria-labelledby={headingId}
             className={(fills ? 'flex min-h-0 flex-1 flex-col ' : 'grid ')
-              + 'min-w-0 gap-2 rounded-sm font-body text-[13px] leading-[1.5] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'}>
+              + 'min-w-0 gap-2 rounded-sm font-body text-[13px] leading-[1.5] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+              + (inPlace ? ' library-in-place' : '')}>
             {files.confirmModal}
             <h2 id={headingId} className="sr-only">{t('description')}</h2>
             {files.lines}
             {linkError && <LoadError message={t('reader.' + linkError, { ns: 'factory' })} />}
             {error && <LoadError message={t('pageLoadError')} retry={retry} />}
+            {/* In place, the save line sits under the text, so a save after each
+                pause never moves the line the user types in. */}
             {edit ? <>
-              {edit.statusText}
+              {!inPlace && edit.statusText}
               <StatusRegion lines={edit.notices} linesClassName="grid gap-2" />
-              <div className={diff ? 'hidden' : fills ? 'flex min-h-32 flex-1 flex-col' : 'flex min-h-32 max-h-[60vh] flex-col'}>{edit.body}</div>
+              {/* In place, the editor grows with the text, so the side around it
+                  scrolls the whole document as one, with the cards under it. */}
+              <div className={diff ? 'hidden' : fills ? 'flex min-h-32 flex-1 flex-col' : inPlace ? 'flex min-h-32 flex-col' : 'flex min-h-32 max-h-[60vh] flex-col'}>{edit.body}</div>
+              {inPlace && edit.statusText}
               <StatusRegion lines={edit.afterBody} />
             </> : !diff && (page
               ? onOpenPage ? <LibraryImageContext.Provider value={pageImages}>
@@ -449,7 +508,7 @@ function Description({
               editBase={edit?.baseVersion} onClose={() => setDiff(null)} />}
           </section>
         </div>
-        {(page || edit) && <div className="flex flex-wrap items-baseline gap-x-1 font-body text-xs text-ink-3">
+        {!inPlace && (page || edit) && <div className="flex flex-wrap items-baseline gap-x-1 font-body text-xs text-ink-3">
           <span>{t(agentsEdit ? 'descriptionEdit.shared' : 'descriptionEdit.yours')} ·</span>
           <button type="button" ref={editButton} className={buttonClass} disabled={!edit && !!files.readOnlyReason}
             onClick={() => edit ? void done(edit, 'caption') : page && void startEditing(page)}>
@@ -466,6 +525,7 @@ function Description({
   }
   const body = editing ? <PageEditSession page={editing.page} headVersion={page?.version ?? editing.page.version}
     agent={null} writerSessionId={null} connected={connected} focusOnOpen={editing.focus} visible={visible} takesImages="note"
+    idleMs={inPlace ? IN_PLACE_IDLE_MS : undefined} followsNewer={inPlace}
     handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={showReader}>{layout}</PageEditSession> : layout(null);
   if (!frame) return body;
   /* The host's card draws in Read and in Edit alike, so switching keeps it

@@ -93,7 +93,6 @@
     "back": "Atrás",
     "forward": "Adelante",
     "closePane": "Cerrar la vista dividida",
-    "split": "Vista dividida",
     "otherPane": "Abrir un enlace en el otro panel",
     "toggleTerminal": "Mostrar u ocultar la terminal",
     "newTerminal": "Nueva pestaña de terminal",
@@ -455,12 +454,10 @@
     "failed": "No se pudo guardar la respuesta. Inténtalo de nuevo."
   },
   "workItemPage": {
-    "agentCount": "{count, plural, one {# agente} other {# agentes}}",
     "views": "Vistas del elemento de trabajo",
     "overview": "Resumen",
     "rightHalf": "Los agentes, los hallazgos y los detalles",
     "waits": "Lo que espera tu respuesta",
-    "cardsToggle": "Detalles",
     "findingsFailed": "No se pudieron cargar los hallazgos de este elemento de trabajo.",
     "descriptionFailed": "No se pudo cargar el historial de la descripción.",
     "loadError": "No se pudo cargar este elemento de trabajo.",
@@ -584,7 +581,6 @@
       "line": "Cierra el elemento de trabajo cuando quieras."
     },
     "signOff": {
-      "open": "Abrir el visto bueno de {agent}",
       "failed": "No se pudo abrir el visto bueno de {agent}.",
       "signedOff": "{agent} ya tiene tu visto bueno.",
       "notCurrent": "{agent} no es el agente actual de este elemento de trabajo.",
@@ -601,7 +597,9 @@
     "more": {
       "label": "Más opciones para este elemento de trabajo",
       "tooltip": "Más",
-      "combine": "Combinar con otro elemento de trabajo…"
+      "combine": "Combinar con otro elemento de trabajo…",
+      "versions": "Versiones de la página",
+      "endStage": "Terminar {agent}"
     },
     "account": {
       "line": "{repo} no tiene ninguna conexión de GitHub.",
@@ -621,6 +619,12 @@
     "planLine": {
       "approved": "{agent} aún no ha recibido tu aprobación de su plan.",
       "keepPlanning": "{agent} aún no ha recibido tu Seguir planificando."
+    },
+    "session": {
+      "none": "Aún no hay sesión."
+    },
+    "messages": {
+      "none": "Aún no hay sesión, así que no hay mensajes."
     }
   },
   "todoPage": {
@@ -824,5 +828,19 @@
     "clearFailed": "No se pudo quitar el recordatorio. Inténtalo de nuevo.",
     "closed": "No se pudo crear el recordatorio: {count, plural, one {{titles} está cerrado} other {{titles} están cerrados}}.",
     "outOfRange": "No se pudo crear el recordatorio: elige una hora entre ahora y dentro de un año."
+  },
+  "stageRow": {
+    "label": "Etapa",
+    "asks": "{stage} pregunta:",
+    "answer": "Responder",
+    "answersLabel": "Lo que pregunta {stage}",
+    "stepsOf": "Pasos de {stage}",
+    "doneSteps": "{count, plural, one {# paso} other {# pasos}}",
+    "doneStepsLabel": "{count, plural, one {# paso hecho} other {# pasos hechos}}",
+    "openAsk": "{step} te necesita. Abre las respuestas.",
+    "openSignOff": "{step} te necesita. Ve a la aprobación."
+  },
+  "session": {
+    "label": "Sesión de {agent}"
   }
 }
