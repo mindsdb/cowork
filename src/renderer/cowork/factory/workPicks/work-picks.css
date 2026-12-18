@@ -1,4 +1,4 @@
-.work-picks-pane > header, .work-picks-controls, .work-picks-switch {
+.work-picks-pane > header, .work-picks-controls {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -38,7 +38,6 @@
 .work-picks-default-row + .work-picks-default-row { border-top: 1px solid var(--surface-2); }
 .work-picks-default-row strong { color: var(--ink); font-weight: 600; }
 .work-picks-default-row p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.5; }
-.work-picks-switch { font-size: 12.5px; color: var(--ink-2); }
 .work-picks-error, .work-picks-default-row .work-picks-error { flex-basis: 100%; color: var(--danger); font-size: 12px; }
 .work-picks-copies { margin-top: 20px; padding: 2px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .work-picks-copies > h3 { margin: 14px 0 2px; color: var(--ink); font-size: 14px; font-weight: 600; }

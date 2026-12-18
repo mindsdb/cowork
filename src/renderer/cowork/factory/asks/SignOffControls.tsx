@@ -147,13 +147,18 @@ export interface HandOff {
  * build ⌘↵". With no pill, where the agent's own work goes on after its
  * Sign off, the primary stands alone in its own look. The words of the
  * quiet pair and the pill shorten with an ellipsis before the primary does
- * (ask-cards.css). `describedBy` names the line every button points at. */
-export function HandOffActions({ handOff: { revise, stopHere, picks, primary }, describedBy, className }: {
-  handOff: HandOff;
+ * (ask-cards.css). `describedBy` names the line every button points at.
+ * `reviseInstead` is what Revise does where its note waits elsewhere, as
+ * the row's Revise opens it in Details. Nothing shows with no hand-off. */
+export function HandOffActions({ handOff, describedBy, className, reviseInstead }: {
+  handOff: HandOff | null;
   describedBy?: string;
   className?: string;
+  reviseInstead?: Pick<ActionSpec, 'disabled' | 'onClick'>;
 }) {
-  const back = [revise, stopHere].filter((action): action is ActionSpec => action !== null);
+  if (!handOff) return null;
+  const { revise, stopHere, picks, primary } = handOff;
+  const back = [revise && { ...revise, ...reviseInstead }, stopHere].filter((action): action is ActionSpec => action !== null);
   const forward = <RowButton action={primary} primary describedBy={describedBy} />;
   return <div className={cn('factory-ask__handoff', className)}>
     {back.length > 0 && <>

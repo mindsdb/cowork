@@ -11,7 +11,7 @@ import { antonRefusalLine, LaunchRefusalNote } from '../launch/LaunchChecks';
 import { useOpenFactoryProjectKinds } from '../projectSettings/FactoryProjectSettings';
 import { DecisionTray } from '../../code/DecisionTray';
 import { effortLabel } from '../../code/reasoning';
-import { ActionBar, shortcutHint, type ActionBarProps } from '../../components/ui/ActionBar';
+import { ActionBar, shortcutHint, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { Textarea } from '../../components/ui/Input';
@@ -902,6 +902,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const suggestion = proposalShown && next?.suggestion;
   const suggester = suggestion ? <span className="factory-ask__suggester">
     {t('handoff.suggests', { agent: t('writers.' + suggestion.by, { ns: 'factoryLibrary' }) })}</span> : null;
+  const openedSeq = ask.opened_seq;
   /* The stages Stop here skips, on a sign-off whose `then` the sidecar sent,
      while the window can close its work item (stopHereSkips); none where
      it offers no Stop here. A Sign off that opens a next agent needs a list
@@ -941,8 +942,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const actions: ActionBarProps = {};
   /* A sign-off's buttons where `then` names what they lead to, which the
      card, its row and its Details draw in the hand-off's order
-     (HandOffActions). `actions` still holds them for the keys and the rest. */
+     (HandOffActions). `actions` still holds them for the keys and the rest.
+     Render tests `handOffShown`, never the actions, whose handlers read refs. */
   let handOff: HandOff | null = null;
+  let handOffShown = false;
   /* Whether the secondary action sends a sign-off back, or a Codex tab
      writer's plan with Keep planning, so the note box shows. */
   let sendsBack = false;
@@ -950,7 +953,6 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   let keepsPlanning = false;
   /* Whether the third action denies with a note, so the note box shows. */
   let deniesWithNote = false;
-  const openedSeq = ask.opened_seq;
   /* Every launch failure but go_check_unanswered comes after the go check
      wrote the go, and a first agent's go moves its work item to In progress.
      go_check_unanswered may come before it, so desktop main can't tell. */
@@ -1077,20 +1079,23 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       const draftMissing = handoff.flow_agent === 'start_work' && !ask.summary.trim();
       /* The primary names what Sign off leads to, such as Start build, and
          one click signs off and starts it (signOff). */
-      actions.primary = { label: signOffLabel(t, handoff.flow_agent, signOffThen), tooltip: signOffTooltip(t, handoff.flow_agent, signOffThen),
+      const primary: ActionSpec = { label: signOffLabel(t, handoff.flow_agent, signOffThen), tooltip: signOffTooltip(t, handoff.flow_agent, signOffThen),
         shortcut: 'Meta+Enter', disabled: !canAnswer || draftMissing, onClick: () => void signOff({ decision: 'sign_off', opened_seq: openedSeq }) };
+      actions.primary = primary;
       /* Send back shows where `then` names the stage it runs again, and is
          named for that stage, such as Revise plan. Without `then`, Plan and
          the agents that write code take it, as Send back. */
       const sendBackTo = signOffThen?.send_back_to ?? null;
-      if (signOffThen ? sendBackTo !== null : handoff.flow_agent === 'start_work' || writesCode(handoff.flow_agent)) {
-        sendsBack = true;
-        actions.secondary = { label: sendBackTo ? reviseLabel(t, sendBackTo) : t('handoff.sendBack'),
-          disabled: !canAnswer || (editingNote && (!note.trim() || noteTooLong)),
-          onClick: () => editingNote ? void send({ decision: 'send_back', opened_seq: openedSeq, note }) : setEditingNote(true) };
-      }
-      if (stopHereSkipped.length > 0) actions.tertiary = { label: t('handoff.stopHere.action'), disabled: !canAnswer, onClick: () => setStopping(true) };
-      if (signOffThen) handOff = { revise: actions.secondary ?? null, stopHere: actions.tertiary ?? null, picks: nextPicks, primary: actions.primary };
+      sendsBack = signOffThen ? sendBackTo !== null : handoff.flow_agent === 'start_work' || writesCode(handoff.flow_agent);
+      const revise: ActionSpec | null = sendsBack ? { label: sendBackTo ? reviseLabel(t, sendBackTo) : t('handoff.sendBack'),
+        disabled: !canAnswer || (editingNote && (!note.trim() || noteTooLong)),
+        onClick: () => editingNote ? void send({ decision: 'send_back', opened_seq: openedSeq, note }) : setEditingNote(true) } : null;
+      const stopHereAction: ActionSpec | null = stopHereSkipped.length > 0
+        ? { label: t('handoff.stopHere.action'), disabled: !canAnswer, onClick: () => setStopping(true) } : null;
+      actions.secondary = revise;
+      actions.tertiary = stopHereAction;
+      handOff = { revise, stopHere: stopHereAction, picks: nextPicks, primary };
+      handOffShown = signOffThen !== null;
     }
   }
 
@@ -1710,8 +1715,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       ? (resend ? <Button size="sm" onClick={() => { if (lastAnswer.current) answerAgain(lastAnswer.current); }}>{t('asks.rows.retry')}</Button>
         : !failedAnswer && !failedStart?.antonRefusal && <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>)
       : <>
-        {handOff ? <HandOffActions describedBy={describedBy}
-          handOff={{ ...handOff, revise: handOff.revise && { ...handOff.revise, disabled: !canAnswer, onClick: reviseInDetails } }} />
+        {handOffShown ? <HandOffActions handOff={handOff} describedBy={describedBy} reviseInstead={{ disabled: !canAnswer, onClick: reviseInDetails }} />
           : <AskRowActions actions={actions} primary={showPrimary} secondary={showSecondary} describedBy={describedBy} />}
         {rowChoices?.map(option => <Button key={option.label} size="sm" disabled={!canAnswer} title={option.description ?? undefined}
           aria-describedby={describedBy} onClick={() => void send({ answers: [{ index: 0, values: [optionValue(option)], text: null }] })}>{option.label}</Button>)}
@@ -1783,7 +1787,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
                 <div className="factory-ask__rest">{restContent}</div>
                 {answerBelow && <p className="factory-ask__answer-below">{t('asks.answerBelow')}</p>}
               </div>
-              {handOff ? <HandOffActions handOff={handOff} className="factory-ask-details__actions" /> : <DetailsActions actions={actions} />}
+              {handOffShown ? <HandOffActions handOff={handOff} className="factory-ask-details__actions" /> : <DetailsActions actions={actions} />}
             </>}
           </article>
         </div>
@@ -1811,7 +1815,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     <article {...cardIdentity} ref={cardElement} className={cardClass} tabIndex={-1}>
       <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
       <DecisionTray focusOnMount={false} label={endedSummary ?? label}
-        actions={folded ? undefined : handOff ? { leading: <HandOffActions handOff={handOff} /> } : actions}>
+        actions={folded ? undefined : handOffShown ? { leading: <HandOffActions handOff={handOff} /> } : actions}>
         <div className="factory-ask__body">
           {/* Folding a waiting plan draws its line, which takes the focus, as Escape's fold does. */}
           {(draftPr || linear) ? (linear || status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>

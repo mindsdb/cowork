@@ -23,6 +23,7 @@ import { Tooltip } from '../../components/ui/Tooltip';
 import { HarnessMenu } from '../harness/HarnessMenu';
 import { pathHarness, startHarnessAvailability, startPath, type StartPath } from '../harness/harnessOptions';
 import { holdsSuggestion, type SuggestedPick } from './suggestedPick';
+import './start-box.css';
 
 export const DEFAULT_START_PICK: FactoryStartPick = { model: null, effort: null, ultracode: false };
 
@@ -499,6 +500,10 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
   const context = settings ? 'settings' : running ? 'running' : 'start';
   const levels = effortLevels(pick, modelMeta, context, codexModels);
   const allowUltra = supportsUltracode(pick, levels, flexibleUltracode);
+  /* Ultracode is a switch after Effort. Settings' default picks keep it on
+     every Claude Code line, off where the effort can't take it; everywhere
+     else it shows only where the effort can. */
+  const ultraShown = settings === 'defaults' ? !engine && !tab && !anton : allowUltra;
   const effortValue = pick.effort ? effortLabel(pick.effort) : t('startBox.defaultEffort');
   const ultraLabel = (settings === 'kind' || harnessLocked) && pick.ultracode ? ' · ' + t('startBox.ultracode') : '';
   const suggestedPick = holdsSuggestion(pick, suggested);
@@ -559,11 +564,8 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
       items={[{ id: DEFAULT, label: t('startBox.defaultEffort'),
         aria: { role: 'menuitemradio', 'aria-checked': pick.effort === null }, onClick: () => changeEffort(null) },
         ...levels.map(effort => ({ id: effort, label: effortLabel(effort),
-          aria: { role: 'menuitemradio', 'aria-checked': effort === pick.effort }, onClick: () => changeEffort(effort) })),
-        ...(allowUltra && settings !== 'defaults' ? [{ separator: true }, { id: 'ultracode', label: t('startBox.ultracode'), keepOpen: true,
-          hint: pick.ultracode ? '✓' : undefined, aria: { role: 'menuitemcheckbox', 'aria-checked': pick.ultracode },
-          onClick: () => onChange({ ...pick, ultracode: !pick.ultracode }) }] : [])]} />}
-    {settings === 'defaults' && !engine && !tab && !anton && <label className="work-picks-switch">
+          aria: { role: 'menuitemradio', 'aria-checked': effort === pick.effort }, onClick: () => changeEffort(effort) }))]} />}
+    {ultraShown && <label className="factory-picks-switch">
       {t('startBox.ultracode')} <Switch size="sm" checked={pick.ultracode} disabled={modelEffortDisabled || !allowUltra}
         onCheckedChange={ultracode => onChange({ ...pick, ultracode })} />
     </label>}

@@ -41,17 +41,17 @@ function HarnessRows<Path extends HarnessPath>({ options, value, onChange }: Pic
       if (claude && versions?.claude.kind === 'not_installed') missing = t('launch.checks.cli_missing');
       if (row.path === 'codexOwn' && versions?.codex.kind === 'not_installed') missing = t('harnessMenu.codexMissing');
       const label = t(row.label);
+      /* A row shows its name and who pays. Its help, and a missing CLI, are
+         its tooltip, and a screen reader reads them as its description. */
+      const help = missing ? t(row.help) + '\n' + missing : t(row.help);
       return <Menu.RadioItem key={row.path} value={row.path} closeOnClick
-        className="harness-menu__row" label={label} aria-label={label} title={missing}
+        className="harness-menu__row" label={label} aria-label={label} title={help}
         aria-describedby={description + '-payer ' + description}>
         <span className="harness-menu__line">
           <span>{label}</span>
           <span className="harness-menu__payer" id={description + '-payer'}>{t(row.payer)}</span>
         </span>
-        <span id={description} className="harness-menu__details">
-          <span>{t(row.help)}</span>
-          {missing && <span className="sr-only">{missing}</span>}
-        </span>
+        <span id={description} className="sr-only">{help}</span>
       </Menu.RadioItem>;
     })}
   </Menu.RadioGroup>;

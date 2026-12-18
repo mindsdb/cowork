@@ -241,7 +241,7 @@ describe('StartPicks', () => {
     const row = within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
     expect(row).toHaveAttribute('aria-checked', 'true');
     expect(row).toHaveTextContent('your Claude plan');
-    expect(row).toHaveTextContent('Runs your own Claude Code in a terminal, on your own sign-in.');
+    expect(row).toHaveAttribute('title', 'Runs your own Claude Code in a terminal, on your own sign-in.');
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
     expect(screen.getByRole('menuitemradio', { name: 'Default effort' })).toHaveAttribute('aria-checked', 'true');
@@ -292,8 +292,7 @@ describe('a running agent’s picks (harnessLocked)', () => {
   it('names a Codex tab’s own sign-in, and offers it no Ultracode', async () => {
     const { container } = render(<StartPicks {...running} pick={{ harness: 'codex_tab', model: null, effort: 'xhigh', ultracode: false }} />);
     expect(container.querySelector('.harness-menu-trigger')).toHaveTextContent('Codex · your sign-in');
-    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
-    expect(screen.queryByRole('menuitemcheckbox', { name: 'Ultracode' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Ultracode' })).toBeNull();
   });
 
   /* A null model keeps the agent's own, so a pick can't go back to the
@@ -333,15 +332,27 @@ describe('a running agent’s picks (harnessLocked)', () => {
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveAccessibleDescription('Selected: Default effort');
   });
 
-  it('turns Ultracode on in the effort menu, and the pill reads “Xhigh · Ultracode”', async () => {
+  it('turns Ultracode on with its switch after Effort, and the pill reads “Xhigh · Ultracode”', async () => {
     const onChange = vi.fn();
     const pick = { harness: 'claude_code' as const, model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false };
     const { rerender } = render(<StartPicks {...running} pick={pick} onChange={onChange} />);
+    const ultracode = screen.getByRole('switch', { name: 'Ultracode' });
+    expect(ultracode).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('button', { name: 'Effort' }).compareDocumentPosition(ultracode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
-    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Ultracode' }));
+    expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(ultracode);
     expect(onChange).toHaveBeenLastCalledWith({ ...pick, ultracode: true });
     rerender(<StartPicks {...running} pick={{ ...pick, ultracode: true }} onChange={onChange} />);
+    expect(screen.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Xhigh · Ultracode$/);
+  });
+
+  it('turns the Ultracode switch off with the model and effort', () => {
+    render(<StartPicks {...running} disabled pick={{ harness: 'claude_code', model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true }} />);
+    expect(screen.getByRole('button', { name: 'Effort' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('turns the model and effort off while disabled, as a Codex tab’s are', () => {
@@ -364,7 +375,7 @@ describe("the user's own Codex", () => {
       .toEqual(['Claude · your sign-in', 'Claude · MindsHub', 'Codex · MindsHub', 'Codex · your sign-in', 'Anton']);
     const own = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
     expect(own).toHaveTextContent('your ChatGPT plan or key');
-    expect(own).toHaveTextContent('Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.');
+    expect(own).toHaveAttribute('title', 'Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.');
     await user.click(own);
     expect(onChange).toHaveBeenCalledExactlyOnceWith(tab);
   });
@@ -392,7 +403,7 @@ describe("the user's own Codex", () => {
     await user.click(screen.getByRole('button', { name: 'Effort' }));
     expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
       .toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max', 'Ultra']);
-    expect(screen.queryByRole('menuitemcheckbox', { name: 'Ultracode' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Ultracode' })).toBeNull();
     await user.click(screen.getByRole('menuitemradio', { name: 'Ultra' }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...tab, effort: 'ultra' });
   });

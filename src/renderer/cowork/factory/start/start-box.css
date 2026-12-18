@@ -286,6 +286,18 @@
   flex: none;
 }
 
+/* Ultracode's switch after the Effort pill (StartPicks), wherever the picks
+   show: its name, then the switch at size sm. */
+.factory-picks-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
 /* A project name wider than the Start box wraps inside its pill, which grows
    taller, over the pill's one line and fixed height above. A name that fits
    keeps one line at the pill's 30px. */
