@@ -263,3 +263,112 @@ describe('where an export started', () => {
     expect(mocks.reportDownloaded.mock.calls.map(([, info]) => info.exportFrom)).toEqual(['download_menu', 'download_menu']);
   });
 });
+
+// A copy kept from a page that is gone: this tab before a reload, or another tab.
+const keptFromAnotherPage = (extra = {}) => window.localStorage.setItem(`cowork.deckCopies.${DECK.id}`, JSON.stringify({
+  pptx: { format: 'pptx', status: 'running', prompt, before: 0, startedAt: Date.now(), chatId: 'chat-1', page: 'gone', ...extra },
+}));
+
+describe('a copy whose prompt never reached its chat', () => {
+  it('ends as Didn\'t finish after a reload lost the queue it was waiting in', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      keptFromAnotherPage();
+      render(<Page chat={[{ role: 'user', content: 'something else' }, { role: 'assistant', content: 'done' }]} startCopy={sendToChat()} />);
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+      expect(screen.getByRole('button', { name: /^Export/ })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await rows()).toEqual([
+      'PDFInstantSave', "PowerPointDidn't finishTry again", 'Google SlidesAbout a minuteMake',
+    ]);
+  });
+
+  it('keeps waiting while the chat still runs the turn it may be queued behind in another tab', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      keptFromAnotherPage();
+      render(<Page chat={[{ role: 'user', content: 'something else' }, { role: '_streaming' }]} startCopy={sendToChat()} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('isn\'t failed by a Stop of the turn it waits behind when Stop leaves it queued', async () => {
+    const startCopy = sendToChat();
+    render(<Page chat={[{ role: 'user', content: 'something else' }, { role: '_streaming' }]} startCopy={startCopy} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+    // Another tab's Stop: this tab's queue keeps the copy, which runs next.
+    await act(async () => {
+      reportTurnEnd(['chat-1'], { error: TURN_STOPPED });
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+    });
+    expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+  });
+});
+
+describe('a slow copy', () => {
+  it('stays Making… past ten minutes while its chat shows the turn running', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      keptFromAnotherPage({ startedAt: Date.now() - 11 * 60_000 });
+      render(<Page chat={[{ role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={sendToChat()} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('two picks at once', () => {
+  it('starts one copy when PowerPoint is picked while Google Slides checks Drive', async () => {
+    let answer;
+    mocks.fetchDatasources.mockImplementationOnce(async () => ({ connections: [{ engine: 'google_drive' }] }))
+      .mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const startCopy = sendToChat();
+    render(<Page chat={[]} startCopy={startCopy} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Google Slides/ }));
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^PowerPoint/ }));
+    await act(async () => { answer({ connections: [{ engine: 'google_drive' }] }); });
+    expect(startCopy).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+  });
+});
+
+describe('a copy offered on a later visit', () => {
+  it('stays Ready when the artifact list can\'t be read', async () => {
+    mocks.fetchArtifacts.mockRejectedValue(new Error('offline'));
+    window.localStorage.setItem(`cowork.deckCopies.${DECK.id}`, JSON.stringify({
+      pptx: { format: 'pptx', status: 'ready', prompt, before: 0, startedAt: Date.now() - 60_000, finishedAt: Date.now(), card: pptx },
+    }));
+    render(<Page chat={[]} startCopy={sendToChat()} />);
+    await waitFor(() => expect(mocks.fetchArtifacts).toHaveBeenCalled());
+    await waitFor(async () => {
+      await closeMenu();
+      expect(await rows()).toEqual(['PDFInstantSave', 'PowerPointReadyDownload', 'Google SlidesAbout a minuteMake']);
+    });
+    expect(screen.queryByText(/The deck changed after your last copies/)).toBeNull();
+  });
+
+  it('closes the message when Open in Google Slides is used', async () => {
+    const link = 'https://docs.google.com/presentation/d/abcdefghijklmnopqrstuvwxyz/edit';
+    const startCopy = sendToChat();
+    const { rerender } = render(<Page chat={[]} startCopy={startCopy} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Google Slides/ }));
+    const slidesPrompt = deckCopyPrompt(DECK, 'google-slides');
+    rerender(<Page chat={[{ role: 'user', content: slidesPrompt }, { role: '_streaming' }]} startCopy={startCopy} />);
+    rerender(<Page chat={[{ role: 'user', content: slidesPrompt }, { ...madeIt, content: `Here it is: ${link}` }]} startCopy={startCopy} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open in Google Slides' }));
+    expect(mocks.host.openExternal).toHaveBeenCalledWith(link);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+});

@@ -1845,6 +1845,10 @@ function AppCore() {
     // Clear under the key the messages are filed under, but redirect to the
     // conversation the task is known by now — see planQueueDrain. Only the
     // items handed back: an add-on still waiting on its request stays.
+    reportQueueDropped(
+      plan.queueTaskId,
+      (messageQueueRef.current[plan.queueTaskId] || []).filter((item) => plan.itemIds.includes(item.id)),
+    );
     plan.itemIds.forEach((itemId) => removeFromQueue(plan.queueTaskId, itemId));
     composerRedirectBumpRef.current += 1;
     // Only the newly restored batch, and only under this task's key — never
