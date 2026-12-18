@@ -374,7 +374,8 @@
       "sections": {
         "mine": "Tuyas",
         "sharedByOthers": "Compartidos por otros",
-        "builtin": "Integradas"
+        "builtin": "Integradas",
+        "sharedWithYou": "Compartido contigo"
       },
       "share": {
         "everyoneAt": "Compartido con todos en {org}",
@@ -493,7 +494,9 @@
         "nameRequired": "Ponle un nombre a esta conexión para distinguirla después.",
         "tlsModeRequired": "Elige cómo se debe verificar el certificado de este servidor.",
         "caRequired": "Pega el certificado de la CA o elige autoridades de certificación públicas.",
-        "caTooLarge": "Ese certificado de la CA supera el límite de 64 KiB. Pega solo la cadena que necesita este servidor."
+        "caTooLarge": "Ese certificado de la CA supera el límite de 64 KiB. Pega solo la cadena que necesita este servidor.",
+        "budgetRange": "Introduce un número entero de {min} a {max}.",
+        "budgetMin": "Introduce un número entero de al menos {min}."
       },
       "hints": {
         "tlsFailed": "No se pudo verificar el certificado del servidor. Una base de datos autoalojada suele presentar un certificado generado por ella misma, que ningún cliente puede verificar. Si es el caso de este servidor, desactiva \"Only connect if the certificate is signed by a public authority\".",
@@ -622,7 +625,11 @@
       "unexpectedError": "Ocurrió un error inesperado."
     },
     "cloudConnector": {
-      "editTitle": "Editar {name}"
+      "editTitle": "Editar {name}",
+      "maxConcurrent": "Consultas a la vez",
+      "maxConcurrentHelp": "Cuántas consultas de esta conexión pueden ejecutarse al mismo tiempo, para todas las personas que la usan. Si lo dejas vacío, una conexión nueva permite 2 y una guardada mantiene su límite actual.",
+      "maxPerMinute": "Consultas por minuto",
+      "maxPerMinuteHelp": "Cuántas consultas pueden empezar cada minuto, para todas las personas que la usan. Si lo dejas vacío, una conexión nueva permite 60 y una guardada mantiene su límite actual."
     },
     "artifactRepair": {
       "queued": "Haciendo cambios",
@@ -862,7 +869,9 @@
       "delivered": "Enviado a Teams",
       "failed": "No enviado a Teams",
       "unknown": "Puede que no haya llegado a Teams"
-    }
+    },
+    "connectionsLost": "{count, plural, one {{names} no estuvo disponible en esta ejecución.} other {{names} no estuvieron disponibles en esta ejecución.}}",
+    "connectionsLostShort": "{count, plural, one {Una base de datos no estuvo disponible} other {# bases de datos no estuvieron disponibles}}"
   },
   "contextFileModal": {
     "download": "Descargar",

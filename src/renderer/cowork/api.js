@@ -2936,6 +2936,27 @@ export async function listDatasourceConnections() {
   return req(DATASOURCES);
 }
 
+/**
+ * The connections other members share with the caller, and whether the caller
+ * may share. Never throws: a server without the route (404), sharing off, or
+ * any failure reads as nothing shared and no Share button.
+ *
+ * @returns {Promise<{ sharedWithYou: object[], sharing: { can_share: boolean } | null }>}
+ */
+export async function listSharedDatasourceConnections() {
+  if (!getOrgMode()) return { sharedWithYou: [], sharing: null };
+  try {
+    const body = await req(`${DATASOURCES}shared`);
+    const sharing = body?.sharing;
+    return {
+      sharedWithYou: Array.isArray(body?.shared_with_you) ? body.shared_with_you : [],
+      sharing: sharing && typeof sharing === 'object' ? sharing : null,
+    };
+  } catch {
+    return { sharedWithYou: [], sharing: null };
+  }
+}
+
 export async function createDatasourceConnection(payload) {
   requireOrgMode('Connecting a cloud database');
   return req(DATASOURCES, { method: 'POST', body: JSON.stringify(payload) });
@@ -2960,6 +2981,23 @@ export async function editDatasourceConnection(connectionId, payload, expectedRe
 export async function deleteDatasourceConnection(connectionId) {
   requireOrgMode('Removing a cloud database connection');
   return req(`${DATASOURCES}${encodeURIComponent(connectionId)}`, { method: 'DELETE' });
+}
+
+/**
+ * Who besides its managers may use a connection, replaced whole, with the
+ * name and description they see. Auth decides who may share.
+ *
+ * @param {number} connectionId
+ * @param {{ orgAllowed: boolean, allowedTeamIds: string[], allowedUserIds: string[],
+ *   name?: string, description?: string }} share
+ */
+export async function shareDatasourceConnection(connectionId, { orgAllowed, allowedTeamIds, allowedUserIds, name, description }) {
+  requireOrgMode('Sharing a cloud database connection');
+  // A name or description left undefined is left out of the JSON, and unchanged.
+  const body = {
+    org_allowed: orgAllowed, allowed_team_ids: allowedTeamIds, allowed_user_ids: allowedUserIds, name, description,
+  };
+  return req(`${DATASOURCES}${encodeURIComponent(connectionId)}/sharing`, { method: 'PUT', body: JSON.stringify(body) });
 }
 
 export async function retryDatasourceValidation(connectionId) {

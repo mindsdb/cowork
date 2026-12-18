@@ -973,7 +973,8 @@
       "restrictedInfo": {
         "artifact": "Nur Sie und die Personen oben können es öffnen.",
         "project": "Nur Sie und die Personen oben können dieses Projekt öffnen.",
-        "skill": "Nur Sie und die Personen oben können diesen Skill nutzen."
+        "skill": "Nur Sie und die Personen oben können diesen Skill nutzen.",
+        "datasource": "Nur Sie und die Personen oben können diese Verbindung nutzen."
       },
       "linkInfo": "Jeder im Internet mit dem Link kann es ansehen, ohne sich anzumelden.",
       "linkInfoShared": "Jeder mit dem Link kann es ansehen."
