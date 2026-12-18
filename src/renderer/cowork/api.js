@@ -408,6 +408,7 @@ function _hydrateAssistantEvents(messages) {
         ? { steps: state.steps, startedAt: rest.startedAt || state.startedAt || null, endedAt: rest.endedAt || state.endedAt || null }
         : {}),
       ...(state.figureSources ? { figureSources: state.figureSources } : {}),
+      ...(state.servedModels ? { servedModels: state.servedModels } : {}),
       ...completeFlag,
       ...(state.incompleteReason ? { incompleteReason: state.incompleteReason } : {}),
       // The answer the live turn showed, not the saved text that joins every
@@ -2064,6 +2065,21 @@ export async function updateOrgAppearance(payload) {
 }
 
 /**
+ * Anton's style catalog for the Branding page's house style and allowed
+ * styles: `[{ slug, name, family, tier, page_kinds, one_line }]`. Any
+ * signed-in user may read it. [] when the server has no such route, its anton
+ * has no catalog, or the read fails, so the page leaves those controls out.
+ */
+export async function fetchStyles() {
+  try {
+    const data = await req('/styles', { timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * The signed-in account's open deletion request, `{ requestedAt, deleteBy }`,
  * or null. The server answers 404 both when there is no open request and when
  * there is no MindsHub account behind it (a desktop on its local server), so
@@ -2652,6 +2668,12 @@ export async function disconnectTeamsBot() {
 export async function fetchDatasources() {
   const data = await req('/connectors/connections/');
   return { connections: Array.isArray(data) ? data : [] };
+}
+
+/** The built-in sign-in connectors and whether each can be connected here. */
+export async function fetchOAuthCatalogue() {
+  const data = await req('/connectors/oauth/catalogue');
+  return Array.isArray(data?.items) ? data.items : [];
 }
 
 // DEPRECATED: Legacy manual-form save — the real save flow now goes through
@@ -4003,6 +4025,12 @@ export async function unpinTask(id) {
 // endpoints. The server's PATCH supports both `title` and `project`
 // in one call; we expose them as separate helpers for clearer call
 // sites.
+/** A chat's current title, or '' when it can't be read. */
+export async function fetchConversationTitle(id) {
+  const data = await req(`/conversations/${encodeURIComponent(id)}`).catch(() => null);
+  return typeof data?.title === 'string' ? data.title : '';
+}
+
 export async function renameConversation(id, title) {
   return req(`/conversations/${encodeURIComponent(id)}`, {
     method: 'PATCH',

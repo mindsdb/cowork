@@ -29,7 +29,7 @@ vi.mock('../api', async (importOriginal) => {
 });
 
 const REMOVE_SLIDES = { name: 'Remove Slides mode' };
-const ARRIVAL = { useCase: 'slides', start: 'make', landing: 'slides-maker', campaign: 'pres-q4', content: 'ad-7' };
+const ARRIVAL = { useCase: 'slides', start: 'make', landing: 'slides-maker', campaign: 'pres-q4', content: 'ad-7', via: 'link' };
 const LINK = '?from=site&usecase=slides&start=make&landing=slides-maker&campaign=pres-q4&content=ad-7';
 
 // App's side: whether the gallery is offered here and whether its list has
@@ -202,7 +202,7 @@ describe('HomeView website handoff', () => {
     await screen.findByRole('button', REMOVE_SLIDES);
     await waitFor(() => expect(showFor).toHaveBeenCalledWith('slides', { start: null }));
     expect(trackComposerReady).toHaveBeenCalledWith('site', null, false, null, {
-      arrival: { useCase: 'slides', start: null, landing: null, campaign: 'pres-q4', content: null },
+      arrival: { useCase: 'slides', start: null, landing: null, campaign: 'pres-q4', content: null, via: 'link' },
     });
     expect(document.body.innerHTML).not.toContain('<b>hi</b>');
   });

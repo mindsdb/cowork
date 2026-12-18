@@ -79,7 +79,7 @@ export function buildDatasourcePayload({ spec, method, values, name }) {
   }
 
   // Only a manager's form while sharing is on offers the limits, and an empty
-  // one is left out: unchanged on an edit, none on a create.
+  // one is left out: unchanged on an edit, the server's defaults on a create.
   const budget = {};
   for (const key of Object.keys(BUDGET_FIELDS)) {
     const value = budgetLimit(key, values?.[key]);

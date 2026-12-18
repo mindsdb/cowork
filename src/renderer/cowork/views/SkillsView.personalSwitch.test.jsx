@@ -469,6 +469,10 @@ describe('the Edit dialog: who can use it', () => {
     return dialog;
   }
   const side = (dialog) => within(dialog).getByRole('complementary', { name: 'Skill settings' });
+  /* Only its owner again: every row removed. */
+  async function removeEveryone(user, dialog) {
+    for (const button of within(dialog).getAllByRole('button', { name: /^Remove / })) await user.click(button);
+  }
 
   it('shows Project then Who can use it in the side column, at the skill\'s audience', async () => {
     const user = userEvent.setup();
@@ -479,9 +483,10 @@ describe('the Edit dialog: who can use it', () => {
     const project = within(column).getByRole('combobox', { name: 'Project' });
     const group = within(column).getByRole('group', { name: 'Who can use it' });
     expect(project.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(group).getByRole('radio', { name: /^Specific teams and people/ })).toHaveAttribute('aria-checked', 'true');
+    // One row each, as the Share dialog lists them.
     expect(await within(group).findByText('Platform')).toBeInTheDocument();
     expect(await within(group).findByText('Bea Ortiz')).toBeInTheDocument();
+    expect(within(group).getByRole('combobox', { name: 'General access' })).toHaveTextContent('Restricted');
     expect(within(dialog).getByTestId('skill-modal-main')).toBeInTheDocument();
     expect(within(column).queryByText('Only the owner can change who can use it')).toBeNull();
   });
@@ -504,11 +509,11 @@ describe('the Edit dialog: who can use it', () => {
     api.setSkillAccess.mockResolvedValue({ ...ownShared, section: 'mine', access: { orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] } });
     const dialog = await openEdit(user, ownShared);
 
-    await user.click(within(dialog).getByRole('radio', { name: /^Only me/ }));
+    await removeEveryone(user, dialog);
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(api.setSkillAccess).toHaveBeenCalledWith(
-      'weekly-report', { org_allowed: false, allowed_team_ids: [], allowed_user_ids: [], always_on: false },
+      'weekly-report', { org_allowed: false, allowed_team_ids: [], allowed_user_ids: [], always_on: false, roles: {} },
     ));
     expect(api.saveSkill.mock.invocationCallOrder[0]).toBeLessThan(api.setSkillAccess.mock.invocationCallOrder[0]);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -561,7 +566,8 @@ describe('the Edit dialog: who can use it', () => {
     const asAdmin = { ...teamEdited, capabilities: { ...teamEdited.capabilities, canShare: true } };
     const dialog = await openEdit(user, asAdmin, { ...CAPS, canShareSkillsOrg: true });
 
-    expect(within(side(dialog)).getByRole('radio', { name: /^Everyone at Acme/ })).not.toHaveAttribute('aria-disabled', 'true');
+    await user.click(within(side(dialog)).getByRole('combobox', { name: 'General access' }));
+    expect(await screen.findByRole('option', { name: 'Anyone at Acme' })).not.toHaveAttribute('aria-disabled', 'true');
     expect(within(side(dialog)).queryByText('Only the owner can change who can use it')).toBeNull();
   });
 
@@ -571,7 +577,7 @@ describe('the Edit dialog: who can use it', () => {
     api.setSkillAccess.mockRejectedValueOnce(new Error('Team not found'));
     const dialog = await openEdit(user, ownShared);
 
-    await user.click(within(dialog).getByRole('radio', { name: /^Only me/ }));
+    await removeEveryone(user, dialog);
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(await within(dialog).findByText("Skill saved, but sharing couldn't be updated: Team not found."))
@@ -582,7 +588,7 @@ describe('the Edit dialog: who can use it', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Retry sharing' }));
     await waitFor(() => expect(api.setSkillAccess).toHaveBeenCalledTimes(2));
     expect(api.setSkillAccess).toHaveBeenLastCalledWith(
-      'weekly-report', { org_allowed: false, allowed_team_ids: [], allowed_user_ids: [], always_on: false },
+      'weekly-report', { org_allowed: false, allowed_team_ids: [], allowed_user_ids: [], always_on: false, roles: {} },
     );
     expect(api.saveSkill).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

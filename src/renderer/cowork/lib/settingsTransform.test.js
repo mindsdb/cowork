@@ -1598,3 +1598,29 @@ describe('routerPlanningModel', () => {
     expect(modelRouterDetail(models, meta({ ...settings, planningModel: 'kimi' }))).toBe('Kimi · Low');
   });
 });
+
+describe('router models in Settings (MindsHub auto)', () => {
+  it('buildModelOptions lists auto first with the MindsHub mark and a description', () => {
+    const options = buildModelOptions(
+      'sonnet', ['sonnet', 'auto'], false, false, {}, { auto: 'Auto' },
+      { modelProviders: { auto: 'mindshub', sonnet: 'anthropic' }, routerModels: ['auto'] },
+    );
+    expect(options.map((o) => o.value)).toEqual(['auto', 'sonnet']);
+    expect(options[0]).toMatchObject({
+      label: 'Auto', maker: 'mindshub', description: 'Picks the best model for each task',
+    });
+    expect(options[1]).not.toHaveProperty('description');
+  });
+
+  it('mergeRecommendedModels takes routerModels with the MindsHub list, and keeps it otherwise', () => {
+    const live = mergeRecommendedModels({}, {
+      recommendedModels: { 'minds-cloud': ['auto', 'sonnet'] },
+      routerModels: ['auto', 7, ''],
+    });
+    expect(live.routerModels).toEqual(['auto']);
+    // A failed MindsHub read keeps what we hold.
+    expect(mergeRecommendedModels({ routerModels: ['auto'] }, { recommendedModels: {} }).routerModels).toEqual(['auto']);
+    // An older server sends none.
+    expect(mergeRecommendedModels({}, { recommendedModels: { 'minds-cloud': ['sonnet'] } }).routerModels).toEqual([]);
+  });
+});

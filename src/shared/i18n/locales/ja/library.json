@@ -30,13 +30,9 @@
   "share": {
     "shared": "共有中",
     "share": "共有",
-    "whoCanUseSkill": "このスキルを使用できるユーザー",
     "changeFailed": "このスキルを使用できるユーザーを変更できませんでした。",
     "shareNamed": "{name}を共有",
-    "dismiss": "閉じる",
-    "audienceLocked": "使用できるユーザーを変更できるのは、オーナーまたは管理者だけです。",
-    "updating": "更新中…",
-    "update": "更新"
+    "dismiss": "閉じる"
   },
   "recipients": {
     "directoryFailed": {
@@ -804,6 +800,8 @@
     "back": "戻る",
     "cancel": "キャンセル",
     "next": "次へ",
-    "save": "保存"
+    "save": "保存",
+    "stopOnly": "接続を共有する権限はなくなりましたが、この接続の共有は停止できます。停止すると、あなただけが使用できます。",
+    "stopSharing": "共有を停止"
   }
 }

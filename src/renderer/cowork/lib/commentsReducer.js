@@ -6,6 +6,8 @@
 // ignore any event whose version is <= the one they already hold (idempotent,
 // reorder-safe). Kept pure so it's trivially testable.
 
+import { isSharedArtifactRole } from './artifactAuthorship';
+
 export function upsertThread(threads, event) {
   const list = threads || [];
   const id = event && event.id;
@@ -60,9 +62,10 @@ export function viewerCanEdit(entry, viewer) {
 export function isOpenThread(t) {
   return t.status !== 'resolved' && t.status !== 'dismissed';
 }
-// What a new thread from this viewer is: a reviewer reports issues.
+// What a new thread from this viewer is: anyone but the owner (a commenter)
+// reports issues; the owner leaves review notes.
 export function commentKindFor(viewer) {
-  return viewer?.role === 'reviewer' ? 'issue' : 'review';
+  return isSharedArtifactRole(viewer?.role) ? 'issue' : 'review';
 }
 
 // ISO8601 (inference) -> epoch seconds; numbers pass through. The on-artifact

@@ -40,6 +40,7 @@ export const pauseSchedule = vi.fn(async () => ({}));
 export const resumeSchedule = vi.fn(async () => ({}));
 export const runScheduleNow = vi.fn(async () => ({}));
 export const renameConversation = vi.fn(async () => ({}));
+export const fetchConversationTitle = vi.fn(async () => '');
 export const deleteConversation = vi.fn(async () => ({}));
 export const deleteConversationTurn = vi.fn(async () => ({}));
 export const moveConversation = vi.fn(async () => ({}));

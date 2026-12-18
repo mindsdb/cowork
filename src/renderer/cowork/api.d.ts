@@ -6,6 +6,9 @@
 
 export const BASE: string;
 
+/** A connection muted for one chat or task; a database is named by id, and one shared with the person says so. */
+export type DisabledConnection = { engine: string; name: string; datasource_id?: number; shared?: true };
+
 /**
  * fetch() wrapper that attaches the Keycloak Bearer token in web mode (Electron
  * injects the loopback token in main). Use for any direct call to the server.
@@ -50,7 +53,7 @@ export interface ConversationTask {
   reasoningEffort: string | null;
   attachments: any[];
   /** Undefined when the server sent no mutes, so local ones are kept. */
-  disabledConnections: { engine: string; name: string }[] | undefined;
+  disabledConnections: DisabledConnection[] | undefined;
   browserOff: boolean;
   pinned: boolean;
   scheduledId: string | null;
@@ -178,7 +181,7 @@ export interface StreamTurnOptions extends StreamCallbacks {
   reasoningEffort?: string | null;
   resetPicks?: string[];
   attachmentIds?: string[];
-  disabledConnections?: { engine: string; name: string }[];
+  disabledConnections?: DisabledConnection[];
   browserOff?: boolean;
   output?: unknown;
   docContext?: unknown;
@@ -433,6 +436,8 @@ export interface RecommendedModels {
    * that a bucket lists anyway.
    */
   imageModels?: string[];
+  /** MindsHub's router models (`kind: "router"`, e.g. Auto) the caller can use; any chat role, never Code or Claude Code. */
+  routerModels?: string[];
   /** The catalog's `default_for: ["image"]` model, when it declares one. */
   imageModelDefault?: string;
   [key: string]: unknown;
@@ -467,6 +472,8 @@ export function fetchOrgBranding(): Promise<any>;
 export function fetchHubOrgIcons(): Promise<any>;
 /** Takes the snake_case body and resolves to the same body as fetchOrgBranding. */
 export function updateOrgAppearance(payload: Record<string, unknown>): Promise<any>;
+/** Anton's style catalog, raw (parseStyleCatalog reads it); [] on any failure. */
+export function fetchStyles(): Promise<unknown[]>;
 /** The open deletion request, `{ requestedAt, deleteBy }`, or null on a 404. Any other failure rejects. */
 export function getDeletionRequest(): Promise<any>;
 /** Resolves to the same shape as getDeletionRequest. */
@@ -625,6 +632,7 @@ export interface SavedConnectorConnection {
 }
 
 export function fetchDatasources(): Promise<{ connections: ConnectorConnection[] }>;
+export function fetchOAuthCatalogue(): Promise<Array<{ engine: string; status: 'connected' | 'available' | 'needs_config' | string }>>;
 /** Deprecated stub: saves nothing and ignores its arguments. */
 export function saveDatasource(): Promise<{ ok: true }>;
 /** Deprecated stub: validates nothing and ignores its arguments. */
@@ -687,6 +695,8 @@ export function importSharePointFiles(
 // ── Cloud datasource connections (org mode only; each rejects outside it) ──
 
 export function listDatasourceConnections(): Promise<any>;
+/** The connections shared with the person and auth's `sharing` answer; empty and null outside org mode or on any error. */
+export function listSharedDatasourceConnections(): Promise<{ sharedWithYou: any[]; sharing: { can_share?: boolean } | null }>;
 export function createDatasourceConnection(payload: Record<string, unknown>): Promise<any>;
 export function getDatasourceConnection(connectionId: string): Promise<any>;
 /** `expectedRevision` is the revision the form was opened against; a moved one is refused with code `stale_version`. */
@@ -696,6 +706,17 @@ export function editDatasourceConnection(
   expectedRevision: unknown,
 ): Promise<any>;
 export function deleteDatasourceConnection(connectionId: string): Promise<any>;
+/** Sets who may use the connection; a name or description left undefined stays as it is. */
+export function shareDatasourceConnection(
+  connectionId: string,
+  share: {
+    orgAllowed: boolean;
+    allowedTeamIds: string[];
+    allowedUserIds: string[];
+    name?: string;
+    description?: string;
+  },
+): Promise<any>;
 export function retryDatasourceValidation(connectionId: string): Promise<any>;
 
 // ── Custom API connections ──
@@ -1054,6 +1075,8 @@ export function searchCowork(query: string): Promise<any>;
 export function fetchPins(): Promise<any>;
 export function pinTask(task: { id: string; title?: string | null; [key: string]: any }): Promise<any>;
 export function unpinTask(id: string): Promise<any>;
+/** A chat's current title, or '' when it can't be read. */
+export function fetchConversationTitle(id: string): Promise<string>;
 export function renameConversation(id: string, title: string): Promise<any>;
 /** PATCH conversation meta (`title`, `project`, `disabled_connections`, …). */
 export function patchConversation(id: string, body: Record<string, unknown>): Promise<any>;

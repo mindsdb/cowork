@@ -22,12 +22,19 @@
       "copyResponse": "Antwort kopieren",
       "agentFallback": "Agent",
       "submittedData": "Gesendete Daten",
-      "plan": "Plan"
+      "deckCopyPptx": "Erstelle eine bearbeitbare PowerPoint-Kopie dieser Präsentation.",
+      "deckCopyGoogleSlides": "Erstelle eine Kopie dieser Präsentation in Google Präsentationen.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} hat diese Antwort an {model} weitergeleitet",
+      "servedModelAlso": "Ebenfalls verwendet: {models}"
     },
     "incomplete": {
       "spendCeiling": "Beim Token-Limit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
       "roundCap": "Beim Schrittlimit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
       "timeLimit": "Beim Zeitlimit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
+      "taskRefused": "Der Assistent hat diese Aufgabe abgelehnt.",
+      "partialRefusal": "Der Assistent hat einen Teil der Aufgabe erledigt und den Rest abgelehnt.",
       "questionUnanswered": "Vorzeitig beendet: Eine Frage wurde nicht beantwortet.",
       "contentFilter": "Der Sicherheitsfilter des Modells hat einen Teil dieser Antwort blockiert. Formulieren Sie die Anfrage anders.",
       "userStopped": "Gestoppt."
@@ -347,7 +354,8 @@
       "noConnectors": "Noch keine Connectors. Fügen Sie unter {link} einen hinzu.",
       "connectAppsAndData": "Apps und Daten verbinden",
       "enableConnector": "{name} für diesen Chat aktivieren",
-      "disableConnector": "{name} für diesen Chat deaktivieren"
+      "disableConnector": "{name} für diesen Chat deaktivieren",
+      "sharedWithYou": "Mit dir geteilt"
     },
     "stop": "Generierung stoppen",
     "send": "Senden",
@@ -368,6 +376,7 @@
   },
   "askUser": {
     "announcement": "Der Agent stellt eine Frage",
+    "needsAnswer": "Antwort erforderlich",
     "hintCustom": "…oder geben Sie unten Ihre eigene Antwort ein.",
     "hintSelectOnly": "Wählen Sie oben eine Option – eine eingegebene Antwort wird nicht akzeptiert. Überspringen Sie die Frage, um etwas anderes einzugeben.",
     "skip": "Überspringen",

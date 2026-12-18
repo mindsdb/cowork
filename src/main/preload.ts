@@ -95,6 +95,13 @@ contextBridge.exposeInMainWorld('antontron', {
   // Diagnostics — last start error + tail of stdout/stderr. Used
   // by the renderer's "why is the backend offline?" help modal.
   serverDiagnostics: () => ipcRenderer.invoke('server:get-diagnostics'),
+  /* What a person can do after the server would not open its local data
+     store. Main decides from its own record of the last start whether each
+     may run, so none takes an argument. The renderer shows the buttons only
+     on a shell that has all three. */
+  dataStoreStartFresh: () => ipcRenderer.invoke(IPC.SERVER_DATA_STORE_START_FRESH),
+  dataStoreUpgrade: () => ipcRenderer.invoke(IPC.SERVER_DATA_STORE_UPGRADE),
+  quitApp: () => ipcRenderer.invoke(IPC.APP_QUIT),
   // PKCE OAuth — accepts either the builtin shape { engine, name } (main
   // handles credentials + full flow) or the BYOK shape { authUrl, ... }
   // (returns tokens to renderer). Returns the resulting tokens or an error.

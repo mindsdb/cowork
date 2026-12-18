@@ -25,7 +25,7 @@ export interface BootDecision {
   draftLinks: boolean;
   /**
    * Whether the deployment lets an owner publish a public website. False when
-   * /health could not be read: the Share panel then hides the card.
+   * /health could not be read: the Share dialog then hides the card.
    */
   artifactWebsites: boolean;
   /**

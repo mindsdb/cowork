@@ -22,12 +22,19 @@
       "copyResponse": "Copiar resposta",
       "agentFallback": "Agente",
       "submittedData": "Dados enviados",
-      "plan": "Plano"
+      "deckCopyPptx": "Faça uma cópia editável em PowerPoint desta apresentação.",
+      "deckCopyGoogleSlides": "Faça uma cópia em Apresentações Google desta apresentação.",
+      "plan": "Plano",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} encaminhou esta resposta para {model}",
+      "servedModelAlso": "Também usado: {models}"
     },
     "incomplete": {
       "spendCeiling": "Parou no limite de tokens desta tarefa. Responda “continue” para retomar de onde parou.",
       "roundCap": "Parou no limite de etapas desta tarefa. Responda “continue” para retomar de onde parou.",
       "timeLimit": "Parou no limite de tempo desta tarefa. Responda “continue” para retomar de onde parou.",
+      "taskRefused": "O assistente recusou esta tarefa.",
+      "partialRefusal": "O assistente concluiu parte da tarefa e recusou o restante.",
       "questionUnanswered": "Parou antes: uma pergunta ficou sem resposta.",
       "contentFilter": "O filtro de segurança do modelo bloqueou parte desta resposta. Tente reformular o pedido.",
       "userStopped": "Interrompida."
@@ -347,7 +354,8 @@
       "noConnectors": "Ainda não há conectores. Adicione um em {link}.",
       "connectAppsAndData": "Conectar apps e dados",
       "enableConnector": "Ativar {name} neste chat",
-      "disableConnector": "Desativar {name} neste chat"
+      "disableConnector": "Desativar {name} neste chat",
+      "sharedWithYou": "Compartilhado com você"
     },
     "stop": "Parar geração",
     "send": "Enviar",
@@ -368,6 +376,7 @@
   },
   "askUser": {
     "announcement": "O agente está fazendo uma pergunta",
+    "needsAnswer": "Precisa da sua resposta",
     "hintCustom": "…ou digite sua própria resposta abaixo.",
     "hintSelectOnly": "Escolha uma opção acima; uma resposta digitada não será aceita. Pule para digitar outra coisa.",
     "skip": "Pular",

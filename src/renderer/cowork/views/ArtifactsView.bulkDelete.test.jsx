@@ -38,7 +38,7 @@ const art = (id, title, extra = {}) => ({
 const ARTIFACTS = [
   art('a1', 'Sales deck', { mtime: 3000 }),
   art('a2', 'Board notes', { mtime: 2000 }),
-  art('a3', 'Their report', { mtime: 1000, capabilities: { role: 'reviewer', canEdit: false } }),
+  art('a3', 'Their report', { mtime: 1000, capabilities: { role: 'commenter', canEdit: false } }),
 ];
 
 const bar = () => screen.getByRole('toolbar', { name: 'Selection' });

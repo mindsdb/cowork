@@ -7,6 +7,7 @@ import {
   finishedSummary,
   forgetContinueCard,
   pickFinishedTasks,
+  touchedAtTurnEnd,
 } from './finishedTasks';
 
 const NOW = Date.parse('2026-12-01T12:00:00Z');
@@ -18,6 +19,11 @@ const user = (content, extra = {}) => ({ role: 'user', content, ...extra });
 const answer = (content, extra = {}) => ({ role: 'assistant', content, steps: [], ...extra });
 const loaded = (messages, extra = {}) => task('t1', daysAgo(1), { messages, ...extra });
 const ids = (tasks) => tasks.map((t) => t.id);
+
+it('advances the task even when the server clock is ahead', () => {
+  const ahead = daysAgo(-1);
+  expect(Date.parse(touchedAtTurnEnd(task('t1', ahead), NOW).updatedAt)).toBeGreaterThan(Date.parse(ahead));
+});
 
 describe('pickFinishedTasks', () => {
   it('lists the finished tasks newest first', () => {
@@ -145,6 +151,39 @@ describe('finishedSummary', () => {
       answer('Built it.', { incompleteReason: 'handback_stuck', artifact: { id: 'a1', title: 'Landing page' } }),
     ]));
     expect(summary.state).toBe(FINISHED_STATE.ARTIFACT);
+  });
+
+  describe('an artifact that was registered but never written', () => {
+    const card = (title, fileCount) => ({ badge: 'Artifact', label: title, data: { title, fileCount } });
+    const said = "The PNG wasn't created: Graphviz isn't available here.";
+
+    it.each([undefined, 'handback_stuck'])('shows the answer, not a file (stop reason: %s)', (incompleteReason) => {
+      const onStep = answer(said, { incompleteReason, steps: [card('Graphviz digraph', 0)] });
+      const onMessage = answer(said, { incompleteReason, artifact: { title: 'Graphviz digraph', fileCount: 0 } });
+      for (const reply of [onStep, onMessage]) {
+        expect(finishedSummary(loaded([user('Draw it'), reply])))
+          .toEqual({ state: FINISHED_STATE.ANSWER, artifactTitle: '', excerpt: said });
+      }
+    });
+
+    it.each([undefined, 'handback_stuck'])('says the task did not finish when there is no answer either (stop reason: %s)', (incompleteReason) => {
+      const onStep = answer('', { incompleteReason, steps: [card('Graphviz digraph', 0)] });
+      const onMessage = answer('', { incompleteReason, artifact: { title: 'Graphviz digraph', fileCount: 0 } });
+      for (const reply of [onStep, onMessage]) {
+        expect(finishedSummary(loaded([user('Draw it'), reply])).state).toBe(FINISHED_STATE.FAILED);
+      }
+    });
+
+    it('still says the person stopped it', () => {
+      const reply = answer('', { incompleteReason: 'user_stopped', steps: [card('Graphviz digraph', 0)] });
+      expect(finishedSummary(loaded([user('Draw it'), reply])).state).toBe(FINISHED_STATE.STOPPED);
+    });
+
+    it('names the file that was made when another was not', () => {
+      const reply = answer('Made one of the two.', { steps: [card('Report', 1), card('Chart', 0)] });
+      expect(finishedSummary(loaded([user('Make both'), reply])))
+        .toMatchObject({ state: FINISHED_STATE.ARTIFACT, artifactTitle: 'Report' });
+    });
   });
 
   it('says the task did not finish', () => {

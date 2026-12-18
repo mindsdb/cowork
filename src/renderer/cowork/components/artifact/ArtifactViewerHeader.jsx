@@ -8,8 +8,7 @@ import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { canDownloadArtifact, canShowInBrowserTab } from '../../lib/artifactKinds';
 import { artifactExportFormats } from '../../lib/artifactExport';
-import { PublishMenu } from './publish/PublishMenu';
-import { SharedWithMenu } from './publish/SharedWithMenu';
+import { ArtifactShareButton, SharedArtifactButton } from '../share/ArtifactShareButton';
 import { ArtifactAddressPill } from './ArtifactAddressPill';
 import { ArtifactAuthorshipBadge } from '../artifacts/ArtifactAuthorshipBadge';
 import { IconButton } from './ArtifactViewerIconButton';
@@ -19,6 +18,7 @@ import { ArtifactExportMenu } from './export/ArtifactExportMenu';
 import { reportCopyWarningAnswered, reportDownloaded, reportLinkCopied, shareSnapshot } from '../../lib/artifactShareAnalytics';
 import { copyNeedsWarning } from './publish/sharePanel';
 import { COPY_WARNING_CHOICE } from './publish/OwnerOnlyCopyWarning';
+import { DeckExportMenu } from './export/DeckExportMenu';
 import { useTranslation } from '../../../lib/i18n';
 import EditableHeaderTitle from '../EditableHeaderTitle';
 
@@ -58,7 +58,7 @@ export function ArtifactViewerHeader({
   // A caller with no address to give still gets the pill, named by the
   // title, so ↗ keeps its place.
   const shownAddress = address || { kind: isPublished ? 'published' : 'draft', url: '', fallback: title };
-  // "Choose who" at the copy warning opens the Share panel on its choices.
+  // "Choose who" at the copy warning opens the Share dialog.
   const [chooseSignal, setChooseSignal] = useState(0);
   const owns = !!canManage && !!publishable && !!pub;
   // Only the published page's own address warns: a live app or a draft link is another address.
@@ -80,6 +80,7 @@ export function ArtifactViewerHeader({
     onDownload,
     onDownloadPageOnly,
     onTrash,
+    deckExport,
   } = actions;
   /* A file to save needs a serve or draft URL. A full-stack app's primary file
      is its static shell, not the app, so it offers none. */
@@ -118,6 +119,51 @@ export function ArtifactViewerHeader({
       onClick: onOpenFolder,
     }] : []),
   ];
+
+  /* Export (the server's `exportFormats`, which cowork-server's
+     artifact_capabilities() leaves empty for a caller who can't edit, so a
+     reviewer and an ownerless artifact get none; addressed by the draft URL,
+     so no draft URL means no Export). A slide deck lists its own formats
+     instead (`deckExports`), which need no draft URL and are offered in org
+     mode too. */
+  const exportMenu = deckExport?.formats.length > 0 ? (
+    <DeckExportMenu
+      key={artifact?.id || artifact?.draftUrl}
+      formats={deckExport.formats}
+      making={deckExport.making}
+      chatBusy={deckExport.chatBusy}
+      notice={deckExport.notice}
+      onExport={deckExport.onExport}
+    />
+  ) : exportFormats.length > 0 && artifact?.draftUrl ? (
+    <ArtifactExportMenu
+      key={artifact.draftUrl}
+      draftUrl={artifact.draftUrl}
+      formats={exportFormats}
+      onExported={(format) => reportDownloaded(artifact, { entry: 'viewer', kind: 'export', format })}
+    />
+  ) : null;
+
+
+  /* The owner's Share button, or, for someone else's shared artifact
+     (ENG-4455), the same "Shared" button opening the dialog read-only (org
+     mode only, where artifacts have owners other than the viewer). Either
+     carries Export into its dialog. */
+  const shareButton = canManage && publishable ? (
+    <ArtifactShareButton
+      controller={pub}
+      title={title}
+      disabled={!orgMode && !hasActionPath}
+      disabledReason={disabledReason}
+      openRequest={shareRequest}
+      onRequestClosed={onShareRequestClosed}
+      chooseSignal={chooseSignal}
+      headerAction={exportMenu}
+    />
+  ) : !canManage && authorship && orgMode && publishable && isPublished && artifact ? (
+    <SharedArtifactButton artifact={artifact} title={title} yourRole={workspace?.capabilities?.role || null} headerAction={exportMenu} />
+  ) : null;
+
   return (
     // Three columns, 1fr auto 1fr (artifactWorkspace.css): the address pill
     // in the true centre, the title and the actions on either side.
@@ -223,23 +269,7 @@ export function ArtifactViewerHeader({
             </Tooltip>
           )
         )}
-        {canManage && publishable && (
-          <PublishMenu
-            controller={pub}
-            disabled={!orgMode && !hasActionPath}
-            disabledReason={disabledReason}
-            openRequest={shareRequest}
-            onRequestClosed={onShareRequestClosed}
-            chooseSignal={chooseSignal}
-          />
-        )}
-        {/* Someone else's shared artifact (ENG-4455): the same "Shared"
-            button, opening a read-only "Shared with" panel. Org mode only,
-            where artifacts have owners other than the viewer; the owner keeps
-            PublishMenu above. */}
-        {!canManage && authorship && orgMode && publishable && isPublished && artifact && (
-          <SharedWithMenu artifact={artifact} />
-        )}
+        {shareButton}
         {/* Download is a visible control on every web host, org mode included.
             Desktop opens the file in its default app instead, and keeps
             Download in the Open button's menu. */}
@@ -281,19 +311,10 @@ export function ArtifactViewerHeader({
             )}
           </div>
         )}
-        {/* Lists only the server's `exportFormats`, which cowork-server's
-            artifact_capabilities() leaves empty for a caller who can't edit,
-            so a reviewer and an ownerless artifact get no Export. An older
-            server sends no list and gets none either. The route is addressed
-            by the draft URL, so no draft URL means no Export. */}
-        {exportFormats.length > 0 && artifact?.draftUrl && (
-          <ArtifactExportMenu
-            key={artifact.draftUrl}
-            draftUrl={artifact.draftUrl}
-            formats={exportFormats}
-            onExported={(format) => reportDownloaded(artifact, { entry: 'viewer', kind: 'export', format })}
-          />
-        )}
+        {/* Export lives in the Share dialog's header (ENG-5283), so a copy
+            to hand around goes past who it could be shared with first. With
+            no Share button to carry it, it stays here. */}
+        {!shareButton && exportMenu}
         {/* Download, Open and Show in folder left this menu when they became
             visible controls, so nothing appears twice. "Open in browser" and
             "Open shared link" left too: they opened the published or serve

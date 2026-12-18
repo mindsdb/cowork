@@ -30,13 +30,9 @@
   "share": {
     "shared": "Compartilhado",
     "share": "Compartilhar",
-    "whoCanUseSkill": "Quem pode usar esta habilidade",
     "changeFailed": "Não foi possível alterar quem pode usar esta habilidade.",
     "shareNamed": "Compartilhar {name}",
-    "dismiss": "Fechar",
-    "audienceLocked": "Somente o proprietário ou um administrador pode alterar quem pode usá-la.",
-    "updating": "Atualizando…",
-    "update": "Atualizar"
+    "dismiss": "Fechar"
   },
   "recipients": {
     "directoryFailed": {
@@ -804,6 +800,8 @@
     "back": "Voltar",
     "cancel": "Cancelar",
     "next": "Avançar",
-    "save": "Salvar"
+    "save": "Salvar",
+    "stopOnly": "Você não pode mais compartilhar conexões, mas pode parar de compartilhar esta. Só você poderá usá-la.",
+    "stopSharing": "Parar de compartilhar"
   }
 }

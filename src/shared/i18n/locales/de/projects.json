@@ -350,11 +350,6 @@
         "skill": "Niemand sonst kann ihn nutzen",
         "artifact": "Niemand sonst kann dies öffnen"
       },
-      "specificTitle": "Bestimmte Teams und Personen",
-      "specificDesc": {
-        "skill": "Teams oder Kollegen auswählen",
-        "artifact": "Teams, Kollegen oder externe E-Mail-Adressen auswählen"
-      },
       "alwaysOnLabel": "Immer in jede Aufgabe einbeziehen",
       "thisSkill": "diesen Skill",
       "alwaysOnHelp": {
@@ -557,6 +552,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {ist eingeschränkt} budget {hat das Budget überschritten} unavailable {ist nicht verfügbar} other {braucht Guthaben}}"
       },
       "operatorDefault": "Standard des Betreibers",
+      "auto": {
+        "desc": "Wählt für jede Aufgabe das beste Modell"
+      },
       "restricted": {
         "title": "Ein Administrator Ihrer Organisation hat dieses Modell eingeschränkt.",
         "tag": "Eingeschränkt"
@@ -629,9 +627,9 @@
     "cloudConnector": {
       "editTitle": "{name} bearbeiten",
       "maxConcurrent": "Gleichzeitige Abfragen",
-      "maxConcurrentHelp": "Wie viele Abfragen dieser Verbindung gleichzeitig laufen dürfen, für alle, die sie nutzen. Leer lassen für kein eigenes Limit.",
+      "maxConcurrentHelp": "Wie viele Abfragen dieser Verbindung gleichzeitig laufen dürfen, für alle, die sie nutzen. Leer gelassen erlaubt eine neue Verbindung 2, und eine gespeicherte behält ihr aktuelles Limit.",
       "maxPerMinute": "Abfragen pro Minute",
-      "maxPerMinuteHelp": "Wie viele Abfragen pro Minute starten dürfen, für alle, die sie nutzen. Leer lassen für kein eigenes Limit."
+      "maxPerMinuteHelp": "Wie viele Abfragen pro Minute starten dürfen, für alle, die sie nutzen. Leer gelassen erlaubt eine neue Verbindung 60, und eine gespeicherte behält ihr aktuelles Limit."
     },
     "artifactRepair": {
       "queued": "Änderungen werden vorgenommen",
@@ -666,6 +664,8 @@
     "lastFailed": "Zuletzt fehlgeschlagen",
     "lastRunFailed": "Letzte Ausführung fehlgeschlagen",
     "stoppedAtLimit": "An Limit gestoppt",
+    "taskRefused": "Abgelehnt",
+    "partialRefusal": "Teilweise erledigt",
     "waitingForUser": "Antwort erforderlich",
     "writesRefused": "Freigabe nötig",
     "done": "Fertig",
@@ -853,6 +853,7 @@
     "ranOnDefaultModel": "Standardmodell",
     "ranLate": "Verspätet",
     "modelUnavailable": "{model} ist nicht verfügbar, daher wurde für diese Ausführung Ihr Standardmodell verwendet.",
+    "completionBreakdown": "{complete} erledigt · {partial} teilweise erledigt · {total} insgesamt",
     "succeededCount": "{total, plural, one {{succeeded} von # Ausführung erfolgreich} other {{succeeded} von # Ausführungen erfolgreich}}",
     "promptAriaLabel": "Prompt",
     "runs": "Ausführungen",
@@ -1055,7 +1056,8 @@
       "title": "Noch keine Projekte",
       "description": "Erstellen Sie Ihr erstes Projekt, um Unterhaltungen und Ergebnisse zu bündeln.",
       "action": "Erstes Projekt erstellen"
-    }
+    },
+    "viewerCantRun": "Sie können dieses Projekt ansehen. Nur der Inhaber oder ein Bearbeiter kann hier Aufgaben starten."
   },
   "scheduleStarters": {
     "heading": "Mit einer Idee beginnen",
@@ -1106,9 +1108,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "Wer dieses Projekt öffnen kann",
     "sharedBy": "Geteilt von {name}",
-    "ownerOnly": "Nur der Eigentümer kann ändern, mit wem es geteilt ist.",
     "changeFailed": "Konnte nicht ändern, wer dieses Projekt öffnen kann.",
     "notice": {
       "message": "Nach einem Update ist dieses Projekt mit allen bei {org} geteilt.",

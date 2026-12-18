@@ -30,13 +30,9 @@
   "share": {
     "shared": "已分享",
     "share": "分享",
-    "whoCanUseSkill": "谁可以使用此技能",
     "changeFailed": "无法更改此技能的使用者。",
     "shareNamed": "分享 {name}",
-    "dismiss": "关闭",
-    "audienceLocked": "只有其所有者或管理员可以更改谁能使用它。",
-    "updating": "正在更新…",
-    "update": "更新"
+    "dismiss": "关闭"
   },
   "recipients": {
     "directoryFailed": {
@@ -804,6 +800,8 @@
     "back": "返回",
     "cancel": "取消",
     "next": "下一步",
-    "save": "保存"
+    "save": "保存",
+    "stopOnly": "你已无法再共享连接，但可以停止共享此连接。停止后只有你可以使用它。",
+    "stopSharing": "停止共享"
   }
 }

@@ -42,6 +42,7 @@ export function useUsageGauge() {
     providerType: ctx.gaugeProviderType ?? ctx.providerType,
     model: ctx.model ?? null,
     coveredByTier: ctx.coveredByTier ?? null,
+    viaRouter: ctx.viaRouter ?? false,
     models: ctx.models ?? null,
   });
 }

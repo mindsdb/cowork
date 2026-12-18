@@ -11,8 +11,8 @@ import { downloadUnavailableMessage } from '../../lib/browserDownload';
 // chat bar at the bottom: the user asks for a change and the server makes it
 // directly or hands it to the artifact's chat (quickEdit/useQuickEdit).
 //
-// Publish/unpublish/update/change-access all live in the <PublishMenu>
-// popover, backed by the usePublish state machine — so this component is
+// Publish/unpublish/update/change-access all live in the Share dialog,
+// backed by the usePublish state machine — so this component is
 // just chrome + preview.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useInsertionEffect } from 'react';
@@ -88,6 +88,7 @@ import { ViewerModeRail } from './ViewerModeRail';
 import { useOriginChatAction } from './useOriginChatAction';
 import { QuickEditBar } from './quickEdit/QuickEditBar';
 import { useQuickEdit } from './quickEdit/useQuickEdit';
+import { useDeckExport } from './export/useDeckExport';
 import { countUserPrompts } from '../../lib/quickEditPrompt';
 import { useChatTranscript, useConversationTranscript, useConversationTranscripts } from '../../lib/chatTranscriptContext';
 import { requestConversationRefresh } from '../../lib/conversationRefresh';
@@ -152,7 +153,7 @@ export function ArtifactViewer({
   // stays open while the agent works there, and follows the reply itself.
   onOpenConversation = null,
   // One Share clicked outside the viewer (a new object per click): the viewer
-  // opens with its Share panel showing. `shareEntry` names where, for the
+  // opens with its Share dialog showing. `shareEntry` names where, for the
   // sharing events of that panel only; later opens are the header's own.
   shareRequest = null,
   shareEntry = 'viewer',
@@ -295,7 +296,7 @@ export function ArtifactViewer({
   const textContentRef = useRef(null);
 
   // Publish/access state machine — the single source of truth for the
-  // <PublishMenu> popover and the link-pill's published-URL display.
+  // Share dialog (components/share) and the link-pill's published-URL display.
   // The hooks below report back from async work (status refreshes, saves) that
   // can settle after the viewer closed or moved to another artifact. Hosts
   // handle onChange by setting their preview state to the updated artifact, so
@@ -677,6 +678,12 @@ export function ArtifactViewer({
     setSidePanel((current) => (current === 'comments' ? null : current));
     setTextSelection(null);
   }, [open, layers.comments, commentsEnabled, exitCommentMode, enterCommentModeWhenReady]);
+  // A viewer places no comments (ENG-5283). Comment mode can be on before the
+  // list says so, or before a write is refused, so it goes off once it does.
+  const commentsReadOnly = comments.capabilities?.canComment === false;
+  useEffect(() => {
+    if (commentsReadOnly) exitCommentMode();
+  }, [commentsReadOnly, exitCommentMode]);
 
   const { refreshRepair, save: saveSource } = workspace;
   useEffect(() => {
@@ -1400,6 +1407,34 @@ export function ArtifactViewer({
   const resolveArtifactConversation = async () => conversationId
     || (resolveRepairConversation ? await resolveRepairConversation(artifact) : '')
     || '';
+  // Sends a prompt to the artifact's chat in the background and follows that
+  // chat here. `handOff` marks the next turn as the bar's change, which a
+  // published artifact reviews before it goes live; a deck copy makes a new
+  // file and changes nothing here, so it isn't one.
+  const sendInArtifactChat = async (prompt, images = [], { recount, onTarget, handOff = false } = {}) => {
+    if (!onAddressWithAgent) return false;
+    const target = (await resolveArtifactConversation()) || repairConversationId;
+    // The chat followed until now may not be this one: count the prompt's
+    // earlier copies in the chat it goes to.
+    if (!inChatTranscript && target) {
+      recount?.(countUserPrompts(transcriptsRef.current?.(target)?.messages, prompt));
+    }
+    if (target) onTarget?.(target);
+    const restoreAgentChat = followAgentChat(target);
+    if (handOff) handedOffRef.current = true;
+    let started = false;
+    try {
+      started = await onAddressWithAgent({
+        artifact, prompt, conversationId: target, attachments: images, inBackground: true,
+      });
+    } finally {
+      if (started === false) {
+        if (handOff) handedOffRef.current = false;
+        restoreAgentChat();
+      }
+    }
+    return started !== false;
+  };
   // Comments the bar resolved by applying their fix, so an Undo reopens them.
   const resolvedByEditRef = useRef(new Set());
   const quickEdit = useQuickEdit(artifact, {
@@ -1411,29 +1446,7 @@ export function ArtifactViewer({
     resolveConversation: async () => (await resolveArtifactConversation()) || null,
     // Same send the comment repair uses, with a fresh chat as the last resort.
     // Outside a chat the turn runs in that chat without leaving this page.
-    continueInChat: async (prompt, images = [], { recount } = {}) => {
-      if (!onAddressWithAgent) return false;
-      const target = (await resolveArtifactConversation()) || repairConversationId;
-      // The chat followed until now may not be this one: count the prompt's
-      // earlier copies in the chat it goes to.
-      if (!inChatTranscript && target) {
-        recount?.(countUserPrompts(transcriptsRef.current?.(target)?.messages, prompt));
-      }
-      const restoreAgentChat = followAgentChat(target);
-      handedOffRef.current = true;
-      let started = false;
-      try {
-        started = await onAddressWithAgent({
-          artifact, prompt, conversationId: target, attachments: images, inBackground: true,
-        });
-      } finally {
-        if (started === false) {
-          handedOffRef.current = false;
-          restoreAgentChat();
-        }
-      }
-      return started !== false;
-    },
+    continueInChat: (prompt, images = [], extra = {}) => sendInArtifactChat(prompt, images, { ...extra, handOff: true }),
     countInChat: (prompt) => countUserPrompts(chatMessages, prompt),
     picks: () => {
       const { model, reasoningEffort } = sendablePicks(
@@ -1498,7 +1511,7 @@ export function ArtifactViewer({
   // The publish review's choices (ENG-4409). Publish this change re-publishes
   // the draft to the same link with the same access (usePublish update), then
   // says "Published" for a moment. Keep as draft closes it, leaving the
-  // header's "Unshared changes" and the Share panel's Update. Undo is the
+  // header's "Unshared changes" and the Share dialog's Update. Undo is the
   // bar's own, offered while that edit is still the one to undo.
   const [publishReviewFailed, setPublishReviewFailed] = useState(false);
   const [changePublished, setChangePublished] = useState(false);
@@ -1687,6 +1700,18 @@ export function ArtifactViewer({
   // The rail's Open chat: the chat this artifact was made in.
   const openChatAction = useOriginChatAction({ artifact, open, conversationId, close: closeThen });
 
+  // A slide deck's Export (PDF, PowerPoint, Google Slides).
+  const deckExport = useDeckExport({
+    artifact,
+    workspace,
+    iframeRef,
+    chatLive,
+    chatMessages,
+    chatConversationId: chatMessages ? chatTranscript?.conversationId || conversationId || null : null,
+    canStartCopy: Boolean(onAddressWithAgent),
+    startCopy: (prompt, extra) => sendInArtifactChat(prompt, [], extra),
+    countInChat: (prompt) => countUserPrompts(chatMessages, prompt),
+  });
   if (!open || !artifact) return null;
 
   const title = shownTitle || artifact.title || artifact.path?.split('/').pop();
@@ -1987,6 +2012,7 @@ export function ArtifactViewer({
     onDownload,
     onDownloadPageOnly,
     onTrash,
+    deckExport,
   };
   /* The document preview's plain source and callbacks. The draft URL is made
      absolute here and versioned like the image URL, so a reload or a new

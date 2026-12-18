@@ -22,12 +22,19 @@
       "copyResponse": "Copia risposta",
       "agentFallback": "Agente",
       "submittedData": "Dati inviati",
-      "plan": "Piano"
+      "deckCopyPptx": "Crea una copia PowerPoint modificabile di questa presentazione.",
+      "deckCopyGoogleSlides": "Crea una copia di questa presentazione in Presentazioni Google.",
+      "plan": "Piano",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} ha inoltrato questa risposta a {model}",
+      "servedModelAlso": "Usati anche: {models}"
     },
     "incomplete": {
       "spendCeiling": "Interrotta al limite di token di questa attività. Rispondi «continua» per riprendere da dove si era fermata.",
       "roundCap": "Interrotta al limite di passaggi di questa attività. Rispondi «continua» per riprendere da dove si era fermata.",
       "timeLimit": "Interrotta al limite di tempo di questa attività. Rispondi «continua» per riprendere da dove si era fermata.",
+      "taskRefused": "L’assistente ha rifiutato questa attività.",
+      "partialRefusal": "L’assistente ha completato parte dell’attività e ha rifiutato il resto.",
       "questionUnanswered": "Interrotta in anticipo: una domanda è rimasta senza risposta.",
       "contentFilter": "Il filtro di sicurezza del modello ha bloccato parte di questa risposta. Prova a riformulare la richiesta.",
       "userStopped": "Interrotta."
@@ -347,7 +354,8 @@
       "noConnectors": "Ancora nessun connettore. Aggiungine uno in {link}.",
       "connectAppsAndData": "Connetti app e dati",
       "enableConnector": "Attiva {name} per questa chat",
-      "disableConnector": "Disattiva {name} per questa chat"
+      "disableConnector": "Disattiva {name} per questa chat",
+      "sharedWithYou": "Condiviso con te"
     },
     "stop": "Interrompi generazione",
     "send": "Invia",
@@ -368,6 +376,7 @@
   },
   "askUser": {
     "announcement": "L’agente ti sta facendo una domanda",
+    "needsAnswer": "Richiede una risposta",
     "hintCustom": "…oppure scrivi la tua risposta qui sotto.",
     "hintSelectOnly": "Scegli un’opzione qui sopra: una risposta scritta non verrà accettata. Salta per scrivere altro.",
     "skip": "Salta",

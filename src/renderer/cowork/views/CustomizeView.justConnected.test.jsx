@@ -74,3 +74,11 @@ describe('Connectors after a connect', () => {
     await waitFor(() => expect(onConnectNew).toHaveBeenCalledTimes(1));
   });
 });
+
+describe('connectionKey', () => {
+  it('tells apart two databases colleagues shared under one name', () => {
+    const a = { engine: 'postgres', name: 'Sales', datasourceId: 69, sharedWithYou: true };
+    const b = { engine: 'postgres', name: 'Sales', datasourceId: 71, sharedWithYou: true };
+    expect(connectionKey(a)).not.toBe(connectionKey(b));
+  });
+});

@@ -22,12 +22,19 @@
       "copyResponse": "Copy response",
       "agentFallback": "Agent",
       "submittedData": "Submitted data",
-      "plan": "Plan"
+      "deckCopyPptx": "Make an editable PowerPoint copy of this deck.",
+      "deckCopyGoogleSlides": "Make a Google Slides copy of this deck.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} routed this reply to {model}",
+      "servedModelAlso": "Also used: {models}"
     },
     "incomplete": {
       "spendCeiling": "Stopped at this task's token limit. Reply “keep going” to pick up where it left off.",
       "roundCap": "Stopped at this task's step limit. Reply “keep going” to pick up where it left off.",
       "timeLimit": "Stopped at this task's time limit. Reply “keep going” to pick up where it left off.",
+      "taskRefused": "The assistant declined this task.",
+      "partialRefusal": "The assistant completed part of this task and declined the rest.",
       "questionUnanswered": "Stopped early: a question went unanswered.",
       "contentFilter": "The model's safety filter blocked part of this reply. Try rephrasing the request.",
       "userStopped": "Stopped."
@@ -347,7 +354,8 @@
       "noConnectors": "No connectors yet. Add one in {link}.",
       "connectAppsAndData": "Connect Apps and Data",
       "enableConnector": "Enable {name} for this chat",
-      "disableConnector": "Disable {name} for this chat"
+      "disableConnector": "Disable {name} for this chat",
+      "sharedWithYou": "Shared with you"
     },
     "stop": "Stop generation",
     "send": "Send",
@@ -368,6 +376,7 @@
   },
   "askUser": {
     "announcement": "The agent is asking a question",
+    "needsAnswer": "Needs your answer",
     "hintCustom": "…or type your own answer below.",
     "hintSelectOnly": "Pick an option above — a typed reply won't be accepted. Skip to type something else.",
     "skip": "Skip",

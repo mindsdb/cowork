@@ -22,12 +22,19 @@
       "copyResponse": "Copiar respuesta",
       "agentFallback": "Agente",
       "submittedData": "Datos enviados",
-      "plan": "Plan"
+      "deckCopyPptx": "Haz una copia editable en PowerPoint de esta presentación.",
+      "deckCopyGoogleSlides": "Haz una copia en Presentaciones de Google de esta presentación.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} envió esta respuesta a {model}",
+      "servedModelAlso": "También se usó: {models}"
     },
     "incomplete": {
       "spendCeiling": "Se detuvo en el límite de tokens de esta tarea. Responde «continúa» para retomarla donde se quedó.",
       "roundCap": "Se detuvo en el límite de pasos de esta tarea. Responde «continúa» para retomarla donde se quedó.",
       "timeLimit": "Se detuvo en el límite de tiempo de esta tarea. Responde «continúa» para retomarla donde se quedó.",
+      "taskRefused": "El asistente rechazó esta tarea.",
+      "partialRefusal": "El asistente completó parte de la tarea y rechazó el resto.",
       "questionUnanswered": "Se detuvo antes: una pregunta quedó sin respuesta.",
       "contentFilter": "El filtro de seguridad del modelo bloqueó parte de esta respuesta. Prueba a reformular la solicitud.",
       "userStopped": "Se detuvo."
@@ -347,7 +354,8 @@
       "noConnectors": "Aún no hay conectores. Agrega uno en {link}.",
       "connectAppsAndData": "Conectar apps y datos",
       "enableConnector": "Activar {name} para este chat",
-      "disableConnector": "Desactivar {name} para este chat"
+      "disableConnector": "Desactivar {name} para este chat",
+      "sharedWithYou": "Compartido contigo"
     },
     "stop": "Detener generación",
     "send": "Enviar",
@@ -368,6 +376,7 @@
   },
   "askUser": {
     "announcement": "El agente te está haciendo una pregunta",
+    "needsAnswer": "Necesita tu respuesta",
     "hintCustom": "…o escribe tu propia respuesta abajo.",
     "hintSelectOnly": "Elige una opción de arriba; no se aceptará una respuesta escrita. Omite la pregunta para escribir otra cosa.",
     "skip": "Omitir",

@@ -22,12 +22,19 @@
       "copyResponse": "复制回复",
       "agentFallback": "智能体",
       "submittedData": "已提交的数据",
-      "plan": "计划"
+      "deckCopyPptx": "为这份演示文稿制作一份可编辑的 PowerPoint 副本。",
+      "deckCopyGoogleSlides": "为这份演示文稿制作一份 Google 幻灯片副本。",
+      "plan": "计划",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} 将此回复交给了 {model}",
+      "servedModelAlso": "还使用了：{models}"
     },
     "incomplete": {
       "spendCeiling": "已在此任务的 token 上限处停止。回复“继续”即可从中断处接着进行。",
       "roundCap": "已在此任务的步骤上限处停止。回复“继续”即可从中断处接着进行。",
       "timeLimit": "已在此任务的时间上限处停止。回复“继续”即可从中断处接着进行。",
+      "taskRefused": "助手拒绝了此任务。",
+      "partialRefusal": "助手完成了部分任务，并拒绝了其余部分。",
       "questionUnanswered": "已提前停止：有问题未得到回答。",
       "contentFilter": "模型的安全过滤器拦截了这条回复的一部分。请尝试换一种方式表述请求。",
       "userStopped": "已停止。"
@@ -347,7 +354,8 @@
       "noConnectors": "尚无连接器。请在 {link} 中添加。",
       "connectAppsAndData": "连接应用和数据",
       "enableConnector": "在此对话中启用 {name}",
-      "disableConnector": "在此对话中停用 {name}"
+      "disableConnector": "在此对话中停用 {name}",
+      "sharedWithYou": "与你共享"
     },
     "stop": "停止生成",
     "send": "发送",
@@ -368,6 +376,7 @@
   },
   "askUser": {
     "announcement": "智能体正在提问",
+    "needsAnswer": "需要你回复",
     "hintCustom": "…或在下方输入你自己的回答。",
     "hintSelectOnly": "请从上方选择一个选项，输入的回复不会被接受。点击“跳过”可输入其他内容。",
     "skip": "跳过",

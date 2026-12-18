@@ -113,9 +113,20 @@ export function distinctLinkCount(text) {
   return urls.size;
 }
 
+// The agent registers an artifact before writing it, so a card can name a file
+// that was never made. A card with no count is from before the server sent one.
+const holdsFiles = (card) => card?.fileCount !== 0;
+
+/** The artifact a turn made, the latest if several, or null. */
+export function madeArtifactOf(message) {
+  const own = message?.artifact;
+  if (own && holdsFiles(own)) return { title: own.title || own.name || '' };
+  const step = [...(message?.steps || [])].reverse().find((s) => s?.badge === 'Artifact' && holdsFiles(s.data));
+  return step ? { title: step.data?.title || step.label || '' } : null;
+}
+
 export function turnHasArtifact(message) {
-  if (message?.artifact) return true;
-  return (message?.steps || []).some((s) => s?.badge === 'Artifact');
+  return madeArtifactOf(message) !== null;
 }
 
 export function hasOpenQuestion(steps) {

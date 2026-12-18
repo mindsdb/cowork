@@ -114,7 +114,7 @@ describe.each(['grid', 'list'])('%s view', (view) => {
     });
 
     it('offers no "Let others duplicate…" on an app someone else owns', () => {
-      render(<ArtifactsView artifacts={[{ ...app, capabilities: { role: 'reviewer', canEdit: false } }]} />);
+      render(<ArtifactsView artifacts={[{ ...app, capabilities: { role: 'commenter', canEdit: false } }]} />);
       openKebab();
       expect(screen.queryByText('Let others duplicate…')).toBeNull();
     });

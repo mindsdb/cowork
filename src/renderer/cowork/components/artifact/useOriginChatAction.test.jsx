@@ -91,7 +91,7 @@ describe('useOriginChatAction', () => {
   it("is disabled for a colleague's artifact in org mode, without a check", () => {
     setOrgMode(true);
     const chats = host();
-    const { result } = setup({ chats, artifact: artifact({ capabilities: { role: 'reviewer', ownerUserId: 'u2' } }) });
+    const { result } = setup({ chats, artifact: artifact({ capabilities: { role: 'commenter', ownerUserId: 'u2' } }) });
     expect(result.current).toMatchObject({
       disabled: true,
       description: "Made in a colleague's chat, which only they can open",

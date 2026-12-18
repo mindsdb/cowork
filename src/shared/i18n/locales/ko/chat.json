@@ -22,12 +22,19 @@
       "copyResponse": "응답 복사",
       "agentFallback": "에이전트",
       "submittedData": "보낸 데이터",
-      "plan": "계획"
+      "deckCopyPptx": "이 프레젠테이션의 편집 가능한 PowerPoint 사본을 만들어 주세요.",
+      "deckCopyGoogleSlides": "이 프레젠테이션의 Google 프레젠테이션 사본을 만들어 주세요.",
+      "plan": "계획",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router}이(가) 이 답변을 {model}(으)로 보냈습니다",
+      "servedModelAlso": "함께 사용: {models}"
     },
     "incomplete": {
       "spendCeiling": "이 작업의 토큰 한도에서 중단되었습니다. “계속”이라고 답장하면 멈춘 곳부터 이어서 진행합니다.",
       "roundCap": "이 작업의 단계 한도에서 중단되었습니다. “계속”이라고 답장하면 멈춘 곳부터 이어서 진행합니다.",
       "timeLimit": "이 작업의 시간 한도에서 중단되었습니다. “계속”이라고 답장하면 멈춘 곳부터 이어서 진행합니다.",
+      "taskRefused": "어시스턴트가 이 작업을 거절했습니다.",
+      "partialRefusal": "어시스턴트가 작업의 일부를 완료하고 나머지를 거절했습니다.",
       "questionUnanswered": "조기 중단됨: 질문에 대한 답변이 없었습니다.",
       "contentFilter": "모델의 안전 필터가 이 응답의 일부를 차단했습니다. 요청을 다르게 표현해 보세요.",
       "userStopped": "중지되었습니다."
@@ -347,7 +354,8 @@
       "noConnectors": "아직 커넥터가 없습니다. {link}에서 추가하세요.",
       "connectAppsAndData": "앱 및 데이터 연결",
       "enableConnector": "이 채팅에서 {name} 사용",
-      "disableConnector": "이 채팅에서 {name} 사용 안 함"
+      "disableConnector": "이 채팅에서 {name} 사용 안 함",
+      "sharedWithYou": "나와 공유됨"
     },
     "stop": "생성 중지",
     "send": "보내기",
@@ -368,6 +376,7 @@
   },
   "askUser": {
     "announcement": "에이전트가 질문하고 있습니다",
+    "needsAnswer": "답변 필요",
     "hintCustom": "…또는 아래에 직접 답변을 입력하세요.",
     "hintSelectOnly": "위에서 옵션을 선택하세요. 직접 입력한 답변은 받을 수 없습니다. 다른 내용을 입력하려면 건너뛰세요.",
     "skip": "건너뛰기",

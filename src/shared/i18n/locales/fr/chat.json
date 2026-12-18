@@ -22,12 +22,19 @@
       "copyResponse": "Copier la réponse",
       "agentFallback": "Agent",
       "submittedData": "Données envoyées",
-      "plan": "Plan"
+      "deckCopyPptx": "Crée une copie PowerPoint modifiable de cette présentation.",
+      "deckCopyGoogleSlides": "Crée une copie Google Slides de cette présentation.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} a confié cette réponse à {model}",
+      "servedModelAlso": "Également utilisé : {models}"
     },
     "incomplete": {
       "spendCeiling": "Arrêtée à la limite de jetons de cette tâche. Répondez « continue » pour reprendre là où elle s’est arrêtée.",
       "roundCap": "Arrêtée à la limite d’étapes de cette tâche. Répondez « continue » pour reprendre là où elle s’est arrêtée.",
       "timeLimit": "Arrêtée à la limite de temps de cette tâche. Répondez « continue » pour reprendre là où elle s’est arrêtée.",
+      "taskRefused": "L’assistant a refusé cette tâche.",
+      "partialRefusal": "L’assistant a effectué une partie de la tâche et refusé le reste.",
       "questionUnanswered": "Arrêt anticipé : une question est restée sans réponse.",
       "contentFilter": "Le filtre de sécurité du modèle a bloqué une partie de cette réponse. Essayez de reformuler la demande.",
       "userStopped": "Arrêté."
@@ -347,7 +354,8 @@
       "noConnectors": "Aucun connecteur pour l’instant. Ajoutez-en un dans {link}.",
       "connectAppsAndData": "Connecter des apps et des données",
       "enableConnector": "Activer {name} pour cette conversation",
-      "disableConnector": "Désactiver {name} pour cette conversation"
+      "disableConnector": "Désactiver {name} pour cette conversation",
+      "sharedWithYou": "Partagé avec vous"
     },
     "stop": "Arrêter la génération",
     "send": "Envoyer",
@@ -368,6 +376,7 @@
   },
   "askUser": {
     "announcement": "L’agent pose une question",
+    "needsAnswer": "Réponse requise",
     "hintCustom": "…ou saisissez votre propre réponse ci-dessous.",
     "hintSelectOnly": "Choisissez une option ci-dessus : une réponse saisie ne sera pas acceptée. Passez la question pour écrire autre chose.",
     "skip": "Passer",

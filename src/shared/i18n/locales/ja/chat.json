@@ -22,12 +22,19 @@
       "copyResponse": "回答をコピー",
       "agentFallback": "エージェント",
       "submittedData": "送信したデータ",
-      "plan": "計画"
+      "deckCopyPptx": "このプレゼンテーションの編集できる PowerPoint のコピーを作成して。",
+      "deckCopyGoogleSlides": "このプレゼンテーションの Google スライドのコピーを作成して。",
+      "plan": "計画",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} がこの返信を {model} に振り分けました",
+      "servedModelAlso": "ほかに使用: {models}"
     },
     "incomplete": {
       "spendCeiling": "このタスクのトークン上限で停止しました。「続けて」と返信すると、中断したところから再開します。",
       "roundCap": "このタスクのステップ数の上限で停止しました。「続けて」と返信すると、中断したところから再開します。",
       "timeLimit": "このタスクの時間制限で停止しました。「続けて」と返信すると、中断したところから再開します。",
+      "taskRefused": "アシスタントはこのタスクを拒否しました。",
+      "partialRefusal": "アシスタントはタスクの一部を完了し、残りを拒否しました。",
       "questionUnanswered": "途中で停止しました：質問への回答がありませんでした。",
       "contentFilter": "モデルの安全フィルターにより、この回答の一部がブロックされました。依頼の言い方を変えてお試しください。",
       "userStopped": "停止しました。"
@@ -347,7 +354,8 @@
       "noConnectors": "コネクタはまだありません。{link}から追加できます。",
       "connectAppsAndData": "アプリとデータを接続",
       "enableConnector": "このチャットで{name}を有効にする",
-      "disableConnector": "このチャットで{name}を無効にする"
+      "disableConnector": "このチャットで{name}を無効にする",
+      "sharedWithYou": "共有されたもの"
     },
     "stop": "生成を停止",
     "send": "送信",
@@ -368,6 +376,7 @@
   },
   "askUser": {
     "announcement": "エージェントから質問があります",
+    "needsAnswer": "回答が必要",
     "hintCustom": "…または、下に回答を入力してください。",
     "hintSelectOnly": "上の選択肢から選んでください。入力した回答は受け付けられません。別の内容を入力するにはスキップしてください。",
     "skip": "スキップ",
