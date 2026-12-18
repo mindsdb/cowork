@@ -1,8 +1,9 @@
 // `<DatasourceShareDialog>`: whoever manages a cloud database connection picks
 // who may use it, checks what those people will see, and shares it.
 //
-// Two steps. First the audience, from the same three cards a skill uses (no
-// outside emails: a connection reaches only people in the org). Then a review
+// Two steps. First the audience, in the people and teams fields every Share
+// dialog uses, without roles or outside emails: a connection reaches only
+// people in the org, and they may only use it. Then a review
 // with the name and description they will see, both editable, and what they
 // will not see. Choosing "Only you" saves without the review: nobody else
 // will see anything. Auth decides who may share, and a refusal is shown in
@@ -12,14 +13,18 @@
 import { useState } from 'react';
 import { Alert, Button, Field, Input, Textarea } from '../ui';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
-import { SkillAudienceFields } from '../SkillAudienceFields';
+import { ShareFields } from '../share/ShareFields';
 import { shareDatasourceConnection } from '../../api';
+import { useMindsHubTeams } from '../../hooks/useOrgSharing';
 import { SHARED_KIND } from '../../lib/orgSharing';
+import { GENERAL_ACCESS, shareStateFromSkill, skillAccessFromShareState } from '../../lib/shareState';
 import { useTranslation } from '../../../lib/i18n';
 
 const NAME_MAX = 128;
 const DESCRIPTION_MAX = 500;
 const NOBODY = { orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] };
+const NO_TEAMS = Object.freeze([]);
+const GENERAL_OPTIONS = [GENERAL_ACCESS.RESTRICTED, GENERAL_ACCESS.ORG];
 
 const isNobody = (audience) => !audience.orgAllowed
   && audience.allowedTeamIds.length === 0 && audience.allowedUserIds.length === 0;
@@ -36,8 +41,8 @@ const isNobody = (audience) => !audience.orgAllowed
  */
 export default function DatasourceShareDialog({ connection, orgName = null, canWiden = true, onClose, onShared }) {
   const { t } = useTranslation('library');
+  const teamsState = useMindsHubTeams(true);
   const [audience, setAudience] = useState(() => ({ ...(connection.audience || NOBODY), alwaysOn: false }));
-  const [pending, setPending] = useState(false);
   const [step, setStep] = useState('audience');
   const [name, setName] = useState(connection.name || '');
   const [description, setDescription] = useState(connection.description || '');
@@ -62,8 +67,7 @@ export default function DatasourceShareDialog({ connection, orgName = null, canW
     }
   };
 
-  // "Specific" with nobody picked yet is unfinished, not "Only you".
-  const nobody = isNobody(audience) && !pending;
+  const nobody = isNobody(audience);
   const reviewing = step === 'review';
   const nameMissing = name.trim() === '';
 
@@ -97,17 +101,17 @@ export default function DatasourceShareDialog({ connection, orgName = null, canW
               <p className="text-[12.5px] leading-[1.6] text-ink-3">{t('datasourceShare.whatTheySee')}</p>
             </>
           ) : (
-            <SkillAudienceFields
-              value={audience}
-              onChange={setAudience}
-              capabilities={null}
-              orgName={orgName}
-              canEdit
-              onPendingChange={setPending}
-              kind={SHARED_KIND.DATASOURCE}
-              ariaLabel={t('datasourceShare.whoCanUse', { name: connection.name })}
-              alwaysOnRow={false}
-            />
+            <section aria-label={t('datasourceShare.whoCanUse', { name: connection.name })}>
+              <ShareFields
+                kind={SHARED_KIND.DATASOURCE}
+                value={shareStateFromSkill(audience, { teams: teamsState.teams || NO_TEAMS })}
+                onChange={(next) => setAudience(skillAccessFromShareState(next))}
+                owner={{ you: true }}
+                orgName={orgName}
+                teamsState={teamsState}
+                generalOptions={GENERAL_OPTIONS}
+              />
+            </section>
           )}
         </div>
       </ModalBody>
@@ -133,7 +137,7 @@ export default function DatasourceShareDialog({ connection, orgName = null, canW
             {busy ? t('datasource.working') : t('datasourceShare.save')}
           </Button>
         ) : (
-          <Button variant="primary" onClick={() => { setError(''); setStep('review'); }} disabled={pending}>
+          <Button variant="primary" onClick={() => { setError(''); setStep('review'); }}>
             {t('datasourceShare.next')}
           </Button>
         )}

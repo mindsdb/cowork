@@ -28253,6 +28253,40 @@
       "text": "6f3397e1cc84"
     }
   },
+  "artifacts:shareDialog.general.restrictedInfo.datasource": {
+    "de": {
+      "from": "06f4555a0307",
+      "text": "8be830409575"
+    },
+    "es": {
+      "from": "06f4555a0307",
+      "text": "b36b27b57018"
+    },
+    "fr": {
+      "from": "06f4555a0307",
+      "text": "9a07c1cac2b2"
+    },
+    "it": {
+      "from": "06f4555a0307",
+      "text": "b04ffda91148"
+    },
+    "ja": {
+      "from": "06f4555a0307",
+      "text": "7ed35679cfca"
+    },
+    "ko": {
+      "from": "06f4555a0307",
+      "text": "4fb73486a714"
+    },
+    "pt-BR": {
+      "from": "06f4555a0307",
+      "text": "3ab8bf381415"
+    },
+    "zh-CN": {
+      "from": "06f4555a0307",
+      "text": "f1da93e19536"
+    }
+  },
   "artifacts:shareDialog.general.restrictedInfo.project": {
     "de": {
       "from": "99be17aa0b3e",

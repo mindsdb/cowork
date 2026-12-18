@@ -27,8 +27,13 @@ function renderDialog({ connection = CONNECTION, canWiden = true } = {}) {
   return { dialog: screen.getByRole('dialog'), onShared };
 }
 
+async function chooseGeneral(dialog, name) {
+  await userEvent.click(within(dialog).getByRole('combobox', { name: 'General access' }));
+  await userEvent.click(await screen.findByRole('option', { name }));
+}
+
 async function toReview(dialog) {
-  await userEvent.click(within(dialog).getByRole('radio', { name: /^Everyone at Acme/ }));
+  await chooseGeneral(dialog, 'Anyone at Acme');
   await userEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
 }
 
@@ -77,7 +82,7 @@ describe('sharing a database connection', () => {
 
   it('stops sharing without a review: nobody else will see anything', async () => {
     const { dialog, onShared } = renderDialog({ connection: { ...CONNECTION, audience: { ...NOBODY, orgAllowed: true } } });
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Only me/ }));
+    await chooseGeneral(dialog, 'Restricted');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(api.shareDatasourceConnection).toHaveBeenCalledWith(80, { orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] });
@@ -89,7 +94,7 @@ describe('sharing a database connection', () => {
       connection: { ...CONNECTION, audience: { ...NOBODY, orgAllowed: true } }, canWiden: false,
     });
 
-    expect(within(dialog).queryByRole('radio')).toBeNull();
+    expect(within(dialog).queryByRole('combobox')).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Next' })).toBeNull();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Stop sharing' }));
 
@@ -107,11 +112,15 @@ describe('sharing a database connection', () => {
     expect(onShared).not.toHaveBeenCalled();
   });
 
-  it('never offers outside emails: a connection reaches only people in the org', async () => {
+  it('never offers outside emails or roles: a connection reaches only people in the org, who may use it', async () => {
     const { dialog } = renderDialog();
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Specific teams and people/ }));
 
-    expect(within(dialog).getByRole('button', { name: 'Next' })).toBeDisabled();
-    expect(screen.queryByText(/outside|email address/i)).toBeNull();
+    await userEvent.type(within(dialog).getByRole('combobox', { name: 'Add teams or people' }), 'ana@partner.com{Enter}');
+
+    expect(screen.queryByRole('option', { name: /ana@partner\.com/ })).toBeNull();
+    expect(within(dialog).queryByText('ana@partner.com')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('combobox', { name: /^Role for/ })).toBeNull();
+    expect(within(dialog).getByText('Only you and the people above can use this connection.')).toBeInTheDocument();
   });
 });
