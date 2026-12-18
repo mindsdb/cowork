@@ -18,7 +18,7 @@ import { WorkItemGlyph } from '../parts/glyphs';
 import { FactoryStartColumn } from './FactoryStartColumn';
 import { ResizeHandle } from './ResizeHandle';
 import type { FactoryPage, FactoryWorkspaceProps, ViewRenderContext } from './types';
-import { WorkspaceBarMenuContext, WorkspaceViewContext } from './workspaceViewContext';
+import { WorkspaceBarMenuContext, WorkspaceViewContext, WorkspaceViewShownContext } from './workspaceViewContext';
 import { PanelLookProvider, type PanelLook } from './panelVisible';
 import { backSteps, currentView, routeKey, stepTarget, type WorkspaceLayout, type WorkspaceRoute } from './workspaceModel';
 import './factory-workspace.css';
@@ -412,9 +412,11 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
               data-factory-key-view={keysActive && active ? '' : undefined}
               onFocusCapture={() => { focusedView.current = { pane, mount }; panes.focus(pane); }} onPointerDownCapture={() => panes.focus(pane)}>
               <WorkspaceViewContext.Provider value={key}>
-                <WorkspaceBarMenuContext.Provider value={visible ? barMenus[pane] ?? null : null}>
-                  {slot(route, context)}
-                </WorkspaceBarMenuContext.Provider>
+                <WorkspaceViewShownContext.Provider value={visible}>
+                  <WorkspaceBarMenuContext.Provider value={visible ? barMenus[pane] ?? null : null}>
+                    {slot(route, context)}
+                  </WorkspaceBarMenuContext.Provider>
+                </WorkspaceViewShownContext.Provider>
               </WorkspaceViewContext.Provider>
             </div>;
           })}

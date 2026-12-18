@@ -81,6 +81,7 @@ import { createSavedStartOpeners, SavedStartFrameContext, type SavedStartFrame }
 import { useAccountLine } from './useAccountLine';
 import { useNow } from './useNow';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
+import { useHeldWhileHidden } from '../workspace/workspaceViewContext';
 import { useWorkItemHistory } from './useWorkItemHistory';
 import { closeCard, currentAgent, showsDraftFrame, signOffAgent, startCard, waitsForTicket } from './workItemControlView';
 import { WorkItemPlanLine } from './WorkItemPlanLine';
@@ -277,7 +278,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const { t } = useTranslation('factoryInbox');
   const lifecycle = useWorkItemActions();
   const [view, setView] = useState<View>('overview');
-  const history = useAnswerHistory({ workItemId: entry.item.id }, windowAsks, load?.fileRead);
+  const history = useAnswerHistory({ workItemId: entry.item.id }, windowAsks, useHeldWhileHidden(load?.fileRead));
   const historyCount = history.status === 'ready' ? String(history.answers.length) + (history.more ? '+' : '') : undefined;
   /* Each History row names the agent that asked, as its row in Agents does,
      or by the ask's own agent name once the agent left the work item's list. */
@@ -303,8 +304,10 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   /* The page list, the description and its versions read again for a change to any Library file, or a version saved for this work item.
      The description and its versions also read again for a version saved to its note, which the page list leaves out, and the page list for a
      version saved to a page it shows. */
-  const fileRead = workItemFileRead(load, item.id, item.notes_page_id);
-  const pages = useWorkItemPages(item.project_id, item.id, workItemPagesRead(load, item.id), load?.libraryWrites?.pages);
+  /* A kept page that another view hides reads nothing until it shows again. */
+  const fileRead = useHeldWhileHidden(workItemFileRead(load, item.id, item.notes_page_id));
+  const pages = useWorkItemPages(item.project_id, item.id, useHeldWhileHidden(workItemPagesRead(load, item.id)),
+    useHeldWhileHidden(load?.libraryWrites?.pages));
   const description = useDescriptionChanges(item.notes_page_id, fileRead);
   const change = useWorkItemFrameCounts(load?.workItemChanges, item.id);
   const timeline = useWorkItemHistory(item.id, snapshot?.epoch, load?.live ?? false, change);

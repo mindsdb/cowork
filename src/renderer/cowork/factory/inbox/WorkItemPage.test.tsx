@@ -1,4 +1,5 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -902,6 +903,29 @@ describe('the History pill', () => {
     rerender(<WorkItemPage entry={shown} load={load(2)} titleOf={() => undefined} models={undefined} windowAsks={[allowed]} />);
     await waitFor(() => expect(row()).toHaveTextContent('Not pushed: this project’s GitHub connection can’t push to mindsdb/cowork.'));
     expect(answerReads()).toHaveLength(2);
+  });
+
+  it('reads nothing while a kept view hides it, and reads once when it shows again', async () => {
+    serve({ asks: [denied], next_before: null });
+    const shown = withAgents();
+    const load = (fileRead: number) => ({ loading: false, failed: false, retry: vi.fn(), fileRead }) as unknown as Parameters<typeof WorkItemPage>[0]['load'];
+    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => /\/factory\/(answers\?|library\/pages)/.test(String(url))).length;
+    const page = (fileRead: number, visible: boolean) => <WorkspaceViewShownContext.Provider value={visible}>
+      <WorkItemPage entry={shown} load={load(fileRead)} titleOf={() => undefined} models={undefined} />
+    </WorkspaceViewShownContext.Provider>;
+    const { rerender } = render(page(1, true));
+    await waitFor(() => expect(reads()).toBeGreaterThan(0));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const first = reads();
+    rerender(page(1, false));
+    rerender(page(2, false));
+    rerender(page(3, false));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(reads()).toBe(first);
+    rerender(page(3, true));
+    await waitFor(() => expect(reads()).toBe(first * 2));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(reads()).toBe(first * 2);
   });
 
   it('names the agent of an answer by the ask’s own agent name once the agent left the work item’s list', async () => {

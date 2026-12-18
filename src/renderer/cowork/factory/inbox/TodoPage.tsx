@@ -15,6 +15,7 @@
  * loaded under the stale line; it has no empty state, since a to-do always
  * has its note.
  */
+import { useHeldWhileHidden } from '../workspace/workspaceViewContext';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
@@ -98,6 +99,8 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
   const now = useNow();
   const noteId = useId();
   const { item } = entry;
+  /* A kept page that another view hides reads nothing until it shows again. */
+  const fileRead = useHeldWhileHidden(workItemFileRead(load, item.id, item.notes_page_id));
   const locale = i18n.language;
   const draft = item.state === 'draft';
   const meta = t('todoPage.meta', {
@@ -116,7 +119,7 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
       <section className="factory-todo__note" aria-labelledby={noteId}>
         <h2 id={noteId} className="factory-todo__label">{t('todoPage.note')}</h2>
         {item.notes_page_id && <div className="factory-todo__note-text">
-          <WorkItemDescription notesPageId={item.notes_page_id} fileRead={workItemFileRead(load, item.id, item.notes_page_id)} onOpenPage={onOpenPage}
+          <WorkItemDescription notesPageId={item.notes_page_id} fileRead={fileRead} onOpenPage={onOpenPage}
             navigationActive={navigationActive} visible={visible} connected={connected} agentsEdit={false} />
         </div>}
         <p className="factory-todo__source" title={dateTitle(item.created_at, locale)}>

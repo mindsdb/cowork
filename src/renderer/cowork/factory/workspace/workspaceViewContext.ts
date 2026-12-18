@@ -1,4 +1,4 @@
-import { createContext } from 'react';
+import { createContext, useContext, useState } from 'react';
 
 /* The key of the workspace view a component renders in, or null outside the
    workspace. A view reads it to mark itself, such as a page edit that holds
@@ -9,3 +9,21 @@ export const WorkspaceViewContext = createContext<string | null>(null);
    draws its "⋯" menu, or null: outside the workspace, and for a view the
    pane keeps mounted while another shows. */
 export const WorkspaceBarMenuContext = createContext<HTMLElement | null>(null);
+
+/* Whether the workspace shows the view a component renders in: false for a
+   view the pane keeps mounted while another shows, and true outside the
+   workspace. */
+export const WorkspaceViewShownContext = createContext(true);
+
+/* The value as it stood the last time the view showed. A kept view holds a
+   read count with it, so a change reads once when the view shows again, not
+   on every change while it is hidden: each read a hidden view sends waits in
+   the sidecar beside the reads of the view on screen. */
+export function useHeldWhileHidden<T>(value: T): T {
+  const shown = useContext(WorkspaceViewShownContext);
+  /* It follows the value during render while the view shows, React's
+     pattern for state that follows a prop. */
+  const [held, setHeld] = useState(value);
+  if (shown && !Object.is(held, value)) setHeld(value);
+  return shown ? value : held;
+}
