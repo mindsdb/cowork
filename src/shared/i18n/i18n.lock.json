@@ -107609,6 +107609,74 @@
       "text": "df26ade3434f"
     }
   },
+  "code:workspaceMode.checkAgain": {
+    "de": {
+      "from": "fb7099ad8e81",
+      "text": "7da626487f35"
+    },
+    "es": {
+      "from": "fb7099ad8e81",
+      "text": "1568b4df4ebd"
+    },
+    "fr": {
+      "from": "fb7099ad8e81",
+      "text": "72912f6f74e9"
+    },
+    "it": {
+      "from": "fb7099ad8e81",
+      "text": "6c0c0b6887b5"
+    },
+    "ja": {
+      "from": "fb7099ad8e81",
+      "text": "fff83a1f8c0c"
+    },
+    "ko": {
+      "from": "fb7099ad8e81",
+      "text": "86cebcee7e8f"
+    },
+    "pt-BR": {
+      "from": "fb7099ad8e81",
+      "text": "0faf36fe4751"
+    },
+    "zh-CN": {
+      "from": "fb7099ad8e81",
+      "text": "c25fb86b1e96"
+    }
+  },
+  "code:workspaceMode.checkFailed": {
+    "de": {
+      "from": "654d2a952f34",
+      "text": "7b978a885333"
+    },
+    "es": {
+      "from": "654d2a952f34",
+      "text": "58a135c1aa19"
+    },
+    "fr": {
+      "from": "654d2a952f34",
+      "text": "4e7925f96e87"
+    },
+    "it": {
+      "from": "654d2a952f34",
+      "text": "636994f329ed"
+    },
+    "ja": {
+      "from": "654d2a952f34",
+      "text": "0c10e16ba4a5"
+    },
+    "ko": {
+      "from": "654d2a952f34",
+      "text": "b79516568e57"
+    },
+    "pt-BR": {
+      "from": "654d2a952f34",
+      "text": "1d8b390330aa"
+    },
+    "zh-CN": {
+      "from": "654d2a952f34",
+      "text": "6635c8cae0f6"
+    }
+  },
   "code:workspaceMode.default.label": {
     "de": {
       "from": "21b111cbfe6e",
@@ -107779,6 +107847,40 @@
       "text": "d21e2b01ee56"
     }
   },
+  "code:workspaceMode.installGitWindows": {
+    "de": {
+      "from": "30b32806b55f",
+      "text": "f310a20160a8"
+    },
+    "es": {
+      "from": "30b32806b55f",
+      "text": "b530473c3794"
+    },
+    "fr": {
+      "from": "30b32806b55f",
+      "text": "aff585e9addb"
+    },
+    "it": {
+      "from": "30b32806b55f",
+      "text": "99ecb5e13ed3"
+    },
+    "ja": {
+      "from": "30b32806b55f",
+      "text": "55afd4a0f030"
+    },
+    "ko": {
+      "from": "30b32806b55f",
+      "text": "7b2774fe920e"
+    },
+    "pt-BR": {
+      "from": "30b32806b55f",
+      "text": "b530473c3794"
+    },
+    "zh-CN": {
+      "from": "30b32806b55f",
+      "text": "21b86a6d879c"
+    }
+  },
   "code:workspaceMode.local.label": {
     "de": {
       "from": "8c31e6e72230",
@@ -107879,6 +107981,40 @@
     "zh-CN": {
       "from": "87bb59ba2f92",
       "text": "37979829426b"
+    }
+  },
+  "code:workspaceMode.reason.gitUnavailable": {
+    "de": {
+      "from": "bd58b3a9ae88",
+      "text": "151f2b9c3d45"
+    },
+    "es": {
+      "from": "bd58b3a9ae88",
+      "text": "be06cebb16e8"
+    },
+    "fr": {
+      "from": "bd58b3a9ae88",
+      "text": "4132dd32fe2d"
+    },
+    "it": {
+      "from": "bd58b3a9ae88",
+      "text": "bfdceed04ad9"
+    },
+    "ja": {
+      "from": "bd58b3a9ae88",
+      "text": "4aece7034d55"
+    },
+    "ko": {
+      "from": "bd58b3a9ae88",
+      "text": "cdab7f3184c7"
+    },
+    "pt-BR": {
+      "from": "bd58b3a9ae88",
+      "text": "9f7bd5a05d80"
+    },
+    "zh-CN": {
+      "from": "bd58b3a9ae88",
+      "text": "d20eede59a55"
     }
   },
   "code:workspaceMode.reason.inPlaceOtherComputer": {
