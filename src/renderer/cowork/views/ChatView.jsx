@@ -52,6 +52,7 @@ import DocColumn from '../components/doc/DocColumn';
 import { isDocArtifact } from '../components/doc/docArtifact';
 import { docGridColumns } from '../components/doc/docLayout';
 import { useDocBesideChat } from '../components/doc/useDocBesideChat';
+import { useSideColumnLayout } from '../components/layout/useSideColumnLayout';
 import SkillCard from '../components/SkillCard';
 import ConnectorDraftCard from '../components/ConnectorDraftCard';
 import AskUserCard from '../components/AskUserCard';
@@ -2918,6 +2919,7 @@ export default function ChatView({
   const docSide = useDocBesideChat({
     taskId: task?.id, projectId: project?.id, streaming: isStreaming, onSend, enabled: !pane,
   });
+  const sideLayout = useSideColumnLayout({ taskId: task?.id, occupied: !!docSide.doc });
   // A doc the app brought this chat up for ("Edit with agent" or Open chat on
   // a doc from the library) opens beside it, once.
   const openDocBeside = docSide.open;
@@ -3752,9 +3754,9 @@ export default function ChatView({
       // row past the container — the scroll bar never appears. 1fr forces
       // the row to fill the container height so the inner overflowY can
       // create a real scroll context.
-      className={`flex-1 min-h-0 grid grid-rows-[1fr] ${docSide.resizing ? '' : 'transition-[grid-template-columns] duration-layout ease-out'} bg-transparent font-body text-ink-2 relative overflow-hidden ${browserPaneOpen && !paneFloats ? 'grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : effectiveRailOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}
+      className={`flex-1 min-h-0 grid grid-rows-[1fr] ${sideLayout.resizing ? '' : 'transition-[grid-template-columns] duration-layout ease-out'} bg-transparent font-body text-ink-2 relative overflow-hidden ${browserPaneOpen && !paneFloats ? 'grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : effectiveRailOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}
       // A doc open beside the chat takes the right column (the rail steps aside).
-      style={docSide.doc && !isNarrow ? { gridTemplateColumns: docGridColumns(docSide.share, docSide.expanded) } : undefined}
+      style={docSide.doc && !isNarrow ? { gridTemplateColumns: docGridColumns(sideLayout.share, sideLayout.expanded) } : undefined}
     >
       <OrbitProvider
         canvasRef={convRef}
@@ -5075,7 +5077,7 @@ export default function ChatView({
         />
       )}
       {docSide.doc && (
-        <DocColumn side={docSide} narrow={isNarrow} areaRef={chatRef} />
+        <DocColumn side={docSide} layout={sideLayout} narrow={isNarrow} areaRef={chatRef} />
       )}
       <aside
         /* Narrow: fixed overlay that slides in from the right.
