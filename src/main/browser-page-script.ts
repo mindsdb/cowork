@@ -522,9 +522,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return before && /^h[1-6]$/.test(tagOf(before)) ? { label: clean(before.textContent, 120), from: [before] } : { label: '', from: [] };
   };
   /* Marks the cells in `entries` and returns the grids, with the tables
-     (and their labels' elements) that have a cell among the first
-     `onScreen` entries. */
-  const markGrids = (listed: Element[], entries: Record<string, unknown>[], onScreen: number): { grids: PageGrid[]; drawn: Element[] } => {
+     (and their labels' elements) that have a cell on screen (`seen`). */
+  const markGrids = (listed: Element[], entries: Record<string, unknown>[], seen: boolean[]): { grids: PageGrid[]; drawn: Element[] } => {
     const cellOf = new Map<Element, HTMLTableCellElement>();
     const inCell = new Map<HTMLTableCellElement, number>();
     for (const el of listed) {
@@ -556,7 +555,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const columns = header.length ? Array.from(header[header.length - 1].cells).map((cell) => clean(textOf(cell), MAX_CELL_TEXT)) : [];
       const { label, from } = gridLabel(table);
       grids.push({ id, label, columns });
-      if (indexes.some((index) => index < onScreen)) drawn.push(table, ...from);
+      if (indexes.some((index) => seen[index])) drawn.push(table, ...from);
       for (const index of indexes) {
         const cell = cellOf.get(listed[index]) as HTMLTableCellElement;
         const row = cell.parentElement as HTMLTableRowElement;
@@ -681,7 +680,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return from ? clean(from.getAttribute('aria-label') || textOf(from), MAX_CARD_TITLE) : '';
   };
 
-  /* Gives each listed element past `onScreen` its section and card, and
+  /* Gives each listed element off the screen (not `seen`) its section and card, and
      returns the page's sections (the MAX_SECTIONS nearest the screen, ids in
      page order) and card groups. A section is the last heading before an
      element under the same landmark, else that landmark; a heading inside a
@@ -690,7 +689,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     picked: Array<{ el: Element; order: number }>,
     entries: Record<string, unknown>[],
     headings: Array<{ el: Element; order: number }>,
-    onScreen: number,
+    seen: boolean[],
   ): { sections: PageSection[]; cards: PageCardGroup[] } => {
     const cardOf = findCards(picked.map((found) => found.el), entries);
     const cardItems = new Set<Element>();
@@ -755,11 +754,11 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         groups.set(items, group);
         cards.push(group);
       }
-      if (index >= onScreen) entries[index].card = { group: group.group, item: items.findIndex((item) => item.contains(el)) };
+      if (!seen[index]) entries[index].card = { group: group.group, item: items.findIndex((item) => item.contains(el)) };
     });
     picked.forEach((_found, index) => {
       const section = sectionAt[index] && ids.get(sectionAt[index] as Draft);
-      if (index >= onScreen && section) entries[index].section = section;
+      if (!seen[index] && section) entries[index].section = section;
     });
     return { sections, cards };
   };
@@ -773,7 +772,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
     /* What a person sees comes first, each part in page order, so the
        element limit is spent on the screen before the rest of the page. */
-    type Found = { el: Element; role: string; box: Box; order: number };
+    type Found = { el: Element; role: string; box: Box; order: number; seen: boolean };
     const onScreen: Found[] = [];
     const offScreen: Found[] = [];
     const headings: Array<{ el: Element; order: number }> = [];
@@ -794,7 +793,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         if (src) frames.push({ url: src, visible });
       }
       if (!isShown) continue;
-      (visible && !covered(drawn, box) ? onScreen : offScreen).push({ el, role, box, order });
+      const seen = visible && !covered(drawn, box);
+      (seen ? onScreen : offScreen).push({ el, role, box, order, seen });
     }
     /* Off the screen, the nearest first; below before above at a tie. */
     offScreen.sort((a, b) => distance(a.box) - distance(b.box) || Number(a.box.y < 0) - Number(b.box.y < 0) || a.order - b.order);
@@ -804,13 +804,14 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const elements: Record<string, unknown>[] = [];
     const boxes: ElementBox[] = [];
     const listedEls: Element[] = [];
+    // The controls past the limit can include more of the screen, so each entry says where it is.
+    const seen = picked.map((found) => found.seen);
     for (const [index, { el, role, box }] of picked.entries()) {
-      const seen = index < onScreen.length;
       const id = idOf(el);
-      elements.push(describe(el, id, role, !seen));
-      if (!seen) elements[index].y = Math.round(box.y);
+      elements.push(describe(el, id, role, !seen[index]));
+      if (!seen[index]) elements[index].y = Math.round(box.y);
       listedEls.push(el);
-      if (seen) {
+      if (seen[index]) {
         boxes.push({
           id,
           x: Math.round(box.x),
@@ -820,11 +821,11 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         });
       }
     }
-    const { grids, drawn } = markGrids(listedEls, elements, onScreen.length);
-    const { sections, cards } = placeOffScreen(picked, elements, headings, onScreen.length);
+    const { grids, drawn } = markGrids(listedEls, elements, seen);
+    const { sections, cards } = placeOffScreen(picked, elements, headings, seen);
     const inLines = new Set<Element>(drawn);
-    listedEls.slice(0, onScreen.length).forEach((el, index) => {
-      for (const source of shownInLine(el, elements[index])) inLines.add(source);
+    listedEls.forEach((el, index) => {
+      if (seen[index]) for (const source of shownInLine(el, elements[index])) inLines.add(source);
     });
     const fullText = (doc.body ? screenText(doc.body, inLines) : '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
     const scroller = doc.scrollingElement || doc.documentElement;

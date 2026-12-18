@@ -720,6 +720,21 @@ describe('zones', () => {
     expect(page.cards).toEqual([]);
   });
 
+  it('marks the controls listed past the limit below the screen offscreen when the screen alone fills the limit', () => {
+    const links = Array.from({ length: 400 }, (_, n) => `<a class="on" href="/l/${n}">Link ${n}</a>`).join('');
+    const boxes = Array.from({ length: 50 }, (_, n) => `<input type="checkbox" class="below" aria-label="Filter ${n}">`).join('');
+    document.body.innerHTML = `${links}${boxes}`;
+    place(document.body, 0, 0, 800, 10 * vh());
+    document.querySelectorAll('.on').forEach((el, i) => place(el, 10 + (i % 8) * 90, 10 + Math.floor(i / 8) * 12, 80, 10));
+    placeAt('.below', 3 * vh());
+    const page = snapshot(freshWorld());
+    const filters = page.elements.filter((e) => e.name.startsWith('Filter'));
+    expect(filters).toHaveLength(50);
+    expect(filters.every((e) => e.offscreen === true && typeof e.y === 'number')).toBe(true);
+    const boxed = new Set(page.boxes.map((b) => b.id));
+    expect(filters.some((e) => boxed.has(e.id))).toBe(false);
+  });
+
   it('lists what is off the screen nearest first, then more controls past the limit', () => {
     document.body.innerHTML = `
       <button id="seen">Seen</button><button id="above">Above</button><button id="near">Near below</button>
