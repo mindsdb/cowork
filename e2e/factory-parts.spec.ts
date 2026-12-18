@@ -731,6 +731,42 @@ test.describe("a Claude Code agent's own plan and question", () => {
     expect(await startButton.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   });
 
+  /* WI-A5-HandOff: Build's picks panel hangs 8px under the joined control,
+     its right edge in line with Start build, at the board's 372px, and holds
+     "Who runs Build", the five harness rows, a rule, then Model, Effort and
+     Ultracode on their labeled rows, each inside it. */
+  test('the hand-off picks panel at the board\'s 1,120px page keeps every row inside it, under the joined control', async ({ page }) => {
+    await openAgent(page, '?case=handoff-picks');
+    const row = page.locator('[data-state="21 · Plan’s hand-off with Build’s picks open"] .factory-ask-row');
+    const panel = page.getByRole('dialog', { name: 'Build’s picks' });
+    await expect(panel).toBeVisible();
+    const bounds = await box(panel);
+    expect(bounds.width).toBeCloseTo(372, 0);
+    const start = await box(row.getByRole('button', { name: /^Start build/ }));
+    const pill = await box(row.getByRole('button', { name: /’s picks: / }));
+    expect(bounds.x + bounds.width).toBeCloseTo(start.x + start.width, 0);
+    expect(bounds.y).toBeCloseTo(pill.y + pill.height + 8, 0);
+    const radios = panel.getByRole('radiogroup', { name: 'Who runs Build' }).getByRole('radio');
+    await expect(radios).toHaveCount(5);
+    const parts = [panel.getByText('Who runs Build', { exact: true }), ...await radios.all(), panel.locator('hr'),
+      ...await panel.locator('dt, dd').all()];
+    for (const part of parts) {
+      const { x, y, width, height } = await box(part);
+      const name = (await part.textContent()) || await part.evaluate(element => element.tagName);
+      expect.soft(x, name).toBeGreaterThanOrEqual(bounds.x);
+      expect.soft(x + width, name).toBeLessThanOrEqual(bounds.x + bounds.width);
+      expect.soft(y, name).toBeGreaterThanOrEqual(bounds.y);
+      expect.soft(y + height, name).toBeLessThanOrEqual(bounds.y + bounds.height);
+    }
+    /* Each row keeps its name and payer on one line, with no cut. */
+    for (const radio of await radios.all()) {
+      expect.soft(await radio.evaluate(element => element.scrollWidth <= element.clientWidth), await radio.getAttribute('aria-label') ?? '').toBe(true);
+    }
+    await expect(panel.locator('dt')).toHaveText(['Model', 'Effort', 'Ultracode']);
+    await expect(panel.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', 'false');
+    expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  });
+
   /* The tag, the state and the buttons once took the whole row, and the words
      of the ask, the only part that shrinks, were gone. A wide font, as the
      8-Bit look's and Linux's, leaves them the least room. */

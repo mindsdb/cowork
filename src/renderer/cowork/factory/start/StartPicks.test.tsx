@@ -332,7 +332,7 @@ describe('a running agent’s picks (harnessLocked)', () => {
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveAccessibleDescription('Selected: Default effort');
   });
 
-  it('turns Ultracode on with its switch after Effort, and the pill reads “Xhigh · Ultracode”', async () => {
+  it('turns Ultracode on with its switch after Effort, which alone names it, so the pill reads “Xhigh”', async () => {
     const onChange = vi.fn();
     const pick = { harness: 'claude_code' as const, model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false };
     const { rerender } = render(<StartPicks {...running} pick={pick} onChange={onChange} />);
@@ -346,7 +346,14 @@ describe('a running agent’s picks (harnessLocked)', () => {
     expect(onChange).toHaveBeenLastCalledWith({ ...pick, ultracode: true });
     rerender(<StartPicks {...running} pick={{ ...pick, ultracode: true }} onChange={onChange} />);
     expect(screen.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Xhigh · Ultracode$/);
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Xhigh$/);
+  });
+
+  it('keeps “· Ultracode” on the effort pill where no switch shows it', () => {
+    render(<StartPicks {...running} flexibleUltracode={false}
+      pick={{ harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: true }} />);
+    expect(screen.queryByRole('switch', { name: 'Ultracode' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^High · Ultracode$/);
   });
 
   it('turns the Ultracode switch off with the model and effort', () => {
@@ -359,6 +366,31 @@ describe('a running agent’s picks (harnessLocked)', () => {
     render(<StartPicks {...running} disabled pick={{ harness: 'codex_tab', model: 'gpt-5.5', effort: 'high', ultracode: false }} />);
     expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Effort' })).toBeDisabled();
+  });
+});
+
+describe('the two layouts', () => {
+  it('keeps the Start box a row of pills: the harness menu, Model, Effort and the Ultracode switch, with no panel rows', async () => {
+    const pick = { harness: 'claude_code' as const, model: 'opus', effort: 'xhigh', ultracode: false };
+    const { container } = render(<div className="composer-frame"><StartPicks {...composerProps} pick={pick} /></div>);
+    expect(screen.getAllByRole('button').map(button => button.getAttribute('aria-label') ?? button.textContent))
+      .toEqual(['Agents Claude · your sign-in', 'Effort']);
+    expect(screen.getByRole('combobox', { name: 'Model' })).toBeVisible();
+    expect(screen.getByRole('switch', { name: 'Ultracode' })).toBeVisible();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(container.querySelector('dl, hr')).toBeNull();
+  });
+
+  it('stacks the panel: "Who runs …" and its rows, a rule, then Model, Effort and Ultracode on labeled rows', () => {
+    const pick = { harness: 'claude_code' as const, model: 'opus', effort: 'xhigh', ultracode: true };
+    const { container } = render(<StartPicks {...composerProps} layout="panel" agent="Build" pick={pick} engineSupported />);
+    expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
+    expect(within(screen.getByRole('radiogroup', { name: 'Who runs Build' })).getAllByRole('radio').map(radio => radio.getAttribute('aria-label')))
+      .toEqual(['Claude · your sign-in', 'Claude · MindsHub', 'Codex · MindsHub', 'Codex · your sign-in', 'Anton']);
+    expect(container.querySelector('hr')).not.toBeNull();
+    expect(screen.getAllByRole('term').map(term => term.textContent)).toEqual(['Model', 'Effort', 'Ultracode']);
+    expect(screen.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Xhigh$/);
   });
 });
 

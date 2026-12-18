@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FactoryAskCards } from './FactoryAskCards';
 import { AnswerHistoryList } from './AnswerHistory';
 import { approvablePlan, FactoryAskCard } from './FactoryAskCard';
@@ -2623,6 +2623,87 @@ describe('a sign-off that says what it leads to', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
     expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ next_agent: 'build',
       pick: expect.objectContaining({ harness: 'claude_code', model: 'claude-opus-5-5', effort: 'low', ultracode: false }) }));
+  });
+
+  describe("the pill's panel", () => {
+    /* The panel lists every harness where the shell runs Claude Code and the
+       engine. This shell's bridge has no engine check, so the test lends one. */
+    beforeEach(() => {
+      vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+      Object.assign(factoryLaunch, { supportsEngine: () => true });
+    });
+    afterEach(() => { Object.assign(factoryLaunch, { supportsEngine: undefined }); });
+    async function openPanel() {
+      await userEvent.click(pill());
+      return within(await screen.findByRole('dialog', { name: 'Build’s picks' }));
+    }
+
+    it('lists "Who runs Build" and the five harness rows with their payers, moves with the arrows without picking, and records the row picked', async () => {
+      const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+      render(page([signOff('start_work')]));
+      const panel = await openPanel();
+      const rows = panel.getByRole('radiogroup', { name: 'Who runs Build' });
+      const radios = within(rows).getAllByRole('radio');
+      expect(radios.map(radio => radio.getAttribute('aria-label')))
+        .toEqual(['Claude · your sign-in', 'Claude · MindsHub', 'Codex · MindsHub', 'Codex · your sign-in', 'Anton']);
+      expect(radios.map(radio => within(radio).getByText(/^your /).textContent))
+        .toEqual(['your Claude plan', 'your MindsHub credits', 'your MindsHub credits', 'your ChatGPT plan or key', 'your MindsHub credits, or your provider key']);
+      expect(radios.map(radio => radio.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
+      expect(radios[0]).toHaveAttribute('title', 'Runs your own Claude Code in a terminal, on your own sign-in.');
+      expect(radios.map(radio => radio.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+      /* The arrows move focus through the rows as the menu's highlight moves, and pick nothing. */
+      radios[0].focus();
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+      expect(radios[2]).toHaveFocus();
+      await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}');
+      expect(radios[4]).toHaveFocus();
+      await userEvent.keyboard('{Home}');
+      expect(radios[0]).toHaveFocus();
+      expect(pill()).toHaveTextContent('Claude · Opus 5.5 · High');
+      await userEvent.click(radios[1]);
+      await waitFor(() => expect(panel.getByRole('radio', { name: 'Claude · MindsHub' })).toHaveAttribute('aria-checked', 'true'));
+      expect(pill()).toHaveTextContent('Claude · Opus 5.5 · High');
+      await userEvent.keyboard('{Escape}');
+      await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+      /* A Claude Code pick names no harness, as the Start box sends it. */
+      expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ next_agent: 'build',
+        pick: { launch_mode: 'mindshub', model: 'claude-opus-5-5', effort: 'high', ultracode: false } }));
+    });
+
+    it('changes the pill and the pick from Model, Effort and Ultracode, which alone names Ultracode in the panel', async () => {
+      const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+      render(page([signOff('start_work')]));
+      const panel = await openPanel();
+      expect(panel.getAllByRole('term').map(term => term.textContent)).toEqual(['Model', 'Effort']);
+      await userEvent.click(panel.getByRole('combobox', { name: 'Model' }));
+      /* With no catalog, the model menu offers Claude Code's aliases, and the
+         pill names one by its id, as an agent's line does (pickParts). */
+      await userEvent.click(await screen.findByRole('option', { name: 'Sonnet' }));
+      await waitFor(() => expect(pill()).toHaveTextContent(/^Claude · sonnet · High$/));
+      await userEvent.click(panel.getByRole('button', { name: 'Effort' }));
+      await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Xhigh' }));
+      await waitFor(() => expect(pill()).toHaveTextContent(/^Claude · sonnet · Xhigh$/));
+      expect(panel.getAllByRole('term').map(term => term.textContent)).toEqual(['Model', 'Effort', 'Ultracode']);
+      const ultracode = panel.getByRole('switch', { name: 'Ultracode' });
+      expect(ultracode).toHaveAttribute('aria-checked', 'false');
+      await userEvent.click(ultracode);
+      await waitFor(() => expect(pill()).toHaveTextContent(/^Claude · sonnet · Xhigh · Ultracode$/));
+      expect(panel.getByRole('switch', { name: 'Ultracode' })).toHaveAttribute('aria-checked', 'true');
+      expect(panel.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Xhigh$/);
+      await userEvent.keyboard('{Escape}');
+      await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+      expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ next_agent: 'build',
+        pick: expect.objectContaining({ launch_mode: 'own_login', model: 'sonnet', effort: 'xhigh', ultracode: true }) }));
+    });
+
+    it('closes on Escape and gives the focus back to the pill', async () => {
+      render(page([signOff('start_work')]));
+      const panel = await openPanel();
+      panel.getByRole('radio', { name: 'Claude · your sign-in' }).focus();
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Build’s picks' })).toBeNull());
+      expect(pill()).toHaveFocus();
+    });
   });
 
   it("drops the recorded start when the Sign off doesn't go through", async () => {

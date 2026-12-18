@@ -6,12 +6,13 @@
  * its row and its Details draw them in one order (HandOffActions). The list
  * of asks holds Stop here's wait for the close (useStopHereWaits).
  */
-import { Fragment, useEffect, useId, type ReactElement, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ChevronDown } from 'lucide-react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch } from '../../../platform/host';
 import type { FactoryStartPick, FlowAgent, WorkKind } from '../../../../shared/factory-contract';
+import { FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION, isOlderVersion } from '../../../../shared/factory-cli';
 import type { ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
 import { cn } from '../../lib/cn';
@@ -21,6 +22,7 @@ import { harnessFamilyEntry } from '../harness/harnessOptions';
 import { pickParts, type Translate } from '../inbox/inboxLabels';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useWorkItemActions } from '../keys/workItemActions';
+import { useCliVersions } from '../useCliVersions';
 import { AskRow, AskRowIcon, RowButton } from './AskRow';
 import { endStopHereWait, endStopHereWaitsOf, useStopHereWaitList } from './stopHereWaits';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
@@ -105,23 +107,31 @@ function pillText(t: Translate, pick: FactoryStartPick, models: StartCatalog['mo
  * the model and the effort (pillText), as the left half of the hand-off's
  * joined control (HandOffActions). Its name says whose picks they are, as
  * "Build’s picks: Claude · Opus 5.5 · High". It opens the Start box's own
- * picks (StartPicks) in a popover, with no Mode, which belongs to the work
- * item. Where the sidecar sent no pick, it names the agent alone and stays
- * off. */
+ * picks (StartPicks) stacked in a panel, with no Mode, which belongs to the
+ * work item. The panel opens under the joined control, right edges in line
+ * (ask-cards.css). Ultracode takes any effort on a Claude Code this laptop
+ * reads at FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION or later, as a running
+ * agent's composer decides it. Where the sidecar sent no pick, it names the
+ * agent alone and stays off. */
 export function NextPicksPill({ agent, pick, onPick, disabled, models, modelMeta }: NextPicksPillProps) {
   const { t } = useTranslation('factory');
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const cli = useCliVersions(open);
+  const flexibleUltracode = cli?.claude.kind === 'version' && !isOlderVersion(cli.claude.version, FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION);
   const name = agentName(t, agent);
   const text = pick ? pillText(t, pick, models) : name;
-  return <Popover.Root>
-    <Popover.Trigger className="meta-pill factory-ask__next-picks" disabled={disabled || pick === null} title={text}
+  const control = () => trigger.current?.closest('.factory-ask__way-forward') ?? trigger.current;
+  return <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Trigger ref={trigger} className="meta-pill factory-ask__next-picks" disabled={disabled || pick === null} title={text}
       aria-label={pick ? t('handoff.nextPicks', { agent: name, picks: text }) : t('handoff.nextPicksTitle', { agent: name })}>
       <span className="factory-ask__next-picks-text">{text}</span><ChevronDown size={12} aria-hidden />
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Positioner side="top" align="end" sideOffset={6} collisionPadding={12} style={{ zIndex: 90 }}>
+      <Popover.Positioner anchor={control} side="bottom" align="end" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
         <Popover.Popup className="factory-ask__next-picks-popup" aria-label={t('handoff.nextPicksTitle', { agent: name })}>
-          {pick && <StartPicks agent={name} pick={pick} onChange={onPick} supported={factoryLaunch.supportsHostedClaude()}
-            engineSupported={factoryLaunch.supportsEngine?.() === true} disabled={disabled} flexibleUltracode={false}
+          {pick && <StartPicks layout="panel" agent={name} pick={pick} onChange={onPick} supported={factoryLaunch.supportsHostedClaude()}
+            engineSupported={factoryLaunch.supportsEngine?.() === true} disabled={disabled} flexibleUltracode={flexibleUltracode}
             models={models} modelMeta={modelMeta} />}
         </Popover.Popup>
       </Popover.Positioner>

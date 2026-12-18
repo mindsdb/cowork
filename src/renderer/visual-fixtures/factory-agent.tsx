@@ -1,4 +1,4 @@
-import { fixtureAgent, planAgent, signOffCase } from './factory-agent-bridge';
+import { fixtureAgent, handoffPicks, planAgent, signOffCase } from './factory-agent-bridge';
 import { StrictMode, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -67,13 +67,15 @@ import { WorkItemActionsProvider } from '../cowork/factory/keys/workItemActions'
    4:43 PM with its next turn not started (R14-AgentTerm-k3-Waiting and
    -SignedOff, drawn dark at the page's 1,100 px), ?case=signed-off&ask=page-question
    the signed-off page with an open question on the review report as its
-   row over Continue, and ?theme=dark the dark pass, in the Normal look the boards draw. The
+   row over Continue, ?case=handoff-picks Plan's hand-off row at WI-A5-HandOff's
+   1,120 px page with Build's picks panel open, drawn dark as the board is,
+   and ?theme=dark the dark pass, in the Normal look the boards draw. The
    factory-parts browser suite serves the same fixture at /agent.html
    (e2e/factory-parts/agent.tsx). */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.skin = 'normal';
-document.body.dataset.theme = params.get('theme') === 'dark' || signOffCase ? 'dark' : 'light';
+document.body.dataset.theme = params.get('theme') === 'dark' || signOffCase || handoffPicks ? 'dark' : 'light';
 const locale = normalizeLocale(params.get('lng'));
 document.body.style.background = 'var(--bg)';
 document.documentElement.style.overflow = 'auto';
@@ -593,6 +595,33 @@ function PlanCards() {
   </main>;
 }
 
+/* WI-A5-HandOff: Plan's hand-off row on the work item page, at the board's
+   1,120 px page beside its 320 px side bar, with Build's picks panel open
+   under the joined control. The frame opens the pill once it renders. */
+const HANDOFF_PICKS_FRAME = '21 · Plan’s hand-off with Build’s picks open';
+function HandOffPicksOpen() {
+  return <main data-shot="handoff-picks" style={{ padding: 30, minHeight: 560 }}>
+    <InboxSnapshotProvider value={handoffSnapshot}>
+      <WorkItemActionsProvider value={{ close: noop }}>
+        <section data-state={HANDOFF_PICKS_FRAME} style={{ display: 'grid', gap: 6, width: 1120, alignContent: 'start' }}>
+          <p className="font-body text-xs text-ink-3 m-0">{HANDOFF_PICKS_FRAME} · 1120px</p>
+          <FactoryAskCards layout="rows" asks={[handoffAsk()]} inAgentView={false} agentRow={() => buildRow} workItemTitle={() => ITEM.title}
+            onAnswer={answerNothing} onOpenTerminal={noop} onOpenAgent={noop} />
+        </section>
+      </WorkItemActionsProvider>
+    </InboxSnapshotProvider>
+  </main>;
+}
+if (handoffPicks) {
+  const openPicks = new MutationObserver(() => {
+    const pill = document.querySelector<HTMLButtonElement>(`[data-state="${HANDOFF_PICKS_FRAME}"] .factory-ask__next-picks:not(:disabled)`);
+    if (!pill) return;
+    openPicks.disconnect();
+    pill.click();
+  });
+  openPicks.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+}
+
 /* A work item's asks in Auto, whose rows carry a tag, beside the same rows in
    Manual: at the width of the work item page's left half in a 1440px window,
    in the narrowest split pane, and with room for every part. */
@@ -728,7 +757,7 @@ function ExtraFolderStates() {
   </FactoryProjectSettingsProvider>;
 }
 
-const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('case') === 'auto-rows' ? <AutoRows /> : params.get('case') === 'plan-picks' ? <PlanPicksCards />
+const page = params.get('case') === 'plan-cards' ? <PlanCards /> : handoffPicks ? <HandOffPicksOpen /> : params.get('case') === 'auto-rows' ? <AutoRows /> : params.get('case') === 'plan-picks' ? <PlanPicksCards />
   : params.get('case') === 'anton-version' ? (
   <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
     skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}} onOpenBackendSettings={() => {}}>

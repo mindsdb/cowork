@@ -758,19 +758,66 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 }
 .factory-ask__way-forward > button.meta-pill.factory-ask__next-picks > svg { flex: none; color: var(--ink-3); }
 .factory-ask__next-picks-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The pill's popover holds the Start box's picks (StartPicks). */
+/* The pill's panel holds the Start box's picks stacked (StartPicks,
+   layout="panel"), in the harness menu's box (harness-menu.css .harness-menu):
+   "Who runs …" and the harness rows, a rule, then Model, Effort and
+   Ultracode on rows with a 72px label column. */
 .factory-ask__next-picks-popup {
+  box-sizing: border-box;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  max-width: min(420px, calc(100vw - 24px));
-  padding: 8px;
+  flex-direction: column;
+  gap: 8px;
+  width: 372px;
+  max-width: calc(100vw - 24px);
+  max-height: var(--available-height);
+  overflow-y: auto;
+  padding: 10px 12px 8px;
   border: 1px solid var(--line-2);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--surface-raised);
-  box-shadow: 0 12px 42px rgb(0 0 0 / 26%);
+  color: var(--ink);
+  box-shadow: var(--sh-popup);
   outline: none;
+}
+.factory-ask__next-picks-popup .factory-picks-panel__rule {
+  width: 100%;
+  margin: 2px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.factory-ask__next-picks-popup .factory-picks-panel__fields {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: start;
+  gap: 6px 10px;
+  margin: 0;
+  padding-left: 4px;
+}
+.factory-ask__next-picks-popup .factory-picks-panel__fields > dt {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.factory-ask__next-picks-popup .factory-picks-panel__fields > dd {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 28px;
+  margin: 0;
+}
+/* Model and Effort fill their row at 28px, the text at the start in --ink and
+   the chevron at the end. */
+.factory-ask__next-picks-popup .factory-picks-panel__fields > dd > :is(.meta-pill, [role="combobox"]) {
+  width: 100%;
+  height: 28px;
+  justify-content: flex-start;
+  gap: 7px;
+  color: var(--ink);
+}
+.factory-ask__next-picks-popup .factory-picks-panel__fields > dd > :is(.meta-pill, [role="combobox"]) > svg:last-child {
+  margin-left: auto;
 }
 @container factory-ask-rows (max-width: 639px) {
   .factory-ask-row[data-tagged] { column-gap: 8px; }
