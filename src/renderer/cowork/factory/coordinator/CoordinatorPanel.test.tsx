@@ -19,7 +19,7 @@ import { useSessionEvents, type SessionEvents } from '../agent/useSessionEvents'
 import { readCloseCheck } from '../agents/agentsRequests';
 import type { FactoryAsk } from '../asks/types';
 import { followFactoryEvents } from '../followFactoryEvents';
-import { useFactoryAsks } from '../asks/useFactoryAsks';
+import { useFactoryAsks, useFollowPart } from '../asks/useFactoryAsks';
 import { WorkItemFrameCounter } from '../asks/workItemChanges';
 import { agent, ask, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot } from '../inbox/inboxModel';
@@ -63,7 +63,7 @@ vi.mock('./coordinatorApi', async importActual => ({
   ...await importActual<typeof import('./coordinatorApi')>(), readCoordinator: vi.fn(), startCoordinator: vi.fn(),
 }));
 vi.mock('../inbox/useFactoryInbox', () => ({ useFactoryInbox: vi.fn() }));
-vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn() }));
+vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn(), useFollowPart: vi.fn() }));
 vi.mock('../agent/agentPage', () => ({ openFactoryAgentPage: vi.fn(), openFactoryAgentTerminal: vi.fn() }));
 vi.mock('../followFactoryEvents', () => ({ followFactoryEvents: vi.fn() }));
 vi.mock('../agent/useSessionEvents', () => ({ useSessionEvents: vi.fn() }));
@@ -918,6 +918,7 @@ describe("the coordinator's rule request", () => {
     answerable_in: ['inbox'], storeEpoch: 1, rules: [{ slot: 'rules', rule_kind: 'always', text: 'Log retries.', quote: 'please log each retry',
       quote_turn_id: 't1', scope: 'project', replaces: null, learned_by_anton: false }] });
   const lead = (fields: Partial<InboxAgent> = {}) => agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator', ...fields });
+  const partFollow = vi.fn(() => () => {});
   /* The asks' stream with these agents, whose answer and Undo the test reads. */
   function withRules(sessions: InboxAgent[]) {
     const answer = vi.fn().mockResolvedValue(undefined);
@@ -926,7 +927,7 @@ describe("the coordinator's rule request", () => {
     vi.mocked(useFactoryAsks).mockImplementation(() => ({
       ...asksState, loading: false, answer, undoRuleSave, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0, retry: vi.fn(),
       followUsage: vi.fn(() => () => {}), snapshot: inbox, live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter(),
-      subscribeStoreMoved: followStoreMoves,
+      subscribeStoreMoved: followStoreMoves, followPart: partFollow,
     }));
     return { answer, undoRuleSave };
   }
@@ -939,6 +940,8 @@ describe("the coordinator's rule request", () => {
     render(<CoordinatorPanel {...props} onOpenMemories={onOpenMemories} />);
     const card = within((await screen.findByRole('heading', { name: 'Coordinator wants to remember 1 rule' })).closest('article')!);
     expect(card.getByText('Log retries.')).toBeVisible();
+    /* The card names the project's repositories, so the chat asks the store for them. */
+    expect(useFollowPart).toHaveBeenLastCalledWith(partFollow, 'repositories', true);
     expect(card.getByRole('button', { name: 'Drop all' })).toBeEnabled();
     expect(card.queryByText(/has ended/)).toBeNull();
     /* One card, and the chat doesn't read as empty over it. */

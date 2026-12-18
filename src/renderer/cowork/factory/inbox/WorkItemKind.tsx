@@ -20,11 +20,11 @@ import Button from '../../components/ui/Button';
 import Menu from '../../components/ui/Menu';
 import { Icon } from '../../components/ui/Icon';
 import { WORK_KIND_ICONS } from '../parts/kindIcons';
-import { patchWorkItem, retryable, WorkItemPatchError, type WorkItem } from '../workItems';
+import { patchWorkItem, retryable, WorkItemPatchError, type WorkItemWithoutRepositories } from '../workItems';
 import { isOpenWorkItem } from './inboxModel';
 
 export interface WorkItemKindProps {
-  item: WorkItem;
+  item: WorkItemWithoutRepositories;
   project?: string;
 }
 

@@ -188,6 +188,27 @@ it('restores setup recovery after folding and after reopening an item whose ask 
   await waitFor(() => expect(onStarted).toHaveBeenCalledOnce());
 });
 
+/* The state sends a work item's repositories only while the page follows
+   them, so a saved Start stays off until they come, and never starts with none. */
+it("keeps a saved Start off until the store has read the work item's repositories", async () => {
+  vi.mocked(readFirstStart).mockResolvedValue({
+    ask_id: 'start-1', work_item_id: '00000001-0000-4000-8000-000000000001', opened_seq: 8, original_opening: false, state: 'approved', flow_agent: 'start_work', work_kind: 'small_fix',
+    pick: { model: 'opus', effort: 'high', ultracode: false }, session_id: null,
+  });
+  host.heldSetup.mockResolvedValue(null);
+  const props = { storeKey: 'owner', projectId: 'p1', workItemId: '00000001-0000-4000-8000-000000000001' };
+  const read: { resource_id: string }[] = [];
+  const page = render(<WorkItemStartAsks asks={[]} answer={vi.fn()} {...props} repositories={read} />);
+  const card = await openDetails(/Start/);
+  const start = () => card.getAllByRole('button', { name: /^Start/ }).at(-1)!;
+  await waitFor(() => expect(start()).toBeEnabled());
+  page.rerender(<WorkItemStartAsks asks={[]} answer={vi.fn()} {...props} repositories={null} />);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(start()).toBeDisabled();
+  page.rerender(<WorkItemStartAsks asks={[]} answer={vi.fn()} {...props} repositories={read} />);
+  await waitFor(() => expect(start()).toBeEnabled());
+});
+
 it("puts a saved Start whose setup failed first, above the page's open asks", async () => {
   const failure = { code: 'setup_failed', timedOut: false, output: 'setup log' } as const;
   vi.mocked(readFirstStart).mockResolvedValue({

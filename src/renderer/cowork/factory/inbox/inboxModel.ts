@@ -18,10 +18,10 @@ import {
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
-  ASK_ID_MAX_CHARS, FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, KEPT_ACTIONS, KEPT_CUTS, KEPT_SHOWS, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS,
+  ASK_ID_MAX_CHARS, FACTORY_STATE_INCLUDES, FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, KEPT_ACTIONS, KEPT_CUTS, KEPT_SHOWS, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS,
   isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
-  type CloseHandoff, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
+  type CloseHandoff, type FactoryStateInclude, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
   type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
@@ -246,7 +246,10 @@ export interface TodayTotals {
    on its way to an agent (SnapshotWorkItem.handoff_under_way), and the
    project's coordinator's suggestion (SnapshotWorkItem.suggestion), which
    only the snapshot's work item carries. */
-export interface InboxWorkItem extends WorkItem {
+export interface InboxWorkItem extends Omit<WorkItem, 'repositories'> {
+  /* Null when the read left them out: the store asks for them only while a
+     view follows them (followPart). */
+  repositories: WorkItemRepository[] | null;
   changed_seq: number;
   /* True only while the work item is in progress at Plan, its kind creates a
      Linear ticket, it has no Linear source and its Project names one Linear
@@ -297,6 +300,10 @@ export interface InboxSnapshot extends FactoryAskSnapshot {
   session_costs: SessionCost[];
   /* null from a sidecar that sends no `today` part. */
   today: TodayTotals | null;
+  /* The parts this read left out (`include` on /factory/state): its work
+     items' repositories are null, and no dropped work item is listed. A
+     sidecar from before `included` leaves nothing out. */
+  left_out: readonly FactoryStateInclude[];
 }
 
 export type SideBarGroup = 'needs_you' | 'in_progress' | 'idle' | 'todos';
@@ -491,7 +498,7 @@ function workItem(value: unknown): InboxWorkItem {
   texts(row.session_ids);
   texts(row.combined_from);
   for (const source of list(row.sources)) stringFields(record(source), ['ref', 'url']);
-  const repositories = list(row.repositories).map(workItemRepository);
+  const repositories = row.repositories === null ? null : list(row.repositories).map(workItemRepository);
   for (const part of list(row.parts)) {
     const fields = record(part);
     stringFields(fields, ['label', 'behavior', 'state']);
@@ -1133,7 +1140,44 @@ export function parseInboxSnapshot(body: unknown): InboxSnapshot {
     unread: snapshot.unread === undefined ? [] : list(snapshot.unread).map(unread),
     session_costs: snapshot.session_costs === undefined ? [] : list(snapshot.session_costs).map(sessionCost),
     today: snapshot.today === undefined || snapshot.today === null ? null : todayTotals(snapshot.today),
+    left_out: snapshot.included === undefined ? [] : leftOut(list(snapshot.included)),
   };
+}
+
+/* Whether one of `sessions` names a dropped work item, or one the snapshot
+   doesn't hold, which a lean read leaves out when dropped: a view that names
+   their work items asks for the dropped ones (followPart) while it shows. It
+   stays true once they come, so the view keeps asking. */
+export function namesDroppedItem(snapshot: InboxSnapshot | null, sessions: readonly Pick<InboxAgent, 'work_item_id' | 'project_id'>[]): boolean {
+  if (!snapshot) return false;
+  return sessions.some(agent => agent.work_item_id !== null && !snapshot.work_items.some(item =>
+    item.id === agent.work_item_id && item.project_id === agent.project_id && item.state !== 'dropped'));
+}
+
+/* A held snapshot (useFactoryInbox) with the parts a later read sent and it
+   left out: the latest's dropped work items join its own, and its work
+   items take the latest's repositories. Its own rows otherwise stay as held. */
+export function withReadParts(held: InboxSnapshot, latest: InboxSnapshot): InboxSnapshot {
+  const read = held.left_out.filter(part => !latest.left_out.includes(part));
+  if (read.length === 0) return held;
+  const key = (item: InboxWorkItem) => item.project_id + ':' + item.id;
+  const latestItems = new Map(latest.work_items.map(item => [key(item), item]));
+  const heldKeys = new Set(held.work_items.map(key));
+  const repositories = read.includes('repositories');
+  return {
+    ...held,
+    left_out: held.left_out.filter(part => !read.includes(part)),
+    work_items: [
+      ...held.work_items.map(item => (repositories && item.repositories === null
+        ? { ...item, repositories: latestItems.get(key(item))?.repositories ?? null } : item)),
+      ...(read.includes('dropped') ? latest.work_items.filter(item => item.state === 'dropped' && !heldKeys.has(key(item))) : []),
+    ],
+  };
+}
+
+function leftOut(included: readonly unknown[]): FactoryStateInclude[] {
+  if (!included.every(part => isOneOf(FACTORY_STATE_INCLUDES, part))) throw new MalformedBody();
+  return FACTORY_STATE_INCLUDES.filter(part => !included.includes(part));
 }
 
 function time(value: string): number {
@@ -1288,10 +1332,12 @@ type OpenMemoryChange = FactoryAsk & { memory_change: MemoryChange };
  * capitals still matches its card, and the same path on another host never
  * does. Any other slot shows on its own project's work items.
  */
-export function outsideEditBelongsTo(change: OpenMemoryChange, item: Pick<WorkItem, 'project_id' | 'repositories'>): boolean {
+export function outsideEditBelongsTo(change: OpenMemoryChange, item: Pick<InboxWorkItem, 'project_id' | 'repositories'>): boolean {
   const { scope, repo } = change.memory_change;
   if (scope !== 'repository') return change.project_id === item.project_id;
-  return Boolean(repo) && item.repositories.some(row => row.tier_key === repo);
+  /* Repositories the read left out match nothing until the store reads them
+     (useFactoryInbox follows them while a repository's edit waits). */
+  return Boolean(repo) && (item.repositories ?? []).some(row => row.tier_key === repo);
 }
 
 /**

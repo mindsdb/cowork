@@ -92,6 +92,11 @@ export interface WorkItem {
   dropped_from?: 'draft' | 'in_progress' | null;
 }
 
+/* A work item without its repositories, which a Factory state read sends
+   only while a view follows them (followPart): what a view takes that draws
+   no repository, so a snapshot's row fits it as it comes. */
+export type WorkItemWithoutRepositories = Omit<WorkItem, 'repositories'>;
+
 export interface WorkItemPatch {
   title?: string;
   priority?: WorkItem['priority'];

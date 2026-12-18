@@ -346,7 +346,7 @@ import {
   type FactorySkillLayers, type SkillLayer, type SkillLayerAnswer, type SkillLayerState, type SkillLayerUnavailable,
   type SkillLayerWinner, type SkillSourceUpdate, type SkillSourceUpdateRefusal, type WorkKind,
   CARD_CHANGED, DRAFT_PR_AGENTS, DRAFT_PR_MISSING, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
-  type DraftPr, type WorkItemChangeRefusal, parsePlanRestart,
+  type DraftPr, type WorkItemChangeRefusal, parsePlanRestart, FACTORY_STATE_INCLUDES,
 } from './factory-contract';
 import {
   parseLibraryFolder, parseLibraryFolderListing, parseLibraryFolderPlan, parseRefusal, parseRun,
@@ -375,7 +375,7 @@ import {
   AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, parseLinearWrite,
   stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type InboxWorkItem, type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
-import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
+import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot, workItem } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import type { WorkItemRepository } from '../renderer/cowork/factory/workItems';
 import { parseSkillPreview } from '../renderer/cowork/factory/skills/skillDependencies';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
@@ -550,6 +550,26 @@ describe('the factory contract with the sidecar', () => {
      description as it was after an agent appends to it. */
   it('names the event of a version a session saves to a Library page', () => {
     expect(REPORT_WRITTEN_KIND).toBe('report.written');
+  });
+
+  /* /factory/state's parts beyond the lean answer: the sidecar's names, its
+     `included` field, and its work items' repositories, null when left out. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's state includes, and reads the parts it left out", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.schemas import FACTORY_STATE_INCLUDES, FactoryState, SnapshotWorkItem',
+      'print(json.dumps({"includes": list(FACTORY_STATE_INCLUDES), "included": "included" in FactoryState.model_fields,',
+      '  "nullable": not SnapshotWorkItem.model_fields["repositories"].is_required() or "None" in str(SnapshotWorkItem.model_fields["repositories"].annotation)}))',
+    ].join('\n')], { encoding: 'utf8' });
+    expect(JSON.parse(output)).toEqual({ includes: [...FACTORY_STATE_INCLUDES], included: true, nullable: true });
+  }, 30_000);
+
+  it('reads a lean snapshot: null repositories, and the parts its read left out', () => {
+    const lean = parseInboxSnapshot({ ...snapshot(), included: ['dropped'], work_items: [{ ...workItem(1), repositories: null }] });
+    expect(lean.left_out).toEqual(['repositories']);
+    expect(lean.work_items[0].repositories).toBeNull();
+    expect(parseInboxSnapshot({ ...snapshot(), left_out: undefined }).left_out).toEqual([]);
+    expect(() => parseInboxSnapshot({ ...snapshot(), included: ['everything'] })).toThrow();
   });
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the kind of the paired sidecar's ReportWritten event", () => {

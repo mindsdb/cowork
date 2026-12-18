@@ -6,6 +6,7 @@ import type { RuleItem } from '../asks/types';
 import { agent, ask, DRAFT_PR, fourGroups, KEPT_QUESTION, keptAsk, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
+  namesDroppedItem, withReadParts,
   agentPageAsks, buildEntries, stopKey, canMoveWorkItem, canRemindWorkItem, countUpdates, entrySignature, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
   parseAnswerHistory, parseInboxSnapshot, parseKeptAsk, parseLinearWrite, sideBarGroups,
   terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
@@ -1288,4 +1289,29 @@ it('lets no agent the window is stopping keep a closed item under In progress, a
   const [both] = buildEntries(data);
   expect(both.standing).toBe('in_progress');
   expect(entrySignature(both)).not.toBe(entrySignature(kept));
+});
+
+/* A lean read leaves dropped work items and repositories out (followPart). */
+describe('the parts a lean read leaves out', () => {
+  const repo = { resource_id: 'r1', repo: 'repo-a', base_branch: 'main', branch_created_at: null, tier_key: 'repo-a' };
+  const dropped = workItem(2, { title: 'Dropped', state: 'dropped', closed_reason: 'dropped' });
+
+  it("names a dropped work item an agent's row points at, or one the snapshot doesn't hold, and stays so once it comes", () => {
+    const lean = snapshot({ work_items: [workItem(1)], left_out: ['repositories', 'dropped'] });
+    expect(namesDroppedItem(lean, [agent('a1', workItemUuid(1))])).toBe(false);
+    expect(namesDroppedItem(lean, [agent('a2', workItemUuid(2))])).toBe(true);
+    expect(namesDroppedItem({ ...lean, work_items: [workItem(1), dropped], left_out: ['repositories'] }, [agent('a2', workItemUuid(2))])).toBe(true);
+    expect(namesDroppedItem(lean, [agent('a3', null)])).toBe(false);
+    expect(namesDroppedItem(null, [agent('a2', workItemUuid(2))])).toBe(false);
+  });
+
+  it('gives a held snapshot the parts a later read sent, and keeps its own rows', () => {
+    const held = snapshot({ work_items: [{ ...workItem(1, { title: 'Held title' }), repositories: null }], left_out: ['repositories', 'dropped'] });
+    expect(withReadParts(held, held)).toBe(held);
+    const latest = snapshot({ work_items: [workItem(1, { title: 'New title', repositories: [repo] }), dropped], left_out: [] });
+    const merged = withReadParts(held, latest);
+    expect(merged.left_out).toEqual([]);
+    expect(merged.work_items.map(item => [item.title, item.repositories])).toEqual([['Held title', [repo]], ['Dropped', dropped.repositories]]);
+    expect(withReadParts(held, { ...latest, left_out: ['dropped'] }).work_items.map(item => item.title)).toEqual(['Held title']);
+  });
 });

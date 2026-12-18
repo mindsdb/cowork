@@ -59,7 +59,7 @@ import { RuleCard } from '../asks/RuleCard';
 import { askProjectionKey, isPageQuestion } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
-import { useFactoryAsks, type WindowAsks } from '../asks/useFactoryAsks';
+import { useFactoryAsks, useFollowPart, type WindowAsks } from '../asks/useFactoryAsks';
 import { useEventsWhileShown } from '../workspace/workspaceViewContext';
 import { dateTitle } from '../inbox/inboxLabels';
 import { buildEntries, INACTIVE_SESSION_STATES, type AgentPick, type InboxSnapshot } from '../inbox/inboxModel';
@@ -522,8 +522,9 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
     && (ask.session_id === sessionId || writerSession(snapshot, ask.session_id)?.flow_agent === 'coordinator'));
   /* A fact names its repository by as much of its key as tells it from the
      other repositories of the project's work items. */
+  useFollowPart(windowAsks.followPart, 'repositories', ruleAsks.length > 0);
   const repositoryKeys = ruleAsks.length === 0 ? [] : [...new Set((snapshot?.work_items ?? []).filter(item => item.project_id === projectId)
-    .flatMap(item => item.repositories.flatMap(row => row.tier_key ? [row.tier_key] : [])))];
+    .flatMap(item => (item.repositories ?? []).flatMap(row => row.tier_key ? [row.tier_key] : [])))];
   /* One card per ask: the answered copy from the snapshot's recent cards,
      which comes later in the list, takes the place of the one the stream closed. */
   const changeCards = [...new Map(asks.filter(ask => ask.kind === 'work_item_change' && ask.project_id === projectId)

@@ -110,7 +110,7 @@ export function draftPrAsk(askId: string, fields: Partial<FactoryAsk> = {}, draf
 }
 
 export function snapshot(parts: Partial<InboxSnapshot> = {}): InboxSnapshot {
-  return { epoch: 1, as_of_seq: 40, open_asks: [], sessions: [], work_items: [], unread: [], session_costs: [], today: null, ...parts };
+  return { epoch: 1, as_of_seq: 40, open_asks: [], sessions: [], work_items: [], unread: [], session_costs: [], today: null, left_out: [], ...parts };
 }
 
 /* Two work items that wait on the user, read at NOW: work item 13's agent

@@ -280,7 +280,11 @@ export function WorkItemsList({ inbox, notice, projectName = () => undefined, re
   const { load, chips } = inbox;
   /* The coordinators' requests wait on the user, so Open and All list them and count them. */
   const itemCounts = pillCounts(inbox.entries);
-  const counts = { ...itemCounts, open: itemCounts.open + (requests?.total ?? 0), all: itemCounts.all + (requests?.total ?? 0) };
+  /* A read that left the dropped items out (followPart) can't count the
+     Dropped and All pills, so they show no number until a read sends them. */
+  const droppedLeftOut = load.snapshot?.left_out.includes('dropped') ?? false;
+  const counts: Record<WorkItemsTab, number | undefined> = { ...itemCounts, open: itemCounts.open + (requests?.total ?? 0),
+    all: droppedLeftOut ? undefined : itemCounts.all + (requests?.total ?? 0), ...(droppedLeftOut && { dropped: undefined }) };
   const tabRequests = tab === 'open' || tab === 'all' ? requests : undefined;
   const list = workItemsList(inbox.entries, tab, chips, now);
   /* What the list shows: the work items and the coordinators' requests the chips leave. */
@@ -304,7 +308,7 @@ export function WorkItemsList({ inbox, notice, projectName = () => undefined, re
         <BaseTabs.Panel value={tab} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {load.stale && <StaleBar size="list">{staleLine(t, load, i18n.language, LIST_STALE)}</StaleBar>}
           {shown === 0 && children}
-          <CollectionState loading={load.loading} total={counts.all} shown={shown} skeleton="group"
+          <CollectionState loading={load.loading} total={itemCounts.all + (requests?.total ?? 0)} shown={shown} skeleton="group"
             onClear={chips.length > 0 ? clear : undefined} clearLabel={t('filters.clear')}
             noMatchTitle={chips.length > 0 ? t('filters.noMatch') : t('load.noneInTab', { tab: t(TAB_KEYS[tab]) })}
             empty={{ icon: Ico.list(20), title: t('load.empty'), description: t('load.emptyDescription') }}>

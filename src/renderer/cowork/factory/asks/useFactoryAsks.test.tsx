@@ -473,6 +473,40 @@ it("tells a view of each store change, an ask's or any other, and of a replaced 
   expect(moved).toHaveBeenCalledTimes(heard + 1);
 });
 
+/* The state leaves each part out unless a read asks for it, and the store
+   asks only while a view follows the part. */
+it('asks the state for a part only while a view follows it, reading at once for the first follower', async () => {
+  /* The sidecar names the parts it sent (`included`). */
+  vi.mocked(authFetch).mockImplementation(async url =>
+    json({ ...snapshot([open]), included: new URL(String(url)).searchParams.getAll('include') }));
+  const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));
+  await openStream();
+  const paths = () => vi.mocked(authFetch).mock.calls.map(([url]) => new URL(String(url)).search);
+  expect(paths().every(search => search === '')).toBe(true);
+  const reads = paths().length;
+  let release!: () => void;
+  await act(async () => { release = view.result.current.followPart('repositories'); });
+  expect(paths().slice(reads)).toEqual(['?include=repositories']);
+  /* A second follower of the same part reads nothing more. */
+  let second!: () => void;
+  await act(async () => { second = view.result.current.followPart('repositories'); });
+  expect(paths()).toHaveLength(reads + 1);
+  await act(async () => { view.result.current.followPart('dropped'); });
+  expect(paths().at(-1)).toBe('?include=dropped&include=repositories');
+  release();
+  second();
+  /* The shown snapshot holds the repositories, so following them again reads nothing. */
+  const held = paths().length;
+  await act(async () => { view.result.current.followPart('repositories')(); });
+  expect(paths()).toHaveLength(held);
+  vi.useFakeTimers();
+  await act(async () => {
+    Stream.instances[0].frame('mail.sent', {}, 13);
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(paths().at(-1)).toBe('?include=dropped');
+});
+
 /* The window's views share one store, so each of them hears its moves, and
    one that leaves hears no more. */
 it('tells every subscribed view of a store change, until its release', async () => {

@@ -1,0 +1,1 @@
+GET /api/v1/factory/state answers lean unless its repeatable include parameter names more: each work item's repositories is null without include=repositories, dropped work items with no pending close are left out without include=dropped, and the answer's included lists the parts it sent.

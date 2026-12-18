@@ -23,7 +23,7 @@ import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import { CalendarGlyph } from '../parts/glyphs';
 import { DueCalendar } from '../parts/DueCalendar';
 import { Icon } from '../../components/ui/Icon';
-import { patchWorkItem, retryable, type WorkItem } from '../workItems';
+import { patchWorkItem, retryable, type WorkItem, type WorkItemWithoutRepositories } from '../workItems';
 import { PRIORITIES } from '../keys/workItemActions';
 import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent } from './inboxModel';
@@ -53,7 +53,7 @@ interface FailedPatch {
 
 /* The Priority and Due editors' state for one item. */
 export interface PropertyEditor {
-  item: WorkItem;
+  item: WorkItemWithoutRepositories;
   /* A write is on its way, so neither editor opens. */
   busy: boolean;
   menuOpen: boolean;
@@ -68,7 +68,7 @@ export interface PropertyEditor {
   open: (request: PropertyRequest) => void;
 }
 
-export function usePropertyEditor(item: WorkItem): PropertyEditor {
+export function usePropertyEditor(item: WorkItemWithoutRepositories): PropertyEditor {
   const [dateOpen, setDateOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
@@ -183,7 +183,7 @@ export function PropertyEditorFailure({ editor }: { editor: PropertyEditor }) {
 }
 
 export interface WorkItemPropertiesProps {
-  item: WorkItem;
+  item: WorkItemWithoutRepositories;
   projectName?: string;
   /* The agent that captured the work item; absent when the user created it. */
   creator?: InboxAgent;

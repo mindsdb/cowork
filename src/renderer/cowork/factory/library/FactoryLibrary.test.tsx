@@ -796,7 +796,7 @@ it('discards an outstanding read when a different store opens the same project i
   let newStore = false;
   vi.mocked(authFetch).mockImplementation(async url => {
     if (url.includes('/library/preferences?')) return json(defaultPreferences);
-    if (url.endsWith('/factory/state')) return json({ epoch: 1, as_of_seq: 0 });
+    if (url.split('?')[0].endsWith('/factory/state')) return json({ epoch: 1, as_of_seq: 0 });
     if (newStore) return json({ pages: [{ ...summary, title: 'Other store report' }] });
     return new Promise<Response>(resolve => { resolveOld = resolve; });
   });

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HOSTED_HARNESSES, isOneOf } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -18,10 +18,11 @@ import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { ReturnedPlanInputs } from '../asks/PlanAsk';
 import { AnswerHistoryList } from '../asks/AnswerHistory';
 import { useAnswerHistory } from '../asks/useAnswerHistory';
+import { useFollowPart } from '../asks/useFactoryAsks';
 import { isAntonAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
-import { agentPageAsks, compareAsks, stoppedStartAgain } from '../inbox/inboxModel';
+import { agentPageAsks, compareAsks, namesDroppedItem, stoppedStartAgain } from '../inbox/inboxModel';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { SendQueueList } from '../queue/SendQueueList';
@@ -46,7 +47,7 @@ import { ContinueCard } from './ContinueCard';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 import { HostedAgentChat } from './HostedAgentChat';
 import { HostedAgentComposer } from './HostedAgentComposer';
-import { useHeldWhileHidden } from '../workspace/workspaceViewContext';
+import { useHeldWhileHidden, WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 
 type Section = 'chat' | 'terminal' | 'messages' | 'history';
 type Outcome = 'ready' | 'error' | 'missing';
@@ -129,6 +130,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const currentAgent = (accepted?.harness === 'anton' ? accepted : null) ?? engine ?? hosted;
   const workId = row?.work_item_id ?? currentAgent?.workItemId;
   const item = load.snapshot?.work_items.find(candidate => candidate.id === workId && (!row || candidate.project_id === row.project_id));
+  /* The tab names its agent's work item, a dropped one too. */
+  const shownView = useContext(WorkspaceViewShownContext);
+  useFollowPart(load.followPart, 'dropped', shownView && namesDroppedItem(load.snapshot, row ? [row] : []));
   const flowAgent = row?.flow_agent ?? currentAgent?.flowAgent ?? '';
   const agentSteps = stepsFor(flowAgent, item?.work_kind);
   /* Only an agent with a Sign-off step reads its work item's events for it. */

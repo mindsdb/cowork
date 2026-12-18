@@ -5,19 +5,19 @@
  * progress line still changes in place.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
-import { HOSTED_HARNESSES, isOneOf } from '../../../../shared/factory-contract';
+import { HOSTED_HARNESSES, isOneOf, type FactoryStateInclude } from '../../../../shared/factory-contract';
 import {
   countOpenFactoryAsks, isCoordinatorRequest, remindedWorkItemIds, type FactoryNotificationTarget,
 } from '../../../../shared/factory-notifications';
 
 import type { FactoryAsk } from '../asks/types';
 import { useAutoAnswers, type AutoStarts } from '../asks/useAutoAnswers';
-import { useFactoryAsks, type LibraryWrites, type WindowAsks } from '../asks/useFactoryAsks';
+import { useFactoryAsks, useFollowPart, type LibraryWrites, type WindowAsks } from '../asks/useFactoryAsks';
 import { useFactorySignedOut } from '../account/useFactoryAccount';
 import type { WorkItemFrameCounter } from '../asks/workItemChanges';
 import type { WorkItem } from '../workItems';
 import {
-  agentPageAsks, buildEntries, countRequestUpdates, countUpdates, withLatestProgress, type InboxAgent, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
+  agentPageAsks, buildEntries, countRequestUpdates, isOpenSlotChange, withReadParts, countUpdates, withLatestProgress, type InboxAgent, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
 } from './inboxModel';
 import { matchesNotificationOpening } from './NotificationAsk';
 import { useBelowFoldAsks } from './useBelowFoldAsks';
@@ -54,6 +54,10 @@ export interface InboxLoad {
      shows costs, until the returned release (useFactoryAsks). Absent on a
      fixture load. */
   followUsage?: () => () => void;
+  /* Makes each read ask for a part the state leaves out unless asked, such as
+     the work items' repositories, for a view that shows it (followPart in
+     useFactoryAsks). Absent on a fixture load. */
+  followPart?: (part: FactoryStateInclude) => () => void;
   /* How many frames named each work item, for a work item's page
      (useWorkItemFrameCounts). Absent on a fixture load. */
   workItemChanges?: WorkItemFrameCounter;
@@ -322,18 +326,21 @@ function rowKeepsFocus(list: HTMLElement, target: EventTarget | null, relatedTar
 /** Mount once per window: the side bar's groups and the main area share it. */
 export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOptions): FactoryInbox {
   const {
-    asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, live, epoch,
+    asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, followPart, live, epoch,
     workItemChanges, subscribeStoreMoved,
   } = useFactoryAsks(storeKey, { enabled, followInbox: true });
-  const windowAsks: WindowAsks = useMemo(() => ({ asks, answer, undoRuleSave, error, snapshot: latestSnapshot, subscribeStoreMoved }),
-    [asks, answer, undoRuleSave, error, latestSnapshot, subscribeStoreMoved]);
+  const windowAsks: WindowAsks = useMemo(() => ({ asks, answer, undoRuleSave, error, snapshot: latestSnapshot, subscribeStoreMoved, followPart }),
+    [asks, answer, undoRuleSave, error, latestSnapshot, subscribeStoreMoved, followPart]);
   const signedOut = useFactorySignedOut();
   /* The one Auto sender of the window, over the open asks the window holds. */
   const autoStarts = useAutoAnswers(asks, answer, live);
   /* The window's one asker for the agents the sidecar says to start again. */
   usePlanRestarts(latestSnapshot?.sessions ?? NO_AGENTS, live);
+  /* The side bar marks a work item that a repository's outside edit names,
+     so the store reads the repositories while such an edit waits. */
+  useFollowPart(followPart, 'repositories', asks.some(ask => isOpenSlotChange(ask) && ask.memory_change.scope === 'repository'));
   const load: InboxLoad = {
-    snapshot: latestSnapshot, loading, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, live, workItemChanges,
+    snapshot: latestSnapshot, loading, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, followPart, live, workItemChanges,
     failed: error && !latestSnapshot, stale: error && latestSnapshot !== null && !signedOut,
   };
   const latestRef = useRef(latestSnapshot);
@@ -351,6 +358,9 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   // Keep an active pointer or focus hold, using the restored store's rows.
   if (held && latestSnapshot && held.epoch !== latestSnapshot.epoch) {
     setHeldFor({ scope: holdScope, snapshot: latestSnapshot, restored: true });
+  } else if (heldFor && held && latestSnapshot && withReadParts(held, latestSnapshot) !== held) {
+    /* A part a view asked for since the hold (followPart) shows at once. */
+    setHeldFor({ ...heldFor, snapshot: withReadParts(held, latestSnapshot) });
   }
   const listRestored = held !== null && heldFor?.restored === true;
   const freeze = useCallback(() => {
@@ -367,7 +377,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
       view = OPEN_LIST;
     } else if (viewFor.epoch !== undefined && view.kind === 'item') {
       const selected = view.id;
-      if (!latestSnapshot.work_items.some(item => item.id === selected)) view = OPEN_LIST;
+      if (!latestSnapshot.left_out.includes('dropped') && !latestSnapshot.work_items.some(item => item.id === selected)) view = OPEN_LIST;
     }
     setViewFor({ store, epoch, view });
   }

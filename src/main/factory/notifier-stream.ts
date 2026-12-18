@@ -1,5 +1,5 @@
 import { diagnostic } from '../../shared/diagnostics';
-import { FACTORY_NOTIFIER_CURSOR_PATH } from '../../shared/factory-contract';
+import { FACTORY_NOTIFIER_CURSOR_PATH, factoryStateQuery } from '../../shared/factory-contract';
 import {
   isFactoryNotificationEvent, isFactoryNotificationSnapshot,
   type FactoryNotificationEvent, type FactoryNotificationSnapshot,
@@ -145,7 +145,9 @@ export function startFactoryNotifierStream(options: NotifierStreamOptions) {
 
     async function readSnapshot() {
       stage = 'snapshot';
-      const response = await request('/api/v1/factory/state');
+      /* A notification names its work item, a dropped one too, which the
+         lean state leaves out unless asked. */
+      const response = await request('/api/v1/factory/state' + factoryStateQuery(['dropped']));
       if (!response.ok) throw new Error('Factory snapshot unavailable');
       const snapshot: unknown = await response.json();
       checkTarget();
