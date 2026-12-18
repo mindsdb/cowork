@@ -465,11 +465,16 @@ const FOCUS_RECHECKS = 3;
 /* At most this many keys move a slider in one step, and only while the
    step is inside two thirds of its time limit: a page read follows each key. */
 const SLIDER_MAX_PRESSES = 300;
+/* Arrows pressed between two reads once one arrow showed the slider's step:
+   a read of a big page takes longer than a key. */
+const SLIDER_BATCH = 25;
 const SLIDER_BUDGET_MS = (STEP_TIMEOUT_MS * 2) / 3;
 
 /* Moves slider `id` to `target` on its own scale with the keys a person
    would use: Home or End toward an edge nearer than the target, PageUp or
-   PageDown while far, arrows near. It stops at the target, where the value
+   PageDown while far, arrows near, in batches once an arrow showed the step
+   size. A number off the scale is refused, not taken to the edge: it is
+   likely in other units. It stops at the target, where the value
    stops changing, or where an arrow would pass it (keeping the nearer of the
    two). A page whose arrows run the other way gets them swapped once. A
    slider that leaves Home or PageUp to the browser scrolls the page by it:
@@ -483,21 +488,33 @@ async function moveSlider(host: StepHost, id: number, values: string[], start: E
       `element ${id} is a slider: give one number on its scale, ${start.min} to ${start.max}; it is at ${start.now} (${JSON.stringify(start.text)})`,
     );
   }
-  const target = Math.min(Math.max(Number(wanted), start.min), start.max);
+  const target = Number(wanted);
+  if (target < start.min || target > start.max) {
+    throw new BridgeError(
+      'bad_request',
+      `element ${id} is a slider: ${wanted} is outside its scale, ${start.min} to ${start.max}; it is at ${start.now} (${JSON.stringify(start.text)})`,
+    );
+  }
   const deadline = Date.now() + SLIDER_BUDGET_MS;
   await host.withInput(async (input) => {
     const focus = await host.page.focus(id, false);
     if (!focus.ok) throw focusRefused(id, focus.reason);
     let presses = 0;
     let greyed = false;
-    const press = async (name: string): Promise<number> => {
+    const pressOnly = async (name: string): Promise<void> => {
       await input.press(parseKeyCombo(name) as KeyPress);
       presses += 1;
-      const read = await host.page.slider(id);
-      if (read.ok) return read.now;
-      if (read.reason !== 'disabled') throw stale(id, 'is no longer a slider on the page');
+    };
+    const read = async (): Promise<number> => {
+      const reading = await host.page.slider(id);
+      if (reading.ok) return reading.now;
+      if (reading.reason !== 'disabled') throw stale(id, 'is no longer a slider on the page');
       greyed = true;
       return NaN;
+    };
+    const press = async (name: string): Promise<number> => {
+      await pressOnly(name);
+      return read();
     };
     let now = start.now;
     if (target !== now && Math.abs(target - start.min) < Math.abs(target - now)) now = await press('Home');
@@ -527,6 +544,11 @@ async function moveSlider(host: StepHost, id: number, values: string[], start: E
       } else if (past) {
         if (Math.abs(before - target) < Math.abs(now - target)) await press(rising ? keys.down : keys.up);
         return;
+      } else {
+        // One step short of the target, so the last arrow can still stop at the nearer value.
+        const more = Math.min(Math.floor(Math.abs(target - now) / Math.abs(now - before)) - 1, SLIDER_BATCH, SLIDER_MAX_PRESSES - presses);
+        for (let at = 0; at < more; at += 1) await pressOnly(rising ? keys.up : keys.down);
+        if (more > 0) now = await read();
       }
     }
   });

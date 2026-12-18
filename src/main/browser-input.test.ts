@@ -575,18 +575,34 @@ describe('runStep', () => {
     });
 
     it('stops moving at two thirds of the step\'s time limit, where it got to', async () => {
-      const { stepHost, pressed } = sliding({ now: 1420, min: 0, max: 1440, step: 1 });
+      const { stepHost, page, pressed } = sliding({ now: 1420, min: 0, max: 1440, step: 1 });
+      // Each look at the clock is 10 s later: the budget lasts two turns of the loop.
       let clock = 0;
-      const now = vi.spyOn(Date, 'now').mockImplementation(() => clock);
+      const now = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 10_000));
       try {
-        const slider = stepHost.page.slider;
-        stepHost.page.slider = vi.fn(async (id: number) => { clock += 1_000; return slider(id); });
         await runStep(stepHost, step({ action: 'select', element: 3, value: '700' }));
       } finally {
         now.mockRestore();
       }
-      // One page read a second: the moves stop once 22 s have gone.
-      expect(pressed().length).toBeLessThanOrEqual((STEP_TIMEOUT_MS * 2) / 3 / 1_000 + 1);
+      expect(pressed().length).toBeLessThan(60);
+      expect(await page.slider(3)).not.toMatchObject({ now: 700 });
+    });
+
+    it('presses arrows in batches between reads once one arrow showed the step', async () => {
+      const { stepHost, page, pressed } = sliding({ now: 0, min: 0, max: 1440, step: 1 });
+      await runStep(stepHost, step({ action: 'select', element: 3, value: '120' }));
+      expect(await page.slider(3)).toMatchObject({ now: 120 });
+      expect(pressed()).toHaveLength(120);
+      expect(vi.mocked(page.slider).mock.calls.length).toBeLessThan(20);
+    });
+
+    it('refuses a number off the scale, which is likely in other units', async () => {
+      const { stepHost, pressed } = sliding({ now: 0, min: 0, max: 30, step: 1 });
+      await expect(runStep(stepHost, step({ action: 'select', element: 491, value: '540' }))).rejects.toMatchObject({
+        code: 'bad_request',
+        message: 'element 491 is a slider: 540 is outside its scale, 0 to 30; it is at 0 ("0 min")',
+      });
+      expect(pressed()).toEqual([]);
     });
 
     it('ends the move where a slider greys out while results reload', async () => {
@@ -594,7 +610,8 @@ describe('runStep', () => {
       const slider = stepHost.page.slider;
       stepHost.page.slider = vi.fn(async (id: number) => (pressed().length >= 3 ? { ok: false as const, reason: 'disabled' as const } : slider(id)));
       await runStep(stepHost, step({ action: 'select', element: 3, value: '9' }));
-      expect(pressed()).toHaveLength(3);
+      // One arrow, then a batch of 7 up to a step short of 9; the read after it finds the slider greyed out.
+      expect(pressed()).toHaveLength(8);
     });
 
     it('names a slider that says nothing of its scale, instead of calling it a list box', async () => {
