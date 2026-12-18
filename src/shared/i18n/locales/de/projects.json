@@ -473,7 +473,13 @@
       "look": "Seite wird angesehen",
       "act": "Arbeit auf der Seite",
       "handOver": "Wartet im Browser auf Sie",
-      "generic": "Browser wird verwendet"
+      "generic": "Browser wird verwendet",
+      "status": {
+        "opening": "Browser wird geöffnet",
+        "loading": "Warten, bis die Seite geladen ist",
+        "reading": "Seite wird gelesen",
+        "choosing": "Nächster Schritt wird gewählt"
+      }
     },
     "figureSources": {
       "noSource": "Keine Quelle: Kein Schritt in dieser Antwort hat diese Zahl geliefert. Prüfen Sie sie, bevor Sie sich darauf verlassen.",

@@ -78,6 +78,8 @@ const electron = vi.hoisted(() => {
     }
     setVisible(visible: boolean) { this.visible = visible; }
     setBounds(bounds: unknown) { this.bounds = bounds; }
+    getBounds() { return (this.bounds ?? { x: 0, y: 0, width: 800, height: 600 }) as { x: number; y: number; width: number; height: number }; }
+    setBackgroundColor = vi.fn();
   }
   return { WebContentsView, FakeContents, nativeImage: { createFromBitmap: vi.fn() } };
 });
@@ -238,6 +240,26 @@ describe('ElectronTab', () => {
     tab.watchSecrets();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(worldCalls(contents, 'watch')).toHaveLength(2);
+  });
+
+  it("marks an agent step over the pane's tab and never over a parked one", async () => {
+    const { tab, window } = setup();
+    const markViews = () => window.contentView.addChildView.mock.calls
+      .map((call) => call[0] as InstanceType<typeof electron.WebContentsView>)
+      .filter((v) => (v.options as { webPreferences?: { partition?: string } }).webPreferences?.partition === 'browser-step-marks');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      tab.park({ x: 0, y: 0, width: 800, height: 600 });
+      await tab.act(stepOf({ action: 'click', element: 1 }));
+      expect(markViews()).toEqual([]);
+      tab.show({ x: 200, y: 50, width: 800, height: 600 });
+      await tab.act(stepOf({ action: 'click', element: 1 }));
+      expect(markViews()).toHaveLength(1);
+      tab.park({ x: 0, y: 0, width: 800, height: 600 });
+      expect(window.contentView.removeChildView).toHaveBeenCalledWith(markViews()[0]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('attaches the debugger for one step and detaches after it', async () => {

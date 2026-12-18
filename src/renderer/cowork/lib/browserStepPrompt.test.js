@@ -129,6 +129,14 @@ describe('a held browser step’s action', () => {
     expect(browserStepAction("type 'hunter2'")).toBe('Type');
   });
 
+  it("keeps a running step's line, which names the field only", () => {
+    expect(browserStepAction('type into "Destination"')).toBe('Type into "Destination"');
+    expect(browserStepAction('type into textbox')).toBe('Type into textbox');
+    // Anything more after the field may be typed text.
+    expect(browserStepAction('type into "Search" "hunter2"')).toBe('Type');
+    expect(browserStepAction("type into 'hunter2'")).toBe('Type');
+  });
+
   it('capitalises the verb of any other step', () => {
     expect(browserStepAction('press Enter in textbox "Search"')).toBe('Press Enter in textbox "Search"');
     expect(browserStepAction('reload the page, which sends its form again')).toBe('Reload the page, which sends its form again');

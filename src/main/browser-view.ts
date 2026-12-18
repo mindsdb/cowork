@@ -52,6 +52,7 @@ import {
 import { browserViewPreferences, guardNavigation, navigationAllowed, refusedDestination } from './browser-profile';
 import type { PageRequests } from './browser-requests';
 import { renderScreenshot, type Screenshot } from './browser-screenshot';
+import { StepMarks } from './browser-step-marks';
 import type { TabFactory, TabHooks, TabView, ViewBounds } from './browser-sessions';
 
 /* A navigation the agent asks for answers once the page loads, or after this
@@ -214,11 +215,14 @@ export class ElectronTab implements TabView {
   /* The post-step wait in flight, which abortInput ends. */
   private settling: AbortController | null = null;
   private closed = false;
+  /* Where the agent acts, drawn over this tab while it is the pane's. */
+  private readonly marks: StepMarks;
   /* The current main-frame document: past dom-ready, and whether its loading was stopped (unheld). */
   private documentState = { ready: false, stopped: false };
 
   constructor(private readonly ctx: TabContext, private readonly hooks: TabHooks, url: string | null, adopted?: WebContentsView) {
     this.view = adopted ?? new WebContentsView({ webPreferences: browserViewPreferences(ctx.session()) });
+    this.marks = new StepMarks(() => ctx.window());
     const contents = this.view.webContents;
     ctx.register(contents, hooks);
     guardNavigation(contents);
@@ -451,6 +455,12 @@ export class ElectronTab implements TabView {
         this.mouse = mouse;
         return result;
       },
+      mark: (target) => {
+        const bounds = this.view.getBounds();
+        // A parked tab sits above and left of the window, out of the person's sight.
+        if (signal.aborted || bounds.x < 0 || bounds.y < 0) return;
+        this.marks.show(target, bounds);
+      },
     };
   }
 
@@ -616,6 +626,7 @@ export class ElectronTab implements TabView {
     if (this.closed) return;
     this.view.setBounds(parkedBounds(bounds));
     this.view.setVisible(true);
+    this.marks.hide();
   }
 
   abortInput(): void {
@@ -624,6 +635,7 @@ export class ElectronTab implements TabView {
        page before its input, or waiting, stops too. */
     this.step?.abort();
     this.settling?.abort();
+    this.marks.hide();
     const dbg = this.contents.debugger;
     if (dbg.isAttached()) dbg.detach();
   }
@@ -632,6 +644,7 @@ export class ElectronTab implements TabView {
     if (this.closed) return;
     this.closed = true;
     this.abortInput();
+    this.marks.close();
     this.ctx.window()?.contentView.removeChildView(this.view);
     if (!this.contents.isDestroyed()) this.contents.close();
   }

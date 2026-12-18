@@ -80,7 +80,10 @@ export function ThinkingBlock({
     [steps]
   );
   const hasLiveThought = isActive && Boolean(currentThought?.text);
-  const modelWaitText = currentThought?.kind === 'model_wait' ? currentThought.text : '';
+  // A status line, shown in the folded header too: a silent model call, or
+  // what a browser call waits for.
+  const modelWaitText = currentThought?.kind === 'model_wait' || currentThought?.kind === 'browser_status'
+    ? currentThought.text : '';
 
   const [isExpanded, setIsExpanded] = useState(
     () => (isActive && (hasInspectableSteps || Boolean(currentThought?.text)))

@@ -66,6 +66,32 @@ export function browserActionStep({ id, toolUseId, at }) {
   };
 }
 
+/**
+ * A step a run took, as the browser tool reports it while the call runs: a
+ * done browser row of its own right after the run's row, so the grouped
+ * Browser row folds it in and reads the latest.
+ */
+export function browserStepLine({ id, toolUseId, label, at }) {
+  return { ...browserActionStep({ id, toolUseId, at }), label, status: 'completed', completedAt: at, _browserLine: true };
+}
+
+/** A call's own row, never one of the step lines it reported. */
+export const isBrowserCallRow = (step, toolUseId) =>
+  step?.badge === BROWSER_ACTION_BADGE && !step._browserLine && step._toolUseId === toolUseId;
+
+const BROWSER_STATUS_CODES = new Set(['opening', 'loading', 'reading', 'choosing']);
+
+/**
+ * What a browser call waits for, from the code the browser tool sends, or ''
+ * for an empty or unknown code.
+ *
+ * @param {string} code
+ * @returns {string}
+ */
+export function browserStatusText(code) {
+  return BROWSER_STATUS_CODES.has(code) ? tr(`status.${code}`) : '';
+}
+
 export const isBrowserRow = (step) => step?.badge === BROWSER_BADGE || step?.badge === BROWSER_ACTION_BADGE;
 
 /**
@@ -86,6 +112,8 @@ export function groupBrowserSteps(steps, { follows = () => false } = {}) {
   const members = list.filter(isBrowserRow);
   if (members.length < 2) return list;
   const latest = members.filter((s) => s.badge === BROWSER_ACTION_BADGE).at(-1) || members.at(-1);
+  // A call's verdict sits on its own row, never on a step line it reported.
+  const latestCall = members.filter((s) => s.badge === BROWSER_ACTION_BADGE && !s._browserLine).at(-1) || latest;
   const running = members.some((s) => s.status === 'in_progress');
   const ends = members.map((s) => s.completedAt).filter((t) => typeof t === 'number');
   const group = {
@@ -99,7 +127,7 @@ export function groupBrowserSteps(steps, { follows = () => false } = {}) {
     data: { sessionId: browserSessionIdIn(members) },
     output: null,
     result: null,
-    ...(latest.cellStatus ? { cellStatus: latest.cellStatus } : null),
+    ...(latestCall.cellStatus ? { cellStatus: latestCall.cellStatus } : null),
   };
   const last = list.lastIndexOf(members.at(-1));
   const answered = list.filter((step, i) => i < last && follows(step));

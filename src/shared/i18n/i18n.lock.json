@@ -140759,6 +140759,142 @@
       "text": "52bc94cf1e11"
     }
   },
+  "projects:messages.browserSteps.status.choosing": {
+    "de": {
+      "from": "8a85d6f593db",
+      "text": "6dc02e2f1d3f"
+    },
+    "es": {
+      "from": "8a85d6f593db",
+      "text": "42e56b3d35e4"
+    },
+    "fr": {
+      "from": "8a85d6f593db",
+      "text": "be833c6bf8dd"
+    },
+    "it": {
+      "from": "8a85d6f593db",
+      "text": "dd1a2c555d24"
+    },
+    "ja": {
+      "from": "8a85d6f593db",
+      "text": "53522d2e07d6"
+    },
+    "ko": {
+      "from": "8a85d6f593db",
+      "text": "bd4beba38a12"
+    },
+    "pt-BR": {
+      "from": "8a85d6f593db",
+      "text": "5df1398f6437"
+    },
+    "zh-CN": {
+      "from": "8a85d6f593db",
+      "text": "2ca2f386ac5e"
+    }
+  },
+  "projects:messages.browserSteps.status.loading": {
+    "de": {
+      "from": "c08b36b44cc7",
+      "text": "005100cb3ea5"
+    },
+    "es": {
+      "from": "c08b36b44cc7",
+      "text": "22299c90d566"
+    },
+    "fr": {
+      "from": "c08b36b44cc7",
+      "text": "09e3042dc458"
+    },
+    "it": {
+      "from": "c08b36b44cc7",
+      "text": "daf00f3da354"
+    },
+    "ja": {
+      "from": "c08b36b44cc7",
+      "text": "97763640f679"
+    },
+    "ko": {
+      "from": "c08b36b44cc7",
+      "text": "4b8f354a7ccb"
+    },
+    "pt-BR": {
+      "from": "c08b36b44cc7",
+      "text": "99c17a41e877"
+    },
+    "zh-CN": {
+      "from": "c08b36b44cc7",
+      "text": "266eb8ff412c"
+    }
+  },
+  "projects:messages.browserSteps.status.opening": {
+    "de": {
+      "from": "ce81fa151d66",
+      "text": "d42f7b225919"
+    },
+    "es": {
+      "from": "ce81fa151d66",
+      "text": "d4b185f7c9fe"
+    },
+    "fr": {
+      "from": "ce81fa151d66",
+      "text": "0ac8823762e6"
+    },
+    "it": {
+      "from": "ce81fa151d66",
+      "text": "22296f45eafa"
+    },
+    "ja": {
+      "from": "ce81fa151d66",
+      "text": "e3308c6c556a"
+    },
+    "ko": {
+      "from": "ce81fa151d66",
+      "text": "611d133112b4"
+    },
+    "pt-BR": {
+      "from": "ce81fa151d66",
+      "text": "2a10f724ec52"
+    },
+    "zh-CN": {
+      "from": "ce81fa151d66",
+      "text": "167a0a21f1b2"
+    }
+  },
+  "projects:messages.browserSteps.status.reading": {
+    "de": {
+      "from": "130a3c3a6d5e",
+      "text": "a75a35c2a1e1"
+    },
+    "es": {
+      "from": "130a3c3a6d5e",
+      "text": "dcefab8e4e83"
+    },
+    "fr": {
+      "from": "130a3c3a6d5e",
+      "text": "4c85e7524f39"
+    },
+    "it": {
+      "from": "130a3c3a6d5e",
+      "text": "d1bdf7ebf1ff"
+    },
+    "ja": {
+      "from": "130a3c3a6d5e",
+      "text": "a012847e702a"
+    },
+    "ko": {
+      "from": "130a3c3a6d5e",
+      "text": "2614bb10aadd"
+    },
+    "pt-BR": {
+      "from": "130a3c3a6d5e",
+      "text": "efade3a357f3"
+    },
+    "zh-CN": {
+      "from": "130a3c3a6d5e",
+      "text": "b4b72aaea2f1"
+    }
+  },
   "projects:messages.cloudConnector.editTitle": {
     "de": {
       "from": "2313fe21ea84",

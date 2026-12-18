@@ -1198,6 +1198,69 @@ describe("the agent's browser tool calls", () => {
     const state = reduceAll([progress({ content: 'web_search', tool_use_id: 'w1' }), progress({ content: '{"query":"x"}', tool_use_id: 'w1' })]);
     expect(state.steps).toEqual([]);
   });
+
+  // What a call reports while it runs: a line per step it took, and a live
+  // status of what it waits for.
+  const line = (id, text, at) => ({
+    type: 'response.in_progress', thought_role: 'thought.tool_call.progress', content: text, tool_name: 'browser', tool_use_id: id, at_ms: at,
+  });
+  const status = (id, code, at) => progress({ phase: 'tool_status', message: code, tool_use_id: id, at_ms: at });
+  const end = (id, at, ok = true) => ({ type: 'response.in_progress', thought_role: 'thought.tool_call.end', tool_use_id: id, ok, at_ms: at });
+
+  it("names an act call's row by the step it took, with no generic tool row", () => {
+    const state = reduceAll([
+      ...call('c1', { action: 'act', step: { action: 'click', element: 2 } }),
+      line('c1', 'click "Search"', 5), end('c1', 6),
+    ]);
+    expect(state.steps.map((s) => [s.badge, s.label, s.status])).toEqual([['BrowserAction', 'Click "Search"', 'completed']]);
+  });
+
+  it('names the row of a call that names its step as its own action', () => {
+    const state = reduceAll([...call('c1', { action: 'click', element: 2 }), line('c1', 'click "Search"', 5), end('c1', 6)]);
+    expect(state.steps.map((s) => [s.label, s.status])).toEqual([['Click "Search"', 'completed']]);
+  });
+
+  it("puts each step of a run in a done row of its own after the run's row", () => {
+    const state = reduceAll([
+      ...call('r1', { action: 'run', goal: 'Find hotels in Lisbon' }),
+      line('r1', 'type into "Destination"', 5), line('r1', 'click "Search"', 6),
+      line('r1', 'kept "Hotels in Lisbon"', 7),
+    ]);
+    expect(state.steps.map((s) => [s.label, s.status])).toEqual([
+      ['Find hotels in Lisbon', 'in_progress'],
+      ['Type into "Destination"', 'completed'],
+      ['Click "Search"', 'completed'],
+      ['Kept "Hotels in Lisbon"', 'completed'],
+    ]);
+    const ended = reduceAll([...call('r1', { action: 'run', goal: 'g' }), line('r1', 'click "Search"', 5), end('r1', 9, false)]);
+    expect(ended.steps[0]).toMatchObject({ status: 'completed', completedAt: 9, cellStatus: 'error' });
+    expect(ended.steps.filter((s) => s.badge === 'ToolProgress' || s._isToolCall)).toEqual([]);
+  });
+
+  it('shows what a call waits for as a live line that the next line, a clear or its end replaces', () => {
+    const waiting = reduceAll([...call('r1', { action: 'run', goal: 'g' }), status('r1', 'choosing', 5)]);
+    expect(waiting.currentThought).toMatchObject({ text: 'Choosing the next step', kind: 'browser_status' });
+    expect(reduceAll([...call('r1', { action: 'run', goal: 'g' }), status('r1', 'loading', 5)]).currentThought.text)
+      .toBe('Waiting for the page to load');
+    expect(reduceStream(waiting, line('r1', 'click "Search"', 6)).currentThought).toBeNull();
+    expect(reduceStream(waiting, status('r1', '', 6)).currentThought).toBeNull();
+    expect(reduceStream(waiting, end('r1', 6)).currentThought).toBeNull();
+    expect(reduceStream(waiting, status('r1', 'made-up', 6)).currentThought).toBeNull();
+    // A status for no call on screen, or for one already done, shows nothing.
+    expect(reduceAll([status('x', 'reading', 1)]).currentThought).toBeNull();
+    expect(reduceAll([...call('c1', { action: 'page' }), done('c1', 4), status('c1', 'reading', 5)]).currentThought).toBeNull();
+  });
+
+  it('replays the saved steps of a run without any status, and never a typed text', () => {
+    const events = [
+      ...call('r1', { action: 'run', goal: 'g', inputs: { search: 'hunter2' } }),
+      line('r1', 'type into "Search"', 5), line('r1', 'type "hunter2" into "Search"', 6), end('r1', 7),
+    ];
+    const state = events.reduce((s, e) => reduceStream(s, e, () => 1, { replay: true }), initialStreamState());
+    expect(state.steps.map((s) => s.label)).toEqual(['g', 'Type into "Search"', 'Type into "Search"']);
+    expect(state.currentThought).toBeNull();
+    expect(JSON.stringify(state.steps)).not.toContain('hunter2');
+  });
 });
 
 // ENG-3436: an answer that stopped early says why on response.completed.

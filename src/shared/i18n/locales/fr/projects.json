@@ -473,7 +473,13 @@
       "look": "Examen de la page",
       "act": "Travail sur la page",
       "handOver": "Vous attend dans le navigateur",
-      "generic": "Utilisation du navigateur"
+      "generic": "Utilisation du navigateur",
+      "status": {
+        "opening": "Ouverture du navigateur",
+        "loading": "Chargement de la page en cours",
+        "reading": "Lecture de la page",
+        "choosing": "Choix de l'étape suivante"
+      }
     },
     "figureSources": {
       "noSource": "Aucune source : aucune étape de cette réponse n’a renvoyé ce nombre. Vérifiez-le avant de vous en servir.",

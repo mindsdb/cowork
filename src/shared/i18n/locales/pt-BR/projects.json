@@ -473,7 +473,13 @@
       "look": "Olhando a página",
       "act": "Trabalhando na página",
       "handOver": "Esperando você no navegador",
-      "generic": "Usando o navegador"
+      "generic": "Usando o navegador",
+      "status": {
+        "opening": "Abrindo o navegador",
+        "loading": "Aguardando a página carregar",
+        "reading": "Lendo a página",
+        "choosing": "Escolhendo a próxima etapa"
+      }
     },
     "figureSources": {
       "noSource": "Sem fonte: nenhuma etapa desta resposta retornou este número. Confira antes de agir.",

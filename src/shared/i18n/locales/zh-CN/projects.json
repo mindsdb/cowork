@@ -473,7 +473,13 @@
       "look": "正在查看页面",
       "act": "正在页面上操作",
       "handOver": "正在浏览器中等你",
-      "generic": "正在使用浏览器"
+      "generic": "正在使用浏览器",
+      "status": {
+        "opening": "正在打开浏览器",
+        "loading": "正在等待页面加载",
+        "reading": "正在读取页面",
+        "choosing": "正在选择下一步"
+      }
     },
     "figureSources": {
       "noSource": "无来源：此回答中没有任何步骤返回过这个数字。采取行动前请先核实。",
