@@ -32,6 +32,18 @@ describe('createComputerTasks', () => {
     expect(tasks.state()).toBeNull();
   });
 
+  it('on web, a computer request ends at once with no read, decision, act or frame', async () => {
+    const nav = vi.fn(async () => ({ error: 'That only works in the desktop app on a Mac.' }));
+    const decide = vi.fn();
+    const tasks = createComputerTasks({ nav, decide, openApp: null, tell: vi.fn(() => true), personSpeaking: () => false, endCall: vi.fn() });
+    tasks.operate({ goal: 'turn on dark mode', app: 'System Settings' });
+    const t = tasks.current();
+    await vi.waitFor(() => expect(t.get().status).toBe('failed'));
+    expect(t.get().note).toBe('That only works in the desktop app on a Mac.');
+    expect(nav.mock.calls.map((c) => c[0])).toEqual(['read']);
+    expect(decide).not.toHaveBeenCalled();
+  });
+
   it('the call ending stops the task', () => {
     const { tasks } = setup(() => new Promise(() => {}));
     tasks.operate({ goal: 'open contacts' });
