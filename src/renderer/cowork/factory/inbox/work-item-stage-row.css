@@ -1,0 +1,313 @@
+/* The work item page's stage row (WorkItemStageRow), as the round onb1e to
+   onb1i boards draw it: a 48px line under the tabs on the page's 22px
+   gutter, with the stage's words at its start and its one action at its
+   end, then the steps row's chips, then the row's rule. The step chips copy
+   the agent page's (R14-AgentTerm-k3 `.sc`): 28px tall, 12.5px words, a 7px
+   radius. Every color is a Cowork theme token or a Factory part token
+   (parts/parts.css). */
+
+.factory-stage-row {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.factory-stage-row__line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+}
+
+/* The stage's words: "● Build · Code · Working", or "● Build asks: …". A
+   long question ends in an ellipsis, and its card holds it whole. */
+.factory-stage-row__words {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.factory-stage-row__stage {
+  flex: none;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.factory-stage-row__sep {
+  color: var(--ink-4);
+}
+
+.factory-stage-row__state {
+  color: var(--ink-2);
+}
+
+.factory-stage-row[data-mode="working"] .factory-stage-row__state {
+  color: var(--state-running);
+}
+
+.factory-stage-row[data-mode="needs_you"] .factory-stage-row__state {
+  color: var(--warning-text);
+}
+
+.factory-stage-row__asker {
+  flex: none;
+  color: var(--warning-text);
+  font-weight: 600;
+}
+
+.factory-stage-row__question {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.factory-stage-row__answer {
+  flex: none;
+  gap: 6px;
+}
+
+/* The stage's action, at the line's end. */
+.factory-stage-row__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.factory-stage-row__result {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* Why a Resume launched nothing, beside the button. */
+.factory-stage-row__failed {
+  color: var(--danger-text, var(--danger));
+  font-size: 12px;
+}
+
+/* The steps row, under the stage's line. */
+.factory-stage-row__steps-row {
+  display: flex;
+  padding-bottom: 10px;
+}
+
+/* A steps line's room: it takes what the line leaves, and its hidden copy
+   of every step measures whether they all fit. */
+.factory-stage-row__steps-room {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.factory-stage-row__steps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.factory-stage-row__steps--copy {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.factory-stage-row__steps li {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-4);
+}
+
+/* A step chip: the step's name in the ink until it starts. */
+.factory-stage-row__step {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.factory-stage-row__step b {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* A done step, and the folded run of them: the muted ink with its check. */
+.factory-stage-row__step[data-mark="done"],
+.factory-stage-row__step[data-mark="signed_off"] {
+  color: var(--ink-3);
+}
+
+/* The step the agent waits at, and the Sign-off step while its ask waits:
+   the warning border at 45%, a 6% warning fill, the warning text ink, and
+   the warning dot. */
+.factory-stage-row__step[data-mark="needs_you"],
+.factory-stage-row__step[data-mark="waiting"] {
+  border-color: color-mix(in srgb, var(--warning) 45%, transparent);
+  background: color-mix(in srgb, var(--warning) 6%, transparent);
+  color: var(--warning-text);
+}
+
+.factory-stage-row__step[data-mark="needs_you"]::before,
+.factory-stage-row__step[data-mark="waiting"]::before,
+.factory-stage-row__step[data-mark="stopped"]::before {
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--warning);
+  content: '';
+}
+
+/* A stopped step: Stopped's hollow ring (parts' StateDot) and the muted ink. */
+.factory-stage-row__step[data-mark="stopped"] {
+  color: var(--ink-2);
+}
+
+.factory-stage-row__step[data-mark="stopped"]::before {
+  border: 1.5px solid var(--factory-ink-idle);
+  background: none;
+}
+
+/* The step the agent stands at while it rests. */
+.factory-stage-row__step[data-mark="current"] {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.factory-stage-row__step[data-mark="todo"] {
+  color: var(--ink-2);
+}
+
+button.factory-stage-row__step {
+  cursor: pointer;
+}
+
+button.factory-stage-row__step:hover {
+  background: var(--surface-2);
+}
+
+button.factory-stage-row__step[data-mark="needs_you"]:hover,
+button.factory-stage-row__step[data-mark="waiting"]:hover {
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+
+button.factory-stage-row__step:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.factory-stage-row__step svg {
+  flex: none;
+}
+
+/* A hand-off's sign-off rows, the host's ask rows, under the steps line. */
+.factory-stage-row__handoff {
+  padding-bottom: 10px;
+}
+
+/* The popovers: the answers under Answer, and the folded steps' list. */
+.factory-stage-row__popup {
+  box-sizing: border-box;
+  max-height: var(--available-height, 480px);
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--surface-2);
+  box-shadow: var(--sh-popup);
+  color: var(--ink);
+  font: 400 13px/1.5 var(--font-sans);
+  outline: none;
+  /* The window is one drag region, so a popup opts out to take its clicks. */
+  -webkit-app-region: no-drag;
+}
+
+body[data-skin="normal"][data-theme="dark"] .factory-stage-row__popup {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.factory-stage-row__answers {
+  width: min(460px, calc(100vw - 40px));
+}
+
+.factory-stage-row__fold {
+  min-width: 260px;
+}
+
+.factory-stage-row__fold-heading {
+  margin: 0;
+  padding: 4px 10px 6px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.factory-stage-row__fold-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.factory-stage-row__fold-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  color: var(--ink);
+}
+
+.factory-stage-row__fold-list svg {
+  flex: none;
+  color: var(--ink-3);
+}
+
+/* The host's cards under the row, in a state with no Answer: hidden while
+   no card draws anything. */
+.factory-stage-row__cards {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.factory-stage-row__cards:empty {
+  display: none;
+}
+/* With no session, the row is its cards alone, and nothing while none draws. */
+.factory-stage-row[data-mode="none"] .factory-stage-row__cards {
+  margin: 10px 0;
+}
+.factory-stage-row[data-mode="none"]:has(> .factory-stage-row__cards:empty) {
+  display: none;
+}

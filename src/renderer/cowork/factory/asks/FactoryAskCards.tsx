@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useState, type ReactElement, type ReactNode } from 'react';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type WorkItemMode } from '../../../../shared/factory-contract';
 import { isAntonRefusal, isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
 import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
@@ -12,6 +12,7 @@ import { agentTitle } from '../agents/agentsLabels';
 import { readFirstStart, readLaunchOpening, type LaunchOpening } from '../start/firstStart';
 import { usePendingAgent } from '../start/HostedStartComposer';
 import { useOpening } from '../start/useFirstStart';
+import { AskCardsInFull } from './askCardsInFull';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { AskRows } from './AskRow';
 import { NO_KEPT_STARTS, startAnswered, startDone, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
@@ -182,7 +183,8 @@ function SavedGoCard({ note, onDone, ...card }: AskCardProps & { note: ReactNode
 export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, autoStarts, onOpenWorkItem, terminalBelow,
   layout = 'cards', extraRows = [], foldRepeated = true }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
-  const rows = layout === 'rows';
+  const inFull = useContext(AskCardsInFull);
+  const rows = layout === 'rows' && !inFull;
   const groupOf = (ask: FactoryAsk) => (foldRepeated ? repeatedGroup(ask) : null);
   /* The rows that show an error, by their projection key. */
   const [errors, setErrors] = useState<ReadonlySet<string>>(() => new Set());
@@ -333,7 +335,10 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     </div>;
   }
 
-  if (!rows) return <div className="flex flex-col gap-2">{sorted.map(ask => render(ask, false))}</div>;
+  /* In full, an answered ask leaves, as it leaves the rows it stands for. */
+  if (!rows) return <div className="flex flex-col gap-2 empty:hidden">
+    {(inFull ? sorted.filter(ask => ask.state === 'open') : sorted).map(ask => render(ask, false))}
+  </div>;
   /* An open ask is a row, and so is a kept Start until its agent starts or
      its failure clears, and a saved go that waits for its Start or Retry.
      A go whose agent started, claimed or used, is done unless its setup then

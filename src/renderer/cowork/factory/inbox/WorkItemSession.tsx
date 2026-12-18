@@ -1,0 +1,231 @@
+/*
+ * The session window of a work item's page: the one session the work item
+ * runs now, its current agent's, under one info line. The page shows it on
+ * its Terminal and Chat tabs at full width and on Overview's left half, and
+ * passes the view each place shows.
+ *
+ * The info line names the harness, the model, the effort and the agent's
+ * folder with its branch, as plain text. A Claude Code agent's line is the
+ * agent page's own (HostedAgentLine), with the version and the info button.
+ *
+ * Under it is one box, the window, whose content the view picks:
+ * - Terminal: the agent's terminal, exactly as the harness draws it, with
+ *   nothing of Cowork's inside it or over it. The Cowork parts a terminal
+ *   needs sit under the box: the send queue, and, only while they apply, a
+ *   Codex tab's trust step, the line of a plan's restart, a plan's go that
+ *   Cowork didn't type, a Codex picker's start line and a writer's folder
+ *   check. A stopped agent's terminal ends where it stopped, and words sent
+ *   meanwhile wait in the queue until it resumes.
+ * - Chat: the same session as a chat (HostedAgentChat), its items in runs by
+ *   step, with the agent's composer at its foot.
+ * An agent with no terminal, an engine agent (Codex · MindsHub) or an Anton
+ * agent, shows its chat in the box in both views.
+ *
+ * The window keeps both contents mounted once shown, so a switch between
+ * the views draws neither again: the terminal stays mounted while it showed
+ * last within the kept limit (useKeptTerminal), and the chat always. The
+ * page keeps one window per page and moves it by layout, so the terminal
+ * survives the page's own tab switches too. With no agent yet, the window
+ * renders nothing, and the page shows its Start card.
+ */
+import { useEffect, useMemo, type JSX } from 'react';
+import type { EngineAgentInfo, HostedAgentInfo } from '../../../../shared/factory-launch';
+import { writesCode } from '../../../../shared/factory-worktree';
+import { useTranslation } from '../../../lib/i18n';
+import { homeDir } from '../../../platform/host';
+import Alert from '../../components/ui/Alert';
+import Button from '../../components/ui/Button';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
+import { agentTitle, pickLine, terminalPromptLine } from '../agents/agentsLabels';
+import { AgentTerminal } from '../agent/AgentTerminal';
+import { AntonAgentChat } from '../agent/AntonAgentChat';
+import { agentFolderLine, openFactoryAgentTerminal, planRestartingLine } from '../agent/agentPage';
+import { EngineAgentChat, EngineAgentRecordsDeleted } from '../agent/EngineAgentChat';
+import { HostedAgentChat } from '../agent/HostedAgentChat';
+import { HostedAgentComposer } from '../agent/HostedAgentComposer';
+import { HostedAgentLine, TrustStep } from '../agent/HostedAgentTerminal';
+import { useKeptTerminal } from '../agent/keptTerminals';
+import { agentExit } from '../agent/agentExit';
+import { showSession, useHostedAgent } from '../agent/useHostedAgent';
+import { useRelaunch } from '../agent/useRelaunch';
+import { useSessionEvents } from '../agent/useSessionEvents';
+import type { OpenLibraryTab } from '../library/LibraryPage';
+import { SendQueueList } from '../queue/SendQueueList';
+import { StartLine } from '../start/StartLine';
+import type { StartCatalog } from '../start/StartPicks';
+import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
+import { stoppedStartAgain, type InboxAgent, type InboxEntry } from './inboxModel';
+import type { FactoryInbox } from './useFactoryInbox';
+import type { WorkItemPageProps } from './WorkItemPage';
+import './work-item-session.css';
+
+export type SessionView = 'terminal' | 'chat';
+
+/* What an engine agent's chat reads of the Inbox: its asks, and the answer that sends one. */
+export type SessionInbox = Pick<FactoryInbox, 'asks' | 'answer' | 'latest'> & Partial<Pick<FactoryInbox, 'showItem'>>;
+
+export interface WorkItemSessionProps {
+  /* The work item, whose branch the info line names. */
+  item: InboxEntry['item'];
+  /* The one session that runs: currentAgent(entry). */
+  agent: InboxAgent | undefined;
+  /* Which content the window shows. An agent with no terminal shows its chat in both. */
+  view: SessionView;
+  /* The page is the visible, focused tab: keys and focus may go to the terminal. */
+  active: boolean;
+  load: WorkItemPageProps['load'];
+  models: readonly ModelPickerSource[] | undefined;
+  modelMeta?: StartCatalog['modelMeta'];
+  onOpenPage?: OpenLibraryTab;
+  /* The Inbox, for an engine agent's questions and approvals in its chat;
+     without it, they show only where the page shows them. */
+  inbox?: SessionInbox;
+  /* Shows the page's view of the window, for a chat note's Open Terminal.
+     Absent: the note opens the agent's own page on its Terminal. */
+  onViewChange?: (view: SessionView) => void;
+}
+
+export function WorkItemSession(props: WorkItemSessionProps): JSX.Element | null {
+  const { agent } = props;
+  if (!agent) return null;
+  /* A new agent is a new session: nothing of the last one's window stays. */
+  return <SessionWindow key={agent.session_id} {...props} agent={agent} />;
+}
+
+/* "Claude · MindsHub · Opus 5.5 · High · ~/.cowork/worktrees/add-retry
+   (feat/add-retry)": the row's harness, model and effort (pickLine), then
+   the folder the registry names, or the branch alone while it names none,
+   as for an engine agent, whose folder the sidecar keeps. A Claude Code
+   agent in the registry shows the agent page's own line. */
+function SessionInfoLine({ agent, hosted, branch, models }: {
+  agent: InboxAgent; hosted: HostedAgentInfo | null; branch: string | null; models: readonly ModelPickerSource[] | undefined;
+}) {
+  const { t } = useTranslation('factoryAgents');
+  if (hosted && agent.harness === 'claude_code' && hosted.harness !== 'codex_tab') return <HostedAgentLine agent={hosted} branch={branch} />;
+  const writer = writesCode(agent.flow_agent);
+  const folder = hosted ? agentFolderLine(hosted, homeDir, writer ? branch : null) : writer ? branch : null;
+  const line = [pickLine(t, agent, models), folder].filter(Boolean).join(' · ');
+  return <p className="factory-agent__line">
+    <span className="factory-agent__line-text" title={line}>{line}</span>
+  </p>;
+}
+
+function SessionWindow({ item, agent, view, active, load, models, modelMeta, onOpenPage, inbox, onViewChange }: WorkItemSessionProps & { agent: InboxAgent }) {
+  const { t } = useTranslation('factory');
+  const { t: translateInbox } = useTranslation('factoryInbox');
+  const { t: translateAgents } = useTranslation('factoryAgents');
+  const sessionId = agent.session_id;
+  const title = agentTitle(t, agent);
+  const hostedHarness = agent.harness === 'claude_code' || agent.harness === 'codex_tab' ? agent.harness : null;
+  const shown: SessionView = hostedHarness ? view : 'chat';
+  const terminalShows = active && shown === 'terminal';
+  const { hosted, registry, retry } = useHostedAgent(hostedHarness ? sessionId : null, terminalShows);
+  const hostedPresent = hosted !== null;
+  useEffect(() => {
+    if (active && hostedPresent) return showSession(sessionId);
+  }, [active, hostedPresent, sessionId]);
+  const terminalKept = useKeptTerminal(terminalShows && hostedPresent, hostedPresent);
+
+  /* The agent runs or can come back, as its own page reads it: it takes
+     sends and keeps its unsent text. A Codex tab's trust step opened Codex
+     with no start line, so its foot offers the step's button, running or
+     exited, and never the agent's own Resume. A Codex tab whose trust step's
+     process ended before Cowork restarted holds no tab in this run, so its
+     foot offers Start or Resume on the launch the row names. */
+  const { ends, trustStep, exitedAlone } = agentExit(hosted, agent, false);
+  const live = (!ends || exitedAlone) && agent.group !== 'ended';
+  const stoppedTrustStep = !hosted && registry === 'loaded' ? stoppedStartAgain(agent) : null;
+  const startAgain = useRelaunch(sessionId, hosted?.launchSeq, 'startAgain', stoppedTrustStep);
+
+  /* A writer's terminal turns read-only while another agent holds its
+     branch's folder, and an engine writer's composer waits; one read of the
+     folder's holder serves both. */
+  const writer = writesCode(agent.flow_agent);
+  const hostedWriter = Boolean(hosted?.running) && writer;
+  const engineWriter = agent.harness === 'codex_engine' && writer;
+  const authority = useWorktreeAuthority(hostedWriter || (active && engineWriter) ? sessionId : null);
+  const readOnly = hostedWriter && authority.call?.kind !== 'unreachable' && !(authority.call?.kind === 'ok' && authority.call.value.authorized);
+  /* While desktop main starts the agent again for its plan, its terminal
+     takes none of the user's keys (HostedAgentInfo.planRestart). */
+  const restarting = hosted?.planRestart ? planRestartingLine(t, title, hosted.planRestart) : null;
+  /* A plan's go that main didn't type waits, with Copy, while the launch it
+     was for runs and until that launch's first prompt. */
+  const untypedGo = hosted?.running && hosted.untypedPlanGo ? hosted.untypedPlanGo : null;
+  const launchSeq = hosted?.launchSeq;
+  const goEvents = useSessionEvents(sessionId, { active: untypedGo !== null && launchSeq !== undefined, recordsDeleted: null, store: null });
+  const prompted = launchSeq !== undefined && goEvents.events.some(event => event.kind === 'turn.started' && event.seq > launchSeq);
+  const pickHint = hosted?.harness === 'codex_tab' && hosted.running && hosted.pickHint ? hosted.pickHint : null;
+
+  /* The pickers' catalog, as the chats' props take it. */
+  const catalog = useMemo(() => models && [...models], [models]);
+  const openTerminal = () => (onViewChange ? onViewChange('terminal') : openFactoryAgentTerminal(sessionId));
+  const chatShows = active && shown === 'chat';
+  /* A deleted engine or Anton agent's records took its chat with them. */
+  const serviceDeleted = (agent.harness === 'codex_engine' || agent.harness === 'anton') && agent.records_deleted;
+  const engine: EngineAgentInfo | null = agent.harness === 'codex_engine'
+    ? { harness: 'codex_engine', sessionId, workItemId: agent.work_item_id, name: agent.name, flowAgent: agent.flow_agent } : null;
+  let chat: JSX.Element;
+  if (serviceDeleted) {
+    chat = <EngineAgentRecordsDeleted />;
+  } else if (engine) {
+    chat = <EngineAgentChat agent={engine} active={chatShows} announce={chatShows} models={catalog} modelMeta={modelMeta} inbox={inbox}
+      authority={authority} onOpenPage={onOpenPage} />;
+  } else if (hostedHarness) {
+    chat = <HostedAgentChat sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
+      watchCause={agent.watch_cause} terminalPrompt={terminalPromptLine(translateAgents, agent.line_code)} recordsDeleted={agent.records_deleted}
+      store={load?.snapshot ?? null} active={chatShows} onOpenTerminal={openTerminal} outlineRail={false}
+      stepState={agent.state ? translateInbox('agentStates.' + agent.state) : null}
+      footer={<HostedAgentComposer sessionId={sessionId} harness={hostedHarness} agentName={title} live={live} projectId={agent.project_id}
+        picksHeld={false} row={agent} hosted={hosted} models={catalog} modelMeta={modelMeta} />} />;
+  } else if (agent.harness === 'anton') {
+    chat = <AntonAgentChat sessionId={sessionId} projectId={agent.project_id} flowAgent={agent.flow_agent} projectedQuestionIds={[]}
+      ended={agent.group === 'ended'} stopped={agent.group === 'stopped'} active={chatShows} name={title} models={catalog} modelMeta={modelMeta} />;
+  } else {
+    chat = <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>;
+  }
+
+  /* A records delete clears an ended agent's output in desktop main, so its
+     terminal then mounts again over the cleared buffer. */
+  const recordsCleared = ends && agent.records_deleted;
+  let terminal: JSX.Element | null = null;
+  if (hostedHarness) {
+    if (terminalKept && hosted) {
+      terminal = <AgentTerminal key={`${recordsCleared ? 'cleared' : 'kept'}-${hosted.launchSeq}`} sessionId={sessionId} launchSeq={hosted.launchSeq}
+        focused={terminalShows} projectId={agent.project_id} running={hosted.running} findable={(hosted.harness ?? 'claude_code') === 'claude_code'}
+        readOnly={readOnly} keysOff={restarting !== null} />;
+    } else if (registry === 'failed') {
+      terminal = <Alert role="alert" variant="danger" className="m-3"
+        actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>;
+    } else if (!hosted && registry === 'loading') {
+      terminal = <p role="status" className="factory-agent-tab__empty">{t('loading', { ns: 'factoryLibrary' })}</p>;
+    } else if (!hosted && stoppedTrustStep === null) {
+      terminal = <p role="status" className="factory-agent-tab__empty">{t('agent.terminalUnavailable')}</p>;
+    }
+  }
+
+  return <section className="factory-wi-session" aria-label={translateInbox('session.label', { agent: title })}>
+    <SessionInfoLine agent={agent} hosted={hosted} branch={item.branch} models={models} />
+    <div className="factory-wi-session__window" data-view={shown}>
+      {hostedHarness && <div className="factory-wi-session__pane factory-wi-session__terminal" hidden={shown !== 'terminal'}>{terminal}</div>}
+      <div className="factory-wi-session__pane factory-wi-session__chat" hidden={shown !== 'chat'}>{chat}</div>
+    </div>
+    {/* The Cowork parts a terminal needs, under its box, never over it. A
+        chat's composer holds its own queue. */}
+    {hostedHarness && shown === 'terminal' && <div className="factory-wi-session__foot">
+      {hosted?.harness === 'codex_tab' && trustStep && <TrustStep startAgain={startAgain} hooksNotListed={hosted.hooksNotListed === true}
+        noWriteAsks={hosted.noWriteAsks === true} resumes={hosted.resumesConversation === true} />}
+      {stoppedTrustStep !== null && <TrustStep startAgain={startAgain} resumes={stoppedTrustStep.intent === 'resume'} />}
+      {pickHint !== null && <div className="factory-agent__pick-hint">
+        <p className="factory-agent__note">{t('agent.pickHint')}</p>
+        <StartLine text={pickHint} />
+      </div>}
+      {restarting !== null && <p className="factory-agent__note" role="status">{restarting}</p>}
+      {untypedGo !== null && !prompted && <div className="factory-agent__pick-hint">
+        <p className="factory-agent__note" role="status">{t('agent.planGoNotTyped', { agent: title })}</p>
+        <StartLine text={untypedGo} />
+      </div>}
+      {hostedWriter && <ReclaimWorktree sessionId={sessionId} name={title} call={authority.call} refresh={authority.refresh} />}
+      <SendQueueList sessionId={sessionId} session={agent} className="factory-send-queue--terminal" />
+    </div>}
+  </section>;
+}
