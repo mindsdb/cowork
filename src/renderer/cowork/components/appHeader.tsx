@@ -41,12 +41,14 @@ export function AppHeaderScope({ active, children }: { active: boolean; children
   return <ScopeContext.Provider value={!!active}>{children}</ScopeContext.Provider>;
 }
 
-export function AppHeader({ children, className }: { children: ReactNode; className?: string }) {
+// `as="div"` for a header placed inside another banner (MobileShell's top
+// bar), so the page doesn't get a second banner landmark.
+export function AppHeader({ children, className, as: Tag = 'header' }: { children: ReactNode; className?: string; as?: 'header' | 'div' }) {
   const { header } = useContext(SlotContext);
   const active = useContext(ScopeContext);
   if (!header) {
     return (
-      <header
+      <Tag
         className={cn(
           'flex items-center justify-between gap-3 shrink-0 min-w-0 overflow-hidden',
           'py-3.5 px-7 max-sm:px-3.5',
@@ -54,7 +56,7 @@ export function AppHeader({ children, className }: { children: ReactNode; classN
         )}
       >
         {children}
-      </header>
+      </Tag>
     );
   }
   if (!active) return null;
