@@ -278,11 +278,6 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/components/gallery/GalleryColumn.jsx": {
-    "jsx-a11y/no-noninteractive-element-interactions": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/markdown/FigureMark.jsx": {
     "jsx-a11y/role-supports-aria-props": {
       "count": 1
@@ -364,9 +359,6 @@
   "src/renderer/cowork/views/ChatView.jsx": {
     "jsx-a11y/click-events-have-key-events": {
       "count": 1
-    },
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 2
     },
     "jsx-a11y/no-static-element-interactions": {
       "count": 4

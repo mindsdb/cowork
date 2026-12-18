@@ -105,10 +105,6 @@
     "progress": {
       "title": "進行状況"
     },
-    "card": {
-      "collapse": "折りたたむ",
-      "expand": "展開"
-    },
     "showMore": {
       "less": "表示を減らす",
       "more": "他{count}件"
@@ -144,6 +140,10 @@
       "haveCopyTitle": "コピーがすでにあります。もう一度複製するには、コピーを削除してください。",
       "duplicateAriaLabel": "{name}を複製",
       "duplicatedToast": "このプロジェクトに複製しました。"
+    },
+    "toggle": {
+      "collapse": "パネルを折りたたむ",
+      "expand": "パネルを展開"
     },
     "workingFolders": {
       "title": "作業フォルダ",
@@ -395,6 +395,7 @@
     },
     "settings": "設定",
     "openSettings": "設定を開く",
+    "close": "サイドバーを閉じる",
     "more": "その他",
     "viewAll": "すべて表示 →"
   },

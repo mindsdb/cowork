@@ -5,6 +5,8 @@ type IconRenderer = (size?: IconSize) => ReactNode;
 
 declare const Ico: {
   search: IconRenderer;
+  newTask: IconRenderer;
+  bell: IconRenderer;
   chats: IconRenderer;
   list: IconRenderer;
   listChecks: IconRenderer;

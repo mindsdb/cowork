@@ -1,8 +1,5 @@
 /* Shared browser pane: the chat's right-hand column while the agent is using
    the browser. Same frame language as Code mode's preview panel. */
-.browser-panel-scrim { display: none; }
-.browser-panel { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; border-left: 1px solid var(--line); background: var(--surface); }
-.browser-panel__header { min-height: 56px; padding: 10px 12px 10px 15px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .browser-panel__heading { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .browser-panel__icon { display: inline-flex; color: var(--ink-3); }
 .browser-panel__title { color: var(--ink); font-size: 13px; font-weight: 620; }
@@ -55,20 +52,6 @@ body[data-skin="8bit"] .browser-panel__wait-strip { border-top: 2px solid var(--
 .browser-panel__login-hint { color: var(--ink-3); font-size: 12px; }
 .browser-panel__login-actions { display: flex; justify-content: flex-end; gap: 6px; }
 
-/* Below BROWSER_PANE_INLINE_MIN (lib/breakpoints.js) the pane floats over the
-   chat instead of taking a grid column; ChatView switches its grid at the same
-   width through useBreakpoint's paneFloats. */
-@media (max-width: 1159.98px) {
-  .browser-panel-scrim { position: fixed; z-index: 50; inset: 0; display: block; border: 0; background: rgba(0, 0, 0, .34); backdrop-filter: blur(2px); }
-  .browser-panel { position: fixed; z-index: 51; top: 9px; right: 9px; bottom: 9px; width: min(92vw, 900px); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--sh-3); overflow: hidden; }
-}
-
-/* A phone's full-screen pane starts below the status bar and home bar, so
-   its X is never under the clock, where iOS takes the tap. */
-@media (max-width: 700px) {
-  .browser-panel { top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
-}
-
 /* The blank page before the agent has opened one (BlankBrowserPanel). */
 .browser-panel__blank { margin: auto; width: min(420px, 88%); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
 .browser-panel__blank-mark { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line); }
@@ -80,12 +63,6 @@ body[data-skin="8bit"] .browser-panel__wait-strip { border-top: 2px solid var(--
 body[data-skin="8bit"] .browser-panel__blank-mark,
 body[data-skin="8bit"] .browser-panel__blank-input { border: 2px solid var(--ink); border-radius: 0; }
 
-/* Away from a task (Home, Projects), the pane always floats over the page. */
-.browser-panel-scrim.is-floating { position: fixed; z-index: 50; inset: 0; display: block; border: 0; background: rgba(0, 0, 0, .34); backdrop-filter: blur(2px); }
-.browser-panel.is-floating { position: fixed; z-index: 51; top: 9px; right: 9px; bottom: 9px; width: min(92vw, 900px); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--sh-3); overflow: hidden; }
-@media (max-width: 700px) {
-  .browser-panel.is-floating { top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
-}
 /* A finger-sized X on touch screens. */
 @media (pointer: coarse) {
   .browser-panel__actions > button { min-width: 40px; min-height: 40px; }

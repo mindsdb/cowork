@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import Ico from '../components/Icons';
 import Alert from '../components/ui/Alert';
 import Badge from '../components/ui/Badge';
@@ -9,6 +9,7 @@ import Input from '../components/ui/Input';
 import { Tab, TabList, Tabs } from '../components/ui/Tabs';
 import Tooltip from '../components/ui/Tooltip';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { SidePanel } from '../components/SidePanel';
 import type { CodingSession, DeliveryAutomationPolicy, DeliveryPlanItem, DeliveryRecord, DiffFile, GitState, ProjectCommandRefresh, ProjectCommandResult, ProjectConnection, TaskWorkspace } from './api';
 import { compactPath, diffStats, isActiveStatus } from './presentation';
 import { openCodePath } from './shellLinks';
@@ -22,7 +23,6 @@ import { productName } from '../../lib/deploymentBrand';
 import { canApplyToSource, canDraftPullRequests, taskWorkspaces, workspaceHasGit, worksInPlace } from './taskWorkspace';
 
 
-type ReviewStyle = CSSProperties & { '--code-review-width': string };
 const NO_CONNECTIONS: ProjectConnection[] = [];
 
 
@@ -184,16 +184,17 @@ export function ReviewPanel({
   if (!open) return null;
 
   return (
-    <>
-      <button type="button" className="code-review-scrim" aria-label={t('reviewPanel.closeAriaLabel')} onClick={onClose} />
-      <aside
-        id="code-review-panel"
-        className="code-review"
-        aria-label={t('reviewPanel.ariaLabel')}
-        style={{ '--code-review-width': `${width}px` } as ReviewStyle}
-      >
+    <SidePanel
+      id="code-review-panel"
+      className="code-review"
+      aria-label={t('reviewPanel.ariaLabel')}
+      width={width}
+      floatWidth={540}
+      onDismiss={onClose}
+      dismissLabel={t('reviewPanel.closeAriaLabel')}
+    >
         <div
-          className="code-review__resize"
+          className="side-panel__resize"
           role="separator"
           aria-label={t('reviewPanel.resizeAriaLabel')}
           aria-orientation="vertical"
@@ -212,7 +213,7 @@ export function ReviewPanel({
             }
           }}
         />
-        <header className="code-review__header">
+        <header className="side-panel__header code-review__header">
           <div>
             <div className="section-label">{t('reviewPanel.eyebrow')}</div>
             <div className="code-review__title">{t('reviewPanel.title')}</div>
@@ -385,7 +386,6 @@ export function ReviewPanel({
             }
           }}
         />
-      </aside>
-    </>
+    </SidePanel>
   );
 }

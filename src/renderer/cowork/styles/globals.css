@@ -66,6 +66,18 @@
   --font-display: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono:    'JetBrains Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
+  /* App chrome. The sidebar runs the window's full height at --sidebar-w
+     (its head row holds the window controls, its toggle and the Cowork/Code
+     switch); beside it, one fixed titlebar row heads the content column.
+     The floor keeps the head row wide enough for its core controls on macOS,
+     about 30% of the narrowest docked window; the ceiling is where the
+     switch has room for its labels. Where CSS
+     round() is supported (below), it is rounded to a whole pixel, so
+     controls aligned to the sidebar's right edge land on the pixel grid and
+     their 1px icon strokes stay crisp. */
+  --titlebar-h:   52px;
+  --sidebar-w:    clamp(268px, 24vw, 344px);
+
   /* Aqua (primary) — palette base, used by both themes */
   --primary-50:  #CBF1F9;
   --primary-300: #25BBD3;
@@ -122,6 +134,9 @@
   --space-8:  32px;
   --space-10: 40px;
   --space-12: 48px;
+}
+@supports (width: round(down, 1.5px, 1px)) {
+  :root { --sidebar-w: round(down, clamp(268px, 24vw, 344px), 1px); }
 }
 
 /* ─── Light mode (default) ────────────────────────────────────────────────
@@ -546,15 +561,208 @@ input, textarea { font-family: inherit; }
   overflow: hidden;
 }
 .workspace-mode-panel[hidden] { display: none; }
-.drag-region { -webkit-app-region: drag; }
-/* Default everything to draggable — the window-shell sets drag on the
-   outermost container so the user can pick the window up from any
-   visual surface (sidebar gaps, content panels, the gravity-field
-   bands at the edges, etc.). */
 
-/* Form controls + interactive surfaces explicitly opt OUT so clicks,
-   text selection, and scrolling work. The composer + chat area + modals
-   are real interactive surfaces; everything else stays draggable. */
+/* ─── App titlebar ──────────────────────────────────────────────────────────
+   One fixed row heading the content column, beside the sidebar's own head
+   row: the active view's header, and in the web's narrow band the button
+   that opens the sidebar drawer. No hairline under the row: the header sits
+   on the page surface. */
+.app-titlebar {
+  height: var(--titlebar-h);
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  -webkit-app-region: drag;
+  position: relative;
+  z-index: 2;
+}
+/* The titlebar has no hairline, so a view's scroller fades its content out
+   under the row instead of clipping it at a hard edge. The fade sits in the
+   scroller's top padding, so it only shows once content scrolls into it. A
+   second opaque layer over the right 16px keeps the scrollbar unfaded.
+   Chat transcripts get the same fade from ChatScroller (components/chat). */
+.titlebar-fade {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 24px)), linear-gradient(#000, #000);
+          mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 24px)), linear-gradient(#000, #000);
+}
+/* Pages whose title scrolls with them sit it 4px under the titlebar
+   (PageHeader), on the sidebar brand row's line, so their fade stays inside
+   that padding and never dims the title at rest. */
+.titlebar-fade--page { --fade-top: 4px; }
+.titlebar-fade {
+  -webkit-mask-size: 100% 100%, 16px 100%;
+          mask-size: 100% 100%, 16px 100%;
+  -webkit-mask-position: 0 0, 100% 0;
+          mask-position: 0 0, 100% 0;
+  -webkit-mask-repeat: no-repeat;
+          mask-repeat: no-repeat;
+}
+/* The drawer's open button, in the band's quieter ink and 32px target. */
+.app-titlebar__lead { flex: none; display: flex; align-items: center; padding-left: 12px; }
+.app-titlebar__lead > .icon-btn { width: 32px; height: 32px; border-radius: var(--r-8); color: var(--ink-3); }
+/* The sidebar's share of the window's top band: window controls, its toggle,
+   then the workspace switch at its end. It is the switch's container, so the
+   labels hide when the sidebar is too narrow. */
+.app-sidebar__head {
+  height: var(--titlebar-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 10px;
+  box-sizing: border-box;
+  -webkit-app-region: drag;
+}
+.app-sidebar__head > .icon-btn { width: 32px; height: 32px; border-radius: var(--r-8); color: var(--ink-3); }
+.app-sidebar__head .workspace-mode-switcher { margin-left: auto; padding: 0; }
+.app-sidebar__head .workspace-mode-switch { width: auto; }
+.app-sidebar__head .workspace-mode-switch > button { flex: none; min-height: 28px; }
+.app-titlebar__slot {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
+.app-titlebar__view {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px 0 20px;
+  overflow: hidden;
+}
+.app-titlebar.has-drawer .app-titlebar__view { padding-left: 8px; }
+
+/* A hairline between neighbouring right-rail sections; the rail's gap sits
+   above it and this padding below, so the rule is centred between them. */
+/* ─── Side panel (components/SidePanel.tsx) ────────────────────────────────
+   Every panel on the right of a view. Docked: a flush full-height column
+   with a rule on its left, the mirror of the sidebar. Floating: one card over
+   the content, starting under the titlebar so its buttons stay usable. */
+.side-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 var(--side-panel-w, auto);
+  width: var(--side-panel-w, auto);
+  min-width: 0;
+  min-height: 0;
+  /* Docked under the titlebar: a top edge with a rounded corner closes the
+     frame, so the panel doesn't read as a stray line hanging below it. */
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  border-top-left-radius: var(--r-xl);
+  background: var(--surface);
+  -webkit-app-region: no-drag;
+}
+.side-panel.is-floating {
+  position: fixed;
+  z-index: 51;
+  top: calc(var(--titlebar-h) + 9px);
+  right: 9px;
+  bottom: 9px;
+  flex: none;
+  width: min(92vw, var(--side-panel-float-w, var(--side-panel-w, 420px)));
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  box-shadow: var(--sh-3);
+  overflow: hidden;
+  animation: side-panel-enter var(--dur-layout) var(--ease-out);
+}
+@keyframes side-panel-enter { from { opacity: .6; transform: translateX(18px); } }
+.side-panel-scrim { position: fixed; z-index: 50; inset: 0; border: 0; background: rgba(0, 0, 0, .34); backdrop-filter: blur(2px); }
+/* Web only (the desktop window is at least 720px wide): a phone-width panel
+   fills the screen, clear of the status bar and home bar. */
+@media (max-width: 700px) {
+  .side-panel.is-floating {
+    top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0;
+    padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+  }
+}
+@media (prefers-reduced-motion: reduce) { .side-panel.is-floating { animation: none; } }
+/* One header row for every panel: title on the left, its buttons on the right. */
+.side-panel__header { min-height: 60px; padding: 13px 12px 10px 15px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+/* The drag handle on a resizable panel's left edge (docked only). */
+.side-panel__resize { position: absolute; z-index: 2; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; }
+.side-panel__resize::after { position: absolute; top: 44%; bottom: 44%; left: 3px; width: 2px; border-radius: 2px; background: transparent; content: ''; transition: background var(--dur-hover) ease; }
+.side-panel__resize:hover::after { background: var(--line-2); }
+.side-panel__resize:focus-visible { outline: none; box-shadow: 2px 0 0 var(--accent); }
+.side-panel.is-floating .side-panel__resize { display: none; }
+
+.rail-section + .rail-section {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+/* The brand row at the top of the sidebar: the logo and the product's name,
+   with the sidebar's width to itself. A name longer than the row fades out
+   at its end. A custom nav title colour (--nav-title-color) still applies. */
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  min-width: 0;
+  height: 34px;
+  /* The left inset lines the logo up with the nav rows' icons below; the
+     right matches the head row's, so search lines up under the switch. */
+  padding: 0 10px 0 26px;
+}
+.app-brand__mark { color: var(--accent); }
+.app-brand .icon-btn { width: 28px; height: 28px; border-radius: var(--r-8); }
+/* Bell and search in the same quiet ink as the head row's controls. */
+.app-brand .icon-btn { color: var(--ink-3); }
+.app-brand .icon-btn:hover { color: var(--ink); }
+.app-brand__attention { display: flex; flex: none; }
+.app-brand__attention:empty { display: none; }
+.app-brand .anton-sidebar__logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+/* The org's logo is a wordmark: the row's height, with its width following
+   the image up to a cap so the name beside it keeps room. */
+.app-brand .anton-sidebar__logo--wide {
+  width: auto;
+  max-width: 160px;
+  border-radius: 0;
+  object-position: left center;
+}
+/* A wide logo carries the name itself, so it takes the row on its own. */
+.app-brand .anton-sidebar__logo.is-wide {
+  width: auto;
+  max-width: 100%;
+  height: 28px;
+  border-radius: 0;
+  object-position: left center;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* Bell and search sit together at the row's end, as one group. */
+.app-brand__actions { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+.app-brand__actions:empty { display: none; }
+.app-brand .anton-sidebar__wordmark {
+  padding-right: 0;
+  font-size: 17px;
+  font-weight: 620;
+  letter-spacing: -0.012em;
+  text-transform: none;
+  /* Fills the row, so the fade lands at the row's end, not a short name's. */
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+          mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+body[data-theme="dark"] .app-brand .anton-sidebar__wordmark { text-shadow: none; }
+.drag-region { -webkit-app-region: drag; }
+/* The titlebar (.app-titlebar) is the window's drag region. Form controls
+   and interactive surfaces opt OUT so clicks, text selection, and scrolling
+   work inside it and anywhere else a drag region is set. */
 button,
 input,
 textarea,
@@ -1870,17 +2078,6 @@ button.card { font: inherit; color: inherit; text-align: left; width: 100%; }
 /* ─── Anton sidebar (per anton-sidebar-{dark,light} guideline) ────────────
    Token-driven; dark mode adds the cyan halo + glow on emphasis. */
 
-.anton-sidebar__chrome {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 14px 8px;
-}
-/* min-width: 0 lets the cluster shrink inside a narrow sidebar, so a long
-   title truncates instead of running past the sidebar's edge (ENG-4415). */
-.anton-sidebar__chrome-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.anton-sidebar__chrome-buttons { display: flex; gap: 2px; flex-shrink: 0; }
-
 .anton-sidebar__logo {
   width: 18px;
   height: 18px;
@@ -2036,8 +2233,6 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
 .first-artifact-tip-arrow[data-side="top"]    { bottom: -5px; }
 .first-artifact-tip-arrow[data-side="bottom"] { top: -5px; }
 
-/* New task CTA wrapper — the button itself is the tinted variant,
-   full width (<Button variant="tinted" block size="lg">). */
 .workspace-mode-switcher {
   padding: 0 10px 8px;
 }
@@ -2052,35 +2247,9 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   font-weight: 500;
   letter-spacing: -0.01em;
 }
-/* With a tag beside Code (the web build's Desktop tag), equal halves are too
-   narrow for Code in a 240px sidebar, and it runs into Cowork. Each half
-   sizes to its content, on one line, and shares what is left. */
-.workspace-mode-switch--tagged > button {
-  flex: 1 1 auto;
-  white-space: nowrap;
-}
+/* New task is the first nav row, spaced like the rows below it. */
+.anton-sidebar__cta-wrap { padding: 2px 10px 1px; }
 
-.anton-sidebar__cta-wrap { padding: 8px 10px 10px; }
-/* The New task CTA aligns to the rail gutter, not the standard .btn.lg inset.
-   Nav rows sit at padding 0 10px (content 20px from the sidebar edge); the
-   default .btn.lg carries 0 16px, which pushed the +/label 6px past the nav
-   icons below it and its ⌘N past the nav badges. Tighten the horizontal
-   padding 16→10 so the CTA's content and shortcut line up exactly with the
-   denser nav rows (ENG-1038). A deliberately non-standard, rail-scoped button. */
-.anton-sidebar__cta-wrap .btn.lg {
-  padding-left: 10px;
-  padding-right: 10px;
-  /* Match the nav rows' 13px body (the standard .btn.lg is 14px) so the CTA
-     reads as part of the same rail, not a heavier element above it. The label
-     weight is set on the span in Sidebar.jsx. */
-  font-size: 13px;
-  /* Match the nav rows' box exactly — same 30px height and var(--r) radius as
-     .app-sidebar .nav-item (the standard .btn.lg is a taller 36px). The CTA
-     keeps its tinted colors but reads as the same size and shape as the menu
-     options below it, not a heavier element above them. */
-  height: 30px;
-  border-radius: var(--r);
-}
 
 /* Override existing .nav-item rules to follow the guideline shape */
 .app-sidebar .nav-item {
@@ -2163,6 +2332,10 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   flex-shrink: 0;
   color: var(--ink-2);
 }
+/* Code's attention bell, while the sidebar is the rail: a rail-sized icon. */
+.sidebar-rail__attention { display: flex; flex-shrink: 0; }
+.sidebar-rail__attention:empty { display: none; }
+.app-sidebar .sidebar-rail__attention .icon-btn { width: 36px; height: 36px; color: var(--ink-2); }
 .app-sidebar .sidebar-rail__btn:hover {
   background: color-mix(in srgb, var(--ink) 4%, transparent);
   color: var(--ink);
@@ -2295,10 +2468,13 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
 
 /* Section labels */
 .app-sidebar .section-label {
+  /* Sidebar group headers sit on the row text size, a step above other
+     subheadings. */
+  font-size: 13px;
   /* More space above than below, so each heading groups with the rows it
      introduces. The 20px inline padding (10px nav-list gutter + 10px row
      inset) starts the text where the row icons and titles start. */
-  padding: 16px 20px 4px;
+  padding: 20px 20px 6px;
   margin: 0;
 }
 
@@ -2349,11 +2525,22 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
 /* Footer status bar */
 .anton-sidebar__footer {
   border-top: 1px solid var(--line);
-  padding: 8px 10px;
+  /* The sidebar body is inset 6px (px-1.5); the divider still runs edge to
+     edge, and the contents keep the same inset as the rows above. */
+  margin-inline: -6px;
+  /* More room below than above, so the account row sits clear of the
+     window's bottom edge. */
+  padding: 10px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: transparent;
+}
+.anton-sidebar__footer-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: transparent;
+  min-width: 0;
 }
 .backend-status-control {
   display: inline-flex;
@@ -2475,69 +2662,28 @@ body[data-theme="dark"] .backend-status-control.is-busy .status-text__live {
   background: var(--surface-2);
 }
 
-/* Small chrome button (used in footer + sidebar header where 22px is tight) */
-.chrome-btn--small {
-  width: 22px; height: 22px;
+/* Footer controls stand as tall as the account row beside them (a 22px
+   avatar inside 6px of padding), with its 8px corners and the same quiet
+   hover: an ink tint, no accent colour or glow. */
+.anton-sidebar__footer-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: transparent;
+  width: 34px; height: 34px;
+  padding: 0;
   border: 0;
-  border-radius: var(--r);
+  border-radius: var(--r-8);
+  background: transparent;
   color: var(--ink-3);
   cursor: pointer;
-  transition: background var(--dur-glow), color var(--dur-glow), box-shadow var(--dur-glow);
+  transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
 }
-.chrome-btn--small:hover {
-  color: var(--ink);
+.anton-sidebar__footer-btn:hover,
+.anton-sidebar__footer-btn.is-on {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
-}
-body[data-theme="dark"] .chrome-btn--small:hover {
-  color: var(--accent);
-  background: transparent;
-  box-shadow: 0 0 16px rgba(34,211,238,0.25);
-}
-.chrome-btn--small.is-on {
-  color: var(--accent, #5d9287);
-  background: color-mix(in srgb, var(--accent, #5d9287) 10%, transparent);
-}
-body[data-theme="dark"] .chrome-btn--small.is-on {
-  color: var(--accent);
-  background: transparent;
-  box-shadow: 0 0 14px rgba(34,211,238,0.30);
+  color: var(--ink);
 }
 
-/* Floating corner row — the Display Settings toggle (opens ThemeModal —
-   Light/Dark + Normal/8-Bit) and, on desktop, a bare Coding Mode toggle
-   beside it. Restored to the bottom-right placement the onboarding pages
-   always kept (App.tsx's .arcade-theme-toggle, which never moved: CoworkApp
-   hasn't mounted yet there, so those pages have no sidebar footer to host
-   it). Same geometry/tokens as that version so the transition from
-   onboarding into the signed-in app is seamless. */
-.floating-toggle-row {
-  position: fixed;
-  right: 18px;
-  bottom: 16px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  z-index: 50;
-}
-/* Narrow/tablet band (sidebar popout, not yet the phone MobileShell): the
-   bottom-right corner overlaps task-list rows and the composer's send
-   button at this width, so the row moves up to the top-right instead —
-   just left of the per-view expand/collapse-right-panel button (ChatView /
-   ProjectsView), which sits ~14px from the content edge at ~28px wide. */
-.floating-toggle-row--top-right {
-  top: 18px;
-  right: 60px;
-  bottom: auto;
-}
-/* New task has no panel button in that corner; its own actions sit there
-   (.home-upgrade-actions, HomeView.jsx). The row takes the corner on their
-   line and they start past it, so neither covers the other. */
-body:has(.home-upgrade-actions) .floating-toggle-row--top-right { top: 12px; right: 14px; }
-body:has(.floating-toggle-row--top-right) .home-upgrade-actions { right: 54px; }
 /* The new-task screens' Cowork | Compare | Code switch (ENG-4923). */
 .code-start-mode-row { display: flex; justify-content: flex-end; margin-top: -4px; }
 /* Switching mode fades the new view in rather than cutting to it. Opacity
@@ -2547,28 +2693,6 @@ body:has(.floating-toggle-row--top-right) .home-upgrade-actions { right: 54px; }
 .mode-enter { animation: mode-enter 240ms var(--ease-out, ease) both; }
 @media (prefers-reduced-motion: reduce) { .workspace-mode-panel:not([hidden]), .mode-enter { animation: none; } }
 
-.floating-toggle {
-  width: 32px;
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-8);
-  color: var(--ink-2);
-  cursor: pointer;
-  box-shadow: var(--sh-1);
-  transition: background var(--dur-glow), color var(--dur-glow), box-shadow var(--dur-glow);
-}
-.floating-toggle:hover {
-  color: var(--ink);
-  background: var(--ghost-hover);
-}
-body[data-theme="dark"] .floating-toggle:hover {
-  color: var(--accent);
-  box-shadow: 0 0 18px rgba(34,211,238,0.3);
-}
 /* Hide focus ring on mouse-clicked buttons so a stray Space/Enter
    later in the session doesn't re-trigger the last-clicked nav item.
    :focus-visible keeps the ring for true keyboard navigation. */
@@ -3491,19 +3615,11 @@ body[data-theme="dark"] .mshell__drawer-title {
      fullscreen form panel. The mobile shell's hamburger drawer
      covers the same surfaces that the expand button used to. */
   .chat-rail-toggle { display: none !important; }
-  /* The browser and call icons beside it take its place. */
-  .chat-top-shortcuts { right: 14px !important; }
 
-  /* Make the rail overlay truly fullscreen on mobile so the data-
-     vault form fills the viewport instead of being a 320px-wide
-     slide-over. Inline styles supply the slide transform via
-     transform: translateX; we only override the static frame here. */
+  /* The rail overlay fills the screen on mobile (SidePanel), so the
+     data-vault form gets the viewport; it only needs more room around
+     the status bar and home bar. */
   .chat-rail-aside {
-    top: 0 !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    width: 100vw !important;
-    border-radius: 0 !important;
     border-left: none !important;
     padding-top: calc(env(safe-area-inset-top, 0) + 8px) !important;
     padding-bottom: calc(env(safe-area-inset-bottom, 0) + 14px) !important;
@@ -3935,6 +4051,16 @@ body[data-theme="dark"] .mshell__drawer-title {
    the head stop holding a readable title beside the button, and it drops
    under the title in the text column, so the tile column stays a column
    instead of leaving a hole beside a right-aligned button. */
+/* Home greeting: at rest the orb sits 58px left of the 640px text column.
+   Below ~756px of home width (676px inside its 40px side padding) there is
+   no room for it and it would run into the sidebar edge, so it hides; the
+   column stays put. Phone widths stack the orb above the text instead. */
+@media (min-width: 640px) {
+  @container home (max-width: 675px) {
+    .home-greeting-row[data-orb-rest] .home-orb { visibility: hidden; }
+  }
+}
+
 @container chat-col (max-width: 400px) {
   .card.chat-artifact-card {
     grid-template-areas:
@@ -4882,3 +5008,22 @@ body[data-skin="8bit"] .gallery-starters__thumb, body[data-skin="8bit"] .gallery
     box-shadow: 0 0 0 2px var(--accent);
   }
 }
+
+/* Code attention bell, in the sidebar brand row or on the collapsed rail. */
+.app-attention-bell { position: relative; }
+.app-attention-bell__badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: var(--r-pill);
+  background: var(--warning, #c47f00);
+  color: #fff;
+  font: 600 9.5px/14px var(--font-body);
+  text-align: center;
+  box-sizing: border-box;
+}
+.app-attention-bell__heading { font: 500 11px var(--font-body); color: var(--ink-3); }
+.app-attention-bell__error { display: block; font-size: 11.5px; line-height: 1.4; color: var(--ink-3); white-space: normal; }

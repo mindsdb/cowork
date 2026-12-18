@@ -105,10 +105,6 @@
     "progress": {
       "title": "进度"
     },
-    "card": {
-      "collapse": "收起",
-      "expand": "展开"
-    },
     "showMore": {
       "less": "收起",
       "more": "还有 {count} 项"
@@ -144,6 +140,10 @@
       "haveCopyTitle": "你已有一个副本。删除它后才能再次复制此应用。",
       "duplicateAriaLabel": "创建 {name} 的副本",
       "duplicatedToast": "已复制到此项目。"
+    },
+    "toggle": {
+      "collapse": "收起面板",
+      "expand": "展开面板"
     },
     "workingFolders": {
       "title": "工作文件夹",
@@ -395,6 +395,7 @@
     },
     "settings": "设置",
     "openSettings": "打开设置",
+    "close": "关闭边栏",
     "more": "更多",
     "viewAll": "查看全部 →"
   },
