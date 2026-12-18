@@ -3,23 +3,30 @@
    preflight with each of six sets of answers, in Claude Code and Codex tabs,
    at a first go and at a restore. Each launch records its arguments, working
    folder, the hosted tab row desktop main wrote, the request cowork.rules was
-   written for, and every Claude Code trust write. The login shell, the CLIs,
-   git and the sidecar are faked, and the run's own folder is written as
-   <root>.
+   written for, every Claude Code trust write, and the folders Claude Code is
+   left to ask about. The login shell, the CLIs, git and the sidecar are
+   faked, and the run's own folder is written as <root>.
+
+   Each launch's Claude Code config file is real: the trust write lands in
+   it, and desktop main reads it back for the folders the tab still waits
+   on. A restore starts from the config file its answer set's go left, as a
+   restore after Cowork closed finds it.
 
    The faked sidecar answers go through the commit's own parsers
    (parseGoCheckAnswer and parseRelaunchAnswer), so the answers' claude_trust
    field reads at every commit as that commit's desktop main reads it: the
-   base drops it.
+   base drops it. The faked sidecar's relaunch answer follows one of two
+   rules (RelaunchRule), since the sidecar's own commit decides which
+   worktrees a Claude Code relaunch passes.
 
    This module imports at run time only what 683d702c5 had, apart from types,
    which no run loads, so src/main/factory/claude-trust-both-ways.test.ts
    runs it at the head, and the same module ran once in an export of
    683d702c5 (git archive, with this file copied in) to capture the base
-   column in src/main/factory/__fixtures__/claude-trust-launches-683d702c5.json. */
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
+   column in src/main/factory/__fixtures__/claude-trust-launches-<commit>.json. */
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import type { HostedTabSpawned, StartHarness } from '../../src/shared/factory-contract';
 import type { LaunchResult, ResumeResult } from '../../src/shared/factory-launch';
@@ -61,6 +68,18 @@ export type TrustShape = (typeof TRUST_SHAPES)[number];
 export const ANSWER_SETS = ['unanswered', 'all_yes', 'one_no', 'folder_no', 'working_no', 'mixed'] as const;
 export type AnswerSet = (typeof ANSWER_SETS)[number];
 
+/* The worktrees the faked sidecar's relaunch answer passes a Claude Code tab:
+   - keeps_row: the row's extra_dirs as the go wrote them, as cowork-server
+     answered before it read the trust answers on a relaunch.
+   - drops_declined: the row's extra_dirs less each worktree whose repository
+     the answers decline, never the working folder, as cowork-server's
+     relaunch answers with claude_trust.declined_worktrees. */
+export type RelaunchRule = 'keeps_row' | 'drops_declined';
+
+/* The Factory API marker of a sidecar that takes a spawn's trust_folders
+   (CLAUDE_TRUST_WAIT_MARKER), written out since the base has none. */
+const TRUST_WAIT_MARKER = 'claude-trust-wait';
+
 export interface TrustAnswers {
   readonly trusted_resources: readonly string[];
   readonly declined_resources: readonly string[];
@@ -101,10 +120,18 @@ export interface TrustLaunch {
   /* The --add-dir list cowork.rules was written for; null for Claude Code. */
   readonly rulesExtraDirs: readonly string[] | null;
   readonly trustWrites: readonly CapturedTrustWrite[];
+  /* The folders the spawn's trust_folders names, in its order; null when
+     the spawn sends none, as at the base and for Codex. */
+  readonly trustWait: readonly string[] | null;
+  /* The folders Claude Code is left to ask about: the working folder, then
+     each --add-dir folder in the line's order, whose root the config file
+     doesn't trust once the launch has written to it. null for Codex. */
+  readonly claudeAsks: readonly string[] | null;
 }
 
 export interface TrustLaunches {
   readonly commit: string;
+  readonly relaunchRule: RelaunchRule;
   readonly launches: readonly TrustLaunch[];
 }
 
@@ -166,12 +193,15 @@ function goBody(shape: TrustShape, sessionId: string, root: string, set: AnswerS
 }
 
 /* A restore's answer: the row the go wrote, whose extra_dirs are the other
-   sixteen worktrees, as the base's go writes them. */
-function relaunchBody(shape: TrustShape, sessionId: string, root: string, set: AnswerSet): Record<string, unknown> {
+   sixteen worktrees, as the base's go writes them, less what `rule` drops
+   for a Claude Code tab. */
+function relaunchBody(shape: TrustShape, sessionId: string, root: string, set: AnswerSet, rule: RelaunchRule): Record<string, unknown> {
+  const declined = rule === 'drops_declined' && !isCodex(shape) ? answersFor(set).declined_resources : [];
+  const others = REPOSITORIES.slice(1).filter((repository) => !declined.includes(repository));
   const common = {
     session_id: sessionId, launch_seq: 42, name: 'start-work-12', flow_agent: 'start_work', work_item_id: '00000012-0000-4000-8000-000000000012',
     cwd: worktreeOf(root, WORKING_REPOSITORY), worktree: `wt_${WORKING_REPOSITORY}`,
-    extra_dirs: REPOSITORIES.slice(1).map((repository) => worktreeOf(root, repository)), effort: 'high', resume_effort: 'high', ultracode: false,
+    extra_dirs: others.map((repository) => worktreeOf(root, repository)), effort: 'high', resume_effort: 'high', ultracode: false,
     resume_model: null, permission_pick: null, permission_mode: null, memory_md: '# Rules\n', auto_memory_directory: null, tab_open: true, ports: {},
     sideload_locked: false, trust_step: false, ask_first: false, pick_hint: null, library_folders: [], extra_folders: extraFolders(root),
     claude_trust: trustField(set, root),
@@ -211,7 +241,34 @@ function resultText(result: LaunchResult | ResumeResult): string {
   return `refused: ${result.reason}`;
 }
 
-async function captureOne(shape: TrustShape, set: AnswerSet, parent: string): Promise<TrustLaunch> {
+/* A Claude Code config file's projects, by folder. */
+type ConfigProjects = Record<string, Record<string, unknown>>;
+
+async function readProjectsOf(configFile: string): Promise<ConfigProjects> {
+  const config = JSON.parse(await readFile(configFile, 'utf8')) as { projects?: ConfigProjects };
+  return config.projects ?? {};
+}
+
+/* Whether Claude Code trusts `folder`'s root: the repository's main checkout
+   for a worktree, and the folder itself outside any repository; the root's
+   own entry or a folder above it holds an accepted trust dialog. */
+function claudeTrusts(projects: ConfigProjects, root: string, folder: string): boolean {
+  const repository = REPOSITORIES.find((name) => folder === worktreeOf(root, name));
+  for (let at = repository ? checkoutOf(root, repository) : folder; ; at = dirname(at)) {
+    if (projects[at]?.hasTrustDialogAccepted === true) return true;
+    if (dirname(at) === at) return false;
+  }
+}
+
+/* The folders a started Claude Code tab asks about, in its order: the
+   working folder, then each --add-dir folder. */
+function askedFolders(cwd: string, args: readonly string[]): string[] {
+  return [cwd, ...args.flatMap((arg, at) => (at > 0 && args[at - 1] === '--add-dir' ? [arg] : []))];
+}
+
+async function captureOne(
+  shape: TrustShape, set: AnswerSet, parent: string, rule: RelaunchRule, seed: ConfigProjects,
+): Promise<{ readonly launch: TrustLaunch; readonly projects: ConfigProjects }> {
   const root = await realpath(await mkdtemp(join(parent, 'launch-')));
   const home = join(root, 'home');
   for (const folder of [home, ...extraFolders(root), ...REPOSITORIES.flatMap((repository) => [
@@ -219,6 +276,10 @@ async function captureOne(shape: TrustShape, set: AnswerSet, parent: string): Pr
   ])]) {
     await mkdir(folder, { recursive: true });
   }
+  /* The tab's config file, as Claude Code made it at its first start, with
+     the projects `seed` names at this launch's root. */
+  const configFile = join(home, '.claude.json');
+  await writeFile(configFile, JSON.stringify({ projects: JSON.parse(JSON.stringify(seed).split('<root>').join(root)) as ConfigProjects }));
   const account = join(root, 'account');
   const env = { HOME: home, PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8' };
   const hosts: StartedHost[] = [];
@@ -229,14 +290,14 @@ async function captureOne(shape: TrustShape, set: AnswerSet, parent: string): Pr
   let uuid = 0;
   const ok = async () => ({ ok: true as const });
   const client = {
-    servesMarker: async () => false,
+    servesMarker: async (marker: string) => marker === TRUST_WAIT_MARKER,
     goCheck: async (request: { readonly session_id: string; readonly harness?: StartHarness }) => {
       const answer = parseGoCheckAnswer(goBody(shape, request.session_id, root, set), request.session_id, request.harness);
       if (!answer) throw new Error(`the ${shape} go answer did not parse`);
       return { ok: true as const, answer, target: { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'g' } };
     },
     relaunch: async (sessionId: string) => {
-      const answer = parseRelaunchAnswer(relaunchBody(shape, sessionId, root, set), sessionId);
+      const answer = parseRelaunchAnswer(relaunchBody(shape, sessionId, root, set, rule), sessionId);
       if (!answer) throw new Error(`the ${shape} relaunch answer did not parse`);
       return { ok: true as const, answer };
     },
@@ -291,8 +352,12 @@ async function captureOne(shape: TrustShape, set: AnswerSet, parent: string): Pr
           ? { kind: 'repository', topLevel: folder, commonDir: join(checkoutOf(root, repository), '.git') }
           : { kind: 'not_repository' };
       },
-      record: async (configFile, roots) => {
-        trustWrites.push({ configFile: atRoot(configFile), roots: roots.map(atRoot) });
+      record: async (file, roots) => {
+        trustWrites.push({ configFile: atRoot(file), roots: roots.map(atRoot) });
+        const config = JSON.parse(await readFile(file, 'utf8')) as { projects?: ConfigProjects };
+        const projects = config.projects ?? {};
+        for (const each of roots) projects[each] = { ...projects[each], hasTrustDialogAccepted: true };
+        await writeFile(file, JSON.stringify({ ...config, projects }));
         return { kind: 'recorded', roots };
       },
     },
@@ -340,30 +405,47 @@ async function captureOne(shape: TrustShape, set: AnswerSet, parent: string): Pr
   const start = hosts[0]?.started[0];
   const rules = rulesRequests[0];
   try {
+    const projects = await readProjectsOf(configFile);
+    const asks = start && !isCodex(shape)
+      ? askedFolders(start.cwd, start.args).filter((folder) => !claudeTrusts(projects, root, folder)).map(atRoot)
+      : null;
     return {
-      shape,
-      answers: set,
-      result: resultText(result),
-      cwd: start ? atRoot(start.cwd) : null,
-      args: start ? start.args.map(atRoot) : null,
-      row: rows[0] ? JSON.parse(atRoot(JSON.stringify(rows[0]))) as HostedTabSpawned : null,
-      rulesExtraDirs: rules ? rules.extraDirs.map(atRoot) : null,
-      trustWrites,
+      launch: {
+        shape,
+        answers: set,
+        result: resultText(result),
+        cwd: start ? atRoot(start.cwd) : null,
+        args: start ? start.args.map(atRoot) : null,
+        row: rows[0] ? JSON.parse(atRoot(JSON.stringify(rows[0]))) as HostedTabSpawned : null,
+        rulesExtraDirs: rules ? rules.extraDirs.map(atRoot) : null,
+        trustWrites,
+        trustWait: rows[0]?.trust_folders ? rows[0].trust_folders.map((folder) => atRoot(folder.folder)) : null,
+        claudeAsks: asks,
+      },
+      projects: JSON.parse(atRoot(JSON.stringify(projects))) as ConfigProjects,
     };
   } finally {
     for (const host of hosts) host.hangUp();
   }
 }
 
-/* Every shape's launch with every answer set, at the commit this module runs in. */
-export async function captureTrustLaunches(commit: string): Promise<TrustLaunches> {
+/* Every shape's launch with every answer set, at the commit this module runs
+   in, with the faked sidecar's relaunch answering by `rule`. A Claude Code
+   restore starts from the config file the same answers' Claude Code go
+   left. */
+export async function captureTrustLaunches(commit: string, rule: RelaunchRule): Promise<TrustLaunches> {
   const parent = await mkdtemp(join(tmpdir(), 'claude-trust-launches-'));
   try {
     const launches: TrustLaunch[] = [];
     for (const set of ANSWER_SETS) {
-      for (const shape of TRUST_SHAPES) launches.push(await captureOne(shape, set, parent));
+      let afterGo: ConfigProjects = {};
+      for (const shape of TRUST_SHAPES) {
+        const captured = await captureOne(shape, set, parent, rule, shape === 'claude_restore' ? afterGo : {});
+        if (shape === 'claude_go') afterGo = captured.projects;
+        launches.push(captured.launch);
+      }
     }
-    return { commit, launches };
+    return { commit, relaunchRule: rule, launches };
   } finally {
     await rm(parent, { recursive: true, force: true });
   }

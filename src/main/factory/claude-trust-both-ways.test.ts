@@ -8,9 +8,16 @@ import {
 } from '../../../tests/helpers/claudeTrustBothWays';
 
 /* Claude Code folder trust, both ways (tests/helpers/claudeTrustBothWays.ts).
-   The base column is the same module's run at 683d702c5, the commit this
-   feature branched from, in the fixture below. */
-const base = JSON.parse(readFileSync(join(__dirname, '__fixtures__', 'claude-trust-launches-683d702c5.json'), 'utf8')) as TrustLaunches;
+   The base column is the same module's run at 00e46c1e6, the branch's merge
+   base, with the faked sidecar's relaunch keeping the row's worktrees, as
+   the base's cowork-server does. The head column runs here with the relaunch
+   dropping a declined repository's worktree, as the head's cowork-server
+   does. The run at 683d702c5, the commit the branch first started from,
+   stays beside it. */
+const fixture = (commit: string) =>
+  JSON.parse(readFileSync(join(__dirname, '__fixtures__', `claude-trust-launches-${commit}.json`), 'utf8')) as TrustLaunches;
+const base = fixture('00e46c1e6');
+const firstBase = fixture('683d702c5');
 
 const worktree = (repository: string) => `<root>/worktrees/${repository}`;
 const checkout = (repository: string) => `<root>/checkouts/${repository}`;
@@ -23,16 +30,13 @@ function withoutAddDirs(args: readonly string[] | null): string[] {
   return (args ?? []).filter((arg, at, all) => arg !== '--add-dir' && all[at - 1] !== '--add-dir');
 }
 
-/* The folders a Claude Code tab goes without: on a go, each declined
-   repository's worktree but the one it works in, and each declined extra
-   folder; on a restore, each declined extra folder, since its worktrees are
-   the row's, which the go already wrote without a declined repository's. */
+/* The folders a Claude Code tab goes without, at a go and at a restore:
+   each declined repository's worktree but the one it works in, and each
+   declined extra folder. */
 function leftOff(launch: TrustLaunch): string[] {
   if (launch.shape.startsWith('codex_')) return [];
   const answers = answersFor(launch.answers);
-  const repositories = launch.shape === 'claude_go'
-    ? answers.declined_resources.filter((repository) => repository !== WORKING_REPOSITORY).map(worktree)
-    : [];
+  const repositories = answers.declined_resources.filter((repository) => repository !== WORKING_REPOSITORY).map(worktree);
   return [...repositories, ...answers.declined_folders];
 }
 
@@ -48,17 +52,32 @@ function trustedRoots(launch: TrustLaunch): string[] {
 
 describe('Claude Code folder trust, both ways', () => {
   let head: TrustLaunches;
-  beforeAll(async () => { head = await captureTrustLaunches('head'); }, 120_000);
+  beforeAll(async () => { head = await captureTrustLaunches('head', 'drops_declined'); }, 120_000);
   const pairs = () => base.launches.map((before, at) => ({ before, after: head.launches[at] }));
+  const claudePairs = () => pairs().filter(({ before }) => before.shape.startsWith('claude_'));
 
-  it('holds every launch at the base, each with all seventeen repositories and both extra folders, and no trust written', () => {
-    expect(base.commit).toBe('683d702c5');
+  it('holds every launch at the base, each with all seventeen repositories and both extra folders, no trust written, and every folder asked', () => {
+    expect([base.commit, base.relaunchRule]).toEqual(['00e46c1e6', 'keeps_row']);
     expect(base.launches.map((launch) => [launch.shape, launch.answers]))
       .toEqual(ANSWER_SETS.flatMap((set) => TRUST_SHAPES.map((shape) => [shape, set])));
     for (const launch of base.launches) {
+      const claude = launch.shape.startsWith('claude_');
       expect(launch.result).toBe('launched');
       expect(addDirs(launch.args)).toEqual([...REPOSITORIES.slice(1).map(worktree), ...EXTRA_FOLDERS]);
       expect(launch.trustWrites).toEqual([]);
+      expect(launch.trustWait).toBeNull();
+      expect(launch.claudeAsks).toEqual(claude ? [launch.cwd, ...addDirs(launch.args)] : null);
+    }
+  });
+
+  it('launches at the merge base as at the commit the branch first started from', () => {
+    expect(firstBase.commit).toBe('683d702c5');
+    expect(firstBase.launches).toEqual(base.launches.map(({ trustWait: _wait, claudeAsks: _asks, ...launch }) => launch));
+  });
+
+  it('starts every Codex launch exactly as the base does', () => {
+    for (const { before, after } of pairs().filter((pair) => pair.before.shape.startsWith('codex_'))) {
+      expect(after, `${before.shape} with ${before.answers}`).toEqual(before);
     }
   });
 
@@ -83,13 +102,24 @@ describe('Claude Code folder trust, both ways', () => {
     }
   });
 
+  it('names, on each Claude Code spawn, exactly the folders Claude Code is left to ask about, in its order, none of them new', () => {
+    for (const { before, after } of claudePairs()) {
+      const where = `${after.shape} with ${after.answers}`;
+      expect(after.trustWait, where).toEqual(after.claudeAsks);
+      expect(after.claudeAsks?.filter((folder) => !before.claudeAsks?.includes(folder)), where).toEqual([]);
+    }
+  });
+
   /* The run in numbers: of the 432 folders the 24 launches name, the head
-     leaves off the 8 the person declined where a Claude Code tab can go
-     without them, and no other. */
-  it('drops 8 of 432 folders, every one of them declined, and writes 57 roots, every one of them trusted', () => {
+     leaves off the 12 the person declined where a Claude Code tab can go
+     without them, and no other; and of the 228 folders Claude Code asks
+     about across the 12 Claude Code launches at the base, 112 are left. */
+  it('drops 12 of 432 folders, every one of them declined, writes 57 roots, every one of them trusted, and leaves 112 of 228 asks', () => {
     const named = pairs().reduce((sum, { before }) => sum + addDirs(before.args).length, 0);
     const dropped = pairs().reduce((sum, { before, after }) => sum + addDirs(before.args).length - addDirs(after.args).length, 0);
     const roots = head.launches.reduce((sum, launch) => sum + launch.trustWrites.reduce((count, write) => count + write.roots.length, 0), 0);
-    expect({ named, dropped, roots }).toEqual({ named: 432, dropped: 8, roots: 57 });
+    const asked = (launches: readonly TrustLaunch[]) => launches.reduce((sum, launch) => sum + (launch.claudeAsks?.length ?? 0), 0);
+    expect({ named, dropped, roots, asksBefore: asked(base.launches), asksAfter: asked(head.launches) })
+      .toEqual({ named: 432, dropped: 12, roots: 57, asksBefore: 228, asksAfter: 112 });
   });
 });
