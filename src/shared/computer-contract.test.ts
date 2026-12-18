@@ -18,6 +18,7 @@ import {
   parseCommand,
   parseConfirmRequest,
   parseObserveRequest,
+  WINDOW_MAX_EDGE,
   parseOverlayRequest,
   parsePillRect,
   PRIVACY_PANE_URLS,
@@ -57,6 +58,14 @@ describe('the contract fixtures', () => {
     const observe = fixture('observe.json') as { frame: Record<string, unknown>; elements: { items: unknown[] } };
     expect(observe.elements.items).toHaveLength(3);
     expect(observe.frame).not.toHaveProperty('geometry');
+    // v1.1: every item says where it sits.
+    for (const item of observe.elements.items) expect(typeof (item as { path?: unknown }).path).toBe('string');
+    const only = fixture('observe-elements-only.json') as { frame: Record<string, unknown>; elements: { items: Array<{ path: string }> } };
+    expect(only.frame.jpeg_b64).toBeNull();
+    expect(only.elements.items.map((i) => i.path)).toContain('Sound > Output');
+    const windowed = fixture('observe-window.json') as { frame: { width: number; height: number }; elements: unknown };
+    expect(Math.max(windowed.frame.width, windowed.frame.height)).toBeLessThanOrEqual(WINDOW_MAX_EDGE);
+    expect(windowed.elements).toBeNull();
     const credential = fixture('runtime-credential.json') as Record<string, unknown>;
     expect(Object.keys(credential).sort()).toEqual(['key', 'permissions', 'platform', 'url', 'version']);
   });
@@ -68,6 +77,12 @@ describe('request guards', () => {
     expect(parseObserveRequest({ display: 1, target_app: 'Safari', elements: false, max_edge: 1280, after_seq: 41, timeout_ms: 1500 }))
       .toEqual({ ok: true, value: { display: 1, target_app: 'Safari', elements: false, max_edge: 1280, after_seq: 41, timeout_ms: 1500 } });
     expect(parseObserveRequest({ timeout_ms: 60_000 }).ok).toBe(false);
+    expect(parseObserveRequest({ frame: false, target_app: 'Notes' })).toEqual({ ok: true, value: { elements: true, max_edge: 1280, timeout_ms: 1500, frame: false, target_app: 'Notes' } });
+    expect(parseObserveRequest({ frame: true, window: true })).toEqual({ ok: true, value: { elements: true, max_edge: 1280, timeout_ms: 1500, window: true } });
+    expect(parseObserveRequest({ window: false })).toEqual({ ok: true, value: { elements: true, max_edge: 1280, timeout_ms: 1500 } });
+    expect(parseObserveRequest({ frame: false, window: true }).ok).toBe(false);
+    expect(parseObserveRequest({ frame: 'no' }).ok).toBe(false);
+    expect(parseObserveRequest({ window: 1 }).ok).toBe(false);
     expect(parseObserveRequest({ max_edge: 10 }).ok).toBe(false);
     expect(parseObserveRequest([]).ok).toBe(false);
   });

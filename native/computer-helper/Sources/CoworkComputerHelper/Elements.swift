@@ -34,13 +34,13 @@ enum ElementReader {
         if let bar = root.node(kAXMenuBarAttribute) {
             for item in bar.children where (item.attr(kAXSelectedAttribute) as? Bool) == true { item.children.forEach(addTransient) }
         }
-        // (node, dialog text, layer, isTransientRoot)
-        var stack: [(AXNode, String, String?, Bool)] = windows.reversed().map { ($0, "", nil, false) }
-        stack += transient.reversed().map { ($0.0, "", $0.1, true) }
+        // (node, dialog text, layer, isTransientRoot, the named containers above it)
+        var stack: [(AXNode, String, String?, Bool, [String])] = windows.reversed().map { ($0, "", nil, false, []) }
+        stack += transient.reversed().map { ($0.0, "", $0.1, true, []) }
         var out: [ElementEntry<AXNode>] = []
         var seen = 0
         var cut = false
-        while let (n, dialog, inherited, isRoot) = stack.popLast() {
+        while let (n, dialog, inherited, isRoot, above) = stack.popLast() {
             if seen >= maxNodes || out.count >= limit * 3 || Date().timeIntervalSince(started) > deadline {
                 cut = true
                 break
@@ -63,7 +63,8 @@ enum ElementReader {
                     let item = ElementItem(role: ElementNaming.role(role, subrole: subrole), name: shownName,
                                            value: role == "AXStaticText" ? nil : value, enabled: snap.enabled, layer: layer,
                                            dialog: dialog.isEmpty ? nil : ElementNaming.capped(dialog),
-                                           x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h)
+                                           x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h,
+                                           path: ElementNaming.path(above))
                     out.append(ElementEntry(item: item, actionable: actionable.contains(role), snapshot: snap, ref: n))
                 }
             }
@@ -71,7 +72,10 @@ enum ElementReader {
                 let isDialog = role == "AXSheet" || role == "AXDialog"
                     || ["AXDialog", "AXSystemDialog", "AXApplicationDialog", "AXApplicationAlertDialog"].contains(subrole)
                 let childDialog = isDialog ? (title.isEmpty ? n.label : title) : dialog
-                stack.append(contentsOf: n.children.reversed().map { ($0, childDialog, layer, false) })
+                // A named container adds its name to the path of what is under it.
+                let own = ElementNaming.pathRoles.contains(role) ? ElementNaming.capped(title.isEmpty ? n.label : title) : ""
+                let below = own.isEmpty ? above : above + [own]
+                stack.append(contentsOf: n.children.reversed().map { ($0, childDialog, layer, false, below) })
             }
         }
         let (numbered, over) = ElementOrdering.numbered(out, limit: limit)

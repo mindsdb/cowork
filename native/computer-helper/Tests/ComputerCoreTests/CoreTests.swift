@@ -142,6 +142,22 @@ import Testing
         #expect(!cut)
     }
 
+    @Test func pathKeepsTheLastThreeContainersOutermostFirst() {
+        #expect(ElementNaming.path([]) == "")
+        #expect(ElementNaming.path(["Sound"]) == "Sound")
+        #expect(ElementNaming.path(["System Settings", "Sound", "Output", "Devices"]) == "Sound > Output > Devices")
+        #expect(ElementNaming.pathRoles.contains("AXGroup"))
+        #expect(!ElementNaming.pathRoles.contains("AXButton"))
+    }
+
+    @Test func itemJSONCarriesItsPath() {
+        let item = ElementItem(role: "button", name: "Mute", value: nil, enabled: true, layer: nil, dialog: nil,
+                               x: 1, y: 2, w: 3, h: 4, path: "Sound > Output")
+        #expect(item.json["path"] as? String == "Sound > Output")
+        let bare = ElementItem(role: "button", name: "OK", value: nil, enabled: true, layer: nil, dialog: nil, x: 1, y: 2, w: 3, h: 4)
+        #expect(bare.json["path"] as? String == "")
+    }
+
     @Test func capsAt150() {
         let items = (0..<200).map { entry("b\($0)", x: $0, y: 0) }
         let (out, cut) = ElementOrdering.numbered(items)

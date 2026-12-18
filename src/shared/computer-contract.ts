@@ -131,7 +131,16 @@ export interface ObserveRequest {
   max_edge: number;
   after_seq?: number;
   timeout_ms: number;
+  /** Contract v1.1. False: the element table alone, no capture and no Screen
+      Recording needed; the frame has the display's own points and `jpeg_b64` null. */
+  frame?: boolean;
+  /** Contract v1.1. True: capture the target app's frontmost window alone,
+      long edge at most WINDOW_MAX_EDGE, instead of the whole display. */
+  window?: boolean;
 }
+
+/** The longest edge of a `window: true` frame. */
+export const WINDOW_MAX_EDGE = 768;
 
 export function parseObserveRequest(body: unknown): Parsed<ObserveRequest> {
   const b = body === undefined ? {} : body;
@@ -161,6 +170,15 @@ export function parseObserveRequest(body: unknown): Parsed<ObserveRequest> {
     if (!isInt(b.timeout_ms) || b.timeout_ms < 0 || b.timeout_ms > MAX_OBSERVE_TIMEOUT_MS) return refuse(`timeout_ms must be 0 to ${MAX_OBSERVE_TIMEOUT_MS}`);
     out.timeout_ms = b.timeout_ms;
   }
+  if (b.frame !== undefined) {
+    if (typeof b.frame !== 'boolean') return refuse('frame must be true or false');
+    if (!b.frame) out.frame = false;
+  }
+  if (b.window !== undefined) {
+    if (typeof b.window !== 'boolean') return refuse('window must be true or false');
+    if (b.window) out.window = true;
+  }
+  if (out.frame === false && out.window) return refuse('frame: false takes no window');
   return ok(out);
 }
 

@@ -180,6 +180,16 @@ final class Capturer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
         return ring.get(seq).map { ($0.display, $0.width, $0.height) }
     }
 
+    /// A seq for a frame the stream didn't take (contract v1.1: `frame: false`,
+    /// or a `window` frame), from the same counter, so the bridge's ring keys
+    /// never collide. With the stream's run, which those frames belong to.
+    func nextVirtualSeq() -> (seq: Int, capture: Int) {
+        cond.lock()
+        defer { cond.unlock() }
+        seq += 1
+        return (seq, generation)
+    }
+
     var isEmpty: Bool {
         cond.lock()
         defer { cond.unlock() }

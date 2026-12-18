@@ -16,9 +16,12 @@ public struct ElementItem: Equatable, Sendable {
     public var y: Int
     public var w: Int
     public var h: Int
+    /// Where it sits: the names of the containers above it, outermost first,
+    /// the last three joined by " > " (contract v1.1). "" when none is named.
+    public var path: String
 
     public init(role: String, name: String, value: String?, enabled: Bool, layer: String?, dialog: String?,
-                x: Int, y: Int, w: Int, h: Int) {
+                x: Int, y: Int, w: Int, h: Int, path: String = "") {
         self.role = role
         self.name = name
         self.value = value
@@ -29,13 +32,14 @@ public struct ElementItem: Equatable, Sendable {
         self.y = y
         self.w = w
         self.h = h
+        self.path = path
     }
 
     public var json: [String: Any] {
         [
             "n": n, "role": role, "name": name, "value": value as Any? ?? NSNull(), "enabled": enabled,
             "layer": layer as Any? ?? NSNull(), "dialog": dialog as Any? ?? NSNull(),
-            "x": x, "y": y, "w": w, "h": h, "secure": false,
+            "x": x, "y": y, "w": w, "h": h, "secure": false, "path": path,
         ]
     }
 }
@@ -120,6 +124,17 @@ public enum ElementNaming {
     /// A password field: never listed, and nothing under it either.
     public static func isSecure(role: String, subrole: String) -> Bool {
         role == "AXSecureTextField" || subrole == "AXSecureTextField"
+    }
+
+    /// Containers whose names say where an element sits (contract v1.1 `path`).
+    public static let pathRoles: Set<String> = [
+        "AXWindow", "AXSheet", "AXDialog", "AXGroup", "AXTabGroup", "AXToolbar", "AXSplitGroup", "AXScrollArea",
+        "AXOutline", "AXList", "AXTable", "AXBrowser", "AXWebArea",
+    ]
+
+    /// `names` (outermost first) as an item's path: the last three, joined.
+    public static func path(_ names: [String]) -> String {
+        names.suffix(3).joined(separator: " > ")
     }
 
     /// Containers that open on top for a moment: what sits in them is listed first.

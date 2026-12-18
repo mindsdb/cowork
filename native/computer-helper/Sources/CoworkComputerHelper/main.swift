@@ -203,8 +203,19 @@ final class Helper: @unchecked Sendable {
             Out.respond(id, r)
         }
         ensureTap()
+        // Contract v1.1: `frame: false` reads the element table alone, with no
+        // capture (Accessibility only); `window: true` captures the target
+        // app's window alone, long edge at most 768.
+        if p["frame"] as? Bool == false {
+            observeElementsOnly(p, respond)
+            return
+        }
         guard CGPreflightScreenCaptureAccess() else {
             Out.fail(id, "permission_missing", "Screen Recording is off for MindsHub Cowork.")
+            return
+        }
+        if p["window"] as? Bool == true {
+            observeWindow(id, p, respond)
             return
         }
         let displayID = (p["display"] as? NSNumber).map { CGDirectDisplayID($0.uint32Value) } ?? Displays.underPointer()
@@ -252,20 +263,103 @@ final class Helper: @unchecked Sendable {
         }
         if wantElements, AXIsProcessTrusted() {
             let target = (p["target_app"] as? String).flatMap { Apps.find($0) } ?? front
-            if let app = target, !ownerPids.contains(app.processIdentifier) {
-                let (entries, truncated) = ElementReader.table(pid: app.processIdentifier, mapping: mapping)
-                let tableId = "t\(frame.seq)"
-                stateLock.lock()
-                tables.add(id: tableId, pid: app.processIdentifier, entries: entries)
-                stateLock.unlock()
-                result["elements"] = [
-                    "table_id": tableId, "truncated": truncated, "app": app.localizedName ?? "",
-                    "bundle": app.bundleIdentifier ?? "", "pid": app.processIdentifier,
-                    "items": entries.map(\.item.json),
-                ]
-            }
+            if let app = target { result["elements"] = elements(of: app, mapping: mapping, seq: frame.seq) ?? NSNull() }
         }
         respond(result)
+    }
+
+    /// One app's element table against `mapping`, kept for /act as "t<seq>". Nil for our own app.
+    private func elements(of app: NSRunningApplication, mapping: Mapping, seq: Int) -> [String: Any]? {
+        guard !ownerPids.contains(app.processIdentifier) else { return nil }
+        let (entries, truncated) = ElementReader.table(pid: app.processIdentifier, mapping: mapping)
+        let tableId = "t\(seq)"
+        stateLock.lock()
+        tables.add(id: tableId, pid: app.processIdentifier, entries: entries)
+        stateLock.unlock()
+        return [
+            "table_id": tableId, "truncated": truncated, "app": app.localizedName ?? "",
+            "bundle": app.bundleIdentifier ?? "", "pid": app.processIdentifier,
+            "items": entries.map(\.item.json),
+        ]
+    }
+
+    private static func frameJSON(seq: Int, capture: Int, width: Int, height: Int, g: DisplayGeometry, jpeg: Data?) -> [String: Any] {
+        [
+            "seq": seq, "captured_at": epochNow(), "width": width, "height": height, "display": g.id, "changed": true,
+            "capture": capture, "changed_rect": NSNull(), "jpeg_b64": jpeg.map { $0.base64EncodedString() } ?? NSNull(),
+            "geometry": ["x": g.x, "y": g.y, "width_pt": g.widthPt, "height_pt": g.heightPt, "scale": g.scale],
+        ]
+    }
+
+    /// `frame: false`: the element table alone, in a frame of the display's own
+    /// points (no picture, `jpeg_b64` null), so /act still maps its pixels.
+    private func observeElementsOnly(_ p: [String: Any], _ respond: ([String: Any]) -> Void) {
+        let front = Apps.frontmost
+        let target = (p["target_app"] as? String).flatMap { Apps.find($0) } ?? front
+        var result: [String: Any] = [
+            "frontmost": front.map { ["app": $0.localizedName ?? "", "bundle": $0.bundleIdentifier ?? "", "pid": $0.processIdentifier] }.orNull,
+            "frame": NSNull(), "elements": NSNull(), "pointer": NSNull(), "frames_held": NSNull(),
+        ]
+        guard AXIsProcessTrusted() else {
+            result["frames_held"] = ["reason": "accessibility_off", "since": epochNow()]
+            respond(result)
+            return
+        }
+        let g = WindowShot.display(for: target.flatMap { WindowShot.front(of: $0.processIdentifier)?.bounds })
+        let (seq, capture) = capturer.nextVirtualSeq()
+        let width = max(1, Int(g.widthPt.rounded())), height = max(1, Int(g.heightPt.rounded()))
+        let mapping = Mapping(shotW: width, shotH: height, display: g)
+        result["frame"] = Self.frameJSON(seq: seq, capture: capture, width: width, height: height, g: g, jpeg: nil)
+        if let pt = CGEvent(source: nil)?.location, let shot = mapping.toShot(Double(pt.x), Double(pt.y)) {
+            result["pointer"] = ["x": shot.x, "y": shot.y]
+        }
+        if p["elements"] as? Bool ?? true, let app = target {
+            result["elements"] = elements(of: app, mapping: mapping, seq: seq) ?? NSNull()
+        }
+        respond(result)
+    }
+
+    /// `window: true`: the target app's frontmost window alone, long edge at
+    /// most 768 (or `max_edge`, if smaller), password fields blacked out or the
+    /// frame held. Its pixels map to the window's own bounds.
+    private func observeWindow(_ id: Any, _ p: [String: Any], _ respond: @escaping ([String: Any]) -> Void) {
+        let front = Apps.frontmost
+        guard let app = (p["target_app"] as? String).flatMap({ Apps.find($0) }) ?? front,
+              !ownerPids.contains(app.processIdentifier),
+              let win = WindowShot.front(of: app.processIdentifier) else {
+            Out.fail(id, "element_missing", "That app has no window on screen.")
+            return
+        }
+        let edge = min(WindowShot.maxEdge, max(320, (p["max_edge"] as? NSNumber)?.intValue ?? WindowShot.maxEdge))
+        let g = WindowShot.geometry(win.bounds, on: WindowShot.display(for: win.bounds))
+        var result: [String: Any] = [
+            "frontmost": front.map { ["app": $0.localizedName ?? "", "bundle": $0.bundleIdentifier ?? "", "pid": $0.processIdentifier] }.orNull,
+            "frame": NSNull(), "elements": NSNull(), "pointer": NSNull(), "frames_held": NSNull(),
+        ]
+        switch capturer.mask.verdict(display: g, changed: nil) {
+        case .hold(let reason):
+            result["frames_held"] = ["reason": reason, "since": epochNow()]
+            respond(result)
+        case .mask(let fields):
+            let done = DispatchSemaphore(value: 0)
+            var shot: CGImage?
+            var failure: Error?
+            Task {
+                do { shot = try await WindowShot.image(win.id, geometry: g, edge: edge) } catch { failure = error }
+                done.signal()
+            }
+            done.wait()
+            guard let cg = shot, let jpeg = Capturer.encode(cg, fields: fields, display: g, context: CIContext(options: [.cacheIntermediates: false])) else {
+                Out.fail(id, "helper_unavailable", failure.map { "The window could not be captured: \($0.localizedDescription)" } ?? "The window could not be captured.")
+                return
+            }
+            let (seq, capture) = capturer.nextVirtualSeq()
+            result["frame"] = Self.frameJSON(seq: seq, capture: capture, width: cg.width, height: cg.height, g: g, jpeg: jpeg)
+            if p["elements"] as? Bool ?? true {
+                result["elements"] = elements(of: app, mapping: Mapping(shotW: cg.width, shotH: cg.height, display: g), seq: seq) ?? NSNull()
+            }
+            respond(result)
+        }
     }
 
     /// Waits for the act queue, then lets go of anything held. Never on the main thread.
