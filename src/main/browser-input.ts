@@ -474,8 +474,10 @@ const SLIDER_BUDGET_MS = (STEP_TIMEOUT_MS * 2) / 3;
 /* Moves slider `id` to `target` on its own scale with the keys a person
    would use: Home or End toward an edge nearer than the target, PageUp or
    PageDown while far, arrows near, in batches of half the arrows still
-   needed once an arrow showed the step size, so a step that grows passes
-   the target by half the way at most and the next arrows walk back. A number off the scale is refused, not taken to the edge: it is
+   needed once an arrow showed the step size. Where the step grows, a batch
+   can pass the target and the next arrows walk back; a slider that greys
+   out, or a budget that runs out, right after such a batch leaves the handle
+   past the target. A number off the scale is refused, not taken to the edge: it is
    likely in other units. It stops at the target, where the value
    stops changing, or where an arrow would pass it (keeping the nearer of the
    two). A page whose arrows run the other way gets them swapped once. A

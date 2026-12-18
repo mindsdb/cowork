@@ -596,7 +596,7 @@ describe('runStep', () => {
       expect(vi.mocked(page.slider).mock.calls.length).toBeLessThan(20);
     });
 
-    it('passes the target by half the way at most when a later arrow moves further', async () => {
+    it('passes the target by fewer arrows with half batches when a later arrow moves further', async () => {
       const { stepHost, page } = sliding({ now: 90, min: 0, max: 1000, step: 1 });
       // 1 per arrow below 100, 10 above; the slider greys out at its second read, after the first batch.
       const slider = page.slider;
@@ -614,6 +614,21 @@ describe('runStep', () => {
       expect(moves.at).toBe(150);
     });
 
+    it('walks back to the target after a batch that passed it', async () => {
+      const { stepHost, page, pressed } = sliding({ now: 90, min: 0, max: 1000, step: 1 });
+      const slider = page.slider;
+      page.slider = vi.fn(async (id: number): Promise<SliderReading> => {
+        const read = await slider(id);
+        if (!read.ok) return read;
+        const arrows = read.now - 90;
+        return { ...read, now: 90 + Math.min(arrows, 10) + Math.max(arrows - 10, 0) * 10 };
+      });
+      await runStep(stepHost, step({ action: 'select', element: 3, value: '120' }));
+      expect(await page.slider(3)).toMatchObject({ now: 120 });
+      // 1 arrow, a batch of 14 to 150, then arrows back to 120.
+      expect(pressed()).toHaveLength(18);
+    });
+
     it('refuses a number off the scale, which is likely in other units', async () => {
       const { stepHost, pressed } = sliding({ now: 0, min: 0, max: 30, step: 1 });
       await expect(runStep(stepHost, step({ action: 'select', element: 491, value: '540' }))).rejects.toMatchObject({
@@ -623,7 +638,7 @@ describe('runStep', () => {
       expect(pressed()).toEqual([]);
     });
 
-    it('ends the move where a slider greys out while results reload', async () => {
+    it('ends the move at the next read once a slider greys out while results reload', async () => {
       const { stepHost, pressed } = sliding({ now: 0, min: 0, max: 100, step: 1 });
       const slider = stepHost.page.slider;
       stepHost.page.slider = vi.fn(async (id: number) => (pressed().length >= 3 ? { ok: false as const, reason: 'disabled' as const } : slider(id)));
