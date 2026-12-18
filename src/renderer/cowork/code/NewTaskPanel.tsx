@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { host } from '../../platform/host';
 import type { ConnectorConnection } from '../api';
 import Ico from '../components/Icons';
 import ModelSelect from '../components/ModelSelect';
@@ -20,6 +19,7 @@ import { ExecutionTargetSelect } from './ExecutionTargetSelect';
 import { PermissionSelect } from './PermissionSelect';
 import { WorkspaceModeSelect } from './WorkspaceModeSelect';
 import { worktreeUnavailableText } from './workspaceMode';
+import { openCodeExternalUrl } from './shellLinks';
 import { PromptReferenceChips } from './PromptReferences';
 import { SkillDetailModal } from './SkillDetailModal';
 import { TaskSourceLinks } from './TaskSourceLinks';
@@ -285,7 +285,7 @@ export function NewTaskPanel({
             <div className="flex flex-wrap items-center gap-x-2 px-2 py-2 text-xs text-ink-2">
               <span>{worktreeUnavailable}</span>
               {gitUnavailable && <>
-                <Button size="sm" variant="subtle" onClick={() => void host.openExternal('https://git-scm.com/downloads/win')}>
+                <Button size="sm" variant="subtle" onClick={() => void openCodeExternalUrl('https://git-scm.com/downloads/win')}>
                   {t('workspaceMode.installGitWindows')}
                 </Button>
                 <Button size="sm" variant="subtle" disabled={busy || draft.workspaceModesLoading} onClick={() => void draft.recheckWorkspaceModes()}>
