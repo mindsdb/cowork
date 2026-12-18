@@ -198,6 +198,7 @@ import {
   EXTRA_FOLDER_MAX_CHARS,
   EXTRA_FOLDER_REFUSAL_CODES,
   EXTRA_FOLDERS_MAX,
+  READ_FOLDERS_MAX,
   FACTORY_PROJECT_EXTRA_FOLDERS_PATH,
   FACTORY_PROJECT_SHARED_CONTEXT_PATH,
   type ExtraFolderRefusalDetail,
@@ -382,7 +383,9 @@ import { parseSessionEventsPage } from '../renderer/cowork/factory/agent/session
 import { openFactorySearchResult } from '../renderer/cowork/factory/search/openFactorySearchResult';
 import type { WorkItem, WorkItemPatch } from '../renderer/cowork/factory/workItems';
 import type { PageSummary } from '../renderer/cowork/factory/library/pages';
-import { ADAPT_FORMS, ADAPT_THIN_HEADER, ADAPTATION_STATES } from '../renderer/cowork/lib/skillAdaptContract';
+import {
+  ADAPT_FORM_UNAVAILABLE, ADAPT_FORMS, ADAPT_REFUSAL_STATUSES, ADAPT_TEAM_THIN_HEADER, ADAPT_THIN_HEADER, ADAPTATION_STATES,
+} from '../renderer/cowork/lib/skillAdaptContract';
 import type { SkillAdaptation, SkillAdaptRequest, SkillUpdate } from '../renderer/cowork/lib/skillsStore';
 import { compareFactoryApiMarkers, FACTORY_API_MARKERS } from '../renderer/cowork/factory/factoryVersion';
 import { MIN_RECORDED_CODEX_VERSION } from './factory-cli';
@@ -473,10 +476,10 @@ describe('the factory contract with the sidecar', () => {
      `adaptation`, GET /skills/{label}/update's answer and POST
      /skills/{label}/adapt's body. Each desktop list names every field of its
      type, and the sidecar validates the desktop's bodies and dumps its own. */
-  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's skill adaptation header, forms, states and fields", () => {
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's skill adaptation header, refusal codes, forms, states and fields", () => {
     const adaptationFields = ['adaptedFrom', 'current', 'form', 'state'] as const satisfies readonly (keyof SkillAdaptation)[];
     const updateFields = ['current', 'diff'] as const satisfies readonly (keyof SkillUpdate)[];
-    const requestFields = ['declarative', 'factoryAgents', 'factoryRequires', 'form'] as const satisfies readonly (keyof SkillAdaptRequest)[];
+    const requestFields = ['declarative', 'factoryAgents', 'factoryRequires', 'form', 'teamItemId'] as const satisfies readonly (keyof SkillAdaptRequest)[];
     expectTypeOf<keyof SkillAdaptation>().toEqualTypeOf<(typeof adaptationFields)[number]>();
     expectTypeOf<keyof SkillUpdate>().toEqualTypeOf<(typeof updateFields)[number]>();
     expectTypeOf<keyof SkillAdaptRequest>().toEqualTypeOf<(typeof requestFields)[number]>();
@@ -485,21 +488,27 @@ describe('the factory contract with the sidecar', () => {
     } satisfies SkillAdaptation;
     const update = { diff: '--- a/SKILL.md\n+++ b/SKILL.md\n', current: '---\nname: kickoff-ticket\n---\n' } satisfies SkillUpdate;
     const request = { form: 'thin', declarative: `${ADAPT_THIN_HEADER}\n\n- Skip the plan review.` } satisfies SkillAdaptRequest;
+    const teamRequest = {
+      form: 'copy', declarative: 'Run the checks.', teamItemId: 'src_3f9a1c2e:deploy-check/SKILL.md',
+    } satisfies SkillAdaptRequest;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, sys',
       'from cowork.schemas.skills import AdaptationState, AdaptedForm, BuiltinUpdate, SkillAdaptationView, SkillAdaptRequest',
-      'from cowork.services.skill_adaptation import THIN_HEADER',
-      'adaptation, update, request = json.load(sys.stdin)',
+      'from cowork.services.skill_adaptation import ADAPT_FORM_UNAVAILABLE, TEAM_THIN_HEADER, THIN_HEADER, AdaptRefusal',
+      'adaptation, update, request, team_request = json.load(sys.stdin)',
       'def fields(model, mode):',
       '    return sorted(model.model_json_schema(mode=mode, by_alias=True)["properties"])',
       'SkillAdaptRequest.model_validate(request)',
+      'assert SkillAdaptRequest.model_validate(team_request).team_item_id == team_request["teamItemId"]',
       'dumped = [SkillAdaptationView.model_validate(adaptation).model_dump(mode="json", by_alias=True),',
       '          BuiltinUpdate.model_validate(update).model_dump(mode="json", by_alias=True)]',
-      'print(json.dumps([THIN_HEADER, [form.value for form in AdaptedForm], [state.value for state in AdaptationState],',
+      'print(json.dumps([THIN_HEADER, TEAM_THIN_HEADER, ADAPT_FORM_UNAVAILABLE, sorted(refusal.value for refusal in AdaptRefusal),',
+      '    [form.value for form in AdaptedForm], [state.value for state in AdaptationState],',
       '    fields(SkillAdaptationView, "serialization"), fields(BuiltinUpdate, "serialization"), fields(SkillAdaptRequest, "validation"), dumped]))',
-    ].join('\n')], { input: JSON.stringify([adaptation, update, request]), encoding: 'utf8', timeout: 25_000 });
+    ].join('\n')], { input: JSON.stringify([adaptation, update, request, teamRequest]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([
-      ADAPT_THIN_HEADER, [...ADAPT_FORMS], [...ADAPTATION_STATES],
+      ADAPT_THIN_HEADER, ADAPT_TEAM_THIN_HEADER, ADAPT_FORM_UNAVAILABLE, Object.keys(ADAPT_REFUSAL_STATUSES).sort(),
+      [...ADAPT_FORMS], [...ADAPTATION_STATES],
       [...adaptationFields], [...updateFields], [...requestFields], [adaptation, update],
     ]);
   }, 30_000);
@@ -1382,7 +1391,8 @@ describe('the factory launch contract with the sidecar', () => {
       session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012',
       cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [{ path: 'references/lint.md', text: '# Lint\n' }] }], sideload_locked: false, tab_open: true,
-      ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], plugin_skills_next: 1, factory_plugin_enabled: true,
+      ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], read_folders: ['/Users/me/alpha/library/images'],
+      plugin_skills_next: 1, factory_plugin_enabled: true,
     } as const;
     const answer = {
       ...shared, harness: 'claude_code', claude_config_dir: process.cwd(), harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
@@ -1580,6 +1590,27 @@ describe('the factory launch contract with the sidecar', () => {
     expectTypeOf<GoCheckPick['library_folders']>().toEqualTypeOf<readonly string[]>();
     expectTypeOf<RelaunchAnswer['library_folders']>().toEqualTypeOf<readonly string[]>();
   });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it("pins the launch answers' read folders field and its bound", () => {
+    expect(READ_FOLDERS_MAX).toBe(4);
+    expectTypeOf<GoCheckPick['read_folders']>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<RelaunchAnswer['read_folders']>().toEqualTypeOf<readonly string[]>();
+  });
+
+  /* The sidecar leaves read_folders out of the go and relaunch answers when
+     the list is empty, so parseGoCheckAnswer and parseRelaunchAnswer read a
+     missing field as no folders, never as a sidecar older than this
+     desktop. */
+  it.skipIf(!sidecar)("leaves the launch answers' read folders optional in the paired sidecar", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory import contract',
+      'models = (contract.GoCheckAnswer, contract.ClaudeRelaunchAnswer, contract.CodexRelaunchAnswer)',
+      'print(json.dumps([model.model_fields["read_folders"].is_required() for model in models]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([false, false, false]);
+  }, 30_000);
 
   /* The go and relaunch answers both require library_folders, as
      parseGoCheckAnswer and parseRelaunchAnswer do, so an answer without the
@@ -2529,7 +2560,8 @@ describe('the factory launch contract with the sidecar', () => {
       mode: 'manual', permission_mode: null, ask_first: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
       start_line_without_plugin: 'Coordinate the work for alpha.', memory_without_plugin: 'Use the project notes.',
       memory_md: '', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings', files: [] }], sideload_locked: false,
-      extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], plugin_skills_next: 1, factory_plugin_enabled: true,
+      extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], read_folders: ['/Users/me/alpha/library/images'],
+      plugin_skills_next: 1, factory_plugin_enabled: true,
     } satisfies GoCheckAnswer;
     expect(parseGoCheckAnswer(go, go.session_id)).toMatchObject({
       start_line_without_plugin: go.start_line_without_plugin, memory_without_plugin: go.memory_without_plugin,
@@ -2776,8 +2808,8 @@ describe('the factory launch contract with the sidecar', () => {
       '        handoffs.append([proposal.model_dump(mode="json"), recorded])',
       'docs = item("docs")',
       'first = first_proposal(item=docs, pick=FactoryStartPick(model=None, effort=None, ultracode=False, harness="claude_code"),',
-      '                       own_picks=StartOwnPicks(harness=True, model=False, effort=True))',
-      'first_lines = {picked: first_proposal(item=docs, pick=FactoryStartPick(model=None, effort=None, ultracode=False, harness=picked)).start_line',
+      '                       images=(), own_picks=StartOwnPicks(harness=True, model=False, effort=True))',
+      'first_lines = {picked: first_proposal(item=docs, pick=FactoryStartPick(model=None, effort=None, ultracode=False, harness=picked), images=()).start_line',
       '               for picked in harnesses}',
       'print(json.dumps([handoffs, first.model_dump(mode="json"), first_lines]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
@@ -5286,10 +5318,10 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
     + 'add each marker file to the side that lacks it').toEqual({ sidecarLacks: [], desktopLacks: [] });
 });
 
-/* The suggested picks and Auto marker, and the plan approval as shown
-   marker, say the same on each side, byte for byte, so a change to their
-   text on one side shows here. */
-it.skipIf(!markerSidecar).each(['suggested-picks-and-auto.md', 'plan-approval-as-shown.md'])(
+/* The suggested picks and Auto marker, the plan approval as shown marker
+   and the team skill folders marker say the same on each side, byte for
+   byte, so a change to their text on one side shows here. */
+it.skipIf(!markerSidecar).each(['suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md'])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));
     expect(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'cowork', 'factory', 'api-markers', name))).toEqual(theirs);

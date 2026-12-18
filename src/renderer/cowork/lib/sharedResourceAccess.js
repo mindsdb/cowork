@@ -20,6 +20,15 @@ export function canRunProject(project) {
 }
 
 /**
+ * Whether the caller may add, change or delete a project's files: false for a
+ * viewer of a shared project (ENG-5283). Older servers send no
+ * `canWriteFiles`, and their projects stay writable.
+ */
+export function canWriteProjectFiles(project) {
+  return project?.capabilities?.canWriteFiles !== false;
+}
+
+/**
  * Desktop historically treats both default project names as system-owned.
  * Cowork Cloud has one immutable project, `general`; a hosted project named
  * `default` is an ordinary user-created project whose server capabilities

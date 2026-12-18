@@ -178,6 +178,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     sideload_locked: false,
     extra_folders: [],
     library_folders: [],
+    read_folders: [],
     ...overrides,
   } as GoCheckAnswer;
 }
@@ -240,6 +241,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     extra_dirs: [OTHER_WORKTREE],
     extra_folders: [],
     library_folders: [],
+    read_folders: [],
     model: 'claude-sonnet-5-5',
     effort: 'high',
     ultracode: false,
@@ -1467,6 +1469,16 @@ describe('a launch on a yes', () => {
     const none = harness();
     await createFactoryLauncher(none.deps).launch('ask_1');
     expect(vi.mocked(none.deps.writeFolder).mock.calls[0][1].settings).not.toHaveProperty('autoMemoryDirectory');
+  });
+
+  it("gives settings.json a read rule for each folder the go's answer names, and its typing the same folders", async () => {
+    const h = harness({ answer: { read_folders: ['/Users/me/alpha/library/images'] } });
+    const launcher = createFactoryLauncher(h.deps);
+    if (!(await launcher.launch('ask_1')).ok) throw new Error('expected a launch');
+    const settings = vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings as SessionSettings;
+    expect(settings.permissions.allow).toEqual(['mcp__cowork__*', 'Read(//Users/me/alpha/library/images/**)']);
+    /* A Chat send's image paths in these folders go in as pastes (tray-send.ts). */
+    expect(launcher.typingTerminal(SESSION)?.readFolders()).toEqual(['/Users/me/alpha/library/images']);
   });
 
   /* The sidecar checks the memory folder against its own environment, which
@@ -3466,6 +3478,14 @@ describe('a relaunch', () => {
     const none = await exitedAlone();
     expect(await none.launcher.relaunch(SESSION, { intent, announce: false, seq: 41 })).toEqual({ ok: true });
     expect(vi.mocked(none.h.deps.rewriteFolder).mock.calls[0][1].settings).not.toHaveProperty('autoMemoryDirectory');
+  });
+
+  it.each(['resume', 'restore'] as const)("gives settings.json a read rule for each folder the %s's answer names", async (intent) => {
+    const images = '/Users/me/alpha/library/images';
+    const named = await exitedAlone({ relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, read_folders: [images] }) }) });
+    expect(await named.launcher.relaunch(SESSION, { intent, announce: false, seq: 41 })).toEqual({ ok: true });
+    const settings = vi.mocked(named.h.deps.rewriteFolder).mock.calls[0][1].settings as SessionSettings;
+    expect(settings.permissions.allow).toEqual(['mcp__cowork__*', 'Read(//Users/me/alpha/library/images/**)']);
   });
 
   /* A relaunch writes its settings again, with the asks of the mode it

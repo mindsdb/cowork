@@ -30,13 +30,9 @@
   "share": {
     "shared": "共有中",
     "share": "共有",
-    "whoCanUseSkill": "このスキルを使用できるユーザー",
     "changeFailed": "このスキルを使用できるユーザーを変更できませんでした。",
     "shareNamed": "{name}を共有",
-    "dismiss": "閉じる",
-    "audienceLocked": "使用できるユーザーを変更できるのは、オーナーまたは管理者だけです。",
-    "updating": "更新中…",
-    "update": "更新"
+    "dismiss": "閉じる"
   },
   "recipients": {
     "directoryFailed": {
@@ -281,13 +277,86 @@
       },
       "editorCopyHint": "これは組み込み版の全文です。必要な箇所を変更してください。",
       "thinHeaderMissing": "1行目は元のままにしてください。そうすることで、あなたの版は組み込み版の更新を受け取り続けます。保存するには1行目を元に戻してください。",
-      "thinNothingAfterHeader": "保存するには、1行目の下に変更点を少なくとも1つ書いてください。"
+      "thinNothingAfterHeader": "保存するには、1行目の下に変更点を少なくとも1つ書いてください。",
+      "team": {
+        "thinHint": "あなたの版はチームのスキルに従い、変更点だけを記載するので、チームの今後の修正も引き続き反映されます。",
+        "copyHint": "あなたの版が全文を保持します。チームのスキルが変わると「更新あり」が表示され、どうするかを決められます。",
+        "editorCopyHint": "これはチームのスキルの全文です。必要な箇所を変更してください。",
+        "thinHeaderMissing": "1行目は元のままにしてください。そうすることで、あなたの版はチームの更新を受け取り続けます。保存するには1行目を元に戻してください。",
+        "thin": "チームの版から始める",
+        "copyHintSource": "あなたの版が全文を保持します。{source} で変更されると「更新あり」が表示され、どうするかを決められます。",
+        "thinOnlyFactory": "「チームの版から始める」は Factory のスキル専用です。"
+      },
+      "refusal": {
+        "adapt_form_unavailable": "「チームの版から始める」は、Factory のスキルを置き換えるチームのスキルでのみ使えます。代わりに「完全なコピー」を選んでください。",
+        "team_skill_mismatch": "このチームのスキルの名前は {name} ではなくなりました。スキルページを開き直して、そこから調整してください。",
+        "team_skill_not_found": "このチームのスキルはスキルライブラリにもうありません。",
+        "team_skill_gone": "このソースのコピーを Cowork で読み込めません。プロジェクト設定で接続し直してください。",
+        "team_skill_busy": "チームのスキルソースが変更中か、今は読み込めません。少し待ってからもう一度お試しください。",
+        "team_skill_invalid": "チームのスキルをコピーできません。SKILL.md が Cowork の読めるテキストでないかフロントマターがないか、ファイルのいずれかに Cowork がコピーできない名前が付いています。先にソースで修正してください。",
+        "team_name_unusable": "スキル名には英小文字、数字、単独のハイフンしか使えないため、このチームのスキルはその名前のままでは調整できません。先にソースで名前を変更してください。",
+        "team_skill_too_large": "このチームのスキルのフォルダーは大きすぎて、あなたのスキルにコピーできません。",
+        "skill_name_taken": "{name} という名前のスキルがすでにあります。チームのスキルを調整するには、名前を変えるか削除してください。"
+      }
     },
     "reset": {
       "action": "組み込み版に戻す",
       "title": "{name}を組み込み版に戻しますか？",
       "message": "{name}への変更は破棄され、組み込み版のテキストに戻ります。",
       "confirm": "戻す"
+    },
+    "team": {
+      "chip": "チーム",
+      "groupLabel": "{source} のチームスキル",
+      "sourceUnavailable": "このソースのコピーを Cowork で読み込めません。プロジェクト設定で接続し直してください。",
+      "pickProject": "Factory でプロジェクトを選ぶと、そのチームスキルが表示されます。",
+      "loadFailed": "チームスキルを読み込めませんでした: {error}",
+      "edit": "編集",
+      "editLabel": "{name}を編集",
+      "status": {
+        "uncommitted": "{count, plural, other {コミットされていない変更 · # 個のファイル}}",
+        "updateAvailable": "更新あり",
+        "otherBranch": "このフォルダーは {current} にあります。適用で取り込まれるのは {branch} のコミットだけです。",
+        "detached": "このフォルダーではブランチがチェックアウトされていません。適用で取り込まれるのは {branch} のコミットだけです。",
+        "openSettings": "プロジェクト設定を開く",
+        "readFailed": "フォルダーの状態を読み込めませんでした: {error}",
+        "retry": "再試行"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "ファイル",
+        "fileLabel": "ファイル",
+        "editorLabel": "{file} のテキスト",
+        "loading": "読み込み中…",
+        "save": "保存",
+        "retry": "再試行",
+        "notSaved": "保存されていません: {reason}",
+        "changedOnDisk": "このファイルは、開いた後にディスク上で変更されました。",
+        "reload": "再読み込み",
+        "lostSave": "{skill} の {file} は保存されませんでした: {reason}",
+        "discard": {
+          "title": "{file} への変更を破棄しますか？",
+          "message": "変更はまだ保存されていません。",
+          "confirm": "破棄"
+        },
+        "title": "{name} を編集",
+        "cancel": "キャンセル",
+        "agentsRun": "このフォルダーをコミットして「適用」をクリックするまで、エージェントは {revision} を使い続けます。"
+      },
+      "refusal": {
+        "skill_source_not_found": "このスキルのソースはもうスキルライブラリにありません。",
+        "skill_item_not_found": "このスキルはもうソースにありません。",
+        "skill_source_not_folder": "このソースは Git URL から取得されているため、ここではファイルを編集できません。",
+        "skill_folder_unavailable": "ソースのフォルダーを読み込めません。移動されたか、Git の作業ツリーではないか、適用済みのコミットが履歴にありません。",
+        "skill_file_not_listed": "このファイルは、スキルのフォルダー内で編集できるファイルではありません。",
+        "skill_file_changed": "開いた後に、ディスク上のファイルが変更されました。",
+        "skill_file_invalid_read": "このファイルはここでは開けません。UTF-8 のテキストではないか、NUL 文字が含まれているか、512,000 バイトを超えています。",
+        "skill_file_invalid_save": "テキストを保存できません。スキルのファイルには、NUL 文字を含まない 512,000 バイトまでの UTF-8 テキストが入ります。",
+        "skill_file_unwritable": "Cowork はフォルダーにファイルを書き込めませんでした。書き込み権限とディスクの空き容量を確認してから、もう一度お試しください。",
+        "skill_folder_unreadable_read": "Cowork はこのフォルダーを読み取れません。フォルダーを開けることを確認してから、エディターを開き直してください。",
+        "skill_folder_unreadable_save": "Cowork はこのフォルダーを読み取れません。フォルダーを開けることを確認してから、もう一度保存してください。",
+        "skill_folder_git_unreadable": "Cowork はこのフォルダーの Git の状態を読み取れませんでした。"
+      }
     }
   },
   "connections": {

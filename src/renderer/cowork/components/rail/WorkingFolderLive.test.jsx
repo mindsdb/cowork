@@ -474,7 +474,7 @@ describe('artifacts rail authorship marker', () => {
     id: '22222222222222222222222222222222',
     title: 'Ops Console',
     path: '/proj/.anton/artifacts/ops/console.md',
-    capabilities: { role: 'reviewer', canEdit: false },
+    capabilities: { role: 'commenter', canEdit: false },
     ...overrides,
   });
   const renderRows = async (list) => {
@@ -492,7 +492,7 @@ describe('artifacts rail authorship marker', () => {
   });
 
   it('marks an ownerless row', async () => {
-    await renderRows([other({ capabilities: { role: 'reviewer', canEdit: false, ownerUnknown: true } })]);
+    await renderRows([other({ capabilities: { role: 'commenter', canEdit: false, ownerUnknown: true } })]);
     expect(screen.getByRole('img', { name: 'Unknown owner' })).toBeInTheDocument();
     expect(rowOf('Ops Console').getAttribute('title')).toContain(' · Unknown owner');
   });
@@ -683,7 +683,7 @@ describe('artifacts rail grouping by conversation', () => {
     const THREE = 'grid-cols-[14px_minmax(0,1fr)_auto]';
     const OTHER_PROJECT = { id: 'proj-2', name: 'other', path: '/proj2' };
     const colleague = art('Colleague', 'conv-9', 1);
-    colleague.capabilities = { role: 'reviewer', canEdit: false };
+    colleague.capabilities = { role: 'commenter', canEdit: false };
     const { rerender } = await renderList([colleague]);
     expect(screen.getByText('Colleague').closest('[role="button"]').className).toContain(FOUR);
 

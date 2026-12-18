@@ -22,7 +22,9 @@ import {
   isDeletable, pageGroup, readPage, readRelativeLinkPage, type PageDetail, type PageSummary, type WrittenVersion,
 } from './pages';
 import { usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
+import { LibraryImageContext } from './pageImages';
 import { LibraryReader, readerTopLine, type LibraryPageText } from './LibraryReader';
+import { usePageImages } from './usePageImages';
 import {
   claimPageEdit, finishPageEdit, holdsPageEditClaim, holdsRestorableDraft, PageEditSession, releasePageEdit,
   type PageEditHandle, type PageEditView,
@@ -331,6 +333,9 @@ function Description({
   const pageBody = page?.body_markdown;
   const labeledBody = useMemo(() => pageBody === undefined || !blockLabels ? null : labelBlocks(pageBody, blockLabels), [pageBody, blockLabels]);
   const lineLabels = useMemo(() => pageBody === undefined || !blockLabels ? null : blockLabelLines(pageBody, blockLabels), [pageBody, blockLabels]);
+  /* The note's images, read as the Library reader reads a page's, so an
+     image pasted or dropped into the description shows. */
+  const pageImages = usePageImages(pageId, page?.path, pageBody ?? '', page?.version);
   const box = useRef<HTMLElement>(null);
   const headingId = useId();
   const links = useRef<AbortController | null>(null);
@@ -434,8 +439,10 @@ function Description({
               <div className={diff ? 'hidden' : fills ? 'flex min-h-32 flex-1 flex-col' : 'flex min-h-32 max-h-[60vh] flex-col'}>{edit.body}</div>
               <StatusRegion lines={edit.afterBody} />
             </> : !diff && (page
-              ? onOpenPage ? <MarkdownContent text={labeledBody ?? page.body_markdown} reader readerPageId={pageId} onLibraryLink={openNoteLink}
-                lineLabels={lineLabels} />
+              ? onOpenPage ? <LibraryImageContext.Provider value={pageImages}>
+                <MarkdownContent text={labeledBody ?? page.body_markdown} reader readerPageId={pageId} onLibraryLink={openNoteLink}
+                  lineLabels={lineLabels} />
+              </LibraryImageContext.Provider>
                 : <p className="m-0 whitespace-pre-wrap break-words select-text">{page.body_markdown}</p>
               : !error && <span role="status">{t('loading')}</span>)}
             {diff && <VersionDiff pageId={pageId} {...diff} agent={null} writerSessionId={null}
@@ -458,7 +465,7 @@ function Description({
     </div>;
   }
   const body = editing ? <PageEditSession page={editing.page} headVersion={page?.version ?? editing.page.version}
-    agent={null} writerSessionId={null} connected={connected} focusOnOpen={editing.focus} visible={visible}
+    agent={null} writerSessionId={null} connected={connected} focusOnOpen={editing.focus} visible={visible} takesImages="note"
     handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={showReader}>{layout}</PageEditSession> : layout(null);
   if (!frame) return body;
   /* The host's card draws in Read and in Edit alike, so switching keeps it
@@ -1079,7 +1086,7 @@ export function LibraryPage({
   return editing
     ? <PageEditSession page={editing.page} headVersion={summary.head_version} agent={agent || null}
       writerSessionId={summary.writer_session_id} connected={connected} visible={visible} focusOnOpen={editing.focus}
-      initialLine={editing.line} pastesImages handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page)}>
+      initialLine={editing.line} takesImages="page" handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page)}>
       {layout}</PageEditSession>
     : layout(null);
 }

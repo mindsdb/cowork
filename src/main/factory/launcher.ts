@@ -456,6 +456,8 @@ export interface TypingTerminal extends TypingTarget {
   planGoCommand(): string | null;
   /* Cowork submitted that command, so a later approval types none. */
   planGoTyped(): void;
+  /* HostedTab.readFolders. */
+  readFolders(): readonly string[];
   /* Calls `onKey` with each key in this tab from Cowork's next Enter on,
      its time, kind and, for a key that may take Cowork's message back into
      the input, the screen right before it (redirects.ts's watchTakeBack).
@@ -806,6 +808,12 @@ interface HostedTab {
      approves its plan (codexPermissionsCommand), until Cowork types it
      before the approval's line. Unset for every other tab. */
   planGo?: string;
+  /* The folders the go's or the relaunch's answer names for the agent to
+     read and never write (GoCheckPick.read_folders): the project's Library
+     `images/`. A Chat send types an image's quoted path in one of them as a
+     paste (TypingTerminal.readFolders). Empty for a Codex tab, which takes
+     each send as one paste whole (terminal-typing.ts). */
+  readonly readFolders: readonly string[];
 }
 
 /* Why a tab's process ends. `alone`: it exited, or its host went, without
@@ -842,6 +850,8 @@ interface TabSpawn {
   readonly afterTrust?: StartAgainIntent;
   /* HostedTab.planGo. */
   readonly planGo?: string;
+  /* HostedTab.readFolders; none for a Codex tab. */
+  readonly readFolders?: readonly string[];
 }
 
 /* What the session folder's settings.json and files carry for a spawn. */
@@ -866,6 +876,8 @@ interface SessionFilesRequest {
   /* Claude Code's memory folder the go or relaunch answer names, or null
      for none. */
   readonly autoMemoryDirectory: string | null;
+  /* The folders the agent reads and never writes, as the answer names them. */
+  readonly readFolders: readonly string[];
   readonly pluginSkills: readonly PluginSkill[];
   /* The answer's ask_first. */
   readonly askFirst: boolean;
@@ -1834,6 +1846,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       autoMemoryDirectory: reachesConfig ? null : memoryFolder,
       askFirst: request.askFirst,
       editRules: await worktreeEditRules(request.approvedWorktrees),
+      readFolders: request.readFolders,
     });
     return {
       telemetry,
@@ -2121,6 +2134,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       editorModeRequest: spawn.editorModeRequest, coworkWrites: Promise.resolve(), restores: new Map(),
       cliPath: spawn.cliPath, env: processEnv, spawnedAt, announce: spawn.announce, afterTrust: spawn.afterTrust,
       ...(spawn.planGo !== undefined && { planGo: spawn.planGo }),
+      readFolders: spawn.readFolders ?? [],
     };
     deps.redirects.forget(sessionId);
     deps.redirects.resize(sessionId, INITIAL_COLS);
@@ -2512,6 +2526,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           sessionId, accountHome, folder, env: agentEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
           startMode: permissionMode, ultracode: args.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
           autoMemoryDirectory: answer.auto_memory_directory,
+          readFolders: answer.read_folders,
           pluginSkills,
           askFirst: answer.ask_first === true,
           approvedWorktrees: answer.plan_approved === true ? writerWorktrees(working.path, working.worktreeId, extraDirs) : [],
@@ -2524,7 +2539,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           scope, askId, openedSeq, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
           cliPath: launch.cliPath, args: args.args, env: withSessionFolder(tabEnv, folder), visible: true, announce: true,
           assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
-          forked: (host) => { pendingHost = host; },
+          forked: (host) => { pendingHost = host; }, readFolders: answer.read_folders,
           info: {
             sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
             ...(answer.launch_mode && { launchMode: answer.launch_mode }), cliVersion: preflight.harnessVersion, model: answer.model,
@@ -3295,6 +3310,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         sessionId, accountHome, folder, env: withPorts.env, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
         startMode: permissionMode, ultracode: built.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
         autoMemoryDirectory: answer.auto_memory_directory,
+        readFolders: answer.read_folders,
         pluginSkills,
         askFirst: answer.ask_first,
         approvedWorktrees: answer.plan_approved && (intent === 'restore' || intent === 'resume')
@@ -3314,7 +3330,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         args: built.args,
         env: withSessionFolder(tabEnv, folder), visible: answer.tab_open,
         announce: options.announce, assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
-        forked: (host) => { pendingHost = host; },
+        forked: (host) => { pendingHost = host; }, readFolders: answer.read_folders,
         info: {
           sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
           launchMode: answer.launch_mode, cliVersion: preflight.harnessVersion, model: answer.model, effort, ultracode: answer.ultracode,
@@ -3687,6 +3703,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         },
         planGoCommand: () => tab.planGo ?? null,
         planGoTyped() { delete tab.planGo; },
+        readFolders: () => tab.readFolders,
         promptInput: (context) => deps.redirects.promptInput(sessionId, { ...context, permissionMode: tab.info.permissionMode }),
         keyAgeMs: () => deps.redirects.keyAgeMs(sessionId),
         watchTakeBack: (onKey) => deps.redirects.watchTakeBack(sessionId, onKey),

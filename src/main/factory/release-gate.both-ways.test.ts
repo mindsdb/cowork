@@ -226,6 +226,7 @@ class GridTerminal implements TypingTerminal {
   running() { return true; }
   planGoCommand() { return null; }
   planGoTyped() {}
+  readFolders(): readonly string[] { return []; }
   inputMark() { return 0; }
   typedSince() { return false; }
   stoppedSince() { return false; }

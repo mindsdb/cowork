@@ -15,6 +15,7 @@ import { CodeCommandPalette, useCodePaletteItems, type CodePaletteItem } from '.
 import { MentionMenu } from './ComposerMenus';
 import { useComposerDraft } from './composerDrafts';
 import { taskNeverStarted } from './composerNotices';
+import { PERMISSION_LABELS } from './permissions';
 import { PermissionSelect } from './PermissionSelect';
 import { isActiveStatus } from './presentation';
 import { mergeReferences, PromptReferenceChips, referencesFromFiles } from './PromptReferences';
@@ -59,6 +60,7 @@ function sameComposerProps(left: CodeComposerProps, right: CodeComposerProps): b
     && left.session.engine_id === right.session.engine_id
     && left.session.project_id === right.session.project_id
     && left.session.permission_mode === right.session.permission_mode
+    && left.session.next_permission_mode === right.session.next_permission_mode
     && left.session.pending_question?.id === right.session.pending_question?.id
     && left.session.pending_approval?.id === right.session.pending_approval?.id
     && left.session.task_mode === right.session.task_mode
@@ -112,6 +114,8 @@ export const CodeComposer = memo(function CodeComposer({
   useFitTextarea(textareaRef, prompt);
   const historyDraftRef = useRef('');
   const active = isActiveStatus(session.status);
+  // On this computer a change during a turn is kept for the next one; another computer takes none.
+  const permissionsLocked = active && session.computer_is_local === false;
   const canPlan = supportsPlanning && !!onModeSend;
   // Capability refreshes must not turn an explicit Plan draft into Build.
   const mode = !active ? draftMode ?? session.task_mode ?? 'build' : session.task_mode ?? 'build';
@@ -390,6 +394,14 @@ export const CodeComposer = memo(function CodeComposer({
         />
         {referenceError && <div className="code-reference-error" role="alert">{referenceError}</div>}
         {modeHint && <div className="code-composer__mode-status" role="status">{modeHint}</div>}
+        {active && session.next_permission_mode && (
+          <div className="code-composer__mode-status" role="status">
+            {t('composer.pendingPermission', {
+              current: PERMISSION_LABELS[session.permission_mode],
+              next: PERMISSION_LABELS[session.next_permission_mode],
+            })}
+          </div>
+        )}
         <div className="code-composer__actions">
           <input
             ref={fileInputRef}
@@ -408,11 +420,10 @@ export const CodeComposer = memo(function CodeComposer({
             onPlanChange={canPlan || draftMode !== undefined ? enabled => updateDraft({ taskMode: enabled ? 'plan' : 'build' }) : undefined} />
           {mode === 'plan' && <span className="code-composer__permission-label">{t('composer.whenBuilding')}</span>}
           <PermissionSelect
-            value={session.permission_mode}
+            value={session.next_permission_mode || session.permission_mode}
             onValueChange={(value) => void onPermissionChange?.(value)}
-            // The server rejects task-control changes mid-turn.
-            disabled={busy || active || !onPermissionChange}
-            disabledReason={active ? t('composer.permissionsLocked') : undefined}
+            disabled={busy || permissionsLocked || !onPermissionChange}
+            disabledReason={permissionsLocked ? t('composer.permissionsLocked') : undefined}
           />
           <span className="code-composer__actions-spacer" aria-hidden="true" />
           <div className="code-composer__delivery">

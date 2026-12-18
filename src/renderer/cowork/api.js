@@ -2115,6 +2115,21 @@ export async function updateOrgAppearance(payload) {
 }
 
 /**
+ * Anton's style catalog for the Branding page's house style and allowed
+ * styles: `[{ slug, name, family, tier, page_kinds, one_line }]`. Any
+ * signed-in user may read it. [] when the server has no such route, its anton
+ * has no catalog, or the read fails, so the page leaves those controls out.
+ */
+export async function fetchStyles() {
+  try {
+    const data = await req('/styles', { timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * The signed-in account's open deletion request, `{ requestedAt, deleteBy }`,
  * or null. The server answers 404 both when there is no open request and when
  * there is no MindsHub account behind it (a desktop on its local server), so
@@ -2681,17 +2696,18 @@ export async function deleteSkill(label) {
   return req(`/skills/${encodeURIComponent(label)}`, { method: 'DELETE' });
 }
 
-/* Makes the caller's own version of a Factory built-in under the same name.
-   `form` 'thin' follows the built-in and lists only the caller's changes, so
-   its `declarative` starts with lib/skillAdaptContract's ADAPT_THIN_HEADER
-   (the server answers 422 otherwise); 'copy' holds the whole text. Answers
-   the caller's new skill.
+/* Makes the caller's own version of a Factory built-in under the same name,
+   or with `teamItemId`, of that team library item's skill, whose name is
+   `label`. `form` 'thin' follows what it adapts and lists only the caller's
+   changes, so its `declarative` starts with lib/skillAdaptContract's
+   adaptThinHeader (the server answers 422 otherwise); 'copy' holds the
+   whole text. Answers the caller's new skill.
    @param {string} label
    @param {import('./lib/skillsStore').SkillAdaptRequest} body */
-export async function adaptSkill(label, { form, declarative, factoryAgents, factoryRequires }) {
+export async function adaptSkill(label, { form, declarative, factoryAgents, factoryRequires, teamItemId }) {
   return req(`/skills/${encodeURIComponent(label)}/adapt`, {
     method: 'POST',
-    body: JSON.stringify({ form, declarative, factoryAgents, factoryRequires }),
+    body: JSON.stringify({ form, declarative, factoryAgents, factoryRequires, teamItemId }),
   });
 }
 

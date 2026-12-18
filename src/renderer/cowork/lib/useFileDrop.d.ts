@@ -13,6 +13,10 @@ export function useFileDrop(options?: { onFiles?: (files: File[]) => void; disab
   dropHandlers: FileDropHandlers;
 };
 
+/** A paste's clipboard files, or a drop's: directories skipped, deduped by name and size. */
 export function extractClipboardFiles(clipboardData: DataTransfer | null | undefined): File[];
+
+/** Whether a drag carries files (its `types` include `Files`), not text or an element. */
+export function dragHasFiles(event: { dataTransfer?: DataTransfer | null } | null | undefined): boolean;
 
 export const FileDropOverlay: NamedExoticComponent<{ active: boolean; label: string; busy?: boolean; error?: string }>;

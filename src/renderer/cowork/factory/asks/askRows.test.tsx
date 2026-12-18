@@ -108,25 +108,78 @@ describe('open asks as rows', () => {
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false },
   });
 
-  /* Sign off adds Plan's whole draft to the work item's description, and
-     a row shows only the draft's one line, so the row offers Details alone,
-     where the draft shows and Sign off waits. Build's sign-off adds nothing
-     to the description, and its row keeps Sign off. */
-  it("offers no Sign off on the row of Plan's draft, so the user signs off in Details, and keeps it on Build's", async () => {
+  /* Sign off adds Plan's whole draft to the work item's description, and a
+     row shows only the draft's one line. So the row's primary, Review and
+     sign off, opens Details on the draft with Sign off focused, and only
+     Sign off there sends. Build's sign-off adds nothing to the description,
+     and its row keeps Sign off. */
+  it("opens Plan's draft from the row's Review and sign off with Sign off focused, and signs off only from Details", async () => {
     const build = ask('build', { kind: 'sign_off', session_id: 'build-1', work_item_id: 'wi_1', opened_seq: 17, agent_name: 'Build',
       summary: 'Review the parser change.', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } });
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
     render(rows([planDraft(), build], onAnswer));
     const row = askRow(/Add retry to the sync job$/);
-    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Details']);
-    /* ⌘↵ on the row signs nothing off either. */
-    fireEvent.keyDown(row, { key: 'Enter', metaKey: true });
-    expect(onAnswer).not.toHaveBeenCalled();
-    expect(within(askRow(/Review the parser change\.$/)).getByRole('button', { name: 'Sign off' })).toBeEnabled();
-    const details = await openDetails(/Add retry to the sync job$/);
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Review and sign off⌘↵', 'Details']);
+    const review = within(row).getByRole('button', { name: 'Review and sign off' });
+    expect(review).toHaveClass('primary');
+    expect(within(row).getByRole('button', { name: /^Details / })).not.toHaveClass('primary');
+
+    /* The click opens the draft and sends nothing. */
+    fireEvent.click(review);
+    const details = within(await screen.findByRole('dialog'));
     expect(screen.getByRole('dialog')).toHaveTextContent('The sync job fails on the first 503.');
-    fireEvent.click(details.getByRole('button', { name: 'Sign off' }));
+    const signOff = details.getByRole('button', { name: 'Sign off' });
+    await waitFor(() => expect(signOff).toHaveFocus());
+    expect(onAnswer).not.toHaveBeenCalled();
+
+    /* ⌘↵ on the focused Sign off sends one sign-off. */
+    fireEvent.keyDown(signOff, { key: 'Enter', metaKey: true });
     await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('draft', { decision: 'sign_off', opened_seq: 16 }));
+  });
+
+  it("opens Plan's draft on ⌘↵ on its row and sends nothing, while ⌘↵ on Build's row still signs off", async () => {
+    const build = ask('build', { kind: 'sign_off', session_id: 'build-1', work_item_id: 'wi_1', opened_seq: 17, agent_name: 'Build',
+      summary: 'Review the parser change.', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } });
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+    render(rows([planDraft(), build], onAnswer));
+    fireEvent.keyDown(askRow(/Add retry to the sync job$/), { key: 'Enter', metaKey: true });
+    const details = within(await screen.findByRole('dialog'));
+    await waitFor(() => expect(details.getByRole('button', { name: 'Sign off' })).toHaveFocus());
+    expect(onAnswer).not.toHaveBeenCalled();
+    await closeDetails();
+    const buildRow = askRow(/Review the parser change\.$/);
+    expect(within(buildRow).getByRole('button', { name: 'Sign off' })).toHaveClass('primary');
+    fireEvent.keyDown(buildRow, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('build', { decision: 'sign_off', opened_seq: 17 }));
+  });
+
+  /* Details opened from the row's own Details button keeps Modal's first
+     focus, so only Review and sign off moves the focus to Sign off. */
+  it("leaves Details' first focus alone when Plan's draft opens from Details", async () => {
+    render(rows([planDraft()]));
+    const details = await openDetails(/Add retry to the sync job$/);
+    await waitFor(() => expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement));
+    expect(details.getByRole('button', { name: 'Sign off' })).not.toHaveFocus();
+  });
+
+  /* A Factory agent's question and a page's question take their answer in
+     Details alone, so their row's primary, Answer, opens it. */
+  it.each([
+    ['a Factory agent\'s question', ask('q', { kind: 'question', source: 'mcp', session_id: 'build-1', work_item_id: 'wi_1', summary: 'Which side?',
+      questions: [{ text: 'Which side?', options: [], multi_select: false, is_other: true }] }), /Which side\?$/],
+    ['a page question', ask('page', { kind: 'question', session_id: 'build-1', work_item_id: 'wi_1', answerable_in: ['inbox'],
+      summary: 'Ship both together?', questions: [{ text: 'Ship both together?', options: [], multi_select: false, is_other: true }],
+      page_id: 'pg_plan', line: 9, item_key: 'q1', page_title: 'Release plan' }), /Ship both together\?$/],
+  ])('gives %s a primary Answer on its row that opens Details and sends nothing', async (_name, question, line) => {
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+    render(rows([question], onAnswer));
+    const row = askRow(line);
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Answer', 'Details']);
+    const answer = within(row).getByRole('button', { name: 'Answer' });
+    expect(answer).toHaveClass('primary');
+    fireEvent.click(answer);
+    expect(await screen.findByRole('dialog')).toHaveTextContent(question.summary);
+    expect(onAnswer).not.toHaveBeenCalled();
   });
 
   /* The sidecar refuses Plan's Sign off while the work item's description

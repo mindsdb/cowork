@@ -113,7 +113,8 @@ describe('the finalize IPC handler places the sidecar before it selects an organ
   });
 
   it('waits on placeSidecarOnCurrentAccountRoot, not the boolean guard that refuses a start in flight', () => {
-    expect(placement).toContain('await placeSidecarOnCurrentAccountRoot()');
+    // Awaited through the slow-step log, which times the step and passes its answer through.
+    expect(placement).toMatch(/await logIfSlow\('[a-z_]+', \(\) => placeSidecarOnCurrentAccountRoot\(\)\)/);
     expect(placement).not.toContain('ensureSidecarOnCurrentAccountRoot');
   });
 

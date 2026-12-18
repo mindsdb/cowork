@@ -331,6 +331,8 @@ describe('the type IPC', () => {
     ]);
     expect(h.typing.texts).toEqual([expect.objectContaining({
       recordId: RECORD_1, sessionId: SESSION, text: 'run the tests again', harness: 'claude_code', writerState: 'idle', sendAnyway: false, target: TARGET,
+      /* The Chat box's image paths go in as pastes (withImagePathsPasted). */
+      pastesImagePaths: true,
     })]);
     expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
   });

@@ -53,7 +53,7 @@ vi.mock('./views/ProjectsView', () => ({
       {(projects || []).map((project) => (
         <span key={project.id}>Project: {project.name}</span>
       ))}
-      {selectedProject?.shared && <button onClick={(event) => {
+      {(selectedProject?.shared || selectedProject?.capabilities?.canRun === false) && <button onClick={(event) => {
         const button = event.currentTarget;
         onSendInProject('Run', { project: selectedProject }).catch((error) => { button.textContent = error.message; });
       }}>Attempt recipient send</button>}
@@ -141,6 +141,24 @@ describe('the projects route on a cold load', () => {
     await user.click(screen.getByRole('button', { name: /New task/ }));
     await screen.findByText(`Runnable: ${general.id}`);
     expect(screen.queryByText('Runnable: shared-id')).not.toBeInTheDocument();
+  });
+
+  // A project shared with the caller as a viewer (ENG-5283): theirs to read,
+  // not to run tasks in.
+  it("refuses sends in a project the caller may only view, and leaves it out of the home picker", async () => {
+    const user = userEvent.setup();
+    const viewing = { id: 'viewing-id', name: 'planning', path: '/p', capabilities: { canRun: false, canWriteFiles: false } };
+    spies.fetchProjects.mockResolvedValue([general, viewing]);
+    window.history.replaceState(null, '', '/projects/viewing-id');
+    render(<App />);
+    await screen.findByText('Selected project: planning');
+    const healthCalls = spies.fetchHealth.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: 'Attempt recipient send' }));
+    await screen.findByText('Only the owner can run tasks in this shared project.');
+    expect(spies.fetchHealth.mock.calls.length).toBe(healthCalls);
+    await user.click(screen.getByRole('button', { name: /New task/ }));
+    await screen.findByText(`Runnable: ${general.id}`);
+    expect(screen.queryByText('Runnable: viewing-id')).not.toBeInTheDocument();
   });
 
   it('never hands a shared project to the Drive picker, so Drive files are not tagged with it', async () => {

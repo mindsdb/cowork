@@ -284,5 +284,8 @@
     "replaces": "Replaces {agent}’s row",
     "reconnecting": "{agent} starts once Cowork reconnects. Try again then.",
     "endAndRunAgain": "End and run again"
+  },
+  "terminalImage": {
+    "pathRefused": "The image was saved, but its folder’s path holds a character that can’t be typed, so it wasn’t added."
   }
 }

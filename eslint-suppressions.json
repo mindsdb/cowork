@@ -124,16 +124,6 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/components/artifact/publish/PublishMenu.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "src/renderer/cowork/components/artifact/publish/SharedWithMenu.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/artifact/publish/usePublish.js": {
     "react-hooks/exhaustive-deps": {
       "count": 1

@@ -37,9 +37,9 @@ const FETCHED = '8c04d7e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7';
 
 /* factory-skills after the check on open found an update. */
 export const FACTORY_SKILLS_SOURCE: SkillLibrarySource = {
-  id: 'src_3f9a1c2e', name: 'factory-skills', repository: 'https://github.com/northwind/factory-skills', branch: 'main',
+  id: 'src_3f9a1c2e', name: 'factory-skills', kind: 'git', repository: 'https://github.com/northwind/factory-skills', branch: 'main',
   current_revision: APPLIED, available_revision: FETCHED, update_available: true, last_checked_at: '2026-12-13T09:00:00Z',
-  item_count: 2, enabled_project_count: 1, diff: ' kickoff-ticket/SKILL.md | 5 +++--', error: null,
+  item_count: 4, enabled_project_count: 1, diff: ' kickoff-ticket/SKILL.md | 5 +++--', error: null,
 };
 
 /* A team skill from factory-skills, as auth's kickoff-ticket wins, at
@@ -68,10 +68,13 @@ function layersFor(projectId: string | null): FactorySkillLayers {
   return { ...SCENARIO_LAYERS, projects: SCENARIO_LAYERS.projects.filter((project) => project.project_id === projectId) };
 }
 
-function teamItem(name: string, description: string, enabledIn: readonly string[]): SkillLibraryItem {
+function teamItem(
+  name: string, description: string, enabledIn: readonly string[],
+  kind: SkillLibraryItem['kind'] = 'skill', path = `${name}/SKILL.md`,
+): SkillLibraryItem {
   return {
-    id: `${FACTORY_SKILLS_SOURCE.id}:${name}/SKILL.md`, kind: 'skill', name, description, origin: 'team',
-    source_id: FACTORY_SKILLS_SOURCE.id, source_name: FACTORY_SKILLS_SOURCE.name, path: `${name}/SKILL.md`,
+    id: `${FACTORY_SKILLS_SOURCE.id}:${path}`, kind, name, description, origin: 'team',
+    source_id: FACTORY_SKILLS_SOURCE.id, source_name: FACTORY_SKILLS_SOURCE.name, path,
     enabled: enabledIn.length > 0, enabled_project_ids: [...enabledIn],
   };
 }
@@ -79,11 +82,18 @@ function teamItem(name: string, description: string, enabledIn: readonly string[
 const KICKOFF_DESCRIPTION = 'Build a planned work item in its own worktree, commit as it goes, open the PR, and report what changed.';
 export const KICKOFF_ITEM = teamItem('kickoff-ticket', KICKOFF_DESCRIPTION, [AUTH_PROJECT_ID]);
 const RELEASE_NOTES_ITEM = teamItem('release-notes', 'Draft the release notes from the merged PRs since the last tag.', []);
+/* The source's instructions file and a CI workflow (ENG-5717): Factory's Team
+   sources lists the first with its kind, and leaves the workflow out. */
+const AGENTS_ITEM = teamItem('AGENTS.md', '', [AUTH_PROJECT_ID], 'instructions', 'AGENTS.md');
+const LINT_ITEM = teamItem('lint', '', [], 'workflow', '.github/workflows/lint.yml');
 
-/* auth's saved switches: kickoff-ticket on, release-notes off. */
-export const AUTH_SKILL_SOURCES = [{ source_id: FACTORY_SKILLS_SOURCE.id, enabled_paths: [KICKOFF_ITEM.path] }];
+/* auth's saved switches: kickoff-ticket and AGENTS.md on, release-notes off,
+   so factory-skills' own switch shows mixed. */
+export const AUTH_SKILL_SOURCES = [{ source_id: FACTORY_SKILLS_SOURCE.id, enabled_paths: [KICKOFF_ITEM.path, AGENTS_ITEM.path] }];
 
-const LIBRARY: SkillLibraryPage = { sources: [FACTORY_SKILLS_SOURCE], items: [KICKOFF_ITEM, RELEASE_NOTES_ITEM] };
+export const LIBRARY: SkillLibraryPage = {
+  sources: [FACTORY_SKILLS_SOURCE], items: [KICKOFF_ITEM, RELEASE_NOTES_ITEM, AGENTS_ITEM, LINT_ITEM],
+};
 
 const KICKOFF_DOCUMENT: SkillLibraryDocument = {
   item: KICKOFF_ITEM, files: [KICKOFF_ITEM.path], selected_path: KICKOFF_ITEM.path,

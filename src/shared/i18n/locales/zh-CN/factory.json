@@ -402,7 +402,8 @@
       "startOff": "无法开始",
       "error": "错误",
       "retry": "重试",
-      "answer": "答复"
+      "answer": "答复",
+      "reviewSignOff": "审阅并签核"
     },
     "details": {
       "handoff": "交接",
@@ -921,6 +922,7 @@
         "team_sources_unreadable": "Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源。"
       },
       "skillInProject": "{project} 中的 {skill}",
+      "allInProject": "{project} 中 {source} 的所有项目",
       "add": "添加来源",
       "addTitle": "添加来源",
       "addLead": "包含团队技能的 Git 仓库，或这台电脑上的 Git 文件夹。添加后，每个项目都可以开启其中的技能。",
@@ -2090,7 +2092,9 @@
       "yoursInProjects": "我的 · {projects}",
       "replacedByYours": "已被你的版本替换",
       "replacedByManaged": "已被你所在组织的版本替换",
-      "openYours": "打开你的版本"
+      "openYours": "打开你的版本",
+      "replacedByTeam": "在 {project} 中已被 {source} 替换",
+      "openTeams": "打开团队版本"
     },
     "startLine": "{layer, select, yours {{agent} 运行你的 {skill}（替换内置版本）。} team {{agent} 运行团队的 {skill}（替换内置版本）。} other {{agent} 运行你所在组织的 {skill}（替换内置版本）。}}",
     "readerSource": "{skill} · {label}"
@@ -2164,7 +2168,6 @@
     "trigger": "项目：{name}。切换项目",
     "triggerElsewhere": "项目：{name}。其他项目中有 {count, plural, other {# 个请求}}在等待。切换项目",
     "needsYou": "{count, plural, other {# 个请求需要你处理}}",
-    "projectSettings": "{name} 设置",
-    "settings": "设置"
+    "projectSettings": "项目设置"
   }
 }

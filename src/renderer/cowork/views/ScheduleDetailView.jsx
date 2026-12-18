@@ -164,6 +164,7 @@ export default function ScheduleDetailView({
 
   const [showAll, setShowAll] = useState(false);
   const finished = useMemo(() => runs.filter((r) => r.status !== 'running'), [runs]);
+  const partial = finished.filter((r) => r.outcome === 'partial_refusal').length;
   const succeeded = finished.filter((r) => r.status === 'success').length;
 
   if (!task) {
@@ -262,7 +263,9 @@ export default function ScheduleDetailView({
             {finished.length > 0 && (
               <>
                 <span aria-hidden className="text-ink-4">·</span>
-                <span>{t('scheduleDetail.succeededCount', { succeeded, total: finished.length })}</span>
+                <span>{partial
+                  ? t('scheduleDetail.completionBreakdown', { complete: succeeded - partial, partial, total: finished.length })
+                  : t('scheduleDetail.succeededCount', { succeeded, total: finished.length })}</span>
               </>
             )}
           </div>
@@ -297,7 +300,11 @@ export default function ScheduleDetailView({
           {shown.map((run) => {
             const status = (run.status === 'failed' && STOPPED_SHORT[run.outcome])
               || RUN_STATUS[run.status] || RUN_STATUS.cancelled;
-            const look = { tone: status.tone, label: t(`scheduleDetail.runStatus.${status.key}`) };
+            const refusal = run.outcome === 'partial_refusal' ? 'partialRefusal'
+              : run.outcome === 'task_refused' ? 'taskRefused' : null;
+            const look = refusal
+              ? { tone: 'warning', label: t(`scheduleStatus.${refusal}`) }
+              : { tone: status.tone, label: t(`scheduleDetail.runStatus.${status.key}`) };
             const reason = run.status === 'failed' ? (run.error || null) : null;
             const when = absoluteTime(run.startedAt);
             return (

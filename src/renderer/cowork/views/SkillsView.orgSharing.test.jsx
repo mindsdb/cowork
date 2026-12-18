@@ -85,15 +85,22 @@ async function renderPage(skills, capabilities = { enabled: true, canShareSkills
 const section = (name) => screen.queryByRole('region', { name });
 const RECIPIENTS = 'Add teams or people';
 async function pickSpecificTeam(user, dialog, team = /Platform/) {
-  await user.click(within(dialog).getByRole('radio', { name: /^Specific teams and people/ }));
   await user.click(within(dialog).getByRole('combobox', { name: RECIPIENTS }));
   // The suggestions float over the page, outside the dialog.
   await user.click(await screen.findByRole('option', { name: team }));
 }
 async function pickSpecificPerson(user, dialog, query, person) {
-  await user.click(within(dialog).getByRole('radio', { name: /^Specific teams and people/ }));
   await user.type(within(dialog).getByRole('combobox', { name: RECIPIENTS }), query);
   await user.click(await screen.findByRole('option', { name: person }));
+}
+/* General access is a dropdown: Restricted, or Anyone at ‹org›. */
+async function pickGeneralAccess(user, dialog, name) {
+  await user.click(within(dialog).getByRole('combobox', { name: 'General access' }));
+  await user.click(await screen.findByRole('option', { name }));
+}
+/* The skill's settings (always on) sit behind the dialog's gear. */
+async function openSettings(user, dialog) {
+  await user.click(within(dialog).getByTestId('share-advanced-toggle'));
 }
 
 const ACME = { id: 'org-acme', name: 'acme', displayName: 'Acme', isPersonal: false };
@@ -446,9 +453,12 @@ describe('SkillsView with sharing in MindsHub mode', () => {
       await user.click(screen.getByText('team-playbook'));
       await user.click(screen.getByRole('button', { name: 'Shared' }));
       const dialog = await screen.findByRole('dialog');
-      expect(within(dialog).queryByRole('radio')).toBeNull();
+      // Read only: who it reaches is its owner's to change.
+      expect(within(dialog).queryByRole('combobox', { name: RECIPIENTS })).toBeNull();
+      expect(within(dialog).queryByRole('button', { name: /^Remove/ })).toBeNull();
+      await openSettings(user, dialog);
+      // Saves as it flips.
       await user.click(within(dialog).getByRole('switch', { name: 'Always include in every task' }));
-      await user.click(within(dialog).getByRole('button', { name: 'Update' }));
 
       await waitFor(() => expect(api.setSkillAccess).toHaveBeenCalledWith('team-playbook', { always_on: true }));
       // Who can use it did not change, so the toast doesn't say it did.
@@ -468,8 +478,8 @@ describe('SkillsView with sharing in MindsHub mode', () => {
       await user.click(screen.getByText('team-playbook'));
       await user.click(screen.getByRole('button', { name: 'Shared' }));
       const dialog = await screen.findByRole('dialog');
+      await openSettings(user, dialog);
       await user.click(within(dialog).getByRole('switch', { name: 'Always include in every task' }));
-      await user.click(within(dialog).getByRole('button', { name: 'Update' }));
 
       await waitFor(() => expect(api.setSkillAccess).toHaveBeenCalledWith('team-playbook', { always_on: false }));
       await waitFor(() => expect(toast.add).toHaveBeenCalledWith({
@@ -499,11 +509,12 @@ describe('SkillsView with sharing in MindsHub mode', () => {
     await user.click(screen.getByText('weekly-report'));
     await user.click(screen.getByRole('button', { name: 'Shared' }));
     const dialog = await screen.findByRole('dialog');
+    await openSettings(user, dialog);
     await user.click(within(dialog).getByRole('switch', { name: 'Always include in every task' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Update' }));
 
     await waitFor(() => expect(api.setSkillAccess).toHaveBeenCalledWith('weekly-report', {
       org_allowed: false, allowed_team_ids: ['t-platform'], allowed_user_ids: [], always_on: true,
+      roles: { 'team:t-platform': 'viewer' },
     }));
     await waitFor(() => expect(toast.add).toHaveBeenCalledWith({
       title: 'Anton will include weekly-report in every task.', type: 'success',
@@ -528,16 +539,18 @@ describe('SkillsView with sharing in MindsHub mode', () => {
     await user.click(screen.getByText('weekly-report'));
     expect(screen.queryByText(/Shared by me@acme.com/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Shared' }));
-    const dialog = await screen.findByRole('dialog');
-    // An anchored dropdown, not a modal.
-    expect(within(dialog).getByText('Who can use this skill')).toBeInTheDocument();
-    // Shared with a team: Specific, with its pill.
-    expect(within(dialog).getByRole('radio', { name: /^Specific teams and people/ })).toHaveAttribute('aria-checked', 'true');
-    await user.click(within(dialog).getByRole('radio', { name: /^Only me/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Share weekly-report' });
+    // Shared with a team: its row, as a viewer ("Can use").
+    expect(await within(dialog).findByText('Platform')).toBeInTheDocument();
+    expect(within(dialog).getByRole('combobox', { name: 'Role for Platform' })).toHaveTextContent('Can use');
     const loads = api.fetchSkills.mock.calls.length;
-    await user.click(within(dialog).getByRole('button', { name: 'Update' }));
+    // Removing the team saves at once: the skill is its owner's alone again.
+    await user.click(within(dialog).getByRole('button', { name: 'Remove Platform' }));
 
-    await waitFor(() => expect(api.setSkillAccess).toHaveBeenCalledWith('weekly-report', { org_allowed: false, allowed_team_ids: [], allowed_user_ids: [], always_on: false }));
+    await waitFor(() => expect(api.setSkillAccess).toHaveBeenCalledWith('weekly-report', {
+      org_allowed: false, allowed_team_ids: [], allowed_user_ids: [], always_on: false, roles: {},
+    }));
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(toast.add).toHaveBeenCalledWith({ title: 'Updated who can use weekly-report.', type: 'success' });
     expect(api.fetchSkills.mock.calls.length).toBe(loads + 1);
@@ -565,9 +578,11 @@ describe('SkillsView with sharing in MindsHub mode', () => {
     expect(within(row).getByTestId('skill-access-tag')).toHaveTextContent('Only you');
     await user.click(within(row).getByRole('button', { name: 'Share daily-notes' }));
     const dialog = await screen.findByRole('dialog');
-    if (newSection === 'org') await user.click(within(dialog).getByRole('radio', { name: /^Everyone at Acme/ }));
+    if (newSection === 'org') await pickGeneralAccess(user, dialog, 'Anyone at Acme');
     else await pickSpecificTeam(user, dialog);
-    await user.click(within(dialog).getByRole('button', { name: 'Update' }));
+    // Saved as it was picked; the dialog stays until closed.
+    await waitFor(() => expect(api.setSkillAccess).toHaveBeenCalledTimes(1));
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
 
     await waitFor(() => expect(within(screen.getByRole('article', { name: 'daily-notes' })).getByTestId('skill-access-tag')).toHaveTextContent(tag));
     expect(within(section('Yours')).getByText('daily-notes')).toBeInTheDocument();
@@ -715,7 +730,9 @@ describe('SkillsView with sharing in MindsHub mode', () => {
       }
       expect(within(side).getByRole('combobox', { name: 'Project' })).toBeInTheDocument();
       const group = within(side).getByRole('group', { name: 'Who can use it' });
-      expect(within(group).getByRole('radio', { name: /^Only me/ })).toHaveAttribute('aria-checked', 'true');
+      // The Share dialog's fields: only its creator until they add someone.
+      expect(within(group).getByRole('combobox', { name: 'General access' })).toHaveTextContent('Restricted');
+      expect(within(group).getByRole('combobox', { name: RECIPIENTS })).toBeInTheDocument();
       expect(within(main).queryByRole('group', { name: 'Who can use it' })).toBeNull();
       expect(within(dialog).queryByRole('combobox', { name: 'Who can use it' })).toBeNull();
       // Main column first, so a narrow window stacks it above the settings.
@@ -741,8 +758,8 @@ describe('SkillsView with sharing in MindsHub mode', () => {
       const user = userEvent.setup();
       const dialog = await openWriteForm(user);
 
-      expect(within(dialog).getByRole('radio', { name: /^Everyone at Acme/ })).toHaveAttribute('aria-disabled', 'true');
-      expect(within(dialog).getByTestId('org-option-locked')).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('combobox', { name: 'General access' }));
+      expect(await screen.findByRole('option', { name: 'Anyone at Acme' })).toHaveAttribute('aria-disabled', 'true');
     });
 
     it('makes no sharing call for Only me', async () => {
@@ -764,12 +781,14 @@ describe('SkillsView with sharing in MindsHub mode', () => {
       api.setSkillAccess.mockResolvedValue({});
       const dialog = await openWriteForm(user, [mine], ADMIN_CAPS);
 
-      await user.click(within(dialog).getByRole('radio', { name: /^Everyone at Acme/ }));
+      await pickGeneralAccess(user, dialog, 'Anyone at Acme');
+      // Everyone's role is "Can use": changing it takes a permission, not a role.
+      expect(within(dialog).getByTestId('share-org-role')).toHaveTextContent('Can use');
       await user.click(within(dialog).getByRole('switch', { name: 'Always include in every task' }));
       await user.click(within(dialog).getByRole('button', { name: 'Create' }));
 
       await waitFor(() => expect(api.setSkillAccess).toHaveBeenCalledWith(
-        'new-skill-slug', { org_allowed: true, allowed_team_ids: [], allowed_user_ids: [], always_on: true },
+        'new-skill-slug', { org_allowed: true, allowed_team_ids: [], allowed_user_ids: [], always_on: true, roles: { org: 'viewer' } },
       ));
       expect(api.saveSkill.mock.invocationCallOrder[0]).toBeLessThan(api.setSkillAccess.mock.invocationCallOrder[0]);
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -788,7 +807,10 @@ describe('SkillsView with sharing in MindsHub mode', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Create' }));
 
       await waitFor(() => expect(api.setSkillAccess).toHaveBeenCalledWith(
-        'new-skill', { org_allowed: false, allowed_team_ids: ['t-platform'], allowed_user_ids: [], always_on: true },
+        'new-skill', {
+          org_allowed: false, allowed_team_ids: ['t-platform'], allowed_user_ids: [], always_on: true,
+          roles: { 'team:t-platform': 'viewer' },
+        },
       ));
     });
 
@@ -803,7 +825,7 @@ describe('SkillsView with sharing in MindsHub mode', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Create' }));
 
       await waitFor(() => expect(api.setSkillAccess).toHaveBeenCalledWith(
-        'new-skill', { org_allowed: false, allowed_team_ids: [], allowed_user_ids: ['u2'], always_on: false },
+        'new-skill', { org_allowed: false, allowed_team_ids: [], allowed_user_ids: ['u2'], always_on: false, roles: { 'user:u2': 'viewer' } },
       ));
     });
 

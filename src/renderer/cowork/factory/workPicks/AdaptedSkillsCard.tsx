@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 
-import { fetchSkillUpdate } from '../../api';
+import { fetchSkillUpdate, type RefusalError } from '../../api';
 import { DiffPatchView } from '../../code/DiffPatchView';
 import { ResetSkillDialog } from '../../components/SkillAdaptDialogs';
 import Button from '../../components/ui/Button';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
-import { builtinSkillName, canAdaptSkill } from '../../lib/skillAdaptContract';
+import { adaptRefusalKey, builtinSkillName, canAdaptSkill, TEAM_SKILL_GONE_KEY } from '../../lib/skillAdaptContract';
 import {
   keepMySkillAndSync, resetSkillAndSync, useSkills,
   type CoworkSkill, type SkillAdaptation, type SkillAdaptationState, type SkillUpdate,
@@ -50,6 +50,41 @@ function copyFailure(cause: unknown): CopyFailure {
   return 'refused';
 }
 
+/** The refusal's code, as api.js's responseError sets it: the body's code,
+ *  else the X-MindsHub-Error-Code header's. */
+function refusalCode(cause: unknown): string | null {
+  if (!(cause instanceof Error)) return null;
+  const { code, header_code: headerCode } = cause as Partial<RefusalError>;
+  return code ?? headerCode ?? null;
+}
+
+/** The catalog key of an adapt refusal's own sentence (adaptRefusalKey),
+ *  such as a team copy whose source's clone is gone, or null for any other
+ *  failure. The sentences live in the library namespace. */
+function adaptRefusal(cause: unknown): string | null {
+  const key = adaptRefusalKey(refusalCode(cause), refusalStatus(cause));
+  return key === null ? null : `library:${key}`;
+}
+
+/** The sentence of a team copy whose source's clone is gone, as adaptRefusal
+ *  names it. It says to reconnect the source in Project settings. */
+const TEAM_SKILL_GONE = `library:${TEAM_SKILL_GONE_KEY}`;
+
+/** Opens Project settings at Skills, where the person reconnects a team
+ *  source; null where the pane can open none. */
+type OpenProjectSettings = (() => void) | null;
+
+/* Open Project settings after the sentence that says to reconnect the
+   source there, where the pane can open them. */
+function ReconnectButton({ error, onOpenProjectSettings }: { error: string | null; onOpenProjectSettings: OpenProjectSettings }) {
+  const { t } = useTranslation('factory');
+  if (error !== TEAM_SKILL_GONE || !onOpenProjectSettings) return null;
+  return <>
+    {' '}
+    <Button size="xs" onClick={onOpenProjectSettings}>{t('library:skills.team.status.openSettings')}</Button>
+  </>;
+}
+
 /* The update's hunks without the unified diff's `---` and `+++` file lines,
    because the dialog's title already names the one file, SKILL.md. The diff's
    final newline goes too: the diff view would draw it as an empty line. */
@@ -63,9 +98,10 @@ export function hunksOnly(diff: string): string {
 interface ReviewUpdateDialogProps {
   skill: AdaptedSkill;
   busy: boolean;
-  /** The Keep mine write's error, as a factory catalog key. */
+  /** The Keep mine write's error, as a catalog key. */
   writeError: string | null;
   reload: ReloadSkills;
+  onOpenProjectSettings: OpenProjectSettings;
   /** Where focus goes when the dialog goes away. */
   finalFocus: () => boolean | HTMLElement | null;
   onKeep: () => void;
@@ -75,11 +111,16 @@ interface ReviewUpdateDialogProps {
 /* What changed in the built-in since the user's full copy started. The
    server keeps no diff when the version copied is gone, so the built-in's
    text now stands in for it. */
-function ReviewUpdateDialog({ skill, busy, writeError, reload, finalFocus, onKeep, onClose }: ReviewUpdateDialogProps) {
+function ReviewUpdateDialog({
+  skill, busy, writeError, reload, onOpenProjectSettings, finalFocus, onKeep, onClose,
+}: ReviewUpdateDialogProps) {
   const { t } = useTranslation('factory');
   const titleId = useId();
   const [update, setUpdate] = useState<SkillUpdate | null>(null);
   const [readFailure, setReadFailure] = useState<CopyFailure | null>(null);
+  /* The read's adapt refusal sentence (adaptRefusal), shown in place of the
+     dialog's own words. */
+  const [readRefusal, setReadRefusal] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
@@ -89,6 +130,7 @@ function ReviewUpdateDialog({ skill, busy, writeError, reload, finalFocus, onKee
         if (!live) return;
         const failure = copyFailure(cause);
         setReadFailure(failure);
+        setReadRefusal(adaptRefusal(cause));
         if (failure === 'stale') void reload({ afterCurrent: true });
       },
     );
@@ -105,7 +147,8 @@ function ReviewUpdateDialog({ skill, busy, writeError, reload, finalFocus, onKee
             <p role="alert">{t('workPicks.accessError')}</p>
           ) : readFailure ? (
             <p role="alert">
-              {t('workPicks.copies.reviewError')}
+              {readRefusal ? t(readRefusal, { name }) : t('workPicks.copies.reviewError')}
+              <ReconnectButton error={readRefusal} onOpenProjectSettings={onOpenProjectSettings} />
               {readFailure === 'retryable' && <>
                 {' '}
                 <Button size="xs" onClick={() => { setReadFailure(null); setAttempt((count) => count + 1); }}>{t('startBox.retry')}</Button>
@@ -121,7 +164,10 @@ function ReviewUpdateDialog({ skill, busy, writeError, reload, finalFocus, onKee
               <pre className="work-picks-review-current">{update.current}</pre>
             </>
           )}
-          {writeError && <p className="work-picks-error" role="alert">{t(writeError)}</p>}
+          {writeError && <p className="work-picks-error" role="alert">
+            {t(writeError, { name })}
+            <ReconnectButton error={writeError} onOpenProjectSettings={onOpenProjectSettings} />
+          </p>}
         </div>
       </ModalBody>
       <ModalFooter cancel={<Button variant="subtle" onClick={onClose} disabled={busy}>{t('workPicks.copies.close')}</Button>}>
@@ -140,12 +186,13 @@ interface AdaptedSkillRowProps {
   onResetDone: (name: string) => void;
   /** A write was saved. */
   onChanged?: () => void;
+  onOpenProjectSettings: OpenProjectSettings;
 }
 
 /* One of the user's copies: its name, where it stands against the built-in,
    what they can do about it, and Reset to the built-in, which asks first.
    Each write refreshes the shared skills store, so the row follows. */
-function AdaptedSkillRow({ skill, reload, cardHeading, onResetDone, onChanged }: AdaptedSkillRowProps) {
+function AdaptedSkillRow({ skill, reload, cardHeading, onResetDone, onChanged, onOpenProjectSettings }: AdaptedSkillRowProps) {
   const { t } = useTranslation('factory');
   const [busy, setBusy] = useState(false);
   const [writeError, setWriteError] = useState<string | null>(null);
@@ -169,9 +216,13 @@ function AdaptedSkillRow({ skill, reload, cardHeading, onResetDone, onChanged }:
       onChanged?.();
       return true;
     } catch (cause) {
+      /* A stale copy reads the list again, and the row follows it. An adapt
+         refusal says its own sentence, stale or not. */
       const failure = copyFailure(cause);
+      const refusal = adaptRefusal(cause);
       if (failure === 'stale') void reload({ afterCurrent: true });
-      else setWriteError(failure === 'access' ? 'workPicks.accessError' : 'workPicks.saveError');
+      if (refusal) setWriteError(refusal);
+      else if (failure !== 'stale') setWriteError(failure === 'access' ? 'workPicks.accessError' : 'workPicks.saveError');
       return false;
     } finally {
       setBusy(false);
@@ -214,7 +265,10 @@ function AdaptedSkillRow({ skill, reload, cardHeading, onResetDone, onChanged }:
           aria-label={t('workPicks.copies.resetNamed', { name })}>
           {t('library:skills.reset.action')}
         </button>
-        {writeError && !reviewing && <p className="work-picks-error" role="alert">{t(writeError)}</p>}
+        {writeError && !reviewing && <p className="work-picks-error" role="alert">
+          {t(writeError, { name })}
+          <ReconnectButton error={writeError} onOpenProjectSettings={onOpenProjectSettings} />
+        </p>}
       </div>
       <div className="work-picks-copy-controls">
         {state === 'update_available' && <>
@@ -231,6 +285,7 @@ function AdaptedSkillRow({ skill, reload, cardHeading, onResetDone, onChanged }:
       </div>
       {reviewing && (
         <ReviewUpdateDialog skill={skill} busy={busy} writeError={writeError} reload={reload}
+          onOpenProjectSettings={onOpenProjectSettings}
           finalFocus={() => (answered.current ? heading.current : reviewButton.current)}
           onKeep={() => { void keepInReview(); }} onClose={() => setReviewing(false)} />
       )}
@@ -249,8 +304,14 @@ function AdaptedSkillRow({ skill, reload, cardHeading, onResetDone, onChanged }:
    decides that something is absent (SkillCatalogueStatus): the card waits or
    offers Retry until then. A sidecar that offers no adapting (no skill with
    `canAdapt` or `adaptation`) shows no card at all. `onChanged` hears each
-   saved Keep mine, Got it and Reset, after which a copy's layer may differ. */
-export function AdaptedSkillsCard({ onChanged }: { onChanged?: () => void } = {}) {
+   saved Keep mine, Got it and Reset, after which a copy's layer may differ.
+   `onOpenProjectSettings` backs the Open Project settings button that
+   follows a team copy's gone-clone sentence; without it, the sentence shows
+   alone. */
+export function AdaptedSkillsCard({ onChanged, onOpenProjectSettings = null }: {
+  onChanged?: () => void;
+  onOpenProjectSettings?: OpenProjectSettings;
+} = {}) {
   const { t } = useTranslation('factory');
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -267,6 +328,7 @@ export function AdaptedSkillsCard({ onChanged }: { onChanged?: () => void } = {}
         <div role="list">
           {adapted.map((skill) => (
             <AdaptedSkillRow key={skill.label} skill={skill} reload={reload} cardHeading={heading} onChanged={onChanged}
+              onOpenProjectSettings={onOpenProjectSettings}
               onResetDone={(name) => setResetDone(t('library:skills.toast.reset', { name }))} />
           ))}
         </div>

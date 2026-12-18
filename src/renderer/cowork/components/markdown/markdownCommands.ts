@@ -117,18 +117,20 @@ function inCodeBlock(state: EditorState, pos: number): boolean {
   return false;
 }
 
-/* Whether any selection's start or end sits strictly inside code: a fenced
-   or indented code block, or an inline code span. A paste there keeps its
-   plain text, since Markdown marks would read as code. */
+/* Whether `pos` sits strictly inside code: a fenced or indented code
+   block, or an inline code span. */
+export function inCodeAt(state: EditorState, pos: number): boolean {
+  const inner = syntaxTree(state).resolveInner(pos, 0);
+  for (let node: typeof inner | null = inner; node; node = node.parent) {
+    if (node.name === 'FencedCode' || node.name === 'CodeBlock' || node.name === 'InlineCode') return true;
+  }
+  return false;
+}
+
+/* Whether any selection's start or end sits strictly inside code. A paste
+   there keeps its plain text, since Markdown marks would read as code. */
 export function selectionInCode(state: EditorState): boolean {
-  const tree = syntaxTree(state);
-  return state.selection.ranges.some(range => [range.from, range.to].some(pos => {
-    const inner = tree.resolveInner(pos, 0);
-    for (let node: typeof inner | null = inner; node; node = node.parent) {
-      if (node.name === 'FencedCode' || node.name === 'CodeBlock' || node.name === 'InlineCode') return true;
-    }
-    return false;
-  }));
+  return state.selection.ranges.some(range => inCodeAt(state, range.from) || inCodeAt(state, range.to));
 }
 
 /* Whether lines `open` and `close` are the opening and closing fences of

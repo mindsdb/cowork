@@ -543,6 +543,24 @@
       "subtitle": "Comment Anton doit utiliser votre marque dans les présentations, documents, applications et graphiques : ton, mots à employer ou à éviter, emplacement du logo. Anton reçoit aussi vos couleurs, votre police et votre logo définis ci-dessus.",
       "placeholder": "Markdown. Par exemple :\n- Titres avec une majuscule initiale uniquement\n- Placer le logo en haut à gauche sur les diapositives de titre"
     },
+    "advanced": {
+      "title": "Avancé"
+    },
+    "houseStyle": {
+      "title": "Style maison",
+      "subtitle": "Le style qu’Anton utilise pour les présentations, documents et pages quand personne n’en demande un.",
+      "none": "Aucun"
+    },
+    "allowedStyles": {
+      "title": "Styles autorisés",
+      "subtitle": "Les styles qu’Anton peut utiliser pour votre organisation. Laissez vide pour autoriser tous les styles.",
+      "all": "Tous les styles",
+      "add": "Ajouter un style",
+      "remove": "Retirer {name}"
+    },
+    "styles": {
+      "search": "Rechercher des styles"
+    },
     "footer": {
       "ariaLabel": "Modifications de l’image de marque non enregistrées",
       "saving": "Enregistrement…",

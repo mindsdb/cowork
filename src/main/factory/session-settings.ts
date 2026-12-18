@@ -50,11 +50,12 @@
  *   known reads (readGate() in ask-rules.ts). Claude Code runs both entries
  *   for those tools and takes the ask. With it, `disableAllHooks: false`,
  *   so no user, project or local setting turns the gate off.
- * - permissions: `mcp__cowork__*` allowed, the ask rules of ask-rules.ts
- *   (claudeAsks()), and no deny rule. Permission arrays merge with the
- *   user's own, and an ask rule wins over any allow rule. A writer that asks
- *   first in the Inbox, once the user approved its plan, also gets an
- *   `Edit` allow for each of its worktrees and four ask rules inside each
+ * - permissions: `mcp__cowork__*` allowed, a Read rule for each folder the
+ *   launch answer names for reading (readFolderRule()), the ask rules of
+ *   ask-rules.ts (claudeAsks()), and no deny rule. Permission arrays merge
+ *   with the user's own, and an ask rule wins over any allow rule. A writer
+ *   that asks first in the Inbox, once the user approved its plan, also gets
+ *   an `Edit` allow for each of its worktrees and four ask rules inside each
  *   (worktreeEditRules() below).
  * - `"useAutoModeDuringPlan": false` for an agent that asks first in the
  *   Inbox, so Claude Code's plan mode asks for a test or a script as
@@ -164,6 +165,27 @@ export async function worktreeEditRules(
     ask.push(...CARVE_OUTS.map((carveOut) => `${RULE_TOOL}(/${real}/${carveOut})`));
   }
   return { allow, ask };
+}
+
+/* The characters a Read rule's path can't hold as plain text: the glob
+   characters of the rule's gitignore-style pattern, the backslash that
+   escapes one, the parentheses that close the rule, and a line break. */
+const READ_RULE_PATH_SPECIALS = /[*?[\]{}()\\\r\n]/;
+
+/* The allow rule that lets the agent read everything under `folder`, an
+   absolute path, with no ask: `Read(//<path>/**)`, where `//` starts an
+   absolute path in Claude Code's rule syntax. It is a Read rule only, so
+   the agent still asks before any write there, and the folder never goes
+   in as an --add-dir, which would make it writable. null for a folder whose
+   path holds a character the pattern or the rule would read as something
+   other than itself (READ_RULE_PATH_SPECIALS), such as a Windows path's
+   backslashes: a rule for it could grant more or less than the folder, so
+   none goes in, and the agent asks before it reads there. */
+export function readFolderRule(folder: string): string | null {
+  const path = folder.replace(/^\/+/, '').replace(/\/+$/, '');
+  /* The root itself would open the whole disk. */
+  if (!folder.startsWith('/') || path === '' || READ_RULE_PATH_SPECIALS.test(folder)) return null;
+  return `Read(//${path}/**)`;
 }
 
 /* The sidecar listens on loopback only (SERVER_HOST in server-process.ts). */
@@ -277,6 +299,9 @@ export interface SessionSettingsInput {
   /* worktreeEditRules() of the writer's worktrees once the user approved its
      plan under Ask in the Inbox, else NO_EDIT_RULES. */
   readonly editRules: WorktreeEditRules;
+  /* The folders the agent reads and never writes, as the go's or the
+     relaunch's answer names them (GoCheckPick.read_folders). */
+  readonly readFolders: readonly string[];
 }
 
 /* POSIX single quotes, so a path with a space or quote stays one word when
@@ -354,7 +379,11 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
     hooks,
     ...(input.asks.readGate !== null ? { disableAllHooks: false as const } : {}),
     permissions: {
-      allow: [COWORK_ALLOW_RULE, ...input.editRules.allow],
+      allow: [
+        COWORK_ALLOW_RULE,
+        ...input.readFolders.flatMap((folder) => readFolderRule(folder) ?? []),
+        ...input.editRules.allow,
+      ],
       ask: [...input.asks.rules, ...input.editRules.ask],
     },
     env: { CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS: '0', ...telemetryEnv(input.telemetry) },

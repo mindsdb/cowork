@@ -402,7 +402,8 @@
       "startOff": "Démarrer est désactivé",
       "error": "Erreur",
       "retry": "Réessayer",
-      "answer": "Répondre"
+      "answer": "Répondre",
+      "reviewSignOff": "Relire et valider"
     },
     "details": {
       "handoff": "Passation",
@@ -921,6 +922,7 @@
         "team_sources_unreadable": "Cowork ne peut pas lire la liste des sources d’équipe. Vérifiez-les dans la bibliothèque de compétences du mode Code."
       },
       "skillInProject": "{skill} dans {project}",
+      "allInProject": "Tous les éléments de {source} dans {project}",
       "add": "Ajouter une source",
       "addTitle": "Ajouter une source",
       "addLead": "Un dépôt Git, ou un dossier Git sur cet ordinateur, qui contient les compétences de votre équipe. Chaque projet peut ensuite activer ses compétences.",
@@ -2090,7 +2092,9 @@
       "yoursInProjects": "La vôtre · {projects}",
       "replacedByYours": "Remplacée par la vôtre",
       "replacedByManaged": "Remplacée par celle de votre organisation",
-      "openYours": "Ouvrir la vôtre"
+      "openYours": "Ouvrir la vôtre",
+      "replacedByTeam": "Remplacée dans {project} par {source}",
+      "openTeams": "Ouvrir celle de l’équipe"
     },
     "startLine": "{layer, select, yours {{agent} exécute votre compétence {skill} (remplace la version intégrée).} team {{agent} exécute la compétence {skill} de l’équipe (remplace la version intégrée).} other {{agent} exécute la compétence {skill} de votre organisation (remplace la version intégrée).}}",
     "readerSource": "{skill} · {label}"
@@ -2164,7 +2168,6 @@
     "trigger": "Projet : {name}. Changer de projet",
     "triggerElsewhere": "Projet : {name}. {count, plural, one {# demande attend} other {# demandes attendent}} dans d’autres projets. Changer de projet",
     "needsYou": "{count, plural, one {# demande vous attend} other {# demandes vous attendent}}",
-    "projectSettings": "Réglages de {name}",
-    "settings": "Réglages"
+    "projectSettings": "Paramètres du projet"
   }
 }

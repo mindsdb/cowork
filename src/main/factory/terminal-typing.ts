@@ -335,6 +335,43 @@ function chunksOf(parts: readonly TrayPart[], harness: TypingHarness, boxBefore:
   return chunks;
 }
 
+/* An absolute path as one single-quoted shell word, as the Chat tab quotes
+   an image's path (shellQuoted in terminalImages.ts): quoted runs joined by
+   `\'`. Anchored on `'/`, so an apostrophe in the user's words, as in
+   "don't", never starts a match that could take a path's opening quote. */
+const QUOTED_PATH = /'\/[^']*'(?:\\''[^']*')*/g;
+
+/* `parts` with each quoted path that names a file directly in one of
+   `folders` split out of its typed part as a pasted part, so the typing
+   writes it as one bracketed paste. The Chat tab puts an image's path in
+   the user's text that way (HostedAgentComposer.tsx), and `folders` are the
+   tab's read folders, the project's Library `images/`
+   (TypingTerminal.readFolders). Claude Code 2.1.351 attaches an absolute
+   image path only inside a bracketed paste and leaves one typed as keys as
+   text. Any other quoted text stays typed. A pasted part counts as pasted,
+   never typed, so a Memory rule never quotes the path as the user's words. */
+export function withImagePathsPasted(parts: readonly TrayPart[], folders: readonly string[]): TrayPart[] {
+  if (folders.length === 0) return [...parts];
+  const result: TrayPart[] = [];
+  for (const part of parts) {
+    if (part.kind !== 'typed') {
+      result.push(part);
+      continue;
+    }
+    let at = 0;
+    for (const match of part.text.matchAll(QUOTED_PATH)) {
+      const path = match[0].slice(1, -1).replaceAll("'\\''", "'");
+      const slash = path.lastIndexOf('/');
+      if (slash === path.length - 1 || !folders.includes(path.slice(0, slash))) continue;
+      if (match.index > at) result.push({ kind: 'typed', text: part.text.slice(at, match.index) });
+      result.push({ kind: 'pasted', text: match[0] });
+      at = match.index + match[0].length;
+    }
+    if (at < part.text.length) result.push({ kind: 'typed', text: part.text.slice(at) });
+  }
+  return result;
+}
+
 /* The parts as typeMessage writes them in a tab of `harness` over a box
    that held `boxBefore` (chunksOf), each with its text as the terminal
    shows it and no paste markers. */

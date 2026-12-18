@@ -9,6 +9,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { useToastManager } from '../../components/ui/Toast';
+import { saveOpenPageEdit } from '../library/PageEditor';
 import { readPage } from '../library/pages';
 import type { WorkItem } from '../workItems';
 import { forgetTodoDraft, seedTodoDraft, type PageUpdateOpening, type TodoStartSeed } from './FactoryStartBox';
@@ -39,8 +40,11 @@ export interface TodoNote {
 }
 
 /* The to-do's note page, or null when the sidecar couldn't read it or no
-   longer has it. */
+   longer has it. A Description open in Edit on the note saves first, once
+   each image pasted or dropped into it has its link in the draft, so the
+   Start box opens on the note the user sees. */
 async function readTodoNote(pageId: string, projectId: string): Promise<TodoNote | null> {
+  await saveOpenPageEdit(pageId);
   try {
     const page = await readPage(pageId, new AbortController().signal, projectId);
     return page ? { body: page.body_markdown, version: page.version } : null;

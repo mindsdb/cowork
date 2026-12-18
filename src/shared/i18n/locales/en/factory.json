@@ -403,7 +403,8 @@
       "startOff": "Start is off",
       "error": "Error",
       "retry": "Retry",
-      "answer": "Answer"
+      "answer": "Answer",
+      "reviewSignOff": "Review and sign off"
     },
     "details": {
       "handoff": "Hand-off",
@@ -921,6 +922,7 @@
         "team_sources_unreadable": "Cowork can’t read the list of team skill sources. Open Code’s Skills Library to check them."
       },
       "skillInProject": "{skill} in {project}",
+      "allInProject": "All items of {source} in {project}",
       "add": "Add a source",
       "addTitle": "Add a source",
       "addLead": "A Git repository, or a Git folder on this computer, that holds your team’s skills. Every project can then switch its skills on.",
@@ -2090,7 +2092,9 @@
       "yoursInProjects": "Yours · {projects}",
       "replacedByYours": "Replaced by yours",
       "replacedByManaged": "Replaced by your organization’s",
-      "openYours": "Open yours"
+      "openYours": "Open yours",
+      "replacedByTeam": "Replaced in {project} by {source}",
+      "openTeams": "Open the team’s"
     },
     "startLine": "{layer, select, yours {{agent} runs your {skill} (replaces the built-in).} team {{agent} runs the team’s {skill} (replaces the built-in).} other {{agent} runs your organization’s {skill} (replaces the built-in).}}",
     "readerSource": "{skill} · {label}"
@@ -2164,7 +2168,6 @@
     "trigger": "Project: {name}. Switch project",
     "triggerElsewhere": "Project: {name}. {count, plural, one {# ask waits} other {# asks wait}} in other projects. Switch project",
     "needsYou": "{count, plural, one {# ask needs you} other {# asks need you}}",
-    "projectSettings": "{name} settings",
-    "settings": "Settings"
+    "projectSettings": "Project settings"
   }
 }

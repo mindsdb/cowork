@@ -668,6 +668,8 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-row[data-tone="error"] .factory-ask-row__icon { color: var(--danger); }
 .factory-ask-row__icon[data-kind="permission"] { color: var(--warning); }
 .factory-ask-row__kind { flex: none; width: 84px; overflow: hidden; color: var(--ink-3); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+/* A sign-off waits on the person, so its kind takes the waiting text color, as the step strip's waiting state and the "N waiting on you" count do. */
+.factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind { color: var(--warning-text); }
 .factory-ask-row__text { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
 .factory-ask-row__controls { display: contents; }
 .factory-ask__estimate { color: var(--ink-2); overflow-wrap: anywhere; }

@@ -248,6 +248,21 @@
       "mark": "Konflikt:"
     }
   },
+  "imageIntake": {
+    "tooLarge": "Dieses Bild ist {size} groß. Bilder bis {limit} lassen sich hinzufügen.",
+    "unsupported": "Nur PNG-, JPEG-, GIF- und WebP-Bilder lassen sich hinzufügen.",
+    "inCode": "Bilder lassen sich nur außerhalb von Code hinzufügen.",
+    "added": "{name} · hinzugefügt · {size}",
+    "projectGone": "das Projekt existiert nicht mehr",
+    "notAtPrompt": "Der Agent wartet nicht an seinem Prompt. Fügen Sie das Bild erneut hinzu, sobald er dort wartet.",
+    "agentGone": "Der Agent wurde beendet, daher wurde das Bild nicht hinzugefügt.",
+    "projectChange": {
+      "title": "Projekt wechseln?",
+      "body": "Der Text verlinkt {count, plural, one {# Bild, das in {project} gespeichert ist} other {# Bilder, die in {project} gespeichert sind}}. Wenn Sie das Projekt wechseln, werden diese Links entfernt.",
+      "confirm": "Wechseln und entfernen",
+      "cancel": "Projekt behalten"
+    }
+  },
   "add": {
     "button": "Zur Bibliothek hinzufügen",
     "upload": "Datei hochladen…",

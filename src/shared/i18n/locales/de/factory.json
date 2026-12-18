@@ -402,7 +402,8 @@
       "startOff": "Start ist aus",
       "error": "Fehler",
       "retry": "Erneut versuchen",
-      "answer": "Antworten"
+      "answer": "Antworten",
+      "reviewSignOff": "Prüfen und freigeben"
     },
     "details": {
       "handoff": "Übergabe",
@@ -921,6 +922,7 @@
         "team_sources_unreadable": "Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus."
       },
       "skillInProject": "{skill} in {project}",
+      "allInProject": "Alle Elemente von {source} in {project}",
       "add": "Quelle hinzufügen",
       "addTitle": "Quelle hinzufügen",
       "addLead": "Ein Git-Repository oder ein Git-Ordner auf diesem Computer mit den Skills Ihres Teams. Danach kann jedes Projekt seine Skills einschalten.",
@@ -2090,7 +2092,9 @@
       "yoursInProjects": "Eigene · {projects}",
       "replacedByYours": "Durch Ihre Version ersetzt",
       "replacedByManaged": "Durch die Version Ihrer Organisation ersetzt",
-      "openYours": "Ihre Version öffnen"
+      "openYours": "Ihre Version öffnen",
+      "replacedByTeam": "In {project} durch {source} ersetzt",
+      "openTeams": "Version des Teams öffnen"
     },
     "startLine": "{layer, select, yours {{agent} führt Ihren Skill {skill} aus (ersetzt die integrierte Version).} team {{agent} führt den Skill {skill} des Teams aus (ersetzt die integrierte Version).} other {{agent} führt den Skill {skill} Ihrer Organisation aus (ersetzt die integrierte Version).}}",
     "readerSource": "{skill} · {label}"
@@ -2164,7 +2168,6 @@
     "trigger": "Projekt: {name}. Projekt wechseln",
     "triggerElsewhere": "Projekt: {name}. {count, plural, one {# Anfrage wartet} other {# Anfragen warten}} in anderen Projekten. Projekt wechseln",
     "needsYou": "{count, plural, one {# Anfrage braucht Sie} other {# Anfragen brauchen Sie}}",
-    "projectSettings": "Einstellungen für {name}",
-    "settings": "Einstellungen"
+    "projectSettings": "Projekteinstellungen"
   }
 }

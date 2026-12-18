@@ -9,15 +9,17 @@ import { documentStoreRequest } from '../../../../main/factory/library-document'
 import { PAGE_ACTION_RETRY_MS } from './pageActionQueue';
 import { ANCHOR_CONTEXT_MAX, ANCHOR_QUOTE_MAX, ANCHOR_QUOTE_PART } from './anchorResolver';
 import type { PageImageResult } from './pageImages';
-import { uploadPastedImage } from './PageEditor';
-import type { PageImageUploadResult } from './pageImagePaste';
+import {
+  storeProjectImage, uploadPastedImage, type PageImageUploadResult, type ProjectImageResult,
+} from './imageIntake';
 import { usePageImages } from './usePageImages';
 import { STATE_ANSWERS, WAITING_ASK_KINDS, type TrayRowAnswer } from './trayModel';
 import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
 import {
   ANALYSIS_KINDS, applyPageAction, deleteArchivedPage, DELETABLE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_ORIGINS, PAGE_FILE_STATES,
   PASTED_IMAGE_MEDIA_TYPES, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
-  restoreVersion, savePageVersion, uploadPageImage, type ArchivedPageDelete, type FileRestore, type PastedImage, type PageActor, type PageDetail,
+  restoreVersion, savePageVersion, uploadPageImage, uploadProjectImage, type ArchivedPageDelete, type FileRestore, type PastedImage,
+  type PageActor, type PageDetail, type ProjectImage,
   type PageFileState, type PageRestore,
   type PageAction, type PageActionRequest, type PageActionTarget, type PageActionResult, type PageReminder, type PageSave,
   type PageList, type PageSummary, type PageVersion, type PageVersionList, type PageWriteResult, type WatcherStopped, type WrittenVersion,
@@ -69,6 +71,8 @@ const LIST_ITEM_FIELDS = {
 const DETAIL_FIELDS = { file_state: true, watcher_stopped: true } satisfies Partial<Record<keyof PageDetail, true>>;
 /* A stored pasted image, the image upload's answer. */
 const PASTED_IMAGE_FIELDS = { path: true, link: true, size: true, media_type: true } satisfies Record<keyof PastedImage, true>;
+/* A stored project image, the project image upload's answer. */
+const PROJECT_IMAGE_FIELDS = { ...PASTED_IMAGE_FIELDS, absolute_path: true } satisfies Record<keyof ProjectImage, true>;
 
 /* What the paired sidecar holds for each mirror: its anchor limits, the
    fields of `ReportWrittenData`, and the actor kinds `concurrent_actor` and
@@ -131,6 +135,16 @@ interface SidecarContract {
   /* What the image upload route answers, in a desktop launch, to a paste
      with the window's proof that its store refuses with the code that keys it. */
   pasted_image_refusals: Record<string, SidecarRefusal>;
+  /* The fields of the project image upload's answer, the sidecar's
+     `ProjectImage`, and the multipart fields its route declares. */
+  project_image: { fields: string[]; form: string[] };
+  /* Each method and path the Library projects router serves, the path
+     under /api/v1/factory/library/projects with `{project_id}` for the project. */
+  project_routes: [string, string][];
+  /* What the project image route answers, in a desktop launch, to an image
+     with the window's proof that its store refuses with the code that keys
+     it, and to one without the proof under `window_proof_required`. */
+  project_image_refusals: Record<string, SidecarRefusal>;
 }
 
 interface SidecarRefusal {
@@ -149,6 +163,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from cowork.factory import contract as factory, library_contracts as contracts, library_routes as routes, tray
 from cowork.factory import library_action_contracts as actions
+from cowork.api.v1.endpoints.guards import require_single_user
 from cowork.factory import library_files, library_thread_routes
 from cowork.factory.library_threads import LibraryThread, ThreadCreate, ThreadEntry
 from cowork.factory.tray_contracts import TrayThreadReply
@@ -188,7 +203,7 @@ def window_proof_refusal():
     app.include_router(routes.router)
     with mock.patch.object(routes.app_secret, "held_handoff", return_value=object()):
         response = TestClient(app).post(
-            routes.router.prefix + "/pg_1/versions",
+            routes.pages_router.prefix + "/pg_1/versions",
             json={"base_version": 1, "body_markdown": "x", "save_id": "${SAVE_ID}"},
         )
     reason = response.headers.get("X-Cowork-Reason")
@@ -232,10 +247,48 @@ def pasted_image_refusal(code):
         mock.patch.object(routes.app_secret, "window_proof_matches", return_value=True),
     ):
         response = TestClient(app).post(
-            routes.router.prefix + "/pg_1/images",
+            routes.pages_router.prefix + "/pg_1/images",
             files={name: ("x.png", b"x", "image/png") for name in pasted_image_form},
         )
     return {"status": response.status_code, "body": response.json()}
+
+def project_image_app():
+    # The Library's routes as the sidecar serves them on the desktop's own
+    # install, which is one person's, as require_single_user checks.
+    app = FastAPI()
+    app.include_router(routes.router)
+    app.dependency_overrides[require_single_user] = lambda: None
+    return app
+
+def post_project_image(app):
+    # One file under each multipart field the project image route declares.
+    return TestClient(app).post(
+        routes.projects_router.prefix + "/pj_1/images",
+        files={name: ("x.png", b"x", "image/png") for name in project_image_form},
+    )
+
+def project_image_refusal(code):
+    # The project image route's answer, in a desktop launch, to an image that
+    # carries the window's proof and that the store refuses with code. The
+    # stubbed store never reads its bytes.
+    error = LibraryError(code, **PASTED_IMAGE_REFUSAL_DETAILS.get(code, {}))
+    with (
+        mock.patch.object(routes, "store_project_image", side_effect=error),
+        mock.patch.object(routes, "library_owner", return_value="owner"),
+        mock.patch.object(routes, "get_app_settings"),
+        mock.patch.object(routes.app_secret, "held_handoff", return_value=object()),
+        mock.patch.object(routes.app_secret, "window_proof_matches", return_value=True),
+    ):
+        response = post_project_image(project_image_app())
+    return {"status": response.status_code, "body": response.json()}
+
+def project_image_window_proof_refusal():
+    # The project image route's answer, in a desktop launch, to an image
+    # without the window's proof, as the WindowProof check refuses it.
+    with mock.patch.object(routes.app_secret, "held_handoff", return_value=object()):
+        response = post_project_image(project_image_app())
+    reason = response.headers.get("X-Cowork-Reason")
+    return {"status": response.status_code, "body": response.json(), "headers": {"X-Cowork-Reason": reason} if reason else {}}
 
 fields = ReportWrittenData.model_fields
 actor = fields.get("concurrent_actor")
@@ -248,6 +301,11 @@ pasted_image = getattr(library_files, "PastedImage", None)
 pasted_image_form = next(
     [field.alias for field in route.dependant.body_params] for route in routes.router.routes
     if isinstance(route, APIRoute) and route.path.endswith("/{page_id}/images") and "POST" in route.methods
+)
+# The multipart fields the project image route declares.
+project_image_form = next(
+    [field.alias for field in route.dependant.body_params] for route in routes.projects_router.routes
+    if isinstance(route, APIRoute) and route.path.endswith("/{project_id}/images") and "POST" in route.methods
 )
 margin = LibraryThread(
     thread_id="one-thread", page_id="one-page", state="open", revision=1, to="writer",
@@ -305,8 +363,12 @@ print(json.dumps({
     "file_restore_fields": sorted(routes.FileRestore.model_fields),
     "archived_delete_fields": sorted(routes.ArchivedPageDelete.model_fields),
     "page_routes": sorted(
-        [method, route.path.removeprefix(routes.router.prefix)]
-        for route in routes.router.routes if isinstance(route, APIRoute) for method in route.methods
+        [method, route.path.removeprefix(routes.pages_router.prefix)]
+        for route in routes.pages_router.routes if isinstance(route, APIRoute) for method in route.methods
+    ),
+    "project_routes": sorted(
+        [method, route.path.removeprefix(routes.projects_router.prefix)]
+        for route in routes.projects_router.routes if isinstance(route, APIRoute) for method in route.methods
     ),
     "refusals": {
         "kind_not_deletable": refusal(routes.move_library_page_to_trash, "trash_page", "kind_not_deletable"),
@@ -330,6 +392,13 @@ print(json.dumps({
     # routes' not_found for a page gone or in the Trash.
     "pasted_image_refusals": {
         code: pasted_image_refusal(code) for code in (*routes._PASTED_IMAGE_REFUSALS, "not_found")
+    },
+    "project_image": {"fields": sorted(library_files.ProjectImage.model_fields), "form": project_image_form},
+    # Each code the project image route answers with its own status, the
+    # not_found of a project the store doesn't hold, and the window proof's refusal.
+    "project_image_refusals": {
+        **{code: project_image_refusal(code) for code in (*routes._PASTED_IMAGE_REFUSALS, "not_found")},
+        "window_proof_required": project_image_window_proof_refusal(),
     },
     "file_refusals": {
         "not_found": file_refusal(LibraryError("not_found")),
@@ -635,6 +704,73 @@ it.skipIf(!sidecar)('reads each refusal the paired sidecar\'s image route answer
   for (const [code, outcome] of outcomes) {
     vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.pasted_image_refusals, code));
     await expect(uploadPastedImage('pg_1', file)).resolves.toEqual(outcome);
+  }
+}, 30_000);
+
+it.skipIf(!sidecar)('posts an image with no page to the project route the paired sidecar serves, which desktop main binds to the project\'s store, and reads its answer', async () => {
+  const contract = readContract();
+  const stored: ProjectImage = {
+    path: 'images/0123456789abcdef0123456789abcdef.png', link: '../images/0123456789abcdef0123456789abcdef.png',
+    size: 4, media_type: 'image/png', absolute_path: '/Users/me/Factory Library/web/images/0123456789abcdef0123456789abcdef.png',
+  };
+  vi.mocked(authFetch).mockReset();
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json(stored, { status: 201 }));
+  await expect(uploadProjectImage('pj_1', new Blob([new Uint8Array(4)], { type: 'image/png' })))
+    .resolves.toEqual({ ok: true, image: stored });
+  /* The upload sends exactly the multipart fields the route declares. */
+  const form = vi.mocked(authFetch).mock.calls[0]?.[1]?.body;
+  expect(contract.project_image).toEqual({
+    fields: Object.keys(PROJECT_IMAGE_FIELDS).sort(), form: form instanceof FormData ? [...form.keys()] : form,
+  });
+  const sent = vi.mocked(authFetch).mock.calls.map(([url, init]) => [init?.method, new URL(String(url)).pathname]);
+  for (const [method, path] of sent) expect(documentStoreRequest(path!, method!)).toBe('write');
+  const routes = sent.map(([method, path]) => [
+    method, path!.replace('/api/v1/factory/library/projects', '').replace('/pj_1', '/{project_id}'),
+  ]);
+  expect(routes).toEqual([['POST', '/{project_id}/images']]);
+  expect(contract.project_routes).toEqual(expect.arrayContaining(routes));
+}, 30_000);
+
+it.skipIf(!sidecar)('reads each refusal the paired sidecar\'s project image route answers as the image\'s outcome', async () => {
+  const contract = readContract();
+  /* Each refusal names its code, and an image over the limit names the limit
+     too. A project the store doesn't hold answers the page routes' plain
+     `not_found`, and an upload without the window's proof the WindowProof
+     check's refusal. */
+  const coded = (status: number, error: string, details: object = {}): SidecarRefusal => ({
+    status, body: { detail: { error, ...details } },
+  });
+  const { window_proof_required: windowProof, ...refusals } = contract.project_image_refusals;
+  expect(refusals).toEqual({
+    too_large: coded(413, 'too_large', { max_bytes: LIBRARY_MAX_FILE_BYTES }),
+    unsupported_image: coded(415, 'unsupported_image'),
+    images_folder_link: coded(409, 'images_folder_link'),
+    images_folder_not_a_folder: coded(409, 'images_folder_not_a_folder'),
+    images_folder_read_only: coded(409, 'images_folder_read_only'),
+    images_folder_missing: coded(409, 'images_folder_missing'),
+    disk_full: coded(507, 'disk_full'),
+    not_found: { status: 404, body: { detail: 'not_found' } },
+  });
+  expect(windowProof).toMatchObject({ status: 403, headers: { 'X-Cowork-Reason': 'window_proof_required' } });
+  /* The surface names the first two on its own, and gives the reason of
+     each other in its line. */
+  const failed = (reason: string): ProjectImageResult => ({ ok: false, refusal: 'failed', reason });
+  const outcomes: [string, ProjectImageResult][] = [
+    ['too_large', { ok: false, refusal: 'too_large' }],
+    ['unsupported_image', { ok: false, refusal: 'unsupported' }],
+    ['images_folder_link', failed('the project’s images folder is a link')],
+    ['images_folder_not_a_folder', failed('the project’s images folder is a file, not a folder')],
+    ['images_folder_read_only', failed('the project’s images folder is read-only')],
+    ['images_folder_missing', failed('the project’s Library folder isn’t there')],
+    ['disk_full', failed('the disk is full')],
+    ['not_found', failed('the project no longer exists')],
+    ['window_proof_required', failed('this window can’t prove it may write')],
+  ];
+  expect(outcomes.map(([code]) => code).sort()).toEqual(Object.keys(contract.project_image_refusals).sort());
+  const file = new File([new Uint8Array(4)], 'a.png', { type: 'image/png' });
+  for (const [code, outcome] of outcomes) {
+    vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.project_image_refusals, code));
+    await expect(storeProjectImage('pj_1', file)).resolves.toEqual(outcome);
   }
 }, 30_000);
 

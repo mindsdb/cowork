@@ -402,7 +402,8 @@
       "startOff": "Iniciar está desativado",
       "error": "Erro",
       "retry": "Tentar de novo",
-      "answer": "Responder"
+      "answer": "Responder",
+      "reviewSignOff": "Revisar e validar"
     },
     "details": {
       "handoff": "Passagem",
@@ -921,6 +922,7 @@
         "team_sources_unreadable": "O Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código."
       },
       "skillInProject": "{skill} em {project}",
+      "allInProject": "Todos os itens de {source} em {project}",
       "add": "Adicionar uma fonte",
       "addTitle": "Adicionar uma fonte",
       "addLead": "Um repositório Git, ou uma pasta Git neste computador, com as habilidades da sua equipe. Depois, cada projeto pode ativar as habilidades dela.",
@@ -2090,7 +2092,9 @@
       "yoursInProjects": "Sua · {projects}",
       "replacedByYours": "Substituída pela sua",
       "replacedByManaged": "Substituída pela da sua organização",
-      "openYours": "Abrir a sua"
+      "openYours": "Abrir a sua",
+      "replacedByTeam": "Substituída em {project} por {source}",
+      "openTeams": "Abrir a da equipe"
     },
     "startLine": "{layer, select, yours {{agent} executa sua habilidade {skill} (substitui a integrada).} team {{agent} executa a habilidade {skill} da equipe (substitui a integrada).} other {{agent} executa a habilidade {skill} da sua organização (substitui a integrada).}}",
     "readerSource": "{skill} · {label}"
@@ -2164,7 +2168,6 @@
     "trigger": "Projeto: {name}. Trocar de projeto",
     "triggerElsewhere": "Projeto: {name}. {count, plural, one {# solicitação espera} other {# solicitações esperam}} em outros projetos. Trocar de projeto",
     "needsYou": "{count, plural, one {# solicitação precisa de você} other {# solicitações precisam de você}}",
-    "projectSettings": "Configurações de {name}",
-    "settings": "Configurações"
+    "projectSettings": "Configurações do projeto"
   }
 }

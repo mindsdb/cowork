@@ -466,7 +466,8 @@
       "startOff": "시작할 수 없음",
       "error": "오류",
       "retry": "다시 시도",
-      "answer": "답변"
+      "answer": "답변",
+      "reviewSignOff": "검토 후 최종 승인"
     },
     "details": {
       "handoff": "인계",
@@ -985,6 +986,7 @@
         "team_sources_unreadable": "Cowork가 팀 소스 목록을 읽을 수 없습니다. 코드 모드 스킬 라이브러리에서 확인하세요."
       },
       "skillInProject": "{project}의 {skill}",
+      "allInProject": "{project}의 {source} 전체 항목",
       "add": "소스 추가",
       "addTitle": "소스 추가",
       "addLead": "팀의 스킬이 담긴 Git 저장소 또는 이 컴퓨터의 Git 폴더입니다. 추가하면 각 프로젝트에서 해당 스킬을 켤 수 있습니다.",
@@ -2090,7 +2092,9 @@
       "yoursInProjects": "내 항목 · {projects}",
       "replacedByYours": "내 버전으로 대체됨",
       "replacedByManaged": "내 조직의 버전으로 대체됨",
-      "openYours": "내 버전 열기"
+      "openYours": "내 버전 열기",
+      "replacedByTeam": "{project}에서 {source}(으)로 대체됨",
+      "openTeams": "팀 버전 열기"
     },
     "startLine": "{layer, select, yours {{agent}은(는) 내 {skill} 스킬을 실행합니다(기본 제공 버전 대체).} team {{agent}은(는) 팀의 {skill} 스킬을 실행합니다(기본 제공 버전 대체).} other {{agent}은(는) 내 조직의 {skill} 스킬을 실행합니다(기본 제공 버전 대체).}}",
     "readerSource": "{skill} · {label}"
@@ -2164,7 +2168,6 @@
     "trigger": "프로젝트: {name}. 프로젝트 전환",
     "triggerElsewhere": "프로젝트: {name}. 다른 프로젝트에서 {count, plural, other {요청 #개}}가 기다리고 있습니다. 프로젝트 전환",
     "needsYou": "{count, plural, other {응답이 필요한 요청 #개}}",
-    "projectSettings": "{name} 설정",
-    "settings": "설정"
+    "projectSettings": "프로젝트 설정"
   }
 }

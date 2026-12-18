@@ -46,7 +46,7 @@ import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
-import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks } from './lib/finishedTasks';
+import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks, touchedAtTurnEnd } from './lib/finishedTasks';
 import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import { homeGalleryInputs, homeGalleryProps } from './components/gallery/homeGalleryWiring';
@@ -1456,7 +1456,7 @@ function AppCore() {
   //   2. Window focus — every return from another tab/window/client.
   //   3. Heartbeat — every 5s, but ONLY while the set is non-empty.
   //      (No polling when nothing's in flight; idle tabs cost zero.)
-  //   4. Local mutation — markInFlight / markInFlightDone fire when
+  //   4. Local mutation — markInFlight / markTurnEnded fire when
   //      this tab itself starts / finishes a stream, so we beat any
   //      server round-trip for our own activity.
   const [inFlightSet, setInFlightSet] = useState(() => new Set());
@@ -1583,7 +1583,7 @@ function AppCore() {
       // turn's end (a voice call, a doc's locked blocks) hears it here.
       reportTurnEnd([streaming, tasksRef.current.find((t) => t.id === streaming)?.renamedFrom], { error: 'The turn was lost.' });
       // setInFlightSet below drops `streaming` and its finished-diff marks the
-      // task idle, so no explicit markInFlightDone. Drain via the ref (this
+      // task idle, so no explicit markTurnEnded. Drain via the ref (this
       // callback is mount-frozen and would close over a stale drain).
       drainNextQueuedMessageRef.current?.();
     }
@@ -1645,7 +1645,7 @@ function AppCore() {
     });
   }, []);
 
-  const markInFlightDone = useCallback((cid) => {
+  const clearInFlight = useCallback((cid) => {
     if (!cid) return;
     setInFlightSet((prev) => {
       if (!prev.has(cid)) return prev;
@@ -1654,6 +1654,16 @@ function AppCore() {
       return next;
     });
   }, []);
+
+  // A turn that finished, failed, was stopped or was refused by the server makes
+  // the task unread on Home. Re-keying a task or cleaning up a failed upload
+  // doesn't: those only clear the running indicator.
+  const markTurnEnded = useCallback((cid) => {
+    if (!cid) return;
+    clearInFlight(cid);
+    const now = Date.now();
+    setTasks((prev) => prev.map((t) => (t.id === cid ? touchedAtTurnEnd(t, now) : t)));
+  }, [clearInFlight]);
 
   // Boot-time hydration of the in-flight set + focus-event refresh.
   // Must come AFTER `refreshInFlightSet` is declared — the deps array
@@ -2059,7 +2069,7 @@ function AppCore() {
       };
     }));
 
-    markInFlightDone(cidToCancel);
+    markTurnEnded(cidToCancel);
     /*
      * Stop kills the run, and with it any question that run was waiting
      * on. Without this the composer stays hijacked: the next send would be
@@ -2131,7 +2141,7 @@ function AppCore() {
     } catch { /* placeholders already stripped */ }
     endStopping(true);
     drainNextQueuedMessageRef.current?.(cidToCancel);
-  }, [markInFlightDone, releaseLiveStepsWithAliases, abortStream, releaseSlotClaim]);
+  }, [markTurnEnded, releaseLiveStepsWithAliases, abortStream, releaseSlotClaim]);
 
   /** @param {string[]} taskIds @param {string|null} cid @param {string} message
    *  @param {import('./api').StreamFailure} event */
@@ -2159,7 +2169,7 @@ function AppCore() {
        heartbeat keeps polling and refetches the conversation once that turn
        finishes. The refused question survives that refetch (see
        unsavedRefusedQuestions). */
-    if (event?.code !== 'turn_in_progress') ids.forEach((id) => markInFlightDone(id));
+    if (event?.code !== 'turn_in_progress') ids.forEach((id) => markTurnEnded(id));
 
     let releaseRecovery;
     const recovery = new Promise((resolve) => { releaseRecovery = resolve; });
@@ -2240,7 +2250,8 @@ function AppCore() {
         // otherwise keeps the `_streaming` stub and leaves "Stop" on screen.
         const settled = t.messages.filter((m) => m.role !== '_streaming' && m.role !== 'activity');
         return {
-          ...t,
+          // The person may have left while the first history request was pending.
+          ...touchedAtTurnEnd(t),
           status: hasError ? 'error' : 'idle',
           messages: mergeMessagePage(settled, loaded.messages, knownIds),
           ...reconcilePaginationState(t, loaded),
@@ -2313,7 +2324,7 @@ function AppCore() {
       fetchHealth().then((h) => setHealth(h));
     }
     if (dropped && reportsFailure) void recoverDroppedTurnRef.current?.(cid);
-  }, [markInFlightDone, releaseLiveSteps, releaseSlotClaim]);
+  }, [markTurnEnded, releaseLiveSteps, releaseSlotClaim]);
 
   // Per-task streaming state is derived inside ChatView (it has the
   // task object via props). Don't compute it here — `activeTaskId` is
@@ -3313,7 +3324,7 @@ function AppCore() {
         });
         if (activeStreamCtrlRef.current === ctrl) activeStreamCtrlRef.current = null;
         releaseSlotClaim(taskId);
-        markInFlightDone(taskId);
+        markTurnEnded(taskId);
         releaseLiveSteps([taskId]);
         // Text still being written when the stream ended is the answer.
         streamState = settleRound(streamState);
@@ -3401,7 +3412,7 @@ function AppCore() {
     activeStreamCtrlRef.current = ctrl;
     registerStream(taskId, ctrl);
     return true;
-  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere, loadTurnQuestion, reloadArtifactsAfterTurn]);
+  }, [markInFlight, markTurnEnded, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere, loadTurnQuestion, reloadArtifactsAfterTurn]);
 
   /*
    * A dropped connection, not a failed turn: keep trying to reach the turn
@@ -3451,8 +3462,9 @@ function AppCore() {
         settle((t) => {
           if (!historyEndsTurn(loaded.messages, droppedError(t)?._userMessageId)) return t;
           const hasError = loaded.messages.some((m) => m.role === 'error' || m.role === 'provider_required');
+          // The person may have seen the error and left: the answer is new.
           return {
-            ...t,
+            ...touchedAtTurnEnd(t),
             status: hasError ? 'error' : 'idle',
             messages: mergeMessagePage(withoutDroppedRows(t.messages, droppedError(t)), loaded.messages, knownIds),
             ...reconcilePaginationState(t, loaded),
@@ -4167,7 +4179,7 @@ function AppCore() {
   // task opened from anywhere leaves the list.
   // On screen, not just selected: the selection survives going to Settings
   // or Projects, and a task that finishes there hasn't been seen.
-  const taskOnScreen = route === 'task' && effectiveWorkspaceMode === 'cowork' ? activeTaskId : null;
+  const taskOnScreen = !settingsOpen && route === 'task' && effectiveWorkspaceMode === 'cowork' ? activeTaskId : null;
   const onScreenUpdatedAt = tasks.find((t) => t.id === taskOnScreen)?.updatedAt ?? null;
   const { state: homeSeen, markSeen: markHomeSeen } = useSeenMarks(FINISHED_SEEN_KEY, taskOnScreen, onScreenUpdatedAt);
   // Every finished task the person hasn't seen; Home lists the newest few,
@@ -5031,7 +5043,7 @@ function AppCore() {
       }
       if (settingUpRef.current.delete(previousId)) settingUpRef.current.add(sid);
       rekeyStream(previousId, sid);
-      markInFlightDone(previousId);
+      clearInFlight(previousId);
       markInFlight(sid);
       setActiveTaskId((curr) => (curr === previousId ? sid : curr));
       migrateQueuedMessages([previousId, taskId], sid);
@@ -5157,8 +5169,11 @@ function AppCore() {
         // Turn done → conversation persisted; drop the optimistic flag so a
         // later revisit hydrates fresh instead of replaying this snapshot.
         clearOptimisticConversation(finalId);
-        markInFlightDone(finalId);
-        if (finalId !== taskId) markInFlightDone(taskId);
+        // If onDone supplies the first server id, the row still has its
+        // temporary id until the rename below.
+        markTurnEnded(resolvedId);
+        if (finalId !== resolvedId) clearInFlight(finalId);
+        if (resolvedId !== taskId) clearInFlight(taskId);
         releaseLiveSteps([finalId, taskId]);
         // Text still being written when the stream ended is the answer.
         streamState = settleRound(streamState);
@@ -5557,7 +5572,7 @@ function AppCore() {
       // The send marked the task in flight before uploading. Nothing ran, so
       // clear it now rather than leave the sidebar's running dot on until the
       // next in-flight poll.
-      markInFlightDone(id);
+      clearInFlight(id);
       // No drain here. Only this task's own messages can wait on this send
       // (another task's never queue behind it: ENG-4635), and retrying its
       // failed upload straight away would fail again; its next turn to finish
@@ -5630,7 +5645,7 @@ function AppCore() {
       }
       if (settingUpRef.current.delete(previousId)) settingUpRef.current.add(sid);
       rekeyStream(previousId, sid);
-      markInFlightDone(previousId);
+      clearInFlight(previousId);
       markInFlight(sid);
       setActiveTaskId((curr) => (curr === previousId ? sid : curr));
       migrateQueuedMessages([previousId, id], sid);
@@ -5713,8 +5728,8 @@ function AppCore() {
         // Turn done → conversation persisted; drop the optimistic flag (set if
         // `id` was a tmp-connect id that adopted a server id).
         clearOptimisticConversation(resolvedId);
-        markInFlightDone(resolvedId);
-        if (resolvedId !== id) markInFlightDone(id);
+        markTurnEnded(resolvedId);
+        if (resolvedId !== id) clearInFlight(id);
         releaseLiveSteps([resolvedId, id]);
         // Text still being written when the stream ended is the answer.
         streamState = settleRound(streamState);
@@ -6722,6 +6737,7 @@ function AppCore() {
         if (superseded) return;
         if (sid) adoptServerId(sid);
         if (activeStreamCtrlRef.current === vaultCtrl) activeStreamCtrlRef.current = null;
+        markTurnEnded(resolvedId || id);
         releaseSlotClaim(resolvedId, id);
         releaseLiveSteps([resolvedId, id]);
         // Turn done → conversation persisted; drop the optimistic flag.
@@ -6794,6 +6810,7 @@ function AppCore() {
         releaseStream(resolvedId || id, vaultCtrl);
         if (superseded) return;
         if (activeStreamCtrlRef.current === vaultCtrl) activeStreamCtrlRef.current = null;
+        markTurnEnded(resolvedId || id);
         releaseSlotClaim(resolvedId, id);
         releaseLiveSteps([resolvedId, id]);
         // Only a completed response clears the form's spinner, so a failed
@@ -8047,8 +8064,7 @@ function AppCore() {
     else if (kind === 'workItem' || kind === 'agent' || kind === 'page') factoryInbox.showList();
   };
   const factoryProjectSwitcher = <FactoryProjectSwitcher projects={runnableProjects} projectId={factoryWindowProjectId}
-      needs={openAsksByProject(factoryInbox.load.snapshot, factoryNow)} onPick={switchFactoryProject}
-      onOpenSettings={() => openSettings()} />;
+      needs={openAsksByProject(factoryInbox.load.snapshot, factoryNow)} onPick={switchFactoryProject} />;
   const factorySideBar = {
     view: factorySidebarView,
     views: { inbox: true, agents: true, library: true },
@@ -8801,7 +8817,11 @@ function AppCore() {
           />
         )}
 
-        {route === 'skills' && <SkillsView factoryEnabled={factoryModeEnabled} onCreateWithCowork={handleNavigateHomeWithPrefill} onTryInChat={handleNavigateHomeWithPrefill} />}
+        {/* The Skills page shows the team skills of Factory's picked project,
+            while Cowork can still run it, as Factory's own views take it. */}
+        {route === 'skills' && <SkillsView factoryEnabled={factoryModeEnabled} onCreateWithCowork={handleNavigateHomeWithPrefill} onTryInChat={handleNavigateHomeWithPrefill}
+          skillScopeKey={codeSkillScopeKey}
+          pickedProjectId={factoryPickedProjectId && canRunProjectId(factoryPickedProjectId) ? factoryPickedProjectId : null} />}
         {/* A link to Compare where it isn't offered: the operator picks every
             question's model (known from the build), or, once settings are in,
             offers none to choose from. */}

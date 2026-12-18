@@ -47,6 +47,7 @@ function yes(overrides: GoCheckFields = {}): GoCheckAnswer {
     sideload_locked: false,
     extra_folders: [],
     library_folders: [],
+    read_folders: [],
     ...overrides,
   } as GoCheckAnswer;
 }
@@ -434,6 +435,11 @@ describe('parseGoCheckAnswer', () => {
     ['plan_approved type', { plan_approved: 'yes' }],
     ['plan approval without the go’s ask-first selection', { plan_approved: true, flow_agent: 'build' }],
     ['plan approval for an agent other than a Build part', { plan_approved: true, ask_first: true, flow_agent: 'review' }],
+    ['read folder', { read_folders: ['relative/images'] }],
+    ['read folder with a NUL', { read_folders: ['/Users/me/alpha/ima\u0000ges'] }],
+    ['read folder type', { read_folders: [7] }],
+    ['read folders', { read_folders: null }],
+    ['read folder count', { read_folders: Array.from({ length: 5 }, (_, i) => `/Users/me/p${i}/images`) }],
   ])('refuses a bad %s', (_field, override) => {
     expect(parseGoCheckAnswer({ ...yes(), ...override }, SESSION)).toBeNull();
   });
@@ -468,6 +474,15 @@ describe('parseGoCheckAnswer', () => {
     const older: Record<string, unknown> = { ...yes() };
     delete older.extra_folders;
     expect(parseGoCheckAnswer(older, SESSION)).toEqual(yes({ extra_folders: [] }));
+  });
+
+  /* The sidecar leaves the field out when the list is empty. */
+  it("takes the folders the agent reads, and reads an answer without them as none", () => {
+    const listed = yes({ read_folders: ['/Users/me/alpha/library/images'] });
+    expect(parseGoCheckAnswer(listed, SESSION)).toEqual(listed);
+    const empty: Record<string, unknown> = { ...yes() };
+    delete empty.read_folders;
+    expect(parseGoCheckAnswer(empty, SESSION)).toEqual(yes({ read_folders: [] }));
   });
 
   it('takes a coordinator with no work item, and only the coordinator', () => {
@@ -823,7 +838,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
   return {
     session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code',
     harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], extra_folders: [],
-    library_folders: [], model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
+    library_folders: [], read_folders: [], model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },
     start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, ...overrides,
@@ -1207,6 +1222,10 @@ describe('parseRelaunchAnswer', () => {
     ['Library folder with a NUL', { library_folders: ['/Users/me/no\u0000tes'] }],
     ['Library folders', { library_folders: 'not-a-list' }],
     ['missing library_folders', { library_folders: undefined }],
+    ['read folder', { read_folders: ['~/alpha/images'] }],
+    ['read folder with a NUL', { read_folders: ['/Users/me/alpha/ima\u0000ges'] }],
+    ['read folders', { read_folders: 'not-a-list' }],
+    ['read folder count', { read_folders: Array.from({ length: 5 }, (_, i) => `/Users/me/p${i}/images`) }],
   ])('refuses a bad %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
   });
@@ -1231,6 +1250,15 @@ describe('parseRelaunchAnswer', () => {
     const older: Record<string, unknown> = { ...relaunched() };
     delete older.extra_folders;
     expect(parseRelaunchAnswer(older, SESSION)).toEqual(relaunched({ extra_folders: [] }));
+  });
+
+  /* The sidecar leaves the field out when the list is empty. */
+  it("takes the folders the agent reads, and reads an answer without them as none", () => {
+    const listed = relaunched({ read_folders: ['/Users/me/alpha/library/images'] });
+    expect(parseRelaunchAnswer(listed, SESSION)).toEqual(listed);
+    const empty: Record<string, unknown> = { ...relaunched() };
+    delete empty.read_folders;
+    expect(parseRelaunchAnswer(empty, SESSION)).toEqual(relaunched({ read_folders: [] }));
   });
 });
 

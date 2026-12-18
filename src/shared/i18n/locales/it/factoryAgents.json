@@ -284,5 +284,8 @@
     "replaces": "Sostituisce la riga di {agent}",
     "reconnecting": "{agent} si avvia quando Cowork si riconnette. Riprova allora.",
     "endAndRunAgain": "Termina ed esegui di nuovo"
+  },
+  "terminalImage": {
+    "pathRefused": "L’immagine è stata salvata, ma il percorso della sua cartella contiene un carattere che non si può digitare, quindi non è stata aggiunta."
   }
 }

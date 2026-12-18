@@ -3,8 +3,8 @@ import {
   type Ref, type RefObject,
 } from 'react';
 import type { Extension } from '@codemirror/state';
-import { currentLocale, sharedTranslator, useTranslation } from '../../../lib/i18n';
-import { LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES } from '../../../../shared/factory-contract';
+import { currentLocale, useTranslation } from '../../../lib/i18n';
+import { LIBRARY_MAX_BODY_BYTES } from '../../../../shared/factory-contract';
 import Button from '../../components/ui/Button';
 import MarkdownEditor from '../../components/markdown/LazyMarkdownEditor';
 import type { MarkdownEditorHandle, ReadingBand } from '../../components/markdown/MarkdownEditor';
@@ -23,18 +23,15 @@ import { currentHeading, markdownHeadings, sameHeadings, type MarkdownHeading } 
 import { clearPageDraft, readPageDraft, type PageDraft } from './pageDraft';
 import { setViewEditMark, type PageEditMark } from './pageEditMarks';
 import { setViewEditSave } from './pageEditSaves';
-import {
-  imageSize, pageImagePaste, PendingPastes, type PageImagePhrases, type PageImageUploadResult,
-} from './pageImagePaste';
-import {
-  LibraryHttpError, pageGroup, readVersion, uploadPageImage, type PageDetail, type PageVersion, type PageVersionDetail,
-} from './pages';
+import { editorImagePhrases, uploadPastedImage, type ImageEditor } from './imageIntake';
+import { pageImagePaste, PendingPastes } from './pageImagePaste';
+import { pageGroup, readVersion, type PageDetail, type PageVersion, type PageVersionDetail } from './pages';
 import { formatMegabytes } from './sourcePages';
 import type { StatusLine } from './StatusRegion';
 import { threeWayMerge, type MergeClash } from './threeWayMerge';
 import { useNewerVersion } from './useNewerVersion';
 import {
-  DRAFT_IDLE_MS, saveFailure, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
+  DRAFT_IDLE_MS, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
 } from './usePageSave';
 import { VersionDiff } from './VersionDiff';
 import { WorkspaceViewContext } from '../workspace/workspaceViewContext';
@@ -109,10 +106,13 @@ export interface PageEditSessionProps {
      at the top of the view: the line of the block at the top of the reader
      when Read switched to Edit. Without it, the editor opens at the top. */
   initialLine?: number;
-  /* Whether a pasted image goes to the page's project Library folder, with
-     its link in the text: a Library page's editor, not a work item's
-     description. Read when the session mounts. */
-  pastesImages?: boolean;
+  /* Whether an image pasted or dropped into the editor goes to the page's
+     project Library folder, with its link in the text, and which words it
+     shows (editorImagePhrases): `page` for a Library page's editor, whose
+     paste keeps the page's words, and `note` for a work item's description,
+     which says the image "can be added". Without it, the editor takes no
+     image. Read when the session mounts. */
+  takesImages?: ImageEditor;
   handle?: Ref<PageEditHandle>;
   /* Called when a line's button shows something in the editor's place or
      changes the editor's text, so the page closes a diff of its own that
@@ -132,6 +132,9 @@ interface OpenEdit {
      save too. Without it, the session lets that draft go unsaved and leaves
      it in the window. */
   finish: (handOverRestored: boolean) => void;
+  /* Saves the draft once the images on their way into it have their links
+     in its text, as the session's own Save does. */
+  save: () => Promise<void>;
 }
 
 /* The open edit session of each page. The window can mount one page in more
@@ -180,6 +183,17 @@ function finishOpenEdit(pageId: string, handOverRestored: boolean): void {
  */
 export function finishPageEdit(pageId: string): void {
   finishOpenEdit(pageId, true);
+}
+
+/*
+ * Saves the page's open edit session, if there is one, once each image
+ * pasted or dropped into it has its link in the draft, so a read of the page
+ * that follows holds what the editor shows. A to-do's Start reads its note
+ * after this. A save that fails leaves the draft in the editor, which says
+ * so, and the read that follows gets the page as it was stored.
+ */
+export async function saveOpenPageEdit(pageId: string): Promise<void> {
+  await openEdits.get(pageId)?.save();
 }
 
 /* What the editor shows. `checking`: a draft on another version than the
@@ -305,66 +319,16 @@ function useUntouchedDraft(initial: boolean, onKeep: () => void) {
   return { keep, hold };
 }
 
-/* The Library's words, in the language of the moment. */
-const libraryWords = sharedTranslator('factoryLibrary');
-
-/* A size in the editor's words: kilobytes under one megabyte, else
-   megabytes, rounded as imageSize() says. */
-function sizeWords(bytes: number, rounding?: 'up'): string {
-  const { unit, value } = imageSize(bytes, currentLocale(), rounding);
-  return libraryWords('edit.image.' + unit, { size: value });
-}
-
-/* The words around a pasted image. */
-export function pastedImagePhrases(): PageImagePhrases {
-  return {
-    saving: libraryWords('edit.image.saving'),
-    tooLarge: bytes => libraryWords('edit.image.tooLarge', {
-      size: sizeWords(bytes, 'up'), limit: sizeWords(LIBRARY_MAX_FILE_BYTES),
-    }),
-    unsupported: libraryWords('edit.image.unsupported'),
-    failed: named => libraryWords('edit.image.failed', { reason: named ?? libraryWords('edit.reasons.unknown') }),
-    inCode: libraryWords('edit.image.inCode'),
-    pasted: (name, bytes) => libraryWords('edit.image.pasted', { name, size: sizeWords(bytes) }),
-  };
-}
-
-/* The sidecar's 409 codes for the project's images folder, and for its own
-   Library folder that holds that images folder, each with its words under
-   edit.image. */
-const IMAGES_FOLDER_REFUSALS: ReadonlyMap<string, string> = new Map([
-  ['images_folder_link', 'folderLink'],
-  ['images_folder_read_only', 'folderReadOnly'],
-  ['images_folder_not_a_folder', 'folderNotAFolder'],
-  ['images_folder_missing', 'folderMissing'],
-]);
-
-/* Stores a pasted image in the page's project Library folder. Any other
-   failure than the two the upload names reads as a save's does, and the
-   images folder's refusals have words of their own. A 404 that isn't the
-   sidecar's own `not_found` comes from a sidecar older than the route. */
-export async function uploadPastedImage(pageId: string, file: File): Promise<PageImageUploadResult> {
-  try {
-    const answer = await uploadPageImage(pageId, file);
-    return answer.ok ? { ok: true, link: answer.image.link } : answer;
-  } catch (error) {
-    const http = error instanceof LibraryHttpError ? error : null;
-    const folder = http?.code ? IMAGES_FOLDER_REFUSALS.get(http.code) : undefined;
-    const failure: SaveFailure = http?.status === 404 && http.reason !== 'not_found' ? 'outdated' : saveFailure(error);
-    const reason = folder ? libraryWords('edit.image.' + folder) : libraryWords('edit.reasons.' + failure);
-    return { ok: false, refusal: 'failed', reason };
-  }
-}
-
-/* The paste extension of a Library page's editor, or none for any other
-   editor. It is made once, from the session's first render, since the editor
-   reads its extensions when its view opens. `closedText` gets the text with a
-   link that lands after the editor's view closed. */
+/* The image extension of an editor that takes images, or none. It is made
+   once, from the session's first render, since the editor reads its
+   extensions when its view opens. `closedText` gets the text with a link
+   that lands after the editor's view closed. */
 function usePageImagePaste(
-  pageId: string, pastesImages: boolean, pastes: PendingPastes, closedText: (text: string) => void,
+  pageId: string, takesImages: ImageEditor | undefined, pastes: PendingPastes, closedText: (text: string) => void,
 ): readonly Extension[] {
-  const [extensions] = useState(() => (pastesImages ? [pageImagePaste({
-    upload: file => uploadPastedImage(pageId, file), phrases: pastedImagePhrases, pastes, closedText,
+  const [extensions] = useState(() => (takesImages ? [pageImagePaste({
+    upload: file => uploadPastedImage(pageId, file), phrases: action => editorImagePhrases(takesImages, action), pastes,
+    closedText,
   })] : []));
   return extensions;
 }
@@ -470,7 +434,7 @@ function useDocumentOutline(
  * "Unsaved changes" for it all along.
  */
 export function PageEditSession({
-  page, headVersion, agent, writerSessionId, connected, visible = true, focusOnOpen = true, initialLine, pastesImages = false,
+  page, headVersion, agent, writerSessionId, connected, visible = true, focusOnOpen = true, initialLine, takesImages,
   handle, onBodyShown, onFinished, children,
 }: PageEditSessionProps): ReactNode {
   const { t } = useTranslation('factoryLibrary');
@@ -535,7 +499,7 @@ export function PageEditSession({
      still mounted closes while one is on its way. The paste keeps the first
      render's callback, whose refs, keepRestored and noteChange stay the same
      for the session's life. */
-  const pasteExtensions = usePageImagePaste(opened.page_id, pastesImages, pastes, text => {
+  const pasteExtensions = usePageImagePaste(opened.page_id, takesImages, pastes, text => {
     if (mounted.current) return;
     textRef.current = text;
     if (!keepRestored()) noteChange();
@@ -565,6 +529,8 @@ export function PageEditSession({
      pastes on their way, whose links the editor, still open, writes first. */
   const finished = useRef(onFinished);
   useLayoutEffect(() => { finished.current = onFinished; }, [onFinished]);
+  /* The session's save, which saveOpenPageEdit() runs. */
+  const latestSave = useRef<(() => Promise<SaveOutcome>) | null>(null);
   useEffect(() => {
     const edit: OpenEdit = {
       finish: handOverRestored => {
@@ -572,6 +538,7 @@ export function PageEditSession({
         else holdRestored(false);
         void close().then(outcome => finished.current(outcome));
       },
+      save: async () => { await latestSave.current?.(); },
     };
     finishOpenEdit(opened.page_id, false);
     openEdits.set(opened.page_id, edit);
@@ -730,6 +697,7 @@ export function PageEditSession({
     keepRestored();
     return saveDraft();
   }), [afterPastes, keepRestored, saveDraft]);
+  useLayoutEffect(() => { latestSave.current = save; }, [save]);
 
   useImperativeHandle(handle, () => ({ focus: focusShown, save }));
 

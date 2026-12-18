@@ -466,7 +466,8 @@
       "startOff": "開始できません",
       "error": "エラー",
       "retry": "再試行",
-      "answer": "回答"
+      "answer": "回答",
+      "reviewSignOff": "確認して最終承認"
     },
     "details": {
       "handoff": "引き継ぎ",
@@ -985,6 +986,7 @@
         "team_sources_unreadable": "Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してください。"
       },
       "skillInProject": "{project}の{skill}",
+      "allInProject": "{project}の{source}のすべての項目",
       "add": "ソースを追加",
       "addTitle": "ソースを追加",
       "addLead": "チームのスキルを含むGitリポジトリ、またはこのコンピュータ上のGitフォルダです。追加すると、各プロジェクトでそのスキルをオンにできます。",
@@ -2090,7 +2092,9 @@
       "yoursInProjects": "自分 · {projects}",
       "replacedByYours": "自分の版に置き換え済み",
       "replacedByManaged": "所属組織の版に置き換え済み",
-      "openYours": "自分の版を開く"
+      "openYours": "自分の版を開く",
+      "replacedByTeam": "{project} で {source} に置き換え済み",
+      "openTeams": "チームの版を開く"
     },
     "startLine": "{layer, select, yours {{agent}はあなたのスキル「{skill}」を実行します（組み込み版を置き換えます）。} team {{agent}はチームのスキル「{skill}」を実行します（組み込み版を置き換えます）。} other {{agent}は所属組織のスキル「{skill}」を実行します（組み込み版を置き換えます）。}}",
     "readerSource": "{skill} · {label}"
@@ -2164,7 +2168,6 @@
     "trigger": "プロジェクト: {name}。プロジェクトを切り替え",
     "triggerElsewhere": "プロジェクト: {name}。ほかのプロジェクトで {count, plural, other {# 件のリクエスト}}が待っています。プロジェクトを切り替え",
     "needsYou": "{count, plural, other {# 件の対応待ち}}",
-    "projectSettings": "{name} の設定",
-    "settings": "設定"
+    "projectSettings": "プロジェクト設定"
   }
 }
