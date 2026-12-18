@@ -222,7 +222,26 @@ export const STATIC_SETTINGS = {
   // overlay). `imageModelDefault` is the catalog's `default_for: ["image"]`.
   imageModels: [],
   imageModelDefault: '',
+  // Decision models MindsHub serves (ENG-5770), as {id, label}: the Decision
+  // model picker's list (filled at runtime by the overlay). Empty: Jev alone.
+  decisionModels: [],
 };
+
+/* The recommended-models answer's `decisionModels`: ids, or {id, label}
+   rows. Anything else is dropped, and a repeated id is kept once. */
+export function decisionModelsOf(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const row of raw) {
+    const id = typeof row === 'string' ? row : (row && typeof row.id === 'string' ? row.id : '');
+    if (!id.trim() || seen.has(id)) continue;
+    seen.add(id);
+    const label = row && typeof row === 'object' && typeof row.label === 'string' && row.label.trim() ? row.label : id;
+    out.push({ id, label });
+  }
+  return out;
+}
 
 /** The image role's compiled default (ENG-4024), shown only when neither the
  *  saved setting nor the catalog names one. Same value as cowork-server's. */
@@ -390,6 +409,10 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
     recommendedPair: overlayLists(base.recommendedPair, rec.recommendedPair),
     mindsCatalog,
     imageModels,
+    // A live non-empty list replaces ours; an answer without one keeps it.
+    decisionModels: decisionModelsOf(rec.decisionModels).length
+      ? decisionModelsOf(rec.decisionModels)
+      : (Array.isArray(base.decisionModels) ? base.decisionModels : []),
     imageModelDefault: (typeof rec.imageModelDefault === 'string' && rec.imageModelDefault)
       || (imageListLive ? '' : base.imageModelDefault) || '',
     // Merged, not replaced: when the MindsHub fetch fails the server still
