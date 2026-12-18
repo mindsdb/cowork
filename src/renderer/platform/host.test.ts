@@ -2068,8 +2068,8 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     expect(computerAction).toHaveBeenCalledWith('open_app', { name: 'zoom' });
     await host.runComputerAction('show_cowork', {});
     expect(computerAction).toHaveBeenLastCalledWith('show_cowork', {});
-    await expect(host.computerNav('read', { app: 'zoom.us' })).resolves.toEqual({ step: { candidates: [] } });
-    expect(computerNav).toHaveBeenCalledWith('read', { app: 'zoom.us' });
+    await expect(host.computerNav('observe', { app: 'zoom.us' })).resolves.toEqual({ step: { candidates: [] } });
+    expect(computerNav).toHaveBeenCalledWith('observe', { app: 'zoom.us' });
   });
 
   it('with Computer control off offer only open_app, and follow the switch', async () => {
@@ -2079,7 +2079,7 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     const host = await importHost();
     await Promise.resolve();
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
-    await expect(host.computerNav('read', {})).resolves.toEqual({ error: expect.stringMatching(/^Computer control is off/) });
+    await expect(host.computerNav('observe', {})).resolves.toEqual({ error: expect.stringMatching(/^Computer control is off/) });
     expect(computerNav).not.toHaveBeenCalled();
     turn(true);
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact']);
@@ -2091,7 +2091,7 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction: vi.fn() };
     const host = await importHost();
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
-    await expect(host.computerNav('read', {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac.' });
+    await expect(host.computerNav('observe', {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac.' });
   });
 
   const shells: Array<[string, Record<string, unknown> | undefined]> = [
@@ -2105,7 +2105,7 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     expect(host.computerCapabilities()).toEqual([]);
     await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('That only works in the desktop app on a Mac.');
     // No accessibility read, act or frame is reached: the bridge isn't called.
-    for (const op of ['read', 'act', 'capture'] as const) {
+    for (const op of ['observe', 'act_body'] as const) {
       await expect(host.computerNav(op, {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac.' });
     }
     expect((bridge?.computerNav as ReturnType<typeof vi.fn> | undefined)?.mock?.calls ?? []).toEqual([]);

@@ -1,13 +1,15 @@
 // The computer task executor (ENG-5770, ARCHITECTURE.md section 5): reaches a
 // TaskState's objective on the person's Mac one control at a time.
 //
-//   observe: the app's controls (main asks the computer-control helper for
-//            the app's element table, no capture, or reads the browser
-//            pane's page), cut to at most 25 candidates
-//   decide:  POST /decide, purpose "voice_step": the server builds the step
-//            tools (click, type, press_key, scroll, done, ask_person) over
-//            the state's controls and input names (voice_tools.py)
-//   act:     through the helper's element actions (or the pane's own steps)
+//   observe: main asks the computer-control helper for the app's element
+//            table (observe {frame: false}, no capture), or reads the
+//            browser pane's page as a table of the same shape
+//   decide:  POST /decide, purpose "voice_step", with that observe answer:
+//            the server ranks the table and cuts it to 25 controls, builds
+//            the step tools (click, type, press_key, scroll, done,
+//            ask_person) and answers the step's ready /act body (`act`;
+//            a typing step names its input, whose text is filled in here)
+//   act:     main runs that body on the helper (or as the pane's own steps)
 //   verify:  the next observation; a click or typing that changed nothing on
 //            screen is marked so, and the decision model sees it.
 //
@@ -16,9 +18,10 @@
 // - Frames (phase 2) only when a step is unclear: no call cleared the
 //   model's threshold (the server holds it per model and answers no call
 //   below it), or no control on screen has a label. Then main captures that
-//   app's window (or the page beside the chat) as a JPEG, longest side at
-//   most 768 px, and the same voice_step is asked again with it; the step
-//   acts only if that answer clears the threshold. The frame's size and
+//   app's window alone (observe {window: true}, or the page beside the chat)
+//   as a JPEG, longest side at most 768 px, and the same voice_step is asked
+//   again with it in images; the step acts only if that answer clears the
+//   threshold. The frame's size and
 //   timing go on the recorded step, never the image.
 // - At most one confirmation per action, at the moment it would happen, and
 //   only for the categories the "Ask before" switches turn on (deleting by
@@ -79,32 +82,42 @@ export function confirmQuestion(label, inputs = {}, app = '') {
   return app ? `${verb} in ${app}?` : `${verb}?`;
 }
 
-/** A control as its value's description, as cowork-server's voice_tools.candidate_line words it. */
-export function candidateLine(c) {
-  let line = `${c.role || 'control'} '${c.label || ''}'`;
-  if (c.value) line += ` (${c.value})`;
-  if (c.path) line += ` in ${c.path}`;
-  if (c.enabled === false) line += ', disabled';
-  if (c.focused) line += ', focused';
-  return line;
-}
-
 // The most of each the server takes in a voice_step state.
-export const MAX_CONTROLS = 25;
 export const MAX_INPUTS = 8;
 export const MAX_LAST_STEPS = 9;
 
-/** The decision state for one step, as voice_tools.step_state shapes it. */
-export function stepState(state, observation) {
+/** The voice_step state for one step: the helper's observe answer, the objective, its inputs' names and the last steps. */
+export function stepState(state, observe) {
   const compact = compactState(state);
   return {
+    observe,
     objective: compact.objective,
-    app: observation.app,
-    window: observation.window_title,
-    controls: observation.candidates.slice(0, MAX_CONTROLS).map((c) => `${c.id}: ${candidateLine(c)}`),
     inputs: compact.inputs.slice(0, MAX_INPUTS),
     last_steps: (compact.earlier_steps ? [compact.earlier_steps, ...compact.steps] : compact.steps).slice(-MAX_LAST_STEPS),
   };
+}
+
+const itemsOf = (observe) => observe?.elements?.items || [];
+/** The table item a step's target ("c12") names: the table's own n. */
+export const itemFor = (items, target) => {
+  const n = /^c(\d+)$/.exec(String(target || ''))?.[1];
+  return n ? items.find((i) => i.n === Number(n)) || null : null;
+};
+
+/**
+ * The /act body /decide answered, with each typed input's text in place of
+ * its name; null when an input it names isn't the task's.
+ */
+export function withText(body, inputs = {}) {
+  const commands = [];
+  for (const command of body?.commands || []) {
+    if (command?.op === 'el_type' && typeof command.input === 'string') {
+      if (!(command.input in inputs)) return null;
+      const { input, ...rest } = command;
+      commands.push({ ...rest, text: String(inputs[input]) });
+    } else commands.push(command);
+  }
+  return { ...body, commands };
 }
 
 /**
@@ -134,7 +147,7 @@ export async function confirmStep(task, nav, question, target = '', { timeoutS =
   return yes;
 }
 
-const signature = (observation) => observation.candidates.map((c) => `${c.role}|${c.label}|${c.value}|${c.focused}`).join('\n');
+const signature = (items) => items.map((i) => `${i.role}|${i.name}|${i.value}|${i.focused}`).join('\n');
 
 /**
  * Runs `task` (taskState.js) to the end. `nav(op, args)` is host.computerNav,
@@ -159,27 +172,28 @@ export async function runComputerTask(task, {
     if (halted()) return task.get();
     const { objective } = task.get();
     const app = objective.app || '';
-    // The objective and its inputs' names, whose words keep the controls they name in the cut.
-    const hint = [objective.text, ...Object.keys(objective.inputs || {})].join(' ');
-    let read = await nav('read', { app, hint });
+    let read = await nav('observe', { app });
     if (read?.error && app && openApp && !opened && /isn't open/.test(read.error)) {
       opened = true;
       await openApp(app);
       await wait(APP_START_MS);
-      read = await nav('read', { app, hint });
+      read = await nav('observe', { app });
     }
     if (halted()) return task.get();
-    const observation = read?.observation;
-    if (read?.error || !observation) return task.finish('failed', read?.error || "I couldn't read the app.");
+    const observe = read?.observation;
+    if (read?.error || !observe) return task.finish('failed', read?.error || "I couldn't read the app.");
+    const items = itemsOf(observe);
+    const where = String(observe.elements?.app || app);
+    const source = /^browser$/i.test(app) ? 'pane' : 'app';
     // Verify: the last act changed nothing on screen.
     const last = task.get().steps.at(-1);
-    if (previous !== null && last?.result === 'ok' && (last.action === 'click' || last.action === 'type') && signature(observation) === previous) {
+    if (previous !== null && last?.result === 'ok' && (last.action === 'click' || last.action === 'type') && signature(items) === previous) {
       task.update((s) => ({ steps: s.steps.map((st) => (st === last ? { ...st, result: 'ok, nothing changed on screen' } : st)) }));
     }
-    previous = signature(observation);
-    task.update({ observation: { app: observation.app, window: observation.window_title, summary: `${observation.candidates.length} controls` } });
+    previous = signature(items);
+    task.update({ observation: { app: where, window: read.window_title || '', summary: `${items.length} controls` } });
 
-    const state = stepState(task.get(), observation);
+    const state = stepState(task.get(), observe);
     const started = now();
     let answer;
     // The frame this step used, if any: its size and timing, never the image.
@@ -187,19 +201,20 @@ export async function runComputerTask(task, {
     try {
       answer = await decide({ state, purpose: 'voice_step' });
       const first = answer.tool_calls?.[0];
-      const labelled = observation.candidates.some((c) => c.label);
+      const labelled = items.some((i) => i.name);
       if (frames && (!first || !labelled)) {
-        const shot = await nav('capture', { quiet: true });
-        if (shot?.frame) {
+        const why = first ? 'no labelled controls' : 'below threshold';
+        const shot = await nav('observe', { app: source === 'pane' ? 'browser' : where, window: true, quiet: true });
+        const picture = shot?.observation?.frame;
+        if (picture?.jpeg_b64) {
           const asked = now();
-          answer = await decide({ state, images: [`data:image/jpeg;base64,${shot.frame}`], purpose: 'voice_step' });
-          const again = answer.tool_calls?.[0];
+          answer = await decide({ state, images: [`data:image/jpeg;base64,${picture.jpeg_b64}`], purpose: 'voice_step' });
           frame = {
-            width: shot.width, height: shot.height, bytes: shot.bytes, capture_ms: shot.ms ?? null, decide_ms: now() - asked,
-            why: first ? 'no labelled controls' : 'below threshold', cleared: Boolean(again),
+            width: picture.width, height: picture.height, bytes: Math.floor((picture.jpeg_b64.length * 3) / 4),
+            capture_ms: shot.read_ms ?? null, decide_ms: now() - asked, why, cleared: Boolean(answer.tool_calls?.[0]),
           };
         } else {
-          frame = { error: shot?.error || 'no frame', why: first ? 'no labelled controls' : 'below threshold' };
+          frame = { error: shot?.error || 'no frame', why };
         }
       }
     } catch (err) {
@@ -208,19 +223,20 @@ export async function runComputerTask(task, {
     if (halted()) return task.get();
     const call = answer.tool_calls?.[0] || null;
     const ms = now() - started;
-    log?.({ step: i + 1, app: observation.app, candidates: observation.candidates.length, read_ms: observation.read_ms, framed: Boolean(frame?.width), frame, tool: call?.name || 'none', p: call?.p, ms, model: answer.model });
+    log?.({ step: i + 1, app: where, controls: items.length, read_ms: read.read_ms, framed: Boolean(frame?.width), frame, tool: call?.name || 'none', p: call?.p, ms, model: answer.model });
     void record?.({
       format: STEP_FORMAT,
       episode: task.get().id,
       n: i + 1,
-      source: observation.source,
-      app: observation.app,
-      window: observation.window_title,
+      source,
+      app: where,
+      window: read.window_title || '',
       objective: { text: objective.text, version: objective.version, inputs: Object.keys(objective.inputs || {}) },
       history: state.last_steps,
-      candidates: observation.candidates,
+      observe: { ...observe, frame: observe.frame ? { ...observe.frame, jpeg_b64: null } : null },
       frame,
       chosen: call ? { name: call.name, arguments: call.arguments, p: call.p } : null,
+      act: answer.act ?? null,
       expected: null,
       model: answer.model || null,
       ms,
@@ -230,34 +246,27 @@ export async function runComputerTask(task, {
     if (!call) {
       none += 1;
       task.addStep({ action: 'none', target_label: '', result: 'no confident step', ms });
-      if (none >= MAX_NONE) return task.finish('blocked', `I couldn't tell what to do next in ${observation.app}.`);
+      if (none >= MAX_NONE) return task.finish('blocked', `I couldn't tell what to do next in ${where}.`);
       continue;
     }
     none = 0;
     if (call.name === 'done') return task.finish('done', '');
-    if (call.name === 'ask_person') return task.finish('blocked', `I need you to take over in ${observation.app}.`);
-    const target = call.arguments.target ? observation.candidates.find((c) => c.id === call.arguments.target) : null;
+    if (call.name === 'ask_person') return task.finish('blocked', `I need you to take over in ${where}.`);
+    const target = call.arguments.target ? itemFor(items, call.arguments.target) : null;
     if (call.name !== 'press_key' && !target) return task.finish('failed', `The step named a control that isn't there (${call.arguments.target || 'none'}).`);
-    const label = target?.label || String(call.arguments.key || '');
-
-    let text = '';
-    if (call.name === 'type') {
-      const inputs = task.get().objective.inputs || {};
-      if (!(call.arguments.input in inputs)) return task.finish('failed', 'There was nothing to type.');
-      text = String(inputs[call.arguments.input]);
-    }
+    const label = target?.name || String(call.arguments.key || '');
+    if (!answer.act) return task.finish('failed', 'The step came back with nothing to do.');
+    const body = withText(answer.act, task.get().objective.inputs || {});
+    if (!body) return task.finish('failed', 'There was nothing to type.');
     const { version } = task.get().objective;
-    const askFor = (what) => confirmStep(task, nav, confirmQuestion(what, task.get().objective.inputs, observation.app), target?.id || '', { timeoutS: confirmTimeoutS });
+    const askFor = (what) => confirmStep(task, nav, confirmQuestion(what, task.get().objective.inputs, where), call.arguments.target || '', { timeoutS: confirmTimeoutS });
     const ask = askBefore();
-    if (call.name === 'click' && confirmedVersion !== version && needsConfirmation(target, ask)) {
+    if (call.name === 'click' && confirmedVersion !== version && needsConfirmation({ role: target?.role, label }, ask)) {
       const yes = await askFor(label);
       if (!yes || halted()) return task.get();
       confirmedVersion = version;
     }
-    const done = await nav('act', {
-      action: call.name, target: call.arguments.target, text, key: call.arguments.key, direction: call.arguments.direction,
-      confirmed: confirmedVersion === version, ask,
-    });
+    const done = await nav('act_body', { body, confirmed: confirmedVersion === version, ask });
     if (done?.dryRun) {
       task.addStep({ action: call.name, target_label: label, result: 'dry run: stopped before it', ms });
       return task.finish('stopped', `Dry run: stopped before clicking "${done.label || label}".`);

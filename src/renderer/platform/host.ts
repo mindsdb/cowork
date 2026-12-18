@@ -491,11 +491,12 @@ export async function runComputerAction(action: string, args: Record<string, unk
   return String(await bridge.computerAction(action, args));
 }
 
-export type ComputerNavOp = 'read' | 'act' | 'capture' | 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record';
+export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record';
 
-/* One operation of operate_computer's loop in main (ENG-5770): `read` the
-   app's controls, `act` on one, `capture` its window, show the `confirm`
-   pill (or `dismiss_confirm` it), `record` a step. Resolves the main side's
+/* One operation of operate_computer's loop in main (ENG-5770): `observe`
+   the app's element table (or with `window`, its window's frame), run the
+   /act body /decide answered (`act_body`), show the `confirm` pill (or
+   `dismiss_confirm` it), `record` a step. Resolves the main side's
    answer, or {error} where the shell can't or Computer control is off. */
 export async function computerNav(op: ComputerNavOp, args: Record<string, unknown>): Promise<Record<string, unknown>> {
   if (!computerStepsReady()) {

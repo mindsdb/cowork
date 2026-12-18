@@ -1,14 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createComputerTasks, isOwnApp } from './computerTasks';
 
+// The helper's table as main observes it: one "Meet" button.
 const OBS = {
-  source: 'app', app: 'zoom.us', window_title: 'Zoom', window_id: 1, read_ms: 30, node_count: 10,
-  candidates: [{ id: 'c1', role: 'AXButton', label: 'Meet', value: '', enabled: true, focused: false, path: '' }],
+  frame: { seq: 1, jpeg_b64: null },
+  elements: { app: 'zoom.us', table_id: 't1', items: [{ n: 1, role: 'button', name: 'Meet', value: '', enabled: true, focused: false, path: '', x: 1, y: 1 }] },
 };
-const call = (name, args = {}) => ({ tool_calls: [{ id: 'x', name, arguments: args, p: 0.9 }] });
+const call = (name, args = {}) => ({
+  tool_calls: [{ id: 'x', name, arguments: args, p: 0.9 }],
+  act: name === 'click' ? { frame_seq: 1, table_id: 't1', commands: [{ op: 'el_press', n: 1 }] } : null,
+});
 
 function setup(decide) {
-  const nav = vi.fn(async (op) => (op === 'read' ? { observation: OBS } : { ok: true, label: 'Meet' }));
+  const nav = vi.fn(async (op) => (op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true, label: 'Meet' }));
   const tell = vi.fn(() => true);
   // "Sending, posting or calling" turned on, so a call asks.
   const askBefore = () => ({ delete: true, buy: false, send: true });
@@ -25,11 +29,11 @@ describe('createComputerTasks', () => {
     expect(t.get().objective).toMatchObject({ app: 'zoom.us', inputs: { contact: 'Alejandro' } });
     // A call waits for the person before its click.
     await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
-    expect(nav.mock.calls.some((c) => c[0] === 'act')).toBe(false);
+    expect(nav.mock.calls.some((c) => c[0] === 'act_body')).toBe(false);
     expect(tasks.state()).toMatchObject({ status: 'waiting_confirm', note: 'Meet Alejandro?' });
     // The operator's confirmed call resumes it.
     expect(tasks.operate({ goal: 'start a Zoom video call with Alejandro', confirmed: true })).toBe('Confirmed: going ahead.');
-    await vi.waitFor(() => expect(nav).toHaveBeenCalledWith('act', expect.objectContaining({ confirmed: true })));
+    await vi.waitFor(() => expect(nav).toHaveBeenCalledWith('act_body', expect.objectContaining({ confirmed: true })));
     await vi.waitFor(() => expect(t.get().status).toBe('done'));
     expect(tasks.state()).toBeNull();
   });
@@ -39,7 +43,7 @@ describe('createComputerTasks', () => {
     tasks.callContact({ name: 'Alejandro', confirmed: true });
     const t = tasks.current();
     await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
-    expect(nav.mock.calls.some((c) => c[0] === 'act')).toBe(false);
+    expect(nav.mock.calls.some((c) => c[0] === 'act_body')).toBe(false);
     t.confirm(true);
     await vi.waitFor(() => expect(t.get().status).toBe('done'));
     expect(nav.mock.calls.filter((c) => c[0] === 'confirm')).toHaveLength(1);
@@ -53,7 +57,7 @@ describe('createComputerTasks', () => {
     const t = tasks.current();
     await vi.waitFor(() => expect(t.get().status).toBe('failed'));
     expect(t.get().note).toBe('That only works in the desktop app on a Mac.');
-    expect(nav.mock.calls.map((c) => c[0])).toEqual(['read']);
+    expect(nav.mock.calls.map((c) => c[0])).toEqual(['observe']);
     expect(decide).not.toHaveBeenCalled();
   });
 
@@ -76,7 +80,7 @@ describe('createComputerTasks', () => {
 
   it('brings this app to the front with the result when a task ends, unless the task was to show another app', async () => {
     const showApp = vi.fn();
-    const make = (decide) => createComputerTasks({ nav: vi.fn(async (op) => (op === 'read' ? { observation: OBS } : { ok: true, label: 'Meet' })), decide, openApp: vi.fn(), tell: vi.fn(() => true), personSpeaking: () => false, endCall: vi.fn(), showApp });
+    const make = (decide) => createComputerTasks({ nav: vi.fn(async (op) => (op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true, label: 'Meet' })), decide, openApp: vi.fn(), tell: vi.fn(() => true), personSpeaking: () => false, endCall: vi.fn(), showApp });
     const a = make(vi.fn(async () => call('done')));
     a.operate({ goal: 'turn on dark mode', app: 'System Settings' });
     await vi.waitFor(() => expect(showApp).toHaveBeenCalledTimes(1));

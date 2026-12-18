@@ -17,8 +17,8 @@ describe('isRiskyControl', () => {
 });
 
 describe('isActingRole', () => {
-  it.each(['AXButton', 'AXLink', 'AXMenuItem', 'button', 'link', 'menuitem'])('%j acts', (role) => expect(isActingRole(role)).toBe(true));
-  it.each(['AXTab', 'AXCheckBox', 'AXRow', 'AXTextField', ''])('%j selects', (role) => expect(isActingRole(role)).toBe(false));
+  it.each(['AXButton', 'AXLink', 'AXMenuItem', 'button', 'link', 'menuitem', 'menubutton', 'menubaritem'])('%j acts', (role) => expect(isActingRole(role)).toBe(true));
+  it.each(['AXTab', 'AXCheckBox', 'AXRow', 'AXTextField', 'tab', 'checkbox', 'row', 'textfield', ''])('%j selects', (role) => expect(isActingRole(role)).toBe(false));
 });
 
 describe('the "Ask before" categories', () => {

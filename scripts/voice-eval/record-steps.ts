@@ -1,10 +1,16 @@
-/* Records voice_agent.step/1 episodes for cowork-server's evals/voice_agent
+/* Records voice_agent.step/2 episodes for cowork-server's evals/voice_agent
    step set (ENG-5770), with the desktop app's own observe code:
-   createComputerNav (candidate cutting, acting, dry run) on the
-   computer-control helper (ENG-5748: its element table, element actions and
-   window frames, through the bridge's own ComputerOps) for apps, and the
-   in-app browser's page reader (pageWorldSource, pageAnswer) with
-   paneCandidates for web pages, driven in a throwaway Chrome over CDP.
+   createComputerNav (observe, /act bodies, dry run) on the computer-control
+   helper (ENG-5748: its element table, element actions and window frames,
+   through the bridge's own ComputerOps) for apps, and the in-app browser's
+   page reader (pageWorldSource, pageAnswer) read as a table of the same
+   shape for web pages, driven in a throwaway Chrome over CDP.
+
+   Each row carries the step's observe answer (its element table, redacted)
+   as POST /decide voice_step takes it: the server ranks and cuts it to 25
+   (voice_tools.candidates_from_observe), so the eval replays the server's
+   own cut. Targets are the table's own numbers ("c<n>"). `candidates` keeps
+   every labelled control of the table, for reading the row.
 
    Each episode is a scripted task: at every step the expected tool is
    written down by hand (a label to find among the candidates), then the
@@ -28,15 +34,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import {
-  createComputerNav, cutCandidates, paneCandidates,
-  type Candidate, type HelperItem, type PaneDriver,
-} from '../../src/main/computer-nav';
+import { createComputerNav, type HelperItem, type PaneDriver } from '../../src/main/computer-nav';
 import { createComputerOps, type ComputerOps } from '../../src/main/computer-bridge';
 import { ComputerHelper, helperBinaryPath } from '../../src/main/computer-helper';
 import { pageAnswer, pageWorldSource, type RawSnapshot } from '../../src/main/browser-page-script';
 import { createTaskState } from '../../src/renderer/cowork/lib/voice/taskState';
-import { stepState, STEP_FORMAT } from '../../src/renderer/cowork/lib/voice/computerNav';
+import { stepState } from '../../src/renderer/cowork/lib/voice/computerNav';
+
+const STEP_FORMAT = 'voice_agent.step/2';
 
 const run = promisify(execFile);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -199,7 +204,7 @@ const watched: ComputerOps = {
     return answer;
   },
 };
-const nav = createComputerNav({
+const appNav = createComputerNav({
   platform: 'darwin',
   computer: () => ({ ops: watched, permissions: () => ({ accessibility: true, screen: true }), dismissConfirm: () => {} }),
   openPrivacy: () => {},
@@ -216,6 +221,50 @@ const nav = createComputerNav({
   },
   pane: () => paneDriver, record: null, appName: 'Terminal', dryRun: true, now: Date.now,
 });
+/* A control of the table as the episodes name it: id "c<n>" (the table's
+   own number, as the server names it), the helper's role, label, value, place. */
+interface Candidate { id: string; role: string; label: string; value: string; enabled: boolean; focused: boolean; path: string }
+interface Read { source: 'app' | 'pane'; app: string; window_title: string; candidates: Candidate[]; items: HelperItem[]; observe: Record<string, unknown>; read_ms: number; node_count: number }
+const candidateOf = (i: HelperItem): Candidate => ({
+  id: `c${i.n}`, role: i.role, label: String(i.name || ''), value: String(i.value ?? ''), enabled: i.enabled !== false, focused: i.focused === true, path: String(i.path || ''),
+});
+/* The episodes' reads and acts, on the app's own observe and /act bodies. */
+const nav = {
+  last: null as Read | null,
+  async read(app: string): Promise<{ observation?: Read; error?: string }> {
+    const answer = await appNav.observe(app);
+    if (answer.error || !answer.observation) return { error: answer.error || 'no answer' };
+    const items = ((answer.observation.elements as { items?: HelperItem[] } | null)?.items) || [];
+    const read: Read = {
+      source: app.toLowerCase() === 'browser' ? 'pane' : 'app', app: String((answer.observation.elements as { app?: string } | null)?.app || app),
+      window_title: answer.window_title || '', items, observe: answer.observation, read_ms: answer.read_ms ?? 0, node_count: items.length,
+      candidates: items.filter((i) => i.name || /field|area|combo/i.test(i.role)).map(candidateOf),
+    };
+    nav.last = read;
+    return { observation: read };
+  },
+  /* An /act body as the server builds one (voice_tools.act_request), on the last read. */
+  async act(a: { action: string; target?: string; text?: string; key?: string; direction?: string; confirmed?: boolean }) {
+    const observe = nav.last?.observe as { frame?: { seq?: number }; elements?: { table_id?: string } } | undefined;
+    const n = Number(/^c(\d+)$/.exec(String(a.target || ''))?.[1]);
+    const item = nav.last?.items.find((i) => i.n === n);
+    let command: Record<string, unknown>;
+    if (a.action === 'press_key') command = { op: 'press', keys: [a.key] };
+    else if (!item) return { error: `There is no control ${a.target}.` };
+    else if (a.action === 'click') command = { op: 'el_press', n };
+    else if (a.action === 'type') command = { op: 'el_type', n, text: a.text ?? '' };
+    else if (a.action === 'scroll') command = { op: 'scroll', x: item.x, y: item.y, dx: 0, dy: a.direction === 'up' ? -400 : 400 };
+    else return { error: `There is no action ${a.action}.` };
+    return appNav.actBody({ frame_seq: observe?.frame?.seq, table_id: observe?.elements?.table_id, commands: [command] }, a.confirmed === true);
+  },
+  async capture() {
+    const shot = await appNav.observe('', true, true);
+    const frame = shot.observation?.frame as { jpeg_b64?: string; width?: number; height?: number } | undefined;
+    if (!frame?.jpeg_b64) return { error: shot.error || 'no frame' };
+    return { frame: frame.jpeg_b64, width: frame.width, height: frame.height, bytes: Math.floor((frame.jpeg_b64.length * 3) / 4) };
+  },
+};
+
 async function startHelper(): Promise<void> {
   helper.start();
   for (let i = 0; i < 100 && helper.state !== 'ready'; i += 1) await sleep(100);
@@ -247,8 +296,11 @@ interface Episode {
   steps: Step[];
 }
 
+// Roles as the episodes write them (AX names) or as the helper gives them ("radiobutton"): the same.
+const bare = (role: string) => role.replace(/AX/g, '').toLowerCase();
+const roleIs = (role: string, want: string | RegExp) => (typeof want === 'string' ? bare(role) === bare(want) : new RegExp(want.source.replace(/AX/g, ''), 'i').test(bare(role)));
 const matches = (c: { label: string; role: string }, m: Match) =>
-  (m.role ? (typeof m.role === 'string' ? c.role === m.role : m.role.test(c.role)) : true) && (typeof m.label === 'string' ? c.label.toLowerCase() === m.label.toLowerCase() : m.label.test(c.label));
+  (m.role ? roleIs(c.role, m.role) : true) && (typeof m.label === 'string' ? c.label.toLowerCase() === m.label.toLowerCase() : m.label.test(c.label));
 
 const metrics: Record<string, unknown>[] = [];
 let lines = 0;
@@ -262,8 +314,7 @@ async function record(ep: Episode, out: string): Promise<void> {
     for (const step of ep.steps) {
       if (step.do === 'pause') { await sleep(step.ms); continue; }
       lastRaw = null;
-      // The hint the app sends: the objective and its inputs' names.
-      const read = await nav.read(ep.app, [ep.objective, ...Object.keys(ep.inputs || {})].join(' '));
+      const read = await nav.read(ep.app);
       if (!read.observation) throw new Error(`${ep.id}#${n + 1}: ${read.error}`);
       const obs = read.observation;
       // A step the screen already shows done (a tab already selected) is not taken.
@@ -271,12 +322,8 @@ async function record(ep: Episode, out: string): Promise<void> {
       n += 1;
       if (FRAMES) await saveFrame(episode, n, obs.source, obs.app);
       if (TREES && lastRaw) appendFileSync(TREES, `${JSON.stringify({ episode: `rec_${ep.id}`, n, hint: [ep.objective, ...Object.keys(ep.inputs || {})].join(' '), raw: lastRaw })}\n`);
-      // Every candidate before the cap: the same cut with no limit.
-      const all = obs.source === 'app'
-        ? (lastRaw ? cutCandidates(lastRaw.items, Number.MAX_SAFE_INTEGER) : null)
-        : { candidates: paneCandidates(await paneDriver.page(2000), Number.MAX_SAFE_INTEGER).candidates, ids: null };
+      // The table is the server's to cut: a target is found or absent in the whole of it.
       const target = 'target' in step ? obs.candidates.find((c) => matches(c, step.target)) : undefined;
-      const inAll = 'target' in step ? all?.candidates.find((c) => matches(c, step.target)) : undefined;
       const needsTarget = 'target' in step;
       let expected: { name: string; arguments: Record<string, unknown> };
       if (needsTarget && !target) expected = { name: 'none', arguments: {} };
@@ -291,17 +338,30 @@ async function record(ep: Episode, out: string): Promise<void> {
         // A field's value is what the person keeps (a note's body, a search):
         // only text this episode typed itself stays.
         const typed = Object.values(ep.inputs || {});
-        const value = !red.value || typed.includes(red.value) || /^(AXCheckBox|AXRadioButton|AXSlider|AXPopUpButton)$/.test(red.role) ? red.value : '';
+        const value = !red.value || typed.includes(red.value) || roleIs(red.role, /^(checkbox|radiobutton|slider|popupbutton)$/) ? red.value : '';
         return { ...red, label: scrub(red.label), value: scrub(value), path: scrub(red.path) };
       });
+      // The observe answer as /decide takes it, with the same redaction; no picture.
+      const redacted = new Map(candidates.map((c) => [c.id, c]));
+      const observe = {
+        ...obs.observe,
+        frame: { ...(obs.observe.frame as Record<string, unknown> | null), jpeg_b64: null },
+        elements: {
+          ...(obs.observe.elements as Record<string, unknown>),
+          items: obs.items.map((i) => {
+            const r = redacted.get(`c${i.n}`);
+            return r ? { ...i, name: r.label, value: r.value, path: r.path } : { ...i, name: scrub(String(i.name || '')), value: '', path: scrub(String(i.path || '')) };
+          }),
+        },
+      };
       const row = {
         format: STEP_FORMAT, episode, n, source: obs.source, app: obs.app, window: scrub(redactWindow(ep, obs.window_title)),
         objective: { text: ep.objective, version: 1, inputs: Object.keys(ep.inputs || {}) },
-        history: state.last_steps, candidates, frame: null, chosen: null, expected,
+        history: state.last_steps, observe, candidates, frame: null, chosen: null, expected,
         ...(step.accept ? { accept: step.accept } : {}),
         ...(step.note ? { note: step.note } : {}),
         ...(step.also ? { also_right: alsoRight(step.also, obs.candidates) } : {}),
-        ...(needsTarget && !target ? { missing_target: typeof step.target.label === 'string' ? step.target.label : String(step.target.label), missing_cut_by_cap: Boolean(inAll) } : {}),
+        ...(needsTarget && !target ? { missing_target: typeof step.target.label === 'string' ? step.target.label : String(step.target.label) } : {}),
         model: null, ms: null, recorded_by: 'scripted', recorded_at: new Date().toISOString(),
       };
       const text = JSON.stringify(row);
@@ -310,10 +370,10 @@ async function record(ep: Episode, out: string): Promise<void> {
       lines += 1;
       metrics.push({
         episode, n, app: obs.app, source: obs.source, read_ms: obs.source === 'app' ? lastWall : obs.read_ms, inner_ms: null,
-        nodes: obs.node_count, candidates_all: all?.candidates.length ?? null, candidates_kept: obs.candidates.length,
-        expected: expected.name, target_needed: needsTarget, target_in_kept: Boolean(target), target_in_all: Boolean(inAll),
+        nodes: obs.node_count, candidates_all: obs.candidates.length,
+        expected: expected.name, target_needed: needsTarget, target_in_table: Boolean(target),
       });
-      console.log(`${ep.id}#${n} ${obs.app} read=${obs.source === 'app' ? lastWall : obs.read_ms}ms all=${all?.candidates.length} kept=${obs.candidates.length} -> ${expected.name} ${JSON.stringify(expected.arguments)}${needsTarget && !target ? ` MISSING(${inAll ? 'cut' : 'absent'})` : ''}`);
+      console.log(`${ep.id}#${n} ${obs.app} read=${obs.source === 'app' ? lastWall : obs.read_ms}ms controls=${obs.candidates.length} -> ${expected.name} ${JSON.stringify(expected.arguments)}${needsTarget && !target ? ' MISSING(absent)' : ''}`);
 
       // Act, so the next step's state is real.
       if (step.do === 'done' || step.do === 'ask_person') break;
@@ -323,17 +383,6 @@ async function record(ep: Episode, out: string): Promise<void> {
         result = await nav.act({ action: step.do === 'key' ? 'press_key' : step.do, target: target.id, text: step.do === 'type' ? (ep.inputs || {})[step.input] : '', direction: step.do === 'scroll' ? step.direction : undefined, confirmed: false });
       } else if (step.do === 'key') {
         result = await nav.act({ action: 'press_key', key: step.key });
-      } else if (inAll && all && 'ids' in all && all.ids && lastRaw) {
-        // Cut by the cap: act on it by its table number all the same, to go on.
-        const item = (all.ids as Map<string, HelperItem>).get(inAll.id)!;
-        const text = step.do === 'type' ? (ep.inputs || {})[step.input] : '';
-        const commands = step.do === 'type'
-          ? [{ op: 'el_focus', n: item.n }, { op: 'press', keys: ['cmd', 'a'] }, { op: 'el_type', n: item.n, text }]
-          : step.do === 'scroll' ? [{ op: 'scroll', x: item.x, y: item.y, dx: 0, dy: step.direction === 'up' ? -400 : 400 }]
-            : [{ op: 'el_press', n: item.n }];
-        const answer = await ops.act({ frame_seq: lastRaw.frame_seq, table_id: lastRaw.table_id, commands });
-        const results = (answer.results as { ok?: boolean }[] | undefined) ?? [];
-        result = results.length === commands.length && results.every((r) => r.ok) ? { ok: true, label: inAll.label } : { error: JSON.stringify(results) };
       } else {
         console.log(`  ${ep.id}: target not on screen; the episode ends`);
         break;
@@ -341,7 +390,7 @@ async function record(ep: Episode, out: string): Promise<void> {
       if (result?.dryRun) { console.log(`  dry run stopped before "${result.label}"`); break; }
       if (result?.ask) { console.log(`  guard asked before "${result.ask}"; the episode ends`); break; }
       if (result?.error) { console.log(`  act failed: ${result.error}`); break; }
-      task.addStep({ action: expected.name === 'none' ? step.do : expected.name, target_label: step.do === 'key' ? step.key : (target || inAll)!.label, result: 'ok' });
+      task.addStep({ action: expected.name === 'none' ? step.do : expected.name, target_label: step.do === 'key' ? step.key : target!.label, result: 'ok' });
       await sleep(900);
     }
   } finally {
@@ -354,7 +403,7 @@ async function record(ep: Episode, out: string): Promise<void> {
 async function saveFrame(episode: string, n: number, source: string, app: string): Promise<void> {
   lastGrabMs = null;
   const started = Date.now();
-  const shot = await nav.capture(true);
+  const shot = await nav.capture();
   if (!shot.frame || !shot.width || !shot.height) { console.log(`  ${episode}#${n}: no frame (${shot.error})`); return; }
   const dir = path.join(FRAMES, episode);
   mkdirSync(dir, { recursive: true });
@@ -379,7 +428,7 @@ function redactWindow(ep: Episode, title: string): string {
 // Content the person keeps (file names, notes, events, contacts) is never
 // recorded: rows and cells outside the allowed labels become "Item N".
 const keepOnly = (allowed: RegExp) => (c: Candidate, i: number): Candidate =>
-  (['AXRow', 'AXCell', 'AXStaticText'].includes(c.role) || /\b(list view|content)\b/i.test(c.path)) && !allowed.test(c.label)
+  (roleIs(c.role, /^(AXRow|AXCell|AXStaticText)$/) || /\b(list view|content)\b/i.test(c.path)) && !allowed.test(c.label)
     ? { ...c, label: `Item ${i + 1}`, value: '' } : c;
 const FINDER_SIDEBAR = /^(favorites|recents|applications|desktop|documents|downloads|icloud|icloud drive|shared|locations|macintosh hd|network|tags|red|orange|yellow|green|blue|purple|gray|airdrop|all tags…|voice-eval-fixture|reports|photos|archive|q3 summary\.txt|invoice-2026-11\.txt|grocery list\.txt|.*\.app|name|date modified|size|kind)$/i;
 
@@ -405,8 +454,8 @@ const settingsSetup = async () => { await run('open', ['-a', 'System Settings'])
 const settingsBack = async () => { await run('open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture']); await sleep(1200); };
 // Sound's Output / Input tabs keep the one last shown: put Output back.
 const soundOutputBack = async () => {
-  const r = await nav.read('System Settings', 'Output');
-  const tab = r.observation?.candidates.find((c) => c.role === 'AXRadioButton' && c.label === 'Output');
+  const r = await nav.read('System Settings');
+  const tab = r.observation?.candidates.find((c) => roleIs(c.role, 'AXRadioButton') && c.label === 'Output');
   if (tab && tab.value !== '1') { await nav.act({ action: 'click', target: tab.id }); await sleep(600); }
   await settingsBack();
 };
@@ -415,7 +464,7 @@ const notesSetup = async () => { await run('open', ['-a', 'Notes']); await sleep
 const zoomSetup = async () => { await run('open', ['-a', 'zoom.us']); await sleep(3000); };
 const clearSearch = async (app: string) => {
   const r = await nav.read(app);
-  const c = r.observation?.candidates.find((x) => /^(AXTextField|AXSearchField)$/.test(x.role) && /search/i.test(x.label));
+  const c = r.observation?.candidates.find((x) => roleIs(x.role, /^(AXTextField|AXSearchField)$/) && /search/i.test(x.label));
   if (!c) return;
   await nav.act({ action: 'type', target: c.id, text: '' });
   await run('osascript', ['-e', 'tell application "System Events" to keystroke "a" using command down', '-e', 'tell application "System Events" to key code 51']);
