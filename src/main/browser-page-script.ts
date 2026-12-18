@@ -252,11 +252,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const inView = (box: Box): boolean =>
     box.x < viewport.width && box.y < viewport.height && box.x + box.width > 0 && box.y + box.height > 0;
   /* Where an element can show: the viewport cut by each ancestor whose
-     overflow is not visible (a panel, a sliding month strip). A fixed
-     element escapes them all, an absolute one those below its containing
-     block. A hit test can't tell this at a point on the page's scroll bar. */
+     overflow is not visible (a panel, a sliding month strip), per axis. A
+     fixed element escapes them all, an absolute one those below its
+     containing block. A hit test can't tell this at a point on the page's
+     scroll bar. Ancestors that clip or contain by filter, contain or
+     will-change are not read: those cases lean to visible, as before. */
   const viewportBox: Box = { x: 0, y: 0, width: viewport.width, height: viewport.height };
   const clipOf = new Map<Element, Box>();
+  const innerClipOf = new Map<Element, Box>();
+  const holdsAbsolute = new Map<Element, boolean>();
   const overlapOf = (a: Box, b: Box): Box => {
     const x = Math.max(a.x, b.x);
     const y = Math.max(a.y, b.y);
@@ -266,14 +270,51 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const up = el.parentNode;
     return up && up.nodeType === 11 ? (up as ShadowRoot).host ?? null : (el.parentElement);
   };
-  /* Whether an element cuts its contents to its box. An empty value (a
-     DOM without layout) counts as visible. */
-  const clipsContents = (style: CSSStyleDeclaration): boolean =>
-    [style.overflowX || style.overflow, style.overflowY || style.overflow].some((value) => !!value && value !== 'visible');
+  /* The axes an element cuts its contents on. An empty value (a DOM without
+     layout) counts as visible. The root's overflow, and the body's while the
+     root's is visible, belongs to the viewport, so neither cuts. */
+  const cutAxes = (el: Element): { x: boolean; y: boolean } => {
+    const axes = (style: CSSStyleDeclaration) => {
+      const x = style.overflowX || style.overflow;
+      const y = style.overflowY || style.overflow;
+      return { x: !!x && x !== 'visible', y: !!y && y !== 'visible' };
+    };
+    if (el === doc.documentElement) return { x: false, y: false };
+    if (el === doc.body) {
+      const root = axes(win.getComputedStyle(doc.documentElement));
+      if (!root.x && !root.y) return { x: false, y: false };
+    }
+    return axes(win.getComputedStyle(el));
+  };
   /* What an element leaves its contents to show in. */
   const clipWithin = (el: Element): Box => {
+    const known = innerClipOf.get(el);
+    if (known) return known;
     const clip = clipFor(el);
-    return clipsContents(win.getComputedStyle(el)) ? overlapOf(clip, boxOf(el)) : clip;
+    const cut = cutAxes(el);
+    let inner = clip;
+    if (cut.x || cut.y) {
+      const box = boxOf(el);
+      const across = overlapOf(clip, box);
+      inner = {
+        x: cut.x ? across.x : clip.x,
+        width: cut.x ? across.width : clip.width,
+        y: cut.y ? across.y : clip.y,
+        height: cut.y ? across.height : clip.height,
+      };
+    }
+    innerClipOf.set(el, inner);
+    return inner;
+  };
+  /* Whether an absolute element inside `el` takes it as its containing block. */
+  const holdsAbsoluteIn = (el: Element): boolean => {
+    let holds = holdsAbsolute.get(el);
+    if (holds === undefined) {
+      const style = win.getComputedStyle(el);
+      holds = (!!style.position && style.position !== 'static') || (!!style.transform && style.transform !== 'none');
+      holdsAbsolute.set(el, holds);
+    }
+    return holds;
   };
   const clipFor = (el: Element): Box => {
     const known = clipOf.get(el);
@@ -283,11 +324,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     if (style.position !== 'fixed') {
       let parent = parentOf(el);
       if (style.position === 'absolute') {
-        const contains = (at: Element) => {
-          const up = win.getComputedStyle(at);
-          return (!!up.position && up.position !== 'static') || (!!up.transform && up.transform !== 'none');
-        };
-        while (parent && !contains(parent)) parent = parentOf(parent);
+        while (parent && !holdsAbsoluteIn(parent)) parent = parentOf(parent);
       }
       if (parent) clip = clipWithin(parent);
     }

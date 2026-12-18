@@ -1039,6 +1039,35 @@ describe('elements cut off by an ancestor\'s edge', () => {
     expect(page.elements.find((e) => e.name === 'Menu')?.offscreen).toBeUndefined();
   });
 
+  it('cuts on the axis that clips only: a menu below a header that clips sideways still shows', () => {
+    document.body.innerHTML = '<div id="head" style="overflow-x: clip; overflow-y: visible"><button id="below">Below</button><button id="aside">Aside</button></div>';
+    place(document.body, 0, 0, 1024, 768);
+    place(document.getElementById('head')!, 100, 100, 300, 50);
+    place(document.getElementById('below')!, 120, 500, 48, 30);
+    place(document.getElementById('aside')!, 900, 120, 48, 30);
+    const read = snapshot(freshWorld());
+    expect(read.elements.find((e) => e.name === 'Below')?.offscreen).toBeUndefined();
+    expect(read.elements.find((e) => e.name === 'Aside')).toMatchObject({ offscreen: true });
+  });
+
+  it('never takes the body or the root as an edge: their overflow is the viewport\'s', () => {
+    document.body.innerHTML = '<button data-at="100,100">Search flights</button><p data-at="100,200">Cheap fares</p>';
+    document.body.style.overflow = 'hidden';
+    try {
+      // A page with html, body { height: 100% }, scrolled 1000 px down.
+      place(document.body, 0, -1000, 1024, 768);
+      for (const el of Array.from(document.querySelectorAll('[data-at]'))) {
+        const [x, y] = el.getAttribute('data-at')!.split(',').map(Number);
+        place(el, x, y, 120, 30);
+      }
+      const page = snapshot(freshWorld());
+      expect(page.elements.find((e) => e.name === 'Search flights')?.offscreen).toBeUndefined();
+      expect(page.text).toContain('Cheap fares');
+    } finally {
+      document.body.style.overflow = '';
+    }
+  });
+
   it('cuts an absolute one whose containing block is inside the strip', () => {
     const page = setUp(`<div style="position: relative"><div style="position: absolute"><button data-at="900,120">Menu</button></div></div>`);
     expect(page.elements.find((e) => e.name === 'Menu')).toMatchObject({ offscreen: true });
