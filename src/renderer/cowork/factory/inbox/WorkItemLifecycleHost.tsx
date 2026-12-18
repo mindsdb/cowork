@@ -32,12 +32,14 @@ function surelyConfirms(entry: InboxEntry, action: CloseAction): boolean {
 }
 
 /* The state Reopen gives a done or dropped item, as `_commit` sets it: a
-   to-do goes back to Draft, and a done work item to In progress. A dropped
-   work item goes back to the state it was dropped from, which the snapshot
-   doesn't carry, so it moves only with the snapshot after the answer. */
-function reopenMove(item: Pick<WorkItem, 'item_type' | 'state'>): PendingMove | null {
+   to-do goes back to Draft, a done work item to In progress, and a dropped
+   work item to the state it was dropped from (dropped_from). From a
+   sidecar that sends no dropped_from, a dropped work item moves only with
+   the snapshot after the answer. */
+function reopenMove(item: Pick<WorkItem, 'item_type' | 'state' | 'dropped_from'>): PendingMove | null {
   if (item.item_type === 'todo') return { state: 'draft', closed_reason: null };
-  return item.state === 'done' ? { state: 'in_progress', closed_reason: null } : null;
+  if (item.state === 'done') return { state: 'in_progress', closed_reason: null };
+  return item.dropped_from ? { state: item.dropped_from, closed_reason: null } : null;
 }
 
 /* What a request shows from the click: its work items' moves, and the

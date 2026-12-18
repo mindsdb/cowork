@@ -982,6 +982,8 @@ it.each([
   ['a done work item', closed(items[0], 'done'), 'idle'],
   ['a done to-do', closed(todo, 'done'), 'todos'],
   ['a dropped to-do', closed(todo, 'dropped'), 'todos'],
+  ['a work item dropped from In progress', { ...closed(items[0], 'dropped'), dropped_from: 'in_progress' as const }, 'idle'],
+  ['a work item dropped as a Draft', { ...closed(items[0], 'dropped'), dropped_from: 'draft' as const }, 'todos'],
 ])('moves %s back on Reopen, before its answer', async (_, item, group) => {
   const request = waiting();
   render(<Moving data={snapshot({ work_items: [item] })} />);
@@ -992,8 +994,8 @@ it.each([
   expect(standing(item.id)).toBe(group);
 });
 
-/* The snapshot doesn't carry the state a work item was dropped from. */
-it('leaves a dropped work item in place on Reopen until the snapshot after the answer', async () => {
+/* A sidecar that predates dropped_from doesn't say which state a dropped work item goes back to. */
+it('leaves a dropped work item that names no dropped_from in place on Reopen until the snapshot after the answer', async () => {
   waiting();
   render(<Moving data={snapshot({ work_items: [closed(items[0], 'dropped')] })} />);
   fireEvent.click(screen.getByRole('button', { name: 'Reopen ' + items[0].title }));

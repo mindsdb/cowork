@@ -487,6 +487,7 @@ function workItem(value: unknown): InboxWorkItem {
     optionalText(row[key]);
   }
   if (row.pending_close != null) oneOf(['merge', 'cleanup'], row.pending_close);
+  if (row.dropped_from != null) oneOf(['draft', 'in_progress'], row.dropped_from);
   texts(row.session_ids);
   texts(row.combined_from);
   for (const source of list(row.sources)) stringFields(record(source), ['ref', 'url']);

@@ -493,6 +493,14 @@ describe('the snapshot', () => {
     expect([redo('starts'), redo('waits'), redo(null), redo(undefined), redo('later'), redo(1)]).toEqual(['starts', 'waits', null, null, null, null]);
   });
 
+  it('reads the open state a dropped work item left, and rejects any other', () => {
+    const state = { epoch: 1, as_of_seq: 3 };
+    const dropped = { ...workItem(1), state: 'dropped', closed_reason: 'dropped' };
+    const read = (value: unknown) => parseInboxSnapshot({ ...state, work_items: [{ ...dropped, dropped_from: value }] }).work_items[0].dropped_from;
+    expect([read('draft'), read('in_progress'), read(null), read(undefined)]).toEqual(['draft', 'in_progress', null, undefined]);
+    for (const value of ['done', 'dropped', 1]) expect(() => read(value)).toThrow(MalformedBody);
+  });
+
   it('reads optional measurement fields from a snapshot and rejects malformed values', () => {
     const state = { epoch: 1, as_of_seq: 3 };
     const item = workItem(1);
