@@ -20,18 +20,21 @@
 //   most 768 px, and the same voice_step is asked again with it; the step
 //   acts only if that answer clears the threshold. The frame's size and
 //   timing go on the recorded step, never the image.
-// - A click that calls, sends, buys, pays, deletes or posts (by the objective
-//   or the control's label) waits for the person: status waiting_confirm, the
-//   narrator asks out loud and the helper's confirm pill shows beside the
-//   control (confirmStep). Either yes goes on; a no, the pill's timeout or
-//   Esc stops it. A dry run (COWORK_COMPUTER_DRY_RUN=1, main) stops before
-//   such a click.
+// - One confirmation per risky action, at the moment it would happen: a
+//   click on a control whose label calls, sends, buys, pays, deletes or
+//   posts waits for the person (status waiting_confirm). That one question
+//   ("Call Alejandro Torres?") is the helper's confirm pill beside the
+//   control and the narrator's one spoken ask at once (confirmStep): a yes
+//   either way goes on and closes the other; a no, Esc or no answer within
+//   CONFIRM_TIMEOUT_S stops it. The objective alone never asks, and nothing
+//   asks before the task starts. A dry run (COWORK_COMPUTER_DRY_RUN=1, main)
+//   stops before such a click.
 // - Stops at `done`, at MAX_STEPS, after MAX_NONE answers in a row with no
 //   tool (blocked), on `ask_person` (blocked), on any error (failed), or when
 //   the task is stopped.
 // - `record` (dev only) gets each step in the evals/voice_agent step-set form.
 
-import { isActingRole, isRiskyControl, isRiskyObjective } from '../../../../shared/voice-risky-actions';
+import { isRiskyControl } from '../../../../shared/voice-risky-actions';
 import { FINISHED, compactState } from './taskState';
 
 export const MAX_STEPS = 15;
@@ -42,15 +45,35 @@ export const STEP_FORMAT = 'voice_agent.step/1';
 
 /**
  * Whether a click on `control` waits for the person's yes: a button, link or
- * menu item whose label calls, sends, buys, pays, deletes or posts, or, when
- * the objective itself asks for one of those, any button, link or menu item
- * (the last "OK" of a delete may say nothing of deleting). Tabs, checkboxes,
- * rows and fields only select.
+ * menu item whose own label calls, sends, buys, pays, deletes or posts. The
+ * objective doesn't make a control risky: the click on the risky control is
+ * the one that asks. Tabs, checkboxes, rows and fields only select.
  */
-export function needsConfirmation(control, objectiveText = '') {
-  const role = control?.role || '';
-  if (isRiskyControl(role, control?.label || '')) return true;
-  return isRiskyObjective(objectiveText) && isActingRole(role);
+export function needsConfirmation(control) {
+  return isRiskyControl(control?.role || '', control?.label || '');
+}
+
+// How long a voice call waits for the yes (the pill's countdown too): people
+// answer out loud more slowly than they click. No answer is a no.
+export const CONFIRM_TIMEOUT_S = 20;
+
+// The inputs that name who or what a risky click acts on, in that order.
+const TARGET_INPUTS = ['contact', 'name', 'person', 'recipient', 'to', 'item', 'product'];
+
+/**
+ * The one question for a risky click, naming the action and its target from
+ * the screen and the task: "Call Alejandro Torres?", "Send to Bo?",
+ * "Delete in Notes?".
+ */
+export function confirmQuestion(label, inputs = {}, app = '') {
+  const action = String(label || '').replace(/\s+/g, ' ').trim().replace(/[.?!…:]+$/, '') || 'Go ahead';
+  const verb = action.charAt(0).toUpperCase() + action.slice(1);
+  const key = TARGET_INPUTS.find((k) => String(inputs?.[k] || '').trim());
+  const who = key ? String(inputs[key]).trim().slice(0, 60) : '';
+  if (who && !verb.toLowerCase().includes(who.toLowerCase())) {
+    return `${verb}${/^(send|reply|forward|pay)\b/i.test(verb) && !/\b(to|for)\b/i.test(verb) ? ' to' : ''} ${who}?`;
+  }
+  return app ? `${verb} in ${app}?` : `${verb}?`;
 }
 
 /** A control as its value's description, as cowork-server's voice_tools.candidate_line words it. */
@@ -82,24 +105,28 @@ export function stepState(state, observation) {
 }
 
 /**
- * The person's yes for a risky step: out loud (task.waitForConfirm, answered
- * through intent.js) or on the helper's confirm pill (nav "confirm"),
- * whichever comes first. A no, the pill running out its time, or Esc on it is
- * a no. When one side answers, the other is closed. With no pill to show,
- * the spoken answer alone decides.
+ * The person's yes for a risky step: one pending confirmation answered out
+ * loud (task.waitForConfirm, through intent.js) or on the helper's confirm
+ * pill (nav "confirm"), whichever comes first; the other is then closed. A
+ * no, Esc on the pill, or no answer within CONFIRM_TIMEOUT_S is a no, and the
+ * task stops saying it didn't go through. With no pill to show, the spoken
+ * answer alone decides (within the same time).
  */
-export async function confirmStep(task, nav, what, target = '') {
-  const spoken = task.waitForConfirm(what);
+export async function confirmStep(task, nav, question, target = '', { timeoutS = CONFIRM_TIMEOUT_S, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  const spoken = task.waitForConfirm(question);
   let pillOpen = true;
-  void Promise.resolve(nav('confirm', { summary: what, target }))
+  const timer = setTimer(() => task.confirm(false, `${question} It didn't go through: no answer.`), (timeoutS + 1) * 1000);
+  void Promise.resolve(nav('confirm', { summary: question, target, countdown_s: timeoutS }))
     .then((answer) => {
       pillOpen = false;
       // Closed because the person answered out loud, or never shown: the spoken answer decides.
       if (typeof answer?.approved !== 'boolean' || answer.shown === false || answer.reason === 'cancel') return;
-      task.confirm(answer.approved === true);
+      if (answer.approved) task.confirm(true);
+      else task.confirm(false, `${question} It didn't go through: ${answer.reason === 'timeout' ? 'no answer' : answer.reason === 'escape' ? 'Esc pressed' : 'the person said no'}.`);
     })
     .catch(() => { pillOpen = false; });
   const yes = await spoken;
+  clearTimer(timer);
   if (pillOpen) void Promise.resolve(nav('dismiss_confirm', {})).catch(() => {});
   return yes;
 }
@@ -113,14 +140,15 @@ const signature = (observation) => observation.candidates.map((c) => `${c.role}|
  * final state.
  */
 export async function runComputerTask(task, {
-  nav, decide, openApp = null, record = null, log = null, frames = true, confirmed = false,
+  nav, decide, openApp = null, record = null, log = null, frames = true, confirmTimeoutS = CONFIRM_TIMEOUT_S,
   wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), maxSteps = MAX_STEPS, now = Date.now,
 }) {
   let none = 0;
   let opened = false;
   let previous = null;
-  // The objective version the person confirmed (or that came confirmed).
-  let confirmedVersion = confirmed ? task.get().objective.version : 0;
+  // The objective version the person confirmed at a risky click: one yes
+  // covers it, so the same action is never asked twice.
+  let confirmedVersion = 0;
   const halted = () => task.signal.aborted || FINISHED.has(task.get().status);
 
   for (let i = 0; i < maxSteps; i += 1) {
@@ -215,8 +243,9 @@ export async function runComputerTask(task, {
       text = String(inputs[call.arguments.input]);
     }
     const { version } = task.get().objective;
-    if (call.name === 'click' && confirmedVersion !== version && needsConfirmation(target, task.get().objective.text)) {
-      const yes = await confirmStep(task, nav, `click "${label}" in ${observation.app}`, target?.id || '');
+    const ask = (what) => confirmStep(task, nav, confirmQuestion(what, task.get().objective.inputs, observation.app), target?.id || '', { timeoutS: confirmTimeoutS });
+    if (call.name === 'click' && confirmedVersion !== version && needsConfirmation(target)) {
+      const yes = await ask(label);
       if (!yes || halted()) return task.get();
       confirmedVersion = version;
     }
@@ -229,7 +258,7 @@ export async function runComputerTask(task, {
       return task.finish('stopped', `Dry run: stopped before clicking "${done.label || label}".`);
     }
     if (done?.ask) {
-      const yes = await confirmStep(task, nav, `click "${done.ask}" in ${observation.app}`, target?.id || '');
+      const yes = await ask(done.ask);
       if (!yes || halted()) return task.get();
       confirmedVersion = version;
       i -= 1;

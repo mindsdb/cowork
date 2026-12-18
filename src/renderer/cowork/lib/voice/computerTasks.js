@@ -29,7 +29,7 @@ export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking
     narrator = null;
   };
 
-  function start({ goal, app = '', inputs = {}, confirmed = false }) {
+  function start({ goal, app = '', inputs = {} }) {
     const text = String(goal || '').trim();
     if (!text) return 'Say what to do on the computer.';
     if (task && isActive(task)) task.stop('Replaced by a new request.');
@@ -44,19 +44,23 @@ export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking
     const seen = narrator;
     unsubscribe = current.subscribe((state, before) => seen.observe(state, before));
     seen.observe(current.get(), null);
-    void runComputerTask(current, { nav, decide, openApp, record, log, confirmed })
+    void runComputerTask(current, { nav, decide, openApp, record, log })
       .catch((err) => current.finish('failed', `It stopped on an error (${err?.message || err}).`));
     return `Started on the computer: ${text}. Don't describe the steps; updates come as the task goes, and it may ask the person to confirm before anything is sent or called.`;
   }
 
   return {
-    /** operate_computer: a confirmation of the task that waits, or a new task. */
+    /**
+     * operate_computer: the answer to the confirmation that waits, or a new
+     * task. A `confirmed` given at the start confirms nothing: the risky
+     * click itself asks, once (computerNav.js).
+     */
     operate({ goal, app, inputs, confirmed }) {
       if (confirmed === true && task?.get().status === 'waiting_confirm') {
         task.confirm(true);
         return 'Confirmed: going ahead.';
       }
-      return start({ goal, app, inputs, confirmed: confirmed === true });
+      return start({ goal, app, inputs });
     },
     /** call_contact, kept for the operator's tool: the executor starts the call. */
     callContact({ app = 'zoom', name, confirmed }) {

@@ -383,6 +383,17 @@ describe('createComputerNav, on the helper', () => {
     expect(await createComputerNav(navDeps({ computer: () => null }).deps).confirm('x')).toEqual({ approved: false, reason: 'no_widget', shown: false });
   });
 
+  it('a voice call waits 20 s on the pill by default, and the renderer may ask 5 to 60', async () => {
+    const { deps, ops } = navDeps();
+    const nav = createComputerNav(deps);
+    await nav.read('zoom.us');
+    expect(CONFIRM_COUNTDOWN_S).toBe(20);
+    await nav.confirm('Call Ana?', 'c2', 2);
+    expect(ops.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ countdown_s: 5 }));
+    await nav.confirm('Call Ana?', 'c2', 600);
+    expect(ops.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ countdown_s: 60 }));
+  });
+
   it("observes the helper's raw table, or the app's window, for /decide", async () => {
     const { deps, ops } = navDeps();
     const nav = createComputerNav(deps);
@@ -526,9 +537,11 @@ describe('registerComputerNav', () => {
     await call(mainFrame, 'capture', { quiet: 'yes' });
     expect(nav.capture).toHaveBeenLastCalledWith(false);
     await call(mainFrame, 'confirm', { summary: 'click "Meet" in zoom.us', target: 'c2' });
-    expect(nav.confirm).toHaveBeenCalledWith('click "Meet" in zoom.us', 'c2');
-    await call(mainFrame, 'confirm', { summary: 5 });
-    expect(nav.confirm).toHaveBeenLastCalledWith('', '');
+    expect(nav.confirm).toHaveBeenCalledWith('click "Meet" in zoom.us', 'c2', CONFIRM_COUNTDOWN_S);
+    await call(mainFrame, 'confirm', { summary: 5, countdown_s: 'x' });
+    expect(nav.confirm).toHaveBeenLastCalledWith('', '', CONFIRM_COUNTDOWN_S);
+    await call(mainFrame, 'confirm', { summary: 'Call Ana?', target: 'c2', countdown_s: 30 });
+    expect(nav.confirm).toHaveBeenLastCalledWith('Call Ana?', 'c2', 30);
     await call(mainFrame, 'observe', { app: 'Notes', window: true });
     expect(nav.observe).toHaveBeenCalledWith('Notes', true, false);
     await call(mainFrame, 'act_body', { body: { frame_seq: 1 }, confirmed: true });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseInputs, routeIntent } from './intent';
+import { confirmAnswer, parseInputs, routeIntent } from './intent';
 import { createTaskState } from './taskState';
 
 const call = (name, args = {}, p = 0.95) => ({ tool_calls: [{ id: 'x', name, arguments: args, p }], model: 'jev', ms: 200 });
@@ -56,6 +56,32 @@ describe('routeIntent', () => {
     finish(call('set_objective', { text: 'start a Zoom call with Bo', inputs: 'contact=Bo' }));
     await expect(routed.rewritten).resolves.toBe(true);
     expect(t.get().objective).toMatchObject({ text: 'start a Zoom call with Bo', version: 2, inputs: { contact: 'Bo' } });
+  });
+
+  it.each(['yes', 'yeah', 'do it', 'go ahead', 'sure', 'call him', 'Yes, go ahead.', 'ok'])('%j answers the waiting question yes, with no call', async (utterance) => {
+    const t = task();
+    const waiting = t.waitForConfirm('Call Alejandro?');
+    const decide = vi.fn();
+    expect(await routeIntent({ utterance, task: t }, { decide })).toMatchObject({ tool: 'confirm' });
+    await expect(waiting).resolves.toBe(true);
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it.each(['no', 'wait', 'stop', 'cancel', "no, don't", 'yes, wait'])('%j answers it no', async (utterance) => {
+    const t = task();
+    const waiting = t.waitForConfirm('Call Alejandro?');
+    await routeIntent({ utterance, task: t }, { decide: vi.fn() });
+    await expect(waiting).resolves.toBe(false);
+    expect(t.get()).toMatchObject({ status: 'stopped', note: "Call Alejandro? It didn't go through: the person said no." });
+  });
+
+  it('anything else leaves the question waiting, even if the router calls confirm', async () => {
+    const t = task();
+    t.waitForConfirm('Call Alejandro?');
+    await routeIntent({ utterance: 'which Alejandro is that', task: t }, { decide: async () => call('confirm', { yes: true }) });
+    expect(t.get().status).toBe('waiting_confirm');
+    expect(confirmAnswer('what time is it')).toBeNull();
+    expect(confirmAnswer("don't call him")).toBe(false);
   });
 
   it('stops, confirms and ends the call', async () => {

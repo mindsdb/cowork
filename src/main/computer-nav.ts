@@ -281,8 +281,12 @@ export const CONTROL_OFF = 'Computer control is off. Tell the person: turn it on
 export const FRAME_MAX_SIDE = 768;
 export const FRAME_MIN_SIDE = 280;
 export const FRAME_QUALITY = 60;
-// How long the confirm pill waits for an answer; running out is a no.
-export const CONFIRM_COUNTDOWN_S = 15;
+// How long the confirm pill waits for an answer in a voice call (people
+// answer out loud more slowly than they click); running out is a no. The
+// renderer may ask for 5 to 60 seconds.
+export const CONFIRM_COUNTDOWN_S = 20;
+const MIN_VOICE_COUNTDOWN_S = 5;
+const MAX_VOICE_COUNTDOWN_S = 60;
 // A scroll at a control, in frame pixels.
 const SCROLL_PX = 400;
 
@@ -559,14 +563,14 @@ export function createComputerNav(deps: NavDeps) {
   /* The confirm pill for a risky step, beside the control when it has one:
      resolves with the person's answer there. A timeout or Esc is a no; with
      no pill to show (no widget), `shown` is false and the spoken yes alone decides. */
-  async function confirm(summary: string, target = ''): Promise<{ approved: boolean; reason: string; shown: boolean }> {
+  async function confirm(summary: string, target = '', countdownS = CONFIRM_COUNTDOWN_S): Promise<{ approved: boolean; reason: string; shown: boolean }> {
     const computer = deps.platform === 'darwin' ? deps.computer() : null;
     if (!computer) return { approved: false, reason: 'no_widget', shown: false };
     const item = last?.source === 'app' && target ? last.ids.get(target) : undefined;
     const at = item && last?.source === 'app' ? { x: item.x, y: item.y, frame_seq: last.frame_seq } : null;
     try {
       const answer = await computer.ops.confirm({
-        id: `voice-${deps.now().toString(36)}`, summary: clip(summary, 200) || 'Go ahead?', detail: '', target: at, countdown_s: CONFIRM_COUNTDOWN_S,
+        id: `voice-${deps.now().toString(36)}`, summary: clip(summary, 200) || 'Go ahead?', detail: '', target: at, countdown_s: Math.round(Math.min(MAX_VOICE_COUNTDOWN_S, Math.max(MIN_VOICE_COUNTDOWN_S, countdownS))),
       });
       const reason = String(answer.reason || '');
       return { approved: answer.approved === true, reason, shown: reason !== 'no_widget' };
@@ -696,7 +700,13 @@ export function registerComputerNav(
     if (op === 'capture') return nav.capture(given.quiet === true);
     if (op === 'observe') return nav.observe(typeof given.app === 'string' ? given.app : '', given.window === true, given.quiet === true);
     if (op === 'act_body') return nav.actBody(given.body, given.confirmed === true);
-    if (op === 'confirm') return nav.confirm(typeof given.summary === 'string' ? given.summary : '', typeof given.target === 'string' ? given.target : '');
+    if (op === 'confirm') {
+      return nav.confirm(
+        typeof given.summary === 'string' ? given.summary : '',
+        typeof given.target === 'string' ? given.target : '',
+        typeof given.countdown_s === 'number' && Number.isFinite(given.countdown_s) ? given.countdown_s : CONFIRM_COUNTDOWN_S,
+      );
+    }
     if (op === 'dismiss_confirm') return nav.dismissConfirm();
     if (op === 'record') return nav.record(given.step);
     return { error: `There is no operation ${String(op)}.` };

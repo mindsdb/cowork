@@ -1,6 +1,7 @@
 // Which voice-call computer steps call, send, buy, pay, delete or post
 // (ENG-5770): main's guard stops a click on such a control unless the person
-// confirmed it (and always in a dry run), and the renderer asks first.
+// confirmed it (and always in a dry run), and the renderer asks first, once,
+// at that click: the objective alone never makes a click risky.
 
 // Roles whose click acts: a button, a link, a menu item (AX roles, and the
 // page roles of the browser beside the chat). A tab, a checkbox, a row or a
@@ -35,12 +36,4 @@ export function isRiskyControl(role: string, label: string): boolean {
   if (!isActingRole(role)) return false;
   const text = String(label ?? '').replace(/\s+/g, ' ').trim();
   return ACTION_FIRST.test(text) || ACTION_ANYWHERE.test(text);
-}
-
-// An objective that asks for one of those, wherever the word is.
-const RISKY_OBJECTIVE = /\b(call|calls|calling|dial|meet|meeting|join|send|sends|sending|submit|post|publish|share|buy|purchase|order|checkout|pay|payment|delete|remove|erase|trash)\b/i;
-
-/** Whether an objective asks to call, send, buy, pay, delete or post. */
-export function isRiskyObjective(text: string): boolean {
-  return RISKY_OBJECTIVE.test(String(text ?? ''));
 }

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MAX_NONE, MAX_STEPS, STEP_FORMAT, candidateLine, needsConfirmation, runComputerTask, stepState } from './computerNav';
+import {
+  CONFIRM_TIMEOUT_S, MAX_NONE, MAX_STEPS, STEP_FORMAT, candidateLine, confirmQuestion, confirmStep, needsConfirmation, runComputerTask, stepState,
+} from './computerNav';
 import { createTaskState } from './taskState';
 
 const CANDIDATES = [
@@ -37,15 +39,81 @@ describe('needsConfirmation', () => {
     expect(needsConfirmation(button(label))).toBe(true);
   });
   it.each(['Contacts', 'Phone, 4 of 6', 'Callout', 'Search'])('a button %j does not, for a safe goal', (label) => {
-    expect(needsConfirmation(button(label), 'open contacts')).toBe(false);
+    expect(needsConfirmation(button(label))).toBe(false);
   });
   it('a checkbox or a tab never does, whatever its label', () => {
-    expect(needsConfirmation({ role: 'AXCheckBox', label: 'Send me a copy' }, 'send support a message')).toBe(false);
-    expect(needsConfirmation({ role: 'AXTab', label: 'Phone' }, 'start a Zoom call')).toBe(false);
+    expect(needsConfirmation({ role: 'AXCheckBox', label: 'Send me a copy' })).toBe(false);
+    expect(needsConfirmation({ role: 'AXTab', label: 'Phone' })).toBe(false);
   });
-  it('any button does when the goal calls, sends, buys, pays, deletes or posts', () => {
-    expect(needsConfirmation(button('OK'), 'delete my account')).toBe(true);
-    expect(needsConfirmation(button('OK'), 'turn on dark mode')).toBe(false);
+  it('the objective alone never asks: only the risky control does', () => {
+    expect(needsConfirmation(button('Contacts'), 'start a Zoom call with Ana')).toBe(false);
+    expect(needsConfirmation(button('OK'), 'delete my account')).toBe(false);
+  });
+});
+
+describe('confirmQuestion', () => {
+  it.each([
+    ['Call', { contact: 'Alejandro Torres' }, 'zoom.us', 'Call Alejandro Torres?'],
+    ['Meet', { contact: 'Ana' }, 'zoom.us', 'Meet Ana?'],
+    ['Send', { to: 'Bo' }, 'Mail', 'Send to Bo?'],
+    ['Delete Note', {}, 'Notes', 'Delete Note in Notes?'],
+    ['Call Ana', { contact: 'Ana' }, 'zoom.us', 'Call Ana in zoom.us?'],
+    ['', {}, '', 'Go ahead?'],
+  ])('%j with %j in %j asks %j', (label, inputs, app, question) => {
+    expect(confirmQuestion(label, inputs, app)).toBe(question);
+  });
+});
+
+describe('confirmStep: one pending confirmation, two ways to answer', () => {
+  const pending = () => new Promise(() => {});
+  it('a spoken yes resolves it and closes the pill', async () => {
+    const t = task();
+    const nav = vi.fn((op) => (op === 'confirm' ? pending() : Promise.resolve({})));
+    const yes = confirmStep(t, nav, 'Call Ana?', 'c3');
+    expect(nav).toHaveBeenCalledWith('confirm', { summary: 'Call Ana?', target: 'c3', countdown_s: CONFIRM_TIMEOUT_S });
+    expect(t.get()).toMatchObject({ status: 'waiting_confirm', note: 'Call Ana?' });
+    t.confirm(true);
+    await expect(yes).resolves.toBe(true);
+    expect(nav).toHaveBeenCalledWith('dismiss_confirm', {});
+    expect(nav.mock.calls.filter((c) => c[0] === 'confirm')).toHaveLength(1);
+  });
+
+  it('a yes on the pill resolves it: nothing is asked again and the spoken side is answered', async () => {
+    const t = task();
+    const nav = vi.fn(async (op) => (op === 'confirm' ? { approved: true, reason: 'approve', shown: true } : {}));
+    await expect(confirmStep(t, nav, 'Call Ana?', 'c3')).resolves.toBe(true);
+    expect(t.get().status).toBe('running');
+    // Answered already: a late spoken yes finds nothing waiting.
+    expect(t.confirm(true)).toBe(false);
+    expect(nav).not.toHaveBeenCalledWith('dismiss_confirm', {});
+  });
+
+  it.each([
+    ['timeout', "Call Ana? It didn't go through: no answer."],
+    ['escape', "Call Ana? It didn't go through: Esc pressed."],
+    ['deny', "Call Ana? It didn't go through: the person said no."],
+  ])('a pill %s is a no, and the note says it did not go through', async (reason, note) => {
+    const t = task();
+    const nav = vi.fn(async (op) => (op === 'confirm' ? { approved: false, reason, shown: true } : {}));
+    await expect(confirmStep(t, nav, 'Call Ana?', 'c3')).resolves.toBe(false);
+    expect(t.get()).toMatchObject({ status: 'stopped', note });
+  });
+
+  it('with no pill, no spoken answer within the voice timeout (20 s) is a no', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = task();
+      const nav = vi.fn(async (op) => (op === 'confirm' ? { approved: false, reason: 'no_widget', shown: false } : {}));
+      const yes = confirmStep(t, nav, 'Call Ana?', 'c3');
+      await vi.advanceTimersByTimeAsync(CONFIRM_TIMEOUT_S * 1000 - 100);
+      expect(t.get().status).toBe('waiting_confirm');
+      await vi.advanceTimersByTimeAsync(2000);
+      await expect(yes).resolves.toBe(false);
+      expect(t.get()).toMatchObject({ status: 'stopped', note: "Call Ana? It didn't go through: no answer." });
+      expect(CONFIRM_TIMEOUT_S).toBe(20);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -155,20 +223,23 @@ describe('runComputerTask', () => {
   });
 
   describe('the confirmation guard', () => {
-    it('waits for the person before a risky click, then goes on once they say yes', async () => {
+    it('asks once, at the risky click only: not before the task, not at a safe click of a risky goal', async () => {
       const t = task({ text: 'start a Zoom call with Ana' });
       const nav = fakeNav();
       const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c2' })).mockResolvedValueOnce(call('click', { target: 'c3' }))
-        .mockResolvedValueOnce(call('done'));
+        .mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
       const running = runComputerTask(t, { nav, decide });
       await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
-      // The goal is risky, so even the first click waits; nothing acted yet.
-      expect(nav.mock.calls.filter((c) => c[0] === 'act')).toHaveLength(0);
-      expect(t.get().note).toBe('click "Contacts" in zoom.us');
+      // "Contacts" went ahead with no question; "Meet" waits, naming the action and who.
+      expect(nav).toHaveBeenCalledWith('act', expect.objectContaining({ target: 'c2', confirmed: false }));
+      expect(nav.mock.calls.filter((c) => c[0] === 'act')).toHaveLength(1);
+      expect(t.get().note).toBe('Meet Ana?');
       t.confirm(true);
       const final = await running;
       expect(final.status).toBe('done');
       expect(nav).toHaveBeenCalledWith('act', expect.objectContaining({ target: 'c3', confirmed: true }));
+      // The same action is not asked twice.
+      expect(nav.mock.calls.filter((c) => c[0] === 'confirm')).toHaveLength(1);
     });
 
     it('stops when the person says no', async () => {
@@ -189,7 +260,7 @@ describe('runComputerTask', () => {
       const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c3' })).mockResolvedValueOnce(call('done'));
       const running = runComputerTask(t, { nav, decide });
       await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
-      expect(nav).toHaveBeenCalledWith('confirm', { summary: 'click "Meet" in zoom.us', target: 'c3' });
+      expect(nav).toHaveBeenCalledWith('confirm', { summary: 'Meet Ana?', target: 'c3', countdown_s: CONFIRM_TIMEOUT_S });
       t.confirm(true);
       expect((await running).status).toBe('done');
       expect(nav).toHaveBeenCalledWith('dismiss_confirm', {});
@@ -263,7 +334,10 @@ describe('runComputerTask', () => {
     it('a dry run stops before the click and says so', async () => {
       const t = task({ text: 'start a Zoom call with Ana' });
       const nav = fakeNav({ acts: { click: { dryRun: true, label: 'Meet' } } });
-      const final = await runComputerTask(t, { nav, decide: async () => call('click', { target: 'c3' }), confirmed: true });
+      const running = runComputerTask(t, { nav, decide: async () => call('click', { target: 'c3' }) });
+      await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
+      t.confirm(true);
+      const final = await running;
       expect(final).toMatchObject({ status: 'stopped', note: 'Dry run: stopped before clicking "Meet".' });
       expect(final.steps.at(-1).result).toBe('dry run: stopped before it');
     });

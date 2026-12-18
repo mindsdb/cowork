@@ -27,11 +27,11 @@ export function worthSaying(state, before) {
 
 const SAY = {
   started: 'Say in a few words that you are starting on it.',
-  waiting_confirm: 'Ask the person, in one short question, whether to go ahead with what the note says. Wait for a yes or no.',
+  waiting_confirm: 'Ask the person exactly the question in the note, once, in those words and nothing more (it is also on screen). Then wait for their answer.',
   done: 'Tell the person in one short sentence that it is done.',
   blocked: 'Tell the person in one short sentence where it is stuck and what they could do.',
   failed: 'Tell the person in one short sentence that it did not work, and why.',
-  stopped: 'Tell the person in a few words that it stopped, and why if the note says.',
+  stopped: 'Tell the person in a few words that it stopped, and why if the note says (when it says it didn\'t go through, say that).',
   objective: 'Tell the person in a few words that you changed course as they asked.',
   progress: 'Give the person a one-sentence progress update.',
   running: '',
@@ -60,11 +60,14 @@ export function createNarrator({ send, personSpeaking = () => false, now = Date.
     const { state, why } = held;
     held = null;
     lastSpoken = now();
-    send(`${context(state)}\nIf the person isn't talking, say this now: ${SAY[why] || SAY.progress} (${describeTask(state)})`);
+    const what = why === 'waiting_confirm' ? `"${state.note}"` : `(${describeTask(state)})`;
+    send(`${context(state)}\nIf the person isn't talking, say this now: ${SAY[why] || SAY.progress} ${what}`);
   };
 
   return {
     observe(state, before) {
+      // A question answered (on the pill or out loud) before it was said is never said.
+      if (held?.why === 'waiting_confirm' && state.status !== 'waiting_confirm') held = null;
       const why = worthSaying(state, before);
       if (!why || !SAY[why]) {
         // Kept current without a word, so questions are answered from it.

@@ -82,6 +82,24 @@ describe('createNarrator', () => {
     narrator.observe({ ...s, status: 'waiting_confirm' }, s);
     narrator.observe({ ...s, status: 'waiting_confirm', steps: [1, 2, 3] }, { ...s, status: 'waiting_confirm', steps: [1, 2] });
     advance(MIN_GAP_MS);
-    expect(send.mock.calls[1][0]).toMatch(/Ask the person, in one short question/);
+    expect(send.mock.calls[1][0]).toMatch(/Ask the person exactly the question in the note, once/);
+  });
+
+  it('says the question itself, once, and never one already answered on the pill', () => {
+    const { narrator, send, advance } = setup();
+    const t = createTaskState({ text: 'x' });
+    narrator.observe(t.get(), null);
+    const s = t.get();
+    const waiting = { ...s, status: 'waiting_confirm', note: 'Call Alejandro Torres?' };
+    narrator.observe(waiting, s);
+    advance(MIN_GAP_MS);
+    expect(send.mock.calls.at(-1)[0]).toMatch(/say this now: .*"Call Alejandro Torres\?"$/);
+    expect(send.mock.calls.filter((c) => /Call Alejandro Torres/.test(c[0]) && /say this now/.test(c[0]))).toHaveLength(1);
+    // A second question, answered on the pill before the gap passed: never said.
+    const again = { ...s, status: 'waiting_confirm', note: 'Send to Bo?' };
+    narrator.observe(again, { ...s, status: 'running' });
+    narrator.observe({ ...s, status: 'running' }, again);
+    advance(MIN_GAP_MS * 2);
+    expect(send.mock.calls.some((c) => /Send to Bo/.test(c[0]) && /say this now/.test(c[0]))).toBe(false);
   });
 });

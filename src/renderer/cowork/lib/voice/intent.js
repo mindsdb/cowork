@@ -11,7 +11,9 @@
 //                    (the router's free-text fill), applied when it comes
 //                    back: the executor takes it at its next step
 //   stop_task        stops the task
-//   confirm {yes}    answers a waiting confirmation
+//   confirm {yes}    answers a waiting confirmation: only a plain yes or no
+//                    answers it (confirmAnswer, decided here with no call);
+//                    anything else leaves it waiting
 //   end_call         hangs up
 //   (none)           chit-chat, which GPT-Live handles
 //
@@ -46,6 +48,24 @@ export function parseInputs(text) {
   return inputs;
 }
 
+// Natural answers to the one waiting question ("Call Alejandro Torres?").
+// A no wins over a yes in the same breath ("yes, wait").
+const NO = /\b(?:no|nope|nah|wait|hold on|hang on|stop|cancel|don'?t|do not|never ?mind|not now|not yet)\b/i;
+const YES = /\b(?:yes|yeah|yea|yep|yup|sure|ok(?:ay)?|alright|all right|correct|confirm(?:ed)?|absolutely|definitely|of course|please do|do it|go ahead|go for it|go on|proceed|right|affirmative|call (?:him|her|them)|send it|buy it|pay it|delete it|post it)\b/i;
+
+/**
+ * The person's answer to a waiting confirmation: true for a yes ("yeah",
+ * "do it", "go ahead", "call him"), false for a no ("no", "wait", "stop",
+ * "cancel"), null for anything else (it stays waiting).
+ */
+export function confirmAnswer(utterance) {
+  const said = String(utterance || '').trim();
+  if (!said || said.length > 80) return null;
+  if (NO.test(said)) return false;
+  if (YES.test(said)) return true;
+  return null;
+}
+
 /** Whether a task is still going, so what the person says may be about it. */
 export const isActive = (task) => !!task && !FINISHED.has(task.get().status);
 
@@ -58,6 +78,15 @@ export const isActive = (task) => !!task && !FINISHED.has(task.get().status);
 export async function routeIntent({ utterance, recent = [], task }, { decide, endCall = null, log = null }) {
   const said = String(utterance || '').trim();
   if (!said || !isActive(task)) return { tool: null };
+  if (task.get().status === 'waiting_confirm') {
+    // The one waiting question takes a plain yes or no, at once.
+    const yes = confirmAnswer(said);
+    if (yes !== null) {
+      log?.({ intent: 'confirm', yes, local: true });
+      task.confirm(yes);
+      return { tool: 'confirm', p: 1, rewritten: null };
+    }
+  }
   // As voice_tools.intent_state shapes it.
   const state = {
     utterance: said.slice(0, 500),
@@ -110,7 +139,7 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
       task.stop();
       break;
     case 'confirm':
-      task.confirm(args.yes === true);
+      // Not a plain yes or no (confirmAnswer above): the question stays.
       break;
     case 'end_call':
       endCall?.();

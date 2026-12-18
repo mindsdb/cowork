@@ -67,9 +67,11 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
         controller.signal.addEventListener('abort', () => answerConfirm?.(false), { once: true });
       });
     },
-    confirm(yes) {
+    /** Answers the waiting confirmation; a no stops the task with `note` (what didn't go through, and why). */
+    confirm(yes, note = '') {
       if (!answerConfirm) return false;
-      update({ status: yes ? 'running' : 'stopped', note: yes ? '' : 'The person said no.' });
+      const asked = state.note;
+      update({ status: yes ? 'running' : 'stopped', note: yes ? '' : note || `${asked ? `${asked} ` : ''}It didn't go through: the person said no.` });
       answerConfirm(Boolean(yes));
       return true;
     },

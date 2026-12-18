@@ -24,12 +24,23 @@ describe('createComputerTasks', () => {
     // A call waits for the person before its click.
     await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
     expect(nav.mock.calls.some((c) => c[0] === 'act')).toBe(false);
-    expect(tasks.state()).toMatchObject({ status: 'waiting_confirm' });
+    expect(tasks.state()).toMatchObject({ status: 'waiting_confirm', note: 'Meet Alejandro?' });
     // The operator's confirmed call resumes it.
     expect(tasks.operate({ goal: 'start a Zoom video call with Alejandro', confirmed: true })).toBe('Confirmed: going ahead.');
     await vi.waitFor(() => expect(nav).toHaveBeenCalledWith('act', expect.objectContaining({ confirmed: true })));
     await vi.waitFor(() => expect(t.get().status).toBe('done'));
     expect(tasks.state()).toBeNull();
+  });
+
+  it("an operator's confirmed: true at the start skips nothing: the risky click still asks, once", async () => {
+    const { tasks, nav } = setup(vi.fn().mockResolvedValueOnce(call('click', { target: 'c1' })).mockResolvedValue(call('done')));
+    tasks.callContact({ name: 'Alejandro', confirmed: true });
+    const t = tasks.current();
+    await vi.waitFor(() => expect(t.get().status).toBe('waiting_confirm'));
+    expect(nav.mock.calls.some((c) => c[0] === 'act')).toBe(false);
+    t.confirm(true);
+    await vi.waitFor(() => expect(t.get().status).toBe('done'));
+    expect(nav.mock.calls.filter((c) => c[0] === 'confirm')).toHaveLength(1);
   });
 
   it('on web, a computer request ends at once with no read, decision, act or frame', async () => {
