@@ -430,3 +430,14 @@ describe('the screen, for the voice operator', () => {
     expect(await nav.look()).toEqual({ error: "A password field is on screen, so I won't look at it." });
   });
 });
+
+describe('the installed apps, for the call', () => {
+  const list = async () => [{ name: 'Clock', path: '/System/Applications/Clock.app', bundle: 'com.apple.clock' }, { name: 'zoom.us', path: '/Applications/zoom.us.app' }];
+  it('lists them by spoken name and resolves one, with Computer control off', async () => {
+    const nav = createComputerNav(navDeps({ computer: () => null, apps: { list } }).deps);
+    expect(await nav.apps()).toEqual({ apps: ['Clock', 'Zoom'] });
+    expect(await nav.resolve('clock')).toEqual({ app: { name: 'Clock', bundle: 'com.apple.clock' } });
+    expect(await nav.resolve('alarms')).toEqual({ none: true });
+    expect(await createComputerNav(navDeps({ platform: 'linux', apps: { list } }).deps).apps()).toEqual({ error: 'That only works in the desktop app on a Mac.' });
+  });
+});

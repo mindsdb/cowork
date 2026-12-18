@@ -26,6 +26,8 @@ export const NOT_ON_THIS_COMPUTER = 'That only works in the desktop app on a Mac
 export interface InstalledApp {
   name: string;
   path: string;
+  /** Its bundle id, where Spotlight knows it ("us.zoom.xos"). */
+  bundle?: string;
 }
 
 type ExecFile = (file: string, args: string[], options?: { timeout?: number }) => Promise<{ stdout: string; stderr: string }>;
@@ -41,6 +43,8 @@ export interface ComputerDeps {
   appName?: string;
   // The names this app answers to: its product name, the running process's name.
   ownNames?: string[];
+  // The cached installed apps (createAppCatalog); without it, the folders are read each time.
+  catalog?: { list: () => Promise<InstalledApp[]> };
 }
 
 // What a person calls this app, besides its own names.
@@ -90,6 +94,78 @@ export async function installedApps(deps: Pick<ComputerDeps, 'home' | 'listDir'>
     }
   }
   return found;
+}
+
+// Finder lives outside the app folders.
+const FINDER: InstalledApp = { name: 'Finder', path: '/System/Library/CoreServices/Finder.app', bundle: 'com.apple.finder' };
+const MDFIND_QUERY = "kMDItemContentType == 'com.apple.application-bundle'";
+
+/** `mdfind -attr kMDItemCFBundleIdentifier` lines as path -> bundle id. */
+export function parseBundleIds(stdout: string): Map<string, string> {
+  const ids = new Map<string, string>();
+  for (const line of String(stdout || '').split('\n')) {
+    const m = /^(\/.+?\.app)\s+kMDItemCFBundleIdentifier = "?([\w.-]+)"?\s*$/.exec(line);
+    if (m && m[2] !== '(null)') ids.set(m[1], m[2]);
+  }
+  return ids;
+}
+
+// How often the installed apps are read again.
+export const APP_CATALOG_MS = 10 * 60_000;
+
+/**
+ * The installed apps, read at start and every APP_CATALOG_MS: the .app
+ * bundles in the app folders and Finder, names and bundle ids only (the
+ * ids from one Spotlight query, when it answers within 3 s).
+ */
+export function createAppCatalog(deps: Pick<ComputerDeps, 'platform' | 'home' | 'listDir' | 'execFile'>, now: () => number = Date.now) {
+  let apps: InstalledApp[] = [];
+  let at = -Infinity;
+  let reading: Promise<InstalledApp[]> | null = null;
+  async function read(): Promise<InstalledApp[]> {
+    const found = await installedApps(deps);
+    if (!found.some((a) => a.name.toLowerCase() === 'finder')) found.push({ ...FINDER });
+    let ids = new Map<string, string>();
+    try {
+      const { stdout } = await deps.execFile('mdfind', ['-attr', 'kMDItemCFBundleIdentifier', MDFIND_QUERY], { timeout: 3_000 });
+      ids = parseBundleIds(stdout);
+    } catch { /* names alone, then */ }
+    return found.map((a) => (ids.has(a.path) ? { ...a, bundle: ids.get(a.path) } : a));
+  }
+  async function refresh(): Promise<InstalledApp[]> {
+    if (deps.platform !== 'darwin') return [];
+    reading ??= read().then((list) => { apps = list; at = now(); return list; }).finally(() => { reading = null; });
+    return reading;
+  }
+  return {
+    refresh,
+    /** The list, read first when it never was or is older than APP_CATALOG_MS. */
+    async list(): Promise<InstalledApp[]> {
+      if (!apps.length || now() - at > APP_CATALOG_MS) return refresh().catch(() => apps);
+      return apps;
+    },
+    /** Reads now and every APP_CATALOG_MS; the returned function stops it. */
+    start(): () => void {
+      void refresh().catch(() => {});
+      const timer = setInterval(() => { void refresh().catch(() => {}); }, APP_CATALOG_MS);
+      timer.unref?.();
+      return () => clearInterval(timer);
+    },
+  };
+}
+export type AppCatalog = ReturnType<typeof createAppCatalog>;
+
+/** The names a person would say, for the operator ("Zoom", not "zoom.us"); at most `most`. */
+export function appNames(apps: InstalledApp[], most = 300): string[] {
+  return [...new Set(apps.map(spokenName))].sort((a, b) => a.localeCompare(b)).slice(0, most);
+}
+
+/** An app name the server or the person gave, resolved to one installed app (for the step loop). */
+export function resolveApp(asked: string, apps: InstalledApp[]): { app: { name: string; bundle: string } } | { ambiguous: string[] } | { none: true } {
+  const match = matchApp(asked, apps);
+  if ('app' in match) return { app: { name: spokenName(match.app), bundle: match.app.bundle || '' } };
+  if ('ambiguous' in match) return { ambiguous: match.ambiguous.slice(0, 5).map(spokenName) };
+  return match;
 }
 
 /** Lowercase words: ".app" off, and anything not a letter or digit a space ("zoom.us" -> "zoom us"). */
@@ -143,7 +219,9 @@ export function matchApp(asked: string, apps: InstalledApp[]): AppMatch {
   let best = Infinity;
   let picks: InstalledApp[] = [];
   for (const app of apps) {
-    const rank = matchRank(wanted, normalizeAppName(app.name));
+    const ranks = [matchRank(wanted, normalizeAppName(app.name)), matchRank(wanted, normalizeAppName(spokenName(app)))]
+      .filter((r): r is number => r !== null);
+    const rank = ranks.length ? Math.min(...ranks) : null;
     if (rank === null || rank > best) continue;
     if (rank < best) { best = rank; picks = []; }
     picks.push(app);
@@ -164,8 +242,8 @@ export async function openApp(name: unknown, deps: ComputerDeps): Promise<string
   const asked = said(name);
   if (!asked) return 'Which app? Ask the person for its name.';
   if (isOwnApp(asked, deps.ownNames)) return showCowork(deps);
-  const match = matchApp(asked, await installedApps(deps));
-  if ('none' in match) return `There's no app called ${asked}.`;
+  const match = matchApp(asked, await (deps.catalog ? deps.catalog.list() : installedApps(deps)));
+  if ('none' in match) return `I couldn't find an app called ${asked} on this Mac.`;
   if ('ambiguous' in match) {
     return `More than one app matches ${asked}: ${match.ambiguous.slice(0, 5).map((a) => a.name).join(', ')}. Ask the person which one.`;
   }

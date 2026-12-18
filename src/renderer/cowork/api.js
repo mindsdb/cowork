@@ -3665,6 +3665,7 @@ export async function voiceOperate(messages, snapshot, widgets, taskState, extra
       // (`screen`, lib/voice/screenContext.js) and what Anton is doing here (`work`).
       ...(extra?.screen ? { screen: extra.screen } : {}),
       ...(extra?.work ? { work: extra.work } : {}),
+      ...(extra?.installed_apps?.length ? { installed_apps: extra.installed_apps } : {}),
       timezone: localTimeZone() || undefined,
     }),
     onHeaders: (headers) => {

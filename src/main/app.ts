@@ -19,7 +19,7 @@ import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credenti
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
-import { registerComputerActions } from './computer-actions';
+import { createAppCatalog, registerComputerActions } from './computer-actions';
 import { createComputerNav, registerComputerNav } from './computer-nav';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -1943,14 +1943,19 @@ function setupIPC() {
   registerKeepAwakeHandlers();
   // The voice call's open_app (ENG-5766).
   const execFileAsync = promisify(execFileCb);
+  const runFile = async (file: string, args: string[], options?: { timeout?: number }) => {
+    const { stdout, stderr } = await execFileAsync(file, args, { ...options, encoding: 'utf8' });
+    return { stdout, stderr };
+  };
+  // The installed apps, read at start and every 10 minutes: open_app and the call's computer tasks pick from them.
+  const appCatalog = createAppCatalog({ platform: process.platform, home: app.getPath('home'), listDir: (dir) => fs.promises.readdir(dir), execFile: runFile });
+  if (process.platform === 'darwin') appCatalog.start();
   registerComputerActions(ipcMain, () => mainWindow, () => ({
     platform: process.platform,
     home: app.getPath('home'),
     listDir: (dir) => fs.promises.readdir(dir),
-    execFile: async (file, args, options) => {
-      const { stdout, stderr } = await execFileAsync(file, args, { ...options, encoding: 'utf8' });
-      return { stdout, stderr };
-    },
+    execFile: runFile,
+    catalog: appCatalog,
     // "Open Cowork", "show me what you did": this window, never the helper or `open -a`.
     showApp: () => focusMainWindow(),
     appName: app.getName(),
@@ -1981,6 +1986,7 @@ function setupIPC() {
       }
       : null,
     appName: app.getName(),
+    apps: appCatalog,
     dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',
     now: () => Date.now(),
   }));

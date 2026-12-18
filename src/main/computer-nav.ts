@@ -32,6 +32,7 @@ import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-c
 import { ComputerError } from '../shared/computer-contract';
 import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
+import { appNames, resolveApp, type InstalledApp } from './computer-actions';
 
 export const MAX_VALUE_CHARS = 80;
 export const MAX_LABEL_CHARS = 120;
@@ -118,6 +119,8 @@ export interface NavDeps {
   appName: string;
   dryRun: boolean;
   now: () => number;
+  /** The installed apps (computer-actions.ts createAppCatalog), on a Mac. */
+  apps?: { list: () => Promise<InstalledApp[]> } | null;
 }
 
 export const needsAccessibility = (appName: string) => `I need permission to use other apps for you. Tell the person: open System Settings, then Privacy & Security, then Accessibility, turn on ${appName}, and ask again. I've opened that page for them.`;
@@ -513,10 +516,22 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
-  return { observe, actBody, confirm, dismissConfirm, record, screen, look };
+  /** The installed apps' names, for the operator to pick from (no Computer control needed). */
+  async function apps(): Promise<{ apps: string[] } | { error: string }> {
+    if (deps.platform !== 'darwin' || !deps.apps) return notMac;
+    try { return { apps: appNames(await deps.apps.list()) }; } catch { return { apps: [] }; }
+  }
+
+  /** The one installed app a name means ("clock", "Zoom", "zoom.us"), its bundle id with it. */
+  async function resolve(name: string): Promise<ReturnType<typeof resolveApp> | { error: string }> {
+    if (deps.platform !== 'darwin' || !deps.apps) return notMac;
+    try { return resolveApp(name, await deps.apps.list()); } catch { return { none: true }; }
+  }
+
+  return { observe, actBody, confirm, dismissConfirm, record, screen, look, apps, resolve };
 }
 
-/** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen, for the app's own main frame only. */
+/** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
 export function registerComputerNav(
   ipc: { handle: (channel: string, fn: (event: { senderFrame: unknown }, ...args: unknown[]) => unknown) => void },
   channel: string,
@@ -541,6 +556,8 @@ export function registerComputerNav(
     if (op === 'record') return nav.record(given.step);
     if (op === 'screen') return nav.screen();
     if (op === 'look_at_screen') return nav.look();
+    if (op === 'apps') return nav.apps();
+    if (op === 'resolve_app') return nav.resolve(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
     return { error: `There is no operation ${String(op)}.` };
   });
 }

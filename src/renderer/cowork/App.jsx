@@ -219,7 +219,7 @@ import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
 import { LOOKING_TASK, callSnapshot, taskSnapshot } from './lib/voice/callSnapshot';
-import { createScreenContext, describeWork, splitAnswer } from './lib/voice/screenContext';
+import { APPS_FRESH_MS, createScreenContext, describeWork, splitAnswer } from './lib/voice/screenContext';
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
@@ -863,6 +863,16 @@ function AppCore() {
       enabled: () => host.computerScreenReady(),
     });
   }
+  // The installed apps' names, for the operator to pick an app that isn't running (a Mac only).
+  const appListRef = useRef(null);
+  if (!appListRef.current) {
+    appListRef.current = createScreenContext({
+      read: () => host.computerNav('apps', {}),
+      enabled: () => host.computerCapabilities().includes('open_app'),
+      pick: (answer) => (Array.isArray(answer?.apps) && answer.apps.length ? answer.apps : null),
+      freshMs: APPS_FRESH_MS,
+    });
+  }
   // look_at_screen is running: the widget's legend says so.
   const lookingRef = useRef(false);
   // The whole of the operator's last long answer: shown, not spoken (the widget, or the call's card).
@@ -883,13 +893,15 @@ function AppCore() {
     // Each segment the person finished saying: what it means for a running computer task.
     onUtterance: (said) => { void computerTasksRef.current?.heard(said); },
     // The person started speaking: read the screen now, so their request has it (Computer control on).
-    onSpeechStart: () => { void screenContextRef.current?.refresh(); },
+    onSpeechStart: () => { void screenContextRef.current?.refresh(); void appListRef.current?.refresh(); },
   });
   if (!computerTasksRef.current) {
     computerTasksRef.current = createComputerTasks({
       nav: (op, args) => host.computerNav(op, args),
       decide: decideTool,
       openApp: (name) => host.runComputerAction('open_app', { name }),
+      // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).
+      resolveApp: (name) => host.computerNav('resolve_app', { name }),
       tell: (content) => callNeedsSeenRef.current.voiceCall?.tell(content),
       personSpeaking: () => Boolean(callNeedsSeenRef.current.voiceCall?.personSpeaking()),
       endCall: () => callNeedsSeenRef.current.voiceCall?.hangUpAfterAnswer(),
@@ -5930,9 +5942,13 @@ function AppCore() {
     // The running computer task, for the operator's context (ENG-5770).
     taskState: () => computerTasksRef.current.state(),
     // With Computer control on: the screen (cached, never waited on past 200 ms) and Anton's work here.
-    context: host.computerScreenReady() ? async () => ({
-      screen: await screenContextRef.current.get(),
-      work: describeWork({ tasks: tasksRef.current, currentTask: callScreenRef.current.currentTask }),
+    // On a Mac: the installed apps; with Computer control on, the screen too (cached, never waited on past 200 ms) and Anton's work here.
+    context: host.computerCapabilities().includes('open_app') ? async () => ({
+      ...(host.computerScreenReady() ? {
+        screen: await screenContextRef.current.get(),
+        work: describeWork({ tasks: tasksRef.current, currentTask: callScreenRef.current.currentTask }),
+      } : {}),
+      installed_apps: await appListRef.current.get(),
     }) : null,
     actions: callActions,
     // The server split it already (#1419: a look's answer and its detail).

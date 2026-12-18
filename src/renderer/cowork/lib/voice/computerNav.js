@@ -53,7 +53,9 @@ import { HELP_LINE, planLines, stuckQuestion, stuckReason } from './stuck';
 export const MAX_STEPS = 15;
 export const MAX_NONE = 2;
 // After open_app starts the app it was asked for: time for its window.
-export const APP_START_MS = 2_500;
+// An app launched for the task: its window is looked for every APP_POLL_MS, up to APP_READY_MS.
+export const APP_READY_MS = 5_000;
+export const APP_POLL_MS = 500;
 export const STEP_FORMAT = 'voice_agent.step/1';
 
 /**
@@ -170,13 +172,25 @@ const signature = (items) => items.map((i) => `${i.role}|${i.name}|${i.value}|${
  * final state.
  */
 export async function runComputerTask(task, {
-  nav, decide, openApp = null, record = null, log = null, frames = true, confirmTimeoutS = CONFIRM_TIMEOUT_S,
+  nav, decide, openApp = null, resolveApp = null, record = null, log = null, frames = true, confirmTimeoutS = CONFIRM_TIMEOUT_S,
   consult = null, consultOutcome = null, say = null, agent = 'Anton', planLine = planLines(),
   askBefore = () => ASK_BEFORE_DEFAULTS,
   wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), maxSteps = MAX_STEPS, now = Date.now,
 }) {
   let unsure = 0;
   let opened = false;
+  // The app the objective names, resolved once to an installed one: its bundle id to read it by, its name to say.
+  const resolved = new Map();
+  const targetOf = async (app) => {
+    if (!app || /^browser$/i.test(app) || !resolveApp) return { target: app, name: app };
+    if (!resolved.has(app)) resolved.set(app, await Promise.resolve(resolveApp(app)).catch(() => null));
+    const found = resolved.get(app);
+    if (found?.app) return { target: found.app.bundle || found.app.name, name: found.app.name };
+    if (found?.none) return { missing: `I couldn't find an app called ${app} on this Mac.` };
+    if (found?.ambiguous?.length) return { missing: `More than one app matches ${app}: ${found.ambiguous.join(', ')}. Which one?` };
+    // Not on a Mac, or no list: read it as asked.
+    return { target: app, name: app };
+  };
   // The stuck ladder: the steps seen since the last rung, the rung reached, Anton's plan and where he says it is.
   let seen = [];
   let rung = 0;
@@ -241,15 +255,25 @@ export async function runComputerTask(task, {
   for (let i = 0; i < maxSteps; i += 1) {
     if (halted()) return task.get();
     const { objective } = task.get();
-    const app = objective.app || '';
-    task.update({ doing: { action: 'read', target: task.get().observation.app || app } });
+    const asked = objective.app || '';
+    const named = await targetOf(asked);
+    if (named.missing) return task.finish('failed', named.missing);
+    const app = named.target;
+    task.update({ doing: { action: 'read', target: task.get().observation.app || named.name } });
     let read = await nav('observe', { app });
+    // Not running: launch it, say so once, and wait for its window (never "isn't open").
     if (read?.error && app && openApp && !opened && /isn't open/.test(read.error)) {
       opened = true;
-      task.update({ doing: { action: 'open', target: app } });
-      await openApp(app);
-      await wait(APP_START_MS);
-      read = await nav('observe', { app });
+      task.update({ doing: { action: 'open', target: named.name } });
+      say?.(`Let me open ${named.name}.`);
+      const launched = String((await Promise.resolve(openApp(named.name)).catch(() => '')) || '');
+      if (/^I couldn't find|^More than one app|didn't open/.test(launched)) return task.finish('failed', launched);
+      const until = now() + APP_READY_MS;
+      do {
+        await wait(APP_POLL_MS);
+        if (halted()) return task.get();
+        read = await nav('observe', { app });
+      } while (read?.error && /isn't open/.test(read.error) && now() < until);
     }
     if (halted()) return task.get();
     const observe = read?.observation;

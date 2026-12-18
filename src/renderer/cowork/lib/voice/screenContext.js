@@ -12,13 +12,20 @@
 export const SCREEN_WAIT_MS = 200;
 // A refresh closer than this to the last one reuses it.
 export const SCREEN_FRESH_MS = 1_500;
+// The installed apps' names (main reads them every 10 minutes), sent as `installed_apps`.
+export const APPS_FRESH_MS = 10 * 60_000;
 
 /**
  * `read()` resolves main's answer ({screen} or {error}); `enabled()` says
  * whether Computer control is on. Returns `refresh()`, for the start of an
- * utterance, and `get()`, for a request: the screen, or null.
+ * utterance, and `get()`, for a request: the screen, or null. `pick` and
+ * `freshMs` make it hold another of main's answers the same way (the
+ * installed apps: `pick: (a) => a?.apps`, read again after APPS_FRESH_MS).
  */
-export function createScreenContext({ read, enabled, now = Date.now, wait = (ms) => new Promise((r) => { setTimeout(r, ms); }) }) {
+export function createScreenContext({
+  read, enabled, now = Date.now, wait = (ms) => new Promise((r) => { setTimeout(r, ms); }),
+  pick = (answer) => answer?.screen || null, freshMs = SCREEN_FRESH_MS,
+}) {
   let cached = null;
   let at = -Infinity;
   let pending = null;
@@ -26,11 +33,11 @@ export function createScreenContext({ read, enabled, now = Date.now, wait = (ms)
   function refresh() {
     if (!enabled()) return null;
     if (pending) return pending;
-    if (now() - at < SCREEN_FRESH_MS) return Promise.resolve(cached);
+    if (now() - at < freshMs) return Promise.resolve(cached);
     pending = Promise.resolve()
       .then(read)
       .then((answer) => {
-        cached = answer?.screen || null;
+        cached = pick(answer) || null;
         at = now();
         return cached;
       })

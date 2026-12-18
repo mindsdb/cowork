@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  CONFIRM_TIMEOUT_S, MAX_NONE, MAX_STEPS, STEP_FORMAT, confirmQuestion, confirmStep, itemFor, needsConfirmation, runComputerTask, stepState, withText,
+  APP_POLL_MS, APP_READY_MS, CONFIRM_TIMEOUT_S, MAX_NONE, MAX_STEPS, STEP_FORMAT, confirmQuestion, confirmStep, itemFor, needsConfirmation, runComputerTask, stepState, withText,
 } from './computerNav';
 import { createTaskState } from './taskState';
 
@@ -265,6 +265,40 @@ describe('runComputerTask', () => {
     const final = await runComputerTask(task(), { nav, decide: async () => call('done'), openApp, wait: async () => {} });
     expect(openApp).toHaveBeenCalledWith('zoom.us');
     expect(final.status).toBe('done');
+  });
+
+  it("launches an app that isn't running: says so once, waits for its window, never fails as not open", async () => {
+    const openApp = vi.fn(async () => 'Opened Clock.');
+    const say = vi.fn();
+    const resolveApp = vi.fn(async () => ({ app: { name: 'Clock', bundle: 'com.apple.clock' } }));
+    const nav = fakeNav({ reads: [{ error: "com.apple.clock isn't open." }, { error: "com.apple.clock isn't open." }, read()] });
+    const t = createTaskState({ text: 'set an alarm at 7am', app: 'clock' });
+    const final = await runComputerTask(t, { nav, decide: async () => call('done'), openApp, resolveApp, say, wait: async () => {} });
+    expect(say).toHaveBeenCalledWith('Let me open Clock.');
+    expect(say).toHaveBeenCalledTimes(1);
+    expect(openApp).toHaveBeenCalledWith('Clock');
+    expect(nav.mock.calls.filter(([op]) => op === 'observe').map(([, a]) => a.app)).toEqual(['com.apple.clock', 'com.apple.clock', 'com.apple.clock']);
+    expect(final.status).toBe('done');
+  });
+
+  it('gives up on a launched window after 5 s, and on an app this Mac does not have, with a clear line', async () => {
+    let t0 = 0;
+    const nav = fakeNav({ reads: Array(20).fill({ error: "Clock isn't open." }) });
+    const slow = await runComputerTask(createTaskState({ text: 'alarm', app: 'Clock' }), {
+      nav, decide: async () => call('done'), openApp: async () => 'Opened Clock.', wait: async () => { t0 += APP_POLL_MS; }, now: () => t0,
+    });
+    expect(slow).toMatchObject({ status: 'failed', note: "Clock isn't open." });
+    expect(nav.mock.calls.filter(([op]) => op === 'observe').length).toBeLessThanOrEqual(APP_READY_MS / APP_POLL_MS + 2);
+    const nav2 = fakeNav();
+    const missing = await runComputerTask(createTaskState({ text: 'set an alarm', app: 'Alarms' }), {
+      nav: nav2, decide: vi.fn(), openApp: vi.fn(), resolveApp: async () => ({ none: true }),
+    });
+    expect(missing).toMatchObject({ status: 'failed', note: "I couldn't find an app called Alarms on this Mac." });
+    expect(nav2).not.toHaveBeenCalled();
+    const unopenable = await runComputerTask(createTaskState({ text: 'x', app: 'Clock' }), {
+      nav: fakeNav({ reads: [{ error: "Clock isn't open." }] }), decide: vi.fn(), openApp: async () => "I couldn't find an app called Clock on this Mac.", wait: async () => {},
+    });
+    expect(unopenable.note).toBe("I couldn't find an app called Clock on this Mac.");
   });
 
   it('marks a click that changed nothing on screen', async () => {

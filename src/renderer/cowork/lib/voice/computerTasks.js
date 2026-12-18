@@ -48,7 +48,7 @@ export function taskResult(state) {
  * for the stuck ladder ({unavailable: true} where the server has none);
  * `agent()` the agent's name for its lines. `record`: dev only.
  */
-export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, agent = () => 'Anton', record = null, log = null }) {
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, personSpeaking, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, agent = () => 'Anton', record = null, log = null }) {
   let task = null;
   let narrator = null;
   let unsubscribe = null;
@@ -84,7 +84,7 @@ export function createComputerTasks({ nav, decide, openApp, tell, personSpeaking
     });
     seen.observe(current.get(), null);
     const say = (line) => seen.say(line, current.get());
-    void runComputerTask(current, { nav, decide, openApp, record, log, consult, consultOutcome, say, agent: agent(), ...(askBefore ? { askBefore } : {}) })
+    void runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, say, agent: agent(), ...(askBefore ? { askBefore } : {}) })
       .catch((err) => current.finish('failed', `It stopped on an error (${err?.message || err}).`))
       .then(() => {
         const end = current.get();

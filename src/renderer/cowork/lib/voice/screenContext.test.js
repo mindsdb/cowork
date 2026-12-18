@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SCREEN_FRESH_MS, SPOKEN_ANSWER_CHARS, createScreenContext, describeWork, splitAnswer } from './screenContext';
+import { APPS_FRESH_MS, SCREEN_FRESH_MS, SPOKEN_ANSWER_CHARS, createScreenContext, describeWork, splitAnswer } from './screenContext';
 
 const SCREEN = { app: 'Notes', window_title: 'Groceries', focused: null, summary: [] };
 
@@ -34,6 +34,19 @@ describe('createScreenContext', () => {
     waited();
     expect(await asked).toBeNull();
     finish({ screen: SCREEN });
+  });
+
+  it('holds another answer the same way: the installed apps, read again after 10 minutes', async () => {
+    let t = 0;
+    const read = vi.fn(async () => ({ apps: ['Clock', 'Notes'] }));
+    const apps = createScreenContext({ read, enabled: () => true, now: () => t, pick: (a) => a?.apps, freshMs: APPS_FRESH_MS });
+    expect(await apps.get()).toEqual(['Clock', 'Notes']);
+    t += 60_000;
+    await apps.get();
+    expect(read).toHaveBeenCalledTimes(1);
+    t += APPS_FRESH_MS;
+    await apps.get();
+    expect(read).toHaveBeenCalledTimes(2);
   });
 
   it('an error reads as no screen', async () => {

@@ -2542,10 +2542,13 @@ describe('voiceOperate', () => {
     globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
     await voiceOperate([{ role: 'user', content: "what's on my screen?" }], 'Home', undefined, undefined, { screen: { app: 'Notes' }, work: { task: 'Q3', status: 'idle' } });
     expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toMatchObject({ screen: { app: 'Notes' }, work: { task: 'Q3', status: 'idle' } });
-    await voiceOperate([{ role: 'user', content: 'hi' }], 'Home', undefined, undefined, { screen: null, work: null });
+    await voiceOperate([{ role: 'user', content: 'hi' }], 'Home', undefined, undefined, { screen: null, work: null, installed_apps: [] });
     const body = JSON.parse(globalThis.fetch.mock.calls[1][1].body);
     expect(body).not.toHaveProperty('screen');
     expect(body).not.toHaveProperty('work');
+    expect(body).not.toHaveProperty('installed_apps');
+    await voiceOperate([{ role: 'user', content: 'set an alarm' }], 'Home', undefined, undefined, { installed_apps: ['Clock', 'Notes'] });
+    expect(JSON.parse(globalThis.fetch.mock.calls[2][1].body).installed_apps).toEqual(['Clock', 'Notes']);
   });
 
   it('on web (no computer actions, no task) sends neither capabilities nor a task state, as before', async () => {

@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  APP_CATALOG_MS,
   NOT_ON_THIS_COMPUTER,
+  appNames,
+  createAppCatalog,
+  parseBundleIds,
+  resolveApp,
   isOwnApp,
   matchApp,
   normalizeAppName,
@@ -86,7 +91,7 @@ describe('openApp', () => {
 
   it('never passes what was said to open when no app matches', async () => {
     const d = deps();
-    await expect(openApp('rm -rf ~; Photoshop', d)).resolves.toBe("There's no app called rm -rf ~; Photoshop.");
+    await expect(openApp('rm -rf ~; Photoshop', d)).resolves.toBe("I couldn't find an app called rm -rf ~; Photoshop on this Mac.");
     expect(d.execFile).not.toHaveBeenCalled();
   });
 
@@ -162,5 +167,73 @@ describe('registerComputerActions', () => {
     await expect(call({ id: 'preview' }, 'open_app', { name: 'slack' })).rejects.toThrow('refused');
     await expect(call(null, 'open_app', { name: 'slack' })).rejects.toThrow('refused');
     expect(d.execFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('the installed apps (a cached catalog)', () => {
+  const MDFIND = [
+    '/Applications/zoom.us.app   kMDItemCFBundleIdentifier = us.zoom.xos',
+    '/System/Applications/Calendar.app   kMDItemCFBundleIdentifier = "com.apple.iCal"',
+    '/Applications/Xcode.app/Contents/Applications/Simulator.app   kMDItemCFBundleIdentifier = com.apple.iphonesimulator',
+    '/Applications/Odd.app   kMDItemCFBundleIdentifier = (null)',
+  ].join('\n');
+
+  it('reads bundle ids from Spotlight', () => {
+    const ids = parseBundleIds(MDFIND);
+    expect(ids.get('/Applications/zoom.us.app')).toBe('us.zoom.xos');
+    expect(ids.get('/System/Applications/Calendar.app')).toBe('com.apple.iCal');
+    expect(ids.has('/Applications/Odd.app')).toBe(false);
+  });
+
+  it('lists the app folders and Finder with bundle ids, reads once, and again after 10 minutes', async () => {
+    let t = 0;
+    const listDir = vi.fn(async (dir: string) => FOLDERS[dir] ?? []);
+    const d = deps({ listDir, execFile: vi.fn(async () => ({ stdout: MDFIND, stderr: '' })) });
+    const catalog = createAppCatalog(d, () => t);
+    const list = await catalog.list();
+    expect(d.execFile).toHaveBeenCalledWith('mdfind', ['-attr', 'kMDItemCFBundleIdentifier', expect.any(String)], { timeout: 3_000 });
+    expect(list.find((a) => a.name === 'zoom.us')).toMatchObject({ bundle: 'us.zoom.xos' });
+    expect(list.find((a) => a.name === 'Finder')).toMatchObject({ bundle: 'com.apple.finder' });
+    expect(list.some((a) => a.name === 'Simulator')).toBe(false);
+    const reads = listDir.mock.calls.length;
+    await catalog.list();
+    expect(listDir.mock.calls.length).toBe(reads);
+    t += APP_CATALOG_MS + 1;
+    await catalog.list();
+    expect(listDir.mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  it('still lists names when Spotlight fails, and nothing off a Mac', async () => {
+    const list = await createAppCatalog(deps({ execFile: vi.fn(async () => { throw new Error('timeout'); }) })).list();
+    expect(list.find((a) => a.name === 'Slack')).toEqual({ name: 'Slack', path: '/Applications/Slack.app' });
+    expect(await createAppCatalog(deps({ platform: 'linux' })).list()).toEqual([]);
+  });
+
+  it('names apps as people say them, for the operator', () => {
+    expect(appNames(apps(['zoom.us', 'Clock', 'Notes']))).toEqual(['Clock', 'Notes', 'Zoom']);
+  });
+
+  it("resolves the server's or the person's name to one app with its bundle id; none or several otherwise", () => {
+    const installed = [
+      { name: 'Clock', path: '/System/Applications/Clock.app', bundle: 'com.apple.clock' },
+      { name: 'zoom.us', path: '/Applications/zoom.us.app', bundle: 'us.zoom.xos' },
+      { name: 'Google Chrome', path: '/Applications/Google Chrome.app' },
+      { name: 'Google Docs', path: '/Applications/Google Docs.app' },
+    ];
+    expect(resolveApp('clock', installed)).toEqual({ app: { name: 'Clock', bundle: 'com.apple.clock' } });
+    expect(resolveApp('Zoom', installed)).toEqual({ app: { name: 'Zoom', bundle: 'us.zoom.xos' } });
+    expect(resolveApp('ZOOM.US', installed)).toEqual({ app: { name: 'Zoom', bundle: 'us.zoom.xos' } });
+    expect(resolveApp('Alarms', installed)).toEqual({ none: true });
+    expect(resolveApp('google', installed)).toEqual({ ambiguous: ['Google Chrome', 'Google Docs'] });
+  });
+
+  it('open_app reads the catalog, not the folders, when it has one', async () => {
+    const listDir = vi.fn(async () => []);
+    const catalog = { list: vi.fn(async () => [{ name: 'Clock', path: '/System/Applications/Clock.app' }]) };
+    const d = deps({ listDir, catalog });
+    await expect(openApp('clock', d)).resolves.toBe('Opened Clock.');
+    expect(d.execFile).toHaveBeenCalledWith('open', ['-a', '/System/Applications/Clock.app'], { timeout: 15_000 });
+    expect(listDir).not.toHaveBeenCalled();
+    await expect(openApp('alarm clock radio', d)).resolves.toBe("I couldn't find an app called alarm clock radio on this Mac.");
   });
 });
