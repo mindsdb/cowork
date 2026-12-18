@@ -25,8 +25,9 @@
 //   paths and text go in as argv. execFile, never a shell.
 // - Capturing a window needs Screen Recording, acting and reading need
 //   Accessibility. Without them, the answer says how to grant them.
-// - COWORK_COMPUTER_DRY_RUN=1: a click on a control whose label starts a call,
-//   sends, buys, pays, deletes or posts stops before it, and says so.
+// - COWORK_COMPUTER_DRY_RUN=1: a click on a button, link or menu item whose
+//   label starts a call, sends, buys, pays, deletes or posts stops before it,
+//   and says so (isRiskyControl, src/shared/voice-risky-actions.ts).
 // - The browser pane beside the chat (`app: "browser"`) is read and acted on
 //   through the in-app browser's own page reading and steps (browser-sessions,
 //   CDP underneath), with the page's element ids behind the candidate ids.
@@ -34,6 +35,7 @@
 //   takes is appended to steps.jsonl there, for evals/voice_agent.
 
 import type { PageSnapshot, StepRequest } from '../shared/browser-contract';
+import { isRiskyControl } from '../shared/voice-risky-actions';
 
 export const MAX_CANDIDATES = 25;
 export const MAX_NODES = 600;
@@ -53,6 +55,8 @@ export interface RawNode {
   placeholder?: string;
   enabled?: boolean;
   focused?: boolean;
+  // The window's default button (return presses it).
+  default?: boolean;
   actions?: string[];
 }
 
@@ -126,40 +130,100 @@ function pathLabel(node: RawNode, byPath: Map<string, RawNode>): string {
 
 // Words too common in an objective to say which control it means.
 const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'show', 'open', 'turn', 'make', 'find', 'start', 'set', 'change', 'into', 'from', 'about', 'what', 'how', 'can', 'you', 'please', 'all', 'new', 'off', 'out', 'then', 'back']);
-/** The objective's own words, for matching control labels. */
-export function hintWords(hint: string): Set<string> {
-  return new Set(String(hint || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !STOP_WORDS.has(w)));
-}
-const sharesWord = (label: string, words: Set<string>) => words.size > 0 && label.toLowerCase().split(/[^\p{L}\p{N}]+/u).some((w) => words.has(w));
+// Words of an objective that name a control by what it is for, not by its
+// label: only where a recorded step needed it ("mute" is under Sound).
+const SYNONYMS: Record<string, string[]> = {
+  mut: ['sound'], volum: ['sound'], microphon: ['input', 'sound'], speaker: ['output', 'sound'],
+  dark: ['appearance'], light: ['appearance'], accent: ['appearance'], brightness: ['displays'],
+  repeat: ['keyboard'], delay: ['keyboard'], disk: ['storage'], version: ['about'], magnification: ['dock'],
+  newest: ['date'], oldest: ['date'], biggest: ['size'], largest: ['size'], smallest: ['size'],
+};
 
-function score(node: RawNode, words: Set<string> = new Set()): number {
-  let s = 0;
-  if (node.focused) s += 50;
-  if (node.enabled !== false) s += 20;
-  if (TEXT_ROLES.has(node.role)) s += 15;
-  if (labelOf(node)) s += 25;
-  if (node.role === 'AXButton' || node.role === 'AXLink') s += 5;
-  // A control named by a word of the objective ("Sound" for "turn the alert
-  // sound down") stays in, wherever it is.
-  if (sharesWord(labelOf(node), words)) s += 40;
-  // Deeper controls are more often rows of a long list.
-  s -= Math.min(node.path.length, 20);
-  return s;
+/** A word's simple stem, so "notifications" meets "Notification" and "muted" meets "mute". */
+export function stem(word: string): string {
+  let w = word.toLowerCase();
+  if (w.length > 5 && w.endsWith('ing')) w = w.slice(0, -3);
+  else if (w.length > 4 && w.endsWith('ies')) w = `${w.slice(0, -3)}y`;
+  else if (w.length > 4 && /(?:s|x|ch|sh)es$/.test(w)) w = w.slice(0, -2);
+  else if (w.length > 4 && w.endsWith('ed')) w = w.slice(0, -2);
+  else if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) w = w.slice(0, -1);
+  if (w.length > 3 && w.endsWith('e')) w = w.slice(0, -1);
+  return w;
+}
+const words = (text: string) => String(text || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3);
+/** The objective's own words (and its inputs' names), stemmed, with the few synonyms that name a control's place. */
+export function hintWords(hint: string): Set<string> {
+  const out = new Set<string>();
+  for (const w of words(hint)) {
+    if (STOP_WORDS.has(w)) continue;
+    const s = stem(w);
+    out.add(s);
+    for (const more of SYNONYMS[s] || []) out.add(stem(more));
+  }
+  return out;
+}
+// Two words meet when equal, or when the shorter (4 letters or more) starts
+// the longer: "auto" meets "automatically".
+const meets = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+/** How many of the objective's words a control's label and place share. */
+export function relevance(text: string, hint: Set<string>): number {
+  if (!hint.size) return 0;
+  const own = words(text).map(stem);
+  let n = 0;
+  for (const w of hint) if (own.some((o) => meets(o, w))) n += 1;
+  return n;
+}
+
+type Ranked = { order: number; rel: number; pinned: boolean; enabled: boolean; group: string };
+/*
+ * Which `max` of `items` to keep: the focused and the default control, then
+ * the ones that share the most words with the objective (label and place),
+ * no one container giving more than a third of the places; then the rest in
+ * screen order, one container at a time in turn, enabled first. System
+ * Settings' sidebar alone filled all 25 and left out the pane the person is
+ * on. Returned in screen order.
+ */
+function pick<T extends Ranked>(items: T[], max: number): T[] {
+  const perGroup = Math.ceil(max / 3);
+  const counts = new Map<string, number>();
+  const chosen = new Set<T>();
+  const add = (k: T) => { counts.set(k.group, (counts.get(k.group) ?? 0) + 1); chosen.add(k); };
+  for (const k of items.filter((i) => i.pinned)) if (chosen.size < max) add(k);
+  for (const k of items.filter((i) => i.rel > 0).sort((a, b) => b.rel - a.rel || a.order - b.order)) {
+    if (chosen.size >= max) break;
+    if (!chosen.has(k) && (counts.get(k.group) ?? 0) < perGroup) add(k);
+  }
+  // Round robin over the containers, each in screen order.
+  const fill = (list: T[]) => {
+    const queues = new Map<string, T[]>();
+    for (const k of list) if (!chosen.has(k)) queues.set(k.group, [...(queues.get(k.group) ?? []), k]);
+    while (chosen.size < max && queues.size) {
+      for (const [group, queue] of queues) {
+        if (chosen.size >= max) break;
+        const k = queue.shift();
+        if (k) add(k);
+        if (!queue.length) queues.delete(group);
+      }
+    }
+  };
+  fill(items.filter((k) => k.enabled));
+  fill(items);
+  return [...chosen].sort((a, b) => a.order - b.order);
 }
 
 /**
  * The controls worth offering, at most `max`, in reading order, with ids
- * "c1"... for this step. One container gives at most a third of them while
- * others have controls to offer. Unlabelled controls go unless they take text (a
- * search field with no label is still where to type). Controls that read
- * the same (role, label, value and place) are offered once. `ids` maps each
- * id back to the control's path.
+ * "c1"... for this step, ranked by `pick` against `hint` (the objective and
+ * its inputs' names). Unlabelled controls go unless they take text (a search
+ * field with no label is still where to type). Controls that read the same
+ * (role, label, value and place) are offered once. `ids` maps each id back
+ * to the control's path.
  */
 export function cutCandidates(nodes: RawNode[], max = MAX_CANDIDATES, hint = ''): { candidates: Candidate[]; ids: Map<string, RawNode> } {
-  const words = hintWords(hint);
+  const hinted = hintWords(hint);
   const byPath = new Map(nodes.map((n) => [key(n.path), n]));
   const seen = new Set<string>();
-  const kept: { node: RawNode; order: number; score: number; path: string }[] = [];
+  const kept: (Ranked & { node: RawNode })[] = [];
   nodes.forEach((node, order) => {
     if (!isActionable(node)) return;
     const label = labelOf(node);
@@ -168,25 +232,13 @@ export function cutCandidates(nodes: RawNode[], max = MAX_CANDIDATES, hint = '')
     const same = `${node.role}|${label}|${clip(node.value, MAX_VALUE_CHARS)}|${where}`;
     if (seen.has(same)) return;
     seen.add(same);
-    kept.push({ node, order, score: score(node, words), path: where });
+    kept.push({
+      node, order, group: where, rel: relevance(`${label} ${where}`, hinted),
+      pinned: node.focused === true || node.default === true, enabled: node.enabled !== false,
+    });
   });
-  // No one container (a sidebar, a long list) takes more than a third of the
-  // places while others wait: System Settings' sidebar alone filled all 25
-  // and left out the pane the person is on, and Finder's sidebar left out
-  // the folder's own files.
-  const ranked = kept.sort((a, b) => b.score - a.score || a.order - b.order);
-  const perGroup = Math.ceil(max / 3);
-  const counts = new Map<string, number>();
-  const first: typeof kept = [];
-  const later: typeof kept = [];
-  for (const k of ranked) {
-    const n = counts.get(k.path) ?? 0;
-    counts.set(k.path, n + 1);
-    (n < perGroup ? first : later).push(k);
-  }
-  const best = [...first, ...later].slice(0, max).sort((a, b) => a.order - b.order);
   const ids = new Map<string, RawNode>();
-  const candidates = best.map(({ node, path }, i) => {
+  const candidates = pick(kept, max).map(({ node, group }, i) => {
     const id = `c${i + 1}`;
     ids.set(id, node);
     return {
@@ -196,18 +248,14 @@ export function cutCandidates(nodes: RawNode[], max = MAX_CANDIDATES, hint = '')
       value: node.role === 'AXSecureTextField' ? '' : clip(node.value, MAX_VALUE_CHARS),
       enabled: node.enabled !== false,
       focused: node.focused === true,
-      path,
+      path: group,
     };
   });
   return { candidates, ids };
 }
 
-// What a click must not do unasked, and never in a dry run.
-const RISKY = /\b(call|calls|calling|dial|meet|meeting|join|start|video|phone|send|sends|sending|submit|post|publish|share|buy|purchase|order|checkout|pay|payment|delete|remove|erase|trash)\b/i;
-
-export function isRisky(text: string): boolean {
-  return RISKY.test(String(text ?? ''));
-}
+/** Whether a click on this control calls, sends, buys, pays, deletes or posts (src/shared/voice-risky-actions). */
+export const isRisky = isRiskyControl;
 
 /* Size for a captured frame: longest side at most `maxSide`, each side at
    least `minSide`, aspect kept. A frame so long and thin that both can't hold
@@ -308,6 +356,9 @@ function run(argv) {
     return Number(arr.count) ? arr.objectAtIndex(0) : undefined;
   })();
   if (!win) return JSON.stringify({ error: 'no-window', app: appName, pid });
+  // The default button (the one return presses), known by its title.
+  let defaultTitle;
+  try { const d = get(win, 'AXDefaultButton'); if (d) defaultTitle = text(d, 'AXTitle'); } catch (e) { defaultTitle = undefined; }
   const CONTROLS = ${JSON.stringify([...ACTIONABLE_ROLES])};
   const nodes = [];
   const MAX_INNER = 60;
@@ -331,6 +382,7 @@ function run(argv) {
       node.placeholder = got.AXPlaceholderValue;
       node.enabled = got.AXEnabled !== false;
       node.focused = got.AXFocused === true;
+      if (defaultTitle && role === 'AXButton' && got.AXTitle === defaultTitle) { node.default = true; defaultTitle = undefined; }
       // The text inside is looked up for the first MAX_INNER controls only:
       // past them a long list's rows cost more than they can be worth.
       if (!node.title && !node.description && inner < MAX_INNER) { inner += 1; node.description = innerText(got, 2); }
@@ -498,14 +550,12 @@ const PANE_ROLES: Record<string, string> = {
   checkbox: 'AXCheckBox', radio: 'AXRadioButton', tab: 'AXTab', menuitem: 'AXMenuItem', option: 'AXMenuItem', switch: 'AXCheckBox',
 };
 export function paneCandidates(page: PageSnapshot, max = MAX_CANDIDATES, hint = ''): { candidates: Candidate[]; ids: Map<string, number> } {
-  const words = hintWords(hint);
+  const hinted = hintWords(hint);
   const ids = new Map<string, number>();
   const visible = (page.elements || []).filter((e) => !e.offscreen && (e.name || /text|search|combo/.test(e.role)));
-  // Elements named by a word of the objective first, then the enabled ones.
-  const named = visible.filter((e) => sharesWord(e.name || '', words));
-  const kept = [...new Set([...named, ...visible.filter((e) => !e.disabled), ...visible.filter((e) => e.disabled)])].slice(0, max);
-  const order = new Map(visible.map((e, i) => [e, i]));
-  kept.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+  // Ranked as an app's controls are, with no containers to share places.
+  const ranked = visible.map((e, order) => ({ e, order, group: String(order), rel: relevance(e.name || '', hinted), pinned: false, enabled: !e.disabled }));
+  const kept = pick(ranked, max).map((k) => k.e);
   const candidates = kept.map((e, i) => {
     const id = `c${i + 1}`;
     ids.set(id, e.id);
@@ -530,8 +580,8 @@ type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: strin
 /** One navigation session: the last read's ids, so an act names "c3" and main knows where it is. */
 export function createComputerNav(deps: NavDeps) {
   let last:
-    | { source: 'app'; pid: number; window_id: number | null; ids: Map<string, RawNode>; labels: Map<string, string> }
-    | { source: 'pane'; ids: Map<string, number>; labels: Map<string, string> }
+    | { source: 'app'; pid: number; window_id: number | null; ids: Map<string, RawNode>; labels: Map<string, Candidate> }
+    | { source: 'pane'; ids: Map<string, number>; labels: Map<string, Candidate> }
     | null = null;
   const open = async (where: string) => {
     try { await deps.execFile('open', [where], { timeout: 10_000 }); } catch { /* the words say where */ }
@@ -545,7 +595,7 @@ export function createComputerNav(deps: NavDeps) {
     let page: PageSnapshot;
     try { page = await pane.page(2000); } catch { return { error: "I couldn't read the page in the browser." }; }
     const { candidates, ids } = paneCandidates(page, MAX_CANDIDATES, hint);
-    last = { source: 'pane', ids, labels: new Map(candidates.map((c) => [c.id, c.label])) };
+    last = { source: 'pane', ids, labels: new Map(candidates.map((c) => [c.id, c])) };
     return {
       observation: {
         source: 'pane', app: 'Browser', pid: null, window_title: page.title || page.url, window_id: null,
@@ -573,7 +623,7 @@ export function createComputerNav(deps: NavDeps) {
     if (raw.error === 'no-window') return { error: `${raw.app || app} has no window open.` };
     if (raw.error) return { error: "I couldn't read the app's window." };
     const { candidates, ids } = cutCandidates(raw.nodes || [], MAX_CANDIDATES, hint);
-    last = { source: 'app', pid: raw.pid, window_id: raw.window_id ?? null, ids, labels: new Map(candidates.map((c) => [c.id, c.label])) };
+    last = { source: 'app', pid: raw.pid, window_id: raw.window_id ?? null, ids, labels: new Map(candidates.map((c) => [c.id, c])) };
     return {
       observation: {
         source: 'app', app: raw.app, pid: raw.pid, window_title: raw.window_title || '', window_id: raw.window_id ?? null,
@@ -582,20 +632,21 @@ export function createComputerNav(deps: NavDeps) {
     };
   }
 
-  /* A click on a control that calls, sends, buys, pays, deletes or posts is
-     refused unless `confirmed`, and always in a dry run. */
-  function guard(label: string, action: string, confirmed: boolean): ActAnswer | null {
-    if (action !== 'click' || !isRisky(label)) return null;
+  /* A click on a button, link or menu item that calls, sends, buys, pays,
+     deletes or posts is refused unless `confirmed`, and always in a dry run. */
+  function guard(role: string, label: string, action: string, confirmed: boolean): ActAnswer | null {
+    if (action !== 'click' || !isRisky(role, label)) return null;
     if (deps.dryRun) return { dryRun: true, label };
     if (!confirmed) return { ask: label, label };
     return null;
   }
 
-  async function actPane(given: Act, ids: Map<string, number>, labels: Map<string, string>): Promise<ActAnswer> {
+  async function actPane(given: Act, ids: Map<string, number>, labels: Map<string, Candidate>): Promise<ActAnswer> {
     const pane = deps.pane();
     if (!pane) return { error: "The browser isn't open beside the chat." };
     const element = given.target ? ids.get(given.target) : undefined;
-    const label = (given.target && labels.get(given.target)) || String(given.key || '');
+    const shown = given.target ? labels.get(given.target) : undefined;
+    const label = shown?.label || String(given.key || '');
     let step: StepRequest['step'];
     if (given.action === 'press_key') {
       const key = PANE_KEYS[String(given.key)];
@@ -603,7 +654,7 @@ export function createComputerNav(deps: NavDeps) {
       step = { action: 'press', key };
     } else {
       if (!element) return { error: `There is no control ${given.target}.` };
-      const stop = guard(label, given.action, given.confirmed === true);
+      const stop = guard(shown?.role || '', label, given.action, given.confirmed === true);
       if (stop) return stop;
       if (given.action === 'click') step = { action: 'click', target: { element }, button: 'left', clicks: 1 };
       else if (given.action === 'type') step = { action: 'type', element, text: String(given.text || ''), clear: true, submit: false };
@@ -633,7 +684,7 @@ export function createComputerNav(deps: NavDeps) {
       const node = given.target ? last.ids.get(given.target) : undefined;
       if (!node) return { error: `There is no control ${given.target}.` };
       label = labelOf(node) || node.role;
-      const stop = guard(label, given.action, given.confirmed === true);
+      const stop = guard(node.role, label, given.action, given.confirmed === true);
       if (stop) return stop;
       const op = { click: 'press', type: 'type', scroll: 'scroll' }[given.action as 'click' | 'type' | 'scroll'];
       if (!op) return { error: `There is no action ${given.action}.` };

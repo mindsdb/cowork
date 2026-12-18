@@ -32,11 +32,20 @@ function fakeNav({ reads = null, acts = {}, still = false } = {}) {
 const task = (extra = {}) => createTaskState({ text: 'open contacts and search for Ana', inputs: { contact: 'Ana' }, app: 'zoom.us', ...extra });
 
 describe('needsConfirmation', () => {
-  it.each(['start a Zoom call with Ana', 'send the email', 'delete the file', 'Meet', 'Join'])('%j does', (text) => {
-    expect(needsConfirmation(text)).toBe(true);
+  const button = (label) => ({ role: 'AXButton', label });
+  it.each(['Meet', 'Join', 'Send', 'Delete Note', 'Buy now', 'Video call'])('a button %j does', (label) => {
+    expect(needsConfirmation(button(label))).toBe(true);
   });
-  it.each(['open contacts', 'find the Q3 file', 'turn on dark mode', 'Callout'])('%j does not', (text) => {
-    expect(needsConfirmation(text)).toBe(false);
+  it.each(['Contacts', 'Phone, 4 of 6', 'Callout', 'Search'])('a button %j does not, for a safe goal', (label) => {
+    expect(needsConfirmation(button(label), 'open contacts')).toBe(false);
+  });
+  it('a checkbox or a tab never does, whatever its label', () => {
+    expect(needsConfirmation({ role: 'AXCheckBox', label: 'Send me a copy' }, 'send support a message')).toBe(false);
+    expect(needsConfirmation({ role: 'AXTab', label: 'Phone' }, 'start a Zoom call')).toBe(false);
+  });
+  it('any button does when the goal calls, sends, buys, pays, deletes or posts', () => {
+    expect(needsConfirmation(button('OK'), 'delete my account')).toBe(true);
+    expect(needsConfirmation(button('OK'), 'turn on dark mode')).toBe(false);
   });
 });
 
@@ -170,6 +179,22 @@ describe('runComputerTask', () => {
       t.confirm(false);
       expect((await running).status).toBe('stopped');
       expect(nav.mock.calls.filter((c) => c[0] === 'act')).toHaveLength(0);
+    });
+
+    it('does not ask before ticking a checkbox, even one that says send', async () => {
+      const t = task({ text: 'send support a message' });
+      const box = [...CANDIDATES, { id: 'c4', role: 'AXCheckBox', label: 'Send me a copy', value: '0', enabled: true, focused: false, path: '' }];
+      const nav = vi.fn(async (op) => (op === 'read' ? { observation: observation(box.map((c, i) => ({ ...c, value: `${i}${Math.random()}` }))) } : { ok: true, label: 'Send me a copy' }));
+      const decide = vi.fn().mockResolvedValueOnce(call('click', { target: 'c4' })).mockResolvedValueOnce(call('done'));
+      const final = await runComputerTask(t, { nav, decide });
+      expect(final.status).toBe('done');
+      expect(nav).toHaveBeenCalledWith('act', expect.objectContaining({ target: 'c4', confirmed: false }));
+    });
+
+    it("reads with the objective and its inputs' names as the hint", async () => {
+      const nav = fakeNav();
+      await runComputerTask(task(), { nav, decide: async () => call('done') });
+      expect(nav).toHaveBeenCalledWith('read', { app: 'zoom.us', hint: 'open contacts and search for Ana contact' });
     });
 
     it("asks when main refuses a risky control's click, for a goal that looked safe", async () => {
