@@ -339,6 +339,30 @@ describe('PR tests', () => {
     expect(run.output).toBe(`changed=${changed}`);
   });
 
+  it.skipIf(isWindows).each([
+    ['scripts/apt-repo/build-index.sh', true],
+    ['build/apt/mindshub-cowork.asc', true],
+    ['missing-diff', true],
+    ['.github/workflows/pr-test-suite.yml', true],
+    ['.github/workflows/apt-repo-test.yml', true],
+    ['.github/workflows/publish-apt-repo.yml', true],
+    ['scripts/run-electron-builder.mjs', false],
+    ['docs/linux-deb-package.md', false],
+  ] as const)('runs the apt repository test only when the tested merge changes its tools: %s', (path, changed) => {
+    const filter = suite['apt-repo-changes'];
+    expect(filter.outputs).toEqual({ changed: '${{ steps.diff.outputs.changed }}' });
+    const git = [
+      'git() {',
+      '  [[ "$*" == "diff --name-only --no-renames -z HEAD^1 HEAD" ]] || return 1',
+      '  [[ "$TEST_FILE" != missing-diff ]] || return 2',
+      "  printf '%s\\0' \"$TEST_FILE\"",
+      '}',
+    ].join('\n');
+    const run = runStep(filter.steps!.find(s => s.id === 'diff')!.run!, { TEST_FILE: path }, git);
+    expect(run.status).toBe(0);
+    expect(run.output).toBe(`changed=${changed}`);
+  });
+
   // GitHub adds success() to a job `if` without a status function, and success()
   // is false once any ancestor is skipped. `evidence` skips on opened, reopened
   // and synchronize events and on every fork PR.
@@ -354,6 +378,8 @@ describe('PR tests', () => {
     }
     expect(suite['mobile-smoke'].if).toBe("${{ !cancelled() && needs.mobile-changes.outputs.changed == 'true' }}");
     expect(suite['mobile-smoke'].needs).toEqual(['mobile-changes']);
+    expect(suite['apt-repo-test'].if).toBe("${{ !cancelled() && needs.apt-repo-changes.outputs.changed == 'true' }}");
+    expect(suite['apt-repo-test'].needs).toEqual(['apt-repo-changes']);
   });
 
   it('rebuilds and redeploys the PR environment when redeploy joins deploy', () => {

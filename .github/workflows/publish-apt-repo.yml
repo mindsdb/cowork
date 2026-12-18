@@ -1,0 +1,422 @@
+name: Publish apt repository
+
+# Adds a prod release's two Linux .debs to the signed apt repository at
+# https://downloads.mindshub.ai/mindshub-cowork/apt (suite stable, component
+# main). Three jobs, so the repository signing key never shares a runner with
+# cloud credentials:
+#
+#   prepare  upload role, no key. Checks its inputs, reads the published
+#            index, downloads the two versioned debs and builds the next
+#            unsigned index (scripts/apt-repo/build-index.sh).
+#   sign     APT_SIGNING_KEY from the `apt-publish` environment, no cloud
+#            credentials, no installs. Signs Release only with the key pinned
+#            in build/apt/mindshub-cowork.asc (scripts/apt-repo/sign-release.sh).
+#   upload   upload role, no key. Copies the debs into the pool and uploads the
+#            index in the manifest's order, then checks what downloads.mindshub.ai
+#            serves. Nothing is ever deleted or replaced with other bytes.
+#
+# The jobs with the role declare no environment: github-cowork-installer trusts
+# the branch subject, which an environment would replace.
+
+on:
+  workflow_call:
+    inputs:
+      amd64_download_url:
+        description: Versioned CDN URL of the released amd64 .deb (build-installers.yml output).
+        required: true
+        type: string
+      arm64_download_url:
+        description: Versioned CDN URL of the released arm64 .deb (build-installers.yml output).
+        required: true
+        type: string
+    secrets:
+      # The value lives only in the `apt-publish` environment, which the sign
+      # job names. A caller passes the name, as
+      # `APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}`. Optional,
+      # because sign-release.sh already refuses an empty key, while a failed
+      # `required` check would reject the whole calling run at startup.
+      APT_SIGNING_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # The OIDC token configure-aws-credentials exchanges for the upload role.
+      id-token: write
+    outputs:
+      amd64_key: ${{ steps.inputs.outputs.amd64_key }}
+      arm64_key: ${{ steps.inputs.outputs.arm64_key }}
+      # The published InRelease this run builds on, or `none`. The upload
+      # refuses once that has changed, so a stale rerun can't roll it back.
+      base_inrelease_sha: ${{ steps.build.outputs.base_inrelease_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/apt-repo
+          sparse-checkout-cone-mode: false
+
+      - name: Check the download URLs
+        id: inputs
+        env:
+          AMD64_URL: ${{ inputs.amd64_download_url }}
+          ARM64_URL: ${{ inputs.arm64_download_url }}
+        run: |
+          set -euo pipefail
+          bash scripts/apt-repo/check-inputs.sh --urls "$AMD64_URL" "$ARM64_URL"
+          # check-inputs.sh pinned both URLs under the CDN root, which fronts the
+          # bucket root with no rewriting, so the rest of each URL is its S3 key.
+          {
+            echo "amd64_key=${AMD64_URL#https://downloads.mindshub.ai/}"
+            echo "arm64_key=${ARM64_URL#https://downloads.mindshub.ai/}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Install the Debian archive tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends dpkg-dev apt-utils
+
+      - name: Assume the installer upload role
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+        with:
+          role-to-assume: arn:aws:iam::065786718370:role/github-cowork-installer
+          aws-region: us-east-1
+
+      - name: Build the next index
+        id: build
+        env:
+          AMD64_KEY: ${{ steps.inputs.outputs.amd64_key }}
+          ARM64_KEY: ${{ steps.inputs.outputs.arm64_key }}
+        run: |
+          set -euo pipefail
+          BUCKET="anton-installer"
+          APT_PREFIX="mindshub-cowork/apt"
+
+          # Only a genuine 404 means absent: a 403, a throttle or an expired
+          # token must not read as "first publish" and start the index over.
+          key_exists() {
+            local key="$1" err
+            if err=$(aws s3api head-object --bucket "$BUCKET" --key "$key" 2>&1 >/dev/null); then
+              return 0
+            fi
+            case "$err" in
+              *"(404)"* | *"Not Found"*) return 1 ;;
+              *)
+                echo "::error::Cannot tell whether ${key} exists, so refusing to go on: ${err}"
+                exit 1
+                ;;
+            esac
+          }
+
+          # Read the published index, never the pool. A missing InRelease is
+          # the very first publish; once it exists, both Packages files must.
+          if key_exists "${APT_PREFIX}/dists/stable/InRelease"; then
+            CURRENT="current"
+            aws s3 cp --only-show-errors \
+              "s3://${BUCKET}/${APT_PREFIX}/dists/stable/InRelease" base-InRelease
+            echo "base_inrelease_sha=$(sha256sum base-InRelease | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+            for arch in amd64 arm64; do
+              aws s3 cp --only-show-errors \
+                "s3://${BUCKET}/${APT_PREFIX}/dists/stable/main/binary-${arch}/Packages" \
+                "current/main/binary-${arch}/Packages"
+            done
+          else
+            echo "No published InRelease: this is the first publish."
+            CURRENT="--first"
+            echo "base_inrelease_sha=none" >> "$GITHUB_OUTPUT"
+          fi
+
+          # The released bytes, read from the versioned keys the upload jobs
+          # wrote, not from a build artifact.
+          aws s3 cp --only-show-errors "s3://${BUCKET}/${AMD64_KEY}" debs/amd64.deb
+          aws s3 cp --only-show-errors "s3://${BUCKET}/${ARM64_KEY}" debs/arm64.deb
+          bash scripts/apt-repo/check-inputs.sh --debs debs/amd64.deb debs/arm64.deb
+
+          bash scripts/apt-repo/build-index.sh "$CURRENT" index debs/amd64.deb debs/arm64.deb
+
+          # A pool path is immutable: it may already hold this deb (a rerun),
+          # never other bytes.
+          while read -r class path sha _ <&3; do
+            [ "$class" = pool ] || continue
+            key="${APT_PREFIX}/${path}"
+            if key_exists "$key"; then
+              aws s3 cp --only-show-errors "s3://${BUCKET}/${key}" pool-check.deb
+              published=$(sha256sum pool-check.deb | awk '{print $1}')
+              rm -f pool-check.deb
+              if [ "$published" != "$sha" ]; then
+                echo "::error::${key} is already published with other bytes (published=${published} release=${sha}). Cut a new version."
+                exit 1
+              fi
+              echo "Already in the pool with the same bytes: ${key}"
+            fi
+          done 3< index/manifest
+
+          {
+            echo "### apt index built"
+            echo ""
+            echo '```'
+            cat index/manifest
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the unsigned index
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: apt-index
+          path: index
+          if-no-files-found: error
+          retention-days: 7
+
+  sign:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The environment holds APT_SIGNING_KEY, and its deployment policy admits
+    # only `main`. No id-token, so this job can't reach the bucket; nothing in
+    # it installs or runs package code; its actions are pinned to commit SHAs.
+    environment: apt-publish
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/apt-repo/sign-release.sh
+            build/apt/mindshub-cowork.asc
+          sparse-checkout-cone-mode: false
+
+      - name: Download the unsigned index
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: apt-index
+          path: index
+
+      # sign-release.sh refuses any key but the one pinned in the repository,
+      # and writes nothing unless gpgv accepts both signatures against it.
+      - name: Sign Release
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: bash scripts/apt-repo/sign-release.sh index build/apt/mindshub-cowork.asc
+
+      - name: Upload the signatures
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: apt-signed
+          path: |
+            index/dists/stable/InRelease
+            index/dists/stable/Release.gpg
+          if-no-files-found: error
+          retention-days: 7
+
+  upload:
+    needs: [prepare, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # The OIDC token configure-aws-credentials exchanges for the upload role.
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/apt-repo/check-inputs.sh
+            build/apt/mindshub-cowork.asc
+          sparse-checkout-cone-mode: false
+
+      - name: Download the unsigned index
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: apt-index
+          path: index
+
+      - name: Download the signatures
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: apt-signed
+          path: index/dists/stable
+
+      - name: Assume the installer upload role
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+        with:
+          role-to-assume: arn:aws:iam::065786718370:role/github-cowork-installer
+          aws-region: us-east-1
+
+      # Upload order is what keeps every client consistent: the pool and the
+      # content-addressed by-hash files first, then the plain Packages, then
+      # Release, Release.gpg and InRelease last. A client that reads the old
+      # InRelease still finds every file it names, and one that reads the new
+      # InRelease finds every file it names already there.
+      - name: Upload in manifest order
+        env:
+          AMD64_KEY: ${{ needs.prepare.outputs.amd64_key }}
+          ARM64_KEY: ${{ needs.prepare.outputs.arm64_key }}
+          BASE_INRELEASE_SHA: ${{ needs.prepare.outputs.base_inrelease_sha }}
+        run: |
+          set -euo pipefail
+          BUCKET="anton-installer"
+          APT_PREFIX="mindshub-cowork/apt"
+          IMMUTABLE_CACHE="public, max-age=31536000, immutable"
+          SHORT_CACHE="public, max-age=60"
+
+          key_exists() {
+            local key="$1" err
+            if err=$(aws s3api head-object --bucket "$BUCKET" --key "$key" 2>&1 >/dev/null); then
+              return 0
+            fi
+            case "$err" in
+              *"(404)"* | *"Not Found"*) return 1 ;;
+              *)
+                echo "::error::Cannot tell whether ${key} exists, so refusing to write it: ${err}"
+                exit 1
+                ;;
+            esac
+          }
+
+          upload() {
+            local src="$1" key="$2" cache="$3" type="$4"
+            aws s3 cp --only-show-errors "$src" "s3://${BUCKET}/${key}" \
+              --cache-control "$cache" --content-type "$type"
+            echo "Uploaded ${key}"
+          }
+
+          # A server-side copy of the versioned key the release published, so
+          # the pool serves exactly the bytes of the direct download.
+          copy_to_pool() {
+            local path="$1" sha="$2" arch="$3" src key="${APT_PREFIX}/$1" published
+            case "$arch" in
+              amd64) src="$AMD64_KEY" ;;
+              arm64) src="$ARM64_KEY" ;;
+              *) echo "::error::Unexpected arch in the manifest: ${arch}"; exit 1 ;;
+            esac
+            if key_exists "$key"; then
+              aws s3 cp --only-show-errors "s3://${BUCKET}/${key}" pool-check.deb
+              published=$(sha256sum pool-check.deb | awk '{print $1}')
+              rm -f pool-check.deb
+              if [ "$published" != "$sha" ]; then
+                echo "::error::Refusing to overwrite ${key}: it holds other bytes (published=${published} release=${sha})."
+                exit 1
+              fi
+              echo "Already in the pool with the same bytes: ${key}"
+              return
+            fi
+            aws s3 cp --only-show-errors "s3://${BUCKET}/${src}" "s3://${BUCKET}/${key}" \
+              --metadata-directive REPLACE \
+              --cache-control "$IMMUTABLE_CACHE" \
+              --content-type "application/vnd.debian.binary-package"
+            echo "Copied into the pool: ${key}"
+          }
+
+          # A rerun of an older run's failed jobs must not roll back an index a
+          # later release has published since: write nothing unless the
+          # published InRelease is still the one prepare built on, or this
+          # run's own (a rerun of the upload alone).
+          if key_exists "${APT_PREFIX}/dists/stable/InRelease"; then
+            aws s3 cp --only-show-errors \
+              "s3://${BUCKET}/${APT_PREFIX}/dists/stable/InRelease" published-InRelease
+            PUBLISHED="published-InRelease"
+          else
+            PUBLISHED="none"
+          fi
+          bash scripts/apt-repo/check-inputs.sh --base "$BASE_INRELEASE_SHA" \
+            index/dists/stable/InRelease "$PUBLISHED"
+
+          # The public key, before any Release that a client checks with it.
+          gpg --batch --dearmor --output mindshub-cowork.gpg build/apt/mindshub-cowork.asc
+          upload build/apt/mindshub-cowork.asc "${APT_PREFIX}/mindshub-cowork.asc" "$SHORT_CACHE" "text/plain"
+          upload mindshub-cowork.gpg "${APT_PREFIX}/mindshub-cowork.gpg" "$SHORT_CACHE" "application/octet-stream"
+
+          while read -r class path sha _ arch <&3; do
+            key="${APT_PREFIX}/${path}"
+            case "$class" in
+              pool) copy_to_pool "$path" "$sha" "$arch" ;;
+              byhash)
+                # Named after its own SHA256, so an existing copy holds these bytes.
+                if key_exists "$key"; then continue; fi
+                upload "index/${path}" "$key" "$IMMUTABLE_CACHE" "application/octet-stream"
+                ;;
+              index)
+                case "$path" in
+                  *.gz) upload "index/${path}" "$key" "$SHORT_CACHE" "application/gzip" ;;
+                  *) upload "index/${path}" "$key" "$SHORT_CACHE" "text/plain" ;;
+                esac
+                ;;
+              release)
+                case "$path" in
+                  *.gpg) upload "index/${path}" "$key" "$SHORT_CACHE" "application/pgp-signature" ;;
+                  *) upload "index/${path}" "$key" "$SHORT_CACHE" "text/plain" ;;
+                esac
+                ;;
+              *) echo "::error::Unknown manifest class: ${class}"; exit 1 ;;
+            esac
+          done 3< index/manifest
+
+      # What a user's apt will see: the CDN serves this run's InRelease, it
+      # verifies against the pinned key, every by-hash file it names is there
+      # with that hash, and the new debs are in the pool at their size.
+      - name: Check the repository through downloads.mindshub.ai
+        run: |
+          set -euo pipefail
+          CDN="https://downloads.mindshub.ai/mindshub-cowork/apt"
+          want=$(sha256sum index/dists/stable/InRelease | awk '{print $1}')
+          got=""
+          # InRelease is cached for 60 s, so an edge may serve the previous one
+          # for about that long.
+          for _ in $(seq 1 30); do
+            if curl -fsSL "${CDN}/dists/stable/InRelease" -o cdn-InRelease; then
+              got=$(sha256sum cdn-InRelease | awk '{print $1}')
+              [ "$got" = "$want" ] && break
+            fi
+            sleep 10
+          done
+          if [ "$got" != "$want" ]; then
+            echo "::error::${CDN}/dists/stable/InRelease did not serve this run's file within 300s (cdn=${got:-<unreachable>} local=${want})."
+            exit 1
+          fi
+
+          curl -fsSL "${CDN}/mindshub-cowork.gpg" -o cdn-key.gpg
+          gpgv --keyring "$PWD/cdn-key.gpg" cdn-InRelease
+          gpg --batch --dearmor --output pinned.gpg build/apt/mindshub-cowork.asc
+          gpgv --keyring "$PWD/pinned.gpg" cdn-InRelease
+
+          while read -r class path _ size _ <&3; do
+            url="${CDN}/${path}"
+            case "$class" in
+              byhash)
+                curl -fsSL "$url" -o by-hash-check
+                got=$(sha256sum by-hash-check | awk '{print $1}')
+                if [ "$got" != "${path##*/}" ]; then
+                  echo "::error::${url} serves bytes with sha256 ${got}."
+                  exit 1
+                fi
+                ;;
+              pool)
+                got=$(curl -fsSI "$url" | tr -d '\r' | awk 'tolower($1) == "content-length:" { print $2 }' | tail -n 1)
+                if [ "$got" != "$size" ]; then
+                  echo "::error::${url} reports ${got:-no} bytes, expected ${size}."
+                  exit 1
+                fi
+                ;;
+            esac
+          done 3< index/manifest
+
+          {
+            echo "### apt repository published"
+            echo ""
+            echo "- Source: \`deb [signed-by=/etc/apt/keyrings/mindshub-cowork.gpg] ${CDN} stable main\`"
+            echo "- Key: ${CDN}/mindshub-cowork.gpg"
+            awk -v cdn="$CDN" '$1 == "pool" { print "- Pool: " cdn "/" $2 }' index/manifest
+          } >> "$GITHUB_STEP_SUMMARY"
