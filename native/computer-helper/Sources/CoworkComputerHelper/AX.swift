@@ -236,27 +236,76 @@ enum Apps {
     }
 }
 
-/// Chromium and Electron apps expose their accessibility tree only when
-/// asked. The helper asks the apps it reads, and sets each back when it exits.
+/// Chromium and Electron apps expose their page's accessibility tree only
+/// when asked: AXManualAccessibility for Electron (Slack, VS Code, Discord,
+/// Notion), AXEnhancedUserInterface for a Chromium browser (Chrome, Edge,
+/// Brave, Arc), which ignores the first. The helper asks each app it reads,
+/// once, and sets back on exit what it turned on (a browser that had it on
+/// already is left as it was).
 enum ManualAccessibility {
-    private static var enabled = Set<pid_t>()
+    private static var enabled: [pid_t: String] = [:]
+    private static var asked = Set<pid_t>()
     private static let lock = NSLock()
 
-    static func enable(_ pid: pid_t) {
+    /// Turns the app's web content on. True the first time for this pid,
+    /// when a read should wait for the tree (`settle`).
+    @discardableResult
+    static func enable(_ pid: pid_t) -> Bool {
         lock.lock()
-        let fresh = enabled.insert(pid).inserted
+        let fresh = asked.insert(pid).inserted
         lock.unlock()
-        guard fresh else { return }
-        AXNode.application(pid: pid).set("AXManualAccessibility", kCFBooleanTrue)
+        guard fresh else { return false }
+        let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
+        let name = WebContent.attribute(bundle: bundle)
+        let app = AXNode.application(pid: pid)
+        if (app.attr(name) as? Bool) == true { return false }
+        // Chrome answers an error even as it turns the tree on; an app that
+        // isn't Electron refuses AXManualAccessibility and has nothing to wait for.
+        guard app.set(name, kCFBooleanTrue) || name == "AXEnhancedUserInterface" else { return false }
+        lock.lock()
+        enabled[pid] = name
+        lock.unlock()
+        return true
+    }
+
+    /// After a first `enable`: waits until the focused window holds a page
+    /// (an AXWebArea), up to the app's settle time; an Electron app's fixed
+    /// short wait. Never long for an app with no page.
+    static func settle(_ pid: pid_t) {
+        let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
+        let most = WebContent.settle(bundle: bundle)
+        guard WebContent.chromiumBrowsers.contains(bundle) else {
+            Thread.sleep(forTimeInterval: most)
+            return
+        }
+        let until = Date().addingTimeInterval(most)
+        repeat {
+            if hasPage(pid) { return }
+            Thread.sleep(forTimeInterval: 0.25)
+        } while Date() < until
+    }
+
+    private static func hasPage(_ pid: pid_t) -> Bool {
+        guard let window = AXNode.application(pid: pid).windowsFocusedFirst.first else { return true }
+        var stack = [window]
+        var budget = 3000
+        while let n = stack.popLast(), budget > 0 {
+            budget -= 1
+            let a = n.batch([kAXRoleAttribute, kAXChildrenAttribute])
+            if a.string(kAXRoleAttribute) == "AXWebArea" { return true }
+            stack += a.children
+        }
+        return false
     }
 
     static func restoreAll() {
         lock.lock()
-        let pids = enabled
+        let set = enabled
         enabled.removeAll()
+        asked.removeAll()
         lock.unlock()
-        for pid in pids where NSRunningApplication(processIdentifier: pid) != nil {
-            AXNode.application(pid: pid).set("AXManualAccessibility", kCFBooleanFalse)
+        for (pid, name) in set where NSRunningApplication(processIdentifier: pid) != nil {
+            AXNode.application(pid: pid).set(name, kCFBooleanFalse)
         }
     }
 }

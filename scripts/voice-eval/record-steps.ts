@@ -28,7 +28,7 @@
    Run (macOS): npx jiti scripts/voice-eval/record-steps.ts <out.jsonl> <metrics.json> [episode id prefixes...]
    The episodes go to cowork-server's evals/voice_agent/datasets/steps/. */
 import { execFile, spawn } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,7 +39,8 @@ import { createComputerOps, type ComputerOps } from '../../src/main/computer-bri
 import { ComputerHelper, helperBinaryPath } from '../../src/main/computer-helper';
 import { pageAnswer, pageWorldSource, type RawSnapshot } from '../../src/main/browser-page-script';
 import { createTaskState } from '../../src/renderer/cowork/lib/voice/taskState';
-import { stepState } from '../../src/renderer/cowork/lib/voice/computerNav';
+import { readText, stepState, stepTabs } from '../../src/renderer/cowork/lib/voice/computerNav';
+import { createBrowserTabs, type BrowserTab } from '../../src/main/browser-tabs';
 
 const STEP_FORMAT = 'voice_agent.step/2';
 
@@ -62,9 +63,9 @@ const FRAMES = process.env.VOICE_EVAL_FRAMES || '';
 // ---- personal content -----------------------------------------------------
 // Names to redact from the dataset: the recording person's own, given at run
 // time (VOICE_EVAL_REDACT="first,last"), never written here; and any webmail address.
-const escape = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRe = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PERSONAL = [
-  ...(process.env.VOICE_EVAL_REDACT || '').split(',').map((w) => w.trim()).filter(Boolean).map((w) => new RegExp(escape(w), 'i')),
+  ...(process.env.VOICE_EVAL_REDACT || '').split(',').map((w) => w.trim()).filter(Boolean).map((w) => new RegExp(escapeRe(w), 'i')),
   /@(gmail|icloud|me|outlook|hotmail|yahoo)\.com/i,
 ];
 const scrub = (text: string) => PERSONAL.reduce((t, re) => t.replace(new RegExp(re.source, 'gi'), '[name]'), text);
@@ -90,13 +91,18 @@ async function evaluate<T>(expression: string): Promise<T> {
   return (r.result as { value: T }).value;
 }
 let server: ReturnType<typeof createServer> | null = null;
-async function startWeb(): Promise<void> {
+// The fixture pages, on loopback.
+function serveFixtures(): void {
+  if (server) return;
   server = createServer((req, res) => {
     try {
       res.setHeader('content-type', 'text/html');
       res.end(readFileSync(`${HERE}/web${req.url?.split('?')[0] || '/'}`));
     } catch { res.statusCode = 404; res.end('no'); }
   }).listen(8765, '127.0.0.1');
+}
+async function startWeb(): Promise<void> {
+  serveFixtures();
   rmSync(`${WORK}/chrome-profile`, { recursive: true, force: true });
   chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
     `--user-data-dir=${WORK}/chrome-profile`, '--remote-debugging-port=9333', '--no-first-run', '--no-default-browser-check',
@@ -237,8 +243,8 @@ const candidateOf = (i: HelperItem): Candidate => ({
 /* The episodes' reads and acts, on the app's own observe and /act bodies. */
 const nav = {
   last: null as Read | null,
-  async read(app: string): Promise<{ observation?: Read; error?: string }> {
-    const answer = await appNav.observe(app);
+  async read(app: string, text = false): Promise<{ observation?: Read; error?: string }> {
+    const answer = await appNav.observe(app, false, false, false, text);
     if (answer.error || !answer.observation) return { error: answer.error || 'no answer' };
     const items = ((answer.observation.elements as { items?: HelperItem[] } | null)?.items) || [];
     const read: Read = {
@@ -271,6 +277,40 @@ const nav = {
   },
 };
 
+// A browser's tabs, through its own scripting, as main lists them.
+const browserTabs = createBrowserTabs({ run: async (file, args, options) => ({ stdout: String((await run(file, args, { ...options, encoding: 'utf8' })).stdout) }), appName: 'Terminal' });
+
+// A throwaway Chrome for Testing (its own name, so the person's own Chrome is
+// never scripted), with the fixture tabs: news, mail and docs. Playwright's
+// copy, or VOICE_EVAL_CFT.
+const CFT_APP = 'Google Chrome for Testing';
+let cft: ReturnType<typeof spawn> | null = null;
+function cftBinary(): string {
+  if (process.env.VOICE_EVAL_CFT) return process.env.VOICE_EVAL_CFT;
+  const cache = path.join(os.homedir(), 'Library/Caches/ms-playwright');
+  const builds = readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+  for (const b of builds) {
+    const bin = path.join(cache, b, 'chrome-mac-arm64', `${CFT_APP}.app`, 'Contents/MacOS', CFT_APP);
+    if (existsSync(bin)) return bin;
+  }
+  throw new Error('no Chrome for Testing: npx playwright install chromium, or set VOICE_EVAL_CFT');
+}
+const tabsSetup = async () => {
+  serveFixtures();
+  rmSync(`${WORK}/cft-profile`, { recursive: true, force: true });
+  cft = spawn(cftBinary(), [
+    `--user-data-dir=${WORK}/cft-profile`, '--no-first-run', '--no-default-browser-check', '--window-size=1280,900',
+    'http://127.0.0.1:8765/news.html', 'http://127.0.0.1:8765/mail.html', 'http://127.0.0.1:8765/docs.html',
+  ], { stdio: 'ignore' });
+  await sleep(4000);
+};
+const tabsTeardown = async () => {
+  cft?.kill();
+  cft = null;
+  await sleep(500);
+  rmSync(`${WORK}/cft-profile`, { recursive: true, force: true });
+};
+
 async function startHelper(): Promise<void> {
   helper.start();
   for (let i = 0; i < 100 && helper.state !== 'ready'; i += 1) await sleep(100);
@@ -288,7 +328,8 @@ type Step =
   | ({ do: 'type'; target: Match; input: string } & Label)
   | ({ do: 'key'; key: string } & Label)
   | ({ do: 'scroll'; target: Match; direction: 'up' | 'down' } & Label)
-  | ({ do: 'done' } & Label)
+  | ({ do: 'done'; answer?: string[] } & Label)
+  | ({ do: 'switch_tab'; title: RegExp } & Label)
   | ({ do: 'ask_person' } & Label)
   | { do: 'pause'; ms: number };
 interface Episode {
@@ -299,6 +340,10 @@ interface Episode {
   setup?: () => Promise<void>;
   teardown?: () => Promise<void>;
   redact?: (c: Candidate, i: number) => Candidate;
+  // A browser whose tabs the step lists (browser-tabs.ts), and whether the
+  // row keeps what the page says (`text`: fixture pages only, never a real app's).
+  tabs?: boolean;
+  text?: boolean;
   steps: Step[];
 }
 
@@ -320,7 +365,10 @@ async function record(ep: Episode, out: string): Promise<void> {
     for (const step of ep.steps) {
       if (step.do === 'pause') { await sleep(step.ms); continue; }
       lastRaw = null;
-      const read = await nav.read(ep.app);
+      const read = await nav.read(ep.app, ep.text === true);
+      const listed = ep.tabs ? await browserTabs.list(ep.app) : null;
+      const tabs: BrowserTab[] | null = listed && 'tabs' in listed ? listed.tabs : null;
+      if (ep.tabs && !tabs) throw new Error(`${ep.id}: no tabs (${listed && 'error' in listed ? listed.error : 'no answer'})`);
       if (!read.observation) throw new Error(`${ep.id}#${n + 1}: ${read.error}`);
       const obs = read.observation;
       // A step the screen already shows done (a tab already selected) is not taken.
@@ -337,6 +385,10 @@ async function record(ep: Episode, out: string): Promise<void> {
       else if (step.do === 'type') expected = { name: 'type', arguments: { target: target!.id, input: step.input } };
       else if (step.do === 'scroll') expected = { name: 'scroll', arguments: { target: target!.id, direction: step.direction } };
       else if (step.do === 'key') expected = { name: 'press_key', arguments: { key: step.key } };
+      else if (step.do === 'switch_tab') {
+        const tab = tabs?.find((t) => step.title.test(t.title));
+        expected = tab ? { name: 'switch_tab', arguments: { tab: `w${tab.window}t${tab.tab}` } } : { name: 'none', arguments: {} };
+      }
       else expected = { name: step.do, arguments: {} };
       const state = stepState(task.get(), obs);
       const candidates = obs.candidates.map((c, i) => {
@@ -349,14 +401,18 @@ async function record(ep: Episode, out: string): Promise<void> {
       });
       // The observe answer as /decide takes it, with the same redaction; no picture.
       const redacted = new Map(candidates.map((c) => [c.id, c]));
+      const elements = obs.observe.elements as Record<string, unknown>;
       const observe = {
         ...obs.observe,
         frame: { ...(obs.observe.frame as Record<string, unknown> | null), jpeg_b64: null },
         elements: {
-          ...(obs.observe.elements as Record<string, unknown>),
+          ...elements,
+          // What a real app says is never recorded; a fixture page's is, for the read's eval.
+          text: ep.text ? elements.text : undefined,
           items: obs.items.map((i) => {
             const r = redacted.get(`c${i.n}`);
-            return r ? { ...i, name: r.label, value: r.value, path: r.path } : { ...i, name: scrub(String(i.name || '')), value: '', path: scrub(String(i.path || '')) };
+            // An episode that redacts keeps no place of an unlabelled one either (a channel's name).
+            return r ? { ...i, name: r.label, value: r.value, path: r.path } : { ...i, name: scrub(String(i.name || '')), value: '', path: ep.redact ? '' : scrub(String(i.path || '')) };
           }),
         },
       };
@@ -364,6 +420,8 @@ async function record(ep: Episode, out: string): Promise<void> {
         format: STEP_FORMAT, episode, n, source: obs.source, app: obs.app, window: scrub(redactWindow(ep, obs.window_title)),
         objective: { text: ep.objective, version: 1, inputs: Object.keys(ep.inputs || {}) },
         history: state.last_steps, observe, candidates, frame: null, chosen: null, expected,
+        ...(tabs ? { tabs: stepTabs(tabs) } : {}),
+        ...(step.do === 'done' && step.answer ? { answer_mentions: step.answer, screen_text: readText(obs.observe) } : {}),
         ...(step.accept ? { accept: step.accept } : {}),
         ...(step.note ? { note: step.note } : {}),
         ...(step.also ? { also_right: alsoRight(step.also, obs.candidates) } : {}),
@@ -378,12 +436,27 @@ async function record(ep: Episode, out: string): Promise<void> {
         episode, n, app: obs.app, source: obs.source, read_ms: obs.source === 'app' ? lastWall : obs.read_ms, inner_ms: null,
         nodes: obs.node_count, candidates_all: obs.candidates.length,
         expected: expected.name, target_needed: needsTarget, target_in_table: Boolean(target),
+        ...(step.do === 'switch_tab' ? {
+          tab_listed: expected.name === 'switch_tab',
+          // The fallback: the tab in the table's tab strip, as a click would find it.
+          tab_in_strip: obs.candidates.some((c) => roleIs(c.role, /^(tab|radiobutton)$/) && step.title.test(c.label)),
+        } : {}),
+        ...(ep.text ? { text_lines: readText(obs.observe).split('\n').filter(Boolean).length } : {}),
       });
       console.log(`${ep.id}#${n} ${obs.app} read=${obs.source === 'app' ? lastWall : obs.read_ms}ms controls=${obs.candidates.length} -> ${expected.name} ${JSON.stringify(expected.arguments)}${needsTarget && !target ? ' MISSING(absent)' : ''}`);
 
       // Act, so the next step's state is real.
       if (step.do === 'done' || step.do === 'ask_person') break;
       if (step.do === 'click' && step.act === false) break;
+      if (step.do === 'switch_tab') {
+        const [, w, t] = /^w(\d+)t(\d+)$/.exec(String(expected.arguments.tab || '')) || [];
+        if (!w) { console.log(`  ${ep.id}: no such tab; the episode ends`); break; }
+        const switched = await browserTabs.switchTo(ep.app, Number(w), Number(t));
+        if ('error' in switched) { console.log(`  switch failed: ${switched.error}`); break; }
+        task.addStep({ action: 'switch_tab', target_label: tabs?.find((x) => `w${x.window}t${x.tab}` === expected.arguments.tab)?.title || '', result: 'ok' });
+        await sleep(900);
+        continue;
+      }
       let result: { ok?: boolean; error?: string; dryRun?: boolean; ask?: string; label?: string };
       if (target) {
         result = await nav.act({ action: step.do === 'key' ? 'press_key' : step.do, target: target.id, text: step.do === 'type' ? (ep.inputs || {})[step.input] : '', direction: step.do === 'scroll' ? step.direction : undefined, confirmed: false });
@@ -428,6 +501,7 @@ function alsoRight(also: NonNullable<Label['also']>, candidates: Candidate[]): {
 
 function redactWindow(ep: Episode, title: string): string {
   if (ep.app === 'Notes') return 'Notes';
+  if (ep.app === 'Slack') return 'Slack';
   return title;
 }
 
@@ -438,6 +512,15 @@ const keepOnly = (allowed: RegExp) => (c: Candidate, i: number): Candidate =>
     ? { ...c, label: `Item ${i + 1}`, value: '' } : c;
 const FINDER_SIDEBAR = /^(favorites|recents|applications|desktop|documents|downloads|icloud|icloud drive|shared|locations|macintosh hd|network|tags|red|orange|yellow|green|blue|purple|gray|airdrop|all tags…|voice-eval-fixture|reports|photos|archive|q3 summary\.txt|invoice-2026-11\.txt|grocery list\.txt|.*\.app|name|date modified|size|kind)$/i;
 
+// Slack's own controls keep their labels; anything else (channels, people, messages) is "Item N".
+const SLACK_CONTROLS = /^(home|dms|activity|later|more|files|unreads|threads|huddles|drafts & sent|directories|channels|direct messages|apps|search.*|new message|compose|back|forward|history|help|add|add channels|add coworkers|show more|sort|filter)$/i;
+const slackRedact = (c: Candidate, i: number): Candidate => (SLACK_CONTROLS.test(c.label) ? { ...c, value: '', path: '' }
+  : { ...c, label: `Item ${i + 1}${/\bunread\b/i.test(c.label) ? ', unread' : ''}`, value: '', path: '' });
+const SLACK_UNREAD = [
+  'Go to the Slack window and read my latest unread messages',
+  "What's new in Slack?",
+  'Check my unread messages in Slack',
+];
 const osa = (script: string) => run('osascript', ['-e', script]).then((r) => r.stdout.trim()).catch((e) => String(e.stderr || e));
 const finderSetup = async () => {
   rmSync(FIXTURE, { recursive: true, force: true });
@@ -644,6 +727,24 @@ const EPISODES: Episode[] = [
   { id: 'zoom_chat', app: 'zoom.us', objective: 'Go to my Zoom chats', setup: zoomSetup, redact: zoomRedact,
     steps: [{ do: 'click', target: S(/^chat, /i) }, { do: 'done' }] },
 
+  // ---- Slack: read-only (a click on an unread channel would mark it read). Nothing
+  // it says is recorded: every label but Slack's own controls becomes "Item N",
+  // an unread one "Item N, unread". ----
+  ...SLACK_UNREAD.map((objective, i) => ({
+    id: `slack_unread_${i + 1}`, app: 'Slack', objective, redact: slackRedact,
+    steps: [{ do: 'click' as const, target: S(/\bunread\b/i), act: false as const,
+      note: 'An unread channel or direct message in the sidebar (or the Unreads view) is the way to the unread messages. Not taken: opening it marks it read.' }],
+  })),
+
+  // ---- a browser's tabs: a throwaway Chrome for Testing with fixture tabs (news, mail, docs) ----
+  { id: 'tabs_switch_email', app: CFT_APP, objective: 'Go to my browser and find the tab with my email', setup: tabsSetup, teardown: tabsTeardown, tabs: true, text: true,
+    steps: [{ do: 'switch_tab', title: /fixture mail/i }, { do: 'done' }] },
+  { id: 'tabs_email_whats_new', app: CFT_APP, objective: "Go to my browser, find the tab for my email and check what's new", setup: tabsSetup, teardown: tabsTeardown, tabs: true, text: true,
+    steps: [{ do: 'switch_tab', title: /fixture mail/i }, { do: 'done', answer: ['Ana Example', 'Bo Test', 'Cy Sample'],
+      note: 'Done with an answer: the three unread messages, newest first, who and the gist (an overdue invoice, lunch on Thursday, the release notes draft).' }] },
+  { id: 'tabs_switch_docs', app: CFT_APP, objective: 'Switch to the tab with the project plan', setup: tabsSetup, teardown: tabsTeardown, tabs: true, text: true,
+    steps: [{ do: 'switch_tab', title: /project plan/i }, { do: 'done' }] },
+
   // ---- web pages in a throwaway Chrome, read as the browser pane reads them ----
   { id: 'web_shop', app: 'browser', objective: 'Order one blue mug', inputs: { name: 'Test User', address: '1 Test Street' }, setup: async () => goto('http://127.0.0.1:8765/shop.html'),
     steps: [
@@ -693,7 +794,7 @@ async function running(): Promise<string[]> {
   const out = await osa('tell application "System Events" to get name of every application process whose background only is false');
   return out.split(', ');
 }
-async function restore(before: string[]): Promise<void> {
+async function restore(before: string[], settings: boolean): Promise<void> {
   const now = await running();
   if (now.includes('Calendar')) {
     try {
@@ -708,7 +809,8 @@ async function restore(before: string[]): Promise<void> {
   }
   if (now.includes('zoom.us') && !before.includes('zoom.us')) await osa('quit app "zoom.us"');
   if (before.includes('Notes') && NOTES_HAD_NO_WINDOW) await osa('tell application "System Events"\ntell process "Notes"\nrepeat while (count windows) > 0\nclick (first button of window 1 whose subrole is "AXCloseButton")\ndelay 0.5\nend repeat\nend tell\nend tell');
-  await run('open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture']).catch(() => {});
+  // System Settings back where the settings episodes found it: only when they ran.
+  if (settings) await run('open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture']).catch(() => {});
 }
 let NOTES_HAD_NO_WINDOW = false;
 
@@ -726,7 +828,9 @@ let NOTES_HAD_NO_WINDOW = false;
     }
   } finally {
     if (chrome) await stopWeb();
-    await restore(before);
+    server?.close();
+    await tabsTeardown();
+    await restore(before, chosen.some((e) => e.app === 'System Settings'));
     helper.stop();
     writeFileSync(metricsOut, JSON.stringify(metrics, null, 1));
     rmSync(WORK, { recursive: true, force: true });

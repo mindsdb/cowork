@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createComputerTasks, isOwnApp } from './computerTasks';
+import { createComputerTasks, isOwnApp, itemLines, taskResult } from './computerTasks';
 
 // The helper's table as main observes it: one "Meet" button.
 const OBS = {
@@ -142,7 +142,7 @@ describe('createComputerTasks', () => {
     tasks.operate({ goal: 'open contacts' });
     await vi.waitFor(() => expect(tasks.current().get().status).toBe('done'));
     // The start is the operator's line; the narrator says the end.
-    expect(tell.mock.calls[0][0]).toMatch(/Don't say anything about this/);
+    expect(tell.mock.calls[0][1]).toMatchObject({ source: 'task-state', priority: 4, silent: true });
     // The end goes through the call's arbiter as an answer (P2), its words ready to send.
     await vi.waitFor(() => expect(tell.mock.calls.at(-1)[1]).toMatchObject({ source: 'task-done', priority: 2 }));
     expect(tell.mock.calls.at(-1)[0]('')).toMatch(/that it is done/);
@@ -163,5 +163,16 @@ describe('createComputerTasks', () => {
     expect(first.get()).toMatchObject({ status: 'stopped', note: 'Replaced by a new request.' });
     expect(tasks.current().get().objective.text).toBe('open settings');
     expect(tasks.operate({ goal: ' ' })).toBe('Say what to do on the computer.');
+  });
+});
+
+describe("a read's items", () => {
+  it('go in the result and the answer card, one line each', () => {
+    const items = [{ from: 'Ana Example', gist: 'Invoice overdue' }, { from: '', gist: 'No sender' }, { from: 'Bo', gist: '' }];
+    expect(itemLines(items)).toBe('Ana Example: Invoice overdue\nNo sender\nBo');
+    expect(itemLines(null)).toBe('');
+    const state = { objective: { text: 'read' }, observation: { app: 'Slack' }, status: 'done', note: 'Two new.', steps: [], items };
+    expect(taskResult(state).items).toBe(items);
+    expect(taskResult({ ...state, items: undefined })).not.toHaveProperty('items');
   });
 });

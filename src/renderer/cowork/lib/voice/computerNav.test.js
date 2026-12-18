@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  APP_POLL_MS, APP_READY_MS, CONFIRM_TIMEOUT_S, MAX_NONE, MAX_STEPS, STEP_FORMAT, confirmQuestion, confirmStep, itemFor, needsConfirmation, runComputerTask, stepState, withText,
+  APP_POLL_MS, APP_READY_MS, CONFIRM_TIMEOUT_S, MAX_NONE, MAX_STEPS, READS, STEP_FORMAT, TAB_BROWSER, confirmQuestion, confirmStep, itemFor, needsConfirmation,
+  readResult, readText, recordedObserve, runComputerTask, stepState, stepTabs, tabAsked, withText,
 } from './computerNav';
 import { createTaskState } from './taskState';
 
@@ -466,7 +467,7 @@ describe('runComputerTask', () => {
     it('observes the app with no hint: the server ranks against the objective', async () => {
       const nav = fakeNav();
       await runComputerTask(task(), { nav, decide: async () => call('done') });
-      expect(nav).toHaveBeenCalledWith('observe', { app: 'zoom.us', fresh: true });
+      expect(nav).toHaveBeenCalledWith('observe', { app: 'zoom.us', text: true, fresh: true });
     });
 
     it('fails a decided step the server gave no /act body for', async () => {
@@ -592,7 +593,7 @@ describe('the stuck ladder (ENG-5770)', () => {
   // Unsure twice in a row (frames off): stuck. Then done.
   const unsureTwice = (then = call('done')) => vi.fn().mockResolvedValueOnce(none()).mockResolvedValueOnce(none()).mockResolvedValueOnce(then);
 
-  it('first asks Anton for a plan, elements only, says one line, and steps with the plan', async () => {
+  it('first asks Anton for a plan, elements only, says nothing of it, and steps with the plan', async () => {
     const consult = vi.fn(async () => ({ id: 'k1', plan: ['Click Contacts', 'Search for Ana'], next: null, confident: true }));
     const consultOutcome = vi.fn();
     const say = vi.fn();
@@ -609,8 +610,8 @@ describe('the stuck ladder (ENG-5770)', () => {
     expect(body).toMatchObject({ mode: 'plan', objective: 'open contacts and search for Ana', app: 'zoom.us', inputs: ['contact'] });
     expect(body.observe.frame.jpeg_b64).toBeNull();
     expect(body).not.toHaveProperty('images');
-    expect(say).toHaveBeenCalledTimes(1);
-    expect(say.mock.calls[0][0]).toMatch(/Anton/);
+    // No line of its own: a slow step has the narrator's "Still looking.".
+    expect(say).not.toHaveBeenCalled();
     expect(doing).toContain('plan');
     expect(decide.mock.calls[2][0].state.last_steps[0]).toBe('Plan: Click Contacts; Search for Ana');
   });
@@ -630,7 +631,7 @@ describe('the stuck ladder (ENG-5770)', () => {
     const running = runComputerTask(t, { nav, decide, frames: false, consult, say });
     await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
     expect(consult.mock.calls[1][0]).toMatchObject({ mode: 'help', images: ['data:image/jpeg;base64,QUJD'] });
-    expect(say.mock.calls.map(([l]) => l)).toEqual([expect.stringMatching(/Anton/), 'Sending Anton a look at the screen.']);
+    expect(say).not.toHaveBeenCalled();
     expect(t.get().note).toBe('I\'m in Zoom on the Meetings tab, but I can\'t get "Open the Meetings tab" to work. Where should I click, or should I try something else?');
     expect(acts(nav)).toHaveLength(0);
     t.setObjective({ text: '(The person\'s help: the green button)', append: true, heard: true });
@@ -662,5 +663,155 @@ describe('the stuck ladder (ENG-5770)', () => {
     const decide = vi.fn(async () => { throw Object.assign(new Error('Not Found'), { status: 404 }); });
     const final = await runComputerTask(task(), { nav: fakeNav(), decide, frames: false });
     expect(final).toMatchObject({ status: 'failed', note: "This server can't run steps on the computer yet." });
+  });
+});
+
+describe('reading (ENG-5770 owner retest)', () => {
+  const TEXT = { lines: [{ text: 'Sam Rivera', path: 'Messages' }, { text: 'Lunch at noon?', path: 'Messages' }, { text: 'Bo', path: 'Thread' }, { text: 'Sure', path: 'Thread' }], cut: false };
+  const withScreenText = () => ({ ...read(), observation: { ...observation(), elements: { ...observation().elements, text: TEXT } } });
+
+  it('lays out what the screen says under its places, capped', () => {
+    expect(readText({ elements: { text: TEXT } })).toBe('[Messages]\nSam Rivera\nLunch at noon?\n[Thread]\nBo\nSure');
+    expect(readText({ elements: { text: TEXT } }, 30)).toBe('[Messages]\nSam Rivera');
+    expect(readText({ elements: null })).toBe('');
+  });
+
+  it.each([
+    ['read my latest unread messages', true], ["check what's new in my email", true], ['what are my latest emails?', true],
+    ['open Finder', false], ['turn on dark mode', false], ['start a Zoom call with Ana', false],
+  ])('%j reads: %s', (objective, reads) => expect(READS.test(objective)).toBe(reads));
+
+  it("a read (or done) with the server's result says its summary and keeps its items", async () => {
+    const nav = vi.fn(async (op) => (op === 'observe' ? withScreenText() : {}));
+    const result = { summary: 'Sam asked about lunch.', items: [{ from: 'Sam Rivera', gist: 'Lunch at noon?' }] };
+    for (const name of ['read', 'done']) {
+      const t = createTaskState({ text: 'read my unread messages in Slack', app: 'Slack' });
+      const final = await runComputerTask(t, { nav, decide: async () => ({ ...call(name), result }) });
+      expect(final).toMatchObject({ status: 'done', note: 'Sam asked about lunch.', items: [{ from: 'Sam Rivera', gist: 'Lunch at noon?' }] });
+      expect(final.read).toBeUndefined();
+    }
+  });
+
+  it('a read result is clipped and checked', () => {
+    expect(readResult(null)).toEqual({ summary: '', items: [] });
+    const many = Array.from({ length: 8 }, (_, i) => ({ from: `P${i}`, gist: 'g'.repeat(500) }));
+    const r = readResult({ summary: ` ${'s'.repeat(900)} `, items: [null, 'x', { from: '', gist: '' }, ...many] });
+    expect(r.summary).toHaveLength(600);
+    expect(r.items).toHaveLength(5);
+    expect(r.items[0]).toEqual({ from: 'P0', gist: 'g'.repeat(240) });
+  });
+
+  it("a read with no result from the server hands over the screen's text", async () => {
+    const nav = vi.fn(async (op) => (op === 'observe' ? withScreenText() : {}));
+    const final = await runComputerTask(createTaskState({ text: 'open the channel', app: 'Slack' }), { nav, decide: async () => call('read') });
+    expect(final.read).toMatch(/^\[Messages\]/);
+  });
+
+  it('a done on a read with no answer hands the screen text over; a done on anything else does not', async () => {
+    const nav = vi.fn(async (op) => (op === 'observe' ? withScreenText() : {}));
+    const reading = await runComputerTask(createTaskState({ text: 'read my unread messages', app: 'Slack' }), { nav, decide: async () => call('done') });
+    expect(reading).toMatchObject({ status: 'done', note: '' });
+    expect(reading.read).toMatch(/^\[Messages\]\nSam Rivera/);
+    const acting = await runComputerTask(createTaskState({ text: 'open Slack preferences', app: 'Slack' }), { nav, decide: async () => call('done') });
+    expect(acting.read).toBeUndefined();
+  });
+
+  it('records the step without what the screen says: only how many lines', async () => {
+    const record = vi.fn();
+    const nav = vi.fn(async (op) => (op === 'observe' ? withScreenText() : {}));
+    await runComputerTask(createTaskState({ text: 'read my messages', app: 'Slack' }), { nav, decide: async () => call('done'), record });
+    const row = record.mock.calls[0][0];
+    expect(row.observe.elements.text).toEqual({ lines: [], cut: false, count: 4 });
+    expect(JSON.stringify(row)).not.toMatch(/Lunch/);
+    const withResult = vi.fn();
+    await runComputerTask(createTaskState({ text: 'read my messages', app: 'Slack' }), { nav, decide: async () => ({ ...call('done'), result: { summary: 'Lunch with Sam.', items: [{ from: 'Sam', gist: 'Lunch' }] } }), record: withResult });
+    expect(withResult.mock.calls[0][0].result).toEqual({ summary_chars: 15, items: 1 });
+    expect(JSON.stringify(withResult.mock.calls[0][0])).not.toMatch(/Lunch|Sam/);
+    expect(recordedObserve({ frame: { seq: 1, jpeg_b64: 'QUJD' }, elements: null })).toEqual({ frame: { seq: 1, jpeg_b64: null }, elements: null });
+  });
+});
+
+describe('browser tabs (ENG-5770 owner retest)', () => {
+  const TABS = [
+    { window: 1, tab: 1, title: 'News', url: 'https://news.example.com/today', active: true },
+    { window: 1, tab: 2, title: 'Inbox - Mail', url: 'https://mail.mycb.example/inbox', active: false },
+    { window: 2, tab: 1, title: 'Docs', url: 'not a url', active: true },
+  ];
+  const chromeRead = () => ({ ...read(), observation: { ...observation(), elements: { ...observation().elements, app: 'Google Chrome' } } });
+  const browserNav = (tabsAnswer = { tabs: TABS }) => vi.fn(async (op) => {
+    if (op === 'observe') return chromeRead();
+    if (op === 'tabs') return tabsAnswer;
+    return {};
+  });
+  const chromeTask = () => createTaskState({ text: 'find the tab with my company email and check what is new', app: 'Google Chrome' });
+
+  it('knows the browsers main can list', () => {
+    ['Google Chrome', 'Safari', 'Arc', 'Microsoft Edge', 'Brave Browser', 'Google Chrome for Testing'].forEach((b) => expect(TAB_BROWSER.test(b)).toBe(true));
+    ['Slack', 'Firefox', 'Finder'].forEach((b) => expect(TAB_BROWSER.test(b)).toBe(false));
+  });
+
+  it('a step reads each tab as its window and tab, its title, whether it shows, and its host only', () => {
+    expect(stepTabs(TABS)).toEqual([
+      { window: 1, tab: 1, title: 'News', active: true, host: 'news.example.com' },
+      { window: 1, tab: 2, title: 'Inbox - Mail', active: false, host: 'mail.mycb.example' },
+      { window: 2, tab: 1, title: 'Docs', active: true, host: '' },
+    ]);
+    expect(stepTabs(TABS, 1)).toHaveLength(1);
+  });
+
+  it("reads switch_tab's tab as the server finishes it, or by its id", () => {
+    expect(tabAsked({ window: 1, tab: 2 })).toEqual({ window: 1, tab: 2 });
+    expect(tabAsked({ tab: 't2.5' })).toEqual({ window: 2, tab: 5 });
+    expect(tabAsked({ tab: 'x' })).toBeNull();
+    expect(tabAsked(null)).toBeNull();
+  });
+
+  it('lists the tabs into the step, switches to the one chosen, and records no title', async () => {
+    const decide = vi.fn().mockResolvedValueOnce(call('switch_tab', { window: 1, tab: 2 })).mockResolvedValueOnce(call('done'));
+    const nav = browserNav();
+    const record = vi.fn();
+    const final = await runComputerTask(chromeTask(), { nav, decide, record });
+    expect(decide.mock.calls[0][0].state.tabs[1]).toEqual({ window: 1, tab: 2, title: 'Inbox - Mail', active: false, host: 'mail.mycb.example' });
+    expect(nav).toHaveBeenCalledWith('tabs', { op: 'list', app: 'Google Chrome' });
+    expect(nav).toHaveBeenCalledWith('tabs', { op: 'switch', app: 'Google Chrome', window: 1, tab: 2 });
+    expect(final.status).toBe('done');
+    expect(final.steps[0]).toMatchObject({ action: 'switch_tab', target_label: 'Inbox - Mail', result: 'ok' });
+    expect(JSON.stringify(record.mock.calls.map((c) => c[0]))).not.toMatch(/Inbox|mycb/);
+  });
+
+  it('a tab that is not open is no step; a switch that fails ends the task with why', async () => {
+    const decide = vi.fn().mockResolvedValueOnce(call('switch_tab', { window: 9, tab: 9 })).mockResolvedValueOnce(call('switch_tab', { tab: 't1.1' }));
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'observe') return chromeRead();
+      if (op === 'tabs') return args.op === 'list' ? { tabs: TABS } : { error: "That tab isn't open anymore." };
+      return {};
+    });
+    const final = await runComputerTask(chromeTask(), { nav, decide });
+    expect(final.steps[0]).toMatchObject({ action: 'switch_tab', result: 'that tab is not open' });
+    expect(final).toMatchObject({ status: 'failed', note: "That tab isn't open anymore." });
+  });
+
+  it('without the Automation permission, says so once and goes on with the tab strip', async () => {
+    const say = vi.fn();
+    const decide = vi.fn().mockResolvedValueOnce(none()).mockResolvedValueOnce(call('done'));
+    const nav = browserNav({ error: 'denied words', denied: true });
+    const final = await runComputerTask(chromeTask(), { nav, decide, say, frames: false });
+    expect(final.status).toBe('done');
+    expect(say).toHaveBeenCalledTimes(1);
+    expect(say.mock.calls[0][0]).toMatch(/allow it in System Settings, Privacy & Security, Automation/);
+    expect(decide.mock.calls[0][0].state).not.toHaveProperty('tabs');
+  });
+
+  it('list_tabs lists them for the next step', async () => {
+    const decide = vi.fn().mockResolvedValueOnce(call('list_tabs')).mockResolvedValueOnce(call('done'));
+    const final = await runComputerTask(chromeTask(), { nav: browserNav(), decide });
+    expect(final.steps[0]).toMatchObject({ action: 'list_tabs', result: '3 tabs' });
+    expect(decide.mock.calls[1][0].state.tabs).toHaveLength(3);
+  });
+
+  it('an app that is not a browser lists no tabs', async () => {
+    const nav = fakeNav();
+    await runComputerTask(task(), { nav, decide: async () => call('done') });
+    expect(nav.mock.calls.some(([op]) => op === 'tabs')).toBe(false);
   });
 });

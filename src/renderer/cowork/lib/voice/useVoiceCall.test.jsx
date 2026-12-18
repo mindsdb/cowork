@@ -460,7 +460,11 @@ describe('a voice call', () => {
     let told;
     act(() => { told = hook.result.current.tell('Computer task state: ...'); });
     expect(told).toBe(true);
-    expect(peer.channel.sent.at(-1)).toMatchObject({ type: 'session.instructions.append', content: 'Computer task state: ...' });
+    // A silent state update (the default) is context: it starts no response.
+    expect(peer.channel.sent.at(-1)).toMatchObject({ type: 'session.thinking.append', content: 'Computer task state: ...' });
+    act(() => { told = hook.result.current.tell('Say: done.', { source: 'task-done', priority: 2 }); });
+    expect(told).toBe(true);
+    expect(peer.channel.sent.at(-1)).toMatchObject({ type: 'session.instructions.append', content: 'Say: done.' });
   });
 
   it('a tap with no work running says so', async () => {

@@ -24,6 +24,7 @@ import { createAskBeforeStore } from './computer-ask-before';
 import { createComputerNav, registerComputerNav } from './computer-nav';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
+import { createBrowserTabs } from './browser-tabs';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
 import { awaitBootSettled } from './boot-gate';
 import { runBootAuth } from './boot-auth';
@@ -2015,6 +2016,8 @@ function setupIPC() {
         },
       };
     },
+    // A browser's tabs, listed and switched by its own scripting (osascript, never a shell).
+    tabs: process.platform === 'darwin' ? createBrowserTabs({ run: runFile, appName: app.getName() }) : null,
     askBefore: () => computerAskBefore.get(),
     saveAskBefore: (ask) => computerAskBefore.set(ask),
     dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',

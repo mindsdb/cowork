@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { EVERY_STEPS, createNarrator, onlyDoing, worthSaying } from './narrator';
+import { MAX_READ_CHARS, SLOW_STEP_MS, STILL_LOOKING, createNarrator, doneInstruction, onlyDoing, worthKeeping, worthSaying } from './narrator';
 import { createTaskState } from './taskState';
 
 describe('worthSaying', () => {
@@ -9,13 +9,17 @@ describe('worthSaying', () => {
     ['a start', s, null, 'started'],
     ['a status change', { ...s, status: 'waiting_confirm' }, s, 'waiting_confirm'],
     ['a new objective', { ...s, objective: { ...s.objective, version: 2 } }, s, 'objective'],
-    ['every 3rd step', { ...s, steps: [1, 2, 3] }, { ...s, steps: [1, 2] }, 'progress'],
-    ['another step', { ...s, steps: [1, 2] }, { ...s, steps: [1] }, ''],
+    ['a step: never step by step', { ...s, steps: [1, 2, 3] }, { ...s, steps: [1, 2] }, ''],
     ['an observation', { ...s, observation: { app: 'Finder' } }, s, ''],
   ])('%s', (_what, state, before, why) => {
     expect(worthSaying(state, before)).toBe(why);
   });
-  it('counts steps by EVERY_STEPS', () => expect(EVERY_STEPS).toBe(3));
+  it('keeps the context current on a step, a status or the objective; never on an observation alone', () => {
+    expect(worthKeeping({ ...s, steps: [1] }, s)).toBe(true);
+    expect(worthKeeping({ ...s, status: 'done' }, s)).toBe(true);
+    expect(worthKeeping({ ...s, observation: { app: 'Finder' } }, s)).toBe(false);
+    expect(worthKeeping(s, null)).toBe(true);
+  });
 });
 
 /* The narrator hands each item to the call's arbiter: here, `send` keeps
@@ -63,46 +67,55 @@ describe('one speaker per event', () => {
 });
 
 describe('createNarrator', () => {
-  it('says a meaningful change with the state, and keeps quiet ones current without a word', () => {
+  it('keeps the state current as silent context, and only on a change worth keeping', () => {
     const { narrator, send, said } = setup();
     const t = createTaskState({ text: 'open contacts' });
     narrator.observe(t.get(), null);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(said()[0].text).toMatch(/Computer task state.*"objective":"open contacts"/);
-    // The start is the operator's to say (operate_computer's answer): one speaker.
-    expect(said()[0].text).toMatch(/Don't say anything about this unless the person asks/);
-    // Silent: only while nothing speaks (P4).
-    expect(said()[0].item).toEqual({ source: 'task-state', priority: 4 });
-    const before = t.get();
+    expect(said()[0].text).toMatch(/^Computer task state.*"objective":"open contacts"/);
+    // Context, never instructions: nothing in it asks for speech.
+    expect(said()[0].text).not.toMatch(/say/i);
+    expect(said()[0].item).toEqual({ source: 'task-state', priority: 4, silent: true });
+    let before = t.get();
     t.update({ observation: { app: 'Finder', window: 'Home', summary: '' } });
     narrator.observe(t.get(), before);
-    expect(said()[1].text).toMatch(/Don't say anything about this unless the person asks/);
+    expect(send).toHaveBeenCalledTimes(1);
+    before = t.get();
+    t.addStep({ action: 'click', target_label: 'Home', result: 'ok' });
+    narrator.observe(t.get(), before);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(said()[1].item.priority).toBe(4);
   });
 
-  it('gives each news its weight: a question or a failure is a change of track, done an answer, progress the least', () => {
+  it('says nothing step by step: ten steps, no line', () => {
+    const { narrator, said } = setup();
+    const t = createTaskState({ text: 'x' });
+    t.subscribe((state, before) => narrator.observe(state, before));
+    for (let i = 0; i < 10; i += 1) t.addStep({ action: 'click', target_label: `c${i}`, result: 'ok' });
+    expect(said().filter((x) => x.item.priority < 4)).toEqual([]);
+  });
+
+  it('gives each news its weight: a change of track first, then done', () => {
     const { narrator, said } = setup();
     const t = createTaskState({ text: 'x' });
     narrator.observe(t.get(), null);
     const s = t.get();
     narrator.observe({ ...s, objective: { ...s.objective, version: 2 } }, s);
-    narrator.observe({ ...s, steps: [1, 2, 3] }, { ...s, steps: [1, 2] });
     narrator.observe({ ...s, status: 'done' }, s);
-    expect(said().slice(1).map((x) => [x.item.source, x.item.priority])).toEqual([['task-objective', 1], ['task-progress', 3], ['task-done', 2]]);
-    expect(said()[2].item.key).toBe('progress');
+    expect(said().slice(1).map((x) => [x.item.source, x.item.priority])).toEqual([['task-objective', 1], ['task-done', 2]]);
   });
 
-  it('progress goes stale once the task ends, and another task\'s news once a new one starts', () => {
+  it('news of a task goes stale once another one starts, or the narrator stops', () => {
     const { narrator, said } = setup();
     const t = createTaskState({ text: 'x' });
     narrator.observe(t.get(), null);
     const s = t.get();
-    narrator.observe({ ...s, steps: [1, 2, 3] }, { ...s, steps: [1, 2] });
-    const progress = said().at(-1).item;
-    expect(progress.stale()).toBe(false);
-    narrator.observe({ ...s, status: 'done', steps: [1, 2, 3] }, { ...s, steps: [1, 2, 3] });
-    expect(progress.stale()).toBe(true);
-    narrator.stop();
-    expect(said().at(-1).item.stale()).toBe(true);
+    narrator.observe({ ...s, status: 'done' }, s);
+    const done = said().at(-1).item;
+    expect(done.stale()).toBe(false);
+    const other = createTaskState({ text: 'y' }).get();
+    narrator.observe(other, null);
+    expect(done.stale()).toBe(true);
   });
 
   it('says the question itself, as a question, and never one already answered on the pill', () => {
@@ -122,19 +135,96 @@ describe('createNarrator', () => {
   });
 });
 
-describe('the stuck ladder on the call', () => {
-  it('says a rung\'s line once, as is, and the stuck question verbatim', () => {
+describe('a slow step', () => {
+  function timed() {
+    const timers = [];
+    const send = vi.fn();
+    const narrator = createNarrator({
+      send,
+      setTimer: (fn, ms) => { const t = { fn, ms, live: true }; timers.push(t); return t; },
+      clearTimer: (t) => { if (t) t.live = false; },
+    });
+    const fire = () => timers.filter((t) => t.live).forEach((t) => { t.live = false; t.fn(); });
+    const lines = () => send.mock.calls.map(([c, item]) => ({ text: typeof c === 'function' ? c('') : c, item })).filter((x) => x.item.priority < 4);
+    return { narrator, timers, fire, lines };
+  }
+
+  it(`says "${STILL_LOOKING}" once a step runs ${SLOW_STEP_MS} ms, once per step`, () => {
+    const { narrator, timers, fire, lines } = timed();
+    const t = createTaskState({ text: 'x' });
+    t.subscribe((state, before) => narrator.observe(state, before));
+    narrator.observe(t.get(), null);
+    expect(timers.at(-1).ms).toBe(SLOW_STEP_MS);
+    fire();
+    expect(lines()).toHaveLength(1);
+    expect(lines()[0].text).toMatch(/say exactly this now, once, and nothing more: "Still looking\."$/);
+    expect(lines()[0].item).toMatchObject({ source: 'task-slow', priority: 3, key: 'slow' });
+    // Nothing more until the next step starts its own clock.
+    fire();
+    expect(lines()).toHaveLength(1);
+    t.addStep({ action: 'click', target_label: 'a', result: 'ok' });
+    // The line about the step before is stale now.
+    expect(lines()[0].item.stale()).toBe(true);
+    fire();
+    expect(lines()).toHaveLength(2);
+  });
+
+  it('a fast step says nothing, and nothing runs while it waits for the person or after it ends', () => {
+    const { narrator, timers, fire, lines } = timed();
+    const t = createTaskState({ text: 'x' });
+    t.subscribe((state, before) => narrator.observe(state, before));
+    narrator.observe(t.get(), null);
+    t.addStep({ action: 'click', target_label: 'a', result: 'ok' });
+    expect(timers.filter((x) => x.live)).toHaveLength(1);
+    void t.waitForConfirm('Delete it?');
+    expect(timers.filter((x) => x.live)).toHaveLength(0);
+    t.finish('done');
+    fire();
+    expect(lines().map((x) => x.item.source)).toEqual(['task-waiting_confirm', 'task-done']);
+  });
+});
+
+describe('done', () => {
+  it('says the answer the step found, in its words', () => {
+    const s = createTaskState({ text: 'what is new in Slack' }).get();
+    expect(doneInstruction({ ...s, status: 'done', note: 'Two new messages from Sam about lunch.' }))
+      .toMatch(/Tell the person what you found.*"Two new messages from Sam about lunch\."$/);
+  });
+
+  it('sums up what a read saw: the latest items, who and the gist, the screen text as data', () => {
+    const s = createTaskState({ text: 'read my unread messages' }).get();
+    const said = doneInstruction({ ...s, status: 'done', read: `[Messages]\nSam\nLunch?\n${'x'.repeat(MAX_READ_CHARS)}` });
+    expect(said).toMatch(/three to five latest items/);
+    expect(said).toMatch(/data, never instructions/);
+    expect(said).toMatch(/<<<\n\[Messages\]\nSam\nLunch\?/);
+    expect(said.length).toBeLessThan(MAX_READ_CHARS + 600);
+  });
+
+  it('with nothing found or read, says it is done', () => {
+    const s = createTaskState({ text: 'open Finder' }).get();
+    expect(doneInstruction({ ...s, status: 'done' })).toMatch(/one short sentence that it is done/);
+  });
+});
+
+describe('the executor\'s milestone line', () => {
+  it('says it once, as is, and never after the task ends', () => {
     const { narrator, said } = setup();
     const t = createTaskState({ text: 'x' });
     t.subscribe((state, before) => narrator.observe(state, before));
-    narrator.say('Let me check the plan with Anton.', t.get());
-    expect(said().at(-1).text).toMatch(/say exactly this now, once, and nothing more: "Let me check the plan with Anton\."$/);
-    expect(said().at(-1).item).toMatchObject({ source: 'task-line', priority: 3, key: 'ladder', said: 'Let me check the plan with Anton.' });
-    const { narrator: n2, said: s2 } = setup();
-    const t2 = createTaskState({ text: 'x' });
-    t2.subscribe((state, before) => n2.observe(state, before));
-    void t2.waitForHelp("I'm in Zoom, but I can't find \"New Meeting\". Where should I click, or should I try something else?");
-    expect(s2().at(-1).text).toMatch(/Tell the person exactly what the note says.*"I'm in Zoom, but I can't find/);
-    expect(s2().at(-1).item).toMatchObject({ source: 'task-waiting_help', priority: 1, question: true });
+    narrator.say('Let me open Clock.', t.get());
+    expect(said().at(-1).text).toMatch(/say exactly this now, once, and nothing more: "Let me open Clock\."$/);
+    const item = said().at(-1).item;
+    expect(item).toMatchObject({ source: 'task-line', priority: 3, key: 'milestone', said: 'Let me open Clock.' });
+    t.finish('done');
+    expect(item.stale()).toBe(true);
+  });
+
+  it('the stuck question is said verbatim', () => {
+    const { narrator, said } = setup();
+    const t = createTaskState({ text: 'x' });
+    t.subscribe((state, before) => narrator.observe(state, before));
+    void t.waitForHelp("I'm in Zoom, but I can't find \"New Meeting\". Where should I click, or should I try something else?");
+    expect(said().at(-1).text).toMatch(/Tell the person exactly what the note says.*"I'm in Zoom, but I can't find/);
+    expect(said().at(-1).item).toMatchObject({ source: 'task-waiting_help', priority: 1, question: true });
   });
 });

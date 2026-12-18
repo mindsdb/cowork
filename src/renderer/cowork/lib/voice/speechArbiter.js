@@ -16,9 +16,12 @@
 //    objective changed or stopped, a task failed or needs the person, a
 //    question to them, the sign-off), P2 an answer, P3 progress. P4 is a
 //    silent state update: never said, sent only while nothing speaks.
-// 3. A P1 cuts what is playing only at a sentence's end (". ? !" in the
-//    transcript) or after P1_MAX_WAIT_MS, with a short bridge ("Change of
-//    plan:"); anything else waits for the end of what is playing.
+// 3. A P1 cuts what is playing only at a sentence's end, never mid-sentence
+//    (GPT-Live's instructions.append cuts speech in progress): the
+//    transcript ends with ". ? !" and, where the delta says when that
+//    sentence ends in the audio (end_ms), the audio has played that far.
+//    It starts with a short bridge ("Change of plan:"). With no sentence end,
+//    it waits for the end of what is playing, like anything else.
 // 4. Progress and silent updates coalesce to the latest; progress left
 //    waiting EXPIRE_MS drops (P1 and P2 don't expire: a question or an
 //    answer the call waits for must be said, unless `stale()`); an item whose `stale()` says so drops; progress drops when a P1
@@ -34,7 +37,8 @@ export const P2 = 2;
 export const P3 = 3;
 export const P4 = 4;
 export const GAP_MS = 400;
-export const P1_MAX_WAIT_MS = 1_200;
+// A sentence end the audio is said to reach more than this far ahead is on another clock: the transcript alone decides.
+export const END_MS_TRUST_MS = 30_000;
 export const EXPIRE_MS = 6_000;
 export const QUESTION_HOLD_MS = 5_000;
 export const REPEAT_MS = 30_000;
@@ -128,6 +132,15 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     return [...queue].sort((a, b) => a.priority - b.priority || a.at - b.at)[0] || null;
   }
 
+  /* Whether the audio has played up to the sentence end the transcript reached
+     (its delta's end_ms, from when this response's audio started). Unknown: yes. */
+  function heardTo(playing, t) {
+    if (typeof playing.endMs !== 'number' || playing.audioAt == null) return true;
+    const played = t - playing.audioAt;
+    if (playing.endMs - played > END_MS_TRUST_MS) return true;
+    return played >= playing.endMs;
+  }
+
   function pump() {
     prune();
     const t = now();
@@ -139,10 +152,10 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
       // A change of track cuts what plays, at a sentence's end or after a short wait.
       const cuttable = item.priority === P1 && Boolean(current) && (current.priority > P1 || !current.started);
       if (cuttable) {
-        const atBoundary = SENTENCE_END.test(current.text);
-        if (!current.started || atBoundary || t - item.at >= P1_MAX_WAIT_MS) {
+        const atBoundary = SENTENCE_END.test(current.text) && heardTo(current, t);
+        if (!current.started || atBoundary) {
           queue = queue.filter((i) => i !== item);
-          if (current.started) note({ event: 'speech_cut', source: current.source, priority: current.priority, by: item.source, why: atBoundary ? 'sentence end' : 'max wait' });
+          if (current.started) note({ event: 'speech_cut', source: current.source, priority: current.priority, by: item.source, why: 'sentence end' });
           const bridge = current.started;
           current = null;
           start(item, { bridge });
@@ -192,11 +205,13 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
       return true;
     },
     /** The agent's transcript as it speaks. */
-    agentDelta(delta) {
+    agentDelta(delta, timing = {}) {
       lastDeltaAt = now();
       if (!current) current = { source: 'gpt-live', priority: P2, text: '', sentAt: now(), started: true };
       current.started = true;
       current.text = `${current.text}${delta}`.slice(-200);
+      // Where this delta ends in the audio (output_transcript's end_ms), when it says.
+      current.endMs = SENTENCE_END.test(current.text) && typeof timing.end_ms === 'number' ? timing.end_ms : null;
     },
     /** Whether the agent's audio is playing now (sampled from its stream). */
     agentAudio(isAudible) {
@@ -204,7 +219,10 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
       const was = audible;
       audible = Boolean(isAudible);
       if (audible && !current) current = { source: 'gpt-live', priority: P2, text: '', sentAt: now(), started: true };
-      if (audible) current.started = true;
+      if (audible) {
+        current.started = true;
+        if (current.audioAt == null) current.audioAt = now();
+      }
       if (was && !audible) { ended(); pump(); }
     },
     /** Without audio levels: the transcript went quiet. */

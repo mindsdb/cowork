@@ -35,7 +35,13 @@ export function taskResult(state) {
     status: state.status,
     outcome: outcome.slice(0, 500),
     steps: state.steps.filter((s) => s.action !== 'none').length,
+    ...(state.items?.length ? { items: state.items } : {}),
   };
+}
+
+/** A read's items for the answer card: one line each, who it is from and the gist. */
+export function itemLines(items) {
+  return (items || []).map((i) => [i.from, i.gist].filter(Boolean).join(': ')).filter(Boolean).join('\n');
 }
 
 /**
@@ -46,9 +52,9 @@ export function taskResult(state) {
  * {objective, app, status, outcome}, for the call's operator history (so the
  * server can remember what was done). `consult(body)`: POST /voice/consult
  * for the stuck ladder ({unavailable: true} where the server has none);
- * `agent()` the agent's name for its lines. `record`: dev only.
+ * `record`: dev only.
  */
-export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, agent = () => 'Anton', record = null, log = null }) {
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, record = null, log = null }) {
   let task = null;
   let narrator = null;
   let unsubscribe = null;
@@ -84,7 +90,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     });
     seen.observe(current.get(), null);
     const say = (line) => seen.say(line, current.get());
-    void runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, say, announced, agent: agent(), ...(askBefore ? { askBefore } : {}) })
+    void runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, say, announced, ...(askBefore ? { askBefore } : {}) })
       .catch((err) => current.finish('failed', `It stopped on an error (${err?.message || err}).`))
       .then(() => {
         const end = current.get();
@@ -92,7 +98,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         // The result is in this app's window: in front, unless the task was to show another app.
         if (task === current && !(end.status === 'done' && SHOWS_ANOTHER_APP.test(end.objective.text))) void showApp?.();
       });
-    return `Started on the computer${app ? ` in ${app}` : ''}: ${text}. Don't describe the steps; updates come as the task goes, and it may ask the person once before deleting something (or what they set to ask about).`;
+    // Said in a few words: what it found or did comes when it ends, and nothing in between unless it is slow or needs them.
+    return `Started on the computer${app ? ` in ${app}` : ''}: ${text}. Say only "On it." or as few words, nothing about the steps or what you will look at; the result comes when it is done.`;
   }
 
   return {

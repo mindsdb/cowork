@@ -112,9 +112,10 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
       controller.abort();
       return true;
     },
-    finish(status, note = '') {
+    /** Ends the task; `read`: what a read task's screen says, for the narrator to sum up; `items`: what a read found (who, the gist). Both kept out of the compact state. */
+    finish(status, note = '', { read = '', items = null } = {}) {
       if (FINISHED.has(state.status)) return state;
-      return update({ status, note, doing: null });
+      return update({ status, note, doing: null, ...(read ? { read } : {}), ...(items?.length ? { items } : {}) });
     },
   };
   return task;

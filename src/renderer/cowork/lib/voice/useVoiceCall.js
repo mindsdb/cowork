@@ -448,7 +448,9 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
   // source, priority (speechArbiter.js), and what the arbiter weighs.
   const speak = useCallback((owner, { type = 'session.instructions.append', kind, delegationId = null, content, ...item }) => {
     if (!owner || call.current !== owner) return false;
-    const deliver = (text) => call.current === owner && send({ type, event_id: eventId(kind), delegation_id: delegationId, content: text });
+    // A silent state update is context, not instructions: instructions start a response, and it would talk.
+    const as = item.priority === P4 ? 'session.thinking.append' : type;
+    const deliver = (text) => call.current === owner && send({ type: as, event_id: eventId(kind), delegation_id: delegationId, content: text });
     // A bridge ("Quick update:") when it cuts in on something playing.
     const words = typeof content === 'function' ? content : (bridge) => (bridge ? `${content}\nStart with "${bridge}"` : content);
     if (!owner.arbiter) return deliver(words(''));
@@ -600,7 +602,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
         wake();
         const delta = String(event.delta || '');
         agentLine.current = (agentLine.current + delta).slice(-400);
-        call.current?.arbiter?.agentDelta(delta);
+        call.current?.arbiter?.agentDelta(delta, { end_ms: typeof event.end_ms === 'number' ? event.end_ms : null });
         // Anton is speaking: from here the person can answer.
         stopAnalyzing();
         // His reply to a goodbye he answered himself, as small talk: GPT-Live

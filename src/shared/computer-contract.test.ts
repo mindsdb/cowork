@@ -79,6 +79,10 @@ describe('request guards', () => {
     // keep_stop (v1.3): report a pending stop, never clear it.
     expect(parseObserveRequest({ frame: false, keep_stop: true })).toMatchObject({ ok: true, value: { keep_stop: true } });
     expect(parseObserveRequest({ keep_stop: 1 }).ok).toBe(false);
+    // text (v1.5): what the windows say, for a task that reads.
+    expect(parseObserveRequest({ frame: false, text: true })).toMatchObject({ ok: true, value: { text: true } });
+    expect(parseObserveRequest({ frame: false, text: false }).ok && 'text' in (parseObserveRequest({ frame: false, text: false }) as { value: object }).value).toBe(false);
+    expect(parseObserveRequest({ text: 'yes' }).ok).toBe(false);
     expect(parseObserveRequest({ display: 1, target_app: 'Safari', elements: false, max_edge: 1280, after_seq: 41, timeout_ms: 1500 }))
       .toEqual({ ok: true, value: { display: 1, target_app: 'Safari', elements: false, max_edge: 1280, after_seq: 41, timeout_ms: 1500 } });
     expect(parseObserveRequest({ timeout_ms: 60_000 }).ok).toBe(false);

@@ -358,6 +358,10 @@ describe('the browser pane', () => {
     expect(act).toHaveBeenCalledWith({ step: { action: 'type', element: 3, text: 'hello', clear: true, submit: false }, coords: 'page', includePage: false });
     expect(await nav.actBody(body([{ op: 'press', keys: ['return'] }]))).toMatchObject({ ok: true });
     expect(act).toHaveBeenLastCalledWith({ step: { action: 'press', key: 'Enter' }, coords: 'page', includePage: false });
+    // The new page keys; a browser chord (cmd+l) is no key of the pane's.
+    expect(await nav.actBody(body([{ op: 'press', keys: ['pagedown'] }]))).toMatchObject({ ok: true });
+    expect(act).toHaveBeenLastCalledWith({ step: { action: 'press', key: 'PageDown' }, coords: 'page', includePage: false });
+    expect(await nav.actBody(body([{ op: 'press', keys: ['cmd', 'l'] }]))).toEqual({ error: "That step wasn't one I can take." });
     expect(await nav.actBody(body([{ op: 'scroll', x: 0, y: 0, dx: 0, dy: -400 }]))).toMatchObject({ ok: true });
     expect(act).toHaveBeenLastCalledWith({ step: { action: 'scroll', direction: 'up', amount: 600 }, coords: 'page', includePage: false });
     ask = { delete: true, buy: false, send: true };
@@ -392,7 +396,7 @@ describe('registerComputerNav', () => {
     const nav = {
       record: vi.fn(async () => ({})),
       confirm: vi.fn(async () => ({})), dismissConfirm: vi.fn(() => ({ ok: true })),
-      observe: vi.fn(async () => ({})), actBody: vi.fn(async () => ({})),
+      observe: vi.fn(async () => ({})), actBody: vi.fn(async () => ({})), tabs: vi.fn(async () => ({})),
     };
     registerComputerNav(
       { handle: (_c, fn) => { handler = fn; } },
@@ -418,9 +422,11 @@ describe('registerComputerNav', () => {
     await call(mainFrame, 'confirm', { summary: 'Call Ana?', target: 'c2', countdown_s: 30 });
     expect(nav.confirm).toHaveBeenLastCalledWith('Call Ana?', 'c2', 30);
     await call(mainFrame, 'observe', { app: 'Notes', window: true });
-    expect(nav.observe).toHaveBeenCalledWith('Notes', true, false, false);
+    expect(nav.observe).toHaveBeenCalledWith('Notes', true, false, false, false);
     await call(mainFrame, 'observe', { quiet: true, window: 'yes' });
-    expect(nav.observe).toHaveBeenLastCalledWith('', false, true, false);
+    expect(nav.observe).toHaveBeenLastCalledWith('', false, true, false, false);
+    await call(mainFrame, 'observe', { app: 'Slack', text: true });
+    expect(nav.observe).toHaveBeenLastCalledWith('Slack', false, false, false, true);
     // What the window says about confirming or asking is not passed on.
     await call(mainFrame, 'act_body', { body: { frame_seq: 1 }, confirmed: true, ask: { delete: false } });
     expect(nav.actBody).toHaveBeenCalledWith({ frame_seq: 1 });
@@ -617,5 +623,48 @@ describe('the dev logs, in the recording folder', () => {
     recordDev.mockRejectedValueOnce(new Error('disk'));
     expect(await nav.devLog('timing', {})).toEqual({ error: "I couldn't write the log." });
     expect(await createComputerNav(navDeps().deps).devLog('timing', {})).toEqual({ error: 'Recording is off.' });
+  });
+});
+
+describe("a browser's tabs (owner retest)", () => {
+  const TABS = [
+    { window: 1, tab: 1, title: 'News', url: 'https://news.example.com', active: false },
+    { window: 1, tab: 2, title: 'Inbox', url: 'https://mail.example.com', active: true },
+  ];
+  const fakeTabs = (allowed = true) => ({
+    list: vi.fn(async () => ({ tabs: TABS })), switchTo: vi.fn(async () => ({ ok: true as const })), allowed: vi.fn(() => allowed),
+  });
+
+  it('lists and switches through the browser, for browsers only, on a Mac only', async () => {
+    const tabs = fakeTabs();
+    const nav = createComputerNav(navDeps({ tabs }).deps);
+    expect(await nav.tabs('Google Chrome', 'list')).toEqual({ tabs: TABS });
+    expect(await nav.tabs('Safari', 'switch', 1, 2)).toEqual({ ok: true });
+    expect(tabs.switchTo).toHaveBeenCalledWith('Safari', 1, 2);
+    expect(await nav.tabs('Slack', 'list')).toEqual({ error: "I can't list Slack's tabs." });
+    expect(await createComputerNav(navDeps({ tabs, platform: 'linux' }).deps).tabs('Google Chrome', 'list')).toEqual({ error: 'That only works in the desktop app on a Mac.' });
+    expect(tabs.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('the screen carries a browser\'s tab titles once it let them be read; it never asks for the permission itself', async () => {
+    const chrome = { ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Google Chrome', items: TABLE } };
+    const allowed = fakeTabs(true);
+    const { deps, ops } = navDeps({ tabs: allowed });
+    ops.observe.mockResolvedValue(chrome as never);
+    expect((await createComputerNav(deps).screen()).screen?.tabs).toEqual({ titles: ['News', 'Inbox'], active: 'Inbox' });
+    const notYet = fakeTabs(false);
+    const second = navDeps({ tabs: notYet });
+    second.ops.observe.mockResolvedValue(chrome as never);
+    expect((await createComputerNav(second.deps).screen()).screen).not.toHaveProperty('tabs');
+    expect(notYet.list).not.toHaveBeenCalled();
+  });
+
+  it('a read asks the helper for what the windows say (contract v1.5) and passes it on', async () => {
+    const { deps, ops } = navDeps();
+    const text = { lines: [{ text: 'Hello', path: 'Messages' }], cut: false };
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, elements: { ...OBSERVED.elements, text } } as never);
+    const read = await createComputerNav(deps).observe('zoom.us', false, false, false, true);
+    expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true, text: true, keep_stop: true, target_app: 'zoom.us' });
+    expect((read.observation?.elements as { text: unknown }).text).toEqual(text);
   });
 });

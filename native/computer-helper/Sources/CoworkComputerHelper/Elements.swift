@@ -42,9 +42,32 @@ enum ElementReader {
         return depth > 1 && !next.isEmpty ? innerText(next, depth: depth - 1) : ""
     }
 
+    /// A tab group's children with its tabs cut to the selected one and
+    /// those nearest it (TabStrip), and which of them are tabs.
+    static func tabsKept(_ kids: [AXNode]) -> (kids: [AXNode], tabs: Set<Int>) {
+        let attrs = kids.map { $0.batch([kAXRoleAttribute, kAXValueAttribute]) }
+        let tabAt = attrs.indices.filter { attrs[$0].string(kAXRoleAttribute) == "AXRadioButton" }
+        let selected = tabAt.firstIndex { i in
+            let v = attrs[i].values[kAXValueAttribute]
+            return (v as? Bool) == true || (v as? Int) == 1
+        }
+        let keep = Set(TabStrip.kept(count: tabAt.count, selected: selected).map { tabAt[$0] })
+        var out: [AXNode] = []
+        var tabs = Set<Int>()
+        for (i, kid) in kids.enumerated() where !tabAt.contains(i) || keep.contains(i) {
+            if keep.contains(i) { tabs.insert(out.count) }
+            out.append(kid)
+        }
+        return (out, tabs)
+    }
+
+    /// The element table and, with `withText`, the text the windows show
+    /// (ReadText). An app read for the first time waits for its page's tree.
     static func table(pid: pid_t, mapping: Mapping, limit: Int = ElementOrdering.defaultLimit,
-                      maxNodes: Int = 4000, deadline: Double = 0.8) -> (entries: [ElementEntry<AXNode>], truncated: Bool) {
-        ManualAccessibility.enable(pid)
+                      maxNodes: Int = 4000, deadline: Double = 0.8,
+                      withText: Bool = false) -> (entries: [ElementEntry<AXNode>], truncated: Bool, text: ReadText?) {
+        if ManualAccessibility.enable(pid) { ManualAccessibility.settle(pid) }
+        var text = withText ? ReadText() : nil
         let root = AXNode.application(pid: pid)
         let started = Date()
         // The focused window first, so the caps cut the windows behind it, not it.
@@ -64,15 +87,16 @@ enum ElementReader {
         if let bar = root.node(kAXMenuBarAttribute) {
             for item in bar.children where (item.attr(kAXSelectedAttribute) as? Bool) == true { item.children.forEach(addTransient) }
         }
-        // (node, dialog text, layer, isTransientRoot, the named containers above it)
-        var stack: [(AXNode, String, String?, Bool, [String])] = windows.reversed().map { ($0, "", nil, false, []) }
-        stack += transient.reversed().map { ($0.0, "", $0.1, true, []) }
+        // (node, dialog text, layer, isTransientRoot, the named containers above it, is a tab)
+        var stack: [(AXNode, String, String?, Bool, [String], Bool)] = windows.reversed().map { ($0, "", nil, false, [], false) }
+        stack += transient.reversed().map { ($0.0, "", $0.1, true, [], false) }
         var out: [ElementEntry<AXNode>] = []
         var seen = 0
         var cut = false
         var innerNamed = 0
-        while let (n, dialog, inherited, isRoot, above) = stack.popLast() {
-            if seen >= maxNodes || out.count >= limit * 3 || Date().timeIntervalSince(started) > deadline {
+        while let (n, dialog, inherited, isRoot, above, isTab) = stack.popLast() {
+            // A read for its text walks further: the text is what it is for.
+            if seen >= maxNodes || out.count >= limit * (withText ? 6 : 3) || Date().timeIntervalSince(started) > deadline {
                 cut = true
                 break
             }
@@ -88,6 +112,7 @@ enum ElementReader {
                mapping.toShot(Double(f.minX), Double(f.minY)) != nil,
                let r = mapping.rectToShot(x: Double(f.minX), y: Double(f.minY), w: Double(f.width), h: Double(f.height)) {
                 let rawText = a.optionalString(kAXValueAttribute)
+                if role == "AXStaticText", let raw = rawText { text?.add(raw, path: ElementNaming.path(above)) }
                 var name = ElementNaming.name(title: title, label: label, placeholder: a.string("AXPlaceholderValue"),
                                               identifier: a.string(kAXIdentifierAttribute))
                 // A row, a cell or a button is often named only by the text inside it.
@@ -100,7 +125,7 @@ enum ElementReader {
                 let shownName = name.isEmpty && role == "AXStaticText" ? ElementNaming.capped(rawText ?? "") : name
                 if !shownName.isEmpty || value != nil || AXNode.pressRoles.contains(role) || AXNode.textRoles.contains(role),
                    let snap = AXNode.snapshot(a, pid: pid) {
-                    let item = ElementItem(role: ElementNaming.role(role, subrole: subrole), name: shownName,
+                    let item = ElementItem(role: isTab ? "tab" : ElementNaming.role(role, subrole: subrole), name: shownName,
                                            value: role == "AXStaticText" ? nil : value, enabled: snap.enabled, layer: layer,
                                            dialog: dialog.isEmpty ? nil : ElementNaming.capped(dialog),
                                            x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h,
@@ -115,10 +140,15 @@ enum ElementReader {
                 // A named container adds its name to the path of what is under it.
                 let own = ElementNaming.pathRoles.contains(role) ? ElementNaming.capped(title.isEmpty ? label : title) : ""
                 let below = own.isEmpty ? above : above + [own]
-                stack.append(contentsOf: a.children.reversed().map { ($0, childDialog, layer, false, below) })
+                if role == "AXTabGroup" {
+                    let (kids, tabs) = tabsKept(a.children)
+                    stack.append(contentsOf: kids.enumerated().reversed().map { ($0.element, childDialog, layer, false, below, tabs.contains($0.offset)) })
+                } else {
+                    stack.append(contentsOf: a.children.reversed().map { ($0, childDialog, layer, false, below, false) })
+                }
             }
         }
         let (numbered, over) = ElementOrdering.numbered(out, limit: limit)
-        return (numbered, over || cut)
+        return (numbered, over || cut, text)
     }
 }

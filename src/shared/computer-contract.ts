@@ -142,6 +142,8 @@ export interface ObserveRequest {
   skip_own?: boolean;
   /** v1.3: report a pending stop in `stopped` without clearing it (the voice loop's and the screen's reads). */
   keep_stop?: boolean;
+  /** v1.5: add `elements.text`, what the windows say (a task that reads). */
+  text?: boolean;
 }
 
 /** The longest edge of a `window: true` frame. */
@@ -190,6 +192,10 @@ export function parseObserveRequest(body: unknown): Parsed<ObserveRequest> {
   if (b.keep_stop !== undefined) {
     if (typeof b.keep_stop !== 'boolean') return refuse('keep_stop must be true or false');
     if (b.keep_stop) out.keep_stop = true;
+  }
+  if (b.text !== undefined) {
+    if (typeof b.text !== 'boolean') return refuse('text must be true or false');
+    if (b.text) out.text = true;
   }
   if (out.frame === false && out.window) return refuse('frame: false takes no window');
   return ok(out);

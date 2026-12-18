@@ -37,23 +37,6 @@ export function stuckReason({ seen = [], unsure = 0, missing = false }) {
   return '';
 }
 
-// Rung 1's line: varied, never the same twice in a row.
-export const PLAN_LINES = [
-  'Let me check the plan with {agent}.',
-  'One sec, asking {agent} how to do this.',
-  'Let me think this through with {agent}.',
-];
-export const HELP_LINE = 'Sending {agent} a look at the screen.';
-
-/** A picker of rung 1's line that never says the same one twice in a row. */
-export function planLines(lines = PLAN_LINES) {
-  let last = -1;
-  return (agent = 'Anton') => {
-    last = (last + 1) % lines.length;
-    return lines[last].replace('{agent}', agent);
-  };
-}
-
 /**
  * Rung 3's question: where it is and what it can't do, specifically.
  * `where` is Anton's description from the help rung, when there is one;

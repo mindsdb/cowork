@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLAN_LINES, planLines, stuckQuestion, stuckReason } from './stuck';
+import { stuckQuestion, stuckReason } from './stuck';
 
 const at = (screen, act = '', extra = {}) => ({ screen, window: 'W', focus: '', act, ...extra });
 
@@ -25,14 +25,7 @@ describe('stuckReason', () => {
   });
 });
 
-describe('the ladder lines', () => {
-  it('varies the plan line, never the same twice in a row', () => {
-    const next = planLines();
-    const said = [next('Anton'), next('Anton'), next('Anton'), next('Anton')];
-    said.slice(1).forEach((line, i) => expect(line).not.toBe(said[i]));
-    expect(said[0]).toBe(PLAN_LINES[0].replace('{agent}', 'Anton'));
-  });
-
+describe('the stuck question', () => {
   it('asks the person where it is and what it cannot do, specifically', () => {
     expect(stuckQuestion({ app: 'Zoom', window: 'Meetings', target: 'New Meeting' }))
       .toBe('I\'m in Zoom on Meetings, but I can\'t find "New Meeting". Where should I click, or should I try something else?');

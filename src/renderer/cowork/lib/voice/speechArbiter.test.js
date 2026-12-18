@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXPIRE_MS, GAP_MS, P1, P1_MAX_WAIT_MS, P2, P3, P4, QUESTION_HOLD_MS, createSpeechArbiter } from './speechArbiter';
+import { END_MS_TRUST_MS, EXPIRE_MS, GAP_MS, P1, P2, P3, P4, QUESTION_HOLD_MS, createSpeechArbiter } from './speechArbiter';
 
 /* A fake timeline: a clock, timers that run as it moves, and what was sent when. */
 function timeline() {
@@ -81,15 +81,35 @@ describe('the speech arbiter', () => {
     expect(log).toContainEqual(expect.objectContaining({ event: 'speech_cut', source: 'gpt-live', by: 'task failed', why: 'sentence end' }));
   });
 
-  it('a track change cuts after the longest wait when no sentence ends', () => {
+  it('a track change never cuts mid-sentence: with no sentence end it waits for the end of what plays', () => {
     const { arbiter, sent, advance, item } = timeline();
     arbiter.agentAudio(true);
     arbiter.agentDelta('and then I will keep going and going');
     arbiter.submit(item('stop', P1, { bridge: 'change' }));
-    advance(P1_MAX_WAIT_MS - 200);
+    advance(5000);
     expect(sent).toEqual([]);
-    advance(400);
-    expect(sent.map((s) => s.content)).toEqual(['Change of plan: stop']);
+    arbiter.agentAudio(false);
+    advance(GAP_MS + 100);
+    expect(sent.map((s) => s.content)).toEqual(['stop']);
+  });
+
+  it('a track change waits until the audio has played the sentence the transcript ended (end_ms)', () => {
+    const { arbiter, sent, advance, item } = timeline();
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('I opened Slack.', { end_ms: 2000 });
+    arbiter.submit(item('failed', P1, { bridge: 'update' }));
+    advance(1500);
+    expect(sent).toEqual([]);
+    advance(600);
+    expect(sent.map((s) => s.content)).toEqual(['Quick update: failed']);
+  });
+
+  it('an end_ms on another clock (far ahead) leaves the transcript to decide', () => {
+    const { arbiter, sent, item } = timeline();
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('Done.', { end_ms: END_MS_TRUST_MS * 10 });
+    arbiter.submit(item('failed', P1, { bridge: 'update' }));
+    expect(sent.map((s) => s.content)).toEqual(['Quick update: failed']);
   });
 
   it('a track change after the last utterance ended has no bridge', () => {

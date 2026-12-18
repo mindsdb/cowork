@@ -228,7 +228,7 @@ import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
-import { createComputerTasks } from './lib/voice/computerTasks';
+import { createComputerTasks, itemLines } from './lib/voice/computerTasks';
 import { getAskBefore } from './lib/voice/computerAskPrefs';
 import {
   callNeedActions, createCallNeeds, openNeeds,
@@ -922,11 +922,14 @@ function AppCore() {
       // This app's own window to the front: "open Cowork", and a task's result.
       showApp: () => host.runComputerAction('show_cowork', {}),
       // What a finished task did, in the call's history for the server to remember.
-      onFinished: (result, id) => noteComputerResult(voiceHistoryRef.current, result, id),
+      onFinished: (result, id) => {
+        noteComputerResult(voiceHistoryRef.current, result, id);
+        // A read's latest items (who, the gist) show whole in the answer card; the summary is said.
+        if (result.items?.length) setCallDetail(itemLines(result.items));
+      },
       // Stuck: Anton's plan, then his look at the screen (POST /voice/consult).
       consult: voiceConsult,
       consultOutcome: voiceConsultOutcome,
-      agent: () => agentLabelRef.current || 'Anton',
       // Dev only: each step for evals/voice_agent, written by main when
       // COWORK_VOICE_RECORD_DIR is set (computer-nav.ts).
       record: import.meta.env.DEV ? (step) => host.computerNav('record', { step }) : null,

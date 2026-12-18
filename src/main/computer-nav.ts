@@ -33,6 +33,7 @@ import { ComputerError } from '../shared/computer-contract';
 import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
 import { appNames, resolveApp, type InstalledApp } from './computer-actions';
+import { browserFlavor, tabsSummary, type BrowserTabs } from './browser-tabs';
 import { lookTarget, ownWindowShows, screenLayout, withOwnName, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
@@ -131,6 +132,8 @@ export interface NavDeps {
   displays?: () => DisplayBounds[];
   /** This app's own focused window: its title, and a JPEG of it for look_at_screen asked about Cowork itself. */
   ownWindow?: () => { title: string; capture: () => Promise<{ jpeg: Buffer; width: number; height: number } | null> } | null;
+  /** A browser's tabs (browser-tabs.ts), on a Mac. */
+  tabs?: BrowserTabs | null;
 }
 
 export const needsAccessibility = (appName: string) => `I need permission to use other apps for you. Tell the person: open System Settings, then Privacy & Security, then Accessibility, turn on ${appName}, and ask again. I've opened that page for them.`;
@@ -156,7 +159,8 @@ const MAX_VOICE_COUNTDOWN_S = 60;
 const PANE_ROLES: Record<string, string> = {
   textbox: 'textfield', searchbox: 'searchfield', radio: 'radiobutton', option: 'menuitem', switch: 'checkbox',
 };
-const PANE_KEYS: Record<string, string> = { return: 'Enter', escape: 'Escape', tab: 'Tab', down: 'ArrowDown', up: 'ArrowUp' };
+// The page beside the chat has no tabs nor address bar of its own: the browser's chords (cmd+1, cmd+l) aren't its.
+const PANE_KEYS: Record<string, string> = { return: 'Enter', escape: 'Escape', tab: 'Tab', down: 'ArrowDown', up: 'ArrowUp', space: ' ', pagedown: 'PageDown', pageup: 'PageUp' };
 
 type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string; results?: unknown[] };
 /** What `observe` answers: the observe answer as /decide takes it, its window's title, and how long the read took. */
@@ -189,6 +193,8 @@ export interface ScreenContext {
   /** The first labelled controls and text, in screen order: role and label only, never a value. */
   summary: { role: string; label: string }[];
   url?: string;
+  /** A browser in front whose tabs were read this session: its front window's tab titles (at most 15), and the one shown. */
+  tabs?: { titles: string[]; active: string };
 }
 export const SCREEN_SUMMARY_ITEMS = 20;
 const SCREEN_LABEL_CHARS = 80;
@@ -301,7 +307,7 @@ export function createComputerNav(deps: NavDeps) {
    * answers STOPPED while one is pending. Only a task's first read (`fresh`)
    * clears one, as it came before the task.
    */
-  async function observe(app = '', window = false, quiet = false, fresh = false): Promise<ObserveAnswer> {
+  async function observe(app = '', window = false, quiet = false, fresh = false, text = false): Promise<ObserveAnswer> {
     if (app.toLowerCase() === 'browser' || (window && last?.source === 'pane' && !app)) return observePane(window);
     const gate = await ready();
     if ('error' in gate) return gate;
@@ -329,7 +335,8 @@ export function createComputerNav(deps: NavDeps) {
     }
     let answer: Record<string, unknown>;
     try {
-      answer = await gate.computer.ops.observe({ frame: false, elements: true, ...(fresh ? {} : { keep_stop: true }), ...(app ? { target_app: app } : {}) });
+      // `text` (contract v1.5): what the windows say, for a task that reads.
+      answer = await gate.computer.ops.observe({ frame: false, elements: true, ...(text ? { text: true } : {}), ...(fresh ? {} : { keep_stop: true }), ...(app ? { target_app: app } : {}) });
     } catch (error) {
       if (error instanceof ComputerError && error.code === 'permission_missing') {
         await deps.openPrivacy('accessibility');
@@ -415,7 +422,8 @@ export function createComputerNav(deps: NavDeps) {
       const element = typeof command.n === 'number' ? ids.get(command.n)?.id : undefined;
       let step: StepRequest['step'];
       if (command.op === 'press') {
-        const key = PANE_KEYS[String((command.keys as unknown[] | undefined)?.[0])];
+        const keys = (command.keys as unknown[] | undefined) || [];
+        const key = keys.length === 1 ? PANE_KEYS[String(keys[0])] : undefined;
         if (!key) return { error: "That step wasn't one I can take." };
         step = { action: 'press', key };
       } else if (command.op === 'scroll') {
@@ -554,6 +562,25 @@ export function createComputerNav(deps: NavDeps) {
      the other visible windows; the displays. No prompt for a missing
      permission (it runs at every request, unasked). For describing only:
      acting never targets this app (skip_own). */
+  /* A browser in front, its tabs already read once this session (so this asks
+     for no permission): its front window's titles. Never waited on long. */
+  async function screenTabs(app: string): Promise<ScreenContext['tabs'] | null> {
+    if (!deps.tabs || !browserFlavor(app) || !deps.tabs.allowed(app)) return null;
+    const answer = await Promise.race([deps.tabs.list(app), new Promise<null>((r) => { setTimeout(() => r(null), 600); })]);
+    return answer && 'tabs' in answer && answer.tabs.length ? tabsSummary(answer.tabs) : null;
+  }
+
+  /**
+   * A browser's tabs (`op` "list"), or a switch to one ("switch", window
+   * and tab 1-based): Chrome, Edge, Brave, Arc and Safari. Mac only.
+   */
+  async function tabs(app: string, op: string, window = 0, tab = 0): Promise<Record<string, unknown>> {
+    if (deps.platform !== 'darwin') return notMac;
+    if (!deps.tabs || !browserFlavor(app)) return { error: `I can't list ${app || 'that app'}'s tabs.` };
+    if (op === 'switch') return deps.tabs.switchTo(app, window, tab);
+    return deps.tabs.list(app);
+  }
+
   async function screen(): Promise<{ screen?: ScreenContext; error?: string }> {
     if (deps.platform !== 'darwin') return notMac;
     const computer = deps.computer();
@@ -579,7 +606,8 @@ export function createComputerNav(deps: NavDeps) {
         return front ? { screen: { app: front.app, window_title: front.title, focused: null, summary: [], ...around } } : { error: 'No app has a window open.' };
       }
       const context = screenContext(app, elements.items.map(sendable));
-      return { screen: { ...context, window_title: context.window_title || front?.title || '', ...around } };
+      const tabs = await screenTabs(app);
+      return { screen: { ...context, window_title: context.window_title || front?.title || '', ...around, ...(tabs ? { tabs } : {}) } };
     } catch {
       return front ? { screen: { app: front.app, window_title: front.title, focused: null, summary: [], ...around } } : { error: "I couldn't read the screen." };
     }
@@ -701,7 +729,7 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
-  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, devLog };
+  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, devLog, tabs };
 }
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
@@ -716,7 +744,11 @@ export function registerComputerNav(
     const fromApp = !!win && !win.isDestroyed() && event.senderFrame !== null && event.senderFrame === win.webContents.mainFrame;
     if (!fromApp) throw new Error('refused');
     const given = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
-    if (op === 'observe') return nav.observe(typeof given.app === 'string' ? given.app : '', given.window === true, given.quiet === true, given.fresh === true);
+    if (op === 'observe') return nav.observe(typeof given.app === 'string' ? given.app : '', given.window === true, given.quiet === true, given.fresh === true, given.text === true);
+    if (op === 'tabs') {
+      const n = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? v : 0);
+      return nav.tabs(typeof given.app === 'string' ? given.app.slice(0, 120) : '', given.op === 'switch' ? 'switch' : 'list', n(given.window), n(given.tab));
+    }
     // `confirmed` and `ask` from the window are not read: main keeps both.
     if (op === 'act_body') return nav.actBody(given.body);
     if (op === 'confirm_spoken') return nav.confirmSpoken();

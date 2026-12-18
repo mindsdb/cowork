@@ -294,18 +294,21 @@ final class Helper: @unchecked Sendable {
     /// An elements-only read (`frame: false`) has no frame to keep fresh: it may take longer.
     static let elementsOnlyDeadline = 2.0
 
-    private func elements(of app: NSRunningApplication, mapping: Mapping, seq: Int, deadline: Double = 0.8) -> [String: Any]? {
+    private func elements(of app: NSRunningApplication, mapping: Mapping, seq: Int, deadline: Double = 0.8, withText: Bool = false) -> [String: Any]? {
         guard !ownerPids.contains(app.processIdentifier) else { return nil }
-        let (entries, truncated) = ElementReader.table(pid: app.processIdentifier, mapping: mapping, deadline: deadline)
+        let (entries, truncated, text) = ElementReader.table(pid: app.processIdentifier, mapping: mapping, deadline: deadline, withText: withText)
         let tableId = "t\(seq)"
         stateLock.lock()
         tables.add(id: tableId, pid: app.processIdentifier, entries: entries)
         stateLock.unlock()
-        return [
+        var out: [String: Any] = [
             "table_id": tableId, "truncated": truncated, "app": app.localizedName ?? "",
             "bundle": app.bundleIdentifier ?? "", "pid": app.processIdentifier,
             "items": entries.map(\.item.json),
         ]
+        // Contract v1.5: `text: true` adds what the windows say, for a read.
+        if let text { out["text"] = text.json }
+        return out
     }
 
     private static func frameJSON(seq: Int, capture: Int, width: Int, height: Int, g: DisplayGeometry, jpeg: Data?) -> [String: Any] {
@@ -339,7 +342,8 @@ final class Helper: @unchecked Sendable {
             result["pointer"] = ["x": shot.x, "y": shot.y]
         }
         if p["elements"] as? Bool ?? true, let app = target {
-            result["elements"] = elements(of: app, mapping: mapping, seq: seq, deadline: Self.elementsOnlyDeadline) ?? NSNull()
+            result["elements"] = elements(of: app, mapping: mapping, seq: seq, deadline: Self.elementsOnlyDeadline,
+                                          withText: p["text"] as? Bool == true) ?? NSNull()
         }
         respond(result)
     }

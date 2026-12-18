@@ -40,15 +40,21 @@
 //   steps' last_steps; (2) still stuck, Anton gets a look at the window
 //   (mode "help", with a frame); (3) still stuck, Anton not confident, or no
 //   consult on the server (404), it asks the person where it is stuck
-//   (status waiting_help) and goes on with their answer. One narrator line a
-//   rung.
+//   (status waiting_help) and goes on with their answer. No line of its own
+//   on the way: a step that runs long has the narrator's "Still looking.".
+// - Reading: every read asks for what the windows say (observe `text`). A
+//   `done` carries what it found (`answer`), or, for an objective that reads
+//   (READS), the screen's text goes to the narrator for the call to sum up.
+// - A browser (TAB_BROWSER): each step lists its tabs (main's `tabs`, the
+//   browser's own scripting) into the step's state; `switch_tab` shows one
+//   without a click. Its titles and addresses are never recorded.
 // - Stops at `done`, at MAX_STEPS, on `ask_person` (blocked), on any error
 //   (failed), or when the task is stopped.
 // - `record` (dev only) gets each step in the evals/voice_agent step-set form.
 
 import { ASK_BEFORE_DEFAULTS, asksBefore } from '../../../../shared/voice-risky-actions';
 import { FINISHED, compactState } from './taskState';
-import { HELP_LINE, planLines, stuckQuestion, stuckReason } from './stuck';
+import { stuckQuestion, stuckReason } from './stuck';
 
 export const MAX_STEPS = 15;
 export const MAX_NONE = 2;
@@ -107,6 +113,64 @@ export function confirmQuestion(label, inputs = {}, app = '') {
 // The most of each the server takes in a voice_step state.
 export const MAX_INPUTS = 8;
 export const MAX_LAST_STEPS = 9;
+
+// A browser whose tabs main lists and switches (browser-tabs.ts TAB_BROWSERS).
+export const TAB_BROWSER = /^(google chrome( (beta|dev|canary|for testing))?|chromium|microsoft edge|brave browser|safari( technology preview)?|arc)$/i;
+// The most tabs a step sees: the front window's first.
+export const MAX_STEP_TABS = 60;
+// An objective that asks to read, check or find out (its answer is what the screen says).
+export const READS = /\b(read|check|what'?s|what is|what are|tell me|summari[sz]e|new|latest|unread|recent|any (new|messages?|emails?)|how many|who (wrote|sent)|look (at|for|through)|review|find out|report)\b/i;
+
+/** A browser's tabs as a step reads them (voice_step `tabs`): window and tab, 1-based, the title, whether it shows, and the address's host. */
+export function stepTabs(tabs, most = MAX_STEP_TABS) {
+  const host = (url) => { try { return new URL(url).host; } catch { return ''; } };
+  return (tabs || []).slice(0, most).map((t) => ({ window: t.window, tab: t.tab, title: String(t.title || ''), active: t.active === true, host: host(t.url) }));
+}
+
+/** A switch_tab's tab: `{window, tab}` as the server finishes it, or its id ("t1.2"). Null when neither. */
+export function tabAsked(args) {
+  const m = /^t(\d+)\.(\d+)$/.exec(String(args?.tab ?? ''));
+  if (m) return { window: Number(m[1]), tab: Number(m[2]) };
+  const window = Number(args?.window);
+  const tab = Number(args?.tab);
+  return Number.isInteger(window) && Number.isInteger(tab) ? { window, tab } : null;
+}
+
+/** A read's result (the server's `result`): its spoken summary, and at most 5 items, each who it is from and the gist. */
+export function readResult(result) {
+  const summary = typeof result?.summary === 'string' ? result.summary.trim().slice(0, 600) : '';
+  const items = (Array.isArray(result?.items) ? result.items : [])
+    .filter((i) => i && typeof i === 'object')
+    .map((i) => ({ from: String(i.from || '').trim().slice(0, 80), gist: String(i.gist || '').trim().slice(0, 240) }))
+    .filter((i) => i.from || i.gist)
+    .slice(0, 5);
+  return { summary, items };
+}
+
+/** What the screen says (observe `elements.text`), as lines under their places, at most `most` characters. */
+export function readText(observe, most = 6000) {
+  const lines = observe?.elements?.text?.lines || [];
+  let out = '';
+  let place = null;
+  for (const l of lines) {
+    const next = `${l.path !== place && l.path ? `[${l.path}]\n` : ''}${l.text}\n`;
+    if (out.length + next.length > most) break;
+    out += next;
+    place = l.path;
+  }
+  return out.trim();
+}
+
+/** The observe answer as a step's row records it: what the screen says left out (it is the person's), only its size kept. */
+export function recordedObserve(observe) {
+  const elements = observe?.elements;
+  const text = elements?.text;
+  return {
+    ...observe,
+    frame: observe?.frame ? { ...observe.frame, jpeg_b64: null } : null,
+    ...(elements ? { elements: { ...elements, text: text ? { lines: [], cut: Boolean(text.cut), count: (text.lines || []).length } : undefined } } : {}),
+  };
+}
 
 /** The voice_step state for one step: the helper's observe answer, the objective, its inputs' names and the last steps. */
 export function stepState(state, observe, plan = null) {
@@ -188,7 +252,7 @@ const signature = (items) => items.map((i) => `${i.role}|${i.name}|${i.value}|${
  */
 export async function runComputerTask(task, {
   nav, decide, openApp = null, resolveApp = null, announced = '', record = null, log = null, frames = true, confirmTimeoutS = CONFIRM_TIMEOUT_S,
-  consult = null, consultOutcome = null, say = null, agent = 'Anton', planLine = planLines(),
+  consult = null, consultOutcome = null, say = null,
   askBefore = () => ASK_BEFORE_DEFAULTS,
   wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), maxSteps = MAX_STEPS, now = Date.now,
 }) {
@@ -223,6 +287,7 @@ export async function runComputerTask(task, {
     unjudge();
   });
   let previous = null;
+  let tabsDenied = false;
   const halted = () => task.signal.aborted || FINISHED.has(task.get().status);
 
   /* One rung up the stuck ladder. Resolves true to go on (with a plan, or
@@ -243,12 +308,11 @@ export async function runComputerTask(task, {
     if (rung >= 3 || !consult) return ask();
     const { last_steps: lastSteps, inputs } = stepState(task.get(), observe, plan);
     let answer;
+    // No line of its own on the way up: the narrator's "Still looking." covers a long wait.
     if (rung === 1) {
-      say?.(planLine(agent));
       task.update({ doing: { action: 'plan', target: '' } });
       answer = await consult({ mode: 'plan', objective: objective.text, app, last_steps: lastSteps, inputs, observe: elementsOnly(observe) }).catch(() => null);
     } else {
-      say?.(HELP_LINE.replace('{agent}', agent));
       task.update({ doing: { action: 'help', target: '' } });
       const shot = await nav('observe', { app: source === 'pane' ? 'browser' : app, window: true, quiet: true });
       const picture = shot?.observation?.frame;
@@ -273,7 +337,8 @@ export async function runComputerTask(task, {
     const app = named.target;
     task.update({ doing: { action: 'read', target: task.get().observation.app || named.name } });
     // The task's first read clears a stop from before it; every later one ends the task on the person's stop.
-    let read = await nav('observe', { app, ...(i === 0 ? { fresh: true } : {}) });
+    // `text`: what the windows say, for a task that reads (and for the decision's done).
+    let read = await nav('observe', { app, text: true, ...(i === 0 ? { fresh: true } : {}) });
     // Not running: launch it, say so once, and wait for its window (never "isn't open").
     if (read?.error && app && openApp && !opened && /isn't open/.test(read.error)) {
       opened = true;
@@ -286,7 +351,7 @@ export async function runComputerTask(task, {
       do {
         await wait(APP_POLL_MS);
         if (halted()) return task.get();
-        read = await nav('observe', { app });
+        read = await nav('observe', { app, text: true });
       } while (read?.error && /isn't open/.test(read.error) && now() < until);
     }
     if (halted()) return task.get();
@@ -304,7 +369,20 @@ export async function runComputerTask(task, {
     previous = signature(items);
     task.update({ observation: { app: where, window: read.window_title || '', summary: `${items.length} controls` } });
 
-    const state = stepState(task.get(), observe, plan);
+    // A browser: its tabs, listed by the browser itself (every window, with addresses), to switch to one without a click.
+    const listTabs = async () => {
+      const listed = await Promise.resolve(nav('tabs', { op: 'list', app: where })).catch(() => null);
+      if (Array.isArray(listed?.tabs)) return listed.tabs;
+      // Not allowed to (Automation): said once, and the tab strip in the table is the fallback.
+      if (listed?.denied && !tabsDenied) { tabsDenied = true; say?.(`I can't see all of ${where}'s tabs until you allow it in System Settings, Privacy & Security, Automation.`); }
+      return null;
+    };
+    let tabs = null;
+    if (source === 'app' && TAB_BROWSER.test(where)) {
+      tabs = await listTabs();
+      if (halted()) return task.get();
+    }
+    const state = { ...stepState(task.get(), observe, plan), ...(tabs ? { tabs: stepTabs(tabs) } : {}) };
     const started = now();
     let answer;
     // The frame this step used, if any: its size and timing, never the image.
@@ -350,8 +428,12 @@ export async function runComputerTask(task, {
       app: where,
       window: read.window_title || '',
       objective: { text: objective.text, version: objective.version, inputs: Object.keys(objective.inputs || {}) },
-      history: state.last_steps,
-      observe: { ...observe, frame: observe.frame ? { ...observe.frame, jpeg_b64: null } : null },
+      // A tab's title may be anything the person has open: never recorded.
+      history: state.last_steps.map((l) => l.replace(/(\d+\. switch_tab) "[^"]*"/, '$1 "[tab]"')),
+      observe: recordedObserve(observe),
+      ...(tabs ? { tabs: stepTabs(tabs).map((t) => ({ ...t, title: '', host: '' })) } : {}),
+      // A read's result is the person's content: only its size.
+      ...(answer.result ? { result: { summary_chars: String(answer.result.summary || '').length, items: Array.isArray(answer.result.items) ? answer.result.items.length : 0 } } : {}),
       candidates: recordedCandidates(items),
       frame,
       chosen: call ? { name: call.name, arguments: call.arguments, p: call.p } : null,
@@ -369,7 +451,39 @@ export async function runComputerTask(task, {
       unsure += 1;
       task.addStep({ action: 'none', target_label: '', result: 'no confident step', ms });
     } else unsure = 0;
-    if (call?.name === 'done') return task.finish('done', '');
+    if (call?.name === 'done' || call?.name === 'read') {
+      // A read: what it found (the server's result: a summary and the latest items),
+      // or, from a server without one, what the screen says for the call to sum up.
+      const { summary, items } = readResult(answer.result);
+      const text = !summary && (call.name === 'read' || READS.test(objective.text)) ? readText(observe) : '';
+      return task.finish('done', summary, { read: text, ...(items.length ? { items } : {}) });
+    }
+    if (call?.name === 'switch_tab' || call?.name === 'list_tabs') {
+      if (call.name === 'list_tabs') {
+        // Listed for the next step (the state carries them from then on).
+        const listed = tabs || (TAB_BROWSER.test(where) ? await listTabs() : null);
+        task.addStep({ action: 'list_tabs', target_label: '', result: listed ? `${listed.length} tabs` : "couldn't list the tabs", ms });
+        if (!listed) unsure += 1;
+        continue;
+      }
+      const asked = tabAsked(call.arguments);
+      const window = asked?.window;
+      const tabN = asked?.tab;
+      const chosen = (tabs || []).find((t) => t.window === window && t.tab === tabN);
+      if (!chosen) {
+        unsure += 1;
+        task.addStep({ action: 'switch_tab', target_label: '', result: 'that tab is not open', ms });
+        continue;
+      }
+      task.update({ doing: { action: 'switch_tab', target: chosen.title } });
+      const switched = await Promise.resolve(nav('tabs', { op: 'switch', app: where, window, tab: tabN })).catch((err) => ({ error: err?.message || 'no answer' }));
+      if (switched?.error) {
+        task.addStep({ action: 'switch_tab', target_label: chosen.title, result: `failed: ${switched.error}`, ms });
+        return task.finish('failed', String(switched.error));
+      }
+      task.addStep({ action: 'switch_tab', target_label: chosen.title, result: 'ok', ms });
+      continue;
+    }
     if (call?.name === 'ask_person') return task.finish('blocked', `I need you to take over in ${where}.`);
     const target = call?.arguments.target ? itemFor(items, call.arguments.target) : null;
     const missing = Boolean(call) && call.name !== 'press_key' && !target;
