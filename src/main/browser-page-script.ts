@@ -60,6 +60,18 @@ export interface PageWorldState {
   /** What `markFields` saw before a type step's click: the text fields shown
       then and the box of the field the step names. */
   marked?: { id: number; fields: WeakSet<Element>; box: Box } | null;
+  /** Each on-screen element at the last page read: its role, name, centre in
+      page coordinates and the text around it, so a node the page redraws in
+      place keeps its number. */
+  lastSeen?: Map<number, SeenElement>;
+}
+
+export interface SeenElement {
+  role: string;
+  name: string;
+  x: number;
+  y: number;
+  around: string;
 }
 
 export interface Box {
@@ -390,6 +402,21 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const POINT_CONTROL_ROLES = new Set([
     'button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'option', 'treeitem', 'clickable',
   ]);
+
+  /* How far a redrawn node's centre may sit from the one it replaces. */
+  const REDRAWN_PX = 8;
+  const MAX_AROUND = 80;
+  /* The start of the nearest container's text that says more than the
+     element's own: the card or row around a button. */
+  const textAround = (el: Element): string => {
+    const own = clean(el.textContent, MAX_AROUND);
+    let at = el.parentElement;
+    for (let level = 0; at && level < 4; level += 1, at = at.parentElement) {
+      const text = clean(at.textContent, MAX_AROUND);
+      if (text !== own) return text;
+    }
+    return '';
+  };
 
   /* The element's id in this document, numbering it when it has none yet. */
   const idOf = (el: Element): number => {
@@ -1079,12 +1106,38 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   };
 
   const snapshot = (maxText: number, maxElements: number) => {
+    /* An on-screen element the page dropped since the last read keeps its
+       number for a new node drawn in its place, as a person sees the same
+       button: same role, name and centre (within REDRAWN_PX), and the same
+       text around it, which tells a re-sorted card's "Select" apart. */
+    const gone = new Map<number, SeenElement>();
     for (const [id, el] of world.ids) {
       if (!el.isConnected) {
         world.ids.delete(id);
         world.byElement.delete(el);
+        const was = world.lastSeen?.get(id);
+        if (was) gone.set(id, was);
       }
     }
+    const centreOf = (box: Box) => ({ x: box.x + box.width / 2 + (win.scrollX || 0), y: box.y + box.height / 2 + (win.scrollY || 0) });
+    const adopt = (el: Element, role: string, box: Box): number | undefined => {
+      if (!gone.size || world.byElement.has(el)) return undefined;
+      const at = centreOf(box);
+      let name: string | null = null;
+      let around: string | null = null;
+      for (const [id, was] of gone) {
+        if (was.role !== role || Math.abs(was.x - at.x) > REDRAWN_PX || Math.abs(was.y - at.y) > REDRAWN_PX) continue;
+        name ??= nameOf(el, role);
+        if (was.name !== name) continue;
+        around ??= textAround(el);
+        if (was.around !== around) continue;
+        gone.delete(id);
+        world.ids.set(id, el);
+        world.byElement.set(el, id);
+        return id;
+      }
+      return undefined;
+    };
     /* What a person sees comes first, each part in page order, so the
        element limit is spent on the screen before the rest of the page. */
     type Found = { el: Element; role: string; box: Box; order: number };
@@ -1120,7 +1173,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const listedEls: Element[] = [];
     for (const [index, { el, role, box }] of picked.entries()) {
       const seen = index < onScreen.length;
-      const id = idOf(el);
+      const id = (seen ? adopt(el, role, box) : undefined) ?? idOf(el);
       elements.push(describe(el, id, role, !seen));
       if (!seen) elements[index].y = Math.round(box.y);
       listedEls.push(el);
@@ -1134,6 +1187,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         });
       }
     }
+    world.lastSeen = new Map();
+    picked.slice(0, onScreen.length).forEach(({ el, role, box }, index) => {
+      world.lastSeen?.set(Number(elements[index].id), { role, name: String(elements[index].name), ...centreOf(box), around: textAround(el) });
+    });
     const tables = markGrids(listedEls, elements, onScreen.length);
     const months = markDayGrids(listedEls, elements, picked.map((found) => found.order), onScreen.length, tables.grids.length + 1);
     const grids = [...tables.grids, ...months.grids];

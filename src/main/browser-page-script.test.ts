@@ -1048,6 +1048,48 @@ describe('zones', () => {
   });
 });
 
+describe('a node the page redraws in place', () => {
+  /* A dialog's footer and two result cards, each laid out on screen. */
+  const draw = (html: string) => {
+    document.body.innerHTML = html;
+    place(document.body, 0, 0, 1024, 768);
+    for (const el of Array.from(document.querySelectorAll('[data-at]'))) {
+      const [x, y] = el.getAttribute('data-at')!.split(',').map(Number);
+      place(el, x, y, 120, 36);
+    }
+  };
+  const idOfName = (page: RawSnapshot, name: string) => page.elements.filter((e) => e.name === name).map((e) => e.id);
+  const footer = (button: string) => `<div><span>Нажмите, чтобы найти билет туда-обратно</span><button data-at="700,700">${button}</button></div>`;
+
+  it('keeps the number of a button redrawn in the same place with the same name', () => {
+    const world = freshWorld();
+    draw(footer('Применить'));
+    const [before] = idOfName(snapshot(world), 'Применить');
+    draw(footer('Применить'));
+    expect(idOfName(snapshot(world), 'Применить')).toEqual([before]);
+  });
+
+  it('gives a new number to another name, or the same name elsewhere', () => {
+    const world = freshWorld();
+    draw(footer('Применить'));
+    const [before] = idOfName(snapshot(world), 'Применить');
+    draw(footer('Сбросить'));
+    expect(idOfName(snapshot(world), 'Сбросить')[0]).not.toBe(before);
+    draw(`<div><span>Нажмите, чтобы найти билет туда-обратно</span><button data-at="700,600">Применить</button></div>`);
+    expect(idOfName(snapshot(world), 'Применить')[0]).not.toBe(before);
+  });
+
+  it('gives new numbers to "Select" buttons whose cards were re-sorted under them', () => {
+    const card = (flight: string, y: number) => `<div><span>${flight}</span><button data-at="700,${y}">Select</button></div>`;
+    const world = freshWorld();
+    draw(card('BA 973, $510', 100) + card('LH 401, $522', 300));
+    const before = idOfName(snapshot(world), 'Select');
+    draw(card('LH 401, $522', 100) + card('BA 973, $510', 300));
+    const after = idOfName(snapshot(world), 'Select');
+    expect(after.filter((id) => before.includes(id))).toEqual([]);
+  });
+});
+
 describe('elements cut off by an ancestor\'s edge', () => {
   /* A strip that shows 300 px of what it holds, as a date picker's months
      slide in one; past its edge, inside the viewport, nothing shows. */
