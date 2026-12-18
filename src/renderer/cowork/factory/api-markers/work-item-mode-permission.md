@@ -1,0 +1,1 @@
+A work item's mode sets its Claude Code agents' permission mode at each go: Manual starts each one with `--permission-mode default` and Ask in the Inbox, and Auto with `--permission-mode auto`, which Approve plan keeps (a held plan go's `permission_mode` can be `auto`). The Start box's Mode pick is kept per project, and the project's next work item starts in it.

@@ -245,6 +245,7 @@
     "mode": {
       "menu": "Modo deste item de trabalho",
       "pill": "Modo: {mode}",
+      "foot": "Sua escolha fica salva para este projeto.",
       "notes": {
         "manual": "Aguarda você em cada solicitação.",
         "auto": "Responde às solicitações que pode para agentes no MindsHub. O que chega a outras pessoas aguarda você."

@@ -245,6 +245,7 @@
     "mode": {
       "menu": "Modalità di questo elemento di lavoro",
       "pill": "Modalità: {mode}",
+      "foot": "La tua scelta resta per questo progetto.",
       "notes": {
         "manual": "Ti aspetta a ogni richiesta.",
         "auto": "Risponde alle richieste che può per gli agenti su MindsHub. Ciò che raggiunge altre persone ti aspetta."

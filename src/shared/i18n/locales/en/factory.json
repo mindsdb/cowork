@@ -245,6 +245,7 @@
     "mode": {
       "menu": "Mode for this work item",
       "pill": "Mode: {mode}",
+      "foot": "Your pick stays for this project.",
       "notes": {
         "manual": "Waits on you at every ask.",
         "auto": "Answers the asks it can for agents on MindsHub. What reaches other people waits on you."

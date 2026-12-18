@@ -3155,6 +3155,7 @@ describe('the factory launch contract with the sidecar', () => {
     const desktop = cells.map(({ flowAgent, start }) => {
       const recommended = claudeRecommendation(flowAgent);
       if (start === recommended.start) return recommended.afterPlanGo ?? recommended.start;
+      if (start === 'auto') return 'auto';
       return start === 'acceptEdits' && !isOneOf(NO_CODE_FLOW_AGENTS, flowAgent) ? 'acceptEdits' : 'default';
     });
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [

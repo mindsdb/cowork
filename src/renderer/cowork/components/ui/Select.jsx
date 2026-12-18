@@ -219,6 +219,7 @@ export function Select({
   // Optional identity shown only inside the open popup. Composer controls
   // use this to stay terse when closed without making a menu ambiguous.
   menuLabel,
+  menuFooter,
   // Quiet-variant icon before the value (the sort arrows).
   leading,
   // Drawn after the value, before the chevron, such as a "Suggested" tag.
@@ -353,6 +354,7 @@ export function Select({
             <BaseSelect.List>
               {renderOptions(options)}
             </BaseSelect.List>
+            {menuFooter}
           </BaseSelect.Popup>
         </BaseSelect.Positioner>
       </BaseSelect.Portal>

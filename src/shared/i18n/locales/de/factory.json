@@ -245,6 +245,7 @@
     "mode": {
       "menu": "Modus für dieses Arbeitselement",
       "pill": "Modus: {mode}",
+      "foot": "Ihre Auswahl bleibt für dieses Projekt erhalten.",
       "notes": {
         "manual": "Wartet bei jeder Anfrage auf Sie.",
         "auto": "Beantwortet die Anfragen, die es kann, für Agenten auf MindsHub. Was andere Personen erreicht, wartet auf Sie."

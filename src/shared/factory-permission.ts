@@ -286,10 +286,12 @@ export interface ClaudeRecommendation {
   readonly harness: 'claude_code';
   readonly start: ClaudeRecommendedMode;
   /* The mode the user's go on the agent's plan moves it to, or null for an
-     agent that keeps its starting mode. An agent that writes no code goes on
-     in `default`. A writer goes on in `acceptEdits` only when it started
-     there with "Ask in the Inbox for this agent" off, and in `default` from
-     any other mode, auto and dontAsk included (go_mode in cowork-server's
+     agent that keeps its starting mode. An agent that started in `auto`, as
+     a work item in Auto starts its Claude Code agents, goes back to `auto`.
+     Any other agent that writes no code goes on in `default`. A writer goes
+     on in `acceptEdits` only when it started there with "Ask in the Inbox
+     for this agent" off, and in `default` from any other mode, dontAsk
+     included (go_mode in cowork-server's
      cowork/factory/claude_permission_asks.py). The recommended start is
      plan, so the go leaves the agent in `default` either way. */
   readonly afterPlanGo: ClaudeRecommendedMode | null;

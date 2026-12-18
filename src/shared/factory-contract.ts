@@ -1400,11 +1400,14 @@ interface RelaunchAnswerFields {
 
 /* Mirrored as HeldPlanGo in cowork-server's cowork/factory/contract.py. The
    mode the process starts in, in place of plan mode: the one Approve plan
-   sets, or `default` for Auto's approval. `line` is the first prompt desktop
+   sets, or `default` for Auto's approval where Approve plan would set
+   `acceptEdits`. An agent that started in `auto`, as a work item in Auto
+   starts its Claude Code agents, goes back to `auto` on either approval.
+   `line` is the first prompt desktop
    main types once the process is ready, and `note` is the note the user
    wrote on the approval, which main types after the line and a blank line
    in the same prompt; null when the approval carried none. */
-export const HELD_PLAN_GO_MODES = ['default', 'acceptEdits'] as const satisfies readonly PermissionModeFlag[];
+export const HELD_PLAN_GO_MODES = ['default', 'acceptEdits', 'auto'] as const satisfies readonly PermissionModeFlag[];
 export interface HeldPlanGo {
   readonly permission_mode: (typeof HELD_PLAN_GO_MODES)[number];
   readonly line: string;
