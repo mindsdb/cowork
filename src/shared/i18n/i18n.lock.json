@@ -195907,6 +195907,40 @@
       "text": "2a845bd8e225"
     }
   },
+  "settingsTools:decisionModel.notSaved": {
+    "de": {
+      "from": "53e79e98557f",
+      "text": "714788e28411"
+    },
+    "es": {
+      "from": "53e79e98557f",
+      "text": "6395972bde5d"
+    },
+    "fr": {
+      "from": "53e79e98557f",
+      "text": "9f8dd428e13a"
+    },
+    "it": {
+      "from": "53e79e98557f",
+      "text": "8d1ee9d94d0e"
+    },
+    "ja": {
+      "from": "53e79e98557f",
+      "text": "c9ca8dc271ad"
+    },
+    "ko": {
+      "from": "53e79e98557f",
+      "text": "5c6cb90a0834"
+    },
+    "pt-BR": {
+      "from": "53e79e98557f",
+      "text": "5a1967c41e00"
+    },
+    "zh-CN": {
+      "from": "53e79e98557f",
+      "text": "3c446ba54a97"
+    }
+  },
   "settingsTools:decisionModel.passed": {
     "de": {
       "from": "7e77a289b3cf",

@@ -3,9 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
-vi.mock('../../api', () => ({ testDecisionModel: vi.fn() }));
+vi.mock('../../api', () => ({ testDecisionModel: vi.fn(), saveDecisionModel: vi.fn(async () => ({})) }));
 
-import { testDecisionModel } from '../../api';
+import { saveDecisionModel, testDecisionModel } from '../../api';
 import DecisionModelSettingsGroup, { mindsDecisionChoices } from './DecisionModelSettingsGroup';
 
 const ADMIN = { canSetDecisionModel: true, decisions: null };
@@ -46,19 +46,42 @@ describe('DecisionModelSettingsGroup', () => {
     expect(screen.queryByLabelText('Endpoint URL')).not.toBeInTheDocument();
   });
 
-  it('on MindsHub lists the decision models the server lists, and picking one sets it for every decision', async () => {
+  it('on MindsHub lists the decision models the server lists, and a pick saves at once for every decision', async () => {
     const user = userEvent.setup();
     const onSet = vi.fn();
-    const decisionModels = [{ id: 'jev', label: 'jev' }, { id: 'd1.3-ultra', label: 'Liquid d1.3 Ultra' }];
-    render(<Form initial={{ routing: { canSetDecisionModel: false }, planningProvider: 'minds-cloud', decisionModels }} onSet={onSet} />);
+    saveDecisionModel.mockClear();
+    const initial = {
+      routing: { canSetDecisionModel: true, decisionModel: 'jev' }, planningProvider: 'minds-cloud',
+      decisionModels: ['jev', 'd1.3-ultra'], decisionModelDefault: 'jev', modelLabels: { jev: 'Jev', 'd1.3-ultra': 'Liquid d1.3 Ultra' },
+    };
+    render(<Form initial={initial} onSet={onSet} />);
     const picker = screen.getByRole('combobox');
     expect(picker).toHaveTextContent('Jev');
     await user.click(picker);
     // The server's names, as given.
     await user.click(await screen.findByRole('option', { name: 'Liquid d1.3 Ultra' }));
-    expect(onSet).toHaveBeenCalledWith('decisionModel', 'd1.3-ultra');
-    expect(screen.getByRole('combobox')).toHaveTextContent('Liquid d1.3 Ultra');
+    expect(saveDecisionModel).toHaveBeenCalledWith('d1.3-ultra');
+    await waitFor(() => expect(onSet).toHaveBeenCalledWith('decisionModel', 'd1.3-ultra'));
   });
+
+  it('says so when the pick could not be saved, and keeps the model in use', async () => {
+    const user = userEvent.setup();
+    const onSet = vi.fn();
+    saveDecisionModel.mockRejectedValueOnce(new Error('offline'));
+    render(<Form initial={{ routing: { canSetDecisionModel: true, decisionModel: 'jev' }, planningProvider: 'minds-cloud', decisionModels: ['jev', 'd1'] }} onSet={onSet} />);
+    await user.click(screen.getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'd1' }));
+    expect(await screen.findByRole('status')).toHaveTextContent("Couldn't save the decision model (offline).");
+    expect(onSet).not.toHaveBeenCalledWith('decisionModel', 'd1');
+  });
+
+  it('shows the model in use to whoever may not change it, and lets them not pick', () => {
+    render(<Form initial={{ routing: { canSetDecisionModel: false, decisionModel: 'd1' }, planningProvider: 'minds-cloud', decisionModels: ['jev', 'd1'], modelLabels: { d1: 'Liquid d1' } }} />);
+    const picker = screen.getByRole('combobox');
+    expect(picker).toHaveTextContent('Liquid d1');
+    expect(picker).toBeDisabled();
+  });
+
 
   it('on MindsHub keeps the fields of a decision model the organization already set', () => {
     render(<Form initial={{ routing: ADMIN, planningProvider: 'minds-cloud', decisionModelUrl: 'https://decide.example.test/d' }} />);
@@ -130,24 +153,26 @@ describe('DecisionModelSettingsGroup', () => {
 });
 
 describe('mindsDecisionChoices', () => {
-  it('is Jev alone when the server lists none (an empty list, a failed call, an older server)', () => {
+  it('is Jev alone when the server lists none (no MindsHub key, a failed call, an older server)', () => {
     for (const decisionModels of [undefined, null, [], 'jev']) {
       expect(mindsDecisionChoices({ decisionModels }, 'Jev')).toEqual({ options: [{ value: 'jev', label: 'Jev' }], value: 'jev' });
     }
   });
 
-  it('defaults to Jev when nothing is chosen, and keeps a choice the list no longer has', () => {
-    const decisionModels = [{ id: 'd1.3', label: 'd1.3' }, { id: 'jev', label: 'jev' }];
-    expect(mindsDecisionChoices({ decisionModels }, 'Jev')).toEqual({
-      options: [{ value: 'd1.3', label: 'd1.3' }, { value: 'jev', label: 'Jev' }], value: 'jev',
-    });
-    expect(mindsDecisionChoices({ decisionModels, decisionModel: 'd1.3' }).value).toBe('d1.3');
-    expect(mindsDecisionChoices({ decisionModels, decisionModel: 'gone-1' }).options[0]).toEqual({ value: 'gone-1', label: 'gone-1' });
+  it("names the listed ids by modelLabels and locks those modelEnabled says false", () => {
+    const settings = { decisionModels: ['jev-1.13.0', 'jev'], modelLabels: { jev: 'Jev', 'jev-1.13.0': 'Jev 1.13' }, modelEnabled: { jev: true, 'jev-1.13.0': false } };
+    expect(mindsDecisionChoices(settings, 'Jev').options).toEqual([
+      { value: 'jev-1.13.0', label: 'Jev 1.13', disabled: true }, { value: 'jev', label: 'Jev' },
+    ]);
   });
 
-  it('shows Jev even when the list leaves it out and nothing is chosen', () => {
-    const { options, value } = mindsDecisionChoices({ decisionModels: [{ id: 'd1.3', label: 'Liquid d1.3' }] }, 'Jev');
-    expect(value).toBe('jev');
-    expect(options.map((o) => o.value)).toEqual(['jev', 'd1.3']);
+  it('shows the model decisions use now, a fallback included, over the saved one', () => {
+    const decisionModels = ['d1.3', 'jev'];
+    // Saved d1.3, but the server fell back to Jev: Jev is what decides.
+    expect(mindsDecisionChoices({ decisionModels, decisionModel: 'd1.3', routing: { decisionModel: 'jev' } }).value).toBe('jev');
+    expect(mindsDecisionChoices({ decisionModels, decisionModel: 'd1.3' }).value).toBe('d1.3');
+    expect(mindsDecisionChoices({ decisionModels, decisionModelDefault: 'd1.3' }).value).toBe('d1.3');
+    expect(mindsDecisionChoices({ decisionModels }).value).toBe('jev');
+    expect(mindsDecisionChoices({ decisionModels, routing: { decisionModel: 'gone-1' } }).options[0]).toEqual({ value: 'gone-1', label: 'gone-1' });
   });
 });

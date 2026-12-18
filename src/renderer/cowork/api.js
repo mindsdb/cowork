@@ -2330,6 +2330,12 @@ export async function testDecisionModel({ url, apiKey, model } = {}) {
   });
 }
 
+/** Saves the decisions model every decision uses (ENG-5770): one of the
+    recommended-models answer's `decisionModels`. */
+export async function saveDecisionModel(id) {
+  return req('/settings/decision_model', { method: 'PUT', body: JSON.stringify({ value: id }) });
+}
+
 export async function revealSettingKey(name) {
   // `/settings/reveal-key` returns UNMASKED provider secrets and is
   // loopback-only server-side (`require_local`); on hosted the browser

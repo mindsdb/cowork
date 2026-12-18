@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Section, SettingsGroup } from './settingsLayout';
 import Button from '../../components/ui/Button';
 import { Field, Input } from '../../components/ui';
-import { testDecisionModel } from '../../api';
+import { saveDecisionModel, testDecisionModel } from '../../api';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 import ModelSelect from '../../components/ModelSelect.jsx';
+import { isModelLocked } from '../../lib/modelCatalog';
 
 
 /* Settings > Agent > Decision model, beside the LLM provider and its keys.
@@ -28,29 +29,37 @@ import ModelSelect from '../../components/ModelSelect.jsx';
    Signed in to a MindsHub server for inference (`mindsConnected`, which
    SettingsView knows from the provider cards; the LLM provider when it
    isn't passed) there is no endpoint to set up: the row picks one of the
-   decision models MindsHub lists (`settings.decisionModels`, from the
-   server's recommended-models answer, ENG-5770) into `decisionModel`, which
-   every decision then uses. Nothing chosen, or no list (an empty one, a
-   failed call, an older server): Jev. The names are the server's, never
-   translated. An organization that already set its own endpoint keeps the
-   fields, to change or remove it.
+   decision models MindsHub lists (`settings.decisionModels`, ids from the
+   server's recommended-models answer, ENG-5770; names from `modelLabels`,
+   a lock from `modelEnabled`) and saves it at once (PUT
+   /settings/decision_model). It shows the model decisions use now
+   (`routing.decisionModel`), a fallback included, and only whoever may
+   change it (`routing.canSetDecisionModel`) can pick. No list (no MindsHub
+   key, a failed call, an older server): Jev. The names are the server's,
+   never translated. An organization that already set its own endpoint
+   keeps the fields, to change or remove it.
 
    `embedded` renders the rows alone, for the Model router card, folded
    under a Show more after the coding model. */
 
 export const DEFAULT_DECISION_MODEL = 'jev';
 
-/** The MindsHub picker's options and value: the listed models (their
-    labels as the server gives them), Jev alone when there are none, and the
-    chosen one kept even when the list no longer has it. `jevLabel` names the
-    default when the server gave no label for it. */
+/** The MindsHub picker's options and value: the listed models (named by
+    `modelLabels`, locked where `modelEnabled` says false), Jev alone when
+    there are none. The value is the model decisions use now
+    (`routing.decisionModel`), else the saved one, else the default; it is
+    kept as an option even when the list no longer has it. `jevLabel` names
+    the default when the server gave no label for it. */
 export function mindsDecisionChoices(settings, jevLabel = DEFAULT_DECISION_MODEL) {
-  const listed = Array.isArray(settings?.decisionModels) ? settings.decisionModels.filter((m) => m && m.id) : [];
-  const labelOf = (id) => (id === DEFAULT_DECISION_MODEL ? jevLabel : id);
+  const listed = Array.isArray(settings?.decisionModels) ? settings.decisionModels.filter((id) => typeof id === 'string' && id) : [];
+  const labels = settings?.modelLabels || {};
+  const fallback = String(settings?.decisionModelDefault || '').trim() || DEFAULT_DECISION_MODEL;
+  const labelOf = (id) => (labels[id] && labels[id] !== id ? labels[id] : (id === DEFAULT_DECISION_MODEL ? jevLabel : id));
   const options = listed.length
-    ? listed.map((m) => ({ value: m.id, label: m.label && m.label !== m.id ? m.label : labelOf(m.id) }))
+    ? listed.map((id) => ({ value: id, label: labelOf(id), ...(isModelLocked(settings?.modelEnabled, id) ? { disabled: true } : {}) }))
     : [{ value: DEFAULT_DECISION_MODEL, label: jevLabel }];
-  const value = String(settings?.decisionModel ?? '').trim() || DEFAULT_DECISION_MODEL;
+  const inUse = String(settings?.routing?.decisionModel ?? '').trim();
+  const value = inUse || String(settings?.decisionModel ?? '').trim() || fallback;
   if (!options.some((o) => o.value === value)) options.unshift({ value, label: labelOf(value) });
   return { options, value };
 }
@@ -65,6 +74,7 @@ export default function DecisionModelSettingsGroup({
   const { t } = useTranslation('settingsTools');
   const [test, setTest] = useState({ busy: false, ok: null, note: '' });
   const [expanded, setExpanded] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const wrap = (rows) => {
     if (!embedded) return <SettingsGroup title={t('decisionModel.title')}>{rows}</SettingsGroup>;
     return (
@@ -91,8 +101,17 @@ export default function DecisionModelSettingsGroup({
 
   if (viaMindsHub && !configured) {
     // A row like the planning and coding models: its picker has the decision
-    // models MindsHub lists, Jev by default.
+    // models MindsHub lists, Jev by default, and saves a pick at once.
     const choices = mindsDecisionChoices(settings, t('decisionModel.jev'));
+    const pick = async (v) => {
+      setSaveError('');
+      try {
+        await saveDecisionModel(v);
+        setSetting('decisionModel', v);
+      } catch (err) {
+        setSaveError(err?.message || '?');
+      }
+    };
     return wrap(
       <Section title={t('decisionModel.title')} subtitle={t('decisionModel.subtitle')}>
         <div className="grid gap-1 min-w-[240px]">
@@ -100,11 +119,13 @@ export default function DecisionModelSettingsGroup({
             <span className="text-xs font-bold text-ink tracking-[0.02em]">{t('decisionModel.modelLabel')}</span>
             <ModelSelect
               value={choices.value}
-              onValueChange={(v) => setSetting('decisionModel', v)}
+              onValueChange={(v) => void pick(v)}
               options={choices.options}
+              disabled={!canSetDecisionModel(settings)}
               aria-label={t('decisionModel.title')}
             />
           </label>
+          {saveError && <span role="status" className="text-sm text-danger">{t('decisionModel.notSaved', { error: saveError })}</span>}
         </div>
       </Section>,
     );

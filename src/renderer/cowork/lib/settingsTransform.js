@@ -225,23 +225,25 @@ export const STATIC_SETTINGS = {
   // overlay). `imageModelDefault` is the catalog's `default_for: ["image"]`.
   imageModels: [],
   imageModelDefault: '',
-  // Decision models MindsHub serves (ENG-5770), as {id, label}: the Decision
-  // model picker's list (filled at runtime by the overlay). Empty: Jev alone.
+  // Decision models MindsHub serves (ENG-5770): the recommended-models
+  // answer's `decisionModels` ids, in its order (filled at runtime by the
+  // overlay); their names ride `modelLabels`, a lock `modelEnabled`. Empty
+  // (no MindsHub key, or a MindsHub that lists none): Jev alone.
   decisionModels: [],
+  // What an unset or unlisted decision model resolves to, while the list has any.
+  decisionModelDefault: '',
 };
 
-/* The recommended-models answer's `decisionModels`: ids, or {id, label}
-   rows. Anything else is dropped, and a repeated id is kept once. */
+/* The recommended-models answer's `decisionModels`: model ids, in order.
+   Anything else is dropped, and a repeated id is kept once. */
 export function decisionModelsOf(raw) {
   if (!Array.isArray(raw)) return [];
   const seen = new Set();
   const out = [];
-  for (const row of raw) {
-    const id = typeof row === 'string' ? row : (row && typeof row.id === 'string' ? row.id : '');
-    if (!id.trim() || seen.has(id)) continue;
+  for (const id of raw) {
+    if (typeof id !== 'string' || !id.trim() || seen.has(id)) continue;
     seen.add(id);
-    const label = row && typeof row === 'object' && typeof row.label === 'string' && row.label.trim() ? row.label : id;
-    out.push({ id, label });
+    out.push(id);
   }
   return out;
 }
@@ -412,10 +414,14 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
     recommendedPair: overlayLists(base.recommendedPair, rec.recommendedPair),
     mindsCatalog,
     imageModels,
-    // A live non-empty list replaces ours; an answer without one keeps it.
-    decisionModels: decisionModelsOf(rec.decisionModels).length
+    // The answer's list is the list (empty without a MindsHub key); an
+    // answer without the field (an older server) keeps ours.
+    decisionModels: Array.isArray(rec.decisionModels)
       ? decisionModelsOf(rec.decisionModels)
       : (Array.isArray(base.decisionModels) ? base.decisionModels : []),
+    decisionModelDefault: Array.isArray(rec.decisionModels)
+      ? (typeof rec.decisionModelDefault === 'string' ? rec.decisionModelDefault : '')
+      : (base.decisionModelDefault || ''),
     imageModelDefault: (typeof rec.imageModelDefault === 'string' && rec.imageModelDefault)
       || (imageListLive ? '' : base.imageModelDefault) || '',
     // Merged, not replaced: when the MindsHub fetch fails the server still
