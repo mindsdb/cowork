@@ -194,6 +194,20 @@ describe('messages go away on their own (ENG-5770 owner feedback)', () => {
     done();
   });
 
+  it('shows a small live mic while it acts or thinks with the microphone open, and none when muted', () => {
+    render(<ComputerWidget />);
+    // Anton says a word as it acts: the status is Acting, and the microphone is still open.
+    act(() => send({ kind: 'call', call: { ...call, micOn: true, agentSpeaking: true, task: task('running', { action: 'click', target: 'Save' }) } }));
+    expect(screen.getByText('Acting')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Listening' })).toBeInTheDocument();
+    // A state change never mutes it: still there once the legend has gone.
+    after(5_000);
+    expect(screen.getByRole('img', { name: 'Listening' })).toBeInTheDocument();
+    act(() => send({ kind: 'call', call: { ...call, micOn: false, task: task('running', { action: 'click', target: 'Save' }) } }));
+    expect(screen.queryByRole('img', { name: 'Listening' })).not.toBeInTheDocument();
+    done();
+  });
+
   it("never shows the call's words: not what Anton says, a long answer's whole, nor what a read found", () => {
     render(<ComputerWidget />);
     act(() => send({ kind: 'call', call: { ...call, agentSpeaking: true, agent: 'Your screen shows Notes.', detail: 'Sam: Lunch at noon?\nAna: Invoice overdue' } }));

@@ -889,6 +889,8 @@ function AppCore() {
     context: () => callContextRef.current?.() || '',
     // Work running for the call: a quiet call hangs up and calls back once it's done.
     busy: () => callWorkRef.current.busy(),
+    // A computer task runs: the call keeps listening, so the person can change it, ask, or stop it.
+    keepListening: () => computerTasksRef.current?.state() != null,
     onAway: () => { callBackRef.current = true; setCallBackPending(true); },
     // A tap on the card: what Anton is doing for the call, said in a sentence or two (ENG-5766).
     update: () => describeCallActivity({ works: callWorkRef.current.all(), tasks: tasksRef.current }),

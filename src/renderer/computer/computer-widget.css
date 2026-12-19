@@ -140,3 +140,8 @@ body[data-skin="8bit"] .cw-ctl { border-radius: 0; }
   .cw-pill.is-opening, .cw-orb[data-phase="connecting"] .cw-ring { animation: none; }
   .cw-orb[data-phase="connecting"] .cw-ring { opacity: 0.6; }
 }
+
+/* Still listening while it works: a small mic in the accent colour, gently pulsing (still with reduced motion). */
+.cw-mic-live { display: inline-flex; align-items: center; color: var(--accent, currentColor); animation: cw-mic-live 1.6s ease-in-out infinite; }
+@keyframes cw-mic-live { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .cw-mic-live { animation: none; } }

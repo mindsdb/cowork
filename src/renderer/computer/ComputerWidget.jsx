@@ -343,6 +343,8 @@ export default function ComputerWidget() {
   const inCall = model.call?.phase === 'live' || model.call?.phase === 'starting';
   const micOn = model.call?.micOn !== false;
   const taskRuns = inCall && ['running', 'waiting_confirm', 'waiting_help'].includes(model.call?.task?.status);
+  // The microphone is open while it thinks or acts: a small live-mic mark beside the status.
+  const micListens = inCall && micOn && model.call?.phase === 'live' && ['thinking', 'acting', 'speaking'].includes(shown.status);
 
   // ---- The pill's rect, so main lets clicks through everywhere else. ----
   const focusWanted = model.typing || model.confirm !== null;
@@ -442,6 +444,10 @@ export default function ComputerWidget() {
                       <span className="voice-call__dot" aria-hidden="true" />
                       {statusText}
                     </span>
+                  )}
+                  {/* Working, and still listening: the person can talk to it at any moment (no transcript). */}
+                  {micListens && (
+                    <span className="cw-mic-live" role="img" aria-label={t('status.listening')} title={t('status.listening')}>{Ico.mic(12)}</span>
                   )}
                   {legendShows && <span key={`${shown.status}|${legend}`} className="cw-legend fades-out" style={fadeStyle(FADE_MS.status)}>{legend}</span>}
                   {detailShows && (
