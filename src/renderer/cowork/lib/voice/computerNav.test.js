@@ -226,7 +226,7 @@ describe('runComputerTask', () => {
       .mockResolvedValueOnce(none()).mockResolvedValueOnce(none());
     const running = runComputerTask(t, { nav: fakeNav(), decide, frames: false });
     await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
-    expect(t.get().note).toBe('I\'m in zoom.us on Zoom, but I\'m not getting anywhere with "open contacts and search for Ana". Where should I click, or should I try something else?');
+    expect(t.get().note).toBe('I can\'t get to "Contacts" in zoom.us. Can you point me to it?');
     expect(decide).toHaveBeenCalledTimes(4);
     t.stop();
     expect((await running).status).toBe('stopped');
@@ -632,7 +632,8 @@ describe('the stuck ladder (ENG-5770)', () => {
     await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
     expect(consult.mock.calls[1][0]).toMatchObject({ mode: 'help', images: ['data:image/jpeg;base64,QUJD'] });
     expect(say).not.toHaveBeenCalled();
-    expect(t.get().note).toBe('I\'m in Zoom on the Meetings tab, but I can\'t get "Open the Meetings tab" to work. Where should I click, or should I try something else?');
+    // One short sentence: never Anton's plan, the window or the objective.
+    expect(t.get().note).toBe('I\'m stuck in zoom.us. Where should I go?');
     expect(acts(nav)).toHaveLength(0);
     t.setObjective({ text: '(The person\'s help: the green button)', append: true, heard: true });
     expect((await running).status).toBe('done');

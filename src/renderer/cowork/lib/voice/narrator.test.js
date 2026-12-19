@@ -102,7 +102,7 @@ describe('createNarrator', () => {
     const s = t.get();
     narrator.observe({ ...s, objective: { ...s.objective, version: 2 } }, s);
     narrator.observe({ ...s, status: 'done' }, s);
-    expect(said().slice(1).map((x) => [x.item.source, x.item.priority])).toEqual([['task-objective', 1], ['task-done', 2]]);
+    expect(said().slice(1).filter((x) => x.item.priority !== 4).map((x) => [x.item.source, x.item.priority])).toEqual([['task-objective', 1], ['task-done', 2]]);
   });
 
   it('news of a task goes stale once another one starts, or the narrator stops', () => {

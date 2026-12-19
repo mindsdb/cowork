@@ -81,26 +81,29 @@ const KNOWN_REASONS = new Set([null, undefined, 'not_desktop', 'not_registered',
 
 /* One row's state: "Checking…" (neutral) until the first read, then allowed
    (green) or not (yellow, with a small "Check again" that reads every row). */
-function PermissionState({ pending, ok, okLabel, notLabel, rechecking, onCheckAgain }) {
+export function PermissionState({ pending, ok, okLabel, notLabel, rechecking, onCheckAgain }) {
   const { t } = useTranslation('computer');
   if (pending) return <Badge variant="default" size="xs">{t('settings.checking')}</Badge>;
   if (ok) return <Badge variant="success" size="xs">{okLabel}</Badge>;
+  // The app's quiet icon button (as the other sections' refresh), muted like "Open System Settings".
   return (
     <span className="inline-flex items-center gap-1">
       <Badge variant="warning" size="xs">{notLabel}</Badge>
-      <button
-        type="button"
-        className="inline-flex h-5 w-5 items-center justify-center rounded text-ink-3 hover:text-ink disabled:opacity-60"
+      <Button
+        icon
+        size="xxs"
+        variant="subtle"
         onClick={onCheckAgain}
         disabled={rechecking}
         aria-label={t('settings.checkAgain')}
         title={t('settings.checkAgain')}
       >
-        {rechecking ? <Spinner aria-hidden="true" /> : Ico.refresh(12)}
-      </button>
+        {rechecking ? <Spinner /> : Ico.refresh(12)}
+      </Button>
     </span>
   );
 }
+
 
 /** An unpackaged run on macOS without the helper: how to build it, in place of the section. */
 export function ComputerHelperNotBuilt() {

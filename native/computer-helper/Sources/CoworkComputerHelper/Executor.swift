@@ -201,6 +201,11 @@ final class Executor {
         case .elPress:
             guard now.enabled else { throw Failure(code: "element_disabled", message: "That element is disabled.") }
             if node.isText, focus() { return ["via": "ax-focus", "observed": NSNull()] }
+            // A web view's list row (Slack's channel) takes AXPress and does nothing: a real click opens it.
+            if PressRoute.clicks(role: node.role) {
+                try clickCenter()
+                return ["via": "hid-events", "observed": NSNull()]
+            }
             if node.actions.contains(kAXPressAction), node.perform(kAXPressAction) { return ["via": "ax-press", "observed": NSNull()] }
             try clickCenter()
             return ["via": "hid-events", "observed": NSNull()]

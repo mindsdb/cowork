@@ -14,7 +14,7 @@
 
 import { compactState, createTaskState } from './taskState';
 import { runComputerTask } from './computerNav';
-import { isActive, routeIntent } from './intent';
+import { helpAnswer, isActive, routeIntent } from './intent';
 import { createNarrator } from './narrator';
 
 // What a person calls this app (main's computer-actions.ts isOwnApp knows the running app's own names too).
@@ -126,7 +126,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         if (task === current && !(end.status === 'done' && SHOWS_ANOTHER_APP.test(end.objective.text))) void showApp?.();
       });
     // Said in a few words: what it found or did comes when it ends, and nothing in between unless it is slow or needs them.
-    return `Started on the computer${app ? ` in ${app}` : ''}: ${text}. Say only "On it." or as few words, nothing about the steps or what you will look at; the result comes when it is done.`;
+    // Never the objective: a line with it in gets read out. The result comes when it is done.
+    return `Started on the computer${app ? ` in ${app}` : ''}. Say only "On it." or as few words, nothing about the task, the steps or what you will look at; the result comes when it is done.`;
   }
 
   return {
@@ -149,7 +150,10 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       if (task?.get().status === 'waiting_confirm') return "That waits for the person's own yes or no, said out loud or on the pill; say nothing more.";
       // Stuck and asking where to go: this is the answer, and the task goes on.
       if (task?.get().status === 'waiting_help' && String(goal || '').trim()) {
-        task.setObjective({ text: `(The person's help: ${String(goal).trim()})`, append: true });
+        // Noise handed back as words is no answer: the question keeps waiting.
+        const help = helpAnswer(goal);
+        if (!help) return 'That was no answer to the question; say nothing more.';
+        task.setObjective({ text: `(The person's help: ${help})`, append: true });
         return 'Going on with that.';
       }
       if (task && isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return 'Already going on with what they said; say nothing more.';

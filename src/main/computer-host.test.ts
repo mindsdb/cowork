@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComputerHost, readComputerSwitch, toAccelerator, TURN_IDLE_MS, type ComputerHostDeps } from './computer-host';
+import { ComputerHost, readComputerSwitch, readHelperProbe, toAccelerator, TURN_IDLE_MS, type ComputerHostDeps, type HelperProbe } from './computer-host';
 import { COMPUTER_REGISTRATION_PATH, COMPUTER_STATUS_PATH } from '../shared/computer-contract';
 import type { ComputerWidgetWindow } from './computer-widget-window';
 import type { ComputerTray } from './computer-tray';
@@ -156,6 +156,48 @@ describe('turning the feature on and off', () => {
     await h.refresh();
     spawned[0].emit({ event: 'ready', permissions: { screen: false, accessibility: true }, stop_controls: false });
     expect(h.status()).toMatchObject({ permissions: { screen: false, accessibility: true }, stopControls: false });
+  });
+
+  it("Check again reads the helper binary's own permissions before Save, the same reading Save leads to (owner retest)", async () => {
+    // Electron says no (a run from the repository: macOS answers for Electron), the helper's probe says yes.
+    let probe: HelperProbe | null = { screen: true, accessibility: true, stopControls: true };
+    const lines: string[] = [];
+    const { h, spawned } = host({ enabled: false, reason: 'disabled' }, undefined, {
+      screenGranted: () => false, accessibilityGranted: () => false,
+      probeHelper: async () => probe, recordStatus: (line) => lines.push(line),
+    });
+    await h.serverStarted();
+    expect(h.status()).toMatchObject({ permissions: { screen: false, accessibility: false }, stopControls: false });
+    // Settings' read (on show, every 2 s, Check again): no Save, no helper started.
+    await expect(h.recheck()).resolves.toMatchObject({ enabled: false, permissions: { screen: true, accessibility: true, microphone: true }, stopControls: true });
+    expect(spawned).toHaveLength(0);
+    expect(JSON.parse(lines[0])).toMatchObject({ from: 'probe', main: { screen: false, accessibility: false }, shown: { screen: true, stopControls: true } });
+    // A revoked permission reads as revoked on the next check.
+    probe = { screen: true, accessibility: false, stopControls: false };
+    await expect(h.recheck()).resolves.toMatchObject({ permissions: { accessibility: false }, stopControls: false });
+    // A probe that can't run leaves the last reading.
+    probe = null;
+    await expect(h.recheck()).resolves.toMatchObject({ permissions: { screen: true, accessibility: false } });
+  });
+
+  it('reads the probe line, and nothing else, as the probe', () => {
+    expect(readHelperProbe('{"screen":true,"accessibility":false,"stop_controls":true}\n')).toEqual({ screen: true, accessibility: false, stopControls: true });
+    expect(readHelperProbe('')).toBeNull();
+    expect(readHelperProbe('{"screen":"yes"}')).toBeNull();
+  });
+
+  it("drops the server's \"not_registered\" once the bridge registered: it was read before the registration (owner retest)", async () => {
+    let made: ReturnType<typeof host> | null = null;
+    // Once the registration's PUT has gone out, the server has the bridge and says so.
+    const authHeader = () => {
+      if (made?.calls.some((c) => c.method === 'PUT')) made.setSwitch({ enabled: true, reason: null });
+      return { Authorization: 'Bearer sidecar' };
+    };
+    made = host({ enabled: true, reason: 'not_registered' }, undefined, { authHeader });
+    await made.h.serverStarted();
+    const gets = made.calls.filter((c) => c.method === 'GET' && c.url.endsWith(COMPUTER_STATUS_PATH));
+    expect(gets).toHaveLength(2);
+    expect(made.h.status()).toMatchObject({ registered: true, reason: null });
   });
 
   it("without main's reading, Settings shows what the helper last said", async () => {

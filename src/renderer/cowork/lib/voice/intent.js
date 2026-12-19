@@ -86,6 +86,24 @@ export function confirmAnswer(utterance) {
   return yes ? true : null;
 }
 
+// Sounds the transcription marks rather than words ("[tongue click]", "(noise)",
+// "*cough*", a cut-off "[tongue click"), and fillers that answer nothing.
+const NON_SPEECH = /\[[^\]]*(?:\]|$)|\([^)]*(?:\)|$)|\*[^*]*(?:\*|$)|<[^>]*(?:>|$)/g;
+const FILLERS = new Set(['um', 'uh', 'uhm', 'umm', 'hmm', 'hm', 'mm', 'mhm', 'ah', 'oh', 'er', 'erm', 'eh']);
+export const MIN_HELP_CHARS = 4;
+
+/**
+ * The person's help for a stuck task, as words worth adding to its objective,
+ * or '' when it isn't help: noise the transcription marked ("[tongue click]"),
+ * fillers ("um"), or too little to be an answer.
+ */
+export function helpAnswer(utterance) {
+  const words = String(utterance || '').replace(NON_SPEECH, ' ').replace(/\s+/g, ' ').trim();
+  const real = words.toLowerCase().split(/[^\p{L}\p{N}']+/u).filter((w) => w && !FILLERS.has(w));
+  if (!real.length || real.join('').length < MIN_HELP_CHARS) return '';
+  return words.slice(0, 500);
+}
+
 // Giving up when asked for help ("stop", "never mind").
 const GIVE_UP = /^(?:no,?\s+)?(?:stop|cancel|never ?mind|forget (?:it|about it)|leave it)\b/i;
 
@@ -107,8 +125,14 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
       task.stop(undefined, { heard: true });
       return { tool: 'stop_task', p: 1, rewritten: null };
     }
+    // Only real words for it: noise or a filler leaves the question waiting.
+    const help = helpAnswer(said);
+    if (!help) {
+      log?.({ intent: 'help_ignored', local: true });
+      return { tool: null };
+    }
     log?.({ intent: 'help_answer', local: true });
-    task.setObjective({ text: `(The person's help: ${said})`, append: true, heard: true });
+    task.setObjective({ text: `(The person's help: ${help})`, append: true, heard: true });
     return { tool: 'append_to_objective', p: 1, rewritten: null };
   }
   if (task.get().status === 'waiting_confirm') {

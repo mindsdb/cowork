@@ -126,7 +126,7 @@ import {
 import { installMainErrorDialog } from './main-error-dialog';
 import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
-import { ComputerHost } from './computer-host';
+import { ComputerHost, readHelperProbe } from './computer-host';
 import { helperBinaryPath } from './computer-helper';
 import { ComputerTray, TRAY_PX, type TrayIcon } from './computer-tray';
 import { ComputerWidgetWindow } from './computer-widget-window';
@@ -250,6 +250,18 @@ const computerControl: ComputerHost = new ComputerHost({
   microphoneGranted: () => systemPreferences.getMediaAccessStatus('microphone') === 'granted',
   screenGranted: () => systemPreferences.getMediaAccessStatus('screen') === 'granted',
   accessibilityGranted: () => systemPreferences.isTrustedAccessibilityClient(false),
+  // macOS answers for the helper binary, which isn't always Electron's answer: Settings shows its.
+  probeHelper: () => new Promise((resolve) => {
+    const file = computerHelperBinary();
+    if (!file) { resolve(null); return; }
+    execFileCb(file, ['--probe'], { timeout: 3_000, encoding: 'utf8' }, (error, stdout) => resolve(error ? null : readHelperProbe(stdout)));
+  }),
+  recordStatus: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
+    ? (line) => {
+      const dir = String(process.env.COWORK_VOICE_RECORD_DIR);
+      void fs.promises.mkdir(dir, { recursive: true }).then(() => fs.promises.appendFile(path.join(dir, 'computer-status.jsonl'), `${line}\n`, 'utf8')).catch(() => {});
+    }
+    : undefined,
   askMicrophone: () => systemPreferences.askForMediaAccess('microphone'),
   openExternal: (url) => shell.openExternal(url),
   settingsFile: () => path.join(app.getPath('userData'), 'computer-control.json'),

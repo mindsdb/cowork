@@ -270,11 +270,10 @@ export async function runComputerTask(task, {
     // Not on a Mac, or no list: read it as asked.
     return { target: app, name: app };
   };
-  // The stuck ladder: the steps seen since the last rung, the rung reached, Anton's plan and where he says it is.
+  // The stuck ladder: the steps seen since the last rung, the rung reached and Anton's plan (never said out loud).
   let seen = [];
   let rung = 0;
   let plan = null;
-  let spot = '';
   // Consults whose fix isn't judged yet: it worked if the task gets done, not if it ends otherwise or asks the person.
   let consulted = [];
   const judge = (worked) => {
@@ -292,7 +291,7 @@ export async function runComputerTask(task, {
 
   /* One rung up the stuck ladder. Resolves true to go on (with a plan, or
      the person's answer), false when the task ended meanwhile. */
-  async function climb({ observe, app, window, source }) {
+  async function climb({ observe, app, source }) {
     rung += 1;
     seen = [];
     unsure = 0;
@@ -300,7 +299,9 @@ export async function runComputerTask(task, {
     const ask = async () => {
       judge(false);
       rung = 0;
-      const question = stuckQuestion({ app, window, where: spot, plan: plan || [], objective: objective.text });
+      // What it last tried to reach, named as on screen: the question's one detail.
+      const tried = [...task.get().steps].reverse().find((s) => s.target_label)?.target_label || '';
+      const question = stuckQuestion({ app, tried });
       plan = null;
       const answered = await task.waitForHelp(question);
       return answered && !halted();
@@ -324,7 +325,6 @@ export async function runComputerTask(task, {
     // No consult on this server, no answer, or Anton unsure: the person.
     if (!answer || answer.unavailable || answer.confident === false) return ask();
     plan = Array.isArray(answer.plan) ? answer.plan.map(String).filter(Boolean).slice(0, 8) : plan;
-    if (typeof answer.where === 'string' && answer.where.trim()) spot = answer.where.trim().slice(0, 200);
     return true;
   }
 
@@ -493,7 +493,7 @@ export async function runComputerTask(task, {
     if (stuck) {
       // Before any more clicks: up the ladder.
       log?.({ step: i + 1, stuck, rung: rung + 1 });
-      const went = await climb({ reason: stuck, observe, app: where, window: read.window_title || '', source });
+      const went = await climb({ reason: stuck, observe, app: where, source });
       if (!went) return task.get();
       continue;
     }

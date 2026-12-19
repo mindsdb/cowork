@@ -24,7 +24,7 @@ describe('createComputerTasks', () => {
   it('call_contact starts the executor on a Zoom call goal and answers at once', async () => {
     const { tasks, nav } = setup(vi.fn().mockResolvedValueOnce(call('click', { target: 'c1' })).mockResolvedValue(call('done')));
     const said = tasks.callContact({ name: 'Sam' });
-    expect(said).toMatch(/^Started on the computer in zoom.us: start a Zoom video call with Sam\./);
+    expect(said).toBe('Started on the computer in zoom.us. Say only "On it." or as few words, nothing about the task, the steps or what you will look at; the result comes when it is done.');
     const t = tasks.current();
     expect(t.get().objective).toMatchObject({ app: 'zoom.us', inputs: { contact: 'Sam' } });
     // A call waits for the person before its click.
@@ -101,7 +101,7 @@ describe('createComputerTasks', () => {
   it('reports what a finished task did: objective, app, outcome', async () => {
     const onFinished = vi.fn();
     const tasks = createComputerTasks({ nav: vi.fn(async (op) => (op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true })), decide: vi.fn(async () => { throw new Error('409'); }), openApp: vi.fn(), tell: vi.fn(), endCall: vi.fn(), onFinished });
-    expect(tasks.operate({ goal: 'start a meeting', app: 'zoom.us' })).toMatch(/^Started on the computer in zoom.us: start a meeting\./);
+    expect(tasks.operate({ goal: 'start a meeting', app: 'zoom.us' })).toMatch(/^Started on the computer in zoom.us\. Say only "On it\."/);
     await vi.waitFor(() => expect(onFinished).toHaveBeenCalled());
     const [result, id] = onFinished.mock.calls[0];
     expect(result).toMatchObject({ objective: 'start a meeting', status: 'failed', outcome: expect.stringMatching(/409/) });
@@ -258,5 +258,20 @@ describe('talking to it while it works (owner retest)', () => {
     await tasks.operate({ goal: 'open Mail', app: 'Mail' });
     expect(first.get()).toMatchObject({ status: 'stopped', note: 'Replaced by a new request.' });
     expect(tasks.current().get().objective.text).toBe('open Mail');
+  });
+});
+
+describe('a hand-back of noise while it waits for help', () => {
+  it('is no answer: the question keeps waiting', async () => {
+    const decide = vi.fn().mockResolvedValue({ tool_calls: [] });
+    const { tasks } = setup(decide);
+    tasks.operate({ goal: 'open the channel', app: 'zoom.us' });
+    const t = tasks.current();
+    void t.waitForHelp("I'm stuck. Where should I go?");
+    expect(tasks.operate({ goal: '[tongue click' })).toMatch(/no answer/);
+    expect(t.get()).toMatchObject({ status: 'waiting_help', objective: { text: 'open the channel' } });
+    expect(tasks.operate({ goal: 'under Channels, at the bottom' })).toBe('Going on with that.');
+    expect(t.get().status).toBe('running');
+    t.stop();
   });
 });

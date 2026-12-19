@@ -438,6 +438,16 @@ while let a = args.next() {
     case "--version":
         print("CoworkComputerHelper protocol \(Helper.protocolVersion)")
         exit(0)
+    case "--probe":
+        // Settings' re-check before the feature runs: this binary's own permissions, the same
+        // reading the running helper reports, without starting anything. One JSON line, then exit.
+        let probe: [String: Any] = [
+            "screen": CGPreflightScreenCaptureAccess(),
+            "accessibility": AXIsProcessTrusted(),
+            "stop_controls": CGPreflightListenEventAccess() || AXIsProcessTrusted(),
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: probe), let line = String(data: data, encoding: .utf8) { print(line) }
+        exit(0)
     default: break
     }
 }

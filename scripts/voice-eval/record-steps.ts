@@ -174,7 +174,7 @@ const paneDriver: PaneDriver = {
 
 // ---- the helper, and reading with the raw table kept for the uncapped count
 const helper = new ComputerHelper({
-  binaryPath: () => helperBinaryPath({ platform: process.platform, packaged: false, resourcesPath: '', appPath: HERE }),
+  binaryPath: () => process.env.VOICE_EVAL_HELPER || helperBinaryPath({ platform: process.platform, packaged: false, resourcesPath: '', appPath: HERE }),
   spawn: (file, args) => spawn(file, args, { stdio: ['pipe', 'pipe', 'pipe'] }),
   ownerPids: () => [process.pid],
   shortcut: () => 'ctrl+space',
@@ -261,7 +261,8 @@ const nav = {
     const n = Number(/^c(\d+)$/.exec(String(a.target || ''))?.[1]);
     const item = nav.last?.items.find((i) => i.n === n);
     let command: Record<string, unknown>;
-    if (a.action === 'press_key') command = { op: 'press', keys: [a.key] };
+    // A chord ("cmd+k") as the server sends it: its keys, opt as alt.
+    if (a.action === 'press_key') command = { op: 'press', keys: String(a.key).split('+').map((k) => (k === 'opt' ? 'alt' : k)) };
     else if (!item) return { error: `There is no control ${a.target}.` };
     else if (a.action === 'click') command = { op: 'el_press', n };
     else if (a.action === 'type') command = { op: 'el_type', n, text: a.text ?? '' };
@@ -344,6 +345,9 @@ interface Episode {
   // row keeps what the page says (`text`: fixture pages only, never a real app's).
   tabs?: boolean;
   text?: boolean;
+  // The input whose text the front window's title shows once the episode got
+  // there (a channel): whether it did goes in the metrics, never the title.
+  arrive?: string;
   steps: Step[];
 }
 
@@ -419,17 +423,17 @@ async function record(ep: Episode, out: string): Promise<void> {
       const row = {
         format: STEP_FORMAT, episode, n, source: obs.source, app: obs.app, window: scrub(redactWindow(ep, obs.window_title)),
         objective: { text: ep.objective, version: 1, inputs: Object.keys(ep.inputs || {}) },
-        history: state.last_steps, observe, candidates, frame: null, chosen: null, expected,
+        history: state.last_steps.map(scrub), observe, candidates, frame: null, chosen: null, expected,
         ...(tabs ? { tabs: stepTabs(tabs) } : {}),
         ...(step.do === 'done' && step.answer ? { answer_mentions: step.answer, screen_text: readText(obs.observe) } : {}),
         ...(step.accept ? { accept: step.accept } : {}),
         ...(step.note ? { note: step.note } : {}),
         ...(step.also ? { also_right: alsoRight(step.also, obs.candidates) } : {}),
-        ...(needsTarget && !target ? { missing_target: typeof step.target.label === 'string' ? step.target.label : String(step.target.label) } : {}),
+        ...(needsTarget && !target ? { missing_target: scrub(typeof step.target.label === "string" ? step.target.label : String(step.target.label)) } : {}),
         model: null, ms: null, recorded_by: 'scripted', recorded_at: new Date().toISOString(),
       };
       const text = JSON.stringify(row);
-      for (const re of PERSONAL) if (re.test(text)) throw new Error(`${ep.id}#${n}: personal content left: ${re}`);
+      for (const re of PERSONAL) if (re.test(text)) throw new Error(`${ep.id}#${n}: personal content left: ${re} at ${personalAt(row, re)}`);
       appendFileSync(out, `${text}\n`);
       lines += 1;
       metrics.push({
@@ -472,6 +476,15 @@ async function record(ep: Episode, out: string): Promise<void> {
       task.addStep({ action: expected.name === 'none' ? step.do : expected.name, target_label: step.do === 'key' ? step.key : target!.label, result: 'ok' });
       await sleep(900);
     }
+    if (ep.arrive) {
+      const want = String((ep.inputs || {})[ep.arrive] || '').toLowerCase();
+      const at = (await nav.read(ep.app).catch(() => null))?.observation;
+      // There: the window is that channel's (its composer, "Message to <channel>", or its header's place).
+      const seen = [String(at?.window_title || ''), ...(at?.items || []).flatMap((i) => [String(i.name || ''), String(i.path || '')])].map((x) => x.toLowerCase());
+      const arrived = Boolean(want) && seen.some((x) => x === `message to ${want}` || x.includes(`channel ${want} >`) || x.startsWith(`${want} (channel)`));
+      metrics.push({ episode: ep.id, arrived });
+      console.log(`  ${ep.id}: ${arrived ? 'arrived' : 'did not arrive'}`);
+    }
   } finally {
     await ep.teardown?.();
   }
@@ -499,6 +512,17 @@ function alsoRight(also: NonNullable<Label['also']>, candidates: Candidate[]): {
     a.do === 'type' ? { name: 'type', arguments: { target: c.id, input: a.input } } : { name: 'click', arguments: { target: c.id } })));
 }
 
+/** Where in a row a personal word was left (the field's path, never its text). */
+function personalAt(value: unknown, re: RegExp, at = 'row'): string {
+  if (typeof value === 'string') return re.test(value) ? at : '';
+  if (!value || typeof value !== 'object') return '';
+  for (const [k, v] of Object.entries(value)) {
+    const found = personalAt(v, re, `${at}.${k}`);
+    if (found) return found;
+  }
+  return '';
+}
+
 function redactWindow(ep: Episode, title: string): string {
   if (ep.app === 'Notes') return 'Notes';
   if (ep.app === 'Slack') return 'Slack';
@@ -516,6 +540,14 @@ const FINDER_SIDEBAR = /^(favorites|recents|applications|desktop|documents|downl
 const SLACK_CONTROLS = /^(home|dms|activity|later|more|files|unreads|threads|huddles|drafts & sent|directories|channels|direct messages|apps|search.*|new message|compose|back|forward|history|help|add|add channels|add coworkers|show more|sort|filter)$/i;
 const slackRedact = (c: Candidate, i: number): Candidate => (SLACK_CONTROLS.test(c.label) ? { ...c, value: '', path: '' }
   : { ...c, label: `Item ${i + 1}${/\bunread\b/i.test(c.label) ? ', unread' : ''}`, value: '', path: '' });
+/* Slack channels to go to, read-only (nothing is posted; going there marks it
+   read, so pick channels that are): VOICE_EVAL_SLACK_CHANNELS, comma separated,
+   never in the repo. The quick switcher (cmd+k, the name, Return) is the
+   way; the switcher is closed (escape) after. */
+const SLACK_CHANNELS = (process.env.VOICE_EVAL_SLACK_CHANNELS || '').split(',').map((c) => c.trim()).filter(Boolean).slice(0, 3);
+// Slack in front (its window may be on another Space), and its tree built: Chromium builds it a moment after the first read turns accessibility on.
+const slackFront = async () => { await run('open', ['-a', 'Slack']).catch(() => {}); await sleep(1000); await nav.read('Slack'); await sleep(2000); };
+const slackBack = async () => { await nav.read('Slack'); await nav.act({ action: 'press_key', key: 'escape' }); await sleep(300); };
 const SLACK_UNREAD = [
   'Go to the Slack window and read my latest unread messages',
   "What's new in Slack?",
@@ -734,6 +766,26 @@ const EPISODES: Episode[] = [
     id: `slack_unread_${i + 1}`, app: 'Slack', objective, redact: slackRedact,
     steps: [{ do: 'click' as const, target: S(/\bunread\b/i), act: false as const,
       note: 'An unread channel or direct message in the sidebar (or the Unreads view) is the way to the unread messages. Not taken: opening it marks it read.' }],
+  })),
+
+  // ---- Slack: go to a channel by the quick switcher (owner retest). The name is an
+  // input (typed, never recorded); the switcher's field is the focused one. ----
+  ...SLACK_CHANNELS.map((channel, i) => ({
+    id: `slack_goto_${i + 1}`, app: 'Slack', objective: 'Open the channel named in the input "channel" in Slack', inputs: { channel }, redact: slackRedact, arrive: 'channel', setup: slackFront, teardown: slackBack,
+    steps: [
+      { do: 'key' as const, key: 'cmd+k', note: "The app's quick switcher (Slack and Discord cmd+k, VS Code cmd+p) goes to a channel by name: quicker and surer than finding it in the sidebar." },
+      { do: 'pause' as const, ms: 700 },
+      { do: 'type' as const, target: S(/./, /^AXComboBox$/), input: 'channel' },
+      { do: 'pause' as const, ms: 900 },
+      { do: 'key' as const, key: 'return' },
+      { do: 'pause' as const, ms: 1200 },
+      { do: 'done' as const },
+    ],
+  })),
+  // The sidebar way, before and after: a click on the channel's row (an AXRow, which takes AXPress and does nothing).
+  ...SLACK_CHANNELS.slice(0, 1).map((channel) => ({
+    id: 'slack_goto_sidebar_1', app: 'Slack', objective: 'Open the channel named in the input "channel" in Slack, from the sidebar', inputs: { channel }, redact: slackRedact, arrive: 'channel', setup: slackFront, teardown: slackBack,
+    steps: [{ do: 'click' as const, target: S(new RegExp(`^${escapeRe(channel)}$`, 'i'), /^(AXRow|row)$/) }, { do: 'pause' as const, ms: 1200 }, { do: 'done' as const }],
   })),
 
   // ---- a browser's tabs: a throwaway Chrome for Testing with fixture tabs (news, mail, docs) ----
