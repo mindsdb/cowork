@@ -136,7 +136,7 @@ function AuthorLine({ email, at, children }) {
 
 // A thread held in its card: the replies in order, then a box to add one.
 // Clicks inside stay here rather than going to the card.
-function ThreadReplies({ thread, loadImage, onReply }) {
+function ThreadReplies({ thread, loadImage, onReply, canComment = true }) {
   const { t } = useTranslation('artifacts');
   return (
     <div className="flex flex-col gap-2 pl-3 border-l border-line" onClick={(event) => event.stopPropagation()}>
@@ -153,11 +153,13 @@ function ThreadReplies({ thread, loadImage, onReply }) {
           </div>
         );
       })}
-      <UnanchoredComposer
-        placeholder={t('comments.card.replyPlaceholder')}
-        ariaLabel={t('comments.card.replyAriaLabel')}
-        onCreate={({ text, images }) => onReply(thread.id, text, images)}
-      />
+      {canComment && (
+        <UnanchoredComposer
+          placeholder={t('comments.card.replyPlaceholder')}
+          ariaLabel={t('comments.card.replyAriaLabel')}
+          onCreate={({ text, images }) => onReply(thread.id, text, images)}
+        />
+      )}
     </div>
   );
 }
@@ -166,6 +168,9 @@ export function InboxCard({
   thread,
   state,      // layer anchor state: 'hidden' | 'orphan' | undefined
   viewer,
+  // False for a viewer (ENG-5283): the card reads, with no reply, edit or
+  // delete, even on a comment of their own.
+  canComment = true,
   canResolve = false,
   canAddressWithAgent = false,
   // A repair request in flight anywhere on this artifact, and whether this
@@ -203,7 +208,7 @@ export function InboxCard({
   // No selector at all = an INTENTIONAL general comment (composer path);
   // a selector that stopped resolving = version drift — different tooltips.
   const general = !thread.selector;
-  const mine = viewerCanEdit(thread.payload, viewer);
+  const mine = canComment && viewerCanEdit(thread.payload, viewer);
   // Pinned to a part of the artifact that is on the page: clicking the card
   // goes there (the layer's focus reveals it first).
   const pinned = !!thread.selector && !unanchored && !hidden;
@@ -267,7 +272,7 @@ export function InboxCard({
       <CommentImages images={images} loadImage={loadImage} />
 
       {holdsThread && (
-        <ThreadReplies thread={thread} loadImage={loadImage} onReply={onReply} />
+        <ThreadReplies thread={thread} loadImage={loadImage} onReply={onReply} canComment={canComment} />
       )}
 
       {/* Foot: reply count and plain-language location context. */}

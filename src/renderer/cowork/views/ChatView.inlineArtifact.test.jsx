@@ -19,6 +19,7 @@ const deleted = vi.fn(() => false);
 vi.mock('../lib/artifactsStore', () => ({
   useArtifactLiveness: (card, opts) => deleted(card, opts),
   useArtifactCardBySlug: () => null,
+  useArtifactCardById: () => null,
   setArtifactsScope: vi.fn(),
   revalidate: vi.fn(() => Promise.resolve()),
   onArtifactRenamed: () => () => {},
@@ -165,6 +166,46 @@ describe('ArtifactCard inline mode', () => {
     expect(await screen.findByTitle('Revenue by month')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Shared link|Open link/ })).toBeNull();
+  });
+
+  // ENG-5738: a widget is a control in the conversation, not a file.
+  it('shows a widget as its live page under a quiet title, with none of the file chrome', async () => {
+    const onInlineSubmit = vi.fn();
+    const { container } = render(<ArtifactCard artifact={card({ display: 'widget', title: 'Style options', kind: 'html-app' })} onOpen={vi.fn()} onInlineSubmit={onInlineSubmit} />);
+    expect(await screen.findByTitle('Style options')).toBeInTheDocument();
+    const widget = screen.getByTestId('widget');
+    expect(widget).toHaveTextContent('Style options');
+    expect(widget).toHaveAttribute('data-inline-artifact');
+    expect(container.querySelector('.chat-artifact-card')).toBeNull();
+    expect(screen.queryByText('html-app')).toBeNull();
+    expect(screen.queryByText(/index\.html/)).toBeNull();
+    for (const name of ['Preview', 'Download', 'Share', /Open/]) expect(screen.queryByRole('button', { name })).toBeNull();
+
+    // Its Submit still reaches the chat, with the artifact.
+    const frame = screen.getByTitle('Style options');
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', {
+        source: frame.contentWindow,
+        data: { source: 'anton-preview', type: 'submit', state: { chosen: 'swiss' }, message: 'Use Swiss' },
+      }));
+    });
+    expect(onInlineSubmit).toHaveBeenCalledWith(expect.objectContaining({ slug: 'revenue' }), { state: { chosen: 'swiss' }, message: 'Use Swiss' });
+  });
+
+  it('keeps an earlier copy of a widget to its title and a link to the live one', () => {
+    render(<ArtifactCard artifact={card({ display: 'widget', title: 'Style options', revisionId: 'rev-1' })} onOpen={vi.fn()} inlineSuperseded />);
+    const line = screen.getByTestId('widget-superseded');
+    expect(line).toHaveTextContent('Style options');
+    expect(screen.getByRole('button', { name: 'This was updated. See the latest version below.' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Preview this version' })).toBeNull();
+    expect(screen.queryByTestId('artifact-inline-preview')).toBeNull();
+  });
+
+  it('keeps the ordinary card for a widget it cannot show live, which says why', () => {
+    deleted.mockReturnValue(true);
+    const { container } = render(<ArtifactCard artifact={card({ display: 'widget' })} onOpen={vi.fn()} />);
+    expect(container.querySelector('.chat-artifact-card')).not.toBeNull();
+    expect(screen.queryByTestId('widget')).toBeNull();
   });
 
   it('shows no live page for a deleted artifact', () => {

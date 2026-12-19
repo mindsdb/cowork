@@ -8,8 +8,9 @@
  * transcript the app already warms, never from the agent's own words.
  */
 
-import { turnHasArtifact } from './nextSteps';
+import { madeArtifactOf } from './nextSteps';
 import { openQuestionOf } from './turnSegments';
+import { shownStopReason } from './stopReasons';
 
 /** Where Home keeps when the person last had each task open. */
 export const FINISHED_SEEN_KEY = 'cowork:home-task-seen:v1';
@@ -30,6 +31,17 @@ export const FINISHED_STATE = Object.freeze({
 function timeOf(task) {
   const t = Date.parse(task?.updatedAt || '');
   return Number.isFinite(t) ? t : null;
+}
+
+/**
+ * `task` with its last change moved to the end of its turn. Sending already
+ * stamps the task, and it is marked seen up to then, so without this a turn
+ * that ends after the person leaves reads as seen. Always later than the
+ * previous stamp, which may carry a server clock ahead of this device's.
+ */
+export function touchedAtTurnEnd(task, now = Date.now()) {
+  const at = Math.max(now, (timeOf(task) ?? 0) + 1);
+  return { ...task, updatedAt: new Date(at).toISOString() };
 }
 
 /**
@@ -73,12 +85,6 @@ export function answerExcerpt(content, max = 240) {
   return plain.length > max ? `${plain.slice(0, max).trimEnd()}…` : plain;
 }
 
-function artifactTitleOf(answer) {
-  if (answer?.artifact) return answer.artifact.title || answer.artifact.name || '';
-  const step = [...(answer?.steps || [])].reverse().find((s) => s?.badge === 'Artifact');
-  return step?.data?.title || step?.label || '';
-}
-
 /**
  * How a finished task ended, for its row, or null while its transcript
  * hasn't loaded (the row then shows the task's own subtitle).
@@ -101,11 +107,19 @@ export function finishedSummary(task) {
   if (question && !failedAfter && !unanswered) {
     return { ...base, state: FINISHED_STATE.QUESTION, excerpt: question.data?.prompt || '' };
   }
-  if (!answer || failedAfter || unanswered || (answer.incompleteReason && answer.incompleteReason !== 'user_stopped')) {
+  // A stop reason that stays internal reads as a finished answer here too, but
+  // only when there is an answer to show: a hand-back can end with no text.
+  // So can a turn that registered a file and never made it.
+  const stop = shownStopReason(answer?.incompleteReason);
+  const made = madeArtifactOf(answer);
+  const registeredFile = !!answer?.artifact || !!answer?.steps?.some((s) => s?.badge === 'Artifact');
+  const nothingToShow = !stop && !made && (!!answer?.incompleteReason || registeredFile)
+    && !messageText(answer?.content).trim();
+  if (!answer || failedAfter || unanswered || nothingToShow || (stop && stop !== 'user_stopped')) {
     return { ...base, state: FINISHED_STATE.FAILED };
   }
-  if (answer.incompleteReason === 'user_stopped') return { ...base, state: FINISHED_STATE.STOPPED };
-  if (turnHasArtifact(answer)) return { ...base, state: FINISHED_STATE.ARTIFACT, artifactTitle: artifactTitleOf(answer) };
+  if (stop === 'user_stopped') return { ...base, state: FINISHED_STATE.STOPPED };
+  if (made) return { ...base, state: FINISHED_STATE.ARTIFACT, artifactTitle: made.title };
   return { ...base, state: FINISHED_STATE.ANSWER, excerpt: answerExcerpt(answer.content) };
 }
 

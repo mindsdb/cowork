@@ -372,6 +372,27 @@ describe('DocCanvas comment mode', () => {
     expect(commentBox()).toBeNull();
   });
 
+  it('keeps a diagram on its code and a chart on its data when comment mode starts and ends', async () => {
+    const user = userEvent.setup();
+    const initial = docWith([
+      { id: 'b_1', type: 'code', language: 'mermaid', code: 'flowchart LR\n  A --> B' },
+      { id: 'b_2', type: 'chart', chart: 'bar', title: 'Sales', x: ['Q1', 'Q2'], series: [{ name: 'Value', values: [1, 2] }] },
+    ]);
+    const { rerender } = render(<Live initial={initial} onComment={vi.fn()} />);
+    const pressed = (name) => expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Code' }));
+    await user.click(screen.getByRole('button', { name: 'Data' }));
+    const code = screen.getByRole('textbox', { name: 'Code' });
+    rerender(<Live initial={initial} onComment={vi.fn()} editable={false} commenting />);
+    pressed('Code');
+    pressed('Data');
+    expect(code).toHaveAttribute('readonly');
+    rerender(<Live initial={initial} onComment={vi.fn()} />);
+    pressed('Code');
+    pressed('Data');
+    expect(screen.getByRole('textbox', { name: 'Code' })).toBe(code);
+  });
+
   it('saves typed text when comment mode starts', async () => {
     const user = userEvent.setup();
     const onOps = vi.fn();
@@ -384,6 +405,28 @@ describe('DocCanvas comment mode', () => {
     rerender(<Live initial={initial} onOps={onOps} onComment={vi.fn()} editable={false} commenting />);
     expect(onOps).toHaveBeenCalledWith([{ op: 'update', id: 'b_1', set: { text: 'Intro!!' } }]);
     expect(screen.queryByRole('textbox', { name: 'Paragraph' })).toBeNull();
+  });
+});
+
+describe('DocCanvas leaving the page', () => {
+  it('leaves no timer behind when it unmounts just after a block loses the caret', () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(<Live initial={docWith([
+        { id: 'b_1', type: 'paragraph', text: 'One' },
+        { id: 'b_2', type: 'paragraph', text: 'Two' },
+      ])} />);
+      for (const text of ['One', 'Two']) {
+        const el = screen.getByText(text);
+        el.focus();
+        caretAt(el, 0);
+        act(() => { document.dispatchEvent(new Event('selectionchange')); });
+      }
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

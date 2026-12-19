@@ -6,7 +6,8 @@ const api = vi.hoisted(() => ({ authFetch: vi.fn() }));
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: (...a) => api.authFetch(...a) }));
 
 const {
-  fetchDoc, fetchDocHistory, fetchDocVersion, followConversationDocs, postDocOps, restoreDocVersion, uploadDocImage,
+  createDocTheme, deleteDocTheme, fetchDoc, fetchDocHistory, fetchDocThemes, fetchDocVersion, followConversationDocs, updateDocTheme,
+  postDocOps, restoreDocVersion, uploadDocImage,
 } = await import('./docApi');
 
 beforeEach(() => { vi.useFakeTimers(); api.authFetch.mockReset(); });
@@ -178,5 +179,50 @@ describe('version history', () => {
   it('carries a refusal, as every doc request does', async () => {
     api.authFetch.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({ detail: { code: 'no_version', message: 'not kept' } }) });
     await expect(fetchDocVersion('p1', 'a1', 99)).rejects.toMatchObject({ status: 404, code: 'no_version', message: 'not kept' });
+  });
+});
+
+describe('saved doc themes', () => {
+  const THEME = { name: 'Night', font: 'inter', text: '#e6e6e6', background: '#101010', pageWidth: 760, tabs: 'left' };
+
+  it('lists, saves and deletes them at /doc-themes', async () => {
+    api.authFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => [] })
+      .mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({ id: 'th_1', ...THEME, createdAt: '2026-12-14T10:00:00Z' }) })
+      .mockResolvedValueOnce({ ok: true, status: 204, json: async () => { throw new SyntaxError('no body'); } });
+    await expect(fetchDocThemes()).resolves.toEqual([]);
+    await expect(createDocTheme(THEME)).resolves.toEqual({ id: 'th_1', ...THEME, createdAt: '2026-12-14T10:00:00Z' });
+    await expect(deleteDocTheme('th 1')).resolves.toBeNull();
+    const [[listUrl], [saveUrl, save], [deleteUrl, del]] = api.authFetch.mock.calls;
+    expect(listUrl).toBe('/api/v1/doc-themes/');
+    expect(saveUrl).toBe('/api/v1/doc-themes/');
+    expect(save.method).toBe('POST');
+    expect(JSON.parse(save.body)).toEqual(THEME);
+    expect(deleteUrl).toBe('/api/v1/doc-themes/th%201');
+    expect(del.method).toBe('DELETE');
+  });
+
+  it('overwrites one at its own address', async () => {
+    api.authFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: 'th 1', ...THEME }) });
+    await expect(updateDocTheme('th 1', THEME)).resolves.toEqual({ id: 'th 1', ...THEME });
+    const [[url, put]] = api.authFetch.mock.calls;
+    expect(url).toBe('/api/v1/doc-themes/th%201');
+    expect(put.method).toBe('PUT');
+    expect(JSON.parse(put.body)).toEqual(THEME);
+  });
+
+  it('gives the server\'s reason for a refused save', async () => {
+    api.authFetch.mockResolvedValue({
+      ok: false, status: 409, json: async () => ({ detail: { code: 'name_taken', message: 'You already have a theme named Night.' } }),
+    });
+    await expect(createDocTheme(THEME)).rejects.toMatchObject({ status: 409, code: 'name_taken', message: 'You already have a theme named Night.' });
+  });
+
+  it.each([
+    [409, 'name_reserved'], [409, 'limit_reached'], [403, 'no_person'], [404, 'not_found'], [422, 'invalid_theme'],
+  ])('passes a %i refusal on with its code %s', async (status, code) => {
+    api.authFetch.mockResolvedValue({ ok: false, status, json: async () => ({ detail: { code, message: `refused: ${code}` } }) });
+    await expect(code === 'not_found' ? deleteDocTheme('th_9') : createDocTheme(THEME))
+      .rejects.toMatchObject({ status, code, message: `refused: ${code}` });
   });
 });

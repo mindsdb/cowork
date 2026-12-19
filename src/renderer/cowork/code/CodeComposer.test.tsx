@@ -324,9 +324,29 @@ describe('CodeComposer', () => {
     expect(onPermissionChange).toHaveBeenCalledWith('full_access');
   });
 
-  it('locks task permissions while a turn is active', async () => {
+  it('changes task permissions while a turn is active and shows the choice waiting for the next one', async () => {
     const user = userEvent.setup();
-    const { rerenderSession } = renderComposer();
+    const { onPermissionChange, rerenderSession } = renderComposer();
+    const permissionPicker = screen.getByRole('combobox', { name: 'Coding permissions' });
+
+    await user.click(permissionPicker);
+    await user.click(screen.getByRole('option', { name: 'Full access' }));
+    expect(onPermissionChange).toHaveBeenCalledWith('full_access');
+
+    rerenderSession({ ...baseSession, next_permission_mode: 'full_access' });
+    expect(permissionPicker).toHaveTextContent('Full access');
+    expect(screen.getByText('This turn: Approve for me · Next turn: Full access')).toBeInTheDocument();
+
+    rerenderSession({ ...baseSession, permission_mode: 'full_access', next_permission_mode: 'supervised' });
+    expect(screen.getByText('This turn: Full access · Next turn: Ask for approval')).toBeInTheDocument();
+    rerenderSession({ ...baseSession, permission_mode: 'supervised' });
+    expect(screen.queryByText(/Next turn:/)).not.toBeInTheDocument();
+  });
+
+  it('locks task permissions while a turn is active on another computer', async () => {
+    const user = userEvent.setup();
+    const remote = { ...baseSession, computer_is_local: false };
+    const { rerenderSession } = renderComposer(remote);
     const permissionPicker = screen.getByRole('combobox', { name: 'Coding permissions' });
 
     expect(permissionPicker).toBeDisabled();
@@ -335,10 +355,10 @@ describe('CodeComposer', () => {
     expect(await screen.findByText('Permissions can be changed after the current turn finishes')).toBeInTheDocument();
     await user.unhover(permissionPicker.parentElement!);
 
-    rerenderSession({ ...baseSession, status: 'awaiting_approval' });
+    rerenderSession({ ...remote, status: 'awaiting_approval' });
     expect(screen.getByRole('combobox', { name: 'Coding permissions' })).toBeDisabled();
 
-    rerenderSession({ ...baseSession, status: 'completed' });
+    rerenderSession({ ...remote, status: 'completed' });
     expect(screen.getByRole('combobox', { name: 'Coding permissions' })).toBeEnabled();
     expect(screen.queryByText('Permissions can be changed after the current turn finishes')).not.toBeInTheDocument();
   });
@@ -435,7 +455,7 @@ describe('CodeComposer', () => {
 
   it.each(['approval', 'question'] as const)('queues a new follow-up during a pending %s', async kind => {
     const pending = kind === 'approval'
-      ? { pending_approval: { id: 'a1', kind: 'command', title: 'Run tests', detail: 'npm test', risk: '', scope: '', allow_session: false } }
+      ? { pending_approval: { id: 'a1', kind: 'command', title: 'Run tests', detail: 'npm test', risk: '', scope: '', allow_session: false, session_rule: null, session_warning: null } }
       : { pending_question: { id: 'q1', questions: [] } };
     const view = renderComposer({ ...baseSession, status: 'awaiting_approval', ...pending });
     expect(screen.getByRole('button', { name: 'Stop coding agent' })).toBeEnabled();

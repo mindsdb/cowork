@@ -8,7 +8,11 @@ import { HTML_VISUAL_EDITOR_SOURCE } from './htmlVisualEditorRuntime';
 vi.mock('../../../../platform/host', () => ({
   host: { getApiOrigin: () => 'http://127.0.0.1:4000' },
 }));
-vi.mock('../../../lib/inlineHtmlAssets', () => ({ inlineHtmlFromApi: vi.fn() }));
+// The real restoreInlinedRefs: a Live edit's save is what these tests pin.
+vi.mock('../../../lib/inlineHtmlAssets', async (importOriginal) => ({
+  ...(await importOriginal()),
+  inlineHtmlFromApi: vi.fn(),
+}));
 
 const DRAFT_URL = '/api/v1/artifacts/drafts/p/a/index.html';
 const SOURCE = { path: 'index.html', contentType: 'html' };
@@ -19,12 +23,12 @@ function inlineImage(html) {
   return html.replace('local.png', INLINED_IMAGE);
 }
 
-function renderEditor() {
+function renderEditor(value = VALUE) {
   const onChange = vi.fn();
   render(
     <ArtifactHtmlVisualEditor controlsTarget={panel}
       source={SOURCE}
-      value={VALUE}
+      value={value}
       onChange={onChange}
       onSave={vi.fn()}
       draftUrl={DRAFT_URL}
@@ -33,8 +37,8 @@ function renderEditor() {
   return { onChange };
 }
 
-async function renderReadyEditor() {
-  const result = renderEditor();
+async function renderReadyEditor(value) {
+  const result = renderEditor(value);
   await screen.findByTitle('Edit artifact on canvas');
   return result;
 }
@@ -60,7 +64,12 @@ beforeEach(() => {
   panel = document.createElement('div');
   document.body.appendChild(panel);
   inlineHtmlFromApi.mockReset();
-  inlineHtmlFromApi.mockImplementation(async (html) => inlineImage(html));
+  // As inlineHtmlAssets does: each data: copy it puts in is remembered
+  // against the ref it replaced.
+  inlineHtmlFromApi.mockImplementation(async (html, { originals } = {}) => {
+    originals?.set(INLINED_IMAGE, 'local.png');
+    return inlineImage(html);
+  });
 });
 
 afterEach(() => {
@@ -100,6 +109,34 @@ describe('ArtifactHtmlVisualEditor folder files', () => {
     sendFromFrame({ token: frameToken(), type: 'change', elementId: 'cowork-edit-0', html: 'New title' });
 
     expect(onChange).toHaveBeenLastCalledWith(VALUE.replace('Title', 'New title'));
+  });
+
+  /* ENG-5509: the canvas shows a page's own image as a data: copy. A text
+     edit beside it must save the ref the page wrote, never the copy. */
+  it('saves assets/logo.png, not its inlined copy, after a text edit beside the image', async () => {
+    const page = '<html><head></head><body><p>Hello <img src="assets/logo.png"> there</p></body></html>';
+    // As inlineHtmlAssets tags it: an inert fragment unique to the ref.
+    const copy = 'data:image/png;base64,TE9HTw==#cowork-inline-t1-0';
+    inlineHtmlFromApi.mockImplementation(async (html, { originals } = {}) => {
+      originals?.set(copy, 'assets/logo.png');
+      return html.replace('assets/logo.png', copy);
+    });
+    const { onChange } = await renderReadyEditor(page);
+    expect(frameDocument()).toContain(copy);
+
+    sendFromFrame({
+      token: frameToken(), type: 'change', elementId: 'cowork-edit-0', html: `Hello again <img src="${copy}"> there`,
+    });
+
+    const saved = onChange.mock.calls.at(-1)[0];
+    expect(saved).toContain('Hello again <img src="assets/logo.png"> there');
+    expect(saved).not.toContain('data:');
+  });
+
+  it('keeps the canvas frame sandboxed without allow-same-origin', async () => {
+    await renderReadyEditor();
+
+    expect(screen.getByTitle('Edit artifact on canvas').getAttribute('sandbox')).toBe('allow-scripts');
   });
 });
 

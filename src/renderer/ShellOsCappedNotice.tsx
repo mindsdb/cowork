@@ -75,5 +75,3 @@ export function ShellOsCappedNotice({ verdict, onDismiss, topOffset = 12 }: Shel
     </div>
   );
 }
-
-export default ShellOsCappedNotice;

@@ -44,6 +44,15 @@ describe('noticeText', () => {
     expect(noticeText(notice({ kind: 'scheduled_run.succeeded' })).title).toBe('Scheduled task finished');
   });
 
+  it.each([
+    ['failed', 'task_refused', 'Declined'],
+    ['succeeded', 'partial_refusal', 'Partly completed'],
+  ])('names a %s run with outcome %s', (kind, outcome, title) => {
+    const result = noticeText(notice({ kind: `scheduled_run.${kind}`, target: { outcome } }));
+    expect(result.title).toBe(title);
+    expect(result.line).toBe(`Weekly digest · ${title}`);
+  });
+
   it('names a waiting run in the inbox and notification', () => {
     const result = noticeText(notice({ target: { outcome: 'waiting_for_user' } }));
     expect(result.title).toBe('Needs your answer');

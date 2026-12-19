@@ -1,5 +1,5 @@
 import { HABIT_TRACKER_PREFIX, ONBOARDING_STEPS } from './steps';
-import { TASK_MODES, OWN_WORK_MODE, OWN_WORK_LEAD, OWN_WORK_START_NOW } from '../taskmodes/taskModes';
+import { TASK_MODES, modeTails, OWN_WORK_MODE, OWN_WORK_LEAD, OWN_WORK_START_NOW } from '../taskmodes/taskModes';
 import { sampleId } from '../../lib/consoleHandoff';
 
 // Which onboarding steps a message sent from the home composer completes, no
@@ -37,12 +37,12 @@ function ownWorkStart(sent) {
   return null;
 }
 
-// The instruction line a selected mode pill appends to an edited message is
-// the app's, not the person's, so it is taken off before the message is read.
+// The lines a selected mode pill appends to an edited message are
+// the app's, not the person's, so they are taken off before the message is read.
 function withoutModeInstruction(sent) {
   for (const mode of TASK_MODES) {
-    const tail = mode.instruction ? `\n\n${mode.instruction}` : '';
-    if (tail && sent.endsWith(tail)) return sent.slice(0, -tail.length);
+    const tail = modeTails(mode).find((t) => sent.endsWith(t));
+    if (tail) return sent.slice(0, -tail.length);
   }
   return sent;
 }

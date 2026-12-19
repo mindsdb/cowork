@@ -6,6 +6,9 @@
 // legend whenever there are two or more series, and a hover tooltip on
 // every form. Text never wears a series colour.
 //
+// Its Data view edits the same numbers in a table, where they live: the chart
+// itself, or the doc's table it draws from.
+//
 // Hand-drawn SVG rather than chart.js (an app dependency): it draws the same
 // charts, from the same geometry, as the doc's page and the exports the
 // server renders, for every chart kind the doc format allows.
@@ -13,8 +16,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChartArea, ChartBar, ChartBarStacked, ChartColumn, ChartLine, ChartPie, Table2 } from 'lucide-react';
 import { Icon } from '../ui/Icon';
 import { Menu, Tooltip } from '../ui';
+import { ToggleGroup } from '../ui/ToggleGroup';
 import EditableText from './EditableText';
-import { chartData, newId, sourceForTable } from './docModel';
+import TableBlock from './TableBlock';
+import { chartData, sourceForTable } from './docModel';
+import { editOwnData, MAX_SERIES, tableOfOwnData, tableOfSource, takesName } from './chartTable';
 import { barPath, clip, donutArcs, formatter, niceScale, stackTotals, unitParts } from './chartGeometry';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -26,6 +32,9 @@ const KINDS = [
   { id: 'area', icon: ChartArea },
   { id: 'donut', icon: ChartPie },
 ];
+
+// Narrower than this, the kinds and the labelled switch leave the title no room.
+const COMPACT_BELOW = 470;
 
 const color = (i) => `var(--series-${(i % 8) + 1})`;
 
@@ -102,7 +111,7 @@ function CartesianChart({ kind, labels, series, width, unit, title, fmt }) {
             const top = i * band;
             const groupH = series.length * bh + 2 * (series.length - 1);
             return (
-              <g key={i} onMouseEnter={(e) => { setHover(i); setPos({ x: plotX + 12, y: top + band }); }}>
+              <g key={i} onMouseEnter={() => { setHover(i); setPos({ x: plotX + 12, y: top + band }); }}>
                 <rect x={0} y={top} width={width} height={band} fill={hover === i ? 'var(--doc-hover)' : 'transparent'} />
                 <text x={labelW} y={top + band / 2 + 4} fontSize="12" textAnchor="end" fill="var(--ink-2)">{clip(label, 24)}</text>
                 {series.map((s, si) => {
@@ -270,35 +279,62 @@ function DonutChart({ labels, series, width, unit, title, fmt }) {
   );
 }
 
-export default function ChartBlock({ block, tab, editable, onOps, onShowTable }) {
+/** The columns of the doc's table the chart draws, edited in that table. */
+function SourceData({ table, columns, editable, onOps, onShowTable }) {
+  const { t } = useTranslation('docs');
+  return (
+    <div className="doc-chart__data">
+      <div className="doc-chart__sub">
+        {t('chart.editsTable')}{' '}
+        <button type="button" className="doc-chart__link" onClick={() => onShowTable?.(table.id)}>{t('chart.showTable')}</button>
+      </div>
+      <TableBlock block={tableOfSource(table, columns)} editable={editable} fixedColumns
+        onOps={(ops) => (ops.some((op) => takesName(table, op)) ? false : onOps(ops))} />
+    </div>
+  );
+}
+
+const ownData = (block) => ({ x: block.x || [], series: block.series || [] });
+
+/** The chart's own labels and numbers, edited in the chart. */
+function OwnData({ block, editable, onOps }) {
+  const { t } = useTranslation('docs');
+  const own = ownData(block);
+  // Each edit sends all of the data, so it is made on the chart as it is when
+  // sent, not as last drawn: one key can make two edits before a render (Enter
+  // commits a cell, then adds a row), and the agent may have rewritten the
+  // chart, or drawn it from a table, since.
+  const run = ([op]) => (editOwnData(own, op)
+    ? onOps([{ op: 'update', id: block.id, set: (b) => (b.source ? null : editOwnData(ownData(b), op)) }])
+    : false);
+  return (
+    <div className="doc-chart__data">
+      <TableBlock block={tableOfOwnData(own, t('chart.labelColumn'))} editable={editable} onOps={run}
+        fixedColumns={own.series.length >= MAX_SERIES} />
+    </div>
+  );
+}
+
+/** `locked` holds the blocks the agent is editing: the chart's table can be one while the chart is not. */
+export default function ChartBlock({ block, tab, editable, locked, onOps, onShowTable }) {
   const { t } = useTranslation('docs');
   const wrap = useRef(null);
   const width = useWidth(wrap);
-  const { labels, series, table, missing } = chartData(block, tab);
+  // How this person looks at the chart now; the doc doesn't keep it. (A hook
+  // below chartData would keep the React Compiler from caching what it read.)
+  const [view, setView] = useState('chart');
+  const { labels, series, table, columns, missing } = chartData(block, tab);
   const tablesHere = (tab?.blocks || []).filter((b) => b.type === 'table');
   const kind = block.chart || 'bar';
   const plotted = series.filter((s) => s.values.some((v) => v != null));
   const fmt = formatter(plotted.flatMap((s) => s.values), block.unit);
   const unitWord = unitParts(block.unit).word;
-  const subtitle = [unitWord ? t('chart.inUnit', { unit: unitWord }) : null, table ? t('chart.followsTable') : null].filter(Boolean).join(' · ');
-
-  const tableLabel = t(table ? 'chart.showTable' : 'chart.makeTable');
 
   const setKind = (next) => onOps?.([{ op: 'update', id: block.id, set: { chart: next } }]);
 
-  const makeTable = () => {
-    const tableId = newId('b_');
-    const xCol = { id: newId('c_'), name: 'Label', kind: 'text' };
-    const yCols = series.map((s) => ({ id: newId('c_'), name: s.name, kind: 'number' }));
-    const rows = labels.map((label, i) => ({
-      id: newId('r_'),
-      cells: Object.fromEntries([[xCol.id, String(label)], ...yCols.map((c, ci) => [c.id, series[ci].values[i] == null ? '' : String(series[ci].values[i])])]),
-    }));
-    onOps?.([
-      { op: 'insert', position: { before: block.id }, blocks: [{ id: tableId, type: 'table', columns: [xCol, ...yCols], rows }] },
-      { op: 'update', id: block.id, set: { source: { table: tableId, x: 'Label', y: yCols.map((c) => c.name) } } },
-    ]);
-  };
+  // A chart whose table or label column is gone has no data to show, only what is wrong.
+  const showsData = view === 'data' && !missing;
+  const subtitle = [unitWord ? t('chart.inUnit', { unit: unitWord }) : null, table && !showsData ? t('chart.followsTable') : null].filter(Boolean).join(' · ');
 
   return (
     <figure className="doc-chart" ref={wrap} aria-label={block.title || t('chart.label')}>
@@ -316,9 +352,9 @@ export default function ChartBlock({ block, tab, editable, onOps, onShowTable })
           />
           {subtitle && <div className="doc-chart__sub">{subtitle}</div>}
         </div>
-        {editable && (
-          <div className="doc-chart__tools">
-            {KINDS.map((k) => {
+        {(editable || showsData) && (
+          <div className="doc-chart__tools" data-shown={showsData}>
+            {!showsData && KINDS.map((k) => {
               const name = t(`chart.kind.${k.id}`);
               return (
                 <Tooltip key={k.id} content={name}>
@@ -328,17 +364,30 @@ export default function ChartBlock({ block, tab, editable, onOps, onShowTable })
                 </Tooltip>
               );
             })}
-            <Tooltip content={tableLabel}>
-              <button type="button" className="doc-iconbtn" aria-label={tableLabel}
-                onClick={() => (table ? onShowTable?.(table.id) : makeTable())}>
-                <Icon of={Table2} size={16} />
-              </button>
-            </Tooltip>
+            {!missing && (
+              <ToggleGroup
+                size="sm"
+                aria-label={t('chart.view.label')}
+                value={view}
+                onValueChange={setView}
+                options={[['chart', ChartColumn], ['data', Table2]].map(([value, icon]) => {
+                  const name = t(`chart.view.${value}`);
+                  return {
+                    value, icon: <Icon of={icon} size={14} />,
+                    ...(width < COMPACT_BELOW ? { label: null, 'aria-label': name, tooltip: name } : { label: name }),
+                  };
+                })}
+              />
+            )}
           </div>
         )}
       </div>
-      {kind !== 'donut' && <Legend series={plotted} line={kind === 'line' || kind === 'area'} />}
-      {missing || !labels.length || !plotted.length ? (
+      {!showsData && kind !== 'donut' && <Legend series={plotted} line={kind === 'line' || kind === 'area'} />}
+      {showsData ? (
+        table
+          ? <SourceData table={table} columns={columns} editable={editable && !locked?.has(table.id)} onOps={onOps} onShowTable={onShowTable} />
+          : <OwnData block={block} editable={editable} onOps={onOps} />
+      ) : missing || !labels.length || !plotted.length ? (
         <div className="doc-chart__empty">
           <div>
             {missing === 'table' ? t('chart.tableGone')

@@ -189,7 +189,8 @@
     "patternPlaceholder": "Muster",
     "instructionsPlaceholder": "Persona / Ton für diesen Chat",
     "save": "Speichern",
-    "removeRoute": "Route entfernen"
+    "removeRoute": "Route entfernen",
+    "lockedRoute": "Nur ein Organisations-Admin oder die Person, die diese Route angelegt hat, kann sie ändern oder entfernen."
   },
   "decisionModel": {
     "title": "Entscheidungsmodell",
@@ -208,6 +209,7 @@
     "jev": "Jev",
     "modelLabel": "Modell:",
     "subtitle": "Wird verwendet, um Anfragen zu routen und Aktionen im Agenten zu entscheiden.",
+    "notSaved": "Das Entscheidungsmodell konnte nicht gespeichert werden ({error}). Versuche es noch einmal.",
     "showMore": "Mehr anzeigen",
     "showLess": "Weniger anzeigen"
   }

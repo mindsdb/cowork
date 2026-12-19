@@ -60,6 +60,10 @@ export function CommentsPanel({
   onReply = null,
 }) {
   const { t: tr } = useTranslation('artifacts');
+  // A viewer reads the comments but leaves none (ENG-5283): no composer, and
+  // no reply, edit or delete on a card. A missing key is an older server,
+  // which decides on each write itself.
+  const canComment = capabilities?.canComment !== false;
   const [tab, setTab] = useState('open');
   const listRef = useRef(null);
   // Pending delete confirmation, panel-level so there's ONE modal instance.
@@ -130,6 +134,12 @@ export function CommentsPanel({
         </div>
       )}
 
+      {!canComment && (
+        <div role="note" className="shrink-0 rounded-[6px] px-2 py-[6px] text-[12px] leading-[16px] bg-surface-2 text-ink-3">
+          {tr('comments.panel.viewOnly')}
+        </div>
+      )}
+
       {/* Segmented tabs: Open / Resolved / All, with counts. */}
       <BaseToggleGroup
         value={[tab]}
@@ -179,6 +189,7 @@ export function CommentsPanel({
             thread={t}
             state={anchorStates[t.id]}
             viewer={viewer}
+            canComment={canComment}
             canResolve={capabilities?.canResolve === true}
             canAddressWithAgent={capabilities?.canAddressWithAgent === true}
             agentBusy={agentBusy}
@@ -207,13 +218,16 @@ export function CommentsPanel({
       )}
 
       {/* Pinned composer — general (unanchored) comments, selector: null.
-          New threads are open and sort newest-first, so scroll to top. */}
-      <UnanchoredComposer
-        onCreate={onCreate}
-        kind={commentKindFor(viewer)}
-        placeholder={viewer?.role === 'reviewer' ? tr('comments.panel.reportIssue') : tr('comments.composer.placeholder')}
-        onPosted={() => listRef.current?.scrollTo({ top: 0 })}
-      />
+          New threads are open and sort newest-first, so scroll to top.
+          A commenter reports an issue; the owner leaves a note. */}
+      {canComment && (
+        <UnanchoredComposer
+          onCreate={onCreate}
+          kind={commentKindFor(viewer)}
+          placeholder={commentKindFor(viewer) === 'issue' ? tr('comments.panel.reportIssue') : tr('comments.composer.placeholder')}
+          onPosted={() => listRef.current?.scrollTo({ top: 0 })}
+        />
+      )}
 
       <ConfirmModal
         open={!!pendingDelete}
@@ -227,5 +241,3 @@ export function CommentsPanel({
     </div>
   );
 }
-
-export default CommentsPanel;

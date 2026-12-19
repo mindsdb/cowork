@@ -189,7 +189,8 @@
     "patternPlaceholder": "pattern",
     "instructionsPlaceholder": "personalità / tono per questa chat",
     "save": "Salva",
-    "removeRoute": "Rimuovi instradamento"
+    "removeRoute": "Rimuovi instradamento",
+    "lockedRoute": "Solo un amministratore dell'organizzazione, o chi ha aggiunto questo instradamento, può modificarlo o rimuoverlo."
   },
   "decisionModel": {
     "title": "Modello di decisione",
@@ -208,6 +209,7 @@
     "jev": "Jev",
     "modelLabel": "Modello:",
     "subtitle": "Usato per instradare e decidere le azioni nell'agente.",
+    "notSaved": "Impossibile salvare il modello decisionale ({error}). Riprova.",
     "showMore": "Mostra di più",
     "showLess": "Mostra meno"
   }

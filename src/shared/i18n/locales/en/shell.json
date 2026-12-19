@@ -434,16 +434,6 @@
     "signedIn": "Signed in",
     "logOut": "Log out"
   },
-  "dispatch": {
-    "qrAriaLabel": "Decorative pairing code",
-    "defaultAgent": "the agent",
-    "title": "Dispatch",
-    "heading": "Pair with the {product} Mobile app",
-    "body": "Use the mobile app to talk to {agent} while it works from your desktop. Scan the code to download it on your phone.",
-    "signedIn": "I'm signed in on my phone",
-    "comingSoon": "Coming soon",
-    "later": "Set up later"
-  },
   "tasks": {
     "sort": {
       "recent": "Recent",
@@ -471,6 +461,7 @@
       "bodyMobile": "Connect your own provider in Settings."
     },
     "handoffHint": "Edit this prompt, then send when you're ready.",
+    "siteExampleHint": "This example is ready to run. Press Send, no file or account to connect.",
     "signupWelcome": {
       "fromDesktop": "Your account is ready. Start here in the browser, or open the {product} Desktop app and sign in there.",
       "dismiss": "Dismiss"
@@ -542,15 +533,18 @@
     "tryIt": "Try this example",
     "startNote": "Puts the message in the box. Nothing runs until you press Send.",
     "tryItNote": "Runs it now on sample data, as a new task.",
+    "tryItPublicNote": "Runs it now on public data, as a new task.",
     "ownFile": "Use my own file",
     "makeSomethingNew": "Make something new",
     "howToStart": "How do you want to start?",
     "seeFinished": "See one finished",
+    "seeWorking": "See it working",
     "fromPrompt": "Or start from a prompt",
     "useCases": "Use cases",
     "backToUseCases": "Back to use cases",
     "useCaseStarts": "{count, plural, one {# way to start} other {# ways to start}}",
-    "useCaseExamples": "{count, plural, one {# finished example} other {# finished examples}}"
+    "useCaseExamples": "{count, plural, one {# finished example} other {# finished examples}}",
+    "useCaseIdeas": "{count, plural, one {# idea to try} other {# ideas to try}}"
   },
   "usageGauge": {
     "window": {
@@ -573,6 +567,7 @@
     "balanceShortPaying": "Balance · paying",
     "balanceEmpty": "Balance empty",
     "balanceUseOff": "Balance use is off",
+    "balanceUnknown": "Couldn't check the balance",
     "useBalance": "Use balance",
     "noLimits": "No usage limits",
     "loading": "Loading usage",
@@ -584,7 +579,12 @@
       "limitSpent": "Your allowance is used up for now",
       "limitSpentAt": "Your allowance: more available at {time}",
       "planLimitSpent": "Your plan limit is used up for now",
-      "planLimitSpentAt": "Your plan limit: more available at {time}"
+      "planLimitSpentAt": "Your plan limit: more available at {time}",
+      "outsideFreeNamed": "{count, plural, one {{models} isn't} other {{models} aren't}} in the free allowance",
+      "outsidePlanNamed": "{count, plural, one {{models} isn't} other {{models} aren't}} in your {tier, select, plus {Plus plan} pro {Pro plan} other {plan}}",
+      "mixedFree": "{model} isn't in the free allowance, so the balance pays for it",
+      "mixedPlan": "{model} isn't in your plan, so the balance pays for it",
+      "mixedBlocked": "{model} can't run: the balance can't pay for it"
     },
     "pausedUntil": "Tasks pause until {time}.",
     "paused": "Tasks are paused for now.",
@@ -593,7 +593,9 @@
       "plan": "{tier, select, plus {Your Plus plan} pro {Your Pro plan} other {Your plan}}",
       "free": "Your Free allowance",
       "balance": "Your balance",
-      "orgBalance": "Your organization's balance"
+      "orgBalance": "Your organization's balance",
+      "freeAndBalance": "Your Free allowance and balance",
+      "planAndBalance": "{tier, select, plus {Your Plus plan} pro {Your Pro plan} other {Your plan}} and balance"
     },
     "balance": "Balance",
     "askOwner": "Ask an admin of your organization to add funds.",
@@ -605,6 +607,9 @@
       "title": "Couldn't load usage",
       "body": "Usage shows again once it can be read.",
       "tryAgain": "Try again"
-    }
+    },
+    "mixedBlockedNote": "{model} can't run until funds are added. You can still use {other} separately.",
+    "mixedBlockedBalanceOffNote": "{model} can't run while balance use is off. You can still use {other} separately.",
+    "addFunds": "Add funds"
   }
 }

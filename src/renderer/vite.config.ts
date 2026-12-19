@@ -194,9 +194,12 @@ export default defineConfig(({ mode, command }) => ({
       IS_WEB ? '../../dist/renderer-web' : '../../dist/renderer',
     ),
     emptyOutDir: true,
+    // The desktop build has two pages: the app (index.html) and the "Talk to
+    // your Mac" widget (computer-widget.html), which main opens in a window
+    // of its own beside the app's.
     rollupOptions: IS_WEB
       ? { input: path.resolve(__dirname, WEB_ENTRY) }
-      : undefined,
+      : { input: { index: path.resolve(__dirname, 'index.html'), 'computer-widget': path.resolve(__dirname, 'computer-widget.html') } },
   },
   server: {
     port: VITE_PORT,

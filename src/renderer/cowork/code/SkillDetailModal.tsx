@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { useTranslation } from '../../lib/i18n';
+import i18n, { useTranslation } from '../../lib/i18n';
 import { MarkdownContent } from '../components/markdown/MarkdownContent';
 import Ico from '../components/Icons';
 import Alert from '../components/ui/Alert';
@@ -47,18 +47,22 @@ export function SkillDetailModal({
   const { t } = useTranslation('code');
   const [document, setDocument] = useState<SkillLibraryDocument | null>(null);
   const [requestedFile, setRequestedFile] = useState<{ itemId: string; path?: string } | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!!item);
   const [error, setError] = useState('');
   const [showSource, setShowSource] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
   const requestId = useRef(0);
   const selectedPath = item && requestedFile?.itemId === item.id ? requestedFile.path : undefined;
 
+  const [seen, setSeen] = useState({ item, retryToken, selectedPath });
+  if (seen.item !== item || seen.retryToken !== retryToken || seen.selectedPath !== selectedPath) {
+    setSeen({ item, retryToken, selectedPath });
+    if (item) { setLoading(true); setError(''); }
+    if (seen.item?.id !== item?.id) setShowSource(false);
+  }
   useEffect(() => {
     if (!item) return undefined;
     const currentRequest = ++requestId.current;
-    setLoading(true);
-    setError('');
     codingApi.skillDocument(item.id, selectedPath)
       .then((nextDocument) => {
         if (currentRequest === requestId.current) setDocument(nextDocument);
@@ -66,17 +70,13 @@ export function SkillDetailModal({
       .catch((reason) => {
         if (currentRequest !== requestId.current) return;
         setDocument(null);
-        setError(reason instanceof Error ? reason.message : t('skillDetail.loadFailed'));
+        setError(reason instanceof Error ? reason.message : i18n.t('skillDetail.loadFailed', { ns: 'code' }));
       })
       .finally(() => {
         if (currentRequest === requestId.current) setLoading(false);
       });
     return () => { requestId.current += 1; };
   }, [item, retryToken, selectedPath]);
-
-  useEffect(() => {
-    setShowSource(false);
-  }, [item?.id]);
 
   const parsed = useMemo(() => parseSkillContent(document?.content || ''), [document?.content]);
   const displayedDocument = document?.item.id === item?.id ? document : null;

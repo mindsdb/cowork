@@ -14,9 +14,10 @@ import { useConsoleLink } from '../../hooks/useConsoleLink';
 import { host } from '../../../platform/host';
 import { useUpgradeOffer } from '../../hooks/useUpgradeOffer';
 import { useAccountUser } from '../../hooks/useAccountUser';
-import { asksAdminForFunds, offersBilling } from '../../lib/billingLinks';
+import { asksAdminForFunds, mayTakeBillingAction, offersBilling } from '../../lib/billingLinks';
+import { displayModelLabel } from '../../lib/settingsTransform';
 import { PLATFORM_UI } from '../../../lib/deployment';
-import { useTranslation } from '../../../lib/i18n';
+import { currentLocale, useTranslation } from '../../../lib/i18n';
 
 const RING_R = 7;
 const RING_C = 2 * Math.PI * RING_R;
@@ -41,11 +42,17 @@ export function useUsageGauge() {
     providerType: ctx.gaugeProviderType ?? ctx.providerType,
     model: ctx.model ?? null,
     coveredByTier: ctx.coveredByTier ?? null,
+    viaRouter: ctx.viaRouter ?? false,
+    models: ctx.models ?? null,
   });
 }
 
 function useGaugeCopy() {
   const { t } = useTranslation('shell');
+  const modelLabels = useHubUsageContext()?.modelLabels;
+  // The names the model picker shows, joined as "A and B" in the current language.
+  const names = (ids) => new Intl.ListFormat(currentLocale(), { type: 'conjunction' })
+    .format((ids || []).filter(Boolean).map((id) => displayModelLabel(id, modelLabels)));
   const user = useAccountUser();
   const personal = user?.orgIsPersonal !== false;
   const left = (fraction) => (fraction <= 0 ? t('usageGauge.usedUp') : t('usageGauge.left', { percent: formatPercentShort(fraction) }));
@@ -59,9 +66,7 @@ function useGaugeCopy() {
     if (gauge.state === 'loading') return { title: t('usageGauge.loading'), sub: '' };
     if (gauge.state === 'error') return { title: t('usageGauge.error.title'), sub: '' };
     // Nothing can pay for the next task: say so, never "paying from your balance".
-    if (gauge.willStop && (gauge.reason === 'outside_plan' || gauge.reason === 'no_allowance')) {
-      return { title: t(gauge.balanceUseOff ? 'usageGauge.balanceUseOff' : 'usageGauge.balanceEmpty'), sub: reasonLine(gauge) };
-    }
+    if (gauge.willStop && gauge.reason !== 'limit_spent') return { title: cantPayTitle(gauge), sub: reasonLine(gauge) };
     if (gauge.balancePays || gauge.mode === 'balance') {
       const usd = amount(gauge);
       return {
@@ -71,14 +76,29 @@ function useGaugeCopy() {
       };
     }
     if (!gauge.tightest) return { title: t('usageGauge.noLimits'), sub: '' };
+    if (gauge.mixed && !gauge.willStop) {
+      return { title: t('usageGauge.limitLeft', { window: windowName(gauge.tightest.window), left: left(gauge.tightest.fractionLeft) }), sub: mixedLine(gauge) };
+    }
     return {
       title: t('usageGauge.limitLeft', { window: windowName(gauge.tightest.window), left: left(gauge.tightest.fractionLeft) }),
       sub: gauge.showTime ? t('usageGauge.moreAvailableAt', { time: gauge.time }) : '',
     };
   };
+  /* Only the balance could pay, and it doesn't: why, or that it isn't known. */
+  function cantPayTitle(gauge) {
+    if (gauge.balanceUnknown) return t('usageGauge.balanceUnknown');
+    return t(gauge.balanceUseOff ? 'usageGauge.balanceUseOff' : 'usageGauge.balanceEmpty');
+  }
   function reasonLine(gauge) {
     if (gauge.reason === 'no_allowance') return t('usageGauge.reason.noAllowance');
-    if (gauge.reason === 'outside_plan') return t(gauge.tier === 'free' ? 'usageGauge.reason.outsideFree' : 'usageGauge.reason.outsidePlan');
+    if (gauge.reason === 'outside_plan') {
+      const models = names(gauge.paidModels);
+      if (!models) return t(gauge.tier === 'free' ? 'usageGauge.reason.outsideFree' : 'usageGauge.reason.outsidePlan');
+      const count = gauge.paidModels.filter(Boolean).length;
+      return gauge.tier === 'free'
+        ? t('usageGauge.reason.outsideFreeNamed', { models, count })
+        : t('usageGauge.reason.outsidePlanNamed', { models, count, tier: gauge.tier });
+    }
     if (gauge.reason === 'limit_spent') {
       // Free keeps the allowance's name even when auth sends it windows.
       const plan = gauge.tier !== 'free';
@@ -87,11 +107,22 @@ function useGaugeCopy() {
     }
     return '';
   }
-  return { t, left, windowName, summary, reasonLine, amount, showsMoney };
+  /* A mixed run: which model the balance pays for, or that it can't run. */
+  function mixedLine(gauge) {
+    const model = names(gauge.paidModels);
+    if (gauge.mixedBlocked) return t('usageGauge.reason.mixedBlocked', { model });
+    // Unknown whether the balance can pay: say only that the plan doesn't cover it.
+    if (gauge.balanceUnknown) {
+      return reasonLine({ ...gauge, reason: 'outside_plan' });
+    }
+    return t(gauge.tier === 'free' ? 'usageGauge.reason.mixedFree' : 'usageGauge.reason.mixedPlan', { model });
+  }
+  return { t, left, windowName, summary, cantPayTitle, reasonLine, mixedLine, names, amount, showsMoney };
 }
 
 /* The icon: the tighter limit as a ring, with a "$" badge while the balance
-   pays; the coin alone for an account with no limits to draw. */
+   pays for some of the run; the coin alone when no limit applies to it (no
+   allowance, or a model outside the plan). */
 function GaugeIcon({ gauge }) {
   if (gauge.state === 'error') {
     return <span className="usage-gauge__coin is-error" aria-hidden="true">!</span>;
@@ -103,7 +134,7 @@ function GaugeIcon({ gauge }) {
       </svg>
     );
   }
-  if (gauge.mode === 'balance') {
+  if (gauge.mode === 'balance' || gauge.reason === 'outside_plan') {
     return <span className={`usage-gauge__coin is-${gauge.tone}`} aria-hidden="true">$</span>;
   }
   const fraction = gauge.tightest ? gauge.tightest.fractionLeft : 1;
@@ -132,7 +163,7 @@ function GaugeIcon({ gauge }) {
           transform="rotate(-90 10 10)"
         />
       </svg>
-      {gauge.balancePays && <span className={`usage-gauge__badge is-${gauge.tone}`}>$</span>}
+      {(gauge.balancePays || gauge.mixed) && <span className={`usage-gauge__badge is-${gauge.badgeTone}`}>$</span>}
     </span>
   );
 }
@@ -180,12 +211,18 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
   const offerTier = upgrade.tier && upgrade.canOffer(upgrade.tier) ? upgrade.tier : null;
   const consoleLink = useConsoleLink();
 
+  const outside = gauge.reason === 'outside_plan';
+  // Nothing can run the next task, or one side of a comparison.
+  const stops = gauge.willStop || gauge.mixedBlocked;
   let source;
-  if (gauge.source === 'balance') source = t(personal ? 'usageGauge.source.balance' : 'usageGauge.source.orgBalance');
+  if (gauge.willStop && (outside || (gauge.mode === 'balance' && gauge.balanceUnknown))) source = copy.cantPayTitle(gauge);
+  else if (gauge.source === 'mixed') source = t(gauge.tier === 'free' ? 'usageGauge.source.freeAndBalance' : 'usageGauge.source.planAndBalance', { tier: gauge.tier });
+  else if (gauge.source === 'balance') source = t(personal ? 'usageGauge.source.balance' : 'usageGauge.source.orgBalance');
   else if (gauge.source === 'plan') source = t('usageGauge.source.plan', { tier: gauge.tier });
   else source = t('usageGauge.source.free');
   let sourceSub = '';
-  if (gauge.balancePays || gauge.mode === 'balance') sourceSub = copy.reasonLine(gauge);
+  if (gauge.mixed && gauge.reason === null) sourceSub = copy.mixedLine(gauge);
+  else if (gauge.balancePays || gauge.mode === 'balance') sourceSub = copy.reasonLine(gauge);
   else if (gauge.willStop && gauge.reason === 'limit_spent') {
     sourceSub = gauge.time ? t('usageGauge.pausedUntil', { time: gauge.time }) : t('usageGauge.paused');
   } else if (gauge.willStop) sourceSub = copy.reasonLine(gauge);
@@ -199,7 +236,9 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
     upgrade.open(offerTier, 'usage_panel');
   };
   // The setting that would let the balance take over (ENG-4707); a team member asks an owner instead.
-  const offerBalanceUse = gauge.willStop && gauge.balanceUseOff && copy.showsMoney && (personal || billingOwner);
+  const offerBalanceUse = stops && gauge.balanceUseOff && copy.showsMoney && (personal || billingOwner);
+  // Money is what's missing: the shortcut to add it, for anyone allowed to.
+  const offerAddFunds = stops && gauge.cantPayKnown && !gauge.balanceUseOff && copy.showsMoney && !asksAdmin && mayTakeBillingAction(hubRead, 'addFunds');
   /* Who is asked to have someone else act. With balance use off (ENG-4707),
      money alone won't help: anyone but the plan's owner asks an owner to turn
      it on. Otherwise a member who can't add funds asks an admin to. */
@@ -208,6 +247,11 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
       ? (gauge.balance?.empty && asksAdmin ? 'usageGauge.askOwnerBalanceUseFunds' : 'usageGauge.askOwnerBalanceUse')
       : null)
     : (asksAdmin ? 'usageGauge.askOwner' : null);
+  const addFunds = () => {
+    trackUsagePanelAction('add_funds', gauge.tier);
+    trackBillingOpened('usage_panel');
+    host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner: billingOwner })));
+  };
   const turnOnBalanceUse = () => {
     trackBillingOpened('balance_use_off');
     host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.turnOnBalanceUse, { isBillingOwner: billingOwner })));
@@ -220,8 +264,8 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
         <Title className="m-0 mt-0.5 text-[13.5px] font-semibold text-ink">{source}</Title>
         {sourceSub && <div className="mt-0.5 text-[12px] text-ink-3">{sourceSub}</div>}
       </div>
-      {gauge.limits.length > 0 && (
-        <div className={`px-4 py-3 flex flex-col gap-3${gauge.reason === 'outside_plan' ? ' opacity-60' : ''}`}>
+      {gauge.limits.length > 0 && !outside && (
+        <div className="px-4 py-3 flex flex-col gap-3">
           {gauge.limits.map((limit) => (
             <LimitRow key={limit.window} limit={limit} gauge={gauge} copy={copy} />
           ))}
@@ -230,7 +274,12 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
           )}
         </div>
       )}
-      {gauge.willStop && copy.showsMoney && askLine && (
+      {gauge.mixedBlocked && copy.showsMoney && (
+        <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-danger-bg text-danger-text text-[12px] leading-[1.45]">
+          {t(gauge.balanceUseOff ? 'usageGauge.mixedBlockedBalanceOffNote' : 'usageGauge.mixedBlockedNote', { model: copy.names(gauge.paidModels), other: copy.names(gauge.coveredModels) })}
+        </div>
+      )}
+      {stops && gauge.cantPayKnown && copy.showsMoney && askLine && (
         <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-warning-bg text-warning-text text-[12px] leading-[1.45]">
           {t(askLine)}
         </div>
@@ -238,7 +287,7 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
       {gauge.balance && copy.showsMoney && (
         <div className="px-4 py-2.5 flex justify-between items-baseline border-t border-b-0 border-x-0 border-solid border-line text-[13px]">
           <span className="text-ink">{t('usageGauge.balance')}</span>
-          <span className={`tabular-nums font-medium ${(gauge.balancePays && gauge.tone === 'danger') || (gauge.willStop && gauge.balance.empty) ? 'text-danger' : gauge.balancePays && gauge.tone === 'warn' ? 'text-warning-text' : 'text-ink'}`}>
+          <span className={`tabular-nums font-medium ${(gauge.balancePays && gauge.tone === 'danger') || (stops && gauge.balance.empty) ? 'text-danger' : gauge.balancePays && gauge.tone === 'warn' ? 'text-warning-text' : 'text-ink'}`}>
             {formatUsd(gauge.balance.usd)}
           </span>
         </div>
@@ -247,10 +296,13 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
         {offerBalanceUse && (
           <Button size="sm" variant="primary" onClick={turnOnBalanceUse}>{t('usageGauge.useBalance')}</Button>
         )}
+        {offerAddFunds && (
+          <Button size="sm" variant="primary" onClick={addFunds}>{t('usageGauge.addFunds')}</Button>
+        )}
         {offerTier && (
           <Button size="sm" variant="subtle" onClick={buy}>{t('usageGauge.upgrade', { tier: offerTier })}</Button>
         )}
-        <Button size="sm" variant={offerTier || offerBalanceUse ? 'default' : 'primary'} onClick={manage}>{t('usageGauge.manage')}</Button>
+        <Button size="sm" variant={offerTier || offerBalanceUse || offerAddFunds ? 'default' : 'primary'} onClick={manage}>{t('usageGauge.manage')}</Button>
       </div>
     </div>
   );
@@ -372,7 +424,7 @@ export function UsageGaugeBar({ onManage }) {
   const title = gauge.state === 'ready' && gauge.balancePays
     ? (usd ? copy.t('usageGauge.balanceShort', { usd }) : copy.t('usageGauge.balanceShortPaying'))
     : fullTitle;
-  const showMeter = gauge.state === 'ready' && gauge.mode === 'limits' && !!gauge.tightest;
+  const showMeter = gauge.state === 'ready' && gauge.mode === 'limits' && !!gauge.tightest && gauge.reason !== 'outside_plan';
   const tone = gauge.balancePays ? gauge.limitTone : gauge.tone;
   return (
     <div className="px-2 pb-1">
@@ -390,7 +442,7 @@ export function UsageGaugeBar({ onManage }) {
           >
             <span className="flex justify-between items-center gap-2 w-full text-[12px]">
               <span className="text-ink-2 font-medium truncate">{title}</span>
-              {gauge.balancePays && <span className={`usage-gauge__badge is-inline is-${gauge.tone}`} aria-hidden="true">$</span>}
+              {(gauge.balancePays || gauge.mixed) && <span className={`usage-gauge__badge is-inline is-${gauge.badgeTone}`} aria-hidden="true">$</span>}
             </span>
             {showMeter && (
               <Meter

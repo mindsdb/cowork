@@ -70,7 +70,11 @@ vi.mock('../../lib/artifactCheck', async (importOriginal) => ({
   ...(await importOriginal()),
   answerArtifactCheck: vi.fn(async () => true),
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 vi.mock('../../lib/artifactWorkspaceApi', () => workspaceApi);
 vi.mock('../../../platform/host', () => ({
@@ -98,7 +102,7 @@ vi.mock('./publish/usePublish', () => ({
     refresh: publishMock.refresh,
   }),
 }));
-vi.mock('./publish/PublishMenu', () => ({ PublishMenu: () => null }));
+vi.mock('../share/ArtifactShareButton', () => ({ ArtifactShareButton: () => null, SharedArtifactButton: () => null }));
 vi.mock('./comments', () => ({
   useArtifactComments: () => ({
     threads: [], viewer: null, unreadCount: 0,
@@ -328,7 +332,7 @@ describe('ArtifactViewer: a quick edit to a published artifact', () => {
       const view = renderInChat([]);
       await screen.findByTitle('Launch brief');
       ask('Add Q3 sales');
-      await within(thread()).findByText('Sent to the chat.');
+      await within(thread()).findByText('Working on it…');
 
       view.update([user, { role: '_streaming', content: 'Working', steps: [] }]);
       view.update([user, { role: 'assistant', content: 'Added a Q3 column.' }]);

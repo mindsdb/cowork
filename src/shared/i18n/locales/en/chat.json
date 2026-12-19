@@ -22,19 +22,22 @@
       "copyResponse": "Copy response",
       "agentFallback": "Agent",
       "submittedData": "Submitted data",
-      "plan": "Plan"
+      "deckCopyPptx": "Make an editable PowerPoint copy of this deck.",
+      "deckCopyGoogleSlides": "Make a Google Slides copy of this deck.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} routed this reply to {model}",
+      "servedModelAlso": "Also used: {models}"
     },
     "incomplete": {
-      "spendCeiling": "Stopped early: this task reached its token budget.",
-      "roundCap": "Stopped early: this task reached its step limit.",
-      "handbackBudget": "Stopped early: automatic continuations ran out before the task was done.",
-      "handbackVerifierFailure": "Stopped early: the agent couldn't confirm the task was done.",
-      "handbackStuck": "Stopped early: the agent judged the task stuck.",
-      "retryExhausted": "Stopped early: the task kept failing.",
+      "spendCeiling": "Stopped at this task's token limit. Reply “keep going” to pick up where it left off.",
+      "roundCap": "Stopped at this task's step limit. Reply “keep going” to pick up where it left off.",
+      "timeLimit": "Stopped at this task's time limit. Reply “keep going” to pick up where it left off.",
+      "taskRefused": "The assistant declined this task.",
+      "partialRefusal": "The assistant completed part of this task and declined the rest.",
       "questionUnanswered": "Stopped early: a question went unanswered.",
-      "contentFilter": "Stopped early: the model's content filter blocked a reply.",
-      "userStopped": "Stopped.",
-      "fallback": "Stopped before it finished."
+      "contentFilter": "The model's safety filter blocked part of this reply. Try rephrasing the request.",
+      "userStopped": "Stopped."
     },
     "figureFile": {
       "attachedFile": "Attached file",
@@ -288,7 +291,15 @@
       "makePage": "Turn it into a page",
       "schedule": "Run this on a schedule",
       "scheduled": "Scheduled “{title}”",
-      "scheduledDone": "Scheduled ✓"
+      "scheduledDone": "Scheduled ✓",
+      "keepUpdated": "Keep it updated every Monday",
+      "anotherTopic": "Make one about something else",
+      "forWhatISell": "Do this for what I sell",
+      "forMyProduct": "Write one for my product",
+      "withMyEmail": "Do this with my email",
+      "saveDrafts": "Save these as drafts in my email",
+      "newLeads": "Add new ones every weekday",
+      "followUpsWeekdays": "Check for these every weekday morning"
     }
   },
   "composer": {
@@ -297,6 +308,7 @@
     "attachment": {
       "connector": "Connector",
       "image": "Image",
+      "imageRef": "image {n}",
       "file": "File",
       "queued": "Queued",
       "remove": "Remove attachment"
@@ -350,7 +362,8 @@
       "noConnectors": "No connectors yet. Add one in {link}.",
       "connectAppsAndData": "Connect Apps and Data",
       "enableConnector": "Enable {name} for this chat",
-      "disableConnector": "Disable {name} for this chat"
+      "disableConnector": "Disable {name} for this chat",
+      "sharedWithYou": "Shared with you"
     },
     "stop": "Stop generation",
     "send": "Send",
@@ -371,6 +384,7 @@
   },
   "askUser": {
     "announcement": "The agent is asking a question",
+    "needsAnswer": "Needs your answer",
     "hintCustom": "…or type your own answer below.",
     "hintSelectOnly": "Pick an option above — a typed reply won't be accepted. Skip to type something else.",
     "skip": "Skip",
@@ -606,6 +620,54 @@
         }
       }
     },
+    "reports": {
+      "pillLabel": "Reports",
+      "chipLabel": "Reports",
+      "placeholder": "What do you want to report on?",
+      "summary": "Answers, reports and dashboards you can share by link and keep up to date.",
+      "samples": {
+        "0": "A report that updates itself",
+        "1": "Find out why sales fell",
+        "2": "Track monthly KPIs across departments",
+        "3": "Compare this month's sales with last month's",
+        "4": "Build a marketing dashboard with filters"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "See a report that updates itself"
+        },
+        "analyze": {
+          "heading": "See what your data could tell you"
+        },
+        "dashboard": {
+          "heading": "See a dashboard built in a minute"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "Email",
+      "chipLabel": "Email",
+      "placeholder": "Who are you writing to, and why?",
+      "summary": "Campaigns, first emails and follow-ups, ready for you to send.",
+      "samples": {
+        "0": "Find new leads and write the first email",
+        "1": "Write a product launch in four emails",
+        "2": "Find the emails nobody answered",
+        "3": "Research a prospect and draft outreach",
+        "4": "Build a ranked lead list"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "See your next customers found for you"
+        },
+        "marketing": {
+          "heading": "See a whole email campaign written for you"
+        },
+        "follow-ups": {
+          "heading": "See which emails need a follow-up"
+        }
+      }
+    },
     "website": {
       "pillLabel": "Build website",
       "chipLabel": "Website",
@@ -704,6 +766,8 @@
       "placeholder": "Pick an example, or describe your own task"
     },
     "samplePrompts": "Sample prompts",
+    "startNew": "Start something new",
+    "allActions": "All actions",
     "pillsAriaLabel": "Task types",
     "own-work": {
       "chipLabel": "Your work",
@@ -875,10 +939,16 @@
     "noMicrophone": "No microphone found.",
     "couldNotStart": "Couldn't start the voice call.",
     "endedReason": "The call ended ({reason}).",
+    "endedZdr": "The call ended because zero data retention is on.",
     "needsCredits": "You need to add credits to your account to use voice mode.",
     "needsCreditsMobile": "Voice mode needs credits on your account.",
     "addCredits": "Add credits",
-    "askAdmin": "Ask an admin of your organization to add funds."
+    "askAdmin": "Ask an admin of your organization to add funds.",
+    "stop": "Stop",
+    "stopListening": "Stop listening and end the call",
+    "tapForUpdate": "Tap for a spoken update",
+    "activityStep": "Now: {step}",
+    "activityRequest": "On it: {request}"
   },
   "connectorDraft": {
     "notSaved": "Connector template · not saved",

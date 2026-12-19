@@ -14,7 +14,7 @@
 // The cancel action skips the staging step; we just send a
 // continuation that says "user cancelled".
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Ico from '../Icons';
 import { Alert, Button, Tooltip } from '../ui';
 import { ConnectorTestPrompt } from './ConnectorTestPrompt';
@@ -58,11 +58,12 @@ function getOAuthMethod(spec, methodId) {
   return (Array.isArray(spec?.methods) ? spec.methods.find((m) => m.id === methodId) : null) || null;
 }
 
-const FONT_BODY = 'var(--font-body)';
-
 export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNavigateToConnectors, onClose, highlighted = false, onUseBrowser }) {
   const { t } = useTranslation('library');
-  const [spec, setSpec] = useState(() => getForm(conversationId));
+  const spec = useSyncExternalStore(
+    useCallback((onChange) => subscribe(conversationId, onChange), [conversationId]),
+    () => getForm(conversationId),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const errorRef = useRef(null);
@@ -83,7 +84,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
   // same chat) should re-trigger the appearance, but a patch into
   // the same form_id should NOT — it'd be jarring to re-fade on
   // every status update.
-  const animatedFormIdRef = useRef(null);
+  const [animatedFormId, setAnimatedFormId] = useState(null);
   const oauthPollRef = useRef(null);
   const [appearKey, setAppearKey] = useState(0);
   // Status toast: shown when spec.status_text is set; user can
@@ -92,14 +93,15 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
   // re-shows the toast with the new content. Tracked here rather
   // than on the spec so server-side updates don't have to know
   // anything about UI dismissal state.
-  const [dismissedStatus, setDismissedStatus] = useState(null);
+  const [, setDismissedStatus] = useState(null);
   // Active method for the panel chrome — when set (and not on the
   // success screen), the header bar becomes the "← Back to options ·
   // <method>" breadcrumb. Source of truth lives in formStore so
   // DataVaultForm can write it (on pick) and the panel can clear it
   // (on "back").
-  const [activeMethodId, setActiveMethodId] = useState(
-    () => (conversationId ? getSelectedMethod(conversationId) : null)
+  const activeMethodId = useSyncExternalStore(
+    useCallback((onChange) => subscribeSelectedMethod(conversationId, onChange), [conversationId]),
+    () => (conversationId ? getSelectedMethod(conversationId) : null),
   );
   // Generic "name this connection" label — submitted as `user_label`
   // alongside whatever per-connector fields the form collects.
@@ -114,59 +116,44 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
   // connection's value was. Reset explicitly whenever the underlying
   // connection identity changes (mirrors how `spec._existing_name` already
   // identifies "which connection is this panel for").
-  useEffect(() => {
+  const existingName = spec?._existing_name;
+  const [labelledFor, setLabelledFor] = useState(existingName);
+  if (labelledFor !== existingName) {
+    setLabelledFor(existingName);
     setUserLabel(spec?.user_label || '');
-  }, [spec?._existing_name]);
+  }
 
   // After a successful save, prefer the authoritative label the server
   // resolved (may differ from what was typed — e.g. de-duplicated with a
   // " 2" suffix, or a computed default when none was typed) over the
   // locally-typed value. Only overwrites when the store actually carries
   // one; no-op until whatever patched the form in also threads it through.
-  useEffect(() => {
-    if (spec?._is_success && spec?.user_label) {
-      setUserLabel(spec.user_label);
-    }
-  }, [spec?._is_success, spec?.user_label]);
-
-  useEffect(() => {
-    setSpec(getForm(conversationId));
-    return subscribe(conversationId, (next) => setSpec(next));
-  }, [conversationId]);
+  const savedLabel = spec?._is_success && spec?.user_label ? spec.user_label : '';
+  const [adoptedLabel, setAdoptedLabel] = useState(savedLabel);
+  if (adoptedLabel !== savedLabel) {
+    setAdoptedLabel(savedLabel);
+    if (savedLabel) setUserLabel(savedLabel);
+  }
 
   // A custom connector's test waiting on the user. Read from its own store,
   // never from the spec, so no key the model writes can show these buttons.
-  const [pendingTest, setPendingTestState] = useState(() => getPendingTest(conversationId));
+  const pendingTest = useSyncExternalStore(
+    useCallback((onChange) => subscribePendingTest(conversationId, onChange), [conversationId]),
+    () => getPendingTest(conversationId),
+  );
   const [testBusy, setTestBusy] = useState(false);
   const [testError, setTestError] = useState('');
-  useEffect(() => {
-    setPendingTestState(getPendingTest(conversationId));
-    return subscribePendingTest(conversationId, (next) => { setPendingTestState(next); setTestError(''); });
-  }, [conversationId]);
+  useEffect(() => subscribePendingTest(conversationId, () => setTestError('')), [conversationId]);
 
-  useEffect(() => {
-    if (!conversationId) return undefined;
-    setActiveMethodId(getSelectedMethod(conversationId));
-    return subscribeSelectedMethod(conversationId, (mid) => {
-      setActiveMethodId(mid || null);
-    });
-  }, [conversationId]);
-
-  useEffect(() => {
-    const fid = spec?.form_id || null;
-    if (fid && fid !== animatedFormIdRef.current) {
-      animatedFormIdRef.current = fid;
-      // Bump key to remount the wrapper so the CSS animation re-fires.
-      setAppearKey((k) => k + 1);
-      // Reset dismissal state when a NEW form arrives — old
-      // dismissal isn't relevant to a fresh connection attempt.
-      setDismissedStatus(null);
-    }
-    if (!fid) {
-      animatedFormIdRef.current = null;
-      setDismissedStatus(null);
-    }
-  }, [spec?.form_id]);
+  const fid = spec?.form_id || null;
+  if (fid !== animatedFormId) {
+    setAnimatedFormId(fid);
+    // Bump key to remount the wrapper so the CSS animation re-fires.
+    if (fid) setAppearKey((k) => k + 1);
+    // Reset dismissal state when a NEW form arrives, or the form goes: old
+    // dismissal isn't relevant to a fresh connection attempt.
+    setDismissedStatus(null);
+  }
 
   // Status toast disabled — LLM feedback should land in the chat
   // only, not duplicated inside the form panel. The chat already
@@ -492,7 +479,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         // blockers. We point it at about:blank now and redirect it to
         // the real auth URL once the server returns it. Falls back to
         // host.openExternal if the browser still blocked the popup.
-        let popup = null;
+        let popup;
         try { popup = window.open('', '_blank'); } catch { popup = null; }
         try {
           const started = await startConnectorOAuth(connectorId, {
@@ -806,7 +793,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         // Legacy fallback — used by any host that hasn't wired
         // onSubmit (older tests, embeds). Stages the values without
         // streaming and posts a recap message into chat.
-        const result = await submitDataVaultForm({
+        await submitDataVaultForm({
           formId: spec.form_id,
           conversationId,
           formSpec: spec,
@@ -817,7 +804,8 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         });
         onContinue?.(buildContinuation({
           spec, action: id, kind,
-          submissionId: result?.submission_id,
+          // The submissions endpoint streams and names no submission.
+          submissionId: undefined,
           skipped: skipped || [],
           fieldNames: Object.keys(values || {}),
         }));

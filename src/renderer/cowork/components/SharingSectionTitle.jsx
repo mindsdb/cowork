@@ -20,5 +20,3 @@ export function SharingSectionTitle({ section, className }) {
     </h2>
   );
 }
-
-export default SharingSectionTitle;

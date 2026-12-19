@@ -1373,6 +1373,7 @@
     },
     "inputAriaLabel": "Instrução de acompanhamento",
     "whenBuilding": "Ao construir:",
+    "pendingPermission": "Turno atual: {current} · Próximo turno: {next}",
     "permissionsLocked": "As permissões podem ser alteradas quando o turno atual terminar",
     "stopAriaLabel": "Parar o agente de código",
     "stop": "Parar",
@@ -1390,10 +1391,6 @@
     "steerAriaLabel": "Redirecionar com a instrução na fila {position}",
     "steer": "Redirecionar",
     "removeAriaLabel": "Remover a instrução na fila {position}"
-  },
-  "slashMenu": {
-    "ariaLabel": "Comandos de código",
-    "label": "Comandos"
   },
   "mentionMenu": {
     "ariaLabel": "Arquivos da tarefa",
@@ -1644,11 +1641,34 @@
     },
     "deny": "Negar",
     "alwaysAllow": "Sempre permitir",
-    "alwaysAllowTooltip": "Permitir isto agora e comandos semelhantes pelo resto desta tarefa",
+    "alwaysAllowTooltip": "Permitir isto agora e os comandos indicados abaixo pelo resto desta tarefa",
     "label": "Aprovação necessária",
     "kind": "Aprovação",
     "allowOnce": "Permitir uma vez",
-    "fallbackQuestion": "O agente precisa de aprovação"
+    "fallbackQuestion": "O agente precisa de aprovação",
+    "alwaysAllowKeeps": "Pelo resto desta tarefa, “Sempre permitir” permite todo comando que começa com:",
+    "confirm": "Clique de novo para permitir",
+    "warnings": {
+      "any_code": "Isso permite que o agente execute qualquer código, não só este comando.",
+      "editable_scripts": "Isso executa scripts que o agente pode editar, então ele pode executar qualquer código por meio deles."
+    },
+    "grant": {
+      "files": "Permitir grava estes arquivos:",
+      "change": {
+        "add": "Criar",
+        "update": "Editar",
+        "delete": "Excluir"
+      },
+      "writeRoot": "O Codex também pede para gravar em qualquer lugar desta pasta pelo resto da tarefa:",
+      "paths": "Permitir dá ao agente este acesso durante este turno:",
+      "access": {
+        "read": "Leitura",
+        "write": "Gravação",
+        "deny": "Sem acesso"
+      },
+      "network": "Acesso à rede",
+      "other": "Também concede isto, como o Codex enviou:"
+    }
   },
   "promptReferences": {
     "desktopOnly": "Anexos de arquivos locais estão disponíveis no app para desktop.",
@@ -1682,7 +1702,11 @@
       "noLocalCheckout": "{folder} não tem uma cópia local neste computador para trabalhar. Escolha Worktree.",
       "inPlaceUnsupportedPlatform": "Trabalhar na pasta original ainda não está disponível nesta plataforma. Escolha Worktree.",
       "inPlaceOtherComputer": "Tarefas em outro computador são executadas em uma worktree isolada. Escolha Worktree.",
-      "sharedRepository": "Duas pastas do projeto estão no mesmo repositório, então não podem trabalhar as duas diretamente na pasta. Escolha Worktree."
-    }
+      "sharedRepository": "Duas pastas do projeto estão no mesmo repositório, então não podem trabalhar as duas diretamente na pasta. Escolha Worktree.",
+      "gitUnavailable": "As tarefas de código no Windows exigem Git. Instale o Git para Windows e verifique novamente. Se você escolheu um local de instalação personalizado, adicione o Git ao PATH e reinicie o app."
+    },
+    "installGitWindows": "Instalar Git para Windows",
+    "checkAgain": "Verificar novamente",
+    "checkFailed": "Não foi possível verificar se o Git está disponível. Tente novamente."
   }
 }

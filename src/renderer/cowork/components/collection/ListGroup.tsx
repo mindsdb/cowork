@@ -11,7 +11,7 @@
 // Slots are the same as <ItemCard>'s; see itemParts.tsx.
 
 import { forwardRef } from 'react';
-import type { ComponentPropsWithoutRef, HTMLAttributes, ReactNode } from 'react';
+import type { ComponentPropsWithoutRef, ElementType, HTMLAttributes, ReactNode } from 'react';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/cn';
 import { Checkbox } from '../ui/Checkbox';
@@ -85,8 +85,8 @@ export const ListItem = forwardRef<HTMLElement, ListItemProps>(function ListItem
   as: As = 'div', leading, title, badges, description, meta, actions,
   onActivate, activateLabel, selected = false, select, busy = false, children, className, ...rest
 }, ref) {
-  // Polymorphic tag; `any` sidesteps ref typing across tags (as in ui/Card).
-  const Comp: any = As;
+  // Widened so JSX accepts the HTMLElement ref for whichever tag is chosen.
+  const Comp = As as ElementType;
   return (
     <Comp
       ref={ref}

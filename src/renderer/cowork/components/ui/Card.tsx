@@ -100,11 +100,7 @@ export const Card = forwardRef<HTMLElement, CardProps>(function Card({
   const classes = cardClasses({ interactive, selected, tinted, flat, variant, padding, className });
   const activation = cardActivationProps({ as: As, onActivate });
   const typeProp = As === 'button' ? { type: 'button' } : {};
-  // Polymorphic element — `any` sidesteps the well-known ref-typing friction
-  // of a dynamic component; runtime behaviour is unchanged.
-  // Polymorphic tag — typed `any` to sidestep the well-known polymorphic
-  // ref/props friction; runtime behaviour is unchanged.
-  const Comp: any = As;
+  const Comp: ElementType = As;
   return (
     <Comp ref={ref} className={classes} {...typeProp} {...activation} {...rest}>
       {children}
@@ -131,9 +127,7 @@ export const CardRow = forwardRef<HTMLElement, CardRowProps>(function CardRow({
   const classes = cn('card-row', selected && 'selected', className);
   const activation = cardActivationProps({ as: As, onActivate });
   const typeProp = As === 'button' ? { type: 'button' } : {};
-  // Polymorphic tag — typed `any` to sidestep the well-known polymorphic
-  // ref/props friction; runtime behaviour is unchanged.
-  const Comp: any = As;
+  const Comp: ElementType = As;
   return (
     <Comp ref={ref} className={classes} {...typeProp} {...activation} {...rest}>
       {children}

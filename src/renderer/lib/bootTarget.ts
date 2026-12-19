@@ -25,7 +25,7 @@ export interface BootDecision {
   draftLinks: boolean;
   /**
    * Whether the deployment lets an owner publish a public website. False when
-   * /health could not be read: the Share panel then hides the card.
+   * /health could not be read: the Share dialog then hides the card.
    */
   artifactWebsites: boolean;
   /**
@@ -108,10 +108,10 @@ export async function resolveBootTarget(
 ): Promise<BootDecision> {
   // Unknown until /health answers. Reported as null rather than false so the
   // caller can tell "standalone" apart from "could not find out".
-  let orgMode: boolean | null = null;
-  let liveApps = false;
-  let draftLinks = false;
-  let artifactWebsites = false;
+  let orgMode: boolean | null;
+  let liveApps: boolean;
+  let draftLinks: boolean;
+  let artifactWebsites: boolean;
   let docsEnabled: boolean | undefined;
   try {
     // readSettings() and checkConfigured() are independent, so run them

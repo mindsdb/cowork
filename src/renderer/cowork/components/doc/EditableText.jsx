@@ -8,6 +8,9 @@
 // reported as pending to the editor's save indicator (PendingEdits).
 // `onCommit` may return false to refuse a value (an emptied name): the field
 // keeps it while the person is in it and shows the last good value after.
+// `same(a, b)` says two values are one to the owner, which may store what was
+// typed in its own form ("1.0" as 1): that form coming back is not a change
+// from outside, so the text stays as typed.
 // `leaf` names the doc field it edits ('text', 'title') when it sits in the
 // canvas's editable root (editRoot.js): the root then hands it its keys, input
 // and paste, and says when the caret comes in and goes.
@@ -37,6 +40,7 @@ const EditableText = forwardRef(function EditableText(
     as: Tag = 'div',
     ariaLabel,
     singleLine = false,
+    same,
     dataBlock,
     leaf,
     aria,
@@ -105,14 +109,14 @@ const EditableText = forwardRef(function EditableText(
   }, []);
 
   useEffect(() => {
-    if (value === lastValue.current) return;
+    if (value === lastValue.current || same?.(value, lastValue.current)) return;
     const focused = hasCaret();
     if (dirty.current && focused) return; // their edit wins
     const offset = focused ? caretOffset(el.current) : null;
     write(value);
     lastValue.current = value;
     if (focused && offset != null) placeCaret(el.current, Math.min(offset, (el.current.textContent || '').length));
-  }, [value, write, hasCaret]);
+  }, [value, same, write, hasCaret, dirty]);
 
   useFlushOnUnmount(flush);
 
@@ -191,6 +195,7 @@ const EditableText = forwardRef(function EditableText(
       data-placeholder={placeholder}
       data-block={dataBlock}
       data-doc-leaf={leaf}
+      data-plain={plain || undefined}
       {...(inRoot ? {} : {
         onInput: editable ? own.input : undefined,
         onKeyDown: editable ? own.keyDown : undefined,

@@ -16,7 +16,10 @@ import { routesThroughProxy } from './loopback-proxy';
  * `localhost` at the server's port gets neither header.
  *
  * The bearer goes on every request to the local server from a frame the
- * document preview guard allows. The proof goes only on a fetch or
+ * document preview guard allows, and on a GET of the preview-asset route from
+ * a frame inside the project HTML preview frame: the server requires the
+ * bearer on every route, and that frame loads the previewed file and its
+ * relative assets from there. The proof goes only on a fetch or
  * XMLHttpRequest (Electron's `xhr` resource type) from the main window's own
  * top-level frame, and the listener removes any proof header every other
  * request to the local server carries. A frame inside the window, an image, a
@@ -183,6 +186,14 @@ export function gatesInOrder(first: RequestGate, second: RequestGate): RequestGa
   };
 }
 
+const PREVIEW_ASSET_PATH = '/api/v1/projects/preview-asset/';
+
+/* Whether the request reads the project preview-asset route. URL parsing has
+   already resolved any dot segments in the path. */
+function isPreviewAssetRead(method: string, url: URL): boolean {
+  return method === 'GET' && url.pathname.startsWith(PREVIEW_ASSET_PATH);
+}
+
 /* Removes the header under any capitalization the request used. */
 function removeHeader(headers: Record<string, string>, name: string): void {
   const lower = name.toLowerCase();
@@ -194,6 +205,7 @@ function removeHeader(headers: Record<string, string>, name: string): void {
 export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenListener {
   return (details, callback) => {
     const tokenAllowed = deps.guard.mayCarryServerToken(details.frame);
+    const previewAssetsOnly = !tokenAllowed && deps.guard.mayReadPreviewAssets(details.frame);
     const proofAllowed = tokenAllowed && isMainWindowFetch(details, deps.mainWindow);
     const forward = () => {
       try {
@@ -211,7 +223,7 @@ export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenL
           && deps.viteProxyPort === deps.serverPort();
         if (isDirectServerCall || isViteProxiedApiCall) {
           removeHeader(details.requestHeaders, WINDOW_PROOF_HEADER);
-          const token = tokenAllowed ? deps.token() : null;
+          const token = tokenAllowed || (previewAssetsOnly && isPreviewAssetRead(details.method, url)) ? deps.token() : null;
           if (token) {
             details.requestHeaders['Authorization'] = `Bearer ${token}`;
             const proof = proofAllowed ? deps.windowProof() : null;

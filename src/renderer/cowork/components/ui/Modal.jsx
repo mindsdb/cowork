@@ -126,6 +126,10 @@ export function Modal({
   // A dialog opened over another dialog gets no backdrop of its own (Base
   // UI's default), so the one under it stays as bright. This dims it too.
   backdropWhenNested = false,
+  // Where focus goes when the modal opens: Base UI's `initialFocus` (a ref,
+  // a function returning the element, or false). Omitted, the first focusable
+  // element gets it.
+  initialFocus,
   children,
 }) {
   const sz = SIZES[size] || SIZES.md;
@@ -192,7 +196,7 @@ export function Modal({
         <Dialog.Viewport
           style={{
             position: 'fixed', inset: 0, zIndex: z,
-            display: 'flex', alignItems: placement === 'top' || sheet ? 'flex-start' : 'center',
+            display: 'flex', alignItems: placement === 'top' || sheet ? 'flex-start' : placement === 'bottom' ? 'flex-end' : 'center',
             justifyContent: placement === 'left' ? 'flex-start' : placement === 'right' ? 'flex-end' : 'center',
             // `top`: command-palette anchoring, so the box grows downward as results arrive.
             ...(placement === 'top' ? { paddingTop: 'min(14vh, 120px)' } : {}),
@@ -205,6 +209,7 @@ export function Modal({
         >
           <Dialog.Popup
             ref={popupRef}
+            initialFocus={initialFocus}
             className={sheet ? `${FADE_POPUP} modal-sheet` : FADE_POPUP}
             aria-labelledby={labelledBy || undefined}
             aria-label={ariaLabel || undefined}
@@ -222,7 +227,7 @@ export function Modal({
                     ...(height ? { height } : { maxHeight: maxHeight || sz.maxHeight }),
                     background: 'var(--surface)',
                     border: '1px solid var(--line)',
-                    borderRadius: 14,
+                    borderRadius: placement === 'bottom' ? '18px 18px 0 0' : 14,
                     boxShadow: 'var(--sh-modal)',
                   }),
               display: 'flex', flexDirection: 'column',

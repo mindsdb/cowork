@@ -9,7 +9,7 @@ import { Command, CommandFooter, CommandGroup, CommandInput, CommandItem, Comman
 import { Modal } from './ui/Modal';
 import { productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
-import { useTranslation } from '../../lib/i18n';
+import i18n, { useTranslation } from '../../lib/i18n';
 
 const PRODUCT_NAME = productName(STOCK_PRODUCT_NAME);
 
@@ -61,7 +61,7 @@ export default function SearchModal({ open, onClose, onSearch, onSelect, recents
         const data = await onSearch(query);
         setResults(data.results || []);
       } catch (err) {
-        setError(err.message || t('search.failed'));
+        setError(err.message || i18n.t('search.failed', { ns: 'shell' }));
       } finally {
         setBusy(false);
       }

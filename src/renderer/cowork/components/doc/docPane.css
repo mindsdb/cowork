@@ -87,6 +87,15 @@
 .doc-workarea__main > .doc-comment-mode-switch { bottom: 12px; }
 .doc-body { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
 
+/* The page and its tabs in the doc's own theme (docThemeStyle.js): its colours,
+   font and width reach neither the header nor the bars above. */
+.doc-themed {
+  display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-family: var(--font-body);
+}
+
 .doc-banner {
   display: flex; align-items: center; gap: 10px;
   padding: 8px 16px;
@@ -106,8 +115,24 @@
 }
 .doc-banner--float.doc-banner--info { background: linear-gradient(var(--accent-bg), var(--accent-bg)), var(--surface); }
 
+/* The appearance settings never cover the whole page, as the other side panels
+   do in a small window: the page shows what they change. A narrow pane has no
+   room beside them, so they lie over its right side, and the page keeps its
+   layout under them. */
+.artifact-viewer-body > .artifact-side-panel[data-mode="appearance"] {
+  position: relative; inset: auto;
+  width: 342px; height: auto;
+  border-left: 1px solid var(--line);
+}
+.artifact-viewer-body[data-narrow] > .artifact-side-panel[data-mode="appearance"] {
+  position: absolute; inset: 0 0 0 auto;
+  width: min(342px, 100%);
+  box-shadow: 0 0 24px rgba(0, 0, 0, .14);
+}
+
 /* A narrow pane gives the page a narrower gutter. */
 .doc-root--narrow .doc-page { --doc-gutter: 48px; padding-top: 24px; }
+.doc-root--narrow .doc-tabstrip { --doc-gutter: 48px; }
 
 /* Loading and failing to load */
 .doc-state { flex: 1; display: grid; place-items: center; padding: 40px; color: var(--ink-3); font-size: var(--text-sm); text-align: center; }

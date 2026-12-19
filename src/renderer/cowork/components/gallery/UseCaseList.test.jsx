@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import GalleryColumn from './GalleryColumn';
-import { ALL_CATEGORIES, filterGallery, listUseCases } from './galleryFilter';
+import { ALL_CATEGORIES, filterGallery, listUseCases, sampleEntries } from './galleryFilter';
 import { readGalleryManifest } from './galleryManifest';
 import { TASK_MODES } from '../taskmodes/taskModes';
 
@@ -55,7 +55,7 @@ describe('listUseCases', () => {
     expect(withStarts).toEqual(['slides']);
     const items = listUseCases(manifest);
     expect(items.map((item) => item.mode.id)).toEqual(withStarts);
-    expect(items[0]).toEqual({ mode: mode('slides'), starts: 3, examples: 1 });
+    expect(items[0]).toEqual({ mode: mode('slides'), starts: 3, examples: 1, ideas: sampleEntries('slides', manifest).length });
   });
 
   it('lists a use case once it has ways to start of its own, after Slides as on Home', () => {
@@ -94,6 +94,26 @@ describe('The use case list in the gallery', () => {
   it('leaves out the finished examples part when the use case has none', () => {
     render(<GalleryColumn manifest={{ ...manifest, entries: manifest.entries.filter((e) => e.mode.id !== 'slides') }} onHide={vi.fn()} onStart={vi.fn()} onPickUseCase={vi.fn()} />);
     expect(rows()[0]).toHaveAccessibleName('Slides 3 ways to start');
+  });
+
+  it("counts the sample prompts of a use case shown through its examples, and leaves them out of Slides' line", () => {
+    const reports = mode('reports');
+    const kpi = {
+      id: 'track-monthly-kpis-across-departments', mode: 'visualization', title: 'Build a KPI dashboard', category: 'Presentations',
+      badge: 'Dashboard', thumbnail: '/gallery-examples/thumbs/k.webp', example: { src: '/gallery-examples/k.html' },
+    };
+    const withReport = readGalleryManifest({
+      version: 1, sections: [{ category: 'Presentations', line: '', ids: ['turn-a-report-into-a-presentation', kpi.id] }],
+      entries: [{
+        id: 'turn-a-report-into-a-presentation', mode: 'slides', title: 'Turn a report into a presentation', category: 'Presentations',
+        badge: 'Slides', thumbnail: '/gallery-examples/thumbs/r.webp', example: { src: '/gallery-examples/r.html' },
+      }, kpi],
+    }, 'https://console.example.test/gallery-examples/manifest.json');
+    render(<GalleryColumn manifest={withReport} onHide={vi.fn()} onStart={vi.fn()} onPickUseCase={vi.fn()} />);
+    const ideas = reports.samples.length - 1;
+    expect(ideas).toBeGreaterThan(1);
+    expect(within(list()).getByRole('button', { name: /^Reports/ })).toHaveAccessibleName(`Reports 1 finished example · ${ideas} ideas to try`);
+    expect(within(list()).getByRole('button', { name: /^Slides/ })).toHaveAccessibleName('Slides 3 ways to start · 1 finished example');
   });
 
   it('is not shown at all, heading included, when no use case has ways to start', () => {
