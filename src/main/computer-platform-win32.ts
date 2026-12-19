@@ -48,12 +48,18 @@ const SETTINGS_PAGES: Partial<Record<PrivacyPane, string>> = {
   microphone: 'ms-settings:privacy-microphone',
 };
 
-/** The contract's keys (a Mac's keyboard) as Windows presses them: cmd is
-    Ctrl, fn has no key, and a key named twice is pressed once. */
+/* The Windows key's names. The shared aliases read meta and super as a Mac's cmd. */
+const WIN_KEY = new Set(['win', 'windows', 'meta', 'super', 'lwin']);
+
+/** Keys as Windows presses them (contract v1.6, the set anton sends on
+    win32): modifiers ctrl, alt, shift and win; a stray cmd is Ctrl; fn has
+    no key; a key named twice is pressed once. `delete` and `del` are the
+    Delete key and `backspace` is Backspace there, which the helper reads. */
 export function windowsKeys(keys: readonly string[]): string[] {
   const out: string[] = [];
   for (const raw of keys) {
-    const k = normalizeKey(raw);
+    const lower = raw.trim().toLowerCase();
+    const k = WIN_KEY.has(lower) ? 'win' : normalizeKey(raw);
     if (k === 'fn') continue;
     const key = k === 'cmd' ? 'ctrl' : k;
     if (!out.includes(key)) out.push(key);
@@ -65,14 +71,15 @@ export function windowsKeys(keys: readonly string[]): string[] {
    be sent by an app anyway; it is refused so the answer says why. */
 const WINDOWS_REFUSED: ReadonlyArray<{ modifiers: readonly string[]; key: string }> = [
   { modifiers: ['ctrl', 'shift'], key: 'escape' },
-  { modifiers: ['ctrl', 'alt'], key: 'forwarddelete' },
+  { modifiers: ['ctrl', 'alt'], key: 'delete' },
+  { modifiers: ['win'], key: 'l' },
 ];
-/* Windows names for the Delete key (a Mac's "delete" is Backspace). */
-const FORWARD_DELETE = new Set(['forwarddelete', 'del']);
+/* Windows' names for the Delete key. */
+const DELETE_KEY = new Set(['delete', 'del', 'forwarddelete']);
 
 /** Whether Windows keys (after windowsKeys) hold one of Windows' refused chords. */
 export function windowsRefusesChord(keys: readonly string[]): boolean {
-  const all = new Set(keys.map(normalizeKey).map((k) => (FORWARD_DELETE.has(k) ? 'forwarddelete' : k)));
+  const all = new Set(windowsKeys(keys).map((k) => (DELETE_KEY.has(k) ? 'delete' : k)));
   return WINDOWS_REFUSED.some((chord) => all.has(chord.key) && chord.modifiers.every((m) => all.has(m)));
 }
 

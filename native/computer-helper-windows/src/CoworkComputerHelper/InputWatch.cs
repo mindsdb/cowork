@@ -68,7 +68,7 @@ sealed class InputWatch
         if (Down(0x11)) mods |= Keys.ModifierFlags["ctrl"];
         if (Down(0x10)) mods |= Keys.ModifierFlags["shift"];
         if (Down(0x12)) mods |= Keys.ModifierFlags["alt"];
-        if (Down(0x5B) || Down(0x5C)) mods |= Keys.ModifierFlags["cmd"];
+        if (Down(0x5B) || Down(0x5C)) mods |= Keys.ModifierFlags["win"];
         var talkHeld = tracker.Held;
         // The tap route: the hotkey couldn't be registered, so the keys are watched here.
         if (talkVia == "tap" && shortcut is { } s)

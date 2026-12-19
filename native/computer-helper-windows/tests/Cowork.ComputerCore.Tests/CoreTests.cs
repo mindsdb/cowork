@@ -232,8 +232,11 @@ public class KeyTests
         Assert.Equal("cmd", Keys.Normalize("Command"));
         Assert.Equal("alt", Keys.Normalize("⌥"));
         Assert.Equal("return", Keys.Normalize("Enter"));
-        Assert.Equal("delete", Keys.Normalize("backspace"));
-        Assert.Equal("forwarddelete", Keys.Normalize("del"));
+        // Windows' names, as anton sends them on win32: delete and del are Delete, backspace is Backspace.
+        Assert.Equal("backspace", Keys.Normalize("backspace"));
+        Assert.Equal("delete", Keys.Normalize("del"));
+        Assert.Equal("win", Keys.Normalize("Windows"));
+        Assert.Equal("win", Keys.Normalize("super"));
         Assert.Equal("power", Keys.Normalize("power"));
         Assert.Null(Keys.Normalize("hyper"));
         Assert.Null(Keys.Normalize(" "));
@@ -245,8 +248,11 @@ public class KeyTests
         Assert.Equal(0x41, Keys.Vk["a"]);
         Assert.Equal(0x30, Keys.Vk["0"]);
         Assert.Equal(0x0D, Keys.Vk["return"]);
-        Assert.Equal(0x08, Keys.Vk["delete"]);
+        Assert.Equal(0x2E, Keys.Vk["delete"]);
+        Assert.Equal(0x08, Keys.Vk["backspace"]);
         Assert.Equal(0x2E, Keys.Vk["forwarddelete"]);
+        Assert.Equal(0x5B, Keys.Vk["win"]);
+        Assert.True(Keys.IsModifier("win"));
         Assert.Equal(0x1B, Keys.Vk["escape"]);
         Assert.Equal(0x70, Keys.Vk["f1"]);
         Assert.Equal(0x7B, Keys.Vk["f12"]);
@@ -290,6 +296,9 @@ public class ChordTests
     public void RefusesWindowsSecurityAndTaskManagerChords()
     {
         Assert.True(ChordRefusal.IsRefused(["ctrl", "alt", "del"]));
+        Assert.True(ChordRefusal.IsRefused(["ctrl", "alt", "delete"]));
+        Assert.True(ChordRefusal.IsRefused(["win", "l"]));
+        Assert.True(ChordRefusal.IsRefused(["windows", "shift", "l"]));
         Assert.True(ChordRefusal.IsRefused(["cmd", "alt", "forwarddelete"]));
         Assert.True(ChordRefusal.IsRefused(["ctrl", "shift", "escape"]));
         Assert.True(ChordRefusal.IsRefused(["cmd", "shift", "esc"]));
@@ -303,7 +312,8 @@ public class ChordTests
         Assert.False(ChordRefusal.IsRefused(["cmd", "shift", "t"]));
         Assert.False(ChordRefusal.IsRefused(["cmd", "a"]));
         Assert.False(ChordRefusal.IsRefused(["alt", "shift", "q"]));
-        Assert.False(ChordRefusal.IsRefused(["ctrl", "alt", "delete"]));
+        Assert.False(ChordRefusal.IsRefused(["ctrl", "alt", "backspace"]));
+        Assert.False(ChordRefusal.IsRefused(["win", "e"]));
         Assert.False(ChordRefusal.IsRefused(["shift", "escape"]));
         Assert.False(ChordRefusal.IsRefused(["alt", "f4"]));
     }
@@ -312,6 +322,7 @@ public class ChordTests
     public void RefusesTypingWithCmdOrCtrlHeld()
     {
         Assert.True(ChordRefusal.TypingRefused(["cmd"]));
+        Assert.True(ChordRefusal.TypingRefused(["win"]));
         Assert.True(ChordRefusal.TypingRefused(["control"]));
         Assert.False(ChordRefusal.TypingRefused(["shift"]));
     }

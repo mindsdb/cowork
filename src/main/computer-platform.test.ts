@@ -71,17 +71,26 @@ describe('Windows keys', () => {
     [['fn', 'f5'], ['f5']],
     [['option', 'tab'], ['alt', 'tab']],
     [['Return'], ['return']],
+    [['win', 'e'], ['win', 'e']],
+    [['Windows', 'd'], ['win', 'd']],
+    [['super', 'r'], ['win', 'r']],
+    [['shift', 'delete'], ['shift', 'delete']],
+    [['backspace'], ['backspace']],
   ])('%j presses %j', (keys, expected) => {
     expect(windowsKeys(keys)).toEqual(expected);
   });
 
-  it('refuses Task Manager and Ctrl+Alt+Delete, on top of the contract', () => {
+  it('refuses Task Manager, Ctrl+Alt+Delete and Win+L, on top of the contract', () => {
     expect(windowsRefusesChord(['ctrl', 'shift', 'escape'])).toBe(true);
     expect(windowsRefusesChord(windowsKeys(['cmd', 'shift', 'esc']))).toBe(true);
     expect(windowsRefusesChord(['ctrl', 'alt', 'del'])).toBe(true);
     expect(windowsRefusesChord(['ctrl', 'alt', 'forwarddelete'])).toBe(true);
-    // A Mac's "delete" is Backspace: Ctrl+Alt+Backspace is nothing special.
-    expect(windowsRefusesChord(['ctrl', 'alt', 'delete'])).toBe(false);
+    // On Windows "delete" is the Delete key (anton's win32 names); Backspace is nothing special.
+    expect(windowsRefusesChord(['ctrl', 'alt', 'delete'])).toBe(true);
+    expect(windowsRefusesChord(['ctrl', 'alt', 'backspace'])).toBe(false);
+    expect(windowsRefusesChord(['win', 'l'])).toBe(true);
+    expect(windowsRefusesChord(['windows', 'shift', 'l'])).toBe(true);
+    expect(windowsRefusesChord(['win', 'e'])).toBe(false);
     expect(windowsRefusesChord(['ctrl', 'escape'])).toBe(false);
     expect(windowsRefusesChord(['ctrl', 'l'])).toBe(false);
     // The contract's refusals still run first, on its own names.
