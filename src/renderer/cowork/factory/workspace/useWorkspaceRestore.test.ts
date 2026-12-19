@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { savedWorkspace, type SavedWorkspace } from '../../../../shared/factory-workspace';
+import type { FactoryStateInclude } from '../../../../shared/factory-contract';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { initialWorkspace, workspaceReducer } from './workspaceModel';
 import { useRestoredPanes } from './useRestoredPanes';
@@ -76,7 +77,7 @@ it('reads no saved file as no panes restored', async () => {
 it('holds the restore toast while the saved layout loads, then counts its panes and the terminal tabs once', async () => {
   const reply = pending<Read>();
   host.read.mockReturnValue(reply.promise);
-  const inbox = { load: { snapshot: { work_items: [{ id: '12' }] }, stale: false, failed: false, loading: false } } as FactoryInbox;
+  const inbox = { load: { snapshot: { work_items: [{ id: '12' }], left_out: [] as readonly FactoryStateInclude[] }, stale: false, failed: false, loading: false } } as FactoryInbox;
   const { result } = renderHook(() => {
     const panes = useWorkspacePanes('first');
     const restore = useWorkspaceRestore({ enabled: true, scopeKey: 'first', layout: panes.layout, replaceLayout: panes.replaceLayout });

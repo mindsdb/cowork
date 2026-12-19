@@ -638,7 +638,7 @@ describe('the Library folder row', () => {
     await saveFolder(user);
     expect(await screen.findByText(HINT)).toBeVisible();
     const region = screen.getByRole('status');
-    const files = within(region).getByText('1 Markdown file wasn’t listed: it isn’t UTF-8 text, it’s over 2 MB, or Cowork can’t read it.');
+    const files = within(region).getByText('1 Markdown file wasn’t listed: it’s over 2 MB, Cowork can’t read it, or Cowork can’t use its name.');
     const folders = within(region).getByText('2 folders couldn’t be opened, so their files weren’t listed.');
     for (const line of [files, folders]) {
       const warning = line.closest('p');
@@ -657,7 +657,7 @@ describe('the Library folder row', () => {
     const region = screen.getByRole('status');
     await waitFor(() => expect(region).toHaveTextContent('Listed 2 new files.'));
     expect(region).toHaveTextContent(
-      '4,200 Markdown files weren’t listed: they aren’t UTF-8 text, they’re over 2 MB, or Cowork can’t read them.');
+      '4,200 Markdown files weren’t listed: they’re over 2 MB, Cowork can’t read them, or Cowork can’t use their names.');
     expect(region).toHaveTextContent('1 folder couldn’t be opened, so its files weren’t listed.');
 
     look = () => new Response(null, { status: 500 });
@@ -809,7 +809,7 @@ describe('the Library folder row', () => {
 describe("the files a listing skipped", () => {
   /* Each reason's text beside a skipped file's path. */
   const REASONS: Record<LibrarySkipReason, string> = {
-    too_large: 'over 2 MB', not_utf8: 'isn’t UTF-8 text', unreadable: 'Cowork can’t read it', name: 'Cowork can’t use its name',
+    too_large: 'over 2 MB', unreadable: 'Cowork can’t read it', name: 'Cowork can’t use its name',
   };
   const TITLE = 'Markdown files Cowork didn’t list';
   /* The first `count` skipped files, sorted by path, one reason after another. */
@@ -844,7 +844,7 @@ describe("the files a listing skipped", () => {
     const count = within(region).getByText('1 Markdown file wasn’t listed:');
     expect(count.closest('p')).toHaveClass('text-warning-text');
     expect(count.closest('p')?.querySelector('svg')).toBeInTheDocument();
-    expect(region).not.toHaveTextContent('it isn’t UTF-8 text, it’s over');
+    expect(region).not.toHaveTextContent('it’s over 2 MB, Cowork can’t read it');
     expect(textsOf(within(region).getAllByRole('listitem'))).toEqual([lineOf(file)]);
     expect(within(region).getByText(file.path).tagName).toBe('CODE');
     expect(within(region).getByText(file.path)).toHaveClass('break-all', 'font-mono');
@@ -866,7 +866,9 @@ describe("the files a listing skipped", () => {
     await user.click(screen.getByRole('button', { name: 'Show all 4' }));
     const dialog = screen.getByRole('dialog', { name: TITLE });
     expect(textsOf(within(dialog).getAllByRole('listitem'))).toEqual(files.map(lineOf));
-    for (const reason of LIBRARY_SKIP_REASONS) expect(within(dialog).getAllByText(REASONS[reason], { exact: false })).toHaveLength(1);
+    for (const reason of LIBRARY_SKIP_REASONS) {
+      expect(within(dialog).getAllByText(REASONS[reason], { exact: false })).toHaveLength(files.filter(file => file.reason === reason).length);
+    }
     expect(dialog).not.toHaveTextContent(/more files? (isn|aren)’t shown/);
     const close = within(dialog).getAllByRole('button', { name: 'Close' });
     await user.click(close[close.length - 1]);
@@ -916,7 +918,7 @@ describe("the files a listing skipped", () => {
   it("keeps the full sentence for a listing that counts skipped files and names none", async () => {
     const { region } = await lookOnce(listing(0, { unlisted_files: 2 }));
     expect(within(region).getByText(
-      '2 Markdown files weren’t listed: they aren’t UTF-8 text, they’re over 2 MB, or Cowork can’t read them.')).toBeVisible();
+      '2 Markdown files weren’t listed: they’re over 2 MB, Cowork can’t read them, or Cowork can’t use their names.')).toBeVisible();
     expect(within(region).queryByRole('listitem')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
   });
@@ -1261,7 +1263,7 @@ describe('the run over the folder', () => {
     const region = screen.getByRole('status');
     await settle(() => expect(region).toHaveTextContent('Listed 3,195 new files.'));
     expect(region).toHaveTextContent(
-      '5 Markdown files weren’t listed: they aren’t UTF-8 text, they’re over 2 MB, or Cowork can’t read them.');
+      '5 Markdown files weren’t listed: they’re over 2 MB, Cowork can’t read them, or Cowork can’t use their names.');
     expect(screen.queryByText(/^Setting up|^Listing|^Finding/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Look for new files' })).not.toHaveAttribute('aria-disabled', 'true');
 

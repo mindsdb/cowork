@@ -37,6 +37,7 @@ export function useLibraryThreads(pageId: string, headVersion: number, connected
   }
   const threads: ReaderThreads | undefined = list.data ? {
     rows: list.data, writerName, coordinatorName, coordinatorOff: tray.coordinatorOff,
+    coordinatorReplacing: tray.coordinatorReplacing, startingCoordinator: tray.startingCoordinator,
     create: (anchor, text, requestId) => act<ThreadWriteResult>(async () => {
       if (anchor.page_id !== pageId) return 'rejected';
       try {
@@ -60,8 +61,13 @@ export function useLibraryThreads(pageId: string, headVersion: number, connected
     reply: (thread, to, text, version, line, requestId, explicit) => act<ReplyResult>(async () => {
       if (thread.page_id !== pageId || thread.state !== 'open') return 'rejected';
       /* A reply to a coordinator that isn't running starts it, and then
-         waits in its queue until it's ready. */
-      if (to === 'coordinator' && tray.coordinatorOff && !await tray.startCoordinator()) return 'not_started';
+         waits in its queue until it's ready. A Replace card past its offer
+         holds it. */
+      if (to === 'coordinator' && tray.coordinatorReplacing) return 'replacing';
+      if (to === 'coordinator' && tray.coordinatorOff) {
+        const bring = await tray.startCoordinator();
+        if (bring !== 'ready') return bring === 'failed' ? 'not_started' : bring;
+      }
       const outcome = await factoryTray.send({ pageId, notes: [], to, sendAnyway: false,
         harness: to === 'writer' ? tray.writerHarness : tray.coordinatorHarness,
         threadReply: { thread_id: thread.thread_id, revision: thread.revision, version, line, to, text, request_id: requestId, to_explicit: explicit },

@@ -211,9 +211,14 @@ describe('parseSuggestion', () => {
   };
 
   it('reads a suggestion, and none for a sidecar that sends none', () => {
-    expect(parseSuggestion(stored)).toEqual(stored);
+    expect(parseSuggestion(stored)).toEqual({ ...stored, repositories: null, repositories_from: null });
     expect(parseSuggestion(null)).toBeNull();
     expect(parseSuggestion(undefined)).toBeNull();
+  });
+
+  it('reads the repositories the coordinator picked and what it picked them from', () => {
+    const picked = { ...stored, repositories: ['repo-server', 'repo-web'], repositories_from: 'ticket' };
+    expect(parseSuggestion(picked)).toEqual(picked);
   });
 
   it.each([
@@ -223,6 +228,8 @@ describe('parseSuggestion', () => {
     ['no coordinator name', { ...stored, coordinator_name: '' }],
     ['a time that is no time', { ...stored, stored_at: 'later' }],
     ['no reason', { ...stored, reason: null }],
+    ['repositories that are no list', { ...stored, repositories: 'repo-server', repositories_from: 'ticket' }],
+    ['a pick from an unknown source', { ...stored, repositories: ['repo-server'], repositories_from: 'chat' }],
   ])('refuses %s', (_label, value) => {
     expect(() => parseSuggestion(value)).toThrow(MalformedBody);
   });

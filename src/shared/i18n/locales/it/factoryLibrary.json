@@ -109,6 +109,7 @@
   },
   "file": {
     "missing": "{title}: il suo file non si trova sul disco.",
+    "missingUntitled": "Il file di questa pagina non si trova sul disco.",
     "missingCount": "{count, plural, one {Il file di # pagina non si trova sul disco.} other {I file di # pagine non si trovano sul disco.}}",
     "restore": "Ripristina file",
     "remove": "Rimuovi dalla raccolta",
@@ -133,6 +134,7 @@
     "title": "Versioni",
     "loading": "Caricamento delle versioni…",
     "loadError": "Impossibile caricare le versioni.",
+    "empty": "Questa pagina non ha ancora versioni.",
     "reconnecting": "Riconnessione… versioni aggiornate alle {time}",
     "restoreWaits": "Il ripristino attende che Cowork si riconnetta.",
     "version": "Versione {version}",
@@ -418,7 +420,9 @@
     "reopenReturned": "{agent} non ha ricevuto le tue note. Sono tornate nel vassoio della loro pagina.",
     "reopenSkillUnavailable": "Impossibile riaprire {agent}: una competenza che usa supera 8 MB o non può essere letta. Correggi o disattiva quella competenza, poi invia di nuovo.",
     "reopenTeamSourcesUnreadable": "Impossibile riaprire {agent}: Cowork non riesce a leggere l’elenco delle origini del team. Controllale nella Libreria delle competenze della modalità Codice, poi invia di nuovo.",
-    "coordinatorNotStarted": "Il coordinatore non si è avviato, quindi questo invio resta qui. Apri la pagina del coordinatore per avviarlo."
+    "coordinatorNotStarted": "Il coordinatore non si è avviato, quindi questo invio resta qui. Apri la pagina del coordinatore per avviarlo.",
+    "coordinatorStarting": "Il coordinatore si sta ancora avviando, quindi questo invio resta qui. Riprova appena è pronto.",
+    "coordinatorReplacing": "Il coordinatore è in fase di sostituzione, quindi questo invio resta qui. Completa la sostituzione nella pagina del coordinatore, poi riprova."
   },
   "trayDelivery": {
     "recipient": "Destinatario",
@@ -458,7 +462,9 @@
     "transfer": "Invia al coordinatore",
     "replaceAttachedDraft": "Sostituire il messaggio non inviato a {agent} e rimuovere i file allegati?",
     "coordinatorOffNotice": "Il coordinatore del progetto {project} non è attivo. Invia lo avvia, e le tue note gli arrivano appena è pronto.",
-    "coordinatorOff": "Non è attivo, quindi Invia lo avvia prima."
+    "coordinatorReplacingNotice": "Il coordinatore del progetto {project} è in fase di sostituzione. Completa la sostituzione nella pagina del coordinatore, poi invia.",
+    "coordinatorOff": "Non è attivo, quindi Invia lo avvia prima.",
+    "coordinatorReplacing": "È in fase di sostituzione, quindi Invia aspetta finché non completi la sostituzione nella sua pagina."
   },
   "margin": {
     "comment": "Commenta",
@@ -483,6 +489,8 @@
     "withdraw": "Ritira risposta",
     "coordinatorOff": "Il coordinatore non è attivo. Rispondi lo avvia, e la tua risposta gli arriva appena è pronto.",
     "startCoordinatorAndReply": "Avvia il coordinatore e rispondi",
-    "coordinatorNotStarted": "Il coordinatore non si è avviato, quindi la tua risposta non è stata inviata. Apri la pagina del coordinatore per avviarlo."
+    "coordinatorNotStarted": "Il coordinatore non si è avviato, quindi la tua risposta non è stata inviata. Apri la pagina del coordinatore per avviarlo.",
+    "coordinatorStarting": "Il coordinatore si sta ancora avviando, quindi la tua risposta non è stata inviata. Rispondi di nuovo appena è pronto.",
+    "coordinatorReplacing": "Il coordinatore è in fase di sostituzione. Completa la sostituzione nella pagina del coordinatore, poi rispondi."
   }
 }

@@ -194,8 +194,10 @@ function ThreadDelivery({ send, actions, disabled, cli, run }: DeliveryProps) {
       <div className="library-thread-actions library-thread-delivery-actions">
         {proposed && <Button size="xs" disabled={disabled || reopenBlocked}
           onClick={() => run(() => actions.reopenWriter(send.send_id))}>{t('traySent.reopen', { agent })}</Button>}
-        <Button size="xs" disabled={disabled || !actions.coordinatorName}
-          onClick={() => run(() => actions.transfer(send.send_id))}>{t('trayDelivery.transfer')}</Button>
+        <Button size="xs" disabled={disabled || !actions.coordinatorName || actions.coordinatorReplacing}
+          onClick={() => run(() => actions.transfer(send.send_id))}>
+          {disabled && actions.startingCoordinator ? t('pageView.startingCoordinator') : t('trayDelivery.transfer')}
+        </Button>
       </div>
     </>}
   </>;

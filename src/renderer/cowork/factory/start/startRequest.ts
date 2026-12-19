@@ -8,6 +8,11 @@ import {
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody } from '../../lib/httpRefusal';
 import { validStartPrefill, type ResolvedStartPrefill } from './firstStart';
+import { showStartedRows } from './startedRows';
+import { parseStartedRows } from '../inbox/inboxModel';
+import { diagnostic } from '../../../../shared/diagnostics';
+
+const LOGGER = 'renderer.factory';
 
 const t = sharedTranslator('factory');
 
@@ -203,5 +208,14 @@ export async function createStartWorkItem(body: FactoryStartRequest, signal: Abo
   if (!result || typeof result.id !== 'string' || !result.id
     || typeof result.proposal_ask_id !== 'string' || !result.proposal_ask_id
     || !Number.isSafeInteger(result.last_seq) || result.last_seq < 0) throw new StartRequestError(t('startBox.createFailed'));
+  /* An older sidecar's answer brings no row, and a row this window can't
+     read waits for the next read of the state: the work item exists either way. */
+  if (result.started !== undefined) {
+    try {
+      showStartedRows(parseStartedRows(result.started));
+    } catch (error) {
+      diagnostic(LOGGER, 'WARNING', 'factory_start_rows_unread', error);
+    }
+  }
   return { id: result.id, proposal_ask_id: result.proposal_ask_id, last_seq: result.last_seq };
 }

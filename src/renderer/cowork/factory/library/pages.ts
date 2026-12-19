@@ -402,8 +402,17 @@ export async function readRelativeLinkPage(
   if (named?.path === target.path) return named;
   async function readListedAt(pages: readonly PageSummary[]): Promise<PageDetail | null> {
     const id = pageIdAt(pages, target.path);
-    const page = !id ? null : id === named?.page_id ? named : await readPage(id, signal, projectId);
+    const page = !id ? null : id === named?.page_id ? named : await readListed(id);
     return page && samePagePath(page.path, target.path) ? page : null;
+  }
+  /* A refused first read names the page the link found, so the caller can
+     open that page in a tab that says why (RefusedLinkPage). */
+  async function readListed(id: string): Promise<PageDetail | null> {
+    try {
+      return await readPage(id, signal, projectId);
+    } catch (error) {
+      throw firstReadRefusal(error) ? new RefusedLinkPage(id, error) : error;
+    }
   }
   const page = (listed && await readListedAt(listed)) || await readListedAt((await readPageList(projectId,
     new URLSearchParams({ project_id: projectId, include_reminded: 'true' }), signal)).pages);
@@ -545,14 +554,58 @@ export function refusedFileState(error: unknown): UnkeptFileState | null {
   return FILE_REFUSALS.get(error.code) ?? null;
 }
 
-/* Why the sidecar refused the first read of a page with no version yet
-   (head_version 0): a file state no version can keep, or `missing` for 409
-   `page_file_missing`, when no file is there. Null for any other failure. */
-export type FirstReadRefusal = UnkeptFileState | 'missing';
+/* The code of each refusal that the first read of a page with no version yet
+   (head_version 0) answers with a status of its own: a file Cowork won't keep
+   as version 1 (409), no file there (409 `page_file_missing`), a store
+   another process holds (503), and a disk without room (507). Mirrors the
+   sidecar's FirstReadRefusal (cowork-server, cowork/factory/contract.py). */
+export const FIRST_READ_REFUSALS = [
+  'page_file_unreadable', 'page_file_link', 'page_file_too_large', 'page_file_not_text', 'page_file_missing',
+  'store_busy', 'disk_full',
+] as const;
+export type FirstReadRefusal = (typeof FIRST_READ_REFUSALS)[number];
 
-export function firstReadRefusal(error: unknown): FirstReadRefusal | null {
+/* The file state a refused first read names: a file state no version can
+   keep, or `missing` for 409 `page_file_missing`, when no file is there. A
+   read of the same file gets the same refusal. A busy store or a full disk
+   names none, since a later read can succeed. */
+export type FirstReadFileState = UnkeptFileState | 'missing';
+
+/* A relative link's page whose first read the sidecar refused: the link
+   named a path, and this names the page the path led to, with the
+   sidecar's refusal as its cause. */
+export class RefusedLinkPage extends Error {
+  constructor(readonly pageId: string, cause: unknown) {
+    super(`The first read of ${pageId} was refused`, { cause });
+    this.name = 'RefusedLinkPage';
+  }
+}
+
+/* The file state the sidecar's refusal of a first read names, or null for
+   any other failure. */
+export function firstReadRefusal(error: unknown): FirstReadFileState | null {
+  if (error instanceof RefusedLinkPage) return firstReadRefusal(error.cause);
   if (error instanceof LibraryHttpError && error.status === 409 && error.code === 'page_file_missing') return 'missing';
   return refusedFileState(error);
+}
+
+/* The page a link's refused first read names: the relative link's page
+   (RefusedLinkPage), else the page an absolute link names; null when the
+   read wasn't refused. */
+export function refusedLinkPageId(error: unknown, linkedPageId: string | undefined): string | null {
+  if (!firstReadRefusal(error)) return null;
+  return error instanceof RefusedLinkPage ? error.pageId : linkedPageId ?? null;
+}
+
+/* Why a page's read failed: `notFound` for a page the sidecar doesn't hold,
+   `refused` for a first read it refused (firstReadRefusal), and `error` for
+   any other failure, which a Retry can fix. */
+export type ReadFailure = { kind: 'error' } | { kind: 'notFound' } | { kind: 'refused'; refusal: FirstReadFileState };
+
+/* The failure a page read's thrown error names. */
+export function readFailure(error: unknown): ReadFailure {
+  const refusal = firstReadRefusal(error);
+  return refusal ? { kind: 'refused', refusal } : { kind: 'error' };
 }
 
 /* Leaving the Library lets sent writes, a save among them, finish, so only

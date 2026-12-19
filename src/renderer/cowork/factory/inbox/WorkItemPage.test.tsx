@@ -1,4 +1,5 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
 import type { ReactNode } from 'react';
@@ -349,6 +350,35 @@ describe("the work item page in Linear's layout", () => {
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Due date' })).toBeVisible());
   });
 
+  it.each(['priority', 'due'] as const)('goes to Overview from the Chat tab for the %s key, and opens its editor', async action => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    let keys: WorkItemActions = {};
+    function Keys() {
+      keys = useWorkItemActions();
+      return null;
+    }
+    const state = snapshot({ work_items: [workItem(12, { id: ID, title: 'Add retry to the sync job' })] });
+    render(<FactoryWorkItemActions><Keys />
+      <WorkItemPage entry={buildEntries(state)[0]} titleOf={() => undefined} models={undefined} navigationActive />
+    </FactoryWorkItemActions>);
+    await user.click(screen.getByRole('tab', { name: 'Chat' }));
+    expect(screen.getByRole('article')).toHaveAttribute('data-tab', 'chat');
+    act(() => keys[action]?.(ID));
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('article')).toHaveAttribute('data-tab', 'overview');
+    if (action === 'priority') expect(await screen.findAllByRole('menuitemradio')).toHaveLength(5);
+    else await waitFor(() => expect(screen.getByRole('dialog', { name: 'Due date' })).toBeVisible());
+  });
+
+  /* The session's terminal takes focus only while the page's pane holds it. */
+  it.each([[false, false], [true, true], [undefined, true]] as const)(
+    "passes navigationActive %s to the session window as focused %s",
+    (navigationActive, focused) => {
+      page({ navigationActive });
+      expect(vi.mocked(WorkItemSession).mock.lastCall?.[0]).toMatchObject({ focused, active: true });
+    },
+  );
+
   it('keeps an answer typed in an ask while the user looks at Activity', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page({ asks: <label>Note<input /></label> });
@@ -634,7 +664,9 @@ describe("the work item page in Linear's layout", () => {
     const onOpenPage = vi.fn();
     const view = page({ onOpenPage }, { notes_page_id: 'note' }, [planAsk], 1, writes([]));
     let card = (await screen.findByText('Retry the sync job.')).closest('section') as HTMLElement;
-    await waitFor(() => expect(noteReads).toEqual(expect.arrayContaining(['page', 'versions'])));
+    /* The Description reads the page and its versions, and the Overview's
+       open editor lists the versions too, each on its own clock. */
+    await waitFor(() => expect([...noteReads].sort()).toEqual(['page', 'versions', 'versions']));
     expect(card.querySelector('strong')).toBeNull();
 
     /* Build appends. Until the Inbox reports the change, nothing reads again. */
@@ -707,6 +739,29 @@ describe("the work item page in Linear's layout", () => {
     return libraryReads;
   }
   const other = '9c1e5a7b-2d3f-4e6a-8b9c-0d1e2f3a4b5c';
+
+  /* A kept page that another view hides holds its read counts, so it reads
+     nothing for the changes it missed and reads once when it shows again. */
+  it('reads nothing while a kept view hides it, and reads once when it shows again', async () => {
+    const libraryReads = await libraryReadsOnPage();
+    const kept = (fileRead: number, visible: boolean) => <WorkspaceViewShownContext.Provider value={visible}>
+      {shown({}, { notes_page_id: 'note' }, [planAsk], fileRead, writes([]))}
+    </WorkspaceViewShownContext.Provider>;
+    const view = render(kept(1, true));
+    await waitFor(() => expect(libraryReads).toContain('pages of ' + ID));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    const first = libraryReads.filter(read => read !== 'version 1').length;
+    view.rerender(kept(1, false));
+    view.rerender(kept(2, false));
+    view.rerender(kept(3, false));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(libraryReads.filter(read => read !== 'version 1')).toHaveLength(first);
+    view.rerender(kept(3, true));
+    await waitFor(() => expect(libraryReads.filter(read => read === 'pages of ' + ID)).toHaveLength(2));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(libraryReads.filter(read => read === 'pages of ' + ID)).toHaveLength(2);
+    expect(libraryReads.filter(read => read === 'page')).toHaveLength(2);
+  });
 
   /* A version saved for another work item, such as an agent's append to
      that work item's description, reads nothing here. The Inbox counts a

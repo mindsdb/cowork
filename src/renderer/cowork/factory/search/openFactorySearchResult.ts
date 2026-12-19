@@ -8,7 +8,7 @@ export function openFactorySearchResult(result: FactorySearchHit, open: Workspac
       open({ kind: 'workItem', id: result.id });
       break;
     case 'page':
-      open({ kind: 'page', id: result.id });
+      open({ kind: 'page', id: result.id, title: result.title });
       break;
     case 'agent':
       if (result.group === 'ended') {

@@ -12,7 +12,8 @@ import type { LibraryTray } from './useLibraryTray';
 const RECIPIENTS: readonly TrayRecipientKind[] = ['writer', 'coordinator'];
 const INTENTS: readonly TrayIntent[] = ['discuss', 'start_line'];
 
-function stateLine(recipient: TrayRecipient, harness?: TrayWriterHarness, off = false) {
+function stateLine(recipient: TrayRecipient, harness?: TrayWriterHarness, off = false, replacing = false) {
+  if (replacing) return 'coordinatorReplacing';
   if (off) return 'coordinatorOff';
   if (recipient.kind === 'none') return 'missing';
   const state = recipient.state;
@@ -61,7 +62,7 @@ export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray
             ? factory('tray.reasons.writer_paused', { agent: title })
             : to === 'writer' && harnessMissing(who, harness, cli)
               ? t(tray.coordinator.kind === 'none' ? 'trayDelivery.harnessMissing' : 'traySent.reopenOff.harness_missing', { agent: title })
-              : t('trayDelivery.' + stateLine(who, harness, off));
+              : t('trayDelivery.' + stateLine(who, harness, off, to === 'coordinator' && tray.coordinatorReplacing));
           return <Radio key={to} value={to} size="sm" className="library-tray-option"
             disabled={(who.kind === 'none' && !off) || (to === 'writer' && tray.writerUnavailable)}>
             <span><strong>{title}</strong><small>{description} {status}</small></span>

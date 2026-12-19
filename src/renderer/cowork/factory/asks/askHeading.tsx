@@ -14,7 +14,7 @@ import { agentStep, plansAFix, writesCode } from '../../../../shared/factory-wor
 import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent, InboxEntry } from '../inbox/inboxModel';
 import type { Translate } from '../inbox/inboxLabels';
-import { isAntonAsk, isCodexTabQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, type FactoryAsk, type KeptShown } from './types';
+import { isAntonAsk, isCodexTabQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, isRepositoryAddAsk, type FactoryAsk, type KeptShown, type RepositoryAddAsk } from './types';
 
 function usableDetails(values: string[]) {
   return values.length > 0 && values.every(value => value.trim() && !value.includes('[redacted]') && !value.includes('[truncated]'));
@@ -214,7 +214,8 @@ export interface AskHeadings {
   /* "Start Review?", over the question, on a hand-off that proposes its
      next agent. */
   next: string | null;
-  /* The question the card asks: the grant's, a draft PR's, Approve plan's
+  /* The question the card asks: the grant's, a draft PR's, a repository_add
+     ask's "Build asks to add mindshub_frontend", Approve plan's
      while the plan shows or on a Claude Code agent's own plan, Anton's, a
      Claude Code agent's own question, else the summary. A hand-off's
      summary or a question of more than one line asks its one line (oneLine),
@@ -326,11 +327,12 @@ export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow):
     ? t(ask.state === 'open' ? 'asks.anton.asks' : 'asks.anton.asked', { question: shortText(asked) }) : null;
   const grant = ask.kind === 'permission' && ask.grant ? grantQuestion(ask.grant, t) : null;
   const draftPr = isDraftPrAsk(ask) ? draftPrQuestion(ask.draft_pr, t) : null;
+  const repositoryAdd = isRepositoryAddAsk(ask) ? repositoryAddQuestion(ask, t, agent) : null;
   const proposed = handoff?.kind === 'next' ? ask.proposal : null;
   /* A question's own words: Anton's, a Claude Code agent's, else the summary. */
   const questionWords = ask.kind === 'question' && !handoff ? (anton ? asked : hookQuestionHeading(ask, t)) ?? summary : null;
   const linear = ask.linear_write;
-  const question = (linear && t('asks.linear.heading.' + linear.kind)) || grant || draftPr
+  const question = (linear && t('asks.linear.heading.' + linear.kind)) || grant || draftPr || repositoryAdd
     || (handoff && showsPlan(ask) && !askTabOnly(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) })
       : isHookPlan(ask) ? hookPlanWords(t, agent).question
         : anton ?? (questionWords !== null ? shortLine(questionWords) : summary));
@@ -346,6 +348,15 @@ export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow):
     handoffText: ask.proposal ? null : shownUnder,
     handoffFold: ask.proposal ? shownUnder : null,
   };
+}
+
+/** A repository_add ask's line, "Build asks to add mindshub_frontend": the
+ * agent by its kind when the caller knows its row, else by the ask's
+ * agent_name, and the repository by its name in Project settings. */
+export function repositoryAddQuestion(ask: RepositoryAddAsk, t: Translate, agent: AskAgentRow | undefined): string {
+  const name = ask.repository_add.name;
+  const asker = agent ? agentTitle(t, agent) : ask.agent_name;
+  return asker ? t('asks.repositoryAdd.asks', { agent: asker, name }) : t('asks.repositoryAdd.asksNoAgent', { name });
 }
 
 /* The agent a request to end names: by its kind when the caller knows its

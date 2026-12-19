@@ -1,5 +1,5 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ILinkHandler } from '@xterm/xterm';
 import type { TerminalChunk, TerminalPage } from '../../../shared/factory-launch';
 
@@ -107,6 +107,7 @@ vi.mock('@xterm/xterm', () => ({
       this.rows = rows;
       xterm.drawn.push(`resize ${cols}x${rows}`);
     }
+    reset() { xterm.drawn.push('reset'); }
     dispose() {}
   },
 }));
@@ -491,6 +492,25 @@ describe('TerminalView', () => {
     expect(focusRef.current).not.toBeNull();
   });
 
+  /* A work item's document beside its terminal keeps the caret when the
+     agent relaunches and its terminal opens again. */
+  it.each([
+    ['a text field', <textarea key="field" aria-label="Field" />],
+    ['an editable document', <div key="field" role="textbox" aria-label="Field" contentEditable suppressContentEditableWarning tabIndex={0} />],
+  ])('leaves focus in %s outside the view that held it before the view opened', async (_name, field) => {
+    xterm.holdWrites = true;
+    const onReady = vi.fn();
+    const view = render(<div>{field}</div>);
+    view.getByRole('textbox', { name: 'Field' }).focus();
+    view.rerender(<div>{field}<TerminalView source={source(page([{ seq: 1, data: 'fish ' }], 1))} label="zsh" className="screen" onReady={onReady} /></div>);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+
+    await act(async () => { xterm.held.shift()!(); });
+    expect(onReady).toHaveBeenCalledOnce();
+    expect(xterm.focus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(view.getByRole('textbox', { name: 'Field' }));
+  });
+
   it('takes focus after the window comes back during the replay and gives focus back to an element', async () => {
     xterm.holdWrites = true;
     const onReady = vi.fn();
@@ -626,6 +646,107 @@ describe('TerminalView', () => {
     view.rerender(shown(false, false));
     view.rerender(shown(false, true));
     await waitFor(() => expect(terminal.resize.mock.calls).toEqual([[80, 32]]));
+  });
+
+  describe('a hidden view', () => {
+    /* Renders the view in a pane the test hides and shows, and gives back
+       the resize callbacks, which run when a shown pane takes its size. */
+    function hideable(terminal: ReturnType<typeof source>, { answersStartupQueries = false } = {}) {
+      const observed: ResizeObserverCallback[] = [];
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(callback: ResizeObserverCallback) { observed.push(callback); }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      });
+      const pane = (hidden: boolean) => <div hidden={hidden}><TerminalView source={terminal} label="Claude Code" className="screen" answersStartupQueries={answersStartupQueries} /></div>;
+      const view = render(pane(false));
+      return {
+        hide: () => view.rerender(pane(true)),
+        show: () => {
+          view.rerender(pane(false));
+          act(() => { for (const callback of observed) callback([], {} as ResizeObserver); });
+        },
+        send: (chunk: TerminalChunk) => act(() => { for (const listener of terminal.listeners) listener(chunk); }),
+      };
+    }
+
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('draws no live output while hidden, and draws what it missed, in order, when it shows again', async () => {
+      const terminal = source(page([{ seq: 1, data: 'a' }], 1));
+      const pane = hideable(terminal);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      pane.hide();
+      pane.send({ seq: 2, data: 'b' });
+      pane.send({ seq: 3, data: 'c' });
+      expect(xterm.written).toEqual(['a']);
+      terminal.page.mockImplementation(async () => page([{ seq: 2, data: 'b' }, { seq: 3, data: 'c' }], 3));
+      pane.show();
+      await waitFor(() => expect(xterm.written).toEqual(['a', 'b', 'c']));
+      expect(terminal.page).toHaveBeenLastCalledWith(1);
+      pane.send({ seq: 4, data: 'd' });
+      expect(xterm.written).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    it('draws a chunk that arrives while it reads what it missed after the missed chunks, and only once', async () => {
+      const terminal = source(page([{ seq: 1, data: 'a' }], 1));
+      const pane = hideable(terminal);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      pane.hide();
+      pane.send({ seq: 2, data: 'b' });
+      terminal.page.mockImplementation(async () => {
+        for (const listener of terminal.listeners) listener({ seq: 3, data: 'c' });
+        for (const listener of terminal.listeners) listener({ seq: 2, data: 'b' });
+        return page([{ seq: 2, data: 'b' }], 2);
+      });
+      pane.show();
+      await waitFor(() => expect(xterm.written).toEqual(['a', 'b', 'c']));
+    });
+
+    it('starts over from the oldest chunk the buffer holds when the buffer dropped some it missed', async () => {
+      const terminal = source(page([{ seq: 1, data: 'a' }], 1));
+      const pane = hideable(terminal);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      pane.hide();
+      pane.send({ seq: 7, data: 'g' });
+      terminal.page.mockImplementation(async () => page([{ seq: 5, data: 'e' }, { seq: 6, data: 'f' }, { seq: 7, data: 'g' }], 7));
+      pane.show();
+      await waitFor(() => expect(xterm.written).toEqual(['a', 'e', 'f', 'g']));
+      expect(xterm.drawn.slice(xterm.drawn.indexOf('a') + 1).filter(step => !step.startsWith('resize'))).toEqual(['reset', 'e', 'f', 'g']);
+    });
+
+    it.each([
+      ['a view that drops the answers in its first replay', false],
+      ["a view that answers the run's startup queries", true],
+    ])("drops xterm's answers to queries in the output it missed, since the process asked them while it was hidden: %s", async (_, answersStartupQueries) => {
+      const terminal = source(page([{ seq: 1, data: 'a' }], 1));
+      const pane = hideable(terminal, { answersStartupQueries });
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      pane.hide();
+      pane.send({ seq: 2, data: CURSOR_QUERY });
+      terminal.page.mockImplementation(async () => page([{ seq: 2, data: CURSOR_QUERY }], 2));
+      pane.show();
+      await waitFor(() => expect(xterm.written).toEqual(['a', CURSOR_QUERY]));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(terminal.write).not.toHaveBeenCalledWith(CURSOR_ANSWER);
+    });
+
+    it('tries again at its next show when reading what it missed fails', async () => {
+      const terminal = source(page([{ seq: 1, data: 'a' }], 1));
+      const pane = hideable(terminal);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      pane.hide();
+      pane.send({ seq: 2, data: 'b' });
+      terminal.page.mockImplementation(async () => { throw new Error('main is busy'); });
+      pane.show();
+      await waitFor(() => expect(terminal.page).toHaveBeenCalledTimes(2));
+      expect(xterm.written).toEqual(['a']);
+      terminal.page.mockImplementation(async () => page([{ seq: 2, data: 'b' }], 2));
+      pane.hide();
+      pane.show();
+      await waitFor(() => expect(xterm.written).toEqual(['a', 'b']));
+    });
   });
 
   it('sizes the process only at the size its pane settles on after it shows, never a size held for one frame', async () => {

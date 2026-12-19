@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { listThreads, writeThread, type LibraryThread } from './threadModel';
+import type { SendBring } from '../coordinator/coordinatorOnStart';
+import { listThreads, writeThread, type LibraryThread, type ReplyResult } from './threadModel';
 import { useLibraryThreads } from './useLibraryThreads';
 import type { LibraryTray } from './useLibraryTray';
 import type { TraySendOutcome } from '../../../../shared/factory-tray';
@@ -13,25 +14,45 @@ vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(), factoryTray: { send: traySend },
 }));
 
-it.each([true, false])('starts a coordinator that isn’t running before a reply to it, and sends nothing when it can’t (started: %s)', async started => {
+it.each<[SendBring, ReplyResult]>([['ready', 'accepted'], ['failed', 'not_started'], ['starting', 'starting'], ['replacing', 'replacing']])(
+  'starts a coordinator that isn’t running before a reply to it, and sends nothing when it isn’t ready (%s)', async (bring, answer) => {
   vi.mocked(listThreads).mockResolvedValue([]);
-  traySend.mockReset().mockResolvedValue({ kind: 'queued', sendId: 'snd', agentName: 'Coordinator', state: 'queued' });
+  const queued: TraySendOutcome = { kind: 'queued', sendId: 'snd', agentName: 'Coordinator', reason: 'no_input_state' };
+  traySend.mockReset().mockResolvedValue(queued);
   const thread: LibraryThread = {
     thread_id: 'th', page_id: 'page', revision: 1, state: 'open', to: 'coordinator', send_ids: [], entries: [], resolve_wait: null,
     anchor: { page_id: 'page', version: 3, block_line: 1, quote: 'passage', prefix: '', suffix: '', end_quote: null },
   };
   const startCoordinator = vi.fn(async () => {
     expect(traySend).not.toHaveBeenCalled();
-    return started;
+    return bring;
   });
-  const tray = { sends: { reload: vi.fn() }, coordinatorOff: true, startCoordinator } as unknown as LibraryTray;
+  const tray = { sends: { reload: vi.fn() }, coordinatorOff: true, coordinatorReplacing: false, startCoordinator } as unknown as LibraryTray;
   const hook = renderHook(() => useLibraryThreads('page', 3, true, 0, tray, 'Build', 'Coordinator', async () => true));
   await waitFor(() => expect(hook.result.current.threads).toBeDefined());
   let result: string | undefined;
   await act(async () => { result = await hook.result.current.threads!.reply(thread, 'coordinator', 'Look', 3, 1, 'req', false); });
   expect(startCoordinator).toHaveBeenCalledTimes(1);
-  expect(result).toBe(started ? 'accepted' : 'not_started');
-  expect(traySend).toHaveBeenCalledTimes(started ? 1 : 0);
+  expect(result).toBe(answer);
+  expect(traySend).toHaveBeenCalledTimes(bring === 'ready' ? 1 : 0);
+});
+
+it('sends nothing, and starts nothing, while a Replace card holds the coordinator', async () => {
+  vi.mocked(listThreads).mockResolvedValue([]);
+  traySend.mockReset();
+  const thread: LibraryThread = {
+    thread_id: 'th', page_id: 'page', revision: 1, state: 'open', to: 'coordinator', send_ids: [], entries: [], resolve_wait: null,
+    anchor: { page_id: 'page', version: 3, block_line: 1, quote: 'passage', prefix: '', suffix: '', end_quote: null },
+  };
+  const startCoordinator = vi.fn();
+  const tray = { sends: { reload: vi.fn() }, coordinatorOff: false, coordinatorReplacing: true, startCoordinator } as unknown as LibraryTray;
+  const hook = renderHook(() => useLibraryThreads('page', 3, true, 0, tray, 'Build', 'Coordinator', async () => true));
+  await waitFor(() => expect(hook.result.current.threads).toBeDefined());
+  let result: string | undefined;
+  await act(async () => { result = await hook.result.current.threads!.reply(thread, 'coordinator', 'Look', 3, 1, 'req', false); });
+  expect(result).toBe('replacing');
+  expect(startCoordinator).not.toHaveBeenCalled();
+  expect(traySend).not.toHaveBeenCalled();
 });
 
 it.each(['reopenWriter', 'transfer'] as const)('accepts a persisted return for the requested send from %s', async action => {

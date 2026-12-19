@@ -109,6 +109,7 @@
   },
   "file": {
     "missing": "{title}: o arquivo está faltando no disco.",
+    "missingUntitled": "O arquivo desta página está faltando no disco.",
     "missingCount": "{count, plural, one {O arquivo de # página está faltando no disco.} other {Os arquivos de # páginas estão faltando no disco.}}",
     "restore": "Restaurar arquivo",
     "remove": "Remover da biblioteca",
@@ -133,6 +134,7 @@
     "title": "Versões",
     "loading": "Carregando as versões…",
     "loadError": "Não foi possível carregar as versões.",
+    "empty": "Esta página ainda não tem versões.",
     "reconnecting": "Reconectando… versões atualizadas às {time}",
     "restoreWaits": "A restauração aguarda o Cowork se reconectar.",
     "version": "Versão {version}",
@@ -418,7 +420,9 @@
     "reopenReturned": "{agent} não recebeu suas notas. Elas voltaram para a bandeja da página delas.",
     "reopenSkillUnavailable": "Não é possível reabrir {agent}: uma habilidade que ele usa passa de 8 MB ou não pode ser lida. Corrija ou desative essa habilidade e envie de novo.",
     "reopenTeamSourcesUnreadable": "Não é possível reabrir {agent}: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e envie de novo.",
-    "coordinatorNotStarted": "O coordenador não iniciou, então este envio fica aqui. Abra a página do coordenador para iniciá-lo."
+    "coordinatorNotStarted": "O coordenador não iniciou, então este envio fica aqui. Abra a página do coordenador para iniciá-lo.",
+    "coordinatorStarting": "O coordenador ainda está iniciando, então este envio fica aqui. Tente de novo assim que ele estiver pronto.",
+    "coordinatorReplacing": "O coordenador está sendo substituído, então este envio fica aqui. Conclua a substituição na página do coordenador e tente de novo."
   },
   "trayDelivery": {
     "recipient": "Destinatário",
@@ -458,7 +462,9 @@
     "transfer": "Enviar ao coordenador",
     "replaceAttachedDraft": "Substituir sua mensagem não enviada para {agent} e remover os arquivos anexados?",
     "coordinatorOffNotice": "O coordenador do projeto {project} não está em execução. Enviar o inicia, e suas notas chegam a ele assim que estiver pronto.",
-    "coordinatorOff": "Ele não está em execução, então Enviar o inicia primeiro."
+    "coordinatorReplacingNotice": "O coordenador do projeto {project} está sendo substituído. Conclua a substituição na página do coordenador e depois envie.",
+    "coordinatorOff": "Ele não está em execução, então Enviar o inicia primeiro.",
+    "coordinatorReplacing": "Ele está sendo substituído, então Enviar espera até você concluir a substituição na página dele."
   },
   "margin": {
     "comment": "Comentar",
@@ -483,6 +489,8 @@
     "withdraw": "Retirar resposta",
     "coordinatorOff": "O coordenador não está em execução. Responder o inicia, e sua resposta chega a ele assim que estiver pronto.",
     "startCoordinatorAndReply": "Iniciar o coordenador e responder",
-    "coordinatorNotStarted": "O coordenador não iniciou, então sua resposta não foi enviada. Abra a página do coordenador para iniciá-lo."
+    "coordinatorNotStarted": "O coordenador não iniciou, então sua resposta não foi enviada. Abra a página do coordenador para iniciá-lo.",
+    "coordinatorStarting": "O coordenador ainda está iniciando, então sua resposta não foi enviada. Responda de novo assim que ele estiver pronto.",
+    "coordinatorReplacing": "O coordenador está sendo substituído. Conclua a substituição na página do coordenador e depois responda."
   }
 }

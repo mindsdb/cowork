@@ -6,7 +6,6 @@
 .factory-wi-session {
   /* The terminal's least height, as the agent's page keeps it (agent-page.css). */
   --factory-agent-terminal-min: calc(8 * 21px + 2 * 14px + 2px);
-  --factory-agent-queue-min: calc(2 * 28px + 10px + 2 * 8px + 2px);
   display: flex;
   flex-direction: column;
   flex: 1 1 0;

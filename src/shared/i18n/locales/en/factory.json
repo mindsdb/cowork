@@ -438,6 +438,7 @@
       "next_agent": "Next agent",
       "sign_off": "Sign-off",
       "reaches_people": "Reaches other people",
+      "repository_add": "Repository",
       "rule_proposal": "Proposed rule",
       "work_item_change": "Work item change",
       "memory_change": "Memory change",
@@ -459,12 +460,18 @@
         "organization": "No PR opened: the {owner} organization on GitHub hasn’t let this project’s GitHub connection in. An owner of {owner} can approve it on GitHub. If {owner} requires single sign-on, you can also authorize the connection’s token for {owner} yourself."
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent} asks to add {name}",
+      "asksNoAgent": "An agent asks to add {name}",
+      "allow": "Allow"
+    },
     "states": {
       "open": "Open",
       "sent": "Sent",
       "answered": "Answered",
       "answeredByAuto": "Answered by Auto",
       "allowed": "Allowed once by you",
+      "allowedByYou": "Allowed by you",
       "answered_in_tab": "Agent reports it moved on",
       "answeredInChat": "Answered in the agent’s chat",
       "withdrawn": "Withdrawn",
@@ -807,13 +814,12 @@
       "look": "Look for new files",
       "looking": "Looking…",
       "listed": "{count, plural, =0 {No new files.} one {Listed # new file.} other {Listed # new files.}}",
-      "unlistedFiles": "{count, plural, one {# Markdown file wasn’t listed: it isn’t UTF-8 text, it’s over {limit} MB, or Cowork can’t read it.} other {# Markdown files weren’t listed: they aren’t UTF-8 text, they’re over {limit} MB, or Cowork can’t read them.}}",
+      "unlistedFiles": "{count, plural, one {# Markdown file wasn’t listed: it’s over {limit} MB, Cowork can’t read it, or Cowork can’t use its name.} other {# Markdown files weren’t listed: they’re over {limit} MB, Cowork can’t read them, or Cowork can’t use their names.}}",
       "unlistedCount": "{count, plural, one {# Markdown file wasn’t listed:} other {# Markdown files weren’t listed:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "over {limit} MB",
-          "notUtf8": "isn’t UTF-8 text",
           "unreadable": "Cowork can’t read it",
           "name": "Cowork can’t use its name"
         },
@@ -1451,7 +1457,9 @@
       "remove": "Couldn’t remove the note.",
       "resolve": "Couldn’t resolve the send.",
       "takeBack": "Couldn’t take the notes back to the tray.",
-      "coordinator": "The coordinator didn’t start, so your notes stay in the tray. Open the coordinator’s page to start it."
+      "coordinator": "The coordinator didn’t start, so your notes stay in the tray. Open the coordinator’s page to start it.",
+      "coordinatorStarting": "The coordinator is still starting, so your notes stay in the tray. Send again once it’s ready.",
+      "coordinatorReplacing": "The coordinator is being replaced, so your notes stay in the tray. Finish the replacement on the coordinator’s page, then send again."
     },
     "send": "Send",
     "sending": "Sending…",

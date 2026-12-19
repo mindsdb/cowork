@@ -354,5 +354,9 @@
   "deleteTasks": {
     "title": "{count, plural, one {Excluir # tarefa?} other {Excluir # tarefas?}}",
     "message": "O histórico de conversa e as células de rascunho de cada tarefa serão removidos. Isso não pode ser desfeito."
+  },
+  "projects": {
+    "defaultSet": "Novas tarefas agora começam em {name}.",
+    "defaultFailed": "Não foi possível tornar este seu projeto padrão."
   }
 }

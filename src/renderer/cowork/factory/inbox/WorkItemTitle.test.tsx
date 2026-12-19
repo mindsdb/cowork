@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { patchWorkItem } from '../workItems';
-import { workItem, workItemUuid } from './inboxFixtures';
+import { answeredWorkItem, workItem, workItemUuid } from './inboxFixtures';
 import { WorkItemTitle, type WorkItemTitleHandle } from './WorkItemTitle';
 
 vi.mock('../workItems', () => ({ patchWorkItem: vi.fn() }));
@@ -14,7 +14,7 @@ it('saves the trimmed title once and keeps the field open with its text for Retr
   const saved = vi.fn();
   let finish!: () => void;
   vi.mocked(patchWorkItem).mockRejectedValueOnce(new Error('Offline'))
-    .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(workItem(12, { title: 'Add retry' })); }));
+    .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(answeredWorkItem(12, { title: 'Add retry' })); }));
   const { rerender } = render(<WorkItemTitle item={workItem(12, { title: 'Fix import' })} onSaved={saved} />);
   const rename = screen.getByRole('button', { name: 'Fix import' });
   expect(rename).toHaveAttribute('title', 'Rename (F2)');

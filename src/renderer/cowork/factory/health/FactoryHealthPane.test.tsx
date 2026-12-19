@@ -83,7 +83,7 @@ function serve(routes: Routes = {}) {
   vi.mocked(authFetch).mockImplementation(async (url: string) => {
     const path = url.replace('http://sidecar.test/api/v1', '');
     if (path === '/factory/version') return (routes.version ?? (() => json(versionBody())))();
-    if (path === '/factory/state') return (routes.state ?? (() => json(STATE)))();
+    if (path.split('?')[0] === '/factory/state') return (routes.state ?? (() => json(STATE)))();
     if (path === '/factory/coverage') return (routes.coverage ?? (() => json(COVERAGE)))();
     if (path.split('?')[0] === '/factory/usage-summary') {
       return (routes.usageSummary ?? (() => new Response(new Uint8Array([0x50, 0x4b]), { status: 200 })))();
@@ -104,7 +104,7 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 function stateReads(): number {
-  return vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state')).length;
+  return vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).split('?')[0].endsWith('/factory/state')).length;
 }
 
 /* Fake timers leave the queries' own waiting idle, so these tests move the

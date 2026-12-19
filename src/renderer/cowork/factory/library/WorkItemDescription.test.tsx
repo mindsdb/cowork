@@ -22,7 +22,9 @@ const CREATED = '2026-12-06T20:00:00Z';
 const BUILD: PageActor = { kind: 'session', id: 'build-12a' };
 const YOU: PageActor = { kind: 'user', id: 'owner' };
 /* Each test opens its own note: the window remembers the versions it saved of each page. */
-const PAGE_IDS = ['description-mermaid', 'description-head', 'description-fill', 'description-capped', 'description-plain'];
+const PAGE_IDS = [
+  'description-mermaid', 'description-head', 'description-fill', 'description-capped', 'description-plain', 'description-link',
+];
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -178,4 +180,41 @@ it('draws no head link without a frame', async () => {
   expect(edit).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   expect(edit.parentElement?.parentElement).toHaveClass('gap-1.5');
+});
+
+it('opens a linked page whose first read the sidecar refuses in its own tab, with no line about the link', async () => {
+  const user = userEvent.setup();
+  sidecar(noteOf('description-link'), ['See [the notes](library:unread-notes).']);
+  const note = vi.mocked(authFetch).getMockImplementation()!;
+  /* A file the listing found, which Cowork can't keep as version 1. */
+  vi.mocked(authFetch).mockImplementation(async (url, options) => url.endsWith('/pages/unread-notes')
+    ? json({ detail: { error: 'page_file_not_text' } }, 409) : note(url, options));
+  const onOpenPage = vi.fn();
+  render(<WorkItemDescription notesPageId="description-link" onOpenPage={onOpenPage} />);
+  await user.click(await screen.findByRole('button', { name: 'the notes' }));
+  await waitFor(() => expect(onOpenPage).toHaveBeenCalledOnce());
+  expect(onOpenPage).toHaveBeenCalledWith({ id: 'unread-notes' }, false);
+  expect(onOpenPage.mock.calls[0]).toHaveLength(2);
+  expect(screen.queryByText("Couldn't open this page")).toBeNull();
+});
+
+it('opens the page a relative link leads to in its own tab when the sidecar refuses its first read', async () => {
+  const user = userEvent.setup();
+  sidecar(noteOf('description-relative'), ['See [the notes](notes.md).']);
+  const note = vi.mocked(authFetch).getMockImplementation()!;
+  const unread: PageSummary = {
+    ...noteOf('unread-notes'), kind: 'findings', title: 'notes.md', path: 'note/notes.md', head_version: 0,
+  };
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith('/library/pages')) return json({ pages: [unread], watcher_stopped: false });
+    if (pathname.endsWith('/pages/unread-notes')) return json({ detail: { error: 'page_file_not_text' } }, 409);
+    return note(url, options);
+  });
+  const onOpenPage = vi.fn();
+  render(<WorkItemDescription notesPageId="description-relative" onOpenPage={onOpenPage} />);
+  await user.click(await screen.findByRole('button', { name: 'the notes' }));
+  await waitFor(() => expect(onOpenPage).toHaveBeenCalledOnce());
+  expect(onOpenPage).toHaveBeenCalledWith({ id: 'unread-notes' }, false);
+  expect(screen.queryByText("Couldn't open this page")).toBeNull();
 });

@@ -438,6 +438,7 @@
       "next_agent": "Siguiente agente",
       "sign_off": "Visto bueno",
       "reaches_people": "Llega a otras personas",
+      "repository_add": "Repositorio",
       "rule_proposal": "Regla propuesta",
       "work_item_change": "Cambio en el elemento de trabajo",
       "memory_change": "Cambio en la memoria",
@@ -459,12 +460,18 @@
         "organization": "No se abrió ninguna PR: la organización {owner} en GitHub no ha permitido la conexión de GitHub de este proyecto. Un propietario de {owner} puede aprobarla en GitHub. Si {owner} exige inicio de sesión único (SSO), también puedes autorizar tú mismo el token de la conexión para {owner}."
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent} pide añadir {name}",
+      "asksNoAgent": "Un agente pide añadir {name}",
+      "allow": "Permitir"
+    },
     "states": {
       "open": "Abierta",
       "sent": "Enviada",
       "answered": "Respondida",
       "answeredByAuto": "Respondida por Auto",
       "allowed": "Permitida una vez por ti",
+      "allowedByYou": "Permitido por ti",
       "answered_in_tab": "El agente indica que ha continuado",
       "answeredInChat": "Respondida en el chat del agente",
       "withdrawn": "Retirada",
@@ -807,13 +814,12 @@
       "look": "Buscar archivos nuevos",
       "looking": "Buscando…",
       "listed": "{count, plural, =0 {No hay archivos nuevos.} one {Se listó # archivo nuevo.} other {Se listaron # archivos nuevos.}}",
-      "unlistedFiles": "{count, plural, one {No se listó # archivo Markdown: no es texto UTF-8, supera los {limit} MB o Cowork no puede leerlo.} other {No se listaron # archivos Markdown: no son texto UTF-8, superan los {limit} MB o Cowork no puede leerlos.}}",
+      "unlistedFiles": "{count, plural, one {No se listó # archivo Markdown: supera los {limit} MB, Cowork no puede leerlo o Cowork no puede usar su nombre.} other {No se listaron # archivos Markdown: superan los {limit} MB, Cowork no puede leerlos o Cowork no puede usar sus nombres.}}",
       "unlistedCount": "{count, plural, one {No se listó # archivo Markdown:} other {No se listaron # archivos Markdown:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "supera los {limit} MB",
-          "notUtf8": "no es texto UTF-8",
           "unreadable": "Cowork no puede leerlo",
           "name": "Cowork no puede usar su nombre"
         },
@@ -1451,7 +1457,9 @@
       "remove": "No se ha podido quitar la nota.",
       "resolve": "No se ha podido resolver el envío.",
       "takeBack": "No se han podido devolver las notas a la bandeja.",
-      "coordinator": "El coordinador no se inició, así que tus notas se quedan en la bandeja. Abre la página del coordinador para iniciarlo."
+      "coordinator": "El coordinador no se inició, así que tus notas se quedan en la bandeja. Abre la página del coordinador para iniciarlo.",
+      "coordinatorStarting": "El coordinador aún se está iniciando, así que tus notas se quedan en la bandeja. Vuelve a enviar cuando esté listo.",
+      "coordinatorReplacing": "El coordinador se está reemplazando, así que tus notas se quedan en la bandeja. Termina el reemplazo en la página del coordinador y vuelve a enviar."
     },
     "send": "Enviar",
     "sending": "Enviando…",

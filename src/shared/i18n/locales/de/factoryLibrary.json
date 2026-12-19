@@ -109,6 +109,7 @@
   },
   "file": {
     "missing": "{title}: Die zugehörige Datei fehlt auf dem Datenträger.",
+    "missingUntitled": "Die Datei dieser Seite fehlt auf dem Datenträger.",
     "missingCount": "{count, plural, one {Die Datei von # Seite fehlt auf dem Datenträger.} other {Die Dateien von # Seiten fehlen auf dem Datenträger.}}",
     "restore": "Datei wiederherstellen",
     "remove": "Aus der Bibliothek entfernen",
@@ -133,6 +134,7 @@
     "title": "Versionen",
     "loading": "Versionen werden geladen…",
     "loadError": "Die Versionen konnten nicht geladen werden.",
+    "empty": "Diese Seite hat noch keine Versionen.",
     "reconnecting": "Verbindung wird wiederhergestellt… Versionen mit Stand {time}",
     "restoreWaits": "Wiederherstellen ist möglich, sobald Cowork wieder verbunden ist.",
     "version": "Version {version}",
@@ -418,7 +420,9 @@
     "reopenReturned": "{agent} hat Ihre Notizen nicht erhalten. Sie liegen wieder in der Ablage ihrer Seite.",
     "reopenSkillUnavailable": "{agent} lässt sich nicht wieder öffnen: Ein Skill, den der Agent nutzt, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie diesen Skill und senden Sie dann erneut.",
     "reopenTeamSourcesUnreadable": "{agent} lässt sich nicht wieder öffnen: Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus und senden Sie dann erneut.",
-    "coordinatorNotStarted": "Der Koordinator ist nicht gestartet, daher bleibt diese Sendung hier. Öffnen Sie die Seite des Koordinators, um ihn zu starten."
+    "coordinatorNotStarted": "Der Koordinator ist nicht gestartet, daher bleibt diese Sendung hier. Öffnen Sie die Seite des Koordinators, um ihn zu starten.",
+    "coordinatorStarting": "Der Koordinator startet noch, daher bleibt diese Sendung hier. Versuchen Sie es erneut, sobald er bereit ist.",
+    "coordinatorReplacing": "Der Koordinator wird ersetzt, daher bleibt diese Sendung hier. Schließen Sie den Austausch auf der Seite des Koordinators ab und versuchen Sie es dann erneut."
   },
   "trayDelivery": {
     "recipient": "Empfänger",
@@ -458,7 +462,9 @@
     "transfer": "An den Koordinator senden",
     "replaceAttachedDraft": "Ihre ungesendete Nachricht an {agent} ersetzen und ihre Dateianhänge entfernen?",
     "coordinatorOffNotice": "Der Koordinator des Projekts {project} läuft nicht. Senden startet ihn, und Ihre Notizen gehen an ihn, sobald er bereit ist.",
-    "coordinatorOff": "Er läuft nicht, also startet Senden ihn zuerst."
+    "coordinatorReplacingNotice": "Der Koordinator des Projekts {project} wird ersetzt. Schließen Sie den Austausch auf der Seite des Koordinators ab und senden Sie dann.",
+    "coordinatorOff": "Er läuft nicht, also startet Senden ihn zuerst.",
+    "coordinatorReplacing": "Er wird ersetzt, daher wartet Senden, bis Sie den Austausch auf seiner Seite abschließen."
   },
   "margin": {
     "comment": "Kommentieren",
@@ -483,6 +489,8 @@
     "withdraw": "Antwort zurückziehen",
     "coordinatorOff": "Der Koordinator läuft nicht. Antworten startet ihn, und Ihre Antwort geht an ihn, sobald er bereit ist.",
     "startCoordinatorAndReply": "Koordinator starten und antworten",
-    "coordinatorNotStarted": "Der Koordinator ist nicht gestartet, daher wurde Ihre Antwort nicht gesendet. Öffnen Sie die Seite des Koordinators, um ihn zu starten."
+    "coordinatorNotStarted": "Der Koordinator ist nicht gestartet, daher wurde Ihre Antwort nicht gesendet. Öffnen Sie die Seite des Koordinators, um ihn zu starten.",
+    "coordinatorStarting": "Der Koordinator startet noch, daher wurde Ihre Antwort nicht gesendet. Antworten Sie erneut, sobald er bereit ist.",
+    "coordinatorReplacing": "Der Koordinator wird ersetzt. Schließen Sie den Austausch auf der Seite des Koordinators ab und antworten Sie dann."
   }
 }

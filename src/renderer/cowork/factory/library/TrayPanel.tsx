@@ -147,6 +147,12 @@ export function TrayCardBody({ tray, path, project, workItem, onOpenThread }: Tr
       {startsCoordinator && tray.noteCount > 0 && <p role="status" className="m-0 font-body text-[12.5px] leading-normal text-warning-text">
         {library('trayDelivery.coordinatorOffNotice', { project })}
       </p>}
+      {/* A Replace card past its offer holds Send to the coordinator until
+          the user finishes it on the coordinator's page. */}
+      {tray.to === 'coordinator' && tray.coordinatorReplacing && tray.noteCount > 0 && <p role="status"
+        className="m-0 font-body text-[12.5px] leading-normal text-warning-text">
+        {library('trayDelivery.coordinatorReplacingNotice', { project })}
+      </p>}
       <NotesTab tray={tray} path={path} focus={focus} />
       {tray.notes.rows && tray.writer.kind === 'none' && <p className="m-0 text-[12.5px] text-ink-2">{library('trayDelivery.noWriter')}</p>}
       {tray.connected && tray.noteCount > 0 && <TraySendOptions tray={tray} project={project} workItem={workItem} />}
@@ -696,10 +702,18 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
         {t('tray.sent.openThread')}
       </Button>}
     </>}
+    {/* A send that waits for its stopped coordinator offers its resume
+        here, as the agent page's queue does. */}
+    {waits && reason === 'stopped' && tray.connected && tray.resumesCoordinatorOf(send) && <Button size="sm"
+      className="justify-self-start" data-resume-coordinator="" disabled={busy} onClick={() => void tray.startCoordinatorFor(send.send_id)}>
+      {busy && tray.startingCoordinator ? library('pageView.startingCoordinator') : t('agent.resumeAgent', { agent })}
+    </Button>}
+    {waits && typeof retryError === 'string' && isOneOf(COORDINATOR_ERRORS, retryError) && <p role="alert"
+      className="m-0 font-body text-[12.5px] font-medium text-danger">{library(coordinatorAlert(retryError))}</p>}
     {!returned && <TrayStartAction send={send} />}
     {stalled && retryError && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
       {typeof retryError === 'object' ? namedLine : library(retryError === 'refused' ? 'traySent.retryRefused'
-        : retryError === 'coordinator' ? 'traySent.coordinatorNotStarted' : 'traySent.retryFailed')}
+        : isOneOf(COORDINATOR_ERRORS, retryError) ? coordinatorAlert(retryError) : 'traySent.retryFailed')}
     </p>}
     {proposed && retryError && retryError !== off && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
       {typeof retryError === 'object' ? namedLine : reopenAlert(retryError, proposed.go, alone, agent, t, library)}
@@ -712,11 +726,23 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
         disabled={busy || reopenBlocked || retryError === 'checkout_unavailable'} onClick={onReopen}>
         {library('traySent.reopen', { agent })}
       </Button>}
-      {onTransfer && tray.canTransfer(send) && <Button size="sm" data-transfer="" disabled={busy} onClick={onTransfer}>{library('trayDelivery.transfer')}</Button>}
+      {onTransfer && tray.canTransfer(send) && <Button size="sm" data-transfer="" disabled={busy} onClick={onTransfer}>
+        {busy && tray.startingCoordinator ? library('pageView.startingCoordinator') : library('trayDelivery.transfer')}
+      </Button>}
       {onResolve && <Button size="sm" data-resolve="" disabled={busy} onClick={onResolve}>{t('tray.sent.resolve')}</Button>}
       {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{send.thread_id ? library('margin.withdraw') : t('tray.sent.takeBack')}</Button>}
     </div>}
   </li>;
+}
+
+/* A Sent row's errors for a click that brings the coordinator first. */
+const COORDINATOR_ERRORS = ['coordinator', 'coordinator_starting', 'coordinator_replacing'] as const;
+
+/* The row's alert for a bring that didn't come to `ready`: the coordinator
+   didn't start, is still starting, or a Replace card holds sends to it. */
+function coordinatorAlert(error: (typeof COORDINATOR_ERRORS)[number]): string {
+  return error === 'coordinator_starting' ? 'traySent.coordinatorStarting'
+    : error === 'coordinator_replacing' ? 'traySent.coordinatorReplacing' : 'traySent.coordinatorNotStarted';
 }
 
 /* A Proposed send's alert for a Reopen that didn't go. A go the reopen
@@ -726,7 +752,7 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
 function reopenAlert(
   error: Exclude<TrayRetryError, object>, go: TrayReopenGo, alone: boolean, agent: string, t: Translate, library: Translate,
 ): string {
-  if (error === 'coordinator') return library('traySent.coordinatorNotStarted');
+  if (isOneOf(COORDINATOR_ERRORS, error)) return library(coordinatorAlert(error));
   if (error === 'checkout_unavailable') return library((alone ? 'traySent.reopenOffAlone.' : 'traySent.reopenOff.') + error, { agent });
   if (error === 'anton_too_old') return t('launch.refusals.anton_too_old');
   if (error === 'window_proof_required') return library('traySent.reopenNotRecorded', { agent, reason: library('edit.reasons.window_proof_required') });

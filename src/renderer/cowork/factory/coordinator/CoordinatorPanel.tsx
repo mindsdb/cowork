@@ -59,7 +59,8 @@ import { RuleCard } from '../asks/RuleCard';
 import { askProjectionKey, isPageQuestion } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
-import { useFactoryAsks } from '../asks/useFactoryAsks';
+import { useFactoryAsks, useFollowPart, type WindowAsks } from '../asks/useFactoryAsks';
+import { useEventsWhileShown } from '../workspace/workspaceViewContext';
 import { dateTitle } from '../inbox/inboxLabels';
 import { buildEntries, INACTIVE_SESSION_STATES, type AgentPick, type InboxSnapshot } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
@@ -80,7 +81,7 @@ import { startCoordinator } from './coordinatorApi';
 import { heldCoordinatorStart, holdCoordinatorStart, onHeldCoordinatorStart, releaseCoordinatorStart, type HeldCoordinatorStart } from './heldStart';
 import {
   coordinatorBringing, dropUnansweredCoordinatorStart, keepUnansweredCoordinatorStart, onCoordinatorBringing,
-  startAsCoordinatorBring, unansweredCoordinatorStart,
+  replaceHoldsSends, startAsCoordinatorBring, unansweredCoordinatorStart,
 } from './coordinatorOnStart';
 import { useCoordinator, type CoordinatorView } from './useCoordinator';
 import { SignInLine } from '../account/FactorySignIn';
@@ -191,17 +192,24 @@ interface StartedCoordinator {
 type StartCoordinator = (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
   shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
 
+/* The chat on its own, with an asks store of its own, outside a window's
+   workspace. In the workspace, the coordinator's page draws CoordinatorChat
+   on the window's store (CoordinatorPage). */
 export function CoordinatorPanel(props: CoordinatorPanelProps) {
   const view = useCoordinator(props.storeKey, props.projectId);
-  return <CoordinatorChat key={JSON.stringify([props.storeKey, props.projectId])} view={view} {...props} />;
+  const store = useFactoryAsks(props.storeKey);
+  return <CoordinatorChat key={JSON.stringify([props.storeKey, props.projectId])} view={view} windowAsks={store} {...props} />;
 }
 
-export function CoordinatorChat({ view, storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage, onOpenMemories, active = true,
-  openedFor = null }: CoordinatorPanelProps & { view: CoordinatorView }) {
+export function CoordinatorChat({ view, windowAsks, storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage, onOpenMemories, active = true,
+  openedFor = null }: CoordinatorPanelProps & { view: CoordinatorView; windowAsks: WindowAsks }) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
-  /* The asks' stream also tells the panel when to read the coordinator again. */
-  const { asks, answer, undoRuleSave, error: streamDown, snapshot } = useFactoryAsks(storeKey, { onStoreMoved: view.reload });
+  /* The window's asks store also tells the panel when to read the
+     coordinator again: at once while the page shows, and once when a kept
+     page shows again. */
+  const { asks, answer, undoRuleSave, error: streamDown, snapshot, subscribeStoreMoved } = windowAsks;
+  useEventsWhileShown(subscribeStoreMoved, view.reload);
   const queue = useSendQueueStore();
   /* Text that came back from the queue, appended to the box's draft. */
   const [prefill, setPrefill] = useState<{ text: string; bump: number; append: true } | null>(null);
@@ -478,7 +486,7 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
      launch checks allow. */
   const canSend = (text: string) => !bringing && (startable ? launcher.canStart && launcher.refusal?.code !== 'setup_failed'
     : Boolean(sessionId) && !reconnecting && Boolean(text.trim())
-      && !(loaded?.lifecycle?.kind === 'coordinator_replace' && loaded.lifecycle.stage !== 'offer'));
+      && !replaceHoldsSends(loaded?.lifecycle));
 
   function changePick(next: FactoryStartPick) {
     /* A new pick is a new start: a lost answer's start goes no more. */
@@ -514,8 +522,9 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
     && (ask.session_id === sessionId || writerSession(snapshot, ask.session_id)?.flow_agent === 'coordinator'));
   /* A fact names its repository by as much of its key as tells it from the
      other repositories of the project's work items. */
+  useFollowPart(windowAsks.followPart, 'repositories', ruleAsks.length > 0);
   const repositoryKeys = ruleAsks.length === 0 ? [] : [...new Set((snapshot?.work_items ?? []).filter(item => item.project_id === projectId)
-    .flatMap(item => item.repositories.flatMap(row => row.tier_key ? [row.tier_key] : [])))];
+    .flatMap(item => (item.repositories ?? []).flatMap(row => row.tier_key ? [row.tier_key] : [])))];
   /* One card per ask: the answered copy from the snapshot's recent cards,
      which comes later in the list, takes the place of the one the stream closed. */
   const changeCards = [...new Map(asks.filter(ask => ask.kind === 'work_item_change' && ask.project_id === projectId)

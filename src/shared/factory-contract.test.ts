@@ -346,7 +346,7 @@ import {
   type FactorySkillLayers, type SkillLayer, type SkillLayerAnswer, type SkillLayerState, type SkillLayerUnavailable,
   type SkillLayerWinner, type SkillSourceUpdate, type SkillSourceUpdateRefusal, type WorkKind,
   CARD_CHANGED, DRAFT_PR_AGENTS, DRAFT_PR_MISSING, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
-  type DraftPr, type WorkItemChangeRefusal, parsePlanRestart,
+  type DraftPr, type WorkItemChangeRefusal, parsePlanRestart, FACTORY_STATE_INCLUDES,
 } from './factory-contract';
 import {
   parseLibraryFolder, parseLibraryFolderListing, parseLibraryFolderPlan, parseRefusal, parseRun,
@@ -375,7 +375,7 @@ import {
   AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, parseLinearWrite,
   stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type InboxWorkItem, type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
-import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
+import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot, workItem } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import type { WorkItemRepository } from '../renderer/cowork/factory/workItems';
 import { parseSkillPreview } from '../renderer/cowork/factory/skills/skillDependencies';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
@@ -552,6 +552,26 @@ describe('the factory contract with the sidecar', () => {
     expect(REPORT_WRITTEN_KIND).toBe('report.written');
   });
 
+  /* /factory/state's parts beyond the lean answer: the sidecar's names, its
+     `included` field, and its work items' repositories, null when left out. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's state includes, and reads the parts it left out", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.schemas import FACTORY_STATE_INCLUDES, FactoryState, SnapshotWorkItem',
+      'print(json.dumps({"includes": list(FACTORY_STATE_INCLUDES), "included": "included" in FactoryState.model_fields,',
+      '  "nullable": not SnapshotWorkItem.model_fields["repositories"].is_required() or "None" in str(SnapshotWorkItem.model_fields["repositories"].annotation)}))',
+    ].join('\n')], { encoding: 'utf8' });
+    expect(JSON.parse(output)).toEqual({ includes: [...FACTORY_STATE_INCLUDES], included: true, nullable: true });
+  }, 30_000);
+
+  it('reads a lean snapshot: null repositories, and the parts its read left out', () => {
+    const lean = parseInboxSnapshot({ ...snapshot(), included: ['dropped'], work_items: [{ ...workItem(1), repositories: null }] });
+    expect(lean.left_out).toEqual(['repositories']);
+    expect(lean.work_items[0].repositories).toBeNull();
+    expect(parseInboxSnapshot({ ...snapshot(), left_out: undefined }).left_out).toEqual([]);
+    expect(() => parseInboxSnapshot({ ...snapshot(), included: ['everything'] })).toThrow();
+  });
+
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the kind of the paired sidecar's ReportWritten event", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json',
@@ -680,7 +700,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expectTypeOf<FactoryModelMenu>().toEqualTypeOf<{ readonly harness: StartHarness; readonly models: readonly FactoryModelMenuEntry[] }>();
     expectTypeOf<FactoryModelMenuEntry>().toEqualTypeOf<{ readonly id: string; readonly efforts: readonly string[] }>();
     expect(SUGGESTION_DEPTHS).toEqual(['lean', 'thorough']);
-    expectTypeOf<keyof WorkItemSuggestion>().toEqualTypeOf<'work_kind' | 'model' | 'depth' | 'reason' | 'coordinator_name' | 'stored_at'>();
+    expectTypeOf<keyof WorkItemSuggestion>().toEqualTypeOf<'work_kind' | 'model' | 'depth' | 'reason' | 'coordinator_name' | 'stored_at' | 'repositories' | 'repositories_from'>();
     expect(FACTORY_WORK_SETTINGS_PATH).toBe('/api/v1/factory/work-settings');
     expect(WORK_ITEM_MODES).toEqual(['manual', 'auto']);
     expectTypeOf<FactoryWorkSettings>().toEqualTypeOf<{ readonly suggest_picks: boolean; readonly new_work_item_mode: 'manual' | 'auto' }>();
@@ -3318,7 +3338,7 @@ describe('the factory launch contract with the sidecar', () => {
     handoff_under_way: true,
     close_handoff: { session_id: 'plan-2', sign_off_seq: 8, next_agent: 'build', handoff_seq: 9 },
     suggestion: { work_kind: 'small_fix', model: 'claude-sonnet-5-5', depth: 'lean', reason: 'One flaky test in one fixture.',
-      coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z' },
+      coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z', repositories: ['cowork'], repositories_from: 'ticket' },
   } satisfies Required<InboxWorkItem>;
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('reads every kind of finding from the paired sidecar lifecycle result', () => {
     const work_item_id = windowWorkItem.id;
@@ -4283,7 +4303,7 @@ describe('the Library folder contract with the sidecar', () => {
       LIBRARY_SKIPPED_FILES_LIMIT: 1000,
     });
     expect(LIBRARY_FOLDER_LIMITS).toEqual(['markdown_files', 'entries']);
-    expect(LIBRARY_SKIP_REASONS).toEqual(['too_large', 'not_utf8', 'unreadable', 'name']);
+    expect(LIBRARY_SKIP_REASONS).toEqual(['too_large', 'unreadable', 'name']);
     expect(LIBRARY_FOLDER_REFUSALS).toEqual([
       'library_folder_not_found', 'library_folder_link', 'library_folder_data_folder', 'library_folder_project_folder',
       'library_folder_in_use', 'library_folder_too_large', 'library_folder_file_exists', 'library_folder_already_set',
@@ -5114,7 +5134,7 @@ print(json.dumps({"path": FACTORY_SEARCH_PATH, "response": response.model_dump(m
   for (const hit of results) openFactorySearchResult(hit, open);
   expect(open.mock.calls.map(([route]) => route)).toEqual([
     { kind: 'workItem', id: '00000031-0000-4000-8000-000000000031' }, { kind: 'agent', id: 'session-12' },
-    { kind: 'page', id: 'pg_12' }, { kind: 'agent', id: 'session-12' },
+    { kind: 'page', id: 'pg_12', title: 'Login flake findings' }, { kind: 'agent', id: 'session-12' },
   ]);
 }, 30_000);
 

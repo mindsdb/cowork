@@ -502,6 +502,7 @@
       "next_agent": "次のエージェント",
       "sign_off": "最終承認",
       "reaches_people": "他の人に届く操作",
+      "repository_add": "リポジトリ",
       "rule_proposal": "提案されたルール",
       "work_item_change": "作業項目の変更",
       "memory_change": "メモリの変更",
@@ -523,12 +524,18 @@
         "organization": "PR は作成されませんでした。GitHub の組織 {owner} がこのプロジェクトのGitHub接続を許可していません。{owner} のオーナーが GitHub で承認できます。{owner} がシングルサインオンを必須にしている場合は、ご自身で接続のトークンを {owner} 向けに承認することもできます。"
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent} が {name} の追加を求めています",
+      "asksNoAgent": "エージェントが {name} の追加を求めています",
+      "allow": "許可"
+    },
     "states": {
       "open": "未回答",
       "sent": "送信済み",
       "answered": "回答済み",
       "answeredByAuto": "Auto が回答済み",
       "allowed": "あなたが今回のみ許可",
+      "allowedByYou": "あなたが許可",
       "answered_in_tab": "エージェントは次の処理に進んだと報告しています",
       "answeredInChat": "エージェントのチャットで回答済み",
       "withdrawn": "取り下げ済み",
@@ -871,13 +878,12 @@
       "look": "新しいファイルを探す",
       "looking": "検索中…",
       "listed": "{count, plural, =0 {新しいファイルはありません。} other {新しいファイル#件を一覧に追加しました。}}",
-      "unlistedFiles": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした。UTF-8 テキストではない、{limit} MB を超えている、または Cowork が読み取れないファイルです。}}",
+      "unlistedFiles": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした。{limit} MB を超えている、Cowork が読み取れない、または Cowork がその名前を使えないファイルです。}}",
       "unlistedCount": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした：}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "{limit} MB を超えています",
-          "notUtf8": "UTF-8 テキストではありません",
           "unreadable": "Cowork が読み取れません",
           "name": "Cowork がこの名前を使えません"
         },
@@ -1515,7 +1521,9 @@
       "remove": "メモを削除できませんでした。",
       "resolve": "送信を解決済みにできませんでした。",
       "takeBack": "メモをトレイに戻せませんでした。",
-      "coordinator": "コーディネーターが起動しなかったため、メモはトレイに残っています。コーディネーターのページを開いて起動してください。"
+      "coordinator": "コーディネーターが起動しなかったため、メモはトレイに残っています。コーディネーターのページを開いて起動してください。",
+      "coordinatorStarting": "コーディネーターはまだ起動中のため、メモはトレイに残っています。準備ができたらもう一度送信してください。",
+      "coordinatorReplacing": "コーディネーターは交代中のため、メモはトレイに残っています。コーディネーターのページで交代を終えてから、もう一度送信してください。"
     },
     "send": "送信",
     "sending": "送信中…",

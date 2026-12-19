@@ -680,16 +680,11 @@ body[data-theme="dark"] .factory-row + .factory-row {
   outline-offset: -2px;
 }
 
-/* The filter menu's popover: 230px, 12px round, on the panel surface, with
-   6px of padding. Normal Dark draws the board's deeper shadow; every other
-   look keeps its popup shadow. The search field stays put while the rows
-   scroll. */
-.factory-filter-popup {
-  display: flex;
-  flex-direction: column;
+/* Factory's popovers, the filter menu's and the work item stage row's: 12px
+   round, on the panel surface, with 6px of padding. Normal Dark draws the
+   board's deeper shadow; every other look keeps its popup shadow. */
+.factory-popup {
   box-sizing: border-box;
-  width: 230px;
-  max-height: min(400px, var(--available-height, 400px));
   padding: 6px;
   border: 1px solid var(--line-2);
   border-radius: 12px;
@@ -701,8 +696,16 @@ body[data-theme="dark"] .factory-row + .factory-row {
   /* The window is one drag region, so a popup opts out to take its clicks. */
   -webkit-app-region: no-drag;
 }
-body[data-skin="normal"][data-theme="dark"] .factory-filter-popup {
+body[data-skin="normal"][data-theme="dark"] .factory-popup {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+/* The filter menu's popover is 230px wide. The search field stays put while
+   the rows scroll. */
+.factory-filter-popup {
+  display: flex;
+  flex-direction: column;
+  width: 230px;
+  max-height: min(400px, var(--available-height, 400px));
 }
 /* The layer under the popover that closes it on a press anywhere else. */
 .factory-filter-outside {

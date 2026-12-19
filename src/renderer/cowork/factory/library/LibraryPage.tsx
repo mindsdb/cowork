@@ -19,8 +19,8 @@ import { PageHeader } from '../../components/collection';
 import { LibraryKindChip, PillsRow, ViewPill } from '../parts';
 import { WorkspaceBarMenu } from '../workspace/WorkspaceBarMenu';
 import {
-  isDeletable, pageGroup, readPage, readRelativeLinkPage, firstReadRefusal, type FirstReadRefusal, type PageDetail, type PageSummary,
-  type WrittenVersion,
+  isDeletable, pageGroup, readFailure, readPage, readRelativeLinkPage, refusedLinkPageId, type PageDetail, type PageSummary,
+  type ReadFailure, type WrittenVersion,
 } from './pages';
 import { FirstReadRefusedLine, MissingFileLine, usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
 import { LibraryImageContext } from './pageImages';
@@ -73,17 +73,14 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
   const fileLink = summary?.file_link ?? false;
   const fileMissing = summary?.file_missing ?? false;
   const [page, setPage] = useState<PageDetail | null>(opened ?? null);
-  const [error, setError] = useState(false);
-  /* The file state the last read's refusal named, when the sidecar refused
-     to read the page because Cowork can't keep its file. */
-  const [refused, setRefused] = useState<FirstReadRefusal | null>(null);
+  /* Why the last read failed, or null after a read that answered the page. */
+  const [failure, setFailure] = useState<ReadFailure | null>(null);
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
   const [location, setLocation] = useState({ pageId, opened });
   if (location.pageId !== pageId || location.opened !== opened) {
     setLocation({ pageId, opened });
     setPage(opened ?? null);
-    setError(false);
-    setRefused(null);
+    setFailure(null);
   }
   const [attempt, requestAgain] = useReducer(n => n + 1, 0);
   const readSinceOpen = useRef<PageDetail | undefined>(undefined);
@@ -101,23 +98,19 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
       if (!controller.signal.aborted) {
         setPage(result);
         if (result) setLoadedAt(Date.now());
-        setError(!result);
-        setRefused(null);
+        setFailure(result ? null : { kind: 'notFound' });
         if (!result) missing.current?.(pageId);
       }
     }).catch(cause => {
-      if (controller.signal.aborted) return;
-      setError(true);
-      setRefused(firstReadRefusal(cause));
+      if (!controller.signal.aborted) setFailure(readFailure(cause));
     });
     return () => controller.abort();
   }, [pageId, projectId, headVersion, fileLink, fileMissing, attempt, opened, refreshRead]);
   function retry() {
-    setError(false);
-    setRefused(null);
+    setFailure(null);
     requestAgain();
   }
-  return { page, error, refused, retry, loadedAt };
+  return { page, failure, retry, loadedAt };
 }
 
 /* Reads the page a link on the shown page names: by id, or a relative link's
@@ -301,8 +294,10 @@ function useSwitchFocus(holder: RefObject<HTMLSpanElement | null>, editing: unkn
 // Use this field on the work-item page when its notes_page_id is populated.
 export interface LibraryTabTarget {
   id: string;
-  title: string;
-  projectId: string;
+  /* The page's title and project, as the opener knows them. A link to a
+     page whose first read the sidecar refused may know only the page's id. */
+  title?: string;
+  projectId?: string;
   line?: number;
   heading?: string;
   /* The heading id to open when the page has no `heading`. */
@@ -382,7 +377,7 @@ function Description({
   fill = false, frame, inPlace = false, versionsRequest = 0,
 }: WorkItemDescriptionProps) {
   const { t } = useTranslation('factoryLibrary');
-  const { page, error, retry } = usePage(pageId, fileRead);
+  const { page, failure, retry } = usePage(pageId, fileRead);
   const pageBody = page?.body_markdown;
   const labeledBody = useMemo(() => pageBody === undefined || !blockLabels ? null : labelBlocks(pageBody, blockLabels), [pageBody, blockLabels]);
   const lineLabels = useMemo(() => pageBody === undefined || !blockLabels ? null : blockLabelLines(pageBody, blockLabels), [pageBody, blockLabels]);
@@ -405,17 +400,26 @@ function Description({
     const controller = new AbortController();
     links.current = controller;
     setLinkError(null);
+    const place = {
+      line: fragment.line ?? undefined, heading: fragment.heading, fallbackHeading: fragment.fallbackHeading,
+      ...(fragment.sendId && { sendId: fragment.sendId }),
+    };
     try {
       const detail = absolute?.pageId === page.page_id ? page
         : absolute ? await readPage(absolute.pageId, controller.signal)
           : target && await readRelativeLinkPage(page.project_id, target, controller.signal);
       if (controller.signal.aborted) return;
       if (detail) {
-        onOpenPage({ id: detail.page_id, title: detail.title, projectId: detail.project_id,
-          line: fragment.line ?? undefined, heading: fragment.heading, fallbackHeading: fragment.fallbackHeading,
-          ...(fragment.sendId && { sendId: fragment.sendId }) }, otherPane, detail);
+        onOpenPage({ id: detail.page_id, title: detail.title, projectId: detail.project_id, ...place }, otherPane, detail);
       } else setLinkError('pageNotFound');
-    } catch { if (!controller.signal.aborted) setLinkError('pageLoadFailed'); }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      /* A page whose first read the sidecar refused opens in its own tab,
+         which reads it and says why. */
+      const refusedId = refusedLinkPageId(error, absolute?.pageId);
+      if (refusedId) onOpenPage({ id: refusedId, ...place }, otherPane);
+      else setLinkError('pageLoadFailed');
+    }
   }
   const files = usePageFileLines({ page, connected, onRestored: retry, focusHeading: () => box.current?.focus() });
   const [editing, setEditing] = useState<{ page: PageDetail; focus: boolean; claim: object } | null>(null);
@@ -454,7 +458,7 @@ function Description({
      reads the page again, and a read that keeps failing would read again
      at each render. */
   const startEditing = useEditOpening(pageId, page, retry, files.readOnlyReason, focusOnOpen, openEditor, editing,
-    inPlace && visible && !error);
+    inPlace && visible && !failure);
   function showReader() {
     setEditing(null);
     setDiff(null);
@@ -499,7 +503,7 @@ function Description({
             <h2 id={headingId} className="sr-only">{t('description')}</h2>
             {files.lines}
             {linkError && <LoadError message={t('reader.' + linkError, { ns: 'factory' })} />}
-            {error && <LoadError message={t('pageLoadError')} retry={retry} />}
+            {failure && <LoadError message={t('pageLoadError')} retry={retry} />}
             {/* In place, the save line sits under the text, so a save after each
                 pause never moves the line the user types in. */}
             {edit ? <>
@@ -516,7 +520,7 @@ function Description({
                   lineLabels={lineLabels} />
               </LibraryImageContext.Provider>
                 : <p className="m-0 whitespace-pre-wrap break-words select-text">{page.body_markdown}</p>
-              : !error && <span role="status">{t('loading')}</span>)}
+              : !failure && <span role="status">{t('loading')}</span>)}
             {diff && <VersionDiff pageId={pageId} {...diff} agent={null} writerSessionId={null}
               editBase={edit?.baseVersion} onClose={() => setDiff(null)} />}
           </section>
@@ -619,7 +623,8 @@ export function LibraryPage({
 }: LibraryPageProps) {
   const { t } = useTranslation('factoryLibrary');
   const { t: tReader } = useTranslation('factory');
-  const { page, error, refused, retry, loadedAt } = usePage(initial.page_id, refreshRead, initial, opened, onMissing);
+  const { page, failure, retry, loadedAt } = usePage(initial.page_id, refreshRead, initial, opened, onMissing);
+  const error = failure !== null;
   const stopped = page?.watcher_stopped;
   /* The version the page's first read showed, which the line about a saved
      version counts from, and the page's head as its last read showed it,
@@ -634,7 +639,7 @@ export function LibraryPage({
   const headVersion = page?.version ?? initial.head_version;
   /* A first read the sidecar refused because Cowork can't keep the file of a
      page with no version yet. */
-  const firstReadRefused = page ? null : refused;
+  const firstReadRefused = !page && failure?.kind === 'refused' ? failure.refusal : null;
   const summary = listed || !page ? initial : page;
   useEffect(() => { if (page) onDisplayed(page); }, [page, onDisplayed]);
   const article = useRef<HTMLElement>(null);
@@ -844,8 +849,7 @@ export function LibraryPage({
      (`page_file_missing`) shows the missing-file line, with no Restore file,
      since the page has no version to write back. */
   const firstReadLine = firstReadRefused === 'missing'
-    ? <MissingFileLine title={summary.title} restoreDisabled={!connected}
-      onRemove={moveToTrash && (() => moveToTrash())} removeDisabled={trashDisabled} />
+    ? <MissingFileLine title={summary.title} onRemove={moveToTrash && (() => moveToTrash())} removeDisabled={trashDisabled} />
     : firstReadRefused && <FirstReadRefusedLine state={firstReadRefused} />;
   /* Edit opens at the line of the block at the top of the reader, so the
      switch keeps the place on the page, as Read keeps it on the way back. */
@@ -1045,6 +1049,13 @@ export function LibraryPage({
               onOpenPage={onOpenPage ? ({ detail }, fragment, otherPane) => onOpenPage({
                 id: detail.page_id, title: detail.title, projectId: detail.project_id, ...fragment,
               }, otherPane, detail) : undefined}
+              onOpenRefusedPage={onOpenPage ? (id, fragment, otherPane) => {
+                /* A page with no version yet is a file a listing found, so
+                   the shown project's list names its title and project when
+                   the link stays in that project. */
+                const row = listedPages?.find(listedPage => listedPage.page_id === id);
+                onOpenPage({ id, ...(row && { title: row.title, projectId: row.project_id }), ...fragment }, otherPane);
+              } : undefined}
               onOpenThread={showThread} onDisplayPage={showLinkedPage} />
               : !error && <p role="status" className="library-reader-column">{t('loading')}</p>}
           </div>

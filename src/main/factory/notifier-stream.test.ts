@@ -48,7 +48,8 @@ function sidecar() {
       } else if (fault.readCursor) return fault.readCursor();
       return Response.json(db.cursor);
     }
-    if (url.pathname === '/api/v1/factory/state') return Response.json(db.snapshot);
+    /* Notifications name dropped work items too, which the lean state leaves out. */
+    if (url.pathname === '/api/v1/factory/state') return url.search === '?include=dropped' ? Response.json(db.snapshot) : new Response(null, { status: 400 });
     if (url.pathname === '/api/v1/projects/') return Response.json([
       { id: 'project', name: 'team', display_name: 'Team Docs', display_label: 'org-Team Docs' },
       { id: 'another', display_label: 'Other team' },

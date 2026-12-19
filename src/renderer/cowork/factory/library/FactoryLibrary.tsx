@@ -807,8 +807,9 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
      and a scroll past them for each of thousands of pages. */
   const missingFiles = missing.length > MISSING_LINES_UP_TO ? [<MissingFilesLine key="count" count={missing.length} />]
     : missing.map(page => <MissingFileLine key={page.page_id}
-      title={page.title} named restoreDisabled={!serverOnline || files.busy.has(page.page_id)}
-      onRestoreFile={page.head_version > 0 ? () => restoreListedFile(page) : undefined}
+      title={page.title} named
+      restore={page.head_version > 0
+        ? { onClick: () => restoreListedFile(page), disabled: !serverOnline || files.busy.has(page.page_id) } : undefined}
       onRemove={isDeletable(page.kind) ? () => movePageFromList(page, 'trashed') : undefined}
       removeDisabled={!serverOnline || moving.has(page.page_id)} />);
   /* Every work item a page names, archived pages too (listedItemTitles), so a

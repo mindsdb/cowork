@@ -5,7 +5,7 @@ import { TODO_TEXT_MAX, TODO_TITLE_MAX } from '../../../../shared/factory-contra
 import { ToastProvider } from '../../components/ui/Toast';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { calendarDate } from '../inbox/inboxLabels';
-import { workItem, workItemUuid } from '../inbox/inboxFixtures';
+import { answeredWorkItem, workItemUuid } from '../inbox/inboxFixtures';
 import { readPage, type PageDetail } from '../library/pages';
 import { forgetTodoStart, requestTodoStart } from '../start/todoStart';
 import { captureTodo, deleteTodo, WorkItemRequestError, type WorkItem } from '../workItems';
@@ -47,7 +47,7 @@ const onOpenItem = vi.fn();
 const TODO_ID = workItemUuid(31);
 
 function todo(fields: Partial<WorkItem> = {}): WorkItem {
-  return workItem(31, { item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, work_kind: null, ...fields });
+  return answeredWorkItem(31, { item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, work_kind: null, ...fields });
 }
 
 function tomorrow(): string {
