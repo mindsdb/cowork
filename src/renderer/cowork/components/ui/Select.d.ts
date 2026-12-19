@@ -35,6 +35,8 @@ export interface SelectProps {
   /** false: the pill shows no "Label:" prefix; ariaLabel still names it. */
   showLabel?: boolean;
   menuLabel?: ReactNode;
+  /** A line under the options, such as a note on what a pick does; renders nothing when unset. */
+  menuFooter?: ReactNode;
   ariaLabel?: string;
   title?: string;
   id?: string;

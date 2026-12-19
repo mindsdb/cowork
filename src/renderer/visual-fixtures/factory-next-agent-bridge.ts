@@ -19,7 +19,7 @@ const FREE_WORKTREE = { kind: 'ok', value: {
 const DONT_ASK: ClaudePermissionReading = {
   harness: 'claude_code', defaultMode: 'dontAsk', source: 'user', refusedBypassFallback: false, notApplied: null, unreadable: null,
   sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: '/Users/alex/.claude/settings.json',
-  configDirFromEnv: false,
+  autoModeDisabled: false, configDirFromEnv: false,
 };
 /* The branch the check proposes: D-NextMore-Line-eng5314's with ?layers. */
 const syncJobBranch = layers ? 'feat/add-retry-sync-job' : SYNC_JOB_BRANCH;

@@ -1,16 +1,39 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { isServiceHarness, type StartHarness, type WorkKind } from '../../../../shared/factory-contract';
 import type { ResolvedStartPrefill } from './firstStart';
 import { readStartPrefill } from './startRequest';
 import { useFactoryAccessReturns } from '../account/useFactoryAccount';
 
+/* How many Starts sent a Mode pick in each project, in this window. Each one
+   can change the mode the project's next work item starts in (cowork-server's
+   project_modes), and a Start box stays mounted while its panel is hidden, as
+   the Welcome panel's and Start work's both do, so every Start box of the
+   project reads its opening again. */
+const modePicks = new Map<string, number>();
+const modePickListeners = new Set<() => void>();
+
+/* Called when a Start that sent a Mode pick ends, refused or not: a reply
+   lost after the sidecar kept the pick leaves it kept, and another read costs
+   nothing. */
+export function noteModePick(projectId: string) {
+  modePicks.set(projectId, (modePicks.get(projectId) ?? 0) + 1);
+  for (const listener of modePickListeners) listener();
+}
+
+function subscribeModePicks(listener: () => void) {
+  modePickListeners.add(listener);
+  return () => { modePickListeners.delete(listener); };
+}
+
 /* The picks a Start reads for its project, kind and harness. A null project
    reads nothing; a null kind reads the picks without a kind. A serviceOnly
    read with no harness asks again for Codex when the saved pick is not a
-   service harness. */
+   service harness. A Mode pick sent from any Start box in the project reads
+   again (noteModePick). */
 export function useStartPrefill(projectId: string | null, kind: WorkKind | null, harness: StartHarness | undefined, serviceOnly = false) {
   const [attempt, setAttempt] = useState(0);
-  const query = useMemo(() => ({ projectId, kind, harness, attempt, serviceOnly }), [projectId, kind, harness, attempt, serviceOnly]);
+  const picks = useSyncExternalStore(subscribeModePicks, useCallback(() => (projectId ? modePicks.get(projectId) ?? 0 : 0), [projectId]));
+  const query = useMemo(() => ({ projectId, kind, harness, attempt, serviceOnly, picks }), [projectId, kind, harness, attempt, serviceOnly, picks]);
   const [result, setResult] = useState<{
     query: typeof query; opening: ResolvedStartPrefill | null;
   } | null>(null);

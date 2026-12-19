@@ -1,9 +1,11 @@
 /*
  * The Start box's Mode pill, as the Mode board draws it in Normal Dark:
- * "Mode: Auto" in the kind pill's style, and a 340px listbox from the pill's
- * left edge, titled "Mode for this work item", whose options each carry a
- * note in 11.5px on a 1.4 line in #8A97AE, with the check by the option's
- * name. The styles come from the CSS files the app loads. happy-dom does no
+ * "Mode: Auto" in the kind pill's style, and a 420px listbox from the pill's
+ * left edge on #131D31 with the #2A3957 line and 12px corners, titled "Mode
+ * for this work item" in 11.5px, whose options each carry the mode's name in
+ * 13.5px and a note in 12px on a 1.45 line in #8A97AE, with the 14px check by
+ * the option's name, and whose foot line under an inset rule says the pick
+ * stays for the project. The styles come from the CSS files the app loads. happy-dom does no
  * layout, so the note's wrap is its white-space and its containment, and the
  * check's place is its option's alignment and its margin. The Start box's
  * tests hold the pill's place after the kind pill and its chevron.
@@ -34,7 +36,8 @@ afterEach(() => {
 });
 
 const MANUAL_NOTE = 'Waits on you at every ask.';
-const AUTO_NOTE = 'Answers the asks it can for agents on MindsHub. What reaches other people waits on you.';
+const AUTO_NOTE = 'Claude Code’s auto mode decides the asks it can. Linear, GitHub and push still wait on you.';
+const FOOT = 'Your pick stays for this project.';
 const pill = () => screen.getByRole('combobox', { name: 'Mode for this work item' });
 
 async function openMenu(mode: 'manual' | 'auto', onChange = vi.fn()) {
@@ -73,21 +76,47 @@ describe('the Mode pill', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith('manual');
   });
 
-  it('draws the 340px menu from the pill\'s left edge, with each note in 11.5px on a 1.4 line in #8A97AE, wrapped, and the check by the name', async () => {
+  it('draws the 420px menu from the pill\'s left edge, with each note in 12px on a 1.45 line in #8A97AE, wrapped, and the check over the row by the name', async () => {
     const menu = await openMenu('auto');
     let popup: HTMLElement | null = screen.getByRole('listbox');
-    while (popup && popup.style.minWidth !== '340px') popup = popup.parentElement;
+    while (popup && popup.style.minWidth !== '420px') popup = popup.parentElement;
     expect(popup).not.toBeNull();
     /* Base UI centers a menu on its trigger unless told otherwise. */
     expect(screen.getByRole('listbox').closest('[data-align]')).toHaveAttribute('data-align', 'start');
     const note = getComputedStyle(menu.getByText(AUTO_NOTE));
-    expect(note.fontSize).toBe('11.5px');
-    expect(note.lineHeight).toBe('1.4');
+    expect(note.fontSize).toBe('12px');
+    expect(note.lineHeight).toBe('1.45');
     expect(note.color).toBe('#8A97AE');
     expect(note.whiteSpace).toBe('normal');
     expect(note.getPropertyValue('contain')).toBe('inline-size');
     const option = menu.getByRole('option', { name: new RegExp('^Auto') });
     expect(getComputedStyle(option).alignItems).toBe('flex-start');
-    expect(getComputedStyle(option.lastElementChild!).marginTop).toBe('4px');
+    /* The check sits over the row, 10px from its top and right edges as the board's sits by the name, so the note
+       below it runs the option's full width and wraps where the board's does. */
+    const check = getComputedStyle(option.lastElementChild!);
+    expect(getComputedStyle(option).position).toBe('relative');
+    expect([check.position, check.top, check.right]).toEqual(['absolute', '10px', '10px']);
+    expect(getComputedStyle(option).fontSize).toBe('13.5px');
+    expect(getComputedStyle(option).borderRadius).toBe('8px');
+    /* The board's menu stacks its parts 2px apart: Auto stands 2px under Manual, which takes no margin. */
+    expect(getComputedStyle(option).marginTop).toBe('2px');
+    expect(getComputedStyle(menu.getByRole('option', { name: new RegExp('^Manual') })).marginTop).not.toBe('2px');
+    expect(getComputedStyle(screen.getByText('Mode for this work item', { ignore: 'button *' })).fontSize).toBe('11.5px');
+    expect(getComputedStyle(popup!).borderRadius).toBe('12px');
+    expect(getComputedStyle(popup!).backgroundColor).toBe('#131D31');
+  });
+
+  it('ends with the foot line under a rule 4px below the options, in 11.5px #8A97AE, outside them', async () => {
+    await openMenu('manual');
+    const foot = screen.getByText(FOOT);
+    expect(foot).toBeVisible();
+    expect(screen.getByRole('listbox')).not.toContainElement(foot);
+    const style = getComputedStyle(foot);
+    expect(style.fontSize).toBe('11.5px');
+    expect(style.color).toBe('#8A97AE');
+    expect(style.borderTop).toBe('1px solid #1E2A44');
+    expect(style.padding).toBe('7px 10px 6px');
+    // The board's menu stacks its parts 2px apart and gives the foot 2px more.
+    expect(style.margin).toBe('4px 6px 0px');
   });
 });

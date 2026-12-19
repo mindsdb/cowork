@@ -2,10 +2,7 @@ import { parse as parseToml } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
 import { FLOW_AGENTS } from './factory-contract';
 import {
-  claudeConfigCommandCopy,
   claudeDefaultMode,
-  claudeAllowCopy,
-  claudeModeCopy,
   claudeRecommendation,
   classifyPermission,
   codexConfigCopy,
@@ -21,19 +18,16 @@ import {
   type ClaudePermissionReading,
   type CodexPermissionReading,
   type PermissionAgent,
-  type PermissionCopy,
-  type PermissionReading,
 } from './factory-permission';
 
 const SETTINGS_FILE = '/Users/tester/.claude/settings.json';
 const CONFIG_FILE = '/Users/tester/.codex/config.toml';
 const RULES_FILE = '/Users/tester/.codex/rules/default.rules';
-const GIT_RULES = ['Bash(git add:*)', 'Bash(git commit:*)', 'Bash(git checkout -b:*)', 'Bash(git merge:*)'];
 
 function claude(fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading {
   return {
     harness: 'claude_code', defaultMode: null, source: 'builtin', refusedBypassFallback: false, notApplied: null, unreadable: null,
-    sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: SETTINGS_FILE, configDirFromEnv: false, ...fields,
+    sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: SETTINGS_FILE, autoModeDisabled: false, configDirFromEnv: false, ...fields,
   };
 }
 
@@ -435,105 +429,6 @@ describe('the managed file and Ask in the Inbox’s sandbox', () => {
 });
 
 describe('Copy setting', () => {
-  /* A user's settings file as a person writes it, with its own mode and
-     rules. */
-  const OWN_FILE = [
-    '{',
-    '  "model": "opus",',
-    '  "permissions": {',
-    '    "defaultMode": "dontAsk",',
-    '    "allow": [',
-    '      "Read",',
-    '      "Bash(npm test:*)"',
-    '    ],',
-    '    "deny": [',
-    '      "Read(./.env)"',
-    '    ]',
-    '  }',
-    '}',
-  ].join('\n');
-
-  /* The edit each copy's text asks for, done literally on the file's text:
-     the mode copy in place of the "defaultMode" value, rules at the start of
-     the "allow" list, and a list as the "allow" value, added as the first
-     member where the file has none. */
-  function applyCopy(file: string, copy: PermissionCopy): string {
-    const edited = (() => {
-      switch (copy.kind) {
-        case 'claude_mode': return file.replace(/("defaultMode": )"[^"]*"/, (_match, key: string) => `${key}${copy.text}`);
-        case 'claude_allow_rules': return file.replace('"allow": [', `"allow": [\n${copy.text}`);
-        case 'claude_allow_list': return file.includes('"allow": []')
-          ? file.replace('"allow": []', `"allow": ${copy.text}`)
-          : file.replace('"permissions": {', `"permissions": {\n"allow": ${copy.text},`);
-        default: throw new Error(`no file edit for ${copy.kind}`);
-      }
-    })();
-    expect(edited).not.toBe(file);
-    return edited;
-  }
-
-  it('copies each agent’s starting mode as the "defaultMode" value, for the user’s settings file', () => {
-    for (const agent of AGENTS) {
-      const copy = claudeModeCopy(agent, claude({ settingsFile: '/cfg/settings.json', configDirFromEnv: true }));
-      expect(copy).toEqual({ kind: 'claude_mode', text: JSON.stringify(claudeRecommendation(agent).start), file: '/cfg/settings.json' });
-    }
-  });
-
-  it('copies the Git rules for the agents that commit, as rules to put before the user’s own or as the whole list, and none for the others', () => {
-    for (const agent of AGENTS) {
-      const rules = claudeAllowCopy(agent, claude({ userAllowRules: true }));
-      const list = claudeAllowCopy(agent, claude({ userAllowRules: false }));
-      if (!GIT_AGENTS.includes(agent)) {
-        expect([rules, list]).toEqual([null, null]);
-        continue;
-      }
-      expect(rules).toMatchObject({ kind: 'claude_allow_rules', file: SETTINGS_FILE });
-      expect(JSON.parse(`[${rules?.text}"own"]`)).toEqual([...GIT_RULES, 'own']);
-      expect(list).toMatchObject({ kind: 'claude_allow_list', file: SETTINGS_FILE });
-      expect(JSON.parse(list?.text ?? '')).toEqual(GIT_RULES);
-    }
-  });
-
-  it('keeps the user’s own allow and deny rules and sets the new mode when each copy is applied as its text says', () => {
-    const reading = claude({ defaultMode: 'dontAsk', source: 'user', userAllowRules: true, claudeVersion: '2.1.310' });
-    const copies = permissionCopies('build', reading);
-    expect(copies.map((copy) => copy.kind)).toEqual(['claude_mode', 'claude_allow_rules']);
-    const edited = copies.reduce(applyCopy, OWN_FILE);
-    expect(JSON.parse(edited)).toEqual({
-      model: 'opus',
-      permissions: { defaultMode: 'plan', allow: [...GIT_RULES, 'Read', 'Bash(npm test:*)'], deny: ['Read(./.env)'] },
-    });
-  });
-
-  it('gives the whole allow list to a file with no allow rules, and the file still parses with its deny rules', () => {
-    const reading = claude({ defaultMode: 'bypassPermissions', source: 'user', userAllowRules: false, claudeVersion: '2.1.310' });
-    const withoutAllow = '{\n  "permissions": {\n    "defaultMode": "bypassPermissions",\n    "deny": ["Read(./.env)"]\n  }\n}';
-    const emptyAllow = '{\n  "permissions": {\n    "defaultMode": "bypassPermissions",\n    "allow": [],\n    "deny": ["Read(./.env)"]\n  }\n}';
-    for (const file of [withoutAllow, emptyAllow]) {
-      const copies = permissionCopies('debug', reading);
-      expect(copies.map((copy) => copy.kind)).toEqual(['claude_mode', 'claude_allow_list']);
-      expect(JSON.parse(copies.reduce(applyCopy, file))).toEqual({
-        permissions: { defaultMode: 'plan', allow: GIT_RULES, deny: ['Read(./.env)'] },
-      });
-    }
-    expect(JSON.parse(permissionCopies('answer', reading).reduce(applyCopy, withoutAllow))).toEqual({
-      permissions: { defaultMode: 'plan', deny: ['Read(./.env)'] },
-    });
-  });
-
-  it('offers Claude Code’s /config command first on a version checked to write the user’s settings file, and never on an older or unread one', () => {
-    for (const agent of AGENTS) {
-      const copy = claudeConfigCommandCopy(agent, claude({ settingsFile: '/cfg/settings.json', configDirFromEnv: true }));
-      expect(copy).toEqual({ kind: 'claude_command', text: `/config permissionMode=${claudeRecommendation(agent).start}`, file: '/cfg/settings.json' });
-    }
-    expect(claudeConfigCommandCopy('build', claude({ claudeVersion: '2.1.336' }))?.text).toBe('/config permissionMode=plan');
-    expect(claudeConfigCommandCopy('build', claude({ claudeVersion: '2.1.335' }))).toBeNull();
-    expect(claudeConfigCommandCopy('build', claude({ claudeVersion: null }))).toBeNull();
-    expect(permissionCopies('build', claude()).map((copy) => [copy.kind, copy.file]))
-      .toEqual([['claude_command', SETTINGS_FILE], ['claude_mode', SETTINGS_FILE], ['claude_allow_list', SETTINGS_FILE]]);
-    expect(permissionCopies('build', claude({ claudeVersion: '2.1.310' })).map((copy) => copy.kind)).toEqual(['claude_mode', 'claude_allow_list']);
-  });
-
   it('copies the Codex config lines for the top of a file that sets none of the keys', () => {
     const copy = codexConfigCopy('build', codex());
     expect(copy).toMatchObject({ kind: 'codex_top', file: CONFIG_FILE });
@@ -597,10 +492,7 @@ describe('Copy setting', () => {
 
   it('never names git push, a mode that skips the asks, or a dangerous flag, whatever the user set', () => {
     const forbidden = ['git push', 'bypassPermissions', 'danger-full-access', 'never', '--dangerously-'];
-    const readings: PermissionReading[] = [
-      claude(),
-      claude({ defaultMode: 'bypassPermissions', source: 'user' }),
-      claude({ unreadable: { scope: 'user', problem: 'not_json' }, notApplied: { mode: 'bypassPermissions', scope: 'project' } }),
+    const readings: CodexPermissionReading[] = [
       codex(),
       codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access' }),
       codex({ approvalPolicy: 'never', defaultPermissions: ':danger-full-access' }),
@@ -617,6 +509,6 @@ describe('Copy setting', () => {
         }
       }
     }
-    expect(scanned).toBe(AGENTS.length * 3 * 2 + GIT_AGENTS.length * 3 + AGENTS.length * 5 + GIT_AGENTS.length * 5);
+    expect(scanned).toBe(AGENTS.length * 5 + GIT_AGENTS.length * 5);
   });
 });

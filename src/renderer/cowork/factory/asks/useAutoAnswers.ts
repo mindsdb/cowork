@@ -47,7 +47,6 @@ import { launchGate, type LaunchGate } from '../launch/LaunchChecks';
 import { skillPreviewGate } from '../skills/DependencyChecks';
 import { readSkillPreview, skillDependenciesServed } from '../skills/skillDependencies';
 import { proposalPick } from '../start/firstStart';
-import { readRememberedAskFirst } from '../start/rememberedAskFirst';
 import { codexTrustCheckouts, readRepositoryCheck } from '../start/HostedStartComposer';
 import { keepSpawnChecks } from '../start/spawnChecks';
 import { shellRunsLaunchMode, startHold, type StartHold } from '../start/startGate';
@@ -155,9 +154,10 @@ async function memoryLevel(): Promise<MemoryLevel | null> {
    harness, or a MindsHub pick on a shell without the MindsHub launch, which a
    click's submit refuses too, `busy` while the writer's folder is busy, and
    `unsendable` for the rest. A writer's folder follows the preview the card's
-   Start reads. A Send back's redo (`sendBack`) is the person's go, so its
-   Start asks in the Inbox as a card's Start would: by the remembered
-   setting on Claude Code, which an unread setting reads as on. */
+   Start reads. A Send back's redo (`sendBack`) is the person's go, marked
+   `by_send_back`. Its pick carries no ask_first: a Claude Code agent's work
+   item Mode sets its permission mode at the go, and a Codex card asks first
+   only on a click. */
 async function startCall(ask: FactoryAsk, sendBack = false): Promise<AutoAnswerCall | NoCall> {
   const proposal = ask.proposal;
   if (!proposal || !hasOpeningSequence(ask.opened_seq)) return 'unsendable';
@@ -219,8 +219,7 @@ async function startCall(ask: FactoryAsk, sendBack = false): Promise<AutoAnswerC
     diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_gate', { hold });
     return HOLD_OUTCOMES[hold];
   }
-  const askFirst = sendBack && hosted === 'claude_code' && (await readRememberedAskFirst() ?? true);
-  const body: LaunchAnswer = { decision: 'start', opened_seq: ask.opened_seq, pick: askFirst ? { ...pick, ask_first: true } : pick,
+  const body: LaunchAnswer = { decision: 'start', opened_seq: ask.opened_seq, pick,
     memory_level: await memoryLevel(), ...(sendBack ? { by_send_back: true } : { by_auto: true }) };
   /* No check is left to start past, so the Start acknowledges none. */
   const shownChecks = shownStartChecks(context, opened.launch_mode, []);

@@ -70,79 +70,79 @@
     "sent": false
   },
   "card/claude_code/builtin/none/remembered_off": {
-    "shown": "pressed",
-    "detail": true,
-    "sent": true
+    "shown": "unpressed",
+    "detail": false,
+    "sent": false
   },
   "card/claude_code/builtin/click/remembered_off": {
-    "shown": "pressed",
-    "detail": false,
-    "sent": false
+    "shown": "unpressed",
+    "detail": true,
+    "sent": true
   },
   "card/claude_code/default/none/remembered_off": {
-    "shown": "pressed",
-    "detail": true,
-    "sent": true
+    "shown": "unpressed",
+    "detail": false,
+    "sent": false
   },
   "card/claude_code/default/click/remembered_off": {
-    "shown": "pressed",
-    "detail": false,
-    "sent": false
+    "shown": "unpressed",
+    "detail": true,
+    "sent": true
   },
   "card/claude_code/acceptEdits/none/remembered_off": {
-    "shown": "pressed",
-    "detail": true,
-    "sent": true
+    "shown": "unpressed",
+    "detail": false,
+    "sent": false
   },
   "card/claude_code/acceptEdits/click/remembered_off": {
-    "shown": "pressed",
-    "detail": false,
-    "sent": false
+    "shown": "unpressed",
+    "detail": true,
+    "sent": true
   },
   "card/claude_code/plan/none/remembered_off": {
-    "shown": "pressed",
-    "detail": true,
-    "sent": true
+    "shown": "unpressed",
+    "detail": false,
+    "sent": false
   },
   "card/claude_code/plan/click/remembered_off": {
-    "shown": "pressed",
-    "detail": false,
-    "sent": false
+    "shown": "unpressed",
+    "detail": true,
+    "sent": true
   },
   "card/claude_code/auto/none/remembered_off": {
-    "shown": "pressed",
-    "detail": true,
-    "sent": true
+    "shown": "unpressed",
+    "detail": false,
+    "sent": false
   },
   "card/claude_code/auto/click/remembered_off": {
-    "shown": "pressed",
-    "detail": false,
-    "sent": false
+    "shown": "unpressed",
+    "detail": true,
+    "sent": true
   },
   "card/claude_code/dontAsk/none/remembered_off": {
-    "shown": "pressed",
-    "detail": true,
-    "sent": true
+    "shown": "unpressed",
+    "detail": false,
+    "sent": false
   },
   "card/claude_code/dontAsk/click/remembered_off": {
-    "shown": "pressed",
-    "detail": false,
-    "sent": false
-  },
-  "card/claude_code/bypassPermissions/none/remembered_off": {
-    "shown": "pressed",
+    "shown": "unpressed",
     "detail": true,
     "sent": true
   },
-  "card/claude_code/bypassPermissions/click/remembered_off": {
-    "shown": "pressed",
+  "card/claude_code/bypassPermissions/none/remembered_off": {
+    "shown": "unpressed",
     "detail": false,
     "sent": false
+  },
+  "card/claude_code/bypassPermissions/click/remembered_off": {
+    "shown": "unpressed",
+    "detail": true,
+    "sent": true
   },
   "card/claude_code/unreadable_none/none/remembered_off": {
     "shown": "none",
     "detail": false,
-    "sent": true
+    "sent": false
   },
   "card/claude_code/unreadable_none/none": {
     "shown": "none",
@@ -179,7 +179,27 @@
     "detail": true,
     "sent": true
   },
+  "start_box/claude_code/none/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": true
+  },
+  "start_box/codex_tab/none/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "start_box/codex_engine/none/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
   "card/anton/none/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "start_box/anton/none/none": {
     "shown": "none",
     "detail": false,
     "sent": false

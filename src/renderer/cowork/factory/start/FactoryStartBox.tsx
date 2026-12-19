@@ -34,9 +34,8 @@ import { BranchLine } from './BranchLine';
 import { useBranchLine } from './useBranchLine';
 import type { ShownChecks } from './useHostedPreflight';
 import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
-import { useRememberedAskFirst } from './rememberedAskFirst';
 import { useFirstStart } from './useFirstStart';
-import { useStartPrefill } from './useStartPrefill';
+import { noteModePick, useStartPrefill } from './useStartPrefill';
 import { useFactoryServiceAnswering, useFactorySignedOut } from '../account/useFactoryAccount';
 import { SignInLine } from '../account/FactorySignIn';
 import {
@@ -639,18 +638,16 @@ function StartDraftForm({
      opening shows the sidecar's record. Any other pick is the one a Start box
      start sends. */
   const initialHarness = harness ?? (!claude && engine ? 'codex_engine' : 'claude_code');
-  /* The remembered "Ask in the Inbox for this agent", on until it reads. */
-  const askFirst = useRememberedAskFirst().on ?? true;
   const levelsFor = (pick: FactoryStartPick) => startEffortLevels(pick, modelMeta);
   /* A harness's opening with the user's own picks for that harness over it,
      and the suggestion over the rest. */
-  const layered = (row: FactoryStartPick) => startBoxPick(layeredPick(row, suggestion, heldPicks(row, draft.ownPicks, draft.pick), draft.pick, levelsFor), askFirst);
+  const layered = (row: FactoryStartPick) => startBoxPick(layeredPick(row, suggestion, heldPicks(row, draft.ownPicks, draft.pick), draft.pick, levelsFor));
   let shownPick: FactoryStartPick = layered({ ...DEFAULT_START_PICK, ...(initialHarness !== 'claude_code' && { harness: initialHarness }),
     ...(harness === 'claude_code' && draft.selectedClaudeMode === 'mindshub' && { launch_mode: 'mindshub' }) });
   if (draft.request && !draft.receipt) shownPick = draft.request.pick;
   else if (opening && !editedCurrentOpening) shownPick = opening.pick;
   else if (suggestion && rowPick) shownPick = layered(rowPick);
-  else if (draft.request || manualOpening) shownPick = startBoxPick(draft.pick, askFirst);
+  else if (draft.request || manualOpening) shownPick = startBoxPick(draft.pick);
   else if (rowPick) shownPick = layered(rowPick);
   /* Which of the shown picks the user made, for a Start the coordinator
      prepares. A picked model names its harness, whose menu it came from. */
@@ -940,6 +937,10 @@ function StartDraftForm({
           }
         }
         throw error;
+      } finally {
+        /* The project's next work item starts in a sent pick, so every Start
+           box of the project reads its opening again. */
+        if (request.mode) noteModePick(request.project_id);
       }
       signal.throwIfAborted();
       save({ ...current.current, receipt });

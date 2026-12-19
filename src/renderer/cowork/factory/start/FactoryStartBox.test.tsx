@@ -1,6 +1,5 @@
 import { START_HARNESSES, type FactoryFirstStart, type FactoryStartPick, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { resetRememberedAskFirstForTests } from './rememberedAskFirst';
 import userEvent from '@testing-library/user-event';
 import { writeFileSync } from 'node:fs';
 import { useState, type ReactElement } from 'react';
@@ -26,6 +25,7 @@ import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
 import {
   createStartWorkItem, MindsHubCostRecordsPending, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused,
 } from './startRequest';
+import { useStartPrefill } from './useStartPrefill';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { markWorkItemRead } from '../workItems';
 import { readCoordinator, startCoordinator } from '../coordinator/coordinatorApi';
@@ -41,7 +41,7 @@ import type { FactoryStartReceipt } from '../../../../shared/factory-contract';
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import { ToastProvider } from '../../components/ui/Toast';
 import askFirstFile from './askFirstMatrix.json';
-import askFirstBase from './askFirstMatrix.base-f8d1bb39.json';
+import askFirstBase from './askFirstMatrix.base-145c0e155.json';
 
 const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), heldSetup: vi.fn(), onOpened: vi.fn(() => () => {}), agents: vi.fn(async (): Promise<{ sessionId: string; running: boolean }[]> => []),
@@ -519,7 +519,7 @@ describe('Factory Start', () => {
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: alpha.id, text: title, work_kind: 'small_fix',
-      pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: harnessDefault, memory_level: 'warning',
+      pick: { model: null, effort: null, ultracode: false }, opening: harnessDefault, memory_level: 'warning',
     }, expect.any(AbortSignal), 'alpha');
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
@@ -596,7 +596,7 @@ describe('Factory Start', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({
-      project_id: beta.id, work_kind: 'docs', opening: docsRow, pick: {model: 'opus', effort: 'low', ultracode: false, ask_first: true},
+      project_id: beta.id, work_kind: 'docs', opening: docsRow, pick: {model: 'opus', effort: 'low', ultracode: false},
     });
   });
 
@@ -634,33 +634,6 @@ describe('Factory Start', () => {
     expect(host.launch).not.toHaveBeenCalled();
   });
 
-  it('starts Claude Code on the user’s own setting once the remembered Ask in the Inbox is off, and asks first again once it is on', async () => {
-    const key = 'factory.startBox.' + props.storeKey;
-    const pick = { model: 'claude-sonnet-5-5', effort: 'low', ultracode: false };
-    vi.mocked(readStartPrefill).mockResolvedValue(docsRow);
-    for (const on of [false, true]) {
-      resetRememberedAskFirstForTests();
-      const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async input => (String(input).endsWith('/factory/claude-ask-first')
-        ? Response.json({ on }) : new Response(null, { status: 404 })));
-      sessionStorage.setItem(key, JSON.stringify({ projectId: alpha.id, text: 'Write the guide', kind: 'docs', pick, request: null, receipt: null }));
-      const page = render(<FactoryStartBox {...props} />);
-      await waitFor(() => expectTurnedOn(start()));
-      await waitFor(() => expect(readStartPrefill).toHaveBeenCalled());
-      await waitFor(() => expect(fetch).toHaveBeenCalled());
-      await act(async () => { await Promise.resolve(); });
-      await userEvent.click(start());
-      await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
-      expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick: on ? { ...pick, ask_first: true } : pick }),
-        expect.any(AbortSignal), 'alpha');
-      page.unmount();
-      fetch.mockRestore();
-      vi.mocked(createStartWorkItem).mockClear();
-      host.launch.mockClear();
-      sessionStorage.removeItem(key);
-    }
-    resetRememberedAskFirstForTests();
-  });
-
   it('restores an unsent legacy pick and replays an older submitted request unchanged', async () => {
     const key = 'factory.startBox.' + props.storeKey;
     const pick = { model: 'claude-sonnet-5-5', effort: 'low', ultracode: false };
@@ -675,7 +648,7 @@ describe('Factory Start', () => {
     await waitFor(() => expect(readStartPrefill).toHaveBeenCalled());
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
-    expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick: { ...pick, ask_first: true }, opening: harnessDefault }), expect.any(AbortSignal), 'alpha');
+    expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick, opening: harnessDefault }), expect.any(AbortSignal), 'alpha');
     page.unmount();
     vi.mocked(createStartWorkItem).mockClear();
     host.launch.mockClear();
@@ -733,7 +706,7 @@ describe('Factory Start', () => {
     await userEvent.click(confirm);
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
-      opening, pick: { ...pick, ultracode: false, ask_first: true },
+      opening, pick: { ...pick, ultracode: false },
     }), expect.any(AbortSignal), 'alpha');
   });
 
@@ -747,7 +720,7 @@ describe('Factory Start', () => {
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
-      opening, pick: { model, effort: null, ultracode: false, ask_first: true },
+      opening, pick: { model, effort: null, ultracode: false },
     }), expect.any(AbortSignal), 'alpha');
   });
 
@@ -766,7 +739,7 @@ describe('Factory Start', () => {
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
-      opening, pick: { model, effort: 'high', ultracode: false, ask_first: true },
+      opening, pick: { model, effort: 'high', ultracode: false },
     }), expect.any(AbortSignal), 'alpha');
   });
 
@@ -877,7 +850,7 @@ describe('Factory Start', () => {
     ['the engine', testsRow, 'Tests'],
   ] as const)('shows no permission line and no warning for Start work on %s', async (_, opening, kind) => {
     host.readPermission.mockResolvedValue({ harness: 'claude_code', defaultMode: 'dontAsk', source: 'user', refusedBypassFallback: false,
-      notApplied: null, unreadable: null, claudeVersion: '2.1.337', settingsFile: '/Users/dev/.claude/settings.json', configDirFromEnv: false });
+      notApplied: null, unreadable: null, claudeVersion: '2.1.337', settingsFile: '/Users/dev/.claude/settings.json', autoModeDisabled: false, configDirFromEnv: false });
     fetchProject.mockResolvedValue({ resources: [{ kind: 'repository', local_path: '/work/project' }], permission_mode: 'full_access' });
     vi.mocked(readStartPrefill).mockResolvedValue(opening);
     const { container } = render(<FactoryStartBox {...props} />);
@@ -1221,7 +1194,7 @@ describe('Factory Start', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
     expect(postFirstStartAnswer).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID, 'ask12', {
-      decision: 'start', opened_seq: 37, pick: { model: 'opus', effort: null, ultracode: false, ask_first: true }, memory_level: 'warning',
+      decision: 'start', opened_seq: 37, pick: { model: 'opus', effort: null, ultracode: false }, memory_level: 'warning',
     }, expect.any(AbortSignal));
     expect(createStartWorkItem).toHaveBeenCalledOnce();
   });
@@ -1734,7 +1707,7 @@ describe('A Start with no kind', () => {
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: alpha.id, text: 'Fix the export', work_kind: null,
-      pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: userDefault, memory_level: 'warning',
+      pick: { model: null, effort: null, ultracode: false }, opening: userDefault, memory_level: 'warning',
     }, expect.any(AbortSignal), 'alpha');
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
@@ -1774,21 +1747,21 @@ describe('A Start with no kind', () => {
       expect(picks()).toEqual(['Opus 5.5', 'High']);
       /* Claude's menu comes from the catalog, so the box reads no Codex list for it. */
       expect(codexModels).not.toHaveBeenCalled();
-      expect(await sent()).toEqual({ pick: { model: 'claude-opus-5-5', effort: 'high', ultracode: false, ask_first: true }, opening: recommended });
+      expect(await sent()).toEqual({ pick: { model: 'claude-opus-5-5', effort: 'high', ultracode: false }, opening: recommended });
     });
 
     it('opens on the harness’s own default where the menu’s newest Opus is a later one, and still sends the opening as answered', async () => {
       render(<FactoryStartBox {...props} {...catalog('opus-5-6')} />);
       await expectPickSource('The harness’s own defaults');
       expect(picks()).toEqual(['Model', 'Effort']);
-      expect(await sent()).toEqual({ pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: recommended });
+      expect(await sent()).toEqual({ pick: { model: null, effort: null, ultracode: false }, opening: recommended });
     });
 
     it('opens on the recommended model at its own default effort where the catalog’s model takes no such level', async () => {
       render(<FactoryStartBox {...props} {...catalog('opus-5-5', { efforts: ['low', 'medium'] })} />);
       await expectPickSource('Recommended for this harness');
       expect(picks()).toEqual(['Opus 5.5', 'Effort']);
-      expect((await sent()).pick).toEqual({ model: 'claude-opus-5-5', effort: null, ultracode: false, ask_first: true });
+      expect((await sent()).pick).toEqual({ model: 'claude-opus-5-5', effort: null, ultracode: false });
     });
 
     it.each([
@@ -1943,7 +1916,7 @@ describe('A Start with no kind', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      work_kind: 'docs', pick: { model: 'opus', effort: null, ultracode: false, ask_first: true }, opening: userDefault,
+      work_kind: 'docs', pick: { model: 'opus', effort: null, ultracode: false }, opening: userDefault,
     }), expect.any(AbortSignal), 'alpha');
   });
 
@@ -1966,9 +1939,10 @@ describe('A Start with no kind', () => {
   });
 });
 
-/* Every Claude Code agent the Start box starts asks first, in Claude Code's
-   `default` permission mode for its own session. A Codex pick sends no
-   `ask_first`, and a request sent before replays as it was sent. */
+/* The Start box sends a Claude Code pick with no `ask_first`, since the work
+   item's Mode sets the agent's permission mode at the go. A Codex pick sends
+   none either unless its card recorded one, and a request sent before
+   replays as it was sent. */
 describe('Ask first', () => {
   const sentPick = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0].pick;
   async function selectHarness(name: 'Claude · your sign-in' | 'Codex · MindsHub' | 'Codex · your sign-in' | 'Anton') {
@@ -1976,25 +1950,25 @@ describe('Ask first', () => {
     await userEvent.click(await screen.findByRole('menuitemradio', { name }));
   }
 
-  it('sends ask_first with the default picks on Claude Code', async () => {
+  it('sends no ask_first with the default picks on Claude Code', async () => {
     render(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
-    expect(sentPick()).toStrictEqual({ model: null, effort: null, ultracode: false, ask_first: true });
+    expect(sentPick()).toStrictEqual({ model: null, effort: null, ultracode: false });
   });
 
-  it("sends the kind's model and effort with ask_first", async () => {
+  it("sends the kind's model and effort with no ask_first", async () => {
     vi.mocked(readStartPrefill).mockResolvedValue(docsRow);
     render(<FactoryStartBox {...props} />);
     await fill('Write the API guide', 'Docs');
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(vi.mocked(createStartWorkItem).mock.calls[0][0].opening).toEqual(docsRow);
-    expect(sentPick()).toStrictEqual({ model: 'claude-sonnet-5-5', effort: 'low', ultracode: false, ask_first: true });
+    expect(sentPick()).toStrictEqual({ model: 'claude-sonnet-5-5', effort: 'low', ultracode: false });
   });
 
-  it('sends a model the user picked with ask_first, and answers a reopened opening the user edited with it too', async () => {
+  it('sends a model the user picked with no ask_first, and answers a reopened opening the user edited with it too', async () => {
     host.launch.mockImplementationOnce(async () => {
       /* The reopened opening's record holds a pick without ask_first. */
       status = { ...status, state: 'open', opened_seq: 37, original_opening: false, pick: { model: 'opus', effort: null, ultracode: false } };
@@ -2007,19 +1981,19 @@ describe('Ask first', () => {
     await userEvent.click(await screen.findByRole('option', { name: /^opus$/i }));
     fireEvent.click(start());
     await screen.findByRole('alert');
-    expect(sentPick()).toStrictEqual({ model: 'opus', effort: null, ultracode: false, ask_first: true });
+    expect(sentPick()).toStrictEqual({ model: 'opus', effort: null, ultracode: false });
     await waitFor(() => expectTurnedOn(start()));
     await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
     await userEvent.click(await screen.findByRole('option', { name: /^haiku$/i }));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
     expect(postFirstStartAnswer).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID, 'ask12', {
-      decision: 'start', opened_seq: 37, pick: { model: 'haiku', effort: null, ultracode: false, ask_first: true }, memory_level: 'warning',
+      decision: 'start', opened_seq: 37, pick: { model: 'haiku', effort: null, ultracode: false }, memory_level: 'warning',
     }, expect.any(AbortSignal));
   });
 
-  /* A Codex pick keeps the ask-first choice its card recorded: the box adds
-     ask_first only for Claude Code, and never drops the user's own. */
+  /* A Codex pick keeps the ask-first choice its card recorded: the box never
+     drops the user's own. */
   it('keeps ask_first on a reopened engine opening the user turned it on for, after a model edit', async () => {
     host.supportsEngine.mockReturnValue(true);
     vi.mocked(readStartPrefill).mockResolvedValue(testsRow);
@@ -2048,7 +2022,7 @@ describe('Ask first', () => {
   it.each([
     ['Codex · MindsHub', 'codex_engine'],
     ['Codex · your sign-in', 'codex_tab'],
-  ] as const)('sends no ask_first on %s, and sends it again after a switch back to Claude', async (name, harness) => {
+  ] as const)('sends no ask_first on %s, nor after a switch back to Claude', async (name, harness) => {
     cliVersions.mockResolvedValue({ claude: { kind: 'version', version: '2.1.322' }, codex: { kind: 'version', version: '0.173.0' } });
     const codexRow: ResolvedStartPrefill = { ...harnessDefault, prefill: { ...harnessDefault.prefill, harness, launch_mode: null } };
     vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, picked) => picked === harness ? codexRow : harnessDefault);
@@ -2067,10 +2041,10 @@ describe('Ask first', () => {
     await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
-    expect(sentPick(1)).toStrictEqual({ model: null, effort: null, ultracode: false, ask_first: true });
+    expect(sentPick(1)).toStrictEqual({ model: null, effort: null, ultracode: false });
   });
 
-  it('replays a request sent before, whose Claude Code pick has no ask_first, exactly as sent, and launches on its record', async () => {
+  it('replays a request sent before exactly as sent, and launches on its record', async () => {
     const request = { request_id: 'sent-before', project_id: alpha.id, text: 'Fix the flaky login test', work_kind: 'small_fix',
       pick: { model: 'opus', effort: null, ultracode: false }, opening: harnessDefault, memory_level: null };
     sessionStorage.setItem('factory.startBox.' + props.storeKey, JSON.stringify({
@@ -2091,13 +2065,15 @@ describe('Ask first', () => {
 
   /* The Start box's cells of the ask-first matrix in askFirstMatrix.json: the
      Start box shows no permission line, so no Ask in the Inbox button and no
-     line that says what it does, and its request's pick carries ask_first on
-     Claude Code alone. The check runs both ways: a Claude Code start asks
-     first, and a Codex tab or engine start sends what the base did. With
+     line that says how the agent's asks reach the Inbox, and its request's
+     pick carries no ask_first on any harness. The check runs both ways
+     against the base column, captured at 145c0e155: a Claude Code start
+     moves on `sent` alone, where the Mode now sets ask_first at the go, and
+     a Codex tab, engine or Anton start sends what the base did. With
      ASK_FIRST_MATRIX_OUT set, the test writes what this build shows to that
      path plus .start_box.json instead, which is how the base column was
-     captured, at the commit before Claude Code asked first by default. */
-  it('asks first by default on a Claude Code start, and moves no Codex tab or engine cell from the base', async () => {
+     captured. */
+  it('sends no ask_first on a Claude Code start, and moves no Codex tab, engine or Anton cell from the base', async () => {
     type AskFirstView = { shown: 'pressed' | 'unpressed' | 'none'; detail: boolean; sent: boolean };
     const cells = askFirstFile.cells.filter(cell => cell.surface === 'start_box');
     const labels = { anton: 'Anton', codex_engine: 'Codex · MindsHub', codex_tab: 'Codex · your sign-in' } as const;
@@ -2135,10 +2111,13 @@ describe('Ask first', () => {
     expect(new Set(cells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
     expect(seen).toEqual(Object.fromEntries(cells.map(cell => [cell.id, cell.expected])));
     const base: Record<string, { shown: string; detail: boolean; sent: boolean }> = askFirstBase;
-    expect(cells.filter(cell => cell.harness !== 'anton' && !(cell.id in base)).map(cell => cell.id)).toEqual([]);
-    const codex = cells.filter(cell => cell.harness === 'codex_engine' || cell.harness === 'codex_tab');
-    expect(Object.fromEntries(codex.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(codex.map(cell => [cell.id, base[cell.id]])));
-    expect(cells.filter(cell => cell.harness === 'claude_code' && !seen[cell.id].sent).map(cell => cell.id)).toEqual([]);
+    expect(cells.filter(cell => !(cell.id in base)).map(cell => cell.id)).toEqual([]);
+    const others = cells.filter(cell => cell.harness !== 'claude_code');
+    expect(Object.fromEntries(others.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(others.map(cell => [cell.id, base[cell.id]])));
+    const claude = cells.filter(cell => cell.harness === 'claude_code');
+    expect(Object.fromEntries(claude.map(cell => [cell.id, seen[cell.id]])))
+      .toEqual(Object.fromEntries(claude.map(cell => [cell.id, { ...base[cell.id], sent: false }])));
+    expect(claude.filter(cell => !base[cell.id].sent).map(cell => cell.id)).toEqual([]);
   }, 60_000);
 });
 
@@ -2214,7 +2193,7 @@ describe('Update it with an agent', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: beta.id, text: target.address, work_kind: 'docs',
-      pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: harnessDefault, memory_level: 'warning',
+      pick: { model: null, effort: null, ultracode: false }, opening: harnessDefault, memory_level: 'warning',
       update_page_id: pageId,
     }, expect.any(AbortSignal), 'beta');
   });
@@ -3775,6 +3754,41 @@ describe('The Mode pill', () => {
     expect(request).not.toHaveProperty('mode');
   });
 
+  /* The Welcome panel's Start box and Start work's stay mounted while their
+     panels hide, so the probe stands in for the other box: a pick one box
+     sends changes the mode the project's next work item starts in, and the
+     other box shows it without a remount. A Start without a pick changes
+     nothing, so nothing reads again. */
+  it.each([
+    { name: 'sends a pick', pick: 'Auto', reads: 2, shown: 'auto' },
+    { name: 'sends no pick', pick: null, reads: 1, shown: 'manual' },
+  ] as const)("makes the project's other Start box read its mode again only when a Start $name", async ({ pick, reads, shown }) => {
+    let remembered: WorkItemMode = 'manual';
+    vi.mocked(readStartPrefill).mockImplementation(async () => ({ ...harnessDefault, prefill: { ...harnessDefault.prefill, mode: remembered } }));
+    vi.mocked(createStartWorkItem).mockImplementationOnce(async request => {
+      if (request.mode) remembered = request.mode;
+      status = { ...status, work_kind: request.work_kind, pick: request.pick, opening: request.opening };
+      return receipt;
+    });
+    function OtherStartBox() {
+      const { opening } = useStartPrefill(alpha.id, 'docs', 'claude_code');
+      return <output aria-label="Other Start box">{opening?.prefill.mode ?? 'unread'}</output>;
+    }
+    render(<><FactoryStartBox {...props} /><OtherStartBox /></>);
+    const other = () => screen.getByRole('status', { name: 'Other Start box' });
+    await waitFor(() => expect(other()).toHaveTextContent(/^manual$/));
+    /* The probe reads Docs, which the Start box never picks here, so its reads count apart. */
+    const otherReads = () => vi.mocked(readStartPrefill).mock.calls.filter(([project, kind]) => project === alpha.id && kind === 'docs').length;
+    await fill('Retry the sync job');
+    if (pick) await pickMode(pick);
+    const before = otherReads();
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    await act(async () => {});
+    await waitFor(() => expect(other()).toHaveTextContent(new RegExp(`^${shown}$`)));
+    expect(otherReads() - before).toBe(reads - 1);
+  });
+
   it('follows a kind picked after an edit of the picks, and keeps the edited picks', async () => {
     render(<FactoryStartBox {...props} />);
     fireEvent.change(description(), { target: { value: 'Write the retry guide' } });
@@ -3827,7 +3841,7 @@ describe('The Mode pill', () => {
 
   it("shows a sent request's Draft in its own mode, and in the mode its page reopened it in after a kind change", async () => {
     const key = 'factory.startBox.' + props.storeKey;
-    const pick = { model: null, effort: null, ultracode: false, ask_first: true };
+    const pick = { model: null, effort: null, ultracode: false };
     /* The user picked Auto over Small fix's Manual: the Draft is in Auto, and its stored opening holds the kind's Manual. */
     const auto = { request_id: 'sent-auto', project_id: alpha.id, text: 'Fix the flaky login test', work_kind: 'small_fix', pick,
       opening: harnessDefault, memory_level: null, mode: 'auto' };
@@ -3856,7 +3870,7 @@ describe('The Mode pill', () => {
      page with no kind change: its opening and its request still say Auto,
      and only the Inbox's snapshot of the work item holds Manual. */
   it("shows a sent request's Draft in its work item's mode from the Inbox, and follows a switch on its page", async () => {
-    const pick = { model: null, effort: null, ultracode: false, ask_first: true };
+    const pick = { model: null, effort: null, ultracode: false };
     const sent = { request_id: 'sent-auto', project_id: alpha.id, text: 'Fix the flaky login test', work_kind: 'small_fix', pick,
       opening: harnessDefault, memory_level: null, mode: 'auto' };
     sessionStorage.setItem('factory.startBox.' + props.storeKey,

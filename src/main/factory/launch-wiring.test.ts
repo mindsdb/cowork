@@ -1130,7 +1130,7 @@ describe('the launch IPC', () => {
     expect(claude).toEqual({
       harness: 'claude_code', defaultMode: 'acceptEdits', source: 'user', refusedBypassFallback: false,
       notApplied: { mode: 'bypassPermissions', scope: 'project' }, unreadable: null, sharedSettingsUnread: false, userAllowRules: true,
-      claudeVersion: '2.1.337', settingsFile: '/Users/tester/.claude/settings.json', configDirFromEnv: false,
+      claudeVersion: '2.1.337', settingsFile: '/Users/tester/.claude/settings.json', autoModeDisabled: false, configDirFromEnv: false,
     });
     const codex = await call(IPC.FACTORY_PERMISSION_READ, fromTop, { harness: 'codex_tab', workingFolder: '/w/repo' });
     expect(codex).toMatchObject({ harness: 'codex_tab', approvalPolicy: 'on-request', unknown: null, adminFile: null, managed: null });

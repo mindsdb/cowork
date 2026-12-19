@@ -221,6 +221,7 @@ export function claudePermissionReading(
     sharedSettingsUnread: keys.unreadable.some(sharedUnread),
     userAllowRules: userAllowRules(keys),
     claudeVersion,
+    autoModeDisabled: autoModeDisabled(keys.settings),
     settingsFile: userSettingsFile(configDir),
     configDirFromEnv,
   };
