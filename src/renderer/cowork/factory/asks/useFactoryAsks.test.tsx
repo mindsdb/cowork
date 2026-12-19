@@ -13,7 +13,8 @@ import { FactoryAskCards } from './FactoryAskCards';
 import { hookQuestionHeading } from './askHeading';
 import { sharedTranslator } from '../../../lib/i18n';
 import type { ShownChecks } from '../start/useHostedPreflight';
-import { agent, draftPrAsk, KEPT_QUESTION, snapshot as inboxSnapshot, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, draftPrAsk, KEPT_QUESTION, snapshot as inboxSnapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import { showStartedRows } from '../start/startedRows';
 import { createSendQueueStore, returnedTo, SendQueueStoreProvider, type SendQueueStore } from '../queue/sendQueueStore';
 import type {
   FactorySendQueueBridge, ReturnedText, SendQueueSnapshot, SendTypeOutcome,
@@ -451,7 +452,8 @@ it("tells a view of each store change, an ask's or any other, and of a replaced 
   let current = snapshot([open]);
   vi.mocked(authFetch).mockImplementation(async () => json(current));
   const moved = vi.fn();
-  renderHook(() => useFactoryAsks('one', { onStoreMoved: moved }));
+  const view = renderHook(() => useFactoryAsks('one'));
+  view.result.current.subscribeStoreMoved(moved);
   await openStream();
   const stream = Stream.instances[0];
   expect(moved).not.toHaveBeenCalled();
@@ -472,12 +474,98 @@ it("tells a view of each store change, an ask's or any other, and of a replaced 
   expect(moved).toHaveBeenCalledTimes(heard + 1);
 });
 
+/* The state leaves each part out unless a read asks for it, and the store
+   asks only while a view follows the part. */
+it('asks the state for a part only while a view follows it, reading at once for the first follower', async () => {
+  /* The sidecar names the parts it sent (`included`). */
+  vi.mocked(authFetch).mockImplementation(async url =>
+    json({ ...snapshot([open]), included: new URL(String(url)).searchParams.getAll('include') }));
+  const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));
+  await openStream();
+  const paths = () => vi.mocked(authFetch).mock.calls.map(([url]) => new URL(String(url)).search);
+  expect(paths().every(search => search === '')).toBe(true);
+  const reads = paths().length;
+  let release!: () => void;
+  await act(async () => { release = view.result.current.followPart('repositories'); });
+  expect(paths().slice(reads)).toEqual(['?include=repositories']);
+  /* A second follower of the same part reads nothing more. */
+  let second!: () => void;
+  await act(async () => { second = view.result.current.followPart('repositories'); });
+  expect(paths()).toHaveLength(reads + 1);
+  await act(async () => { view.result.current.followPart('dropped'); });
+  expect(paths().at(-1)).toBe('?include=dropped&include=repositories');
+  release();
+  second();
+  /* The shown snapshot holds the repositories, so following them again reads nothing. */
+  const held = paths().length;
+  await act(async () => { view.result.current.followPart('repositories')(); });
+  expect(paths()).toHaveLength(held);
+  vi.useFakeTimers();
+  await act(async () => {
+    Stream.instances[0].frame('mail.sent', {}, 13);
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(paths().at(-1)).toBe('?include=dropped');
+});
+
+/* A Start's new row shows from the Start box's answer before the next read
+   of the state, and a read from before the create keeps it until one at or
+   past it holds the row itself. */
+it("shows a Start's row from its answer at once and keeps it through a read from before it", async () => {
+  let current: object = snapshot([open]);
+  vi.mocked(authFetch).mockImplementation(async () => json(current));
+  const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));
+  await openStream();
+  const reads = vi.mocked(authFetch).mock.calls.length;
+  const started = { ...workItem(2, { title: 'Started' }), repositories: null };
+  const proposal: FactoryAsk = { ...open, ask_id: 'start-1', opened_seq: 14, work_item_id: started.id };
+  act(() => showStartedRows({ epoch: 7, as_of_seq: 14, work_items: [started], open_asks: [proposal] }));
+  expect(vi.mocked(authFetch).mock.calls).toHaveLength(reads);
+  const titles = () => view.result.current.snapshot?.work_items.map(row => row.title);
+  expect(titles()).toEqual(['Started']);
+  expect(view.result.current.asks.map(row => row.ask_id)).toContain('start-1');
+  vi.useFakeTimers();
+  await act(async () => {
+    Stream.instances[0].frame('mail.sent', {}, 13);
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(vi.mocked(authFetch).mock.calls.length).toBeGreaterThan(reads);
+  expect(titles()).toEqual(['Started']);
+  current = snapshot([open], 14);
+  await act(async () => {
+    Stream.instances[0].frame('mail.sent', {}, 14);
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(titles()).toEqual([]);
+});
+
+/* The window's views share one store, so each of them hears its moves, and
+   one that leaves hears no more. */
+it('tells every subscribed view of a store change, until its release', async () => {
+  vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+  const inbox = vi.fn();
+  const coordinator = vi.fn();
+  const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));
+  view.result.current.subscribeStoreMoved(inbox);
+  const release = view.result.current.subscribeStoreMoved(coordinator);
+  await openStream();
+  const stream = Stream.instances[0];
+  act(() => stream.frame('mail.sent', {}, 13));
+  expect(inbox).toHaveBeenCalledOnce();
+  expect(coordinator).toHaveBeenCalledOnce();
+  release();
+  act(() => stream.frame('mail.sent', {}, 14));
+  expect(inbox).toHaveBeenCalledTimes(2);
+  expect(coordinator).toHaveBeenCalledOnce();
+});
+
 /* A model request's telemetry changes only costs, so it moves no view to
    read again; the Inbox reads for it only while a view follows costs. */
 it("tells a view of no model request's telemetry", async () => {
   vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
   const moved = vi.fn();
-  renderHook(() => useFactoryAsks('one', { onStoreMoved: moved }));
+  const view = renderHook(() => useFactoryAsks('one'));
+  view.result.current.subscribeStoreMoved(moved);
   await openStream();
   const stream = Stream.instances[0];
   act(() => stream.frame('usage.request', {}, 13));
@@ -491,7 +579,8 @@ it("tells a view of no model request's telemetry", async () => {
 it("tells a view of no tray send's change, and the Inbox reads nothing for it", async () => {
   vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
   const moved = vi.fn();
-  renderHook(() => useFactoryAsks('one', { onStoreMoved: moved, followInbox: true }));
+  const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));
+  view.result.current.subscribeStoreMoved(moved);
   await openStream();
   const stream = Stream.instances[0];
   const reads = vi.mocked(authFetch).mock.calls.length;

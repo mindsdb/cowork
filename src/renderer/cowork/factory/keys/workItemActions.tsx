@@ -25,7 +25,10 @@ export interface ConfirmedAsk {
 
 export interface LifecycleActions {
   inspect: (id: string) => void;
-  close: (ids: readonly string[], handoff?: CloseHandoff, confirmed?: ConfirmedAsk) => void;
+  /* Answers whether the close began. It doesn't while another Close dialog
+     is open, while the Inbox's stream isn't live, while another lifecycle
+     request runs, and for a work item Close can't move. */
+  close: (ids: readonly string[], handoff?: CloseHandoff, confirmed?: ConfirmedAsk) => boolean;
   drop: (ids: readonly string[]) => void;
   reopen: (id: string) => void;
   /* A Draft to-do's Mark done, which moves it to Done with no checks. */

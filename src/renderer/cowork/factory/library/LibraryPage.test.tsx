@@ -85,8 +85,9 @@ function sidecar(page: PageSummary, disk: Disk) {
       return new Response(null, { status: 204 });
     }
     if (route === '/versions') {
-      const refusal = firstReadRefusal();
-      if (refusal) return json({ detail: { error: refusal } }, 409);
+      /* The list checks the file first, as a read does: a page still at
+         version 0, whose first read the sidecar refuses, lists none. */
+      firstReadRefusal();
       return json({ versions: Array.from({ length: state.head }, (_, index) => ({
         page_id: id, version: state.head - index, sha256: 'sha', base_version: null, actor: state.actor,
         summary: state.summaries[state.head - index] ?? null, restored_from: null, created_at: '2026-12-04T22:41:00Z',
@@ -1032,11 +1033,17 @@ it("counts the line about a saved version from each page's own first read, as th
 
   /* Another listed file, whose row also says 0, counts from its own first read. */
   const other = { ...unread, page_id: 'p2', title: 'other.md' };
-  sidecar(other, 'ok');
+  const otherState = sidecar(other, 'ok');
   view.rerender(<LibraryPage {...pageProps} summary={other} written={firstVersion} />);
   expect(await screen.findByText('Version 1 of the page.')).toBeInTheDocument();
   await frames();
   expect(within(article()).queryByText(/saved version/)).toBeNull();
+
+  /* Its next version names itself. */
+  otherState.head = 2;
+  view.rerender(<LibraryPage {...pageProps} summary={{ ...other, head_version: 2 }} written={{ ...firstVersion, version: 2 }} />);
+  expect(await screen.findByText('Version 2 of the page.')).toBeInTheDocument();
+  await waitFor(() => expect(within(article()).getByText('Build saved version 2')).toBeInTheDocument());
 });
 
 it.each([
@@ -1045,6 +1052,7 @@ it.each([
   ['page_file_link', 'This file is a link, so Cowork doesn’t read it and can’t show the page. Replace the link with the file, then open the page again.'],
   ['page_file_too_large', 'This file is over 2 MB, so Cowork can’t show the page. Shorten the file, then open the page again.'],
 ])('says why a page with no version shows no text when its first read is refused with %s, with no Retry or Restore file', async (code, line) => {
+  const user = userEvent.setup();
   const state = sidecar(unread, 'ok');
   state.firstReadRefusal = code;
   const onDisplayed = vi.fn();
@@ -1057,6 +1065,12 @@ it.each([
   expect(property('Version')).toBeUndefined();
   expect(onDisplayed).not.toHaveBeenCalled();
   expect(state.pageReads).toBe(1);
+
+  /* Activity says the page has no version, where it would load forever. */
+  await user.click(screen.getByRole('tab', { name: 'Activity' }));
+  const activity = screen.getByRole('tabpanel', { name: 'Activity' });
+  expect(await within(activity).findByText('This page has no versions yet.')).toBeInTheDocument();
+  expect(within(activity).queryByText('Loading the versions…')).toBeNull();
 });
 
 it('drops the refusal of a first read once a read after the file changed keeps it as version 1, and shows a failure that a Retry can fix with Retry', async () => {

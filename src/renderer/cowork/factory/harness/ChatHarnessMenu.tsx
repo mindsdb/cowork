@@ -18,6 +18,6 @@ export function ChatHarnessMenu({ wrapper, value, onChange }: {
 }) {
   const { t } = useTranslation('factory');
   return <HarnessMenu availability={{ paths: ['claudeOwn', 'anton'], terminalTabs: true }} agent={t('harnessMenu.chatAgent')}
-    value={value === 'anton' ? 'anton' : 'claudeOwn'} composerWrapper={wrapper} agentsLabel="visible"
+    value={value === 'anton' ? 'anton' : 'claudeOwn'} composerWrapper={wrapper} agentsLabel="visible" help="line"
     onChange={path => onChange(chatHarnesses[path])} />;
 }

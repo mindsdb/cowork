@@ -20,10 +20,11 @@ const memory = vi.hoisted(() => ({ reading: null as FactoryMemoryReading | null 
 vi.mock('../useFactoryMemorySample', () => ({ useFactoryMemorySample: () => memory.reading }));
 /* The Chat and the Terminal have their own suites (CoordinatorPanel.test.tsx,
    FactoryAgentTab's); here they say only what they were given. */
-const chat = vi.hoisted(() => ({ openedFor: undefined as unknown }));
+const chat = vi.hoisted(() => ({ openedFor: undefined as unknown, windowAsks: undefined as unknown }));
 vi.mock('./CoordinatorPanel', () => ({
-  CoordinatorChat: ({ projectName, openedFor }: { projectName: string; openedFor: unknown }) => {
+  CoordinatorChat: ({ projectName, openedFor, windowAsks }: { projectName: string; openedFor: unknown; windowAsks: unknown }) => {
     chat.openedFor = openedFor;
+    chat.windowAsks = windowAsks;
     return <p>Chat for {projectName}</p>;
   },
 }));
@@ -60,7 +61,7 @@ function page(props: Partial<CoordinatorPageProps> & { rows?: InboxAgent[]; asks
   const load = { snapshot: snapshot({ sessions: rows, open_asks: asks }), loading: false, failed: false, stale: false, retry: vi.fn() };
   const all: CoordinatorPageProps = {
     route: { kind: 'coordinator', projectId: 'p1' }, projectId: 'p1', projectName: 'general', storeKey: 'account', serverOnline: true,
-    inbox: { load, latest: [], asks: [], answer: vi.fn() } as unknown as CoordinatorPageProps['inbox'],
+    inbox: { load, latest: [], asks: [], answer: vi.fn(), windowAsks: { subscribeStoreMoved: vi.fn() } } as unknown as CoordinatorPageProps['inbox'],
     models: undefined, active: true, focused: true, onOpenHarness: vi.fn(), onBack: vi.fn(), onOutcome: vi.fn(), ...rest,
   };
   return { ...render(<CoordinatorPage {...all} />), props: all };
@@ -78,6 +79,11 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe("the coordinator's page", () => {
+  it("draws its chat on the window's asks store, with no store of its own", () => {
+    const view = page();
+    expect(chat.windowAsks).toBe(view.props.inbox.windowAsks);
+  });
+
   it('names the coordinator, its project and its state once, with no project picker and no effort chip in the title row', () => {
     page();
     const title = screen.getByRole('heading', { level: 1, name: 'Coordinator' }).parentElement!;

@@ -64,7 +64,7 @@ import { keepSpawnChecks } from '../start/spawnChecks';
 import { shellRunsLaunchMode, startHold, type StartHold } from '../start/startGate';
 import { readStartChecks, setHostedChecks, shownStartChecks, startCheckContext, type ShownChecks } from '../start/useHostedPreflight';
 import { NO_KEPT_STARTS, startAnswered, startDone, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
-import { dropSignOffStart, signOffStartFor } from './signOffStarts';
+import { dropSignOffStart, heldNextPick, holdNextPick, signOffStartFor } from './signOffStarts';
 import { hasOpeningSequence, type AutoAnswer, type FactoryAnswerBody, type FactoryAsk } from './types';
 import { AnswerNotSent, StartAnswerRefused, StartGoChanged } from './useFactoryAsks';
 
@@ -141,17 +141,18 @@ export type SenderAnswer = AutoAnswer | { readonly decision: 'send_back_start' }
 const SEND_BACK_START: SenderAnswer = { decision: 'send_back_start' };
 
 /* What the sender sends for `ask`, or null when the ask waits on the user.
-   Auto's own answer goes first, and spends the start a sign-off's click
-   asked for on the same ask. */
+   The start a sign-off's click asked for goes first, on the pick its pill
+   showed, even where Auto would start the ask on the proposal's own pick:
+   the button the person clicked named that pick. Once that start's one try
+   held its pick for the ask's Start card (holdNextPick), Auto sends nothing
+   for the opening either, so the agent never starts on a pick the person
+   didn't choose. */
 export function senderAnswer(ask: FactoryAsk): SenderAnswer | null {
   if (ask.state !== 'open') return null;
   const signedOff = signOffStartFor(ask);
-  if (ask.auto) {
-    if (signedOff) dropSignOffStart(signedOff.ask_id);
-    return ask.auto;
-  }
-  if (ask.handoff?.sent_back === 'starts') return SEND_BACK_START;
-  return signedOff ? { decision: 'sign_off_start', signOffAskId: signedOff.ask_id, pick: signedOff.pick } : null;
+  if (signedOff) return { decision: 'sign_off_start', signOffAskId: signedOff.ask_id, pick: signedOff.pick };
+  if (ask.auto) return heldNextPick(ask) ? null : ask.auto;
+  return ask.handoff?.sent_back === 'starts' ? SEND_BACK_START : null;
 }
 
 /* Whose go a Start the sender makes is: Auto's, a Send back's, or the
@@ -349,12 +350,17 @@ function launchAnswered(ask: FactoryAsk, call: AutoAnswerCall, result: LaunchRes
    failure, at most AUTO_RETRIES times. Each send reads the Start's checks and
    folder anew. It answers what became of the try and never throws. A
    sign-off's click gets this one try: its start is spent whatever the try
-   became, so a later try or a reopened ask waits on the person's own Start. */
+   became, so a later try or a reopened ask waits on the person's own Start.
+   A start the try didn't send, as one a check held, leaves the pill's pick
+   to the ask's Start card, which opens on it and shows its checks for it. */
 export async function sendAutoAnswer(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSendDeps): Promise<AutoSendOutcome> {
   const outcome = await sendWithRetries(ask, auto, deps);
   if (auto.decision === 'sign_off_start') {
     dropSignOffStart(auto.signOffAskId);
-    if (outcome !== 'sent') diagnostic(LOGGER, 'INFO', 'factory_sign_off_start_left_to_user', { outcome });
+    if (outcome !== 'sent') {
+      if (auto.pick) holdNextPick(ask, menuPick(auto.pick));
+      diagnostic(LOGGER, 'INFO', 'factory_sign_off_start_left_to_user', { outcome });
+    }
   }
   return outcome;
 }

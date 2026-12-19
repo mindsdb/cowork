@@ -10,8 +10,13 @@ import type { FactoryAsk } from './types';
  * (open_next_in_transaction in cowork-server's cowork/factory/handoffs.py).
  * The answer's receipt doesn't name that ask, so the window's sender
  * (useAutoAnswers) matches it as it arrives in the ask stream, and starts it
- * once. Window-wide, so every copy of the sign-off's card and the sender read
- * the same record. An account switch reloads the window
+ * once.
+ *
+ * The store also keeps the pick the user chose in a sign-off's picks pill,
+ * which every copy of the sign-off's card shows, and the pick of a start the
+ * sender held rather than sent, which the opened ask's Start card opens on
+ * (ProposalStart). Window-wide, so every copy of a card and the sender read
+ * the same records. An account switch reloads the window
  * (shouldReloadForAccountChange in lib/accountLocalState.ts), which empties
  * the store.
  */
@@ -40,13 +45,26 @@ export interface SignOffStartRequest {
 }
 
 /* One recorded start, with when the click asked for it, by this window's
-   clock (Date.now). */
+   monotonic clock (performance.now), which a change of the system clock
+   can't move. */
 export interface SignOffStart extends SignOffStartRequest {
   readonly asked_at: number;
 }
 
 const starts = new Map<string, SignOffStart>();
+/* The pills' picks, by the sign-off's opening (openingKey): a sign-off the
+   sidecar opens again, as with a new `then`, opens its pill on the new
+   `next_pick`. */
+const chosenPicks = new Map<string, FactoryStartPick>();
+/* The picks of the starts the sender held, by the opened next-agent ask's
+   opening (openingKey). */
+const heldPicks = new Map<string, FactoryStartPick>();
 const listeners = new Set<() => void>();
+
+/* An ask's opening: its id and the opening it shows. */
+function openingKey(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>): string {
+  return JSON.stringify([ask.ask_id, ask.opened_seq ?? null]);
+}
 
 function changed(): void {
   listeners.forEach(notify => notify());
@@ -74,7 +92,7 @@ function dropExpired(now: number): boolean {
    before the answer's receipt does. A later click on the same sign-off
    replaces it. */
 export function requestSignOffStart(request: SignOffStartRequest): void {
-  const now = Date.now();
+  const now = performance.now();
   dropExpired(now);
   starts.set(request.ask_id, { ...request, asked_at: now });
   changed();
@@ -97,7 +115,7 @@ export function dropSignOffStart(signOffAskId: string): void {
    stage the user didn't name, and the card waits on their own Start. A start
    past SIGN_OFF_START_MAX_AGE_MS never matches and is dropped. */
 export function signOffStartFor(ask: FactoryAsk): SignOffStart | null {
-  let dropped = dropExpired(Date.now());
+  let dropped = dropExpired(performance.now());
   const handoff = ask.handoff;
   const start = ask.state === 'open' && ask.kind === 'next_agent' && handoff?.kind === 'next'
     ? [...starts.values()].find(row => row.project_id === ask.project_id && row.work_item_id === ask.work_item_id
@@ -110,13 +128,42 @@ export function signOffStartFor(ask: FactoryAsk): SignOffStart | null {
   return found;
 }
 
-/* The start recorded for the sign-off `signOffAskId`, or null, as every
-   copy of that sign-off's card reads it. */
-export function useSignOffStart(signOffAskId: string | null): SignOffStart | null {
-  return useSyncExternalStore(subscribe, () => (signOffAskId === null ? undefined : starts.get(signOffAskId))) ?? null;
+/* Keeps the pick the user chose in the picks pill of the sign-off
+   `signOff`, at its opening. */
+export function chooseNextPick(signOff: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>, pick: FactoryStartPick): void {
+  chosenPicks.set(openingKey(signOff), pick);
+  changed();
 }
 
-/* Forgets every recorded start, so each test starts with none. */
+/* The pick the user chose in the picks pill of the sign-off `signOff` at
+   its current opening, or null, as every copy of its card reads it. */
+export function useChosenNextPick(signOff: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>): FactoryStartPick | null {
+  const key = openingKey(signOff);
+  return useSyncExternalStore(subscribe, () => chosenPicks.get(key)) ?? null;
+}
+
+/* Keeps the pick of a sign-off's start the sender held rather than sent,
+   as when a check held it, for the opened next-agent ask `ask`, so the
+   ask's Start card opens on that pick and its checks read it. */
+export function holdNextPick(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>, pick: FactoryStartPick): void {
+  heldPicks.set(openingKey(ask), pick);
+  changed();
+}
+
+/* The pick a held start kept for the next-agent ask `ask` at its current
+   opening, or null. */
+export function heldNextPick(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>): FactoryStartPick | null {
+  return heldPicks.get(openingKey(ask)) ?? null;
+}
+
+/* The same, as every copy of the ask's Start card reads it. */
+export function useHeldNextPick(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'> | undefined): FactoryStartPick | null {
+  return useSyncExternalStore(subscribe, () => (ask ? heldNextPick(ask) : null));
+}
+
+/* Forgets every record, so each test starts with none. */
 export function forgetSignOffStarts(): void {
   starts.clear();
+  chosenPicks.clear();
+  heldPicks.clear();
 }

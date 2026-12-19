@@ -152,11 +152,17 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     }, 3000));
   }
 
+  /* Whether a request can run now: the host is mounted and no other runs. */
+  function canRun(): boolean {
+    const signal = scope.current?.signal;
+    return Boolean(signal && !signal.aborted && !inFlight.current);
+  }
+
   /* `shown` shows from the click, and only for a request that runs. */
   async function run(runRequest: (signal: AbortSignal) => Promise<void>, ids: readonly string[], shown: Shown,
     onFailure?: () => void, failureId?: string) {
     const signal = scope.current?.signal;
-    if (!signal || signal.aborted || inFlight.current) return;
+    if (!signal || !canRun()) return;
     inFlight.current = true;
     setBusy(true);
     show(shown);
@@ -288,8 +294,6 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
         return;
       }
       if (check.needs_confirm) {
-        /* The item goes back to its group as the confirm opens; its Proceed moves it again. */
-        putBack(shown);
         if (journaled) journal.finish(operation.operation_id);
         const choices: CloseDialogState['choices'] = {};
         for (const agent of check.running_agents) {
@@ -304,8 +308,14 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
           operation, check, choices, changed: Boolean(accepted),
           view: hasLocalChanges(check) && !check.open_asks.length && !check.running_agents.length ? 'changes' : 'checks',
         };
+        /* The item goes back to its group as the confirm opens; its Proceed
+           moves it again. A confirm that follows at once leaves it moved,
+           so no render between the two requests shows it back. */
         if (confirmed && !accepted && check.confirmation_token && foundOnly(check, confirmed)) confirmedClose = state;
-        else setDialog(state);
+        else {
+          putBack(shown);
+          setDialog(state);
+        }
         return;
       }
       setDialog(null);
@@ -371,8 +381,9 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     };
     commands.current = {
       close: (ids, handoff, confirmed) => {
-        if (allowed(ids, 'done') && (!handoff || ids.length === 1)) begin('done', ids, { close_handoff: handoff },
-          ids.length === 1 ? confirmed : undefined);
+        if (!allowed(ids, 'done') || (handoff && ids.length !== 1) || !canRun()) return false;
+        begin('done', ids, { close_handoff: handoff }, ids.length === 1 ? confirmed : undefined);
+        return true;
       },
       drop: ids => { if (allowed(ids, 'drop')) begin('drop', ids); },
       inspect,
@@ -391,7 +402,7 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     };
   });
   useLayoutEffect(() => {
-    registerLifecycle?.({ close: (ids, handoff, confirmed) => commands.current?.close(ids, handoff, confirmed), drop: ids => commands.current?.drop(ids),
+    registerLifecycle?.({ close: (ids, handoff, confirmed) => commands.current?.close(ids, handoff, confirmed) ?? false, drop: ids => commands.current?.drop(ids),
       reopen: id => commands.current?.reopen(id), inspect: id => commands.current?.inspect(id),
       markDone: id => commands.current?.markDone(id), start: id => commands.current?.start(id) });
     return () => registerLifecycle?.(undefined);

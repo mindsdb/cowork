@@ -241,7 +241,8 @@ describe('StartPicks', () => {
     const row = within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
     expect(row).toHaveAttribute('aria-checked', 'true');
     expect(row).toHaveTextContent('your Claude plan');
-    expect(row).toHaveAttribute('title', 'Runs your own Claude Code in a terminal, on your own sign-in.');
+    expect(row).not.toHaveAttribute('title');
+    expect(row).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in.');
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
     expect(screen.getByRole('menuitemradio', { name: 'Default effort' })).toHaveAttribute('aria-checked', 'true');
@@ -407,7 +408,8 @@ describe("the user's own Codex", () => {
       .toEqual(['Claude · your sign-in', 'Claude · MindsHub', 'Codex · MindsHub', 'Codex · your sign-in', 'Anton']);
     const own = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
     expect(own).toHaveTextContent('your ChatGPT plan or key');
-    expect(own).toHaveAttribute('title', 'Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.');
+    expect(own).not.toHaveAttribute('title');
+    expect(own).toHaveAccessibleDescription('your ChatGPT plan or key Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.');
     await user.click(own);
     expect(onChange).toHaveBeenCalledExactlyOnceWith(tab);
   });

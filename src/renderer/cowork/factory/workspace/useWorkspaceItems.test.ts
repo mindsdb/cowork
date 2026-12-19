@@ -35,23 +35,32 @@ function mount(enabled = true) {
   }, { wrapper: ToastProvider });
 }
 
-it('opens the work item, then the agent, from an Inbox handoff in the pane that showed the Inbox, and Back returns to the item', () => {
+it('opens the work item, and not the agent, from an Inbox handoff in the pane that showed the Inbox', () => {
   const { result } = mount();
   act(() => result.current.panes.open({ kind: 'inbox' }, { otherPane: true }));
   act(() => result.current.items.started('inbox', '12', next));
   expect(result.current.panes.layout.activePane).toBe(1);
-  expect(steps(result.current.panes.layout)).toEqual(['inbox', 'workItem:12', 'agent:review']);
-  act(() => result.current.panes.history(-1));
+  expect(steps(result.current.panes.layout)).toEqual(['inbox', 'workItem:12']);
   expect(result.current.panes.route).toEqual({ kind: 'workItem', id: '12' });
+  expect(result.current.items.receipts.get('review')).toBe(next);
 });
 
-it.each([false, true])('opens the next agent alone, in the pane of its source, when the source is the work item page = %s', fromItem => {
+/* The work item's page shows the new session in its own window, on the tab the user is on. */
+it("stays on the work item's page after a start there", () => {
   const { result } = mount();
-  const source = fromItem ? { kind: 'workItem' as const, id: '12' } : { kind: 'agent' as const, id: 'build' };
-  act(() => result.current.panes.open(source, { otherPane: true }));
-  act(() => result.current.items.started(fromItem ? 'workItem:12' : 'agent:build', '12', next));
+  act(() => result.current.panes.open({ kind: 'workItem', id: '12' }, { otherPane: true }));
+  const before = result.current.panes.layout;
+  act(() => result.current.items.started('workItem:12', '12', next));
+  expect(result.current.panes.layout).toBe(before);
+  expect(result.current.items.receipts.get('review')).toBe(next);
+});
+
+it("opens the next agent alone, in the pane of its source, from an agent's own page", () => {
+  const { result } = mount();
+  act(() => result.current.panes.open({ kind: 'agent', id: 'build' }, { otherPane: true }));
+  act(() => result.current.items.started('agent:build', '12', next));
   expect(result.current.panes.layout.activePane).toBe(1);
-  expect(steps(result.current.panes.layout)).toEqual([fromItem ? 'workItem:12' : 'agent:build', 'agent:review']);
+  expect(steps(result.current.panes.layout)).toEqual(['agent:build', 'agent:review']);
   expect(result.current.panes.route).toEqual({ kind: 'agent', id: 'review' });
   expect(steps(result.current.panes.layout, 0)).toEqual(['welcome']);
 });
@@ -91,13 +100,11 @@ it('asks main for the restored terminal count only while Factory is on', () => {
   expect(terminals.restoredCount).toHaveBeenCalledOnce();
 });
 
-it.each(['welcome', 'start'] as const)('opens the work item, then the agent, after a start from %s, and Back returns to the item', source => {
+it.each(['welcome', 'start'] as const)('opens the work item on its own after a start from %s', source => {
   const { result } = mount();
   if (source === 'start') act(() => result.current.panes.open({ kind: 'start' }));
   act(() => result.current.items.started(source, '12', next));
-  expect(steps(result.current.panes.layout)).toEqual([...(source === 'start' ? ['welcome', 'start'] : ['welcome']), 'workItem:12', 'agent:review']);
-  expect(result.current.panes.route).toEqual({ kind: 'agent', id: 'review' });
-  act(() => result.current.panes.history(-1));
+  expect(steps(result.current.panes.layout)).toEqual([...(source === 'start' ? ['welcome', 'start'] : ['welcome']), 'workItem:12']);
   expect(result.current.panes.route).toEqual({ kind: 'workItem', id: '12' });
 });
 
@@ -168,12 +175,17 @@ it('keeps a page\'s title, kind and work item in its breadcrumb when an open put
   expect(result.current.items.describe(result.current.panes.route)).toEqual(described);
 });
 
-/* Its trust step shows only in Terminal, and Chat isn't on this build. */
-it("opens a Codex tab's trust-step launch on Terminal, and an ordinary launch on Chat", () => {
+/* Its trust step shows only in Terminal, and Chat isn't on this build. A
+   start from the Inbox opens the work item, whose Overview shows the terminal. */
+it("opens a Codex tab's trust-step launch on Terminal from an agent's page, and an ordinary launch on Chat", () => {
   const trust: HostedAgentInfo = { ...next, harness: 'codex_tab', trustStep: true };
   const { result } = mount();
   act(() => result.current.panes.open({ kind: 'inbox' }, { otherPane: true }));
   act(() => result.current.items.started('inbox', '12', trust));
+  expect(result.current.panes.route).toEqual({ kind: 'workItem', id: '12' });
+
+  act(() => result.current.panes.open({ kind: 'agent', id: 'other' }));
+  act(() => result.current.items.started('agent:other', '12', trust));
   expect(result.current.panes.route).toEqual({ kind: 'agent', id: 'review', section: 'terminal' });
 
   act(() => result.current.panes.open({ kind: 'agent', id: 'build' }));

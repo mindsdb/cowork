@@ -34,6 +34,19 @@ export const FACTORY_BACKUP_TEMP_SUFFIX = '.factory-backup.tmp';
 export const FACTORY_SEARCH_PATH = '/api/v1/search/factory';
 export const FACTORY_SEARCH_TYPES = ['work_item', 'agent', 'page', 'message'] as const;
 
+/* Mirrored in cowork-server as FACTORY_STATE_INCLUDES and FactoryStateInclude.
+   `GET /api/v1/factory/state` leaves each part out unless the read names it
+   in a repeated `include` parameter: each work item's `repositories`, which
+   the snapshot then sends as null, and the dropped work items. */
+export const FACTORY_STATE_INCLUDES = ['repositories', 'dropped'] as const;
+export type FactoryStateInclude = typeof FACTORY_STATE_INCLUDES[number];
+
+/* The state route's query for `parts`, sorted and each once: "" for none. */
+export function factoryStateQuery(parts: Iterable<FactoryStateInclude>): string {
+  const query = [...new Set(parts)].sort().map(part => 'include=' + part).join('&');
+  return query ? '?' + query : '';
+}
+
 /* Mirrored in cowork-server's cowork/factory/repository_memory_routes.py.
    Memories reads every repository fact and each saved project lesson here,
    each with its source, and removes one fact or lesson through the second
@@ -2214,8 +2227,6 @@ export type LibraryFolderLimit = (typeof LIBRARY_FOLDER_LIMITS)[number];
 export const LIBRARY_SKIP_REASONS = [
   /* Over LIBRARY_MAX_BODY_BYTES. */
   'too_large',
-  /* Not valid UTF-8 text. */
-  'not_utf8',
   /* The sidecar couldn't open or read it. */
   'unreadable',
   /* A name a page can't hold. */
@@ -4398,6 +4409,7 @@ export const KIND_CHANGED_REOPEN = 'work_kind_changed';
    recorded reopens with `repositories_changed` too, when its checkouts no
    longer match the work item's. */
 export const EDIT_REOPEN_REASONS = [KIND_CHANGED_REOPEN, 'repositories_changed'] as const;
+export type EditReopenReason = (typeof EDIT_REOPEN_REASONS)[number];
 
 export function isEditReopenReason(value: string | null | undefined): boolean {
   return isOneOf(EDIT_REOPEN_REASONS, value);
@@ -4634,6 +4646,9 @@ export const TODO_NOTE_REFUSALS = [
 ] as const;
 export type TodoNoteRefusal = (typeof TODO_NOTE_REFUSALS)[number];
 
+/* The Start box's answer (cowork-server's FactoryStartAnswer) carries
+   `started` too, the new work item's row, which createStartWorkItem hands to
+   the window's stores (parseStartedRows) and the receipt leaves out. */
 export interface FactoryStartReceipt {
   readonly id: string;
   readonly proposal_ask_id: string;
@@ -4756,6 +4771,33 @@ export interface WorkItemSuggestion {
   readonly coordinator_name: string;
   /* ISO 8601. */
   readonly stored_at: string;
+  /* The resource ids of the repositories the coordinator picked for the work
+     item, which the sidecar also set as its repositories while the user had
+     not changed them; null when it picked none. */
+  readonly repositories?: readonly string[] | null;
+  /* What the pick came from, for the Start card's count line; null with no pick. */
+  readonly repositories_from?: RepositoriesFrom | null;
+}
+
+/* Mirrored in cowork-server's cowork/factory/work_item_contracts.py as
+   RepositoriesFrom: what the coordinator read to pick a work item's
+   repositories. */
+export const REPOSITORIES_FROM = ['ticket', 'start_text', 'context'] as const;
+export type RepositoriesFrom = (typeof REPOSITORIES_FROM)[number];
+
+/* Mirrored in cowork-server's cowork/factory/ask_records.py as
+   RepositoryAddRequest: a running agent's ask to add one of the Project's
+   repositories to its work item (`repository_add`), on an ask of kind
+   `repository_add`. Allow (`allow_once`) adds it and gives the agent a folder
+   there; Deny (`deny`) tells the agent no. */
+export interface RepositoryAddRequest {
+  readonly resource_id: string;
+  /* The repository's name as Project settings lists it. */
+  readonly name: string;
+  /* owner/name. */
+  readonly repo: string;
+  /* The agent's one-line reason. */
+  readonly reason: string;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py: the route the

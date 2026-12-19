@@ -48,7 +48,13 @@ test('Factory can pick Codex on your sign-in, and says when its CLI is missing',
   const rows = menu.getByRole('menuitemradio');
   await expect(rows).toHaveText([/^Claude · your sign-in/, /^Claude · MindsHub/, /^Codex · MindsHub/, /^Codex · your sign-in/, /^Antonyour MindsHub credits, or your provider key/]);
   const own = menu.getByRole('menuitemradio', { name: 'Codex · your sign-in', exact: true });
-  await expect(own).toHaveAttribute('title', "The Codex CLI isn't installed on this computer");
+  // The row's tooltip shows its help, then the missing CLI on a line of its own.
+  await expect(own).not.toHaveAttribute('title');
+  await own.hover();
+  const tip = page.locator('.harness-menu__tip');
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveText(/^Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key\.\nThe Codex CLI isn't installed on this computer$/);
+  await expect(own).toHaveAccessibleDescription(/The Codex CLI isn't installed on this computer$/);
   await own.click();
   await expect(page.getByRole('button', { name: /^Agents.*Codex · your sign-in$/ })).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: "The Codex CLI isn't installed on this computer" })).toBeVisible();

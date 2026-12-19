@@ -80,6 +80,17 @@ button.meta-pill.harness-menu-trigger[data-popup-open] {
   font-weight: 400;
 }
 
+/* A row's help as a line under its name, in Cowork chat's menu. */
+.harness-menu__details {
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* A row's help as its tooltip, in Factory's menus: a missing CLI's note
+   takes a line of its own. */
+.harness-menu__tip { white-space: pre-line; }
+
 /* The rows in a panel (HarnessPanel): the menu's rows as buttons, 2px apart,
    their box 6px out from the panel's padding so the names line up with the
    heading. */

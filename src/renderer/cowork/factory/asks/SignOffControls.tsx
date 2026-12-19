@@ -3,10 +3,11 @@
  * to (`handoff.then`): the primary button named for what Sign off does, such
  * as "Start build", the next stage's picks pill joined to it, Revise named
  * for the stage it runs again, and Stop here with its confirm. The ask card,
- * its row and its Details draw them in one order (HandOffActions). The list
- * of asks holds Stop here's wait for the close (useStopHereWaits).
+ * its row and its Details draw them in one order (HandOffActions). A list of
+ * asks shows the error row of a Stop here whose work item didn't close
+ * (useStopHereFailureRows).
  */
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ChevronDown } from 'lucide-react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
@@ -22,13 +23,13 @@ import { harnessFamilyEntry } from '../harness/harnessOptions';
 import { pickParts, type Translate } from '../inbox/inboxLabels';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
-import { useWorkItemActions, type ConfirmedAsk } from '../keys/workItemActions';
+import type { ConfirmedAsk } from '../keys/workItemActions';
 import { useCliVersions } from '../useCliVersions';
 import { AskRow, AskRowIcon, RowButton } from './AskRow';
-import { endStopHereWait, endStopHereWaitsOf, useStopHereWaitList } from './stopHereWaits';
+import { dropStopHereFailure, inStopHereScope, useStopHereFailures, type StopHereFailure, type StopHereFailureScope } from './stopHereFailures';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
 import type { SuggestedPick } from '../start/suggestedPick';
-import type { SignOffThen } from './types';
+import type { FactoryAsk, SignOffThen } from './types';
 
 /* The agents whose sign-off offers Stop here: Plan, and the writer after it.
    Review's sign-off ends the flow's stages, so it has none to skip. */
@@ -196,11 +197,14 @@ function HandOffGroup({ handOff: { revise, stopHere, picks, primary }, described
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const back = [revise && { ...revise, ...reviseInstead }, stopHere].filter((action): action is ActionSpec => action !== null);
+  /* Each keyed by its button, so a Revise that comes or goes leaves Stop
+     here's button and its focus in place. */
+  const back = [revise && { key: 'revise', action: { ...revise, ...reviseInstead } }, stopHere && { key: 'stop-here', action: stopHere }]
+    .filter((button): button is { key: string; action: ActionSpec } => button !== null);
   const forward = <RowButton action={primary} primary describedBy={describedBy} />;
   return <div ref={group} className={cn('factory-ask__handoff', className)} data-wrapped={wrapped ? '' : undefined}>
     {back.length > 0 && <span className="factory-ask__way-back">
-      {back.map((action, index) => <Fragment key={index}>
+      {back.map(({ key, action }, index) => <Fragment key={key}>
         {index > 0 && <span aria-hidden className="factory-ask__way-back-dot">·</span>}
         <Button size="sm" variant="subtle" className="min-w-0" disabled={action.disabled} aria-describedby={describedBy}
           onClick={action.onClick}><span className="truncate">{action.label}</span></Button>
@@ -254,36 +258,28 @@ export function stopHereConfirmed(snapshot: InboxSnapshot | null, askId: string,
   return { ask_id: askId, session_ids: [...new Set(sessionId ? [sessionId, ...stage] : stage)] };
 }
 
-/** The error rows of a list's Stop here waits, and the close each waits
- * for. The list of asks holds them (FactoryAskCards), since the Sign off
- * closes the sign-off's card. A wait closes the work item once the snapshot
- * offers the close at the hand-off its Sign off opened: the work item's
- * `close_handoff` for the signed-off session and the next agent, as Close
- * beside the next agent's Start sends it (closeCard). Stop here's confirm
- * already asked for that close, so its checks pass over the signed-off
- * stage's agents and show only for anything else (stopHereConfirmed). A wait the sidecar
- * doesn't answer in time leaves an error row in the card's place, and the
- * list's leaving ends its waits, which closes nothing. */
-export function useStopHereWaits(scope: string): { row: ReactElement; error: boolean }[] {
+/** The error rows of the Stop here clicks whose work item didn't close
+ * (stopHereFailures.ts), for the list of asks that `scope` names, first in
+ * that list. A row shows while the snapshot's work item still offers the
+ * close a taken Stop here leaves (`close_handoff` at that sign-off, with no
+ * next agent's ask): the sidecar took the Stop here, and the work item is
+ * still open. A failed answer's row also waits while the list still holds
+ * its sign-off open in `asks`, whose card then shows the failure and its
+ * Retry. Each row stays until the person dismisses it or the work item
+ * closes. */
+export function useStopHereFailureRows(scope: StopHereFailureScope | undefined, asks: readonly FactoryAsk[]): ReactElement[] {
   const { t } = useTranslation('factory');
-  const waits = useStopHereWaitList();
+  const failures = useStopHereFailures();
   const snapshot = useInboxSnapshot();
-  const { close } = useWorkItemActions();
-  useEffect(() => {
-    for (const wait of waits.values()) {
-      if (wait.scope !== scope || wait.state !== 'waiting') continue;
-      const handoff = snapshot?.work_items.find(item => item.id === wait.work_item_id)?.close_handoff;
-      if (handoff?.session_id !== wait.session_id || handoff.next_agent !== wait.next_agent) continue;
-      if (endStopHereWait(wait.ask_id, 'closed')) close?.([wait.work_item_id], handoff,
-        stopHereConfirmed(snapshot, wait.ask_id, wait.work_item_id, wait.flow_agent, wait.session_id));
-    }
-  }, [waits, snapshot, close, scope]);
-  useEffect(() => () => endStopHereWaitsOf(scope), [scope]);
-  return [...waits.values()].filter(wait => wait.scope === scope && wait.state === 'timed_out').map(wait => ({
-    error: true,
-    row: <AskRow key={'stop-here-' + wait.ask_id} tone="error" icon={<AskRowIcon tone="error" />} kind={t('asks.rows.error')}
-      text={t('handoff.stopHere.timedOut', { agent: agentName(t, wait.flow_agent) })}>
-      <Button size="sm" onClick={() => endStopHereWait(wait.ask_id, 'dismissed')}>{t('handoff.stopHere.dismiss')}</Button>
-    </AskRow>,
-  }));
+  if (!scope) return [];
+  const stillOffered = (failure: StopHereFailure) => {
+    const offer = snapshot?.work_items.find(item => item.id === failure.work_item_id)?.close_handoff;
+    return offer?.session_id === failure.session_id && offer.sign_off_seq === failure.sign_off_seq && offer.handoff_seq === null;
+  };
+  return [...failures.values()].filter(failure => inStopHereScope(failure, scope) && stillOffered(failure)
+    && (failure.cause === 'close' || !asks.some(ask => ask.ask_id === failure.ask_id && ask.state === 'open'))).map(failure =>
+    <AskRow key={'stop-here-' + failure.ask_id} tone="error" icon={<AskRowIcon tone="error" />} kind={t('asks.rows.error')}
+      text={t('handoff.stopHere.notClosed', { agent: agentName(t, failure.flow_agent) })}>
+      <Button size="sm" onClick={() => dropStopHereFailure(failure.ask_id)}>{t('handoff.stopHere.dismiss')}</Button>
+    </AskRow>);
 }

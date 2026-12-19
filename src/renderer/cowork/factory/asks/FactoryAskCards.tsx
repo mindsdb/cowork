@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useEffectEvent, useId, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useState, type ReactElement, type ReactNode } from 'react';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type WorkItemMode } from '../../../../shared/factory-contract';
 import { isAntonRefusal, isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
 import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
@@ -18,8 +18,8 @@ import { AskRows } from './AskRow';
 import { NO_KEPT_STARTS, startAnswered, startDone, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
 import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isExternalWriteAsk, isPageQuestion, type FactoryAsk } from './types';
 import type { AutoStarts } from './useAutoAnswers';
-import { useStopHereWaits } from './SignOffControls';
-import { StopHereScope } from './stopHereWaits';
+import { useStopHereFailureRows } from './SignOffControls';
+import type { StopHereFailureScope } from './stopHereFailures';
 
 export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage' | 'inAgentView' | 'terminalBelow'> {
   asks: FactoryAsk[];
@@ -56,6 +56,10 @@ export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'o
    * heading, with Open the agent and Stop now. The Inbox's coordinator rows
    * turn it off, so each ask its count holds keeps a row of its own. */
   foldRepeated?: boolean;
+  /** The work item or the agent whose Stop here failures the list shows,
+   * first (useStopHereFailureRows): a work item's page names its work item,
+   * and an agent's page its agent. A list that names neither shows none. */
+  stopHereFailures?: StopHereFailureScope;
 }
 
 export interface ExtraAskRow {
@@ -183,16 +187,14 @@ function SavedGoCard({ note, onDone, ...card }: AskCardProps & { note: ReactNode
 
 /** The Inbox, work-item page, and agent tab render the same Ask projection. */
 export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, autoStarts, onOpenWorkItem, terminalBelow,
-  layout = 'cards', extraRows = [], foldRepeated = true }: FactoryAskCardsProps) {
+  layout = 'cards', extraRows = [], foldRepeated = true, stopHereFailures }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
   const inFull = useContext(AskCardsInFull);
   const rows = layout === 'rows' && !inFull;
   const groupOf = (ask: FactoryAsk) => (foldRepeated ? repeatedGroup(ask) : null);
-  /* A Stop here on a card here waits for its close in this list, since its
-     Sign off closes the card, and a wait the sidecar doesn't answer in time
-     shows its error row here (useStopHereWaits). */
-  const stopHereScope = useId();
-  const stopHereRows = useStopHereWaits(stopHereScope);
+  /* A Stop here whose work item didn't close shows its error row here,
+     since its answer closes the sign-off's card. */
+  const stopHereRows = useStopHereFailureRows(stopHereFailures, asks);
   /* The rows that show an error, by their projection key. */
   const [errors, setErrors] = useState<ReadonlySet<string>>(() => new Set());
   const errorChange = useCallback((key: string, error: boolean) => setErrors(current => {
@@ -342,16 +344,13 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     </div>;
   }
 
-  /* Cards wait for Stop here's close in this list too, and its timeout's
-     row shows above them. In full, an answered ask leaves, as it leaves the
-     rows it stands for. */
+  /* A Stop here's error row shows above the cards too. In full, an answered
+     ask leaves, as it leaves the rows it stands for. */
   if (!rows) {
-    return <StopHereScope.Provider value={stopHereScope}>
-      <div className="flex flex-col gap-2 empty:hidden">
-        {stopHereRows.length > 0 && <AskRows count={stopHereRows.length}>{stopHereRows.map(extra => extra.row)}</AskRows>}
-        {(inFull ? sorted.filter(ask => ask.state === 'open') : sorted).map(ask => render(ask, false))}
-      </div>
-    </StopHereScope.Provider>;
+    return <div className="flex flex-col gap-2 empty:hidden">
+      {stopHereRows.length > 0 && <AskRows count={stopHereRows.length}>{stopHereRows}</AskRows>}
+      {(inFull ? sorted.filter(ask => ask.state === 'open') : sorted).map(ask => render(ask, false))}
+    </div>;
   }
   /* An open ask is a row, and so is a kept Start until its agent starts or
      its failure clears, and a saved go that waits for its Start or Retry.
@@ -383,7 +382,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const shown = rowAsks.map(ask => render(ask, true)).filter(Boolean);
   /* One array, so a caller's row that becomes an error moves without
      remounting. */
-  const listed = [...stopHereRows.map(extra => extra.row), ...extraRows.filter(extra => extra.error).map(extra => extra.row), ...shown,
+  const listed = [...stopHereRows, ...extraRows.filter(extra => extra.error).map(extra => extra.row), ...shown,
     ...extraRows.filter(extra => !extra.error).map(extra => extra.row)];
   const cards = sorted.filter(ask => isExternalWriteAsk(ask) && ask.state === 'open').sort(newestFirst).map(ask => render(ask, false));
   /* A closed plan whose input Cowork didn't type stays a card under the rows,
@@ -393,11 +392,9 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   /* One wrapper whether or not a card shows, so the rows keep their parent,
      and with it their typed text and open Details, as a card comes or goes.
      It hides once AskRows draws nothing and no card shows. */
-  return <StopHereScope.Provider value={stopHereScope}>
-    <div className="flex flex-col gap-2 empty:hidden">
-      {cards}
-      <AskRows count={listed.length}>{listed}</AskRows>
-      {untyped}
-    </div>
-  </StopHereScope.Provider>;
+  return <div className="flex flex-col gap-2 empty:hidden">
+    {cards}
+    <AskRows count={listed.length}>{listed}</AskRows>
+    {untyped}
+  </div>;
 }

@@ -122,13 +122,15 @@ export function WatcherStoppedNotice({ stopped }: { stopped: WatcherStopped }) {
 }
 
 interface MissingFileLineProps {
+  /* The page's title, or empty when the open that showed the page didn't
+     know it: the line then names no page. */
   title: string;
   /* Names the page on each button, for a list that holds several lines. */
   named?: boolean;
-  restoreDisabled: boolean;
-  /* Writes the head version back to the file. Absent for a page with no
-     version yet (head_version 0), which has nothing to write back. */
-  onRestoreFile?: () => void;
+  /* Restore file, which writes the head version back to the file. Absent
+     for a page with no version yet (head_version 0), which has nothing to
+     write back. */
+  restore?: { onClick: () => void; disabled: boolean };
   /* Archives the page. Absent for a kind the Library keeps. */
   onRemove?: () => void;
   removeDisabled?: boolean;
@@ -137,17 +139,15 @@ interface MissingFileLineProps {
 /* A page whose file is missing on disk, with Restore file and, for a kind
    the Library can let go, Remove from the Library. Restore file keeps focus
    while its request runs. */
-export function MissingFileLine({
-  title, named, restoreDisabled, onRestoreFile, onRemove, removeDisabled,
-}: MissingFileLineProps) {
+export function MissingFileLine({ title, named, restore, onRemove, removeDisabled }: MissingFileLineProps) {
   const { t } = useTranslation('factoryLibrary');
   const label = (text: string) => named ? text + ' · ' + title : undefined;
   return <Alert variant="warning" role="status" actions={<>
-    {onRestoreFile && <Button size="sm" disabled={restoreDisabled} focusableWhenDisabled aria-label={label(t('file.restore'))}
-      onClick={onRestoreFile}>{t('file.restore')}</Button>}
+    {restore && <Button size="sm" disabled={restore.disabled} focusableWhenDisabled aria-label={label(t('file.restore'))}
+      onClick={restore.onClick}>{t('file.restore')}</Button>}
     {onRemove && <Button size="sm" variant="subtle" disabled={removeDisabled} aria-label={label(t('file.remove'))}
       onClick={onRemove}>{t('file.remove')}</Button>}
-  </>}>{t('file.missing', { title })}</Alert>;
+  </>}>{title ? t('file.missing', { title }) : t('file.missingUntitled')}</Alert>;
 }
 
 /* Up to this many pages whose files are missing, the list gives each its own
@@ -260,8 +260,8 @@ export function usePageFileLines({
   /* An outcome that stops showing goes, so a file that goes missing again
      later shows no old failure. */
   if (ended && !outcome) files.dismiss(shown.page_id);
-  const missingLine = missing && <MissingFileLine title={shown.title} restoreDisabled={restoreDisabled}
-    onRestoreFile={restoreShownFile} onRemove={onRemove} removeDisabled={removeDisabled} />;
+  const missingLine = missing && <MissingFileLine title={shown.title}
+    restore={{ onClick: restoreShownFile, disabled: restoreDisabled }} onRemove={onRemove} removeDisabled={removeDisabled} />;
   /* The line names only the reason, as the canvas draws it. */
   const readOnlyLine = readOnlyReason && <Alert variant="warning" role="status"
     actions={<Button size="sm" disabled={restoreDisabled} focusableWhenDisabled onClick={restoreShownFile}>

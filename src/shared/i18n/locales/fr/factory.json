@@ -161,7 +161,7 @@
       "closes": "L’élément de travail est fermé.",
       "keepWorking": "Continuer à travailler",
       "confirm": "Arrêter ici",
-      "timedOut": "« {agent} » est validé, mais l’élément de travail ne s’est pas fermé. Fermez-le depuis sa page.",
+      "notClosed": "« {agent} » est validé, mais l’élément de travail ne s’est pas fermé. Fermez-le depuis sa page.",
       "dismiss": "Ignorer"
     },
     "note": "Note pour la prochaine exécution",
@@ -477,6 +477,7 @@
       "next_agent": "Agent suivant",
       "sign_off": "Validation",
       "reaches_people": "Action visible par d’autres personnes",
+      "repository_add": "Dépôt",
       "rule_proposal": "Règle proposée",
       "work_item_change": "Modification d’une tâche",
       "memory_change": "Modification de la mémoire",
@@ -498,12 +499,18 @@
         "organization": "Aucune PR ouverte : l’organisation {owner} sur GitHub n’a pas autorisé la connexion GitHub de ce projet. Un propriétaire de {owner} peut l’approuver sur GitHub. Si {owner} exige l’authentification unique (SSO), vous pouvez aussi autoriser vous-même le jeton de la connexion pour {owner}."
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent} demande à ajouter {name}",
+      "asksNoAgent": "Un agent demande à ajouter {name}",
+      "allow": "Autoriser"
+    },
     "states": {
       "open": "Ouverte",
       "sent": "Envoyée",
       "answered": "Répondue",
       "answeredByAuto": "Répondue par Auto",
       "allowed": "Autorisée une fois par vous",
+      "allowedByYou": "Autorisé par vous",
       "answered_in_tab": "L’agent indique qu’il a poursuivi son travail",
       "answeredInChat": "Répondue dans le chat de l’agent",
       "withdrawn": "Retirée",
@@ -846,13 +853,12 @@
       "look": "Rechercher de nouveaux fichiers",
       "looking": "Recherche…",
       "listed": "{count, plural, =0 {Aucun nouveau fichier.} one {# nouveau fichier listé.} other {# nouveaux fichiers listés.}}",
-      "unlistedFiles": "{count, plural, one {# fichier Markdown n’a pas été listé : ce n’est pas du texte UTF-8, il dépasse {limit} MB ou Cowork ne peut pas le lire.} other {# fichiers Markdown n’ont pas été listés : ce n’est pas du texte UTF-8, ils dépassent {limit} MB ou Cowork ne peut pas les lire.}}",
+      "unlistedFiles": "{count, plural, one {# fichier Markdown n’a pas été listé : il dépasse {limit} MB, Cowork ne peut pas le lire ou Cowork ne peut pas utiliser son nom.} other {# fichiers Markdown n’ont pas été listés : ils dépassent {limit} MB, Cowork ne peut pas les lire ou Cowork ne peut pas utiliser leurs noms.}}",
       "unlistedCount": "{count, plural, one {# fichier Markdown n’a pas été listé :} other {# fichiers Markdown n’ont pas été listés :}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "dépasse {limit} MB",
-          "notUtf8": "n’est pas du texte UTF-8",
           "unreadable": "Cowork ne peut pas le lire",
           "name": "Cowork ne peut pas utiliser son nom"
         },
@@ -2090,6 +2096,7 @@
       "not_now": "Pas maintenant",
       "sign_off": "Validé",
       "send_back": "Renvoyé",
+      "stop_here": "Arrêté ici",
       "plan_accepted": "Approuvé",
       "rerun": "Relancé",
       "approve_review_edits": "Modifications approuvées",

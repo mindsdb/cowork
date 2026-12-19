@@ -203,7 +203,8 @@ it.each([false, true])('returns focus on cancel and focuses the view of the sele
   query('login');
   await screen.findByRole('option');
   await user.keyboard('{Enter}');
-  const target = screen.getByRole('region', { name: 'Library page' });
+  /* The view names the page by the title its result carried. */
+  const target = screen.getByRole('region', { name: page.title });
   await waitFor(() => expect(target).toHaveFocus());
   expect(within(target).getByText(page.id)).toBeVisible();
   expect(screen.getAllByText(page.id)).toHaveLength(1);
@@ -310,7 +311,7 @@ it('opens from the Library list with slash, through the workspace\'s library rou
   vi.stubGlobal('EventSource', QuietStream);
   authFetch.mockImplementation(async url => {
     const { pathname } = new URL(url);
-    if (pathname.endsWith('/factory/state')) return Response.json({ epoch: 1, as_of_seq: 1 });
+    if (pathname.split('?')[0].endsWith('/factory/state')) return Response.json({ epoch: 1, as_of_seq: 1 });
     if (pathname.endsWith('/library/preferences')) return Response.json(defaultPreferences);
     if (pathname.endsWith('/library/pages')) return Response.json({ pages: [listed] });
     return json([]);

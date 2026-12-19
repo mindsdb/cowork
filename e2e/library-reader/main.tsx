@@ -180,7 +180,7 @@ const offset = (element: Element, container: HTMLElement) =>
 
 function Harness() {
   const [state, setState] = useState<{ summary: PageSummary; written: WrittenVersion | null }>(
-    { summary: clock?.summary ?? editor?.summary ?? SUMMARY, written: clock?.written ?? null });
+    { summary: clock?.summary ?? editor?.summary ?? SUMMARY, written: null });
   const [connected, setConnected] = useState(true);
   /* A version an agent or an outside edit saved names itself as the list's
      stream would; the window's own save only moves the list's head. */
@@ -201,7 +201,13 @@ function Harness() {
       setState({ summary: { ...SUMMARY, head_version: head + 1 }, written: null });
     };
   }, []);
-  return <LibraryPage summary={state.summary} written={state.written} listed connected={connected} onList={() => {}} onLinkedPage={() => {}} onDisplayed={() => {}}
+  /* The clock page's held-back versions land once the page shows its first
+     read, and the list's stream names the newest. */
+  const displayed = () => {
+    const landed = clock?.landAfterOpening();
+    if (landed) setState(landed);
+  };
+  return <LibraryPage summary={state.summary} written={state.written} listed connected={connected} onList={() => {}} onLinkedPage={() => {}} onDisplayed={displayed}
     /* Mark unread shows enabled on a page the fixture marks read, as on the reader boards. */
     onMarkUnread={() => {}} markDisabled={false} markError={null} />;
 }

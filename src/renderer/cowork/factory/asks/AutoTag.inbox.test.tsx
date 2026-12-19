@@ -40,7 +40,7 @@ beforeEach(() => {
   vi.stubGlobal('EventSource', Stream);
   vi.mocked(authFetch).mockImplementation(async (url: RequestInfo | URL) => {
     const path = String(url);
-    if (path.endsWith('/factory/state')) return json(state);
+    if (path.split('?')[0].endsWith('/factory/state')) return json(state);
     if (path.endsWith('/security/events')) return json({ events: [] });
     return json({ detail: 'not_found' }, 404);
   });

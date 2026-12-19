@@ -32,7 +32,7 @@
  * fails after its confirm closed shows its failure above the groups, with
  * Try again, or with Dismiss when the sidecar couldn't find the agent.
  */
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Check, ListTodo, SlidersHorizontal, Square, SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
@@ -47,8 +47,9 @@ import { Icon } from '../../components/ui/Icon';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { FactoryAsk } from '../asks/types';
 import { useAnswerHistory } from '../asks/useAnswerHistory';
+import { useFollowPart } from '../asks/useFactoryAsks';
 import {
-  AGENT_HARNESSES, buildEntries, isAgentHarness, type InboxAgent, type InboxEntry, type SessionCost,
+  AGENT_HARNESSES, buildEntries, isAgentHarness, namesDroppedItem, type InboxAgent, type InboxEntry, type SessionCost,
 } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import { ProgressLine, showsProgress } from '../inbox/ProgressLine';
@@ -62,6 +63,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { sharedTitles } from '../library/pages';
 import { StaleBar } from '../StaleBar';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
+import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import { useMindsHubAccess } from '../agent/MindsHubAccess';
 import { agentArtifacts, useProjectArtifacts } from './agentArtifacts';
 import { AgentRow, AttemptRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot } from './AgentRow';
@@ -303,6 +305,9 @@ export function FactoryAgentsView({
   const now = useNow();
   const prefs = useAgentsPreferences(storeKey, serverOnline);
   const mindsHubAccess = useMindsHubAccess(storeKey);
+  /* The list names each agent's work item, a dropped one too. */
+  const shown = useContext(WorkspaceViewShownContext);
+  useFollowPart(load.followPart, 'dropped', shown && namesDroppedItem(load.snapshot, load.snapshot?.sessions ?? []));
   const { work_item_id: workItem, harness, show_cost: showCost } = prefs.picks;
   /* With Show cost on, each settled request reads the snapshot again, so the
      costs rise as the agents work. */

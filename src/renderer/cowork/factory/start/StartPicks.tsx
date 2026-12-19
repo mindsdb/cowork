@@ -20,6 +20,7 @@ import Switch from '../../components/ui/Switch';
 import { Input } from '../../components/ui/Input';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
 import { Tooltip } from '../../components/ui/Tooltip';
+import { CLAUDE_ALIASES } from '../agent/agentPage';
 import { HarnessMenu, HarnessPanel } from '../harness/HarnessMenu';
 import { pathHarness, startHarnessAvailability, startPath, type StartPath } from '../harness/harnessOptions';
 import { holdsSuggestion, type SuggestedPick } from './suggestedPick';
@@ -47,9 +48,8 @@ const uncataloguedEngineEfforts = CODEX_START_EFFORTS.filter(level => level !== 
 
 /* The hosted CLI accepts its own moving aliases. When Cowork knows the Claude
    catalog, the menu lists the newest model of each family by name, without the
-   maker, with its per-model effort levels; the aliases stand in only without
-   a Claude model in the catalog. */
-const aliases = new Map([['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']]);
+   maker, with its per-model effort levels; the aliases (CLAUDE_ALIASES)
+   stand in only without a Claude model in the catalog. */
 /* Claude Code's own `/model` order. */
 const CLAUDE_FAMILY_ORDER = ['opus', 'fable', 'sonnet', 'haiku'];
 const DEFAULT = '__harness_default__';
@@ -166,7 +166,7 @@ export function startEffortLevels(pick: FactoryStartPick, meta: StartCatalog['mo
  * when the catalog holds no Claude model. */
 export function claudeMenuModelIds(models: readonly ModelPickerSource[], meta: StartCatalog['modelMeta']): string[] {
   const ids = claudeCodeModels(models, meta);
-  return ids.size > 0 ? [...ids.keys()] : [...aliases.keys()];
+  return ids.size > 0 ? [...ids.keys()] : [...CLAUDE_ALIASES.keys()];
 }
 
 /** The picks the project's coordinator suggested that a start's pick still
@@ -493,8 +493,8 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
     id => ({ id, name: labels.get(id) ?? modelLabel(id) })), modelMeta);
   const modelEffortDisabled = disabled || waitingForPrefill || !((engine || anton) ? engineSupported : supported);
   const ids = claudeCodeModels(models, modelMeta);
-  if (ids.size === 0) for (const [alias, name] of aliases) ids.set(alias, name);
-  if (pick.model && !ids.has(pick.model)) ids.set(pick.model, aliases.get(pick.model) ?? withoutMaker(modelLabel(pick.model)));
+  if (ids.size === 0) for (const [alias, name] of CLAUDE_ALIASES) ids.set(alias, name);
+  if (pick.model && !ids.has(pick.model)) ids.set(pick.model, CLAUDE_ALIASES.get(pick.model) ?? withoutMaker(modelLabel(pick.model)));
   /* The user's own Codex lists the models it ships with, beside its own
      default and a pick's model it doesn't list. Cowork never reads the user's
      sign-in, so the list can't say what the account runs, and Settings adds

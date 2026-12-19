@@ -14,7 +14,7 @@ import * as factoryRead from '../factoryRead';
 import { parseInboxSnapshot } from '../inbox/inboxModel';
 import english from '../../../../shared/i18n/locales/en/factory.json';
 import * as signOffStarts from './signOffStarts';
-import { forgetStopHereWaits, STOP_HERE_CLOSE_WAIT_MS } from './stopHereWaits';
+import { forgetStopHereFailures, type StopHereFailureScope } from './stopHereFailures';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { snapshot, workItem } from '../inbox/inboxFixtures';
 import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
@@ -2404,26 +2404,29 @@ describe('a sign-off that says what it leads to', () => {
   const signOff = (flowAgent: FlowAgent, fields: Partial<SignOffThen> = {}): FactoryAsk => ({
     ...base, grant: null, kind: 'sign_off', opened_seq: 16, summary: 'Draft for the docs.',
     handoff: { kind: 'sign_off', flow_agent: flowAgent, report_written: true, then: then(fields) } });
-  /* The asks as the work item's page shows them: in a work item of `kind`, which the window can close, with the
-     close the sidecar offers at its hand-off, if any. */
-  const page = (asks: FactoryAsk[], { kind = 'small_fix', close = vi.fn(), offered = null }:
-    { kind?: WorkKind | null; close?: LifecycleActions['close']; offered?: CloseHandoff | null } = {}) =>
-    <InboxSnapshotProvider value={snapshot({ work_items: kind ? [workItem(12, { id: '12', work_kind: kind, close_handoff: offered })] : [] })}>
-      <WorkItemActionsProvider value={{ close }}>{list(asks)}</WorkItemActionsProvider>
+  /* The asks as the page of work item 12 shows them, with its Stop here failures, in a work item of `kind`,
+     which the window can close. */
+  const asksOf = (asks: FactoryAsk[], scope: StopHereFailureScope = { work_item_id: '12' }) =>
+    <FactoryAskCards asks={asks} workItemTitle={() => 'Add retry to sync job'} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
+      stopHereFailures={scope} />;
+  /* The close a taken Stop here on Plan's sign-off leaves offered: at that sign-off, with no next agent's ask. */
+  const STOPPED: CloseHandoff = { session_id: 'start-12', sign_off_seq: 16, next_agent: 'build', handoff_seq: null };
+  const page = (asks: FactoryAsk[], { kind = 'small_fix', close = vi.fn(() => true), offer = null }:
+    { kind?: WorkKind | null; close?: LifecycleActions['close']; offer?: CloseHandoff | null } = {}) =>
+    <InboxSnapshotProvider value={snapshot({ work_items: kind ? [workItem(12, { id: '12', work_kind: kind, close_handoff: offer })] : [] })}>
+      <WorkItemActionsProvider value={{ close }}>{asksOf(asks)}</WorkItemActionsProvider>
     </InboxSnapshotProvider>;
-  /* The close the sidecar offers once Plan's Sign off opened Build. */
-  const OFFERED: CloseHandoff = { session_id: 'start-12', sign_off_seq: 17, next_agent: 'build', handoff_seq: 18 };
   /* Stop here, then its confirm's Stop here. */
   async function stopHere() {
     await userEvent.click(screen.getByRole('button', { name: 'Stop here' }));
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
   }
-  const TIMED_OUT = 'Plan is signed off, but the work item didn’t close. Close it from its page.';
+  const NOT_CLOSED = 'Plan is signed off, but the work item didn’t close. Close it from its page.';
   /* What Stop here's close passes so its checks pass over the sign-off and its agent. */
   const CONFIRMED = { ask_id: 'first', session_ids: ['start-12'] };
   const pill = () => screen.getByRole('button', { name: /’s picks: / });
   /* An answer a test queued to fail and never sent fails no later test. */
-  afterEach(() => { signOffStarts.forgetSignOffStarts(); forgetStopHereWaits(); onAnswer.mockReset(); });
+  afterEach(() => { signOffStarts.forgetSignOffStarts(); forgetStopHereFailures(); onAnswer.mockReset(); });
 
   it.each<[string, FlowAgent, Partial<SignOffThen>, string]>([
     ['Build next', 'start_work', { next_agent: 'build' }, 'Start build'],
@@ -2483,63 +2486,90 @@ describe('a sign-off that says what it leads to', () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
-  it('signs off with no start of the next agent, then closes with the close the sidecar offers at that hand-off', async () => {
+  /* Stop here opens no next agent, so nothing can start one, in Auto too,
+     and the close at the hand-off goes at once, whatever the Sign off would
+     lead to. */
+  it.each<[string, FlowAgent, Partial<SignOffThen>, CloseHandoff['next_agent']]>([
+    ['would start Build', 'start_work', {}, 'build'],
+    ['would create a ticket', 'start_work', { next_agent: null, goes_on: 'linear_ticket' }, 'build'],
+    ["would open Build's draft PR", 'build', { next_agent: null, goes_on: 'draft_pr', send_back_to: 'build' }, 'review'],
+  ])('stops here in one answer where the Sign off %s, then closes the work item at that hand-off at once', async (_case, flowAgent, fields, next) => {
     const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
-    const close = vi.fn<LifecycleActions['close']>();
+    const close = vi.fn<LifecycleActions['close']>(() => true);
+    render(page([signOff(flowAgent, fields)], { close }));
+    await stopHere();
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'stop_here', opened_seq: 16 });
+    expect(request).not.toHaveBeenCalled();
+    await waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(['12'],
+      { session_id: 'start-12', sign_off_seq: 16, next_agent: next, handoff_seq: null }, CONFIRMED));
+    expect(onAnswer.mock.invocationCallOrder[0]).toBeLessThan(close.mock.invocationCallOrder[0]);
+    expect(screen.queryByText(/didn’t close/)).toBeNull();
+  });
+
+  it("says the work item didn't close where its close doesn't begin, on the work item's page and the agent's, until dismissed", async () => {
+    const close = vi.fn<LifecycleActions['close']>(() => false);
     const view = render(page([signOff('start_work')], { close }));
     await stopHere();
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'sign_off', opened_seq: 16 });
-    expect(request).not.toHaveBeenCalled();
-    expect(close).not.toHaveBeenCalled();
-    /* A close for another agent's session, or toward another next agent, isn't this hand-off's. */
-    view.rerender(page([signOff('start_work')], { close, offered: { ...OFFERED, session_id: 'build-12' } }));
-    view.rerender(page([signOff('start_work')], { close, offered: { ...OFFERED, next_agent: 'debug' } }));
-    expect(close).not.toHaveBeenCalled();
-    view.rerender(page([signOff('start_work')], { close, offered: OFFERED }));
-    await waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(['12'], OFFERED, CONFIRMED));
-    /* The wait ended, so a later snapshot closes nothing more. */
-    view.rerender(page([signOff('start_work')], { close, offered: { ...OFFERED, handoff_seq: 19 } }));
-    expect(close).toHaveBeenCalledOnce();
-    expect(screen.queryByText(TIMED_OUT)).toBeNull();
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    /* Stop here closed the sign-off's card, and the work item offers the close it leaves. */
+    view.rerender(page([], { close, offer: STOPPED }));
+    expect(screen.getByText(NOT_CLOSED)).toBeVisible();
+    /* Leaving the page doesn't hide it: the page shows it again, and so does the agent's page, but not another work item's. */
+    view.unmount();
+    const again = render(<InboxSnapshotProvider value={snapshot({ work_items: [workItem(12, { id: '12', work_kind: 'small_fix', close_handoff: STOPPED })] })}>
+      {asksOf([])}{asksOf([], { session_id: 'start-12' })}{asksOf([], { work_item_id: '14' })}{asksOf([], { session_id: 'build-12' })}
+    </InboxSnapshotProvider>);
+    expect(screen.getAllByText(NOT_CLOSED)).toHaveLength(2);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Dismiss' })[0]);
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+    again.unmount();
   });
 
-  it('closes nothing when the sidecar offers no close in time, and says so until dismissed', async () => {
-    const close = vi.fn<LifecycleActions['close']>();
-    const view = render(page([signOff('start_work')], { close }));
-    await userEvent.click(screen.getByRole('button', { name: 'Stop here' }));
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
-    await act(async () => {});
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'sign_off', opened_seq: 16 });
-    act(() => { vi.advanceTimersByTime(STOP_HERE_CLOSE_WAIT_MS - 1); });
-    expect(screen.queryByText(TIMED_OUT)).toBeNull();
-    act(() => { vi.advanceTimersByTime(1); });
-    vi.useRealTimers();
-    expect(screen.getByText(TIMED_OUT)).toBeVisible();
-    /* A close the sidecar offers after the wait ended closes nothing. */
-    view.rerender(page([signOff('start_work')], { close, offered: OFFERED }));
-    expect(close).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    expect(screen.queryByText(TIMED_OUT)).toBeNull();
-  });
-
-  it("shows a failed Sign off's line on the card and closes nothing", async () => {
-    const close = vi.fn<LifecycleActions['close']>();
-    onAnswer.mockRejectedValueOnce(new Error('offline'));
+  it("shows a failed Stop here's line on the card, closes nothing, and says the work item didn't close once the sign-off leaves", async () => {
+    const close = vi.fn<LifecycleActions['close']>(() => true);
+    onAnswer.mockRejectedValueOnce(new TypeError('offline'));
     const view = render(page([signOff('start_work')], { close }));
     await stopHere();
     expect(await screen.findByRole('alert')).toHaveTextContent('Cowork could not send your answer.');
-    view.rerender(page([signOff('start_work')], { close, offered: OFFERED }));
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+    /* The answer had reached the sidecar, which closed the sign-off and offers the close Stop here leaves. */
+    view.rerender(page([], { close, offer: STOPPED }));
+    expect(screen.getByText(NOT_CLOSED)).toBeVisible();
     expect(close).not.toHaveBeenCalled();
   });
 
-  /* A Sign off of Build with a draft PR due would make Build open it. */
-  it("closes with no Sign off where the agent's own work goes on after it", async () => {
-    const close = vi.fn<LifecycleActions['close']>();
-    render(page([signOff('build', { next_agent: null, goes_on: 'draft_pr', send_back_to: 'build' })], { close }));
+  /* The sidecar opened the sign-off again with a new `then`, as after a
+     change of the work item's kind, and refused the click (ask_reopened). */
+  it("drops the click's start on a sign-off the sidecar opened again, blames no one, and draws the reopened sign-off's buttons", async () => {
+    const drop = vi.spyOn(signOffStarts, 'dropSignOffStart');
+    onAnswer.mockRejectedValueOnce(new AskAnswerRefused(409, null, null, 'ask_reopened'));
+    const view = render(page([signOff('start_work')]));
+    await userEvent.click(screen.getByRole('button', { name: 'Start build' }));
+    await waitFor(() => expect(drop).toHaveBeenCalledExactlyOnceWith('first'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('status', { name: /./ })).toBeNull();
+    view.rerender(page([{ ...signOff('start_work', { next_agent: 'debug' }), opened_seq: 18 }], { kind: 'debug' }));
+    expect(screen.queryByRole('button', { name: 'Start build' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Start debug' }));
+    expect(onAnswer).toHaveBeenLastCalledWith('first', { decision: 'sign_off', opened_seq: 18 });
+  });
+
+  it('closes nothing and blames no one when the sidecar opened the sign-off again under a Stop here', async () => {
+    const close = vi.fn<LifecycleActions['close']>(() => true);
+    onAnswer.mockRejectedValueOnce(new AskAnswerRefused(409, null, null, 'ask_reopened'));
+    const view = render(page([signOff('start_work')], { close }));
     await stopHere();
-    expect(close).toHaveBeenCalledExactlyOnceWith(['12'], undefined, CONFIRMED);
-    expect(onAnswer).not.toHaveBeenCalled();
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    expect(close).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    view.rerender(page([]));
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+  });
+
+  it("holds Stop here, as it holds Sign off, while Plan's draft is missing", () => {
+    render(page([{ ...signOff('start_work'), summary: ' ' }]));
+    expect(screen.getByRole('button', { name: 'Start build' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Stop here' })).toBeDisabled();
   });
 
   /* The hand-off board's order (3c), on the card. */
@@ -2651,7 +2681,7 @@ describe('a sign-off that says what it leads to', () => {
       return within(await screen.findByRole('dialog', { name: 'Build’s picks' }));
     }
 
-    it('lists "Who runs Build" and the five harness rows with their payers, moves with the arrows without picking, and records the row picked', async () => {
+    it('lists "Who runs Build" and the five harness rows with their payers, picks with the arrows as a radio group does, and records the row picked', async () => {
       const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
       render(page([signOff('start_work')]));
       const panel = await openPanel();
@@ -2662,17 +2692,24 @@ describe('a sign-off that says what it leads to', () => {
       expect(radios.map(radio => within(radio).getByText(/^your /).textContent))
         .toEqual(['your Claude plan', 'your MindsHub credits', 'your MindsHub credits', 'your ChatGPT plan or key', 'your MindsHub credits, or your provider key']);
       expect(radios.map(radio => radio.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
-      expect(radios[0]).toHaveAttribute('title', 'Runs your own Claude Code in a terminal, on your own sign-in.');
+      /* The help is each row's tooltip, never its title, and describes the row from a hidden copy. */
+      expect(radios.filter(radio => radio.hasAttribute('title'))).toEqual([]);
+      expect(radios[0]).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in.');
       expect(radios.map(radio => radio.tabIndex)).toEqual([0, -1, -1, -1, -1]);
-      /* The arrows move focus through the rows as the menu's highlight moves, and pick nothing. */
+      /* The arrows move to the next or the previous row and check it, and Home to the first. */
+      const checked = () => within(rows).getAllByRole('radio').map(radio => radio.getAttribute('aria-checked'));
       radios[0].focus();
-      await userEvent.keyboard('{ArrowDown}{ArrowDown}');
-      expect(radios[2]).toHaveFocus();
-      await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}');
-      expect(radios[4]).toHaveFocus();
+      await userEvent.keyboard('{ArrowDown}');
+      await waitFor(() => expect(checked()).toEqual(['false', 'true', 'false', 'false', 'false']));
+      expect(radios[1]).toHaveFocus();
       await userEvent.keyboard('{Home}');
+      await waitFor(() => expect(checked()).toEqual(['true', 'false', 'false', 'false', 'false']));
       expect(radios[0]).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}');
+      await waitFor(() => expect(checked()).toEqual(['false', 'true', 'false', 'false', 'false']));
       expect(pill()).toHaveTextContent('Claude · Opus 5.5 · High');
+      await userEvent.click(radios[0]);
+      await waitFor(() => expect(checked()).toEqual(['true', 'false', 'false', 'false', 'false']));
       await userEvent.click(radios[1]);
       await waitFor(() => expect(panel.getByRole('radio', { name: 'Claude · MindsHub' })).toHaveAttribute('aria-checked', 'true'));
       expect(pill()).toHaveTextContent('Claude · Opus 5.5 · High');
@@ -2736,14 +2773,64 @@ describe('a sign-off that says what it leads to', () => {
       expect(panel.queryByText('Suggested')).toBeNull();
     });
 
-    it('closes on Escape and gives the focus back to the pill', async () => {
+    /* A row's help shows as its tooltip on hover and on keyboard focus, and
+       a missing CLI's note follows it on a line of its own. */
+    it("shows each row's help as its tooltip on hover and on keyboard focus", async () => {
       render(page([signOff('start_work')]));
       const panel = await openPanel();
+      const tip = async (text: string) => (await screen.findByText(text, { exact: false, ignore: '[hidden], [hidden] *' })).closest('[data-side]');
+      await userEvent.hover(panel.getByRole('radio', { name: 'Codex · MindsHub' }));
+      expect(await tip('Uses MindsHub models and your MindsHub credits.')).not.toBeNull();
+      await userEvent.unhover(panel.getByRole('radio', { name: 'Codex · MindsHub' }));
       panel.getByRole('radio', { name: 'Claude · your sign-in' }).focus();
+      await userEvent.keyboard('{ArrowDown}');
+      expect(await tip('Runs your own Claude Code in a terminal, through MindsHub.')).not.toBeNull();
+    });
+
+    /* A focused row shows its tooltip, which the first Escape dismisses, as
+       any tooltip's does, and the next one closes the panel. */
+    it("closes on Escape once a focused row's tooltip is dismissed, and gives the focus back to the pill", async () => {
+      render(page([signOff('start_work')]));
+      const panel = await openPanel();
+      const help = 'Runs your own Claude Code in a terminal, on your own sign-in.';
+      const tip = () => screen.queryByText(help, { ignore: '[hidden], [hidden] *' });
+      panel.getByRole('radio', { name: 'Claude · your sign-in' }).focus();
+      await waitFor(() => expect(tip()).not.toBeNull());
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(tip()).toBeNull());
+      expect(screen.getByRole('dialog', { name: 'Build’s picks' })).toBeVisible();
       await userEvent.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Build’s picks' })).toBeNull());
       expect(pill()).toHaveFocus();
     });
+  });
+
+  it("shows the pill's pick on every copy of the sign-off's card", async () => {
+    vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+    render(<InboxSnapshotProvider value={snapshot({ work_items: [workItem(12, { id: '12', work_kind: 'small_fix' })] })}>
+      {list([signOff('start_work')])}{list([signOff('start_work')])}
+    </InboxSnapshotProvider>);
+    const [first, second] = screen.getAllByRole('button', { name: /’s picks: / });
+    await userEvent.click(first);
+    await userEvent.click(await screen.findByRole('button', { name: 'Effort' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: /^Low/ }));
+    await waitFor(() => expect(first).toHaveTextContent('Claude · Opus 5.5 · Low'));
+    expect(second).toHaveTextContent('Claude · Opus 5.5 · Low');
+  });
+
+  it('keeps Revise plan off while its note is empty, and sends a Revise that records no start', async () => {
+    const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+    render(page([signOff('start_work')]));
+    await userEvent.click(screen.getByRole('button', { name: 'Revise plan' }));
+    const note = screen.getByRole('textbox', { name: 'Note for Plan' });
+    expect(screen.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+    await userEvent.type(note, '   ');
+    expect(screen.getByRole('button', { name: 'Revise plan' })).toBeDisabled();
+    await userEvent.clear(note);
+    await userEvent.type(note, 'Name the audience.');
+    await userEvent.click(screen.getByRole('button', { name: 'Revise plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("drops the recorded start when the Sign off doesn't go through", async () => {

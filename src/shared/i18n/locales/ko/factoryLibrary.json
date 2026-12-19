@@ -107,6 +107,7 @@
   },
   "file": {
     "missing": "{title}: 디스크에 파일이 없습니다.",
+    "missingUntitled": "이 페이지의 파일이 디스크에 없습니다.",
     "missingCount": "{count, plural, other {페이지 #개의 파일이 디스크에 없습니다.}}",
     "restore": "파일 복원",
     "remove": "라이브러리에서 제거",
@@ -131,6 +132,7 @@
     "title": "버전",
     "loading": "버전을 불러오는 중…",
     "loadError": "버전을 불러올 수 없습니다.",
+    "empty": "이 페이지에는 아직 버전이 없습니다.",
     "reconnecting": "다시 연결하는 중… {time} 기준 버전",
     "restoreWaits": "Cowork가 다시 연결되면 복원할 수 있습니다.",
     "version": "버전 {version}",

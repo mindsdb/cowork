@@ -10,7 +10,7 @@ import { askProjectionKey, type FactoryAsk, type NextStagePick } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { forgetSpawnChecks } from '../start/spawnChecks';
 import * as signOffStarts from './signOffStarts';
-import { forgetStopHereWaits } from './stopHereWaits';
+import { forgetStopHereFailures } from './stopHereFailures';
 import type { CloseHandoff } from '../../../../shared/factory-contract';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
@@ -875,12 +875,20 @@ describe("a sign-off's row that says what it leads to", () => {
       then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: NEXT_PICK } },
   });
   const close = vi.fn<LifecycleActions['close']>();
-  const page = (asks: FactoryAsk[], onAnswer: FactoryAskCardsProps['onAnswer'] = vi.fn(async () => {}), offered: CloseHandoff | null = null) =>
-    <InboxSnapshotProvider value={snapshot({ work_items: [workItem(1, { id: 'wi_1', work_kind: 'small_fix', close_handoff: offered })] })}>
-      <WorkItemActionsProvider value={{ close }}>{rows(asks, onAnswer)}</WorkItemActionsProvider>
+  /* The rows as the work item's page lists them, with its Stop here
+     failures, and the close the work item offers, if any. */
+  const page = (asks: FactoryAsk[], onAnswer: FactoryAskCardsProps['onAnswer'] = vi.fn(async () => {}), offer: CloseHandoff | null = null) =>
+    <InboxSnapshotProvider value={snapshot({ work_items: [workItem(1, { id: 'wi_1', work_kind: 'small_fix', close_handoff: offer })] })}>
+      <WorkItemActionsProvider value={{ close }}>
+        <FactoryAskCards layout="rows" asks={asks} onAnswer={onAnswer} onOpenTerminal={vi.fn()} stopHereFailures={{ work_item_id: 'wi_1' }} />
+      </WorkItemActionsProvider>
     </InboxSnapshotProvider>;
-  beforeEach(() => { close.mockReset(); });
-  afterEach(() => { vi.restoreAllMocks(); signOffStarts.forgetSignOffStarts(); forgetStopHereWaits(); });
+  /* The close Stop here asks for at Plan's hand-off, and what its confirm covers. */
+  const AT_HANDOFF: CloseHandoff = { session_id: 'start-1', sign_off_seq: 16, next_agent: 'build', handoff_seq: null };
+  const CONFIRMED = { ask_id: 'plan', session_ids: ['start-1'] };
+  const NOT_CLOSED = 'Plan is signed off, but the work item didn’t close. Close it from its page.';
+  beforeEach(() => { close.mockReset().mockReturnValue(true); });
+  afterEach(() => { vi.restoreAllMocks(); signOffStarts.forgetSignOffStarts(); forgetStopHereFailures(); });
 
   /* The hand-off board's order (3c): the way back, Revise plan · Stop here,
      a rule, then Build's picks joined to Start build. */
@@ -933,11 +941,10 @@ describe("a sign-off's row that says what it leads to", () => {
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
   });
 
-  /* The Sign off closes the ask, and its row leaves, so the list waits for the close. */
-  it("confirms the row's Stop here, signs Plan off with no start, and closes at the hand-off after the row leaves", async () => {
+  it("confirms the row's Stop here, stops Plan here with no start, and closes the work item at the hand-off at once", async () => {
     const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
-    const view = render(page([planSignOff()], onAnswer));
+    render(page([planSignOff()], onAnswer));
     await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
     let dialog = within(await screen.findByRole('dialog', { name: 'Stop here?' }));
     expect(dialog.getByText('Build and Review won’t run.')).toBeVisible();
@@ -948,14 +955,74 @@ describe("a sign-off's row that says what it leads to", () => {
     await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
     dialog = within(await screen.findByRole('dialog', { name: 'Stop here?' }));
     await userEvent.click(dialog.getByRole('button', { name: 'Stop here' }));
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'sign_off', opened_seq: 16 });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'stop_here', opened_seq: 16 });
     expect(request).not.toHaveBeenCalled();
-    view.rerender(page([], onAnswer));
-    expect(close).not.toHaveBeenCalled();
-    const offered: CloseHandoff = { session_id: 'start-1', sign_off_seq: 17, next_agent: 'build', handoff_seq: 18 };
-    view.rerender(page([], onAnswer, offered));
     /* Stop here's confirm asked for the close, so its checks pass over Plan's sign-off and Plan. */
-    await waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(['wi_1'], offered, { ask_id: 'plan', session_ids: ['start-1'] }));
+    await waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(['wi_1'], AT_HANDOFF, CONFIRMED));
+    expect(onAnswer.mock.invocationCallOrder[0]).toBeLessThan(close.mock.invocationCallOrder[0]);
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+  });
+
+  it('stops here again, with no start, when Retry sends a failed Stop here again, and then closes', async () => {
+    const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new TypeError('offline'); });
+    render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
+    const error = await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
+    expect(close).not.toHaveBeenCalled();
+    /* The list still holds the sign-off open, so its own row says what failed. */
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+    onAnswer.mockResolvedValue(undefined);
+    await userEvent.click(within(error).getByRole('button', { name: 'Retry' }));
+    expect(onAnswer).toHaveBeenCalledTimes(2);
+    expect(onAnswer).toHaveBeenLastCalledWith('plan', { decision: 'stop_here', opened_seq: 16 });
+    expect(request).not.toHaveBeenCalled();
+    await waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(['wi_1'], AT_HANDOFF, CONFIRMED));
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+  });
+
+  /* The answer reached the sidecar, which closed the sign-off, but its
+     response was lost, so no close went. */
+  it('says the work item didn’t close once the sign-off of a failed Stop here leaves the list', async () => {
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new TypeError('offline'); });
+    const view = render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
+    await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
+    /* The sidecar took the Stop here: the work item offers its close at the sign-off, with no next agent's ask. */
+    view.rerender(page([], onAnswer, AT_HANDOFF));
+    expect(within(askRow('Error ' + NOT_CLOSED)).getByRole('button', { name: 'Dismiss' })).toBeVisible();
+    expect(close).not.toHaveBeenCalled();
+    /* The work item closed from its page, so it offers no close, and the row goes. */
+    view.rerender(page([], onAnswer));
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+  });
+
+  /* The answer never reached the sidecar, and another window then signed
+     Plan off, which opened Build's ask, or sent it back: the work item
+     offers no close at this sign-off with no next agent's ask. */
+  it('says nothing of a failed Stop here whose sign-off another window answered otherwise', async () => {
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new TypeError('offline'); });
+    const view = render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
+    await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
+    view.rerender(page([], onAnswer, { ...AT_HANDOFF, handoff_seq: 18 }));
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+    view.rerender(page([], onAnswer));
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('says nothing more of a Stop here the sidecar refused, which left the sign-off open', async () => {
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new AskAnswerRefused(422, null); });
+    const view = render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
+    await screen.findByRole('group', { name: /^Error / });
+    view.rerender(page([], onAnswer));
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
   });
 
   it('signs off again with the start when Retry sends a failed Sign off again', async () => {

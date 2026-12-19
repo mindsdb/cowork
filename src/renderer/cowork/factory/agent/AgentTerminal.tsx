@@ -8,7 +8,7 @@ import Button from '../../components/ui/Button';
 import { TerminalFindBar } from '../../terminal/TerminalFindBar';
 import { PROMPT_CONTEXT_ROWS, promptJumpFrom, promptJumpTarget, promptRows, terminalFindKey, type PromptLanding } from '../../terminal/terminalFind';
 import { TerminalView, type TerminalInputWatch, type TerminalSource } from '../../terminal/TerminalView';
-import { dialogOwnsFactoryKeys } from '../keys/factoryKeys';
+import { dialogOwnsFactoryKeys, isFactoryField } from '../keys/factoryKeys';
 import { watchTerminalImages, type TerminalImageLine } from './terminalImages';
 
 /* Feeds the line draft what produced each input: a trusted key, a paste or an
@@ -201,6 +201,10 @@ export function AgentTerminal({ sessionId, launchSeq, projectId = null, running 
       const action = terminalFindKey(event);
       if (!action || event.defaultPrevented || event.isComposing || dialogOwnsFactoryKeys(event.composedPath()[0])) return;
       if (action === 'find') {
+        /* A field beside the terminal, such as a work item's document on its
+           Overview, keeps its own Cmd+F. */
+        const field = event.composedPath()[0];
+        if (isFactoryField(field) && !(field instanceof Node && frameRef.current?.contains(field))) return;
         event.preventDefault();
         setFinding(true);
         setFindAsks(asks => asks + 1);

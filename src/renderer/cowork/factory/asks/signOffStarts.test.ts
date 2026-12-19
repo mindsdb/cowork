@@ -2,8 +2,8 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ask } from '../inbox/inboxFixtures';
 import {
-  dropSignOffStart, forgetSignOffStarts, requestSignOffStart, SIGN_OFF_START_MAX_AGE_MS, signOffStartFor, useSignOffStart,
-  type SignOffStartRequest,
+  chooseNextPick, dropSignOffStart, forgetSignOffStarts, heldNextPick, holdNextPick, requestSignOffStart, SIGN_OFF_START_MAX_AGE_MS,
+  signOffStartFor, useChosenNextPick, useHeldNextPick, type SignOffStartRequest,
 } from './signOffStarts';
 import type { AskProposal, FactoryAsk } from './types';
 
@@ -34,10 +34,9 @@ function opened(fields: Partial<FactoryAsk> = {}): FactoryAsk {
 
 describe('the start a sign-off click asked for', () => {
   it('belongs to the next-agent ask its Sign off opened, for the agent the button named, with its pick', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(1_000_000);
+    vi.useFakeTimers({ toFake: ['performance'], now: 1_000_000 });
     requestSignOffStart(REQUEST);
-    expect(signOffStartFor(opened())).toEqual({ ...REQUEST, asked_at: 1_000_000 });
+    expect(signOffStartFor(opened())).toEqual({ ...REQUEST, asked_at: performance.now() });
   });
 
   it("belongs to no other subject's ask, and still waits for its own one", () => {
@@ -65,14 +64,22 @@ describe('the start a sign-off click asked for', () => {
   });
 
   it('matches until the bound and never after it, and drops a start past the bound', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(1_000_000);
+    vi.useFakeTimers({ toFake: ['performance'] });
     requestSignOffStart(REQUEST);
-    vi.setSystemTime(1_000_000 + SIGN_OFF_START_MAX_AGE_MS);
+    vi.advanceTimersByTime(SIGN_OFF_START_MAX_AGE_MS);
     expect(signOffStartFor(opened())).not.toBeNull();
-    vi.setSystemTime(1_000_000 + SIGN_OFF_START_MAX_AGE_MS + 1);
+    vi.advanceTimersByTime(1);
     expect(signOffStartFor(opened())).toBeNull();
-    /* The clock can't bring it back. */
+  });
+
+  /* The bound reads the monotonic clock, so a system clock set back, as by
+     a time sync, neither keeps a start past it nor drops one inside it. */
+  it('measures the bound by the monotonic clock, which a change of the system clock leaves alone', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'], now: 1_000_000 });
+    requestSignOffStart(REQUEST);
+    vi.setSystemTime(1_000_000 + 10 * SIGN_OFF_START_MAX_AGE_MS);
+    expect(signOffStartFor(opened())).not.toBeNull();
+    vi.advanceTimersByTime(SIGN_OFF_START_MAX_AGE_MS + 1);
     vi.setSystemTime(1_000_000);
     expect(signOffStartFor(opened())).toBeNull();
   });
@@ -83,16 +90,27 @@ describe('the start a sign-off click asked for', () => {
     expect(signOffStartFor(opened())).toBeNull();
   });
 
-  it('serves every copy of the sign-off card the same record, and clears each when it is dropped', () => {
-    const first = renderHook(() => useSignOffStart('sign-1'));
-    const second = renderHook(() => useSignOffStart('sign-1'));
-    const other = renderHook(() => useSignOffStart('sign-2'));
-    act(() => { requestSignOffStart(REQUEST); });
-    expect(first.result.current?.next_agent).toBe('build');
+  it("serves every copy of the sign-off card the pill's pick, at the sign-off's opening only", () => {
+    const signOff = { ask_id: 'sign-1', opened_seq: 16 };
+    const first = renderHook(() => useChosenNextPick(signOff));
+    const second = renderHook(() => useChosenNextPick(signOff));
+    const reopened = renderHook(() => useChosenNextPick({ ...signOff, opened_seq: 17 }));
+    expect(first.result.current).toBeNull();
+    act(() => { chooseNextPick(signOff, REQUEST.pick!); });
+    expect(first.result.current).toEqual(REQUEST.pick);
     expect(second.result.current).toBe(first.result.current);
-    expect(other.result.current).toBeNull();
-    /* The sender found another agent's ask on the same hand-off. */
-    act(() => { signOffStartFor(opened({ proposal: { ...proposal, flow_agent: 'debug' } })); });
-    expect([first.result.current, second.result.current]).toEqual([null, null]);
+    /* The sidecar opened the sign-off again, as with a new `then`. */
+    expect(reopened.result.current).toBeNull();
+  });
+
+  it("keeps a held start's pick for the opened ask's opening, as every copy of its Start card reads it", () => {
+    const next = opened();
+    const card = renderHook(() => useHeldNextPick(next));
+    expect(card.result.current).toBeNull();
+    act(() => { holdNextPick(next, REQUEST.pick!); });
+    expect(card.result.current).toEqual(REQUEST.pick);
+    expect(heldNextPick(next)).toEqual(REQUEST.pick);
+    expect(heldNextPick(opened({ opened_seq: 13 }))).toBeNull();
+    expect(renderHook(() => useHeldNextPick(undefined)).result.current).toBeNull();
   });
 });

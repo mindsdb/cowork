@@ -4,14 +4,14 @@ import { focusAsk, focusAskOnceMounted } from '../asks/focusAsk';
 import { isAgentQuestion, isPageQuestion, isWorkItemCard, type FactoryAsk } from '../asks/types';
 import { canMoveWorkItem, canRemindWorkItem, compareAsks } from '../inbox/inboxModel';
 import type { FactoryInbox, InboxLoad } from '../inbox/useFactoryInbox';
-import type { WorkItem } from '../workItems';
+import type { WorkItemWithoutRepositories } from '../workItems';
 import { captureSelection } from '../capture/captureSelection';
 import { openCapture } from '../capture/captureStore';
 import { acceptsFactoryShortcut, FACTORY_NAV } from './factoryKeys';
 import { FactoryKeysSheet } from './FactoryKeysSheet';
 import { useWorkItemActions, type WorkItemActions } from './workItemActions';
 
-type PageShortcut = (item: WorkItem, actions: WorkItemActions) => (() => void) | undefined;
+type PageShortcut = (item: WorkItemWithoutRepositories, actions: WorkItemActions) => (() => void) | undefined;
 const pageShortcuts = new Map<string, PageShortcut>([
   ['F2', ({ id }, actions) => actions.rename?.bind(actions, id)],
   ['p', ({ id }, actions) => actions.priority?.bind(actions, id)],

@@ -53,10 +53,12 @@ const confirmedAsk = { ask_id: 'sign-off-12', session_ids: ['build-12'] };
 /* The same Stop here after a Revise build, which left Build's earlier attempt open. */
 const confirmedAfterRevise = { ask_id: 'sign-off-12', session_ids: ['build-12', 'build-12-first'] };
 
+/* What each Stop here's close answered: whether its close began. */
+const began: (boolean | undefined)[] = [];
 function Single() {
   const actions = useWorkItemActions();
   return <><button onClick={() => actions.close?.([ids[0]], closeHandoff)}>Finish hand-off</button>
-    <button onClick={() => actions.close?.([ids[0]], undefined, confirmedAsk)}>Stop here</button>
+    <button onClick={() => { began.push(actions.close?.([ids[0]], undefined, confirmedAsk)); }}>Stop here</button>
     <button onClick={() => actions.close?.([ids[0]], undefined, confirmedAfterRevise)}>Stop here after a Revise</button>
     <button onClick={() => actions.drop?.([ids[0]])}>Drop first</button><button onClick={() => actions.reopen?.(ids[0])}>Reopen item</button></>;
 }
@@ -73,6 +75,7 @@ function mount(entries = latest, showPending = false, storeKey = 'account-a') {
 }
 beforeEach(() => {
   localStorage.clear();
+  began.length = 0;
   vi.resetAllMocks();
   vi.mocked(factoryLaunch.stop).mockResolvedValue(true);
   vi.mocked(factoryLaunch.stopNow).mockResolvedValue(true);
@@ -594,6 +597,26 @@ it('confirms the close of a Stop here with no dialog when its checks find only t
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
+/* A Stop here's card says the work item didn't close where its close
+   doesn't begin. */
+it("says whether a Stop here's close began: not while the stream is down or another request runs, and yes once it runs", async () => {
+  let check!: (answer: Response) => void;
+  vi.mocked(authFetch).mockReturnValueOnce(new Promise(resolve => { check = resolve; }));
+  reply({ closed: true, results: [items[0]], running_agents: [signingAgent] });
+  const view = render(host(latest, false, 'account-a', false));
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+  expect(began).toEqual([false]);
+  view.rerender(host());
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+  await waitFor(() => expect(authFetch).toHaveBeenCalledOnce());
+  /* The first close's check hasn't answered yet. */
+  fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+  expect(began).toEqual([false, true, false]);
+  check(response({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], running_agents: [signingAgent], results: [items[0]] }));
+  await waitFor(() => expect(factoryLaunch.stop).toHaveBeenCalledOnce());
+  expect(authFetch).toHaveBeenCalledTimes(2);
+});
+
 it("passes over the signed-off stage's earlier attempt too, and stops both", async () => {
   const earlier = { ...signingAgent, session_id: 'build-12-first', launch_seq: 30 };
   reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], running_agents: [earlier, signingAgent], results: [items[0]] });
@@ -979,6 +1002,40 @@ it('puts the items back as the confirm opens, and its Close moves them again bef
   expect(ids.map(standing)).toEqual(['done', 'done']);
   await commit.answer(response({ results: items.map(item => closed(item, 'done')) }));
   expect(ids.map(standing)).toEqual(['done', 'done']);
+});
+
+/* A Stop here whose window saw neither the sign-off nor its agent moves
+   the work item from the click, and its checks then find only them, so the
+   confirm follows at once. Chromium resolves a Web Lock's request in a
+   later task than its callback's end, which this lock models, so a render
+   can fall between the first check's end and the confirm's start. */
+it("keeps a Stop here's work item moved from the click through its confirm, with no render that puts it back", async () => {
+  const locks = vi.spyOn(navigator, 'locks', 'get').mockReturnValue({
+    request: async (_key: string, _options: object, work: (lock: object) => Promise<void>) => {
+      await work({});
+      await new Promise(resolve => setTimeout(resolve, 0));
+    },
+  } as unknown as LockManager);
+  try {
+    const check = waiting();
+    const commit = waiting();
+    render(<Moving data={moveData} />);
+    const shown: (string | null | undefined)[] = [];
+    const row = document.querySelector(`[data-id="${ids[0]}"]`)!;
+    const watch = new MutationObserver(() => shown.push(standing(ids[0])));
+    watch.observe(row, { subtree: true, childList: true, characterData: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+    expect(standing(ids[0])).toBe('done');
+    await check.answer(response({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], results: [items[0]] }));
+    await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2));
+    expect(standing(ids[0])).toBe('done');
+    await commit.answer(response({ results: [closed(items[0], 'done')] }));
+    watch.disconnect();
+    expect(shown.filter(state => state !== 'done')).toEqual([]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  } finally {
+    locks.mockRestore();
+  }
 });
 
 it('puts the items back on a stale answer', async () => {

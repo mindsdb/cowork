@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ANSWER_REFUSALS, CODEX_START_LINE_SHELL, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf,
+  ANSWER_REFUSALS, CODEX_START_LINE_SHELL, factoryStateQuery, type FactoryStateInclude, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf,
   START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt, type AnswerRefusal, type ContinueLine, type FactoryEventSource,
   type StartDraftSignOffRefusal,
 } from '../../../../shared/factory-contract';
@@ -21,7 +21,8 @@ import { IGNORED_FRAME_KINDS, openFactoryStream, type FactoryStream } from '../f
 import { FACTORY_STATE_PATH } from '../health/snapshot';
 import { HARNESSES } from '../health/coverage';
 import { MalformedBody, record } from '../health/parseHelpers';
-import { askQuestions, parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
+import { askQuestions, parseInboxSnapshot, startedAhead, withStartedRows, type InboxSnapshot, type StartedRows } from '../inbox/inboxModel';
+import { subscribeStartedRows } from '../start/startedRows';
 import type { PageKind } from '../library/pages';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
@@ -79,8 +80,19 @@ async function sendLine(sessionId: string, askId: string, line: ContinueLine): P
   }
 }
 
-export async function getAskSnapshot(signal: AbortSignal): Promise<InboxSnapshot> {
-  const read = await readFactoryRoute(FACTORY_STATE_PATH, signal);
+/* The state route's path, naming each part the read asks for. The sidecar
+   leaves the others out (FACTORY_STATE_INCLUDES). */
+export function factoryStatePath(parts: Iterable<FactoryStateInclude>): string {
+  return FACTORY_STATE_PATH + factoryStateQuery(parts);
+}
+
+/* Whether a snapshot holds `part`: one with none yet holds nothing. */
+function snapshotHolds(snapshot: InboxSnapshot | null, part: FactoryStateInclude): boolean {
+  return snapshot !== null && !snapshot.left_out.includes(part);
+}
+
+export async function getAskSnapshot(signal: AbortSignal, parts: Iterable<FactoryStateInclude> = []): Promise<InboxSnapshot> {
+  const read = await readFactoryRoute(factoryStatePath(parts), signal);
   if (read.kind !== 'body') throw new FactoryReadFailed('404');
   /* The card branches on the proposal, so a proposal out of the contract's
      shape fails the read rather than reach a card (parseInboxSnapshot). */
@@ -119,14 +131,15 @@ export class AskAnswerRefused extends Error {
   }
 }
 
-/* The code with which the sidecar refused `ask`'s Start work Sign off
-   because the work item's description can't take the draft, or null for
-   every other failure. The sidecar wrote nothing of such an answer, and the
-   sign-off stays open (`_add_signed_draft` in cowork-server's
+/* The code with which the sidecar refused `ask`'s Start work Sign off or
+   Stop here because the work item's description can't take the draft, or
+   null for every other failure. Both answers add the draft. The sidecar
+   wrote nothing of such an answer, and the sign-off stays open
+   (`_add_signed_draft` in cowork-server's
    cowork/factory/handoff_answers.py). */
 export function startDraftRefusal(ask: FactoryAsk | undefined, body: AskAnswer, cause: unknown): StartDraftSignOffRefusal | null {
   if (!(cause instanceof AskAnswerRefused) || cause.status !== 409) return null;
-  if (!('decision' in body) || body.decision !== 'sign_off' || ask?.handoff?.flow_agent !== 'start_work') return null;
+  if (!('decision' in body) || (body.decision !== 'sign_off' && body.decision !== 'stop_here') || ask?.handoff?.flow_agent !== 'start_work') return null;
   return START_DRAFT_SIGN_OFF_REFUSALS.find(code => code === cause.bodyReason) ?? null;
 }
 
@@ -345,7 +358,7 @@ function askClose(frame: FactoryEventFrame): AskClose | null {
 }
 
 const askKinds: ReadonlySet<string> = new Set<AskKind>([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'repository_add',
   'rule_proposal', 'work_item_change', 'memory_change', 'session_close', 'kept_ask', ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 
@@ -426,7 +439,6 @@ interface FactoryAsksOptions {
      reads it within INBOX_USAGE_READ_MS while a view follows costs
      (followUsage). */
   followInbox?: boolean;
-  onStoreMoved?: () => void;
 }
 
 /* For each work item and each Library page that a `report.written` frame
@@ -458,11 +470,11 @@ function countedOnce(counts: ReadonlyMap<string, number>, ids: ReadonlySet<strin
 }
 
 /** Mount once per active Factory store and pass its projection to each view.
- * `onStoreMoved` hears each change the factory's stream reports, an ask's or
- * any other but a model request's telemetry or a tray send's change
- * (IGNORED_FRAME_KINDS), and a
- * store that another one replaced, so a view that reads more than asks reads
- * again with no stream of its own. `live` is true while the view follows an
+ * Each listener of `subscribeStoreMoved` hears each change the factory's
+ * stream reports, an ask's or any other but a model request's telemetry or a
+ * tray send's change (IGNORED_FRAME_KINDS), and a store that another one
+ * replaced, so a view that reads more than asks reads again with no stream
+ * of its own, and every view of the window shares this one store's reads. `live` is true while the view follows an
  * open stream and has read the store since it opened, the state an answer
  * needs. `workItemChanges` counts the frames that name each work item, a
  * tray send's and a comment's included, but not a model request's telemetry
@@ -473,9 +485,9 @@ function countedOnce(counts: ReadonlyMap<string, number>, ids: ReadonlySet<strin
  * The snapshot and the stream answer with no owner, so a dropped stream
  * tries again every second whether or not Factory is signed out, and
  * signing in (useFactorySignedOut) reads again at once. */
-export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox = false, onStoreMoved }: FactoryAsksOptions = {}) {
-  const storeMoved = useRef(onStoreMoved);
-  useLayoutEffect(() => { storeMoved.current = onStoreMoved; }, [onStoreMoved]);
+export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox = false }: FactoryAsksOptions = {}) {
+  /* The views that hear each move of the store (subscribeStoreMoved). */
+  const storeMovedListeners = useRef(new Set<() => void>());
   const signedOut = useFactorySignedOut();
   const [snapshot, setSnapshot] = useState<InboxSnapshot | null>(null);
   const [fileRead, setFileRead] = useState(0);
@@ -527,6 +539,11 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   const synchronized = useRef(false);
   /* How many mounted views follow `usage.request` frames (followUsage). */
   const usageFollowers = useRef(0);
+  /* How many mounted views follow each part the state leaves out unless a
+     read asks for it (followPart). */
+  const partFollowers = useRef(new Map<FactoryStateInclude, number>());
+  /* The running effect's read for a part's first follower. */
+  const catchUpPart = useRef<((part: FactoryStateInclude) => void) | null>(null);
   /* The running effect's catch-up read for a first follower, while it follows
      a stream. */
   const catchUpUsage = useRef<(() => void) | null>(null);
@@ -558,7 +575,14 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     let writtenPages = new Set<string>();
     let reading = false;
     let dirty = false;
+    function storeMoved() {
+      for (const listener of [...storeMovedListeners.current]) listener();
+    }
     let epoch: number | undefined;
+    let lastSnapshot: InboxSnapshot | null = null;
+    /* Each Start's new row from the Start box's answer, kept until a read
+       at or past its position holds it (withStartedRows). */
+    let started: StartedRows[] = [];
     let lastSeq: number | undefined;
     let lastAskSeq = 0;
     /* Each session's work item, as the last snapshot names it, for a frame
@@ -742,7 +766,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       source.addEventListener('factory-state-changed', () => {
         if (stream !== source) return;
         filesChanged = true;
-        storeMoved.current?.();
+        storeMoved();
         if (store.followInbox) readSoon();
         else void read();
       });
@@ -760,7 +784,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         if (frame.kind === SESSION_JOIN_KIND && session !== null && frame.work_item_id !== null) joinedItems.set(session, frame.work_item_id);
         const workItem = frame.work_item_id ?? (session === null ? undefined : sessionItems.get(session) ?? joinedItems.get(session));
         if (workItem) workItemChanges.count(workItem, frame.kind);
-        if (!IGNORED_FRAME_KINDS.has(frame.kind)) storeMoved.current?.();
+        if (!IGNORED_FRAME_KINDS.has(frame.kind)) storeMoved();
         if (!frame.kind.startsWith('ask.') && frame.kind !== 'security.denied') {
           /* A text send record and a to-do's comment change no Inbox row,
              and their views follow them themselves. A tray send changes one
@@ -841,7 +865,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           const before = writeVersion;
           const source = stream;
           const connection = openedStream;
-          const snapshot = await getAskSnapshot(signal);
+          const parts = [...partFollowers.current].flatMap(([part, count]) => (count > 0 ? [part] : []));
+          let snapshot = await getAskSnapshot(signal, parts);
           if (signal.aborted || retry !== undefined) return;
           if (source !== stream || writeVersion !== before) {
             dirty = true;
@@ -855,7 +880,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           if (epoch !== snapshot.epoch || (!stream && lastSeq !== undefined && snapshot.as_of_seq < lastSeq)) {
             /* A restore replaced the store: nothing in it continues from what
                this view heard, and no frame tells of the change. */
-            if (epoch !== undefined) storeMoved.current?.();
+            if (epoch !== undefined) storeMoved();
             // A restored store may reuse both the ask ID and the opening sequence.
             // Its pending answers belong to a new generation even in the same window.
             answerController?.abort();
@@ -885,7 +910,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             lastSeq = undefined;
             joinedItems.clear();
           }
+          started = started.filter(rows => startedAhead(rows, snapshot));
+          snapshot = withStartedRows(snapshot, started);
           epoch = snapshot.epoch;
+          lastSnapshot = snapshot;
           setSnapshot(snapshot);
           sessionItems = new Map(snapshot.sessions.flatMap(row => (row.work_item_id ? [[row.session_id, row.work_item_id]] : [])));
           if (filesChanged) {
@@ -969,6 +997,21 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     /* A note that any view of the window keeps or drops shows on this view's
        copy of the card too. */
     const stopNotes = subscribeUntypedNotes(show);
+    /* A Start's new row shows from the Start box's answer, before the next
+       read of the state, and stays through reads that come before it. */
+    const stopStarted = subscribeStartedRows(rows => {
+      started = [...started, rows];
+      if (!lastSnapshot) return;
+      const shown = withStartedRows(lastSnapshot, [rows]);
+      if (shown === lastSnapshot) return;
+      lastSnapshot = shown;
+      setSnapshot(shown);
+      for (const row of rows.open_asks) {
+        const rowKey = askProjectionKey(row);
+        if (!closed.has(rowKey) && !seen.has(rowKey)) seen.set(rowKey, row);
+      }
+      show();
+    });
     receivedAnswer.current = (result, body) => {
       writeVersion++;
       const answerText = result.state === 'answered' && 'answers' in body ? body.answers[0]?.text ?? null : null;
@@ -1001,17 +1044,23 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     /* Before the first snapshot, or while the stream reconnects, the next
        read already brings the costs up to date. */
     catchUpUsage.current = () => { if (stream && store.followInbox) readSoon(); };
+    /* A part's first follower reads at once, since the snapshot it holds
+       left the part out. Before the first snapshot, that read asks for it. */
+    /* A part the shown snapshot already holds needs no read. */
+    catchUpPart.current = part => { if (!snapshotHolds(lastSnapshot, part)) void read(); };
     void read();
     return () => {
       controller.abort();
       answerController?.abort();
       stopNotes();
+      stopStarted();
       stream?.close();
       clearTimeout(retry);
       clearTimeout(deadlineTimer);
       clearTimeout(frameTimer);
       window.removeEventListener('focus', focus);
       catchUpUsage.current = null;
+      catchUpPart.current = null;
       if (activeStore.current === store) {
         synchronized.current = false;
         activeAnswerSignal.current = null;
@@ -1207,6 +1256,11 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   }, [store]);
 
   const retry = useCallback(() => { refresh.current(); }, []);
+  /* Calls `listener` on each move of the store, until the returned release. */
+  const subscribeStoreMoved = useCallback((listener: () => void) => {
+    storeMovedListeners.current.add(listener);
+    return () => { storeMovedListeners.current.delete(listener); };
+  }, []);
   /* Makes each `usage.request` frame read the snapshot again, for a view that
      shows costs, until the returned release. The first follower also reads
      once, since the frames before it read nothing. */
@@ -1220,8 +1274,33 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       usageFollowers.current -= 1;
     };
   }, []);
+  /* Makes each read ask for `part` (FACTORY_STATE_INCLUDES), for a view that
+     shows it, until the returned release. The first follower also reads at
+     once, unless the shown snapshot holds the part. Once the last one
+     leaves, the next read leaves the part out. */
+  const followPart = useCallback((part: FactoryStateInclude) => {
+    const followers = partFollowers.current;
+    followers.set(part, (followers.get(part) ?? 0) + 1);
+    if (followers.get(part) === 1) catchUpPart.current?.(part);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      followers.set(part, (followers.get(part) ?? 1) - 1);
+    };
+  }, []);
   return {
-    asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, live,
-    epoch: snapshot?.epoch, workItemChanges,
+    asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, followPart, live,
+    epoch: snapshot?.epoch, workItemChanges, subscribeStoreMoved,
   };
+}
+
+/* The window's one asks store as a view beside the Inbox reads it, such as
+   the coordinator's chat, which keeps no store of its own. */
+export type WindowAsks = Pick<ReturnType<typeof useFactoryAsks>,
+  'asks' | 'answer' | 'undoRuleSave' | 'error' | 'snapshot' | 'subscribeStoreMoved' | 'followPart'>;
+
+/* Follows `part` of the state while `when` holds (followPart). */
+export function useFollowPart(followPart: ((part: FactoryStateInclude) => () => void) | undefined, part: FactoryStateInclude, when = true): void {
+  useEffect(() => (when && followPart ? followPart(part) : undefined), [followPart, part, when]);
 }

@@ -530,6 +530,8 @@ const buildRow: AskAgentRow = { name: 'build-12', flow_agent: 'build', pick: { m
 const reviewRow: AskAgentRow = { name: 'review-12', flow_agent: 'review', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }, step: 'fix_plan' };
 const coordinatorRow: AskAgentRow = { name: 'coord-1', flow_agent: 'coordinator' };
 const noop = () => {};
+/* A close that never begins: the fixtures show the hand-off's buttons only. */
+const closeNothing = () => false;
 const answerNothing = async () => {};
 /* Plan's sign-off in a work item that runs Build and Review, in the hand-off
    board's order (3c): Revise plan · Stop here, a rule, then Build's picks
@@ -587,7 +589,7 @@ function PlanCards() {
     {frame('15 · Split Build plan with estimate', 556, [splitPlan()], { layout: 'cards' })}
     {frame('16 · Narrowest: plan without an estimate', 300, [planAsk()])}
     <InboxSnapshotProvider key="handoff" value={handoffSnapshot}>
-      <WorkItemActionsProvider value={{ close: noop }}>
+      <WorkItemActionsProvider value={{ close: closeNothing }}>
         {frame('17 · Narrowest: the hand-off row', 300, [handoffAsk()], workItemPage)}
         {frame('18 · The hand-off row', 680, [handoffAsk()], workItemPage)}
         {frame('19 · The hand-off card', 556, [handoffAsk()], { layout: 'cards' })}
@@ -604,7 +606,7 @@ const HANDOFF_PICKS_FRAME = '21 · Plan’s hand-off with Build’s picks open';
 function HandOffPicksOpen() {
   return <main data-shot="handoff-picks" style={{ padding: 30, minHeight: 560 }}>
     <InboxSnapshotProvider value={handoffSnapshot}>
-      <WorkItemActionsProvider value={{ close: noop }}>
+      <WorkItemActionsProvider value={{ close: closeNothing }}>
         <section data-state={HANDOFF_PICKS_FRAME} style={{ display: 'grid', gap: 6, width: 1120, alignContent: 'start' }}>
           <p className="font-body text-xs text-ink-3 m-0">{HANDOFF_PICKS_FRAME} · 1120px</p>
           <FactoryAskCards layout="rows" asks={[handoffAsk()]} inAgentView={false} agentRow={() => buildRow} workItemTitle={() => ITEM.title}

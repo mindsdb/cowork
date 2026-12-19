@@ -72,7 +72,7 @@ beforeEach(() => {
   envAnswer = () => json({ events: [] });
   vi.mocked(authFetch).mockImplementation(async (url: RequestInfo | URL) => {
     const path = String(url);
-    if (path.endsWith('/factory/state')) return json(state, stateStatus);
+    if (path.split('?')[0].endsWith('/factory/state')) return json(state, stateStatus);
     if (path.endsWith('/security/events')) return envAnswer();
     return json({ detail: 'not_found' }, 404);
   });
@@ -441,7 +441,7 @@ describe('the side bar', () => {
       state.open_asks = [build];
       vi.mocked(authFetch).mockImplementation(async (url) => {
         const path = String(url);
-        if (path.endsWith('/factory/state')) return json(state);
+        if (path.split('?')[0].endsWith('/factory/state')) return json(state);
         if (path.includes('/launch-opening?ask_id=offer')) return json({ ...savedGo, flow_agent: 'build', work_kind: 'feature' });
         return json({ detail: 'not_found' }, 404);
       });
@@ -506,7 +506,7 @@ describe('the side bar', () => {
 
   it('shares one snapshot and stream across the list and cards and releases them when Factory closes', async () => {
     const view = render(<Window inboxEnabled={false} />);
-    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state'));
+    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.split('?')[0].endsWith('/factory/state'));
     expect(reads()).toHaveLength(0);
     view.rerender(<Window storeKey="account-1" />);
     await openStream();
@@ -618,7 +618,7 @@ describe('the side bar', () => {
     expect(await within(overview()).findByText('Description version 1')).toBeInTheDocument();
     expect(await within(overview()).findByRole('textbox', { name: 'Markdown' })).toBeInTheDocument();
 
-    const snapshotReads = () => fetch.mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
+    const snapshotReads = () => fetch.mock.calls.filter(([url]) => url.split('?')[0].endsWith('/factory/state')).length;
     const previousReads = snapshotReads();
     const noteReads = () => fetch.mock.calls.filter(([url]) => url.endsWith('/factory/library/pages/note-2')).length;
     const previousNoteReads = noteReads();
@@ -1171,7 +1171,7 @@ describe('the side bar', () => {
     expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();
     vi.mocked(authFetch).mockClear();
     await act(async () => { window.dispatchEvent(new Event('focus')); });
-    const snapshots = vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state'));
+    const snapshots = vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).split('?')[0].endsWith('/factory/state'));
     expect(snapshots).toHaveLength(1);
   });
 
@@ -1690,6 +1690,28 @@ describe('Work items and the work item page', () => {
     return all;
   }
 
+  /* The state sends dropped work items and repositories only on a read that
+     asks (followPart): Open asks for neither and counts no Dropped or All,
+     the Dropped pill asks for dropped items, and a work item's page for its
+     repositories. */
+  it('asks the state for dropped items on the Dropped pill and for repositories on a work item page, and for neither on Open', async () => {
+    state = withClosed();
+    serveLeanState();
+    render(<Window />);
+    await openStream();
+    const main = within(screen.getByRole('main'));
+    await waitFor(() => expect(main.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Open 4', 'Done 1', 'Dropped or combined', 'All']));
+    expect(asked().every(parts => parts === '')).toBe(true);
+    await userEvent.click(main.getByRole('tab', { name: /^Dropped/ }));
+    await waitFor(() => expect(main.getByRole('tab', { name: /^Dropped/ })).toHaveTextContent('Dropped or combined 1'));
+    expect(main.getByText('F dropped')).toBeVisible();
+    expect(asked().at(-1)).toBe('dropped');
+    await userEvent.click(main.getByRole('tab', { name: /^Open/ }));
+    const sidebar = screen.getByRole('navigation', { name: 'Test sidebar' });
+    await userEvent.click(await within(sidebar).findByRole('button', { name: /A asks/ }));
+    await waitFor(() => expect(asked().at(-1)).toBe('repositories'));
+  });
+
   it('opens on Open again when Inbox is clicked while another tab shows', async () => {
     state = withClosed();
     render(<Window />);
@@ -1821,7 +1843,7 @@ describe('Work items and the work item page', () => {
     const page = await openFirstItem();
     /* The Start box's open first start, with no go, is Start work's card while the coordinator prepares the work item. */
     expect(await page.findByRole('region', { name: 'Plan' })).toBeVisible();
-    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
+    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.split('?')[0].endsWith('/factory/state')).length;
     const prior = reads();
     const permission = commandAsk();
     await frame({ ...state, as_of_seq: 41, open_asks: [proposal, question, permission] }, 'ask.opened', permission);
@@ -1841,7 +1863,7 @@ describe('Work items and the work item page', () => {
     await openFirstItem();
     expect(Stream.instances).toHaveLength(1);
     view.rerender(<Window showInbox={false} />);
-    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
+    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.split('?')[0].endsWith('/factory/state')).length;
     const before = reads();
     await frame({ ...state, as_of_seq: 41, open_asks: [] }, 'ask.answered', {
       ask_id: 'ask-a', opened_seq: 37, answered_in: 'tab',
@@ -2407,6 +2429,44 @@ it('keeps a second Build’s name on its card while the first Build’s ask come
     view.unmount();
     Stream.instances = [];
   }
+});
+
+/* The state as the sidecar sends it on `include` (factory-state-include.md):
+   without `repositories` each work item's are null, and without `dropped` no
+   dropped work item is listed. */
+function serveLeanState() {
+  const prior = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, init) => {
+    const read = new URL(String(url));
+    if (!read.pathname.endsWith('/factory/state')) return prior(url, init);
+    const included = read.searchParams.getAll('include');
+    return json({ ...state, included,
+      work_items: state.work_items.filter(item => included.includes('dropped') || item.state !== 'dropped')
+        .map(item => ({ ...item, repositories: included.includes('repositories') ? item.repositories : null })) });
+  });
+}
+
+/* Each state read's parts, joined by "+". */
+function asked() {
+  return vi.mocked(authFetch).mock.calls.flatMap(([url]) => {
+    const read = new URL(String(url));
+    return read.pathname.endsWith('/factory/state') ? [read.searchParams.getAll('include').join('+')] : [];
+  });
+}
+
+/* The side bar marks a work item a repository's outside edit names, which
+   needs the repositories, so the Inbox asks for them while such an edit waits. */
+it('asks the state for repositories while a repository-scoped outside edit waits', async () => {
+  state = snapshot({ work_items: [workItem(1, { repositories: [{ resource_id: 'r1', repo: 'repo-a', base_branch: 'main', branch_created_at: null, tier_key: 'repo-a' }] })] });
+  serveLeanState();
+  render(<Window />);
+  await openStream();
+  expect(asked().every(parts => parts === '')).toBe(true);
+  const reads = asked().length;
+  await frame({ ...state, as_of_seq: 41, open_asks: [ask('mem1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 41,
+    memory_change: { scope: 'repository', repo: 'repo-a', slot: 'rules', external_version_id: '2', diff: '+rule', initial_snapshot: false } })] },
+  'ask.opened', { ask_id: 'mem1', opened_seq: 41 });
+  await waitFor(() => expect(asked().slice(reads)).toContain('repositories'));
 });
 
 it('projects one outside edit onto each open project item and closes every projection on the first answer', async () => {
@@ -3283,7 +3343,7 @@ describe('the side bar while Factory is signed out', () => {
     expect(sidebar().queryByText(/^Reconnecting/)).toBeNull();
     expect(sidebar().getByText(SIGNED_OUT)).toBeVisible();
 
-    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state')).length;
+    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).split('?')[0].endsWith('/factory/state')).length;
     const readsBefore = reads();
     await act(async () => { account.push('signed_in'); });
     await waitFor(() => expect(reads()).toBeGreaterThan(readsBefore));
@@ -3336,7 +3396,7 @@ describe('the side bar while Factory is signed out', () => {
     Object.assign(host, fakeFactoryAccount(state).host);
     const prior = vi.mocked(authFetch).getMockImplementation()!;
     vi.mocked(authFetch).mockImplementation(async (url, init) =>
-      String(url).endsWith('/factory/state') ? json({ detail }, 401) : prior(url, init));
+      String(url).split('?')[0].endsWith('/factory/state') ? json({ detail }, 401) : prior(url, init));
     render(<FactorySignInProvider signIn={vi.fn()}><Window /></FactorySignInProvider>);
     await waitFor(() => expect(host.getFactoryAccountState).toHaveBeenCalled());
     const alert = await sidebar().findByRole('alert');

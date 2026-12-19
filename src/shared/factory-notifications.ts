@@ -186,9 +186,11 @@ export function isFactoryNotificationEvent(value: unknown): value is FactoryNoti
 
 /* The open asks the Dock's badge counts. A kept card (`kept_ask`) counts,
    since it waits on the user, though the notifier shows no banner for it
-   (FactoryAskNotifier, src/main/factory/ask-notifier.ts). */
+   (FactoryAskNotifier, src/main/factory/ask-notifier.ts). So does an
+   agent's ask to add a repository to its work item (`repository_add`),
+   which holds the agent as a question does. */
 const countedKinds = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change', 'kept_ask',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'repository_add', 'work_item_change', 'kept_ask',
   ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 

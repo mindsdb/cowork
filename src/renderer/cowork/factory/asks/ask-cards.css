@@ -901,6 +901,35 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   .factory-ask-row:has(> .factory-ask-row__state) .factory-ask-row__text:where(:has(> .factory-ask-path)) { flex-basis: min-content; }
 }
 .factory-ask-row .btn { flex: none; }
+/* A row with its agent's reason on a second line, as WI-AddRepo-Ask draws
+   an agent's ask to add a repository: the icon, the kind (64 to 84 px), the
+   line, which fills and ends in …, and the buttons on the first line, and
+   the reason under the line and the buttons, in the kind's gray, ending in …
+   when long. Anything else the row shows, such as a state or Auto's tag,
+   takes a line of its own under them. */
+.factory-ask-row[data-has-reason] {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 1px;
+  padding: 8px 12px;
+}
+.factory-ask-row[data-has-reason] > * { grid-column: 1 / -1; }
+.factory-ask-row[data-has-reason] > .factory-ask-row__icon { grid-area: 1 / 1; }
+.factory-ask-row[data-has-reason] > .factory-ask-row__kind { grid-area: 1 / 2; width: auto; min-width: 64px; max-width: 84px; }
+.factory-ask-row[data-has-reason] > .factory-ask-row__text { grid-area: 1 / 3; }
+.factory-ask-row[data-has-reason] > .factory-ask-row__controls { grid-area: 1 / 4; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; }
+.factory-ask-row[data-has-reason] > .factory-ask-row__reason {
+  grid-area: 2 / 3 / 3 / 5;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .factory-ask-row__off, .factory-ask-row__state {
   display: inline-flex;
   flex: none;

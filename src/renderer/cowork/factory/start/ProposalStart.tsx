@@ -8,6 +8,7 @@ import {
   isHeldRefusal, type CodexCheckout, type HeldSetup, type FactoryAgentInfo, type LaunchAnswer, type LaunchResult, type SetupAction,
 } from '../../../../shared/factory-launch';
 import { antonApprovalGap, hasOpeningSequence, type AskAgentFolder, type AskAnswer, type FactoryAsk, type SelectedRepository } from '../asks/types';
+import { useHeldNextPick } from '../asks/signOffStarts';
 import { AskAnswerRefused } from '../asks/useFactoryAsks';
 import type { StartCatalog } from './StartPicks';
 import { copyText } from '../../lib/clipboard';
@@ -107,7 +108,11 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   /* The harness the proposal's line is for, which the card opens on. */
   const opened = proposalPick(proposal);
   const proposedHarness: StartHarness = opened.harness ?? 'claude_code';
-  const picked: FactoryStartPick = edited ?? opened;
+  /* A hand-off whose sign-off's click asked to start it on the picks pill's
+     pick, and whose start a check held (holdNextPick), opens on that pick,
+     so its checks and its Start read the pick the person chose. */
+  const heldPick = useHeldNextPick(later ? ask : undefined);
+  const picked: FactoryStartPick = edited ?? heldPick ?? opened;
   const pickedHarness = picked.harness ?? 'claude_code';
   /* The card's props can bring a new proposal while it shows, on another
      harness too, so the card keeps only the user's click and its harness. */

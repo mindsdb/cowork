@@ -1,9 +1,9 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
-  ANTON_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
-  WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
+  ANTON_REOPEN_REASONS, EDIT_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
+  WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr, type EditReopenReason,
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type KeptAction,
-  type KeptCut, type KeptDismiss, type LinearWriteKind, type MemoryLevel, type PlanRestart, type SendRecordReason,
+  type KeptCut, type KeptDismiss, type LinearWriteKind, type MemoryLevel, type PlanRestart, type RepositoryAddRequest, type SendRecordReason,
   type ProposalLaunchMode, type StandardKind, type StartHarness, type StartOwnPicks, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -17,7 +17,8 @@ import type { SuggestedPick } from '../start/suggestedPick';
 
 /** The card's fields from the sidecar's open_asks projection. */
 export type AskKind = 'permission' | 'question' | 'plan_review' | 'next_agent' | 'sign_off'
-  | 'reaches_people' | 'rule_proposal' | 'work_item_change' | 'memory_change' | 'session_close' | 'kept_ask' | CoordinatorLifecycleKind;
+  | 'reaches_people' | 'repository_add' | 'rule_proposal' | 'work_item_change' | 'memory_change' | 'session_close' | 'kept_ask'
+  | CoordinatorLifecycleKind;
 export type AskState = 'open' | 'answered' | 'answered_in_tab' | 'withdrawn' | 'expired';
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
  * TerminalReason. Why an open ask still needs the agent's Terminal.
@@ -60,8 +61,8 @@ export { KIND_CHANGED_REOPEN };
  * doesn't know: the ask still reads as reopened, and no card names why. */
 export const OTHER_REOPEN_REASON = 'other';
 /** Why the sidecar reopened an ask, as the window reads `launch_failure_reason`. */
-export type LaunchReopenReason = AskReopenReason | AntonReopenReason | typeof KIND_CHANGED_REOPEN | typeof OTHER_REOPEN_REASON;
-const KNOWN_REOPEN_REASONS: readonly LaunchReopenReason[] = [...ASK_REOPEN_REASONS, ...ANTON_REOPEN_REASONS, KIND_CHANGED_REOPEN];
+export type LaunchReopenReason = AskReopenReason | AntonReopenReason | EditReopenReason | typeof OTHER_REOPEN_REASON;
+const KNOWN_REOPEN_REASONS: readonly LaunchReopenReason[] = [...ASK_REOPEN_REASONS, ...ANTON_REOPEN_REASONS, ...EDIT_REOPEN_REASONS];
 
 /** The ask's `launch_failure_reason` as the window reads it: null for none,
  * a reason this build names, or `other` for any other text. A value that
@@ -313,6 +314,10 @@ export interface NextStagePick {
   ultracode: boolean;
 }
 
+/** NextStagePick's fields, in the sidecar model's order, which the paired
+ * sidecar's contract test compares. */
+export const NEXT_STAGE_PICK_FIELDS = ['harness', 'launch_mode', 'model', 'effort', 'ultracode'] as const satisfies readonly (keyof NextStagePick)[];
+
 /** What a sign-off's answers lead to, as the sign-off opened (SignOffThen in
  * cowork-server's cowork/factory/ask_records.py): Sign off starts
  * `next_agent`, on `next_pick` where the sidecar sends one, or the agent's
@@ -326,6 +331,10 @@ export interface SignOffThen {
    * could open on the kind's picks, and when this build can't read it. */
   next_pick: NextStagePick | null;
 }
+
+/** SignOffThen's fields, in the sidecar model's order, which the paired
+ * sidecar's contract test compares. */
+export const SIGN_OFF_THEN_FIELDS = ['next_agent', 'goes_on', 'send_back_to', 'next_pick'] as const satisfies readonly (keyof SignOffThen)[];
 
 export interface FactoryAsk {
   ask_id: string;
@@ -410,6 +419,9 @@ export interface FactoryAsk {
   draft_pr?: DraftPr | null;
   /** A Linear ask's ticket, sub-issues or update; missing on every other ask. */
   linear_write?: LinearWrite | null;
+  /** The repository a running agent asks to add to its work item
+   * (isRepositoryAddAsk); missing on every other ask. */
+  repository_add?: RepositoryAddRequest | null;
   messages_unchecked?: boolean;
   rule_publication_pending?: boolean;
   answered_at?: string | null;
@@ -766,6 +778,30 @@ export function parseDraftPr(value: unknown): DraftPr | null {
   return draft;
 }
 
+/** A running agent's ask to add one of the Project's repositories to its
+ * work item: the agent waits on Allow or Deny. */
+export type RepositoryAddAsk = FactoryAsk & { kind: 'repository_add'; repository_add: RepositoryAddRequest };
+
+export function isRepositoryAddAsk(ask: FactoryAsk): ask is RepositoryAddAsk {
+  return ask.kind === 'repository_add' && ask.repository_add != null;
+}
+
+/** A sidecar ask's `repository_add`, read with its `kind`: the request on a
+ * `repository_add` ask, and null on any other. A `repository_add` ask
+ * without its request, a request of another shape, or a request on another
+ * kind throws MalformedBody, so a contract drift shows as a load error, never
+ * as a row whose Allow adds a repository it doesn't name. The reason may be
+ * empty, and the row then draws no reason line. */
+export function parseRepositoryAdd(kind: unknown, value: unknown): RepositoryAddRequest | null {
+  if (kind !== 'repository_add') {
+    if (value != null) throw new MalformedBody();
+    return null;
+  }
+  const row = record(value);
+  if (typeof row.reason !== 'string') throw new MalformedBody();
+  return { resource_id: text(row.resource_id), name: text(row.name), repo: text(row.repo), reason: row.reason };
+}
+
 /** A proposal for Claude Code. */
 export type ClaudeAskProposal = Extract<AskProposal, { harness: 'claude_code' }>;
 
@@ -1027,7 +1063,7 @@ export function isEndedCard(ask: FactoryAsk): boolean {
 
 export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
-    || Boolean(agentProposal(ask)) || isExternalWriteAsk(ask);
+    || Boolean(agentProposal(ask)) || isExternalWriteAsk(ask) || isRepositoryAddAsk(ask);
 }
 
 export function isOpenMemoryChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {
@@ -1062,10 +1098,13 @@ export type { LaunchAnswer } from '../../../../shared/factory-launch';
     reading. `by_auto` marks the window's Auto sender's Sign off and plan
     approval (useAutoAnswers), which the sidecar checks against the answer
     Auto gives the ask. `send_back` with its note is a sign-off's Send back,
-    or Keep planning on a Codex tab writer's plan. */
+    or Keep planning on a Codex tab writer's plan. `stop_here` is a
+    sign-off's Stop here: it signs the agent off and opens no next agent, and
+    the sidecar then offers the work item's close at that hand-off. */
 export type HandoffDecision = { decision: 'not_now' | 'start' | 'rerun'; opened_seq: number; memory_level: MemoryLevel | null }
   | { decision: 'sign_off' | 'approve_review_edits'; opened_seq: number; by_auto?: true }
-  | { decision: 'send_back'; opened_seq: number; note: string };
+  | { decision: 'send_back'; opened_seq: number; note: string }
+  | { decision: 'stop_here'; opened_seq: number };
 
 /** The answer to a Claude Code agent's own plan (isHookPlan): Approve plan
     (`plan_accepted`), or Keep planning (`send_back`). Mirrors PlanAnswer in
@@ -1200,9 +1239,14 @@ export type PermissionAnswer = { decision: 'allow_once' | LastingAllow } | { dec
  * refuses send_back and a note on a draft PR ask. */
 export interface DraftPrAnswer { decision: 'allow_once' | 'deny' }
 
+/** A repository_add ask's answer: Allow (`allow_once`) adds the repository
+ * to the work item and gives the agent a folder there, and Deny tells the
+ * agent no. It carries no rule and no note. */
+export interface RepositoryAddAnswer { decision: 'allow_once' | 'deny' }
+
 /** What the Factory's answer route takes. */
 export type FactoryAnswerBody = PermissionAnswer
-  | DraftPrAnswer | ({ decision: 'allow_once' } & LinearTicketDraft)
+  | DraftPrAnswer | RepositoryAddAnswer | ({ decision: 'allow_once' } & LinearTicketDraft)
   | QuestionAnswer | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }
