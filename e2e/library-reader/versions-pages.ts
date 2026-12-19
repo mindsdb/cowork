@@ -4,7 +4,8 @@
    6, then lands two saves from one base and names the second as the list's
    stream does, so the page shows the raced line. `?versions=fails` makes the
    version list fail. The version, list and restore routes answer here as the
-   sidecar does. */
+   sidecar does, and the folder group's level read answers an empty level. */
+import { folderLevelAnswer } from '../../src/renderer/cowork/factory/library/folderTreeFixtures';
 import { defaultPreferences, type PageSummary, type PageVersionDetail, type WrittenVersion } from '../../src/renderer/cowork/factory/library/pages';
 
 const FIRST = '# Clock test\n\nThe clock drifts.\n\nThe cause is unknown.\n\n## What I recommend\n\nWatch it for a day.\n';
@@ -80,6 +81,8 @@ export function clockFixture(params: URLSearchParams): ClockFixture | null {
     if (watcher) {
       if (url.pathname.endsWith('/factory/state')) return Response.json({ epoch: 1, as_of_seq: 2 });
       if (url.pathname.endsWith('/factory/library/preferences')) return Response.json(defaultPreferences);
+      const level = folderLevelAnswer([], url.href);
+      if (level) return level;
       if (url.pathname.endsWith('/factory/library/pages')) return Response.json({
         pages: [summary], watcher_stopped: watcher === 'stopped' ? { entries: 10_001, largest_folder: 'findings' } : null,
       });
