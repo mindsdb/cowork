@@ -78,7 +78,7 @@ export interface FrameGeometry {
 /** The contract's per-command error codes, plus the bridge's own refusals. */
 export type ComputerErrorCode =
   | 'stale_target' | 'element_missing' | 'element_disabled' | 'no_frame_mapping' | 'refused_chord'
-  | 'self_target' | 'off_screen' | 'open_not_found' | 'permission_missing' | 'helper_unavailable'
+  | 'self_target' | 'off_screen' | 'not_front' | 'open_not_found' | 'permission_missing' | 'helper_unavailable'
   | 'stopped' | 'skipped' | 'bad_command' | 'timeout'
   | 'unauthorized' | 'forbidden' | 'not_found' | 'too_large' | 'internal';
 
@@ -96,6 +96,7 @@ export const COMPUTER_ERROR_STATUS: Record<ComputerErrorCode, number> = {
   element_disabled: 409,
   no_frame_mapping: 409,
   off_screen: 409,
+  not_front: 409,
   stopped: 409,
   skipped: 409,
   too_large: 413,

@@ -25,7 +25,7 @@ vi.mock('../../../platform/host', () => ({
 }));
 vi.mock('../../api', () => ({ fetchComputerStatus: vi.fn() }));
 
-import ComputerSettingsSection, { ComputerHelperNotBuilt, PermissionState, RECHECK_MS, allReady } from './ComputerSettingsSection';
+import ComputerSettingsSection, { ComputerHelperNotBuilt, PermissionState, RECHECK_MS, RECHECK_TRIES, allReady } from './ComputerSettingsSection';
 import { getAskBefore, resetAskBeforeForTests } from '../../lib/voice/computerAskPrefs';
 import { host } from '../../../platform/host';
 import { fetchComputerStatus } from '../../api';
@@ -133,6 +133,20 @@ describe('Settings > Computer control', () => {
       expect(await screen.findAllByText('Allowed')).toHaveLength(3);
     });
 
+    it('stops polling after RECHECK_TRIES reads that never got there (each runs the probe)', async () => {
+      vi.useFakeTimers();
+      try {
+        getStatus().mockResolvedValue(desktop);
+        render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" />);
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        const first = getStatus().mock.calls.length;
+        await act(async () => { await vi.advanceTimersByTimeAsync(RECHECK_MS * (RECHECK_TRIES + 10)); });
+        expect(getStatus().mock.calls.length).toBe(first + RECHECK_TRIES);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('reads every 2 s while a row is not ready, and stops once all are (or the section closes)', async () => {
       vi.useFakeTimers();
       try {
@@ -202,8 +216,8 @@ describe('Settings > Computer control', () => {
       expect(allReady(allowed)).toBe(true);
       expect(allReady({ ...allowed, stopControls: false })).toBe(false);
       expect(allReady(desktop)).toBe(false);
-      // A PC asks for the microphone alone.
-      expect(allReady({ ...allowed, asks: ['microphone'], permissions: { microphone: true } })).toBe(true);
+      // The microphone is the call's: what acting needs is ready without it.
+      expect(allReady({ ...allowed, permissions: { ...allowed.permissions, microphone: false } })).toBe(true);
     });
   });
 

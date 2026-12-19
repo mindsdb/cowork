@@ -125,7 +125,7 @@ import {
 import { installMainErrorDialog } from './main-error-dialog';
 import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
-import { ComputerHost, readHelperProbe } from './computer-host';
+import { ComputerHost, readHelperProbe, type HelperProbe } from './computer-host';
 import { helperBinaryPath } from './computer-helper';
 import { computerOsOf, computerPlatform, type ComputerPlatform, type ExecFile } from './computer-platform';
 import { ComputerTray, TRAY_PX, type TrayIcon } from './computer-tray';
@@ -287,7 +287,8 @@ const computerControl: ComputerHost = new ComputerHost({
   screenGranted: computerOs ? () => computerOs.screenGranted() : undefined,
   accessibilityGranted: computerOs ? () => computerOs.accessibilityGranted() : undefined,
   // The OS answers for the helper binary, which isn't always Electron's answer: Settings shows its.
-  probeHelper: () => new Promise((resolve) => {
+  // Both helpers answer --probe (on Windows: allowed, as Windows asks for neither).
+  probeHelper: () => new Promise<HelperProbe | null>((resolve) => {
     const file = computerHelperBinary();
     if (!file) { resolve(null); return; }
     execFileCb(file, ['--probe'], { timeout: 3_000, encoding: 'utf8', windowsHide: true }, (error, stdout) => resolve(error ? null : readHelperProbe(stdout)));

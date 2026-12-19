@@ -6015,10 +6015,13 @@ function AppCore() {
       }) : null;
       if (import.meta.env?.DEV) {
         // Dev: each turn's screen, sent or why not (the console, and the recording folder when set).
-        const status = await host.computerControl.getStatus().catch(() => null);
-        const turn = turnScreenDebug({ capabilities: host.computerCapabilities(), ready, screen, why: screenContextRef.current.why?.(), status });
-        console.debug('[voice] turn screen', turn);
-        void host.computerNav?.('turn_debug', { turn }).catch?.(() => {});
+        // Beside the turn, never in its way: the status read (a helper poll) doesn't hold the 200 ms context.
+        const why = screenContextRef.current.why?.();
+        void host.computerControl.getStatus().catch(() => null).then((status) => {
+          const turn = turnScreenDebug({ capabilities: host.computerCapabilities(), ready, screen, why, status });
+          console.debug('[voice] turn screen', turn);
+          void host.computerNav?.('turn_debug', { turn }).catch?.(() => {});
+        });
       }
       return {
         ...(ready ? { screen, work: describeWork({ tasks: tasksRef.current, currentTask: callScreenRef.current.currentTask }) } : {}),

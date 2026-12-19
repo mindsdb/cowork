@@ -844,7 +844,7 @@ describe('go to a place through the quick switcher (owner retest)', () => {
   });
 
   it("didn't get there: closes the switcher and goes on step by step", async () => {
-    const nav = fakeNav({ reads: [slack(SIDEBAR, '* inbound-inquiries'), slack(SWITCHER, 'Home'), slack(SWITCHER, 'Home'), slack(SIDEBAR, '* inbound-inquiries')] });
+    const nav = fakeNav({ reads: [slack(SIDEBAR, '* inbound-inquiries'), slack(SWITCHER, 'Home'), slack(SWITCHER, 'Home'), ...Array.from({ length: 4 }, () => slack(SIDEBAR, '* inbound-inquiries'))] });
     const decide = vi.fn().mockResolvedValue(call('done'));
     const final = await runComputerTask(goTo(), { nav, decide, wait: async () => {} });
     expect(acts(nav).map(([, a]) => a.body.commands[0].keys?.join('+') || a.body.commands[0].op)).toEqual(['cmd+k', 'el_type', 'return', 'escape']);
@@ -860,8 +860,25 @@ describe('go to a place through the quick switcher (owner retest)', () => {
     expect(acts(nav).map(([, a]) => a.body.commands[0].keys?.join('+') || a.body.commands[0].op)).toEqual(['cmd+k', 'escape']);
   });
 
+  it('never presses Return once the switcher has closed: it would send the message box\'s draft', async () => {
+    const COMPOSER = [...SIDEBAR, { n: 70, role: 'textarea', name: 'Message to inbound-inquiries', enabled: true }];
+    const nav = fakeNav({ reads: [slack(SIDEBAR, '* inbound-inquiries'), slack(SWITCHER, 'Home'), slack(COMPOSER, 'Home'), ...Array.from({ length: 4 }, () => slack(COMPOSER, 'Home'))] });
+    await runComputerTask(goTo(), { nav, decide: vi.fn().mockResolvedValue(call('done')), wait: async () => {} });
+    const keys = acts(nav).map(([, a]) => a.body.commands[0].keys?.join('+') || a.body.commands[0].op);
+    expect(keys).toEqual(['cmd+k', 'el_type']);
+  });
+
+  it("after a jump that didn't get there, the next decision is on a fresh read, not the table from before", async () => {
+    const reads = [slack(SIDEBAR, '* inbound-inquiries'), slack(SWITCHER, 'Home'), slack(SWITCHER, 'Home'), ...Array.from({ length: 3 }, () => slack(SIDEBAR, '* inbound-inquiries')), slack(SIDEBAR, 'fresh')];
+    const nav = fakeNav({ reads });
+    const decide = vi.fn().mockResolvedValue(call('done'));
+    await runComputerTask(goTo(), { nav, decide, wait: async () => {} });
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(decide.mock.calls[0][0].state.observe.elements.table_id).toBe('t-fresh');
+  });
+
   it("can't bring the app to the front: says so plainly, and does nothing else", async () => {
-    const nav = fakeNav({ reads: [slack(SIDEBAR, '* inbound-inquiries')], acts: { press_key: { error: "I couldn't bring Slack to the front." } } });
+    const nav = fakeNav({ reads: [slack(SIDEBAR, '* inbound-inquiries')], acts: { press_key: { error: "I couldn't bring Slack to the front.", notFront: true } } });
     const final = await runComputerTask(goTo(), { nav, decide: vi.fn(), wait: async () => {} });
     expect(final).toMatchObject({ status: 'failed', note: "I couldn't bring Slack to the front." });
     expect(acts(nav)).toHaveLength(1);

@@ -339,7 +339,10 @@ export default function ComputerWidget() {
   const detailMs = asks ? 0 : FADE_MS.notice;
   const detailShows = useFade(shown.detail ? `${shown.status}|${shown.detail}` : '', detailMs);
   const answerMs = readingMs(model.answer);
-  const answerShows = useFade(model.phase === 'listening' ? '' : model.answer, answerMs);
+  // One card per turn: the same words in two turns are two answers; a streaming one keeps its card,
+  // and its time is counted again from each new chunk (answerMs grows with it).
+  const answerKey = model.phase === 'listening' || !model.answer ? '' : `turn-${model.turns}`;
+  const answerShows = useFade(answerKey, answerMs);
   const noticeShows = useFade(model.typing ? notice : '', FADE_MS.notice);
   const line = statusText || (legendShows ? legend : '');
   // The call's controls, as on the app's voice card: Mute, End, and Stop while a computer task runs.
@@ -422,7 +425,7 @@ export default function ComputerWidget() {
         style={place.style}
       >
         {answerShows && (
-          <section key={model.answer} className="cw-answer fades-out" style={fadeStyle(answerMs)} aria-live="polite" aria-label={t('answer.label')}>{model.answer}</section>
+          <section key={`${answerKey}|${model.phase}`} className="cw-answer fades-out" style={fadeStyle(answerMs)} aria-live="polite" aria-label={t('answer.label')}>{model.answer}</section>
         )}
         {model.confirm && <ConfirmPill key={model.confirm.id} confirm={model.confirm} onAnswer={answerConfirm} onHover={hoverConfirm} />}
         <div className="cw-row">

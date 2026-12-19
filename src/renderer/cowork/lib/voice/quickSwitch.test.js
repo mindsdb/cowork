@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrived, jumpFor, switcherField, switcherKey } from './quickSwitch';
+import { arrived, jumpFor, stillOpen, switcherField, switcherKey } from './quickSwitch';
 
 describe('the quick switcher jump', () => {
   it("knows the apps' switcher keys", () => {
@@ -18,6 +18,8 @@ describe('the quick switcher jump', () => {
     // No place to type, another app, or not a go-to: no jump.
     expect(jumpFor({ app: 'Slack', objective: objective('Open the channel', {}) })).toBeNull();
     expect(jumpFor({ app: 'Notes', objective: objective('Open the note') })).toBeNull();
+    // A message's text is never typed into the switcher, even as the only input.
+    expect(jumpFor({ app: 'Slack', objective: objective('Open #general and post the text in message', { message: 'Hello all' }) })).toBeNull();
     expect(jumpFor({ app: 'Slack', objective: objective('Read my unread messages') })).toBeNull();
   });
 
@@ -43,5 +45,14 @@ describe('the quick switcher jump', () => {
     // The switcher still open, its list naming it: not there yet.
     expect(arrived({ title: 'Home', items: [field, { role: 'statictext', name: 'mindshub_daily_stats', path: 'switcher' }], before, field, value: 'Daily Stats' })).toBe(false);
     expect(arrived({ title: 'anything', value: '' })).toBe(false);
+    // A name already in the title before the jump (the workspace's) proves nothing.
+    expect(arrived({ title: 'Stats Team - Slack', titleBefore: 'Stats Team - Slack', items: before, before, field, value: 'Stats' })).toBe(false);
+  });
+
+  it('Return only while the switcher is still open', () => {
+    const field = { role: 'combobox', name: 'Search', path: 'switcher' };
+    expect(stillOpen([field], field)).toBe(true);
+    expect(stillOpen([{ role: 'textarea', name: 'Message to general' }], field)).toBe(false);
+    expect(stillOpen([field], null)).toBe(false);
   });
 });

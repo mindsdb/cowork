@@ -7,6 +7,8 @@ import Foundation
 public enum FrontRule {
     /// How long activation may take, Space switch included.
     public static let activateTimeout: TimeInterval = 1.5
+    /// After a real activation, for the key window to take the keyboard.
+    public static let settle: TimeInterval = 0.3
     /// How often frontmost is read while waiting.
     public static let pollInterval: TimeInterval = 0.05
 

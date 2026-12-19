@@ -55,7 +55,7 @@
 import { ASK_BEFORE_DEFAULTS, asksBefore } from '../../../../shared/voice-risky-actions';
 import { FINISHED, compactState } from './taskState';
 import { stuckQuestion, stuckReason } from './stuck';
-import { arrived, jumpFor, switcherField } from './quickSwitch';
+import { arrived, jumpFor, stillOpen, switcherField } from './quickSwitch';
 
 export const MAX_STEPS = 15;
 export const MAX_NONE = 2;
@@ -354,8 +354,9 @@ export async function runComputerTask(task, {
     };
     const look = async () => (halted() ? null : nav('observe', { app, text: true }));
     const before = itemsOf(read.observation);
+    const titleBefore = read.window_title || '';
     const opened = await step('press_key', key, read.observation, [{ op: 'press', keys: key.split('+') }]);
-    if (opened?.error) return /front/.test(opened.error) ? { error: opened.error } : { arrived: false };
+    if (opened?.error) return opened.notFront ? { error: opened.error } : { arrived: false };
     // The switcher's field, read again while it opens (an app just brought to the front draws it late).
     let switcher = null;
     let field = null;
@@ -373,6 +374,8 @@ export async function runComputerTask(task, {
     await wait(JUMP_TYPE_MS);
     const listed = await look();
     if (!listed?.observation) return { arrived: false };
+    // Return only into the switcher: closed, it would send whatever the message box holds.
+    if (!stillOpen(itemsOf(listed.observation), field)) return { arrived: false };
     await step('press_key', 'return', listed.observation, [{ op: 'press', keys: ['return'] }]);
     // There: read again while the place opens.
     let there = null;
@@ -380,7 +383,7 @@ export async function runComputerTask(task, {
     for (let tries = 0; tries < JUMP_TRIES && !ok; tries += 1) {
       await wait(JUMP_ARRIVE_MS);
       there = await look();
-      ok = arrived({ title: there?.window_title || '', items: itemsOf(there?.observation), before, field, value });
+      ok = arrived({ title: there?.window_title || '', titleBefore, items: itemsOf(there?.observation), before, field, value });
     }
     log?.({ jump: 'arrived', ok, app: where });
     if (!ok && there?.observation) await step('press_key', 'escape', there.observation, [{ op: 'press', keys: ['escape'] }]);
@@ -439,7 +442,8 @@ export async function runComputerTask(task, {
       if (halted()) return task.get();
       if (went.error) return task.finish('failed', went.error);
       if (went.arrived && jump.only) return task.finish('done', `${jump.value} is open.`);
-      if (went.arrived) continue;
+      // Arrived with more to do, or not: the screen changed either way, so it is read again.
+      continue;
     }
 
     // A browser: its tabs, listed by the browser itself (every window, with addresses), to switch to one without a click.
