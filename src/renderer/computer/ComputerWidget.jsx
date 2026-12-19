@@ -6,7 +6,8 @@ import { onVoiceZdrOff } from '../cowork/lib/voice/zdrVoice';
 import VoiceWaves from '../cowork/components/VoiceWaves';
 import Ico from '../cowork/components/Icons';
 import { CONFIRM_ARM_MS, ConfirmClock, INITIAL_TALK, talkInput } from '../../shared/computer-contract';
-import { INITIAL_WIDGET, SETTLING, widgetLine, widgetReducer } from './widgetState';
+import { FADE_MS, fadeStyle, readingMs, useFade } from '../cowork/lib/voice/useFade';
+import { INITIAL_WIDGET, SETTLING, endedTaskKey, widgetLine, widgetReducer, withoutTask } from './widgetState';
 import { planFlight, pointAt } from './flight';
 import { clampHome, isDrag, ORB, placement, readHome, writeHome } from './home';
 import { levelMeter, widgetVoiceAvailable } from './widgetTurn';
@@ -17,8 +18,15 @@ const PC = computerOs() === 'win32';
 
 /* The "Talk to your Mac" widget (ENG-5748): an orb in the corner of the
    screen and a pill beside it. Hold the talk shortcut to speak (rings follow
-   the microphone's level), let go to send; or click the orb to type. The
-   answer streams into a card above the pill. While anton works the orb flies
+   the microphone's level), let go to send; or click the orb to type. A typed
+   request's answer streams into a card above the pill; a call's words are
+   heard, never shown.
+
+   Messages go away on their own (useFade.js): what it is doing after about
+   4 s, a failure, notice or a finished task's news after about 6 s, a typed
+   answer after its reading time. A newer message replaces one at once, and
+   one goes when the state it describes changes. The status word, the call's
+   buttons and a pending confirm stay. While anton works the orb flies
    to what it is about to touch (an eased Bézier). The pill shows a status
    (listening, thinking, acting, waiting for you, done, a failure) and what it
    is doing right now ("Clicking New Meeting"), never what anyone said. It
@@ -254,9 +262,10 @@ export default function ComputerWidget() {
 
   useEffect(() => {
     if (!SETTLING.has(model.phase)) return undefined;
-    const timer = setTimeout(() => dispatch({ type: 'settle' }), model.answer ? SETTLE_MS * 3 : SETTLE_MS);
+    // A failure shows as long as any notice; the answer card goes on its own time.
+    const timer = setTimeout(() => dispatch({ type: 'settle' }), model.phase === 'error' ? FADE_MS.notice : SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [model.phase, model.answer]);
+  }, [model.phase]);
 
   // ---- The flight. ----
   // The flight starts from wherever the orb is when the target changes.
@@ -293,21 +302,6 @@ export default function ComputerWidget() {
     return () => { cancelAnimationFrame(frame); orb?.style.setProperty('--orb-level', '0'); };
   }, [speaking]);
 
-  // ---- The pill's rect, so main lets clicks through everywhere else. ----
-  const focusWanted = model.typing || model.confirm !== null;
-  useLayoutEffect(() => {
-    const el = shellRef.current;
-    if (!el) return undefined;
-    const report = () => {
-      const r = el.getBoundingClientRect();
-      computerControl.setPill({ x: r.left, y: r.top, width: r.width, height: r.height }, focusWanted);
-    };
-    report();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(report) : null;
-    observer?.observe(el);
-    return () => observer?.disconnect();
-  }, [focusWanted, orbAt, home, model.phase, model.answer, model.confirm, model.typing]);
-
   useEffect(() => {
     if (model.typing) inputRef.current?.focus();
   }, [model.typing]);
@@ -328,19 +322,47 @@ export default function ComputerWidget() {
     if (model.confirm) computerControl.answerConfirm({ id: model.confirm.id, hover: on });
   };
 
-  // The status and what it is doing now; never what anyone said.
-  const shown = widgetLine(model);
+  // The status and what it is doing now; never what anyone said. A finished
+  // task's news (done, failed…) shows for a notice's time, then the call's own status.
+  const taskNews = endedTaskKey(model);
+  const taskNewsShows = useFade(taskNews, FADE_MS.notice);
+  const shown = widgetLine(taskNews && !taskNewsShows ? withoutTask(model) : model);
   const agent = model.call?.agentName || 'Anton';
   const statusText = shown.status ? t(`status.${shown.status}`) : '';
   const legend = shown.doing
     // A look at a named app says which ("Looking at Slack").
     ? t(`doing.${shown.doing.action === 'look' && shown.doing.target ? 'read' : shown.doing.action}`, { target: shown.doing.target, agent })
     : shown.label;
-  const line = statusText || legend;
+  const legendShows = useFade(legend ? `${shown.status}|${legend}` : '', FADE_MS.status);
+  // A question it waits on stays until it is answered; any other detail is a notice.
+  const asks = shown.status === 'waiting' || shown.status === 'needHelp';
+  const detailMs = asks ? 0 : FADE_MS.notice;
+  const detailShows = useFade(shown.detail ? `${shown.status}|${shown.detail}` : '', detailMs);
+  const answerMs = readingMs(model.answer);
+  const answerShows = useFade(model.phase === 'listening' ? '' : model.answer, answerMs);
+  const noticeShows = useFade(model.typing ? notice : '', FADE_MS.notice);
+  const line = statusText || (legendShows ? legend : '');
   // The call's controls, as on the app's voice card: Mute, End, and Stop while a computer task runs.
   const inCall = model.call?.phase === 'live' || model.call?.phase === 'starting';
   const micOn = model.call?.micOn !== false;
   const taskRuns = inCall && ['running', 'waiting_confirm', 'waiting_help'].includes(model.call?.task?.status);
+  // The microphone is open while it thinks or acts: a small live-mic mark beside the status.
+  const micListens = inCall && micOn && model.call?.phase === 'live' && ['thinking', 'acting', 'speaking'].includes(shown.status);
+
+  // ---- The pill's rect, so main lets clicks through everywhere else. ----
+  const focusWanted = model.typing || model.confirm !== null;
+  useLayoutEffect(() => {
+    const el = shellRef.current;
+    if (!el) return undefined;
+    const report = () => {
+      const r = el.getBoundingClientRect();
+      computerControl.setPill({ x: r.left, y: r.top, width: r.width, height: r.height }, focusWanted);
+    };
+    report();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(report) : null;
+    observer?.observe(el);
+    return () => observer?.disconnect();
+  }, [focusWanted, orbAt, home, model.phase, answerShows, model.confirm, model.typing]);
 
   // The orb flies to a target, and back home: until it lands, the flying one shows.
   const atHome = !model.preview && Math.hypot(orbAt.x - home.x, orbAt.y - home.y) < 1;
@@ -399,8 +421,8 @@ export default function ComputerWidget() {
         className={`cw-shell${atHome ? ' is-home' : ''}${place.orbLeft ? ' is-left' : ''}${place.cardsBelow ? ' is-top' : ''}${atHome ? '' : ' is-away'}`}
         style={place.style}
       >
-        {model.answer && model.phase !== 'listening' && (
-          <section className="cw-answer" aria-live="polite" aria-label={t('answer.label')}>{model.answer}</section>
+        {answerShows && (
+          <section key={model.answer} className="cw-answer fades-out" style={fadeStyle(answerMs)} aria-live="polite" aria-label={t('answer.label')}>{model.answer}</section>
         )}
         {model.confirm && <ConfirmPill key={model.confirm.id} confirm={model.confirm} onAnswer={answerConfirm} onHover={hoverConfirm} />}
         <div className="cw-row">
@@ -426,13 +448,19 @@ export default function ComputerWidget() {
                       {statusText}
                     </span>
                   )}
-                  {legend && <span className="cw-legend">{legend}</span>}
-                  {shown.detail && <span className="cw-detail">{shown.detail}</span>}
+                  {/* Working, and still listening: the person can talk to it at any moment (no transcript). */}
+                  {micListens && (
+                    <span className="cw-mic-live" role="img" aria-label={t('status.listening')} title={t('status.listening')}>{Ico.mic(12)}</span>
+                  )}
+                  {legendShows && <span key={`${shown.status}|${legend}`} className="cw-legend fades-out" style={fadeStyle(FADE_MS.status)}>{legend}</span>}
+                  {detailShows && (
+                    <span key={`${shown.status}|${shown.detail}`} className={`cw-detail${asks ? '' : ' fades-out'}`} style={asks ? undefined : fadeStyle(detailMs)}>{shown.detail}</span>
+                  )}
                 </span>
               )}
               {speaking && <span className="cw-waves"><VoiceWaves meters={callMeters} active /></span>}
-              {model.typing && notice && <span className="cw-note" role="status">{notice}</span>}
-              {!voiceOk && model.typing && !notice && <span className="cw-note">{t('type.voiceUnavailable')}</span>}
+              {noticeShows && <span className="cw-note fades-out" style={fadeStyle(FADE_MS.notice)} role="status">{notice}</span>}
+              {!voiceOk && model.typing && !noticeShows && <span className="cw-note">{t('type.voiceUnavailable')}</span>}
               {inCall && (
                 <div className="cw-controls" role="group" aria-label={t('call.controls')}>
                   {taskRuns && (

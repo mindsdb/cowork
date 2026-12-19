@@ -27,11 +27,13 @@ describe('stuckReason', () => {
 
 describe('the stuck question', () => {
   it('asks the person where it is and what it cannot do, specifically', () => {
-    expect(stuckQuestion({ app: 'Zoom', window: 'Meetings', target: 'New Meeting' }))
-      .toBe('I\'m in Zoom on Meetings, but I can\'t find "New Meeting". Where should I click, or should I try something else?');
-    expect(stuckQuestion({ where: 'Zoom on the Meetings tab', plan: ['Click New Meeting'] }))
-      .toBe('I\'m in Zoom on the Meetings tab, but I can\'t get "Click New Meeting" to work. Where should I click, or should I try something else?');
-    expect(stuckQuestion({ objective: 'open the report' }))
-      .toBe('I\'m not getting anywhere with "open the report". Where should I click, or should I try something else?');
+    expect(stuckQuestion({ app: 'Zoom', target: 'New Meeting' })).toBe('I can\'t get to "New Meeting" in Zoom. Can you point me to it?');
+    expect(stuckQuestion({ app: 'Slack', tried: 'mindshub_daily_stats' })).toBe('I can\'t get to "mindshub_daily_stats" in Slack. Can you point me to it?');
+    expect(stuckQuestion({ app: 'Slack' })).toBe('I\'m stuck in Slack. Where should I go?');
+    expect(stuckQuestion()).toBe('I\'m stuck. Where should I go?');
+    // One short sentence: never the objective, the window, a plan; a long name is cut.
+    const long = stuckQuestion({ app: 'Slack', tried: 'x'.repeat(200), objective: 'SECRET objective', window: 'SECRET window', plan: ['SECRET plan'] });
+    expect(long).not.toMatch(/SECRET/);
+    expect(long.length).toBeLessThan(100);
   });
 });

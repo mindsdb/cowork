@@ -107,6 +107,20 @@ export interface ComputerRegistrationBody {
   permissions: ComputerPermissions;
 }
 
+/** What the helper's `--probe` says. */
+export interface HelperProbe { screen: boolean; accessibility: boolean; stopControls: boolean }
+
+/** Reads `--probe`'s one JSON line; null when it isn't one. */
+export function readHelperProbe(stdout: string): HelperProbe | null {
+  try {
+    const p = JSON.parse(String(stdout).trim().split('\n').pop() || '') as Record<string, unknown>;
+    if (typeof p.screen !== 'boolean' || typeof p.accessibility !== 'boolean') return null;
+    return { screen: p.screen, accessibility: p.accessibility, stopControls: p.stop_controls === true };
+  } catch {
+    return null;
+  }
+}
+
 export interface ComputerHostDeps extends RegistrationDeps {
   platform: NodeJS.Platform;
   /** This OS's pieces (computer-platform.ts). Missing: computerPlatform(platform) without services. */
@@ -115,6 +129,16 @@ export interface ComputerHostDeps extends RegistrationDeps {
   spawn(file: string, args: string[]): ChildProcess;
   ownerPids(): number[];
   microphoneGranted(): boolean;
+  /** What macOS says of this app's own Screen Recording and Accessibility, read in main. Not
+      always the helper's answer (a run from the repository: Electron and the helper binary are
+      two apps to macOS), so it stands in only until the helper's probe answers. */
+  screenGranted?(): boolean;
+  accessibilityGranted?(): boolean;
+  /** The helper binary's own permissions, read without starting it (`--probe`): the same reading
+      the running helper reports after Save. Null when it can't be read. */
+  probeHelper?(): Promise<HelperProbe | null>;
+  /** Dev only: a line of what Settings was shown and from which reading (no titles, nothing said). */
+  recordStatus?(line: string): void;
   askMicrophone(): Promise<boolean>;
   openExternal(url: string): Promise<void> | void;
   /** Where the desktop's own settings for the feature live (the talk shortcut). */
@@ -153,6 +177,8 @@ export class ComputerHost {
   private displaysSeen: DisplayInfo[] = [];
   private talkVia: ComputerStatus['talk'] = 'none';
   private stopControls = false;
+  /* The helper's probe, until the running helper reports: null before the first. */
+  private probed: HelperProbe | null = null;
   private widgetFocused = false;
   /* The page wants the keyboard (its field or pill is open), and the window really has it. */
   private widgetWantsFocus = false;
@@ -281,6 +307,8 @@ export class ComputerHost {
     if (on && !this.enabled) await this.turnOn();
     else if (!on && this.enabled) await this.turnOff();
     else if (on) await this.register();
+    // "not_registered" was read before this registration: the server's answer now, not that one.
+    if (on && this.registered && this.serverReason === 'not_registered') this.serverReason = (await this.readSwitch()).reason;
     this.pushStatus();
   }
 
@@ -320,6 +348,7 @@ export class ComputerHost {
 
   private async turnOff(): Promise<void> {
     this.enabled = false;
+    this.probed = null;
     this.cancelTurn();
     this.controlCall('end');
     this.endTurn();
@@ -348,6 +377,66 @@ export class ComputerHost {
 
   private permissions(): ComputerPermissions {
     return { ...this.permissionsSeen, microphone: this.deps.microphoneGranted() };
+  }
+
+  /* Whether the running helper has reported its permissions; until then, main's own reading stands in. */
+  private helperReports(): boolean {
+    return this.enabled && this.helper.state === 'ready';
+  }
+
+  /** The permissions Settings shows: the helper's once it runs, else main's own reading, so
+      granted permissions show as granted the moment the switch is on, before Save. */
+  private shownPermissions(): ComputerPermissions {
+    if (this.helperReports()) return this.permissions();
+    if (this.probed) return { screen: this.probed.screen, accessibility: this.probed.accessibility, microphone: this.deps.microphoneGranted() };
+    return {
+      screen: this.deps.screenGranted?.() ?? this.permissionsSeen.screen,
+      accessibility: this.deps.accessibilityGranted?.() ?? this.permissionsSeen.accessibility,
+      microphone: this.deps.microphoneGranted(),
+    };
+  }
+
+  /** The stop controls Settings shows: the helper's tap once it runs; before, whether it could
+      run (the tap needs Accessibility, or Input Monitoring which only the helper can read). */
+  private shownStopControls(): boolean {
+    if (this.helperReports()) return this.stopControls;
+    if (this.probed) return this.probed.stopControls;
+    return this.shownPermissions().accessibility;
+  }
+
+  /** Where the permissions Settings shows come from. */
+  private shownFrom(): 'helper' | 'probe' | 'main' {
+    if (this.helperReports()) return 'helper';
+    return this.probed ? 'probe' : 'main';
+  }
+
+  /** Settings' re-check, the same reading Save leads to: the running helper is asked; before it
+      runs, the helper binary is probed (macOS answers for it, not for Electron). */
+  async recheck(): Promise<ComputerStatus> {
+    if (this.helperReports()) await this.pollHelper();
+    else await this.probe();
+    const status = this.status();
+    this.recordShown(status);
+    return status;
+  }
+
+  private async probe(): Promise<void> {
+    if (!this.supported() || !this.deps.probeHelper) return;
+    const probed = await this.deps.probeHelper().catch(() => null);
+    if (!probed || this.helperReports()) return;
+    const changed = JSON.stringify(probed) !== JSON.stringify(this.probed);
+    this.probed = probed;
+    if (changed) this.pushStatus();
+  }
+
+  private recordShown(status: ComputerStatus): void {
+    if (!this.deps.recordStatus) return;
+    this.deps.recordStatus(JSON.stringify({
+      at: new Date().toISOString(), from: this.shownFrom(), enabled: status.enabled, helper: status.helper,
+      shown: { ...status.permissions, stopControls: status.stopControls },
+      main: { screen: this.deps.screenGranted?.() ?? null, accessibility: this.deps.accessibilityGranted?.() ?? null },
+      probe: this.probed,
+    }));
   }
 
   private async register(): Promise<void> {
@@ -396,12 +485,12 @@ export class ComputerHost {
       supported,
       enabled: this.enabled,
       helper,
-      permissions: this.permissions(),
+      permissions: this.shownPermissions(),
       shortcut: this.shortcut,
       talk: this.enabled ? this.talkVia : 'none',
       registered: this.registered,
       reason: this.serverReason,
-      stopControls: this.enabled && this.stopControls,
+      stopControls: this.shownStopControls(),
       widgetShown: this.enabled && !this.widgetHidden,
       os: this.os?.os ?? 'darwin',
       asks: [...(this.os?.asks ?? ['screen', 'accessibility', 'microphone'])],
@@ -833,7 +922,7 @@ export class ComputerHost {
         return run(...args);
       });
     };
-    settings(IPC.COMPUTER_STATUS_GET, () => this.status());
+    settings(IPC.COMPUTER_STATUS_GET, () => this.recheck());
     settings(IPC.COMPUTER_REFRESH, () => this.refresh().then(() => this.status()));
     settings(IPC.COMPUTER_SET_SHORTCUT, (value) => this.setShortcut(value));
     settings(IPC.COMPUTER_OPEN_PRIVACY, (pane) => this.openPrivacy(pane as PrivacyPane));

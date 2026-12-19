@@ -87,6 +87,8 @@
     "stopControlsHelp": "Esc を 2 回押すか、ご自身でマウスやキーボードを操作すると {agent} を止められます。準備ができるまで {agent} は操作しません。",
     "ready": "準備完了",
     "notReady": "未準備",
+    "checking": "確認中…",
+    "checkAgain": "もう一度確認",
     "agentUnsupported": "このバージョンの Cowork のエージェントは、まだ Mac を操作できません。使うには Cowork を更新してください。",
     "agentUnsupportedPc": "このバージョンの Cowork のエージェントは、まだ PC を操作できません。使うには Cowork を更新してください。",
     "orgDisabled": "組織によってコンピューター操作がオフにされています。",

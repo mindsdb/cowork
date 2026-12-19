@@ -87,6 +87,8 @@
     "stopControlsHelp": "Ti permettono di fermare {agent} premendo Esc due volte o usando tu stesso il mouse o la tastiera. Finché non sono pronti, {agent} non agisce.",
     "ready": "Pronto",
     "notReady": "Non pronto",
+    "checking": "Verifica in corso…",
+    "checkAgain": "Verifica di nuovo",
     "agentUnsupported": "L'agente di questa versione di Cowork non può ancora controllare il tuo Mac. Aggiorna Cowork per usarlo.",
     "agentUnsupportedPc": "L'agente di questa versione di Cowork non può ancora controllare il tuo PC. Aggiorna Cowork per usarlo.",
     "orgDisabled": "La tua organizzazione ha disattivato il controllo del computer.",

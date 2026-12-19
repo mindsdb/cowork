@@ -226,7 +226,7 @@ describe('runComputerTask', () => {
       .mockResolvedValueOnce(none()).mockResolvedValueOnce(none());
     const running = runComputerTask(t, { nav: fakeNav(), decide, frames: false });
     await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
-    expect(t.get().note).toBe('I\'m in zoom.us on Zoom, but I\'m not getting anywhere with "open contacts and search for Ana". Where should I click, or should I try something else?');
+    expect(t.get().note).toBe('I can\'t get to "Contacts" in zoom.us. Can you point me to it?');
     expect(decide).toHaveBeenCalledTimes(4);
     t.stop();
     expect((await running).status).toBe('stopped');
@@ -632,7 +632,8 @@ describe('the stuck ladder (ENG-5770)', () => {
     await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
     expect(consult.mock.calls[1][0]).toMatchObject({ mode: 'help', images: ['data:image/jpeg;base64,QUJD'] });
     expect(say).not.toHaveBeenCalled();
-    expect(t.get().note).toBe('I\'m in Zoom on the Meetings tab, but I can\'t get "Open the Meetings tab" to work. Where should I click, or should I try something else?');
+    // One short sentence: never Anton's plan, the window or the objective.
+    expect(t.get().note).toBe('I\'m stuck in zoom.us. Where should I go?');
     expect(acts(nav)).toHaveLength(0);
     t.setObjective({ text: '(The person\'s help: the green button)', append: true, heard: true });
     expect((await running).status).toBe('done');
@@ -813,5 +814,64 @@ describe('browser tabs (ENG-5770 owner retest)', () => {
     const nav = fakeNav();
     await runComputerTask(task(), { nav, decide: async () => call('done') });
     expect(nav.mock.calls.some(([op]) => op === 'tabs')).toBe(false);
+  });
+});
+
+describe('go to a place through the quick switcher (owner retest)', () => {
+  const slack = (items, title) => ({
+    observation: { frame: { seq: 1, jpeg_b64: null }, elements: { app: 'Slack', table_id: `t-${title}`, items }, frontmost: { app: 'Slack' } },
+    window_title: title, read_ms: 30,
+  });
+  const SIDEBAR = [{ n: 58, role: 'row', name: 'mindshub_daily_stats', enabled: true }];
+  const SWITCHER = [{ n: 1, role: 'combobox', name: 'Search', enabled: true, focused: false }];
+  const goTo = (text = 'Open the channel named in channel') => createTaskState({ text, inputs: { channel: 'Daily Stats' }, app: 'Slack' });
+
+  it('opens the switcher, types the name, presses Return, and is done once the window is the channel: no model guess', async () => {
+    const nav = fakeNav({ reads: [slack(SIDEBAR, '* inbound-inquiries'), slack(SWITCHER, 'Home'), slack(SWITCHER, 'Home'), slack(SIDEBAR, '* mindshub_daily_stats')] });
+    const decide = vi.fn();
+    const t = goTo();
+    const final = await runComputerTask(t, { nav, decide, wait: async () => {} });
+    expect(decide).not.toHaveBeenCalled();
+    expect(acts(nav).map(([, a]) => a.body.commands[0])).toEqual([
+      { op: 'press', keys: ['cmd', 'k'] },
+      { op: 'el_type', n: 1, text: 'Daily Stats' },
+      { op: 'press', keys: ['return'] },
+    ]);
+    // Each act is on the table it read (main refuses another).
+    expect(acts(nav).map(([, a]) => a.body.table_id)).toEqual(['t-* inbound-inquiries', 't-Home', 't-Home']);
+    expect(final).toMatchObject({ status: 'done', note: 'Daily Stats is open.' });
+    expect(final.steps.map((s) => s.action)).toEqual(['press_key', 'type', 'press_key']);
+  });
+
+  it("didn't get there: closes the switcher and goes on step by step", async () => {
+    const nav = fakeNav({ reads: [slack(SIDEBAR, '* inbound-inquiries'), slack(SWITCHER, 'Home'), slack(SWITCHER, 'Home'), slack(SIDEBAR, '* inbound-inquiries')] });
+    const decide = vi.fn().mockResolvedValue(call('done'));
+    const final = await runComputerTask(goTo(), { nav, decide, wait: async () => {} });
+    expect(acts(nav).map(([, a]) => a.body.commands[0].keys?.join('+') || a.body.commands[0].op)).toEqual(['cmd+k', 'el_type', 'return', 'escape']);
+    expect(decide).toHaveBeenCalled();
+    expect(final.status).toBe('done');
+  });
+
+  it("the switcher didn't open: nothing is typed, not even into the message box that was already there", async () => {
+    const COMPOSER = [...SIDEBAR, { n: 70, role: 'textarea', name: 'Message to inbound-inquiries', enabled: true, focused: true }];
+    const nav = fakeNav({ reads: Array.from({ length: 6 }, () => slack(COMPOSER, '* inbound-inquiries')) });
+    const decide = vi.fn().mockResolvedValue(call('done'));
+    await runComputerTask(goTo(), { nav, decide, wait: async () => {} });
+    expect(acts(nav).map(([, a]) => a.body.commands[0].keys?.join('+') || a.body.commands[0].op)).toEqual(['cmd+k', 'escape']);
+  });
+
+  it("can't bring the app to the front: says so plainly, and does nothing else", async () => {
+    const nav = fakeNav({ reads: [slack(SIDEBAR, '* inbound-inquiries')], acts: { press_key: { error: "I couldn't bring Slack to the front." } } });
+    const final = await runComputerTask(goTo(), { nav, decide: vi.fn(), wait: async () => {} });
+    expect(final).toMatchObject({ status: 'failed', note: "I couldn't bring Slack to the front." });
+    expect(acts(nav)).toHaveLength(1);
+  });
+
+  it('with more to do once there, it goes on from the channel', async () => {
+    const nav = fakeNav({ reads: [slack(SIDEBAR, '* inbound-inquiries'), slack(SWITCHER, 'Home'), slack(SWITCHER, 'Home'), slack(SIDEBAR, '* mindshub_daily_stats'), slack(SIDEBAR, '* mindshub_daily_stats')] });
+    const decide = vi.fn().mockResolvedValue(call('done'));
+    const final = await runComputerTask(goTo('Go to the channel in channel and read the latest messages'), { nav, decide, wait: async () => {} });
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(final.status).toBe('done');
   });
 });

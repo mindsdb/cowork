@@ -125,7 +125,7 @@ import {
 import { installMainErrorDialog } from './main-error-dialog';
 import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
-import { ComputerHost } from './computer-host';
+import { ComputerHost, readHelperProbe } from './computer-host';
 import { helperBinaryPath } from './computer-helper';
 import { computerOsOf, computerPlatform, type ComputerPlatform, type ExecFile } from './computer-platform';
 import { ComputerTray, TRAY_PX, type TrayIcon } from './computer-tray';
@@ -197,7 +197,8 @@ const inAppBrowser = new InAppBrowserHost({
  * the person's setting is on, which main reads from the server after each
  * start and when Settings saves it. What differs by OS is computerOs's. */
 const runComputerFile: ExecFile = async (file, args, options) => {
-  const { stdout, stderr } = await promisify(execFileCb)(file, args, { ...options, encoding: 'utf8' });
+  // windowsHide: PowerShell and explorer.exe open no console window on Windows.
+  const { stdout, stderr } = await promisify(execFileCb)(file, args, { ...options, encoding: 'utf8', windowsHide: true });
   return { stdout, stderr };
 };
 const computerOs: ComputerPlatform | null = computerPlatform(process.platform, {
@@ -208,6 +209,8 @@ const computerOs: ComputerPlatform | null = computerPlatform(process.platform, {
   helper: () => computerControl.helperRequest(),
   askForMediaAccess: (kind) => systemPreferences.askForMediaAccess(kind),
   microphoneStatus: () => systemPreferences.getMediaAccessStatus('microphone'),
+  screenStatus: () => systemPreferences.getMediaAccessStatus('screen'),
+  accessibilityTrusted: () => systemPreferences.isTrustedAccessibilityClient(false),
   // Electron's DIPs against physical pixels, where Electron has the conversion (Windows, Linux).
   screen: {
     dipToScreenRect: (win, rect) => (typeof screen.dipToScreenRect === 'function' ? screen.dipToScreenRect(win, rect) : rect),
@@ -269,6 +272,21 @@ const computerControl: ComputerHost = new ComputerHost({
   authHeader,
   fetch: (input, init) => fetch(input, init),
   microphoneGranted: () => systemPreferences.getMediaAccessStatus('microphone') === 'granted',
+  // What the OS says of this app's own screen and accessibility access: macOS only; Windows asks for neither.
+  screenGranted: computerOs ? () => computerOs.screenGranted() : undefined,
+  accessibilityGranted: computerOs ? () => computerOs.accessibilityGranted() : undefined,
+  // The OS answers for the helper binary, which isn't always Electron's answer: Settings shows its.
+  probeHelper: () => new Promise((resolve) => {
+    const file = computerHelperBinary();
+    if (!file) { resolve(null); return; }
+    execFileCb(file, ['--probe'], { timeout: 3_000, encoding: 'utf8', windowsHide: true }, (error, stdout) => resolve(error ? null : readHelperProbe(stdout)));
+  }),
+  recordStatus: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
+    ? (line) => {
+      const dir = String(process.env.COWORK_VOICE_RECORD_DIR);
+      void fs.promises.mkdir(dir, { recursive: true }).then(() => fs.promises.appendFile(path.join(dir, 'computer-status.jsonl'), `${line}\n`, 'utf8')).catch(() => {});
+    }
+    : undefined,
   askMicrophone: () => computerOs?.askMicrophone() ?? Promise.resolve(false),
   openExternal: (url) => shell.openExternal(url),
   settingsFile: () => path.join(app.getPath('userData'), 'computer-control.json'),

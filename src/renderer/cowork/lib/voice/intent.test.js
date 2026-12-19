@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { confirmAnswer, parseInputs, routeIntent } from './intent';
+import { confirmAnswer, helpAnswer, parseInputs, routeIntent } from './intent';
 import { createTaskState } from './taskState';
 
 const call = (name, args = {}, p = 0.95) => ({ tool_calls: [{ id: 'x', name, arguments: args, p }], model: 'jev', ms: 200 });
@@ -132,5 +132,60 @@ describe('a stuck task asking where to go (ENG-5770)', () => {
     void t.waitForHelp('Where now?');
     await routeIntent({ utterance: 'never mind', task: t }, { decide });
     expect(t.get().status).toBe('stopped');
+  });
+});
+
+describe("the person's help for a stuck task (owner retest)", () => {
+  it('takes real words only: never noise the transcription marked, fillers or a scrap', () => {
+    for (const noise of ['[tongue click', '[tongue click]', '(noise)', '*cough*', '<inaudible>', 'um', 'uh, hmm', '[music] uh', 'ok', '']) {
+      expect(helpAnswer(noise)).toBe('');
+    }
+    expect(helpAnswer('it is under Channels, near the bottom')).toBe('it is under Channels, near the bottom');
+    expect(helpAnswer('[noise] try the quick switcher')).toBe('try the quick switcher');
+    // One word is help only when it names something in the window.
+    expect(helpAnswer('Sales')).toBe('');
+    expect(helpAnswer('Sales', { names: ['Sales', 'General'] })).toBe('Sales');
+  });
+
+  it('rejects what the owner retest heard as help: "Yeah", "window", "No, but"', () => {
+    const names = ['mindshub_daily_stats', 'monitoring-prod', 'Search'];
+    for (const said of ['Yeah', 'window', 'No, but', 'yes', 'okay then', 'that one', 'the window', 'um, no']) {
+      expect(helpAnswer(said, { names })).toBe('');
+    }
+    expect(helpAnswer('daily stats', { names })).toBe('daily stats');
+    expect(helpAnswer('stats', { names })).toBe('stats');
+    expect(helpAnswer('use the search box', { names })).toBe('use the search box');
+  });
+
+  it('a plain no ends the wait: the task stops, nothing is appended', async () => {
+    const t = createTaskState({ text: 'open the Daily Stats channel', app: 'Slack' });
+    void t.waitForHelp("I can't get to it. Can you point me to it?");
+    const decide = vi.fn();
+    expect(await routeIntent({ utterance: 'No.', task: t }, { decide })).toMatchObject({ tool: 'stop_task' });
+    expect(t.get()).toMatchObject({ status: 'stopped', objective: { text: 'open the Daily Stats channel' } });
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it('a one-word answer naming a control in the window is help', async () => {
+    const t = createTaskState({ text: 'open the Daily Stats channel', app: 'Slack' });
+    t.setSeen(['mindshub_daily_stats', 'Search']);
+    void t.waitForHelp("I can't get to it. Can you point me to it?");
+    await routeIntent({ utterance: 'Yeah', task: t }, { decide: vi.fn() });
+    expect(t.get().status).toBe('waiting_help');
+    await routeIntent({ utterance: 'mindshub_daily_stats', task: t }, { decide: vi.fn() });
+    expect(t.get().status).toBe('running');
+    expect(t.get().objective.text).toContain("(The person's help: mindshub_daily_stats)");
+  });
+
+  it('noise while it waits leaves the question waiting; real words go on', async () => {
+    const t = createTaskState({ text: 'open the Daily Stats channel', app: 'Slack' });
+    void t.waitForHelp("I'm stuck in Slack. Where should I go?");
+    const decide = vi.fn();
+    expect(await routeIntent({ utterance: '[tongue click', task: t }, { decide })).toEqual({ tool: null });
+    expect(t.get()).toMatchObject({ status: 'waiting_help', objective: { text: 'open the Daily Stats channel' } });
+    await routeIntent({ utterance: 'it is called mindshub daily stats', task: t }, { decide });
+    expect(t.get().status).toBe('running');
+    expect(t.get().objective.text).toBe("open the Daily Stats channel (The person's help: it is called mindshub daily stats)");
+    expect(decide).not.toHaveBeenCalled();
   });
 });

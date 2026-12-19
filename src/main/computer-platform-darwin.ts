@@ -132,6 +132,8 @@ export function darwinPlatform(deps: PlatformDeps): ComputerPlatform {
     appMatch: {},
     launchApp: async (app) => { await execFile('open', ['-a', app.path], { timeout: 15_000 }); },
     browserTabs: () => createBrowserTabs({ run: (file, args, options) => execFile(file, args, options), appName: deps.appName ?? 'Cowork' }),
+    screenGranted: () => deps.screenStatus?.() === 'granted',
+    accessibilityGranted: () => deps.accessibilityTrusted?.() ?? false,
     askMicrophone: async () => (deps.askForMediaAccess ? deps.askForMediaAccess('microphone') : false),
     // Electron's DIPs are Quartz points on a Mac: the helper's own space.
     toHelperRect: (rect) => rect,

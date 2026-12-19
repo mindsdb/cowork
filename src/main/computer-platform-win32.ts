@@ -152,6 +152,9 @@ export function win32Platform(deps: PlatformDeps): ComputerPlatform {
     launchApp: (app) => launchStartApp(execFile, app),
     browserTabs: () => createHelperBrowserTabs({ helper: deps.helper ?? (() => null) }),
     // Windows asks when the microphone is first used; Settings is where the person allows it.
+    // Windows asks for neither: the helper reports both as allowed.
+    screenGranted: () => true,
+    accessibilityGranted: () => true,
     askMicrophone: async () => deps.microphoneStatus?.() === 'granted',
     toHelperRect: (rect) => (deps.screen ? deps.screen.dipToScreenRect(null, rect) : rect),
     fromHelperPoint: (point) => (deps.screen ? deps.screen.screenToDipPoint(point) : point),

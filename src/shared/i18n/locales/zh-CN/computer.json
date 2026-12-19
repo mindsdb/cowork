@@ -87,6 +87,8 @@
     "stopControlsHelp": "让你可以连按两次 Esc，或亲自使用鼠标或键盘来停止 {agent}。准备就绪之前，{agent} 不会操作。",
     "ready": "已就绪",
     "notReady": "未就绪",
+    "checking": "正在检查…",
+    "checkAgain": "重新检查",
     "agentUnsupported": "此版本 Cowork 中的智能体还无法控制你的 Mac。请更新 Cowork 后使用。",
     "agentUnsupportedPc": "此版本 Cowork 中的智能体还无法控制你的电脑。请更新 Cowork 后使用。",
     "orgDisabled": "你所在的组织已关闭电脑控制。",

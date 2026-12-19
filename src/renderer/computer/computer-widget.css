@@ -50,6 +50,8 @@ body, body[data-theme] {
   padding: 10px 14px; max-height: 40vh; overflow: auto; white-space: pre-wrap; user-select: text;
   animation: cw-in 180ms ease-out;
 }
+/* In, then out at the end of its time (useFade.js). */
+.cw-answer.fades-out { animation: cw-in 180ms ease-out, fade-out-message var(--fade-ms, 300ms) ease var(--fade-delay, 0ms) forwards; }
 .cw-type { display: flex; flex: 1; }
 .cw-type input {
   flex: 1; min-width: 240px; border: 0; outline: none; background: transparent; color: var(--cw-ink); font: inherit;
@@ -102,7 +104,7 @@ body[data-skin="8bit"] .cw-preview-label { border-radius: 0; border: 2px solid v
 @keyframes cw-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes cw-arm { from { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) {
-  .cw-answer, .cw-confirm .cw-btn { animation: none; }
+  .cw-answer, .cw-answer.fades-out, .cw-confirm .cw-btn { animation: none; }
   .cw-ring { transition: none; }
 }
 
@@ -138,3 +140,8 @@ body[data-skin="8bit"] .cw-ctl { border-radius: 0; }
   .cw-pill.is-opening, .cw-orb[data-phase="connecting"] .cw-ring { animation: none; }
   .cw-orb[data-phase="connecting"] .cw-ring { opacity: 0.6; }
 }
+
+/* Still listening while it works: a small mic in the accent colour, gently pulsing (still with reduced motion). */
+.cw-mic-live { display: inline-flex; align-items: center; color: var(--accent, currentColor); animation: cw-mic-live 1.6s ease-in-out infinite; }
+@keyframes cw-mic-live { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .cw-mic-live { animation: none; } }

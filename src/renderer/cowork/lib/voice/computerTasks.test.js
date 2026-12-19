@@ -24,7 +24,7 @@ describe('createComputerTasks', () => {
   it('call_contact starts the executor on a Zoom call goal and answers at once', async () => {
     const { tasks, nav } = setup(vi.fn().mockResolvedValueOnce(call('click', { target: 'c1' })).mockResolvedValue(call('done')));
     const said = tasks.callContact({ name: 'Sam' });
-    expect(said).toMatch(/^Started on the computer in zoom.us: start a Zoom video call with Sam\./);
+    expect(said).toBe('Started on the computer in zoom.us. Say only "On it." or as few words, nothing about the task, the steps or what you will look at; the result comes when it is done.');
     const t = tasks.current();
     expect(t.get().objective).toMatchObject({ app: 'zoom.us', inputs: { contact: 'Sam' } });
     // A call waits for the person before its click.
@@ -101,7 +101,7 @@ describe('createComputerTasks', () => {
   it('reports what a finished task did: objective, app, outcome', async () => {
     const onFinished = vi.fn();
     const tasks = createComputerTasks({ nav: vi.fn(async (op) => (op === 'observe' ? { observation: OBS, window_title: 'Zoom', read_ms: 30 } : { ok: true })), decide: vi.fn(async () => { throw new Error('409'); }), openApp: vi.fn(), tell: vi.fn(), endCall: vi.fn(), onFinished });
-    expect(tasks.operate({ goal: 'start a meeting', app: 'zoom.us' })).toMatch(/^Started on the computer in zoom.us: start a meeting\./);
+    expect(tasks.operate({ goal: 'start a meeting', app: 'zoom.us' })).toMatch(/^Started on the computer in zoom.us\. Say only "On it\."/);
     await vi.waitFor(() => expect(onFinished).toHaveBeenCalled());
     const [result, id] = onFinished.mock.calls[0];
     expect(result).toMatchObject({ objective: 'start a meeting', status: 'failed', outcome: expect.stringMatching(/409/) });
@@ -174,5 +174,104 @@ describe("a read's items", () => {
     const state = { objective: { text: 'read' }, observation: { app: 'Slack' }, status: 'done', note: 'Two new.', steps: [], items };
     expect(taskResult(state).items).toBe(items);
     expect(taskResult({ ...state, items: undefined })).not.toHaveProperty('items');
+  });
+});
+
+describe('talking to it while it works (owner retest)', () => {
+  /* A step loop that waits on each step's decision until the test lets it
+     go, and an intent router (voice_intent) whose answer the test picks. */
+  function working(intent) {
+    const steps = [];
+    const decide = vi.fn((req) => {
+      if (req.purpose === 'voice_intent') return Promise.resolve(intent());
+      if (req.purpose === 'objective_rewrite') return Promise.resolve({ tool_calls: [{ name: 'set_objective', arguments: { text: 'open the Work calendar', inputs: '' } }] });
+      return new Promise((resolve, reject) => {
+        steps.push({ req, go: resolve });
+        req.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+    });
+    const { tasks, nav, tell } = setup(decide);
+    tasks.operate({ goal: 'open my calendar', app: 'zoom.us' });
+    const nextStep = async (n) => { await vi.waitFor(() => expect(steps.length).toBeGreaterThanOrEqual(n)); return steps[n - 1]; };
+    return { tasks, nav, tell, decide, nextStep };
+  }
+  const intentCall = (name, args = {}) => ({ tool_calls: [{ id: 'i', name, arguments: args, p: 0.9 }] });
+
+  it("a change said mid-step updates the objective, the next step uses it, and the operator's hand-back doesn't restart the task", async () => {
+    const { tasks, nextStep } = working(() => intentCall('update_objective', { text: '' }));
+    const first = await nextStep(1);
+    expect(first.req.state.objective).toBe('open my calendar');
+    const routed = await tasks.heard('actually, the Work calendar');
+    await routed.rewritten;
+    const running = tasks.current();
+    // GPT-Live hands the same words to the operator, which asks for a task: the running one already took them.
+    expect(await tasks.operate({ goal: 'open the Work calendar', app: 'zoom.us' })).toMatch(/already took that change/);
+    expect(tasks.current()).toBe(running);
+    first.go({ ...call('press_key', { key: 'down' }), act: { frame_seq: 1, table_id: 't1', commands: [{ op: 'press', keys: ['down'] }] } });
+    const second = await nextStep(2);
+    expect(second.req.state.objective).toBe('open the Work calendar');
+    expect(running.get().objective.version).toBe(2);
+    second.go(call('done'));
+    await vi.waitFor(() => expect(running.get().status).toBe('done'));
+  });
+
+  it('a question mid-task leaves it running; the call answers it from the task state', async () => {
+    const { tasks, nextStep } = working(() => intentCall('answer_question'));
+    const first = await nextStep(1);
+    const t = tasks.current();
+    expect((await tasks.heard('how far along are you?')).tool).toBe('answer_question');
+    expect(t.get()).toMatchObject({ status: 'running', objective: { text: 'open my calendar' } });
+    // The operator answers it (state() is what it reads); no task starts in its place.
+    expect(tasks.state()).toMatchObject({ status: 'running' });
+    first.go(call('done'));
+    await vi.waitFor(() => expect(t.get().status).toBe('done'));
+    expect(tasks.current()).toBe(t);
+  });
+
+  it('"stop" mid-step stops at once: the pending decision is aborted and nothing acts', async () => {
+    const { tasks, nav, nextStep } = working(() => intentCall('stop_task'));
+    await nextStep(1);
+    const t = tasks.current();
+    await tasks.heard('stop');
+    expect(t.get().status).toBe('stopped');
+    expect(t.signal.aborted).toBe(true);
+    await new Promise((r) => { setTimeout(r, 20); });
+    expect(nav.mock.calls.some((c) => c[0] === 'act_body')).toBe(false);
+  });
+
+  it("words that aren't for it change nothing, and the task goes on", async () => {
+    const { tasks, nextStep, decide } = working(() => ({ tool_calls: [] }));
+    const first = await nextStep(1);
+    const t = tasks.current();
+    expect((await tasks.heard('honey, can you grab the door?')).tool).toBeNull();
+    expect(t.get()).toMatchObject({ status: 'running', objective: { text: 'open my calendar', version: 1 } });
+    expect(decide.mock.calls.filter(([r]) => r.purpose === 'objective_rewrite')).toHaveLength(0);
+    first.go(call('done'));
+    await vi.waitFor(() => expect(t.get().status).toBe('done'));
+  });
+
+  it('with nothing the router took, the operator can still start a task in its place', async () => {
+    const { tasks, nextStep } = working(() => ({ tool_calls: [] }));
+    await nextStep(1);
+    const first = tasks.current();
+    await tasks.heard('open Mail instead');
+    await tasks.operate({ goal: 'open Mail', app: 'Mail' });
+    expect(first.get()).toMatchObject({ status: 'stopped', note: 'Replaced by a new request.' });
+    expect(tasks.current().get().objective.text).toBe('open Mail');
+  });
+});
+
+describe('a hand-back of noise while it waits for help', () => {
+  it('is no answer: the question keeps waiting', async () => {
+    const decide = vi.fn().mockResolvedValue({ tool_calls: [] });
+    const { tasks } = setup(decide);
+    tasks.operate({ goal: 'open the channel', app: 'zoom.us' });
+    const t = tasks.current();
+    void t.waitForHelp("I'm stuck. Where should I go?");
+    expect(tasks.operate({ goal: '[tongue click' })).toMatch(/no answer/);
+    expect(t.get()).toMatchObject({ status: 'waiting_help', objective: { text: 'open the channel' } });
+    expect(tasks.operate({ goal: 'under Channels, at the bottom' })).toBe('Going on with that.');
+    expect(t.get().status).toBe('running');
+    t.stop();
   });
 });

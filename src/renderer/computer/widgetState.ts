@@ -48,9 +48,8 @@ function withCall(state: WidgetModel, call: CallState): WidgetModel {
     return next;
   }
   if (state.confirm) return next;  // the pill waits; its phase stays
-  // The call's words are heard, not shown: the pill shows what is being done.
-  // A long answer said in short shows whole in the answer card.
-  if (call.detail && call.detail !== was?.detail) next.answer = call.detail;
+  // The call's words are heard, not shown: the pill shows what is being done,
+  // never what Anton says (nor a long answer's whole, nor what a read found).
   if (call.phase === 'starting') return { ...next, phase: 'thinking', label: '' };
   if (call.micOn && !call.agentSpeaking) return { ...next, phase: 'listening', label: '' };
   if (call.agentSpeaking || call.working) return { ...next, phase: 'working', label: '' };
@@ -154,6 +153,19 @@ export interface WidgetLine {
   label: string;
   /** Why it stopped, or what it needs (a failure's message, the stuck question). */
   detail: string;
+}
+
+const ENDED_TASK = new Set<CallTask['status']>(['done', 'failed', 'blocked', 'stopped']);
+
+/** A call's finished computer task, as a key that changes with what it says; '' while none or one runs. */
+export function endedTaskKey(model: WidgetModel): string {
+  const task = model.call && (model.call.phase === 'live' || model.call.phase === 'starting') ? model.call.task : null;
+  return task && ENDED_TASK.has(task.status) ? `${task.status}|${task.note}` : '';
+}
+
+/** The model without its call's computer task: once a finished task's news fades, the pill shows the call. */
+export function withoutTask(model: WidgetModel): WidgetModel {
+  return model.call ? { ...model, call: { ...model.call, task: null } } : model;
 }
 
 /* The status and legend for the pill, from the call's computer task first,

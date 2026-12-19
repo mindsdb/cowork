@@ -270,7 +270,7 @@ const eventId = (prefix) => `${prefix}_${Date.now().toString(36)}_${(eventSeq +=
  * `onAsk(request)` resolves with Anton's answer, or rejects. `context()`
  * returns background about the task, or ''.
  */
-export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance, onSpeechStart, onTiming, onSpeechLog }) {
+export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance, onSpeechStart, onTiming, onSpeechLog, keepListening }) {
   // idle | starting | live | ending | ended
   const [phase, setPhase] = useState('idle');
   const [notice, setNotice] = useState('');
@@ -325,6 +325,12 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
   const busyRef = useRef(busy);
   useInsertionEffect(() => {
     busyRef.current = busy;
+  });
+  // Work the person may talk to while it runs (a computer task): the call
+  // stays up and listening, however long it is quiet.
+  const keepListeningRef = useRef(keepListening);
+  useInsertionEffect(() => {
+    keepListeningRef.current = keepListening;
   });
   const onAwayRef = useRef(onAway);
   useInsertionEffect(() => {
@@ -951,6 +957,8 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
     lastActive.current = Date.now();
     const timer = setInterval(() => {
       if (workingRef.current || !call.current || call.current.ending || lingeringRef.current || analyzingRef.current) return;
+      // A computer task runs: the person may speak to it at any moment, so the call never fades or hangs up under it.
+      if (keepListeningRef.current?.()) { lastActive.current = Date.now(); return; }
       const limit = awayArmed.current ? AWAY_MS : IDLE_MS;
       if (Date.now() - lastActive.current < limit) return;
       lingeringRef.current = true;

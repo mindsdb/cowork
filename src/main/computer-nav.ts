@@ -225,6 +225,7 @@ function actError(code: string): string {
   if (code === 'element_disabled') return "That control isn't available right now.";
   if (code === 'stopped') return 'Stopped by the person.';
   if (code === 'self_target') return "I won't act on this app's own window.";
+  if (code === 'off_screen') return "That isn't on screen.";
   return "That didn't work.";
 }
 
@@ -498,6 +499,10 @@ export function createComputerNav(deps: NavDeps) {
       const failed = results.find((r) => !r.ok);
       if (failed || results.length !== commands.length) {
         const code = String(failed?.error || '');
+        // The helper names the app it couldn't bring up: "I couldn't bring Slack to the front."
+        if (code === 'off_screen' && typeof (failed as { message?: unknown }).message === 'string' && /^I couldn't bring /.test(String((failed as { message?: unknown }).message))) {
+          return { error: clip(String((failed as { message?: unknown }).message), 120), label, results };
+        }
         if (code === 'permission_missing') { await deps.openPrivacy('accessibility'); return { error: needsAccessibility(deps.appName), label, results }; }
         return { error: actError(code), label, results };
       }

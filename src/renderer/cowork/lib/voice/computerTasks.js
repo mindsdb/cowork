@@ -14,7 +14,7 @@
 
 import { compactState, createTaskState } from './taskState';
 import { runComputerTask } from './computerNav';
-import { isActive, routeIntent } from './intent';
+import { helpAnswer, isActive, routeIntent, saysNo } from './intent';
 import { createNarrator } from './narrator';
 
 // What a person calls this app (main's computer-actions.ts isOwnApp knows the running app's own names too).
@@ -54,6 +54,21 @@ export function itemLines(items) {
  * for the stuck ladder ({unavailable: true} where the server has none);
  * `record`: dev only.
  */
+/* What the operator's hand-back says when the intent router already took the
+   person's words for the running task: the task changed (or stopped) and goes
+   on; the call says a word at most. A question, chit-chat or nothing clear is
+   the operator's own to answer, or to start a task for. */
+const TAKEN_LINES = {
+  append_to_objective: 'The running computer task already took that and goes on with it; say only "Okay." or nothing.',
+  update_objective: 'The running computer task already took that change and goes on with it; say only "Okay." or nothing.',
+  new_objective: 'The running computer task already switched to that; say only "Okay." or nothing.',
+  stop_task: 'The computer task is stopped; say nothing more.',
+  confirm: 'That answered the waiting question; say nothing more.',
+};
+/** How long the hand-back waits for the router, and how recent its words must be to be these. */
+export const ROUTED_WAIT_MS = 2_500;
+export const ROUTED_RECENT_MS = 8_000;
+
 export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, record = null, log = null }) {
   let task = null;
   let narrator = null;
@@ -63,6 +78,18 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   // hand-back of the same words must not start a new task over it.
   let helpedAt = -Infinity;
   const HELP_ANSWER_MS = 15_000;
+  // What the intent router made of the person's last words while a task ran
+  // (heard): the operator's hand-back of the same words waits for it, so one
+  // path decides and a running task is changed, never restarted under it.
+  let routing = null;
+
+  // The router's call on the person's latest words, if they were said lately; null when none.
+  const routedLately = async () => {
+    const last = routing;
+    const timeout = new Promise((resolve) => { setTimeout(() => resolve({ tool: null }), ROUTED_WAIT_MS); });
+    const { tool } = await Promise.race([last.result, timeout]);
+    return tool || null;
+  };
 
   const release = () => {
     unsubscribe?.();
@@ -99,7 +126,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         if (task === current && !(end.status === 'done' && SHOWS_ANOTHER_APP.test(end.objective.text))) void showApp?.();
       });
     // Said in a few words: what it found or did comes when it ends, and nothing in between unless it is slow or needs them.
-    return `Started on the computer${app ? ` in ${app}` : ''}: ${text}. Say only "On it." or as few words, nothing about the steps or what you will look at; the result comes when it is done.`;
+    // Never the objective: a line with it in gets read out. The result comes when it is done.
+    return `Started on the computer${app ? ` in ${app}` : ''}. Say only "On it." or as few words, nothing about the task, the steps or what you will look at; the result comes when it is done.`;
   }
 
   return {
@@ -109,11 +137,27 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
      * pill or their own spoken yes, through the intent router, can.
      * `confirmed` confirms nothing.
      */
-    operate({ goal, app, inputs, announced = '' }) {
+    operate(asked) {
+      // Words said while it runs went to the intent router first: what it made of them stands,
+      // and only what it left alone can start a task in its place.
+      if (isActive(task) && task.get().status === 'running' && routing && Date.now() - routing.at <= ROUTED_RECENT_MS) {
+        return routedLately().then((taken) => TAKEN_LINES[taken] || this.operateNow(asked));
+      }
+      return this.operateNow(asked);
+    },
+    /** operate, with nothing the router is deciding. */
+    operateNow({ goal, app, inputs, announced = '' }) {
       if (task?.get().status === 'waiting_confirm') return "That waits for the person's own yes or no, said out loud or on the pill; say nothing more.";
       // Stuck and asking where to go: this is the answer, and the task goes on.
       if (task?.get().status === 'waiting_help' && String(goal || '').trim()) {
-        task.setObjective({ text: `(The person's help: ${String(goal).trim()})`, append: true });
+        // Noise handed back as words is no answer: the question keeps waiting.
+        if (saysNo(goal)) {
+          task.stop('Stopped: you said no.', { heard: true });
+          return 'Stopped, as they said no.';
+        }
+        const help = helpAnswer(goal, { names: task.seen?.() || [] });
+        if (!help) return 'That was no answer to the question; say nothing more.';
+        task.setObjective({ text: `(The person's help: ${help})`, append: true });
         return 'Going on with that.';
       }
       if (task && isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return 'Already going on with what they said; say nothing more.';
@@ -135,7 +179,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       recent.push(said);
       if (recent.length > 8) recent.shift();
       if (!isActive(task)) return Promise.resolve({ tool: null });
-      return routeIntent({ utterance: said, recent: before, task }, { decide, endCall, log });
+      const routed = routeIntent({ utterance: said, recent: before, task }, { decide, endCall, log });
+      routing = { at: Date.now(), result: routed.catch(() => ({ tool: null })) };
+      return routed;
     },
     /** The running task, compact, for the operator's request (task_state), or null. */
     state: () => (isActive(task) ? compactState(task.get()) : null),

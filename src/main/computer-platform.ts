@@ -55,6 +55,10 @@ export interface PlatformDeps {
   /** Electron's microphone prompt (macOS only). */
   askForMediaAccess?: (kind: 'microphone') => Promise<boolean>;
   microphoneStatus?: () => string;
+  /** systemPreferences.getMediaAccessStatus('screen') (macOS). */
+  screenStatus?: () => string;
+  /** systemPreferences.isTrustedAccessibilityClient(false): macOS only, it throws elsewhere. */
+  accessibilityTrusted?: () => boolean;
   /** Electron's screen conversions (Windows and Linux only). */
   screen?: {
     dipToScreenRect(window: null, rect: Rect): Rect;
@@ -88,6 +92,10 @@ export interface ComputerPlatform {
   launchApp(app: InstalledApp): Promise<void>;
   /** A browser's tabs, or null where they can't be listed. */
   browserTabs(): BrowserTabs | null;
+  /** Whether this app may record the screen, as the OS answers main (the helper's own answer can differ). */
+  screenGranted(): boolean;
+  /** Whether this app may use accessibility, as the OS answers main. */
+  accessibilityGranted(): boolean;
   /** Asks for the microphone; resolves whether it is allowed now. */
   askMicrophone(): Promise<boolean>;
   /** A rect in Electron's global DIPs as the helper measures the screen. */

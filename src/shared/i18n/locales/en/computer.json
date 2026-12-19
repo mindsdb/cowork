@@ -87,6 +87,8 @@
     "stopControlsHelp": "Let you stop {agent} with Esc twice, or by using the mouse or keyboard yourself. Until they're ready, {agent} doesn't act.",
     "ready": "Ready",
     "notReady": "Not ready",
+    "checking": "Checking…",
+    "checkAgain": "Check again",
     "agentUnsupported": "The agent in this version of Cowork can't control your Mac yet. Update Cowork to use this.",
     "agentUnsupportedPc": "The agent in this version of Cowork can't control your PC yet. Update Cowork to use this.",
     "orgDisabled": "Your organization turned computer control off.",

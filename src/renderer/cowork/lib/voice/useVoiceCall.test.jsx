@@ -499,6 +499,21 @@ describe('a voice call', () => {
     answer('Done.');
   });
 
+  it('keeps listening through a long, quiet computer task: no fade, no hang-up, the microphone stays on (owner retest)', async () => {
+    let running = true;
+    const { result } = await started({ onAsk: vi.fn(), context: () => '', keepListening: () => running });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(IDLE_MS * 3); });
+    expect(result.current.lingering).toBe(false);
+    expect(result.current.micOn).toBe(true);
+    expect(track.enabled).toBe(true);
+    expect(peer.channel.sent).not.toContainEqual({ type: 'session.close' });
+    // The task ends: the usual quiet rule is back, counted from then.
+    running = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(IDLE_MS + LINGER_MS + 2_000); });
+    expect(peer.channel.sent.at(-1)).toEqual({ type: 'session.close' });
+  });
+
   it('mutes by turning the microphone track off', async () => {
     const { result } = await started({ onAsk: vi.fn(), context: () => '' });
     act(() => result.current.toggleMic());

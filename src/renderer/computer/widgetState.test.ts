@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_WIDGET, widgetLine, widgetReducer, type WidgetAction, type WidgetModel } from './widgetState';
+import { INITIAL_WIDGET, endedTaskKey, widgetLine, widgetReducer, withoutTask, type WidgetAction, type WidgetModel } from './widgetState';
 import type { CallTask } from '../../shared/computer-contract';
 
 const run = (actions: WidgetAction[], from: WidgetModel = INITIAL_WIDGET) => actions.reduce(widgetReducer, from);
@@ -101,9 +101,19 @@ describe('the call in the widget', () => {
     expect(widgetLine(run([{ type: 'failed', message: 'nope' }]))).toMatchObject({ status: 'failed', detail: 'nope' });
   });
 
-  it('shows a long answer said in short, whole, in the answer card', () => {
+  it("never puts the call's words in the answer card: they are heard", () => {
     const s = send({ ...call, micOn: false, detail: 'Your screen shows Notes with a long grocery list.' });
-    expect(s.answer).toBe('Your screen shows Notes with a long grocery list.');
+    expect(s.answer).toBe('');
+  });
+
+  it("keys a finished task's news by what it says, and can show the call without it", () => {
+    const failed = send({ ...call, task: { status: 'failed', action: '', target: '', note: "I couldn't." } });
+    expect(endedTaskKey(failed)).toBe("failed|I couldn't.");
+    expect(endedTaskKey(send({ ...call, task: { status: 'running', action: '', target: '', note: '' } }))).toBe('');
+    expect(endedTaskKey(send(call))).toBe('');
+    expect(endedTaskKey(INITIAL_WIDGET)).toBe('');
+    expect(widgetLine(withoutTask(failed)).status).toBe('listening');
+    expect(withoutTask(INITIAL_WIDGET)).toBe(INITIAL_WIDGET);
   });
 
   it('opens the typed field when the call can\'t run', () => {
