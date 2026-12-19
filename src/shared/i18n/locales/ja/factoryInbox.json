@@ -164,7 +164,8 @@
     "inTerminal": "ターミナルで待機中",
     "pr": "PR #{number}",
     "prs": "PR {count} 件",
-    "prsLabel": "{count, plural, other {PR {numbers}}}"
+    "prsLabel": "{count, plural, other {PR {numbers}}}",
+    "addedByCoordinator": "{coordinator} が追加"
   },
   "state": {
     "needsYouFor": "対応が必要 · {time}",
@@ -649,6 +650,7 @@
       "from": "{source} から取得、{day}",
       "fromLine": "{source} の {line} 行目から取得、{day}",
       "chat": "{source} のチャットから取得、{day}",
+      "coordinator": "{coordinator} が追加、{day}",
       "aPage": "ライブラリのページ",
       "anAgent": "エージェント"
     },

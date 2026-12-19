@@ -164,7 +164,8 @@
     "inTerminal": "正在终端中等待",
     "pr": "PR #{number}",
     "prs": "{count} 个 PR",
-    "prsLabel": "{count, plural, other {PR {numbers}}}"
+    "prsLabel": "{count, plural, other {PR {numbers}}}",
+    "addedByCoordinator": "由 {coordinator} 添加"
   },
   "state": {
     "needsYouFor": "需要你处理 · {time}",
@@ -649,6 +650,7 @@
       "from": "采集自 {source}，{day}",
       "fromLine": "采集自 {source} 第 {line} 行，{day}",
       "chat": "采集自 {source} 的聊天，{day}",
+      "coordinator": "由 {coordinator} 添加，{day}",
       "aPage": "资料库页面",
       "anAgent": "智能体"
     },

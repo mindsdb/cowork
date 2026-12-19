@@ -164,7 +164,8 @@
     "inTerminal": "Waiting in its terminal",
     "pr": "PR #{number}",
     "prs": "{count} PRs",
-    "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}"
+    "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}",
+    "addedByCoordinator": "Added by {coordinator}"
   },
   "state": {
     "needsYouFor": "Needs you · {time}",
@@ -649,6 +650,7 @@
       "from": "Captured from {source}, {day}",
       "fromLine": "Captured from {source}, line {line}, {day}",
       "chat": "Captured from {source}’s chat, {day}",
+      "coordinator": "Added by {coordinator}, {day}",
       "aPage": "a Library page",
       "anAgent": "an agent"
     },

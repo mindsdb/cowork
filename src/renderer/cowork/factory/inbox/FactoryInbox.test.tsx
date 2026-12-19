@@ -2626,6 +2626,21 @@ describe("a to-do's page", () => {
     expect(main.queryByRole('button', { name: 'Start work' })).toBeNull();
   });
 
+  it("marks the coordinator's to-do with the compass in its side bar row and Added by Coordinator on its page", async () => {
+    state = fourGroups();
+    const todo = state.work_items.findIndex(item => item.title === 'D to-do');
+    state.work_items[todo] = { ...state.work_items[todo], item_type: 'todo', state: 'draft', origin: { page_id: null, session_id: 'coord-1', url: null, line: null, added_by: 'coordinator' as const } };
+    render(<Window />);
+    await openStream();
+    const sideRow = within(group('To-dos')).getByRole('button', { name: /D to-do/ });
+    const mark = within(sideRow).getByRole('img', { name: 'Added by Coordinator' });
+    expect(mark).toHaveAttribute('title', 'Added by Coordinator');
+    expect(mark.parentElement).toHaveTextContent(/^added /);
+    await userEvent.click(sideRow);
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByText(/^Added by Coordinator, /)).toBeInTheDocument();
+  });
+
   it('keeps a to-do opened from its row on its to-do page when the Inbox drops it, and says it isn’t in the Inbox', async () => {
     state = fourGroups();
     const todo = state.work_items.findIndex(item => item.title === 'D to-do');

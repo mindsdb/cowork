@@ -3,7 +3,7 @@ import { parseRefusalBody } from '../lib/httpRefusal';
 import {
   FACTORY_ASSERTION_REQUIRED, FACTORY_INBOX_IN_VIEW_PATH, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_TODOS_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH,
   FACTORY_WORK_ITEM_COMMENTS_PATH, FACTORY_WORK_ITEMS_PATH, isOneOf, isWorkItemSnoozeRefusal, TODO_REFUSALS, type FlowAgent, type InboxInViewReport,
-  type SourceLink, type TodoCapture, type WorkItemComment, type WorkItemMode, type WorkItemOrigin, type WorkItemReadRequest,
+  type SourceLink, type TodoCapture, type WorkItemComment, type WorkItemMode, type SnapshotWorkItemOrigin, type WorkItemReadRequest,
   type WorkItemSnoozeRequest, type WorkKind,
 } from '../../../shared/factory-contract';
 import { underBase, type ContractPath } from './contractRoute';
@@ -47,7 +47,7 @@ export interface WorkItem {
   agent_step: string | null;
   project_id: string;
   sources: SourceLink[];
-  origin: WorkItemOrigin | null;
+  origin: SnapshotWorkItemOrigin | null;
   repositories: WorkItemRepository[];
   work_kind: WorkKind | null;
   /* True once the kind can no longer change: a kind the user picked, from the

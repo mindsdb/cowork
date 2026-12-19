@@ -164,7 +164,8 @@
     "inTerminal": "터미널에서 대기 중",
     "pr": "PR #{number}",
     "prs": "PR {count}개",
-    "prsLabel": "{count, plural, other {PR {numbers}}}"
+    "prsLabel": "{count, plural, other {PR {numbers}}}",
+    "addedByCoordinator": "{coordinator}가 추가함"
   },
   "state": {
     "needsYouFor": "응답 필요 · {time}",
@@ -649,6 +650,7 @@
       "from": "{source}에서 가져옴, {day}",
       "fromLine": "{source}의 {line}번째 줄에서 가져옴, {day}",
       "chat": "{source}의 채팅에서 가져옴, {day}",
+      "coordinator": "{coordinator}가 추가함, {day}",
       "aPage": "라이브러리 페이지",
       "anAgent": "에이전트"
     },
