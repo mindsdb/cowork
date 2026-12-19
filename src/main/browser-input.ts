@@ -481,9 +481,10 @@ const SLIDER_BUDGET_MS = (STEP_TIMEOUT_MS * 2) / 3;
    slider that greys out, or a budget that runs out, right after such a
    batch leaves the handle past the target. A number off the scale is
    refused, not taken to the edge: it is likely in other units. It stops at
-   the target, where the value stops changing, or where an arrow would pass it (keeping the nearer of the
-   two). A page whose arrows run the other way gets them swapped once. A
-   slider that leaves Home or PageUp to the browser scrolls the page by it:
+   the target, where the value stops changing, or where an arrow would pass
+   it (keeping the nearer of the two). A page whose arrows run the other way
+   gets them swapped once. A slider that leaves Home or PageUp to the
+   browser scrolls the page by it:
    the step goes on with arrows, and the page read shows where it is. A
    slider greyed out mid-move (results reloading) ends the move at the next
    read. */
