@@ -15,11 +15,10 @@ import { reduceServerEvents, replayedAnswer } from './lib/conversationHistory';
 import { withQuickEditGroup } from './lib/quickEditGroup';
 import { isAntonConfigError } from './lib/antonErrors';
 import { ADDON_REQUEST_TIMEOUT_MS, foldAddonMessages, isValidLocalKey } from './lib/addons';
-import { NO_SERVER_ANSWER_CODE, readRefusalBody, readRefusalObject, readRetryAfter, refusalMessage } from './lib/httpRefusal';
+import { NO_SERVER_ANSWER_CODE } from './lib/httpRefusal';
 import { host } from '../platform/host';
 import { refusedUploadsSentence, splitRefusedUploads } from './lib/uploadFileTypes';
 import { withoutNotionPageNotes, stripNotionPageNoteFromTitle } from './lib/notionPageNote';
-import { currentServerLocale } from '../lib/i18n';
 import { transformSettingsRows, diffSettingsForWrite, mergeRecommendedModels, committedSettingsPatch, CLIENT_TO_SERVER } from './lib/settingsTransform';
 import { isZdrRefusal, noteZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
@@ -40,9 +39,8 @@ import {
   MINDSHUB_ERROR_CODE, PEOPLE_LOOKUP, PUBLISH_SHELL_TOO_OLD_CODE, firstMindsHubFailure, readMindsHubFailure, readSharingCapabilities,
 } from './lib/sharingContract';
 import {
-  expectedOrganizationHeaders,
-  handleOrganizationBoundaryResponse,
-} from './lib/organizationRequestBoundary';
+  authFetch, jsonInit, readJson, responseError, timeoutSignal, SHORT_REQUEST_TIMEOUT_MS,
+} from './lib/request';
 import {
   buildMemoryDeletePayload,
   buildMemoryWritePayload,
@@ -50,137 +48,28 @@ import {
   resolveProjectId,
 } from './lib/memoryTransform';
 
+// The transport and the reader live in lib/request; these stay importable
+// from here, where callers and test mocks already find them.
+export { authFetch, readJson, responseError, withUiLocale, UI_LOCALE_HEADER, SHORT_REQUEST_TIMEOUT_MS } from './lib/request';
+
 const API_ORIGIN = host.getApiOrigin();
 
 export const BASE = `${API_ORIGIN}/api/v1`;
 const ROOT_BASE = `${API_ORIGIN}`;
 
-/* Settles with `promise`, or rejects with the abort reason, as fetch does,
-   once `signal` aborts first. A request's own deadline or Stop then also
-   covers the wait for its access token, which a stalled Keycloak refresh can
-   hold. */
-function _untilAborted(promise, signal) {
-  if (!signal) return promise;
-  return new Promise((resolve, reject) => {
-    const onAbort = () => reject(signal.reason);
-    signal.addEventListener('abort', onAbort, { once: true });
-    if (signal.aborted) onAbort();
-    promise
-      .then(resolve, reject)
-      .finally(() => signal.removeEventListener('abort', onAbort));
-  });
-}
-
-// Thin wrapper around fetch() for server calls.
-//
-// Web: attach the Keycloak access token as `Authorization: Bearer` so the
-// ingress auth subrequest (auth-service /v1/authenticate) can validate the
-// caller, mirroring the MindsHub console (mindshub_frontend). host.getAccessToken
-// refreshes the token as needed.
-//
-// Electron: the main process injects the loopback server's bearer token (when
-// COWORK_REQUIRE_AUTH=true) into every request via a session webRequest hook
-// (src/main/app.ts). That token never reaches the renderer and is NOT the
-// Keycloak token, so nothing is attached here.
-//
-// Both: every request carries the UI language as X-Cowork-UI-Locale (one of
-// SUPPORTED_LOCALES), so cowork-server can tell Anton which language to fall
-// back to (ENG-4149). Its own header, not Accept-Language, which browsers send
-// on their own; and only while the language picker is on. A caller's own
-// header wins.
-export async function authFetch(url, options = {}) {
-  options = withUiLocale(options);
-  if (host.isWeb) {
-    const token = await _untilAborted(host.getAccessToken(), options.signal);
-    if (token) {
-      options = {
-        ...options,
-        headers: {
-          ...(options.headers || {}),
-          Authorization: `Bearer ${token}`,
-          ...expectedOrganizationHeaders(token),
-        },
-      };
-    }
-  }
-  const response = await fetch(url, options);
-  if (host.isWeb && handleOrganizationBoundaryResponse(response)) {
-    throw new Error('The active organization changed; reload required');
-  }
-  return response;
-}
-
-function hasHeader(headers, name) {
-  if (!headers) return false;
-  if (typeof Headers !== 'undefined' && headers instanceof Headers) return headers.has(name);
-  const wanted = name.toLowerCase();
-  return Object.keys(headers).some((key) => key.toLowerCase() === wanted);
-}
-
-export const UI_LOCALE_HEADER = 'X-Cowork-UI-Locale';
-
-export function withUiLocale(options = {}) {
-  if (hasHeader(options.headers, UI_LOCALE_HEADER)) return options;
-  const locale = currentServerLocale();
-  if (!locale) return options;
-  if (typeof Headers !== 'undefined' && options.headers instanceof Headers) {
-    const headers = new Headers(options.headers);
-    headers.set(UI_LOCALE_HEADER, locale);
-    return { ...options, headers };
-  }
-  return { ...options, headers: { ...(options.headers || {}), [UI_LOCALE_HEADER]: locale } };
-}
-
-/* Opt-in bound for a plain JSON request, so a dead server (a proxy holding
-   the socket open with nothing behind it) can't hang a caller forever. Only
-   callers on the "server may be dead" path opt in (Stop's cancelResponse and
-   cancelScratchpad, the history reload after Stop/error, the health check
-   every send waits on). Everything else stays unbounded, since some endpoints
-   have their own longer server-side budget (e.g. connector validation allows
-   15s). Streaming calls use authFetch directly and manage their own
-   longer-lived idle timeout (see _streamResponse, tailInFlight and
-   streamDataVaultSubmission). */
-export const SHORT_REQUEST_TIMEOUT_MS = 10_000;
-
-function _timeoutSignal(existingSignal, timeoutMs) {
-  if (existingSignal || !timeoutMs) return { signal: existingSignal, cancel: () => {} };
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  return { signal: ctrl.signal, cancel: () => clearTimeout(timer) };
-}
-
-async function req(path, { timeoutMs, onHeaders, ...options } = {}) {
-  const { signal, cancel } = _timeoutSignal(options.signal, timeoutMs);
+/* A JSON request to /api/v1. An error carries err.status and err.code, so
+   callers can branch on the HTTP answer; `notFound` and `fallback` pass to
+   readJson. */
+async function req(path, { timeoutMs, onHeaders, notFound, noContent, fallback, fileUpload, ...options } = {}) {
+  const { signal, cancel } = timeoutSignal(options.signal, timeoutMs);
   try {
-    const res = await authFetch(BASE + path, {
-      ...options,
-      signal,
-      headers: { 'Content-Type': 'application/json', ...options.headers },
-    });
-    /* responseError carries err.status, so callers can branch on the HTTP
-       code (e.g. 404 fallbacks). */
-    if (!res.ok) throw await responseError(res, `API ${path} returned ${res.status}`);
+    const res = await authFetch(BASE + path, jsonInit({ ...options, signal }));
     onHeaders?.(res.headers);
-    if (res.status === 204) return { ok: true };
-    return await res.json();
-  } finally {
-    cancel();
-  }
-}
-
-async function rootReq(path, { timeoutMs, ...options } = {}) {
-  const { signal, cancel } = _timeoutSignal(options.signal, timeoutMs);
-  try {
-    const res = await authFetch(ROOT_BASE + path, {
-      ...options,
-      signal,
-      headers: { 'Content-Type': 'application/json', ...options.headers },
-    });
-    if (!res.ok) {
-      throw new Error(`API ${path} returned ${res.status}`);
-    }
-    if (res.status === 204) return { ok: true };
-    return await res.json();
+    const read = { fallback: fallback ?? `API ${path} returned ${res.status}`, fileUpload };
+    if (notFound !== undefined) read.notFound = notFound;
+    if (noContent !== undefined) read.noContent = noContent;
+    // Awaited inside the bound: headers then a stalled body is the same hang.
+    return await readJson(res, read);
   } finally {
     cancel();
   }
@@ -226,17 +115,6 @@ function dedupe(key, factory, { forceFresh = false } = {}) {
 }
 
 /**
- * A refused request, with what its body and headers said about it.
- * @typedef {Error & {
- *   status: number,
- *   code: string|null,
- *   retry_after: number|null,
- *   retry_at: string|null,
- *   body: Record<string, unknown>|null,
- * }} RefusalError
- */
-
-/**
  * What a stream's onError gets beside its message. A response.failed frame
  * arrives whole, so any other field the server sends rides along too.
  * @typedef {object} StreamFailure
@@ -264,38 +142,6 @@ function dedupe(key, factory, { forceFresh = false } = {}) {
  * @property {string} [model] The model the failed turn asked for.
  */
 
-/**
- * Builds the Error a refused request throws. The message is the body's
- * sentence, else the size sentence for a 413, else the caller's fallback
- * (refusalMessage in lib/httpRefusal.js). status, code, retry_after and retry_at
- * let a caller tell a busy server from a turn already running, and wait as
- * long as the server asked. The body is read once, as text, and parsed from
- * there: reading it as JSON first would consume it, and a body that isn't JSON
- * would then have no text left to show.
- *
- * @param {Response} res
- * @param {string} fallback
- * @param {{fileUpload?: boolean}} [options]
- * @returns {Promise<RefusalError>}
- */
-async function responseError(res, fallback, { fileUpload = false } = {}) {
-  let text = '';
-  try {
-    text = await res.text();
-  } catch {
-    /* An unreadable body leaves the fallback. */
-  }
-  const { message, code } = readRefusalBody(text);
-  const { retry_after, retry_at } = readRetryAfter(res.headers?.get?.('Retry-After'));
-  const err = /** @type {RefusalError} */ (new Error(refusalMessage({ status: res.status, message, fallback, fileUpload })));
-  err.status = res.status;
-  err.code = code;
-  err.retry_after = retry_after;
-  err.retry_at = retry_at;
-  err.body = readRefusalObject(text);
-  return err;
-}
-
 // ─── Health ──────────────────────────────────────────────────────────────────
 // Hands anton's install id to analytics on the way through (ENG-1689). Done
 // here rather than at the call sites because there are five of them and a sixth
@@ -309,7 +155,7 @@ export async function fetchHealth({ timeoutMs } = {}) {
        holds the request open would otherwise leave Send busy with no message.
        A timeout reads as offline, the same answer as any other failure. The
        Updates panel passes its own, longer bound (ENG-3291). */
-    const health = await rootReq('/api/v1/health', { timeoutMs: timeoutMs ?? SHORT_REQUEST_TIMEOUT_MS });
+    const health = await req('/health/', { timeoutMs: timeoutMs ?? SHORT_REQUEST_TIMEOUT_MS });
     // Isolated: analytics must never decide whether the server looks healthy.
     // This sits inside fetchHealth's try, so an exception here would fall to the
     // catch below and report `status: 'offline'` — making an analytics failure
@@ -1481,13 +1327,11 @@ export async function withdrawAddon(conversationId, addonId) {
 export async function unpublishArtifact(path) {
   // Idempotent — server 404 means "no record" which is the desired
   // end state.
-  const res = await authFetch(BASE + `/publish?path=${encodeURIComponent(path)}`, {
+  return req(`/publish/?path=${encodeURIComponent(path)}`, {
     method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
+    notFound: { status: 'gone' },
+    fallback: (status) => `Unpublish failed (${status})`,
   });
-  if (res.status === 404) return { status: 'gone' };
-  if (!res.ok) throw await responseError(res, `Unpublish failed (${res.status})`);
-  return res.json();
 }
 
 // Accepts the artifact card, not a path: org mode addresses artifacts by slug
@@ -1525,14 +1369,12 @@ export async function deleteProject(projectOrName, { othersWork } = {}) {
   }
   // Idempotent: 404 = "already gone" = success.
   const query = othersWork === 'delete' ? '?others_work=delete' : '';
-  const res = await authFetch(BASE + `/projects/${encodeURIComponent(id)}${query}`, {
+  return req(`/projects/${encodeURIComponent(id)}${query}`, {
     method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
+    notFound: { status: 'gone', name },
+    noContent: { status: 'deleted', name },
+    fallback: (status) => `Delete failed (${status})`,
   });
-  if (res.status === 404) return { status: 'gone', name };
-  if (res.status === 204) return { status: 'deleted', name };
-  if (!res.ok) throw await responseError(res, `Delete failed (${res.status})`);
-  return res.json();
 }
 
 // ── Project sharing (ENG-4943) ───────────────────────────────────
@@ -1695,13 +1537,11 @@ export function projectFileDownloadUrl(projectName, path) {
 
 export async function writeProjectFile(projectName, path, content) {
   const safe = path.split('/').map(enc).join('/');
-  const res = await authFetch(BASE + `/projects/${enc(projectName)}/files/${safe}`, {
+  return req(`/projects/${enc(projectName)}/files/${safe}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content: content || '' }),
+    fallback: (status) => `Write failed (${status})`,
   });
-  if (!res.ok) throw await responseError(res, `Write failed (${res.status})`);
-  return res.json();
 }
 
 export async function uploadProjectFiles(projectName, files) {
@@ -1715,24 +1555,23 @@ export async function uploadProjectFiles(projectName, files) {
   if (!allowed.length) return { results: refusedResults };
   const form = new FormData();
   for (const f of allowed) form.append('files', f, f.name);
-  const res = await authFetch(BASE + `/projects/${enc(projectName)}/files/upload`, {
+  const data = await req(`/projects/${enc(projectName)}/files/upload`, {
     method: 'POST',
     body: form,
+    fileUpload: true,
+    fallback: (status) => `Upload failed (${status})`,
   });
-  if (!res.ok) throw await responseError(res, `Upload failed (${res.status})`, { fileUpload: true });
-  const data = await res.json();
   if (!refusedResults.length) return data;
   return { ...data, results: [...(Array.isArray(data?.results) ? data.results : []), ...refusedResults] };
 }
 
 export async function deleteProjectFile(projectName, path) {
   const safe = path.split('/').map(enc).join('/');
-  const res = await authFetch(BASE + `/projects/${enc(projectName)}/files/${safe}`, {
+  return req(`/projects/${enc(projectName)}/files/${safe}`, {
     method: 'DELETE',
+    notFound: { status: 'gone', path },
+    fallback: (status) => `Delete failed (${status})`,
   });
-  if (res.status === 404) return { status: 'gone', path };
-  if (!res.ok) throw await responseError(res, `Delete failed (${res.status})`);
-  return res.json();
 }
 
 
@@ -2105,13 +1944,8 @@ export async function fetchStyles() {
  * else rejects, so a failed read is never mistaken for "no request".
  */
 export async function getDeletionRequest() {
-  try {
-    // Bounded: the Delete account button stays disabled until this settles.
-    return await req('/hub/deletion-request/', { timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
-  } catch (err) {
-    if (err?.status === 404) return null;
-    throw err;
-  }
+  // Bounded: the Delete account button stays disabled until this settles.
+  return req('/hub/deletion-request/', { timeoutMs: SHORT_REQUEST_TIMEOUT_MS, notFound: null });
 }
 
 /**
@@ -2438,7 +2272,7 @@ export async function saveSkill(payload, isEdit = false) {
   if (isEdit) {
     return req(`/skills/${encodeURIComponent(payload.label)}`, { method: 'PUT', body: JSON.stringify(payload) });
   }
-  return req('/skills', { method: 'POST', body: JSON.stringify(payload) });
+  return req('/skills/', { method: 'POST', body: JSON.stringify(payload) });
 }
 
 /* `shared` is the create-time "Who can use it" answer. The form field goes
@@ -2448,9 +2282,9 @@ export async function uploadSkillFile(file, { shared } = {}) {
   const form = new FormData();
   form.append('file', file, file.name);
   if (typeof shared === 'boolean') form.append('shared', shared ? 'true' : 'false');
-  const res = await authFetch(BASE + '/skills/upload', { method: 'POST', body: form });
-  if (!res.ok) throw await responseError(res, `Upload failed (${res.status})`, { fileUpload: true });
-  return res.json();
+  return req('/skills/upload', {
+    method: 'POST', body: form, fileUpload: true, fallback: (status) => `Upload failed (${status})`,
+  });
 }
 
 /* Turns a skill on or off for the caller alone. Any skill the caller can
@@ -2477,14 +2311,9 @@ export async function setSkillSharing(label, shared) {
    other build, and the sharing UI stays hidden there. A server without the
    route answers 404 and reads the same. */
 export async function fetchSkillSharingCapabilities() {
-  try {
-    const data = await req('/skills/sharing-capabilities');
-    if (!data || typeof data !== 'object') return SHARING_OFF;
-    return readSharingCapabilities(data);
-  } catch (err) {
-    if (err?.status === 404) return SHARING_OFF;
-    throw err;
-  }
+  const data = await req('/skills/sharing-capabilities', { notFound: null });
+  if (!data || typeof data !== 'object') return SHARING_OFF;
+  return readSharingCapabilities(data);
 }
 
 /* Sets who a skill reaches: everyone in the org, teams by id, people in the
@@ -3177,7 +3006,7 @@ export async function pollConnectorOAuth(state) {
 }
 
 export async function fetchPublishable() {
-  return req('/publish');
+  return req('/publish/');
 }
 
 export async function discoverPostHogProjects({ personalApiKey, host, customHost }) {
@@ -4064,7 +3893,7 @@ export async function uploadAttachments(files, { projectName, sessionId, timeout
   const list = Array.from(files);
   list.forEach((file) => form.append('files', file));
   const totalBytes = list.reduce((sum, file) => sum + (file?.size || 0), 0);
-  const { signal, cancel } = _timeoutSignal(null, timeoutMs ?? uploadTimeoutMs(totalBytes));
+  const { signal, cancel } = timeoutSignal(null, timeoutMs ?? uploadTimeoutMs(totalBytes));
   try {
     const res = await authFetch(
       `${BASE}/attachments/${enc(projectName)}/${enc(sessionId)}/upload`,
@@ -4226,24 +4055,15 @@ export async function deleteConversationTurn(id, messageId) {
   // request and refuses further deletes in that conversation while it is out,
   // so a request that never settles would strand the conversation until a
   // reload. Multiple seconds is normal here; never answering is not.
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), DELETE_TURN_TIMEOUT_MS);
   try {
-    const res = await authFetch(
-      BASE + `/conversations/${encodeURIComponent(id)}/turns/${encodeURIComponent(messageId)}`,
-      {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        signal: ctrl.signal,
-      },
-    );
-    if (res.status === 404) return { status: 'gone', id, messageId };
-    /* responseError carries err.status: the caller has to tell a refusal apart
-       from a gateway giving up on a delete the server may still be running. */
-    if (!res.ok) throw await responseError(res, `Delete turn failed (${res.status})`);
-    // Awaited inside the bound: a server that sends headers and then stalls the
-    // body is the same hang the timeout exists for.
-    return await res.json();
+    /* A refusal carries err.status: the caller has to tell it apart from a
+       gateway giving up on a delete the server may still be running. */
+    return await req(`/conversations/${encodeURIComponent(id)}/turns/${encodeURIComponent(messageId)}`, {
+      method: 'DELETE',
+      timeoutMs: DELETE_TURN_TIMEOUT_MS,
+      notFound: { status: 'gone', id, messageId },
+      fallback: (status) => `Delete turn failed (${status})`,
+    });
   } catch (e) {
     // Giving up on the wire says nothing about the server, which may well have
     // finished the delete, so this is typed rather than reported as a failure.
@@ -4258,8 +4078,6 @@ export async function deleteConversationTurn(id, messageId) {
       throw timedOut;
     }
     throw e;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -4268,14 +4086,11 @@ export async function deleteConversation(id) {
   // success. The conversation may have been removed by a previous
   // attempt or a concurrent client; either way the desired end state
   // ("gone from server") is achieved.
-  const res = await authFetch(BASE + `/conversations/${encodeURIComponent(id)}`, {
+  return req(`/conversations/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
+    notFound: { status: 'gone', id },
+    fallback: (status) => `Delete failed (${status})`,
   });
-  if (res.status === 404) return { status: 'gone', id };
-  if (!res.ok) throw await responseError(res, `Delete failed (${res.status})`);
-  if (res.status === 204) return { ok: true };
-  return res.json();
 }
 
 export async function moveConversation(id, projectName) {
@@ -4430,13 +4245,8 @@ export async function fetchScheduleRuns(id, { limit = 100, strict = false } = {}
 // these routes answers 404; the reads below return null then, so the caller
 // can hide the bell. Any other failure throws.
 
-async function noticesReq(path, options) {
-  try {
-    return await req(path, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS, ...options });
-  } catch (err) {
-    if (err?.status === 404) return null;
-    throw err;
-  }
+function noticesReq(path, options) {
+  return req(path, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS, notFound: null, ...options });
 }
 
 // { notices: [{ id, kind, subject, target, createdAt, readAt }], unreadCount },

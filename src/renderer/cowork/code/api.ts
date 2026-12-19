@@ -1,4 +1,5 @@
 import i18n from '../../lib/i18n';
+import { authFetch, readJson, type RefusalError } from '../lib/request';
 import { getApiOrigin, isElectron, serverStart } from '../../platform/host';
 import { getCodeFixtureApi } from './fixtures';
 import type { RepositoryStatus, TaskRepositorySetup } from './repositorySetupModels';
@@ -835,7 +836,7 @@ export async function requestJson<T>(path: string, init?: RequestInit, policy: R
   };
   let response: Response;
   try {
-    response = await fetch(url, request);
+    response = await authFetch(url, request);
   } catch (error) {
     // Reads are safe to repeat. If the desktop sidecar disappeared, ask main
     // to recover it and retry once. Mutations are deliberately not replayed:
@@ -845,30 +846,29 @@ export async function requestJson<T>(path: string, init?: RequestInit, policy: R
     if (!recovered.running) {
       throw new Error(recovered.error || i18n.t('api.serviceStartFailed', { ns: 'code' }), { cause: error });
     }
-    response = await fetch(url, request);
+    response = await authFetch(url, request);
   }
-  if (!response.ok) {
-    let detail = i18n.t('api.requestFailed', { ns: 'code', status: String(response.status) });
-    try {
-      const body = await response.json();
-      if (typeof body?.detail === 'string') detail = body.detail;
-    } catch {
-      // Preserve the status-based message when an intermediary returns HTML.
-    }
-    if (response.status === 404 && detail === 'Not Found') {
-      detail = i18n.t('api.outdatedBackend', { ns: 'code' });
-    }
-    // The server names actionable failures in a header so the UI can offer a
-    // fix (a missing Git identity, a sign-in that no longer matches), and
-    // names a refused workspace mode so its reason reads in the UI's language.
-    const code = response.headers?.get?.('X-MindsHub-Error-Code');
-    const error = new Error(workspaceReasonText(code, errorFolder(response), detail)) as CodingRequestError;
-    error.status = response.status;
-    if (code) error.code = code;
-    throw error;
+  try {
+    return await readJson<T>(response, {
+      fallback: (status) => i18n.t('api.requestFailed', { ns: 'code', status: String(status) }),
+      noContent: undefined,
+    });
+  } catch (error) {
+    if (response.ok) throw error;
+    throw codingError(error as RefusalError, response);
   }
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+}
+
+function codingError(error: RefusalError, response: Response): CodingRequestError {
+  const detail = response.status === 404 && error.message === 'Not Found'
+    ? i18n.t('api.outdatedBackend', { ns: 'code' })
+    : error.message;
+  // The server names actionable failures in a header so the UI can offer a
+  // fix (a missing Git identity, a sign-in that no longer matches), and
+  // names a refused workspace mode so its reason reads in the UI's language.
+  const code = response.headers?.get?.('X-MindsHub-Error-Code') || error.code || undefined;
+  error.message = workspaceReasonText(code, errorFolder(response), detail);
+  return Object.assign(error, { code });
 }
 
 // The folder is percent-encoded because a header carries only Latin-1.

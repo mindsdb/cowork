@@ -1,4 +1,5 @@
 import { authFetch, BASE } from '../api';
+import { jsonInit, readJson, responseError } from './request';
 import { iterateSSE } from './responseStreamAdapter';
 import { host } from '../../platform/host';
 import { artifactIdentity } from './artifactIdentity';
@@ -18,30 +19,13 @@ function artifactRef(artifact) {
   };
 }
 
+const failedStatus = (status) => tr('requestFailed', { status });
+
 async function request(path, options = {}) {
-  const response = await authFetch(`${BASE}${path}`, {
-    ...options,
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-  });
-  if (!response.ok) throw await failure(response);
-  if (response.status === 204) return { ok: true };
-  return response.json();
+  return readJson(await authFetch(`${BASE}${path}`, jsonInit(options)), { fallback: failedStatus });
 }
 
-async function failure(response) {
-  let payload = null;
-  try { payload = await response.json(); } catch { /* response may be empty */ }
-  const detail = payload?.detail;
-  const message = typeof detail === 'string'
-    ? detail
-    : (detail?.message || payload?.message || tr('requestFailed', { status: response.status }));
-  const error = new Error(message);
-  error.status = response.status;
-  error.detail = detail;
-  // Same field `responseError` in api.js sets, so callers branch on one shape.
-  error.code = payload?.code || detail?.code || null;
-  return error;
-}
+const failure = (response) => responseError(response, failedStatus(response.status));
 
 export function canUseArtifactWorkspace(artifact) {
   return !!artifactRef(artifact);

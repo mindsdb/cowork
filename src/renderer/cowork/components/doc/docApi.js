@@ -1,5 +1,6 @@
 // HTTP + SSE client for the docs API (cowork-server /api/v1/docs).
 import { BASE, authFetch } from '../../api';
+import { jsonInit, readJson } from '../../lib/request';
 import { iterateSSE } from '../../lib/responseStreamAdapter';
 import { contentDispositionFilename } from '../../lib/browserDownload';
 import { sharedTranslator } from '../../../lib/i18n';
@@ -7,24 +8,9 @@ import { sharedTranslator } from '../../../lib/i18n';
 const tr = sharedTranslator('docs');
 
 async function call(path, options = {}) {
-  const res = await authFetch(BASE + path, {
-    ...options,
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-  });
-  if (!res.ok) {
-    let detail = null;
-    try { detail = (await res.json())?.detail; } catch { /* not JSON */ }
-    const err = new Error(
-      (detail && (detail.message || (typeof detail === 'string' ? detail : null))) || tr('notice.requestFailed', { status: res.status }),
-    );
-    err.status = res.status;
-    err.code = detail?.code;
-    err.detail = detail;
-    throw err;
-  }
+  const res = await authFetch(BASE + path, jsonInit(options));
   // A deletion answers 204 with no body.
-  if (res.status === 204) return null;
-  return res.json();
+  return readJson(res, { fallback: (status) => tr('notice.requestFailed', { status }), noContent: null });
 }
 
 const docPath = (projectRef, artifactId) =>
