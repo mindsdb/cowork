@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { FactoryStateInclude } from '../../../../shared/factory-contract';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { initialWorkspace, workspaceReducer, type WorkspaceLayout, type WorkspaceRoute } from './workspaceModel';
 import { TERMINAL_COUNT_WAIT_MS, useRestoredPanes } from './useRestoredPanes';
@@ -22,7 +23,7 @@ function open(layout: WorkspaceLayout, route: WorkspaceRoute, otherPane = false)
 }
 const steps = (layout: WorkspaceLayout, pane = 0) => layout.panes[pane].history.map(route => route.id ? `${route.kind}:${route.id}` : route.kind);
 
-function boot(layout: WorkspaceLayout, itemExists: boolean = true, stale = false, fresh = false, leftOut: string[] = []) {
+function boot(layout: WorkspaceLayout, itemExists: boolean = true, stale = false, fresh = false, leftOut: readonly FactoryStateInclude[] = []) {
   const snapshot = { work_items: itemExists ? [{ id: '12' }] : [], left_out: leftOut };
   const inbox = { load: { snapshot, stale, failed: false, loading: false } } as FactoryInbox;
   // The count reads null until the saved layout loads.
@@ -185,7 +186,7 @@ it('counts the terminal tabs in one toast only, when a later read brings the Fac
 it('holds a terminal count that answers first until the saved layout loads, then toasts once', () => {
   terminals.count = 3;
   const saved = open(initialWorkspace(), { kind: 'library' });
-  const snapshot = { work_items: [{ id: '12' }], left_out: [] };
+  const snapshot = { work_items: [{ id: '12' }], left_out: [] as readonly FactoryStateInclude[] };
   const inbox = { load: { snapshot, stale: false, failed: false, loading: false } } as FactoryInbox;
   const { result, rerender } = renderHook(({ count }: { count: number | null }) => {
     const panes = useWorkspacePanes('account');

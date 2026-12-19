@@ -150,7 +150,7 @@ function queuedSnapshot(reason: SendHoldReason = 'needs_you'): SendQueueSnapshot
 function withInbox(inbox: InboxSnapshot) {
   vi.mocked(useFactoryAsks).mockImplementation(() => {
     return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0,
-      retry: vi.fn(), followUsage: vi.fn(() => () => {}), live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter(),
+      retry: vi.fn(), followUsage: vi.fn(() => () => {}), followPart: vi.fn(() => () => {}), live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter(),
       subscribeStoreMoved: followStoreMoves };
   });
 }
@@ -224,7 +224,7 @@ beforeEach(() => {
   storeMoved = undefined;
   vi.mocked(useFactoryAsks).mockImplementation(() => {
     return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0, retry: vi.fn(),
-      followUsage: vi.fn(() => () => {}), live: false, epoch: undefined, workItemChanges: new WorkItemFrameCounter(),
+      followUsage: vi.fn(() => () => {}), followPart: vi.fn(() => () => {}), live: false, epoch: undefined, workItemChanges: new WorkItemFrameCounter(),
       subscribeStoreMoved: followStoreMoves };
   });
 });
@@ -1000,7 +1000,7 @@ describe("the coordinator's change card", () => {
     const inbox = snapshot({ sessions, work_items: [workItem(12, { title: 'Fix the flaky login test', priority: 3 })] });
     vi.mocked(useFactoryAsks).mockImplementation(() => ({
       ...asksState, loading: false, answer, undoRuleSave: vi.fn(), syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0, retry: vi.fn(),
-      followUsage: vi.fn(() => () => {}), snapshot: inbox, live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter(),
+      followUsage: vi.fn(() => () => {}), followPart: vi.fn(() => () => {}), snapshot: inbox, live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter(),
       subscribeStoreMoved: followStoreMoves,
     }));
     return answer;
@@ -1186,7 +1186,7 @@ describe('with a running coordinator', () => {
     const answer = vi.fn().mockResolvedValue(undefined);
     vi.mocked(useFactoryAsks).mockImplementation(() => ({
       ...asksState, loading: false, answer, undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0, retry: vi.fn(),
-      followUsage: vi.fn(() => () => {}), live: false, epoch: undefined, workItemChanges: new WorkItemFrameCounter(),
+      followUsage: vi.fn(() => () => {}), followPart: vi.fn(() => () => {}), live: false, epoch: undefined, workItemChanges: new WorkItemFrameCounter(),
       subscribeStoreMoved: followStoreMoves,
     }));
     render(<CoordinatorPanel {...props} />);

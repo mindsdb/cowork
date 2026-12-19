@@ -1004,7 +1004,7 @@ it("reads a checkout's tier key, a sidecar's that sends none as none, and one th
   const row = { resource_id: 'res-1', repo: 'Example-Org/Svc', base_branch: 'main', branch_created_at: null };
   const read = (fields: object) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, work_items: [
     { ...workItem(1), repositories: [{ ...row, ...fields }] },
-  ] }).work_items[0].repositories[0].tier_key;
+  ] }).work_items[0].repositories?.[0].tier_key;
   expect(read({ tier_key: 'github.com/example-org/svc' })).toBe('github.com/example-org/svc');
   expect(read({ tier_key: null })).toBeNull();
   expect(read({})).toBeNull();
