@@ -61,6 +61,23 @@ describe('Factory workspace panes', () => {
     expect(steps(after(again, open({ ...page, line: 9 })))).toEqual(['welcome', 'workItem:w12', 'page:p8', 'page:p8']);
   });
 
+  it('counts Back, Forward and a pick from the "Back to" menu that land on a page the pane keeps mounted as an open of it', () => {
+    const state = run(open(page), open(item));
+    expect(state.panes[0].pageOpens).toEqual({});
+    const back = after(state, { type: 'history', delta: -1 });
+    expect(activeView(back)).toBe(page);
+    expect(back.panes[0].pageOpens).toEqual({ 'page:p8': 1 });
+    const forward = after(back, { type: 'history', delta: -1 }, { type: 'history', delta: 1 });
+    expect(activeView(forward)).toBe(page);
+    expect(forward.panes[0].pageOpens).toEqual({ 'page:p8': 2 });
+    /* A step to another view counts nothing. */
+    const away = after(forward, { type: 'history', delta: 1 });
+    expect(away.panes[0].pageOpens).toEqual({ 'page:p8': 2 });
+    const picked = after(away, { type: 'goTo', pane: 0, index: 1 });
+    expect(activeView(picked)).toBe(page);
+    expect(picked.panes[0].pageOpens).toEqual({ 'page:p8': 3 });
+  });
+
   it('opens Start again on a new source project as a new step', () => {
     const state = run(open({ kind: 'start', projectId: 'p1' }), open(item), open({ kind: 'start', projectId: 'p2' }));
     expect(activeView(state).projectId).toBe('p2');

@@ -807,13 +807,12 @@
       "look": "Buscar archivos nuevos",
       "looking": "Buscando…",
       "listed": "{count, plural, =0 {No hay archivos nuevos.} one {Se listó # archivo nuevo.} other {Se listaron # archivos nuevos.}}",
-      "unlistedFiles": "{count, plural, one {No se listó # archivo Markdown: no es texto UTF-8, supera los {limit} MB o Cowork no puede leerlo.} other {No se listaron # archivos Markdown: no son texto UTF-8, superan los {limit} MB o Cowork no puede leerlos.}}",
+      "unlistedFiles": "{count, plural, one {No se listó # archivo Markdown: supera los {limit} MB, Cowork no puede leerlo o Cowork no puede usar su nombre.} other {No se listaron # archivos Markdown: superan los {limit} MB, Cowork no puede leerlos o Cowork no puede usar sus nombres.}}",
       "unlistedCount": "{count, plural, one {No se listó # archivo Markdown:} other {No se listaron # archivos Markdown:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "supera los {limit} MB",
-          "notUtf8": "no es texto UTF-8",
           "unreadable": "Cowork no puede leerlo",
           "name": "Cowork no puede usar su nombre"
         },

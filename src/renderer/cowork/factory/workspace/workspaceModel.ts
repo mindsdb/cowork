@@ -25,7 +25,7 @@ export interface WorkspacePane {
   index: number;
   /** The keys of the views the pane keeps mounted, the one it shows first, then the most recently shown. */
   shown: string[];
-  /** How often an open landed again on a page the pane keeps mounted, so the page starts a new read visit. */
+  /** How often an open, Back or Forward landed again on a page the pane keeps mounted, so the page starts a new read visit. */
   pageOpens: Record<string, number>;
 }
 
@@ -131,11 +131,24 @@ function carriesNews(route: WorkspaceRoute) {
     || route.harnessFilter !== undefined;
 }
 
+/* The pane's page opens, with one more for `route` when it is a page the
+   pane keeps mounted. A page the pane doesn't keep mounts again and reads. */
+function countPageOpen(pane: WorkspacePane, route: WorkspaceRoute): Record<string, number> {
+  const key = routeKey(route);
+  return route.kind === 'page' && pane.shown.includes(key)
+    ? { ...pane.pageOpens, [key]: (pane.pageOpens[key] ?? 0) + 1 } : pane.pageOpens;
+}
+
+/* Moves the pane to the step at `index` of its history, as Back, Forward
+   and the "Back to" menu do. Arriving at a page counts as an open, so a page
+   whose first read the sidecar refused reads again. */
+function stepTo(pane: WorkspacePane, index: number): WorkspacePane {
+  return { ...pane, index, pageOpens: countPageOpen(pane, pane.history[index]) };
+}
+
 function visit(pane: WorkspacePane, route: WorkspaceRoute): WorkspacePane {
   const current = currentView(pane);
-  const key = routeKey(route);
-  const reopen = route.kind === 'page' && pane.shown.includes(key);
-  const pageOpens = reopen ? { ...pane.pageOpens, [key]: (pane.pageOpens[key] ?? 0) + 1 } : pane.pageOpens;
+  const pageOpens = countPageOpen(pane, route);
   if (samePlace(current, route)) {
     if (!carriesNews(route) && !carriesNews(current) && route.kind !== 'page') return pane;
     const history = [...pane.history];
@@ -270,14 +283,14 @@ function reduce(state: WorkspaceLayout, action: WorkspaceAction): WorkspaceLayou
       if (!layout.panes[pane]) return state;
       const index = stepTarget(state, pane, action.delta);
       if (index < 0) return state;
-      layout.panes[pane] = { ...layout.panes[pane], index };
+      layout.panes[pane] = stepTo(layout.panes[pane], index);
       layout.activePane = pane;
       return settle(layout);
     }
     case 'goTo': {
       const target = layout.panes[action.pane]?.history[action.index];
       if (!target || action.index === layout.panes[action.pane].index || shownElsewhere(state, action.pane, target)) return state;
-      layout.panes[action.pane] = { ...layout.panes[action.pane], index: action.index };
+      layout.panes[action.pane] = stepTo(layout.panes[action.pane], action.index);
       layout.activePane = action.pane;
       return settle(layout);
     }

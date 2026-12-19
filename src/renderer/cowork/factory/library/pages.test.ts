@@ -140,6 +140,7 @@ it.each([
   ['store_busy', 503, null],
   ['disk_full', 507, null],
   ['page_file_missing', 403, null],
+  ['page_file_read_only', 409, null],
 ] as const)('names why the sidecar refused a first read with %s (%i)', async (code, status, refusal) => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: { error: code } }, { status }));
   expect(firstReadRefusal(await readPage('page/1', new AbortController().signal).catch((thrown: unknown) => thrown))).toBe(refusal);

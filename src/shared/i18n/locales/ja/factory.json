@@ -871,13 +871,12 @@
       "look": "新しいファイルを探す",
       "looking": "検索中…",
       "listed": "{count, plural, =0 {新しいファイルはありません。} other {新しいファイル#件を一覧に追加しました。}}",
-      "unlistedFiles": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした。UTF-8 テキストではない、{limit} MB を超えている、または Cowork が読み取れないファイルです。}}",
+      "unlistedFiles": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした。{limit} MB を超えている、Cowork が読み取れない、または Cowork がその名前を使えないファイルです。}}",
       "unlistedCount": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした：}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "{limit} MB を超えています",
-          "notUtf8": "UTF-8 テキストではありません",
           "unreadable": "Cowork が読み取れません",
           "name": "Cowork がこの名前を使えません"
         },
