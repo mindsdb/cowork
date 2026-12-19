@@ -7,6 +7,7 @@
    `&queue=1` holds a long note for the coordinator in its send queue. */
 import { useState } from 'react';
 import '../../src/renderer/cowork/factory/workspace/factory-workspace.css';
+import { useFactoryAsks } from '../../src/renderer/cowork/factory/asks/useFactoryAsks';
 import { CoordinatorPage } from '../../src/renderer/cowork/factory/coordinator/CoordinatorPage';
 import { agent, ask, minutesAgo, snapshot } from '../../src/renderer/cowork/factory/inbox/inboxFixtures';
 import { createSendQueueStore, SendQueueStoreProvider } from '../../src/renderer/cowork/factory/queue/sendQueueStore';
@@ -65,12 +66,14 @@ const QUEUE = createSendQueueStore({
 export function Coordinator() {
   useState(answerReads);
   const load = { snapshot: STATE_BODY, loading: false, failed: false, stale: false, retry: () => undefined };
+  /* The window's asks store, which the chat reads, as CoordinatorPanel opens it. */
+  const windowAsks = useFactoryAsks('account');
   return <div className="factory-workspace" style={{ height: HEIGHT }}>
     <div className="factory-workspace__body"><div className="factory-workspace__grid">
       <div className="factory-workspace__panel" data-testid="coordinator-pane">
         <SendQueueStoreProvider value={QUEUE}>
           <CoordinatorPage route={{ kind: 'coordinator', projectId: 'p1' }} projectId="p1" projectName="general" storeKey="account"
-            serverOnline inbox={{ load, latest: [], asks: [], answer: () => undefined } as never} models={undefined} active focused
+            serverOnline inbox={{ load, latest: [], asks: [], answer: () => undefined, windowAsks } as never} models={undefined} active focused
             onOpenHarness={() => undefined} onBack={() => undefined} onOutcome={() => undefined} onOpenPage={() => undefined} />
         </SendQueueStoreProvider>
       </div>
