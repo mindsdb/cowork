@@ -38,7 +38,7 @@ function sidecar() {
   };
   vi.mocked(authFetch).mockImplementation(async (url, options = {}) => {
     const { pathname } = new URL(url);
-    if (pathname.endsWith('/factory/state')) return json({ epoch: 1, as_of_seq: 0 });
+    if (pathname.split('?')[0].endsWith('/factory/state')) return json({ epoch: 1, as_of_seq: 0 });
     if (pathname.endsWith('/library/pages')) {
       return new Promise<Response>(resolve => { state.reads.push(rows => resolve(json({ pages: rows }))); });
     }

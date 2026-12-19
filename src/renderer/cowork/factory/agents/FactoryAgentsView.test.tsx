@@ -120,7 +120,7 @@ beforeEach(() => {
   vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
   vi.mocked(authFetch).mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
-    if (path.endsWith('/factory/state')) return json(state, stateStatus);
+    if (path.split('?')[0].endsWith('/factory/state')) return json(state, stateStatus);
     if (path.endsWith('/factory/agents/preferences')) {
       if (init?.method === 'PATCH') {
         const patch = JSON.parse(String(init.body)) as Partial<AgentsPreferences>;
@@ -247,7 +247,7 @@ describe('the Agents list', () => {
     const held = new Promise<void>(done => { answer = done; });
     const answerState = vi.mocked(authFetch).getMockImplementation()!;
     vi.mocked(authFetch).mockImplementation(async (url, init) => {
-      if (String(url).endsWith('/factory/state')) await held;
+      if (String(url).split('?')[0].endsWith('/factory/state')) await held;
       return answerState(url, init);
     });
     render(<Window />);
@@ -567,7 +567,7 @@ describe('the Agents list', () => {
     const held = new Promise<void>(done => { answer = done; });
     const answerState = vi.mocked(authFetch).getMockImplementation()!;
     vi.mocked(authFetch).mockImplementation(async (url, init) => {
-      if (String(url).endsWith('/factory/state')) await held;
+      if (String(url).split('?')[0].endsWith('/factory/state')) await held;
       return answerState(url, init);
     });
     render(<Window />);

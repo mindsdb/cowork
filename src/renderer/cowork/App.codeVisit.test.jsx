@@ -23,7 +23,7 @@ const spies = vi.hoisted(() => ({
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal()),
-  authFetch: vi.fn(async url => String(url).endsWith('/factory/state') && spies.inbox
+  authFetch: vi.fn(async url => String(url).split('?')[0].endsWith('/factory/state') && spies.inbox
     ? new Response(JSON.stringify(spies.inbox), { status: 200 })
     : new Response(null, { status: 404 })),
   fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),

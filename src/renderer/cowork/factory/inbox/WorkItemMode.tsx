@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { isOneOf, WORK_ITEM_MODES, type WorkItemMode } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
-import type { WorkItem } from '../workItems';
+import type { WorkItemWithoutRepositories } from '../workItems';
 import { isOpenWorkItem } from './inboxModel';
 import { PropertyEditorFailure, usePropertyEditor, type PropertyEditor } from './WorkItemProperties';
 
@@ -24,7 +24,7 @@ export interface WorkItemModeControl {
   editor: PropertyEditor;
 }
 
-export function useWorkItemMode(item: WorkItem): WorkItemModeControl {
+export function useWorkItemMode(item: WorkItemWithoutRepositories): WorkItemModeControl {
   const editor = usePropertyEditor(item);
   const [asked, setAsked] = useState<WorkItemMode | null>(null);
   if (asked !== null && asked === item.mode) setAsked(null);

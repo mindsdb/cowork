@@ -5,6 +5,9 @@ import {
   StartSignInRequired,
 } from './startRequest';
 import type { FactoryStartRequest } from '../../../../shared/factory-contract';
+import { subscribeStartedRows } from './startedRows';
+import { snapshot as inboxSnapshot, workItem } from '../inbox/inboxFixtures';
+import { parseInboxSnapshot } from '../inbox/inboxModel';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
 const request: FactoryStartRequest = {
@@ -83,6 +86,24 @@ it('posts the unmodified text and picks exactly once to Cowork’s own sidecar, 
   expect(authFetch).toHaveBeenCalledExactlyOnceWith(new URL('/api/v1/factory/work-items', window.location.href).href, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request), signal,
   });
+});
+
+/* The answer's new row goes to the window's stores before the next read of
+   the state, and an answer with no row, or one the window can't read, still
+   gives the receipt, since the work item exists either way. */
+it("hands the answer's started rows to the window's stores and keeps them out of the receipt", async () => {
+  const taken = vi.fn();
+  const stop = subscribeStartedRows(taken);
+  const started = { epoch: 7, as_of_seq: 15, work_items: [{ ...workItem(2, { title: 'Started' }), repositories: null }], open_asks: [] };
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ ...receipt, started }, { status: 201 }));
+  await expect(createStartWorkItem(request, signal, 'Alpha')).resolves.toEqual(receipt);
+  expect(taken).toHaveBeenCalledExactlyOnceWith({ epoch: 7, as_of_seq: 15, work_items: inboxSnapshotRows(started.work_items), open_asks: [] });
+  vi.mocked(authFetch).mockResolvedValue(Response.json(receipt, { status: 201 }));
+  await expect(createStartWorkItem(request, signal, 'Alpha')).resolves.toEqual(receipt);
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ ...receipt, started: { ...started, epoch: 'seven' } }, { status: 201 }));
+  await expect(createStartWorkItem(request, signal, 'Alpha')).resolves.toEqual(receipt);
+  expect(taken).toHaveBeenCalledTimes(1);
+  stop();
 });
 
 it('propagates the sidecar refusal and never converts an incomplete receipt to a launch', async () => {
@@ -244,3 +265,8 @@ it.each([
   expect(error.refusal).toBe(reason);
   expect(error.message).toBe(line);
 });
+
+/* The rows as the snapshot's own parse reads them. */
+function inboxSnapshotRows(rows: unknown[]) {
+  return parseInboxSnapshot({ ...inboxSnapshot(), work_items: JSON.parse(JSON.stringify(rows)) }).work_items;
+}

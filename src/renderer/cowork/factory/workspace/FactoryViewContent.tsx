@@ -72,7 +72,10 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
   const isItem = route.kind === 'workItem';
   const item = isItem && inbox.latest.find(entry => entry.item.id === route.id);
   const load = inbox.load;
-  const itemOutcome = item ? 'ready' : load.failed ? 'error' : load.snapshot && !load.stale ? 'missing' : null;
+  /* A snapshot that left the dropped items out (followPart) can't say the
+     item is gone: the page asks for them, and the next read says. */
+  const itemOutcome = item ? 'ready' : load.failed ? 'error'
+    : load.snapshot && !load.stale && !load.snapshot.left_out.includes('dropped') ? 'missing' : null;
   useEffect(() => {
     if (isItem && itemOutcome) onOutcome(route, { outcome: itemOutcome });
   }, [isItem, itemOutcome, onOutcome, route]);

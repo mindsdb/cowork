@@ -7,7 +7,7 @@ import { FactoryInboxMain, InboxSidebarSection, useFactoryInbox } from './Factor
 import { fourGroups, snapshot, workItem } from './inboxFixtures';
 import type { InboxSnapshot } from './inboxModel';
 
-vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn() }));
+vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn(), useFollowPart: vi.fn() }));
 
 function supply(state: InboxSnapshot) {
   vi.mocked(useFactoryAsks).mockReturnValue({

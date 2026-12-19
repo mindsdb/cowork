@@ -7,7 +7,7 @@
 import { useTranslation } from '../../../lib/i18n';
 import { TOAST_ACTION_CLASS, useToastManager } from '../../components/ui/Toast';
 import { forgetTodoStart } from '../start/todoStart';
-import { deleteTodo, WorkItemRequestError, type WorkItem } from '../workItems';
+import { deleteTodo, WorkItemRequestError, type WorkItemWithoutRepositories } from '../workItems';
 
 function TodoAddedActions({ onOpen, onUndo }: { onOpen: () => void; onUndo: () => void }) {
   const { t } = useTranslation('factory');
@@ -20,10 +20,10 @@ function TodoAddedActions({ onOpen, onUndo }: { onOpen: () => void; onUndo: () =
 /** Shows the toast for an added to-do. `onOpenItem` opens a work item's page
     in the active pane, as a side bar row does. Undo also clears `storeKey`'s
     Start tab draft that would start the removed to-do. */
-export function useTodoAddedToast(storeKey: string, onOpenItem: (id: string) => void): (item: WorkItem) => void {
+export function useTodoAddedToast(storeKey: string, onOpenItem: (id: string) => void): (item: WorkItemWithoutRepositories) => void {
   const { t } = useTranslation('factory');
   const toast = useToastManager();
-  async function undo(item: WorkItem) {
+  async function undo(item: WorkItemWithoutRepositories) {
     try {
       await deleteTodo(item.id);
       forgetTodoStart(storeKey, item.id);

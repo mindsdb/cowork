@@ -32,6 +32,7 @@ import { useCoordinator } from './useCoordinator';
 import Ico from '../../components/Icons';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { FoldCard, LoadCard } from './LoadCard';
+import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import '../start/start-box.css';
 import './coordinator-page.css';
 
@@ -56,7 +57,8 @@ export interface CoordinatorPageProps extends Omit<CoordinatorPanelProps, 'proje
   /* The route this visit came from: a new open with a section picks its pill. */
   route: WorkspaceRoute;
   projectName?: string;
-  inbox: AgentTabProps['inbox'];
+  /* The window's Inbox, whose asks store the chat reads (windowAsks). */
+  inbox: AgentTabProps['inbox'] & Pick<FactoryInbox, 'windowAsks'>;
   /* The pane shows this page, and its keys reach it. */
   active: boolean;
   focused: boolean;
@@ -170,8 +172,8 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
           {coordinator && <ViewPill value="messages" count={coordinator.unread_mail || undefined}>{t('agent.messages')}</ViewPill>}
         </PillsRow>
         <BaseTabs.Panel value="chat" keepMounted className="factory-coordinator-page__panel">
-          <CoordinatorChat key={JSON.stringify([chat.storeKey, projectId])} view={view} projectId={projectId} projectName={project} {...chat}
-            active={active && section === 'chat'} openedFor={openedFor} />
+          <CoordinatorChat key={JSON.stringify([chat.storeKey, projectId])} view={view} windowAsks={inbox.windowAsks} projectId={projectId}
+            projectName={project} {...chat} active={active && section === 'chat'} openedFor={openedFor} />
         </BaseTabs.Panel>
         {hasTerminal && coordinator && <BaseTabs.Panel value="terminal" keepMounted className="factory-coordinator-page__panel">
           <FactoryAgentTab terminalAlone sessionId={coordinator.session_id} section="terminal" navigation={route}

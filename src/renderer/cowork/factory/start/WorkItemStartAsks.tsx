@@ -38,7 +38,9 @@ interface WorkItemStartProps extends StartCatalog {
   /* The work item's mode: in Auto, each open ask's line ends with whether
      Auto answers it or it waits on you. */
   workItemMode?: WorkItemMode;
-  repositories?: readonly SelectedRepository[];
+  /* Null while the window's store hasn't read the work item's repositories
+     (followPart): a saved Start then stays off, so it never starts with none. */
+  repositories?: readonly SelectedRepository[] | null;
   projectId?: string;
   notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
   onStarted?: (id: string, agent: FactoryAgentInfo) => void;
@@ -174,7 +176,7 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
    checks. In a Draft's frame, it draws no row, the frame opens its Details,
    and their Start waits while the Inbox's stream is down. */
 function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answer, outcome, models, modelMeta, onErrorChange, frame }: StartCatalog & {
-  recovery: ProposalRecovery; projectId: string; repositories?: readonly SelectedRepository[]; workItemTitle?: string;
+  recovery: ProposalRecovery; projectId: string; repositories?: readonly SelectedRepository[] | null; workItemTitle?: string;
   answer: AnswerAsk; outcome: (result: LaunchResult) => void;
   /* Whether its Start failed, so the list puts it with the errors. */
   onErrorChange: (openedSeq: number, error: boolean) => void;
@@ -212,9 +214,9 @@ function SavedStartRow({ recovery, projectId, repositories, workItemTitle, answe
     <AskDetails open={open} onClose={() => setOpen(false)} title={title} subtitle={workItemTitle} content={content}>
       <article className="factory-ask factory-ask--details">
         <ProposalStart projectId={projectId}
-          proposal={{ ...record.pick, repositories, flow_agent: record.flow_agent, work_kind: record.work_kind ?? undefined, start_line: record.start_line }} startable
+          proposal={{ ...record.pick, repositories: repositories ?? undefined, flow_agent: record.flow_agent, work_kind: record.work_kind ?? undefined, start_line: record.start_line }} startable
           recovery={recovery} ready onAnswer={answer} onOutcome={outcome} models={models} modelMeta={modelMeta}
-          startOff={frame !== null && !frame.live} details={{ showChecks: true, lead: null, onState: setState }} />
+          startOff={(frame !== null && !frame.live) || repositories === null} details={{ showChecks: true, lead: null, onState: setState }} />
       </article>
     </AskDetails>
   </>;

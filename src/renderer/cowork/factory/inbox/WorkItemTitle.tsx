@@ -3,7 +3,7 @@ import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import { usePageAction } from '../keys/workItemActions';
-import { patchWorkItem, type WorkItem } from '../workItems';
+import { patchWorkItem, type WorkItemWithoutRepositories } from '../workItems';
 
 /* What the page's own controls ask of the title, such as the More menu's
    Rename, which works whether or not the page holds the keys. */
@@ -12,7 +12,7 @@ export interface WorkItemTitleHandle {
 }
 
 export function WorkItemTitle({ item, navigationActive, onSaved, meta, actions, ref }: {
-  item: WorkItem;
+  item: WorkItemWithoutRepositories;
   navigationActive?: boolean;
   onSaved?: () => void;
   /* What follows the title in its row: the ticket and the state. The field

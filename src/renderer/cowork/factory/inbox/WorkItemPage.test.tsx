@@ -1,4 +1,5 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
 import type { ReactNode } from 'react';
@@ -738,6 +739,29 @@ describe("the work item page in Linear's layout", () => {
     return libraryReads;
   }
   const other = '9c1e5a7b-2d3f-4e6a-8b9c-0d1e2f3a4b5c';
+
+  /* A kept page that another view hides holds its read counts, so it reads
+     nothing for the changes it missed and reads once when it shows again. */
+  it('reads nothing while a kept view hides it, and reads once when it shows again', async () => {
+    const libraryReads = await libraryReadsOnPage();
+    const kept = (fileRead: number, visible: boolean) => <WorkspaceViewShownContext.Provider value={visible}>
+      {shown({}, { notes_page_id: 'note' }, [planAsk], fileRead, writes([]))}
+    </WorkspaceViewShownContext.Provider>;
+    const view = render(kept(1, true));
+    await waitFor(() => expect(libraryReads).toContain('pages of ' + ID));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    const first = libraryReads.filter(read => read !== 'version 1').length;
+    view.rerender(kept(1, false));
+    view.rerender(kept(2, false));
+    view.rerender(kept(3, false));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(libraryReads.filter(read => read !== 'version 1')).toHaveLength(first);
+    view.rerender(kept(3, true));
+    await waitFor(() => expect(libraryReads.filter(read => read === 'pages of ' + ID)).toHaveLength(2));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(libraryReads.filter(read => read === 'pages of ' + ID)).toHaveLength(2);
+    expect(libraryReads.filter(read => read === 'page')).toHaveLength(2);
+  });
 
   /* A version saved for another work item, such as an agent's append to
      that work item's description, reads nothing here. The Inbox counts a

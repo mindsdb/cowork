@@ -28,7 +28,7 @@ beforeEach(() => {
   Stream.instances = [];
   vi.stubGlobal('EventSource', Stream);
   vi.mocked(authFetch).mockImplementation(async (url: RequestInfo | URL) => {
-    if (String(url).endsWith('/factory/state')) return json(state);
+    if (String(url).split('?')[0].endsWith('/factory/state')) return json(state);
     if (String(url).endsWith('/security/events')) return json({ events: [] });
     return new Response(JSON.stringify({ detail: 'not_found' }), { status: 404 });
   });
