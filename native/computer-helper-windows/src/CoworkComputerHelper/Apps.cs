@@ -169,7 +169,9 @@ static class Apps
     public const string ElevatedMessage = "That app is running as administrator, so Cowork can't control it.";
 
     /// <summary>Brings a window to the front. Windows lets a background process do that only in
-    /// some cases; a tagged Alt tap first makes this process the last to have had input.</summary>
+    /// some cases. First plainly; then after a tagged Alt tap, which makes this process the last
+    /// to have had input; last with this thread's input attached to the foreground window's
+    /// thread, so the foreground lock lets it through. The caller waits for the result (FrontRule).</summary>
     public static bool Foreground(IntPtr hwnd, Poster poster)
     {
         if (hwnd == IntPtr.Zero) return false;
@@ -177,6 +179,20 @@ static class Apps
         if (GetForegroundWindow() == hwnd) return true;
         if (SetForegroundWindow(hwnd) && GetForegroundWindow() == hwnd) return true;
         poster.WithAltHeld(() => { SetForegroundWindow(hwnd); BringWindowToTop(hwnd); });
+        if (GetForegroundWindow() == hwnd) return true;
+        var front = GetForegroundWindow();
+        var mine = GetCurrentThreadId();
+        var theirs = front == IntPtr.Zero ? 0u : GetWindowThreadProcessId(front, out _);
+        var attached = theirs != 0 && theirs != mine && AttachThreadInput(mine, theirs, true);
+        try
+        {
+            BringWindowToTop(hwnd);
+            SetForegroundWindow(hwnd);
+        }
+        finally
+        {
+            if (attached) AttachThreadInput(mine, theirs, false);
+        }
         return GetForegroundWindow() == hwnd;
     }
 }
