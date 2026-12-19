@@ -386,3 +386,15 @@ describe('what the computer did on earlier calls (ENG-5770 owner retest)', () =>
     expect(computerRecap([])).toBe('');
   });
 });
+
+describe('operate_computer with read_first, decided or from the LLM (server #1449)', () => {
+  it.each(['decision', 'llm'])('a %s turn hands read_first to the action as it came', async (route) => {
+    const args = { goal: 'fill the form in Chrome with the info from the terminal', app: 'Chrome', read_first: { app: 'Terminal', what: 'the contact card' } };
+    const operate = vi.fn()
+      .mockResolvedValueOnce({ route, content: '', tool_calls: [{ id: 'c1', name: 'operate_computer', arguments: args }] })
+      .mockResolvedValueOnce({ content: 'On it.', tool_calls: [] });
+    const operateComputer = vi.fn(() => 'Started on the computer.');
+    await runOperator({ request: 'fill the form', history: [], snapshot: () => ({}), actions: { operate_computer: operateComputer }, operate });
+    expect(operateComputer).toHaveBeenCalledWith(args, expect.anything());
+  });
+});

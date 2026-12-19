@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createComputerTasks, isOwnApp, itemLines, outcomeOf, taskResult } from './computerTasks';
+import { createComputerTasks, isOwnApp, itemLines, outcomeOf, readFirstOf, taskResult } from './computerTasks';
 
 // The helper's table as main observes it: one "Meet" button.
 const OBS = {
@@ -361,5 +361,28 @@ describe('a result that says what it did and saw (ENG-5770 owner retest)', () =>
     expect(tasks.operateNow({ goal: 'fill the form' })).toMatch(/no answer/);
     expect(stuck.get().objective.text).toBe('fill the form');
     stuck.stop();
+  });
+});
+
+describe('read_first, whichever path chose the call (server #1449)', () => {
+  it.each([
+    [{ app: 'Terminal', what: 'the card' }, { app: 'Terminal', what: 'the card' }],
+    ['{"app": "Terminal", "what": "the card"}', { app: 'Terminal', what: 'the card' }],
+    ['Terminal', { app: 'Terminal', what: '' }],
+    [{ app: ' ', what: 'x' }, null],
+    ['', null],
+    [null, null],
+    [['Terminal'], null],
+  ])('%j is %j', (given, taken) => expect(readFirstOf(given)).toEqual(taken));
+
+  it('the decision path and the LLM path start the same task', async () => {
+    const make = () => createComputerTasks({ nav: vi.fn(() => new Promise(() => {})), decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), extract: vi.fn() });
+    const llm = make();
+    llm.operate({ goal: 'fill the form', app: 'Chrome', read_first: { app: 'Terminal', what: 'the card' } });
+    const decided = make();
+    decided.operate({ goal: 'fill the form', app: 'Chrome', read_first: '{"app":"Terminal","what":"the card"}' });
+    expect(decided.current().get().objective).toEqual(llm.current().get().objective);
+    llm.end();
+    decided.end();
   });
 });

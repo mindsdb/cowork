@@ -55,6 +55,24 @@ export function taskResult(state) {
   };
 }
 
+/**
+ * operate_computer's `read_first` as the task takes it, {app, what} or null,
+ * the same whichever path chose the call: the LLM's object, or the decision
+ * model's arguments, where it may come as that object in JSON, or as the
+ * app's name alone.
+ */
+export function readFirstOf(value) {
+  let given = value;
+  if (typeof given === 'string') {
+    const text = given.trim();
+    if (!text) return null;
+    try { given = JSON.parse(text); } catch { given = { app: text }; }
+  }
+  if (!given || typeof given !== 'object' || Array.isArray(given)) return null;
+  const app = String(given.app ?? '').trim();
+  return app ? { app: app.slice(0, 120), what: String(given.what ?? '').trim().slice(0, 300) } : null;
+}
+
 const plainName = (name) => String(name || '').toLowerCase().replace(/\.(?:app|exe)$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** A read's items for the answer card: one line each, who it is from and the gist. */
@@ -251,10 +269,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       if (task && isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return 'Already going on with what they said; say nothing more.';
       if (showApp && (isOwnApp(app) || ABOUT_THIS_APP.test(String(goal || '').trim()))) return Promise.resolve(showApp()).then((said) => String(said || 'Cowork is in front.'));
       // Look, then act: `read_first` {app, what}, an app to read for what it then types.
-      const first = readFirst && typeof readFirst === 'object' && String(readFirst.app || '').trim()
-        ? { app: String(readFirst.app).trim().slice(0, 120), what: String(readFirst.what || '').trim().slice(0, 300) }
-        : null;
-      return start({ goal, app, inputs, announced, readFirst: first });
+      return start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) });
     },
     /** call_contact, kept for the operator's tool: the executor starts the call. */
     callContact({ app = 'zoom', name, announced = '' }) {

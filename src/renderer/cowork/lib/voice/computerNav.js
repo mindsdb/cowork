@@ -78,25 +78,25 @@ export const APP_POLL_MS = 500;
 export const STEP_FORMAT = 'voice_agent.step/2';
 const MAX_RECORDED_CANDIDATES = 25;
 
-// A read for another app's values: at most these many of its lines go to POST /voice/extract.
-export const READ_FIRST_LINES = 200;
-export const READ_FIRST_CHARS = 8000;
+// A read for another app's values: at most these many of its lines, each this long, go to POST /voice/extract.
+export const READ_FIRST_LINES = 400;
+export const READ_FIRST_LINE_CHARS = 1000;
 // An objective that fills something in: its act phase says so ("Filling the form in Chrome…").
 const FILLS = /\b(?:fill|form|fields?|sign ?up|register|enter|paste|put)\b/i;
 const plainName = (name) => String(name || '').toLowerCase().replace(/\.(?:app|exe)$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-/** What a read says, as /voice/extract takes it: its lines, a terminal's first, at most READ_FIRST_LINES and READ_FIRST_CHARS. */
-export function readLines(observe, { most = READ_FIRST_LINES, chars = READ_FIRST_CHARS } = {}) {
-  const lines = [];
-  let used = 0;
-  for (const l of observe?.elements?.text?.lines || []) {
-    const line = String(l?.text ?? '').slice(0, 500);
-    if (!line.trim()) continue;
-    if (lines.length >= most || used + line.length > chars) break;
-    lines.push(line);
-    used += line.length;
-  }
-  return lines;
+/**
+ * What a read says, as /voice/extract takes it: a terminal's lines first, its
+ * newest kept (its last ones), then the window's other lines from the top,
+ * at most READ_FIRST_LINES in all, each at most READ_FIRST_LINE_CHARS.
+ */
+export function readLines(observe, { most = READ_FIRST_LINES, chars = READ_FIRST_LINE_CHARS } = {}) {
+  const all = (observe?.elements?.text?.lines || [])
+    .map((l) => ({ terminal: l?.path === 'terminal', text: String(l?.text ?? '').slice(0, chars) }))
+    .filter((l) => l.text.trim());
+  const terminal = all.filter((l) => l.terminal).slice(-most);
+  const rest = all.filter((l) => !l.terminal).slice(0, most - terminal.length);
+  return [...terminal, ...rest].map((l) => l.text);
 }
 
 /** POST /voice/extract's found values as a task's inputs: names as parseInputs keeps them, text values only. */
@@ -378,7 +378,7 @@ export async function runComputerTask(task, {
     task.update({ observation: { app: String(read.observation.elements?.app || named.name), window: read.window_title || '', summary: `${lines.length} lines` } });
     const goal = `${task.get().objective.text}${what ? ` (what to read in ${named.name}: ${what})` : ''}`;
     const answer = extract
-      ? await Promise.resolve(extract({ goal, read: { app: named.name, lines }, recent: (recent() || []).slice(-4).map(String) })).catch(() => null)
+      ? await Promise.resolve(extract({ goal, read: { app: named.name, lines }, recent: (recent() || []).slice(-12).map(String) })).catch(() => null)
       : null;
     if (halted()) return false;
     const found = foundInputs(answer?.found);

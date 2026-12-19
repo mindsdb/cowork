@@ -1007,6 +1007,18 @@ describe('look, then act (ENG-5770 owner retest)', () => {
     await running;
   });
 
+  it('an extract that fails or refuses (a 403, a 422) asks the person for the values: never a crash or a stuck task', async () => {
+    for (const extract of [async () => { throw new Error('422'); }, async () => null, async () => ({ found: {}, missing: [], note: 'unavailable' })]) {
+      const { nav, openApp } = desk();
+      const t = reading();
+      const running = runComputerTask(t, { nav, decide: deciding(), openApp, resolveApp, extract, frames: false, wait: async () => {} });
+      await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
+      expect(t.get().note).toMatch(/^I can't pull the details out of Terminal myself/);
+      t.stop();
+      await expect(running).resolves.toMatchObject({ status: 'stopped' });
+    }
+  });
+
   it("fails plainly when the app to read isn't open", async () => {
     const nav = vi.fn(async () => ({ error: "Terminal isn't open." }));
     const end = await runComputerTask(reading(), { nav, decide: vi.fn(), resolveApp, extract: vi.fn(), frames: false });
@@ -1041,7 +1053,11 @@ describe('look, then act (ENG-5770 owner retest)', () => {
 
   it('pieces: the lines it reads, the inputs it keeps, the question it asks, the apps an objective names', () => {
     expect(readLines(TERMINAL_OBSERVE).slice(0, 4)).toEqual(['$ cat card.txt', 'name: Ada Lovelace', 'email: ada@example.com', 'company: Acme']);
-    expect(readLines({ elements: { text: { lines: [{ text: 'a'.repeat(30) }, { text: ' ' }, { text: 'b'.repeat(30) }] } } }, { chars: 40 })).toEqual(['a'.repeat(30)]);
+    // A terminal's newest lines are kept (its last ones), then the window's other lines from the top, 400 in all, each 1000 at most.
+    const scroll = [...Array.from({ length: 450 }, (_, i) => ({ path: 'terminal', text: `line ${i}` })), { path: '', text: 'title' }];
+    expect(readLines({ elements: { text: { lines: scroll } } })).toEqual(Array.from({ length: 400 }, (_, i) => `line ${i + 50}`));
+    const short = [{ path: 'terminal', text: 'a'.repeat(1200) }, { path: '', text: ' ' }, { path: '', text: 'b' }, { path: '', text: 'c' }];
+    expect(readLines({ elements: { text: { lines: short } } }, { most: 2 })).toEqual(['a'.repeat(1000), 'b']);
     expect(foundInputs({ 'first name': 'Ada', zip: 12345, empty: '', obj: {} })).toEqual({ first_name: 'Ada', zip: '12345' });
     expect(missingQuestion(['phone', 'job_title'], { app: 'Terminal' })).toEqual({ question: "I didn't find the phone and job title in Terminal. What are they?", wants: 'details' });
     expect(objectiveNames('fill the form in chrome', 'Google Chrome')).toBe(true);
