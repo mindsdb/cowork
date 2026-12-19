@@ -47,8 +47,9 @@ import { Icon } from '../../components/ui/Icon';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { FactoryAsk } from '../asks/types';
 import { useAnswerHistory } from '../asks/useAnswerHistory';
+import { useFollowPart } from '../asks/useFactoryAsks';
 import {
-  AGENT_HARNESSES, buildEntries, isAgentHarness, type InboxAgent, type InboxEntry, type SessionCost,
+  AGENT_HARNESSES, buildEntries, isAgentHarness, namesDroppedItem, type InboxAgent, type InboxEntry, type SessionCost,
 } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import { ProgressLine, showsProgress } from '../inbox/ProgressLine';
@@ -303,6 +304,8 @@ export function FactoryAgentsView({
   const now = useNow();
   const prefs = useAgentsPreferences(storeKey, serverOnline);
   const mindsHubAccess = useMindsHubAccess(storeKey);
+  /* The list names each agent's work item, a dropped one too. */
+  useFollowPart(load.followPart, 'dropped', namesDroppedItem(load.snapshot, load.snapshot?.sessions ?? []));
   const { work_item_id: workItem, harness, show_cost: showCost } = prefs.picks;
   /* With Show cost on, each settled request reads the snapshot again, so the
      costs rise as the agents work. */

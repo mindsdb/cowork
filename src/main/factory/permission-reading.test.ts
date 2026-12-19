@@ -13,7 +13,8 @@ import {
 } from '../../../tests/helpers/permissionBothWays';
 import { hostedAgentsRun } from '../../shared/factory-launch';
 import {
-  classifyPermission, codexConfigCopy, readingSkipsAsks, settingsStopStart, type CodexPermissionReading, type PermissionReading, type PermissionReadRequest,
+  classifyPermission, codexConfigCopy, readingSkipsAsks, settingsStopStart, type ClaudePermissionReading, type CodexPermissionReading, type PermissionReading,
+  type PermissionReadRequest,
 } from '../../shared/factory-permission';
 import { diskConfigFiles, type ConfigFiles } from './permission-keys';
 import {
@@ -72,7 +73,6 @@ function sources(files: ConfigFiles, overrides: Partial<PermissionReadingSources
     managedDir: MANAGED,
     mainCheckoutRoot: vi.fn(async () => MAIN),
     readGitBlob: vi.fn(noBlob),
-    claudeVersion: vi.fn(async () => '2.1.337'),
     files,
     codexAdminFiles: { system: CODEX_SYSTEM, managed: CODEX_MANAGED },
     ...overrides,
@@ -87,8 +87,14 @@ function readClaude(
   return readPermissionReading({ harness: 'claude_code', workingFolder: WORKTREE, ...request }, sources(fakeFiles(files), overrides));
 }
 
-function readCodex(files: Readonly<Record<string, FakeFile>>, overrides: Partial<PermissionReadingSources> = {}): Promise<PermissionReading> {
-  return readPermissionReading({ harness: 'codex_tab', workingFolder: WORKTREE }, sources(fakeFiles(files), overrides));
+/* A Codex request's reading, which is always a Codex reading. */
+function codexOf(reading: PermissionReading): CodexPermissionReading {
+  if (reading.harness !== 'codex_tab') throw new Error('expected a Codex reading');
+  return reading;
+}
+
+async function readCodex(files: Readonly<Record<string, FakeFile>>, overrides: Partial<PermissionReadingSources> = {}): Promise<CodexPermissionReading> {
+  return codexOf(await readPermissionReading({ harness: 'codex_tab', workingFolder: WORKTREE }, sources(fakeFiles(files), overrides)));
 }
 
 beforeEach(() => {
@@ -96,72 +102,19 @@ beforeEach(() => {
 });
 
 describe('the Claude Code reading', () => {
-  const claudeReading = (fields: object) => ({
-    harness: 'claude_code', defaultMode: null, source: 'builtin', refusedBypassFallback: false, notApplied: null, unreadable: null,
-    sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: USER_SETTINGS, autoModeDisabled: false, configDirFromEnv: false,
-    ...fields,
+  const claudeReading = (fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading => ({
+    harness: 'claude_code', unreadable: null, autoModeDisabled: false, configDirFromEnv: false, ...fields,
   });
 
-  it.each([
-    ['bypassPermissions', 'skips_asks'],
-    ['dontAsk', 'dont_ask'],
-    ['auto', 'auto'],
-  ])('reads a user %s default', async (mode, kind) => {
-    const reading = await readClaude({ [USER_SETTINGS]: json({ permissions: { defaultMode: mode } }) });
-    expect(reading).toEqual(claudeReading({ defaultMode: mode, source: 'user' }));
-    expect(classifyPermission(reading)).toMatchObject({ setting: { kind } });
-  });
-
-  it('records a project auto default as not applied and reads the next scope', async () => {
+  /* The go's --permission-mode, which the work item's Mode sets, outranks
+     the defaultMode of the user's own files, so the reading holds no mode. */
+  it.each(['bypassPermissions', 'dontAsk', 'auto', 'plan'])('reads a user %s default as it reads no default', async (mode) => {
     const reading = await readClaude({
-      [PROJECT_SETTINGS]: json({ permissions: { defaultMode: 'auto' } }),
-      [USER_SETTINGS]: json({ permissions: { defaultMode: 'acceptEdits' } }),
+      [USER_SETTINGS]: json({ permissions: { defaultMode: mode } }),
+      [PROJECT_SETTINGS]: json({ permissions: { defaultMode: 'bypassPermissions' } }),
     });
-    expect(reading).toEqual(claudeReading({ defaultMode: 'acceptEdits', source: 'user', notApplied: { mode: 'auto', scope: 'project' } }));
-    const alone = await readClaude({ [PROJECT_SETTINGS]: json({ permissions: { defaultMode: 'auto' } }) });
-    expect(alone).toEqual(claudeReading({ notApplied: { mode: 'auto', scope: 'project' } }));
-    expect(classifyPermission(alone)).toMatchObject({ setting: { kind: 'builtin' }, notApplied: { mode: 'auto', scope: 'project' } });
-  });
-
-  it('reads no default anywhere as the built-in default', async () => {
-    const reading = await readClaude({ [USER_SETTINGS]: json({ permissions: { allow: ['Read'] } }) });
-    expect(reading).toEqual(claudeReading({ userAllowRules: true }));
-    expect(classifyPermission(reading)).toMatchObject({ setting: { kind: 'builtin' } });
-  });
-
-  it('says whether the user’s settings file has allow rules, counting a file it couldn’t read, and never what they are', async () => {
-    const rules = (text: FakeFile | undefined) => readClaude(text === undefined ? {} : { [USER_SETTINGS]: text });
-    expect(await rules(json({ permissions: { allow: [SENTINEL] } }))).toMatchObject({ userAllowRules: true });
-    expect(JSON.stringify(await rules(json({ permissions: { allow: [SENTINEL] } })))).not.toContain('cowork-sentinel-4417');
-    for (const none of [json({ permissions: { allow: [] } }), json({ permissions: { defaultMode: 'plan' } }), undefined]) {
-      expect(await rules(none)).toMatchObject({ userAllowRules: false });
-    }
-    for (const unread of ['{', { code: 'EACCES' }] as const) expect(await rules(unread)).toMatchObject({ userAllowRules: true });
-  });
-
-  it('reads a lone project bypassPermissions as default from that file, which Claude Code starts in', async () => {
-    const reading = await readClaude({ [PROJECT_SETTINGS]: json({ permissions: { defaultMode: 'bypassPermissions' } }) });
-    expect(reading).toEqual(claudeReading({
-      defaultMode: 'default', source: 'project', refusedBypassFallback: true, notApplied: { mode: 'bypassPermissions', scope: 'project' },
-    }));
-    expect(classifyPermission(reading)).toMatchObject({ setting: { kind: 'mode', mode: 'default' }, outranksUserFile: null });
-  });
-
-  it.each([['2.1.250', '2.1.250'], ['an unread version', null]])(
-    'warns on a project bypassPermissions on %s, which applies it', async (_case, version) => {
-      const reading = await readClaude({
-        [PROJECT_SETTINGS]: json({ permissions: { defaultMode: 'bypassPermissions' } }),
-        [USER_SETTINGS]: json({ permissions: { defaultMode: 'plan' } }),
-      }, { claudeVersion: vi.fn(async () => version) });
-      expect(reading).toEqual(claudeReading({ defaultMode: 'bypassPermissions', source: 'project', claudeVersion: version }));
-      expect(readingSkipsAsks(reading)).toBe(true);
-    },
-  );
-
-  it('asks for the Claude Code version with the tab’s environment', async () => {
-    const claudeVersion = vi.fn(async () => '2.1.336');
-    expect(await readClaude({}, { claudeVersion })).toMatchObject({ claudeVersion: '2.1.336' });
-    expect(claudeVersion).toHaveBeenCalledWith({ HOME, PATH: '/usr/bin' });
+    expect(reading).toEqual(claudeReading());
+    expect(settingsStopStart(reading)).toBe(false);
   });
 
   it.each([
@@ -169,13 +122,13 @@ describe('the Claude Code reading', () => {
     ['the wrong shape', json({ permissions: ['Read'] }), 'bad_shape'],
     ['unreadable', { code: 'EACCES' }, 'unreadable'],
     ['a link the read refuses', { code: 'ELOOP' }, 'unreadable'],
-  ] as const)('reads a settings file that is %s as unknown, names it, and keeps the rest', async (_case, file, problem) => {
+  ] as const)('reads a settings file that is %s as unknown, names it, and stops Start', async (_case, file, problem) => {
     const reading = await readClaude({
       [PROJECT_SETTINGS]: file,
       [USER_SETTINGS]: json({ permissions: { defaultMode: 'acceptEdits' } }),
     });
-    expect(reading).toEqual(claudeReading({ defaultMode: 'acceptEdits', source: 'user', unreadable: { scope: 'project', problem } }));
-    expect(classifyPermission(reading)).toMatchObject({ setting: { kind: 'unknown' }, unreadable: { scope: 'project', problem } });
+    expect(reading).toEqual(claudeReading({ unreadable: { scope: 'project', problem } }));
+    expect(settingsStopStart(reading)).toBe(true);
   });
 
   it('names the highest-precedence own file it couldn’t read', async () => {
@@ -184,35 +137,26 @@ describe('the Claude Code reading', () => {
   });
 
   describe('a settings file as Claude Code parses it', () => {
-    it('reads a user bypassPermissions saved with a byte-order mark, and warns', async () => {
+    it('reads a user file saved with a byte-order mark', async () => {
       const reading = await readClaude({ [USER_SETTINGS]: `\uFEFF${json({ permissions: { defaultMode: 'bypassPermissions' } })}` });
-      expect(reading).toEqual(claudeReading({ defaultMode: 'bypassPermissions', source: 'user' }));
-      expect(classifyPermission(reading)).toMatchObject({ setting: { kind: 'skips_asks' } });
+      expect(reading).toEqual(claudeReading());
     });
 
     it.each([['', 'an empty file'], ['\n  \n', 'a whitespace-only file']])('reads %j, %s, as no settings, never as unknown', async (text) => {
       const reading = await readClaude({ [PROJECT_SETTINGS]: text, [LOCAL_SETTINGS]: text, [USER_SETTINGS]: json({ permissions: { defaultMode: 'plan' } }) });
-      expect(reading).toEqual(claudeReading({ defaultMode: 'plan', source: 'user' }));
+      expect(reading).toEqual(claudeReading());
     });
 
-    it.each([
-      ['bypassPermissions', 'skips_asks'],
-      ['dontAsk', 'dont_ask'],
-    ])('names a project defaultMode the schema rejects, and keeps the user’s %s warning', async (mode, kind) => {
-      for (const rejected of ['Plan', 'acceptedits', 5]) {
-        const reading = await readClaude({
-          [PROJECT_SETTINGS]: json({ permissions: { defaultMode: rejected } }),
-          [USER_SETTINGS]: json({ permissions: { defaultMode: mode } }),
-        });
-        expect(reading).toEqual(claudeReading({ defaultMode: mode, source: 'user', unreadable: { scope: 'project', problem: 'bad_shape' } }));
-        expect(classifyPermission(reading).setting).toEqual({ kind });
-      }
+    it.each(['Plan', 'acceptedits', 5])('names a project defaultMode the schema rejects, %j', async (rejected) => {
+      const reading = await readClaude({
+        [PROJECT_SETTINGS]: json({ permissions: { defaultMode: rejected } }),
+        [USER_SETTINGS]: json({ permissions: { defaultMode: 'dontAsk' } }),
+      });
+      expect(reading).toEqual(claudeReading({ unreadable: { scope: 'project', problem: 'bad_shape' } }));
     });
 
-    it('reads manual as default', async () => {
-      const reading = await readClaude({ [USER_SETTINGS]: json({ permissions: { defaultMode: 'manual' } }) });
-      expect(reading).toEqual(claudeReading({ defaultMode: 'default', source: 'user' }));
-      expect(classifyPermission(reading).setting).toEqual({ kind: 'mode', mode: 'default' });
+    it('takes manual, which Claude Code reads as default', async () => {
+      expect(await readClaude({ [USER_SETTINGS]: json({ permissions: { defaultMode: 'manual' } }) })).toEqual(claudeReading());
     });
 
     it.each([
@@ -220,36 +164,33 @@ describe('the Claude Code reading', () => {
       ['under permissions', { permissions: { defaultMode: 'plan', disableAutoMode: 'off' } }],
     ])('names a file whose disableAutoMode %s is anything but "disable", which Claude Code skips', async (_case, file) => {
       const reading = await readClaude({ [USER_SETTINGS]: json(file) });
-      expect(reading).toEqual(claudeReading({ unreadable: { scope: 'user', problem: 'bad_shape' }, userAllowRules: true }));
-      expect(classifyPermission(reading).setting).toEqual({ kind: 'unknown' });
+      expect(reading).toEqual(claudeReading({ unreadable: { scope: 'user', problem: 'bad_shape' } }));
     });
 
-    it('reads the mode of a file whose enabledPlugins has the wrong shape, and names the file', async () => {
+    it('names a file whose enabledPlugins has the wrong shape', async () => {
       const reading = await readClaude({ [USER_SETTINGS]: json({ enabledPlugins: ['x'], permissions: { defaultMode: 'bypassPermissions' } }) });
-      expect(reading).toEqual(claudeReading({ defaultMode: 'bypassPermissions', source: 'user', unreadable: { scope: 'user', problem: 'bad_shape' } }));
-      expect(classifyPermission(reading).setting).toEqual({ kind: 'skips_asks' });
+      expect(reading).toEqual(claudeReading({ unreadable: { scope: 'user', problem: 'bad_shape' } }));
     });
   });
 
-  /* The reading says so too, since the go's --permission-mode auto then
-     starts the agent in default, which the card's line names. */
-  it('reads the built-in mode as default where any settings file, managed included, turns auto mode off, and says auto mode is off', async () => {
+  /* The go's --permission-mode auto then starts the agent in default, which
+     the card's line names. */
+  it('says auto mode is off where any settings file, managed included, turns it off', async () => {
     expect(await readClaude({ [`${MANAGED}/managed-settings.json`]: json({ disableAutoMode: 'disable' }) }))
-      .toEqual(claudeReading({ defaultMode: 'default', autoModeDisabled: true }));
+      .toEqual(claudeReading({ autoModeDisabled: true }));
     expect(await readClaude({ [USER_SETTINGS]: json({ permissions: { defaultMode: 'auto', disableAutoMode: 'disable' } }) }))
-      .toEqual(claudeReading({ defaultMode: 'default', source: 'user', autoModeDisabled: true }));
-    expect(await readClaude({ [USER_SETTINGS]: json({ permissions: { defaultMode: 'auto' } }) }))
-      .toEqual(claudeReading({ defaultMode: 'auto', source: 'user', autoModeDisabled: false }));
+      .toEqual(claudeReading({ autoModeDisabled: true }));
+    expect(await readClaude({ [USER_SETTINGS]: json({ permissions: { defaultMode: 'auto' } }) })).toEqual(claudeReading());
   });
 
-  it('is not unknown over a managed file or .claude.json it could not read, and leaves managed settings’ mode out', async () => {
+  it('is not unknown over a managed file or .claude.json it could not read', async () => {
     const reading = await readClaude({
       [`${MANAGED}/managed-settings.json`]: json({ permissions: { defaultMode: 'bypassPermissions' } }),
       [`${MANAGED}/managed-mcp.json`]: '{',
       [`${HOME}/.claude.json`]: '{',
       [USER_SETTINGS]: json({ permissions: { defaultMode: 'plan' } }),
     });
-    expect(reading).toEqual(claudeReading({ defaultMode: 'plan', source: 'user' }));
+    expect(reading).toEqual(claudeReading());
   });
 
   it('opens only the settings files: no .claude.json, .mcp.json or plugin file', async () => {
@@ -260,51 +201,40 @@ describe('the Claude Code reading', () => {
     );
   });
 
-  it('reads a worktree’s local file from the main checkout’s root, over the worktree’s own', async () => {
+  it('reads a worktree’s local file from the main checkout’s root, and the worktree’s own', async () => {
     const mainCheckoutRoot = vi.fn(async () => MAIN);
-    const reading = await readClaude({
-      [LOCAL_SETTINGS]: json({ permissions: { defaultMode: 'plan' } }),
-      [`${WORKTREE}/.claude/settings.local.json`]: json({ permissions: { defaultMode: 'dontAsk' } }),
-      [USER_SETTINGS]: json({ permissions: { defaultMode: 'acceptEdits' } }),
-    }, { mainCheckoutRoot });
-    expect(reading).toEqual(claudeReading({ defaultMode: 'plan', source: 'local' }));
+    expect(await readClaude({ [LOCAL_SETTINGS]: '{' }, { mainCheckoutRoot }))
+      .toEqual(claudeReading({ unreadable: { scope: 'local', problem: 'not_json' } }));
     expect(mainCheckoutRoot).toHaveBeenCalledWith(WORKTREE, { HOME, PATH: '/usr/bin' });
-    expect(await readClaude({ [`${WORKTREE}/.claude/settings.local.json`]: json({ permissions: { defaultMode: 'dontAsk' } }) }))
-      .toEqual(claudeReading({ defaultMode: 'dontAsk', source: 'local' }));
+    expect(await readClaude({ [`${WORKTREE}/.claude/settings.local.json`]: '{' }))
+      .toEqual(claudeReading({ unreadable: { scope: 'local', problem: 'not_json' } }));
   });
 
-  it('reads a Project folder that is the home folder once, as the user’s own file, with no note that contradicts it', async () => {
-    const reading = await readClaude({ [USER_SETTINGS]: json({ permissions: { defaultMode: 'auto' } }) },
-      { mainCheckoutRoot: vi.fn(async () => null) }, { workingFolder: HOME });
-    expect(reading).toEqual(claudeReading({ defaultMode: 'auto', source: 'user' }));
+  it('reads a Project folder that is the home folder once, as the user’s own file', async () => {
+    const reading = await readClaude({ [USER_SETTINGS]: '{' }, { mainCheckoutRoot: vi.fn(async () => null) }, { workingFolder: HOME });
+    expect(reading).toEqual(claudeReading({ unreadable: { scope: 'user', problem: 'not_json' } }));
   });
 
   describe('the shared settings file at the base ref', () => {
     const blobs = (text: string) => vi.fn<PermissionReadingSources['readGitBlob']>(async () => text);
 
-    it('reads the file the worktree will hold, not the checkout’s, so a base dontAsk warns', async () => {
-      const readGitBlob = blobs(json({ permissions: { defaultMode: 'dontAsk' } }));
-      const reading = await readClaude({ [PROJECT_SETTINGS]: json({ permissions: { allow: ['Read'] } }) }, { readGitBlob }, { baseRef: 'main' });
-      expect(reading).toEqual(claudeReading({ defaultMode: 'dontAsk', source: 'project' }));
-      expect(classifyPermission(reading).setting).toEqual({ kind: 'dont_ask' });
+    it('reads the file the worktree will hold, not the checkout’s', async () => {
+      const files = { [PROJECT_SETTINGS]: '{"permissions": ' };
+      expect(await readClaude(files)).toEqual(claudeReading({ unreadable: { scope: 'project', problem: 'not_json' } }));
+      const readGitBlob = blobs(json({ permissions: {} }));
+      expect(await readClaude(files, { readGitBlob }, { baseRef: 'main' })).toEqual(claudeReading());
       expect(readGitBlob).toHaveBeenCalledWith(WORKTREE, 'main', '.claude/settings.json', expect.any(Number), { HOME, PATH: '/usr/bin' });
-    });
-
-    it('shows no warning for a checkout dontAsk the base branch doesn’t have', async () => {
-      const files = { [PROJECT_SETTINGS]: json({ permissions: { defaultMode: 'dontAsk' } }) };
-      expect(readingSkipsAsks(await readClaude(files))).toBe(true);
-      expect(readingSkipsAsks(await readClaude(files, { readGitBlob: blobs(json({ permissions: {} })) }, { baseRef: 'main' }))).toBe(false);
-      expect(await readClaude(files, {}, { baseRef: 'main' })).toEqual(claudeReading({}));
+      expect(await readClaude(files, {}, { baseRef: 'main' })).toEqual(claudeReading());
     });
 
     it.each([
       ['a failed git read', new Error('git exited 128')],
       ['a base ref that names no commit yet', Object.assign(new Error('The base ref names no commit'), { code: 'ENOREF' })],
-    ])('says %s went unread, apart from the files that stop Start, and keeps the user’s warning', async (_case, failure) => {
+    ])('stops nothing over %s, as the launcher reads the worktree’s own copy', async (_case, failure) => {
       const readGitBlob = vi.fn<PermissionReadingSources['readGitBlob']>(async () => { throw failure; });
       const reading = await readClaude({ [USER_SETTINGS]: json({ permissions: { defaultMode: 'dontAsk' } }) }, { readGitBlob }, { baseRef: 'main' });
-      expect(reading).toEqual(claudeReading({ defaultMode: 'dontAsk', source: 'user', sharedSettingsUnread: true }));
-      expect(classifyPermission(reading)).toMatchObject({ setting: { kind: 'dont_ask' }, unreadable: null });
+      expect(reading).toEqual(claudeReading());
+      expect(settingsStopStart(reading)).toBe(false);
     });
 
     it('still names a base file that isn’t JSON or is too large, which the worktree’s copy would stop Start on', async () => {
@@ -320,8 +250,8 @@ describe('the Claude Code reading', () => {
       `refs/heads/${'x'.repeat(255)}`,
       `refs/remotes/${'u'.repeat(255)}/${'r'.repeat(255)}`,
     ])('reads the base ref %s through git', async (baseRef) => {
-      const readGitBlob = blobs(json({ permissions: { defaultMode: 'dontAsk' } }));
-      expect(await readClaude({}, { readGitBlob }, { baseRef })).toEqual(claudeReading({ defaultMode: 'dontAsk', source: 'project' }));
+      const readGitBlob = blobs('{"permissions": ');
+      expect(await readClaude({}, { readGitBlob }, { baseRef })).toEqual(claudeReading({ unreadable: { scope: 'project', problem: 'not_json' } }));
       expect(readGitBlob).toHaveBeenCalledWith(WORKTREE, baseRef, '.claude/settings.json', expect.any(Number), { HOME, PATH: '/usr/bin' });
     });
 
@@ -341,10 +271,10 @@ describe('the Claude Code reading', () => {
       ['an empty ref', ''],
       ['a ref past the limit', `refs/heads/${'x'.repeat(256)}`],
       ['a tracking ref past the limit', `refs/remotes/${'u'.repeat(255)}/${'r'.repeat(256)}`],
-    ])('reads the user’s files and says the shared file went unread for %s, with no git run', async (_case, baseRef) => {
-      const readGitBlob = blobs(json({ permissions: { defaultMode: 'plan' } }));
+    ])('reads the user’s files and leaves the shared file unread for %s, with no git run', async (_case, baseRef) => {
+      const readGitBlob = blobs('{"permissions": ');
       const reading = await readClaude({ [USER_SETTINGS]: json({ permissions: { defaultMode: 'bypassPermissions' } }) }, { readGitBlob }, { baseRef });
-      expect(reading).toEqual(claudeReading({ defaultMode: 'bypassPermissions', source: 'user', sharedSettingsUnread: true }));
+      expect(reading).toEqual(claudeReading());
       expect(readGitBlob).not.toHaveBeenCalled();
     });
   });
@@ -352,29 +282,28 @@ describe('the Claude Code reading', () => {
   it('reads only the user’s and managed files for a private folder, which holds no project settings', async () => {
     const files = fakeFiles({
       [USER_SETTINGS]: json({ permissions: { defaultMode: 'dontAsk' } }),
-      [PROJECT_SETTINGS]: json({ permissions: { defaultMode: 'plan' } }),
-      [LOCAL_SETTINGS]: json({ permissions: { defaultMode: 'plan' } }),
+      [PROJECT_SETTINGS]: '{',
+      [LOCAL_SETTINGS]: '{',
     });
     const mainCheckoutRoot = vi.fn(async () => MAIN);
     const reading = await readPermissionReading({ harness: 'claude_code', workingFolder: null }, sources(files, { mainCheckoutRoot }));
-    expect(reading).toEqual(claudeReading({ defaultMode: 'dontAsk', source: 'user' }));
+    expect(reading).toEqual(claudeReading());
     expect(mainCheckoutRoot).not.toHaveBeenCalled();
     // No folder's project files at all, wherever a wrong folder might point.
     expect(files.opened.filter(path => path !== USER_SETTINGS && (path.endsWith('/.claude/settings.json')
       || path.endsWith('/.claude/settings.local.json') || path.endsWith('/.mcp.json')))).toEqual([]);
   });
 
-  it('reads the settings file in CLAUDE_CONFIG_DIR from the login shell, and names it', async () => {
-    const reading = await readClaude({
-      '/cfg/settings.json': json({ permissions: { defaultMode: 'default' } }),
-      [USER_SETTINGS]: json({ permissions: { defaultMode: 'bypassPermissions' } }),
-    }, { env: { HOME, CLAUDE_CONFIG_DIR: '/cfg' } });
-    expect(reading).toEqual(claudeReading({ defaultMode: 'default', source: 'user', settingsFile: '/cfg/settings.json', configDirFromEnv: true }));
+  it('reads the settings file in CLAUDE_CONFIG_DIR from the login shell, and says so', async () => {
+    const env = { HOME, CLAUDE_CONFIG_DIR: '/cfg' };
+    expect(await readClaude({ '/cfg/settings.json': '{', [USER_SETTINGS]: json({}) }, { env }))
+      .toEqual(claudeReading({ unreadable: { scope: 'user', problem: 'not_json' }, configDirFromEnv: true }));
+    expect(await readClaude({ '/cfg/settings.json': json({}), [USER_SETTINGS]: '{' }, { env })).toEqual(claudeReading({ configDirFromEnv: true }));
   });
 
   it('ignores a relative CLAUDE_CONFIG_DIR and takes HOME from the login shell', async () => {
-    const reading = await readClaude({}, { env: { HOME: '/Users/shell', CLAUDE_CONFIG_DIR: 'cfg' } });
-    expect(reading).toMatchObject({ settingsFile: '/Users/shell/.claude/settings.json', configDirFromEnv: false });
+    const reading = await readClaude({ '/Users/shell/.claude/settings.json': '{' }, { env: { HOME: '/Users/shell', CLAUDE_CONFIG_DIR: 'cfg' } });
+    expect(reading).toEqual(claudeReading({ unreadable: { scope: 'user', problem: 'not_json' } }));
   });
 });
 
@@ -472,7 +401,7 @@ describe('the Codex reading', () => {
         approvalPolicy: 'never', sandboxMode: 'danger-full-access', adminFile: { layer: 'system', path: CODEX_SYSTEM },
       }));
       expect(classifyPermission(reading)).toEqual({ harness: 'codex_tab', setting: { kind: 'skips_asks_full_access' }, retiredPolicy: false });
-      expect(codexConfigCopy('answer', reading as CodexPermissionReading)).toMatchObject({ kind: 'codex_top', file: CODEX_CONFIG });
+      expect(codexConfigCopy('answer', reading)).toMatchObject({ kind: 'codex_top', file: CODEX_CONFIG });
     });
 
     it('lets config.toml’s approval_policy outrank the system file’s, and keeps the sandbox config.toml leaves alone', async () => {
@@ -482,7 +411,7 @@ describe('the Codex reading', () => {
       });
       expect(reading).toEqual(codexReading({ approvalPolicy: 'on-request', sandboxMode: 'danger-full-access', fileKeys: ['approval_policy'] }));
       expect(classifyPermission(reading).setting).toEqual({ kind: 'skips_asks' });
-      expect(codexConfigCopy('answer', reading as CodexPermissionReading)).toMatchObject({ kind: 'codex_replace', keys: ['approval_policy'] });
+      expect(codexConfigCopy('answer', reading)).toMatchObject({ kind: 'codex_replace', keys: ['approval_policy'] });
     });
 
     it('lets a good config.toml value replace a system value of a type Codex refuses, as Codex checks the merge', async () => {
@@ -626,8 +555,8 @@ describe('the Codex reading', () => {
       await writeFile(join(dir, 'dotfiles', 'config.toml'), 'approval_policy = "never"\n');
       await mkdir(join(dir, 'codex'));
       await symlink(join(dir, 'dotfiles', 'config.toml'), join(dir, 'codex', 'config.toml'));
-      const reading = await readPermissionReading({ harness: 'codex_tab', workingFolder: null },
-        sources(diskConfigFiles, { env: { HOME, CODEX_HOME: join(dir, 'codex') } }));
+      const reading = codexOf(await readPermissionReading({ harness: 'codex_tab', workingFolder: null },
+        sources(diskConfigFiles, { env: { HOME, CODEX_HOME: join(dir, 'codex') } })));
       expect(reading).toMatchObject({ approvalPolicy: 'never', unknown: null });
       expect(classifyPermission(reading).setting).toEqual({ kind: 'skips_asks_refuses' });
     });
@@ -653,12 +582,9 @@ describe('what the reading leaves out', () => {
         [`${HOME}/.claude.json`]: json({ mcpServers: { linear: { command: 'linear-mcp', env: { KEY: SENTINEL } } } }),
         [`${WORKTREE}/.mcp.json`]: json({ mcpServers: { github: { url: 'https://api.githubcopilot.com/mcp/', headers: { X: SENTINEL } } } }),
       });
-      expect(reading).toMatchObject({ defaultMode: 'acceptEdits', notApplied: { mode: 'auto', scope: 'local' } });
+      expect(reading).toMatchObject({ unreadable: null });
       expect(JSON.stringify(reading)).not.toContain('cowork-sentinel-4417');
-      expect(Object.keys(reading).sort()).toEqual([
-        'autoModeDisabled', 'claudeVersion', 'configDirFromEnv', 'defaultMode', 'harness', 'notApplied', 'refusedBypassFallback', 'settingsFile', 'sharedSettingsUnread',
-        'source', 'unreadable', 'userAllowRules',
-      ]);
+      expect(Object.keys(reading).sort()).toEqual(['autoModeDisabled', 'configDirFromEnv', 'harness', 'unreadable']);
       expect(diagnosticMock).not.toHaveBeenCalled();
       for (const spy of console) expect(spy).not.toHaveBeenCalled();
     } finally {
@@ -884,12 +810,14 @@ describe('hostedAgentsRun', () => {
 /* The both-ways table. Each cell's files sit on disk
    (tests/helpers/permissionBothWays.ts). At the head the line reads them as
    the window asks for them, and the real launcher starts the agent on them,
-   with no pick and with Ask in the Inbox. The base column is the same
-   module's run at b01853b9, the commit before the card kept Start off on a
-   reading: its warnings, its Start before the go and its launches, in the
-   fixture below. A cell's warning is checked against what the harness
-   itself does with its files, never against the reader, and the head's
-   Start before the go against whether the launch refuses a file the reading
+   with no pick and with Manual's --permission-mode default for a Claude Code
+   agent. The base column is the same module's run at b01853b9, the commit
+   before the card kept Start off on a reading: its warnings, its Start
+   before the go and its launches, in the fixture below. A Codex cell's
+   warning is checked against what Codex itself does with its files, never
+   against the reader. A Claude Code card never warns: Manual's launch asks
+   in the Inbox on every file Claude Code starts on. The head's Start before
+   the go is checked against whether the launch refuses a file the reading
    names. No launch changes from the base. The engine cells live in
    cowork-server's tests/factory/test_permission_setting.py.
    BOTH_WAYS_TABLE=<file> writes the rows for the report. */
@@ -919,26 +847,23 @@ describe('the permission line, both ways', () => {
       const version = cell.version ?? CLAUDE_CODE_VERSION;
       const layout = await layOut(cell, parent);
       const reading = await claudeCellReading(cell, layout);
-      const warns = readingSkipsAsks(reading);
-      expect(warns).toBe(claudeSkipsAsks(cell));
-      expect(reading).toMatchObject({ sharedSettingsUnread: cell.sharedSettingsUnread ?? false });
       const startOff = settingsStopStart(reading);
       expect(startOff).toBe(cell.stopsStart ?? false);
       const refuses = Boolean(cell.rejectsFile || cell.launcherRefuses);
       const refused: Launched = { kind: 'refused', reason: 'config_unreadable' };
       const launched = await launchCell(layout, agent, null, version);
       expect(launched).toEqual(refuses ? refused : { kind: 'launched', flag: null, shown: cell.claudeCode });
-      const asked = warns ? await launchCell(layout, agent, 'default', version) : null;
-      if (asked) expect(asked).toEqual(refuses ? refused : { kind: 'launched', flag: '--permission-mode default', shown: 'default' });
+      const manual = await launchCell(layout, agent, 'default', version);
+      expect(manual).toEqual(refuses ? refused : { kind: 'launched', flag: '--permission-mode default', shown: 'default' });
       const atBase = base.claude.find((row) => row.cell === cell.name && row.agent === agent);
       if (!atBase) throw new Error(`The base fixture has no ${agent} row for "${cell.name}"`);
       expect(launched).toEqual(atBase.launched);
       rows.push({
         harness: 'Claude · your sign-in', agent, setting: cell.name, skips_asks: claudeSkipsAsks(cell),
-        base_warns: atBase.warns, head_warns: warns, base_start_off: atBase.startOff, head_start_off: startOff,
+        base_warns: atBase.warns, head_warns: false, base_start_off: atBase.startOff, head_start_off: startOff,
         base_launch: launchText(atBase.launched), head_launch: launchText(launched),
         base_shown: atBase.launched.kind === 'launched' ? atBase.launched.shown : null,
-        head_shown: launched.kind === 'launched' ? launched.shown : null, ask_in_inbox_launch: asked && launchText(asked),
+        head_shown: launched.kind === 'launched' ? launched.shown : null, ask_in_inbox_launch: launchText(manual),
       });
     });
   }
@@ -946,7 +871,7 @@ describe('the permission line, both ways', () => {
   for (const agent of CODEX_AGENTS) {
     it.each(CODEX_CELLS.map((cell) => [cell.name, cell] as const))(`Codex, ${agent}: %s`, async (_name, cell) => {
       const layout = await layOut(cell, parent);
-      const warns = readingSkipsAsks(await codexCellReading(layout));
+      const warns = readingSkipsAsks(codexOf(await codexCellReading(layout)));
       if (cell.codex !== 'unverified') expect(warns).toBe(cell.codex === 'skips_asks');
       const atBase = base.codex.find((row) => row.cell === cell.name);
       if (!atBase) throw new Error(`The base fixture has no reading for "${cell.name}"`);

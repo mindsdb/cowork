@@ -10,13 +10,21 @@
  * empty list. The pane never builds a row from events: the sidecar's reducer
  * stays the only source of an agent's state.
  */
-import { PROPOSAL_LAUNCH_MODES, SESSION_STATES, isOneOf, type ProposalLaunchMode, type SessionState } from '../../../../shared/factory-contract';
+import {
+  PROPOSAL_LAUNCH_MODES, SESSION_STATES, factoryStateQuery, isOneOf, type FactoryStateInclude, type ProposalLaunchMode, type SessionState,
+} from '../../../../shared/factory-contract';
 import { HARNESSES, type Harness } from './coverage';
 import type { NamedSession } from '../agents/agentNames';
 import { MalformedBody, oneOf, record, text } from './parseHelpers';
 
 /* Relative to BASE (/api/v1). Factory health, the asks and the Library read it. */
 export const FACTORY_STATE_PATH = '/factory/state';
+
+/* The state route's path, naming each part the read asks for. The sidecar
+   leaves the others out (FACTORY_STATE_INCLUDES). */
+export function factoryStatePath(parts: Iterable<FactoryStateInclude>): string {
+  return FACTORY_STATE_PATH + factoryStateQuery(parts);
+}
 
 /* How fully Cowork sees a session. Mirrors SessionRow.watch_level in the
    factory design's records appendix. */

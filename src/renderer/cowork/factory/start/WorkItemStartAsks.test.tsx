@@ -1,15 +1,18 @@
 import type { HostedAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import userEvent from '@testing-library/user-event';
-import { readFirstStart, readLaunchOpening } from './firstStart';
+import { readFirstStart, readLaunchOpening, type ResolvedStartPrefill } from './firstStart';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { START_HARNESSES, type FactoryLaunchOpening, type FactoryStartPick, type StartHarness } from '../../../../shared/factory-contract';
+import {
+  FACTORY_START_PREFILL_PATH, START_HARNESSES, WORK_ITEM_MODES, isOneOf, type FactoryLaunchOpening, type FactoryStartPick, type StartHarness, type WorkItemMode,
+} from '../../../../shared/factory-contract';
 import matrixFile from './answeredCardMatrix.json';
 import baseColumn from './answeredCardMatrix.base-34dfd7a4.json';
 import codexTabBaseColumn from './answeredCardMatrix.base-0fe98455.json';
 import askFirstFile from './askFirstMatrix.json';
-import askFirstBase from './askFirstMatrix.base-145c0e155.json';
+import askFirstModesFile from './askFirstMatrix.modes.json';
 import { agent, ask, minutesAgo, snapshot } from '../inbox/inboxFixtures';
 import { parseInboxSnapshot } from '../inbox/inboxModel';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
@@ -18,6 +21,7 @@ import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-w
 import type { FactoryAsk } from '../asks/types';
 import { PanelLookProvider } from '../workspace/panelVisible';
 import { forgetSettingsCauses } from './PermissionLine';
+import type { AnswerAsk } from './ProposalStart';
 import { WorkItemStartAsks } from './WorkItemStartAsks';
 import { askRow, checksTab, closeDetails, openDetails } from '../asks/askRowsTesting';
 
@@ -185,6 +189,27 @@ it('restores setup recovery after folding and after reopening an item whose ask 
   await userEvent.click(await screen.findByRole('button',{name:'Retry'}));
   expect(host.launch).toHaveBeenCalledExactlyOnceWith('start-1','retry',expect.objectContaining({expectedOpenedSeq:8}));
   await waitFor(() => expect(onStarted).toHaveBeenCalledOnce());
+});
+
+/* The state sends a work item's repositories only while the page follows
+   them, so a saved Start stays off until they come, and never starts with none. */
+it("keeps a saved Start off until the store has read the work item's repositories", async () => {
+  vi.mocked(readFirstStart).mockResolvedValue({
+    ask_id: 'start-1', work_item_id: '00000001-0000-4000-8000-000000000001', opened_seq: 8, original_opening: false, state: 'approved', flow_agent: 'start_work', work_kind: 'small_fix',
+    pick: { model: 'opus', effort: 'high', ultracode: false }, session_id: null,
+  });
+  host.heldSetup.mockResolvedValue(null);
+  const props = { storeKey: 'owner', projectId: 'p1', workItemId: '00000001-0000-4000-8000-000000000001' };
+  const read: { resource_id: string }[] = [];
+  const page = render(<WorkItemStartAsks asks={[]} answer={vi.fn()} {...props} repositories={read} />);
+  const card = await openDetails(/Start/);
+  const start = () => card.getAllByRole('button', { name: /^Start/ }).at(-1)!;
+  await waitFor(() => expect(start()).toBeEnabled());
+  page.rerender(<WorkItemStartAsks asks={[]} answer={vi.fn()} {...props} repositories={null} />);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(start()).toBeDisabled();
+  page.rerender(<WorkItemStartAsks asks={[]} answer={vi.fn()} {...props} repositories={read} />);
+  await waitFor(() => expect(start()).toBeEnabled());
 });
 
 it("puts a saved Start whose setup failed first, above the page's open asks", async () => {
@@ -604,9 +629,7 @@ it.each([
 
 /* A Claude Code reading as desktop main sends it. */
 function claudeReading(fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading {
-  return { harness: 'claude_code', defaultMode: 'plan', source: 'user', refusedBypassFallback: false, notApplied: null, unreadable: null,
-    sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: '/Users/dev/.claude/settings.json',
-    autoModeDisabled: false, configDirFromEnv: false, ...fields };
+  return { harness: 'claude_code', unreadable: null, autoModeDisabled: false, configDirFromEnv: false, ...fields };
 }
 
 /* A hand-off as the sidecar sends it: every open next-agent ask with a work
@@ -745,14 +768,9 @@ it('reads Claude Code’s settings where the ask says its agent works, and the u
 
 /* The go starts a Claude Code agent with the --permission-mode its work
    item's Mode sets, which outranks the user's own files, so the card names
-   that mode on every setting, warns on none and sends no ask_first. */
-it.each([
-  ['Claude Code’s built-in default', { defaultMode: null, source: 'builtin' }],
-  ['dontAsk, which denies every ask', { defaultMode: 'dontAsk' }],
-  ['acceptEdits, which accepts edits with no ask', { defaultMode: 'acceptEdits' }],
-  ['bypassPermissions', { defaultMode: 'bypassPermissions' }],
-] as const)('names Manual’s default mode on %s, with no warning and no Ask in the Inbox, and sends no ask_first at Start', async (_label, fields) => {
-  host.readPermission.mockResolvedValue(claudeReading(fields));
+   that mode, warns of nothing and sends no ask_first. */
+it('names Manual’s default mode, with no warning and no Ask in the Inbox, and sends no ask_first at Start', async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
   const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 'build-12' } });
   const user = userEvent.setup();
   render(<WorkItemStartAsks workItemMode="manual" asks={[handoffGate('build')]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1" answer={answer} />);
@@ -854,7 +872,7 @@ it('sends ask-first with the engine mode for an engine Build on Full access', as
 /* The switch keeps the card mounted. It drops the engine's pick and its
    mode, and Claude Code's line, which names the Mode, offers no pick. */
 it('drops the engine’s ask-first click on a switch to Claude Code, whose line names the mode, and sends no ask_first', async () => {
-  host.readPermission.mockResolvedValue(claudeReading({ defaultMode: 'dontAsk' }));
+  host.readPermission.mockResolvedValue(claudeReading());
   const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 'build-12' } });
   const user = userEvent.setup();
   render(<WorkItemStartAsks workItemMode="manual" asks={[handoffGate('build', fullAccess, 'codex_engine')]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1"
@@ -907,7 +925,7 @@ it.each([
 });
 
 it("sends a coordinator card's pick through the open hand-off it starts, with no ask_first", async () => {
-  host.readPermission.mockResolvedValue(claudeReading({ defaultMode: 'dontAsk' }));
+  host.readPermission.mockResolvedValue(claudeReading());
   const coordinator = handoffGate('answer', { ask_id: 'Coordinator proposal', summary: 'Coordinator proposal', opened_seq: 5, handoff: undefined });
   const asks = [
     { ...coordinator, proposal: { ...coordinator.proposal!, start_line: 'Answer it from the notes.', proposed_by_session_id: 'coord-1',
@@ -935,7 +953,7 @@ it("sends a coordinator card's pick through the open hand-off it starts, with no
    folder. A harness switch keeps the folder check, and Start sends the new
    pick with the folder's holder. */
 it('shows the permission line and the folder check on one Build card, and sends ask-first with the folder’s holder after a switch', async () => {
-  host.readPermission.mockResolvedValue(claudeReading({ defaultMode: 'dontAsk' }));
+  host.readPermission.mockResolvedValue(claudeReading());
   host.previewWorktree.mockResolvedValue({ kind: 'ok', value: { held_by: 'build-7', holder_session_id: 'build-session', holder_busy: false,
     holder_background: false, holder_state_since: null, uncommitted: [], ports: { PORT: 41020 } } });
   const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 'build-12' } });
@@ -967,7 +985,7 @@ it('shows the permission line and the folder check on one Build card, and sends 
    made for the hand-off's part, and the coordinator's card reads that
    folder's settings rather than the ones its own proposal names. */
 it("reads a coordinator card's setting in the folder of the hand-off it starts through", async () => {
-  host.readPermission.mockResolvedValue(claudeReading({ defaultMode: 'dontAsk' }));
+  host.readPermission.mockResolvedValue(claudeReading());
   const coordinator = handoffGate('build', { ask_id: 'Coordinator proposal', summary: 'Coordinator proposal', opened_seq: 5, handoff: undefined });
   const handoff = handoffGate('build', { ask_id: 'Hand-off', summary: 'Hand-off', opened_seq: 9,
     agent_folder: { path: '/work/alpha', base_ref: 'refs/heads/wi-12' } });
@@ -1197,12 +1215,8 @@ it.each([
     'Cowork couldn’t use .claude/settings.json, so the agent can’t start until you fix it.'],
   ['a local settings file Cowork can’t read', { unreadable: { scope: 'local', problem: 'unreadable' } },
     'Cowork couldn’t use .claude/settings.local.json, so the agent can’t start until you fix it.'],
-  ['a local settings file beside a user bypassPermissions', { defaultMode: 'bypassPermissions', unreadable: { scope: 'local', problem: 'not_json' } },
-    'Cowork couldn’t use .claude/settings.local.json, so the agent can’t start until you fix it.'],
-  ['a repository settings file beside a user dontAsk', { defaultMode: 'dontAsk', unreadable: { scope: 'project', problem: 'bad_shape' } },
-    'Cowork couldn’t use .claude/settings.json, so the agent can’t start until you fix it.'],
 ] as const)('keeps Build’s Start off, as a warning, with %s', async (_label, fields, line) => {
-  host.readPermission.mockResolvedValue(claudeReading(fields as Partial<ClaudePermissionReading>));
+  host.readPermission.mockResolvedValue(claudeReading(fields));
   host.previewWorktree.mockResolvedValue({ kind: 'ok', value: { held_by: null, holder_session_id: null, holder_busy: false,
     holder_background: false, holder_state_since: null, uncommitted: [], ports: {} } });
   const answer = vi.fn();
@@ -1231,16 +1245,13 @@ it("keeps a coordinator's routed Start off while the hand-off's folder has a set
   await expectNoStart(proposed, answer);
 });
 
-/* The line draws no row for a folder whose settings Cowork couldn't read,
-   since the go's --permission-mode outranks them, and Start stays on: the
-   launcher reads the worktree's own copy and the folder it makes. */
-it.each([
-  ['an ask that names no folder', { agent_folder: null }, {}],
-  ['a shared file Git couldn’t read at the base ref', {}, { sharedSettingsUnread: true }],
-] as const)('leaves Start on, with the line alone, for %s', async (_label, askFields, readingFields) => {
-  host.readPermission.mockResolvedValue(claudeReading(readingFields));
+/* The line draws no row for a folder the ask doesn't name, since the go's
+   --permission-mode outranks its settings, and Start stays on: the launcher
+   reads the folder it makes. */
+it('leaves Start on, with the line alone, for an ask that names no folder', async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
   const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 'answer-12' } });
-  render(<WorkItemStartAsks workItemMode="manual" asks={[handoffGate('answer', askFields)]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1" answer={answer} />);
+  render(<WorkItemStartAsks workItemMode="manual" asks={[handoffGate('answer', { agent_folder: null })]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1" answer={answer} />);
   await openDetails();
   checksTab();
   expect((await screen.findByText(permissionRow(claudeLine('Answer')))).closest('li')).not.toHaveAttribute('data-level');
@@ -1612,42 +1623,99 @@ it("answers a hand-off's Build on the user's own Codex with ask-first, sending t
     pick: { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false, ask_first: true } });
 });
 
-/* What a Build card shows of "Ask in the Inbox for this agent": the button's
-   state before any click, whether the line that says how the agent's asks
-   reach the Inbox shows after the cell's action, and whether Start's pick
-   carries ask_first. */
+/* What a card shows of "Ask in the Inbox for this agent" and of its
+   permission line: the button's state before any click, whether the line
+   that says how the agent's asks reach the Inbox shows after the cell's
+   action, the mode that line says a Claude Code agent starts in, and
+   whether Start's pick carries ask_first. */
 type AskFirstShown = 'pressed' | 'unpressed' | 'none';
 const ASK_FIRST_SHOWN: readonly AskFirstShown[] = ['pressed', 'unpressed', 'none'];
+
+/* The mode the line says a Claude Code agent starts in: Claude Code's
+   default mode or its auto mode, and null where it names neither, as on a
+   Codex or engine line, a line that names the user's own setting as another
+   mode, or no line. */
+type AskFirstStarts = 'default' | 'auto' | null;
+const ASK_FIRST_STARTS: readonly AskFirstStarts[] = ['default', 'auto', null];
 
 interface AskFirstView {
   shown: AskFirstShown;
   detail: boolean;
   sent: boolean;
+  starts: AskFirstStarts;
 }
+
+const ASK_FIRST_FIELDS = ['shown', 'detail', 'sent', 'starts'] as const satisfies readonly (keyof AskFirstView)[];
+
+/* 'card' is a hand-off's Start Build? card, and 'prepared' is Start work's
+   card on a work item the coordinator prepares (PreparedStartCard), which
+   opens on Claude Code. */
+const ASK_FIRST_SURFACES = ['card', 'prepared'] as const;
 
 interface AskFirstCell {
   id: string;
+  surface: typeof ASK_FIRST_SURFACES[number];
   harness: StartHarness;
   setting: string;
   action: 'none' | 'click';
   remembered?: 'off';
+  /* The work item's Mode, or null where the page doesn't know it. */
+  mode: WorkItemMode | null;
+  /* The model the hand-off's proposal or the kind's row names; null names none. */
+  model: string | null;
   expected: AskFirstView;
 }
 
+/* A cell as a cells file holds it. */
+interface RawAskFirstCell {
+  readonly id: string;
+  readonly surface: string;
+  readonly harness: string;
+  readonly setting: string;
+  readonly action: string;
+  readonly remembered?: string;
+  readonly mode: string | null;
+  readonly model: string | null;
+  readonly expected: { readonly shown: string; readonly detail: boolean; readonly sent: boolean; readonly starts: string | null };
+}
+
+/* What the base's settings read also sent for a Claude Code agent, which
+   this build's reading leaves out: the defaultMode the user's own files
+   set, null where none sets one, and where it came from. Each Claude Code
+   cell's reading carries them, so the base column shows the base's line for
+   the setting. This build reads none of them. */
+interface BaseClaudeSetting {
+  readonly defaultMode: string | null;
+  readonly source: 'builtin' | 'user';
+}
+
+/* The rest of the base's Claude Code reading, as the base's tests built it. */
+const BASE_CLAUDE_READING = {
+  refusedBypassFallback: false, notApplied: null, sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337',
+  settingsFile: '/Users/dev/.claude/settings.json',
+} as const;
+
+function settingReading(setting: BaseClaudeSetting, fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading {
+  return { ...BASE_CLAUDE_READING, ...setting, ...claudeReading(fields) };
+}
+
 /* Each card setting, by harness and setting: what the settings read answers,
-   and the ask's own fields. The engine reads no setting: its ask carries the
-   Code Project's mode, Ask for approval unless the fields say Full access.
-   Anton reads none either, and its Build card's ask carries a write approval
-   that holds every write, so the card draws no line on it. */
+   and the ask's own fields. 'auto_off' is a Claude Code settings file that
+   sets disableAutoMode and no defaultMode, which the base's read named as
+   Claude Code's default mode. The engine reads no setting: its ask carries
+   the Code Project's mode, Ask for approval unless the fields say Full
+   access. Anton reads none either, and its Build card's ask carries a write
+   approval that holds every write, so the card draws no line on it. */
 const ASK_FIRST_SETTINGS: Readonly<Record<string, { reading: ClaudePermissionReading | CodexPermissionReading | null; fields?: Partial<FactoryAsk> }>> = {
   'anton/none': { reading: null, fields: { anton_write_approval: { on: true, unchecked: 'all' } } },
-  'claude_code/builtin': { reading: claudeReading({ defaultMode: null, source: 'builtin' }) },
-  'claude_code/default': { reading: claudeReading({ defaultMode: 'default' }) },
-  'claude_code/acceptEdits': { reading: claudeReading({ defaultMode: 'acceptEdits' }) },
-  'claude_code/plan': { reading: claudeReading({ defaultMode: 'plan' }) },
-  'claude_code/auto': { reading: claudeReading({ defaultMode: 'auto' }) },
-  'claude_code/dontAsk': { reading: claudeReading({ defaultMode: 'dontAsk' }) },
-  'claude_code/bypassPermissions': { reading: claudeReading({ defaultMode: 'bypassPermissions' }) },
+  'claude_code/builtin': { reading: settingReading({ defaultMode: null, source: 'builtin' }) },
+  'claude_code/default': { reading: settingReading({ defaultMode: 'default', source: 'user' }) },
+  'claude_code/acceptEdits': { reading: settingReading({ defaultMode: 'acceptEdits', source: 'user' }) },
+  'claude_code/plan': { reading: settingReading({ defaultMode: 'plan', source: 'user' }) },
+  'claude_code/auto': { reading: settingReading({ defaultMode: 'auto', source: 'user' }) },
+  'claude_code/dontAsk': { reading: settingReading({ defaultMode: 'dontAsk', source: 'user' }) },
+  'claude_code/bypassPermissions': { reading: settingReading({ defaultMode: 'bypassPermissions', source: 'user' }) },
+  'claude_code/auto_off': { reading: settingReading({ defaultMode: 'default', source: 'builtin' }, { autoModeDisabled: true }) },
   'claude_code/unreadable_none': { reading: null },
   'codex_tab/asks': { reading: codexReading() },
   'codex_tab/skips': { reading: codexReading({ approvalPolicy: 'never' }) },
@@ -1655,120 +1723,267 @@ const ASK_FIRST_SETTINGS: Readonly<Record<string, { reading: ClaudePermissionRea
   'codex_engine/full_access': { reading: null, fields: fullAccess },
 };
 
-function askFirstCell(raw: (typeof askFirstFile.cells)[number]): AskFirstCell {
-  const remembered = 'remembered' in raw ? raw.remembered : undefined;
-  if (!(`${raw.harness}/${raw.setting}` in ASK_FIRST_SETTINGS) || (raw.action !== 'none' && raw.action !== 'click')
-    || (remembered !== undefined && remembered !== 'off')
-    || !ASK_FIRST_SHOWN.includes(raw.expected.shown as AskFirstShown)) throw new Error('Bad ask-first cell ' + raw.id);
+/* askFirstMatrix.json's card cells, which name no Mode or model: each
+   renders a Manual work item whose proposal names no model, and its line
+   names Claude Code's default mode exactly where it shows a Claude Code
+   agent's line. askFirstMatrix.modes.json holds the Mode axis. */
+function manualCell(raw: (typeof askFirstFile.cells)[number]): RawAskFirstCell {
+  return { ...raw, mode: 'manual', model: null,
+    expected: { ...raw.expected, starts: raw.harness === 'claude_code' && raw.expected.detail ? 'default' : null } };
+}
+
+function askFirstCell(raw: RawAskFirstCell): AskFirstCell {
+  const { expected } = raw;
+  if (!isOneOf(ASK_FIRST_SURFACES, raw.surface) || !isOneOf(START_HARNESSES, raw.harness) || !(`${raw.harness}/${raw.setting}` in ASK_FIRST_SETTINGS)
+    || (raw.surface === 'prepared' && raw.harness !== 'claude_code') || (raw.action !== 'none' && raw.action !== 'click')
+    || (raw.remembered !== undefined && raw.remembered !== 'off') || (raw.mode !== null && !isOneOf(WORK_ITEM_MODES, raw.mode))
+    || !isOneOf(ASK_FIRST_SHOWN, expected.shown) || !ASK_FIRST_STARTS.includes(expected.starts as AskFirstStarts)) {
+    throw new Error('Bad ask-first cell ' + raw.id);
+  }
   return raw as AskFirstCell;
 }
 
-/* The remembered Ask in the Inbox the base read from the sidecar's
-   claude-ask-first route, as a cell has it: off answers off there, and a
-   cell with none answers nothing. This build reads no such route, so the
-   answer reaches nothing, which the head column shows. */
-function answerRemembered(remembered: AskFirstCell['remembered']): { restore: () => void } {
+const askFirstCells: readonly AskFirstCell[] = [
+  ...askFirstFile.cells.filter(cell => cell.surface === 'card').map(manualCell),
+  ...askFirstModesFile.cells,
+].map(askFirstCell);
+
+const PREPARED_ITEM = '00000013-0000-4000-8000-000000000013';
+
+/* Start work's first start, open with no go, as the Start box leaves it
+   while the coordinator prepares a work item of no kind. */
+const preparedStart = ask('start-13', {
+  kind: 'next_agent', work_item_id: PREPARED_ITEM, opened_seq: 12, source: 'sidecar', handoff: null, agent_folder: { path: '/work/alpha', base_ref: 'main' },
+  proposal: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+    start_line: 'Start work on the work item.', proposed_by_session_id: null, proposed_by_name: null },
+});
+
+/* The row for a work item of no kind, as the sidecar's prefill read answers it, on `model`. */
+function preparedRow(model: string | null): ResolvedStartPrefill {
+  return { prefill: { harness: 'claude_code', launch_mode: 'own_login', model, effort: 'high', ultracode: false, mode: 'manual' },
+    prefill_source: 'kind_of_work_table' };
+}
+
+/* What the sidecar answers a cell's page through fetch: the remembered Ask
+   in the Inbox that the base read from the claude-ask-first route, where
+   off answers off and a cell with none answers nothing, and on Start work's
+   prepared card the kind's row, which names the cell's model. The base kept
+   the answer it read in rememberedAskFirst.ts, which each cell drops first,
+   so that every cell reads its own. This build has no such module and reads
+   no claude-ask-first route, so neither reaches anything, which the head
+   column shows. */
+async function answerSidecar(cell: AskFirstCell): Promise<{ restore: () => void }> {
+  const remembered = import.meta.glob<{ resetRememberedAskFirstForTests: () => void }>('./rememberedAskFirst.ts');
+  for (const load of Object.values(remembered)) (await load()).resetRememberedAskFirstForTests();
   const real = globalThis.fetch;
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    if (!url.endsWith('/factory/claude-ask-first')) return real(input, init);
-    return remembered === 'off'
-      ? new Response(JSON.stringify({ on: false }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-      : new Response('', { status: 404 });
+    if (url.endsWith('/factory/claude-ask-first')) return cell.remembered === 'off' ? json({ on: false }) : new Response('', { status: 404 });
+    if (cell.surface === 'prepared' && new URL(url).pathname.endsWith(FACTORY_START_PREFILL_PATH)) return json(preparedRow(cell.model));
+    return real(input, init);
   });
   return { restore: () => spy.mockRestore() };
 }
 
-const askFirstCells: readonly AskFirstCell[] = askFirstFile.cells.filter(cell => cell.surface === 'card').map(askFirstCell);
+/* The page's Mode, where the cell's page knows it. */
+function modeProps(cell: AskFirstCell): { workItemMode?: WorkItemMode } {
+  return cell.mode === null ? {} : { workItemMode: cell.mode };
+}
 
-/* Renders the cell's Build card, reads the button once the settings read has
-   answered, clicks it for a 'click' cell where the card shows it, and
-   presses Start. The detail line is found by its words, which all three
-   harnesses' lines share. */
-async function showAskFirstCell(cell: AskFirstCell): Promise<AskFirstView> {
-  const { reading, fields } = ASK_FIRST_SETTINGS[`${cell.harness}/${cell.setting}`];
-  host.readPermission.mockReset().mockResolvedValue(reading);
-  const remembered = answerRemembered(cell.remembered);
-  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: '00000012-0000-4000-8000-000000000012', sessionId: 'build-12' } });
-  const user = userEvent.setup();
-  render(<WorkItemStartAsks asks={[handoffGate('build', fields, cell.harness)]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1"
-    workItemMode="manual" answer={answer} />);
+/* Opens the cell's Build card, on the proposal's model, once its Start is
+   on and the settings read has answered, and gives its Start. */
+async function openAskFirstCard(cell: AskFirstCell, answer: AnswerAsk): Promise<HTMLElement> {
+  const gate = handoffGate('build', ASK_FIRST_SETTINGS[`${cell.harness}/${cell.setting}`].fields, cell.harness);
+  const proposed = { ...gate, proposal: { ...gate.proposal!, model: cell.model } };
+  render(<WorkItemStartAsks asks={[proposed]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1" {...modeProps(cell)}
+    answer={answer} />);
   await openDetails();
   checksTab();
   const start = screen.getByRole('button', { name: 'Start' });
   await waitFor(() => expect(start).toBeEnabled());
   if (cell.harness === 'claude_code' || cell.harness === 'codex_tab') await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-  /* Every cell shows its permission line, apart from a reading that answers
+  /* Every card shows its permission line, apart from a reading that answers
      nothing, so a cell with no button can't pass on a line that never drew. */
   expect(document.querySelector('[data-factory-permission]') !== null).toBe(cell.harness !== 'anton' && cell.setting !== 'unreadable_none');
-  const button = screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' });
-  const shown: AskFirstShown = !button ? 'none' : button.getAttribute('aria-pressed') === 'true' ? 'pressed' : 'unpressed';
-  if (cell.action === 'click' && button) await user.click(button);
-  /* How the agent's asks reach the Inbox: "for this agent only." under a
-     Codex tab's or the engine's pick, and "come to the Inbox." in a Claude
-     Code agent's line, which names Manual's default mode at head and the
-     pick's at the base. */
-  const detail = screen.queryAllByText(/for this agent only\.|so its permission asks come to the Inbox\./).length > 0;
-  await user.click(start);
-  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
-  const sent = answer.mock.calls[0][1].pick.ask_first === true;
-  cleanup();
-  remembered.restore();
-  return { shown, detail, sent };
+  return start;
 }
 
-/* Why a cell moved from the base column, captured at 145c0e155, the commit
-   before the work item's Mode set a Claude Code agent's permission mode.
-   `button_gone`: the card shows no Ask in the Inbox on Claude Code.
-   `ask_first_from_mode`: Start sends no ask_first on Claude Code, since the
-   go records the one the Mode sets. `mode_line`: the line names the mode
-   the Mode starts the agent in, where the base named it only while the pick
-   was on. Each reason names the fields it moves. */
+/* Opens Start work's prepared card, on the kind's row, once its Start is on
+   and the settings read has answered, and gives its Start. The card draws
+   its permission line only where it has something to say, so the cell's
+   `detail` tells whether it drew. */
+async function openPreparedCard(cell: AskFirstCell, answer: AnswerAsk): Promise<HTMLElement> {
+  render(<WorkItemStartAsks asks={[preparedStart]} workItemId={PREPARED_ITEM} storeKey="owner" projectId="p1" {...modeProps(cell)} answer={answer}
+    workItem={{ id: PREPARED_ITEM, project_id: 'p1', repositories: [], work_kind: null, suggestion: null }} />);
+  const card = await screen.findByRole('region', { name: 'Plan' });
+  const start = await within(card).findByRole('button', { name: /^Start (work|anyway)$/ });
+  await waitFor(() => expect(start).toBeEnabled());
+  await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  return start;
+}
+
+/* How the agent's asks reach the Inbox: "for this agent only." under a
+   Codex tab's or the engine's pick, and in a Claude Code agent's line,
+   "come to the Inbox." where it names default mode, as the base's did while
+   the pick was on, and "still ask in the Inbox." where it names auto mode. */
+const ASK_FIRST_DETAIL = /for this agent only\.|so its permission asks come to the Inbox\.|Linear, GitHub and push still ask in the Inbox\./;
+/* The words a Claude Code line names its agent's start mode in: "Claude
+   Code's default mode" or "Claude Code's auto mode", and the base's "<mode>
+   mode, from your Claude Code settings" with the pick off. */
+const ASK_FIRST_STARTS_LINE = /starts in (?:Claude Code’s )?(default|auto) mode/;
+
+function startsShown(): AskFirstStarts {
+  const text = [...document.querySelectorAll('[data-factory-permission]')].map(line => line.textContent).join('\n');
+  const named = ASK_FIRST_STARTS_LINE.exec(text)?.[1];
+  return named === 'default' || named === 'auto' ? named : null;
+}
+
+/* Renders the cell's card, reads the button once the settings read has
+   answered, clicks it for a 'click' cell where the card shows it, reads the
+   line, and presses Start. */
+async function showAskFirstCell(cell: AskFirstCell): Promise<AskFirstView> {
+  host.readPermission.mockReset().mockResolvedValue(ASK_FIRST_SETTINGS[`${cell.harness}/${cell.setting}`].reading);
+  const sidecar = await answerSidecar(cell);
+  const workItemId = cell.surface === 'card' ? '00000012-0000-4000-8000-000000000012' : PREPARED_ITEM;
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId, sessionId: 'agent-1' } });
+  const user = userEvent.setup();
+  try {
+    const start = cell.surface === 'card' ? await openAskFirstCard(cell, answer) : await openPreparedCard(cell, answer);
+    const button = screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' });
+    const shown: AskFirstShown = !button ? 'none' : button.getAttribute('aria-pressed') === 'true' ? 'pressed' : 'unpressed';
+    if (cell.action === 'click' && button) await user.click(button);
+    const detail = screen.queryAllByText(ASK_FIRST_DETAIL).length > 0;
+    const starts = startsShown();
+    await user.click(start);
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    return { shown, detail, sent: answer.mock.calls[0][1].pick.ask_first === true, starts };
+  } finally {
+    cleanup();
+    sidecar.restore();
+  }
+}
+
+/* A column as an export's run captured it: the commit, the name of the
+   folder that held the export, which shows the run read the export the
+   column names, and each cell's view. */
+interface AskFirstColumn {
+  readonly commit: string;
+  readonly tree: string;
+  readonly cells: Readonly<Record<string, AskFirstView>>;
+}
+
+/* The base column, captured in an export of 3b8ac1177: factory-m0 as this
+   branch merges it, before the work item's Mode set a Claude Code agent's
+   permission mode. */
+const ASK_FIRST_BASE_COLUMN = 'askFirstMatrix.base-3b8ac1177.json';
+/* The head column, captured the same way in an export of the pushed commit
+   after the last one that changes the rule, and kept beside the base's.
+   Null until that capture lands, which skips its check. */
+const ASK_FIRST_HEAD_COLUMN: string | null = null;
+
+function isAskFirstView(value: unknown): value is AskFirstView {
+  if (typeof value !== 'object' || value === null) return false;
+  const view: Record<string, unknown> = { ...value };
+  return Object.keys(view).length === ASK_FIRST_FIELDS.length && isOneOf(ASK_FIRST_SHOWN, view.shown) && typeof view.detail === 'boolean'
+    && typeof view.sent === 'boolean' && ASK_FIRST_STARTS.includes(view.starts as AskFirstStarts);
+}
+
+/* The column in `file`, beside this test. The file's name gives the commit
+   it was captured at, in an export whose folder is named desk-base-<commit>
+   or desk-head-<commit>, and the column must name both. */
+function readAskFirstColumn(file: string): AskFirstColumn {
+  const named = /^askFirstMatrix\.(base|head)-([0-9a-f]{7,40})\.json$/.exec(file);
+  if (!named) throw new Error('Bad ask-first column name ' + file);
+  const column: { commit?: unknown; tree?: unknown; cells?: unknown } = JSON.parse(readFileSync(join(__dirname, file), 'utf8'));
+  const { commit, tree, cells } = column;
+  if (typeof commit !== 'string' || typeof tree !== 'string' || typeof cells !== 'object' || cells === null
+    || !Object.values(cells).every(isAskFirstView)) throw new Error('Bad ask-first column ' + file);
+  expect([commit, tree]).toEqual([named[2], `desk-${named[1]}-${named[2]}`]);
+  return { commit, tree, cells: cells as Record<string, AskFirstView> };
+}
+
+/* With ASK_FIRST_MATRIX_OUT set, the test writes what this build shows to
+   that path plus .card.json instead, as a column under the commit
+   ASK_FIRST_MATRIX_COMMIT names and the name of the folder that holds this
+   checkout. That is how each column is captured. */
+function writeAskFirstColumn(out: string, cells: Record<string, AskFirstView>) {
+  const commit = process.env.ASK_FIRST_MATRIX_COMMIT;
+  if (!commit) throw new Error('ASK_FIRST_MATRIX_COMMIT names no commit');
+  const tree = basename(resolve(__dirname, '../../../../..'));
+  writeFileSync(out + '.card.json', JSON.stringify({ commit, tree, cells }, null, 2) + '\n');
+}
+
+/* Why a cell moved from the base column, and the values each reason moves a
+   field to. `button_gone`: a Claude Code agent's card shows no Ask in the
+   Inbox. `ask_first_from_mode`: a Claude Code Start sends no ask_first,
+   since the go records the one the Mode sets. `mode_line`: where the page
+   knows the Mode, a Claude Code agent's line names the mode the Mode starts
+   it in, where the base named the pick's or the user's own setting, or, on
+   the prepared card, drew no line. `no_mode`: where the page doesn't know
+   the Mode, a Claude Code agent's line names no mode. */
+type AskFirstMoves = { readonly [F in keyof AskFirstView]?: readonly AskFirstView[F][] };
 const ASK_FIRST_REASONS = {
-  button_gone: ['shown'],
-  ask_first_from_mode: ['sent'],
-  mode_line: ['detail'],
-} as const satisfies Record<string, readonly (keyof AskFirstView)[]>;
+  button_gone: { shown: ['none'] },
+  ask_first_from_mode: { sent: [false] },
+  mode_line: { detail: [true], starts: ['default', 'auto'] },
+  no_mode: { detail: [false], starts: [null] },
+} as const satisfies Record<string, AskFirstMoves>;
 type AskFirstReason = keyof typeof ASK_FIRST_REASONS;
 
-function askFirstReasons(cell: { harness: string; surface: string }): readonly AskFirstReason[] {
+function askFirstReasons(cell: AskFirstCell): readonly AskFirstReason[] {
   if (cell.harness !== 'claude_code') return [];
-  return cell.surface === 'card' ? ['button_gone', 'ask_first_from_mode', 'mode_line'] : ['ask_first_from_mode'];
+  return ['button_gone', 'ask_first_from_mode', cell.mode === null ? 'no_mode' : 'mode_line'];
 }
 
 /* The fields a cell moved on, from the base column to this build. */
 function movedFields(base: AskFirstView, seen: AskFirstView): (keyof AskFirstView)[] {
-  return (['shown', 'detail', 'sent'] as const).filter(field => base[field] !== seen[field]);
+  return ASK_FIRST_FIELDS.filter(field => base[field] !== seen[field]);
 }
 
-/* The both-ways check against the base column: no Claude Code card shows
-   Ask in the Inbox or sends ask_first, every Codex tab, engine and Anton
-   cell shows and sends what the base did, and each moved field has a reason
-   that names it. With ASK_FIRST_MATRIX_OUT set, the test writes what this
-   build shows to that path plus .card.json instead, which is how the base
-   column was captured. */
-it('shows no Ask in the Inbox on a Claude Code card and sends no ask_first, and moves no Codex tab, engine or Anton cell from the base', async () => {
+/* Whether `reason` moves `field` to the value this build shows. */
+function explains(reason: AskFirstReason, field: keyof AskFirstView, seen: AskFirstView): boolean {
+  const moves: AskFirstMoves = ASK_FIRST_REASONS[reason];
+  const values: readonly unknown[] | undefined = moves[field];
+  return values?.includes(seen[field]) === true;
+}
+
+/* The both-ways check against the base column. No Claude Code card shows
+   Ask in the Inbox or sends ask_first, and a Claude Code agent's line names
+   auto mode only in Auto. Every Codex tab, engine and Anton cell shows and
+   sends what the base did, in either Mode, and each moved field has a
+   reason that moves it to the value it shows. */
+it('names the Mode on each Claude Code card with no Ask in the Inbox or ask_first, and moves no Codex tab, engine or Anton cell from the base', async () => {
   const seen: Record<string, AskFirstView> = {};
   for (const cell of askFirstCells) seen[cell.id] = await showAskFirstCell(cell);
   const out = process.env.ASK_FIRST_MATRIX_OUT;
   if (out) {
-    writeFileSync(out + '.card.json', JSON.stringify(seen, null, 2) + '\n');
+    writeAskFirstColumn(out, seen);
     return;
   }
+  const ids = askFirstCells.map(cell => cell.id);
+  expect(new Set(ids).size).toBe(ids.length);
   expect(new Set(askFirstCells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
   expect(seen).toEqual(Object.fromEntries(askFirstCells.map(cell => [cell.id, cell.expected])));
-  const base: Record<string, AskFirstView> = askFirstBase as Record<string, AskFirstView>;
-  expect(askFirstCells.filter(cell => !(cell.id in base)).map(cell => cell.id)).toEqual([]);
+  const base = readAskFirstColumn(ASK_FIRST_BASE_COLUMN).cells;
+  expect(Object.keys(base).sort()).toEqual([...ids].sort());
   const claude = askFirstCells.filter(cell => cell.harness === 'claude_code');
   expect(claude.filter(cell => seen[cell.id].shown !== 'none' || seen[cell.id].sent).map(cell => cell.id)).toEqual([]);
+  expect(claude.filter(cell => seen[cell.id].starts === 'auto' && (cell.mode !== 'auto' || cell.setting === 'auto_off')).map(cell => cell.id)).toEqual([]);
   const unexplained = askFirstCells.flatMap(cell => movedFields(base[cell.id], seen[cell.id])
-    .filter(field => !askFirstReasons({ ...cell, surface: 'card' }).some(reason => (ASK_FIRST_REASONS[reason] as readonly string[]).includes(field)))
+    .filter(field => !askFirstReasons(cell).some(reason => explains(reason, field, seen[cell.id])))
     .map(field => `${cell.id}: ${field}`));
   expect(unexplained).toEqual([]);
   const others = askFirstCells.filter(cell => cell.harness !== 'claude_code');
   expect(Object.fromEntries(others.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(others.map(cell => [cell.id, base[cell.id]])));
-}, 90_000);
+}, 120_000);
+
+it.skipIf(ASK_FIRST_HEAD_COLUMN === null)('shows in the head column, captured at its commit, what each ask-first cell expects', () => {
+  if (ASK_FIRST_HEAD_COLUMN === null) throw new Error('No head column is named');
+  expect(readAskFirstColumn(ASK_FIRST_HEAD_COLUMN).cells).toEqual(Object.fromEntries(askFirstCells.map(cell => [cell.id, cell.expected])));
+});
 
 /* An answer records its go a moment before the launch takes a session. The
    page's read in that moment finds the go approved with no session, so the

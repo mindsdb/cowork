@@ -1,9 +1,9 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
-  ANTON_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
-  WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
+  ANTON_REOPEN_REASONS, EDIT_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
+  WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr, type EditReopenReason,
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type KeptAction,
-  type KeptCut, type KeptDismiss, type LinearWriteKind, type MemoryLevel, type PlanRestart, type SendRecordReason,
+  type KeptCut, type KeptDismiss, type LinearWriteKind, type MemoryLevel, type PlanRestart, type RepositoryAddRequest, type SendRecordReason,
   type ProposalLaunchMode, type StandardKind, type StartHarness, type StartOwnPicks, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -17,7 +17,8 @@ import type { SuggestedPick } from '../start/suggestedPick';
 
 /** The card's fields from the sidecar's open_asks projection. */
 export type AskKind = 'permission' | 'question' | 'plan_review' | 'next_agent' | 'sign_off'
-  | 'reaches_people' | 'rule_proposal' | 'work_item_change' | 'memory_change' | 'session_close' | 'kept_ask' | CoordinatorLifecycleKind;
+  | 'reaches_people' | 'repository_add' | 'rule_proposal' | 'work_item_change' | 'memory_change' | 'session_close' | 'kept_ask'
+  | CoordinatorLifecycleKind;
 export type AskState = 'open' | 'answered' | 'answered_in_tab' | 'withdrawn' | 'expired';
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
  * TerminalReason. Why an open ask still needs the agent's Terminal.
@@ -43,13 +44,15 @@ export type ReplaceReason = typeof REPLACE_REASONS[number];
  * stays paired with the launch failures desktop main posts), an unused
  * "Codex · MindsHub" go whose Code Project's permission mode changed after
  * the ask showed it, or an unused go Auto recorded whose harness came to run
- * on the person's own sign-in or provider key (`own_login_changed`, one of
- * cowork-server's NotStartedReason in cowork/factory/auto_mode.py). The
+ * on the person's own sign-in or provider key (`own_login_changed`), or an
+ * unused Claude Code go whose work item's Mode gives another permission mode
+ * than the go recorded (`work_item_mode_changed`), both cowork-server's
+ * NotStartedReason in cowork/factory/auto_mode.py. The
  * sidecar sends the reason as free text and reopens an ask for other reasons
  * too, which the card doesn't name, Anton's refusals of an unused go among
  * them (ANTON_REOPEN_REASONS): the card shows the launch's own refusal for
  * those. */
-export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'own_login_changed', 'mindshub_cost_records_pending'] as const;
+export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'own_login_changed', 'work_item_mode_changed', 'mindshub_cost_records_pending'] as const;
 export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
 /** The sidecar reopened a first start with no go on the work item's new kind
  * (`reopen_for_kind` in cowork-server's cowork/factory/first_start.py). The
@@ -60,8 +63,8 @@ export { KIND_CHANGED_REOPEN };
  * doesn't know: the ask still reads as reopened, and no card names why. */
 export const OTHER_REOPEN_REASON = 'other';
 /** Why the sidecar reopened an ask, as the window reads `launch_failure_reason`. */
-export type LaunchReopenReason = AskReopenReason | AntonReopenReason | typeof KIND_CHANGED_REOPEN | typeof OTHER_REOPEN_REASON;
-const KNOWN_REOPEN_REASONS: readonly LaunchReopenReason[] = [...ASK_REOPEN_REASONS, ...ANTON_REOPEN_REASONS, KIND_CHANGED_REOPEN];
+export type LaunchReopenReason = AskReopenReason | AntonReopenReason | EditReopenReason | typeof OTHER_REOPEN_REASON;
+const KNOWN_REOPEN_REASONS: readonly LaunchReopenReason[] = [...ASK_REOPEN_REASONS, ...ANTON_REOPEN_REASONS, ...EDIT_REOPEN_REASONS];
 
 /** The ask's `launch_failure_reason` as the window reads it: null for none,
  * a reason this build names, or `other` for any other text. A value that
@@ -369,6 +372,9 @@ export interface FactoryAsk {
   draft_pr?: DraftPr | null;
   /** A Linear ask's ticket, sub-issues or update; missing on every other ask. */
   linear_write?: LinearWrite | null;
+  /** The repository a running agent asks to add to its work item
+   * (isRepositoryAddAsk); missing on every other ask. */
+  repository_add?: RepositoryAddRequest | null;
   messages_unchecked?: boolean;
   rule_publication_pending?: boolean;
   answered_at?: string | null;
@@ -725,6 +731,30 @@ export function parseDraftPr(value: unknown): DraftPr | null {
   return draft;
 }
 
+/** A running agent's ask to add one of the Project's repositories to its
+ * work item: the agent waits on Allow or Deny. */
+export type RepositoryAddAsk = FactoryAsk & { kind: 'repository_add'; repository_add: RepositoryAddRequest };
+
+export function isRepositoryAddAsk(ask: FactoryAsk): ask is RepositoryAddAsk {
+  return ask.kind === 'repository_add' && ask.repository_add != null;
+}
+
+/** A sidecar ask's `repository_add`, read with its `kind`: the request on a
+ * `repository_add` ask, and null on any other. A `repository_add` ask
+ * without its request, a request of another shape, or a request on another
+ * kind throws MalformedBody, so a contract drift shows as a load error, never
+ * as a row whose Allow adds a repository it doesn't name. The reason may be
+ * empty, and the row then draws no reason line. */
+export function parseRepositoryAdd(kind: unknown, value: unknown): RepositoryAddRequest | null {
+  if (kind !== 'repository_add') {
+    if (value != null) throw new MalformedBody();
+    return null;
+  }
+  const row = record(value);
+  if (typeof row.reason !== 'string') throw new MalformedBody();
+  return { resource_id: text(row.resource_id), name: text(row.name), repo: text(row.repo), reason: row.reason };
+}
+
 /** A proposal for Claude Code. */
 export type ClaudeAskProposal = Extract<AskProposal, { harness: 'claude_code' }>;
 
@@ -986,7 +1016,7 @@ export function isEndedCard(ask: FactoryAsk): boolean {
 
 export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
-    || Boolean(agentProposal(ask)) || isExternalWriteAsk(ask);
+    || Boolean(agentProposal(ask)) || isExternalWriteAsk(ask) || isRepositoryAddAsk(ask);
 }
 
 export function isOpenMemoryChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {
@@ -1159,9 +1189,14 @@ export type PermissionAnswer = { decision: 'allow_once' | LastingAllow } | { dec
  * refuses send_back and a note on a draft PR ask. */
 export interface DraftPrAnswer { decision: 'allow_once' | 'deny' }
 
+/** A repository_add ask's answer: Allow (`allow_once`) adds the repository
+ * to the work item and gives the agent a folder there, and Deny tells the
+ * agent no. It carries no rule and no note. */
+export interface RepositoryAddAnswer { decision: 'allow_once' | 'deny' }
+
 /** What the Factory's answer route takes. */
 export type FactoryAnswerBody = PermissionAnswer
-  | DraftPrAnswer | ({ decision: 'allow_once' } & LinearTicketDraft)
+  | DraftPrAnswer | RepositoryAddAnswer | ({ decision: 'allow_once' } & LinearTicketDraft)
   | QuestionAnswer | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }

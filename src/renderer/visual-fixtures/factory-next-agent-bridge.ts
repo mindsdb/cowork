@@ -3,9 +3,9 @@
    in the desktop app: hosted Claude Code is on, the checks pass and the
    worktree is free. With ?layers (D-NextMore-Line-eng5314's state) the
    branch is feat/add-retry-sync-job, the worktree holds the ports WEB_PORT
-   41020 and API_PORT 41021, and the user's Claude Code settings set
-   dontAsk, so the card shows its permission line and the dontAsk warning.
-   Nothing here launches a process. */
+   41020 and API_PORT 41021, and the user's Claude Code settings read, so
+   the card's permission line names the mode the work item's Mode starts the
+   agent in. Nothing here launches a process. */
 
 import type { BranchTarget } from '../../shared/factory-branch';
 import type { ClaudePermissionReading } from '../../shared/factory-permission';
@@ -16,10 +16,8 @@ const FREE_WORKTREE = { kind: 'ok', value: {
   held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null, uncommitted: [],
   ports: layers ? { WEB_PORT: 41020, API_PORT: 41021 } : {},
 } };
-const DONT_ASK: ClaudePermissionReading = {
-  harness: 'claude_code', defaultMode: 'dontAsk', source: 'user', refusedBypassFallback: false, notApplied: null, unreadable: null,
-  sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: '/Users/alex/.claude/settings.json',
-  autoModeDisabled: false, configDirFromEnv: false,
+const SETTINGS_READ: ClaudePermissionReading = {
+  harness: 'claude_code', unreadable: null, autoModeDisabled: false, configDirFromEnv: false,
 };
 /* The branch the check proposes: D-NextMore-Line-eng5314's with ?layers. */
 const syncJobBranch = layers ? 'feat/add-retry-sync-job' : SYNC_JOB_BRANCH;
@@ -31,7 +29,7 @@ Object.assign(window, { antontron: {
     readMemory: async () => null,
     preflight: async () => [],
     heldSetup: async () => null,
-    readPermission: async () => (layers ? DONT_ASK : null),
+    readPermission: async () => (layers ? SETTINGS_READ : null),
     /* The branch the check proposes for the sample's work item. */
     checkBranch: async ({ workItemId }: BranchTarget) => ({ ok: true, check: {
       name: workItemId === SYNC_JOB_ID ? syncJobBranch : LOGIN_TEST_BRANCH, own: false, refusal: null, startable: true,

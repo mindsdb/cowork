@@ -20,10 +20,10 @@ import { readPage, type PageDetail } from '../library/pages';
 import { agent, snapshot, workItem } from '../inbox/inboxFixtures';
 import { buildEntries } from '../inbox/inboxModel';
 import { InboxEntriesProvider } from '../inbox/inboxSnapshot';
-import type { WorkItem } from '../workItems';
+import type { WorkItemWithoutRepositories } from '../workItems';
 import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
 import {
-  createStartWorkItem, MindsHubCostRecordsPending, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused,
+  createStartWorkItem, MindsHubCostRecordsPending, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused, StartModeChanged,
 } from './startRequest';
 import { useStartPrefill } from './useStartPrefill';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
@@ -41,7 +41,7 @@ import type { FactoryStartReceipt } from '../../../../shared/factory-contract';
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import { ToastProvider } from '../../components/ui/Toast';
 import askFirstFile from './askFirstMatrix.json';
-import askFirstBase from './askFirstMatrix.base-145c0e155.json';
+import askFirstBase from './askFirstMatrix.start_box.base-3b8ac1177.json';
 
 const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), heldSetup: vi.fn(), onOpened: vi.fn(() => () => {}), agents: vi.fn(async (): Promise<{ sessionId: string; running: boolean }[]> => []),
@@ -519,7 +519,7 @@ describe('Factory Start', () => {
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: alpha.id, text: title, work_kind: 'small_fix',
-      pick: { model: null, effort: null, ultracode: false }, opening: harnessDefault, memory_level: 'warning',
+      pick: { model: null, effort: null, ultracode: false }, opening: harnessDefault, memory_level: 'warning', shown_mode: 'manual',
     }, expect.any(AbortSignal), 'alpha');
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
@@ -844,19 +844,20 @@ describe('Factory Start', () => {
   });
 
   /* Plan writes no code, so its Start box reads no setting, even where
-     the user's Claude Code denies every ask or the Project runs on Full access. */
+     the user's settings file is unusable or the Project runs on Full access. */
   it.each([
     ['Claude Code', harnessDefault, 'Small fix'],
     ['the engine', testsRow, 'Tests'],
   ] as const)('shows no permission line and no warning for Start work on %s', async (_, opening, kind) => {
-    host.readPermission.mockResolvedValue({ harness: 'claude_code', defaultMode: 'dontAsk', source: 'user', refusedBypassFallback: false,
-      notApplied: null, unreadable: null, claudeVersion: '2.1.337', settingsFile: '/Users/dev/.claude/settings.json', autoModeDisabled: false, configDirFromEnv: false });
+    host.readPermission.mockResolvedValue({
+      harness: 'claude_code', unreadable: { scope: 'user', problem: 'not_json' }, autoModeDisabled: false, configDirFromEnv: false,
+    });
     fetchProject.mockResolvedValue({ resources: [{ kind: 'repository', local_path: '/work/project' }], permission_mode: 'full_access' });
     vi.mocked(readStartPrefill).mockResolvedValue(opening);
     const { container } = render(<FactoryStartBox {...props} />);
     await fill('Test the renderer', kind);
     expect(container.querySelector('[data-factory-permission]')).toBeNull();
-    expect(screen.queryByText(/Permissions:|Inbox gets no|runs without|dontAsk/)).toBeNull();
+    expect(screen.queryByText(/Permissions:|Inbox gets no|runs without|couldn’t use/)).toBeNull();
     expect(host.readPermission).not.toHaveBeenCalled();
   });
 
@@ -1707,7 +1708,7 @@ describe('A Start with no kind', () => {
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: alpha.id, text: 'Fix the export', work_kind: null,
-      pick: { model: null, effort: null, ultracode: false }, opening: userDefault, memory_level: 'warning',
+      pick: { model: null, effort: null, ultracode: false }, opening: userDefault, memory_level: 'warning', shown_mode: 'manual',
     }, expect.any(AbortSignal), 'alpha');
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
@@ -2067,7 +2068,7 @@ describe('Ask first', () => {
      Start box shows no permission line, so no Ask in the Inbox button and no
      line that says how the agent's asks reach the Inbox, and its request's
      pick carries no ask_first on any harness. The check runs both ways
-     against the base column, captured at 145c0e155: a Claude Code start
+     against the base column, captured at 3b8ac1177: a Claude Code start
      moves on `sent` alone, where the Mode now sets ask_first at the go, and
      a Codex tab, engine or Anton start sends what the base did. With
      ASK_FIRST_MATRIX_OUT set, the test writes what this build shows to that
@@ -2194,7 +2195,7 @@ describe('Update it with an agent', () => {
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: beta.id, text: target.address, work_kind: 'docs',
       pick: { model: null, effort: null, ultracode: false }, opening: harnessDefault, memory_level: 'warning',
-      update_page_id: pageId,
+      update_page_id: pageId, shown_mode: 'manual',
     }, expect.any(AbortSignal), 'beta');
   });
 
@@ -2503,7 +2504,7 @@ describe('A to-do’s Start', () => {
 
   /* Asks for the to-do's Start, as Capture's Start work or S does, and lets
      the note's read and the draft's seeding answer. */
-  async function startTodo(item: WorkItem = todo) {
+  async function startTodo(item: WorkItemWithoutRepositories = todo) {
     await act(async () => {
       requestTodoStart(item);
       await new Promise(resolve => { setTimeout(resolve, 0); });
@@ -3739,19 +3740,62 @@ describe('The Mode pill', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({ work_kind: workKind, opening, mode });
+    expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).not.toHaveProperty('shown_mode');
   });
 
-  /* A mode the user never picked is no choice: the sidecar gives the work
-     item its kind's mode, the one the pill showed. */
-  it('sends no mode when the user picked none', async () => {
+  /* A mode the user never picked is no choice: the sidecar starts the work
+     item in the project's mode, and the request names the one the pill
+     showed so the sidecar can refuse a Start whose mode changed since. */
+  it('sends the mode the pill shows as shown_mode, and no mode, when the user picked none', async () => {
     render(<FactoryStartBox {...props} />);
     await fill('Add tests for the retry in the sync job', 'Tests');
     await waitFor(() => expect(modePill()).toHaveTextContent(/^Mode: Auto$/));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     const request = vi.mocked(createStartWorkItem).mock.calls[0][0];
-    expect(request).toMatchObject({ work_kind: 'tests', opening: testsAuto });
+    expect(request).toMatchObject({ work_kind: 'tests', opening: testsAuto, shown_mode: 'auto' });
     expect(request).not.toHaveProperty('mode');
+  });
+
+  /* A pick in another Start box of the project, which this box hasn't read
+     yet, changed the mode the project's next work item starts in, so the
+     sidecar refuses the Start and makes nothing. The box shows the new mode
+     and asks for another click, which sends a new request with it. */
+  it.each([
+    { name: 'its first click', lost: false },
+    { name: 'a click that sends again a request whose reply was lost', lost: true },
+  ])("reads the project's mode again and starts nothing when the sidecar refuses $name for a changed mode", async ({ lost }) => {
+    let remembered: WorkItemMode = 'manual';
+    vi.mocked(readStartPrefill).mockImplementation(async () => ({ ...harnessDefault, prefill: { ...harnessDefault.prefill, mode: remembered } }));
+    if (lost) vi.mocked(createStartWorkItem).mockRejectedValueOnce(new Error('Lost response'));
+    vi.mocked(createStartWorkItem).mockImplementationOnce(async () => {
+      remembered = 'auto';
+      throw new StartModeChanged();
+    });
+    render(<FactoryStartBox {...props} />);
+    await fill('Retry the sync job');
+    expect(modePill()).toHaveTextContent(/^Mode: Manual$/);
+    fireEvent.click(start());
+    if (lost) {
+      await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
+      await waitFor(() => expectTurnedOn(start()));
+      fireEvent.click(start());
+    }
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('startBox.errors.modeChanged'));
+    await waitFor(() => expect(modePill()).toHaveTextContent(/^Mode: Auto$/));
+    expect(host.launch).not.toHaveBeenCalled();
+    expect(description()).toHaveValue('Retry the sync job');
+    expect(description()).toBeEnabled();
+    const refused = vi.mocked(createStartWorkItem).mock.lastCall![0];
+    expect(refused).toMatchObject({ shown_mode: 'manual' });
+
+    await waitFor(() => expectTurnedOn(start()));
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    const sent = vi.mocked(createStartWorkItem).mock.lastCall![0];
+    expect(sent).toMatchObject({ shown_mode: 'auto' });
+    expect(sent).not.toHaveProperty('mode');
+    expect(sent.request_id).not.toBe(refused.request_id);
   });
 
   /* The Welcome panel's Start box and Start work's stay mounted while their
@@ -3771,7 +3815,7 @@ describe('The Mode pill', () => {
       return receipt;
     });
     function OtherStartBox() {
-      const { opening } = useStartPrefill(alpha.id, 'docs', 'claude_code');
+      const { opening } = useStartPrefill(alpha.id, 'docs', 'claude_code', { followsModePicks: true });
       return <output aria-label="Other Start box">{opening?.prefill.mode ?? 'unread'}</output>;
     }
     render(<><FactoryStartBox {...props} /><OtherStartBox /></>);

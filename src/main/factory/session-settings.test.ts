@@ -23,7 +23,9 @@ import {
   checkExtraFolders,
   folderReachesAgentConfig,
   hookCommand,
+  launchEditRules,
   memoryFolderReachesConfig,
+  NO_AGENT_FOLDERS,
   NO_EDIT_RULES,
   RULE_PATH_SPECIALS,
   readFolderRule,
@@ -325,6 +327,75 @@ describe.skipIf(process.platform === 'win32')('worktreeEditRules', () => {
       mkdirSync(join(root, 'real'));
       symlinkSync(join(root, 'real'), join(root, 'link'));
       expect((await worktreeEditRules([join(root, 'link')])).allow).toEqual([`Edit(/${realpathSync(join(root, 'real'))}/**)`]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+/* Folders and the path their ask rules name in auto mode: the folder itself
+   when an allow rule could name it, else the nearest folder above it that
+   one could, with `**` for the names below it, so an ask never covers less
+   than its folder. */
+const ASK_VECTORS: readonly (readonly [string, string])[] = [
+  ['/vectors/wt/cowork', '//vectors/wt/cowork'],
+  ['/vectors/wt/a b', '//vectors/wt/a b'],
+  ['/vectors/wt/x/../y', '//vectors/wt/y'],
+  ['/vectors/wt/a(b)', '//vectors/wt/**'],
+  ['/vectors/wt/a#b/c', '//vectors/wt/**'],
+  ['/vectors/My (old)/notes', '//vectors/**'],
+  ['/vectors/wt/a\nb', '//vectors/wt/**'],
+  ['/vectors/trailing /wt', '//vectors/**'],
+  ['/(x)/wt', '//**'],
+  ['/', '//**'],
+  ['relative/wt', '//**'],
+];
+
+describe.skipIf(process.platform === 'win32')('launchEditRules', () => {
+  const carveOuts = (path: string) => CARVE_OUTS.map((carveOut) => `Edit(${path}/${carveOut})`);
+
+  it('asks before each carve-out inside a folder Cowork made, with no allow', async () => {
+    const rules = await launchEditRules({ approvedWorktrees: [], autoMode: { made: ['/vectors/wt/cowork'], inPlace: [] } });
+    expect(rules).toEqual({ allow: [], ask: CARVE_OUT_VECTOR.map((rule) => `Edit(${rule})`) });
+  });
+
+  it('asks before every edit inside each folder the agent works in in place', async () => {
+    const rules = await launchEditRules({
+      approvedWorktrees: [], autoMode: { made: [], inPlace: ['/vectors/projects/alpha', '/vectors/notes/alpha'] },
+    });
+    expect(rules).toEqual({ allow: [], ask: ['Edit(//vectors/projects/alpha/**)', 'Edit(//vectors/notes/alpha/**)'] });
+  });
+
+  it.each(ASK_VECTORS)('names %j by %s in its asks, never by less than the folder', async (folder, path) => {
+    const made = await launchEditRules({ approvedWorktrees: [], autoMode: { made: [folder], inPlace: [] } });
+    expect(made).toEqual({ allow: [], ask: carveOuts(path) });
+    const inPlace = await launchEditRules({ approvedWorktrees: [], autoMode: { made: [], inPlace: [folder] } });
+    expect(inPlace).toEqual({ allow: [], ask: [`Edit(${path}/**)`] });
+  });
+
+  it('writes each carve-out once beside an approved writer’s worktree edit rules', async () => {
+    const rules = await launchEditRules({
+      approvedWorktrees: ['/vectors/wt/cowork'], autoMode: { made: ['/vectors/wt/cowork', '/vectors/wt/other'], inPlace: [] },
+    });
+    expect(rules).toEqual({
+      allow: ['Edit(//vectors/wt/cowork/**)'],
+      ask: [...CARVE_OUT_VECTOR.map((rule) => `Edit(${rule})`), ...carveOuts('//vectors/wt/other')],
+    });
+  });
+
+  it('writes only the approved writer’s rules for an agent that may not run in auto mode', async () => {
+    const approved = ['/vectors/wt/cowork'];
+    expect(await launchEditRules({ approvedWorktrees: approved, autoMode: NO_AGENT_FOLDERS })).toEqual(await worktreeEditRules(approved));
+    expect(await launchEditRules({ approvedWorktrees: [], autoMode: NO_AGENT_FOLDERS })).toEqual(NO_EDIT_RULES);
+  });
+
+  it('names a linked in-place folder by its real folder, so the ask covers what the agent edits', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'edit-asks-'));
+    try {
+      mkdirSync(join(root, 'real'));
+      symlinkSync(join(root, 'real'), join(root, 'link'));
+      const rules = await launchEditRules({ approvedWorktrees: [], autoMode: { made: [], inPlace: [join(root, 'link')] } });
+      expect(rules.ask).toEqual([`Edit(/${realpathSync(join(root, 'real'))}/**)`]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

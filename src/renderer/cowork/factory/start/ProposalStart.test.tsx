@@ -587,9 +587,7 @@ describe("a next agent's proposal", () => {
    and a file that reads as unknown keeps its Start off. */
 describe("a first agent's card with a settings file Cowork can't use", () => {
   const reading = {
-    harness: 'claude_code', defaultMode: null, source: 'builtin', refusedBypassFallback: false, notApplied: null,
-    unreadable: { scope: 'user', problem: 'not_json' }, sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337',
-    settingsFile: '/Users/dev/.claude/settings.json', autoModeDisabled: false, configDirFromEnv: false,
+    harness: 'claude_code', unreadable: { scope: 'user', problem: 'not_json' }, autoModeDisabled: false, configDirFromEnv: false,
   } as const;
   /* The row that keeps Start off, whose file name is inline code. */
   const unknownRow = () => screen.findByText((_, node) => node?.tagName === 'SPAN' && node.classList.contains('factory-permission__text')
@@ -815,6 +813,18 @@ describe("a hand-off's suggested picks on the card", () => {
     await userEvent.keyboard('{Enter}');
     expect(openProjectKinds).toHaveBeenCalledExactlyOnceWith(null, 'feature');
     expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  /* A MindsHub card reopened because its work item's Mode changed since the
+     click says why, though a MindsHub card's permission_changed says nothing. */
+  it('says why a MindsHub Claude Code card reopened after its work item’s Mode changed', () => {
+    const reopened = (reason: FactoryAsk['launch_failure_reason']): FactoryAsk => ({ ...handoff(), launch_failure_reason: reason,
+      proposal: { ...proposal, ...handoff().proposal as ClaudeAskProposal, launch_mode: 'mindshub' } });
+    const view = render(cards(reopened('work_item_mode_changed')));
+    expect(screen.getByText(/the work item’s Mode changed after this card showed it/)).toBeVisible();
+    view.unmount();
+    render(cards(reopened('permission_changed')));
+    expect(screen.queryByText(/permission mode changed|Mode changed/)).toBeNull();
   });
 
   it('shows the kind action on a reopened Anton start, and keeps a changed suggestion separate', async () => {

@@ -11,14 +11,14 @@ import { useTranslation } from '../../../lib/i18n';
 import { useToastManager } from '../../components/ui/Toast';
 import { saveOpenPageEdit } from '../library/PageEditor';
 import { readPage } from '../library/pages';
-import type { WorkItem } from '../workItems';
+import type { WorkItemWithoutRepositories } from '../workItems';
 import { forgetTodoDraft, seedTodoDraft, type PageUpdateOpening, type TodoStartSeed } from './FactoryStartBox';
 
-type TodoStartListener = (item: WorkItem) => void;
+type TodoStartListener = (item: WorkItemWithoutRepositories) => void;
 
 const listeners = new Set<TodoStartListener>();
 
-export function requestTodoStart(item: WorkItem): void {
+export function requestTodoStart(item: WorkItemWithoutRepositories): void {
   for (const listener of listeners) listener(item);
 }
 
@@ -57,7 +57,7 @@ async function readTodoNote(pageId: string, projectId: string): Promise<TodoNote
     unchanged Start writes no note version, with the version it was read
     from. A to-do with no note page, or an emptied note, opens on its title,
     as the sidecar starts a note with the title when nothing else fills it. */
-export function todoStartSeed(item: WorkItem, note: TodoNote | null): TodoStartSeed {
+export function todoStartSeed(item: WorkItemWithoutRepositories, note: TodoNote | null): TodoStartSeed {
   const seed = { projectId: item.project_id, workItemId: item.id, todoTitle: item.title };
   return note?.body.trim() ? { ...seed, text: note.body, noteBaseVersion: note.version } : { ...seed, text: item.title };
 }

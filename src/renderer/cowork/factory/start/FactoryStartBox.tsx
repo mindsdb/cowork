@@ -39,7 +39,7 @@ import { noteModePick, useStartPrefill } from './useStartPrefill';
 import { useFactoryServiceAnswering, useFactorySignedOut } from '../account/useFactoryAccount';
 import { SignInLine } from '../account/FactorySignIn';
 import {
-  createStartWorkItem, NoCoordinatorRefused, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError, withoutPreparing,
+  createStartWorkItem, NoCoordinatorRefused, PrFixRefused, StartCreateRefused, StartModeChanged, startRequestBody, StartRequestError, withoutPreparing,
 } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { changedPicks, heldPicks, layeredPick, shownOwnPicks, suggestionHolds, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
@@ -65,9 +65,10 @@ interface StartDraft {
   selectedHarness?: StartHarness;
   selectedClaudeMode?: 'own_login' | 'mindshub';
   /** Only set when the user picks a mode in the Mode pill, and only then does
-   *  the first Start send it. It stays through a change of kind or project;
-   *  without it, the pill shows the kind's mode, which the sidecar gives the
-   *  work item. */
+   *  the first Start send it as `mode`. It stays through a change of kind or
+   *  project. Without it, the pill shows the mode the project's next work
+   *  item starts in, from the read, and the first Start sends that mode as
+   *  `shown_mode`. */
   mode?: WorkItemMode;
   request: FactoryStartRequest | null;
   receipt: FactoryStartReceipt | null;
@@ -600,13 +601,15 @@ function StartDraftForm({
   const selected = draft.selectedHarness && available(draft.selectedHarness) ? draft.selectedHarness : undefined;
   const harness = selected ?? (engine ? undefined : 'claude_code');
   const manualOpening = draft.manualOpening && available(draft.manualOpening.prefill.harness) ? draft.manualOpening : null;
-  /* The read runs after an edit of the picks too: for the kind's mode, as
-     the edited picks stay and the Mode pill follows a kind picked after
-     them, and for a suggestion, which lays its picks over the kind's row.
-     Signed out, the read would be refused for the reason the sign-in line
-     gives, so it waits for the sign-in. */
+  /* The read runs after an edit of the picks too: for the mode the
+     project's next work item starts in, as the edited picks stay and the
+     Mode pill follows a kind picked after them, and for a suggestion, which
+     lays its picks over the kind's row. It runs again after a Mode pick in
+     any Start box of the project (noteModePick). Signed out, the read would
+     be refused for the reason the sign-in line gives, so it waits for the
+     sign-in. */
   const resolution = useStartPrefill((claude || engine) && !draft.request && !signedOut ? project?.id ?? null : null, draftKind, harness,
-    engine && !claude);
+    { serviceOnly: engine && !claude, followsModePicks: true });
   const draftOpening = suggestion ? resolution.opening : manualOpening ?? resolution.opening;
   /* The work item a sent request made, as the Inbox's snapshot holds it. */
   const sentItem = useInboxEntries().find(entry => draft.receipt && entry.item.id === draft.receipt.id)?.item;
@@ -615,14 +618,16 @@ function StartDraftForm({
      shows here too. Until the snapshot holds the item, it shows the mode of
      the opening its page reopened on a kind change, which keeps the Draft's
      mode (reopen_for_kind in cowork-server's cowork/factory/first_start.py),
-     else the mode its request sent, else the kind's mode in its opening.
-     Before Start, the user's pick, else the kind's mode from the read. */
+     else the mode its request sent, else the mode in its opening. Before
+     Start, the user's pick, else the mode the read answers: the project's
+     last pick, else the kind's mode, else the mode for new work items. */
   const sentMode = draft.request && (sentItem?.mode ?? (opening?.opening && opening.work_kind !== draft.request.work_kind
     ? opening.opening.prefill.mode : draft.request.mode ?? draft.request.opening?.prefill.mode));
   const shownMode: WorkItemMode = sentMode ?? draft.mode ?? (resolution.opening ?? draftOpening)?.prefill.mode ?? 'manual';
   /* Edited picks keep the opening they were made on, whose mode can be
-     another kind's, so with no pick of the user's the pill knows its mode
-     only from the read, and Start waits for it. */
+     another kind's or one from before a Mode pick, so with no pick of the
+     user's the pill knows its mode only from the read, and Start waits for
+     it. */
   const modeUnread = !draft.request && draft.mode === undefined && manualOpening !== null && !resolution.opening;
   /* A recommended opening shows as this box's menus offer it. The request
      still sends the opening as the sidecar answered it. */
@@ -881,15 +886,17 @@ function StartDraftForm({
     if (prepares || latest.request?.coordinator_prepares) setPreparing(true);
     const prepareTo = prepares ? confirmed.coordinator?.session_id ?? await coordinatorSession(projectId, watchLevelOf, signal) : null;
     signal.throwIfAborted();
-    /* The Mode pill's mode goes only when the user picked it. Without a pick,
-       the sidecar gives the work item its kind's mode, which the pill showed. */
+    /* The Mode pill's mode goes as `mode` only when the user picked it.
+       Without a pick, the request names the mode the pill shows as
+       `shown_mode`, and the sidecar refuses the Start when the work item
+       would start in another one (StartModeChanged). */
     let request = latest.request ?? {
       ...startRequestBody({
         projectId, text: latest.text, kind: draftKind, pick, opening: draftOpening, memoryLevel: memory_level,
         updatePageId: latest.updatePageId, workItemId: latest.workItemId, noteBaseVersion: latest.noteBaseVersion,
         coordinatorPrepares: prepareTo !== null, ownPicks: ownPicks.harness || ownPicks.effort ? ownPicks : undefined,
       }),
-      ...(latest.mode && { mode: latest.mode }),
+      ...(latest.mode ? { mode: latest.mode } : { shown_mode: shownMode }),
     };
     /* Whether this click sends again the request an earlier click sent. */
     let replay = latest.request !== null;
@@ -919,9 +926,13 @@ function StartDraftForm({
            that names it, so the draft drops that page, and a to-do the
            sidecar no longer finds goes too. A to-do that already started or
            closed stays, with Start off, so the next click can't make a new
-           work item beside it. */
+           work item beside it. The sidecar checks a shown mode only before
+           it makes the work item, so that refusal says the request made
+           nothing even on a replay: the draft drops it, the box reads the
+           project's mode again, and the next click sends a new request with
+           the mode the pill shows then. */
         if (!signal.aborted) {
-          if (!replay && error instanceof StartCreateRefused) {
+          if ((!replay || error instanceof StartModeChanged) && error instanceof StartCreateRefused) {
             const refusal = error.refusal;
             const released = { ...latest, request: null };
             save(refusal === 'todo_gone' ? withoutTodo(released)
@@ -931,6 +942,7 @@ function StartDraftForm({
               return null;
             }
           } else setAmbiguousRequest(request.request_id);
+          if (error instanceof StartModeChanged) noteModePick(request.project_id);
           if (error instanceof PrFixRefused) {
             setPrRefusal({ message: error.message, text: request.text, kind: request.work_kind, projectId: request.project_id });
             return null;

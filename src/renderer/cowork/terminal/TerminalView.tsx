@@ -319,8 +319,18 @@ export function TerminalView({ source, label, className, preface = null, screenR
         drawnSeq = chunk.seq;
         return true;
       };
+      /* A hidden view, such as a kept Terminal under another tab, section
+         or mode, has no size: it neither fits nor sizes the process until it
+         shows again. It doesn't draw live output either. xterm's DOM renderer
+         caches a character's width only once it measures above 0, and every
+         width a hidden view measures is 0, so each character it drew forced a
+         layout of the whole window. The view notes that it fell behind, and
+         catches up from the buffer when it shows again (see catchUp). */
+      const hidden = () => container.closest('[hidden]') !== null;
+      let behind = false;
       unsubscribe.push(source.subscribe((chunk) => {
         if (pending) pending.push(chunk);
+        else if (hidden()) behind = true;
         else if (isNew(chunk)) term.write(chunk.data);
       }));
 
@@ -329,7 +339,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
       /* A run's seqs start at 1, so a page whose oldest seq is at most 1
          holds the run's first output, or no output yet. A page that failed
          to load can't say. */
-      const answersReplay = answersStartupQueriesRef.current && page !== null && page.firstSeq <= 1;
+      let answersReplay = answersStartupQueriesRef.current && page !== null && page.firstSeq <= 1;
       const replay: TerminalChunk[] = [];
       for (const chunk of page?.items ?? []) if (isNew(chunk)) replay.push(chunk);
       drawnSeq = Math.max(drawnSeq, page?.nextSeq ?? 0);
@@ -375,10 +385,6 @@ export function TerminalView({ source, label, className, preface = null, screenR
           onErrorRef.current?.(reason);
         }
       };
-      /* A hidden view, such as a kept Terminal under another tab, section
-         or mode, has no size to fit, so it neither fits nor sizes the
-         process until it shows again. */
-      const hidden = () => container.closest('[hidden]') !== null;
       /* Resolves once xterm has parsed the write, and with it every write
          before it, so a resize lands between the chunks drawn before and
          after it. */
@@ -388,9 +394,9 @@ export function TerminalView({ source, label, className, preface = null, screenR
          hands the live stream to the subscription. A chunk with no size
          draws at the view's own size. */
       let drawing = true;
-      const drawReplay = async () => {
-        let written = preface ? write(`\x1b[2m${preface.replace(CONTROL_CHARACTERS, '')}\x1b[0m\r\n`) : null;
-        let queue = replay;
+      const drawReplay = async (chunks: readonly TerminalChunk[], before: string | null) => {
+        let written = before ? write(before) : null;
+        let queue = chunks;
         for (;;) {
           for (const chunk of queue) {
             const size = chunk.size;
@@ -426,13 +432,47 @@ export function TerminalView({ source, label, className, preface = null, screenR
         window.clearTimeout(resizeTimer);
         resizeTimer = window.setTimeout(resizeProcess, 80);
       };
-      const refit = () => {
+      /* A view that shows again draws the output it skipped while hidden: the
+         buffer's chunks after the last one it drew, then those that arrive
+         meanwhile, as the first replay does. When the buffer has already
+         dropped some of them, the view starts over from the buffer's oldest
+         chunk, as a new view would. It drops xterm's answers to queries in
+         those chunks, since the process asked them while the view was hidden,
+         even in a view that answered the run's startup queries. */
+      const catchUp = async () => {
+        behind = false;
+        answersReplay = false;
+        drawing = true;
+        replaying = true;
+        pending = [];
+        const missed = await source.page(drawnSeq).catch(() => null);
+        if (disposed) return;
+        if (missed && missed.firstSeq > drawnSeq + 1) {
+          term.reset();
+          drawnSeq = missed.firstSeq - 1;
+        }
+        const chunks = (missed?.items ?? []).filter(isNew);
+        drawnSeq = Math.max(drawnSeq, missed?.nextSeq ?? 0);
+        /* A page that failed to load leaves the view behind, so its next show tries again. */
+        if (!missed) behind = true;
+        await drawReplay(chunks, null);
+        if (disposed) return;
+        drawing = false;
+        replaying = false;
+        fit();
+      };
+      const fit = () => {
         if (drawing || hidden()) return;
         fitAddon.fit();
         const size = `${term.cols}x${term.rows}`;
         if (size === lastSize) return;
         lastSize = size;
         sizeProcessSoon();
+      };
+      const refit = () => {
+        if (drawing || hidden()) return;
+        if (behind) void catchUp().catch((reason: unknown) => { if (!disposed) onErrorRef.current?.(reason); });
+        else fit();
       };
       /* A theme or skin change recolors the terminal. A language change can
          change --font-mono, and a new font changes the cell, so the terminal
@@ -451,7 +491,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
       resizeObserver = new ResizeObserver(refit);
       resizeObserver.observe(container);
-      await drawReplay();
+      await drawReplay(replay, preface ? `\x1b[2m${preface.replace(CONTROL_CHARACTERS, '')}\x1b[0m\r\n` : null);
       if (disposed) return;
       drawing = false;
       replaying = false;

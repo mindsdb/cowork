@@ -3,13 +3,13 @@ import { AskDetails, AskRow, AskRowIcon, clickKeptStart, isRowStartKey, RowStart
 import { oneLine } from '../asks/askHeading';
 import Button from '../../components/ui/Button';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
-import type { WorkItemMode } from '../../../../shared/factory-contract';
+import { isEditReopenReason, type WorkItemMode } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { oneLineText } from '../../../../shared/factory-one-line';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { FactoryAskCards, type ExtraAskRow, type FactoryAskCardsProps } from '../asks/FactoryAskCards';
-import { agentProposal, isWorkItemCard, KIND_CHANGED_REOPEN, type FactoryAsk, type SelectedRepository } from '../asks/types';
+import { agentProposal, isWorkItemCard, type FactoryAsk, type SelectedRepository } from '../asks/types';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
 import { usePendingAgent, type StartState } from './HostedStartComposer';
 import { ProposalStart, type AnswerAsk, type ProposalRecovery } from './ProposalStart';
@@ -17,7 +17,8 @@ import type { StartCatalog } from './StartPicks';
 import { readLaunchOpening } from './firstStart';
 import { useSavedStartFrame, type SavedStartFrame } from '../inbox/savedStartFrame';
 import { useOpening, useFirstStart } from './useFirstStart';
-import { isKindReopen, isPreparedStart, openingBetween, PreparedStartCard, type AwaitedReopen } from '../inbox/PreparedStartCard';
+import { isEditReopen, isPreparedStart, openingBetween, PreparedStartCard } from '../inbox/PreparedStartCard';
+import type { AwaitedReopen } from '../inbox/startCardReopen';
 import type { InboxAgent, InboxWorkItem } from '../inbox/inboxModel';
 
 interface WorkItemStartProps extends StartCatalog {
@@ -38,14 +39,16 @@ interface WorkItemStartProps extends StartCatalog {
   /* The work item's mode: in Auto, each open ask's line ends with whether
      Auto answers it or it waits on you. */
   workItemMode?: WorkItemMode;
-  repositories?: readonly SelectedRepository[];
+  /* Null while the window's store hasn't read the work item's repositories
+     (followPart): a saved Start then stays off, so it never starts with none. */
+  repositories?: readonly SelectedRepository[] | null;
   projectId?: string;
   notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
   onStarted?: (id: string, agent: FactoryAgentInfo) => void;
-  /* The work item as the Inbox snapshot carries it, whose kind and
-     coordinator's suggestion Start work's card opens on while the
-     coordinator prepares it (PreparedStartCard). */
-  workItem?: Pick<InboxWorkItem, 'id' | 'project_id' | 'work_kind' | 'suggestion'>;
+  /* The work item as the Inbox snapshot carries it, whose kind,
+     repositories and coordinator's suggestion Start work's card opens on
+     while the coordinator prepares it (PreparedStartCard). */
+  workItem?: Pick<InboxWorkItem, 'id' | 'project_id' | 'work_kind' | 'suggestion' | 'repositories'>;
   /* The Inbox's stream runs, so the card's Start can go. */
   live?: boolean;
   /* The work item's agents, each with its state. A launch changes them once
@@ -65,16 +68,17 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
     && (projectId === undefined || ask.project_id === projectId)
     && (notification.kind !== 'agent' || ask.session_id === notification.sessionId)
     && (ask.work_item_id === workItemId || ask.work_item_id === null)) : undefined;
-  /* The reopen a prepared card's Start waits for, so the card stays for it. */
+  /* The reopen a prepared card's Start or its change of repositories waits for, so the card stays for it. */
   const [awaited, setAwaited] = useState<AwaitedReopen | null>(null);
   const nativePrompts = new Set(prompts);
   const closing = new Set(closeRequests);
   const cards = asks.filter(ask => {
     if (notification?.storeEpoch !== undefined && notification.storeEpoch !== ask.storeEpoch) return false;
     /* A newer opening of the notified ask is another ask to answer, except
-       the one a new kind made of a first start, as the card's own Start does. */
+       the one an edit of a first start's card made, as a new kind or new
+       repositories. */
     if (notification && ask.ask_id === notification.askId && !matchesNotificationOpening(ask, notification)
-      && !(isPreparedStart(ask) && ask.launch_failure_reason === KIND_CHANGED_REOPEN) && !(awaited && isKindReopen(ask, awaited))) return false;
+      && !(isPreparedStart(ask) && isEditReopenReason(ask.launch_failure_reason)) && !(awaited && isEditReopen(ask, awaited))) return false;
     return ask === notifiedAsk || nativePrompts.has(ask) || closing.has(ask) || (ask.work_item_id === workItemId
       && (projectId === undefined || ask.project_id === projectId) && isWorkItemCard(ask));
   });
@@ -150,11 +154,11 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
   ];
   /* Start work's first start, open with no go while the coordinator
      prepares the work item, shows as its own card, not a row, and so does
-     its ask that reopens for a change of kind while that card's own Start
-     waits, on any kind. The card stays on its own opening between that
-     one's close and the new one. */
+     its ask that reopens for an edit of that card while the card waits, on
+     any kind. The card stays on its own opening between that one's close
+     and the new one. */
   const prepared = workItem?.id === workItemId
-    ? cards.find(ask => isPreparedStart(ask) || (awaited !== null && isKindReopen(ask, awaited))) ?? openingBetween(asks, awaited) : undefined;
+    ? cards.find(ask => isPreparedStart(ask) || (awaited !== null && isEditReopen(ask, awaited))) ?? openingBetween(asks, awaited) : undefined;
   return <>
     {prepared && workItem && <PreparedStartCard key={prepared.ask_id} ask={prepared} item={workItem} workItemMode={workItemMode} live={live}
       revealed={prepared === notifiedAsk}
@@ -174,7 +178,7 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
    checks. In a Draft's frame, it draws no row, the frame opens its Details,
    and their Start waits while the Inbox's stream is down. */
 function SavedStartRow({ recovery, projectId, repositories, workItemTitle, workItemMode, answer, outcome, models, modelMeta, onErrorChange, frame }: StartCatalog & {
-  recovery: ProposalRecovery; projectId: string; repositories?: readonly SelectedRepository[]; workItemTitle?: string; workItemMode?: WorkItemMode;
+  recovery: ProposalRecovery; projectId: string; repositories?: readonly SelectedRepository[] | null; workItemTitle?: string; workItemMode?: WorkItemMode;
   answer: AnswerAsk; outcome: (result: LaunchResult) => void;
   /* Whether its Start failed, so the list puts it with the errors. */
   onErrorChange: (openedSeq: number, error: boolean) => void;
@@ -212,9 +216,9 @@ function SavedStartRow({ recovery, projectId, repositories, workItemTitle, workI
     <AskDetails open={open} onClose={() => setOpen(false)} title={title} subtitle={workItemTitle} content={content}>
       <article className="factory-ask factory-ask--details">
         <ProposalStart projectId={projectId} workItemMode={workItemMode}
-          proposal={{ ...record.pick, repositories, flow_agent: record.flow_agent, work_kind: record.work_kind ?? undefined, start_line: record.start_line }} startable
+          proposal={{ ...record.pick, repositories: repositories ?? undefined, flow_agent: record.flow_agent, work_kind: record.work_kind ?? undefined, start_line: record.start_line }} startable
           recovery={recovery} ready onAnswer={answer} onOutcome={outcome} models={models} modelMeta={modelMeta}
-          startOff={frame !== null && !frame.live} details={{ showChecks: true, lead: null, onState: setState }} />
+          startOff={(frame !== null && !frame.live) || repositories === null} details={{ showChecks: true, lead: null, onState: setState }} />
       </article>
     </AskDetails>
   </>;

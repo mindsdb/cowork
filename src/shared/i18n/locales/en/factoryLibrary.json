@@ -20,6 +20,11 @@
   "groups": {
     "openWorkItem": "Open the work item {title}"
   },
+  "folders": {
+    "label": "{name}, {count, plural, one {# page} other {# pages}}",
+    "unreadLabel": "{name}, {count, plural, one {# unread page} other {# unread pages}}",
+    "loadingMore": "Loading more pages…"
+  },
   "unread": "Unread",
   "markUnread": "Mark unread",
   "actions": {
@@ -107,6 +112,7 @@
   },
   "file": {
     "missing": "{title}: its file is missing on disk.",
+    "missingUntitled": "This page’s file is missing on disk.",
     "missingCount": "{count, plural, one {# page’s file is missing on disk.} other {# pages’ files are missing on disk.}}",
     "restore": "Restore file",
     "remove": "Remove from the Library",
@@ -131,6 +137,7 @@
     "title": "Versions",
     "loading": "Loading the versions…",
     "loadError": "Couldn't load the versions.",
+    "empty": "This page has no versions yet.",
     "reconnecting": "Reconnecting… versions as of {time}",
     "restoreWaits": "Restore waits until Cowork reconnects.",
     "version": "Version {version}",

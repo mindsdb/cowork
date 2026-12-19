@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, StartAgainRow, TerminalChunk } from '../../../../shared/factory-launch';
 import type { QueuedText, ReturnedText, SendQueueActionOutcome, SendQueueSnapshot, SendTypeOutcome } from '../../../../shared/factory-send-queue';
-import type { SessionContinue, WorkItemEvent } from '../../../../shared/factory-contract';
+import type { FactoryStateInclude, SessionContinue, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
 import type { ContinueResult, ResumeEdit, ResumePreview } from '../../../../shared/factory-resume';
 
@@ -2079,6 +2080,25 @@ describe("an agent's History", () => {
     expect(second).toEqual([`/factory/answers?session_id=${AGENT.sessionId}`]);
   });
 
+  it('reads no answers while a kept view hides it, and reads once when it shows again', async () => {
+    const reads = serveAnswers({ first: { asks: [permission], next_before: null } });
+    const inbox = (fileRead: number) => ({ ...loaded, load: { ...loaded.load, fileRead } });
+    const tab = (fileRead: number, visible: boolean) => <WorkspaceViewShownContext.Provider value={visible}>
+      <FactoryAgentTab {...props} inbox={inbox(fileRead)} receipt={AGENT} section="history" />
+    </WorkspaceViewShownContext.Provider>;
+    const { rerender } = render(tab(1, true));
+    await waitFor(() => expect(reads).toHaveLength(1));
+    rerender(tab(1, false));
+    rerender(tab(2, false));
+    rerender(tab(3, false));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(reads).toHaveLength(1);
+    rerender(tab(3, true));
+    await waitFor(() => expect(reads).toHaveLength(2));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(reads).toHaveLength(2);
+  });
+
   it("reads no answers for the coordinator page's Terminal alone", async () => {
     const reads = serveAnswers({ first: { asks: [permission], next_before: null } });
     render(<FactoryAgentTab {...props} receipt={AGENT} terminalAlone />);
@@ -2483,4 +2503,18 @@ describe("the note Resume on an agent's page", () => {
     expect(resumes()).toEqual([]);
     expect(launch.resumeAgent).not.toHaveBeenCalled();
   });
+});
+
+/* A lean read leaves a dropped work item out, so the tab asks the store for
+   the dropped items while the state lacks its agent's work item, and its
+   title then comes back. */
+it("asks the store for the dropped items only while the state lacks its agent's work item", () => {
+  const followPart = vi.fn<(part: FactoryStateInclude) => () => void>(() => () => {});
+  const lacking = inboxWith(snapshot({ work_items: [], sessions: [agentRow] }));
+  const view = render(<FactoryAgentTab {...props} inbox={{ ...lacking, load: { ...lacking.load, followPart } }} receipt={AGENT} />);
+  expect(followPart).toHaveBeenCalledWith('dropped');
+  view.unmount();
+  followPart.mockClear();
+  render(<FactoryAgentTab {...props} inbox={{ ...loaded, load: { ...loaded.load, followPart } }} receipt={AGENT} />);
+  expect(followPart).not.toHaveBeenCalled();
 });

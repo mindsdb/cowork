@@ -5,10 +5,9 @@ import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { NO_CODE_FLOW_AGENTS, type FactoryStartPick, type FlowAgent, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
 import {
-  claudeStartsInAutoMode, classifyPermission, codexManagedSandbox, permissionCopies, permissionRecommendation, readingSkipsAsks, settingsStopStart,
+  claudeStartsInAutoMode, classifyPermission, codexManagedSandbox, codexRecommendation, permissionCopies, readingSkipsAsks, settingsStopStart,
   type ClaudeOwnScope, type ClaudePermissionReading, type CodexManagedSandbox,
   type CodexPermissionReading, type CodexRecommendation, type CodexSetting, type PermissionCopy, type PermissionHarness, type PermissionReading,
-  type PermissionRecommendation,
 } from '../../../../shared/factory-permission';
 import { PERMISSION_LABELS } from '../../code/permissions';
 import { copyText } from '../../lib/clipboard';
@@ -138,8 +137,7 @@ function codexMatches(reading: CodexPermissionReading, { start }: CodexRecommend
     : reading.sandboxMode === start.sandboxMode && reading.defaultPermissions === null);
 }
 
-function recommendationText(recommendation: PermissionRecommendation): { start: string; after: string | null } {
-  if (recommendation.harness === 'claude_code') return { start: recommendation.start, after: recommendation.afterPlanGo };
+function recommendationText(recommendation: CodexRecommendation): { start: string; after: string | null } {
   return { start: codexSettingText(recommendation.start), after: recommendation.afterPlanGo && codexSettingText(recommendation.afterPlanGo) };
 }
 
@@ -158,7 +156,7 @@ interface PermissionLines {
   readonly lineStopsStart: boolean;
   /* Where the setting comes from, under the line. */
   readonly sources: readonly LineRow[];
-  readonly recommendation: PermissionRecommendation | null;
+  readonly recommendation: CodexRecommendation | null;
   /* Beside the copies, once they show. */
   readonly copyNote: ReactNode | null;
   /* After the copies: the auto note, a retired Codex policy, a setting
@@ -238,7 +236,7 @@ function codexUnknownLine(t: TFunction, reading: CodexPermissionReading, file: s
 function codexLines(t: TFunction, reading: CodexPermissionReading, flowAgent: FlowAgent, agent: string): PermissionLines {
   const { setting, retiredPolicy } = classifyPermission(reading);
   const keys = codexKeysText(reading);
-  const recommendation = permissionRecommendation(flowAgent, reading);
+  const recommendation = codexRecommendation(flowAgent, reading);
   /* The recommendation shows where the user's own setting differs from it. */
   const shown = recommendation === null || codexMatches(reading, recommendation) ? null : recommendation;
   /* What the managed file does to the sandbox Ask in the Inbox passes, and

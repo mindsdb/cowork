@@ -1,4 +1,4 @@
-import type { ComponentType, CSSProperties, ReactNode } from 'react';
+import type { ComponentType, CSSProperties, ReactElement, ReactNode } from 'react';
 import type { ClassValue } from 'clsx';
 
 export interface SelectOption {
@@ -35,8 +35,10 @@ export interface SelectProps {
   /** false: the pill shows no "Label:" prefix; ariaLabel still names it. */
   showLabel?: boolean;
   menuLabel?: ReactNode;
-  /** A line under the options, such as a note on what a pick does; renders nothing when unset. */
-  menuFooter?: ReactNode;
+  /** An element under the options, such as a note on what a pick does, which
+   *  takes the id the list's aria-describedby names; renders nothing when unset. */
+  menuFooter?: ReactElement<{ id?: string }>;
+  /** Names the trigger and the open list. */
   ariaLabel?: string;
   title?: string;
   id?: string;

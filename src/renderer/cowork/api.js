@@ -1595,6 +1595,16 @@ export function setProjectSharing(projectId, body) {
   });
 }
 
+/**
+ * Makes a project the caller's default for new tasks with no project
+ * (ENG-5823): voice, Home, Slack and schedules start there. Answers the
+ * project. The server refuses one the caller doesn't own (403), a shared one
+ * (409) and the org's General (400); the error carries its detail.
+ */
+export function setDefaultProject(projectId) {
+  return req(`/projects/${encodeURIComponent(projectId)}/default`, { method: 'PUT' });
+}
+
 /** Keeps the sharing a migration chose and clears its one-time notice. */
 export function dismissProjectSharingNotice(projectId) {
   return req(`/projects/${encodeURIComponent(projectId)}/sharing/notice/dismiss`, { method: 'POST' });

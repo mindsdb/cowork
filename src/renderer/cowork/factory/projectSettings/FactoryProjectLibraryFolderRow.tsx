@@ -310,7 +310,6 @@ function WarningLine({ children }: { children: ReactNode }) {
 function skipReasonText({ t, reason, limit }: { t: TFunction; reason: LibrarySkipReason; limit: string }): string {
   switch (reason) {
     case 'too_large': return t('projectSettings.libraryFolder.skipped.reasons.tooLarge', { limit });
-    case 'not_utf8': return t('projectSettings.libraryFolder.skipped.reasons.notUtf8');
     case 'unreadable': return t('projectSettings.libraryFolder.skipped.reasons.unreadable');
     case 'name': return t('projectSettings.libraryFolder.skipped.reasons.name');
   }

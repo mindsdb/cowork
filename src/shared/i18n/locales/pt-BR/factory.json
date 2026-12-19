@@ -207,7 +207,8 @@
       "updatePageNotFound": "Esta página não está mais na biblioteca. Remova o endereço dela para iniciar sem ela.",
       "updatePageNotInText": "O endereço da página não está mais no texto, então o agente iniciaria sem ela. Adicione o endereço de volta e clique em Iniciar.",
       "notADraftTodo": "Este afazer já foi iniciado ou fechado.",
-      "todoGone": "Este afazer não existe mais."
+      "todoGone": "Este afazer não existe mais.",
+      "modeChanged": "O modo do projeto mudou depois que esta caixa o mostrou, então nada foi iniciado. Confira o modo e clique em Iniciar."
     },
     "prFixRefusals": {
       "pr_link_missing": "Cole um link para o seu PR para usar Corrigir meu PR.",
@@ -439,6 +440,7 @@
       "next_agent": "Próximo agente",
       "sign_off": "Validação",
       "reaches_people": "Chega a outras pessoas",
+      "repository_add": "Repositório",
       "rule_proposal": "Regra proposta",
       "work_item_change": "Alteração no item de trabalho",
       "memory_change": "Alteração na memória",
@@ -460,12 +462,18 @@
         "organization": "Nenhum PR aberto: a organização {owner} no GitHub não permitiu a conexão com o GitHub deste projeto. Um proprietário de {owner} pode aprová-la no GitHub. Se {owner} exigir login único (SSO), você mesmo também pode autorizar o token da conexão para {owner}."
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent} pede para adicionar {name}",
+      "asksNoAgent": "Um agente pede para adicionar {name}",
+      "allow": "Permitir"
+    },
     "states": {
       "open": "Aberta",
       "sent": "Enviada",
       "answered": "Respondida",
       "answeredByAuto": "Respondida pelo Auto",
       "allowed": "Permitida uma vez por você",
+      "allowedByYou": "Permitido por você",
       "answered_in_tab": "O agente informou que prosseguiu",
       "answeredInChat": "Respondida no chat do agente",
       "withdrawn": "Retirada",
@@ -808,13 +816,12 @@
       "look": "Procurar arquivos novos",
       "looking": "Procurando…",
       "listed": "{count, plural, =0 {Nenhum arquivo novo.} one {# arquivo novo listado.} other {# arquivos novos listados.}}",
-      "unlistedFiles": "{count, plural, one {# arquivo Markdown não foi listado: não é texto UTF-8, tem mais de {limit} MB ou o Cowork não consegue lê-lo.} other {# arquivos Markdown não foram listados: não são texto UTF-8, têm mais de {limit} MB ou o Cowork não consegue lê-los.}}",
+      "unlistedFiles": "{count, plural, one {# arquivo Markdown não foi listado: tem mais de {limit} MB, o Cowork não consegue lê-lo ou o Cowork não consegue usar o nome dele.} other {# arquivos Markdown não foram listados: têm mais de {limit} MB, o Cowork não consegue lê-los ou o Cowork não consegue usar os nomes deles.}}",
       "unlistedCount": "{count, plural, one {# arquivo Markdown não foi listado:} other {# arquivos Markdown não foram listados:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "tem mais de {limit} MB",
-          "notUtf8": "não é texto UTF-8",
           "unreadable": "o Cowork não consegue lê-lo",
           "name": "o Cowork não consegue usar o nome dele"
         },
@@ -1310,6 +1317,7 @@
       "branch_missing": "o Cowork não criou a branch do item de trabalho antes deste início",
       "port_name_reserved": "um nome de porta do projeto substituiria uma variável de que o agente precisa",
       "permission_changed": "o modo de permissão do projeto de código mudou depois que este cartão o mostrou",
+      "work_item_mode_changed": "o modo do item de trabalho mudou depois que este cartão o mostrou",
       "own_login_changed": "seu ambiente de execução agora está fora do MindsHub. Clique em Iniciar para executá-lo",
       "sideload_unconfirmed": "ele começaria sem as habilidades e as ferramentas do Cowork, e este início não mostrou por quê. Clique em Iniciar para ver o aviso",
       "extra_folder_unavailable": "uma das pastas extras do projeto está ausente, foi movida ou não pode ser lida"
@@ -1876,7 +1884,7 @@
     "for": "Para",
     "allProjects": "todos os seus projetos",
     "editSkills": "Editar em Habilidades",
-    "intro": "Cada tipo é uma habilidade. A linha define as escolhas de Planejamento usando os mesmos menus da caixa de início e o modo em que um novo item de trabalho começa.",
+    "intro": "Cada tipo é uma habilidade. A linha define as escolhas de Planejamento usando os mesmos menus da caixa de início e o modo em que um novo item de trabalho começa, a menos que a caixa de início do projeto tenha guardado uma escolha de modo.",
     "projectPriority": "A linha deste projeto tem prioridade sobre sua linha para todos os projetos.",
     "enginePriority": "Esta linha tem prioridade sobre o padrão do modo Código do projeto.",
     "kind": "Tipo",

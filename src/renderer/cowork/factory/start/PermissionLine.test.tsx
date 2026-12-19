@@ -9,9 +9,7 @@ import type { AskPermission } from '../asks/types';
 import { PermissionLine, type PermissionView } from './PermissionLine';
 
 function claude(fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading {
-  return { harness: 'claude_code', defaultMode: null, source: 'builtin', refusedBypassFallback: false, notApplied: null, unreadable: null,
-    sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: '/Users/dev/.claude/settings.json',
-    autoModeDisabled: false, configDirFromEnv: false, ...fields };
+  return { harness: 'claude_code', unreadable: null, autoModeDisabled: false, configDirFromEnv: false, ...fields };
 }
 
 function codex(fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading {
@@ -50,14 +48,8 @@ describe('the Claude Code line', () => {
   const autoLine = (agent: string) =>
     `${agent} starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.`;
 
-  it.each([
-    ['builtin', claude()],
-    ['bypassPermissions', claude({ defaultMode: 'bypassPermissions', source: 'user' })],
-    ['dontAsk', claude({ defaultMode: 'dontAsk', source: 'project' })],
-    ['auto', claude({ defaultMode: 'auto', source: 'user' })],
-    ['acceptEdits', claude({ defaultMode: 'acceptEdits', source: 'local' })],
-  ] as const)('names default mode on Manual whatever the user’s own setting says (%s), with no pick, warning or copy', (_label, value) => {
-    const { onAskFirst } = show(reading(value), 'build', 'Build', false);
+  it('names default mode on Manual, with no pick, warning or copy', () => {
+    const { onAskFirst } = show(reading(claude()), 'build', 'Build', false);
     expect(row(manualLine('Build'))).toBeVisible();
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByText(/runs without Claude Code’s asks|classifier decides|^Recommended for|Permissions:/)).toBeNull();
@@ -67,7 +59,7 @@ describe('the Claude Code line', () => {
 
   it('names auto mode on Auto, on a model that runs it or on Claude Code’s own model', () => {
     for (const model of ['claude-opus-5-5', 'claude-sonnet-5-5[1m]', 'sonnet', null]) {
-      const { page } = show(reading(claude({ defaultMode: 'default', source: 'user' })), 'build', 'Build', false, false, { workItemMode: 'auto', model });
+      const { page } = show(reading(claude()), 'build', 'Build', false, false, { workItemMode: 'auto', model });
       expect(row(autoLine('Build'))).toBeVisible();
       expect(screen.queryByText(manualLine('Build'))).toBeNull();
       page.unmount();
@@ -93,14 +85,14 @@ describe('the Claude Code line', () => {
     ['project', 'bad_shape', 'Cowork couldn’t use .claude/settings.json, so the agent can’t start until you fix it.'],
     ['local', 'unreadable', 'Cowork couldn’t use .claude/settings.local.json, so the agent can’t start until you fix it.'],
   ] as const)('keeps a warning row for the %s file that reads as %s, which keeps Start off', (scope, problem, text) => {
-    show(reading(claude({ unreadable: { scope, problem }, defaultMode: 'bypassPermissions', source: 'user' })));
+    show(reading(claude({ unreadable: { scope, problem } })));
     expect(row(text).closest('li')).toHaveAttribute('data-level', 'warning');
     expect(row(manualLine('Build'))).toBeVisible();
     expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('names $CLAUDE_CONFIG_DIR/settings.json in the warning when the login shell sets CLAUDE_CONFIG_DIR', () => {
-    show(reading(claude({ configDirFromEnv: true, settingsFile: '/Users/dev/claude-config/settings.json', unreadable: { scope: 'user', problem: 'not_json' } })));
+    show(reading(claude({ configDirFromEnv: true, unreadable: { scope: 'user', problem: 'not_json' } })));
     expect(row('Cowork couldn’t use $CLAUDE_CONFIG_DIR/settings.json, so the agent can’t start until you fix it.')).toBeVisible();
   });
 });

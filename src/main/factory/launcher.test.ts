@@ -53,7 +53,7 @@ import { claudeConfigLocations, diskConfigFiles, readClaudePermissionKeys, type 
 import { createRedirectCounter } from './redirects';
 import { createSendQueue, type SendQueue, type SendQueueSidecar } from './send-queue';
 import { writeSessionFolder } from './session-files';
-import type { SessionSettings } from './session-settings';
+import { CARVE_OUTS, type SessionSettings } from './session-settings';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import type { TranscriptMode } from './transcript-mode';
 import { createTypingTurns } from './tray-send';
@@ -210,13 +210,15 @@ const LINEAR_KEY: McpServerKey = {
 };
 const NOTION_KEY: McpServerKey = { ...LINEAR_KEY, name: 'notion', toolServer: 'notion', url: 'https://mcp.notion.com/mcp' };
 
-/* The Linear and GitHub asks a written settings.json holds: its ask rules,
-   its PreToolUse entries, the read gate, the second entry, and the
-   disableAllHooks pin that comes with it. */
+/* The Linear and GitHub asks a written settings.json holds: its ask rules
+   but the edit rules, which follow the folders (launchEditRules() in
+   session-settings.ts), its PreToolUse entries, the read gate, the second
+   entry, and the disableAllHooks pin that comes with it. */
 function linearGitHubAsks(settings: SessionSettings | Record<string, never>) {
   const written = settings as SessionSettings;
   return {
-    ask: written.permissions.ask, PreToolUse: written.hooks.PreToolUse!.length, gate: written.hooks.PreToolUse![1], disableAllHooks: written.disableAllHooks,
+    ask: written.permissions.ask.filter((rule) => !rule.startsWith('Edit(')), PreToolUse: written.hooks.PreToolUse!.length,
+    gate: written.hooks.PreToolUse![1], disableAllHooks: written.disableAllHooks,
   };
 }
 const AUTO_ASKS = { ask: writeAskRules(['linear']), PreToolUse: 2, gate: readGate(['linear']), disableAllHooks: false };
@@ -1457,6 +1459,94 @@ describe('a launch on a yes', () => {
     expect(JSON.stringify(before.permissions)).not.toContain('Edit(');
     const projectFolder = await settingsOf({ ask_first: true, plan_approved: true, worktree: null, extra_dirs: [] });
     expect(JSON.stringify(projectFolder.permissions)).not.toContain('Edit(');
+  });
+
+  describe('the edit asks of an agent that may run in auto mode', () => {
+    const PROJECT_FOLDER = '/Users/me/projects/alpha';
+    const LISTED_FOLDER = '/Users/me/notes/alpha';
+    const SHARED_FOLDER = '/Users/me/shared';
+    /* A no-remote Project's own folder and a folder it lists, which the
+       sidecar prepares as project_folder rows with no public id. */
+    const IN_PROJECT_FOLDERS: WorktreesResult = {
+      ok: true, shellFallback: null,
+      answer: { setup: null, worktrees: [
+        { worktreeId: null, resourceId: null, path: PROJECT_FOLDER, commit: null, sourceDirty: false, reused: false },
+        { worktreeId: null, resourceId: 'res_notes', path: LISTED_FOLDER, commit: null, sourceDirty: false, reused: false },
+      ] },
+    };
+    const carveOuts = (folder: string) => CARVE_OUTS.map((carveOut) => `Edit(/${folder}/${carveOut})`);
+    const edits = (settings: SessionSettings) => ({
+      allow: settings.permissions.allow.filter((rule) => rule.startsWith('Edit(')),
+      ask: settings.permissions.ask.filter((rule) => rule.startsWith('Edit(')),
+    });
+    const NONE = { allow: [], ask: [] };
+    const IN_WORKTREES = { allow: [], ask: [...carveOuts(WORKTREE), ...carveOuts(OTHER_WORKTREE)] };
+
+    const launchedSettings = async (answer: GoCheckFields, prepared?: PrepareResult) => {
+      const h = harness({ answer, ...(prepared && { prepared }) });
+      expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+      return vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings as SessionSettings;
+    };
+
+    const relaunchedSettings = async (answer: Partial<ClaudeRelaunchAnswer>, start: 'restore' | 'resume' = 'restore') => {
+      const h = harness({ relaunch: (sessionId) => ({ ok: true, answer: relaunched({ session_id: sessionId, ...answer }) }) });
+      const launcher = createFactoryLauncher(h.deps);
+      const result = start === 'resume'
+        ? await launcher.resumeStopped(SESSION, { launchSeq: 41, harness: 'claude_code' })
+        : await launcher.relaunch(SESSION, { intent: start, seq: 41, announce: false });
+      expect(result.ok).toBe(true);
+      const [spawned] = h.hosts[0].started;
+      return { settings: vi.mocked(h.deps.rewriteFolder).mock.calls[0][1].settings as SessionSettings, args: spawned.args };
+    };
+
+    it('asks before each carve-out inside the folders Cowork made, and before every edit inside a folder the agent works in in place', async () => {
+      expect(edits(await launchedSettings({ mode: 'auto', permission_mode: 'auto' }))).toEqual(IN_WORKTREES);
+      /* The user's own defaultMode starts a launch that passes no mode in auto mode too. */
+      const userAuto = harness({ keys: { ...NO_KEYS, settings: [{
+        scope: 'user', path: '/user/settings.json', enabledPlugins: {}, disablesAutoMode: false, disablesHooks: false,
+        permissions: { defaultMode: 'auto', allow: [], ask: [], deny: [] } }] } });
+      expect((await createFactoryLauncher(userAuto.deps).launch('ask_1')).ok).toBe(true);
+      expect(edits(vi.mocked(userAuto.deps.writeFolder).mock.calls[0][1].settings as SessionSettings)).toEqual(IN_WORKTREES);
+      /* The Project's extra folders, which every agent of the Project may write, get no ask. */
+      const inPlace = await launchedSettings({ mode: 'auto', permission_mode: 'auto', extra_folders: [SHARED_FOLDER] }, IN_PROJECT_FOLDERS);
+      expect(edits(inPlace)).toEqual({ allow: [], ask: [`Edit(/${PROJECT_FOLDER}/**)`, `Edit(/${LISTED_FOLDER}/**)`] });
+    });
+
+    it('writes no edit rule for a Manual launch, in a worktree or in place', async () => {
+      expect(edits(await launchedSettings({ permission_mode: 'default', ask_first: true }))).toEqual(NONE);
+      expect(edits(await launchedSettings({ permission_mode: 'default', ask_first: true }, IN_PROJECT_FOLDERS))).toEqual(NONE);
+    });
+
+    it('gives an Auto Build part whose split plan the user approved its worktree edit rules, each carve-out once', async () => {
+      const h = harness({ answer: { flow_agent: 'build', mode: 'auto', permission_mode: 'auto', plan_approved: true } });
+      const approval = { decision: 'start' as const, opened_seq: 7, start_line: 'Use this edit',
+        pick: { harness: 'claude_code' as const, model: null, effort: null, ultracode: false }, memory_level: null };
+      const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, {
+        expectedOpenedSeq: 7, branchApproval: approval, skillWarningRevision: 'a'.repeat(64),
+        branch: { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' },
+      });
+      expect(result.ok).toBe(true);
+      const settings = vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings as SessionSettings;
+      expect(edits(settings)).toEqual({ allow: [`Edit(/${WORKTREE}/**)`, `Edit(/${OTHER_WORKTREE}/**)`], ask: IN_WORKTREES.ask });
+      expect(settings).not.toHaveProperty('useAutoModeDuringPlan');
+    });
+
+    it('asks the same way on a restore and a Resume, and while a relaunch keeps an agent whose go picked auto in plan mode', async () => {
+      for (const start of ['restore', 'resume'] as const) {
+        const { settings } = await relaunchedSettings({ permission_pick: 'auto', permission_mode: 'auto' }, start);
+        expect(edits(settings), start).toEqual(IN_WORKTREES);
+      }
+      /* Waiting on its plan's go, the agent restarts in plan mode, and the approval sends it back to auto. */
+      const planning = await relaunchedSettings({ permission_pick: 'auto', permission_mode: 'plan' });
+      expect(flagValue(planning.args, '--permission-mode')).toBe('plan');
+      expect(edits(planning.settings)).toEqual(IN_WORKTREES);
+      const inPlace = await relaunchedSettings({ permission_pick: 'auto', worktree: null, cwd: PROJECT_FOLDER, extra_dirs: [LISTED_FOLDER] });
+      expect(edits(inPlace.settings)).toEqual({ allow: [], ask: [`Edit(/${PROJECT_FOLDER}/**)`, `Edit(/${LISTED_FOLDER}/**)`] });
+      const manual = await relaunchedSettings({ permission_pick: 'default', permission_mode: 'default', ask_first: true });
+      expect(edits(manual.settings)).toEqual(NONE);
+      const manualInPlace = await relaunchedSettings({ permission_pick: 'default', ask_first: true, worktree: null, cwd: PROJECT_FOLDER, extra_dirs: [] });
+      expect(edits(manualInPlace.settings)).toEqual(NONE);
+    });
   });
 
   it('names the memory folder in settings.json only when one is in effect', async () => {

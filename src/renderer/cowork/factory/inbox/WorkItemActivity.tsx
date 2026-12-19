@@ -17,7 +17,7 @@ import type { ReactNode } from 'react';
 import { Check, CirclePlus, Power, SquareTerminal } from 'lucide-react';
 import type { TraySendRow } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
-import { isDraftPrAsk, shownKind, type FactoryAsk } from '../asks/types';
+import { isDraftPrAsk, isRepositoryAddAsk, shownKind, type FactoryAsk } from '../asks/types';
 import { Icon } from '../../components/ui/Icon';
 import { agentTitle } from '../agents/agentsLabels';
 import { effortLabel } from '../../code/reasoning';
@@ -133,6 +133,9 @@ function entryText(t: Translate, entry: ActivityEntry): ReactNode {
       if (draft) {
         const { head, repo } = draft;
         return withNames(t('workItemPage.activity.ask.draftPr', { agent: AGENT_SLOT, head: HEAD_SLOT, repo }), agent, { head });
+      }
+      if (isRepositoryAddAsk(entry.ask)) {
+        return withNames(t('workItemPage.activity.ask.repositoryAdd', { agent: AGENT_SLOT, name: entry.ask.repository_add.name }), agent, {});
       }
       /* A kept card reads as the ask it copies (shownKind). */
       return say(ASK_WORDS[shownKind(entry.ask)] ?? 'workItemPage.activity.ask.other', agent);

@@ -20,6 +20,11 @@
   "groups": {
     "openWorkItem": "打开工作项“{title}”"
   },
+  "folders": {
+    "label": "{name}，{count, plural, other {# 个页面}}",
+    "unreadLabel": "{name}，{count, plural, other {# 个未读页面}}",
+    "loadingMore": "正在加载更多页面…"
+  },
   "unread": "未读",
   "markUnread": "标为未读",
   "actions": {
@@ -107,6 +112,7 @@
   },
   "file": {
     "missing": "{title}：磁盘上缺少它的文件。",
+    "missingUntitled": "磁盘上缺少此页面的文件。",
     "missingCount": "{count, plural, other {磁盘上缺少 # 个页面的文件。}}",
     "restore": "还原文件",
     "remove": "从资料库中移除",
@@ -131,6 +137,7 @@
     "title": "版本",
     "loading": "正在加载版本…",
     "loadError": "无法加载版本。",
+    "empty": "此页面还没有版本。",
     "reconnecting": "正在重新连接… 版本截至 {time}",
     "restoreWaits": "Cowork 重新连接后才能还原。",
     "version": "版本 {version}",

@@ -10,4 +10,8 @@ export default defineConfig({
   cacheDir: path.resolve(__dirname, '../../node_modules/.vite', path.basename(__dirname)),
   server: { host: '127.0.0.1', port: 5368, strictPort: true, fs: { allow: [path.resolve(__dirname, '../..')] } },
   resolve: { alias: { '@shared': path.resolve(__dirname, '../../src/shared') } },
+  /* The suite runs on a production build, as the packaged app draws the
+     list, so its timings and its tasks over 50 ms read as a person's would. */
+  build: { outDir: path.resolve(__dirname, '../../node_modules/.cache/library-list'), emptyOutDir: true },
+  preview: { host: '127.0.0.1', port: 5368, strictPort: true },
 });

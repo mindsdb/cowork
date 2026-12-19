@@ -13,7 +13,9 @@ import { trackDataSourceConnected } from '../lib/analytics';
 // reads the pages with notion-fetch. Owns the picker and connect-confirmation
 // prompts as state; the caller renders the modals and wires them to the
 // resolvers returned below.
-export function useNotionPagePicker({ selectedProject, setComposerAttachments }) {
+// `defaultProjectName`: the caller's default project (ENG-5823), where pages
+// go with no project picked, never the org's `general` while there is one.
+export function useNotionPagePicker({ selectedProject, setComposerAttachments, defaultProjectName = null }) {
   // { connections, resolve } while the page picker is open.
   const [notionPicker, setNotionPicker] = useState(null);
   // { resolve } while asking whether to connect Notion first.
@@ -85,7 +87,7 @@ export function useNotionPagePicker({ selectedProject, setComposerAttachments })
   // Composer entry point. Like Drive, the pages also join the project's
   // files; same project fallback as handleAddGoogleDriveFiles.
   const handleAddNotionPages = useCallback(async (projectName) => {
-    const effectiveProjectName = projectName || selectedProject?.name || 'general';
+    const effectiveProjectName = projectName || selectedProject?.name || defaultProjectName || 'general';
     await withNotionConnections(async (connections) => {
       const pages = await pickPages(connections);
       if (!pages?.length) return;
@@ -97,7 +99,7 @@ export function useNotionPagePicker({ selectedProject, setComposerAttachments })
         throw new Error('The pages were added to this message, but could not be saved to the project files.');
       }
     });
-  }, [selectedProject, withNotionConnections, pickPages, addPagesToComposer, savePagesToProject]);
+  }, [selectedProject, defaultProjectName, withNotionConnections, pickPages, addPagesToComposer, savePagesToProject]);
 
   // Project files "+" menu entry point.
   const handleAddNotionProjectPages = useCallback(async (projectName) => {

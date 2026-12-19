@@ -44,16 +44,18 @@ import { useAccountUser } from '../hooks/useAccountUser';
 import {
   canRunProject,
   canUseSharedResource,
+  isPersonalProject,
   isReservedProject,
+  isUndeletableProject,
   ownerDisplayName,
 } from '../lib/sharedResourceAccess';
 import { useTranslation } from '../../lib/i18n';
 import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
 import {
-  groupProjectsBySection, isProjectSharingOn, projectSection, readProjectAccess,
+  builtinStaysPrivate, canMakeDefaultProject, defaultStaysPrivate, groupProjectsBySection, isProjectSharingOn, projectSection, readProjectAccess,
 } from '../lib/orgSharing';
-import { ProjectNotShareable, ProjectShareButton } from '../components/share/ProjectShareDialog';
-import { ProjectAccessTag, ProjectSharedTags } from '../components/project/ProjectAccessTag';
+import { ProjectShareButton } from '../components/share/ProjectShareDialog';
+import { DefaultProjectBadge, ProjectAccessTag, ProjectSharedTags } from '../components/project/ProjectAccessTag';
 import { ProjectSharedNotice } from '../components/project/ProjectSharedNotice';
 
 // ─── Pin persistence (localStorage) ──────────────────────────────────────
@@ -183,7 +185,7 @@ function ProjectsCounts({ search, total, filtered, pinnedCount }) {
 
 // ─── Project menu (kebab popover) ────────────────────────────────────────
 
-function ProjectMenu({ open, anchorRect, project, pinned, isReserved, undeletable = false, hideOpen = false, hidePin = false, onClose, onOpen, onRename, onTogglePin, onReveal, onDelete }) {
+function ProjectMenu({ open, anchorRect, project, pinned, isReserved, undeletable = false, hideOpen = false, hidePin = false, onClose, onOpen, onRename, onTogglePin, onReveal, onDelete, onMakeDefault }) {
   const { t } = useTranslation('projects');
   const canRename = !isReserved && canUseSharedResource(project, 'canRename');
   const directoryIsExternal = project?.capabilities?.directoryIsExternal === true;
@@ -217,6 +219,14 @@ function ProjectMenu({ open, anchorRect, project, pinned, isReserved, undeletabl
         : undefined,
       onClick: () => onRename?.(project),
     },
+    // A private project the caller owns can be where new tasks start
+    // (ENG-5823); the one that already is isn't offered it.
+    onMakeDefault && canMakeDefaultProject(project) && {
+      id: 'make-default',
+      label: t('projectsView.menu.makeDefault'),
+      icon: Ico.check(14),
+      onClick: () => onMakeDefault(project),
+    },
     onReveal && {
       id: 'reveal',
       label: t('projectsView.menu.revealInFinder'),
@@ -232,7 +242,7 @@ function ProjectMenu({ open, anchorRect, project, pinned, isReserved, undeletabl
       disabled: undeletable || !canDelete,
       hint: !undeletable && !canDelete ? t('projectsView.menu.adminOrCreatorHint') : undefined,
       title: undeletable
-        ? t('projectsView.menu.generalUndeletable')
+        ? t(isReserved ? 'projectsView.menu.generalUndeletable' : 'projectsView.menu.personalUndeletable')
         : !canDelete
           ? t('projectsView.menu.noDeletePermission')
           : undefined,
@@ -316,6 +326,8 @@ function ProjectDetail({
   // when it shows, else null; `onSharingChanged` gets the save's answer.
   sharing = null,
   onSharingChanged,
+  // Makes a project the caller's default for new tasks (ENG-5823).
+  onMakeDefault,
 }) {
   // The signed-in person, so the attribution beside the project name reads
   // "Created by you" for their own project. Read only when there is one.
@@ -346,6 +358,8 @@ function ProjectDetail({
   const kebabRef = useRef(null);
   const renameInputRef = useRef(null);
   const isReserved = isReservedProject(project);
+  // Why the default can't be shared, shown when its tag is clicked.
+  const [explainOpen, setExplainOpen] = useState(false);
   const { revealed, hoverProps } = useRevealOnHover(!!menuRect);
   /* Reveal state only, never the reserved check. A reserved project's kebab is
      withheld by not rendering it at all, so no stylesheet can hand a coarse
@@ -370,19 +384,37 @@ function ProjectDetail({
   };
 
   // Share / Shared (ENG-4943, ENG-5283): the Share dialog, read-only for
-  // anyone the project is shared with, or, on the caller's own General, why
-  // it can't be shared. Always just left of the side panel's toggle.
-  const shareControl = access && !editing ? (
-    project.is_default ? <ProjectNotShareable /> : (
-      <ProjectShareButton
+  // anyone the project is shared with. Always just left of the side panel's
+  // toggle. The caller's default project and their built-in one stay
+  // private (ENG-5823): no Share, and the access tag says why.
+  const isDefault = !!project.is_default;
+  const staysPrivate = isDefault ? defaultStaysPrivate() : isPersonalProject(project) ? builtinStaysPrivate() : null;
+  const shareControl = access && !editing && !staysPrivate ? (
+    <ProjectShareButton
+      project={project}
+      capabilities={sharing.capabilities}
+      orgName={sharing.orgName}
+      open={shareOpen}
+      onOpenChange={setShareOpen}
+      onSaved={onSharingChanged}
+    />
+  ) : null;
+  // Who can see it, beside its name (ENG-5823): opens Share, or, on a
+  // project that stays private, says why.
+  const accessTag = access && !editing ? (
+    <span className="inline-flex shrink-0 items-center gap-1.5 [-webkit-app-region:no-drag]">
+      <ProjectAccessTag
         project={project}
-        capabilities={sharing.capabilities}
         orgName={sharing.orgName}
-        open={shareOpen}
-        onOpenChange={setShareOpen}
-        onSaved={onSharingChanged}
+        teams={sharing.teams || []}
+        testId="project-header-access-tag"
+        onClick={staysPrivate ? () => setExplainOpen(true) : () => setShareOpen(true)}
+        hint={staysPrivate}
+        hintOpen={staysPrivate ? explainOpen : undefined}
+        onHintOpenChange={staysPrivate ? setExplainOpen : undefined}
       />
-    )
+      <DefaultProjectBadge project={project} />
+    </span>
   ) : null;
 
   return (
@@ -429,6 +461,7 @@ function ProjectDetail({
                   className="flex-[0_1_auto]"
                 />
               )}
+              {accessTag}
               {deleting && (
                 <span
                   aria-live="polite"
@@ -485,11 +518,12 @@ function ProjectDetail({
           anchorRect={menuRect}
           project={project}
           isReserved={isReserved}
-          undeletable={isReserved}
+          undeletable={isUndeletableProject(project)}
           hideOpen
           hidePin
           onClose={() => setMenuRect(null)}
           onRename={() => onRenameStart?.(project)}
+          onMakeDefault={onMakeDefault}
           onReveal={host.isWeb ? undefined : () => onReveal?.(project)}
           onDelete={() => onDelete?.(project)}
         />
@@ -543,6 +577,10 @@ function ProjectDetail({
                 placeholder={canRun
                   ? t('projectsView.composerPlaceholder', { project: projectLabel(project) })
                   : t('projectsView.viewerCantRun')}
+                // Who can see the project, as its header says (ENG-5823).
+                metaProjectTag={access ? (
+                  <ProjectAccessTag project={project} orgName={sharing.orgName} teams={sharing.teams || []} compact testId="composer-project-access" />
+                ) : null}
                 // Who made the project, beside its name under the composer.
                 metaTrailing={(
                   <SharedResourceAttribution
@@ -651,6 +689,9 @@ export default function ProjectsView({
   onSelectProject,
   onCreateProject,
   onDeleteProject,
+  // Makes a project the caller's default for new tasks (ENG-5823): the
+  // parent calls the server, says how it went and refetches.
+  onMakeDefaultProject,
   // Keys (id, else name) of the projects whose DELETE the server is still
   // working through. Their card, row, and detail header say so and stop
   // offering the actions that would fire a second one.
@@ -718,7 +759,7 @@ export default function ProjectsView({
     const id = readProjectAccess(project)?.ownerUserId;
     return id ? ownerDisplayName(owners.find((person) => person.id === id)) : null;
   };
-  const projectSharing = sharingOn ? { capabilities: sharingState.capabilities, orgName } : null;
+  const projectSharing = sharingOn ? { capabilities: sharingState.capabilities, orgName, teams } : null;
   const handleSharingChanged = (answer) => {
     if (answer?.access) {
       setDetailProject((current) => (current ? { ...current, access: { ...current.access, ...answer.access } } : current));
@@ -758,6 +799,7 @@ export default function ProjectsView({
         && sameServerField(current.attribution, fresh.attribution)
         && sameServerField(current.access, fresh.access)
         && sameServerField(current.display_label, fresh.display_label)
+        && sameServerField(current.is_default, fresh.is_default)
       ) return current;
       return {
         ...current,
@@ -767,6 +809,8 @@ export default function ProjectsView({
         // Who can see it, and its `org-<name>` label (ENG-4943).
         access: fresh.access,
         display_label: fresh.display_label,
+        // Whether it is the caller's default for new tasks (ENG-5823).
+        is_default: fresh.is_default,
       };
     });
   }, [projects]);
@@ -975,6 +1019,7 @@ export default function ProjectsView({
         showMobileContext={isMobile}
         sharing={projectSharing}
         onSharingChanged={handleSharingChanged}
+        onMakeDefault={onMakeDefaultProject}
         onShowAll={() => setDetailProject(null)}
         editing={editingProjectName === detailProject.name}
         deleting={isDeleting(detailProject)}
@@ -1087,7 +1132,9 @@ export default function ProjectsView({
         project={menuFor?.project}
         pinned={menuFor ? pinned.has(menuFor.project.shared ? menuFor.project.id : menuFor.project.name) : false}
         isReserved={isReservedProject(menuFor?.project)}
+        undeletable={isUndeletableProject(menuFor?.project)}
         onClose={() => setMenuFor(null)}
+        onMakeDefault={onMakeDefaultProject}
         onOpen={handleOpen}
         onRename={handleRenameStart}
         onTogglePin={(proj, next) => togglePin(proj.shared ? proj.id : proj.name, next)}

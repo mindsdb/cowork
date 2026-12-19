@@ -31,10 +31,11 @@
  * The sender starts a Send back's redo the same way: the next-agent ask a
  * Send back opened, while the sidecar marks it `starts` (handoff.sent_back),
  * on the picks the sent-back attempt ran on. The person's Send back is the
- * go, so that Start is marked `by_send_back`, not `by_auto`, and asks in the
- * Inbox as a card's Start would (readRememberedAskFirst). The sidecar
- * refuses it with 409 `go_changed` once it no longer holds, and the redo then
- * waits on the person's Start, as Auto's does.
+ * go, so that Start is marked `by_send_back`, not `by_auto`. Its pick carries
+ * no ask_first: a Claude Code agent starts in the permission mode its work
+ * item's Mode sets at the go, and a Codex agent asks first only on a card's
+ * click. The sidecar refuses it with 409 `go_changed` once it no longer
+ * holds, and the redo then waits on the person's Start, as Auto's does.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makesBranch, type BranchTarget } from '../../../../shared/factory-branch';

@@ -207,7 +207,8 @@
       "updatePageNotFound": "Questa pagina non è più nella raccolta. Rimuovi il suo indirizzo per avviare senza di essa.",
       "updatePageNotInText": "L’indirizzo della pagina non è più nel testo, quindi l’agente verrebbe avviato senza di essa. Aggiungilo di nuovo, poi fai clic su Avvia.",
       "notADraftTodo": "Questo elemento da fare è già stato avviato o chiuso.",
-      "todoGone": "Questo elemento da fare non esiste più."
+      "todoGone": "Questo elemento da fare non esiste più.",
+      "modeChanged": "La modalità del progetto è cambiata dopo che questa finestra l’ha mostrata, quindi non è stato avviato nulla. Controlla la modalità, poi fai clic su Avvia."
     },
     "prFixRefusals": {
       "pr_link_missing": "Incolla un link alla tua PR per usare Correggi la mia PR.",
@@ -439,6 +440,7 @@
       "next_agent": "Agente successivo",
       "sign_off": "Benestare",
       "reaches_people": "Visibile ad altre persone",
+      "repository_add": "Repository",
       "rule_proposal": "Regola proposta",
       "work_item_change": "Modifica dell’attività",
       "memory_change": "Modifica della memoria",
@@ -460,12 +462,18 @@
         "organization": "Nessuna PR aperta: l’organizzazione {owner} su GitHub non ha autorizzato la connessione GitHub di questo progetto. Un proprietario di {owner} può approvarla su GitHub. Se {owner} richiede il Single Sign-On, puoi anche autorizzare tu stesso il token della connessione per {owner}."
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent} chiede di aggiungere {name}",
+      "asksNoAgent": "Un agente chiede di aggiungere {name}",
+      "allow": "Consenti"
+    },
     "states": {
       "open": "Aperta",
       "sent": "Inviata",
       "answered": "Risposta ricevuta",
       "answeredByAuto": "Risposta da Auto",
       "allowed": "Consentita da te una volta",
+      "allowedByYou": "Consentito da te",
       "answered_in_tab": "L’agente segnala di aver proseguito",
       "answeredInChat": "Risposta data nella chat dell’agente",
       "withdrawn": "Ritirata",
@@ -808,13 +816,12 @@
       "look": "Cerca nuovi file",
       "looking": "Ricerca…",
       "listed": "{count, plural, =0 {Nessun nuovo file.} one {# nuovo file elencato.} other {# nuovi file elencati.}}",
-      "unlistedFiles": "{count, plural, one {# file Markdown non è stato elencato: non è testo UTF-8, supera {limit} MB o Cowork non riesce a leggerlo.} other {# file Markdown non sono stati elencati: non sono testo UTF-8, superano {limit} MB o Cowork non riesce a leggerli.}}",
+      "unlistedFiles": "{count, plural, one {# file Markdown non è stato elencato: supera {limit} MB, Cowork non riesce a leggerlo o Cowork non può usarne il nome.} other {# file Markdown non sono stati elencati: superano {limit} MB, Cowork non riesce a leggerli o Cowork non può usarne i nomi.}}",
       "unlistedCount": "{count, plural, one {# file Markdown non è stato elencato:} other {# file Markdown non sono stati elencati:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "supera {limit} MB",
-          "notUtf8": "non è testo UTF-8",
           "unreadable": "Cowork non riesce a leggerlo",
           "name": "Cowork non può usarne il nome"
         },
@@ -1310,6 +1317,7 @@
       "branch_missing": "Cowork non ha creato il branch dell’elemento di lavoro prima di questo avvio",
       "port_name_reserved": "un nome di porta del progetto sostituirebbe una variabile necessaria all’agente",
       "permission_changed": "la modalità di autorizzazione del progetto Code è cambiata dopo che questa scheda l’ha mostrata",
+      "work_item_mode_changed": "la modalità dell’elemento di lavoro è cambiata dopo che questa scheda l’ha mostrata",
       "own_login_changed": "il suo ambiente di esecuzione ora è al di fuori di MindsHub. Fai clic su Avvia per avviarlo",
       "sideload_unconfirmed": "partirebbe senza le competenze e gli strumenti di Cowork, e questo avvio non ha mostrato il motivo. Fai clic su Avvia per vedere l’avviso",
       "extra_folder_unavailable": "una delle cartelle aggiuntive del progetto manca, è stata spostata o non è leggibile"
@@ -1876,7 +1884,7 @@
     "for": "Per",
     "allProjects": "tutti i tuoi progetti",
     "editSkills": "Modifica in Competenze",
-    "intro": "Ogni tipo di lavoro corrisponde a una competenza. La sua riga imposta le scelte di «Pianificazione» con gli stessi menu della finestra di avvio e la modalità iniziale dei nuovi elementi di lavoro.",
+    "intro": "Ogni tipo di lavoro corrisponde a una competenza. La sua riga imposta le scelte di «Pianificazione» con gli stessi menu della finestra di avvio e la modalità iniziale dei nuovi elementi di lavoro, a meno che la finestra di avvio del progetto non abbia conservato una scelta di modalità.",
     "projectPriority": "La riga specifica di questo progetto ha la precedenza sulla tua riga valida per tutti i progetti.",
     "enginePriority": "Una riga di questa tabella ha la precedenza sulle impostazioni predefinite della modalità Codice del progetto.",
     "kind": "Tipo",

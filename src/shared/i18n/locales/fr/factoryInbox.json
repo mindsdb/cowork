@@ -493,7 +493,7 @@
       "none": "Aucune étape pour l’instant.",
       "done": "Terminé",
       "notStarted": "Pas commencé",
-      "waitsOnYou": "vous attend",
+      "waitsOnYou": "Vous attend",
       "waitsOnYouStep": "{step} · vous attend",
       "current": "En cours"
     },
@@ -544,6 +544,7 @@
         "permission": "{agent} demande votre autorisation",
         "reachesPeople": "{agent} demande avant de contacter des personnes",
         "draftPr": "{agent} demande à pousser {head} et à ouvrir une PR brouillon sur {repo}",
+        "repositoryAdd": "{agent} demande d’ajouter {name}",
         "sessionClose": "{agent} demande à s’arrêter",
         "other": "{agent} vous demande"
       }
@@ -606,7 +607,7 @@
       "pick": "En choisir une dans les paramètres du projet"
     },
     "mode": {
-      "autoNote": "Automatique ne répond qu’à ce qui s’ouvre à partir de maintenant, et seulement sur MindsHub. Avec votre propre compte ou votre propre clé, il vous attend toujours. Automatique démarre l’agent suivant uniquement si la proposition et la ligne du type de travail prévoient toutes deux un environnement sur MindsHub. Si cette ligne est indisponible, le choix par défaut s’applique. Pour les agents sur MindsHub, Automatique peut toujours approuver les plans, valider le travail et répondre aux questions avec une option suggérée."
+      "autoNote": "Automatique ne répond qu’à ce qui s’ouvre à partir de maintenant, et seulement sur MindsHub. Avec votre propre compte ou votre propre clé, ce qui arrive dans la boîte de réception vous attend toujours. Avec n’importe quel compte, chaque agent Claude Code qui démarre à partir de maintenant fonctionne dans le mode auto de Claude Code, qui décide des demandes qu’il peut. Linear, GitHub et push vous attendent toujours. Automatique démarre l’agent suivant uniquement si la proposition et la ligne du type de travail prévoient toutes deux un environnement sur MindsHub. Si cette ligne est indisponible, le choix par défaut s’applique. Pour les agents sur MindsHub, Automatique peut toujours approuver les plans, valider le travail et répondre aux questions avec une option suggérée."
     },
     "startCard": {
       "kind": "Type",
@@ -614,7 +615,22 @@
       "failed": "Impossible de lancer « Planification ». Réessayez.",
       "kindChanged": "Le type de travail est passé à {kind}, donc rien n’a démarré. Vérifiez les choix, puis cliquez sur « Démarrer le travail ».",
       "kindCleared": "Le type de travail a été retiré, donc rien n’a démarré. Vérifiez les choix, puis cliquez sur « Démarrer le travail ».",
-      "noReopen": "La carte ne s’est pas rouverte sur le nouveau type de travail, donc rien n’a démarré. Réessayez."
+      "noReopen": "La carte ne s’est pas rouverte sur le nouveau type de travail, donc rien n’a démarré. Réessayez.",
+      "repositories": {
+        "label": "Dépôts",
+        "chips": "Dépôts de cet élément de travail",
+        "remove": "Retirer {name}",
+        "add": "Ajouter",
+        "others": "Les autres dépôts du projet",
+        "search": "Rechercher des dépôts…",
+        "more": "{count, plural, one {+ # autre dépôt} other {+ # autres dépôts}}",
+        "count": "{count} sur {total}",
+        "picked": "{count} sur {total} · choisis par la coordination {from, select, ticket {d’après le ticket} start_text {d’après votre texte de départ} other {d’après le contexte du projet}}",
+        "mixed": "{count} sur {total} · {picked} choisis par la coordination {from, select, ticket {d’après le ticket} start_text {d’après votre texte de départ} other {d’après le contexte du projet}}, {yours} par vous",
+        "fixed": "{agent} prépare déjà les dossiers de ces dépôts, ils ne peuvent donc plus changer.",
+        "failed": "Cowork n’a pas pu enregistrer les dépôts. Réessayez.",
+        "noReopen": "La carte ne s’est pas rouverte avec les nouveaux dépôts, rien n’a donc démarré. Réessayez."
+      }
     },
     "planLine": {
       "approved": "{agent} n’a pas encore reçu votre approbation de son plan.",

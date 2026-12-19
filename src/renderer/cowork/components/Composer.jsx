@@ -213,6 +213,9 @@ export default function Composer({
   // Quiet text beside the fixed project pill, such as the project page's
   // "· Created by you · <date>". Only the read-only pill takes it.
   metaTrailing = null,
+  // Who can see the project, beside its name in the read-only chip
+  // (ENG-5823): the host's compact ProjectAccessTag, so it matches the header.
+  metaProjectTag = null,
   // When true, the send button is replaced with a stop button that
   // calls onStop (cancel the in-flight stream + scratchpad).
   streaming = false,
@@ -1868,6 +1871,7 @@ export default function Composer({
                 <span className="meta-pill" title={t('composer.project.fixed')}>
                   {Ico.folder(14)}
                   <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
+                  {metaProjectTag}
                 </span>
                 {metaTrailing}
               </span>

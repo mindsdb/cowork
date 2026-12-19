@@ -1,0 +1,22 @@
+{
+  "start_box/claude_code/none/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": true
+  },
+  "start_box/codex_tab/none/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "start_box/codex_engine/none/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "start_box/anton/none/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  }
+}

@@ -20,6 +20,11 @@
   "groups": {
     "openWorkItem": "Apri l’elemento di lavoro {title}"
   },
+  "folders": {
+    "label": "{name}, {count, plural, one {# pagina} other {# pagine}}",
+    "unreadLabel": "{name}, {count, plural, one {# pagina non letta} other {# pagine non lette}}",
+    "loadingMore": "Caricamento di altre pagine…"
+  },
   "unread": "Da leggere",
   "markUnread": "Segna come da leggere",
   "actions": {
@@ -107,6 +112,7 @@
   },
   "file": {
     "missing": "{title}: il suo file non si trova sul disco.",
+    "missingUntitled": "Il file di questa pagina non si trova sul disco.",
     "missingCount": "{count, plural, one {Il file di # pagina non si trova sul disco.} other {I file di # pagine non si trovano sul disco.}}",
     "restore": "Ripristina file",
     "remove": "Rimuovi dalla raccolta",
@@ -131,6 +137,7 @@
     "title": "Versioni",
     "loading": "Caricamento delle versioni…",
     "loadError": "Impossibile caricare le versioni.",
+    "empty": "Questa pagina non ha ancora versioni.",
     "reconnecting": "Riconnessione… versioni aggiornate alle {time}",
     "restoreWaits": "Il ripristino attende che Cowork si riconnetta.",
     "version": "Versione {version}",

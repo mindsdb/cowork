@@ -1,29 +1,57 @@
 /*
  * The Start box's Mode pill, as the Mode board draws it in Normal Dark:
  * "Mode: Auto" in the kind pill's style, and a 420px listbox from the pill's
- * left edge on #131D31 with the #2A3957 line and 12px corners, titled "Mode
- * for this work item" in 11.5px, whose options each carry the mode's name in
- * 13.5px and a note in 12px on a 1.45 line in #8A97AE, with the 14px check by
- * the option's name, and whose foot line under an inset rule says the pick
- * stays for the project. The styles come from the CSS files the app loads. happy-dom does no
- * layout, so the note's wrap is its white-space and its containment, and the
- * check's place is its option's alignment and its margin. The Start box's
- * tests hold the pill's place after the kind pill and its chevron.
+ * left edge on #131D31 with the #2A3957 line, 12px corners and the board's
+ * shadow, titled "Mode for this work item" in 11.5px, whose options each
+ * carry the mode's name in 13.5px and a note in 12px on a 1.45 line in
+ * #8A97AE, with the 14px check by the option's name, and whose foot line
+ * under an inset rule says the pick stays for the project. The open pill
+ * takes the board's open state. The styles come from the CSS files the app
+ * loads, in the app's order: Tailwind's utilities, built here from the
+ * Select's own classes with the app's Tailwind config, load last
+ * (main.tsx), so a rule that ties with a utility loses here as it does in
+ * the app. happy-dom does no layout, so the note's wrap is its white-space
+ * and its containment, and the check's place is its option's alignment and
+ * its margin. happy-dom computes no color-mix(), so the fills made with it
+ * are read from the stylesheet. The Start box's tests hold the pill's place
+ * after the kind pill and its chevron.
  */
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import postcss from 'postcss';
+import tailwindcss from 'tailwindcss';
+import loadConfig from 'tailwindcss/loadConfig';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModePill } from './ModePill';
 
 const STYLES = ['../../styles/globals.css', '../parts/parts.css', 'start-box.css'];
+const startBoxCss = readFileSync(join(__dirname, 'start-box.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+/* The utilities the app's Tailwind build makes for the Select's classes. */
+let utilities = '';
+beforeAll(async () => {
+  const select = readFileSync(join(__dirname, '../../components/ui/Select.jsx'), 'utf8');
+  const tailwindConfig = loadConfig(join(__dirname, '../../../../../tailwind.config.js'));
+  const built = await postcss([tailwindcss({ ...tailwindConfig, content: [{ raw: select, extension: 'jsx' }] })])
+    .process('@tailwind utilities;', { from: undefined });
+  utilities = built.css;
+});
+
+/* The declarations of the rule that starts a line with exactly `<selector> {`, by property. */
+function declarations(selector: string): Map<string, string> {
+  const rule = startBoxCss.match(new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`));
+  expect(rule, `${selector} not found`).not.toBeNull();
+  return new Map(rule![1].split(';').map(part => part.split(':').map(piece => piece.trim()))
+    .filter(pair => pair.length === 2 && pair[0]).map(([property, value]) => [property, value] as [string, string]));
+}
 
 beforeEach(() => {
-  for (const file of STYLES) {
+  for (const [file, text] of [...STYLES.map(file => [file, readFileSync(join(__dirname, file), 'utf8')]), ['tailwind', utilities]]) {
     const style = document.createElement('style');
     style.dataset.file = file;
-    style.textContent = readFileSync(join(__dirname, file), 'utf8');
+    style.textContent = text;
     document.head.appendChild(style);
   }
   document.body.dataset.skin = 'normal';
@@ -102,8 +130,45 @@ describe('the Mode pill', () => {
     expect(getComputedStyle(option).marginTop).toBe('2px');
     expect(getComputedStyle(menu.getByRole('option', { name: new RegExp('^Manual') })).marginTop).not.toBe('2px');
     expect(getComputedStyle(screen.getByText('Mode for this work item', { ignore: 'button *' })).fontSize).toBe('11.5px');
-    expect(getComputedStyle(popup!).borderRadius).toBe('12px');
-    expect(getComputedStyle(popup!).backgroundColor).toBe('#131D31');
+    /* The box over the popup's own Tailwind surface, line, corners and shadow, which load after start-box.css. */
+    const box = getComputedStyle(popup!);
+    expect(box.borderRadius).toBe('12px');
+    expect(box.backgroundColor).toBe('#131D31');
+    expect(box.borderColor).toBe('#2A3957');
+    expect(box.boxShadow).toBe('0 12px 32px rgba(0, 0, 0, 0.5)');
+  });
+
+  it('shows the row under the keyboard on the raised box, and the picked row under it in a brighter fill', async () => {
+    const menu = await openMenu('auto');
+    const manual = menu.getByRole('option', { name: new RegExp('^Manual') });
+    await userEvent.keyboard('{ArrowUp}');
+    expect(manual).toHaveAttribute('data-highlighted');
+    /* The next surface up, which reads on the box's #131D31, where the plain Select's highlight paints the box's own surface. */
+    expect(getComputedStyle(manual).backgroundColor).toBe('#1A2640');
+    /* The picked row keeps the board's faint fill, and takes it over the next surface up while it is highlighted. */
+    expect(declarations('[role="option"][data-selected]:has(.factory-start__mode-note)').get('background'))
+      .toBe('color-mix(in srgb, var(--ink) 7%, transparent)');
+    expect(declarations('[role="option"][data-selected][data-highlighted]:has(.factory-start__mode-note)').get('background'))
+      .toBe('color-mix(in srgb, var(--ink) 7%, var(--surface-3))');
+  });
+
+  it("takes the board's open state while its menu is open: the --line-2 border, the faint ink fill, and its text and chevron in ink", async () => {
+    render(<div className="factory-start__context"><ModePill mode="auto" onChange={vi.fn()} /></div>);
+    const chevron = () => getComputedStyle(pill().querySelector('svg')!);
+    expect(getComputedStyle(pill()).color).toBe('#C7D2E5');
+    expect(chevron().color).toBe('#8A97AE');
+    await userEvent.click(pill());
+    await screen.findByRole('listbox');
+    expect(pill()).toHaveAttribute('data-popup-open');
+    const style = getComputedStyle(pill());
+    expect(style.color).toBe('#F2F6FF');
+    expect(style.borderColor).toBe('#2A3957');
+    expect(chevron().color).toBe('#F2F6FF');
+    /* The fill is --ghost-hover, a color-mix() happy-dom can't compute. The open rule outranks the pill's own transparent fill. */
+    const open = declarations(':is(.factory-start__context, .factory-start__foot) [role="combobox"][data-popup-open]');
+    expect(open.get('background')).toBe('var(--ghost-hover)');
+    expect(declarations(':is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) [role="combobox"]').get('background'))
+      .toBe('transparent');
   });
 
   it('ends with the foot line under a rule 4px below the options, in 11.5px #8A97AE, outside them', async () => {
@@ -111,11 +176,13 @@ describe('the Mode pill', () => {
     const foot = screen.getByText(FOOT);
     expect(foot).toBeVisible();
     expect(screen.getByRole('listbox')).not.toContainElement(foot);
+    expect(screen.getByRole('listbox', { name: 'Mode for this work item' })).toHaveAccessibleDescription(FOOT);
     const style = getComputedStyle(foot);
     expect(style.fontSize).toBe('11.5px');
     expect(style.color).toBe('#8A97AE');
     expect(style.borderTop).toBe('1px solid #1E2A44');
     expect(style.padding).toBe('7px 10px 6px');
+    expect(style.lineHeight).toBe('1.5');
     // The board's menu stacks its parts 2px apart and gives the foot 2px more.
     expect(style.margin).toBe('4px 6px 0px');
   });

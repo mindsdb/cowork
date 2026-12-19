@@ -10,7 +10,7 @@
  */
 import {
   ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askProjectionKey, askSource, askWaitingSince, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
-  parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
+  parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, parseRepositoryAdd, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
   SENT_BACK_MARKS, WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type KeptAsk, type KeptShown, type MemoryChange,
   type SentBack,
   type LinearChange, type LinearTicketDraft, type LinearWrite, type PermissionGrant, type WorkItemChange, type WorkItemPriority,
@@ -18,10 +18,10 @@ import {
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
-  ASK_ID_MAX_CHARS, FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, KEPT_ACTIONS, KEPT_CUTS, KEPT_SHOWS, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS,
+  ASK_ID_MAX_CHARS, FACTORY_STATE_INCLUDES, FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, KEPT_ACTIONS, KEPT_CUTS, KEPT_SHOWS, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS,
   isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
-  type CloseHandoff, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
+  type CloseHandoff, type FactoryStateInclude, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
   type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
@@ -34,7 +34,9 @@ import { parseSuggestion } from '../start/coordinatorSuggestion';
 
 const LOGGER = 'renderer.factory';
 
-/* The eight ask kinds that put a work item under Needs you. An agent's own
+/* The nine ask kinds that put a work item under Needs you. An agent's ask to
+   add a repository to its work item (`repository_add`) holds the agent until
+   the user answers, as a question does. An agent's own
    request to end (`session_close`) counts, so its work item waits on the
    user, while the agent's row stays where the sidecar puts it: SessionRow's
    group counts only the asks in WAITING_ASK_KINDS (cowork-server's
@@ -44,7 +46,7 @@ const LOGGER = 'renderer.factory';
    A rule card (`rule_proposal`), an outside-edit card (`memory_change`) and
    the coordinator's change card (`work_item_change`) block nothing. */
 export const BLOCKING_ASK_KINDS: ReadonlySet<FactoryAsk['kind']> = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'session_close', 'kept_ask',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'repository_add', 'session_close', 'kept_ask',
 ]);
 
 /* The literals a SessionRow carries, as cowork-server's
@@ -246,7 +248,10 @@ export interface TodayTotals {
    on its way to an agent (SnapshotWorkItem.handoff_under_way), and the
    project's coordinator's suggestion (SnapshotWorkItem.suggestion), which
    only the snapshot's work item carries. */
-export interface InboxWorkItem extends WorkItem {
+export interface InboxWorkItem extends Omit<WorkItem, 'repositories'> {
+  /* Null when the read left them out: the store asks for them only while a
+     view follows them (followPart). */
+  repositories: WorkItemRepository[] | null;
   changed_seq: number;
   /* True only while the work item is in progress at Plan, its kind creates a
      Linear ticket, it has no Linear source and its Project names one Linear
@@ -297,6 +302,10 @@ export interface InboxSnapshot extends FactoryAskSnapshot {
   session_costs: SessionCost[];
   /* null from a sidecar that sends no `today` part. */
   today: TodayTotals | null;
+  /* The parts this read left out (`include` on /factory/state): its work
+     items' repositories are null, and no dropped work item is listed. A
+     sidecar from before `included` leaves nothing out. */
+  left_out: readonly FactoryStateInclude[];
 }
 
 export type SideBarGroup = 'needs_you' | 'in_progress' | 'idle' | 'todos';
@@ -491,7 +500,7 @@ function workItem(value: unknown): InboxWorkItem {
   texts(row.session_ids);
   texts(row.combined_from);
   for (const source of list(row.sources)) stringFields(record(source), ['ref', 'url']);
-  const repositories = list(row.repositories).map(workItemRepository);
+  const repositories = row.repositories === null ? null : list(row.repositories).map(workItemRepository);
   for (const part of list(row.parts)) {
     const fields = record(part);
     stringFields(fields, ['label', 'behavior', 'state']);
@@ -1014,6 +1023,8 @@ function ask(value: unknown): FactoryAsk {
   const draftPr = parseDraftPr(row.draft_pr);
   const linearWrite = parseLinearWrite(row.linear_write);
   if (linearWrite && (draftPr || row.kind !== 'reaches_people')) throw new MalformedBody();
+  /* Only a repository_add ask carries `repository_add`, and it always does. */
+  const repositoryAdd = parseRepositoryAdd(row.kind, row.repository_add);
   /* Only a kept card carries `kept`, and it carries its copy there alone:
      never a plan, questions, parts, a draft PR or a Linear write of its
      own, which its card would show as the live ask's and answer as one. */
@@ -1050,6 +1061,7 @@ function ask(value: unknown): FactoryAsk {
     }),
     ...(draftPr && { draft_pr: draftPr }),
     ...(linearWrite && { linear_write: linearWrite }),
+    ...(repositoryAdd && { repository_add: repositoryAdd }),
     ...(kept && { kept }),
     /* Why the sidecar reopened the ask, read as the reasons this build
        names, and any other as `other`. */
@@ -1133,7 +1145,91 @@ export function parseInboxSnapshot(body: unknown): InboxSnapshot {
     unread: snapshot.unread === undefined ? [] : list(snapshot.unread).map(unread),
     session_costs: snapshot.session_costs === undefined ? [] : list(snapshot.session_costs).map(sessionCost),
     today: snapshot.today === undefined || snapshot.today === null ? null : todayTotals(snapshot.today),
+    left_out: snapshot.included === undefined ? [] : leftOut(list(snapshot.included)),
   };
+}
+
+/* Whether one of `sessions` names a dropped work item, or one the snapshot
+   doesn't hold, which a lean read leaves out when dropped: a view that names
+   their work items asks for the dropped ones (followPart) while it shows. It
+   stays true once they come, so the view keeps asking. */
+export function namesDroppedItem(snapshot: InboxSnapshot | null, sessions: readonly Pick<InboxAgent, 'work_item_id' | 'project_id'>[]): boolean {
+  if (!snapshot) return false;
+  return sessions.some(agent => agent.work_item_id !== null && !snapshot.work_items.some(item =>
+    item.id === agent.work_item_id && item.project_id === agent.project_id && item.state !== 'dropped'));
+}
+
+/* A work item's key across projects, for joining one snapshot's rows to another's. */
+function workItemKey(item: InboxWorkItem): string {
+  return item.project_id + ':' + item.id;
+}
+
+/* A held snapshot (useFactoryInbox) with the parts a later read sent and it
+   left out: the latest's dropped work items join its own, and its work
+   items take the latest's repositories. Its own rows otherwise stay as held. */
+export function withReadParts(held: InboxSnapshot, latest: InboxSnapshot): InboxSnapshot {
+  const read = held.left_out.filter(part => !latest.left_out.includes(part));
+  if (read.length === 0) return held;
+  const latestItems = new Map(latest.work_items.map(item => [workItemKey(item), item]));
+  const heldKeys = new Set(held.work_items.map(workItemKey));
+  const repositories = read.includes('repositories');
+  return {
+    ...held,
+    left_out: held.left_out.filter(part => !read.includes(part)),
+    work_items: [
+      ...held.work_items.map(item => (repositories && item.repositories === null
+        ? { ...item, repositories: latestItems.get(workItemKey(item))?.repositories ?? null } : item)),
+      ...(read.includes('dropped') ? latest.work_items.filter(item => item.state === 'dropped' && !heldKeys.has(workItemKey(item))) : []),
+    ],
+  };
+}
+
+/* A Start's new work item and its open asks as the lean state carries them,
+   read just after the create (cowork-server's FactoryStartedRows): the Start
+   box's answer brings them, so the window draws the row before its next read
+   of the state. */
+export interface StartedRows {
+  epoch: number;
+  as_of_seq: number;
+  work_items: InboxWorkItem[];
+  open_asks: FactoryAsk[];
+}
+
+export function parseStartedRows(body: unknown): StartedRows {
+  const rows = record(body);
+  return {
+    epoch: count(rows.epoch),
+    as_of_seq: count(rows.as_of_seq),
+    work_items: list(rows.work_items).map(workItem),
+    open_asks: list(rows.open_asks).map(ask),
+  };
+}
+
+/* Whether a read of `snapshot` comes before `rows` were read, so it can lack
+   them: the same store, at an earlier position. */
+export function startedAhead(rows: StartedRows, snapshot: Pick<InboxSnapshot, 'epoch' | 'as_of_seq'>): boolean {
+  return rows.epoch === snapshot.epoch && rows.as_of_seq > snapshot.as_of_seq;
+}
+
+/* `snapshot` with each of `started` that it comes before (startedAhead):
+   their work items and open asks that it lacks join its own. A started row
+   is lean, so a joined item with no repositories marks them left out, and a
+   view that follows them reads them again. */
+export function withStartedRows(snapshot: InboxSnapshot, started: readonly StartedRows[]): InboxSnapshot {
+  const ahead = started.filter(rows => startedAhead(rows, snapshot));
+  const items = new Set(snapshot.work_items.map(workItemKey));
+  const asks = new Set(snapshot.open_asks.map(askProjectionKey));
+  const newItems = ahead.flatMap(rows => rows.work_items).filter(item => !items.has(workItemKey(item)));
+  const newAsks = ahead.flatMap(rows => rows.open_asks).filter(row => !asks.has(askProjectionKey(row)));
+  if (newItems.length === 0 && newAsks.length === 0) return snapshot;
+  const leftOut = newItems.some(item => item.repositories === null) && !snapshot.left_out.includes('repositories')
+    ? [...snapshot.left_out, 'repositories' as const] : snapshot.left_out;
+  return { ...snapshot, left_out: leftOut, work_items: [...snapshot.work_items, ...newItems], open_asks: [...snapshot.open_asks, ...newAsks] };
+}
+
+function leftOut(included: readonly unknown[]): FactoryStateInclude[] {
+  if (!included.every(part => isOneOf(FACTORY_STATE_INCLUDES, part))) throw new MalformedBody();
+  return FACTORY_STATE_INCLUDES.filter(part => !included.includes(part));
 }
 
 function time(value: string): number {
@@ -1272,7 +1368,7 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
   }).filter(ask => ask.session_id === sessionId) : [];
   const own = asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask)
     || (hostedClaude && isAgentQuestion(ask) && ask.state === 'open') || (isExternalWriteAsk(ask) && ask.state === 'open')
-    || (ask.kind === 'kept_ask' && ask.state === 'open'))
+    || ((ask.kind === 'kept_ask' || ask.kind === 'repository_add') && ask.state === 'open'))
     && ask.project_id === projectId && ask.work_item_id === workItemId && ask.session_id === sessionId);
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
 }
@@ -1288,10 +1384,12 @@ type OpenMemoryChange = FactoryAsk & { memory_change: MemoryChange };
  * capitals still matches its card, and the same path on another host never
  * does. Any other slot shows on its own project's work items.
  */
-export function outsideEditBelongsTo(change: OpenMemoryChange, item: Pick<WorkItem, 'project_id' | 'repositories'>): boolean {
+export function outsideEditBelongsTo(change: OpenMemoryChange, item: Pick<InboxWorkItem, 'project_id' | 'repositories'>): boolean {
   const { scope, repo } = change.memory_change;
   if (scope !== 'repository') return change.project_id === item.project_id;
-  return Boolean(repo) && item.repositories.some(row => row.tier_key === repo);
+  /* Repositories the read left out match nothing until the store reads them
+     (useFactoryInbox follows them while a repository's edit waits). */
+  return Boolean(repo) && (item.repositories ?? []).some(row => row.tier_key === repo);
 }
 
 /**

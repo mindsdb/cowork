@@ -6,6 +6,7 @@ import { authFetch, listProjectFiles, uploadProjectFiles } from '../../api';
 import { ToastProvider } from '../../components/ui/Toast';
 import { AddToLibrary } from './AddToLibrary';
 import { FactoryLibrary } from './FactoryLibrary';
+import { folderLevelAnswer } from './folderTreeFixtures';
 import type { CreateSourcePageBody } from './sourcePages';
 
 vi.mock('../../api', async importOriginal => ({
@@ -38,7 +39,7 @@ function server(workItems?: unknown[]): Server {
   };
   vi.mocked(authFetch).mockImplementation(async (url, init) => {
     const { pathname } = new URL(url);
-    if (pathname.endsWith('/factory/state')) {
+    if (pathname.split('?')[0].endsWith('/factory/state')) {
       return json({ epoch: 1, as_of_seq: 0, ...(state.workItems ? { work_items: state.workItems } : {}) });
     }
     if (pathname.endsWith('/factory/library/pages/attachment/availability')) return json({ available: state.available });
@@ -57,7 +58,7 @@ function server(workItems?: unknown[]): Server {
       return json(state.createBody, state.createStatus);
     }
     if (pathname.endsWith('/factory/library/pages')) return json({ pages: [] });
-    return json({}, 404);
+    return folderLevelAnswer([], url) ?? json({}, 404);
   });
   return state;
 }
@@ -385,7 +386,7 @@ it('lists no work items from a snapshot without them, and saves the page with no
   const { user, dialog } = await openPaste();
   const picker = within(dialog).getByRole('combobox', { name: 'Work item (optional)' });
   await waitFor(() => expect(picker).not.toHaveAttribute('aria-busy'));
-  expect(authFetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/state', expect.anything());
+  expect(authFetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/state?include=dropped', expect.anything());
   expect(within(dialog).queryByText("Couldn't load this project's work items.")).toBeNull();
   await user.click(picker);
   expect((await screen.findAllByRole('option')).map(option => option.textContent)).toEqual(['No work item']);

@@ -20,6 +20,11 @@
   "groups": {
     "openWorkItem": "作業項目「{title}」を開く"
   },
+  "folders": {
+    "label": "{name}、{count, plural, other {#ページ}}",
+    "unreadLabel": "{name}、{count, plural, other {未読#ページ}}",
+    "loadingMore": "さらにページを読み込み中…"
+  },
   "unread": "未読",
   "markUnread": "未読にする",
   "actions": {
@@ -107,6 +112,7 @@
   },
   "file": {
     "missing": "{title}: ディスク上にファイルがありません。",
+    "missingUntitled": "このページのファイルがディスク上にありません。",
     "missingCount": "{count, plural, other {# 件のページのファイルがディスク上にありません。}}",
     "restore": "ファイルを復元",
     "remove": "ライブラリから削除",
@@ -131,6 +137,7 @@
     "title": "バージョン",
     "loading": "バージョンを読み込み中…",
     "loadError": "バージョンを読み込めませんでした。",
+    "empty": "このページにはまだバージョンがありません。",
     "reconnecting": "再接続中… {time}時点のバージョン",
     "restoreWaits": "Coworkが再接続されると復元できます。",
     "version": "バージョン{version}",

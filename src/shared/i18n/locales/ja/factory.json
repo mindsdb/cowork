@@ -19,7 +19,7 @@
     "for": "対象",
     "allProjects": "すべてのプロジェクト",
     "editSkills": "スキルで編集",
-    "intro": "作業の種類ごとにスキルがあります。各行では、開始ボックスと同じメニューで「計画」の選択と、新しい作業項目の開始モードを設定します。",
+    "intro": "作業の種類ごとにスキルがあります。各行では、開始ボックスと同じメニューで「計画」の選択と、新しい作業項目の開始モードを設定します。ただし、プロジェクトの開始ボックスで選んだモードが引き継がれている場合は、そちらが優先されます。",
     "projectPriority": "このプロジェクトに設定した行が、全プロジェクト用の行より優先されます。",
     "enginePriority": "この行は、プロジェクトのコードモードの既定値より優先されます。",
     "kind": "種類",
@@ -273,7 +273,8 @@
       "updatePageNotFound": "このページはもうライブラリにありません。ページなしで開始するには、ページのアドレスを削除してください。",
       "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。アドレスを戻してから、「開始」をクリックしてください。",
       "notADraftTodo": "このToDoはすでに開始されたか閉じられています。",
-      "todoGone": "このToDoはもうありません。"
+      "todoGone": "このToDoはもうありません。",
+      "modeChanged": "このボックスに表示された後でプロジェクトのモードが変わったため、何も開始されませんでした。モードを確認してから、「開始」をクリックしてください。"
     },
     "prFixRefusals": {
       "pr_link_missing": "「自分のPRを修正」を使うには、自分のPRへのリンクを貼り付けてください。",
@@ -503,6 +504,7 @@
       "next_agent": "次のエージェント",
       "sign_off": "最終承認",
       "reaches_people": "他の人に届く操作",
+      "repository_add": "リポジトリ",
       "rule_proposal": "提案されたルール",
       "work_item_change": "作業項目の変更",
       "memory_change": "メモリの変更",
@@ -524,12 +526,18 @@
         "organization": "PR は作成されませんでした。GitHub の組織 {owner} がこのプロジェクトのGitHub接続を許可していません。{owner} のオーナーが GitHub で承認できます。{owner} がシングルサインオンを必須にしている場合は、ご自身で接続のトークンを {owner} 向けに承認することもできます。"
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent} が {name} の追加を求めています",
+      "asksNoAgent": "エージェントが {name} の追加を求めています",
+      "allow": "許可"
+    },
     "states": {
       "open": "未回答",
       "sent": "送信済み",
       "answered": "回答済み",
       "answeredByAuto": "Auto が回答済み",
       "allowed": "あなたが今回のみ許可",
+      "allowedByYou": "あなたが許可",
       "answered_in_tab": "エージェントは次の処理に進んだと報告しています",
       "answeredInChat": "エージェントのチャットで回答済み",
       "withdrawn": "取り下げ済み",
@@ -872,13 +880,12 @@
       "look": "新しいファイルを探す",
       "looking": "検索中…",
       "listed": "{count, plural, =0 {新しいファイルはありません。} other {新しいファイル#件を一覧に追加しました。}}",
-      "unlistedFiles": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした。UTF-8 テキストではない、{limit} MB を超えている、または Cowork が読み取れないファイルです。}}",
+      "unlistedFiles": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした。{limit} MB を超えている、Cowork が読み取れない、または Cowork がその名前を使えないファイルです。}}",
       "unlistedCount": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした：}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "{limit} MB を超えています",
-          "notUtf8": "UTF-8 テキストではありません",
           "unreadable": "Cowork が読み取れません",
           "name": "Cowork がこの名前を使えません"
         },
@@ -1374,6 +1381,7 @@
       "branch_missing": "Coworkはこの開始の前に作業項目のブランチを作成しませんでした",
       "port_name_reserved": "プロジェクトのポート名が、エージェントに必要な変数を置き換えてしまいます",
       "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました",
+      "work_item_mode_changed": "このカードの表示後に、作業項目のモードが変更されました",
       "own_login_changed": "実行環境が現在 MindsHub の外にあります。「開始」をクリックして起動してください",
       "sideload_unconfirmed": "スキルとCoworkのツールなしで開始されるところでしたが、この開始ではその理由が表示されていませんでした。「開始」をクリックすると警告が表示されます",
       "extra_folder_unavailable": "プロジェクトの追加フォルダーのいずれかが見つからないか、移動されたか、読み取れません"

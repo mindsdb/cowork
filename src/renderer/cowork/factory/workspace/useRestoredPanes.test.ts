@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { FactoryStateInclude } from '../../../../shared/factory-contract';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { initialWorkspace, workspaceReducer, type WorkspaceLayout, type WorkspaceRoute } from './workspaceModel';
 import { TERMINAL_COUNT_WAIT_MS, useRestoredPanes } from './useRestoredPanes';
@@ -22,8 +23,8 @@ function open(layout: WorkspaceLayout, route: WorkspaceRoute, otherPane = false)
 }
 const steps = (layout: WorkspaceLayout, pane = 0) => layout.panes[pane].history.map(route => route.id ? `${route.kind}:${route.id}` : route.kind);
 
-function boot(layout: WorkspaceLayout, itemExists: boolean = true, stale = false, fresh = false) {
-  const snapshot = { work_items: itemExists ? [{ id: '12' }] : [] };
+function boot(layout: WorkspaceLayout, itemExists: boolean = true, stale = false, fresh = false, leftOut: readonly FactoryStateInclude[] = []) {
+  const snapshot = { work_items: itemExists ? [{ id: '12' }] : [], left_out: leftOut };
   const inbox = { load: { snapshot, stale, failed: false, loading: false } } as FactoryInbox;
   // The count reads null until the saved layout loads.
   type Props = { scope: string; count: number | null };
@@ -42,6 +43,32 @@ it('drops a shown work item that is gone, and the pane shows the step before it'
   const { result } = boot(open(open(initialWorkspace(), { kind: 'agents' }), item), false);
   await waitFor(() => expect(result.current.panes.route?.kind).toBe('agents'));
   expect(steps(result.current.panes.layout)).toEqual(['welcome', 'agents']);
+  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ title: 'workspace.restored:1', description: 'workspace.gone:1' });
+});
+
+/* A lean read leaves dropped work items out, so it can't say one is gone. */
+it('keeps a shown work item the snapshot left out with the dropped ones', () => {
+  const { result } = boot(open(open(initialWorkspace(), { kind: 'agents' }), item), false, false, false, ['dropped']);
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'agents', 'workItem:12']);
+  expect(toasts.add).not.toHaveBeenCalledWith(expect.objectContaining({ description: 'workspace.gone:1' }));
+});
+
+/* The pane waits on the lean read, and the read that holds the dropped
+   items settles it: a work item that read lacks is gone. */
+it('drops a work item the lean read left out once a read with the dropped items lacks it too', async () => {
+  type Props = { leftOut: readonly FactoryStateInclude[]; count: number | null };
+  const { result, rerender } = renderHook(({ leftOut, count }: Props) => {
+    const panes = useWorkspacePanes('account');
+    const inbox = { load: { snapshot: { work_items: [] as { id: string }[], left_out: leftOut }, stale: false, failed: false, loading: false } } as FactoryInbox;
+    const restore = useRestoredPanes('account', panes, inbox, count, true, true);
+    return { panes, restore };
+  }, { initialProps: { leftOut: ['dropped'], count: null } as Props });
+  act(() => result.current.panes.replaceLayout(open(open(initialWorkspace(), { kind: 'agents' }), item)));
+  rerender({ leftOut: ['dropped'], count: 1 });
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'agents', 'workItem:12']);
+  expect(toasts.add).not.toHaveBeenCalled();
+  rerender({ leftOut: [], count: 1 });
+  await waitFor(() => expect(result.current.panes.route?.kind).toBe('agents'));
   expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ title: 'workspace.restored:1', description: 'workspace.gone:1' });
 });
 
@@ -69,7 +96,7 @@ it.each([true, false])('drops a gone page and then its gone work item when the p
   const nested = open(open(initialWorkspace(), item), page);
   const { result, rerender } = renderHook(({ loaded, count }) => {
     const panes = useWorkspacePanes('account');
-    const inbox = { load: { snapshot: loaded ? { work_items: [] } : null, stale: false, failed: false, loading: !loaded } } as FactoryInbox;
+    const inbox = { load: { snapshot: loaded ? { work_items: [], left_out: [] } : null, stale: false, failed: false, loading: !loaded } } as FactoryInbox;
     const restore = useRestoredPanes('account', panes, inbox, count, true, true);
     return { panes, restore };
   }, { initialProps: { loaded: false, count: null as number | null } });
@@ -178,7 +205,7 @@ it('counts the terminal tabs in one toast only, when a later read brings the Fac
 it('holds a terminal count that answers first until the saved layout loads, then toasts once', () => {
   terminals.count = 3;
   const saved = open(initialWorkspace(), { kind: 'library' });
-  const snapshot = { work_items: [{ id: '12' }] };
+  const snapshot = { work_items: [{ id: '12' }], left_out: [] as readonly FactoryStateInclude[] };
   const inbox = { load: { snapshot, stale: false, failed: false, loading: false } } as FactoryInbox;
   const { result, rerender } = renderHook(({ count }: { count: number | null }) => {
     const panes = useWorkspacePanes('account');

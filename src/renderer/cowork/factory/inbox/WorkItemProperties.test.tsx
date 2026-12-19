@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { FactoryKeysHost } from '../keys/FactoryKeysHost';
 import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
 import { patchWorkItem, WorkItemPatchError } from '../workItems';
-import { agent, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { agent, answeredWorkItem, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxWorkItem } from './inboxModel';
 import { WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
 
@@ -228,7 +228,7 @@ describe("the Due row's calendar", () => {
   it('clears the due date with No due date, and holds the row while the save runs', async () => {
     const user = userEvent.setup();
     let finish = () => {};
-    vi.mocked(patchWorkItem).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(workItem(4, { due: null })); }));
+    vi.mocked(patchWorkItem).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(answeredWorkItem(4, { due: null })); }));
     render(<WorkItemProperties item={workItem(4, { due: '2026-12-18' })} />);
     const due = screen.getByRole('button', { name: 'Due: Dec 18' });
     await user.click(due);

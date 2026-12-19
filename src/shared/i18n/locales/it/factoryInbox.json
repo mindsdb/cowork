@@ -493,7 +493,7 @@
       "none": "Ancora nessun passaggio.",
       "done": "Fatto",
       "notStarted": "Non iniziato",
-      "waitsOnYou": "aspetta te",
+      "waitsOnYou": "Aspetta te",
       "waitsOnYouStep": "{step} · aspetta te",
       "current": "In corso"
     },
@@ -544,6 +544,7 @@
         "permission": "{agent} chiede il tuo permesso",
         "reachesPeople": "{agent} chiede prima di contattare persone",
         "draftPr": "{agent} chiede di eseguire il push di {head} e aprire una bozza di PR su {repo}",
+        "repositoryAdd": "{agent} chiede di aggiungere {name}",
         "sessionClose": "{agent} chiede di terminare",
         "other": "{agent} ti chiede"
       }
@@ -606,7 +607,7 @@
       "pick": "Scegline una nelle Impostazioni del progetto"
     },
     "mode": {
-      "autoNote": "Automatica risponde solo a ciò che si apre da ora in poi, e solo su MindsHub. Con il tuo accesso o la tua chiave personale, ti aspetta comunque. Automatica avvia l’agente successivo solo se sia la proposta sia la riga del tipo di lavoro indicano un ambiente su MindsHub. Se la riga non è disponibile, si usa l’ambiente predefinito. Per gli agenti su MindsHub, Automatica può comunque approvare i piani, confermare il lavoro e rispondere alle domande con un’opzione suggerita."
+      "autoNote": "Automatica risponde solo a ciò che si apre da ora in poi, e solo su MindsHub. Con il tuo accesso o la tua chiave personale, ciò che arriva nella posta in arrivo ti aspetta comunque. Con qualsiasi accesso, ogni agente Claude Code che si avvia da ora in poi funziona nella modalità auto di Claude Code, che decide le richieste che può. Linear, GitHub e push ti aspettano ancora. Automatica avvia l’agente successivo solo se sia la proposta sia la riga del tipo di lavoro indicano un ambiente su MindsHub. Se la riga non è disponibile, si usa l’ambiente predefinito. Per gli agenti su MindsHub, Automatica può comunque approvare i piani, confermare il lavoro e rispondere alle domande con un’opzione suggerita."
     },
     "startCard": {
       "kind": "Tipo",
@@ -614,7 +615,22 @@
       "failed": "Impossibile avviare Pianificazione. Riprova.",
       "kindChanged": "Il tipo di lavoro è cambiato in {kind}, quindi non è partito nulla. Controlla le scelte, poi fai clic su «Avvia lavoro».",
       "kindCleared": "Il tipo di lavoro è stato rimosso, quindi non è partito nulla. Controlla le scelte, poi fai clic su «Avvia lavoro».",
-      "noReopen": "La scheda non si è riaperta sul nuovo tipo di lavoro, quindi non è partito nulla. Riprova."
+      "noReopen": "La scheda non si è riaperta sul nuovo tipo di lavoro, quindi non è partito nulla. Riprova.",
+      "repositories": {
+        "label": "Repository",
+        "chips": "Repository di questo elemento di lavoro",
+        "remove": "Rimuovi {name}",
+        "add": "Aggiungi",
+        "others": "Gli altri repository del progetto",
+        "search": "Cerca repository…",
+        "more": "{count, plural, one {+ # altro repository} other {+ # altri repository}}",
+        "count": "{count} di {total}",
+        "picked": "{count} di {total} · scelti dal coordinamento {from, select, ticket {in base al ticket} start_text {in base al tuo testo di avvio} other {in base al contesto del progetto}}",
+        "mixed": "{count} di {total} · {picked} scelti dal coordinamento {from, select, ticket {in base al ticket} start_text {in base al tuo testo di avvio} other {in base al contesto del progetto}}, {yours} da te",
+        "fixed": "{agent} sta già preparando le cartelle di questi repository, quindi ora non possono cambiare.",
+        "failed": "Cowork non è riuscito a salvare i repository. Riprova.",
+        "noReopen": "La scheda non si è riaperta con i nuovi repository, quindi non è stato avviato nulla. Riprova."
+      }
     },
     "planLine": {
       "approved": "{agent} non ha ancora ricevuto la tua approvazione del suo piano.",

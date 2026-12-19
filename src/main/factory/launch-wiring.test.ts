@@ -66,7 +66,6 @@ import { IPC } from '../../shared/ipc-channels';
 import { setDiagnosticSink } from '../../shared/diagnostics';
 import { WORKTREE_INVALID_REQUEST, WORKTREE_UNREACHABLE } from '../../shared/factory-worktree';
 import type { FactoryLauncher, FactoryLauncherDeps, LaunchRecovery } from './launcher';
-import type { LaunchPreflight } from './launch-checks';
 import type { TrayReopenCheckOutcome, TraySendOutcome } from '../../shared/factory-tray';
 import { CODEX_HOME_MAX_CHARS, type HostedTabSpawned, type RestorableTab } from '../../shared/factory-contract';
 import type { HostedAgentInfo, QuitAskAgents, RestoreCard } from '../../shared/factory-launch';
@@ -74,12 +73,12 @@ import { ChatDraftStore } from './chat-drafts';
 import { readLoginShellEnv } from './login-shell-env';
 import {
   dropDoneFactoryChatDrafts, dropFactoryChatDraft, registerFactoryChatDraftHandlers,
-  bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
+  bindFactoryLaunchDocument, captureFactoryLaunchDocument, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
   storeSidecarTarget,
   quitAskAgents, sumKeptOnQuit, readPtyHostMessage, parsePlanRestartRequest, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc,
   registerFactoryPlanRestartHandler, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayReopenHandlers,
-  registerFactoryTrayRetryHandler, rememberPreflight,
+  registerFactoryTrayRetryHandler,
   spelledRealpath,
   type RestoreCards,
 } from './launch-wiring';
@@ -107,7 +106,6 @@ function permissionReaderOver(files: Readonly<Record<string, string>>) {
     env: { HOME: '/Users/tester', PATH: '/usr/bin' }, homeDir: '/nonexistent-home', managedDir: '/managed',
     mainCheckoutRoot: async () => null, files: config,
     readGitBlob: async () => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); },
-    claudeVersion: async () => '2.1.337',
   }));
 }
 
@@ -1127,11 +1125,7 @@ describe('the launch IPC', () => {
     });
     registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, read);
     const claude = await call(IPC.FACTORY_PERMISSION_READ, fromTop, { harness: 'claude_code', workingFolder: '/w/repo' });
-    expect(claude).toEqual({
-      harness: 'claude_code', defaultMode: 'acceptEdits', source: 'user', refusedBypassFallback: false,
-      notApplied: { mode: 'bypassPermissions', scope: 'project' }, unreadable: null, sharedSettingsUnread: false, userAllowRules: true,
-      claudeVersion: '2.1.337', settingsFile: '/Users/tester/.claude/settings.json', autoModeDisabled: false, configDirFromEnv: false,
-    });
+    expect(claude).toEqual({ harness: 'claude_code', unreadable: null, autoModeDisabled: false, configDirFromEnv: false });
     const codex = await call(IPC.FACTORY_PERMISSION_READ, fromTop, { harness: 'codex_tab', workingFolder: '/w/repo' });
     expect(codex).toMatchObject({ harness: 'codex_tab', approvalPolicy: 'on-request', unknown: null, adminFile: null, managed: null });
     for (const answer of [claude, codex]) expect(JSON.stringify(answer)).not.toContain('cowork-sentinel-4417');
@@ -1141,11 +1135,11 @@ describe('the launch IPC', () => {
     ]);
   });
 
-  it('reads the user’s files for a base ref git wouldn’t take, and says the shared file went unread', async () => {
-    const read = permissionReaderOver({ '/Users/tester/.claude/settings.json': JSON.stringify({ permissions: { defaultMode: 'dontAsk' } }) });
+  it('reads the user’s files for a base ref git wouldn’t take, and stops nothing', async () => {
+    const read = permissionReaderOver({ '/Users/tester/.claude/settings.json': '{' });
     registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, read);
     expect(await call(IPC.FACTORY_PERMISSION_READ, fromTop, { harness: 'claude_code', workingFolder: '/w/repo', baseRef: '--output=/tmp/x' }))
-      .toMatchObject({ harness: 'claude_code', defaultMode: 'dontAsk', source: 'user', unreadable: null, sharedSettingsUnread: true });
+      .toEqual({ harness: 'claude_code', unreadable: { scope: 'user', problem: 'not_json' }, autoModeDisabled: false, configDirFromEnv: false });
   });
 
   /* The sidecar reads the agent config folders from its own environment,
@@ -2308,60 +2302,6 @@ describe('mainCheckoutRoot', () => {
   it('is null for the main checkout itself and for a folder outside git', async () => {
     expect(await mainCheckoutRoot(checkout, GIT_ENV)).toBeNull();
     expect(await mainCheckoutRoot(plain, { ...GIT_ENV, GIT_CEILING_DIRECTORIES: root })).toBeNull();
-  });
-});
-
-describe('createClaudeVersionCache', () => {
-  const ENV = { PATH: '/usr/bin' };
-
-  it('reads the version once, shares the read, and keeps it', async () => {
-    const read = vi.fn(async () => '2.1.337');
-    const versions = createClaudeVersionCache(read);
-    expect(await Promise.all([versions.get(ENV), versions.get(ENV)])).toEqual(['2.1.337', '2.1.337']);
-    expect(await versions.get(ENV)).toBe('2.1.337');
-    expect(read).toHaveBeenCalledOnce();
-    expect(read).toHaveBeenCalledWith(ENV);
-  });
-
-  it('answers the preflight’s version with no read, and keeps an unread one as null', async () => {
-    const read = vi.fn(async () => '2.1.300');
-    const versions = createClaudeVersionCache(read);
-    versions.remember('2.1.336');
-    expect(await versions.get(ENV)).toBe('2.1.336');
-    versions.remember(null);
-    expect(await versions.get(ENV)).toBeNull();
-    expect(read).not.toHaveBeenCalled();
-  });
-
-  it('keeps a failed read as null until the next preflight', async () => {
-    const read = vi.fn(async (): Promise<string | null> => { throw new Error('spawn failed'); });
-    const versions = createClaudeVersionCache(read);
-    expect(await versions.get(ENV)).toBeNull();
-    expect(await versions.get(ENV)).toBeNull();
-    expect(read).toHaveBeenCalledOnce();
-    versions.remember('2.1.337');
-    expect(await versions.get(ENV)).toBe('2.1.337');
-  });
-
-  it('keeps a Claude Code preflight’s version, with no read', async () => {
-    const read = vi.fn(async () => '2.1.300');
-    const versions = createClaudeVersionCache(read);
-    const claude: LaunchPreflight = { checks: [], harnessVersion: '2.1.337', launch: null };
-    expect(rememberPreflight(versions, 'claude_code', claude)).toBe(claude);
-    expect(await versions.get(ENV)).toBe('2.1.337');
-    expect(read).not.toHaveBeenCalled();
-  });
-
-  it('never takes a Codex preflight’s version for Claude Code’s', async () => {
-    const read = vi.fn(async () => '2.1.300');
-    const versions = createClaudeVersionCache(read);
-    const codex: LaunchPreflight = { checks: [], harnessVersion: '0.174.0', launch: null };
-    expect(rememberPreflight(versions, 'codex_tab', codex)).toBe(codex);
-    expect(await versions.get(ENV)).toBe('2.1.300');
-    expect(read).toHaveBeenCalledWith(ENV);
-    rememberPreflight(versions, 'claude_code', { checks: [], harnessVersion: '2.1.337', launch: null });
-    rememberPreflight(versions, 'codex_tab', codex);
-    expect(await versions.get(ENV)).toBe('2.1.337');
   });
 });
 

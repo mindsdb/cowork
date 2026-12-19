@@ -8,6 +8,7 @@
  * which belongs to no work item (CoordinatorRequests).
  */
 import { useRef } from 'react';
+import { useFollowPart } from '../asks/useFactoryAsks';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { ANSWER_SOURCE_INBOX } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
@@ -70,6 +71,18 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   const onLaunchOutcome = useLaunchOutcome(agent => {
     if (agent.workItemId) onStarted?.(agent.workItemId, agent);
   });
+  /* A view the pane shows asks the store for the parts it draws, which the
+     state leaves out unless asked (followPart). The Work items list asks for
+     the dropped items on its Dropped and All pills. A work item's page asks
+     for the repositories. An item's page, a to-do's too, asks for the dropped
+     items, so a drop from another window or an agent keeps the page on its
+     item: a lean read would leave it out, and the page would blank until it
+     asked. A kept view that doesn't show asks for nothing (useFollowPart). */
+  const { view } = inbox;
+  const pageEntry = view.kind === 'item' ? inbox.latest.find(candidate => candidate.item.id === view.id) : undefined;
+  const workItemPage = view.kind === 'item' && (pageEntry?.item.item_type ?? view.itemType) !== 'todo';
+  useFollowPart(load.followPart, 'repositories', workItemPage);
+  useFollowPart(load.followPart, 'dropped', (view.kind === 'list' && (view.tab === 'dropped' || view.tab === 'all')) || view.kind === 'item');
   if (inbox.view.kind === 'list') {
     const tab = inbox.view.tab;
     const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && matchesChips(entry, inbox.chips, now));
@@ -110,7 +123,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   if ((entry?.item.item_type ?? itemType) === 'todo') return <TodoPage key={id} entry={entry} load={load} projectName={projectName}
     onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} onBack={onBack} navigationActive={navigationActive} visible={visible} connected={connected} />;
   // A card names a repository by as much of its key as tells it from the work item's other repositories.
-  const repositoryKeys = entry?.item.repositories.flatMap(row => row.tier_key ? [row.tier_key] : []) ?? [];
+  const repositoryKeys = (entry?.item.repositories ?? []).flatMap(row => row.tier_key ? [row.tier_key] : []);
   const review = entry ? reviewCountLabel(t, entry) : null;
   const agents = new Map(entry?.agents.map(agent => [agent.session_id, agent]));
   const prompts = entry ? terminalPrompts(asks, {

@@ -16,6 +16,7 @@ import { agent, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, inWorkItemsTab, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import type { CloseCheck } from './workItemLifecycle';
 import { TodoPage, type TodoPageProps } from './TodoPage';
+import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import type { InboxLoad } from './useFactoryInbox';
 import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 
@@ -212,6 +213,29 @@ describe("a to-do's page", () => {
     view.rerender(<Page state={todo} load={{ fileRead: 1 }} />);
     expect(noteReads()).toBe(1);
     view.rerender(<Page state={todo} load={{ fileRead: 2 }} />);
+    expect(await within(page()).findByText(/It fails on the second sign-in\.$/)).toBeVisible();
+    expect(noteReads()).toBe(2);
+  });
+
+  it("reads nothing of its note while a kept view hides it, and once when it shows again", async () => {
+    const note = originPage({ page_id: 'note1', kind: 'note', title: TITLE, path: 'notes/check-the-flaky-login-test-note1.md' });
+    const state = sidecar({ pages: [note] });
+    const todo = withTodo({ notes_page_id: 'note1' });
+    const noteReads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/library/pages/note1')).length;
+    const shown = (fileRead: number, visible: boolean) => <WorkspaceViewShownContext.Provider value={visible}>
+      <Page state={todo} load={{ fileRead }} />
+    </WorkspaceViewShownContext.Provider>;
+    const view = render(shown(1, true));
+    expect(await within(page()).findByText('Login fails.')).toBeVisible();
+    expect(noteReads()).toBe(1);
+
+    state.pages = [{ ...note, head_version: 2, version: 2, body_markdown: 'Login fails.\n\nIt fails on the second sign-in.' }];
+    view.rerender(shown(1, false));
+    view.rerender(shown(2, false));
+    view.rerender(shown(3, false));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(noteReads()).toBe(1);
+    view.rerender(shown(3, true));
     expect(await within(page()).findByText(/It fails on the second sign-in\.$/)).toBeVisible();
     expect(noteReads()).toBe(2);
   });
@@ -497,6 +521,18 @@ describe("a to-do's page", () => {
     view.rerender(<Page state={snapshot({ work_items: [], as_of_seq: 41 })} />);
     expect(screen.getByText('This to-do isn’t in the Inbox.')).toBeVisible();
     expect(screen.queryByText('Loading the Inbox…')).toBeNull();
+  });
+
+  /* A newer read that left the dropped items out can't say the to-do is gone,
+     so the page waits for the read with them, which says so. */
+  it('waits on a newer read that left the dropped items out, and says the to-do is missing once one with them lacks it', () => {
+    sidecar();
+    const view = render(<Page state={snapshot({ work_items: [] })} />);
+    view.rerender(<Page state={{ ...snapshot({ work_items: [], as_of_seq: 41 }), left_out: ['dropped'] }} />);
+    expect(screen.getByText('Loading the Inbox…')).toBeVisible();
+    expect(screen.queryByText('This to-do isn’t in the Inbox.')).toBeNull();
+    view.rerender(<Page state={snapshot({ work_items: [], as_of_seq: 42 })} />);
+    expect(screen.getByText('This to-do isn’t in the Inbox.')).toBeVisible();
   });
 
   it('keeps the to-do it last loaded under the Reconnecting line while the connection is lost', async () => {

@@ -91,9 +91,7 @@ const preview = (holder: string | null, busy = false): WorktreeCall<WorktreePrev
 
 /* The user's own Claude Code settings, with the user file reading as unknown. */
 const UNKNOWN_SETTINGS: ClaudePermissionReading = {
-  harness: 'claude_code', defaultMode: null, source: 'builtin', refusedBypassFallback: false, notApplied: null,
-  unreadable: { scope: 'user', problem: 'not_json' }, sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337',
-  settingsFile: '/Users/dev/.claude/settings.json', autoModeDisabled: false, configDirFromEnv: false,
+  harness: 'claude_code', unreadable: { scope: 'user', problem: 'not_json' }, autoModeDisabled: false, configDirFromEnv: false,
 };
 
 const sent = (answer: ReturnType<typeof vi.fn>) => answer.mock.calls.map(([askId, body, shownChecks, branch, worktree]) =>

@@ -23,7 +23,7 @@ import {
 } from '../../../../shared/factory-contract';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
-  isHookPlan, isHookQuestion, isPageQuestion, LASTING_ALLOWS, optionValue, takesTypedAnswer, type AskAnswer, type AutoStartHold, type FactoryAsk, type PlanAnswer,
+  isHookPlan, isHookQuestion, isPageQuestion, isRepositoryAddAsk, LASTING_ALLOWS, optionValue, takesTypedAnswer, type AskAnswer, type AutoStartHold, type FactoryAsk, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
 import { LinearTicketForm, LinearWritePreview } from './LinearWritePreview';
@@ -36,7 +36,7 @@ import { AskAnswerRefused, startDraftRefusal } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import {
   approvePlanLabel, askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, grantQuestion, hookPlanWords, hookQuestionHeading, lonePath, nodeText,
-  oneLine, shortLine, showsPlan, type AskAgentRow, type AskHeadings,
+  oneLine, repositoryAddQuestion, shortLine, showsPlan, type AskAgentRow, type AskHeadings,
 } from './askHeading';
 import { AskRefusal, AskRowRefusal } from './AskRefusal';
 import {
@@ -333,6 +333,11 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
     return withdrawalLabels.get(ask.withdrawal_reason ?? '') ?? 'withdrawn';
   }
   if (ask.state === 'answered' && ask.linear_write) return linearDecision(ask) ?? 'answered';
+  /* A repository_add ask's Allow adds the repository for good, so it never reads "once". */
+  if (ask.state === 'answered' && ask.kind === 'repository_add') {
+    if (ask.decision === 'allow_once') return 'allowedByYou';
+    if (ask.decision === 'deny') return 'denied';
+  }
   if (ask.state === 'answered' && (ask.kind === 'permission' || isDraftPrAsk(ask))) {
     if (ask.decision === 'allow_once') return 'allowed';
     if (isOneOf(LASTING_ALLOWS, ask.decision)) return 'remembered';
@@ -401,7 +406,9 @@ function ruleCardDecision(rules: readonly RuleItem[] | undefined): string {
  * reported its option (an Anton label) or its typed length; with neither, it
  * reads as its state. Auto's answer says so. */
 export function historyAnswer(ask: FactoryAsk, t: Translate, models?: AskCardProps['models']): { text: string; tone: AnswerTone } {
-  const decision = ask.kind === 'rule_proposal' ? ruleCardDecision(ask.rules) : linearDecision(ask) ?? ask.decision ?? '';
+  /* A repository_add ask's Allow reads Allowed, since the repository stays for the work item. */
+  const decision = ask.kind === 'rule_proposal' ? ruleCardDecision(ask.rules)
+    : ask.kind === 'repository_add' && ask.decision === 'allow_once' ? 'allow' : linearDecision(ask) ?? ask.decision ?? '';
   const answeredQuestion = ask.kind === 'question'
     && (ask.state === 'answered' || (ask.state === 'answered_in_tab' && Boolean(decision || ask.answer_chars)));
   let answer: { text: string; tone: AnswerTone };
@@ -708,6 +715,11 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const descriptionTooLong = ticket !== null && overLimit(ticket.description, LINEAR_DESCRIPTION_MAX_CHARS);
   /* A draft PR ask's push and PR, which its card shows in full (DraftPrLines). */
   const draftPr = isDraftPrAsk(ask) ? ask.draft_pr : null;
+  /* A running agent's ask to add one of the Project's repositories to its
+     work item, and its line, "Build asks to add mindshub_frontend". */
+  const repositoryAdd = isRepositoryAddAsk(ask) ? ask : null;
+  const repositoryLine = repositoryAdd ? repositoryAddQuestion(repositoryAdd, t, agentRow) : null;
+  const repositoryReason = repositoryAdd?.repository_add.reason.trim() || null;
   /* A Claude Code agent's own plan and question, which its hook opened. */
   const hookPlan = isHookPlan(ask);
   const hookQuestion = isHookQuestion(ask);
@@ -925,6 +937,14 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       label: <>{t('asks.allow')}<kbd aria-hidden="true" className="factory-ask__key">⌘↵</kbd></>,
       shortcut: 'Meta+Enter', disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'allow_once' }),
     };
+    actions.secondary = { label: t('asks.deny'), outlined: true, disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
+  } else if (open && !tabOnly && !ask.secret && repositoryAdd) {
+    /* Deny, then Allow, as WI-AddRepo-Ask draws them. Allow adds the
+       repository to the work item for good and gives the agent a folder
+       there, so it reads "Allow", not "Allow once". Neither carries a rule
+       or a note. */
+    const describedBy = queued ? queuedLineId : undefined;
+    actions.primary = { label: t('asks.repositoryAdd.allow'), disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'allow_once' }) };
     actions.secondary = { label: t('asks.deny'), outlined: true, disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
   } else if (open && !tabOnly && !ask.secret && pageQuestion) {
     actions.primary = { label: t('asks.pageQuestion.answer'), shortcut: answerShortcut, disabled: !canAnswer || !pageAnswer.trim(),
@@ -1289,6 +1309,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
               : <LinearWritePreview write={linear} label={linearHeading} />)}
             {open && linear?.kind === 'ticket' && <p className="factory-ask__quiet">{t('asks.linear.waits')}</p>}
             {draftPr && <DraftPrLines draft={draftPr} />}
+            {repositoryReason && <p className="factory-ask__quiet">{repositoryReason}</p>}
             {outsideSandbox && <p id={sandboxLineId} className="text-sm text-ink-2">{t('asks.codexOutsideSandbox')}</p>}
             {/* A cut title shows in full on hover, and assistive tech reads it in full. */}
             {pageQuestion && (cutTitle === pageTitle ? <p className="text-xs text-ink-3">{sourceLine(pageTitle)}</p>
@@ -1343,7 +1364,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
             {/* A draft PR card's question and lines already say what Allow
                 once runs, so the tool grant that every draft PR ask carries
                 draws no box of its own. */}
-            {ask.grant && !draftPr && !linear && <PermissionRequest grant={ask.grant} named={Boolean(headings.grant)} />}
+            {ask.grant && !draftPr && !linear && !repositoryAdd && <PermissionRequest grant={ask.grant} named={Boolean(headings.grant)} />}
             {ask.grant && ask.kind === 'permission' && open && !tabOnly && !ask.secret && <PermissionChoices ask={ask} grant={ask.grant}
               disabled={!canAnswer} onChoose={choice => void send({ decision: choice.decision })} />}
             {agentQuestion && open && !ask.secret && ask.files && ask.files.length > 0 &&
@@ -1462,9 +1483,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         <PastTime className="factory-answer__time" at={at} />
         <span id={`${historyId}-kind`} className="factory-answer__kind">{agent && <><span className="factory-answer__agent">{agent}</span><span className="factory-answer__sep">{' · '}</span></>}<span>{historyKind(ask, t)}</span></span>
         <div className="factory-answer__asked">
-          <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : linear ? linearHeading : oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
+          <p id={`${historyId}-asked`} className="factory-answer__question" title={(draftPr ? draftPrQuestionText(draftPr, t) : linear ? linearHeading
+            : repositoryLine ?? oneLineText(hookAsked ?? asked ?? summary)) || undefined}>
             {ask.kind === 'permission' && headings.grant ? headings.grant
-              : draftPr || linear ? headings.question : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
+              : draftPr || linear || repositoryAdd ? headings.question : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
           </p>
           {note ?? failed}
         </div>
@@ -1530,9 +1552,9 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     const rowGrant = errorMessage === null && ask.kind === 'permission' && headings.grant ? ask.grant : null;
     const grantLine = rowGrant ? grantQuestion(rowGrant, t, otherPaths) : null;
     const rowLabel = rowGrant && lonePath(rowGrant) !== null ? nodeText(grantLine) : undefined;
-    const rowText: ReactNode = errorMessage ?? grantLine ?? antonHeading ?? oneLine(hookLine ?? detailsText ?? asked ?? summary);
+    const rowText: ReactNode = errorMessage ?? grantLine ?? repositoryLine ?? antonHeading ?? oneLine(hookLine ?? detailsText ?? asked ?? summary);
     const rowTitle = errorMessage ?? (ask.kind === 'permission' && headings.grant ? undefined
-      : antonHeading ?? oneLineText(hookLine ?? detailsText ?? asked ?? summary));
+      : repositoryLine ?? antonHeading ?? oneLineText(hookLine ?? detailsText ?? asked ?? summary));
     /* An error's Details opens where its failure and Retry show: a Start's
        on the Before tab, and an answer's beside the answer. */
     function openDetails() {
@@ -1624,7 +1646,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     return <>
       <AskRow tone={errorMessage !== null ? 'error' : 'ask'} icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} />}
         kind={rowKind} text={rowText} label={rowLabel} title={rowTitle} description={estimate} note={<>{tag && <AutoTag kind={tag} />}{rowNote}</>}
-        supplement={heldLine || autoHold ? <>{heldLine}{autoHold}</> : undefined} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
+        reason={errorMessage === null ? repositoryReason ?? undefined : undefined}
+        supplement={heldLine || autoHold ? <>{heldLine}{autoHold}</> : undefined} onDetails={repositoryAdd ? undefined : openDetails} rowRef={rowElement} onKeyDown={rowKey}
         data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind, 'data-plan-row': ask.kind === 'plan_review' || estimate ? '' : undefined,
           'data-tagged': tag ? '' : undefined }}
         live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>

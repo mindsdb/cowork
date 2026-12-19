@@ -15,10 +15,11 @@ import { buildEntries } from '../inbox/inboxModel';
 import { InboxEntriesProvider } from '../inbox/inboxSnapshot';
 import { WorkItemOpenerProvider } from '../inbox/workItemOpener';
 import {
-  defaultPreferences, isDeletable, libraryKinds, readCursor, type ArchivedPageDelete, type FileRestore, type PageActionRequest,
-  type PageFileState, type PageKind, type PageSummary, type WatcherStopped,
+  defaultPreferences, isDeletable, libraryKinds, readCursor, type ArchivedPageDelete, type FileRestore, type FirstReadRefusal,
+  type PageActionRequest, type PageFileState, type PageKind, type PageSummary, type WatcherStopped,
 } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
+import { folderLevelAnswer, leftForFolderTree } from './folderTreeFixtures';
 
 /* The app mounts one ToastProvider above the Library, which shows Archive's Undo. */
 const render = (ui: ReactElement) => renderBare(ui, { wrapper: ToastProvider });
@@ -83,9 +84,13 @@ function fixture(pages: PageSummary[]) {
     pageFiles: [] as string[],
     stopped: new Map<string, WatcherStopped>(),
     pageStops: new Map<string, WatcherStopped>(),
-    /* The code each page with no version answers its first read with, a 409
-       for a file Cowork can't keep. */
-    firstReadRefusals: new Map<string, string>(),
+    /* The code each page with no version answers its first read with, at
+       the status the sidecar answers it with. */
+    firstReadRefusals: new Map<string, FirstReadRefusal>(),
+    /* The project's own Library folder: its name, and whether it is missing on disk. */
+    folder: { folderName: 'notes', away: false },
+    /* The folder group's level reads, by `dir`, in the order they came. */
+    levelReads: [] as string[],
   };
   function update(id: string, changes: Partial<PageSummary>) {
     state.pages = state.pages.map(row => row.page_id === id ? { ...row, ...changes } : row);
@@ -94,6 +99,11 @@ function fixture(pages: PageSummary[]) {
     const tray = emptyTrayAnswer(url);
     if (tray) return tray;
     const { pathname, searchParams } = new URL(url);
+    const level = folderLevelAnswer(state.pages, url, state.folder);
+    if (level) {
+      state.levelReads.push(searchParams.get('dir') ?? '');
+      return state.errorStatus ? json({}, state.errorStatus) : level;
+    }
     const file = pathname.match(/\/pages\/([^/]+)\/files\/(.+)$/);
     if (file) {
       state.pageFiles.push(file[1] + '/' + file[2]);
@@ -109,7 +119,8 @@ function fixture(pages: PageSummary[]) {
         watcher_stopped: state.stopped.get(searchParams.get('project_id') ?? '') ?? null,
         pages: state.pages.filter(page => page.project_id === searchParams.get('project_id')
           && (searchParams.get('include_trashed') === 'true' || !page.trashed_at)
-          && (searchParams.get('include_reminded') === 'true' || !page.remind_later)),
+          && (searchParams.get('include_reminded') === 'true' || !page.remind_later)
+          && !leftForFolderTree(page, searchParams)),
       });
     }
     const [, id, action] = pathname.match(/\/pages\/([^/]+)(?:\/(read|unread|restore|delete|file))?$/) ?? [];
@@ -167,7 +178,7 @@ function fixture(pages: PageSummary[]) {
        file is there. */
     if (!action && page.head_version === 0) {
       const refusal = page.file_missing ? 'page_file_missing' : state.firstReadRefusals.get(id);
-      if (refusal) return json({ detail: { error: refusal } }, 409);
+      if (refusal) return json({ detail: { error: refusal } }, refusal === 'store_busy' ? 503 : refusal === 'disk_full' ? 507 : 409);
       update(id, { head_version: 1 });
       return json({
         ...page, head_version: 1, version: 1, watcher_stopped: null, body_markdown: state.bodies.get(id) ?? state.markdown, file_state: 'ok',
@@ -539,7 +550,7 @@ it('keeps the list marked stale until the new connection has both rows and a str
   vi.mocked(authFetch).mockImplementation((url, options) =>
     url.includes('/library/pages?') ? delayed : serve(url, options));
   view.rerender(<FactoryLibrary projects={[project]} serverOnline />);
-  await waitFor(() => expect(vi.mocked(authFetch).mock.results.at(-1)?.value).toBe(delayed));
+  await waitFor(() => expect(vi.mocked(authFetch).mock.results.map(result => result.value)).toContain(delayed));
   expect(screen.getByText(summary.title)).toBeInTheDocument();
   expect(screen.getByText(/Reconnecting/)).toBeInTheDocument();
   await act(async () => { release(json({ pages: [{ ...summary, title: 'Fresh list' }] })); });
@@ -713,9 +724,10 @@ it('shows no line for a version saved before the page opened, or for an event th
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByRole('button', { name: 'The retry race' });
   state.pages = [{ ...summary, head_version: 2 }];
+  const reads = listReads();
   act(() => Stream.instances[0].event('auth', 8, 'report.written',
     { page_id: 'p1', report_kind: 'findings', version: 2, concurrent_with: null }));
-  await waitFor(() => expect(authFetch).toHaveBeenLastCalledWith(expect.stringContaining('/pages?'), expect.anything()));
+  await waitFor(() => expect(listReads()).toBeGreaterThan(reads));
   fireEvent.click(await screen.findByRole('button', { name: 'The retry race' }));
   await screen.findByText('Initial body');
   state.pages = [{ ...summary, head_version: 3 }];
@@ -796,7 +808,7 @@ it('discards an outstanding read when a different store opens the same project i
   let newStore = false;
   vi.mocked(authFetch).mockImplementation(async url => {
     if (url.includes('/library/preferences?')) return json(defaultPreferences);
-    if (url.endsWith('/factory/state')) return json({ epoch: 1, as_of_seq: 0 });
+    if (url.split('?')[0].endsWith('/factory/state')) return json({ epoch: 1, as_of_seq: 0 });
     if (newStore) return json({ pages: [{ ...summary, title: 'Other store report' }] });
     return new Promise<Response>(resolve => { resolveOld = resolve; });
   });
@@ -2039,9 +2051,11 @@ it('archives pages of the project’s own Library folder, says on Delete for goo
   ]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await screen.findByRole('tab', { name: 'Archived 1' });
-  /* Archive sends the same request for a listed page as for any other. */
+  await openFolder('design');
+  /* Archive sends the same request for a listed page as for any other, one
+     in the folder group too. */
   for (const title of ['Session store', 'Login plan']) {
-    await user.click(screen.getByRole('button', { name: 'Page actions · ' + title }));
+    await user.click(await screen.findByRole('button', { name: 'Page actions · ' + title }));
     await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: title })).toBeNull());
   }
@@ -2096,9 +2110,13 @@ it('lists the person’s own README.md as a Source beside the project’s README
   expect(screen.getByRole('button', { name: 'README' })).toBeInTheDocument();
   expect(pageRow('file')).toBeNull();
 
+  /* The file sits at the top of the Library folder, so the folder group
+     draws it under its bar with no folder to open, and names no path: the
+     folders above a row say where it is. */
   await user.click(screen.getByRole('tab', { name: 'Sources 1' }));
   expectKindChip('file', 'Source');
-  expect(within(pageRow('file')!).getByText('README.md')).toHaveClass('factory-library-row__second');
+  expect(pageRow('file')!.closest('section')).toHaveAccessibleName('notes');
+  expect(pageRow('file')!.querySelector('.factory-library-row__second')).toBeNull();
   expect(pageRow('template')).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Page actions · Auth service' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
@@ -2116,6 +2134,7 @@ it('turns Delete on for a page just archived once a list read carries the sideca
   const user = userEvent.setup();
   fixture([summary, folderPage('listed', 'source', 'Session store', 'design/Session store.md')]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
+  await openFolder('design');
   await user.click(await screen.findByRole('button', { name: 'Page actions · Session store' }));
   const listRead = holdListReads();
   await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
@@ -3198,6 +3217,10 @@ function folderPage(page_id: string, kind: PageKind, title: string, path: string
   };
 }
 const pageRow = (pageId: string) => document.querySelector<HTMLElement>(`[data-page-id="${pageId}"]`);
+/* Opens a folder of the project's own Library folder in the list's folder group. */
+async function openFolder(name: string) {
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name}, `) }));
+}
 
 it('names a folder page’s file on its gray line and its date in the time column, and gives a Cowork page no gray line', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -3214,12 +3237,9 @@ it('names a folder page’s file on its gray line and its date in the time colum
   ]);
   render(<FactoryLibrary projects={[project]} serverOnline />);
   expect(await screen.findByRole('tab', { name: 'All 5' })).toBeInTheDocument();
-  const path = within(pageRow('flake')!).getByText('reports/2026-12-04-login-flake.md');
   // The gray line holds the path alone, and library-list.css cuts it short rather than wrapping it.
-  expect(path).toHaveClass('factory-library-row__second');
-  expect(pageRow('flake')).toHaveClass('factory-library-row--two');
-  expect(within(pageRow('flake')!).getByText('Dec 4, 2025').closest('time')).toHaveAttribute('dateTime', '2025-12-04T10:00:00Z');
   expect(within(pageRow('readme')!).getByText('README.md')).toHaveClass('factory-library-row__second');
+  expect(pageRow('readme')).toHaveClass('factory-library-row--two');
   expect(within(pageRow('readme')!).queryByText(/Auth/)).toBeNull();
   expect(within(pageRow('readme')!).getByText(/^today, 10:41\sPM$/).tagName).toBe('TIME');
   // A page Cowork wrote, or one from a sidecar that sends no origin, names no path: its bar names its work item or project.
@@ -3229,9 +3249,17 @@ it('names a folder page’s file on its gray line and its date in the time colum
   }
   expect(within(pageRow('p1')!).queryByText(summary.path)).toBeNull();
   expect(within(pageRow('context')!).queryByText('context.md')).toBeNull();
-  expect(bars().map(bar => bar.textContent)).toEqual(['Fix login 2', 'Auth 3']);
+  // A Source from the folder shows in the folder group, named for the Library folder, under its own folder.
+  expect(bars().map(bar => bar.textContent)).toEqual(['Fix login 2', 'Auth 2', 'notes 1']);
+  expect(pageRow('flake')).toBeNull();
+  await openFolder('reports');
+  // Its folders say where it is, so it names no path, and its time column holds its date.
+  await waitFor(() => expect(pageRow('flake')).not.toBeNull());
+  expect(pageRow('flake')!.querySelector('.factory-library-row__second')).toBeNull();
+  expect(pageRow('flake')).not.toHaveClass('factory-library-row--two');
+  expect(within(pageRow('flake')!).getByText('Dec 4, 2025').closest('time')).toHaveAttribute('dateTime', '2025-12-04T10:00:00Z');
   fireEvent.click(screen.getByRole('tab', { name: 'Sources 1' }));
-  expect(within(pageRow('flake')!).getByText('reports/2026-12-04-login-flake.md')).toBeInTheDocument();
+  expect(bars().map(bar => bar.textContent)).toEqual(['notes 1']);
   fireEvent.click(screen.getByRole('tab', { name: 'Archived 1' }));
   expect(within(pageRow('trashed')!).getByText('design/Session store.md')).toHaveClass('factory-library-row__second');
 });
@@ -3252,7 +3280,7 @@ function layOutRows() {
   const lists = () => [...document.querySelectorAll<HTMLElement>('[role="tabpanel"] [role="list"]')];
   const rect = Element.prototype.getBoundingClientRect;
   const rowHeight = (row: HTMLElement) => (row.classList.contains('factory-library-row--two') ? TWO_LINE_PX : ROW_PX);
-  const height = (child: Element) => child instanceof HTMLElement && child.dataset.pageId !== undefined
+  const height = (child: Element) => child instanceof HTMLElement && child.dataset.rowKey !== undefined
     ? rowHeight(child) : parseFloat((child as HTMLElement).style.height) || 0;
   const listHeight = (list: Element) => [...list.children].reduce((sum, child) => sum + height(child), 0);
   /* Where a list's first row starts in the scroll element's content: under every list above it. */
@@ -3279,7 +3307,7 @@ function layOutRows() {
   };
   /* A windowed list's row carries its index. The tab panel that scrolls the
      list carries an index of its own, and isn't a row. */
-  const isRow = (element: Element) => element instanceof HTMLElement && element.dataset.pageId !== undefined
+  const isRow = (element: Element) => element instanceof HTMLElement && element.dataset.rowKey !== undefined
     && element.dataset.index !== undefined;
   const isList = (element: Element) => element.getAttribute('role') === 'list' && element.closest('[role="tabpanel"]') !== null;
   const spies = [
@@ -3312,12 +3340,14 @@ function layOutRows() {
 }
 const findings = (count: number, title = (n: number) => 'Finding ' + n) =>
   Array.from({ length: count }, (_, n) => ({ ...summary, page_id: 'f' + n, title: title(n) }));
+/* Folder pages a second work item holds, so the main list shows them, each
+   with its path on a gray line. */
+const syncedFolderPages = (count: number, path: (n: number) => string) =>
+  Array.from({ length: count }, (_, n) => folderPage('s' + n, 'source', 'Note ' + n, path(n), { work_item_id: SYNC, work_item_title: 'Sync' }));
 /* Two long groups in All: the work item's 150 findings, 40 px rows from the
-   top, then the project's 1,120 folder pages, 56 px rows from 6,000 px down. */
-const twoLongGroups = () => [
-  ...findings(150),
-  ...Array.from({ length: 1120 }, (_, n) => folderPage('s' + n, 'source', 'Note ' + n, `archive/2025/drafts/n${n}.md`)),
-];
+   top, then the second work item's 1,120 folder pages, 56 px rows from
+   6,000 px down. */
+const twoLongGroups = () => [...findings(150), ...syncedFolderPages(1120, n => `archive/2025/drafts/n${n}.md`)];
 
 it('draws every row of a list that holds up to DRAW_EVERY_ROW_UP_TO pages, and only the rows in view of a longer one', async () => {
   const state = fixture(findings(DRAW_EVERY_ROW_UP_TO));
@@ -3361,9 +3391,9 @@ it('counts, switches pills and selects a range across rows two long groups haven
   expect(await screen.findByRole('tab', { name: 'All 1,270' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Findings 150' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Sources 1,120' })).toBeInTheDocument();
-  expect(bars().map(bar => bar.textContent)).toEqual(['Fix login 150', 'Auth 1,120']);
+  expect(bars().map(bar => bar.textContent)).toEqual(['Fix login 150', 'Sync 1,120']);
   /* The work item's group draws the fifteen rows in the 600 px view and 8
-     past its bottom edge. The project's group starts 6,000 px down, under the
+     past its bottom edge. The second work item's group starts 6,000 px down, under the
      work item's 150 rows, far past the view, so it draws none. */
   expect(layout.drawn()).toEqual(Array.from({ length: 23 }, (_, n) => 'f' + n));
   expect(pageRow('s0')).toBeNull();
@@ -3371,8 +3401,8 @@ it('counts, switches pills and selects a range across rows two long groups haven
   /* Shift-click picks every page between the two rows, drawn or not, and the
      first row keeps focus drawn. The work item's group lies wholly above the
      view at the list's end, so it draws only that row and the one after it.
-     The project's 1,120 rows are 56 px each, as a folder page's path is a
-     second line, so the list ends 68,720 px down: the project's group draws
+     The second work item's 1,120 rows are 56 px each, as a folder page's
+     path is a second line, so the list ends 68,720 px down: its group draws
      the eleven rows that meet the view and 8 above them. */
   fireEvent.click(screen.getByRole('button', { name: 'Finding 0' }), { metaKey: true });
   expect(pageRow('f0')).toHaveFocus();
@@ -3387,7 +3417,7 @@ it('counts, switches pills and selects a range across rows two long groups haven
   expect(screen.queryByRole('toolbar')).toBeNull();
   /* The scroll element keeps its place within the shorter pill's content, as
      a browser does, so the pill shows its last eleven rows and 8 above them.
-     The project's group is the same list in both pills, and focus left it
+     The second work item's group is the same list in both pills, and focus left it
      for the pills, outside the scroll element, so Note 1119's row, which
      last held focus, stays drawn with the row before it when the list
      scrolls back to its top. */
@@ -3428,7 +3458,7 @@ it('draws the rows of a long group that folding the group above it brings to the
   render(<FactoryLibrary projects={[project]} serverOnline />);
   expect(await screen.findByRole('tab', { name: 'All 1,270' })).toBeInTheDocument();
   expect(layout.drawn()).toEqual(Array.from({ length: 23 }, (_, n) => 'f' + n));
-  /* The project's group drew no row 6,000 px down, so it knows where it
+  /* The second work item's group drew no row 6,000 px down, so it knows where it
      starts from its list's own top: the eleven 56 px rows that meet the
      600 px view, and 8 past its bottom edge. */
   fireEvent.click(bars()[0]);
@@ -3450,7 +3480,7 @@ it('draws a row the list scrolled away when focus returns to it from its page', 
 });
 
 it('estimates a folder page\'s row at its two-line height, so a long folder list draws the rows where it scrolls to', async () => {
-  fixture(Array.from({ length: 300 }, (_, n) => folderPage('s' + n, 'source', 'Note ' + n, `notes/n${n}.md`)));
+  fixture(syncedFolderPages(300, n => `notes/n${n}.md`));
   const layout = layOutRows();
   render(<FactoryLibrary projects={[project]} serverOnline />);
   expect(await screen.findByRole('tab', { name: 'All 300' })).toBeInTheDocument();
@@ -3691,6 +3721,64 @@ it('says why a page tab with no version shows no text when its first read is ref
   expect(props.onOutcome).toHaveBeenLastCalledWith({ outcome: 'error' });
 });
 
+it('names the page by the title its open knew in a page tab whose file is missing, and by no heading when the open knew none', async () => {
+  fixture([{ ...unreadFile, file_missing: true }]);
+  const view = render(<FactoryLibraryTab {...workspacePageProps()} title={unreadFile.title} heading="setup" />);
+  expect(await screen.findByText('The retry race: its file is missing on disk.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Restore file/ })).toBeNull();
+  view.unmount();
+
+  render(<FactoryLibraryTab {...workspacePageProps()} heading="setup" />);
+  expect(await screen.findByText('This page’s file is missing on disk.')).toBeInTheDocument();
+  expect(screen.queryByText(/^setup/)).toBeNull();
+});
+
+it('offers Retry on a page tab whose first read found the store busy, and the retry shows the page', async () => {
+  const state = fixture([unreadFile]);
+  state.firstReadRefusals.set('p1', 'store_busy');
+  render(<FactoryLibraryTab {...workspacePageProps()} />);
+  expect(await screen.findByText('Couldn’t load the Library.')).toBeInTheDocument();
+  expect(screen.queryByText(/open the page again/)).toBeNull();
+  state.firstReadRefusals.delete('p1');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('Initial body')).toBeInTheDocument();
+});
+
+it('opens a linked page whose first read the sidecar refuses in its own tab, named as its row names it, with no line about the link', async () => {
+  const unreadNotes: PageSummary = { ...unreadFile, page_id: 'p2', title: 'notes.md', path: 'notes.md' };
+  const state = fixture([summary, unreadNotes]);
+  state.markdown = 'See [the notes](library:p2#L3).';
+  state.firstReadRefusals.set('p2', 'page_file_not_text');
+  const props = workspacePageProps();
+  render(<FactoryLibraryTab {...props} />);
+  const link = await screen.findByRole('button', { name: 'the notes' });
+  /* The project's list, which names the unread page, has loaded. */
+  await waitFor(() => expect(listReads()).toBeGreaterThan(0));
+  await settle();
+  fireEvent.click(link);
+  await waitFor(() => expect(props.onOpenPage).toHaveBeenCalledOnce());
+  expect(props.onOpenPage).toHaveBeenCalledWith({ id: 'p2', title: 'notes.md', projectId: 'auth', line: 3 }, false);
+  expect(props.onOpenPage.mock.calls[0]).toHaveLength(2);
+  expect(screen.queryByText("Couldn't open this page")).toBeNull();
+});
+
+it('opens the page a relative link leads to in its own tab when the sidecar refuses its first read', async () => {
+  const unreadNotes: PageSummary = { ...unreadFile, page_id: 'p2', title: 'notes.md', path: 'findings/notes.md' };
+  const state = fixture([summary, unreadNotes]);
+  state.markdown = 'See [the notes](notes.md).';
+  state.firstReadRefusals.set('p2', 'page_file_not_text');
+  const props = workspacePageProps();
+  render(<FactoryLibraryTab {...props} />);
+  const link = await screen.findByRole('button', { name: 'the notes' });
+  await waitFor(() => expect(listReads()).toBeGreaterThan(0));
+  await settle();
+  fireEvent.click(link);
+  await waitFor(() => expect(props.onOpenPage).toHaveBeenCalledOnce());
+  expect(props.onOpenPage).toHaveBeenCalledWith({ id: 'p2', title: 'notes.md', projectId: 'auth' }, false);
+  expect(props.onOpenPage.mock.calls[0]).toHaveLength(2);
+  expect(screen.queryByText("Couldn't open this page")).toBeNull();
+});
+
 it('reads a refused page tab again each time the page opens again, and shows the page once the file is fixed', async () => {
   const state = fixture([unreadFile]);
   state.firstReadRefusals.set('p1', 'page_file_not_text');
@@ -3716,4 +3804,187 @@ it('reads a refused page tab again each time the page opens again, and shows the
   expect(await screen.findByText('Initial body')).toBeInTheDocument();
   expect(screen.queryByText(refusal)).toBeNull();
   expect(pageReads('p1')).toHaveLength(3);
+});
+
+/* The project's own Library folder as the list's folder group: its Sources
+   that belong to no work item and wait for no reminder, folder by folder,
+   each folder folded until it opens. Only an open folder's level is read. */
+const notesFolder = () => [
+  summary,
+  folderPage('top', 'source', 'Top note', 'top.md'),
+  folderPage('r1', 'source', 'Report one', 'reports/one.md', { read_at: null, updated_at: '2026-12-03T12:00:00Z' }),
+  folderPage('r2', 'source', 'Report two', 'reports/two.md'),
+  folderPage('r3', 'source', 'Report three', 'reports/2026/three.md'),
+  folderPage('d1', 'source', 'Design one', 'design/one.md'),
+  folderPage('d2', 'source', 'Design two', 'design/two.md'),
+];
+const folderRow = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}, `) });
+
+it('shows the Library folder as a group of folded folders, each with its count, and reads no folder before it opens', async () => {
+  const state = fixture(notesFolder());
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  // The group's count and the pills' take every page in the folder before any folder opens.
+  expect(await screen.findByRole('tab', { name: 'All 7' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Sources 6' })).toBeInTheDocument();
+  expect(bars().map(bar => bar.textContent)).toEqual(['Fix login 1', 'notes 6']);
+  expect(folderRow('design')).toHaveAccessibleName('design, 2 pages');
+  expect(folderRow('reports')).toHaveAccessibleName('reports, 3 pages');
+  expect(folderRow('design')).toHaveAttribute('aria-expanded', 'false');
+  // The folder's own file shows under its bar; a folder's files wait for it to open.
+  expect(pageRow('top')).not.toBeNull();
+  expect(pageRow('r1')).toBeNull();
+  expect(new Set(state.levelReads)).toEqual(new Set(['']));
+
+  await openFolder('reports');
+  await waitFor(() => expect(pageRow('r1')).not.toBeNull());
+  expect(folderRow('reports')).toHaveAttribute('aria-expanded', 'true');
+  // A folder's folders come before its files, and its files unread first.
+  const rows = [...document.querySelectorAll<HTMLElement>('.factory-library-tree [data-row-key]')].map(row => row.dataset.rowKey);
+  expect(rows).toEqual(['folder:design', 'folder:reports', 'folder:reports/2026', 'r1', 'r2', 'top']);
+  expect(state.levelReads).toContain('reports');
+  expect(state.levelReads).not.toContain('reports/2026');
+
+  // Folding a folder folds the folders inside it, so it opens again with them folded.
+  await openFolder('reports/2026'.split('/')[1]);
+  await waitFor(() => expect(pageRow('r3')).not.toBeNull());
+  fireEvent.click(folderRow('reports'));
+  expect(pageRow('r1')).toBeNull();
+  await openFolder('reports');
+  await waitFor(() => expect(pageRow('r1')).not.toBeNull());
+  expect(folderRow('2026')).toHaveAttribute('aria-expanded', 'false');
+  expect(pageRow('r3')).toBeNull();
+});
+
+it('shows only the folders that hold an unread page under Show: unread only, each with its unread count', async () => {
+  const state = fixture(notesFolder());
+  state.preferences = { ...defaultPreferences, unread_only: true };
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 2' })).toBeInTheDocument();
+  // The group's bar counts the folder's unread pages out of all of them.
+  expect(bars()[1]).toHaveAccessibleName('notes 1 of 6 shown');
+  expect(bars()[1].querySelector('.factory-group-bar__count')).toHaveTextContent('1 / 6');
+  expect(folderRow('reports')).toHaveAccessibleName('reports, 1 unread page');
+  expect(screen.queryByRole('button', { name: /^design, / })).toBeNull();
+  expect(pageRow('top')).toBeNull();
+  await openFolder('reports');
+  await waitFor(() => expect(pageRow('r1')).not.toBeNull());
+  expect(pageRow('r2')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^2026, / })).toBeNull();
+});
+
+it('loads an open folder\'s files a part at a time as the list scrolls to its end, and shows every one', async () => {
+  const many = Array.from({ length: 618 }, (_, n) => folderPage('m' + n, 'source', 'Memo ' + n, `memos/m${n}.md`,
+    { updated_at: new Date(Date.UTC(2026, 0, 1) + n * 60_000).toISOString() }));
+  const state = fixture([summary, ...many]);
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 619' })).toBeInTheDocument();
+  await openFolder('memos');
+  // The newest change first: the first part's rows meet the view.
+  await waitFor(() => expect(pageRow('m617')).not.toBeNull());
+  const memoReads = () => state.levelReads.filter(dir => dir === 'memos').length;
+  expect(memoReads()).toBe(1);
+  /* Each scroll to the list's end draws the row that stands for the rest,
+     which reads the next part, until the last part holds the oldest file. */
+  for (let part = 0; part < 5 && !pageRow('m0'); part++) {
+    const loaded = document.querySelectorAll('.factory-library-tree [data-row-key]').length;
+    layout.scrollTo(1_000_000);
+    await waitFor(() => expect(memoReads()).toBe(part + 2));
+    await waitFor(() => expect(document.querySelectorAll('.factory-library-tree [data-row-key]').length).not.toBe(loaded));
+    layout.scrollTo(1_000_000);
+  }
+  await waitFor(() => expect(pageRow('m0')).not.toBeNull());
+  // 618 files in parts of 200: the first part and three more.
+  expect(memoReads()).toBe(4);
+  expect(document.querySelector('.factory-library-tree__more')).toBeNull();
+});
+
+it('keeps a folder page open across a list read, opened from its folder or by a link while its folder is folded', async () => {
+  const state = fixture(notesFolder());
+  state.bodies.set('top', 'See [design one](design/one.md).');
+  state.bodies.set('d1', 'Design passage');
+  state.bodies.set('r1', 'Report passage');
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await openFolder('reports');
+  fireEvent.click(await screen.findByRole('button', { name: 'Report one' }));
+  expect(await screen.findByText('Report passage')).toBeInTheDocument();
+  const reads = listReads();
+  act(() => Stream.instances[0].event('auth', 8));
+  await waitFor(() => expect(listReads()).toBeGreaterThan(reads));
+  await settle();
+  expect(screen.getByRole('heading', { name: 'Report one' })).toBeInTheDocument();
+
+  openList();
+  fireEvent.click(await screen.findByRole('button', { name: 'Top note' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'design one' }));
+  expect(await screen.findByText('Design passage')).toBeInTheDocument();
+  const before = listReads();
+  act(() => Stream.instances[0].event('auth', 9));
+  await waitFor(() => expect(listReads()).toBeGreaterThan(before));
+  await settle();
+  expect(screen.getByRole('heading', { name: 'Design one' })).toBeInTheDocument();
+  expect(screen.getByText('Design passage')).toBeInTheDocument();
+});
+
+it('keeps a folder page open when a list read leaves it past the files its folder has loaded', async () => {
+  const state = fixture(notesFolder());
+  state.bodies.set('r1', 'Report passage');
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await openFolder('reports');
+  fireEvent.click(await screen.findByRole('button', { name: 'Report one' }));
+  expect(await screen.findByText('Report passage')).toBeInTheDocument();
+  // 200 newer unread files now come first, so the refresh's read of the folder's first 200 files leaves Report one out.
+  state.pages = [...state.pages, ...Array.from({ length: 200 }, (_, index) => folderPage(
+    `n${index}`, 'source', `New report ${index}`, `reports/new-${index}.md`, { read_at: null, updated_at: '2026-12-10T12:00:00Z' },
+  ))];
+  const reads = listReads();
+  act(() => Stream.instances[0].event('auth', 8));
+  await waitFor(() => expect(listReads()).toBeGreaterThan(reads));
+  await settle();
+  expect(screen.getByRole('heading', { name: 'Report one' })).toBeInTheDocument();
+  expect(screen.getByText('Report passage')).toBeInTheDocument();
+});
+
+it('moves an archived folder page to Archived and out of its folder at once', async () => {
+  const user = userEvent.setup();
+  fixture(notesFolder());
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await openFolder('design');
+  await user.click(await screen.findByRole('button', { name: 'Page actions · Design one' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  await waitFor(() => expect(pageRow('d1')).toBeNull());
+  expect(pageWrites()).toEqual([['DELETE', '/pages/d1']]);
+  await waitFor(() => expect(folderRow('design')).toHaveAccessibleName('design, 1 page'));
+  expect(bars().map(bar => bar.textContent)).toEqual(['Fix login 1', 'notes 5']);
+  await user.click(screen.getByRole('tab', { name: 'Archived 1' }));
+  expect(within(pageRow('d1')!).getByText('design/one.md')).toHaveClass('factory-library-row__second');
+});
+
+it('selects a folder page with the other rows, and never a folder', async () => {
+  fixture(notesFolder());
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await openFolder('design');
+  await waitFor(() => expect(pageRow('d2')).not.toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: summary.title }), { metaKey: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Top note' }), { shiftKey: true });
+  // The range runs from the work item's row to the folder's own file, past the folder rows and the open folder's files.
+  expect(screen.getByRole('toolbar', { name: '4 selected' })).toBeInTheDocument();
+});
+
+it('keeps the stored draft of a folder page the list hasn\'t loaded, and drops one whose page is gone', async () => {
+  localStorage.clear();
+  const draftKey = (pageId: string) => `cowork:library-page-draft:${pageId}:1`;
+  const store = (pageId: string) => localStorage.setItem(draftKey(pageId),
+    JSON.stringify({ v: 1, text: 'Draft of ' + pageId, separator: '\n', bom: false, savedAt: 1, listedIn: 'auth' }));
+  for (const pageId of ['d1', 'gone']) store(pageId);
+  fixture(notesFolder());
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByText(summary.title);
+  // The page read that checks each draft's page has answered, and a list read follows it.
+  await waitFor(() => expect(vi.mocked(authFetch).mock.calls.some(([url]) => /\/pages\/gone$/.test(url))).toBe(true));
+  await settle();
+  act(() => Stream.instances[0].event('auth', 8));
+  await waitFor(() => expect(localStorage.getItem(draftKey('gone'))).toBeNull());
+  expect(localStorage.getItem(draftKey('d1'))).not.toBeNull();
+  localStorage.clear();
 });

@@ -207,7 +207,8 @@
       "updatePageNotFound": "This page is no longer in the Library. Remove its address to start without it.",
       "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Add it back, then click Start.",
       "notADraftTodo": "This to-do already started or closed.",
-      "todoGone": "This to-do is gone."
+      "todoGone": "This to-do is gone.",
+      "modeChanged": "The project’s Mode changed after this box showed it, so nothing started. Check the Mode, then click Start."
     },
     "prFixRefusals": {
       "pr_link_missing": "Paste a link to your PR to use Fix my PR.",
@@ -439,6 +440,7 @@
       "next_agent": "Next agent",
       "sign_off": "Sign-off",
       "reaches_people": "Reaches other people",
+      "repository_add": "Repository",
       "rule_proposal": "Proposed rule",
       "work_item_change": "Work item change",
       "memory_change": "Memory change",
@@ -460,12 +462,18 @@
         "organization": "No PR opened: the {owner} organization on GitHub hasn’t let this project’s GitHub connection in. An owner of {owner} can approve it on GitHub. If {owner} requires single sign-on, you can also authorize the connection’s token for {owner} yourself."
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent} asks to add {name}",
+      "asksNoAgent": "An agent asks to add {name}",
+      "allow": "Allow"
+    },
     "states": {
       "open": "Open",
       "sent": "Sent",
       "answered": "Answered",
       "answeredByAuto": "Answered by Auto",
       "allowed": "Allowed once by you",
+      "allowedByYou": "Allowed by you",
       "answered_in_tab": "Agent reports it moved on",
       "answeredInChat": "Answered in the agent’s chat",
       "withdrawn": "Withdrawn",
@@ -808,13 +816,12 @@
       "look": "Look for new files",
       "looking": "Looking…",
       "listed": "{count, plural, =0 {No new files.} one {Listed # new file.} other {Listed # new files.}}",
-      "unlistedFiles": "{count, plural, one {# Markdown file wasn’t listed: it isn’t UTF-8 text, it’s over {limit} MB, or Cowork can’t read it.} other {# Markdown files weren’t listed: they aren’t UTF-8 text, they’re over {limit} MB, or Cowork can’t read them.}}",
+      "unlistedFiles": "{count, plural, one {# Markdown file wasn’t listed: it’s over {limit} MB, Cowork can’t read it, or Cowork can’t use its name.} other {# Markdown files weren’t listed: they’re over {limit} MB, Cowork can’t read them, or Cowork can’t use their names.}}",
       "unlistedCount": "{count, plural, one {# Markdown file wasn’t listed:} other {# Markdown files weren’t listed:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "over {limit} MB",
-          "notUtf8": "isn’t UTF-8 text",
           "unreadable": "Cowork can’t read it",
           "name": "Cowork can’t use its name"
         },
@@ -1310,6 +1317,7 @@
       "branch_missing": "Cowork didn't make the work item's branch before this start",
       "port_name_reserved": "a Project port name would replace a variable the agent needs",
       "permission_changed": "the Code Project's permission mode changed after this card showed it",
+      "work_item_mode_changed": "the work item’s Mode changed after this card showed it",
       "own_login_changed": "its harness now runs outside MindsHub. Click Start to launch it",
       "sideload_unconfirmed": "it would start without skills and Cowork’s tools, and this start didn’t show why. Click Start to see the warning",
       "extra_folder_unavailable": "one of the project’s extra folders is missing, moved or can’t be read"
@@ -1876,7 +1884,7 @@
     "for": "For",
     "allProjects": "all your projects",
     "editSkills": "Edit in Skills",
-    "intro": "Each kind is a skill. Its row sets Plan’s picks, with the same menus as the Start box, and the mode a new work item starts in.",
+    "intro": "Each kind is a skill. Its row sets Plan’s picks, with the same menus as the Start box, and the mode a new work item starts in, unless the project’s Start box kept a Mode pick.",
     "projectPriority": "A row for this project wins over your own row here.",
     "enginePriority": "A row here wins over the project’s Code mode default.",
     "kind": "Kind",

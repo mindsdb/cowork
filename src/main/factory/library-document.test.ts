@@ -175,6 +175,7 @@ describe('documentStoreRequest', () => {
 
   it.each([
     [PAGES, 'GET', 'read'],
+    ['/api/v1/factory/library/folder-tree', 'GET', 'read'],
     [`${PAGES}/pg_1`, 'GET', 'read'],
     [`${PAGES}/pg_1/versions`, 'GET', 'read'],
     [`${PAGES}/pg_1/versions/3`, 'GET', 'read'],

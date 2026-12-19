@@ -8,7 +8,7 @@
  */
 import { createPortal } from 'react-dom';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { ArrowRight, CircleAlert, FileText, ListChecks, MessageCircleQuestion, PenLine, Power, Shield } from 'lucide-react';
+import { ArrowRight, CircleAlert, CodeXml, FileText, ListChecks, MessageCircleQuestion, PenLine, Power, Shield } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { ActionBar, shortcutHint, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
@@ -18,7 +18,9 @@ import type { StartState } from '../start/HostedStartComposer';
 import type { AskKind } from './types';
 
 /* The kind's icon in its row, as the boards draw them: a shield for a
-   permission, an arrow for the next agent, and the alert for an error. A
+   permission, an arrow for the next agent, the repository icon of Project
+   settings' list (Ico.code) for an ask to add a repository, and the alert
+   for an error. A
    kept card takes the icon of what it shows (shownKind), so a kept plan's
    row draws a plan's. */
 const KIND_ICONS: Partial<Record<AskKind, typeof Shield>> = {
@@ -28,6 +30,7 @@ const KIND_ICONS: Partial<Record<AskKind, typeof Shield>> = {
   next_agent: ArrowRight,
   sign_off: PenLine,
   session_close: Power,
+  repository_add: CodeXml,
 };
 
 export type AskRowTone = 'ask' | 'error';
@@ -54,6 +57,9 @@ export interface AskRowProps {
   title?: string;
   /** Additional row text, such as a plan estimate. */
   description?: string;
+  /* The agent's reason, on a second line under the line and the buttons,
+     cut with … when long, such as why an agent asks to add a repository. */
+  reason?: string;
   /* A short state beside the buttons, such as "Start is off". */
   note?: ReactNode;
   /** A full-width explanation with its action, such as a held start's settings link. */
@@ -69,7 +75,7 @@ export interface AskRowProps {
   live?: ReactNode;
 }
 
-export function AskRow({ tone, icon, kind, text, label, title, description, note, supplement, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
+export function AskRow({ tone, icon, kind, text, label, title, description, reason, note, supplement, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
   const { t } = useTranslation('factory');
   /* The row reads as its kind and its line, such as "Permission Run touch
      probe.txt?", so rows of one kind stay apart. A line laid out in parts
@@ -80,11 +86,12 @@ export function AskRow({ tone, icon, kind, text, label, title, description, note
   /* A line drawn from nodes, such as a permission's command as code, takes
      its own words as its hint, read as the hint opens. */
   const [ownWords, setOwnWords] = useState('');
-  const describedBy = [description && id + '-description', supplement && id + '-supplement'].filter(Boolean).join(' ');
+  const describedBy = [description && id + '-description', reason && id + '-reason', supplement && id + '-supplement'].filter(Boolean).join(' ');
   /* The wrapper takes the keys of the row and its buttons, such as ⌘↵, as
      the card's wrapper does. */
   return <div role="presentation" onKeyDown={onKeyDown}>
-    <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${lineName}`} aria-describedby={describedBy || undefined} tabIndex={-1} data-tone={tone} data-has-supplement={supplement ? '' : undefined} className="factory-ask-row" {...data}>
+    <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${lineName}`} aria-describedby={describedBy || undefined} tabIndex={-1} data-tone={tone} data-has-supplement={supplement ? '' : undefined}
+      data-has-reason={reason ? '' : undefined} className="factory-ask-row" {...data}>
       {live}
       {icon}
       <span id={`${id}-kind`} className="factory-ask-row__kind">{kind}</span>
@@ -113,6 +120,9 @@ export function AskRow({ tone, icon, kind, text, label, title, description, note
         {onDetails && <Button id={`${id}-details`} size="sm" className="factory-ask-row__details" onClick={onDetails}
           aria-labelledby={`${id}-details ${id}-kind ${lineName}`}>{t('asks.rows.details')}</Button>}
       </div>
+      {reason && <Tooltip content={reason} side="top" align="start" className="break-words">
+        <span id={`${id}-reason`} className="factory-ask-row__reason">{reason}</span>
+      </Tooltip>}
       {supplement && <div id={`${id}-supplement`} className="factory-ask-row__supplement">{supplement}</div>}
     </div>
   </div>;

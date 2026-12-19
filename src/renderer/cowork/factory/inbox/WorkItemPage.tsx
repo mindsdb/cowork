@@ -107,6 +107,7 @@ import { createSavedStartOpeners, SavedStartFrameContext, type SavedStartFrame }
 import { useAccountLine } from './useAccountLine';
 import { useNow } from './useNow';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
+import { useHeldWhileHidden } from '../workspace/workspaceViewContext';
 import { useWorkItemHistory } from './useWorkItemHistory';
 import { closeCard, currentAgent, showsDraftFrame, signOffAgent, startCard, waitsForTicket } from './workItemControlView';
 import { WorkItemPlanLine } from './WorkItemPlanLine';
@@ -275,7 +276,10 @@ export function WorkItemPage({ entry, load, onBack, ...rest }: WorkItemPageProps
         {onBack && <Button size="sm" variant="subtle" onClick={onBack}>{t('workspace.back', { ns: 'factory' })}</Button>}
       </>}>{t('workItemPage.loadError')}</Alert>
     </div>;
-    return <NoItemPage title={load?.loading ? t('load.loading') : t('page.missing')} load={load} onBack={onBack} />;
+    /* A read that left the dropped items out can't say the item is gone, so
+       the page waits for the read that asks for them (FactoryInboxMain). */
+    const waiting = load?.loading || load?.snapshot?.left_out.includes('dropped');
+    return <NoItemPage title={waiting ? t('load.loading') : t('page.missing')} load={load} onBack={onBack} />;
   }
   return <LoadedWorkItemPage entry={entry} load={load} {...rest} />;
 }
@@ -346,8 +350,10 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   /* The page list, the description and its versions read again for a change to any Library file, or a version saved for this work item.
      The description and its versions also read again for a version saved to its note, which the page list leaves out, and the page list for a
      version saved to a page it shows. */
-  const fileRead = workItemFileRead(load, item.id, item.notes_page_id);
-  const pages = useWorkItemPages(item.project_id, item.id, workItemPagesRead(load, item.id), load?.libraryWrites?.pages);
+  /* A kept page that another view hides reads nothing until it shows again. */
+  const fileRead = useHeldWhileHidden(workItemFileRead(load, item.id, item.notes_page_id));
+  const pages = useWorkItemPages(item.project_id, item.id, useHeldWhileHidden(workItemPagesRead(load, item.id)),
+    useHeldWhileHidden(load?.libraryWrites?.pages));
   const description = useDescriptionChanges(item.notes_page_id, fileRead);
   const change = useWorkItemFrameCounts(load?.workItemChanges, item.id);
   const timeline = useWorkItemHistory(item.id, snapshot?.epoch, load?.live ?? false, change);
@@ -398,7 +404,10 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
      work item, once the host has registered actions.remind. */
   const remindable = Boolean(lifecycle.remind) && canRemindWorkItem(item);
   const mode = useWorkItemMode(item);
-  const accounts = useAccountLine(open && item.repositories.length > 0 ? item.project_id : null, item.repositories);
+  /* The page follows the repositories (FactoryInboxMain), so they come with
+     the store's next read; until then the page shows none. */
+  const repositories = item.repositories ?? [];
+  const accounts = useAccountLine(open && repositories.length > 0 ? item.project_id : null, repositories);
   /* A control's line shows while the control still offers the same thing. */
   const lineFor = (control: WorkItemControl, subject: string | undefined) =>
     calls.notice?.control === control && calls.notice.subject === subject ? calls.notice : null;
@@ -447,7 +456,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     [t('fields.id'), <CopyValue key={item.id} value={item.id} />],
     [t('fields.sources'), item.sources.length > 0 && <Lines items={item.sources.map(source =>
       <SafeCodeExternalLink value={source.url} className={LINK_CLASS}>{source.ref}</SafeCodeExternalLink>)} />],
-    [t('fields.repositories'), item.repositories.length > 0 && <Lines items={item.repositories.map(repo =>
+    [t('fields.repositories'), repositories.length > 0 && <Lines items={repositories.map(repo =>
       t('fields.repoFrom', { repo: repo.repo, branch: repo.base_branch }))} />],
     [t('fields.parts'), item.parts.length > 0 && <>
       <p className="m-0">{t('fields.partsDone', { done: item.parts.filter(part => part.state === 'done' || part.state === 'merged').length, total: item.parts.length })}</p>

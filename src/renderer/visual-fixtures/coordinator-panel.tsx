@@ -56,9 +56,9 @@ function Panel({ projectId, height = panelHeight, serverOnline = true }: { proje
   const { t } = useTranslation('factory');
   const [note, setNote] = useState<{ title: string; markdown: string } | null>(null);
   const openNote: OpenLibraryTab = async page => {
-    const coordinator = await readCoordinator(page.projectId, new AbortController().signal);
+    const coordinator = await readCoordinator(projectId, new AbortController().signal);
     const stopNote = coordinator.lifecycle?.note;
-    if (stopNote?.page_id === page.id) setNote({ title: page.title, markdown: stopNote.markdown });
+    if (stopNote?.page_id === page.id) setNote({ title: page.title ?? '', markdown: stopNote.markdown });
   };
   return <InboxSnapshotProvider value={INBOX}><div style={{ width: panelWidth, height, display: 'flex', flexDirection: 'column' }}>
     {note ? <article className="space-y-3 p-4 text-ink">

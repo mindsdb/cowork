@@ -4,17 +4,20 @@ import type { ResolvedStartPrefill } from './firstStart';
 import { readStartPrefill } from './startRequest';
 import { useFactoryAccessReturns } from '../account/useFactoryAccount';
 
-/* How many Starts sent a Mode pick in each project, in this window. Each one
-   can change the mode the project's next work item starts in (cowork-server's
-   project_modes), and a Start box stays mounted while its panel is hidden, as
-   the Welcome panel's and Start work's both do, so every Start box of the
-   project reads its opening again. */
+/* How many times each project's mode may have changed in this window: a
+   Start that sent a Mode pick, or one the sidecar refused because the
+   project's mode changed since its Start box read it. A pick changes the mode
+   the project's next work item starts in (cowork-server's project_modes), and
+   a Start box stays mounted while its panel is hidden, as the Welcome panel's
+   and Start work's both do, so every Start box of the project reads its
+   opening again. */
 const modePicks = new Map<string, number>();
 const modePickListeners = new Set<() => void>();
 
 /* Called when a Start that sent a Mode pick ends, refused or not: a reply
    lost after the sidecar kept the pick leaves it kept, and another read costs
-   nothing. */
+   nothing. Called too when the sidecar refuses a Start because the project's
+   mode changed. */
 export function noteModePick(projectId: string) {
   modePicks.set(projectId, (modePicks.get(projectId) ?? 0) + 1);
   for (const listener of modePickListeners) listener();
@@ -25,14 +28,27 @@ function subscribeModePicks(listener: () => void) {
   return () => { modePickListeners.delete(listener); };
 }
 
+function subscribeNothing() {
+  return () => {};
+}
+
+export interface StartPrefillOptions {
+  /** A read with no harness asks again for Codex when the saved pick is not
+   *  a service harness. */
+  readonly serviceOnly?: boolean;
+  /** The read runs again after each noteModePick for the project. A Start
+   *  box's Mode pill shows the mode its read answers, so a Start box follows
+   *  them; a card that reads only the picks doesn't, so it keeps its picks. */
+  readonly followsModePicks?: boolean;
+}
+
 /* The picks a Start reads for its project, kind and harness. A null project
-   reads nothing; a null kind reads the picks without a kind. A serviceOnly
-   read with no harness asks again for Codex when the saved pick is not a
-   service harness. A Mode pick sent from any Start box in the project reads
-   again (noteModePick). */
-export function useStartPrefill(projectId: string | null, kind: WorkKind | null, harness: StartHarness | undefined, serviceOnly = false) {
+   reads nothing; a null kind reads the picks without a kind. */
+export function useStartPrefill(projectId: string | null, kind: WorkKind | null, harness: StartHarness | undefined,
+  { serviceOnly = false, followsModePicks = false }: StartPrefillOptions = {}) {
   const [attempt, setAttempt] = useState(0);
-  const picks = useSyncExternalStore(subscribeModePicks, useCallback(() => (projectId ? modePicks.get(projectId) ?? 0 : 0), [projectId]));
+  const picks = useSyncExternalStore(followsModePicks ? subscribeModePicks : subscribeNothing,
+    useCallback(() => (followsModePicks && projectId ? modePicks.get(projectId) ?? 0 : 0), [followsModePicks, projectId]));
   const query = useMemo(() => ({ projectId, kind, harness, attempt, serviceOnly, picks }), [projectId, kind, harness, attempt, serviceOnly, picks]);
   const [result, setResult] = useState<{
     query: typeof query; opening: ResolvedStartPrefill | null;
