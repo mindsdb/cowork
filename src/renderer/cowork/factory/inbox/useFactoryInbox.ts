@@ -373,13 +373,19 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   if (viewFor?.store === store && latestSnapshot && (viewFor.epoch !== epoch || staleOpening)) {
     // A deep link can arrive before the first read. On restore, reopen only
     // an item that still exists in this store.
+    let unsure = false;
     if (staleOpening) {
       view = OPEN_LIST;
     } else if (viewFor.epoch !== undefined && view.kind === 'item') {
       const selected = view.id;
-      if (!latestSnapshot.left_out.includes('dropped') && !latestSnapshot.work_items.some(item => item.id === selected)) view = OPEN_LIST;
+      if (!latestSnapshot.work_items.some(item => item.id === selected)) {
+        /* A read that left the dropped items out can't say the item is gone,
+           so the check waits for the read the item's page asks for. */
+        if (latestSnapshot.left_out.includes('dropped')) unsure = true;
+        else view = OPEN_LIST;
+      }
     }
-    setViewFor({ store, epoch, view });
+    if (!unsure) setViewFor({ store, epoch, view });
   }
   const openRef = useRef(onOpen);
   useLayoutEffect(() => {

@@ -3,12 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { useEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ASK_MORE_TIME_PATH, PLAN_RESTART_UNAVAILABLE, START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt } from '../../../../shared/factory-contract';
+import { ASK_MORE_TIME_PATH, PLAN_RESTART_UNAVAILABLE, START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt, type FactoryStateInclude } from '../../../../shared/factory-contract';
 import { authFetch, submitAnswer } from '../../api';
 import { type FactoryAsk, type FactoryAskSnapshot, type UntypedNote } from './types';
 import {
-  AnswerNotSent, AskAnswerRefused, INBOX_FRAME_READ_MS, postFactoryAnswer, StartAnswerRefused, StartGoChanged, useFactoryAsks,
+  AnswerNotSent, AskAnswerRefused, INBOX_FRAME_READ_MS, postFactoryAnswer, StartAnswerRefused, StartGoChanged, useFactoryAsks, useFollowPart,
 } from './useFactoryAsks';
+import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import { FactoryAskCards } from './FactoryAskCards';
 import { hookQuestionHeading } from './askHeading';
 import { sharedTranslator } from '../../../lib/i18n';
@@ -506,6 +507,59 @@ it('asks the state for a part only while a view follows it, reading at once for 
     await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
   });
   expect(paths().at(-1)).toBe('?include=dropped');
+});
+
+/* A kept view the pane doesn't show asks for nothing, wherever it calls
+   useFollowPart, and asks again once it shows. Outside the workspace a view
+   counts as shown. */
+it('follows a part only while the view that asks for it shows', () => {
+  const followPart = vi.fn<(part: FactoryStateInclude) => () => void>(() => vi.fn());
+  let shown = false;
+  const view = renderHook(() => useFollowPart(followPart, 'repositories'), {
+    wrapper: ({ children }: { children: ReactNode }) => <WorkspaceViewShownContext.Provider value={shown}>{children}</WorkspaceViewShownContext.Provider>,
+  });
+  expect(followPart).not.toHaveBeenCalled();
+  shown = true;
+  view.rerender();
+  expect(followPart).toHaveBeenCalledExactlyOnceWith('repositories');
+  const release = followPart.mock.results[0].value;
+  shown = false;
+  view.rerender();
+  expect(release).toHaveBeenCalledOnce();
+  renderHook(() => useFollowPart(followPart, 'dropped'));
+  expect(followPart).toHaveBeenLastCalledWith('dropped');
+});
+
+/* A view that follows a part while a read that left the part out is in
+   flight gets it from the read right after, not at the next frame. */
+it('reads a part again when its follower arrives during a read that left it out', async () => {
+  let hold: Promise<void> | null = null;
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const included = new URL(String(url)).searchParams.getAll('include');
+    if (hold) await hold;
+    return json({ ...snapshot([open]), included });
+  });
+  const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));
+  await openStream();
+  const paths = () => vi.mocked(authFetch).mock.calls.map(([url]) => new URL(String(url)).search);
+  let release!: () => void;
+  await act(async () => { release = view.result.current.followPart('dropped'); });
+  expect(paths().at(-1)).toBe('?include=dropped');
+  release();
+  let land!: () => void;
+  hold = new Promise(resolve => { land = resolve; });
+  vi.useFakeTimers();
+  await act(async () => {
+    Stream.instances[0].frame('mail.sent', {}, 13);
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(paths().at(-1)).toBe('');
+  const reads = paths().length;
+  act(() => { view.result.current.followPart('dropped'); });
+  hold = null;
+  await act(async () => { land(); await vi.advanceTimersByTimeAsync(0); });
+  expect(paths().slice(reads)).toEqual(['?include=dropped']);
+  expect(view.result.current.snapshot?.left_out).toEqual(['repositories']);
 });
 
 /* A Start's new row shows from the Start box's answer before the next read

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HOSTED_HARNESSES, isOneOf } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -47,7 +47,7 @@ import { ContinueCard } from './ContinueCard';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 import { HostedAgentChat } from './HostedAgentChat';
 import { HostedAgentComposer } from './HostedAgentComposer';
-import { useHeldWhileHidden, WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
+import { useHeldWhileHidden } from '../workspace/workspaceViewContext';
 
 type Section = 'chat' | 'terminal' | 'messages' | 'history';
 type Outcome = 'ready' | 'error' | 'missing';
@@ -131,8 +131,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const workId = row?.work_item_id ?? currentAgent?.workItemId;
   const item = load.snapshot?.work_items.find(candidate => candidate.id === workId && (!row || candidate.project_id === row.project_id));
   /* The tab names its agent's work item, a dropped one too. */
-  const shownView = useContext(WorkspaceViewShownContext);
-  useFollowPart(load.followPart, 'dropped', shownView && namesDroppedItem(load.snapshot, row ? [row] : []));
+  useFollowPart(load.followPart, 'dropped', namesDroppedItem(load.snapshot, row ? [row] : []));
   const flowAgent = row?.flow_agent ?? currentAgent?.flowAgent ?? '';
   const agentSteps = stepsFor(flowAgent, item?.work_kind);
   /* Only an agent with a Sign-off step reads its work item's events for it. */

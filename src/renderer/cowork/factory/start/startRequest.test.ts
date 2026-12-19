@@ -6,10 +6,14 @@ import {
 } from './startRequest';
 import type { FactoryStartRequest } from '../../../../shared/factory-contract';
 import { subscribeStartedRows } from './startedRows';
+import { diagnostic } from '../../../../shared/diagnostics';
 import { snapshot as inboxSnapshot, workItem } from '../inbox/inboxFixtures';
 import { parseInboxSnapshot } from '../inbox/inboxModel';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
+vi.mock('../../../../shared/diagnostics', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../../shared/diagnostics')>(), diagnostic: vi.fn(),
+}));
 const request: FactoryStartRequest = {
   request_id: '54743143-a731-49f5-85fa-3fa0f8483dc7', project_id: 'c276af9a-b700-44ec-b9c0-3070c9c72646',
   text: 'Investigate $(id) https://github.com/mindsdb/cowork/issues/45', work_kind: 'debug',
@@ -89,8 +93,9 @@ it('posts the unmodified text and picks exactly once to Cowork’s own sidecar, 
 });
 
 /* The answer's new row goes to the window's stores before the next read of
-   the state, and an answer with no row, or one the window can't read, still
-   gives the receipt, since the work item exists either way. */
+   the state, and an answer with no row, a null row from a sidecar that
+   couldn't read it, or one the window can't read, still gives the receipt,
+   since the work item exists either way. Only the unreadable row is logged. */
 it("hands the answer's started rows to the window's stores and keeps them out of the receipt", async () => {
   const taken = vi.fn();
   const stop = subscribeStartedRows(taken);
@@ -100,8 +105,12 @@ it("hands the answer's started rows to the window's stores and keeps them out of
   expect(taken).toHaveBeenCalledExactlyOnceWith({ epoch: 7, as_of_seq: 15, work_items: inboxSnapshotRows(started.work_items), open_asks: [] });
   vi.mocked(authFetch).mockResolvedValue(Response.json(receipt, { status: 201 }));
   await expect(createStartWorkItem(request, signal, 'Alpha')).resolves.toEqual(receipt);
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ ...receipt, started: null }, { status: 201 }));
+  await expect(createStartWorkItem(request, signal, 'Alpha')).resolves.toEqual(receipt);
+  expect(diagnostic).not.toHaveBeenCalledWith(expect.anything(), 'WARNING', 'factory_start_rows_unread', expect.anything());
   vi.mocked(authFetch).mockResolvedValue(Response.json({ ...receipt, started: { ...started, epoch: 'seven' } }, { status: 201 }));
   await expect(createStartWorkItem(request, signal, 'Alpha')).resolves.toEqual(receipt);
+  expect(diagnostic).toHaveBeenCalledWith(expect.anything(), 'WARNING', 'factory_start_rows_unread', expect.anything());
   expect(taken).toHaveBeenCalledTimes(1);
   stop();
 });

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ANSWER_REFUSALS, CODEX_START_LINE_SHELL, factoryStateQuery, type FactoryStateInclude, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf,
+  ANSWER_REFUSALS, CODEX_START_LINE_SHELL, type FactoryStateInclude, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf,
   START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt, type AnswerRefusal, type ContinueLine, type FactoryEventSource,
   type StartDraftSignOffRefusal,
 } from '../../../../shared/factory-contract';
@@ -18,11 +18,12 @@ import { authFetch, BASE, submitAnswer, type AnswerSource } from '../../api';
 import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
 import { useFactorySignedOut } from '../account/useFactoryAccount';
 import { IGNORED_FRAME_KINDS, openFactoryStream, type FactoryStream } from '../factoryStream';
-import { FACTORY_STATE_PATH } from '../health/snapshot';
+import { factoryStatePath } from '../health/snapshot';
 import { HARNESSES } from '../health/coverage';
 import { MalformedBody, record } from '../health/parseHelpers';
 import { askQuestions, parseInboxSnapshot, startedAhead, withStartedRows, type InboxSnapshot, type StartedRows } from '../inbox/inboxModel';
 import { subscribeStartedRows } from '../start/startedRows';
+import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import type { PageKind } from '../library/pages';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
@@ -78,12 +79,6 @@ async function sendLine(sessionId: string, askId: string, line: ContinueLine): P
   } catch (error) {
     diagnostic(LOGGER, 'WARNING', `factory_${line}_line_failed`, error);
   }
-}
-
-/* The state route's path, naming each part the read asks for. The sidecar
-   leaves the others out (FACTORY_STATE_INCLUDES). */
-export function factoryStatePath(parts: Iterable<FactoryStateInclude>): string {
-  return FACTORY_STATE_PATH + factoryStateQuery(parts);
 }
 
 /* Whether a snapshot holds `part`: one with none yet holds nothing. */
@@ -575,6 +570,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     let writtenPages = new Set<string>();
     let reading = false;
     let dirty = false;
+    /* The parts the read in flight asks for. */
+    let readingParts: readonly FactoryStateInclude[] = [];
     function storeMoved() {
       for (const listener of [...storeMovedListeners.current]) listener();
     }
@@ -866,6 +863,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           const source = stream;
           const connection = openedStream;
           const parts = [...partFollowers.current].flatMap(([part, count]) => (count > 0 ? [part] : []));
+          readingParts = parts;
           let snapshot = await getAskSnapshot(signal, parts);
           if (signal.aborted || retry !== undefined) return;
           if (source !== stream || writeVersion !== before) {
@@ -1045,9 +1043,13 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
        read already brings the costs up to date. */
     catchUpUsage.current = () => { if (stream && store.followInbox) readSoon(); };
     /* A part's first follower reads at once, since the snapshot it holds
-       left the part out. Before the first snapshot, that read asks for it. */
-    /* A part the shown snapshot already holds needs no read. */
-    catchUpPart.current = part => { if (!snapshotHolds(lastSnapshot, part)) void read(); };
+       left the part out. Before the first snapshot, that read asks for it. A
+       part the shown snapshot already holds needs no read, unless a read in
+       flight left it out: that read replaces the snapshot, so the loop reads
+       again with the part. */
+    catchUpPart.current = part => {
+      if (!snapshotHolds(lastSnapshot, part) || (reading && !readingParts.includes(part))) void read();
+    };
     void read();
     return () => {
       controller.abort();
@@ -1300,7 +1302,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
 export type WindowAsks = Pick<ReturnType<typeof useFactoryAsks>,
   'asks' | 'answer' | 'undoRuleSave' | 'error' | 'snapshot' | 'subscribeStoreMoved' | 'followPart'>;
 
-/* Follows `part` of the state while `when` holds (followPart). */
+/* Follows `part` of the state while `when` holds (followPart) and the view
+   it renders in shows: a kept view that doesn't show asks for nothing. Outside
+   the workspace, such as the side bar, the view counts as shown. */
 export function useFollowPart(followPart: ((part: FactoryStateInclude) => () => void) | undefined, part: FactoryStateInclude, when = true): void {
-  useEffect(() => (when && followPart ? followPart(part) : undefined), [followPart, part, when]);
+  const shown = useContext(WorkspaceViewShownContext);
+  useEffect(() => (shown && when && followPart ? followPart(part) : undefined), [followPart, part, when, shown]);
 }

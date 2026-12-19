@@ -32,7 +32,7 @@
  * fails after its confirm closed shows its failure above the groups, with
  * Try again, or with Dismiss when the sidecar couldn't find the agent.
  */
-import { useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Check, ListTodo, SlidersHorizontal, Square, SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
@@ -63,7 +63,6 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { sharedTitles } from '../library/pages';
 import { StaleBar } from '../StaleBar';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
-import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import { useMindsHubAccess } from '../agent/MindsHubAccess';
 import { agentArtifacts, useProjectArtifacts } from './agentArtifacts';
 import { AgentRow, AttemptRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot } from './AgentRow';
@@ -306,8 +305,7 @@ export function FactoryAgentsView({
   const prefs = useAgentsPreferences(storeKey, serverOnline);
   const mindsHubAccess = useMindsHubAccess(storeKey);
   /* The list names each agent's work item, a dropped one too. */
-  const shown = useContext(WorkspaceViewShownContext);
-  useFollowPart(load.followPart, 'dropped', shown && namesDroppedItem(load.snapshot, load.snapshot?.sessions ?? []));
+  useFollowPart(load.followPart, 'dropped', namesDroppedItem(load.snapshot, load.snapshot?.sessions ?? []));
   const { work_item_id: workItem, harness, show_cost: showCost } = prefs.picks;
   /* With Show cost on, each settled request reads the snapshot again, so the
      costs rise as the agents work. */
