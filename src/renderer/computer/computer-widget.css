@@ -20,32 +20,53 @@ body, body[data-theme] {
   position: absolute; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
   max-width: min(420px, calc(100vw - 56px)); pointer-events: auto;
 }
-.cw-row { display: flex; align-items: center; gap: 10px; }
+.cw-row { position: relative; display: flex; align-items: center; gap: 10px; }
 /* Near the left edge the pill opens to the orb's right; near the top the cards open below it. */
 .cw-shell.is-left { align-items: flex-start; }
 .cw-shell.is-left .cw-row { flex-direction: row-reverse; }
 .cw-shell.is-top { flex-direction: column-reverse; }
 /* While the orb flies to a target its home slot stays, empty. */
 .cw-shell.is-away .cw-orb { visibility: hidden; }
-.cw-pill, .cw-answer, .cw-confirm {
+.cw-pill, .cw-answer, .cw-confirm, .cw-caption {
   background: var(--cw-surface); color: var(--cw-ink); border: 1px solid var(--cw-line);
   border-radius: var(--r-xl, 16px); box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
 }
-.cw-pill { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 14px; max-width: 360px; }
-/* The status, as the voice card's status line: the accent dot, then a word. */
-.cw-line { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
-.cw-status { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--cw-ink-2); letter-spacing: 0.01em; }
-.cw-status .voice-call__dot { flex: none; }
-.cw-status[data-status="failed"] .voice-call__dot, .cw-status[data-status="blocked"] .voice-call__dot { background: var(--danger, #d64545); animation: none; }
-.cw-status[data-status="needHelp"] .voice-call__dot, .cw-status[data-status="waiting"] .voice-call__dot { background: var(--warn, #d89614); }
-.cw-legend { font-size: 13px; font-weight: 600; color: var(--cw-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cw-detail {
-  font-size: 12px; color: var(--cw-ink); overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
-}
-.cw-waves { width: 96px; height: 28px; overflow: hidden; display: inline-flex; align-items: center; }
+/* The bubble: in a call the wave and the controls, one height, its width set by them alone. */
+.cw-pill { display: flex; align-items: center; gap: 10px; height: 40px; box-sizing: border-box; padding: 0 14px; max-width: 360px; }
+.cw-waves { width: 96px; height: 28px; overflow: hidden; display: inline-flex; align-items: center; flex: none; }
 .cw-waves canvas { width: 96px !important; height: 28px !important; }
 .cw-note { color: var(--cw-ink-2); font-size: 11px; }
+
+/* The caption slot: one line beside the widget, out of the flow so the orb and
+   its bubble never move. On the side with room, as the cards: above the
+   widget, below it when the widget sits in the top half of the screen. Centred
+   on the widget; with the orb alone, it lines up with the orb's outer edge so
+   it stays on screen. */
+.cw-caption-slot {
+  position: absolute; bottom: calc(100% + 8px); right: 0; display: flex; justify-content: flex-end;
+  width: max-content; max-width: min(360px, calc(100vw - 24px)); pointer-events: none;
+}
+.cw-shell.is-top .cw-caption-slot { bottom: auto; top: calc(100% + 8px); }
+.cw-shell.is-left .cw-caption-slot { right: auto; left: 0; justify-content: flex-start; }
+.cw-caption-slot.is-centered, .cw-shell.is-left .cw-caption-slot.is-centered { left: 0; right: 0; width: auto; max-width: none; justify-content: center; }
+.cw-caption {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; box-sizing: border-box;
+  height: 26px; padding: 0 11px; border-radius: 999px;
+  font-size: 12px; color: var(--cw-ink); letter-spacing: 0.01em;
+  animation: cw-in 180ms ease-out;
+}
+.cw-caption__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-caption .voice-call__dot { flex: none; }
+/* A failure the person must act on is read whole: up to two lines, in the same slot. */
+.cw-caption[data-status="failed"], .cw-caption[data-status="blocked"] { height: auto; min-height: 26px; padding: 5px 12px; border-radius: 13px; }
+.cw-caption[data-status="failed"] .cw-caption__text, .cw-caption[data-status="blocked"] .cw-caption__text {
+  white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
+.cw-caption[data-status="failed"] .voice-call__dot, .cw-caption[data-status="blocked"] .voice-call__dot { background: var(--danger, #d64545); animation: none; }
+.cw-caption[data-status="needHelp"] .voice-call__dot, .cw-caption[data-status="waiting"] .voice-call__dot { background: var(--warn, #d89614); }
+.cw-caption.fades-out { animation: cw-in 180ms ease-out, fade-out-message var(--fade-ms, 300ms) ease var(--fade-delay, 0ms) forwards; }
+.cw-shell.is-top .cw-caption { animation-name: cw-in-down; }
+.cw-shell.is-top .cw-caption.fades-out { animation-name: cw-in-down, fade-out-message; }
 .cw-answer {
   padding: 10px 14px; max-height: 40vh; overflow: auto; white-space: pre-wrap; user-select: text;
   animation: cw-in 180ms ease-out;
@@ -99,12 +120,13 @@ body, body[data-theme] {
 .cw-preview-label {
   background: var(--cw-surface); color: var(--cw-ink); border: 1px solid var(--cw-line); border-radius: var(--r-8, 8px); padding: 3px 8px; white-space: nowrap;
 }
-body[data-skin="8bit"] .cw-pill, body[data-skin="8bit"] .cw-answer, body[data-skin="8bit"] .cw-confirm,
+body[data-skin="8bit"] .cw-pill, body[data-skin="8bit"] .cw-answer, body[data-skin="8bit"] .cw-confirm, body[data-skin="8bit"] .cw-caption,
 body[data-skin="8bit"] .cw-preview-label { border-radius: 0; border: 2px solid var(--ink); box-shadow: none; }
 @keyframes cw-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes cw-in-down { from { opacity: 0; transform: translateY(-6px); } }
 @keyframes cw-arm { from { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) {
-  .cw-answer, .cw-answer.fades-out, .cw-confirm .cw-btn { animation: none; }
+  .cw-answer, .cw-answer.fades-out, .cw-confirm .cw-btn, .cw-caption, .cw-caption.fades-out { animation: none; }
   .cw-ring { transition: none; }
 }
 
@@ -123,7 +145,9 @@ body[data-skin="8bit"] .cw-preview-label { border-radius: 0; border: 2px solid v
 }
 .cw-ctl:hover { background: var(--cw-line); color: var(--cw-ink); }
 .cw-ctl.is-off { color: var(--danger, #d64545); }
-.cw-ctl--task { color: var(--cw-ink); font-weight: 600; }
+.cw-ctl--task { color: var(--cw-ink); }
+/* No task: Stop's place is kept, unseen, so the bubble keeps its size. */
+.cw-ctl.is-reserved { visibility: hidden; }
 .cw-ctl--end:hover { color: var(--danger, #d64545); }
 .cw-ctl:focus-visible { outline: 2px solid var(--accent, #1F9CB0); outline-offset: 1px; }
 body[data-skin="8bit"] .cw-ctl { border-radius: 0; }
@@ -140,8 +164,3 @@ body[data-skin="8bit"] .cw-ctl { border-radius: 0; }
   .cw-pill.is-opening, .cw-orb[data-phase="connecting"] .cw-ring { animation: none; }
   .cw-orb[data-phase="connecting"] .cw-ring { opacity: 0.6; }
 }
-
-/* Still listening while it works: a small mic in the accent colour, gently pulsing (still with reduced motion). */
-.cw-mic-live { display: inline-flex; align-items: center; color: var(--accent, currentColor); animation: cw-mic-live 1.6s ease-in-out infinite; }
-@keyframes cw-mic-live { 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { .cw-mic-live { animation: none; } }

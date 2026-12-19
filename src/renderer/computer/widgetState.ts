@@ -205,3 +205,38 @@ export function widgetLine(model: WidgetModel): WidgetLine {
     default: return line(null);
   }
 }
+
+/** The widget's one line of news (ENG-5770 owner retest): what shows in the caption slot beside the orb and its bubble. */
+export interface WidgetCaption {
+  text: string;
+  /** Its dot's colour: a failure's, a question's, or the accent. */
+  status: LineStatus | null;
+  /** How long it shows, in ms; 0 while it waits on the person (it stays until answered). */
+  ms: number;
+}
+
+/*
+ * The caption: one short line, never two. Nothing while the agent speaks (its
+ * wave says so) or while the confirm card asks. A failure says what failed; a
+ * question waiting on the person says so and stays; otherwise what it is
+ * doing ("Reading Terminal"), else its status word, for a few seconds. The
+ * typed field's notice takes it while the field is open.
+ */
+export function widgetCaption({ model, shown, statusText, legend, notice = '', fade }: {
+  model: WidgetModel;
+  shown: WidgetLine;
+  statusText: string;
+  legend: string;
+  notice?: string;
+  fade: { status: number; notice: number };
+}): WidgetCaption | null {
+  if (model.confirm) return null;
+  if (model.typing) return notice ? { text: notice, status: null, ms: fade.notice } : null;
+  if (model.call?.agentSpeaking && LIVE.has(model.call.phase)) return null;
+  const status = shown.status;
+  if (status === 'failed' || status === 'blocked') return { text: shown.detail || statusText, status, ms: fade.notice };
+  if (status === 'waiting' || status === 'needHelp') return { text: statusText, status, ms: 0 };
+  if (status === 'done' || status === 'stopped') return { text: shown.detail || statusText, status, ms: fade.notice };
+  const text = legend || statusText;
+  return text ? { text, status, ms: fade.status } : null;
+}

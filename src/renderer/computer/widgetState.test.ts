@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_WIDGET, endedTaskKey, widgetLine, widgetReducer, withoutTask, type WidgetAction, type WidgetModel } from './widgetState';
+import { INITIAL_WIDGET, endedTaskKey, widgetCaption, widgetLine, widgetReducer, withoutTask, type WidgetAction, type WidgetModel } from './widgetState';
 import type { CallTask } from '../../shared/computer-contract';
 
 const run = (actions: WidgetAction[], from: WidgetModel = INITIAL_WIDGET) => actions.reduce(widgetReducer, from);
@@ -165,5 +165,34 @@ describe('one answer card per turn (review)', () => {
     expect(second.answer).toBe(first.answer);
     expect(second.turns).toBe(first.turns + 1);
     expect(run([{ type: 'talk_down' }], second).turns).toBe(second.turns + 1);
+  });
+});
+
+describe('the caption: one line beside the widget (ENG-5770 owner retest)', () => {
+  const fade = { status: 4000, notice: 6000 };
+  const liveCall = { phase: 'live', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' } as const;
+  const caption = (model: WidgetModel, shown: ReturnType<typeof widgetLine>, statusText = '', legend = '', notice = '') => widgetCaption({ model, shown, statusText, legend, notice, fade });
+  const line = (status: ReturnType<typeof widgetLine>['status'], detail = '') => ({ status, doing: null, label: '', detail });
+
+  it('says what it does, else its status word, for a few seconds', () => {
+    expect(caption(INITIAL_WIDGET, line('acting'), 'Acting', 'Reading Terminal')).toEqual({ text: 'Reading Terminal', status: 'acting', ms: 4000 });
+    expect(caption(INITIAL_WIDGET, line('listening'), 'Listening')).toEqual({ text: 'Listening', status: 'listening', ms: 4000 });
+    expect(caption(INITIAL_WIDGET, line(null))).toBeNull();
+  });
+
+  it('a failure says what failed, a finished task its news, for a notice\'s time; a question waits', () => {
+    expect(caption(INITIAL_WIDGET, line('failed', "I couldn't find Notes."), "Didn't work")).toEqual({ text: "I couldn't find Notes.", status: 'failed', ms: 6000 });
+    expect(caption(INITIAL_WIDGET, line('done'), 'Done')).toEqual({ text: 'Done', status: 'done', ms: 6000 });
+    expect(caption(INITIAL_WIDGET, line('needHelp', 'Can you point me to it?'), 'Need your help')).toEqual({ text: 'Need your help', status: 'needHelp', ms: 0 });
+  });
+
+  it('shows nothing while the agent speaks or a confirm asks; the typed field shows its notice', () => {
+    const speaking = { ...INITIAL_WIDGET, call: { ...liveCall, agentSpeaking: true } };
+    expect(caption(speaking, line('acting'), 'Acting', 'Clicking Save')).toBeNull();
+    const confirming = { ...INITIAL_WIDGET, confirm: { id: 'c', summary: 'Send it?', detail: '', countdownS: 10, at: null } };
+    expect(caption(confirming, line('waiting'), 'Waiting for you')).toBeNull();
+    const typing = { ...INITIAL_WIDGET, typing: true };
+    expect(caption(typing, line(null), '', '', 'Busy, try again in a moment.')).toEqual({ text: 'Busy, try again in a moment.', status: null, ms: 6000 });
+    expect(caption(typing, line('thinking'), 'Thinking')).toBeNull();
   });
 });

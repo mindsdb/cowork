@@ -93,8 +93,11 @@ describe('the widget\'s voice is the app\'s call', () => {
     const call = { phase: 'live', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0.2, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' };
     act(() => send({ kind: 'call', call }));
     expect(screen.queryByRole('button', { name: 'Stop task' })).not.toBeInTheDocument();
-    // One bubble: the controls sit in the pill beside the status, not apart from it.
-    expect(screen.getByRole('group', { name: 'Call controls' }).closest('.cw-pill')).toContainElement(screen.getByText('Listening'));
+    // One bubble, the wave and the controls; the status is its caption, outside it, so it never resizes it.
+    const pill = screen.getByRole('group', { name: 'Call controls' }).closest('.cw-pill');
+    expect(pill.querySelector('.cw-waves')).not.toBeNull();
+    expect(pill).not.toContainElement(screen.getByText('Listening'));
+    expect(screen.getByText('Listening').closest('.cw-caption-slot')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Mute' }));
     expect(control.callControl).toHaveBeenLastCalledWith('mic_off');
     act(() => send({ kind: 'call', call: { ...call, micOn: false } }));
@@ -121,8 +124,9 @@ describe('the widget\'s voice is the app\'s call', () => {
     act(() => send({ kind: 'call', call: { ...call, micOn: false, agentSpeaking: true, agent: 'Opening Safari now.' } }));
     expect(screen.queryByText('Opening Safari now.')).not.toBeInTheDocument();
     act(() => send({ kind: 'call', call: { ...call, micOn: false, working: true, task: { status: 'running', action: 'click', target: 'New Meeting', note: '' } } }));
-    expect(screen.getByText('Acting')).toBeInTheDocument();
+    // One line: what it does, not a status word on top of it.
     expect(screen.getByText('Clicking New Meeting')).toBeInTheDocument();
+    expect(screen.queryByText('Acting')).not.toBeInTheDocument();
     act(() => send({ kind: 'call', call: { ...call, micOn: false, working: true, task: { status: 'running', action: 'plan', target: '', note: '' } } }));
     expect(screen.getByText('Planning with Anton')).toBeInTheDocument();
     control.onWidgetEvent.mockImplementation(() => () => {});
@@ -140,7 +144,7 @@ describe('messages go away on their own (ENG-5770 owner feedback)', () => {
   const after = (ms) => act(() => { vi.advanceTimersByTime(ms); });
   const done = () => { vi.useRealTimers(); control.onWidgetEvent.mockImplementation(() => () => {}); };
 
-  it('what it is doing fades after about 4 s; the status word stays', () => {
+  it('what it is doing fades after about 4 s, and nothing piles up in its place', () => {
     render(<ComputerWidget />);
     act(() => send({ kind: 'call', call: { ...call, task: task('running', { action: 'click', target: 'New Meeting' }) } }));
     expect(screen.getByText('Clicking New Meeting')).toBeInTheDocument();
@@ -148,7 +152,7 @@ describe('messages go away on their own (ENG-5770 owner feedback)', () => {
     expect(screen.getByText('Clicking New Meeting')).toBeInTheDocument();
     after(200);
     expect(screen.queryByText('Clicking New Meeting')).not.toBeInTheDocument();
-    expect(screen.getByText('Acting')).toBeInTheDocument();
+    expect(document.querySelector('.cw-caption')).toBeNull();
     // A newer one replaces it at once, with its own time.
     act(() => send({ kind: 'call', call: { ...call, task: task('running', { action: 'click', target: 'Save' }) } }));
     expect(screen.getByText('Clicking Save')).toBeInTheDocument();
@@ -164,10 +168,11 @@ describe('messages go away on their own (ENG-5770 owner feedback)', () => {
     expect(screen.queryByText("I couldn't find Notes.")).not.toBeInTheDocument();
     // Failed again, then left alone: it goes, and the pill shows the call again.
     act(() => send({ kind: 'call', call: { ...call, working: false, micOn: true, task: task('failed', { note: "I couldn't find Notes." }) } }));
-    expect(screen.getByText("Didn't work")).toBeInTheDocument();
+    // One line: the failure says what failed.
+    expect(screen.getByText("I couldn't find Notes.")).toBeInTheDocument();
+    expect(screen.queryByText("Didn't work")).not.toBeInTheDocument();
     after(6_100);
     expect(screen.queryByText("I couldn't find Notes.")).not.toBeInTheDocument();
-    expect(screen.queryByText("Didn't work")).not.toBeInTheDocument();
     expect(screen.getByText('Listening')).toBeInTheDocument();
     done();
   });
@@ -189,22 +194,30 @@ describe('messages go away on their own (ENG-5770 owner feedback)', () => {
     act(() => send({ kind: 'call', call: { ...call, working: false, task: task('waiting_help', { note: 'Which calendar?' }) } }));
     act(() => send({ kind: 'confirm', confirm: { id: 'c-1', summary: 'Delete the note?', detail: '', countdownS: 60, at: null } }));
     after(30_000);
-    expect(screen.getByText('Which calendar?')).toBeInTheDocument();
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Delete the note?');
+    // The confirm card is the one thing to read while it shows.
+    expect(document.querySelector('.cw-caption')).toBeNull();
+    act(() => send({ kind: 'confirm_closed', id: 'c-1' }));
+    after(30_000);
+    // The question was said out loud: the caption only says it waits for them, and stays.
+    expect(screen.getByText('Need your help')).toBeInTheDocument();
+    expect(screen.queryByText('Which calendar?')).not.toBeInTheDocument();
     done();
   });
 
-  it('shows a small live mic while it acts or thinks with the microphone open, and none when muted', () => {
+  it('shows nothing while it speaks, and no live-mic mark while it works; the bubble keeps its wave and controls', () => {
     render(<ComputerWidget />);
-    // Anton says a word as it acts: the status is Acting, and the microphone is still open.
-    act(() => send({ kind: 'call', call: { ...call, micOn: true, agentSpeaking: true, task: task('running', { action: 'click', target: 'Save' }) } }));
-    expect(screen.getByText('Acting')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Listening' })).toBeInTheDocument();
-    // A state change never mutes it: still there once the legend has gone.
-    after(5_000);
-    expect(screen.getByRole('img', { name: 'Listening' })).toBeInTheDocument();
-    act(() => send({ kind: 'call', call: { ...call, micOn: false, task: task('running', { action: 'click', target: 'Save' }) } }));
+    act(() => send({ kind: 'call', call: { ...call, micOn: true, working: true, task: task('running', { action: 'click', target: 'Save' }) } }));
+    expect(screen.getByText('Clicking Save')).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'Listening' })).not.toBeInTheDocument();
+    const pill = document.querySelector('.cw-pill');
+    // It speaks: the wave says so, no text.
+    act(() => send({ kind: 'call', call: { ...call, micOn: true, agentSpeaking: true, task: task('running', { action: 'click', target: 'Save' }) } }));
+    expect(document.querySelector('.cw-caption')).toBeNull();
+    expect(screen.queryByText('Clicking Save')).not.toBeInTheDocument();
+    // The same bubble, with the same parts, whatever the state.
+    expect(document.querySelector('.cw-pill')).toBe(pill);
+    expect([...pill.children].map((c) => c.className)).toEqual(['cw-waves', 'cw-controls']);
     done();
   });
 
