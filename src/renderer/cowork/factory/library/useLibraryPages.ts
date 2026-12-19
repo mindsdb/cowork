@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { BASE } from '../../api';
 import { LIBRARY_FOLDER_LEVEL_MAX, LIBRARY_FOLDER_LEVEL_PART, REPORT_WRITTEN_KIND } from '../../../../shared/factory-contract';
 import { parseReportWritten } from '../asks/types';
@@ -110,15 +110,19 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
     const closes = (dir: string) => dirs.some(folder => within(dir, folder));
     if (![...openNow.current].some(closes)) return;
     openNow.current = new Set([...openNow.current].filter(dir => !closes(dir)));
-    setOpen(openNow.current);
-    setListing(previous => previous && {
-      ...previous, levels: new Map([...previous.levels].filter(([dir]) => dir === '' || !closes(dir))),
+    const folded = openNow.current;
+    startTransition(() => {
+      setOpen(folded);
+      setListing(previous => previous && {
+        ...previous, levels: new Map([...previous.levels].filter(([dir]) => dir === '' || !closes(dir))),
+      });
     });
   }, []);
   const openFolder = useCallback((dir: string) => {
     if (openNow.current.has(dir)) return;
     openNow.current = new Set(openNow.current).add(dir);
-    setOpen(openNow.current);
+    const opened = openNow.current;
+    startTransition(() => setOpen(opened));
     readOpened.current?.(dir);
   }, []);
   const closeFolder = useCallback((dir: string) => closeFolders([dir]), [closeFolders]);
@@ -199,12 +203,16 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
 
     /* An opened folder's first part, shown as soon as it lands, until the
        next refresh reads the folder with the rest. */
+    /* An opened folder's rows arrive as a transition: they fill the view at
+       once, and React draws them in slices that leave the window answering,
+       while the folder's row already shows it opening. A refresh that lands
+       first and reads the folder keeps its own rows. */
     readOpened.current = dir => {
       void readFolderLevel(id, dir, { limit: LIBRARY_FOLDER_LEVEL_PART }, signal).then(level => {
         if (signal.aborted || !openNow.current.has(dir)) return;
-        setListing(previous => !previous || previous.levels.has(dir) ? previous : {
+        startTransition(() => setListing(previous => !previous || previous.levels.has(dir) ? previous : {
           ...previous, levels: new Map(previous.levels).set(dir, { level, pages: level.pages, next: level.next, read: previous.read }),
-        });
+        }));
       }, disconnect);
     };
     /* A level's next part joins the rows loaded before it, unless a newer

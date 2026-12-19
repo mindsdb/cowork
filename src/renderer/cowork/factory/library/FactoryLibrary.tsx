@@ -9,7 +9,6 @@ import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { CollectionState } from '../../components/collection';
 import { ItemActivator } from '../../components/collection/itemParts';
 import Ico from '../../components/Icons';
-import OverflowMenu from '../../components/OverflowMenu';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/Checkbox';
@@ -46,6 +45,7 @@ import { libraryMarkdownAddress } from '../../components/markdown/markdownReader
 import { copyText } from '../../lib/clipboard';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { LoadError } from './LoadError';
+import { RowActions } from './RowActions';
 import { StaleBar } from '../StaleBar';
 import {
   FileRestoreLine, MISSING_LINES_UP_TO, MissingFileLine, MissingFilesLine, showsFileOutcome, useFileRestore, useFocusFallback,
@@ -1119,7 +1119,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         {waitingView && <Button size="xs" variant="subtle" disabled={!serverOnline || actions.busy}
           aria-label={t('reminders.now') + ' · ' + page.title}
           onClick={() => { moveFocus.current = { to: 'heading' }; actions.run('remind_now', [page]); }}>{t('reminders.now')}</Button>}
-        <span data-page-menu=""><OverflowMenu size="sm" label={t('pageActions') + ' · ' + page.title} items={rowActions} /></span>
+        <span data-page-menu=""><RowActions label={t('pageActions') + ' · ' + page.title} items={rowActions} /></span>
       </span>}
       chips={[<LibraryKindChip key="kind" group={group} />]}
       time={waitingView && page.remind_later
