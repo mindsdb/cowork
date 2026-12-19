@@ -52,6 +52,13 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    the Start box, which the card keeps under the suggested kind and depth.
    With &mode=auto, the card is on an Auto work item, so its head shows
    "Waits on you" beside Start.
+   ?case=prepared-repos is a's card with ENG-5761's Repositories row: the
+   work item takes cowork-server and cowork, which coord-auth picked from the
+   ticket, of the Project's 17 repositories (PREPARED_REPOSITORIES). Its
+   saves answer 200, and its reopen never comes. With &frame=board the card
+   sits where the round-5761 boards draw it in their 1440 x 900 frame: in
+   the right column of 546px, inside its 1px rule and 12px gutters, 18px
+   under the page head's rule.
    ?case=sent-back draws Plan's new attempt after a Send back whose start a
    launch check held, as the work item page's row: "Plan's draft is sent
    back", with Start Plan again. */
@@ -69,12 +76,31 @@ document.documentElement.style.overflow = 'auto';
 document.body.style.overflow = 'auto';
 document.body.style.height = 'auto';
 
+/* ENG-5761's Project: 17 repositories, the boards' seven and ten more that
+   sort after them, so + Add's list opens on the boards' five. */
+const REPOSITORY_NAMES = ['anton', 'cowork', 'cowork-server', 'factory-sample', 'factory-skills', 'mindsdb', 'mindshub_frontend',
+  'northwind-api', 'ops-runbooks', 'pg-tools', 'sdk-js', 'sdk-python', 'status-page', 'web-docs', 'widgets', 'worker', 'zapier-app'];
+const PREPARED_REPOSITORIES = REPOSITORY_NAMES.map(name => ({
+  id: 'res-' + name, name, kind: 'repository', commands: [], source_url: `https://github.com/mindsdb/${name}.git`, provider: 'github',
+  repository: 'mindsdb/' + name, connector_name: null, default_branch: 'main', checkout_strategy: 'worktree',
+  /* Cloned on this Mac, so the launch checks let Start on. */
+  local_path: '/Users/alex/Projects/mindsdb/' + name, computer_id: 'local',
+}));
+const workItemRepository = (name: string) => ({ resource_id: 'res-' + name, repo: 'mindsdb/' + name, base_branch: 'main',
+  branch_created_at: null, tier_key: 'github.com/mindsdb/' + name });
+
 /* The sidecar reads the card makes, answered as a free checkout would. */
 const originalFetch = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   if (url.includes('/coding/models')) return Response.json({ items: [] });
-  if (url.includes('/coding/projects/')) return Response.json({ resources: [] });
+  if (url.includes('/coding/projects/')) {
+    return Response.json(params.get('case') === 'prepared-repos' ? { folders: [], resources: PREPARED_REPOSITORIES } : { resources: [] });
+  }
+  /* The Repositories row's save of the work item's repositories. */
+  if (params.get('case') === 'prepared-repos' && url.includes('/factory/work-items/') && init?.method === 'PATCH') {
+    return Response.json({ id: LOGIN_TEST_ID });
+  }
   /* No first start and no hand-off opening yet: the agent hasn't started. */
   if (url.includes('/first-start') || url.includes('/launch-opening')) return new Response(null, { status: 404 });
   /* The kinds' rows the prepared cards open on: Small fix on Sonnet 5.5 at
@@ -161,7 +187,7 @@ const rowsCase = params.get('case');
    while the coordinator prepares the work item, and the work item's kind and
    coord-auth's suggestion for each prepared case. */
 const preparedCase = rowsCase === 'prepared-a' || rowsCase === 'prepared-b' || rowsCase === 'prepared-c' || rowsCase === 'prepared-own'
-  ? rowsCase : null;
+  || rowsCase === 'prepared-repos' ? rowsCase : null;
 const suggested = (fields: Partial<WorkItemSuggestion>): WorkItemSuggestion => ({
   work_kind: null, model: null, depth: null, reason: 'The login test is flaky since the session cache change.',
   coordinator_name: 'coord-auth', stored_at: new Date().toISOString(), ...fields,
@@ -171,6 +197,8 @@ const PREPARED = {
   'prepared-b': { work_kind: 'debug' as const, suggestion: suggested({ model: 'claude-sonnet-5-5' }) },
   'prepared-c': { work_kind: 'small_fix' as const, suggestion: null },
   'prepared-own': { work_kind: null, suggestion: suggested({ work_kind: 'small_fix', depth: 'lean' }) },
+  'prepared-repos': { work_kind: null, repositories: ['cowork-server', 'cowork'].map(workItemRepository),
+    suggestion: suggested({ work_kind: 'small_fix', depth: 'lean', repositories: ['res-cowork-server', 'res-cowork'], repositories_from: 'ticket' }) },
 };
 /* The harness the user picked in the Start box, on ?case=prepared-own. */
 const ownHarness = rowsCase === 'prepared-own'
@@ -263,16 +291,24 @@ function AutoRows() {
   </div>;
 }
 
+/* The card's top in the round-5761 boards' frame: the page head, its rule,
+   and the right column's 18px. */
+const BOARD_CARD_TOP = Number(params.get('top')) || 74;
+
 function Fixture() {
   const [ready, setReady] = useState(false);
   useEffect(() => { changeLocale((params.get('lng') || 'en') as AppLocale).then(() => setReady(true)); }, []);
   if (!ready) return null;
   if (preparedCase) {
-    const item = { id: LOGIN_TEST_ID, project_id: 'p-1', ...PREPARED[preparedCase] };
-    return <main style={{ width: 956, padding: '24px' }} data-shot="prepared-card">
-      <WorkItemStartAsks asks={[preparedAsk]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1" answer={async () => {}}
-        models={MODELS} modelMeta={PREPARED_META} workItem={item} workItemMode={params.get('mode') === 'auto' ? 'auto' : undefined} live />
-    </main>;
+    const item = { id: LOGIN_TEST_ID, project_id: 'p-1', repositories: [], ...PREPARED[preparedCase] };
+    const card = <WorkItemStartAsks asks={[preparedAsk]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1" answer={async () => {}}
+      models={MODELS} modelMeta={PREPARED_META} workItem={item} workItemMode={params.get('mode') === 'auto' ? 'auto' : undefined} live />;
+    if (params.get('frame') === 'board') {
+      return <div style={{ position: 'relative', width: 1440, height: 900, overflow: 'hidden' }} data-shot="board-frame">
+        <div style={{ position: 'absolute', left: 895, top: BOARD_CARD_TOP, width: 545, padding: '0 12px', boxSizing: 'border-box' }}>{card}</div>
+      </div>;
+    }
+    return <main style={{ width: 956, padding: '24px' }} data-shot="prepared-card">{card}</main>;
   }
   return <main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px' }}>
     {rowsCase === 'auto' ? <AutoCards /> :

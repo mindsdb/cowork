@@ -502,6 +502,7 @@
       "next_agent": "次のエージェント",
       "sign_off": "最終承認",
       "reaches_people": "他の人に届く操作",
+      "repository_add": "リポジトリ",
       "rule_proposal": "提案されたルール",
       "work_item_change": "作業項目の変更",
       "memory_change": "メモリの変更",
@@ -523,12 +524,18 @@
         "organization": "PR は作成されませんでした。GitHub の組織 {owner} がこのプロジェクトのGitHub接続を許可していません。{owner} のオーナーが GitHub で承認できます。{owner} がシングルサインオンを必須にしている場合は、ご自身で接続のトークンを {owner} 向けに承認することもできます。"
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent} が {name} の追加を求めています",
+      "asksNoAgent": "エージェントが {name} の追加を求めています",
+      "allow": "許可"
+    },
     "states": {
       "open": "未回答",
       "sent": "送信済み",
       "answered": "回答済み",
       "answeredByAuto": "Auto が回答済み",
       "allowed": "あなたが今回のみ許可",
+      "allowedByYou": "あなたが許可",
       "answered_in_tab": "エージェントは次の処理に進んだと報告しています",
       "answeredInChat": "エージェントのチャットで回答済み",
       "withdrawn": "取り下げ済み",

@@ -510,3 +510,18 @@ describe("a hand-off's text on its card", () => {
     expect(declarations(asks, '.factory-ask__fold-toggle[aria-expanded="false"] .factory-ask__fold-chevron').get('transform')).toBe('rotate(-90deg)');
   });
 });
+
+describe("a row with its agent's reason", () => {
+  it('keeps the icon, the kind, the line and the buttons on one line, and the reason in one line under the line and the buttons', () => {
+    const row = declarations(asks, '.factory-ask-row[data-has-reason]');
+    expect(row.get('display')).toBe('grid');
+    expect(row.get('grid-template-columns')).toBe('auto auto minmax(0, 1fr) auto');
+    const kind = declarations(asks, '.factory-ask-row[data-has-reason] > .factory-ask-row__kind');
+    expect([kind.get('min-width'), kind.get('max-width')]).toEqual(['64px', '84px']);
+    const reason = declarations(asks, '.factory-ask-row[data-has-reason] > .factory-ask-row__reason');
+    expect(reason.get('grid-area')).toBe('2 / 3 / 3 / 5');
+    expect([reason.get('color'), reason.get('font-size')]).toEqual(['var(--ink-3)', '12px']);
+    expect([reason.get('white-space'), reason.get('overflow'), reason.get('text-overflow')]).toEqual(['nowrap', 'hidden', 'ellipsis']);
+    expect(declarations(asks, '.factory-ask-row[data-has-reason] > .factory-ask-row__controls').get('flex-wrap')).toBe('nowrap');
+  });
+});

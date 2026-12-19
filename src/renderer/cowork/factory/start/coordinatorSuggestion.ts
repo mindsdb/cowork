@@ -18,7 +18,7 @@
  * start on the picks the box opened on reads as the suggestion taken.
  */
 import {
-  CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, SUGGESTION_DEPTHS, WORK_KINDS, harnessOffers, type FactoryStartPick,
+  CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, REPOSITORIES_FROM, SUGGESTION_DEPTHS, WORK_KINDS, harnessOffers, type FactoryStartPick,
   type StartHarness, type SuggestionDepth, type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
@@ -43,7 +43,14 @@ export function parseSuggestion(value: unknown): WorkItemSuggestion | null {
     reason: row.reason,
     coordinator_name: text(row.coordinator_name),
     stored_at: row.stored_at as string,
+    repositories: row.repositories == null ? null : textList(row.repositories),
+    repositories_from: row.repositories_from == null ? null : oneOf(REPOSITORIES_FROM, row.repositories_from),
   };
+}
+
+function textList(value: unknown): string[] {
+  if (!Array.isArray(value)) throw new MalformedBody();
+  return value.map(entry => text(entry));
 }
 
 /* Every effort a Start pick can name, lowest first. */

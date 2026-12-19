@@ -581,10 +581,11 @@ describe('the snapshot', () => {
     const suggestion = {
       work_kind: 'small_fix', model: null, depth: 'lean', reason: 'One flaky test.', coordinator_name: 'coord-auth', stored_at: '2026-12-15T14:00:00Z',
     };
+    const NO_PICK = { repositories: null, repositories_from: null };
     const items = [workItem(1, { suggestion: suggestion as never }), workItem(2, { item_type: 'todo', suggestion: { ...suggestion, depth: 'thorough' } as never }),
       workItem(3, { suggestion: null })];
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 3, work_items: items }).work_items.map(item => item.suggestion))
-      .toEqual([suggestion, { ...suggestion, depth: 'thorough' }, null]);
+      .toEqual([{ ...suggestion, ...NO_PICK }, { ...suggestion, depth: 'thorough', ...NO_PICK }, null]);
     /* A newer sidecar's depth costs the suggestion, not the Inbox. */
     const newer = workItem(4, { suggestion: { ...suggestion, depth: 'deep' } as never });
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 3, work_items: [newer] }).work_items.map(item => item.suggestion)).toEqual([null]);
@@ -616,7 +617,8 @@ describe('the snapshot', () => {
     ['a permission change', 'permission_changed', 'permission_changed'],
     ['a kind change', 'work_kind_changed', 'work_kind_changed'],
     ['Anton’s refusal', 'anton_too_old', 'anton_too_old'],
-    ['a reason this build doesn’t know', 'repositories_changed', 'other'],
+    ['a reason this build doesn’t know', 'a_later_builds_reason', 'other'],
+    ['the repositories changed', 'repositories_changed', 'repositories_changed'],
     ['another reason this build doesn’t know', 'mode_changed', 'other'],
     ['no reason', null, null],
   ])("reads an ask's launch_failure_reason for %s", (_label, sent, read) => {

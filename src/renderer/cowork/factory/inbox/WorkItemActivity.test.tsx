@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TraySendRow, TraySendRowNote, WorkItemComment, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { PageSummary, PageVersion } from '../library/pages';
 import type { KeptShown } from '../asks/types';
-import { agent, keptAsk, minutesAgo, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { agent, ask, keptAsk, minutesAgo, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry } from './inboxModel';
 import { ActivityList, ActivityView } from './WorkItemActivity';
 import { activityEntries, addedBlocks, workItemFindings, type ActivityHistory, type DescriptionChange } from './workItemView';
@@ -130,6 +130,21 @@ describe('a kept card in Activity', () => {
     cleanup();
     expect(view(keptEntry({ shows: 'draft_pr', draft_pr: { repo: 'mindsdb/cowork', head: 'jdoe/export', base: 'staging', title: 'Add the CSV export' } }))
       .textContent).toContain('Build asks to push jdoe/export and open a draft PR on mindsdb/cowork');
+  });
+});
+
+describe('an ask to add a repository in Activity', () => {
+  it('names the repository the agent asks to add', () => {
+    const asked = ask('add-1', {
+      kind: 'repository_add', session_id: build.session_id, work_item_id: ID, opened_at: minutesAgo(5),
+      repository_add: { resource_id: 'r-web', name: 'cowork', repo: 'mindsdb/cowork', reason: 'The plan changes the Start card.' },
+    });
+    const entry = buildEntries(snapshot({
+      work_items: [workItem(12, { title: TITLE, work_kind: 'feature', flow_step: 'build', notes_page_id: 'note', session_ids: [build.session_id] })],
+      sessions: [build], open_asks: [asked],
+    }))[0];
+    const root = view(activityEntries(entry, workItemFindings(entry, [FINDING]), [], undefined, { events: [], sends: [], comments: [] }));
+    expect(root.textContent).toContain('Build asks to add cowork');
   });
 });
 
