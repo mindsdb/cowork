@@ -174,6 +174,14 @@ describe('Settings > Computer control', () => {
       expect(screen.queryByRole('button', { name: 'Check again' })).not.toBeInTheDocument();
     });
 
+    it('the first read is a neutral pill, never the warning one: nothing flashes yellow before an answer', () => {
+      render(<PermissionState pending okLabel="Allowed" notLabel="Not allowed" />);
+      const pill = screen.getByText('Checking…');
+      expect(pill.className).toContain('bg-surface-2');
+      expect(pill.className).not.toMatch(/warning/);
+      expect(screen.queryByRole('button', { name: 'Check again' })).not.toBeInTheDocument();
+    });
+
     it('keeps one status column: the refresh slot is kept on an allowed row, and the spinner is drawn at full strength, not as a disabled button', () => {
       const { rerender } = render(<PermissionState ok okLabel="Allowed" notLabel="Not allowed" />);
       // The slot is there with nothing in it, so the next column lines up with the other rows.
