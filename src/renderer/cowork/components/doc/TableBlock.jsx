@@ -46,7 +46,7 @@ function StatusCell({ value, column, editable, onChange }) {
   };
   const option = (column.options || []).find((o) => o.name.toLowerCase() === String(value || '').toLowerCase());
   const tone = option?.tone || toneFor(value);
-  const chip = value ? <span className={`doc-chip doc-tone--${tone}`}>{value}</span> : <span style={{ color: 'var(--ink-5)' }}>—</span>;
+  const chip = value ? <span className={`doc-chip doc-tone--${tone}`}>{value}</span> : <span className="text-ink-5">—</span>;
   if (!editable) return <div className="doc-td">{chip}</div>;
   if (typing) {
     // Any other value: it becomes one of the column's options once set.
@@ -136,7 +136,7 @@ function DateCell({ value, editable, onChange }) {
   return (
     <div className="doc-td">
       {editable
-        ? <button type="button" className="doc-cellbtn" onClick={() => setEditing(true)} aria-label={label ? t('table.dateValue', { value: label }) : t('table.dateEmpty')}>{label || <span style={{ color: 'var(--ink-5)' }}>—</span>}</button>
+        ? <button type="button" className="doc-cellbtn" onClick={() => setEditing(true)} aria-label={label ? t('table.dateValue', { value: label }) : t('table.dateEmpty')}>{label || <span className="text-ink-5">—</span>}</button>
         : label}
     </div>
   );
@@ -292,7 +292,7 @@ export default function TableBlock({ block, editable, onOps, fixedColumns }) {
               {editable && (
                 <th className="doc-table__addcol">
                   {!fixedColumns && (
-                    <button type="button" className="doc-gutter__btn" style={{ margin: '6px auto', display: 'grid' }} aria-label={t('table.addColumn')}
+                    <button type="button" className="doc-gutter__btn my-2 mx-auto" style={{ display: 'grid' }} aria-label={t('table.addColumn')}
                       onClick={() => onOps([{ op: 'add_column', table: block.id, name: 'Column' }])}>
                       <Icon of={Plus} size={14} />
                     </button>

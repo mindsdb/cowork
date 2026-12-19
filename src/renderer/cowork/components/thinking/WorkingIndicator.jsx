@@ -34,8 +34,8 @@ export function WorkingIndicator({ slotId, label }) {
       ) : (
         <span
           aria-hidden
-          className="pulse-dot inline-flex flex-none rounded-full"
-          style={{ width: 6, height: 6, background: 'var(--accent)', margin: 8 }}
+          className="pulse-dot inline-flex flex-none rounded-full bg-accent m-2"
+          style={{ width: 6, height: 6 }}
         />
       )}
       {/* Same size as the answer body (14.5px) so the status reads as

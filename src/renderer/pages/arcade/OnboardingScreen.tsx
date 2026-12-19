@@ -725,7 +725,7 @@ export default function OnboardingScreen({
   if (host.isWeb && (webConfigured === null || autoFinalizing) && phase !== 'success' && phase !== 'error') {
     return (
       <ArcadeShell title={t('onboarding.welcome.title')} subtitle={t('onboarding.welcome.subtitle')}>
-        <div className="arc-stack arc-fade-in" style={{ gap: 16, padding: '12px 0' }}>
+        <div className="arc-stack arc-fade-in gap-4" style={{ padding: '12px 0' }}>
           <PixelSprite name="anton" size={72} bob title="Anton" />
         </div>
       </ArcadeShell>
@@ -739,9 +739,9 @@ export default function OnboardingScreen({
   if (host.isWeb && webConfigured && !autoFinalizing && phase !== 'success' && phase !== 'error') {
     return (
       <ArcadeShell title={STOCK_PRODUCT_NAME} subtitle={t('onboarding.ready.subtitle')}>
-        <div className="arc-stack" style={{ gap: 18 }}>
+        <div className="arc-stack gap-5">
           <PixelSprite name="anton" size={84} bob title="Anton" />
-          <div style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--arc-muted)', textAlign: 'center', maxWidth: 420 }}>
+          <div className="text-sm text-center" style={{ lineHeight: 1.5, color: 'var(--arc-muted)', maxWidth: 420 }}>
             {t('onboarding.ready.body')}
           </div>
           <button
@@ -754,7 +754,7 @@ export default function OnboardingScreen({
           {/* ENG-2311: the onboarding email sent minutes before this screen
               makes getting the desktop app step 1 of 5, and this page said
               nothing about it. An offer beside Continue, not ahead of it. */}
-          {!host.isMobileShell && <div style={{ fontSize: 11.5, lineHeight: 1.5, color: 'var(--arc-muted)', textAlign: 'center', maxWidth: 420 }}>
+          {!host.isMobileShell && <div className="text-xs text-center" style={{ lineHeight: 1.5, color: 'var(--arc-muted)', maxWidth: 420 }}>
             {t('onboarding.ready.desktop')}{' '}
             <button
               type="button"
@@ -769,7 +769,7 @@ export default function OnboardingScreen({
               {t('onboarding.ready.getDesktop')}
             </button>
           </div>}
-          <div style={{ fontSize: 10.5, lineHeight: 1.5, letterSpacing: '0.04em', color: 'var(--arc-dim)', textAlign: 'center', maxWidth: 420 }}>
+          <div className="text-xs text-center" style={{ lineHeight: 1.5, letterSpacing: '0.04em', color: 'var(--arc-dim)', maxWidth: 420 }}>
             {t('onboarding.agreePrefix')}{' '}
             <button type="button" className="arc-link" onClick={() => setLegalDoc('terms')}>{t('legal.terms')}</button>{' '}
             {t('onboarding.agreeAnd')}{' '}
@@ -788,14 +788,14 @@ export default function OnboardingScreen({
   if (phase === 'pick-org') {
     return (
       <ArcadeShell title={t('onboarding.pickOrg.title')} subtitle={t('onboarding.pickOrg.subtitle')}>
-        <div className="arc-stack arc-fade-in" style={{ gap: 18, width: 'min(420px, 100%)' }}>
-          <div style={{ fontSize: 11.5, lineHeight: 1.65, letterSpacing: '0.03em', color: 'var(--arc-muted)', textAlign: 'center' }}>
+        <div className="arc-stack arc-fade-in gap-5" style={{ width: 'min(420px, 100%)' }}>
+          <div className="text-xs text-center" style={{ lineHeight: 1.65, letterSpacing: '0.03em', color: 'var(--arc-muted)' }}>
             {t('onboarding.pickOrg.body')}
           </div>
 
-          <div className="arc-panel" style={{ width: '100%', boxSizing: 'border-box', padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 12, textAlign: 'left' }}>
+          <div className="arc-panel w-full box-border py-5 px-6 flex flex-col gap-3 text-left">
             {orgChoices.map((org) => (
-              <label key={org.id} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
+              <label key={org.id} className="flex items-center gap-3 cursor-pointer">
                 <input
                   type="radio"
                   name="minds-organization"
@@ -803,7 +803,7 @@ export default function OnboardingScreen({
                   checked={pickedOrgId === org.id}
                   onChange={() => setPickedOrgId(org.id)}
                 />
-                <span style={{ fontSize: 12.5, letterSpacing: '0.03em' }} title={organizationLabel(org, sharedTranslator('app')) ?? undefined}>
+                <span className="text-sm" style={{ letterSpacing: '0.03em' }} title={organizationLabel(org, sharedTranslator('app')) ?? undefined}>
                   {organizationLabel(org, sharedTranslator('app'))}
                 </span>
               </label>
@@ -827,17 +827,17 @@ export default function OnboardingScreen({
   if (phase === 'success') {
     return (
       <ArcadeShell title={t('onboarding.success.title')} subtitle={t('onboarding.success.subtitle')}>
-        <div className="arc-stack arc-pop" style={{ gap: 18 }}>
+        <div className="arc-stack arc-pop gap-5">
           <PixelSprite name="anton" size={84} bob title="Anton" />
-          <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: '0.14em', color: 'var(--arc-green)' }}>
+          <div className="text-xl font-bold" style={{ letterSpacing: '0.14em', color: 'var(--arc-green)' }}>
             {t('onboarding.success.heading')}
           </div>
           {mintedOrg && (
-            <div style={{ fontSize: 11.5, letterSpacing: '0.06em', color: 'var(--arc-muted)', textAlign: 'center', maxWidth: 340 }}>
+            <div className="text-xs text-center" style={{ letterSpacing: '0.06em', color: 'var(--arc-muted)', maxWidth: 340 }}>
               {t('onboarding.success.workingIn')} <strong>{organizationLabel(mintedOrg, sharedTranslator('app'))}</strong>
             </div>
           )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11.5, letterSpacing: '0.1em', color: 'var(--arc-muted)' }}>
+          <div className="flex items-center gap-3 text-xs" style={{ letterSpacing: '0.1em', color: 'var(--arc-muted)' }}>
             <PixelSprite name="coin" size={18} /> {t('onboarding.success.readyToGo')}
           </div>
         </div>
@@ -847,10 +847,10 @@ export default function OnboardingScreen({
 
   // ── Validating overlay content (shared) ────────────────────────────
   const validatingBlock = (
-    <div className="arc-stack arc-fade-in" style={{ gap: 16, padding: '12px 0' }}>
+    <div className="arc-stack arc-fade-in gap-4" style={{ padding: '12px 0' }}>
       <PixelSprite name="bolt" size={44} title={t('onboarding.validating.spriteTitle')} />
       <PixelMarquee cells={20} style={{ width: 280 }} />
-      <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.18em', color: 'var(--arc-muted)' }}>
+      <span className="text-xs font-bold" style={{ letterSpacing: '0.18em', color: 'var(--arc-muted)' }}>
         {t('onboarding.validating.label')}
       </span>
     </div>
@@ -861,13 +861,13 @@ export default function OnboardingScreen({
   // pause means this can sit for minutes — the copy sets that expectation,
   // and Cancel tears the loopback listener down via the main process.
   const signupWaitBlock = (
-    <div className="arc-stack arc-fade-in" style={{ gap: 14, padding: '12px 0' }}>
+    <div className="arc-stack arc-fade-in gap-4" style={{ padding: '12px 0' }}>
       <PixelSprite name="bolt" size={44} title={t('onboarding.signupWait.spriteTitle')} />
       <PixelMarquee cells={20} style={{ width: 280 }} />
-      <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.18em', color: 'var(--arc-muted)' }}>
+      <span className="text-xs font-bold" style={{ letterSpacing: '0.18em', color: 'var(--arc-muted)' }}>
         {t('onboarding.signupWait.heading')}
       </span>
-      <span style={{ fontSize: 11, lineHeight: 1.6, letterSpacing: '0.04em', color: 'var(--arc-dim)', textAlign: 'center', maxWidth: 340 }}>
+      <span className="text-xs text-center" style={{ lineHeight: 1.6, letterSpacing: '0.04em', color: 'var(--arc-dim)', maxWidth: 340 }}>
         {t('onboarding.signupWait.body')}
       </span>
       <button type="button" className="arc-link" onClick={() => host.oauthCancel()}>{t('onboarding.signupWait.cancel')}</button>
@@ -880,12 +880,12 @@ export default function OnboardingScreen({
     const showLlmForm = phase === 'minds-no-llm';
     return (
       <ArcadeShell title={t('onboarding.byok.title')} subtitle={t('onboarding.byok.subtitle')}>
-        <div className="arc-stack arc-fade-in" style={{ gap: 18, width: 'min(420px, 100%)' }}>
+        <div className="arc-stack arc-fade-in gap-5" style={{ width: 'min(420px, 100%)' }}>
           {phase === 'validating' && validatingBlock}
 
           {showLlmForm && (
             <>
-              <div style={{ fontSize: 11.5, lineHeight: 1.65, letterSpacing: '0.03em', color: 'var(--arc-muted)', textAlign: 'center' }}>
+              <div className="text-xs text-center" style={{ lineHeight: 1.65, letterSpacing: '0.03em', color: 'var(--arc-muted)' }}>
                 {/* Two arms, not three. Reaching this screen means either
                     "Continue without an account" (skippedMinds) or a finalize that
                     came back upgradeRequired. The third arm used to cover a valid
@@ -898,8 +898,7 @@ export default function OnboardingScreen({
 
               <button
                 type="button"
-                className="arc-link"
-                style={{ alignSelf: 'flex-start' }}
+                className="arc-link self-start"
                 onClick={() => {
                   setProvider('minds');
                   setStep('minds');
@@ -910,7 +909,7 @@ export default function OnboardingScreen({
                 }}
               >{t('onboarding.byok.back')}</button>
 
-              <div className="arc-panel" style={{ width: '100%', boxSizing: 'border-box', padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 18, textAlign: 'left' }}>
+              <div className="arc-panel w-full box-border py-5 px-6 flex flex-col gap-5 text-left">
                 <div>
                   <label className="arc-label">{t('onboarding.byok.selectProvider')}</label>
                   <div className="arc-seg-row">
@@ -952,8 +951,7 @@ export default function OnboardingScreen({
                       {selectedModel === CUSTOM_MODEL && (
                         <input
                           type="text"
-                          className="arc-input"
-                          style={{ marginTop: 8 }}
+                          className="arc-input mt-2"
                           placeholder={t('onboarding.byok.modelIdPlaceholder')}
                           value={customModel}
                           onChange={(e) => setCustomModel(e.target.value)}
@@ -997,7 +995,7 @@ export default function OnboardingScreen({
 
               {errorMsg && (
                 <div className="arc-error" role="alert">
-                  <span style={{ fontWeight: 700, flex: 'none' }}>✗</span>
+                  <span className="font-bold flex-none">✗</span>
                   <span>{errorMsg}</span>
                 </div>
               )}
@@ -1018,20 +1016,20 @@ export default function OnboardingScreen({
   // away — not the other way round.
   return (
     <ArcadeShell title={t('onboarding.minds.title')} subtitle={t('onboarding.minds.subtitle')}>
-      <div className="arc-stack arc-fade-in" style={{ gap: 18, width: 'min(420px, 100%)' }}>
-        <div className="arc-panel" style={{ width: '100%', boxSizing: 'border-box', padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: 16, textAlign: 'left', borderColor: 'color-mix(in srgb, var(--arc-cyan) 35%, transparent)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div className="arc-stack arc-fade-in gap-5" style={{ width: 'min(420px, 100%)' }}>
+        <div className="arc-panel w-full box-border p-6 flex flex-col gap-4 text-left" style={{ borderColor: 'color-mix(in srgb, var(--arc-cyan) 35%, transparent)' }}>
+          <div className="flex items-center gap-3">
             <PixelSprite name="bolt" size={26} title="MindsHub" />
             <div>
-              <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.12em', color: 'var(--arc-ink)' }}>MINDSHUB</div>
-              <div style={{ fontSize: 10, letterSpacing: '0.1em', color: 'var(--arc-dim)', marginTop: 2 }}>{t('onboarding.minds.managedBy')}</div>
+              <div className="text-md font-bold" style={{ letterSpacing: '0.12em', color: 'var(--arc-ink)' }}>MINDSHUB</div>
+              <div className="text-2xs mt-1" style={{ letterSpacing: '0.1em', color: 'var(--arc-dim)' }}>{t('onboarding.minds.managedBy')}</div>
             </div>
           </div>
 
-          <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <ul className="p-0 list-none flex flex-col gap-2" style={{ margin: 0 }}>
             {[t('onboarding.minds.benefits.routing'), t('onboarding.minds.benefits.connectors'), t('onboarding.minds.benefits.dashboards')].map((b) => (
-              <li key={b} style={{ fontSize: 11.5, letterSpacing: '0.05em', color: 'var(--arc-muted)', display: 'flex', gap: 9 }}>
-                <span style={{ color: 'var(--arc-green)', fontWeight: 700 }}>+</span> {b}
+              <li key={b} className="flex gap-2" style={{ fontSize: 11.5, letterSpacing: '0.05em', color: 'var(--arc-muted)' }}>
+                <span className="font-bold" style={{ color: 'var(--arc-green)' }}>+</span> {b}
               </li>
             ))}
           </ul>
@@ -1083,7 +1081,7 @@ export default function OnboardingScreen({
               >
                 {phase === 'validating' ? t('onboarding.minds.connecting') : t('onboarding.minds.connect')}
               </button>
-              <div style={{ fontSize: 10.5, letterSpacing: '0.05em', color: 'var(--arc-dim)', textAlign: 'center' }}>
+              <div className="text-xs text-center" style={{ letterSpacing: '0.05em', color: 'var(--arc-dim)' }}>
                 {t('onboarding.minds.noAccount')}{' '}
                 <button
                   type="button"
@@ -1099,7 +1097,7 @@ export default function OnboardingScreen({
         {phase === 'signup-wait' && signupWaitBlock}
 
         {phase === 'signup-verify' && (
-          <div className="arc-panel" role="status" style={{ padding: '14px 18px', fontSize: 11.5, lineHeight: 1.7, letterSpacing: '0.04em', color: 'var(--arc-muted)', textAlign: 'center' }}>
+          <div className="arc-panel py-4 px-5 text-xs text-center" role="status" style={{ lineHeight: 1.7, letterSpacing: '0.04em', color: 'var(--arc-muted)' }}>
             {t('onboarding.minds.verifyBefore')}{' '}
             <b style={{ color: 'var(--arc-ink)' }}>{t('onboarding.minds.signIn')}</b>{' '}
             {t('onboarding.minds.verifyAfter')}
@@ -1108,7 +1106,7 @@ export default function OnboardingScreen({
 
         {phase === 'error' && (
           <div className="arc-error" role="alert">
-            <span style={{ fontWeight: 700, flex: 'none' }}>✗</span>
+            <span className="font-bold flex-none">✗</span>
             <span>{errorMsg}</span>
           </div>
         )}
@@ -1133,7 +1131,7 @@ export default function OnboardingScreen({
         )}
 
         {phase !== 'validating' && (
-          <div style={{ fontSize: 10.5, lineHeight: 1.5, letterSpacing: '0.04em', color: 'var(--arc-dim)', textAlign: 'center', maxWidth: 420 }}>
+          <div className="text-xs text-center" style={{ lineHeight: 1.5, letterSpacing: '0.04em', color: 'var(--arc-dim)', maxWidth: 420 }}>
             {t('onboarding.agreePrefix')}{' '}
             <button type="button" className="arc-link" onClick={() => setLegalDoc('terms')}>{t('legal.terms')}</button>{' '}
             {t('onboarding.agreeAnd')}{' '}

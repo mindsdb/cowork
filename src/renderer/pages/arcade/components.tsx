@@ -42,7 +42,7 @@ export function ArcadeShell({
         {/* Left slot was "P1", but it collided with the macOS traffic
             lights. Now an invisible mirror of the right-side copyright —
             it reserves matching width so the title centers truly. */}
-        <span className="arc-hud-copy" style={{ visibility: 'hidden' }} aria-hidden>{hudRight}</span>
+        <span className="arc-hud-copy invisible" aria-hidden>{hudRight}</span>
         <div className="arc-hud-center">
           {title && <div className="arc-hud-title">{title}</div>}
           {subtitle && <div className="arc-hud-sub">&mdash; {subtitle} &mdash;</div>}

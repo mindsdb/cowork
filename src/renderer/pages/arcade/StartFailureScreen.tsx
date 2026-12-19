@@ -61,19 +61,19 @@ export default function StartFailureScreen({ diagnostics, onStarted, onBack }: S
 
   return (
     <ArcadeShell title={t('startFailure.title')} subtitle={t('startFailure.subtitle')}>
-      <div className="arc-stack arc-fade-in" style={{ gap: 16, width: 'min(560px, 100%)', textAlign: 'left' }} data-testid="start-failure-screen">
-        <div style={{ fontSize: 12.5, lineHeight: 1.6, color: 'var(--arc-muted)', width: '100%' }}>
+      <div className="arc-stack arc-fade-in gap-4 text-left" style={{ width: 'min(560px, 100%)' }} data-testid="start-failure-screen">
+        <div className="text-sm w-full" style={{ lineHeight: 1.6, color: 'var(--arc-muted)' }}>
           {t('startFailure.intro')}
         </div>
 
-        <div className="arc-error" role="alert" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
-          <div style={{ fontWeight: 700 }}>{copy.headline}</div>
-          {diag.lastError && <div style={{ overflowWrap: 'anywhere', userSelect: 'text' }}>{diag.lastError}</div>}
+        <div className="arc-error flex-col" role="alert" style={{ alignItems: 'stretch', gap: 6 }}>
+          <div className="font-bold">{copy.headline}</div>
+          {diag.lastError && <div className="[overflow-wrap:anywhere] select-text">{diag.lastError}</div>}
         </div>
 
         {copy.hints.length > 0 && (
-          <ul style={{ margin: 0, paddingLeft: 18, width: '100%', boxSizing: 'border-box', fontSize: 12, lineHeight: 1.6, color: 'var(--arc-muted)', display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {copy.hints.map((hint) => <li key={hint} style={{ overflowWrap: 'anywhere' }}>{hint}</li>)}
+          <ul className="pl-5 w-full box-border flex flex-col gap-1" style={{ margin: 0, fontSize: 12, lineHeight: 1.6, color: 'var(--arc-muted)' }}>
+            {copy.hints.map((hint) => <li key={hint} className="[overflow-wrap:anywhere]">{hint}</li>)}
           </ul>
         )}
 
@@ -96,17 +96,17 @@ export default function StartFailureScreen({ diagnostics, onStarted, onBack }: S
         )}
 
         {log && (
-          <div style={{ width: '100%' }}>
+          <div className="w-full">
             <div className="arc-label">{t('startFailure.log')}</div>
             <pre
-              style={{ margin: 0, padding: '10px 12px', maxHeight: 180, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'text', fontSize: 11, lineHeight: 1.55, color: 'var(--arc-muted)', background: 'var(--arc-bg-2)', border: '1px solid var(--arc-edge-2)', borderRadius: 4 }}
+              className="m-0 p-3 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] select-text text-xs rounded" style={{ maxHeight: 180, lineHeight: 1.55, color: 'var(--arc-muted)', background: 'var(--arc-bg-2)', border: '1px solid var(--arc-edge-2)' }}
             >
               {log}
             </pre>
           </div>
         )}
 
-        <button type="button" className="arc-link" style={{ alignSelf: 'center' }} disabled={starting} onClick={onBack}>
+        <button type="button" className="arc-link self-center" disabled={starting} onClick={onBack}>
           {t('startFailure.back')}
         </button>
       </div>

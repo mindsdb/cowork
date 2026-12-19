@@ -99,7 +99,7 @@ function CartesianChart({ kind, labels, series, width, unit, title, fmt }) {
     const x = (v) => plotX + ((v - lo) / (hi - lo)) * plotW;
     const bh = Math.min(24, (band - 10 - 2 * (series.length - 1)) / series.length);
     return (
-      <div style={{ position: 'relative' }} onMouseLeave={() => setHover(null)}>
+      <div className="relative" onMouseLeave={() => setHover(null)}>
         <svg width={width} height={height} role="img" aria-label={title}>
           {ticks.map((t) => (
             <g key={t}>
@@ -153,7 +153,7 @@ function CartesianChart({ kind, labels, series, width, unit, title, fmt }) {
   };
 
   return (
-    <div style={{ position: 'relative' }}>
+    <div className="relative">
       <svg width={width} height={height} role="img" aria-label={title} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
         {ticks.map((t) => (
           <g key={t}>
@@ -253,7 +253,7 @@ function DonutChart({ labels, series, width, unit, title, fmt }) {
   const r = size / 2;
   const arcs = donutArcs(values, r, r * 0.62);
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+    <div className="flex items-center gap-5 flex-wrap">
       <svg width={size} height={size} role="img" aria-label={title} onMouseLeave={() => setHover(null)}>
         {arcs.map((a) => a.v > 0 && (
           <path key={a.i} d={a.d} fill={color(a.i)} stroke="var(--chart-surface)" strokeWidth="2"
@@ -266,7 +266,7 @@ function DonutChart({ labels, series, width, unit, title, fmt }) {
           {hover != null ? clip(labels[hover], 18) : unit ? t('chart.totalUnit', { unit }) : t('chart.total')}
         </text>
       </svg>
-      <div style={{ display: 'grid', gap: 6, fontSize: 12.5, minWidth: 160, flex: 1 }}>
+      <div className="grid gap-2 text-sm flex-1" style={{ minWidth: 160 }}>
         {labels.map((label, i) => (
           <div key={i} className="doc-tooltip__row" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
             style={{ opacity: hover == null || hover === i ? 1 : 0.55, cursor: 'default' }}>
@@ -395,7 +395,7 @@ export default function ChartBlock({ block, tab, editable, locked, onOps, onShow
                 : t('chart.noNumbers')}
           </div>
           {editable && missing && tablesHere.length > 0 && (
-            <div style={{ marginTop: 8 }}>
+            <div className="mt-2">
               <Menu
                 ariaLabel={t('chart.drawFrom')}
                 trigger={<button type="button" className="doc-addbtn"><Icon of={Table2} size={14} /> {t('chart.useTable')}</button>}
@@ -413,7 +413,7 @@ export default function ChartBlock({ block, tab, editable, locked, onOps, onShow
       ) : (
         <CartesianChart kind={kind} labels={labels} series={plotted} width={width - 32} unit={block.unit} title={block.title} fmt={fmt} />
       )}
-      {block.caption && <figcaption className="doc-chart__sub" style={{ marginTop: 6 }}>{block.caption}</figcaption>}
+      {block.caption && <figcaption className="doc-chart__sub mt-2">{block.caption}</figcaption>}
     </figure>
   );
 }

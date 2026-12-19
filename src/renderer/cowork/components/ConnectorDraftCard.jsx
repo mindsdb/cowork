@@ -26,16 +26,16 @@ function FieldRow({ field }) {
     field.required ? t('connectorDraft.field.required') : t('connectorDraft.field.optional'),
   ].filter(Boolean);
   return (
-    <li style={{ marginBottom: 8 }}>
-      <div style={{ color: 'var(--ink)' }}>
-        {text(field.label)} <span style={{ color: 'var(--ink-3)' }}>({text(field.name)}, {formatList(notes)})</span>
+    <li className="mb-2">
+      <div className="text-ink">
+        {text(field.label)} <span className="text-ink-3">({text(field.name)}, {formatList(notes)})</span>
       </div>
       {text(field.placeholder) && (
-        <div style={{ color: 'var(--ink-3)', fontSize: 12.5 }}>
+        <div className="text-ink-3 text-sm">
           {t('connectorDraft.field.example', { value: text(field.placeholder) })}
         </div>
       )}
-      {text(field.help) && <div style={{ color: 'var(--ink-3)', fontSize: 12.5 }}>{text(field.help)}</div>}
+      {text(field.help) && <div className="text-ink-3 text-sm">{text(field.help)}</div>}
     </li>
   );
 }
@@ -53,17 +53,17 @@ function ConnectorDraftModal({ connector, open, onClose }) {
       />
       <ModalBody padding="20px 22px">
         {/* Opt back into text selection; the app root sets user-select:none. */}
-        <div style={{ userSelect: 'text', fontSize: 13.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-          <div className="s-h3" style={{ marginBottom: 6 }}>{t('connectorDraft.modal.fieldsTitle')}</div>
-          <ul style={{ margin: '0 0 16px', paddingLeft: 18 }}>
+        <div className="select-text text-base whitespace-pre-wrap [overflow-wrap:anywhere]">
+          <div className="s-h3 mb-2">{t('connectorDraft.modal.fieldsTitle')}</div>
+          <ul className="pl-5" style={{ margin: '0 0 16px' }}>
             {fields.map((f) => <FieldRow key={text(f.name)} field={f} />)}
           </ul>
           {text(connector.help_url) && (
-            <div style={{ marginBottom: 16 }}>{t('connectorDraft.modal.helpUrl', { url: text(connector.help_url) })}</div>
+            <div className="mb-4">{t('connectorDraft.modal.helpUrl', { url: text(connector.help_url) })}</div>
           )}
           {text(connector.usage_notes) && (
             <>
-              <div className="s-h3" style={{ marginBottom: 6 }}>{t('connectorDraft.modal.usageTitle')}</div>
+              <div className="s-h3 mb-2">{t('connectorDraft.modal.usageTitle')}</div>
               <div>{text(connector.usage_notes)}</div>
             </>
           )}
@@ -112,23 +112,19 @@ export default function ConnectorDraftCard({ connector, onConnect }) {
   return (
     <>
       <Card padding="compact" interactive onActivate={() => setOpen(true)} style={{ marginTop: 4 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '56px 1fr auto', alignItems: 'center', gap: 14 }}>
+        <div className="grid items-center gap-4" style={{ gridTemplateColumns: '56px 1fr auto' }}>
           <div
             aria-hidden="true"
-            style={{
-              width: 56, height: 56, borderRadius: 'var(--r-lg)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: 'var(--accent)', background: 'var(--surface-2)', border: '1px solid var(--line)',
-            }}
+            className="flex items-center justify-center text-accent bg-surface-2" style={{ width: 56, height: 56, borderRadius: 'var(--r-lg)', border: '1px solid var(--line)' }}
           >
             {Ico.link(20)}
           </div>
 
-          <div style={{ minWidth: 0 }}>
-            <div className="s-h3" style={{ color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div className="min-w-0">
+            <div className="s-h3 text-ink overflow-hidden text-ellipsis whitespace-nowrap">
               {text(connector.label) || id}
             </div>
-            <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>
+            <div className="text-sm text-ink-3 mt-1">
               {status ? (
                 <span style={{ color: status.kind === 'error' ? 'var(--danger)' : 'var(--success, #1F8F5F)' }}>
                   {status.text}

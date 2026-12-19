@@ -424,7 +424,7 @@ export default function MobileShell({
         aria-hidden={!drawerOpen}
       >
         <div className="mshell__drawer-head">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <div className="flex items-center gap-3 min-w-0">
             {(navLogo || brandLogoUrl()) && (
               <img src={navLogo || brandLogoUrl()} alt="" aria-hidden="true" className={navLogoWide ? 'mshell__drawer-logo mshell__drawer-logo--wide' : 'mshell__drawer-logo'} />
             )}

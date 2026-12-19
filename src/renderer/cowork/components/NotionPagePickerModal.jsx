@@ -98,11 +98,11 @@ export default function NotionPagePickerModal({ open, connections = NO_CONNECTIO
           leading={Ico.search(14)}
           trailing={loading ? <Spinner /> : null}
         />
-        {error && <div style={{ marginTop: 10 }}><Alert variant="danger">{error}</Alert></div>}
-        <div role="listbox" aria-multiselectable="true" style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 12, minHeight: 120 }}>
-          {!hasQuery && <p style={{ color: 'var(--ink-3)', fontSize: 13 }}>{t('notionPicker.minQuery', { count: MIN_QUERY_LENGTH })}</p>}
+        {error && <div className="mt-3"><Alert variant="danger">{error}</Alert></div>}
+        <div role="listbox" aria-multiselectable="true" className="flex flex-col gap-1 mt-3" style={{ minHeight: 120 }}>
+          {!hasQuery && <p className="text-ink-3 text-sm">{t('notionPicker.minQuery', { count: MIN_QUERY_LENGTH })}</p>}
           {hasQuery && !loading && !error && results.length === 0 && (
-            <p style={{ color: 'var(--ink-3)', fontSize: 13 }}>{t('notionPicker.noResults')}</p>
+            <p className="text-ink-3 text-sm">{t('notionPicker.noResults')}</p>
           )}
           {results.map((page) => {
             const checked = selected.has(pageKey(page));
@@ -123,12 +123,12 @@ export default function NotionPagePickerModal({ open, connections = NO_CONNECTIO
                 }}
               >
                 <input type="checkbox" checked={checked} readOnly tabIndex={-1} aria-hidden="true" />
-                <span style={{ color: 'var(--ink-3)', display: 'inline-flex', flexShrink: 0 }}>{Ico.notion(16)}</span>
-                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <span className="text-ink-3 inline-flex shrink-0">{Ico.notion(16)}</span>
+                <span className="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
                   {page.title}
                 </span>
-                {page.type === 'database' && <span style={{ color: 'var(--ink-3)', fontSize: 12 }}>{t('notionPicker.database')}</span>}
-                {showWorkspace && <span style={{ color: 'var(--ink-3)', fontSize: 12, flexShrink: 0 }}>{page.workspace}</span>}
+                {page.type === 'database' && <span className="text-ink-3 text-sm">{t('notionPicker.database')}</span>}
+                {showWorkspace && <span className="text-ink-3 text-sm shrink-0">{page.workspace}</span>}
               </button>
             );
           })}

@@ -57,7 +57,7 @@ function SkillModal({ skill, open, onClose }) {
       />
       <ModalBody padding="20px 22px">
         {/* Opt back into text selection — the app root sets user-select:none. */}
-        <div style={{ userSelect: 'text' }}>
+        <div className="select-text">
           <MarkdownContent text={body} />
         </div>
       </ModalBody>
@@ -212,27 +212,20 @@ export default function SkillCard({ skill, projectName }) {
         onActivate={() => setOpen(true)}
         style={{ marginTop: 4 }}
       >
-        <div style={{ display: 'grid', gridTemplateColumns: '56px 1fr auto', alignItems: 'center', gap: 14 }}>
+        <div className="grid items-center gap-4" style={{ gridTemplateColumns: '56px 1fr auto' }}>
           {/* Icon — `cube` distinguishes a skill from the artifact card's doc/sparkle. */}
           <div
             aria-hidden="true"
-            style={{
-              width: 56, height: 56, borderRadius: 'var(--r-lg)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: 'var(--accent)', background: 'var(--surface-2)', border: '1px solid var(--line)',
-            }}
+            className="flex items-center justify-center text-accent bg-surface-2" style={{ width: 56, height: 56, borderRadius: 'var(--r-lg)', border: '1px solid var(--line)' }}
           >
             {Ico.cube(20)}
           </div>
 
-          <div style={{ minWidth: 0 }}>
-            <div className="s-h3" style={{
-              color: 'var(--ink)',
-              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-            }}>
+          <div className="min-w-0">
+            <div className="s-h3 text-ink overflow-hidden text-ellipsis whitespace-nowrap">
               {name}
             </div>
-            <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>
+            <div className="text-sm text-ink-3 mt-1">
               {status ? (
                 <span style={{ color: status.kind === 'error' ? 'var(--danger)' : 'var(--success, #1F8F5F)' }}>
                   {status.text}
@@ -241,7 +234,7 @@ export default function SkillCard({ skill, projectName }) {
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="flex items-center gap-2">
             <Tooltip content={t('skillCard.download')}>
               <Button
                 icon

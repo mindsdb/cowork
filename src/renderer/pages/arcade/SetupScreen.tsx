@@ -99,12 +99,12 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
 
   return (
     <ArcadeShell title={t('install.title')} subtitle={t('install.subtitle')}>
-      <div className="arc-stack arc-fade-in" style={{ gap: 22, width: 'min(540px, 100%)' }}>
+      <div className="arc-stack arc-fade-in gap-6" style={{ width: 'min(540px, 100%)' }}>
         <PixelSprite name="wrench" size={56} title={t('install.spriteTitle')} />
 
         <PixelProgress value={progress} style={{ width: '100%', boxSizing: 'border-box' }} />
 
-        <div className="arc-panel" style={{ width: '100%', boxSizing: 'border-box', padding: '12px 18px' }}>
+        <div className="arc-panel w-full box-border py-3 px-5">
           {steps.length === 0 && (
             <div className="arc-quest-row" data-status="running">
               <span className="arc-quest-icon arc-blink">▶</span>
@@ -124,7 +124,7 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
         {phase === 'error' && (
           <>
             <div className="arc-error" role="alert">
-              <span style={{ fontWeight: 700, flex: 'none' }}>✗</span>
+              <span className="font-bold flex-none">✗</span>
               <span>
                 {failedStep ? <>{t('install.failedAt')} <strong>{stepLabel(failedStep)}</strong>. </> : null}
                 {errorMsg}
@@ -158,12 +158,12 @@ function DoneScreen({ onComplete }: { onComplete: () => void }) {
   }, [onComplete]);
 
   return (
-    <div className="arc-stack arc-pop" style={{ gap: 20 }}>
+    <div className="arc-stack arc-pop gap-5">
       <PixelSprite name="coin" size={64} title={t('install.doneSpriteTitle')} />
-      <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: '0.18em', color: 'var(--arc-green)' }}>
+      <div className="text-xl font-bold" style={{ letterSpacing: '0.18em', color: 'var(--arc-green)' }}>
         {t('install.done')}
       </div>
-      <div style={{ fontSize: 12, letterSpacing: '0.08em', color: 'var(--arc-muted)' }}>
+      <div className="text-sm" style={{ letterSpacing: '0.08em', color: 'var(--arc-muted)' }}>
         <Typewriter text={t('install.launching')} speed={35} />
       </div>
     </div>

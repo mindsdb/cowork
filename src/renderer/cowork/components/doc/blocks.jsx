@@ -192,7 +192,7 @@ export function CodeBlock({ block, editable, onOps }) {
             clearTimeout(copiedTimer.current);
             copiedTimer.current = setTimeout(() => setCopied(false), 1200);
           }}>
-          {copied ? <span style={{ fontSize: 11 }}>{t('code.copied')}</span> : <Icon of={Copy} size={14} />}
+          {copied ? <span className="text-xs">{t('code.copied')}</span> : <Icon of={Copy} size={14} />}
         </button>
       </div>
       <div className="doc-code__body" hidden={drawn}>

@@ -262,22 +262,13 @@ export function ModalHeader({ id, title, subtitle, onClose, right, leading }) {
   const { dismissible } = useContext(ModalContext);
   const showClose = Boolean(onClose) && dismissible;
   return (
-    <div style={{
-      display: 'flex', alignItems: 'flex-start', gap: 12,
-      padding: '14px 16px',
-      borderBottom: '1px solid var(--line)',
-      flexShrink: 0,
-    }}>
+    <div className="flex items-start gap-3 p-4 shrink-0" style={{ borderBottom: '1px solid var(--line)' }}>
       {leading}
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="flex-1 min-w-0">
         {title && (
           <div
             id={id}
-            className="s-h3"
-            style={{
-              color: 'var(--ink)',
-              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-            }}
+            className="s-h3 text-ink overflow-hidden text-ellipsis whitespace-nowrap"
           >{title}</div>
         )}
         {subtitle && (
@@ -295,15 +286,7 @@ export function ModalHeader({ id, title, subtitle, onClose, right, leading }) {
           onClick={onClose}
           title={t('ui.modal.close')}
           aria-label={t('ui.modal.close')}
-          style={{
-            cursor: 'pointer',
-            background: 'transparent', border: 0,
-            color: 'var(--ink-3)',
-            width: 28, height: 28, borderRadius: 6,
-            display: 'inline-grid', placeItems: 'center',
-            flexShrink: 0,
-            transition: 'color var(--dur-hover) ease, background var(--dur-hover) ease',
-          }}
+          className="shrink-0" style={{ cursor: 'pointer', background: 'transparent', border: 0, color: 'var(--ink-3)', width: 28, height: 28, borderRadius: 6, display: 'inline-grid', placeItems: 'center', transition: 'color var(--dur-hover) ease, background var(--dur-hover) ease' }}
           onMouseOver={(e) => {
             e.currentTarget.style.color = 'var(--ink)';
             e.currentTarget.style.background = 'var(--surface-2)';
@@ -313,7 +296,7 @@ export function ModalHeader({ id, title, subtitle, onClose, right, leading }) {
             e.currentTarget.style.background = 'transparent';
           }}
         >
-          {Ico.close ? Ico.close(14) : <span style={{ fontSize: 18, lineHeight: 1 }}>×</span>}
+          {Ico.close ? Ico.close(14) : <span className="text-lg" style={{ lineHeight: 1 }}>×</span>}
         </button>
       )}
     </div>
@@ -389,7 +372,7 @@ export function ModalFooter({ children, cancel, align = 'flex-end', style }) {
       {cancel ? (
         <>
           {cancel}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{children}</div>
+          <div className="flex items-center gap-2">{children}</div>
         </>
       ) : children}
     </div>

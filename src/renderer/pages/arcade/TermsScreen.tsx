@@ -54,7 +54,7 @@ export function LegalViewer({ doc, onClose }: { doc: 'terms' | 'privacy'; onClos
         onClick={(e) => e.stopPropagation()}
       >
         <div className="arc-legal-head">
-          <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.18em', color: 'var(--arc-cyan, #3dd6f5)' }}>
+          <span className="text-sm font-bold" style={{ letterSpacing: '0.18em', color: 'var(--arc-cyan, #3dd6f5)' }}>
             {isTerms ? t('legal.termsHeading') : t('legal.privacyHeading')}
           </span>
           <button type="button" className="arc-btn-ghost" onClick={onClose} ref={backBtnRef}>

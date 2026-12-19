@@ -78,7 +78,7 @@ export default function AccountOwnershipModal({
         onClose={onDismiss}
       />
       <ModalBody>
-        <p className="s-body" style={{ margin: 0 }}>
+        <p className="s-body m-0">
           {introBefore}{who}{introAfter}
         </p>
         <p className="s-body" style={{ margin: '12px 0 0' }}>
@@ -88,7 +88,7 @@ export default function AccountOwnershipModal({
           {t('ownership.nothingDeleted')}
         </p>
         {error && (
-          <p className="s-body" style={{ margin: '12px 0 0', color: 'var(--danger, #c0392b)' }}>
+          <p className="s-body text-danger" style={{ margin: '12px 0 0' }}>
             {error}
           </p>
         )}
