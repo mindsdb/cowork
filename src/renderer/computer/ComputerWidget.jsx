@@ -353,6 +353,14 @@ export default function ComputerWidget() {
   const taskRuns = inCall && ['running', 'waiting_confirm', 'waiting_help'].includes(model.call?.task?.status);
   // The bubble beside the orb: the call (its wave and its controls, the same size whatever happens) or the typed field.
   const pillShows = model.typing || inCall;
+  const captionSlot = captionShows && caption ? (
+    <div className={`cw-caption-slot${pillShows ? ' is-centered' : ''}`} aria-live="polite">
+      <span key={captionKey} className={`cw-caption${caption.ms ? ' fades-out' : ''}`} data-status={caption.status || undefined} style={caption.ms ? fadeStyle(caption.ms) : undefined} title={caption.text}>
+        <span className="voice-call__dot" aria-hidden="true" />
+        <span className="cw-caption__text">{caption.text}</span>
+      </span>
+    </div>
+  ) : null;
 
   // ---- The pill's rect, so main lets clicks through everywhere else. ----
   const focusWanted = model.typing || model.confirm !== null;
@@ -431,63 +439,60 @@ export default function ComputerWidget() {
         )}
         {model.confirm && <ConfirmPill key={model.confirm.id} confirm={model.confirm} onAnswer={answerConfirm} onHover={hoverConfirm} />}
         <div className="cw-row">
-          {/* The caption slot: one line, beside the widget, never moving it (it is out of the flow). */}
-          {captionShows && caption && (
-            <div className={`cw-caption-slot${pillShows ? ' is-centered' : ''}`} aria-live="polite">
-              <span key={captionKey} className={`cw-caption${caption.ms ? ' fades-out' : ''}`} data-status={caption.status || undefined} style={caption.ms ? fadeStyle(caption.ms) : undefined} title={caption.text}>
-                <span className="voice-call__dot" aria-hidden="true" />
-                <span className="cw-caption__text">{caption.text}</span>
-              </span>
-            </div>
-          )}
+          {/* The caption slot: one line, beside the widget, never moving it (it is out of the flow).
+              Over the bubble, its centre on the bubble's; with the orb alone, lined up with the orb. */}
+          {!pillShows && captionSlot}
           {pillShows && (
-            <div className={`cw-pill${model.connecting ? ' is-opening' : ''}${inCall ? ' has-controls' : ''}`}>
-              {model.typing ? (
-                <form className="cw-type" onSubmit={sendTyped}>
-                  <input
-                    ref={inputRef}
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Escape') { setDraft(''); dispatch({ type: 'type_close' }); } }}
-                    placeholder={t(PC ? 'type.placeholderPc' : 'type.placeholder')}
-                    aria-label={t('type.label')}
-                    maxLength={2000}
-                  />
-                </form>
-              ) : (
-                // The wave is always there in a call, still when no one speaks: the bubble keeps its size.
-                <span className="cw-waves"><VoiceWaves meters={callMeters} active={speaking} /></span>
-              )}
-              {inCall && (
-                <div className="cw-controls" role="group" aria-label={t('call.controls')}>
-                  {/* Stop's place is kept while no task runs, so nothing beside it moves when one starts. */}
-                  <button
-                    type="button"
-                    className={`cw-ctl cw-ctl--task${taskRuns ? '' : ' is-reserved'}`}
-                    onClick={() => computerControl.callControl('stop_task')}
-                    aria-label={t('call.stopTask')}
-                    title={t('call.stopTask')}
-                    disabled={!taskRuns}
-                    aria-hidden={taskRuns ? undefined : true}
-                    tabIndex={taskRuns ? undefined : -1}
-                  >
-                    {Ico.stop(12)}
-                  </button>
-                  <button
-                    type="button"
-                    className={`cw-ctl${micOn ? '' : ' is-off'}`}
-                    onClick={() => computerControl.callControl(micOn ? 'mic_off' : 'mic_on')}
-                    aria-pressed={!micOn}
-                    aria-label={micOn ? t('call.mute') : t('call.unmute')}
-                    title={micOn ? t('call.mute') : t('call.unmute')}
-                  >
-                    {micOn ? Ico.mic(14) : Ico.micOff(14)}
-                  </button>
-                  <button type="button" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')} title={t('call.end')}>
-                    {Ico.close(12)}
-                  </button>
-                </div>
-              )}
+            <div className="cw-pill-wrap">
+              {captionSlot}
+              <div className={`cw-pill${model.connecting ? ' is-opening' : ''}${inCall ? ' has-controls' : ''}`}>
+                {model.typing ? (
+                  <form className="cw-type" onSubmit={sendTyped}>
+                    <input
+                      ref={inputRef}
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Escape') { setDraft(''); dispatch({ type: 'type_close' }); } }}
+                      placeholder={t(PC ? 'type.placeholderPc' : 'type.placeholder')}
+                      aria-label={t('type.label')}
+                      maxLength={2000}
+                    />
+                  </form>
+                ) : (
+                  // The wave is always there in a call, still when no one speaks: the bubble keeps its size.
+                  <span className="cw-waves"><VoiceWaves meters={callMeters} active={speaking} /></span>
+                )}
+                {inCall && (
+                  <div className="cw-controls" role="group" aria-label={t('call.controls')}>
+                    {/* Stop's place is kept while no task runs, so nothing beside it moves when one starts. */}
+                    <button
+                      type="button"
+                      className={`cw-ctl cw-ctl--task${taskRuns ? '' : ' is-reserved'}`}
+                      onClick={() => computerControl.callControl('stop_task')}
+                      aria-label={t('call.stopTask')}
+                      title={t('call.stopTask')}
+                      disabled={!taskRuns}
+                      aria-hidden={taskRuns ? undefined : true}
+                      tabIndex={taskRuns ? undefined : -1}
+                    >
+                      {Ico.stop(12)}
+                    </button>
+                    <button
+                      type="button"
+                      className={`cw-ctl${micOn ? '' : ' is-off'}`}
+                      onClick={() => computerControl.callControl(micOn ? 'mic_off' : 'mic_on')}
+                      aria-pressed={!micOn}
+                      aria-label={micOn ? t('call.mute') : t('call.unmute')}
+                      title={micOn ? t('call.mute') : t('call.unmute')}
+                    >
+                      {micOn ? Ico.mic(14) : Ico.micOff(14)}
+                    </button>
+                    <button type="button" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')} title={t('call.end')}>
+                      {Ico.close(12)}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           )}
           <button

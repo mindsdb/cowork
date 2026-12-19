@@ -42,6 +42,8 @@ body, body[data-theme] {
    widget, below it when the widget sits in the top half of the screen. Centred
    on the widget; with the orb alone, it lines up with the orb's outer edge so
    it stays on screen. */
+/* The bubble's box: the caption over it centres on it, whatever sits beside it. */
+.cw-pill-wrap { position: relative; display: flex; }
 .cw-caption-slot {
   position: absolute; bottom: calc(100% + 8px); right: 0; display: flex; justify-content: flex-end;
   width: max-content; max-width: min(360px, calc(100vw - 24px)); pointer-events: none;
