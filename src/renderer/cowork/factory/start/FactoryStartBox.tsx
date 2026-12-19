@@ -35,7 +35,7 @@ import { useBranchLine } from './useBranchLine';
 import type { ShownChecks } from './useHostedPreflight';
 import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
 import { useFirstStart } from './useFirstStart';
-import { useStartPrefill } from './useStartPrefill';
+import { noteModePick, useStartPrefill } from './useStartPrefill';
 import { useFactoryServiceAnswering, useFactorySignedOut } from '../account/useFactoryAccount';
 import { SignInLine } from '../account/FactorySignIn';
 import {
@@ -937,6 +937,10 @@ function StartDraftForm({
           }
         }
         throw error;
+      } finally {
+        /* The project's next work item starts in a sent pick, so every Start
+           box of the project reads its opening again. */
+        if (request.mode) noteModePick(request.project_id);
       }
       signal.throwIfAborted();
       save({ ...current.current, receipt });

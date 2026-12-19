@@ -25,6 +25,7 @@ import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
 import {
   createStartWorkItem, MindsHubCostRecordsPending, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused,
 } from './startRequest';
+import { useStartPrefill } from './useStartPrefill';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { markWorkItemRead } from '../workItems';
 import { readCoordinator, startCoordinator } from '../coordinator/coordinatorApi';
@@ -3751,6 +3752,41 @@ describe('The Mode pill', () => {
     const request = vi.mocked(createStartWorkItem).mock.calls[0][0];
     expect(request).toMatchObject({ work_kind: 'tests', opening: testsAuto });
     expect(request).not.toHaveProperty('mode');
+  });
+
+  /* The Welcome panel's Start box and Start work's stay mounted while their
+     panels hide, so the probe stands in for the other box: a pick one box
+     sends changes the mode the project's next work item starts in, and the
+     other box shows it without a remount. A Start without a pick changes
+     nothing, so nothing reads again. */
+  it.each([
+    { name: 'sends a pick', pick: 'Auto', reads: 2, shown: 'auto' },
+    { name: 'sends no pick', pick: null, reads: 1, shown: 'manual' },
+  ] as const)("makes the project's other Start box read its mode again only when a Start $name", async ({ pick, reads, shown }) => {
+    let remembered: WorkItemMode = 'manual';
+    vi.mocked(readStartPrefill).mockImplementation(async () => ({ ...harnessDefault, prefill: { ...harnessDefault.prefill, mode: remembered } }));
+    vi.mocked(createStartWorkItem).mockImplementationOnce(async request => {
+      if (request.mode) remembered = request.mode;
+      status = { ...status, work_kind: request.work_kind, pick: request.pick, opening: request.opening };
+      return receipt;
+    });
+    function OtherStartBox() {
+      const { opening } = useStartPrefill(alpha.id, 'docs', 'claude_code');
+      return <output aria-label="Other Start box">{opening?.prefill.mode ?? 'unread'}</output>;
+    }
+    render(<><FactoryStartBox {...props} /><OtherStartBox /></>);
+    const other = () => screen.getByRole('status', { name: 'Other Start box' });
+    await waitFor(() => expect(other()).toHaveTextContent(/^manual$/));
+    /* The probe reads Docs, which the Start box never picks here, so its reads count apart. */
+    const otherReads = () => vi.mocked(readStartPrefill).mock.calls.filter(([project, kind]) => project === alpha.id && kind === 'docs').length;
+    await fill('Retry the sync job');
+    if (pick) await pickMode(pick);
+    const before = otherReads();
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    await act(async () => {});
+    await waitFor(() => expect(other()).toHaveTextContent(new RegExp(`^${shown}$`)));
+    expect(otherReads() - before).toBe(reads - 1);
   });
 
   it('follows a kind picked after an edit of the picks, and keeps the edited picks', async () => {
