@@ -126,14 +126,15 @@ export class AskAnswerRefused extends Error {
   }
 }
 
-/* The code with which the sidecar refused `ask`'s Start work Sign off
-   because the work item's description can't take the draft, or null for
-   every other failure. The sidecar wrote nothing of such an answer, and the
-   sign-off stays open (`_add_signed_draft` in cowork-server's
+/* The code with which the sidecar refused `ask`'s Start work Sign off or
+   Stop here because the work item's description can't take the draft, or
+   null for every other failure. Both answers add the draft. The sidecar
+   wrote nothing of such an answer, and the sign-off stays open
+   (`_add_signed_draft` in cowork-server's
    cowork/factory/handoff_answers.py). */
 export function startDraftRefusal(ask: FactoryAsk | undefined, body: AskAnswer, cause: unknown): StartDraftSignOffRefusal | null {
   if (!(cause instanceof AskAnswerRefused) || cause.status !== 409) return null;
-  if (!('decision' in body) || body.decision !== 'sign_off' || ask?.handoff?.flow_agent !== 'start_work') return null;
+  if (!('decision' in body) || (body.decision !== 'sign_off' && body.decision !== 'stop_here') || ask?.handoff?.flow_agent !== 'start_work') return null;
   return START_DRAFT_SIGN_OFF_REFUSALS.find(code => code === cause.bodyReason) ?? null;
 }
 

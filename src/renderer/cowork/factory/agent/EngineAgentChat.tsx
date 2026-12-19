@@ -170,7 +170,7 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
               inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === project)?.item.title}
             workItemMode={(id, project) =>
               inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === project)?.item.mode}
-            onOpenTerminal={onOpenTerminal} onOpenPage={onOpenPage} />}
+            onOpenTerminal={onOpenTerminal} onOpenPage={onOpenPage} stopHereFailures={{ session_id: agent.sessionId }} />}
           {session.pending_question && <QuestionCard key={session.pending_question.id} pending={session.pending_question} busy={answering}
             onAnswer={answers => perform(() => codingApi.answerQuestion(session.id, session.pending_question!.id, answers), true)} />}
           {!session.pending_question && session.pending_approval && <ApprovalCard approval={session.pending_approval} busy={answering}

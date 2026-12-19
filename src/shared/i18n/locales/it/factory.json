@@ -125,6 +125,45 @@
     "notNow": "Non ora",
     "signOff": "Dai il benestare",
     "sendBack": "Rimanda indietro",
+    "signOffTo": {
+      "start": {
+        "start_work": "Avvia pianificazione",
+        "build": "Avvia implementazione",
+        "review": "Avvia revisione",
+        "debug": "Avvia debug",
+        "answer": "Avvia risposta",
+        "pr_review": "Avvia revisione PR"
+      },
+      "draftPr": "Apri la PR in bozza",
+      "linearTicket": "Crea il ticket",
+      "askForReviews": "Chiedi revisioni",
+      "postReview": "Pubblica la revisione"
+    },
+    "signOffStarts": "Dai il benestare a {agent} e avvia {next}",
+    "revise": {
+      "start_work": "Rivedi pianificazione",
+      "build": "Rivedi implementazione",
+      "review": "Rivedi revisione",
+      "debug": "Rivedi debug",
+      "answer": "Rivedi risposta",
+      "pr_review": "Rivedi revisione PR"
+    },
+    "reviseNote": "Nota per {agent}",
+    "revisePlaceholder": "Cosa deve cambiare {agent}?",
+    "nextPicks": "Scelte per {agent}: {picks}",
+    "nextPicksTitle": "Scelte per {agent}",
+    "stopHere": {
+      "action": "Fermati qui",
+      "title": "Fermarsi qui?",
+      "skips": "{count, plural, one {{stages} non partirà.} other {{stages} non partiranno.}}",
+      "stage": "{agent}",
+      "closesPlan": "L’elemento di lavoro si chiude e la sua pagina conserva il piano di {agent}.",
+      "closes": "L’elemento di lavoro si chiude.",
+      "keepWorking": "Continua a lavorare",
+      "confirm": "Fermati qui",
+      "notClosed": "{agent} ha il benestare, ma l’elemento di lavoro non si è chiuso. Chiudilo dalla sua pagina.",
+      "dismiss": "Ignora"
+    },
     "note": "Nota per la prossima esecuzione",
     "rerun": "Esegui di nuovo",
     "worktreeUnavailable": "L’albero di lavoro di questo agente non è disponibile. Quando sarà pronto, potrai premere di nuovo Avvia."
@@ -2057,6 +2096,7 @@
       "not_now": "Non ora",
       "sign_off": "Benestare dato",
       "send_back": "Rimandato indietro",
+      "stop_here": "Fermato qui",
       "plan_accepted": "Approvato",
       "rerun": "Eseguito di nuovo",
       "approve_review_edits": "Modifiche approvate",

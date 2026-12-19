@@ -15,9 +15,9 @@
  * R8-Reader-UltraWide draw it, at 11:02 AM on Tuesday 15 December 2026.
  * The wi- scenes are ENG-5776's boards of the rebuilt page, on Build of "Fix
  * the flaky login test" at 11:02 AM on Tuesday 1 December 2026: WI-A4-Working,
- * WI-A6-Terminal and WI-A3-Overview (asks), WI-A5-HandOff and -HandOff-Long,
- * WI-A2-Stopped, and WI-A2-Chat (no terminal), each with the terminal's
- * screen desktop main replays, or the engine agent's chat.
+ * WI-A6-Terminal and WI-A3-Overview (asks), WI-A5-HandOff-Long, WI-A2-Stopped,
+ * and WI-A2-Chat (no terminal), and WI-A5-HandOff on Plan's sign-off, each
+ * with the terminal's screen desktop main replays, or the engine agent's chat.
  * factory-work-items.tsx draws a scene.
  */
 import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
@@ -32,7 +32,8 @@ import type {
 import type { HostedAgentInfo } from '../../shared/factory-launch';
 import { SYNC_JOB_ID } from './factory-sample-ids';
 
-/* The scenes of ENG-5776's boards, each a state of Build's stage. */
+/* The scenes of ENG-5776's boards, each a state of Build's stage, or of
+   Plan's before it. */
 const FLAKY_SCENES = ['wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal'] as const;
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
@@ -827,6 +828,10 @@ const FLAKY_NOTE = `The login test fails about one run in six on CI. Every failu
 - [Where the login test reads the session cookie](library:reads-cookie)
 `;
 
+/* Plan's draft, which its sign-off shows: the work item's title over the
+   document's first paragraph and its plan. */
+const PLAN_DRAFT = `# ${flaky.title}\n\n` + FLAKY_NOTE.slice(0, FLAKY_NOTE.indexOf('## Decisions')).trim();
+
 /* Claude Code's screen, in its own colors: a step's dot, a dim line, a
    diff's added line, and the input box with its mode line under it. */
 const SGR = '\x1b[';
@@ -860,6 +865,27 @@ function buildSteps(run: string[]): string[] {
     ...run,
   ];
 }
+/* Plan's run, up to its sign-off, as WI-A5-HandOff's terminal draws it. */
+const PLAN_SCREEN = [
+  `${SGR}36m❯${SGR}0m Plan Fix the flaky login test (NW-131).`,
+  '',
+  stepDot('Read the ticket, src/auth/cookie.ts and tests/auth/login.spec.ts'),
+  stepDot('Bash(pnpm test login --repeat 20)'),
+  '  17 passed, 3 failed',
+  `  ${dim('Each failure follows an empty Set-Cookie header.')}`,
+  '',
+  stepDot('The test isn’t flaky: the cookie parser throws on an empty Set-Cookie header.'),
+  '',
+  '  The plan:',
+  '  1. In parseSetCookie, return no cookie when the header is empty.',
+  '  2. Add a regression test: a login with an empty header passes.',
+  '  3. Run the login test 50 times before Review.',
+  '',
+  '  I wrote a finding: “Login flake: the cookie parser throws on an empty Set-Cookie header”. The plan is on the work item’s page. '
+    + 'I’m waiting for your sign-off.',
+  '',
+  dim('Worked for 6m 40s'),
+];
 const ASKED = [
   `  ${green('50 of 50 runs passed')}`,
   '',
@@ -868,7 +894,7 @@ const ASKED = [
   '',
   dim('Worked for 14m 2s'),
 ];
-const FLAKY_SCREENS: Readonly<Record<'working' | 'asks' | 'handoff' | 'stopped', string[]>> = {
+const FLAKY_SCREENS: Readonly<Record<'working' | 'asks' | 'handoff' | 'stopped' | 'plan', string[]>> = {
   working: [...buildSteps([`  ${dim('⎿  Running…')}`]), '', `${SGR}33m✻${SGR}0m Running the login test 50 times… ${dim('(48s · esc to interrupt)')}`],
   asks: buildSteps(ASKED),
   handoff: [
@@ -888,6 +914,7 @@ const FLAKY_SCREENS: Readonly<Record<'working' | 'asks' | 'handoff' | 'stopped',
     dim('Worked for 21m 4s'),
   ],
   stopped: buildSteps([`  ${dim('⎿  Interrupted by user')}`]),
+  plan: PLAN_SCREEN,
 };
 
 /* The agent's tab in desktop main's registry: a running Claude Code agent
@@ -897,7 +924,7 @@ function flakyTerminal(screen: keyof typeof FLAKY_SCREENS, row: InboxAgent = fla
   return {
     agent: {
       harness: 'claude_code', launchMode: 'own_login', sessionId: row.session_id, launchSeq: 1, name: row.flow_agent + '-' + flaky.id.slice(0, 8),
-      flowAgent: row.flow_agent, workItemId: flaky.id, cliVersion: '2.1.337', model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false,
+      flowAgent: row.flow_agent, workItemId: flaky.id, cliVersion: '2.1.337', model: 'claude-opus-5-5', effort: row.pick?.effort ?? 'xhigh', ultracode: false,
       permissionMode: null, cwd: '/Users/alex/.cowork-factory/worktrees/fix-flaky-login-test', commit: null, running: !stopped,
       exitCode: stopped ? 0 : null,
     },
@@ -975,7 +1002,7 @@ function flakyScene(name: FlakySceneName): Scene {
     open_asks: [planAsk],
   };
   /* Plan's run and sign-off, then Build's launch. */
-  const events = [
+  let events = [
     launching(10, tue(9, 46), flakyPlan.session_id, 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
     event(11, 'ask.opened', tue(10, 8), flakyPlan.session_id, { ask_id: 'plan-sign-off', kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'start_work' } }),
     event(12, 'ask.answered', tue(10, 10), flakyPlan.session_id, { ask_id: 'plan-sign-off', decision: 'sign_off' }, 'window'),
@@ -994,6 +1021,9 @@ function flakyScene(name: FlakySceneName): Scene {
     handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true }, answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 15,
     summary: 'Build is done: the fix, its test, CI’s retry of 3, and the docs.',
   });
+  /* The next stage's pick each hand-off board's pill shows: Claude Code on
+     its own login, Opus 5.5 at High, Ultracode off. */
+  const nextPick = { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false } as const;
   let item: InboxWorkItem = flaky;
   let agents: InboxAgent[] = [{ ...flakyBuild, group: 'working', state: 'working', line_code: 'working' }, flakyPlan];
   let asks: FactoryAsk[] = [];
@@ -1006,24 +1036,38 @@ function flakyScene(name: FlakySceneName): Scene {
       asks = [question];
       terminal = flakyTerminal('asks');
       break;
-    case 'wi-handoff':
-      item = { ...flaky, agent_step: 'sign_off' };
-      agents = [needsYou, flakyPlan];
-      asks = [signOff];
-      terminal = flakyTerminal('handoff');
-      break;
-    /* The longest stage a flow runs, Debug's five steps, at its sign-off:
-       four done steps before it. No stage has the board's seven or more
-       until skill steps (ENG-5796) come. */
-    case 'wi-handoff-long': {
-      const debug = { ...needsYou, session_id: 'login-debug', name: 'Debug', flow_agent: 'debug' };
-      item = { ...flaky, work_kind: 'debug', flow_step: 'debug', agent_step: 'sign_off' };
-      agents = [debug, flakyPlan];
-      asks = [{ ...signOff, session_id: debug.session_id, agent_name: 'Debug', handoff: { kind: 'sign_off', flow_agent: 'debug', report_written: true },
-        summary: 'Debug is done: the cause, the fix, its test, CI’s retry of 3, and the docs.' }];
-      terminal = flakyTerminal('handoff', debug);
+    /* Plan at its sign-off, before Build starts, as WI-A5-HandOff draws it:
+       the sign-off leads to Build, its Revise runs Plan again, and Plan
+       suggested Build's effort, which the picks panel tags. */
+    case 'wi-handoff': {
+      const planWaits = { ...flakyPlan, group: 'needs_you' as const, state: 'needs_you' as const, line_code: 'needs_you' as const,
+        state_since: tue(11, 0), last_signal_at: tue(11, 0) };
+      item = { ...flaky, flow_step: 'start_work', agent_step: 'sign_off' };
+      agents = [planWaits];
+      asks = [ask('plan-sign-off', {
+        kind: 'sign_off', source: 'sidecar', session_id: flakyPlan.session_id, work_item_id: flaky.id, agent_name: 'Plan',
+        handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true,
+          then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: nextPick },
+          suggested: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false } },
+        answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 11, summary: PLAN_DRAFT,
+      })];
+      /* Plan's launch and its sign-off's opening, before any answer. */
+      events = events.slice(0, 2);
+      terminal = flakyTerminal('plan', planWaits);
       break;
     }
+    /* Build at its sign-off, which leads to Review, as WI-A5-HandOff-Long
+       draws it. The board folds seven done steps, but Build's steps are
+       Plan, Code and Sign-off (agentSteps.ts), and no stage runs seven until
+       skill steps (ENG-5796) come, so Build's two done steps fold only where
+       the line has no room for them. */
+    case 'wi-handoff-long':
+      item = { ...flaky, agent_step: 'sign_off' };
+      agents = [needsYou, flakyPlan];
+      asks = [{ ...signOff, handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true,
+        then: { next_agent: 'review', goes_on: null, send_back_to: 'build', next_pick: nextPick } } }];
+      terminal = flakyTerminal('handoff');
+      break;
     case 'wi-stopped':
       agents = [{ ...flakyBuild, group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume', state_since: tue(10, 52) },
         flakyPlan];

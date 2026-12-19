@@ -106,8 +106,8 @@ describe('HostedStartComposer', () => {
     render(<HostedStartComposer {...props} pick={{ model: 'opus', effort, ultracode: allowed }}
       onPick={onPick} onStart={async () => pending} />);
     await screen.findByRole('button', { name: 'Start anyway' });
+    expect(Boolean(screen.queryByRole('switch', { name: 'Ultracode' }))).toBe(allowed);
     fireEvent.click(screen.getByRole('button', { name: 'Effort' }));
-    expect(Boolean(screen.queryByRole('menuitemcheckbox', { name: /Ultracode/i }))).toBe(allowed);
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Low' }));
     expect(onPick).toHaveBeenCalledWith({ model: 'opus', effort: 'low', ultracode: version === '2.1.284' });
   });

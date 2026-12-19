@@ -297,6 +297,45 @@ export function keptOriginalIds(asks: Iterable<FactoryAsk>): Set<string> {
 export const SENT_BACK_MARKS = ['starts', 'waits'] as const;
 export type SentBack = typeof SENT_BACK_MARKS[number];
 
+/** The agent's own work a Sign off leads to when it opens no next agent
+ * (SignOffGoesOn in cowork-server's cowork/factory/ask_records.py). */
+export const SIGN_OFF_GOES_ON = ['draft_pr', 'linear_ticket', 'own_work'] as const;
+export type SignOffGoesOn = typeof SIGN_OFF_GOES_ON[number];
+
+/** The pick the ask a Sign off opens would propose for its next agent
+ * (NextStagePick in cowork-server's cowork/factory/ask_records.py): the
+ * kind's opening with the signed-off agent's suggestion laid over it. Mode
+ * stays the work item's. */
+export interface NextStagePick {
+  harness: StartHarness;
+  launch_mode: ProposalLaunchMode | null;
+  model: string | null;
+  effort: string | null;
+  ultracode: boolean;
+}
+
+/** NextStagePick's fields, in the sidecar model's order, which the paired
+ * sidecar's contract test compares. */
+export const NEXT_STAGE_PICK_FIELDS = ['harness', 'launch_mode', 'model', 'effort', 'ultracode'] as const satisfies readonly (keyof NextStagePick)[];
+
+/** What a sign-off's answers lead to, as the sign-off opened (SignOffThen in
+ * cowork-server's cowork/factory/ask_records.py): Sign off starts
+ * `next_agent`, on `next_pick` where the sidecar sends one, or the agent's
+ * own work goes on (`goes_on`), and Send back runs `send_back_to` again, or
+ * isn't offered when that is null. */
+export interface SignOffThen {
+  next_agent: FlowAgent | null;
+  goes_on: SignOffGoesOn | null;
+  send_back_to: FlowAgent | null;
+  /** Set with `next_agent` alone. Null from an older sidecar, when no start
+   * could open on the kind's picks, and when this build can't read it. */
+  next_pick: NextStagePick | null;
+}
+
+/** SignOffThen's fields, in the sidecar model's order, which the paired
+ * sidecar's contract test compares. */
+export const SIGN_OFF_THEN_FIELDS = ['next_agent', 'goes_on', 'send_back_to', 'next_pick'] as const satisfies readonly (keyof SignOffThen)[];
+
 export interface FactoryAsk {
   ask_id: string;
   /** The durable opening's position, available for stores with structural event correlation. */
@@ -349,6 +388,16 @@ export interface FactoryAsk {
      * sent-back attempt ran on. `waits`: it waits on the person's Start, as
      * when the sidecar couldn't read those picks or a launch reopened it. */
     sent_back?: SentBack | null;
+    /** Set on a sign-off ask: what its Sign off and Send back lead to. Null
+     * when the sidecar sent none or this build can't read it, and the
+     * buttons then keep Sign off's and Send back's own names. */
+    then?: SignOffThen | null;
+    /** Set on a sign-off ask: the picks the signed-off agent suggested for
+     * the next agent, as the sidecar keeps them (SuggestedPicks in
+     * cowork-server's cowork/factory/ask_records.py). Null while the
+     * person's "Suggest each agent's picks" is off, and when this build
+     * can't read them. The picks pill tags what the pick still holds. */
+    suggested?: SuggestedPick | null;
   } | null;
   /** The pick the user started the agent with, on a next-agent ask whose
    * Start recorded a go. Only the answers route sends it. */
@@ -1049,10 +1098,13 @@ export type { LaunchAnswer } from '../../../../shared/factory-launch';
     reading. `by_auto` marks the window's Auto sender's Sign off and plan
     approval (useAutoAnswers), which the sidecar checks against the answer
     Auto gives the ask. `send_back` with its note is a sign-off's Send back,
-    or Keep planning on a Codex tab writer's plan. */
+    or Keep planning on a Codex tab writer's plan. `stop_here` is a
+    sign-off's Stop here: it signs the agent off and opens no next agent, and
+    the sidecar then offers the work item's close at that hand-off. */
 export type HandoffDecision = { decision: 'not_now' | 'start' | 'rerun'; opened_seq: number; memory_level: MemoryLevel | null }
   | { decision: 'sign_off' | 'approve_review_edits'; opened_seq: number; by_auto?: true }
-  | { decision: 'send_back'; opened_seq: number; note: string };
+  | { decision: 'send_back'; opened_seq: number; note: string }
+  | { decision: 'stop_here'; opened_seq: number };
 
 /** The answer to a Claude Code agent's own plan (isHookPlan): Approve plan
     (`plan_accepted`), or Keep planning (`send_back`). Mirrors PlanAnswer in

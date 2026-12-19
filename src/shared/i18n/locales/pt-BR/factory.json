@@ -125,6 +125,45 @@
     "notNow": "Agora não",
     "signOff": "Validar",
     "sendBack": "Devolver",
+    "signOffTo": {
+      "start": {
+        "start_work": "Iniciar planejamento",
+        "build": "Iniciar implementação",
+        "review": "Iniciar revisão",
+        "debug": "Iniciar depuração",
+        "answer": "Iniciar resposta",
+        "pr_review": "Iniciar revisão de PR"
+      },
+      "draftPr": "Abrir PR em rascunho",
+      "linearTicket": "Criar ticket",
+      "askForReviews": "Pedir revisões",
+      "postReview": "Publicar revisão"
+    },
+    "signOffStarts": "Validar {agent} e iniciar {next}",
+    "revise": {
+      "start_work": "Refazer planejamento",
+      "build": "Refazer implementação",
+      "review": "Refazer revisão",
+      "debug": "Refazer depuração",
+      "answer": "Refazer resposta",
+      "pr_review": "Refazer revisão de PR"
+    },
+    "reviseNote": "Nota para {agent}",
+    "revisePlaceholder": "O que {agent} deve mudar?",
+    "nextPicks": "Escolhas de {agent}: {picks}",
+    "nextPicksTitle": "Escolhas de {agent}",
+    "stopHere": {
+      "action": "Parar aqui",
+      "title": "Parar aqui?",
+      "skips": "{count, plural, one {{stages} não será executada.} other {{stages} não serão executadas.}}",
+      "stage": "{agent}",
+      "closesPlan": "O item de trabalho é fechado, e a página dele mantém o plano de {agent}.",
+      "closes": "O item de trabalho é fechado.",
+      "keepWorking": "Continuar trabalhando",
+      "confirm": "Parar aqui",
+      "notClosed": "{agent} foi validado, mas o item de trabalho não foi fechado. Feche-o pela página dele.",
+      "dismiss": "Descartar"
+    },
     "note": "Nota para a próxima execução",
     "rerun": "Executar novamente",
     "worktreeUnavailable": "A árvore de trabalho deste agente está indisponível. Quando estiver pronta, você poderá clicar em Iniciar novamente."
@@ -2057,6 +2096,7 @@
       "not_now": "Agora não",
       "sign_off": "Validado",
       "send_back": "Devolvido",
+      "stop_here": "Parado aqui",
       "plan_accepted": "Aprovado",
       "rerun": "Executado de novo",
       "approve_review_edits": "Edições aprovadas",

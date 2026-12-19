@@ -15,10 +15,11 @@
    Extra folder, and desktop main's check of the extra folders finds
    ~/team-prompts holding what ~/.claude/skills and ~/.codex/skills link to
    (R12-ExtraFolders-v2-eng5707). ?case=chat gives the Chat's composer an unsent draft and
-   one text waiting in the agent's queue. ?case=links ends Build's turn with
-   a PR's URL, a hyperlink Claude Code prints for a Markdown link (OSC 8)
-   and a file: link; the bridge's openExternal keeps each address it gets in
-   `window.fixtureOpened`. */
+   one text waiting in the agent's queue. ?case=handoff-picks starts Claude
+   Code and the engine, and reads both CLIs installed (handoffPicks).
+   ?case=links ends Build's turn with a PR's URL, a hyperlink Claude Code
+   prints for a Markdown link (OSC 8) and a file: link; the bridge's
+   openExternal keeps each address it gets in `window.fixtureOpened`. */
 
 import { CLAUDE_CODE_INBOX_ANSWERS_VERSION } from '../../shared/factory-contract';
 import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
@@ -30,6 +31,9 @@ const exitedAlone = params.get('case') === 'exited-alone';
 const exited = params.get('case') === 'exited' || exitedAlone;
 const exitCode = exitedAlone ? 137 : 0;
 const codexTrust = params.get('case') === 'codex-trust';
+/* ?case=handoff-picks runs in a shell that starts Claude Code and the
+   engine, so the hand-off's picks panel lists all five harness rows. */
+export const handoffPicks = params.get('case') === 'handoff-picks';
 /* ?case=plan-restart: Build's approval changed its rows to High with
    Ultracode off, and its process ended for the restart. */
 const planRestart = params.get('case') === 'plan-restart';
@@ -206,5 +210,11 @@ Object.assign(window, { fixtureOpened, antontron: {
     async answerQuit() {},
     onRelaunched: () => () => {},
     checkExtraFolders,
+    ...(handoffPicks && {
+      heldSetup: async () => null, readMemory: async () => null, supportsHostedClaude: () => true, supportsEngine: () => true,
+    }),
   },
+  /* Claude Code and Codex at versions that take every pick. */
+  ...(handoffPicks && { factoryHealth: { cliVersions: async () => ({
+    claude: { kind: 'version', version: '2.1.337' }, codex: { kind: 'version', version: '0.173.0' } }) } }),
 } });

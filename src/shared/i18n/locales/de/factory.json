@@ -125,6 +125,45 @@
     "notNow": "Nicht jetzt",
     "signOff": "Freigeben",
     "sendBack": "Zurückgeben",
+    "signOffTo": {
+      "start": {
+        "start_work": "„Planung“ starten",
+        "build": "„Umsetzung“ starten",
+        "review": "„Prüfung“ starten",
+        "debug": "„Fehlersuche“ starten",
+        "answer": "„Antwort“ starten",
+        "pr_review": "„PR-Prüfung“ starten"
+      },
+      "draftPr": "PR-Entwurf öffnen",
+      "linearTicket": "Ticket erstellen",
+      "askForReviews": "Reviews anfordern",
+      "postReview": "Prüfung veröffentlichen"
+    },
+    "signOffStarts": "„{agent}“ freigeben und „{next}“ starten",
+    "revise": {
+      "start_work": "„Planung“ überarbeiten",
+      "build": "„Umsetzung“ überarbeiten",
+      "review": "„Prüfung“ überarbeiten",
+      "debug": "„Fehlersuche“ überarbeiten",
+      "answer": "„Antwort“ überarbeiten",
+      "pr_review": "„PR-Prüfung“ überarbeiten"
+    },
+    "reviseNote": "Hinweis für „{agent}“",
+    "revisePlaceholder": "Was soll „{agent}“ ändern?",
+    "nextPicks": "Auswahl für „{agent}“: {picks}",
+    "nextPicksTitle": "Auswahl für „{agent}“",
+    "stopHere": {
+      "action": "Hier aufhören",
+      "title": "Hier aufhören?",
+      "skips": "{count, plural, one {{stages} wird nicht ausgeführt.} other {{stages} werden nicht ausgeführt.}}",
+      "stage": "„{agent}“",
+      "closesPlan": "Das Arbeitselement wird geschlossen, und seine Seite behält den Plan von „{agent}“.",
+      "closes": "Das Arbeitselement wird geschlossen.",
+      "keepWorking": "Weiterarbeiten",
+      "confirm": "Hier aufhören",
+      "notClosed": "„{agent}“ ist freigegeben, aber das Arbeitselement wurde nicht geschlossen. Schließen Sie es auf seiner Seite.",
+      "dismiss": "Verwerfen"
+    },
     "note": "Hinweis für den nächsten Durchlauf",
     "rerun": "Erneut ausführen",
     "worktreeUnavailable": "Der Arbeitsbaum für diesen Agenten ist nicht verfügbar. Sobald er bereit ist, können Sie erneut auf „Starten“ klicken."
@@ -2057,6 +2096,7 @@
       "not_now": "Nicht jetzt",
       "sign_off": "Freigegeben",
       "send_back": "Zurückgeschickt",
+      "stop_here": "Hier aufgehört",
       "plan_accepted": "Genehmigt",
       "rerun": "Erneut ausgeführt",
       "approve_review_edits": "Änderungen genehmigt",

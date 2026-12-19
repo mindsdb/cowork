@@ -27,6 +27,18 @@ const installed: FactoryCliVersions = {
 const missing: FactoryCliVersions = { claude: { kind: 'not_installed' }, codex: { kind: 'not_installed' } };
 const claudeTooltip = "Claude Code isn't installed on this computer";
 const codexTooltip = "The Codex CLI isn't installed on this computer";
+const rowEntries = new Map<HarnessPath, (typeof entries)[number]>(entries.map(entry => [entry[0], entry]));
+/* A Factory row's accessible description: its payer, then its tooltip's
+   copy, which puts the missing CLI where one is missing on a line of its
+   own after the help. */
+function rowDescription(path: HarnessPath, missingCli?: string) {
+  const [, , payer, help] = rowEntries.get(path)!;
+  return payer + ' ' + (missingCli ? help + '\n' + missingCli : help);
+}
+/* A row's tooltip, found by its text outside the row's hidden copy. */
+async function tooltip(text: string) {
+  return (await screen.findByText(text, { exact: false, ignore: '[hidden], [hidden] *' })).closest('[data-side]');
+}
 
 beforeEach(() => {
   cliVersions.mockReset().mockResolvedValue(installed);
@@ -44,7 +56,7 @@ async function openMenu() {
   return screen.findByRole('menu', { name: 'Who runs Build' });
 }
 
-it('orders every shipped path and gives each its payer, help, and own launch choice', async () => {
+it('orders every shipped path and gives each its payer, its help as a tooltip, and own launch choice', async () => {
   const onChange = renderMenu();
   const menu = await openMenu();
   const rows = within(menu).getAllByRole('menuitemradio');
@@ -52,7 +64,9 @@ it('orders every shipped path and gives each its payer, help, and own launch cho
   for (const [index, [path, label, payer, help]] of entries.entries()) {
     expect(within(rows[index]).getByText(label, { exact: true })).toBeVisible();
     expect(within(rows[index]).getByText(payer, { exact: true })).toBeVisible();
-    expect(within(rows[index]).getByText(help, { exact: true })).toBeVisible();
+    expect(within(rows[index]).getByText(help, { exact: true })).not.toBeVisible();
+    expect(rows[index]).not.toHaveAttribute('title');
+    expect(rows[index]).toHaveAccessibleDescription(payer + ' ' + help);
     expect(rows[index]).toHaveAttribute('aria-checked', String(path === 'claudeOwn'));
   }
   for (const [index, [path, label]] of entries.entries()) {
@@ -60,6 +74,9 @@ it('orders every shipped path and gives each its payer, help, and own launch cho
     await userEvent.click(within(popup).getByText(label, { exact: true }));
     expect(onChange.mock.lastCall?.[0]).toBe(path);
   }
+  const popup = await openMenu();
+  await userEvent.hover(within(popup).getByRole('menuitemradio', { name: 'Codex · MindsHub' }));
+  expect(await tooltip("Built on OpenAI's open-source Codex.")).not.toBeNull();
 });
 
 it.each([
@@ -76,7 +93,7 @@ it.each([
       expect(within(rows[index]).getByText(label, { exact: true })).toBeVisible();
       if (label === 'Claude') {
         expect(within(rows[index]).getByText('your Claude plan')).toBeVisible();
-        expect(within(rows[index]).getByText('Runs your own Claude Code in a terminal, on your own sign-in.')).toBeVisible();
+        expect(rows[index]).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in.');
       }
     }
   },
@@ -84,15 +101,17 @@ it.each([
 
 it.each([
   { installedCli: 'Claude', versions: { claude: installed.claude, codex: missing.codex },
-    titles: [null, null, null, codexTooltip, null], label: 'Claude · your sign-in', path: 'claudeOwn' },
+    descriptions: [rowDescription('claudeOwn'), rowDescription('claudeMindsHub'), rowDescription('codexMindsHub'), rowDescription('codexOwn', codexTooltip), rowDescription('anton')],
+    label: 'Claude · your sign-in', path: 'claudeOwn' },
   { installedCli: 'Codex', versions: { claude: missing.claude, codex: installed.codex },
-    titles: [claudeTooltip, claudeTooltip, null, null, null], label: 'Codex · your sign-in', path: 'codexOwn' },
-])('marks only the absent CLI and allows selection when only $installedCli is installed', async ({ versions, titles, label, path }) => {
+    descriptions: [rowDescription('claudeOwn', claudeTooltip), rowDescription('claudeMindsHub', claudeTooltip), rowDescription('codexMindsHub'), rowDescription('codexOwn'), rowDescription('anton')],
+    label: 'Codex · your sign-in', path: 'codexOwn' },
+])('marks only the absent CLI and allows selection when only $installedCli is installed', async ({ versions, descriptions, label, path }) => {
   cliVersions.mockResolvedValueOnce(versions);
   const onChange = renderMenu(allPaths, null);
   const menu = await openMenu();
   const rows = within(menu).getAllByRole('menuitemradio');
-  await waitFor(() => expect(rows.map(row => row.getAttribute('title'))).toEqual(titles));
+  await waitFor(() => rows.forEach((row, index) => expect(row).toHaveAccessibleDescription(descriptions[index])));
   for (const row of rows) expect(row).not.toHaveAttribute('aria-disabled', 'true');
   await userEvent.click(within(menu).getByRole('menuitemradio', { name: label }));
   expect(onChange.mock.lastCall?.[0]).toBe(path);
@@ -103,21 +122,23 @@ it('probes again on open, keeps missing CLIs pickable, and never marks the engin
   const onChange = renderMenu();
   expect(cliVersions).not.toHaveBeenCalled();
   let menu = await openMenu();
-  await waitFor(() => expect(within(menu).getAllByTitle(claudeTooltip)).toHaveLength(2));
+  await waitFor(() => expect(within(menu).getAllByText(claudeTooltip, { exact: false })).toHaveLength(2));
   const [personalClaude, managedClaude, engine, codex, anton] = within(menu).getAllByRole('menuitemradio');
-  expect(personalClaude).toHaveAttribute('title', claudeTooltip);
-  expect(managedClaude).toHaveAttribute('title', claudeTooltip);
-  expect(codex).toHaveAttribute('title', codexTooltip);
-  expect(engine).not.toHaveAttribute('title', codexTooltip);
-  expect(anton).not.toHaveAttribute('title', claudeTooltip);
+  expect(personalClaude).toHaveAccessibleDescription(rowDescription('claudeOwn', claudeTooltip));
+  expect(managedClaude).toHaveAccessibleDescription(rowDescription('claudeMindsHub', claudeTooltip));
+  expect(codex).toHaveAccessibleDescription(rowDescription('codexOwn', codexTooltip));
+  expect(engine).toHaveAccessibleDescription(rowDescription('codexMindsHub'));
+  expect(anton).toHaveAccessibleDescription(rowDescription('anton'));
+  await userEvent.hover(codex);
+  expect(await tooltip(codexTooltip)).not.toBeNull();
   await userEvent.click(codex);
   expect(onChange.mock.lastCall?.[0]).toBe('codexOwn');
 
   menu = await openMenu();
   expect(cliVersions).toHaveBeenCalledTimes(2);
   await waitFor(() => {
-    expect(within(menu).queryByTitle(claudeTooltip)).toBeNull();
-    expect(within(menu).queryByTitle(codexTooltip)).toBeNull();
+    expect(within(menu).queryByText(claudeTooltip, { exact: false })).toBeNull();
+    expect(within(menu).queryByText(codexTooltip, { exact: false })).toBeNull();
   });
 });
 
@@ -131,8 +152,8 @@ it('ignores a stale missing result after the menu reopens and the current probe 
   const menu = await openMenu();
   expect(cliVersions).toHaveBeenCalledTimes(2);
   await act(async () => finishOldRead(missing));
-  expect(within(menu).queryByTitle(claudeTooltip)).toBeNull();
-  expect(within(menu).queryByTitle(codexTooltip)).toBeNull();
+  expect(within(menu).queryByText(claudeTooltip, { exact: false })).toBeNull();
+  expect(within(menu).queryByText(codexTooltip, { exact: false })).toBeNull();
   await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' }));
   expect(onChange.mock.lastCall?.[0]).toBe('codexOwn');
 });
@@ -164,6 +185,24 @@ it('keeps the chat composer\'s visible "Agents" word and plain harness name', ()
     agent="this chat" value="claudeOwn" onChange={vi.fn()} agentsLabel="visible" /></div>);
   const trigger = screen.getByRole('button', { name: 'Agents Claude' });
   expect(within(trigger).getByText('Agents')).not.toHaveClass('sr-only');
+});
+
+/* Cowork chat's rows keep their help as a line under the row, and name a
+   missing CLI in the row's title. */
+it("shows chat's help as a visible line under each row and names a missing CLI in the row's title", async () => {
+  cliVersions.mockResolvedValueOnce({ claude: installed.claude, codex: missing.codex });
+  render(<div className="composer-frame"><HarnessMenu availability={allPaths} agent="this chat" value="claudeOwn" onChange={vi.fn()} help="line" /></div>);
+  await userEvent.click(screen.getByRole('button', { name: /^Agents\b/ }));
+  const menu = await screen.findByRole('menu', { name: 'Who runs this chat' });
+  const rows = within(menu).getAllByRole('menuitemradio');
+  for (const [index, [, , payer, help]] of entries.entries()) {
+    expect(within(rows[index]).getByText(help, { exact: true })).toBeVisible();
+    expect(within(rows[index]).getByText(payer, { exact: true })).toBeVisible();
+  }
+  await waitFor(() => expect(rows[3]).toHaveAttribute('title', codexTooltip));
+  expect(within(rows[3]).getByText(codexTooltip)).toHaveClass('sr-only');
+  expect(rows[3]).toHaveAccessibleDescription(`your ChatGPT plan or key ${rowEntries.get('codexOwn')![3]} ${codexTooltip}`);
+  expect(rows[0]).not.toHaveAttribute('title');
 });
 
 it('maps each Start path to its harness and back, and reads no harness as Claude Code', async () => {

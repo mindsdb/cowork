@@ -1,14 +1,19 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
-import { ask, minutesAgo } from '../inbox/inboxFixtures';
+import { ask, minutesAgo, snapshot, workItem } from '../inbox/inboxFixtures';
 import { askRow, checksTab, closeDetails, namedBy, openDetails } from './askRowsTesting';
 import { isRowKey } from './AskRow';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
-import { askProjectionKey, type FactoryAsk } from './types';
+import { askProjectionKey, type FactoryAsk, type NextStagePick } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { forgetSpawnChecks } from '../start/spawnChecks';
+import * as signOffStarts from './signOffStarts';
+import { forgetStopHereFailures } from './stopHereFailures';
+import type { CloseHandoff } from '../../../../shared/factory-contract';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
+import { WorkItemActionsProvider, type LifecycleActions } from '../keys/workItemActions';
 
 const project = vi.hoisted(() => vi.fn(async (): Promise<{ resources: unknown[] }> => ({ resources: [] })));
 const openSettings = vi.hoisted(() => vi.fn());
@@ -854,5 +859,233 @@ describe("a row's chord", () => {
     fireEvent.keyDown(screen.getByTestId('row'), { key: 'Enter', ...keys });
     fireEvent.keyDown(screen.getByTestId('row'), { key: 'a', ...keys });
     expect(seen).toEqual([taken, false]);
+  });
+});
+
+/* Plan's sign-off row in a work item that runs Build and Review, as the
+   hand-off board draws it: the next stage's picks pill, Stop here, Revise
+   plan and Start build ⌘↵, whose one click signs Plan off and starts Build. */
+describe("a sign-off's row that says what it leads to", () => {
+  /* The pick the sidecar says Build's ask would propose. */
+  const NEXT_PICK: NextStagePick = { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false };
+  const planSignOff = () => ask('plan', {
+    kind: 'sign_off', session_id: 'start-1', work_item_id: 'wi_1', opened_seq: 16, agent_name: 'Start work',
+    summary: '# Add retry to the sync job\n\nThe sync job fails on the first `503`.',
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false,
+      then: { next_agent: 'build', goes_on: null, send_back_to: 'start_work', next_pick: NEXT_PICK } },
+  });
+  const close = vi.fn<LifecycleActions['close']>();
+  /* The rows as the work item's page lists them, with its Stop here
+     failures, and the close the work item offers, if any. */
+  const page = (asks: FactoryAsk[], onAnswer: FactoryAskCardsProps['onAnswer'] = vi.fn(async () => {}), offer: CloseHandoff | null = null) =>
+    <InboxSnapshotProvider value={snapshot({ work_items: [workItem(1, { id: 'wi_1', work_kind: 'small_fix', close_handoff: offer })] })}>
+      <WorkItemActionsProvider value={{ close }}>
+        <FactoryAskCards layout="rows" asks={asks} onAnswer={onAnswer} onOpenTerminal={vi.fn()} stopHereFailures={{ work_item_id: 'wi_1' }} />
+      </WorkItemActionsProvider>
+    </InboxSnapshotProvider>;
+  /* The close Stop here asks for at Plan's hand-off, and what its confirm covers. */
+  const AT_HANDOFF: CloseHandoff = { session_id: 'start-1', sign_off_seq: 16, next_agent: 'build', handoff_seq: null };
+  const CONFIRMED = { ask_id: 'plan', session_ids: ['start-1'] };
+  const NOT_CLOSED = 'Plan is signed off, but the work item didn’t close. Close it from its page.';
+  beforeEach(() => { close.mockReset().mockReturnValue(true); });
+  afterEach(() => { vi.restoreAllMocks(); signOffStarts.forgetSignOffStarts(); forgetStopHereFailures(); });
+
+  /* The hand-off board's order (3c): the way back, Revise plan · Stop here,
+     a rule, then Build's picks joined to Start build. */
+  it('lists Revise plan · Stop here, a rule, then the picks joined to Start build ⌘↵, on the row and in Details, and signs off and starts Build in one click', async () => {
+    const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+    render(page([planSignOff()], onAnswer));
+    const row = askRow(/Add retry to the sync job$/);
+    const pill = await within(row).findByRole('button', { name: /’s picks: / });
+    expect(pill).toHaveTextContent('Claude · Opus 5.5 · High');
+    expect(pill).toHaveAccessibleName('Build’s picks: Claude · Opus 5.5 · High');
+    const order = ['Revise plan', 'Stop here', 'Claude · Opus 5.5 · High', 'Start build⌘↵'];
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual([...order, 'Details']);
+    const handOff = row.querySelector('.factory-ask__handoff')!;
+    expect([...handOff.children].map(part => part.className)).toEqual(['factory-ask__way-back', 'factory-ask__ahead']);
+    expect([...handOff.querySelector('.factory-ask__ahead')!.children].map(part => part.className))
+      .toEqual(['factory-ask__handoff-rule', 'factory-ask__way-forward']);
+    expect(handOff.querySelector('.factory-ask__way-back')).toHaveTextContent('Revise plan·Stop here');
+    expect([...handOff.querySelector('.factory-ask__way-forward')!.children]).toEqual([pill, within(row).getByRole('button', { name: 'Start build' })]);
+    expect(within(row).getByRole('button', { name: 'Revise plan' })).toHaveClass('subtle');
+    expect(within(row).getByRole('button', { name: 'Stop here' })).toHaveClass('subtle');
+    expect(within(row).queryByRole('button', { name: 'Review and sign off' })).toBeNull();
+    await userEvent.click(within(row).getByRole('button', { name: /^Details/ }));
+    const footer = (await screen.findByRole('dialog')).querySelector('.factory-ask-details__actions.factory-ask__handoff')!;
+    expect(within(footer as HTMLElement).getAllByRole('button').map(button => button.textContent)).toEqual(order);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const primary = within(row).getByRole('button', { name: 'Start build' });
+    expect(primary).toHaveClass('primary');
+    expect(primary).toHaveAttribute('title', 'Sign off Plan and start Build');
+    expect(primary).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    await userEvent.click(primary);
+    expect(request).toHaveBeenCalledExactlyOnceWith({ ask_id: 'plan', project_id: 'p1', work_item_id: 'wi_1', session_id: 'start-1',
+      next_agent: 'build', pick: NEXT_PICK });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'sign_off', opened_seq: 16 });
+    expect(request.mock.invocationCallOrder[0]).toBeLessThan(onAnswer.mock.invocationCallOrder[0]);
+  });
+
+  /* WI-Pick-A-Revise: Revise opens its note in a popover under it, not
+     Details, and the row keeps its buttons, Start build its primary. */
+  it("opens Revise plan's note in a popover, focused, whose Revise plan stays off until the note has words and sends it back", async () => {
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+    render(page([planSignOff()], onAnswer));
+    const row = askRow(/Add retry to the sync job$/);
+    await userEvent.click(within(row).getByRole('button', { name: 'Revise plan' }));
+    const popover = await screen.findByRole('dialog', { name: 'Note for Plan' });
+    expect(popover).toHaveClass('factory-ask__revise-popup');
+    expect(screen.getAllByRole('dialog')).toEqual([popover]);
+    const note = within(popover).getByRole('textbox', { name: 'Note for Plan' });
+    await waitFor(() => expect(note).toHaveFocus());
+    expect(note).toHaveAttribute('placeholder', 'What should Plan change?');
+    expect(note).toHaveAttribute('rows', '4');
+    expect(within(popover).getAllByRole('button').map(button => button.textContent)).toEqual(['Revise plan']);
+    const send = within(popover).getByRole('button', { name: 'Revise plan' });
+    expect(send).toHaveClass('primary');
+    expect(send).toBeDisabled();
+    await userEvent.type(note, '   ');
+    expect(send).toBeDisabled();
+    /* The row keeps its buttons while the note is open, and Start build stays its primary. */
+    expect(within(row).getByRole('button', { name: 'Start build' })).toHaveClass('primary');
+    expect(within(row).getByRole('button', { name: 'Revise plan' })).toHaveAttribute('data-popup-open');
+    await userEvent.clear(note);
+    await userEvent.type(note, 'Name the audience.');
+    expect(send).toBeEnabled();
+    await userEvent.click(send);
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
+  });
+
+  it("closes Revise plan's popover on Escape and on a press outside, and keeps the note it held", async () => {
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+    render(page([planSignOff()], onAnswer));
+    const revise = within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Revise plan' });
+    await userEvent.click(revise);
+    const note = await screen.findByRole('textbox', { name: 'Note for Plan' });
+    await waitFor(() => expect(note).toHaveFocus());
+    await userEvent.type(note, 'Name the audience.');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Note for Plan' })).toBeNull());
+    await userEvent.click(revise);
+    expect(await screen.findByRole('textbox', { name: 'Note for Plan' })).toHaveValue('Name the audience.');
+    await userEvent.click(document.body);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Note for Plan' })).toBeNull());
+    await userEvent.click(revise);
+    expect(await screen.findByRole('textbox', { name: 'Note for Plan' })).toHaveValue('Name the audience.');
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  /* ⌘↵ in the note stays in the note: the row's chord would sign off. */
+  it("signs nothing off when ⌘↵ is typed in Revise plan's note", async () => {
+    const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+    render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Revise plan' }));
+    const note = await screen.findByRole('textbox', { name: 'Note for Plan' });
+    await userEvent.type(note, 'Name the audience.');
+    fireEvent.keyDown(note, { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(note, { key: 'Enter', ctrlKey: true });
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("confirms the row's Stop here, stops Plan here with no start, and closes the work item at the hand-off at once", async () => {
+    const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+    render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    let dialog = within(await screen.findByRole('dialog', { name: 'Stop here?' }));
+    expect(dialog.getByText('Build and Review won’t run.')).toBeVisible();
+    expect(dialog.getByText('The work item closes, and its page keeps Plan’s plan.')).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'Keep working' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Stop here?' })).toBeNull());
+    expect(close).not.toHaveBeenCalled();
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    dialog = within(await screen.findByRole('dialog', { name: 'Stop here?' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Stop here' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'stop_here', opened_seq: 16 });
+    expect(request).not.toHaveBeenCalled();
+    /* Stop here's confirm asked for the close, so its checks pass over Plan's sign-off and Plan. */
+    await waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(['wi_1'], AT_HANDOFF, CONFIRMED));
+    expect(onAnswer.mock.invocationCallOrder[0]).toBeLessThan(close.mock.invocationCallOrder[0]);
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+  });
+
+  it('stops here again, with no start, when Retry sends a failed Stop here again, and then closes', async () => {
+    const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new TypeError('offline'); });
+    render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
+    const error = await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
+    expect(close).not.toHaveBeenCalled();
+    /* The list still holds the sign-off open, so its own row says what failed. */
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+    onAnswer.mockResolvedValue(undefined);
+    await userEvent.click(within(error).getByRole('button', { name: 'Retry' }));
+    expect(onAnswer).toHaveBeenCalledTimes(2);
+    expect(onAnswer).toHaveBeenLastCalledWith('plan', { decision: 'stop_here', opened_seq: 16 });
+    expect(request).not.toHaveBeenCalled();
+    await waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(['wi_1'], AT_HANDOFF, CONFIRMED));
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+  });
+
+  /* The answer reached the sidecar, which closed the sign-off, but its
+     response was lost, so no close went. */
+  it('says the work item didn’t close once the sign-off of a failed Stop here leaves the list', async () => {
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new TypeError('offline'); });
+    const view = render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
+    await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
+    /* The sidecar took the Stop here: the work item offers its close at the sign-off, with no next agent's ask. */
+    view.rerender(page([], onAnswer, AT_HANDOFF));
+    expect(within(askRow('Error ' + NOT_CLOSED)).getByRole('button', { name: 'Dismiss' })).toBeVisible();
+    expect(close).not.toHaveBeenCalled();
+    /* The work item closed from its page, so it offers no close, and the row goes. */
+    view.rerender(page([], onAnswer));
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+  });
+
+  /* The answer never reached the sidecar, and another window then signed
+     Plan off, which opened Build's ask, or sent it back: the work item
+     offers no close at this sign-off with no next agent's ask. */
+  it('says nothing of a failed Stop here whose sign-off another window answered otherwise', async () => {
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new TypeError('offline'); });
+    const view = render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
+    await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
+    view.rerender(page([], onAnswer, { ...AT_HANDOFF, handoff_seq: 18 }));
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+    view.rerender(page([], onAnswer));
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('says nothing more of a Stop here the sidecar refused, which left the sign-off open', async () => {
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new AskAnswerRefused(422, null); });
+    const view = render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
+    await screen.findByRole('group', { name: /^Error / });
+    view.rerender(page([], onAnswer));
+    expect(screen.queryByText(NOT_CLOSED)).toBeNull();
+  });
+
+  it('signs off again with the start when Retry sends a failed Sign off again', async () => {
+    const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+    const drop = vi.spyOn(signOffStarts, 'dropSignOffStart');
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new Error('offline'); });
+    render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Start build' }));
+    const error = await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
+    expect(drop).toHaveBeenCalledExactlyOnceWith('plan');
+    onAnswer.mockResolvedValue(undefined);
+    await userEvent.click(within(error).getByRole('button', { name: 'Retry' }));
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(onAnswer).toHaveBeenLastCalledWith('plan', { decision: 'sign_off', opened_seq: 16 });
+    expect(drop).toHaveBeenCalledOnce();
   });
 });

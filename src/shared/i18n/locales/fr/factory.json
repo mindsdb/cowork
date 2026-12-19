@@ -125,6 +125,45 @@
     "notNow": "Pas maintenant",
     "signOff": "Valider",
     "sendBack": "Renvoyer",
+    "signOffTo": {
+      "start": {
+        "start_work": "Lancer « Planification »",
+        "build": "Lancer « Réalisation »",
+        "review": "Lancer « Révision »",
+        "debug": "Lancer « Débogage »",
+        "answer": "Lancer « Réponse »",
+        "pr_review": "Lancer « Revue de PR »"
+      },
+      "draftPr": "Ouvrir la PR brouillon",
+      "linearTicket": "Créer le ticket",
+      "askForReviews": "Demander des revues",
+      "postReview": "Publier la revue"
+    },
+    "signOffStarts": "Valider « {agent} » et lancer « {next} »",
+    "revise": {
+      "start_work": "Reprendre « Planification »",
+      "build": "Reprendre « Réalisation »",
+      "review": "Reprendre « Révision »",
+      "debug": "Reprendre « Débogage »",
+      "answer": "Reprendre « Réponse »",
+      "pr_review": "Reprendre « Revue de PR »"
+    },
+    "reviseNote": "Note pour « {agent} »",
+    "revisePlaceholder": "Que doit changer « {agent} » ?",
+    "nextPicks": "Choix pour « {agent} » : {picks}",
+    "nextPicksTitle": "Choix pour « {agent} »",
+    "stopHere": {
+      "action": "Arrêter ici",
+      "title": "Arrêter ici ?",
+      "skips": "{count, plural, one {{stages} ne s’exécutera pas.} other {{stages} ne s’exécuteront pas.}}",
+      "stage": "« {agent} »",
+      "closesPlan": "L’élément de travail est fermé, et sa page conserve le plan de « {agent} ».",
+      "closes": "L’élément de travail est fermé.",
+      "keepWorking": "Continuer à travailler",
+      "confirm": "Arrêter ici",
+      "notClosed": "« {agent} » est validé, mais l’élément de travail ne s’est pas fermé. Fermez-le depuis sa page.",
+      "dismiss": "Ignorer"
+    },
     "note": "Note pour la prochaine exécution",
     "rerun": "Relancer",
     "worktreeUnavailable": "L’arbre de travail de cet agent est indisponible. Vous pourrez relancer le démarrage dès qu’il sera prêt."
@@ -2057,6 +2096,7 @@
       "not_now": "Pas maintenant",
       "sign_off": "Validé",
       "send_back": "Renvoyé",
+      "stop_here": "Arrêté ici",
       "plan_accepted": "Approuvé",
       "rerun": "Relancé",
       "approve_review_edits": "Modifications approuvées",

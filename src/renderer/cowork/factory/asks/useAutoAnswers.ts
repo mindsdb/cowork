@@ -35,24 +35,36 @@
  * Inbox as a card's Start would (readRememberedAskFirst). The sidecar
  * refuses it with 409 `go_changed` once it no longer holds, and the redo then
  * waits on the person's Start, as Auto's does.
+ *
+ * It starts a sign-off's next agent the same way, when the person signed off
+ * by the button named for the next stage, which records the start it asks
+ * for (signOffStarts.ts): the next-agent ask that Sign off opened, for the
+ * agent the button named, on the pick the person chose in the stage's picks
+ * pill, or the ask's own pick when they chose none. The person's click is
+ * the go, as on a card's Start, so that Start carries neither `by_auto` nor
+ * `by_send_back`, and asks in the Inbox as a card's Start would
+ * (readRememberedAskFirst). It gets one try: an Auto answer on the same ask
+ * goes instead, and a check or hold that needs the person, or a refusal,
+ * leaves the card open for the person's own Start.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makesBranch, type BranchTarget } from '../../../../shared/factory-branch';
 import { diagnostic } from '../../../../shared/diagnostics';
-import { isServiceHarness, type HostedHarness, type MemoryLevel } from '../../../../shared/factory-contract';
+import { isServiceHarness, type FactoryStartPick, type HostedHarness, type MemoryLevel } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchAnswer, LaunchResult } from '../../../../shared/factory-launch';
 import { startWorktreeTarget, writesCode, type WorktreePreview, type WorktreeTarget } from '../../../../shared/factory-worktree';
 import { factoryLaunch } from '../../../platform/host';
 import { launchGate, type LaunchGate } from '../launch/LaunchChecks';
 import { skillPreviewGate } from '../skills/DependencyChecks';
 import { readSkillPreview, skillDependenciesServed } from '../skills/skillDependencies';
-import { proposalPick } from '../start/firstStart';
+import { menuPick, proposalPick } from '../start/firstStart';
 import { readRememberedAskFirst } from '../start/rememberedAskFirst';
 import { codexTrustCheckouts, readRepositoryCheck } from '../start/HostedStartComposer';
 import { keepSpawnChecks } from '../start/spawnChecks';
 import { shellRunsLaunchMode, startHold, type StartHold } from '../start/startGate';
 import { readStartChecks, setHostedChecks, shownStartChecks, startCheckContext, type ShownChecks } from '../start/useHostedPreflight';
 import { NO_KEPT_STARTS, startAnswered, startDone, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
+import { dropSignOffStart, heldNextPick, holdNextPick, signOffStartFor } from './signOffStarts';
 import { hasOpeningSequence, type AutoAnswer, type FactoryAnswerBody, type FactoryAsk } from './types';
 import { AnswerNotSent, StartAnswerRefused, StartGoChanged } from './useFactoryAsks';
 
@@ -112,18 +124,50 @@ const HOLD_OUTCOMES = {
   shell: 'waits', folder_unread: 'unsendable', holder_busy: 'busy', settings_unknown: 'unsendable',
 } as const satisfies Record<StartHold, NoCall>;
 
-/* What the sender sends for one opening: the sidecar's Auto answer, or the
-   Start of a Send back's redo the sidecar marks `starts`. */
-export type SenderAnswer = AutoAnswer | { readonly decision: 'send_back_start' };
+/* The Start of the next-agent ask a Sign off opened, which the person's click
+   on the sign-off asked for (signOffStarts.ts): the sign-off it came from,
+   and the pick the person chose, or null for the ask's own. */
+export interface SignOffStartAnswer {
+  readonly decision: 'sign_off_start';
+  readonly signOffAskId: string;
+  readonly pick: FactoryStartPick | null;
+}
+
+/* What the sender sends for one opening: the sidecar's Auto answer, the
+   Start of a Send back's redo the sidecar marks `starts`, or the Start a
+   sign-off's click asked for. */
+export type SenderAnswer = AutoAnswer | { readonly decision: 'send_back_start' } | SignOffStartAnswer;
 
 const SEND_BACK_START: SenderAnswer = { decision: 'send_back_start' };
 
-/* What the sender sends for `ask`, or null when the ask waits on the user. */
+/* What the sender sends for `ask`, or null when the ask waits on the user.
+   The start a sign-off's click asked for goes first, on the pick its pill
+   showed, even where Auto would start the ask on the proposal's own pick:
+   the button the person clicked named that pick. Once that start's one try
+   held its pick for the ask's Start card (holdNextPick), Auto sends nothing
+   for the opening either, so the agent never starts on a pick the person
+   didn't choose. */
 export function senderAnswer(ask: FactoryAsk): SenderAnswer | null {
   if (ask.state !== 'open') return null;
-  if (ask.auto) return ask.auto;
+  const signedOff = signOffStartFor(ask);
+  if (signedOff) return { decision: 'sign_off_start', signOffAskId: signedOff.ask_id, pick: signedOff.pick };
+  if (ask.auto) return heldNextPick(ask) ? null : ask.auto;
   return ask.handoff?.sent_back === 'starts' ? SEND_BACK_START : null;
 }
+
+/* Whose go a Start the sender makes is: Auto's, a Send back's, or the
+   click on a sign-off's button, with the pick that click chose, or null for
+   the ask's own. */
+type StartGo =
+  | { readonly by: 'auto' }
+  | { readonly by: 'send_back' }
+  | { readonly by: 'sign_off'; readonly pick: FactoryStartPick | null };
+
+/* What a Start's body says of its go. The sidecar takes a body with neither
+   mark as the person's own click, as a sign-off's button is. */
+const GO_MARKS = {
+  auto: { by_auto: true }, send_back: { by_send_back: true }, sign_off: {},
+} as const satisfies Record<StartGo['by'], Pick<LaunchAnswer, 'by_auto' | 'by_send_back'>>;
 
 /* The key Auto sends once for: the ask and the opening it answers. */
 export function autoKey(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>): string {
@@ -155,41 +199,46 @@ async function memoryLevel(): Promise<MemoryLevel | null> {
    harness, or a MindsHub pick on a shell without the MindsHub launch, which a
    click's submit refuses too, `busy` while the writer's folder is busy, and
    `unsendable` for the rest. A writer's folder follows the preview the card's
-   Start reads. A Send back's redo (`sendBack`) is the person's go, so its
-   Start asks in the Inbox as a card's Start would: by the remembered
-   setting on Claude Code, which an unread setting reads as on. */
-async function startCall(ask: FactoryAsk, sendBack = false): Promise<AutoAnswerCall | NoCall> {
+   Start reads. A Send back's redo and a sign-off's click are the person's
+   go (`go`), so their Start asks in the Inbox as a card's Start would: by
+   the remembered setting on Claude Code, which an unread setting reads as
+   on. A sign-off's click that chose a pick in the stage's picks pill starts
+   on that pick, and every read and hold below reads it in place of the
+   proposal's. */
+async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall | NoCall> {
   const proposal = ask.proposal;
   if (!proposal || !hasOpeningSequence(ask.opened_seq)) return 'unsendable';
-  const opened = proposalPick(proposal);
-  const engine = opened.harness === 'codex_engine';
+  /* The menus' picks alone: the ask-first and engine mode a Start sends
+     come from the reads below, never from the pill. */
+  const chosen = go.by === 'sign_off' && go.pick ? menuPick(go.pick) : proposalPick(proposal);
+  const engine = chosen.harness === 'codex_engine';
   if (engine && !ask.permission) return 'unsendable';
-  const pick = { ...opened, ...(engine && ask.permission && { engine_permission_mode: ask.permission.engine_mode }) };
+  const pick = { ...chosen, ...(engine && ask.permission && { engine_permission_mode: ask.permission.engine_mode }) };
   /* The card's Start reads the opening's repositories first, for every
      harness (HostedStartComposer's useRepositoryCheck). */
   const repositories = await readRepositoryCheck(ask.project_id, proposal.repositories);
   if (repositories.status !== 'ready') {
-    diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_repositories', { status: repositories.status });
+    diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_repositories', { status: repositories.status, go: go.by });
     return repositories.status === 'remote' ? 'waits' : 'unsendable';
   }
   const workKind = proposal.work_kind ?? null;
   const skillDependencies = await skillDependenciesServed();
-  const context = startCheckContext({ projectId: ask.project_id, flowAgent: proposal.flow_agent, harness: opened.harness,
-    launchMode: opened.launch_mode, skillDependencies, repositories });
+  const context = startCheckContext({ projectId: ask.project_id, flowAgent: proposal.flow_agent, harness: chosen.harness,
+    launchMode: chosen.launch_mode, skillDependencies, repositories });
   /* The card's Start reads a Codex tab's checks for the folder the ask
      names, else for the opening's only checkout, and a Start on a harness
      the sidecar runs, the Codex engine or Anton, reads none. Where the
      sidecar serves skill dependencies, it reads the agent's skill preview on
      every harness too. */
-  const hosted: HostedHarness | undefined = isServiceHarness(opened.harness) ? undefined : opened.harness === 'codex_tab' ? 'codex_tab' : 'claude_code';
+  const hosted: HostedHarness | undefined = isServiceHarness(chosen.harness) ? undefined : chosen.harness === 'codex_tab' ? 'codex_tab' : 'claude_code';
   const codexCheckouts = hosted === 'codex_tab' ? codexTrustCheckouts(repositories.checkouts, ask.agent_folder ?? null) ?? [] : [];
   let gate: LaunchGate = hosted ? launchGate(await readStartChecks(hosted, codexCheckouts, context)) : 'clear';
   if (skillDependencies) {
-    const skills = await readSkillPreview(ask.project_id, workKind, proposal.flow_agent, opened.harness ?? 'claude_code');
+    const skills = await readSkillPreview(ask.project_id, workKind, proposal.flow_agent, chosen.harness ?? 'claude_code');
     gate = skillPreviewGate(gate, { status: 'ready', value: skills });
   }
   if (gate !== 'clear') {
-    diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_checks', { gate });
+    diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_checks', { gate, go: go.by });
     return 'unsendable';
   }
   const workItemId = ask.work_item_id;
@@ -213,17 +262,17 @@ async function startCall(ask: FactoryAsk, sendBack = false): Promise<AutoAnswerC
      nothing, as any read the answer needs. */
   const folder = ask.agent_folder ?? null;
   const reading = hosted === 'claude_code' ? await factoryLaunch.readPermission({ harness: 'claude_code', workingFolder: folder?.path ?? null,
-    baseRef: folder?.base_ref ?? null, ...(opened.launch_mode === 'mindshub' && { launchMode: 'mindshub', projectId: ask.project_id }) }) : null;
-  const hold = startHold({ pick: opened, writer, preview, reading }) ?? (shellRunsLaunchMode(opened.launch_mode) ? null : 'shell');
+    baseRef: folder?.base_ref ?? null, ...(chosen.launch_mode === 'mindshub' && { launchMode: 'mindshub', projectId: ask.project_id }) }) : null;
+  const hold = startHold({ pick: chosen, writer, preview, reading }) ?? (shellRunsLaunchMode(chosen.launch_mode) ? null : 'shell');
   if (hold !== null) {
-    diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_gate', { hold });
+    diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_gate', { hold, go: go.by });
     return HOLD_OUTCOMES[hold];
   }
-  const askFirst = sendBack && hosted === 'claude_code' && (await readRememberedAskFirst() ?? true);
+  const askFirst = go.by !== 'auto' && hosted === 'claude_code' && (await readRememberedAskFirst() ?? true);
   const body: LaunchAnswer = { decision: 'start', opened_seq: ask.opened_seq, pick: askFirst ? { ...pick, ask_first: true } : pick,
-    memory_level: await memoryLevel(), ...(sendBack ? { by_send_back: true } : { by_auto: true }) };
+    memory_level: await memoryLevel(), ...GO_MARKS[go.by] };
   /* No check is left to start past, so the Start acknowledges none. */
-  const shownChecks = shownStartChecks(context, opened.launch_mode, []);
+  const shownChecks = shownStartChecks(context, chosen.launch_mode, []);
   return { body, shownChecks, ...(hosted && { hosted }), ...(codexCheckouts.length > 0 && { codexCheckouts }),
     ...(branch && { branch }), ...(worktree && { worktree }) };
 }
@@ -233,9 +282,11 @@ async function startCall(ask: FactoryAsk, sendBack = false): Promise<AutoAnswerC
 export async function autoAnswerCall(ask: FactoryAsk, auto: SenderAnswer): Promise<AutoAnswerCall | NoCall> {
   switch (auto.decision) {
     case 'start':
-      return startCall(ask);
+      return startCall(ask, { by: 'auto' });
     case 'send_back_start':
-      return startCall(ask, true);
+      return startCall(ask, { by: 'send_back' });
+    case 'sign_off_start':
+      return startCall(ask, { by: 'sign_off', pick: auto.pick });
     case 'sign_off':
     case 'approve_review_edits':
       return hasOpeningSequence(ask.opened_seq) ? { body: { decision: auto.decision, opened_seq: ask.opened_seq, by_auto: true } } : 'unsendable';
@@ -297,8 +348,24 @@ function launchAnswered(ask: FactoryAsk, call: AutoAnswerCall, result: LaunchRes
 
 /* Sends `ask`'s Auto answer through the click path, again after a network
    failure, at most AUTO_RETRIES times. Each send reads the Start's checks and
-   folder anew. It answers what became of the try and never throws. */
+   folder anew. It answers what became of the try and never throws. A
+   sign-off's click gets this one try: its start is spent whatever the try
+   became, so a later try or a reopened ask waits on the person's own Start.
+   A start the try didn't send, as one a check held, leaves the pill's pick
+   to the ask's Start card, which opens on it and shows its checks for it. */
 export async function sendAutoAnswer(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSendDeps): Promise<AutoSendOutcome> {
+  const outcome = await sendWithRetries(ask, auto, deps);
+  if (auto.decision === 'sign_off_start') {
+    dropSignOffStart(auto.signOffAskId);
+    if (outcome !== 'sent') {
+      if (auto.pick) holdNextPick(ask, menuPick(auto.pick));
+      diagnostic(LOGGER, 'INFO', 'factory_sign_off_start_left_to_user', { outcome });
+    }
+  }
+  return outcome;
+}
+
+async function sendWithRetries(ask: FactoryAsk, auto: SenderAnswer, deps: AutoSendDeps): Promise<AutoSendOutcome> {
   for (let attempt = 0; ; attempt += 1) {
     let call: AutoAnswerCall | NoCall;
     try {
@@ -309,7 +376,7 @@ export async function sendAutoAnswer(ask: FactoryAsk, auto: SenderAnswer, deps: 
       return 'unsendable';
     }
     if (call === 'waits' || call === 'unsendable' || call === 'busy') return call;
-    const start = auto.decision === 'start' || auto.decision === 'send_back_start';
+    const start = auto.decision === 'start' || auto.decision === 'send_back_start' || auto.decision === 'sign_off_start';
     try {
       const result = await deps.answer(ask.ask_id, call.body, call.shownChecks, call.branch, call.worktree,
         ...(call.codexCheckouts ? [call.codexCheckouts] as const : []));

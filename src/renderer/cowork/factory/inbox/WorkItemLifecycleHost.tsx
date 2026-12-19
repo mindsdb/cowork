@@ -3,7 +3,7 @@ import { formatList, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch } from '../../../platform/host';
 import { agentNamesTogether } from '../agents/agentNames';
 import { useToastManager } from '../../components/ui/Toast';
-import { useWorkItemActions, type LifecycleActions } from '../keys/workItemActions';
+import { useWorkItemActions, type ConfirmedAsk, type LifecycleActions } from '../keys/workItemActions';
 import { requestTodoStart } from '../start/todoStart';
 import { initialChoice, WorkItemCloseDialog, type CloseDialogState } from './WorkItemCloseDialog';
 import { lifecycleJournal, type LifecycleOperation, type PendingCheck, type SelectedStop } from './workItemLifecycleJournal';
@@ -14,6 +14,12 @@ import type { WorkItem } from '../workItems';
 
 const pendingKey = (id: string, pending: PendingCheck) => JSON.stringify([id, pending.reason, pending.changed_seq]);
 const hasLocalChanges = (check: CloseCheck) => Boolean(check.uncommitted_files.length || check.unpushed_branches.length);
+/* Whether Close's checks found nothing but the ask whose own confirm asked
+   for the close and the agent that asked it, such as a sign-off's Stop here
+   on its open sign-off and the agent that waits on it. */
+const foundOnly = (check: CloseCheck, confirmed: ConfirmedAsk) => !hasLocalChanges(check) && !check.unavailable.length
+  && check.open_asks.every(ask => ask.ask_id === confirmed.ask_id)
+  && check.running_agents.every(agent => confirmed.session_ids.includes(agent.session_id));
 
 /* What a Close or Drop sets on each of its work items, as `_commit` in
    cowork-server's cowork/factory/work_item_lifecycle.py does. */
@@ -80,6 +86,8 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
   const presented = useRef(new Set<string>());
   const announced = useRef(new Set<string>());
   const waitingFor = useRef(new Map<string, Receipt>());
+  /* The ask each Close by its own confirm came from, by operation id (ConfirmedAsk). */
+  const confirmedAsks = useRef(new Map<string, ConfirmedAsk>());
   const entryOf = (id: string) => inbox.latest.find(({ item }) => item.id === id);
   const itemOf = (id: string) => entryOf(id)?.item;
   const titleOf = (id: string) => itemOf(id)?.title ?? id;
@@ -144,11 +152,17 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     }, 3000));
   }
 
+  /* Whether a request can run now: the host is mounted and no other runs. */
+  function canRun(): boolean {
+    const signal = scope.current?.signal;
+    return Boolean(signal && !signal.aborted && !inFlight.current);
+  }
+
   /* `shown` shows from the click, and only for a request that runs. */
   async function run(runRequest: (signal: AbortSignal) => Promise<void>, ids: readonly string[], shown: Shown,
     onFailure?: () => void, failureId?: string) {
     const signal = scope.current?.signal;
-    if (!signal || signal.aborted || inFlight.current) return;
+    if (!signal || !canRun()) return;
     inFlight.current = true;
     setBusy(true);
     show(shown);
@@ -245,6 +259,13 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
 
   function update(operation: LifecycleOperation, accepted?: CloseDialogState, replayOnly = false) {
     const journaled = !operation.pending || Boolean(operation.confirmation_token);
+    /* A Close whose ask already asked for it confirms on its first check,
+       with no dialog, when it found nothing else; each running agent then
+       takes the choice the dialog opens on (initialChoice). A second check
+       that still wants a confirm shows the dialog. */
+    const confirmed = confirmedAsks.current.get(operation.operation_id);
+    confirmedAsks.current.delete(operation.operation_id);
+    let confirmedClose: CloseDialogState | null = null;
     const postpone = () => {
       retryLater(operation.operation_id);
       if (operation.pending) retryLater(pendingKey(operation.ids[0], operation.pending));
@@ -283,8 +304,6 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
         return;
       }
       if (check.needs_confirm) {
-        /* The item goes back to its group as the confirm opens; its Proceed moves it again. */
-        putBack(shown);
         if (journaled) journal.finish(operation.operation_id);
         const choices: CloseDialogState['choices'] = {};
         for (const agent of check.running_agents) {
@@ -295,10 +314,18 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
           if (choice) choices[agent.session_id] = choice;
         }
         if (operation.pending) presented.current.add(pendingKey(operation.ids[0], operation.pending));
-        setDialog({
+        const state: CloseDialogState = {
           operation, check, choices, changed: Boolean(accepted),
           view: hasLocalChanges(check) && !check.open_asks.length && !check.running_agents.length ? 'changes' : 'checks',
-        });
+        };
+        /* The item goes back to its group as the confirm opens; its Proceed
+           moves it again. A confirm that follows at once leaves it moved,
+           so no render between the two requests shows it back. */
+        if (confirmed && !accepted && check.confirmation_token && foundOnly(check, confirmed)) confirmedClose = state;
+        else {
+          putBack(shown);
+          setDialog(state);
+        }
         return;
       }
       setDialog(null);
@@ -334,11 +361,18 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     }, postpone), operation.ids, shown, () => {
       postpone();
       if (journaled) setDialog(null);
-    }, 'factory-lifecycle-failure-' + (operation.pending ? pendingKey(operation.ids[0], operation.pending) : operation.operation_id));
+    }, 'factory-lifecycle-failure-' + (operation.pending ? pendingKey(operation.ids[0], operation.pending) : operation.operation_id))
+      .then(() => {
+        if (confirmedClose?.check.confirmation_token) update({ ...operation, confirmation_token: confirmedClose.check.confirmation_token,
+          keep_branches: true, stops: chosenStops(confirmedClose) }, confirmedClose);
+      });
   }
 
-  function begin(action: CloseAction, ids: readonly string[], options: Pick<LifecycleOperation, 'pending' | 'close_handoff'> = {}) {
-    update({ operation_id: crypto.randomUUID(), action, ids, ...options, confirmation_token: null, keep_branches: true, stops: [] });
+  function begin(action: CloseAction, ids: readonly string[], options: Pick<LifecycleOperation, 'pending' | 'close_handoff'> = {},
+    confirmed?: ConfirmedAsk) {
+    const operation_id = crypto.randomUUID();
+    if (confirmed) confirmedAsks.current.set(operation_id, confirmed);
+    update({ operation_id, action, ids, ...options, confirmation_token: null, keep_branches: true, stops: [] });
   }
 
   const commands = useRef<LifecycleActions | null>(null);
@@ -356,8 +390,10 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
         { pending: { reason: item.pending_close, changed_seq: item.changed_seq } });
     };
     commands.current = {
-      close: (ids, handoff) => {
-        if (allowed(ids, 'done') && (!handoff || ids.length === 1)) begin('done', ids, { close_handoff: handoff });
+      close: (ids, handoff, confirmed) => {
+        if (!allowed(ids, 'done') || (handoff && ids.length !== 1) || !canRun()) return false;
+        begin('done', ids, { close_handoff: handoff }, ids.length === 1 ? confirmed : undefined);
+        return true;
       },
       drop: ids => { if (allowed(ids, 'drop')) begin('drop', ids); },
       inspect,
@@ -376,7 +412,7 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     };
   });
   useLayoutEffect(() => {
-    registerLifecycle?.({ close: (ids, handoff) => commands.current?.close(ids, handoff), drop: ids => commands.current?.drop(ids),
+    registerLifecycle?.({ close: (ids, handoff, confirmed) => commands.current?.close(ids, handoff, confirmed) ?? false, drop: ids => commands.current?.drop(ids),
       reopen: id => commands.current?.reopen(id), inspect: id => commands.current?.inspect(id),
       markDone: id => commands.current?.markDone(id), start: id => commands.current?.start(id) });
     return () => registerLifecycle?.(undefined);

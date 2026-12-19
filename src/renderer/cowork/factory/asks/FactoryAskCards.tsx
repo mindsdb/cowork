@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useEffectEvent, useState, type ReactElement, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type WorkItemMode } from '../../../../shared/factory-contract';
 import { isAntonRefusal, isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
 import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
@@ -18,6 +19,9 @@ import { AskRows } from './AskRow';
 import { NO_KEPT_STARTS, startAnswered, startDone, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
 import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isExternalWriteAsk, isPageQuestion, type FactoryAsk } from './types';
 import type { AutoStarts } from './useAutoAnswers';
+import { useStopHereFailureRows } from './SignOffControls';
+import { inStageLine, StageLineContext } from './stageLine';
+import type { StopHereFailureScope } from './stopHereFailures';
 
 export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage' | 'inAgentView' | 'terminalBelow'> {
   asks: FactoryAsk[];
@@ -44,7 +48,9 @@ export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'o
    * for an ask held behind an earlier one (queue_blocked_by), which follows
    * that ask's row, the oldest of the asks it holds first. A closed ask
    * leaves the list, since the page's History holds it. The agent page and
-   * the work item page show asks so. */
+   * the work item page show asks so. Under a stage line (StageLine), the
+   * sign-off it waits on draws its buttons at the line's end in place of its
+   * row. */
   layout?: 'cards' | 'rows';
   /** Rows the caller adds to the list, each keyed: its errors come first,
    * and the rest come after the asks. A row that turns into an error moves
@@ -54,6 +60,10 @@ export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'o
    * heading, with Open the agent and Stop now. The Inbox's coordinator rows
    * turn it off, so each ask its count holds keeps a row of its own. */
   foldRepeated?: boolean;
+  /** The work item or the agent whose Stop here failures the list shows,
+   * first (useStopHereFailureRows): a work item's page names its work item,
+   * and an agent's page its agent. A list that names neither shows none. */
+  stopHereFailures?: StopHereFailureScope;
 }
 
 export interface ExtraAskRow {
@@ -181,11 +191,18 @@ function SavedGoCard({ note, onDone, ...card }: AskCardProps & { note: ReactNode
 
 /** The Inbox, work-item page, and agent tab render the same Ask projection. */
 export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, autoStarts, onOpenWorkItem, terminalBelow,
-  layout = 'cards', extraRows = [], foldRepeated = true }: FactoryAskCardsProps) {
+  layout = 'cards', extraRows = [], foldRepeated = true, stopHereFailures }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
   const inFull = useContext(AskCardsInFull);
   const rows = layout === 'rows' && !inFull;
-  const groupOf = (ask: FactoryAsk) => (foldRepeated ? repeatedGroup(ask) : null);
+  /* The sign-off whose buttons end the work item page's stage line. It
+     draws there alone, outside any repeated agent's group. */
+  const stageLine = useContext(StageLineContext);
+  const onLine = (ask: FactoryAsk) => rows && inStageLine(stageLine, ask);
+  const groupOf = (ask: FactoryAsk) => (foldRepeated && !onLine(ask) ? repeatedGroup(ask) : null);
+  /* A Stop here whose work item didn't close shows its error row here,
+     since its answer closes the sign-off's card. */
+  const stopHereRows = useStopHereFailureRows(stopHereFailures, asks);
   /* The rows that show an error, by their projection key. */
   const [errors, setErrors] = useState<ReadonlySet<string>>(() => new Set());
   const errorChange = useCallback((key: string, error: boolean) => setErrors(current => {
@@ -246,7 +263,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   const openAsksOf = (ask: FactoryAsk) => sorted.filter(other => other.state === 'open'
     && other.project_id === ask.project_id && other.session_id === ask.session_id).length;
 
-  function render(ask: FactoryAsk, asRow: boolean) {
+  function render(ask: FactoryAsk, asRow: boolean, inLine = false) {
     const group = groupOf(ask);
     const representsGroup = Boolean(group && representatives.get(group) === ask);
     // A notification can reveal a queued card without replacing the first answerable card.
@@ -307,9 +324,9 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     </> : null;
     const card = { ask, agent, workItem, workItemMode: mode, onOpenTerminal, onOpenAgent, inAgentView, onShowEarlierAsk, otherPaths, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow,
       agentRow: row, onAnswer: retainStarts ? answer : onAnswer, route: coordinatorRoute(ask, asks), onOutcome: retainStarts ? outcome : onOutcome,
-      layout: asRow ? 'row' as const : 'card' as const,
+      layout: inLine ? 'line' as const : asRow ? 'row' as const : 'card' as const,
       keptError: asRow && keptError ? { antonRefusal: refusal && isAntonRefusal(refusal) ? refusal : null } : null,
-      keptNote: asRow && keptFailure ? keptNote : undefined, onErrorChange: asRow ? (error: boolean) => errorChange(key, error) : undefined };
+      keptNote: asRow && keptFailure ? keptNote : undefined, onErrorChange: asRow && !inLine ? (error: boolean) => errorChange(key, error) : undefined };
     // The same parent and key preserve input and focus when a rate spike regroups cards.
     return <div key={JSON.stringify([ask.storeEpoch, key])} ref={ask.ask_id === showing ? show : ask === revealedAsk ? reveal : undefined}
       className={representsGroup ? 'factory-asks__repeated' : savedGo ? 'empty:hidden' : undefined}>
@@ -335,10 +352,14 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     </div>;
   }
 
-  /* In full, an answered ask leaves, as it leaves the rows it stands for. */
-  if (!rows) return <div className="flex flex-col gap-2 empty:hidden">
-    {(inFull ? sorted.filter(ask => ask.state === 'open') : sorted).map(ask => render(ask, false))}
-  </div>;
+  /* A Stop here's error row shows above the cards too. In full, an answered
+     ask leaves, as it leaves the rows it stands for. */
+  if (!rows) {
+    return <div className="flex flex-col gap-2 empty:hidden">
+      {stopHereRows.length > 0 && <AskRows count={stopHereRows.length}>{stopHereRows}</AskRows>}
+      {(inFull ? sorted.filter(ask => ask.state === 'open') : sorted).map(ask => render(ask, false))}
+    </div>;
+  }
   /* An open ask is a row, and so is a kept Start until its agent starts or
      its failure clears, and a saved go that waits for its Start or Retry.
      A go whose agent started, claimed or used, is done unless its setup then
@@ -363,19 +384,23 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   /* Errors first, then the rest, each newest first, but for a held row,
      which follows the row that holds it. The rows one ask holds follow it
      oldest first, so the ask to answer next always sits right above. */
-  const listedRows = sorted.filter(isRow).sort(newestFirst);
+  const listedRows = sorted.filter(ask => isRow(ask) && !onLine(ask)).sort(newestFirst);
   const rowAsks = [...heldAfterHolders(listedRows.filter(failed), revealedAsk),
     ...heldAfterHolders(listedRows.filter(ask => !failed(ask)), revealedAsk)];
   const shown = rowAsks.map(ask => render(ask, true)).filter(Boolean);
   /* One array, so a caller's row that becomes an error moves without
      remounting. */
-  const listed = [...extraRows.filter(extra => extra.error).map(extra => extra.row), ...shown,
+  const listed = [...stopHereRows, ...extraRows.filter(extra => extra.error).map(extra => extra.row), ...shown,
     ...extraRows.filter(extra => !extra.error).map(extra => extra.row)];
   const cards = sorted.filter(ask => isExternalWriteAsk(ask) && ask.state === 'open').sort(newestFirst).map(ask => render(ask, false));
   /* A closed plan whose input Cowork didn't type stays a card under the rows,
      outside the count, so the user's words stay in reach: History holds the
      answer, not the words. */
   const untyped = sorted.filter(ask => !isRow(ask) && ask.untypedNote).map(ask => render(ask, false));
+  /* The stage line's sign-off, at the line's end once the line draws it,
+     outside the count. */
+  const lineAsk = stageLine?.end ? sorted.find(onLine) : undefined;
+  const line = lineAsk && stageLine?.end ? createPortal(render(lineAsk, true, true), stageLine.end) : null;
   /* One wrapper whether or not a card shows, so the rows keep their parent,
      and with it their typed text and open Details, as a card comes or goes.
      It hides once AskRows draws nothing and no card shows. */
@@ -383,5 +408,6 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     {cards}
     <AskRows count={listed.length}>{listed}</AskRows>
     {untyped}
+    {line}
   </div>;
 }

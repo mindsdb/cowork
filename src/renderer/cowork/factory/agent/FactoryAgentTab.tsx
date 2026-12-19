@@ -304,7 +304,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={stepAsk ?? notifiedAsk ?? livePrompt} terminalBelow={terminalBelow} agentName={() => title}
           agentRow={() => row && { ...row, step: currentStep }} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title} workItemMode={() => item?.mode}
-          models={models} modelMeta={modelMeta} announce={focused} />
+          models={models} modelMeta={modelMeta} announce={focused} stopHereFailures={{ session_id: sessionId }} />
       </div>}
       {row && <ContinueCard agent={row} name={title} step={currentStep} takesTicket={item?.takes_linear_ticket === true} signOff={signOff}
         running={Boolean(engine) || running} mayWrite={mayWrite} />}
