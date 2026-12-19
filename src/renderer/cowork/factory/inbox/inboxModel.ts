@@ -1159,23 +1159,27 @@ export function namesDroppedItem(snapshot: InboxSnapshot | null, sessions: reado
     item.id === agent.work_item_id && item.project_id === agent.project_id && item.state !== 'dropped'));
 }
 
+/* A work item's key across projects, for joining one snapshot's rows to another's. */
+function workItemKey(item: InboxWorkItem): string {
+  return item.project_id + ':' + item.id;
+}
+
 /* A held snapshot (useFactoryInbox) with the parts a later read sent and it
    left out: the latest's dropped work items join its own, and its work
    items take the latest's repositories. Its own rows otherwise stay as held. */
 export function withReadParts(held: InboxSnapshot, latest: InboxSnapshot): InboxSnapshot {
   const read = held.left_out.filter(part => !latest.left_out.includes(part));
   if (read.length === 0) return held;
-  const key = (item: InboxWorkItem) => item.project_id + ':' + item.id;
-  const latestItems = new Map(latest.work_items.map(item => [key(item), item]));
-  const heldKeys = new Set(held.work_items.map(key));
+  const latestItems = new Map(latest.work_items.map(item => [workItemKey(item), item]));
+  const heldKeys = new Set(held.work_items.map(workItemKey));
   const repositories = read.includes('repositories');
   return {
     ...held,
     left_out: held.left_out.filter(part => !read.includes(part)),
     work_items: [
       ...held.work_items.map(item => (repositories && item.repositories === null
-        ? { ...item, repositories: latestItems.get(key(item))?.repositories ?? null } : item)),
-      ...(read.includes('dropped') ? latest.work_items.filter(item => item.state === 'dropped' && !heldKeys.has(key(item))) : []),
+        ? { ...item, repositories: latestItems.get(workItemKey(item))?.repositories ?? null } : item)),
+      ...(read.includes('dropped') ? latest.work_items.filter(item => item.state === 'dropped' && !heldKeys.has(workItemKey(item))) : []),
     ],
   };
 }
@@ -1208,16 +1212,19 @@ export function startedAhead(rows: StartedRows, snapshot: Pick<InboxSnapshot, 'e
 }
 
 /* `snapshot` with each of `started` that it comes before (startedAhead):
-   their work items and open asks that it lacks join its own. */
+   their work items and open asks that it lacks join its own. A started row
+   is lean, so a joined item with no repositories marks them left out, and a
+   view that follows them reads them again. */
 export function withStartedRows(snapshot: InboxSnapshot, started: readonly StartedRows[]): InboxSnapshot {
   const ahead = started.filter(rows => startedAhead(rows, snapshot));
-  const key = (item: InboxWorkItem) => item.project_id + ':' + item.id;
-  const items = new Set(snapshot.work_items.map(key));
+  const items = new Set(snapshot.work_items.map(workItemKey));
   const asks = new Set(snapshot.open_asks.map(askProjectionKey));
-  const newItems = ahead.flatMap(rows => rows.work_items).filter(item => !items.has(key(item)));
+  const newItems = ahead.flatMap(rows => rows.work_items).filter(item => !items.has(workItemKey(item)));
   const newAsks = ahead.flatMap(rows => rows.open_asks).filter(row => !asks.has(askProjectionKey(row)));
   if (newItems.length === 0 && newAsks.length === 0) return snapshot;
-  return { ...snapshot, work_items: [...snapshot.work_items, ...newItems], open_asks: [...snapshot.open_asks, ...newAsks] };
+  const leftOut = newItems.some(item => item.repositories === null) && !snapshot.left_out.includes('repositories')
+    ? [...snapshot.left_out, 'repositories' as const] : snapshot.left_out;
+  return { ...snapshot, left_out: leftOut, work_items: [...snapshot.work_items, ...newItems], open_asks: [...snapshot.open_asks, ...newAsks] };
 }
 
 function leftOut(included: readonly unknown[]): FactoryStateInclude[] {

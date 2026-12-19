@@ -127,10 +127,12 @@ export function useRestoredPanes(scope: string, panes: WorkspacePanes, inbox: Fa
       // The user moved on while the view was loading.
       if (currentView(pane) !== restored.displayed) continue;
       const shown = restored.displayed;
-      /* A snapshot that left the dropped items out can't say a work item is gone. */
-      const workItemGone = shown.kind === 'workItem' && inboxRead && !load.snapshot?.left_out.includes('dropped')
-        && !load.snapshot?.work_items.some(item => item.id === shown.id);
-      const outcome = workItemGone ? 'missing' : shown.kind === 'workItem' && inboxRead ? 'ready' : reports.get(routeKey(shown))?.outcome;
+      const absent = shown.kind === 'workItem' && inboxRead && !load.snapshot?.work_items.some(item => item.id === shown.id);
+      /* A snapshot that left the dropped items out can't say a work item is
+         gone, so the pane waits for the read its page asks for. */
+      const unsure = absent && Boolean(load.snapshot?.left_out.includes('dropped'));
+      const outcome = absent ? (unsure ? undefined : 'missing')
+        : shown.kind === 'workItem' && inboxRead ? 'ready' : reports.get(routeKey(shown))?.outcome;
       if (outcome === 'missing') {
         batch.gone += 1;
         restored.dropping = true;
