@@ -13,7 +13,8 @@ import { FactoryAskCards } from './FactoryAskCards';
 import { hookQuestionHeading } from './askHeading';
 import { sharedTranslator } from '../../../lib/i18n';
 import type { ShownChecks } from '../start/useHostedPreflight';
-import { agent, draftPrAsk, KEPT_QUESTION, snapshot as inboxSnapshot, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, draftPrAsk, KEPT_QUESTION, snapshot as inboxSnapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import { showStartedRows } from '../start/startedRows';
 import { createSendQueueStore, returnedTo, SendQueueStoreProvider, type SendQueueStore } from '../queue/sendQueueStore';
 import type {
   FactorySendQueueBridge, ReturnedText, SendQueueSnapshot, SendTypeOutcome,
@@ -505,6 +506,37 @@ it('asks the state for a part only while a view follows it, reading at once for 
     await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
   });
   expect(paths().at(-1)).toBe('?include=dropped');
+});
+
+/* A Start's new row shows from the Start box's answer before the next read
+   of the state, and a read from before the create keeps it until one at or
+   past it holds the row itself. */
+it("shows a Start's row from its answer at once and keeps it through a read from before it", async () => {
+  let current: object = snapshot([open]);
+  vi.mocked(authFetch).mockImplementation(async () => json(current));
+  const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));
+  await openStream();
+  const reads = vi.mocked(authFetch).mock.calls.length;
+  const started = { ...workItem(2, { title: 'Started' }), repositories: null };
+  const proposal: FactoryAsk = { ...open, ask_id: 'start-1', opened_seq: 14, work_item_id: started.id };
+  act(() => showStartedRows({ epoch: 7, as_of_seq: 14, work_items: [started], open_asks: [proposal] }));
+  expect(vi.mocked(authFetch).mock.calls).toHaveLength(reads);
+  const titles = () => view.result.current.snapshot?.work_items.map(row => row.title);
+  expect(titles()).toEqual(['Started']);
+  expect(view.result.current.asks.map(row => row.ask_id)).toContain('start-1');
+  vi.useFakeTimers();
+  await act(async () => {
+    Stream.instances[0].frame('mail.sent', {}, 13);
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(vi.mocked(authFetch).mock.calls.length).toBeGreaterThan(reads);
+  expect(titles()).toEqual(['Started']);
+  current = snapshot([open], 14);
+  await act(async () => {
+    Stream.instances[0].frame('mail.sent', {}, 14);
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(titles()).toEqual([]);
 });
 
 /* The window's views share one store, so each of them hears its moves, and

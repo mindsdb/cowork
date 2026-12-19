@@ -4647,6 +4647,9 @@ export const TODO_NOTE_REFUSALS = [
 ] as const;
 export type TodoNoteRefusal = (typeof TODO_NOTE_REFUSALS)[number];
 
+/* The Start box's answer (cowork-server's FactoryStartAnswer) carries
+   `started` too, the new work item's row, which createStartWorkItem hands to
+   the window's stores (parseStartedRows) and the receipt leaves out. */
 export interface FactoryStartReceipt {
   readonly id: string;
   readonly proposal_ask_id: string;

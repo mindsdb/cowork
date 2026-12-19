@@ -21,7 +21,8 @@ import { IGNORED_FRAME_KINDS, openFactoryStream, type FactoryStream } from '../f
 import { FACTORY_STATE_PATH } from '../health/snapshot';
 import { HARNESSES } from '../health/coverage';
 import { MalformedBody, record } from '../health/parseHelpers';
-import { askQuestions, parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
+import { askQuestions, parseInboxSnapshot, startedAhead, withStartedRows, type InboxSnapshot, type StartedRows } from '../inbox/inboxModel';
+import { subscribeStartedRows } from '../start/startedRows';
 import type { PageKind } from '../library/pages';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
@@ -578,6 +579,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     }
     let epoch: number | undefined;
     let lastSnapshot: InboxSnapshot | null = null;
+    /* Each Start's new row from the Start box's answer, kept until a read
+       at or past its position holds it (withStartedRows). */
+    let started: StartedRows[] = [];
     let lastSeq: number | undefined;
     let lastAskSeq = 0;
     /* Each session's work item, as the last snapshot names it, for a frame
@@ -861,7 +865,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           const source = stream;
           const connection = openedStream;
           const parts = [...partFollowers.current].flatMap(([part, count]) => (count > 0 ? [part] : []));
-          const snapshot = await getAskSnapshot(signal, parts);
+          let snapshot = await getAskSnapshot(signal, parts);
           if (signal.aborted || retry !== undefined) return;
           if (source !== stream || writeVersion !== before) {
             dirty = true;
@@ -905,6 +909,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             lastSeq = undefined;
             joinedItems.clear();
           }
+          started = started.filter(rows => startedAhead(rows, snapshot));
+          snapshot = withStartedRows(snapshot, started);
           epoch = snapshot.epoch;
           lastSnapshot = snapshot;
           setSnapshot(snapshot);
@@ -990,6 +996,21 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     /* A note that any view of the window keeps or drops shows on this view's
        copy of the card too. */
     const stopNotes = subscribeUntypedNotes(show);
+    /* A Start's new row shows from the Start box's answer, before the next
+       read of the state, and stays through reads that come before it. */
+    const stopStarted = subscribeStartedRows(rows => {
+      started = [...started, rows];
+      if (!lastSnapshot) return;
+      const shown = withStartedRows(lastSnapshot, [rows]);
+      if (shown === lastSnapshot) return;
+      lastSnapshot = shown;
+      setSnapshot(shown);
+      for (const row of rows.open_asks) {
+        const rowKey = askProjectionKey(row);
+        if (!closed.has(rowKey) && !seen.has(rowKey)) seen.set(rowKey, row);
+      }
+      show();
+    });
     receivedAnswer.current = (result, body) => {
       writeVersion++;
       const answerText = result.state === 'answered' && 'answers' in body ? body.answers[0]?.text ?? null : null;
@@ -1031,6 +1052,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       controller.abort();
       answerController?.abort();
       stopNotes();
+      stopStarted();
       stream?.close();
       clearTimeout(retry);
       clearTimeout(deadlineTimer);

@@ -1175,6 +1175,46 @@ export function withReadParts(held: InboxSnapshot, latest: InboxSnapshot): Inbox
   };
 }
 
+/* A Start's new work item and its open asks as the lean state carries them,
+   read just after the create (cowork-server's FactoryStartedRows): the Start
+   box's answer brings them, so the window draws the row before its next read
+   of the state. */
+export interface StartedRows {
+  epoch: number;
+  as_of_seq: number;
+  work_items: InboxWorkItem[];
+  open_asks: FactoryAsk[];
+}
+
+export function parseStartedRows(body: unknown): StartedRows {
+  const rows = record(body);
+  return {
+    epoch: count(rows.epoch),
+    as_of_seq: count(rows.as_of_seq),
+    work_items: list(rows.work_items).map(workItem),
+    open_asks: list(rows.open_asks).map(ask),
+  };
+}
+
+/* Whether a read of `snapshot` comes before `rows` were read, so it can lack
+   them: the same store, at an earlier position. */
+export function startedAhead(rows: StartedRows, snapshot: Pick<InboxSnapshot, 'epoch' | 'as_of_seq'>): boolean {
+  return rows.epoch === snapshot.epoch && rows.as_of_seq > snapshot.as_of_seq;
+}
+
+/* `snapshot` with each of `started` that it comes before (startedAhead):
+   their work items and open asks that it lacks join its own. */
+export function withStartedRows(snapshot: InboxSnapshot, started: readonly StartedRows[]): InboxSnapshot {
+  const ahead = started.filter(rows => startedAhead(rows, snapshot));
+  const key = (item: InboxWorkItem) => item.project_id + ':' + item.id;
+  const items = new Set(snapshot.work_items.map(key));
+  const asks = new Set(snapshot.open_asks.map(askProjectionKey));
+  const newItems = ahead.flatMap(rows => rows.work_items).filter(item => !items.has(key(item)));
+  const newAsks = ahead.flatMap(rows => rows.open_asks).filter(row => !asks.has(askProjectionKey(row)));
+  if (newItems.length === 0 && newAsks.length === 0) return snapshot;
+  return { ...snapshot, work_items: [...snapshot.work_items, ...newItems], open_asks: [...snapshot.open_asks, ...newAsks] };
+}
+
 function leftOut(included: readonly unknown[]): FactoryStateInclude[] {
   if (!included.every(part => isOneOf(FACTORY_STATE_INCLUDES, part))) throw new MalformedBody();
   return FACTORY_STATE_INCLUDES.filter(part => !included.includes(part));
