@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Section, SettingsGroup } from './settingsLayout';
 import { Switch } from '../../components/ui/Switch';
 import Select from '../../components/ui/Select';
@@ -204,10 +204,16 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
     if (value) void readDesktop();
   };
 
+  // Whether the section still shows: a re-check that ends after it closed changes nothing.
+  const shownRef = useRef(true);
+  useEffect(() => {
+    shownRef.current = true;
+    return () => { shownRef.current = false; };
+  }, []);
   const checkAgain = async () => {
     setRechecking(true);
     await Promise.all([readDesktop(), new Promise((resolve) => { setTimeout(resolve, RECHECK_SPIN_MS); })]);
-    setRechecking(false);
+    if (shownRef.current) setRechecking(false);
   };
   // Voice is the server's word alone (/computer/status voice_available).
   const voiceAvailable = server?.voice_available === true;

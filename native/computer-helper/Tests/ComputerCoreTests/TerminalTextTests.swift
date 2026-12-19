@@ -52,4 +52,15 @@ import Testing
         #expect(read.cut)
         #expect(!ReadText.withTerminal([], cut: false, then: nil).cut)
     }
+
+    @Test func aScrolledBackTerminalCountsByWhatShows() {
+        // Owner retest: Terminal's text area is its whole buffer, 1510x2849 at y -1867, in a 917-high window.
+        let m = Mapping(shotW: 1512, shotH: 982, display: DisplayGeometry(id: 1, x: 0, y: 0, widthPt: 1512, heightPt: 982, scale: 1))
+        let shown = TerminalText.shown(x: 0, y: -1867, w: 1510, h: 2849, on: m)
+        #expect(shown?.rect.y == 0)
+        #expect(shown?.rect.h == 982)
+        #expect(shown?.area == Double(1510 * 982))
+        #expect(TerminalText.shown(x: 0, y: -3000, w: 1510, h: 2849, on: m) == nil)
+        #expect(TerminalText.shown(x: 0, y: 0, w: 1, h: 500, on: m) == nil)
+    }
 }

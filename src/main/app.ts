@@ -19,7 +19,7 @@ import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credenti
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
-import { createAppCatalog, registerComputerActions } from './computer-actions';
+import { createAppCatalog, openApp as openComputerApp, registerComputerActions } from './computer-actions';
 import { createAskBeforeStore } from './computer-ask-before';
 import { createComputerNav, registerComputerNav } from './computer-nav';
 import { createResultStore } from './computer-results';
@@ -2009,7 +2009,7 @@ function setupIPC() {
   // The tray's ink follows the taskbar on Windows: read now and whenever the system theme changes.
   readTaskbarTheme();
   nativeTheme.on('updated', readTaskbarTheme);
-  registerComputerActions(ipcMain, () => mainWindow, () => ({
+  const computerActionDeps = () => ({
     platform: computerOs,
     ...(appCatalog ? { catalog: appCatalog } : {}),
     // "Open Cowork", "show me what you did": this window, never the helper or `open -a`.
@@ -2017,7 +2017,8 @@ function setupIPC() {
     appName: app.getName(),
     // In a dev run the process is Electron: that name means this app too.
     ownNames: [app.getName(), ...(app.isPackaged ? [] : ['Electron'])],
-  }));
+  });
+  registerComputerActions(ipcMain, () => mainWindow, computerActionDeps);
   // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
   registerComputerNav(ipcMain, IPC.COMPUTER_NAV, () => mainWindow, createComputerNav({
     supported: () => computerControl.supported(),
@@ -2073,6 +2074,8 @@ function setupIPC() {
     askBefore: () => computerAskBefore.get(),
     saveAskBefore: (ask) => computerAskBefore.set(ask),
     dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',
+    // switch_app: the same matching and launch as open_app.
+    openApp: (name) => openComputerApp(name, computerActionDeps()),
     // "The browser": the default one, when none is open.
     defaultBrowser: () => { try { return app.getApplicationNameForProtocol('https://'); } catch { return ''; } },
     // A task finished on one call is known on the next, for the account signed in.

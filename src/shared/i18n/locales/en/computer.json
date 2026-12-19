@@ -125,7 +125,8 @@
     "help": "Asking {agent}",
     "look": "Looking at your screen",
     "read_from": "Reading {target}…",
-    "fill": "Filling the form in {target}…"
+    "fill": "Filling the form in {target}…",
+    "switch_app": "In {target}"
   },
   "call": {
     "controls": "Call controls",

@@ -147,25 +147,59 @@ const BROWSER_WORDS = /^(?:web\s+|internet\s+)?browser$|^(?:the\s+)?(?:web|inter
 // Places inside an app, never an app to go to ("go to settings" in Chrome is its settings).
 const IN_APP_PLACES = new Set(['settings', 'preferences', 'home', 'search', 'help', 'top', 'bottom', 'start', 'end', 'next', 'previous', 'back', 'tab', 'page', 'form', 'field', 'menu', 'sidebar', 'inbox', 'folder', 'file', 'channel', 'chat', 'message', 'email', 'link', 'button']);
 
+// "Open the Terminal app", "the Slack app": an app named as one, anywhere in what was said.
+const NAMED_APP = /\b(?:the|my)\s+([\p{L}\p{N}][\p{L}\p{N}.+-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}.+-]*){0,2}?)\s+(?:app|application)\b/iu;
+// "…, my terminal": what they call theirs, at the end of a clause.
+const MY_THING = /\bmy\s+([\p{L}\p{N}][\p{L}\p{N}.+-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}.+-]*)?)$/iu;
+// "… on my computer": where, not which.
+const ON_THIS_COMPUTER = /\s+(?:on|in)\s+(?:my|this|the)\s+(?:computer|mac|pc|laptop|desktop|screen)\b.*$/i;
+// "Not in Chrome", "don't use Safari": an app they turn away from, never one to go to.
+const NEGATED = /^(?:no\s+)?(?:not|never|don'?t|do\s+not)\b|\bnot\s+(?:in|on|to|into|with|from|the)\b/i;
+// Words after "my" that are no app.
+const NOT_APPS = new Set(['computer', 'mac', 'pc', 'laptop', 'desktop', 'screen', 'phone', 'info', 'information', 'details', 'name', 'address', 'number', 'account', 'password', 'card', 'work', 'stuff', 'things', 'files', 'documents', 'downloads', 'photos', 'own']);
+
 /**
- * The app the person tells a task to move to: {browser: true} for "the
- * browser", {name} for an app named (resolved by the caller, which checks it
- * is one), null when they said no such thing.
+ * The apps the person tells a task to move to, in the order said:
+ * {browser: true} for "the browser", {name} for an app named (resolved by the
+ * caller, which checks it is one). "Go to / switch to / open / in X", "the X
+ * app", "my X"; never one they turn away from ("not in Chrome"). [] for none.
  */
-export function appAsked(utterance) {
+export function appsAsked(utterance) {
   const said = String(utterance || '').replace(NON_SPEECH, ' ').replace(/\s+/g, ' ').trim();
-  if (!said || said.length > 60 || said.includes('?')) return null;
-  const m = GO_TO_APP.exec(said);
-  if (!m) return null;
-  const target = m[1].replace(/[.,!]+$/, '').trim();
-  if (BROWSER_WORDS.test(target)) return { browser: true };
-  const words = target.split(/\s+/);
-  if (!target || words.length > 3 || IN_APP_PLACES.has(words.at(-1).toLowerCase())) return null;
-  return { name: target };
+  if (!said || said.length > 200 || said.includes('?')) return [];
+  const out = [];
+  const add = (raw) => {
+    const target = String(raw || '').replace(/[.,!]+$/, '').replace(/^(?:the|my)\s+/i, '').trim();
+    if (!target) return;
+    if (BROWSER_WORDS.test(target)) {
+      if (!out.some((a) => a.browser)) out.push({ browser: true });
+      return;
+    }
+    const words = target.split(/\s+/);
+    const last = words.at(-1).toLowerCase();
+    if (words.length > 3 || IN_APP_PLACES.has(last) || NOT_APPS.has(last)) return;
+    if (!out.some((a) => a.name?.toLowerCase() === target.toLowerCase())) out.push({ name: target });
+  };
+  for (const clause of said.split(/[,;.!]+|\s+but\s+/i)) {
+    const words = clause.trim().replace(ON_THIS_COMPUTER, '').trim();
+    if (!words || NEGATED.test(words)) continue;
+    add(GO_TO_APP.exec(words)?.[1]);
+    add(NAMED_APP.exec(words)?.[1]);
+    add(MY_THING.exec(words)?.[1]);
+  }
+  return out;
+}
+
+/** The first app the person tells a task to move to, or null (appsAsked). */
+export function appAsked(utterance) {
+  return appsAsked(utterance)[0] || null;
 }
 
 // Giving up when asked for help ("stop", "never mind").
 const GIVE_UP = /^(?:no,?\s+)?(?:stop|cancel|never ?mind|forget (?:it|about it)|leave it)\b/i;
+
+// The longest line that is taken as a move on its own.
+const MOVE_SAID_MAX = 60;
 
 /** Whether a task is still going, so what the person says may be about it. */
 export const isActive = (task) => !!task && !FINISHED.has(task.get().status);
@@ -179,8 +213,10 @@ export const isActive = (task) => !!task && !FINISHED.has(task.get().status);
 export async function routeIntent({ utterance, recent = [], task }, { decide, endCall = null, log = null, findApp = null }) {
   const said = String(utterance || '').trim();
   if (!said || !isActive(task)) return { tool: null };
-  // "Go to the web browser": the task moves to that app, and goes on there (a question waiting included).
-  const moved = await moveToApp(task, said, { findApp, log });
+  // "Go to the web browser", "no, not in Chrome, my terminal": the task moves to that app, and goes on
+  // there (a question waiting included). Only a short line: a longer one is an amendment, which moves
+  // the task once it is folded in (below).
+  const moved = said.length <= MOVE_SAID_MAX ? await moveToApp(task, said, { findApp, log }) : null;
   if (moved) return moved;
   if (task.get().status === 'waiting_help') {
     // Stuck, it asked where to go: the answer joins the objective as said, and it goes on.
@@ -239,6 +275,8 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
     case 'append_to_objective': {
       const more = beyondObjective(args.text, task.get().objective.text);
       if (more) task.setObjective({ text: more, append: true, heard: true });
+      // An amendment naming another app moves the task there before its next step.
+      if (more) rewritten = moveToApp(task, more, { findApp, log }).then(Boolean);
       break;
     }
     case 'update_objective':
@@ -258,12 +296,14 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
           inputs: before.inputs,
           utterance: said,
         },
-      }).then((r) => {
+      }).then(async (r) => {
         const set = r?.tool_calls?.find((c) => c.name === 'set_objective');
         if (!set || !isActive(task)) return false;
         const text = String(set.arguments.text || args.text || '').trim();
         if (!text) return false;
         task.setObjective({ text, inputs: parseInputs(set.arguments.inputs), heard: true });
+        // The new objective names another app ("Open the Terminal app."): the task moves there before its next step.
+        await moveToApp(task, text, { findApp, log });
         return true;
       }).catch(() => false);
       break;
@@ -289,13 +329,16 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
  * they named no app this computer has, or the one it is in.
  */
 export async function moveToApp(task, utterance, { findApp = null, log = null } = {}) {
-  const asked = findApp ? appAsked(utterance) : null;
-  if (!asked) return null;
-  const found = await Promise.resolve(findApp(asked)).catch(() => null);
-  const name = String(found?.name || '').trim();
-  if (!name || !isActive(task)) return null;
-  if (name.toLowerCase() === String(task.get().objective.app || '').toLowerCase()) return null;
-  log?.({ intent: 'move_app', local: true });
-  task.setObjective({ text: '', app: name, heard: true });
-  return { tool: 'update_objective', p: 1, rewritten: null, app: name };
+  if (!findApp) return null;
+  for (const asked of appsAsked(utterance)) {
+    const found = await Promise.resolve(findApp(asked)).catch(() => null);
+    const name = String(found?.name || '').trim();
+    if (!isActive(task)) return null;
+    // The app it is in already, or none: the next one said, if any.
+    if (!name || name.toLowerCase() === String(task.get().objective.app || '').toLowerCase()) continue;
+    log?.({ intent: 'move_app', local: true });
+    task.setObjective({ text: '', app: name, heard: true });
+    return { tool: 'update_objective', p: 1, rewritten: null, app: name };
+  }
+  return null;
 }

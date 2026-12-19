@@ -125,7 +125,8 @@
     "help": "Fragt {agent}",
     "look": "Schaut auf deinen Bildschirm",
     "read_from": "Lese {target} …",
-    "fill": "Fülle das Formular in {target} aus …"
+    "fill": "Fülle das Formular in {target} aus …",
+    "switch_app": "In {target}"
   },
   "call": {
     "controls": "Anrufsteuerung",

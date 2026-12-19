@@ -125,7 +125,8 @@
     "help": "Demande à {agent}",
     "look": "Regarde votre écran",
     "read_from": "Lecture de {target}…",
-    "fill": "Remplissage du formulaire dans {target}…"
+    "fill": "Remplissage du formulaire dans {target}…",
+    "switch_app": "Dans {target}"
   },
   "call": {
     "controls": "Commandes de l'appel",

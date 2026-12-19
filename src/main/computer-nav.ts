@@ -142,12 +142,18 @@ export interface NavDeps {
   ownWindow?: () => { title: string; capture: () => Promise<{ jpeg: Buffer; width: number; height: number } | null> } | null;
   /** A browser's tabs (browser-tabs.ts on a Mac, browser-tabs-win32.ts on Windows), where the OS lists them. */
   tabs?: BrowserTabs | null;
+  /** open_app (computer-actions.ts openApp): activates an installed app, or launches it; its sentence back. */
+  openApp?: (name: string) => Promise<string>;
   /** The default web browser's name (Electron's app.getApplicationNameForProtocol), '' when unknown. */
   defaultBrowser?: () => string;
   /** What the call's computer tasks did lately, kept across calls (computer-results.ts), and whose they are. */
   results?: ResultStore | null;
   account?: () => string;
 }
+
+/** How long switch_app waits for the app it brought up to be in front, and how often it looks. */
+export const FRONT_SETTLE_MS = 2_000;
+export const FRONT_POLL_MS = 150;
 
 export const needsAccessibility = (appName: string) => `I need permission to use other apps for you. Tell the person: open System Settings, then Privacy & Security, then Accessibility, turn on ${appName}, and ask again. I've opened that page for them.`;
 export const needsScreen = (appName: string) => `I need permission to see the screen. Tell the person: open System Settings, then Privacy & Security, then Screen & System Audio Recording, turn on ${appName}, then quit and reopen it. I've opened that page for them.`;
@@ -742,6 +748,33 @@ export function createComputerNav(deps: NavDeps) {
     return 'error' in found ? { app: { name: pick, bundle: '' } } : found;
   }
 
+  /* switch_app (ENG-5770 owner retest): `name` matched as open_app matches
+     it, brought to the front (activated, else launched: `open -a` on a Mac
+     also moves to its Space), then waited for until the window list has it
+     in front. {app} once it is; {error, not_front} when it never came. */
+  async function bringToFront(name: string, { settleMs = FRONT_SETTLE_MS, pollMs = FRONT_POLL_MS } = {}): Promise<{ app: { name: string; bundle: string } } | { error: string; not_front?: true }> {
+    if (!deps.supported()) return notHere;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    const found = await resolve(name);
+    if ('error' in found) return found;
+    if ('none' in found) return { error: `I couldn't find an app called ${name} on this computer.` };
+    if ('ambiguous' in found) return { error: `More than one app matches ${name}: ${found.ambiguous.join(', ')}.` };
+    const inFront = async () => {
+      const front = (await layoutOf(computer))?.layout.front;
+      return !!front && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle);
+    };
+    if (await inFront()) return found;
+    const said = deps.openApp ? await deps.openApp(found.app.name).catch(() => '') : '';
+    if (!deps.openApp || /^I couldn't find|^More than one app|didn't open/.test(said)) return { error: said || `${found.app.name} didn't open.`, not_front: true };
+    const until = deps.now() + settleMs;
+    while (deps.now() < until) {
+      await new Promise((r) => { setTimeout(r, pollMs); });
+      if (await inFront()) return found;
+    }
+    return { error: `${found.app.name} didn't come to the front.`, not_front: true };
+  }
+
   /* The app in front, by name, and whether it is this one: for a task that
      follows the person to the app they brought up. No permission asked. */
   async function front(): Promise<{ app: string; own: boolean } | { error: string }> {
@@ -806,7 +839,7 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
-  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, rememberResult, recentResults, devLog, tabs };
+  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, rememberResult, recentResults, devLog, tabs };
 }
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
@@ -856,6 +889,7 @@ export function registerComputerNav(
     if (op === 'resolve_app') return nav.resolve(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
     if (op === 'resolve_browser') return nav.browser();
     if (op === 'front_app') return nav.front();
+    if (op === 'bring_to_front') return nav.bringToFront(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
     if (op === 'remember_result') return nav.rememberResult(given.result);
     if (op === 'recent_results') return nav.recentResults();
     return { error: `There is no operation ${String(op)}.` };

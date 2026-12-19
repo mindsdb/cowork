@@ -14,7 +14,7 @@
 
 import { compactState, createTaskState } from './taskState';
 import { runComputerTask } from './computerNav';
-import { appAsked, forOperator, helpAnswer, isActive, moveToApp, routeIntent, saysNo, spokenValue } from './intent';
+import { appsAsked, forOperator, helpAnswer, isActive, moveToApp, routeIntent, saysNo, spokenValue } from './intent';
 import { createNarrator } from './narrator';
 
 // What a person calls this app (main's computer-actions.ts isOwnApp knows the running app's own names too).
@@ -263,7 +263,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
           return 'Going on with that.';
         };
         // "Go to the web browser": the task moves there and goes on.
-        if (!appAsked(goal)) return answer();
+        if (!appsAsked(goal).length) return answer();
         return moveToApp(waiting, goal, { findApp, log }).then((moved) => (moved ? `Going on in ${moved.app}.` : answer()));
       }
       if (task && isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return 'Already going on with what they said; say nothing more.';

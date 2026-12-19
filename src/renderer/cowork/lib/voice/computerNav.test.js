@@ -930,6 +930,12 @@ describe('look, then act (ENG-5770 owner retest)', () => {
         return { observation: { frame: { seq: 7, jpeg_b64: null }, elements: { app: 'Google Chrome', table_id: 'c7', items }, frontmost: { app: front } }, window_title: 'Contact us', read_ms: 40 };
       }
       if (op === 'front_app') return { app: front, own: false };
+      if (op === 'bring_to_front') {
+        const app = APPS[args.name];
+        if (!app) return { error: `I couldn't find an app called ${args.name} on this computer.` };
+        front = app.name;
+        return { app: { name: app.name, bundle: app.bundle } };
+      }
       if (op === 'act_body') {
         const [command] = args.body.commands;
         if (command.op === 'el_type') typed[command.n] = command.text;
@@ -966,13 +972,14 @@ describe('look, then act (ENG-5770 owner retest)', () => {
     });
     // The key the terminal showed never left masked.
     expect(JSON.stringify(extract.mock.calls)).not.toMatch(/sk-/);
-    // Switch: Chrome to the front, then read there; never back to Terminal, which stayed named in the objective.
-    expect(openApp).toHaveBeenCalledWith('Google Chrome');
+    // Switch: Chrome to the front (and waited for), then read there; never back to Terminal, which stayed named in the objective.
+    expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Google Chrome' });
+    expect(openApp).not.toHaveBeenCalled();
     expect(nav.mock.calls.filter(([op, a]) => op === 'observe' && a.app === 'com.apple.Terminal')).toHaveLength(1);
     // Fill: what it found, typed by name.
     expect(typed).toEqual({ 1: 'Ada Lovelace', 2: 'ada@example.com' });
-    // The widget's lines: reading Terminal, then filling the form in Chrome.
-    expect(doing.slice(0, 2)).toEqual(['read_from Terminal', 'fill Google Chrome']);
+    // The widget's lines: reading Terminal, in Chrome, then filling the form there.
+    expect(doing.slice(0, 3)).toEqual(['read_from Terminal', 'switch_app Google Chrome', 'fill Google Chrome']);
     // Ask before: the send asked, the person said no, nothing was sent.
     expect(nav).toHaveBeenCalledWith('confirm', expect.objectContaining({ target: 'c6' }));
     expect(acts(nav).map(([, a]) => a.body.commands[0].n)).toEqual([1, 2]);
@@ -1033,8 +1040,72 @@ describe('look, then act (ENG-5770 owner retest)', () => {
     t.update((s) => ({ objective: { ...s.objective, inputs: { name: 'Ada Lovelace' } } }));
     const running = runComputerTask(t, { nav, decide, openApp, resolveApp, frames: false, maxSteps: 3, wait: async () => {} });
     await running;
-    expect(openApp).toHaveBeenCalledWith('Google Chrome');
+    expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Google Chrome' });
     expect(nav.mock.calls.filter(([op]) => op === 'observe').map(([, a]) => a.app)).toEqual(['com.apple.Terminal', 'com.google.Chrome', 'com.google.Chrome']);
+    // A main from before bring_to_front: open_app, a moment, and on.
+    const old = desk();
+    const plain = old.nav.getMockImplementation();
+    old.nav.mockImplementation(async (op, args) => (op === 'bring_to_front' ? { error: 'There is no operation bring_to_front.' } : plain(op, args)));
+    const t2 = createTaskState({ text: 'fill the contact form', app: 'Terminal' });
+    const again = [() => { t2.setObjective({ text: '', app: 'Google Chrome', heard: true }); return none(); }, () => call('done')];
+    await runComputerTask(t2, { nav: old.nav, decide: vi.fn(async () => again.shift()()), openApp: old.openApp, resolveApp, frames: false, maxSteps: 3, wait: async () => {} });
+    expect(old.openApp).toHaveBeenCalledWith('Google Chrome');
+  });
+
+  it('Chrome, then Terminal, then Chrome: the step model switches apps (switch_app), and each next step reads the app switched to', async () => {
+    const { nav, openApp } = desk();
+    nav.mockClear();
+    const t = createTaskState({ text: 'copy the order number from my terminal into the Chrome form', app: 'Google Chrome' });
+    const doing = [];
+    t.subscribe((s) => { if (s.doing && doing.at(-1) !== `${s.doing.action} ${s.doing.target}`) doing.push(`${s.doing.action} ${s.doing.target}`); });
+    const answers = [
+      () => call('switch_app', { app: 'Terminal' }),
+      () => none(),
+      () => call('switch_app', { app: 'Chrome' }),
+      () => call('done'),
+    ];
+    const decide = vi.fn(async ({ purpose }) => (purpose === 'voice_step' ? (answers.shift() ?? none)() : none()));
+    const end = await runComputerTask(t, { nav, decide, openApp, resolveApp, frames: false, maxSteps: 6, wait: async () => {} });
+    expect(end.status).toBe('done');
+    // Each switch brought the app up; the reads in between are of it.
+    expect(nav.mock.calls.filter(([op]) => op === 'bring_to_front').map(([, a]) => a.name)).toEqual(['Terminal', 'Chrome']);
+    expect(nav.mock.calls.filter(([op, a]) => op === 'observe' && !a.window).map(([, a]) => a.app)).toEqual(['com.google.Chrome', 'com.apple.Terminal', 'com.apple.Terminal', 'com.google.Chrome']);
+    expect(end.objective.app).toBe('Google Chrome');
+    expect(end.steps.filter((x) => x.action === 'switch_app')).toEqual([
+      expect.objectContaining({ target_label: 'Terminal', result: 'ok' }),
+      expect.objectContaining({ target_label: 'Google Chrome', result: 'ok' }),
+    ]);
+    // The widget said where it went.
+    expect(doing).toEqual(expect.arrayContaining(['switch_app Terminal', 'switch_app Chrome']));
+  });
+
+  it("a switch_app to an app that doesn't come up is a failed step, and the task stays where it was", async () => {
+    const { nav, openApp } = desk();
+    const plain = nav.getMockImplementation();
+    nav.mockImplementation(async (op, args) => (op === 'bring_to_front' ? { error: "Terminal didn't come to the front.", not_front: true } : plain(op, args)));
+    const t = createTaskState({ text: 'fill the contact form', app: 'Google Chrome' });
+    const answers = [() => call('switch_app', { app: 'Terminal' }), () => call('done')];
+    const end = await runComputerTask(t, { nav, decide: vi.fn(async () => answers.shift()()), openApp, resolveApp, frames: false, maxSteps: 3, wait: async () => {} });
+    expect(end.steps[0]).toMatchObject({ action: 'switch_app', target_label: 'Terminal', result: "failed: Terminal didn't come to the front." });
+    expect(end.objective.app).toBe('Google Chrome');
+  });
+
+  it('a terminal with nothing readable from behind comes to the front for the read (owner retest: found nothing)', async () => {
+    const { nav, openApp } = desk();
+    const plain = nav.getMockImplementation();
+    let up = false;
+    nav.mockImplementation(async (op, args) => {
+      if (op === 'bring_to_front') up = args.name === 'Terminal';
+      if (op === 'observe' && args.app === 'com.apple.Terminal' && !up) return { observation: { frame: { seq: 1 }, elements: { app: 'Terminal', table_id: 't0', items: [] }, text: { lines: [] } }, window_title: '' };
+      return plain(op, args);
+    });
+    const extract = vi.fn(async () => ({ found: { name: 'Ada Lovelace', email: 'ada@example.com' }, missing: [], note: '' }));
+    const end = await runComputerTask(reading(), { nav, decide: deciding(), openApp, resolveApp, extract, askBefore: () => ({}), frames: false, wait: async () => {} });
+    const order = nav.mock.calls.filter(([op, a]) => op === 'bring_to_front' || (op === 'observe' && !a.window)).map(([op, a]) => `${op} ${a.name || a.app}`);
+    // Read from behind, nothing; Terminal up, read again; then Chrome back up to act in.
+    expect(order.slice(0, 4)).toEqual(['observe com.apple.Terminal', 'bring_to_front Terminal', 'observe com.apple.Terminal', 'bring_to_front Google Chrome']);
+    expect(extract.mock.calls[0][0].read.lines).toEqual(expect.arrayContaining(['name: Ada Lovelace']));
+    expect(end.steps[0]).toMatchObject({ action: 'read', result: 'found name, email' });
   });
 
   it('follows the person to an app they bring up, when the objective names it', async () => {

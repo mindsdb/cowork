@@ -125,7 +125,8 @@
     "help": "{agent}에게 묻는 중",
     "look": "화면을 보는 중",
     "read_from": "{target} 읽는 중…",
-    "fill": "{target}에서 양식 작성 중…"
+    "fill": "{target}에서 양식 작성 중…",
+    "switch_app": "{target}에서 작업 중"
   },
   "call": {
     "controls": "통화 제어",

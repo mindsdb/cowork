@@ -125,7 +125,8 @@
     "help": "正在询问 {agent}",
     "look": "正在查看你的屏幕",
     "read_from": "正在读取 {target}…",
-    "fill": "正在 {target} 中填写表单…"
+    "fill": "正在 {target} 中填写表单…",
+    "switch_app": "正在 {target} 中"
   },
   "call": {
     "controls": "通话控制",

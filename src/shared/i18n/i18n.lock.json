@@ -107031,6 +107031,40 @@
       "text": "653d64c5eadd"
     }
   },
+  "computer:doing.switch_app": {
+    "de": {
+      "from": "6846c02f7936",
+      "text": "6846c02f7936"
+    },
+    "es": {
+      "from": "6846c02f7936",
+      "text": "b37bdf62a564"
+    },
+    "fr": {
+      "from": "6846c02f7936",
+      "text": "db52d46e7a39"
+    },
+    "it": {
+      "from": "6846c02f7936",
+      "text": "6846c02f7936"
+    },
+    "ja": {
+      "from": "6846c02f7936",
+      "text": "62895b4991a1"
+    },
+    "ko": {
+      "from": "6846c02f7936",
+      "text": "c3ab3c7836df"
+    },
+    "pt-BR": {
+      "from": "6846c02f7936",
+      "text": "e1cda7a2cd60"
+    },
+    "zh-CN": {
+      "from": "6846c02f7936",
+      "text": "f25e46f3ef0a"
+    }
+  },
   "computer:doing.type": {
     "de": {
       "from": "02e6ae691ec5",

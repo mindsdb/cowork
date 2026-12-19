@@ -112,12 +112,13 @@ enum ElementReader {
             let a = n.batch(isTerminal ? terminalWalkAttributes : walkAttributes)
             let role = a.string(kAXRoleAttribute), subrole = a.string(kAXSubroleAttribute)
             if ElementNaming.isSecure(role: role, subrole: subrole) { continue }
-            // The terminal's output: the largest text area on the frame, read after the walk.
+            // The terminal's output: the text area that shows most on the frame, read after the walk.
+            // Its top is far above the screen once it has scrollback: only its visible part is weighed.
             if isTerminal, role == "AXTextArea" {
-                if let f = a.frame, f.width > 1, f.height > 1, mapping.toShot(Double(f.minX), Double(f.minY)) != nil,
-                   let r = mapping.rectToShot(x: Double(f.minX), y: Double(f.minY), w: Double(f.width), h: Double(f.height)),
-                   Double(f.width * f.height) > (terminal?.area ?? 0) {
-                    terminal = (n, a, (r.x, r.y, r.w, r.h), ElementNaming.path(above), Double(f.width * f.height))
+                if let f = a.frame,
+                   let shown = TerminalText.shown(x: Double(f.minX), y: Double(f.minY), w: Double(f.width), h: Double(f.height), on: mapping),
+                   shown.area > (terminal?.area ?? 0) {
+                    terminal = (n, a, shown.rect, ElementNaming.path(above), shown.area)
                 }
                 continue
             }

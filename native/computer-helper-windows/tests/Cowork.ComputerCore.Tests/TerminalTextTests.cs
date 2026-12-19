@@ -61,4 +61,17 @@ public class TerminalTextTests
         Assert.True(read.Cut);
         Assert.False(TerminalText.WithTerminal([], false, null).Cut);
     }
+
+    [Fact]
+    public void AScrolledBackTerminalCountsByWhatShows()
+    {
+        var m = new Mapping(1512, 982, new DisplayGeometry(1, 0, 0, 1512, 982, 1));
+        var shown = TerminalText.Shown(0, -1867, 1510, 2849, m);
+        Assert.NotNull(shown);
+        Assert.Equal(0, shown!.Value.Rect.Y);
+        Assert.Equal(982, shown.Value.Rect.H);
+        Assert.Equal(1510.0 * 982, shown.Value.Area);
+        Assert.Null(TerminalText.Shown(0, -3000, 1510, 2849, m));
+        Assert.Null(TerminalText.Shown(0, 0, 1, 500, m));
+    }
 }

@@ -67,4 +67,15 @@ public static class TerminalText
         if (cut || other?.Cut == true) read.MarkCut();
         return read;
     }
+
+    /// <summary>
+    /// Where a terminal's output area shows on the frame, and how much of it does: its
+    /// visible part. Scrolled back, the control can reach far above the screen, so its
+    /// corner is never on the frame; only what shows counts.
+    /// </summary>
+    public static ((int X, int Y, int W, int H) Rect, double Area)? Shown(double x, double y, double w, double h, Mapping mapping)
+    {
+        if (w <= 1 || h <= 1 || mapping.RectToShot(x, y, w, h) is not { } r) return null;
+        return (r, (double)r.W * r.H);
+    }
 }

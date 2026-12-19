@@ -66,6 +66,15 @@ public enum TerminalText {
     public static func lastLine(_ lines: [String]) -> String? {
         lines.last { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
+
+    /// Where a terminal's output area shows on the frame, and how much of it
+    /// does: its visible part. Scrolled back, the text area is the whole
+    /// buffer, its top far above the screen (owner retest: Terminal's at
+    /// y -1867), so its corner is never on the frame; only what shows counts.
+    public static func shown(x: Double, y: Double, w: Double, h: Double, on mapping: Mapping) -> (rect: (x: Int, y: Int, w: Int, h: Int), area: Double)? {
+        guard w > 1, h > 1, let r = mapping.rectToShot(x: x, y: y, w: w, h: h) else { return nil }
+        return (r, Double(r.w * r.h))
+    }
 }
 
 extension ReadText {

@@ -125,7 +125,8 @@
     "help": "Perguntando a {agent}",
     "look": "Olhando sua tela",
     "read_from": "Lendo {target}…",
-    "fill": "Preenchendo o formulário em {target}…"
+    "fill": "Preenchendo o formulário em {target}…",
+    "switch_app": "Em {target}"
   },
   "call": {
     "controls": "Controles da chamada",

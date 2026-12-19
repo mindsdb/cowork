@@ -135,10 +135,10 @@ static class ElementReader
             // TermControl is a Text control, a console's a Document), read after the walk.
             if (isTerminal && n.TextAvailable && n.ControlType is RoleMap.Text or RoleMap.Document)
             {
-                if (n.Rect is { } tf && tf[2] > 1 && tf[3] > 1 && mapping.ToShot(tf[0], tf[1]) is not null
-                    && mapping.RectToShot(tf[0], tf[1], tf[2], tf[3]) is { } tr && tf[2] * tf[3] > (terminal?.Area ?? 0)
-                    && n.Snapshot() is { } tsnap)
-                    terminal = (n, tsnap, (tr.X, tr.Y, tr.W, tr.H), ElementNaming.Path(above), tf[2] * tf[3]);
+                // Its top may be above the screen once it has scrollback: only its visible part is weighed.
+                if (n.Rect is { } tf && TerminalText.Shown(tf[0], tf[1], tf[2], tf[3], mapping) is { } shown
+                    && shown.Area > (terminal?.Area ?? 0) && n.Snapshot() is { } tsnap)
+                    terminal = (n, tsnap, shown.Rect, ElementNaming.Path(above), shown.Area);
                 continue;
             }
             if (RoleMap.Listed.Contains(role) && n.Rect is { } f && f[2] > 1 && f[3] > 1

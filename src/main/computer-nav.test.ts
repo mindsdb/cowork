@@ -516,6 +516,30 @@ describe('"the browser", the app in front, and what tasks did lately (ENG-5770 o
     expect(await createComputerNav(navDeps({ computer: () => null, apps: { list } }).deps).browser()).toEqual({ none: true });
   });
 
+  it('brings an app to the front (switch_app): matched as open_app matches it, then waited for', async () => {
+    let front = 'Google Chrome';
+    const openApp = vi.fn(async (name: string) => { front = name; return `Opened ${name}.`; });
+    const { deps, ops } = navDeps({ apps: { list }, openApp });
+    ops.windows.mockImplementation(async () => ({ frontmost: { app: front, pid: 20, own: false }, pointer: null, windows: [win(20, front, 'w', 0)] }));
+    const nav = createComputerNav(deps);
+    expect(await nav.bringToFront('terminal', { settleMs: 50, pollMs: 1 })).toEqual({ app: { name: 'Terminal', bundle: 'com.apple.Terminal' } });
+    expect(openApp).toHaveBeenCalledWith('Terminal');
+    // Already in front: nothing is opened.
+    openApp.mockClear();
+    expect(await nav.bringToFront('Terminal', { settleMs: 50, pollMs: 1 })).toMatchObject({ app: { name: 'Terminal' } });
+    expect(openApp).not.toHaveBeenCalled();
+    expect(await nav.bringToFront('Notion', { settleMs: 50, pollMs: 1 })).toEqual({ error: "I couldn't find an app called Notion on this computer." });
+  });
+
+  it("says not_front when the app it opened never comes to the front, or doesn't open", async () => {
+    const { deps, ops } = navDeps({ apps: { list }, openApp: vi.fn(async () => 'Opened Safari.') });
+    ops.windows.mockImplementation(async () => ({ frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null, windows: [win(20, 'Terminal', 'w', 0)] }));
+    expect(await createComputerNav(deps).bringToFront('Safari', { settleMs: 20, pollMs: 1 })).toEqual({ error: "Safari didn't come to the front.", not_front: true });
+    const failing = navDeps({ apps: { list }, openApp: vi.fn(async () => "Safari didn't open.") });
+    failing.ops.windows.mockImplementation(async () => ({ frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null, windows: [] }));
+    expect(await createComputerNav(failing.deps).bringToFront('Safari', { settleMs: 20, pollMs: 1 })).toEqual({ error: "Safari didn't open.", not_front: true });
+  });
+
   it('names the app in front', async () => {
     const { deps, ops } = navDeps();
     ops.windows.mockResolvedValueOnce({ frontmost: { app: 'Google Chrome', pid: 30, own: false }, pointer: null, windows: [win(30, 'Google Chrome', 'Contact us', 0)] });

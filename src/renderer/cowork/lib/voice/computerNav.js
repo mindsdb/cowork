@@ -72,6 +72,8 @@ export const MAX_NONE = 2;
 // An app launched for the task: its window is looked for every APP_POLL_MS, up to APP_READY_MS.
 export const APP_READY_MS = 5_000;
 export const APP_POLL_MS = 500;
+// After open_app brings a running app up (a main without bring_to_front): time for it to be in front.
+export const FRONT_WAIT_MS = 700;
 // step/2 (cowork-server evals/voice_agent/datasets.py): the row carries the
 // observe answer, which the eval cuts with the server's own ranking, and the
 // labelled controls as `candidates` for a person to label against.
@@ -361,6 +363,18 @@ export async function runComputerTask(task, {
   let previous = null;
   let tabsDenied = false;
   const sourceOf = (app) => (/^browser$/i.test(app) ? 'pane' : 'app');
+  /* switch_app and a moved task: main brings the app to the front and waits
+     until it is (bring_to_front); a main from before it, open_app and a moment. */
+  const toFront = async (name) => {
+    const went = await Promise.resolve(nav('bring_to_front', { name })).catch((err) => ({ error: err?.message || 'no answer' }));
+    if (went?.error && /no operation/i.test(went.error)) {
+      if (!openApp) return { error: went.error };
+      await Promise.resolve(openApp(name)).catch(() => '');
+      await wait(FRONT_WAIT_MS);
+      return { app: { name } };
+    }
+    return went || { error: 'no answer' };
+  };
   const halted = () => task.signal.aborted || FINISHED.has(task.get().status);
 
   /* Look, then act: reads `read_first.app` with no act, has /voice/extract
@@ -370,8 +384,18 @@ export async function runComputerTask(task, {
     const named = await targetOf(from);
     if (named.missing) { task.finish('failed', named.missing); return false; }
     task.update({ doing: { action: 'read_from', target: named.name } });
-    const read = await nav('observe', { app: named.target, text: true, fresh: true });
+    let read = await nav('observe', { app: named.target, text: true, fresh: true });
     if (halted()) return false;
+    // Nothing to read: its window may be on another Space or full screen, which
+    // Accessibility can't see from behind (owner retest: Terminal read as no
+    // window at all). It comes to the front for the read; the act's app comes
+    // back to the front after.
+    if (!read?.error && read?.observation && !readLines(read.observation).length && sourceOf(named.target) === 'app') {
+      const went = await toFront(named.name);
+      if (halted()) return false;
+      if (!went?.error) read = await nav('observe', { app: named.target, text: true });
+      if (halted()) return false;
+    }
     if (read?.stopped) { task.finish('stopped', read.error || 'Stopped by the person.'); return false; }
     if (read?.error || !read?.observation) { task.finish('failed', read?.error || `I couldn't read ${named.name}.`); return false; }
     const lines = readLines(read.observation);
@@ -517,7 +541,11 @@ export async function runComputerTask(task, {
       rung = 0;
       plan = null;
       jumpTried = false;
-      if (openApp && sourceOf(app) === 'app') await Promise.resolve(openApp(named.name)).catch(() => '');
+      if (sourceOf(app) === 'app') {
+        task.update({ doing: { action: 'switch_app', target: named.name } });
+        const went = await toFront(named.name);
+        log?.({ step: i + 1, front: went?.error ? 'not_front' : 'ok' });
+      }
       if (halted()) return task.get();
     }
     workedIn = asked;
@@ -690,6 +718,23 @@ export async function runComputerTask(task, {
         return task.finish('failed', String(switched.error));
       }
       task.addStep({ action: 'switch_tab', target_label: chosen.title, result: 'ok', ms });
+      continue;
+    }
+    if (call?.name === 'switch_app') {
+      // The step model's own move (server #1449): that app to the front, and the task's app from here on.
+      const to = String(call.arguments.app || '').trim();
+      task.update({ doing: { action: 'switch_app', target: to } });
+      const went = to ? await toFront(to) : { error: 'Which app?' };
+      if (halted()) return task.get();
+      if (went?.error || !went?.app?.name) {
+        unsure += 1;
+        task.addStep({ action: 'switch_app', target_label: to, result: `failed: ${went?.error || 'no answer'}`, ms });
+        continue;
+      }
+      task.update((s) => ({ objective: { ...s.objective, app: went.app.name } }));
+      // Already in front: the next step reads it there with no second switch.
+      workedIn = went.app.name;
+      task.addStep({ action: 'switch_app', target_label: went.app.name, result: 'ok', ms });
       continue;
     }
     if (call?.name === 'ask_person') return task.finish('blocked', `I need you to take over in ${where}.`);

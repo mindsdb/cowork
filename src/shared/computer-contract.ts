@@ -658,8 +658,9 @@ export interface CallState {
 
 export const CALL_TASK_STATUSES = ['running', 'waiting_confirm', 'waiting_help', 'blocked', 'done', 'failed', 'stopped'] as const;
 // plan, help: the stuck ladder asking Anton (a plan, then a look at the screen).
+// switch_app: the task moved to another app ("In Terminal").
 // read_from, fill: a task that reads one app for what it then types in another ("Reading Terminal…", "Filling the form in Chrome…").
-export const CALL_TASK_ACTIONS = ['read', 'open', 'click', 'type', 'scroll', 'press_key', 'plan', 'help', 'look', 'read_from', 'fill'] as const;
+export const CALL_TASK_ACTIONS = ['read', 'open', 'click', 'type', 'scroll', 'press_key', 'plan', 'help', 'look', 'read_from', 'fill', 'switch_app'] as const;
 
 /**
  * The computer task as the widget shows it: how it stands, what it is doing

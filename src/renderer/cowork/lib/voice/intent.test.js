@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { appAsked, confirmAnswer, helpAnswer, moveToApp, parseInputs, routeIntent, saysNo } from './intent';
+import { appAsked, appsAsked, confirmAnswer, helpAnswer, moveToApp, parseInputs, routeIntent, saysNo } from './intent';
 import { createTaskState } from './taskState';
 
 const call = (name, args = {}, p = 0.95) => ({ tool_calls: [{ id: 'x', name, arguments: args, p }], model: 'jev', ms: 200 });
@@ -217,9 +217,18 @@ describe('moving a task to another app (ENG-5770 owner retest)', () => {
     ['Switch to Chrome', { name: 'Chrome' }],
     ['now in Slack', { name: 'Slack' }],
     ['No, go back to Terminal.', { name: 'Terminal' }],
+    ['Open the Terminal app.', { name: 'Terminal' }],
+    ['open the Slack application', { name: 'Slack' }],
+    ['No, not in Chrome, my terminal on my computer', { name: 'terminal' }],
+    ['not in Chrome but in my terminal', { name: 'terminal' }],
+    ['use my browser', { browser: true }],
   ])('"%s" names an app', (said, asked) => expect(appAsked(said)).toEqual(asked));
 
-  it.each(['go to settings', 'go to the next page', 'what is in the browser?', 'fill the form with the info from the terminal', 'click send', ''])('"%s" names none', (said) => {
+  it.each([
+    'go to settings', 'go to the next page', 'what is in the browser?', 'fill the form with the info from the terminal', 'click send', '',
+    'not in Chrome', "don't use Safari", 'type my name', 'use my email address', 'fill in my details', 'do it on my computer',
+    'copy the order number from my terminal into the Chrome form',
+  ])('"%s" names none', (said) => {
     expect(appAsked(said)).toBeNull();
   });
 
@@ -241,6 +250,36 @@ describe('moving a task to another app (ENG-5770 owner retest)', () => {
     expect(await routeIntent({ utterance: 'To the web browser', task: t }, { decide: vi.fn(), findApp })).toMatchObject({ tool: 'update_objective', app: 'Google Chrome' });
     await expect(waiting).resolves.toBe(true);
     expect(t.get()).toMatchObject({ status: 'running', objective: { app: 'Google Chrome', text: 'fill the contact form with the info from the terminal' } });
+  });
+
+  it('turns from the app named "not" to the one after it: "no, not in Chrome, my terminal" is a move, never help', async () => {
+    expect(appsAsked('No, not in Chrome, my terminal on my computer')).toEqual([{ name: 'terminal' }]);
+    const t = createTaskState({ text: 'open the Terminal app', app: 'Google Chrome' });
+    const waiting = t.waitForHelp("I'm stuck in Google Chrome. Where should I go?");
+    const find = vi.fn(async (asked) => (/^terminal$/i.test(asked.name || '') ? { name: 'Terminal' } : null));
+    const decide = vi.fn();
+    expect(await routeIntent({ utterance: 'No, not in Chrome, my terminal on my computer', task: t }, { decide, findApp: find })).toMatchObject({ tool: 'update_objective', app: 'Terminal' });
+    await expect(waiting).resolves.toBe(true);
+    expect(t.get()).toMatchObject({ status: 'running', objective: { app: 'Terminal', text: 'open the Terminal app' } });
+    expect(t.get().objective.text).not.toMatch(/person's help/);
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it('an amended objective that names another app moves the task there before its next step (owner retest)', async () => {
+    const t = createTaskState({ text: 'fill the contact form', app: 'Google Chrome' });
+    const find = vi.fn(async (asked) => (/^terminal$/i.test(asked.name || '') ? { name: 'Terminal' } : null));
+    const decide = vi.fn()
+      .mockResolvedValueOnce(call('update_objective'))
+      .mockResolvedValueOnce(call('set_objective', { text: 'Open the Terminal app.' }));
+    const routed = await routeIntent({ utterance: 'actually forget the form, I want you to open the terminal app on this mac please', task: t }, { decide, findApp: find });
+    expect(routed.tool).toBe('update_objective');
+    await expect(routed.rewritten).resolves.toBe(true);
+    expect(t.get().objective).toMatchObject({ text: 'Open the Terminal app.', app: 'Terminal' });
+    // Added to: "…, in my terminal".
+    const t2 = createTaskState({ text: 'check the build', app: 'Google Chrome' });
+    const added = await routeIntent({ utterance: 'and do the check with the long command that we ran yesterday, in my terminal', task: t2 }, { decide: vi.fn(async () => call('append_to_objective', { text: 'in my terminal' })), findApp: find });
+    await added.rewritten;
+    expect(t2.get().objective).toMatchObject({ text: 'check the build in my terminal', app: 'Terminal' });
   });
 
   it('leaves the task where it is for an app it is already in, or one this computer lacks', async () => {
