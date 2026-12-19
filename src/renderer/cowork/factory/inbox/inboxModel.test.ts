@@ -6,6 +6,7 @@ import type { RuleItem } from '../asks/types';
 import { agent, ask, DRAFT_PR, fourGroups, KEPT_QUESTION, keptAsk, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
+  namesDroppedItem, parseStartedRows, withReadParts, withStartedRows,
   agentPageAsks, buildEntries, stopKey, canMoveWorkItem, canRemindWorkItem, countUpdates, entrySignature, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
   parseAnswerHistory, parseInboxSnapshot, parseKeptAsk, parseLinearWrite, sideBarGroups,
   terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
@@ -1288,4 +1289,57 @@ it('lets no agent the window is stopping keep a closed item under In progress, a
   const [both] = buildEntries(data);
   expect(both.standing).toBe('in_progress');
   expect(entrySignature(both)).not.toBe(entrySignature(kept));
+});
+
+/* A lean read leaves dropped work items and repositories out (followPart). */
+describe('the parts a lean read leaves out', () => {
+  const repo = { resource_id: 'r1', repo: 'repo-a', base_branch: 'main', branch_created_at: null, tier_key: 'repo-a' };
+  const dropped = workItem(2, { title: 'Dropped', state: 'dropped', closed_reason: 'dropped' });
+
+  it("names a dropped work item an agent's row points at, or one the snapshot doesn't hold, and stays so once it comes", () => {
+    const lean = snapshot({ work_items: [workItem(1)], left_out: ['repositories', 'dropped'] });
+    expect(namesDroppedItem(lean, [agent('a1', workItemUuid(1))])).toBe(false);
+    expect(namesDroppedItem(lean, [agent('a2', workItemUuid(2))])).toBe(true);
+    expect(namesDroppedItem({ ...lean, work_items: [workItem(1), dropped], left_out: ['repositories'] }, [agent('a2', workItemUuid(2))])).toBe(true);
+    expect(namesDroppedItem(lean, [agent('a3', null)])).toBe(false);
+    expect(namesDroppedItem(null, [agent('a2', workItemUuid(2))])).toBe(false);
+  });
+
+  it('gives a held snapshot the parts a later read sent, and keeps its own rows', () => {
+    const held = snapshot({ work_items: [{ ...workItem(1, { title: 'Held title' }), repositories: null }], left_out: ['repositories', 'dropped'] });
+    expect(withReadParts(held, held)).toBe(held);
+    const latest = snapshot({ work_items: [workItem(1, { title: 'New title', repositories: [repo] }), dropped], left_out: [] });
+    const merged = withReadParts(held, latest);
+    expect(merged.left_out).toEqual([]);
+    expect(merged.work_items.map(item => [item.title, item.repositories])).toEqual([['Held title', [repo]], ['Dropped', dropped.repositories]]);
+    expect(withReadParts(held, { ...latest, left_out: ['dropped'] }).work_items.map(item => item.title)).toEqual(['Held title']);
+  });
+});
+
+/* A Start's answer brings its new row before the next read of the state
+   (StartedRows), and a read from before the create keeps it. */
+describe("a Start's rows from its answer", () => {
+  const read = snapshot({ epoch: 7, as_of_seq: 10, work_items: [workItem(1)], open_asks: [ask('a1', { work_item_id: workItemUuid(1) })] });
+  const started = {
+    epoch: 7, as_of_seq: 12, work_items: [{ ...workItem(2, { title: 'Started' }), repositories: null }],
+    open_asks: [ask('a2', { work_item_id: workItemUuid(2) })],
+  };
+
+  it('reads the rows the answer carries', () => {
+    const body = JSON.parse(JSON.stringify(started));
+    const read = parseInboxSnapshot({ epoch: 7, as_of_seq: 12, work_items: body.work_items, open_asks: body.open_asks });
+    expect(parseStartedRows(body)).toEqual({ epoch: 7, as_of_seq: 12, work_items: read.work_items, open_asks: read.open_asks });
+    expect(parseStartedRows(body).work_items.map(item => [item.title, item.repositories])).toEqual([['Started', null]]);
+    expect(() => parseStartedRows({ ...started, epoch: 'seven' })).toThrow();
+  });
+
+  it('joins the rows to a read from before them, once each, and to no read at or past them or of another store', () => {
+    const shown = withStartedRows(read, [started]);
+    expect(shown.work_items.map(item => item.title)).toEqual([workItem(1).title, 'Started']);
+    expect(shown.open_asks.map(row => row.ask_id)).toEqual(['a1', 'a2']);
+    expect(shown.as_of_seq).toBe(10);
+    expect(withStartedRows(shown, [started])).toBe(shown);
+    expect(withStartedRows({ ...read, as_of_seq: 12 }, [started])).toEqual({ ...read, as_of_seq: 12 });
+    expect(withStartedRows({ ...read, epoch: 8 }, [started])).toEqual({ ...read, epoch: 8 });
+  });
 });

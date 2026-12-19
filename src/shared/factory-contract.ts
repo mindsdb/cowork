@@ -34,6 +34,19 @@ export const FACTORY_BACKUP_TEMP_SUFFIX = '.factory-backup.tmp';
 export const FACTORY_SEARCH_PATH = '/api/v1/search/factory';
 export const FACTORY_SEARCH_TYPES = ['work_item', 'agent', 'page', 'message'] as const;
 
+/* Mirrored in cowork-server as FACTORY_STATE_INCLUDES and FactoryStateInclude.
+   `GET /api/v1/factory/state` leaves each part out unless the read names it
+   in a repeated `include` parameter: each work item's `repositories`, which
+   the snapshot then sends as null, and the dropped work items. */
+export const FACTORY_STATE_INCLUDES = ['repositories', 'dropped'] as const;
+export type FactoryStateInclude = typeof FACTORY_STATE_INCLUDES[number];
+
+/* The state route's query for `parts`, sorted and each once: "" for none. */
+export function factoryStateQuery(parts: Iterable<FactoryStateInclude>): string {
+  const query = [...new Set(parts)].sort().map(part => 'include=' + part).join('&');
+  return query ? '?' + query : '';
+}
+
 /* Mirrored in cowork-server's cowork/factory/repository_memory_routes.py.
    Memories reads every repository fact and each saved project lesson here,
    each with its source, and removes one fact or lesson through the second
@@ -4634,6 +4647,9 @@ export const TODO_NOTE_REFUSALS = [
 ] as const;
 export type TodoNoteRefusal = (typeof TODO_NOTE_REFUSALS)[number];
 
+/* The Start box's answer (cowork-server's FactoryStartAnswer) carries
+   `started` too, the new work item's row, which createStartWorkItem hands to
+   the window's stores (parseStartedRows) and the receipt leaves out. */
 export interface FactoryStartReceipt {
   readonly id: string;
   readonly proposal_ask_id: string;

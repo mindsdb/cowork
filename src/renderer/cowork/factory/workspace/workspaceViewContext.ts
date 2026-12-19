@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /* The key of the workspace view a component renders in, or null outside the
    workspace. A view reads it to mark itself, such as a page edit that holds
@@ -26,4 +26,27 @@ export function useHeldWhileHidden<T>(value: T): T {
   const [held, setHeld] = useState(value);
   if (shown && !Object.is(held, value)) setHeld(value);
   return shown ? value : held;
+}
+
+/* Calls `onEvent` for each event `subscribe` delivers while the view shows.
+   A kept view that doesn't show only notes that events came, and calls
+   `onEvent` once when it shows again, so its reads never wait in the
+   sidecar beside the reads of the view on screen. */
+export function useEventsWhileShown(subscribe: (listener: () => void) => () => void, onEvent: () => void): void {
+  const shown = useContext(WorkspaceViewShownContext);
+  const shownNow = useRef(shown);
+  const handler = useRef(onEvent);
+  const missed = useRef(false);
+  useLayoutEffect(() => {
+    handler.current = onEvent;
+    shownNow.current = shown;
+    if (shown && missed.current) {
+      missed.current = false;
+      onEvent();
+    }
+  }, [shown, onEvent]);
+  useEffect(() => subscribe(() => {
+    if (shownNow.current) handler.current();
+    else missed.current = true;
+  }), [subscribe]);
 }

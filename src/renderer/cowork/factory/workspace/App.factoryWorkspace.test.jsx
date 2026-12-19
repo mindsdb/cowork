@@ -60,7 +60,7 @@ vi.mock('../../api', async (importOriginal) => ({
   ...(await importOriginal()),
   authFetch: vi.fn(async (url) => {
     const path = String(url);
-    if (path.endsWith('/factory/state')) return answer(spies.inboxState);
+    if (path.split('?')[0].endsWith('/factory/state')) return answer(spies.inboxState);
     if (path.endsWith('/security/events')) return answer({ events: [] });
     const coordinator = path.match(/\/factory\/coordinator\?project_id=([^&]+)/);
     if (coordinator) {
@@ -797,7 +797,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
         restoring = true;
         return answer({ results: [restored] });
       }
-      if (committed && path.endsWith('/factory/state')) return (restoring ? restoredRead : changedRead).then(answer);
+      if (committed && path.split('?')[0].endsWith('/factory/state')) return (restoring ? restoredRead : changedRead).then(answer);
       return normalRead(url, options);
     }, async () => {
       render(<App />);
@@ -948,7 +948,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
     const itemId = spies.inboxState.work_items[0].id;
     await authFetch.withImplementation(async (url, options) => {
       const path = new URL(url, 'http://localhost').pathname;
-      if (holdRead && path.endsWith('/factory/state')) {
+      if (holdRead && path.split('?')[0].endsWith('/factory/state')) {
         holdRead = false;
         const read = answer(spies.inboxState);
         return new Promise(resolve => { releaseRead = () => resolve(read); });
@@ -1753,7 +1753,7 @@ describe('the Factory connection', () => {
     let finishRead;
     const freshRead = new Promise(resolve => { finishRead = resolve; });
     await authFetch.withImplementation((url, ...args) =>
-      String(url).endsWith('/factory/state') ? freshRead.then(answer) : normalRead(url, ...args), async () => {
+      String(url).split('?')[0].endsWith('/factory/state') ? freshRead.then(answer) : normalRead(url, ...args), async () => {
       await act(async () => { streams[1].onopen(); });
       expect(footerNotice).toBeVisible();
       expect(listNotice).toBeVisible();
@@ -1812,7 +1812,7 @@ describe('the Factory connection', () => {
       expect(sidebar.getByText('Signed out of Cowork. Sign in to see your work items.')).toBeVisible();
 
       /* Signing in reads again at once, and a later drop says Reconnecting as before. */
-      const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state')).length;
+      const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).split('?')[0].endsWith('/factory/state')).length;
       const readsBefore = reads();
       await act(async () => { account.push('signed_in'); });
       await waitFor(() => expect(reads()).toBeGreaterThan(readsBefore));

@@ -76,7 +76,7 @@ it('reads no saved file as no panes restored', async () => {
 it('holds the restore toast while the saved layout loads, then counts its panes and the terminal tabs once', async () => {
   const reply = pending<Read>();
   host.read.mockReturnValue(reply.promise);
-  const inbox = { load: { snapshot: { work_items: [{ id: '12' }] }, stale: false, failed: false, loading: false } } as FactoryInbox;
+  const inbox = { load: { snapshot: { work_items: [{ id: '12' }], left_out: [] }, stale: false, failed: false, loading: false } } as FactoryInbox;
   const { result } = renderHook(() => {
     const panes = useWorkspacePanes('first');
     const restore = useWorkspaceRestore({ enabled: true, scopeKey: 'first', layout: panes.layout, replaceLayout: panes.replaceLayout });
