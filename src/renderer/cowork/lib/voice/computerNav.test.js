@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   APP_POLL_MS, APP_READY_MS, CONFIRM_TIMEOUT_S, MAX_NONE, MAX_STEPS, READS, STEP_FORMAT, TAB_BROWSER, confirmQuestion, confirmStep, foundInputs, itemFor, missingQuestion, needsConfirmation,
-  objectiveNames, readLines, readResult, readText, recordedObserve, runComputerTask, stepState, stepTabs, tabAsked, withText,
+  objectiveNames, readLines, readsAgain, readResult, readText, recordedObserve, runComputerTask, stepState, stepTabs, tabAsked, withText,
 } from './computerNav';
 import { createTaskState } from './taskState';
 import { routeIntent } from './intent';
@@ -285,7 +285,8 @@ describe('runComputerTask', () => {
     expect(say).toHaveBeenCalledWith('Let me open Clock.');
     expect(say).toHaveBeenCalledTimes(1);
     expect(openApp).toHaveBeenCalledWith('Clock');
-    expect(nav.mock.calls.filter(([op]) => op === 'observe').map(([, a]) => a.app)).toEqual(['com.apple.clock', 'com.apple.clock', 'com.apple.clock']);
+    // Not open twice, then its window, then once more until the read settles (just launched).
+    expect(nav.mock.calls.filter(([op]) => op === 'observe').map(([, a]) => a.app)).toEqual(['com.apple.clock', 'com.apple.clock', 'com.apple.clock', 'com.apple.clock']);
     expect(final.status).toBe('done');
   });
 
@@ -821,7 +822,8 @@ describe('browser tabs (ENG-5770 owner retest)', () => {
 
 describe('go to a place through the quick switcher (owner retest)', () => {
   const slack = (items, title) => ({
-    observation: { frame: { seq: 1, jpeg_b64: null }, elements: { app: 'Slack', table_id: `t-${title}`, items }, frontmost: { app: 'Slack' } },
+    // A line of text: a Slack that has built its tree (a thin one is read again, readsAgain).
+    observation: { frame: { seq: 1, jpeg_b64: null }, elements: { app: 'Slack', table_id: `t-${title}`, items, text: { lines: [{ text: 'Slack', path: 'window' }], cut: false } }, frontmost: { app: 'Slack' } },
     window_title: title, read_ms: 30,
   });
   const SIDEBAR = [{ n: 58, role: 'row', name: 'mindshub_daily_stats', enabled: true }];
@@ -1042,7 +1044,8 @@ describe('look, then act (ENG-5770 owner retest)', () => {
     const running = runComputerTask(t, { nav, decide, openApp, resolveApp, frames: false, maxSteps: 3, wait: async () => {} });
     await running;
     expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Google Chrome' });
-    expect(nav.mock.calls.filter(([op]) => op === 'observe').map(([, a]) => a.app)).toEqual(['com.apple.Terminal', 'com.google.Chrome', 'com.google.Chrome']);
+    // Chrome, just switched to, is read twice before the step (it settles: two reads alike).
+    expect(nav.mock.calls.filter(([op]) => op === 'observe').map(([, a]) => a.app)).toEqual(['com.apple.Terminal', 'com.google.Chrome', 'com.google.Chrome', 'com.google.Chrome']);
     // A main from before bring_to_front: open_app, a moment, and on.
     const old = desk();
     const plain = old.nav.getMockImplementation();
@@ -1070,7 +1073,7 @@ describe('look, then act (ENG-5770 owner retest)', () => {
     expect(end.status).toBe('done');
     // Each switch brought the app up; the reads in between are of it.
     expect(nav.mock.calls.filter(([op]) => op === 'bring_to_front').map(([, a]) => a.name)).toEqual(['Terminal', 'Chrome']);
-    expect(nav.mock.calls.filter(([op, a]) => op === 'observe' && !a.window).map(([, a]) => a.app)).toEqual(['com.google.Chrome', 'com.apple.Terminal', 'com.apple.Terminal', 'com.google.Chrome']);
+    expect(nav.mock.calls.filter(([op, a]) => op === 'observe' && !a.window).map(([, a]) => a.app)).toEqual(['com.google.Chrome', 'com.apple.Terminal', 'com.apple.Terminal', 'com.google.Chrome', 'com.google.Chrome']);
     expect(end.objective.app).toBe('Google Chrome');
     expect(end.steps.filter((x) => x.action === 'switch_app')).toEqual([
       expect.objectContaining({ target_label: 'Terminal', result: 'ok' }),
@@ -1114,6 +1117,46 @@ describe('look, then act (ENG-5770 owner retest)', () => {
     states.length = 0;
     await runComputerTask(createTaskState({ text: 'fill the form', app: 'Google Chrome' }), { nav, decide: vi.fn(async ({ state }) => { states.push(state); return call('done'); }), openApp, resolveApp, frames: false, maxSteps: 1, wait: async () => {} });
     expect(states[0]).not.toHaveProperty('apps');
+  });
+
+  it('reads an app just switched to until it settles: Chrome thin at first, then its page (owner retest)', async () => {
+    const { nav, openApp } = desk();
+    const plain = nav.getMockImplementation();
+    // Chrome right after coming up: fewer elements and no text, then all of it, then the same again.
+    const counts = [2, 4, 7, 7];
+    let chromeReads = 0;
+    nav.mockImplementation(async (op, args) => {
+      if (op === 'observe' && args.app === 'com.google.Chrome' && !args.window) {
+        const k = counts[Math.min(chromeReads, counts.length - 1)];
+        chromeReads += 1;
+        const shown = await plain(op, args);
+        return { ...shown, observation: { ...shown.observation, elements: { ...shown.observation.elements, items: shown.observation.elements.items.slice(0, k) } } };
+      }
+      return plain(op, args);
+    });
+    const t = createTaskState({ text: 'fill the contact form', app: 'Terminal' });
+    const states = [];
+    const answers = [() => call('switch_app', { app: 'Chrome' }), () => call('done')];
+    const end = await runComputerTask(t, { nav, decide: vi.fn(async ({ purpose, state }) => { if (purpose === 'voice_step') states.push(state); return answers.shift()(); }), openApp, resolveApp, frames: false, maxSteps: 3, wait: async () => {} });
+    expect(end.status).toBe('done');
+    // Four reads: 2, 4, 7 and 7 elements; the step after the switch decided on the settled one.
+    expect(chromeReads).toBe(4);
+    expect(states[1].observe.elements.items).toHaveLength(7);
+  });
+
+  it('readsAgain: thin Chromium or Electron reads, and a read right after a switch until two alike or it has text', () => {
+    const obs = (app, items, lines = 0) => ({ elements: { app, items: Array.from({ length: items }, (_, n) => ({ n })), text: { lines: Array.from({ length: lines }, () => ({ text: 'x' })) } } });
+    // Slack from behind: 3 elements, no text (Electron builds its tree late).
+    expect(readsAgain(obs('Slack', 3), null)).toBe(true);
+    expect(readsAgain(obs('Slack', 150, 54), null)).toBe(false);
+    // Few elements in an app that isn't Chromium or Electron is what it is.
+    expect(readsAgain(obs('Calculator', 2), null)).toBe(false);
+    // Just switched: until two reads alike, or it shows text.
+    expect(readsAgain(obs('Notes', 0), null, { switched: true })).toBe(true);
+    expect(readsAgain(obs('Notes', 26), { items: 20, lines: 0 }, { switched: true })).toBe(true);
+    expect(readsAgain(obs('Notes', 26), { items: 26, lines: 0 }, { switched: true })).toBe(false);
+    expect(readsAgain(obs('Google Chrome', 74, 12), null, { switched: true })).toBe(false);
+    expect(readsAgain(obs('Google Chrome', 62), null, { switched: false })).toBe(false);
   });
 
   it("a switch_app to an app that doesn't come up is a failed step, and the task stays where it was", async () => {

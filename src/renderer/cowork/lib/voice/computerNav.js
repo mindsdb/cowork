@@ -256,6 +256,32 @@ export function stepState(state, observe, plan = null) {
 const elementsOnly = (observe) => ({ ...observe, frame: observe?.frame ? { ...observe.frame, jpeg_b64: null } : null });
 
 const itemsOf = (observe) => observe?.elements?.items || [];
+
+/* Reading until it settles (ENG-5770 owner retest). Right after a switch an app
+   reads thin: Chrome 300 ms after coming up showed 62 elements and no lines
+   (107 and 22 from behind), Slack 3 elements until a few seconds in front
+   (Electron builds its tree only once asked), Notes nothing. */
+export const SETTLE_EVERY_MS = 250;
+export const SETTLE_TRIES = 8;
+// A Chromium or Electron app this thin is still building its tree, switched to or not.
+export const THIN_ITEMS = 3;
+export const LAZY_TREE_APPS = /\b(?:google chrome|chrome|chromium|microsoft edge|msedge|brave|arc|opera|vivaldi|slack|discord|visual studio code|cursor|notion|figma|microsoft teams|teams|whatsapp|signal|obsidian|spotify|postman|linear|claude|chatgpt|1password|electron)\b/i;
+const countsOf = (observe) => ({ items: itemsOf(observe).length, lines: (observe?.elements?.text?.lines || []).length });
+const thin = (c, app) => c.items <= THIN_ITEMS && c.lines === 0 && LAZY_TREE_APPS.test(String(app || ''));
+
+/**
+ * Whether a read needs another: right after a switch (`switched`) until two
+ * reads in a row show as many elements and lines, or it shows text; a thin
+ * read of a Chromium or Electron app (THIN_ITEMS or fewer elements, no text)
+ * until it isn't. `before` is the
+ * read before this one, null for the first.
+ */
+export function readsAgain(observe, before, { switched = false } = {}) {
+  const now = countsOf(observe);
+  if (thin(now, observe?.elements?.app)) return true;
+  if (!switched || now.lines > 0) return false;
+  return !before || now.items !== before.items || now.lines !== before.lines;
+}
 // The quick switcher's waits: for it to open, for its list to follow the name, for the place to show.
 export const JUMP_OPEN_MS = 600;
 export const JUMP_TYPE_MS = 800;
@@ -365,6 +391,30 @@ export async function runComputerTask(task, {
   let previous = null;
   let tabsDenied = false;
   const sourceOf = (app) => (/^browser$/i.test(app) ? 'pane' : 'app');
+  /* Every read of the app goes through here: `args` as nav's observe takes them,
+     read again every SETTLE_EVERY_MS (SETTLE_TRIES at most) while readsAgain
+     says so; `switched` right after the app came to the front. A read with an
+     error or a stop ends it; the last good read is the answer. */
+  const readApp = async (args, { switched = false } = {}) => settle(await nav('observe', args), args, { switched });
+  const settle = async (first, args, { switched = false } = {}) => {
+    let read = first;
+    let before = null;
+    for (let tries = 0; tries < SETTLE_TRIES; tries += 1) {
+      if (!read?.observation || read.error || read.stopped || !readsAgain(read.observation, before, { switched })) break;
+      before = countsOf(read.observation);
+      await wait(SETTLE_EVERY_MS);
+      if (halted()) break;
+      // A stop from before was cleared by the first read: never again.
+      const again = { ...args };
+      delete again.fresh;
+      const next = await nav('observe', again);
+      if (next?.stopped) return next;
+      if (!next?.observation || next.error) break;
+      read = next;
+    }
+    if (read !== first) log?.({ settled: countsOf(read.observation) });
+    return read;
+  };
   /* The apps to offer switch_app: running first, then installed, by the names
      open_app uses (main's apps op). Names only, STEP_APPS_MAX at most; [] when
      main has none to give. */
@@ -394,7 +444,7 @@ export async function runComputerTask(task, {
     const named = await targetOf(from);
     if (named.missing) { task.finish('failed', named.missing); return false; }
     task.update({ doing: { action: 'read_from', target: named.name } });
-    let read = await nav('observe', { app: named.target, text: true, fresh: true });
+    let read = await readApp({ app: named.target, text: true, fresh: true });
     if (halted()) return false;
     // Nothing to read: its window may be on another Space or full screen, which
     // Accessibility can't see from behind (owner retest: Terminal read as no
@@ -403,7 +453,7 @@ export async function runComputerTask(task, {
     if (!read?.error && read?.observation && !readLines(read.observation).length && sourceOf(named.target) === 'app') {
       const went = await toFront(named.name);
       if (halted()) return false;
-      if (!went?.error) read = await nav('observe', { app: named.target, text: true });
+      if (!went?.error) read = await readApp({ app: named.target, text: true }, { switched: true });
       if (halted()) return false;
     }
     if (read?.stopped) { task.finish('stopped', read.error || 'Stopped by the person.'); return false; }
@@ -479,6 +529,7 @@ export async function runComputerTask(task, {
       task.addStep({ action, target_label: label, result: done?.error ? `failed: ${done.error}` : 'ok' });
       return done;
     };
+    // The switcher's own polls: each look is one read, never settled (the loop below waits on it).
     const look = async () => (halted() ? null : nav('observe', { app, text: true }));
     const before = itemsOf(read.observation);
     const titleBefore = read.window_title || '';
@@ -524,6 +575,8 @@ export async function runComputerTask(task, {
   let workedIn = first?.app ? String(first.app) : null;
   // voice_step's `apps`: null until read for this task, and after a switch.
   let stepApps = null;
+  // The app came to the front since the last read: the next one reads until it settles.
+  let switched = false;
 
   for (let i = 0; i < maxSteps; i += 1) {
     if (halted()) return task.get();
@@ -557,6 +610,7 @@ export async function runComputerTask(task, {
         task.update({ doing: { action: 'switch_app', target: named.name } });
         const went = await toFront(named.name);
         stepApps = null;
+        switched = true;
         log?.({ step: i + 1, front: went?.error ? 'not_front' : 'ok' });
       }
       if (halted()) return task.get();
@@ -568,7 +622,9 @@ export async function runComputerTask(task, {
     // The task's first read clears a stop from before it; every later one ends the task on the person's stop.
     // `text`: what the windows say, for a task that reads (and for the decision's done).
     // After a read first, that read was the task's first: a stop since then stands.
-    let read = await nav('observe', { app, text: true, ...(i === 0 && !first?.app ? { fresh: true } : {}) });
+    const reading = { app, text: true, ...(i === 0 && !first?.app ? { fresh: true } : {}) };
+    let read = await readApp(reading, { switched });
+    switched = false;
     // Not running: launch it, say so once, and wait for its window (never "isn't open").
     if (read?.error && app && openApp && !opened && /isn't open/.test(read.error)) {
       opened = true;
@@ -583,6 +639,8 @@ export async function runComputerTask(task, {
         if (halted()) return task.get();
         read = await nav('observe', { app, text: true });
       } while (read?.error && /isn't open/.test(read.error) && now() < until);
+      // Just launched: its window fills in after it shows.
+      read = await settle(read, { app, text: true }, { switched: true });
     }
     if (halted()) return task.get();
     if (read?.stopped) return task.finish('stopped', read.error || 'Stopped by the person.');
@@ -752,6 +810,7 @@ export async function runComputerTask(task, {
       // Already in front: the next step reads it there with no second switch.
       workedIn = went.app.name;
       stepApps = null;
+      switched = true;
       task.addStep({ action: 'switch_app', target_label: went.app.name, result: 'ok', ms });
       continue;
     }

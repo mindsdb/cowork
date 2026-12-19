@@ -35,7 +35,7 @@ import type { ComputerOps } from './computer-bridge';
 import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
 import { isBrowserApp, tabsSummary, type BrowserTabs } from './browser-tabs';
 import type { ResultStore } from './computer-results';
-import { lookTarget, ownWindowShows, screenLayout, withOwnName, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
+import { lookTarget, ownWindowShows, runningApps, screenLayout, withOwnName, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
 export const MAX_LABEL_CHARS = 120;
@@ -155,8 +155,8 @@ export interface NavDeps {
 export const STEP_APPS_MAX = 40;
 
 /** How long switch_app waits for the app it brought up to be in front, and how often it looks. */
-export const FRONT_SETTLE_MS = 2_000;
-export const FRONT_POLL_MS = 150;
+export const FRONT_SETTLE_MS = 3_000;
+export const FRONT_POLL_MS = 100;
 
 export const needsAccessibility = (appName: string) => `I need permission to use other apps for you. Tell the person: open System Settings, then Privacy & Security, then Accessibility, turn on ${appName}, and ask again. I've opened that page for them.`;
 export const needsScreen = (appName: string) => `I need permission to see the screen. Tell the person: open System Settings, then Privacy & Security, then Screen & System Audio Recording, turn on ${appName}, then quit and reopen it. I've opened that page for them.`;
@@ -228,7 +228,10 @@ export interface ScreenContext {
   url?: string;
   /** A browser in front whose tabs were read this session: its front window's tab titles (at most 15), and the one shown. */
   tabs?: { titles: string[]; active: string };
+  /** The apps that run, wherever their windows are (another Space, full screen): names only, front first, at most 25. */
+  running?: string[];
 }
+export const SCREEN_RUNNING_APPS = 25;
 export const SCREEN_SUMMARY_ITEMS = 20;
 const SCREEN_LABEL_CHARS = 80;
 // A browser's address field: its value is the page's address.
@@ -637,7 +640,9 @@ export function createComputerNav(deps: NavDeps) {
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
     const seen = await layoutOf(computer);
-    const around = seen ? { visible: seen.layout.visible, displays: seen.layout.displays } : {};
+    // What runs, wherever it is ("what's open"): names only, this app never.
+    const running = runningApps(seen?.raw).slice(0, SCREEN_RUNNING_APPS);
+    const around = seen ? { visible: seen.layout.visible, displays: seen.layout.displays, ...(running.length ? { running } : {}) } : {};
     const front = seen?.layout.front ?? null;
     // This app is in front: it describes itself from its own state.
     if (front?.own) {
@@ -734,8 +739,8 @@ export function createComputerNav(deps: NavDeps) {
     if (!running) return { apps: names.slice(0, most) };
     const computer = deps.supported() ? deps.computer() : null;
     const seen = computer ? await layoutOf(computer) : null;
-    const front = seen?.read.frontmost && !seen.read.frontmost.own ? [seen.read.frontmost.app] : [];
-    const open = [...front, ...(seen?.read.windows ?? []).filter((w) => !w.own).map((w) => w.app)].map((app) => {
+    // The front app, those on screen, then those running elsewhere (another Space, full screen).
+    const open = runningApps(seen?.raw).map((app) => {
       const found = resolveApp(app, installed, deps.appMatch);
       return 'app' in found ? found.app.name : app;
     });
@@ -786,9 +791,13 @@ export function createComputerNav(deps: NavDeps) {
     if ('error' in found) return found;
     if ('none' in found) return { error: `I couldn't find an app called ${name} on this computer.` };
     if ('ambiguous' in found) return { error: `More than one app matches ${name}: ${found.ambiguous.join(', ')}.` };
+    // In front: the helper's front app, or the topmost window on screen being the app's.
     const inFront = async () => {
-      const front = (await layoutOf(computer))?.layout.front;
-      return !!front && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle);
+      const seen = await layoutOf(computer);
+      const front = seen?.layout.front;
+      if (front && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle)) return true;
+      const top = seen?.read.windows.find((w) => !w.own);
+      return !!top && seen?.read.windows[0] === top && namesSameApp(found.app.name, top.app, found.app.bundle);
     };
     if (await inFront()) return found;
     const said = deps.openApp ? await deps.openApp(found.app.name).catch(() => '') : '';

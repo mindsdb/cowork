@@ -18,6 +18,8 @@ import {
 } from './computer-nav';
 import type { PageSnapshot } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
+import { runningApps } from './computer-screen';
+import WINDOWS_SAMPLE from './__fixtures__/computer-contract/windows.json';
 import type { ComputerOps } from './computer-bridge';
 import { readFileSync } from 'fs';
 import * as path from 'path';
@@ -540,6 +542,43 @@ describe('"the browser", the app in front, and what tasks did lately (ENG-5770 o
     expect(await nav.bringToFront('Terminal', { settleMs: 50, pollMs: 1 })).toMatchObject({ app: { name: 'Terminal' } });
     expect(openApp).not.toHaveBeenCalled();
     expect(await nav.bringToFront('Notion', { settleMs: 50, pollMs: 1 })).toEqual({ error: "I couldn't find an app called Notion on this computer." });
+  });
+
+  it("says what runs on other Spaces in the screen context (\"what's open\"): names only, this app never", async () => {
+    const { deps, ops } = navDeps({ apps: { list } });
+    ops.windows.mockImplementation(async () => ({
+      frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null, windows: [win(20, 'Terminal', 'zsh', 0)],
+      running: [{ app: 'Terminal', pid: 20 }, { app: 'Slack', pid: 41 }, { app: 'Notes', pid: 42 }],
+    }));
+    ops.observe.mockResolvedValue({ elements: { app: 'Terminal', items: [] } } as never);
+    expect((await createComputerNav(deps).screen()).screen?.running).toEqual(['Terminal', 'Slack', 'Notes']);
+  });
+
+  it('counts the app as in front once its window is topmost, though the helper still names the app before (a stale front)', async () => {
+    let opened = false;
+    const openApp = vi.fn(async () => { opened = true; return 'Opened Safari.'; });
+    const { deps, ops } = navDeps({ apps: { list }, openApp });
+    // Owner retest: Notes in front within 80 ms, the helper's frontmost still the app before for seconds.
+    ops.windows.mockImplementation(async () => ({
+      frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null,
+      windows: opened ? [win(40, 'Safari', 'w', 0), win(20, 'Terminal', 'w', 0)] : [win(20, 'Terminal', 'w', 0)],
+    }));
+    expect(await createComputerNav(deps).bringToFront('Safari', { settleMs: 50, pollMs: 1 })).toEqual({ app: { name: 'Safari', bundle: 'com.apple.Safari' } });
+  });
+
+  it('reads the contract sample of windows (v1.7): running apps from other Spaces, in order', () => {
+    expect(runningApps(WINDOWS_SAMPLE as never)).toEqual(['Terminal', 'Google Chrome', 'Slack', 'Notes']);
+  });
+
+  it('lists apps running on other Spaces before the installed ones (the helper\'s running, v1.7)', async () => {
+    const { deps, ops } = navDeps({ apps: { list } });
+    // One app on this Space; Safari and Chrome on others, or full screen.
+    ops.windows.mockImplementation(async () => ({
+      frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null, windows: [win(20, 'Terminal', 'w', 0)],
+      running: [{ app: 'Terminal', pid: 20 }, { app: 'Safari', pid: 40 }, { app: 'Cowork', pid: 7 }, { app: 'Google Chrome', pid: 30 }],
+    }));
+    const nav = createComputerNav({ ...deps, appName: 'Cowork' });
+    expect(await nav.apps({ running: true, most: 3 })).toEqual({ apps: ['Terminal', 'Safari', 'Google Chrome'] });
   });
 
   it("says not_front when the app it opened never comes to the front, or doesn't open", async () => {

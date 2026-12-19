@@ -30,10 +30,32 @@ export interface HelperWindow {
   height: number;
 }
 
+/** A regular app that runs, wherever its windows are (contract v1.7 `windows.running`). */
+export interface HelperRunningApp {
+  app: string;
+  bundle?: string;
+  pid: number;
+  hidden?: boolean;
+}
+
 export interface HelperWindows {
   frontmost: { app: string; pid: number; own: boolean } | null;
   pointer: { x: number; y: number } | null;
   windows: HelperWindow[];
+  /** v1.7: every regular app that runs, front first, then those on screen, then the rest (other Spaces, full screen). A helper before it: absent. */
+  running?: HelperRunningApp[];
+}
+
+/** The names of the apps that run, this app never: the front one, those with a window on screen, then the rest. */
+export function runningApps(read: HelperWindows | null | undefined): string[] {
+  if (!read) return [];
+  const names = [
+    read.frontmost && !read.frontmost.own ? read.frontmost.app : '',
+    ...(read.windows || []).filter((w) => !w.own).map((w) => w.app),
+    ...(Array.isArray(read.running) ? read.running : []).map((a) => String(a?.app || '')),
+  ];
+  const seen = new Set<string>();
+  return names.map((n) => String(n || '').trim()).filter((n) => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase()));
 }
 
 export interface DisplayBounds {

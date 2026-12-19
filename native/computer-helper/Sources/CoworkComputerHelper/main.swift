@@ -187,10 +187,15 @@ final class Helper: @unchecked Sendable {
         let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let front = Apps.frontmost
         let pointer = CGEvent(source: nil)?.location
+        let shown = WindowStack.appWindows(info)
         return [
             "frontmost": front.map { ["app": $0.localizedName ?? "", "bundle": $0.bundleIdentifier ?? "", "pid": $0.processIdentifier, "own": ownerPids.contains($0.processIdentifier)] }.orNull,
             "pointer": pointer.map { ["x": Double($0.x), "y": Double($0.y)] }.orNull,
-            "windows": WindowStack.appWindows(info).map { w in
+            // v1.7: every regular app that runs, wherever its windows are (another Space, full screen).
+            "running": Apps.running(front: front, onScreen: shown.map(\.pid), excluding: ownerPids).map { a in
+                ["app": a.localizedName ?? "", "bundle": a.bundleIdentifier ?? "", "pid": a.processIdentifier, "hidden": a.isHidden] as [String: Any]
+            },
+            "windows": shown.map { w in
                 ["pid": w.pid, "app": w.app, "title": w.title, "own": ownerPids.contains(w.pid),
                  "x": Double(w.bounds.minX), "y": Double(w.bounds.minY), "width": Double(w.bounds.width), "height": Double(w.bounds.height)] as [String: Any]
             },

@@ -726,4 +726,14 @@ public class WindowStackTests
         Assert.Equal(20, WindowStack.FrontmostOther(windows, new HashSet<int> { 10 }));
         Assert.Null(WindowStack.FrontmostOther(windows, new HashSet<int> { 10, 20 }));
     }
+
+    [Fact]
+    public void RunningAppsOnOtherDesktopsComeAfterTheOnesShown()
+    {
+        static ListedWindow W(int pid, bool cloaked = false, bool minimized = false, bool tool = false) =>
+            new(pid, "", "", 0, 0, minimized ? 0 : 800, minimized ? 0 : 600, true, cloaked, minimized, tool, false, false);
+        var windows = new[] { W(20), W(40), W(50, cloaked: true), W(60, minimized: true), W(70, tool: true), W(7) };
+        Assert.Equal([30, 20, 40, 50, 60], WindowStack.RunningPids(30, windows, new HashSet<int> { 7 }));
+        Assert.Equal([20, 40, 50, 60], WindowStack.RunningPids(7, windows, new HashSet<int> { 7 }));
+    }
 }

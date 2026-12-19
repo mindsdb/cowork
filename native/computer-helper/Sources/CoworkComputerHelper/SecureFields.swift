@@ -140,7 +140,7 @@ final class SecureFieldMask: @unchecked Sendable {
         }
         let (apps, prompt) = Self.visibleApps(on: display, excluding: excluded)
         if prompt { return .hold("password_field_unbounded") }
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let front = Apps.frontmost?.processIdentifier
         var scans: [MaskScan] = []
         var alive = Set<pid_t>()
         for a in apps {

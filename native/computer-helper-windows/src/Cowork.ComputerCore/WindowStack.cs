@@ -40,4 +40,24 @@ public static class WindowStack
     /// <summary>The frontmost app that isn't one of `excluded`: the topmost normal window's owner.</summary>
     public static int? FrontmostOther(IEnumerable<ListedWindow> windows, IReadOnlySet<int> excluded) =>
         windows.Where(IsAppWindow).Select(w => (int?)w.Pid).FirstOrDefault(pid => pid is { } p && !excluded.Contains(p));
+
+    /// <summary>An app's own top-level window wherever it is: on another virtual desktop
+    /// (cloaked) or minimised included. Its app runs (contract v1.7 `windows.running`).</summary>
+    public static bool IsRunningAppWindow(ListedWindow w) =>
+        w.Visible && (w.AppWindow || (!w.ToolWindow && !w.Owned));
+
+    /// <summary>
+    /// The apps that run, as pids, each once and none `excluded`: the front one first, then
+    /// those with a window shown (front to back), then those with one elsewhere (another
+    /// virtual desktop, minimised). ENG-5770 owner retest: only shown windows counted.
+    /// </summary>
+    public static List<int> RunningPids(int? front, IEnumerable<ListedWindow> windows, IReadOnlySet<int> excluded)
+    {
+        var listed = windows.ToList();
+        var order = (front is { } f ? new[] { f } : [])
+            .Concat(listed.Where(IsAppWindow).Select(w => w.Pid))
+            .Concat(listed.Where(IsRunningAppWindow).Select(w => w.Pid));
+        var seen = new HashSet<int>(excluded);
+        return order.Where(seen.Add).ToList();
+    }
 }

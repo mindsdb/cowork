@@ -210,7 +210,10 @@ sealed class Helper
     {
         var front = Apps.Frontmost();
         var pointer = Displays.Pointer();
-        var listed = WindowStack.AppWindows(Apps.TopLevel().Select(w => w.Listed));
+        var top = Apps.TopLevel().Select(w => w.Listed).ToList();
+        var listed = WindowStack.AppWindows(top);
+        // v1.7: every app with a window of its own, wherever it is (another virtual desktop, minimised).
+        var running = WindowStack.RunningPids(front?.Pid, top, ownerPids).Select(Apps.Info).ToList();
         return new()
         {
             ["frontmost"] = front is null ? null : new Dictionary<string, object?>
@@ -218,6 +221,10 @@ sealed class Helper
                 ["app"] = front.Name, ["bundle"] = front.Bundle, ["pid"] = front.Pid, ["own"] = ownerPids.Contains(front.Pid),
             },
             ["pointer"] = pointer is { } q ? new Dictionary<string, object?> { ["x"] = q.X, ["y"] = q.Y } : null,
+            ["running"] = running.Select(a => new Dictionary<string, object?>
+            {
+                ["app"] = a.Name, ["bundle"] = a.Bundle, ["pid"] = a.Pid, ["hidden"] = false,
+            }).ToList(),
             ["windows"] = listed.Select(w => new Dictionary<string, object?>
             {
                 ["pid"] = w.Pid, ["app"] = w.App, ["title"] = w.Title, ["own"] = ownerPids.Contains(w.Pid),
