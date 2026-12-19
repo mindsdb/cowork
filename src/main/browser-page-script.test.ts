@@ -123,6 +123,33 @@ describe('the isolated-world page read', () => {
     expect(pageWorld(document, world, { kind: 'slider', id: 999 })).toEqual({ ok: false, reason: 'not_found' });
   });
 
+  it('marks a slider handle with a second handle beside it, and not one stacked under another slider', () => {
+    // Radix (Skyscanner): each handle in its own wrapper, both in one root; Kayak: both handles side by side.
+    document.body.innerHTML = `
+      <span id="radix"><span></span>
+        <span><span role="slider" tabindex="0" aria-label="Minimum layover" aria-valuenow="0" aria-valuemin="0" aria-valuemax="2100"></span></span>
+        <span><span role="slider" tabindex="0" aria-label="Maximum layover" aria-valuenow="2100" aria-valuemin="0" aria-valuemax="2100"></span></span>
+      </span>
+      <span><span role="slider" tabindex="0" aria-label="Take-off 1" aria-valuenow="0" aria-valuemin="0" aria-valuemax="30"></span><span role="slider" tabindex="0" aria-label="Take-off 2" aria-valuenow="30" aria-valuemin="0" aria-valuemax="30"></span></span>
+      <div><div><span role="slider" tabindex="0" aria-label="Price" aria-valuenow="5" aria-valuemin="0" aria-valuemax="10"></span></div>
+        <div><span role="slider" tabindex="0" aria-label="Duration" aria-valuenow="5" aria-valuemin="0" aria-valuemax="10"></span></div></div>`;
+    const at = (name: string, x: number, y: number) => place(document.querySelector(`[aria-label="${name}"]`)!, x, y, 20, 20);
+    at('Minimum layover', 10, 100);
+    at('Maximum layover', 200, 100);
+    at('Take-off 1', 10, 200);
+    at('Take-off 2', 200, 200);
+    at('Price', 10, 300);
+    at('Duration', 10, 360);
+    const world = freshWorld();
+    const byName = Object.fromEntries(snapshot(world).elements.map((e) => [e.name, e]));
+    const slider = (name: string) => pageWorld(document, world, { kind: 'slider', id: byName[name].id });
+    expect(slider('Maximum layover')).toMatchObject({ ok: true, now: 2100, paired: true });
+    expect(slider('Minimum layover')).toMatchObject({ paired: true });
+    expect(slider('Take-off 2')).toMatchObject({ paired: true });
+    expect(slider('Price')).not.toHaveProperty('paired');
+    expect(slider('Duration')).not.toHaveProperty('paired');
+  });
+
   it('marks the element the focus is on, and only that one', () => {
     document.body.innerHTML = SIGN_IN;
     layout();

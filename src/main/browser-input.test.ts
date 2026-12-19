@@ -526,14 +526,18 @@ describe('runStep', () => {
   });
 
   describe('a slider', () => {
-    type Slider = { now: number; min: number; max: number; step: number; page?: number; reversed?: boolean; stuck?: boolean };
+    type Slider = { now: number; min: number; max: number; step: number; page?: number; reversed?: boolean; stuck?: boolean; paired?: boolean };
     /* A slider that moves with the keys the step sends, as Kayak's layover filter does. */
     const sliding = (start: Slider) => {
       const { dbg, page, stepHost } = host();
       const pressed = () => events(dbg.sent, 'Input.dispatchKeyEvent').filter((e) => e.type === 'rawKeyDown' || e.type === 'keyDown').map((e) => String(e.key));
       page.slider = vi.fn(async (): Promise<SliderReading> => {
         let now = start.now;
+        let other = false;
         for (const key of start.stuck ? [] : pressed()) {
+          // A range slider's Home or End takes its first or last handle, and the later keys with it.
+          if (start.paired && (key === 'Home' || key === 'End')) other = true;
+          if (other) continue;
           const step = start.reversed ? -start.step : start.step;
           const moves: Record<string, number> = {
             ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step,
@@ -543,10 +547,22 @@ describe('runStep', () => {
           else if (key === 'End') now = start.max;
           else now = Math.min(Math.max(now + (moves[key] ?? 0), start.min), start.max);
         }
-        return { ok: true, now, min: start.min, max: start.max, text: `${now} min` };
+        return { ok: true, now, min: start.min, max: start.max, text: `${now} min`, ...(start.paired ? { paired: true as const } : {}) };
       });
       return { dbg, page, stepHost, pressed };
     };
+
+    it('moves the handle it was given on a slider with a second handle, without Home or End', async () => {
+      // Skyscanner's layover range: the maximum handle at 2100 of 0–2100, asked for 180.
+      const { stepHost, page, pressed } = sliding({ now: 2100, min: 0, max: 2100, step: 30, page: 300, paired: true });
+      await runStep(stepHost, step({ action: 'select', element: 205, value: '180' }));
+      expect(pressed()).not.toContain('Home');
+      expect(await page.slider(205)).toMatchObject({ now: 180 });
+      const high = sliding({ now: 0, min: 0, max: 100, step: 1, page: 10, paired: true });
+      await runStep(high.stepHost, step({ action: 'select', element: 204, value: '95' }));
+      expect(high.pressed()).not.toContain('End');
+      expect(await high.page.slider(204)).toMatchObject({ now: 95 });
+    });
 
     it('moves to a number on its scale: to the nearer edge, by pages while far, then by arrows', async () => {
       const { page, stepHost, pressed } = sliding({ now: 1420, min: 0, max: 1420, step: 10, page: 140 });

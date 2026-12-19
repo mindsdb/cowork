@@ -200,9 +200,10 @@ export type TypingTarget =
   | { ok: false; reason: 'not_found' | 'secret' | 'not_text' | 'unfocusable' }
   | { ok: false; reason: 'focus_elsewhere'; id: number };
 
-/** A slider's place on its own scale and what the site says it shows. */
+/** A slider's place on its own scale and what the site says it shows.
+    `paired`: another handle of the same slider sits beside it (a range). */
 export type SliderReading =
-  | { ok: true; now: number; min: number; max: number; text: string }
+  | { ok: true; now: number; min: number; max: number; text: string; paired?: true }
   | { ok: false; reason: 'not_found' | 'not_slider' | 'no_scale' | 'disabled' };
 
 /** An element focused for a key press. A secret one is left alone when the key edits text. */
@@ -473,6 +474,23 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const scale = { now: read('value', NaN), min: read('min', 0), max: read('max', 100) };
     if (![scale.now, scale.min, scale.max].every(Number.isFinite)) return null;
     return { ...scale, text: clean(el.getAttribute('aria-valuetext'), MAX_VALUE_CHARS) || String(scale.now) };
+  };
+
+  /* Whether another handle of the same slider sits beside `el`: within two
+     parents and on the same line along the slider, as a range slider's two
+     handles are. A slider stacked under it is on another line. */
+  const hasSecondHandle = (el: Element): boolean => {
+    const vertical = el.getAttribute('aria-orientation') === 'vertical';
+    const box = el.getBoundingClientRect();
+    const across = (b: DOMRect): number => (vertical ? b.left + b.width / 2 : b.top + b.height / 2);
+    const reach = Math.max(vertical ? box.width : box.height, 1) / 2;
+    let around = el.parentElement;
+    for (let depth = 0; around && depth < 2; depth += 1, around = around.parentElement) {
+      for (const other of Array.from(around.querySelectorAll('[role="slider"], input[type="range"]'))) {
+        if (other !== el && Math.abs(across(other.getBoundingClientRect()) - across(box)) <= reach) return true;
+      }
+    }
+    return false;
   };
 
   const describe = (el: Element, id: number, role: string, offscreen: boolean): Record<string, unknown> => {
@@ -1445,7 +1463,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const slider = sliderOf(el);
       if (!slider) return { ok: false, reason: roleOf(el) === 'slider' ? 'no_scale' : 'not_slider' };
       if (isDisabled(el)) return { ok: false, reason: 'disabled' };
-      return { ok: true, ...slider };
+      return hasSecondHandle(el) ? { ok: true, ...slider, paired: true } : { ok: true, ...slider };
     }
     case 'markFields': {
       const el = world.ids.get(request.id);
