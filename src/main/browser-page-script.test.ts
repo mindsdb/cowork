@@ -123,7 +123,7 @@ describe('the isolated-world page read', () => {
     expect(pageWorld(document, world, { kind: 'slider', id: 999 })).toEqual({ ok: false, reason: 'not_found' });
   });
 
-  it('marks a slider handle with a second handle beside it, and not one stacked under another slider', () => {
+  it('marks a slider handle with a second handle beside it on its scale, and not another slider nearby or a native input', () => {
     // Radix (Skyscanner): each handle in its own wrapper, both in one root; Kayak: both handles side by side.
     document.body.innerHTML = `
       <span id="radix"><span></span>
@@ -132,7 +132,10 @@ describe('the isolated-world page read', () => {
       </span>
       <span><span role="slider" tabindex="0" aria-label="Take-off 1" aria-valuenow="0" aria-valuemin="0" aria-valuemax="30"></span><span role="slider" tabindex="0" aria-label="Take-off 2" aria-valuenow="30" aria-valuemin="0" aria-valuemax="30"></span></span>
       <div><div><span role="slider" tabindex="0" aria-label="Price" aria-valuenow="5" aria-valuemin="0" aria-valuemax="10"></span></div>
-        <div><span role="slider" tabindex="0" aria-label="Duration" aria-valuenow="5" aria-valuemin="0" aria-valuemax="10"></span></div></div>`;
+        <div><span role="slider" tabindex="0" aria-label="Duration" aria-valuenow="5" aria-valuemin="0" aria-valuemax="10"></span></div></div>
+      <div><span><span role="slider" tabindex="0" aria-label="Outbound take-off" aria-valuenow="0" aria-valuemin="0" aria-valuemax="1439"></span></span>
+        <span><span role="slider" tabindex="0" aria-label="Return take-off" aria-valuenow="0" aria-valuemin="0" aria-valuemax="1440"></span></span></div>
+      <span><input type="range" aria-label="From" min="0" max="100" value="10"><input type="range" aria-label="To" min="0" max="100" value="90"></span>`;
     const at = (name: string, x: number, y: number) => place(document.querySelector(`[aria-label="${name}"]`)!, x, y, 20, 20);
     at('Minimum layover', 10, 100);
     at('Maximum layover', 200, 100);
@@ -140,6 +143,10 @@ describe('the isolated-world page read', () => {
     at('Take-off 2', 200, 200);
     at('Price', 10, 300);
     at('Duration', 10, 360);
+    at('Outbound take-off', 10, 420);
+    at('Return take-off', 400, 420);
+    at('From', 10, 480);
+    at('To', 200, 480);
     const world = freshWorld();
     const byName = Object.fromEntries(snapshot(world).elements.map((e) => [e.name, e]));
     const slider = (name: string) => pageWorld(document, world, { kind: 'slider', id: byName[name].id });
@@ -148,6 +155,10 @@ describe('the isolated-world page read', () => {
     expect(slider('Take-off 2')).toMatchObject({ paired: true });
     expect(slider('Price')).not.toHaveProperty('paired');
     expect(slider('Duration')).not.toHaveProperty('paired');
+    // Two single sliders side by side on other scales; a native pair, whose Home moves the focused input.
+    expect(slider('Outbound take-off')).not.toHaveProperty('paired');
+    expect(slider('To')).toMatchObject({ ok: true, now: 90 });
+    expect(slider('To')).not.toHaveProperty('paired');
   });
 
   it('marks the element the focus is on, and only that one', () => {

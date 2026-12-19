@@ -477,9 +477,11 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   };
 
   /* Whether another handle of the same slider sits beside `el`: within two
-     parents and on the same line along the slider, as a range slider's two
-     handles are. A slider stacked under it is on another line. */
-  const hasSecondHandle = (el: Element): boolean => {
+     parents, on the same line along the slider and on the same scale, as a
+     range slider's two handles are. A slider stacked under it is on another
+     line. A native range input moves itself on every key, so it has none. */
+  const hasSecondHandle = (el: Element, scale: { min: number; max: number }): boolean => {
+    if (tagOf(el) === 'input') return false;
     const vertical = el.getAttribute('aria-orientation') === 'vertical';
     const box = el.getBoundingClientRect();
     const across = (b: DOMRect): number => (vertical ? b.left + b.width / 2 : b.top + b.height / 2);
@@ -487,7 +489,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     let around = el.parentElement;
     for (let depth = 0; around && depth < 2; depth += 1, around = around.parentElement) {
       for (const other of Array.from(around.querySelectorAll('[role="slider"], input[type="range"]'))) {
-        if (other !== el && Math.abs(across(other.getBoundingClientRect()) - across(box)) <= reach) return true;
+        if (other === el || Math.abs(across(other.getBoundingClientRect()) - across(box)) > reach) continue;
+        const its = sliderOf(other);
+        if (its && its.min === scale.min && its.max === scale.max) return true;
       }
     }
     return false;
@@ -1463,7 +1467,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const slider = sliderOf(el);
       if (!slider) return { ok: false, reason: roleOf(el) === 'slider' ? 'no_scale' : 'not_slider' };
       if (isDisabled(el)) return { ok: false, reason: 'disabled' };
-      return hasSecondHandle(el) ? { ok: true, ...slider, paired: true } : { ok: true, ...slider };
+      return hasSecondHandle(el, slider) ? { ok: true, ...slider, paired: true } : { ok: true, ...slider };
     }
     case 'markFields': {
       const el = world.ids.get(request.id);
