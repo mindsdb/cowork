@@ -2,7 +2,7 @@ import { authFetch } from '../../api';
 import { factoryRouteUrl } from '../factoryRead';
 import {
   FACTORY_ASSERTION_REQUIRED, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_START_PREFILL_PATH, FACTORY_WORK_ITEMS_PATH, NO_COORDINATOR, PR_FIX_REFUSALS, START_REFUSALS as UPDATE_PAGE_REFUSALS, TODO_NOTE_REFUSALS,
-  type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type PrFixRefusal, type StartHarness, type StartOwnPicks,
+  type FactoryStartAnswer, type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type PrFixRefusal, type StartHarness, type StartOwnPicks,
   type StartPrefill, type StartRefusal as UpdatePageRefusal, type TodoNoteRefusal, type TodoRefusal, type WorkKind,
 } from '../../../../shared/factory-contract';
 import { sharedTranslator } from '../../../lib/i18n';
@@ -204,13 +204,14 @@ export async function createStartWorkItem(body: FactoryStartRequest, signal: Abo
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
   });
   if (!response.ok) throw createRefusal(response.status, await response.text(), project, body.work_item_id !== undefined);
-  const result = await response.json().catch(() => null);
+  const result: Partial<FactoryStartAnswer> | null = await response.json().catch(() => null);
   if (!result || typeof result.id !== 'string' || !result.id
     || typeof result.proposal_ask_id !== 'string' || !result.proposal_ask_id
-    || !Number.isSafeInteger(result.last_seq) || result.last_seq < 0) throw new StartRequestError(t('startBox.createFailed'));
-  /* An older sidecar's answer brings no row, and a row this window can't
-     read waits for the next read of the state: the work item exists either way. */
-  if (result.started !== undefined) {
+    || typeof result.last_seq !== 'number' || !Number.isSafeInteger(result.last_seq) || result.last_seq < 0) throw new StartRequestError(t('startBox.createFailed'));
+  /* An older sidecar's answer brings no row, a sidecar that couldn't read the
+     row sends null, and a row this window can't read waits for the next read
+     of the state: the work item exists either way. */
+  if (result.started != null) {
     try {
       showStartedRows(parseStartedRows(result.started));
     } catch (error) {

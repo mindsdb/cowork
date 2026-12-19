@@ -310,7 +310,8 @@ export function WorkItemsList({ inbox, notice, projectName = () => undefined, re
         <BaseTabs.Panel value={tab} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {load.stale && <StaleBar size="list">{staleLine(t, load, i18n.language, LIST_STALE)}</StaleBar>}
           {shown === 0 && children}
-          <CollectionState loading={load.loading} total={itemCounts.all + (requests?.total ?? 0)} shown={shown} skeleton="group"
+          {/* The Dropped and All pills wait for the read with the dropped items, so they neither say "none" nor draw part of the list. */}
+          <CollectionState loading={load.loading || (droppedLeftOut && (tab === 'dropped' || tab === 'all'))} total={itemCounts.all + (requests?.total ?? 0)} shown={shown} skeleton="group"
             onClear={chips.length > 0 ? clear : undefined} clearLabel={t('filters.clear')}
             noMatchTitle={chips.length > 0 ? t('filters.noMatch') : t('load.noneInTab', { tab: t(TAB_KEYS[tab]) })}
             empty={{ icon: Ico.list(20), title: t('load.empty'), description: t('load.emptyDescription') }}>

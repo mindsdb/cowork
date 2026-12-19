@@ -346,7 +346,7 @@ import {
   type FactorySkillLayers, type SkillLayer, type SkillLayerAnswer, type SkillLayerState, type SkillLayerUnavailable,
   type SkillLayerWinner, type SkillSourceUpdate, type SkillSourceUpdateRefusal, type WorkKind,
   CARD_CHANGED, DRAFT_PR_AGENTS, DRAFT_PR_MISSING, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
-  type DraftPr, type WorkItemChangeRefusal, parsePlanRestart, FACTORY_STATE_INCLUDES,
+  type DraftPr, type WorkItemChangeRefusal, parsePlanRestart, FACTORY_STATE_INCLUDES, type FactoryStartAnswer,
   WORK_ITEM_ORIGIN_ADDED_BY, type SnapshotWorkItemOrigin, type WorkItemOrigin,
 } from './factory-contract';
 import {
@@ -374,7 +374,7 @@ import { parseWorkItemCloseCheck, transitionConfirmation } from '../renderer/cow
 import { sourceTranslator } from './i18n/translate';
 import {
   AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, parseLinearWrite,
-  stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type InboxWorkItem, type LineArgs, type SessionCost, type TodayTotals,
+  parseStartedRows, stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type InboxWorkItem, type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot, workItem } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import type { WorkItemRepository } from '../renderer/cowork/factory/workItems';
@@ -563,6 +563,36 @@ describe('the factory contract with the sidecar', () => {
       '  "nullable": not SnapshotWorkItem.model_fields["repositories"].is_required() or "None" in str(SnapshotWorkItem.model_fields["repositories"].annotation)}))',
     ].join('\n')], { encoding: 'utf8' });
     expect(JSON.parse(output)).toEqual({ includes: [...FACTORY_STATE_INCLUDES], included: true, nullable: true });
+  }, 30_000);
+
+  /* The Start box's answer carries the new work item's row (`started`), which
+     the window reads with parseStartedRows, or null when the sidecar couldn't
+     read it. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads the paired sidecar's Start answer and its started rows", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.ask_records import OpenAsk',
+      'from cowork.factory.schemas import FactoryStartedRows, SnapshotWorkItem',
+      'from cowork.factory.start_box import FactoryStartAnswer',
+      'at = "2026-12-14T12:00:00Z"',
+      'card = OpenAsk(ask_id="plan", kind="plan_review", session_id="build", project_id="p1", source="hook",',
+      '    agent_name="Build", summary="ExitPlanMode", work_item_id="w1", harness="claude_code",',
+      '    estimate_text=None, repeatedly_asking=False, repeatedly_asking_until=None,',
+      '    queue_blocked=False, answerable_in=["inbox", "tab"], opened_at=at)',
+      'item = SnapshotWorkItem(id="w1", title="Retry the sync job", project_id="p1", owner_user_id="owner",',
+      '    state="draft", created_at=at, updated_at=at, changed_seq=3, takes_linear_ticket=False, start_sign_off=None,',
+      '    repositories=None)',
+      'rows = FactoryStartedRows(epoch=1, as_of_seq=3, work_items=[item], open_asks=[card])',
+      'print(json.dumps([json.loads(FactoryStartAnswer(id="w1", proposal_ask_id="plan", last_seq=3, started=started).model_dump_json())',
+      '    for started in (rows, None)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [answer, unread] = JSON.parse(output) as FactoryStartAnswer[];
+    expect([answer.id, answer.proposal_ask_id, answer.last_seq]).toEqual(['w1', 'plan', 3]);
+    const started = parseStartedRows(answer.started);
+    expect([started.epoch, started.as_of_seq]).toEqual([1, 3]);
+    expect(started.work_items.map(item => [item.id, item.repositories])).toEqual([['w1', null]]);
+    expect(started.open_asks.map(row => row.ask_id)).toEqual(['plan']);
+    expect(unread.started).toBeNull();
   }, 30_000);
 
   it('reads a lean snapshot: null repositories, and the parts its read left out', () => {
@@ -1896,7 +1926,7 @@ describe('the factory launch contract with the sidecar', () => {
       '    queue_blocked=False, answerable_in=["inbox", "tab"], opened_at=at)',
       'done = SnapshotWorkItem(id="closed", title="Retry the sync job", project_id="p1", owner_user_id="owner",',
       '    state="done", closed_reason="done", took_hours=4.5, first_estimate_high_hours=4,',
-      '    created_at=at, updated_at=at, changed_seq=2, takes_linear_ticket=False, start_sign_off=None)',
+      '    created_at=at, updated_at=at, changed_seq=2, takes_linear_ticket=False, start_sign_off=None, repositories=[])',
       'print(FactoryState(as_of_seq=2, epoch=1, open_asks=[card], work_items=[done], today=TodayTotals(since=at)).model_dump_json())',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     const state = parseInboxSnapshot(JSON.parse(output));
@@ -2040,7 +2070,10 @@ describe('the factory launch contract with the sidecar', () => {
       'import json',
       'from cowork.factory.schemas import FactoryState',
       'schema = FactoryState.model_json_schema(mode="serialization")',
-      'def rows(field): return schema["$defs"][field["items"]["$ref"].removeprefix("#/$defs/")]',
+      '# A nullable list (the lean state\'s repositories) puts its array in an anyOf beside null.',
+      'def rows(field):',
+      '    field = next((branch for branch in field.get("anyOf", [field]) if branch.get("type") == "array"), field)',
+      '    return schema["$defs"][field["items"]["$ref"].removeprefix("#/$defs/")]',
       'checkout = rows(rows(schema["properties"]["work_items"])["properties"]["repositories"])',
       'print(json.dumps(checkout["properties"].get("tier_key")))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });

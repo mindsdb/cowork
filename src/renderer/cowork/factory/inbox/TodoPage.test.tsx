@@ -523,6 +523,18 @@ describe("a to-do's page", () => {
     expect(screen.queryByText('Loading the Inbox…')).toBeNull();
   });
 
+  /* A newer read that left the dropped items out can't say the to-do is gone,
+     so the page waits for the read with them, which says so. */
+  it('waits on a newer read that left the dropped items out, and says the to-do is missing once one with them lacks it', () => {
+    sidecar();
+    const view = render(<Page state={snapshot({ work_items: [] })} />);
+    view.rerender(<Page state={{ ...snapshot({ work_items: [], as_of_seq: 41 }), left_out: ['dropped'] }} />);
+    expect(screen.getByText('Loading the Inbox…')).toBeVisible();
+    expect(screen.queryByText('This to-do isn’t in the Inbox.')).toBeNull();
+    view.rerender(<Page state={snapshot({ work_items: [], as_of_seq: 42 })} />);
+    expect(screen.getByText('This to-do isn’t in the Inbox.')).toBeVisible();
+  });
+
   it('keeps the to-do it last loaded under the Reconnecting line while the connection is lost', async () => {
     sidecar();
     const view = render(<Page state={withTodo()} load={{ stale: true, live: false, syncedAt: Date.parse('2026-12-04T11:41:00Z') }} />);

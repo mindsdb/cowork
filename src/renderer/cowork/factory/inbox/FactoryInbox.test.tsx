@@ -1709,7 +1709,67 @@ describe('Work items and the work item page', () => {
     await userEvent.click(main.getByRole('tab', { name: /^Open/ }));
     const sidebar = screen.getByRole('navigation', { name: 'Test sidebar' });
     await userEvent.click(await within(sidebar).findByRole('button', { name: /A asks/ }));
-    await waitFor(() => expect(asked().at(-1)).toBe('repositories'));
+    /* The page asks for the dropped items too, so a drop from elsewhere keeps it on its item. */
+    await waitFor(() => expect(asked().at(-1)).toBe('dropped+repositories'));
+  });
+
+  /* The pointer over Work items holds the list, and a read the Dropped pill
+     asks for still brings its rows into the held list (withReadParts). */
+  it('shows the dropped items a read brings while the pointer holds the list', async () => {
+    state = withClosed();
+    serveLeanState();
+    render(<Window />);
+    await openStream();
+    const main = within(screen.getByRole('main'));
+    await waitFor(() => expect(main.getAllByRole('tab').map(tab => tab.textContent)).toContain('Open 4'));
+    fireEvent.pointerEnter(screen.getByTestId('factory-work-items'));
+    await userEvent.click(main.getByRole('tab', { name: /^Dropped/ }));
+    expect(await main.findByText('F dropped')).toBeVisible();
+    expect(main.getByRole('tab', { name: /^Dropped/ })).toHaveTextContent('Dropped or combined 1');
+  });
+
+  /* Until the read with the dropped items lands, the Dropped pill shows it
+     loads: the lean list it holds has none of them. */
+  it('shows the Dropped pill loading, not empty, until the read with the dropped items lands', async () => {
+    state = withClosed();
+    serveLeanState();
+    const lean = vi.mocked(authFetch).getMockImplementation()!;
+    let land!: () => void;
+    const held = new Promise<void>(resolve => { land = resolve; });
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (new URL(String(url)).searchParams.getAll('include').includes('dropped')) await held;
+      return lean(url, init);
+    });
+    render(<Window />);
+    await openStream();
+    const main = within(screen.getByRole('main'));
+    await userEvent.click(await main.findByRole('tab', { name: /^Dropped/ }));
+    await waitFor(() => expect(asked().at(-1)).toBe('dropped'));
+    expect(main.queryByText(/^No work items in/)).toBeNull();
+    expect(main.getByLabelText(/loading/i)).toHaveAttribute('aria-busy', 'true');
+    land();
+    expect(await main.findByText('F dropped')).toBeVisible();
+  });
+
+  /* A drop the page didn't make, from another window or an agent, leaves the
+     page on its item, now dropped, instead of a blank "Loading" page. */
+  it('keeps a work item page on its item when a drop from elsewhere lands', async () => {
+    state = fourGroups();
+    serveLeanState();
+    render(<Window />);
+    await openStream();
+    const sidebar = screen.getByRole('navigation', { name: 'Test sidebar' });
+    await userEvent.click(await within(sidebar).findByRole('button', { name: /A asks/ }));
+    const main = within(screen.getByRole('main'));
+    await waitFor(() => expect(asked().at(-1)).toBe('dropped+repositories'));
+    const heading = await main.findByRole('heading', { name: 'A asks' });
+    const dropped = fourGroups();
+    dropped.work_items[0] = { ...dropped.work_items[0], state: 'dropped', closed_reason: 'dropped' };
+    dropped.as_of_seq = 41;
+    await frame(dropped, 'work_item.updated', { work_item_id: dropped.work_items[0].id });
+    await waitFor(() => expect(asked().length).toBeGreaterThan(1));
+    expect(main.queryByText(/Loading the Inbox/)).toBeNull();
+    expect(heading).toBeInTheDocument();
   });
 
   it('opens on Open again when Inbox is clicked while another tab shows', async () => {

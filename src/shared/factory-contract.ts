@@ -4657,15 +4657,21 @@ export const TODO_NOTE_REFUSALS = [
 ] as const;
 export type TodoNoteRefusal = (typeof TODO_NOTE_REFUSALS)[number];
 
-/* The Start box's answer (cowork-server's FactoryStartAnswer) carries
-   `started` too, the new work item's row, which createStartWorkItem hands to
-   the window's stores (parseStartedRows) and the receipt leaves out. */
 export interface FactoryStartReceipt {
   readonly id: string;
   readonly proposal_ask_id: string;
   /* The seq of the create's last event, which the window posts as the new
      work item's read point, so its own opening never marks it New. */
   readonly last_seq: number;
+}
+
+/* The Start box's answer (cowork-server's FactoryStartAnswer): the receipt
+   and `started`, the new work item's row and its open asks as the lean state
+   carries them, which createStartWorkItem hands to the window's stores
+   (parseStartedRows, which reads it) and the receipt leaves out. `started`
+   is null when the sidecar couldn't read the row. */
+export interface FactoryStartAnswer extends FactoryStartReceipt {
+  readonly started: unknown;
 }
 
 /* The answer to a next-agent ask, mirrored as FactoryProposalAnswer in
