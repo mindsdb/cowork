@@ -24,7 +24,7 @@ vi.mock('../../../platform/host', () => ({
 }));
 vi.mock('../../api', () => ({ fetchComputerStatus: vi.fn() }));
 
-import ComputerSettingsSection, { ComputerHelperNotBuilt, RECHECK_MS, allReady } from './ComputerSettingsSection';
+import ComputerSettingsSection, { ComputerHelperNotBuilt, PermissionState, RECHECK_MS, allReady } from './ComputerSettingsSection';
 import { getAskBefore, resetAskBeforeForTests } from '../../lib/voice/computerAskPrefs';
 import { host } from '../../../platform/host';
 import { fetchComputerStatus } from '../../api';
@@ -172,6 +172,20 @@ describe('Settings > Computer control', () => {
       expect(await screen.findAllByText('Allowed')).toHaveLength(3);
       expect(screen.getByText('Ready')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Check again' })).not.toBeInTheDocument();
+    });
+
+    it('keeps one status column: the refresh slot is kept on an allowed row, and the spinner is drawn at full strength, not as a disabled button', () => {
+      const { rerender } = render(<PermissionState ok okLabel="Allowed" notLabel="Not allowed" />);
+      // The slot is there with nothing in it, so the next column lines up with the other rows.
+      expect(screen.getByTestId('permission-state').children).toHaveLength(2);
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      rerender(<PermissionState ok={false} okLabel="Allowed" notLabel="Not allowed" rechecking onCheckAgain={vi.fn()} />);
+      const spinning = screen.getByRole('status', { name: 'Checking…' });
+      expect(spinning.closest('button')).toBeNull();
+      expect(spinning.className).toContain('text-ink-3');
+      expect(screen.queryByRole('button', { name: 'Check again' })).not.toBeInTheDocument();
+      rerender(<PermissionState ok={false} okLabel="Allowed" notLabel="Not allowed" rechecking={false} onCheckAgain={vi.fn()} />);
+      expect(screen.getByRole('button', { name: 'Check again' })).not.toBeDisabled();
     });
 
     it('is all ready only with every permission and the stop controls', () => {

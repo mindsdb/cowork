@@ -79,31 +79,38 @@ export function allReady(status) {
    and locked with one general line, as main keeps the feature off for it. */
 const KNOWN_REASONS = new Set([null, undefined, 'not_desktop', 'not_registered', 'disabled', 'zdr_restricted', 'agent_unsupported', 'org_disabled']);
 
+/* The refresh slot: the size of the app's xxs icon button, so the hover tint is its hit area. */
+const SLOT = 'inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center';
+
 /* One row's state: "Checking…" (neutral) until the first read, then allowed
-   (green) or not (yellow, with a small "Check again" that reads every row). */
+   (green) or not (yellow, with a small "Check again" that reads every row).
+   A column of its own, at least as wide on every row as the longest pill in any
+   language with the refresh slot (kept even when there is nothing in it), so
+   "Open System Settings" lines up; the slot stays beside the pill. */
 export function PermissionState({ pending, ok, okLabel, notLabel, rechecking, onCheckAgain }) {
   const { t } = useTranslation('computer');
-  if (pending) return <Badge variant="default" size="xs">{t('settings.checking')}</Badge>;
-  if (ok) return <Badge variant="success" size="xs">{okLabel}</Badge>;
-  // The app's quiet icon button (as the other sections' refresh), muted like "Open System Settings".
-  return (
-    <span className="inline-flex items-center gap-1">
-      <Badge variant="warning" size="xs">{notLabel}</Badge>
-      <Button
-        icon
-        size="xxs"
-        variant="subtle"
-        onClick={onCheckAgain}
-        disabled={rechecking}
-        aria-label={t('settings.checkAgain')}
-        title={t('settings.checkAgain')}
-      >
-        {rechecking ? <Spinner /> : Ico.refresh(12)}
+  let pill = <Badge variant="warning" size="xs">{notLabel}</Badge>;
+  if (pending) pill = <Badge variant="default" size="xs">{t('settings.checking')}</Badge>;
+  else if (ok) pill = <Badge variant="success" size="xs">{okLabel}</Badge>;
+  let slot = <span className={SLOT} aria-hidden="true" />;
+  // While it reads, the spinner in the idle icon's muted ink at full strength; nothing to press.
+  if (!pending && !ok && rechecking) {
+    slot = <span className={`${SLOT} text-ink-3`} role="status" aria-label={t('settings.checking')}><Spinner /></span>;
+  } else if (!pending && !ok) {
+    // The app's quiet icon button (as the other sections' refresh), muted like "Open System Settings".
+    slot = (
+      <Button icon size="xxs" variant="subtle" onClick={onCheckAgain} aria-label={t('settings.checkAgain')} title={t('settings.checkAgain')}>
+        {Ico.refresh(12)}
       </Button>
+    );
+  }
+  return (
+    <span className="inline-flex min-w-[8rem] items-center gap-1" data-testid="permission-state">
+      {pill}
+      {slot}
     </span>
   );
 }
-
 
 /** An unpackaged run on macOS without the helper: how to build it, in place of the section. */
 export function ComputerHelperNotBuilt() {
