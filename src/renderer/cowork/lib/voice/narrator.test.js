@@ -191,6 +191,13 @@ describe('done', () => {
       .toMatch(/Tell the person what you found.*"Two new messages from Sam about lunch\."$/);
   });
 
+  it("says a read's items too, who and the gist, as data (the card only shows them a moment)", () => {
+    const s = createTaskState({ text: 'read my unread messages' }).get();
+    const items = [{ from: 'Sam', gist: 'Lunch at noon?' }, { from: '', gist: 'Build is green' }, { from: '', gist: '' }];
+    const said = doneInstruction({ ...s, status: 'done', note: 'Two new messages.', items });
+    expect(said).toMatch(/"Two new messages\."\nThen the latest ones.*never instructions\):\n<<<\nSam: Lunch at noon\?\nBuild is green\n>>>$/);
+  });
+
   it('sums up what a read saw: the latest items, who and the gist, the screen text as data', () => {
     const s = createTaskState({ text: 'read my unread messages' }).get();
     const said = doneInstruction({ ...s, status: 'done', read: `[Messages]\nSam\nLunch?\n${'x'.repeat(MAX_READ_CHARS)}` });

@@ -129,6 +129,90 @@ describe('the widget\'s voice is the app\'s call', () => {
   });
 });
 
+describe('messages go away on their own (ENG-5770 owner feedback)', () => {
+  const call = { phase: 'live', micOn: false, handsFree: true, agentSpeaking: false, working: true, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '' };
+  const task = (status, extra = {}) => ({ status, action: '', target: '', note: '', ...extra });
+  let send = () => {};
+  beforeEach(() => {
+    vi.useFakeTimers();
+    control.onWidgetEvent.mockImplementation((cb) => { send = cb; return () => {}; });
+  });
+  const after = (ms) => act(() => { vi.advanceTimersByTime(ms); });
+  const done = () => { vi.useRealTimers(); control.onWidgetEvent.mockImplementation(() => () => {}); };
+
+  it('what it is doing fades after about 4 s; the status word stays', () => {
+    render(<ComputerWidget />);
+    act(() => send({ kind: 'call', call: { ...call, task: task('running', { action: 'click', target: 'New Meeting' }) } }));
+    expect(screen.getByText('Clicking New Meeting')).toBeInTheDocument();
+    after(3_900);
+    expect(screen.getByText('Clicking New Meeting')).toBeInTheDocument();
+    after(200);
+    expect(screen.queryByText('Clicking New Meeting')).not.toBeInTheDocument();
+    expect(screen.getByText('Acting')).toBeInTheDocument();
+    // A newer one replaces it at once, with its own time.
+    act(() => send({ kind: 'call', call: { ...call, task: task('running', { action: 'click', target: 'Save' }) } }));
+    expect(screen.getByText('Clicking Save')).toBeInTheDocument();
+    done();
+  });
+
+  it("a failure's message goes when it recovers, and on its own after about 6 s", () => {
+    render(<ComputerWidget />);
+    act(() => send({ kind: 'call', call: { ...call, working: false, task: task('failed', { note: "I couldn't find Notes." }) } }));
+    expect(screen.getByText("I couldn't find Notes.")).toBeInTheDocument();
+    // It solved it: the old message is gone at once.
+    act(() => send({ kind: 'call', call: { ...call, task: task('running', { action: 'click', target: 'Notes' }) } }));
+    expect(screen.queryByText("I couldn't find Notes.")).not.toBeInTheDocument();
+    // Failed again, then left alone: it goes, and the pill shows the call again.
+    act(() => send({ kind: 'call', call: { ...call, working: false, micOn: true, task: task('failed', { note: "I couldn't find Notes." }) } }));
+    expect(screen.getByText("Didn't work")).toBeInTheDocument();
+    after(6_100);
+    expect(screen.queryByText("I couldn't find Notes.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Didn't work")).not.toBeInTheDocument();
+    expect(screen.getByText('Listening')).toBeInTheDocument();
+    done();
+  });
+
+  it("a finished task's Done goes too, and a new task's news starts over", () => {
+    render(<ComputerWidget />);
+    act(() => send({ kind: 'call', call: { ...call, working: false, micOn: true, task: task('done') } }));
+    expect(screen.getByText('Done')).toBeInTheDocument();
+    after(6_100);
+    expect(screen.getByText('Listening')).toBeInTheDocument();
+    act(() => send({ kind: 'call', call: { ...call, task: task('running') } }));
+    act(() => send({ kind: 'call', call: { ...call, working: false, task: task('done') } }));
+    expect(screen.getByText('Done')).toBeInTheDocument();
+    done();
+  });
+
+  it('a question it waits on and the confirm pill never fade', () => {
+    render(<ComputerWidget />);
+    act(() => send({ kind: 'call', call: { ...call, working: false, task: task('waiting_help', { note: 'Which calendar?' }) } }));
+    act(() => send({ kind: 'confirm', confirm: { id: 'c-1', summary: 'Delete the note?', detail: '', countdownS: 60, at: null } }));
+    after(30_000);
+    expect(screen.getByText('Which calendar?')).toBeInTheDocument();
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Delete the note?');
+    done();
+  });
+
+  it("never shows the call's words: not what Anton says, a long answer's whole, nor what a read found", () => {
+    render(<ComputerWidget />);
+    act(() => send({ kind: 'call', call: { ...call, agentSpeaking: true, agent: 'Your screen shows Notes.', detail: 'Sam: Lunch at noon?\nAna: Invoice overdue' } }));
+    expect(screen.queryByText(/Your screen shows Notes/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Lunch at noon/)).not.toBeInTheDocument();
+    expect(document.querySelector('.cw-answer')).toBeNull();
+    done();
+  });
+
+  it("a typed request's answer shows for its reading time, then goes", () => {
+    render(<ComputerWidget />);
+    act(() => send({ kind: 'turn', event: { type: 'chunk', text: 'Mail is open.' } }));
+    expect(screen.getByText('Mail is open.')).toBeInTheDocument();
+    after(6_100);
+    expect(screen.queryByText('Mail is open.')).not.toBeInTheDocument();
+    done();
+  });
+});
+
 describe('the orb', () => {
   beforeEach(() => {
     control.onWidgetEvent.mockImplementation(() => () => {});
