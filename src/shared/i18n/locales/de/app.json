@@ -354,5 +354,9 @@
   "deleteTasks": {
     "title": "{count, plural, one {# Aufgabe löschen?} other {# Aufgaben löschen?}}",
     "message": "Ihr Gesprächsverlauf und alle Notizzellen der einzelnen Aufgaben werden entfernt. Das lässt sich nicht rückgängig machen."
+  },
+  "projects": {
+    "defaultSet": "Neue Aufgaben beginnen jetzt in {name}.",
+    "defaultFailed": "Dieses Projekt konnte nicht als Standard festgelegt werden."
   }
 }

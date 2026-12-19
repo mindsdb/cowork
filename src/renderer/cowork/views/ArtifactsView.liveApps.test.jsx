@@ -333,18 +333,21 @@ describe('"Shared with you" on the page', () => {
       expect(toastAdd).not.toHaveBeenCalled();
     });
 
-    it('says where the copy goes, copies into General on confirm, says it worked, and reads the list again', async () => {
+    /* ENG-5823: the copy goes to the person's built-in project, named as it
+       reads now (a renamed one by its new name). */
+    it('says where the copy goes, copies into the built-in project on confirm, says it worked, and reads the list again', async () => {
       duplicateLiveApp.mockResolvedValue(copy);
       const onRefreshArtifacts = vi.fn();
-      render(<ArtifactsView artifacts={[]} projects={[GENERAL]} onRefreshArtifacts={onRefreshArtifacts} />);
+      const builtin = { ...GENERAL, name: '_general-1', is_personal: true, display_label: 'Home base' };
+      render(<ArtifactsView artifacts={[]} projects={[{ id: 'p-org', name: 'general', is_personal: false }, builtin]} onRefreshArtifacts={onRefreshArtifacts} />);
       fireEvent.click(await screen.findByRole('button', { name: 'Duplicate Pipeline Health' }));
       const dialog = await screen.findByRole('dialog');
-      expect(within(dialog).getByText(/ana@example.com lets you duplicate this app\..*Your copy goes to your General project\.$/)).toBeInTheDocument();
+      expect(within(dialog).getByText(/ana@example.com lets you duplicate this app\..*Your copy goes to Home base\.$/)).toBeInTheDocument();
       fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate' }));
 
       await waitFor(() => expect(onRefreshArtifacts).toHaveBeenCalledTimes(1));
       expect(duplicateLiveApp).toHaveBeenCalledWith({ shareId: 's1', projectId: 'p-general' });
-      expect(toastAdd).toHaveBeenCalledWith({ title: 'Duplicated into your General project.', type: 'success' });
+      expect(toastAdd).toHaveBeenCalledWith({ title: 'Duplicated into Home base.', type: 'success' });
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
   });
