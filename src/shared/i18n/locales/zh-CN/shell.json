@@ -268,7 +268,11 @@
     "code": "代码",
     "coworkHint": "Cowork 模式：分配任务",
     "codeHint": "Code 模式：用 AI 编程",
-    "compareHint": "对比模式：比较模型在任务上的表现"
+    "compareHint": "对比模式：比较模型在任务上的表现",
+    "factory": "Factory",
+    "factoryHint": "Factory 模式：让智能体处理工作项",
+    "factoryWaiting": "有事项等待你处理",
+    "factoryWaitingName": "Factory，有事项等待你处理"
   },
   "search": {
     "label": "搜索 {product}",

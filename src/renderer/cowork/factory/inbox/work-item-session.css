@@ -1,0 +1,77 @@
+/* A work item's session window (WorkItemSession.tsx): the info line, the
+   window's box and, on the Terminal view, the parts under it. The window
+   fills the room its container gives it, on the Terminal and Chat tabs and
+   on Overview's left half alike, and both views draw in the same box at the
+   same size, so a switch changes only what the box shows. */
+.factory-wi-session {
+  /* The terminal's least height, as the agent's page keeps it (agent-page.css). */
+  --factory-agent-terminal-min: calc(8 * 21px + 2 * 14px + 2px);
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The info line sits on the box's edge, with no inset of its own. */
+.factory-wi-session > .factory-agent__line {
+  margin: 0 0 8px;
+}
+
+/* The box holds the terminal's fill in both views, and its header surface
+   for the chat's sticky step headers (hosted-chat.css). */
+.factory-wi-session__window {
+  --factory-chat-step-head-surface: var(--terminal-surface);
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: var(--factory-agent-terminal-min);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--terminal-surface);
+}
+
+.factory-wi-session__pane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* A pane's display would otherwise show the view the window hides. */
+.factory-wi-session__pane[hidden] {
+  display: none;
+}
+
+/* The box draws the terminal's frame, so the terminal takes none of its own. */
+.factory-wi-session__terminal .factory-agent__terminal-frame {
+  min-height: var(--factory-agent-terminal-min);
+}
+
+.factory-wi-session__terminal .factory-agent__terminal {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+/* The send queue and the lines a terminal needs, under the box, never over it. */
+.factory-wi-session__foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 40%;
+  margin-top: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.factory-wi-session__foot:empty {
+  display: none;
+}
+
+/* The agent page's lines keep its 22px inset; here they sit on the box's edge. */
+.factory-wi-session__foot > :is(.factory-agent__note, .factory-agent__pick-hint, .factory-agent__trust) {
+  margin: 0;
+}

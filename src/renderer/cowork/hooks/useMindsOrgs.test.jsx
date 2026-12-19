@@ -86,6 +86,37 @@ describe('useMindsOrgs', () => {
     expect(result.current.orgs).toEqual([PERSONAL]);
   });
 
+  it('names the identity its answer belongs to only once a read for it lands, an empty one included', async () => {
+    // Settings › Factory › Records names organizations from this list, and
+    // must not read the empty resting state as "none of them is yours".
+    let release;
+    hostMock.mindshubListOrgs
+      .mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }))
+      .mockResolvedValueOnce({ orgs: [ACME], activeOrgId: ACME.id });
+
+    const { result, rerender } = renderHook(({ user }) => useMindsOrgs(user), {
+      initialProps: { user: account('user-1') },
+    });
+    expect(result.current.subject).toBeNull();
+
+    await act(async () => { release({ orgs: [], activeOrgId: null }); });
+    expect(result.current.subject).toBe('user-1');
+    expect(result.current.orgs).toEqual([]);
+
+    rerender({ user: account('user-2') });
+    expect(result.current.subject).toBeNull();
+    await waitFor(() => expect(result.current.subject).toBe('user-2'));
+    expect(result.current.orgs).toEqual([ACME]);
+  });
+
+  it('names no identity after a web read the host couldn\'t reach', async () => {
+    hostMock.mindshubListOrgs.mockResolvedValueOnce({ reachable: false, orgs: [], activeOrgId: null });
+    const { result } = renderHook(() => useMindsOrgs(account('user-1')));
+    await waitFor(() => expect(hostMock.mindshubListOrgs).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(result.current.subject).toBeNull();
+  });
+
   it('hides the previous person\'s organizations while the next read is pending', async () => {
     let releaseSecond;
     hostMock.mindshubListOrgs
@@ -407,6 +438,49 @@ describe('useMindsOrgs', () => {
     expect(hostMock.mindshubListOrgs).toHaveBeenCalledTimes(4);
     expect(calledAt.slice(1).map((at, index) => at - calledAt[index]))
       .toEqual([2_000, 8_000, 30_000]);
+  });
+
+  it('names the identity with no organizations once the retries of an unreachable read run out', async () => {
+    // Settings › Factory › Records waits for `subject`, and must not wait for good.
+    hostMock.mindshubListOrgs.mockResolvedValue({ reachable: false, orgs: [], activeOrgId: null });
+
+    const { result } = renderHook(() => useMindsOrgs(account('user-1')));
+    await act(async () => { await vi.advanceTimersByTimeAsync(39_000); });
+    expect(result.current.subject).toBeNull();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
+    expect(hostMock.mindshubListOrgs).toHaveBeenCalledTimes(4);
+    expect(result.current.subject).toBe('user-1');
+    expect(result.current.orgs).toEqual([]);
+  });
+
+  it('shows a partial read the token named, and retries it until the full list lands', async () => {
+    hostMock.mindshubListOrgs
+      .mockResolvedValueOnce({ orgs: [PERSONAL], activeOrgId: PERSONAL.id, complete: false })
+      .mockResolvedValueOnce({ orgs: [ACME, PERSONAL], activeOrgId: PERSONAL.id });
+
+    const { result } = renderHook(() => useMindsOrgs(account('user-1')));
+    await waitFor(() => expect(result.current.subject).toBe('user-1'));
+    expect(result.current.orgs).toEqual([PERSONAL]);
+    expect(result.current.activeOrg).toEqual(PERSONAL);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+
+    expect(hostMock.mindshubListOrgs).toHaveBeenCalledTimes(2);
+    expect(result.current.orgs).toEqual([ACME, PERSONAL]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
+    expect(hostMock.mindshubListOrgs).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a partial read\'s organizations once its retries run out', async () => {
+    hostMock.mindshubListOrgs.mockResolvedValue({ orgs: [PERSONAL], activeOrgId: PERSONAL.id, complete: false });
+
+    const { result } = renderHook(() => useMindsOrgs(account('user-1')));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
+
+    expect(hostMock.mindshubListOrgs).toHaveBeenCalledTimes(4);
+    expect(result.current.subject).toBe('user-1');
+    expect(result.current.orgs).toEqual([PERSONAL]);
   });
 
   it('cancels the retry loop when the hook unmounts', async () => {

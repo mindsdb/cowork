@@ -1,0 +1,31 @@
+.factory-notification-switch[role="switch"] {
+  width: 34px;
+  height: 20px;
+  background: var(--line-2);
+}
+
+.factory-notification-switch > span {
+  width: 16px;
+  height: 16px;
+  left: 2px;
+  top: 2px;
+  background: var(--ink-2);
+  box-shadow: none;
+}
+
+.factory-notification-switch[aria-checked="true"] {
+  background: var(--accent-2);
+}
+
+.factory-notification-switch[aria-checked="true"] > span {
+  left: 16px;
+  background: var(--surface);
+}
+
+body[data-theme="dark"] .factory-notification-switch[aria-checked="true"] {
+  background: var(--accent);
+}
+
+body[data-theme="dark"] .factory-notification-switch[aria-checked="true"] > span {
+  background: #04202a;
+}

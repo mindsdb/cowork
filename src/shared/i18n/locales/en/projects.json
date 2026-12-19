@@ -595,6 +595,7 @@
     },
     "time": {
       "justNow": "just now",
+      "todayAt": "today, {time}",
       "ago": {
         "s": "{value}s ago",
         "m": "{value}m ago",
@@ -936,11 +937,16 @@
     "instructionsLabel": "Instructions",
     "savedAs": "Saved as",
     "instructionsPlaceholder": "Tell the agent how to work in this project — codebase conventions, output preferences, things to avoid…",
-    "locationLabel": "Location",
-    "locationHelpChosen": "The agent works on the files already in this folder. Cowork adds skills/ and .anton/ folders inside it, and deleting the project leaves your files in place.",
+    "locationLabel": "Working folder",
+    "locationHelpChosen": "This project’s chats and agents work on the files in this folder, where they are. Cowork adds skills/ and .anton/ folders inside it, and deleting the project leaves your files in place. Factory’s agents work in worktrees of the project’s repositories, and in this folder only when the project has none.",
     "locationHelpDefault": "By default Cowork creates a new folder for the project.",
     "changeFolder": "Change folder",
     "useExistingFolder": "Use an existing folder",
+    "locationRefused": {
+      "location_agent_config": "Cowork can’t use {folder} as this project’s working folder. It is, holds or sits inside a folder with your agents’ settings or keys, such as ~/.ssh or ~/.claude, and a project’s agents edit files in its working folder without asking. Choose another folder.",
+      "location_cowork_data": "Cowork can’t use {folder} as this project’s working folder. It is, holds or sits inside a folder where Cowork keeps its own data and keys, such as ~/.anton. Choose another folder.",
+      "location_project_folder": "Cowork can’t use {folder} as this project’s working folder. It is, holds or sits inside another project’s folder or extra folder, and two projects’ agents would edit the same files. Choose another folder."
+    },
     "clear": "Clear",
     "filesLabel": "Files",
     "optional": "(optional)",
@@ -950,6 +956,12 @@
     "cancel": "Cancel",
     "creating": "Creating…",
     "create": "Create"
+  },
+  "projectLocation": {
+    "label": "Working folder",
+    "coworkFolder": "Cowork’s own folder",
+    "fixed": "You can’t change or clear the working folder after you create the project. To use another folder, make a new project and move this project’s chats to it with Move to project.",
+    "withHelp": "{help} {fixed}"
   },
   "projectCard": {
     "untitledTask": "Untitled task",

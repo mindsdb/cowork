@@ -595,6 +595,7 @@
     },
     "time": {
       "justNow": "刚刚",
+      "todayAt": "今天 {time}",
       "ago": {
         "s": "{value} 秒前",
         "m": "{value} 分钟前",
@@ -936,11 +937,16 @@
     "instructionsLabel": "说明",
     "savedAs": "保存为",
     "instructionsPlaceholder": "告诉智能体如何在此项目中工作，例如代码库规范、输出偏好、需要避免的事项…",
-    "locationLabel": "位置",
-    "locationHelpChosen": "智能体会处理此文件夹中已有的文件。Cowork 会在其中添加 skills/ 和 .anton/ 文件夹；删除项目时，你的文件会原样保留。",
+    "locationLabel": "工作文件夹",
+    "locationHelpChosen": "此项目的对话和智能体会直接处理此文件夹中的文件。Cowork 会在其中添加 skills/ 和 .anton/ 文件夹；删除项目时，你的文件会原样保留。Factory 的智能体在项目仓库的 worktree 中工作，只有项目没有仓库时才在此文件夹中工作。",
     "locationHelpDefault": "默认情况下，Cowork 会为项目创建一个新文件夹。",
     "changeFolder": "更改文件夹",
     "useExistingFolder": "使用现有文件夹",
+    "locationRefused": {
+      "location_agent_config": "Cowork 无法将 {folder} 用作此项目的工作文件夹。该文件夹是存放你的智能体设置或密钥的文件夹（例如 ~/.ssh 或 ~/.claude），或包含这类文件夹，或位于其中。项目的智能体会直接编辑其工作文件夹中的文件，不会先询问。请选择其他文件夹。",
+      "location_cowork_data": "Cowork 无法将 {folder} 用作此项目的工作文件夹。该文件夹是 Cowork 存放自身数据和密钥的文件夹（例如 ~/.anton），或包含这类文件夹，或位于其中。请选择其他文件夹。",
+      "location_project_folder": "Cowork 无法将 {folder} 用作此项目的工作文件夹。该文件夹是另一个项目的文件夹或额外文件夹，或包含这类文件夹，或位于其中，两个项目的智能体会编辑相同的文件。请选择其他文件夹。"
+    },
     "clear": "清除",
     "filesLabel": "文件",
     "optional": "（可选）",
@@ -950,6 +956,12 @@
     "cancel": "取消",
     "creating": "正在创建…",
     "create": "创建"
+  },
+  "projectLocation": {
+    "label": "工作文件夹",
+    "coworkFolder": "Cowork 自己的文件夹",
+    "fixed": "创建项目后，无法更改或清除工作文件夹。若要使用其他文件夹，请新建一个项目，然后用“移至项目”把此项目的对话移过去。",
+    "withHelp": "{help}{fixed}"
   },
   "projectCard": {
     "untitledTask": "未命名任务",

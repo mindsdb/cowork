@@ -1,0 +1,92 @@
+import { test, expect, type Locator } from '@playwright/test';
+
+/* A quiet stream lets the fixture show the list read when the window opens. */
+test('shows a project watcher stop and the file and writer notices in the reader', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.EventSource = class extends EventTarget {
+      onopen?: () => void;
+      constructor() { super(); queueMicrotask(() => this.onopen?.()); }
+      close() {}
+    } as unknown as typeof EventSource;
+  });
+  await page.goto('/?watcher=stopped&theme=dark');
+  await expect(page.getByText(/Cowork stopped watching/)).toBeVisible();
+  await page.goto('/?watcher=link&theme=dark');
+  await page.getByRole('button', { name: 'Clock test', exact: true }).click();
+  await expect(page.getByText("This file is a link, so Cowork doesn't read it.")).toBeVisible();
+  await expect(page.locator('.library-reader')).toContainText('The clock drifts by 2 s an hour.');
+  await page.goto('/?watcher=suspected&theme=dark');
+  await page.getByRole('button', { name: 'Clock test', exact: true }).click();
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Activity' })
+    .getByText('Your editor · changed outside Cowork, possibly by start-12')).toBeVisible();
+});
+
+/* happy-dom applies no style sheet, so whether the diff tints each edited
+   paragraph as its own change, and whether Activity and its diff take the
+   reader's place, need a real browser. */
+
+/* How many runs of tinted lines one side of the diff shows. */
+async function tintedRuns(rows: Locator): Promise<number> {
+  const tinted = await rows.evaluateAll(elements => elements.map(element => {
+    const color = getComputedStyle(element).backgroundColor;
+    return color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent';
+  }));
+  return tinted.filter((on, index) => on && !tinted[index - 1]).length;
+}
+
+/* The text column takes a wide pane, and the Activity list keeps its 640 px
+   maximum beside it. */
+test('keeps the Activity list at 640 px at most in a wide pane', async ({ page }) => {
+  await page.setViewportSize({ width: 3493, height: 900 });
+  await page.goto('/?versions=1');
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  const list = page.getByRole('tabpanel', { name: 'Activity' }).locator('ol').first();
+  await expect(list.getByRole('listitem')).toHaveCount(4);
+  expect((await list.boundingBox())!.width).toBe(640);
+});
+
+test('compares an older version with the head as one change per edited paragraph, in the reader’s place under Activity', async ({ page }) => {
+  await page.goto('/?versions=1');
+  const reader = page.locator('.library-reader');
+  await expect(reader).toContainText('The clock drifts by 2 s an hour.');
+  const readerBox = await reader.boundingBox();
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Activity' });
+  await expect(panel.getByRole('listitem')).toHaveCount(4);
+  /* Activity's list takes the reader's place, from the pills' line down. */
+  await expect(reader).toBeHidden();
+  const panelBox = await panel.boundingBox();
+  expect(panelBox!.x).toBe(readerBox!.x);
+  expect(panelBox!.y).toBe(readerBox!.y);
+  await panel.getByRole('button', { name: /^Version 3/ }).click();
+  await panel.getByRole('button', { name: 'Compare with yours' }).click();
+
+  const before = page.locator('.cm-merge-a');
+  const after = page.locator('.cm-merge-b');
+  await expect(page.getByRole('textbox', { name: 'Version 4 · Build' })).toContainText('The clock drifts by 2 s an hour.');
+  /* The lines after the last change fold into one row on each side. Enter on
+     the right side's row opens them on both and keeps focus in the diff. */
+  const folded = page.getByRole('button', { name: '4 unchanged lines' });
+  await expect(folded).toHaveCount(2);
+  await expect(page.getByRole('textbox', { name: 'Version 3 · Your editor' })).not.toContainText('Checked on the build host.');
+  await folded.last().focus();
+  await page.keyboard.press('Enter');
+  await expect(folded).toHaveCount(0);
+  /* The diff's region takes focus by script; its Tab stop is the right side's text. */
+  await expect(page.locator('section[tabindex="-1"]').filter({ has: before })).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'Version 3 · Your editor' })).toContainText('Checked on the build host.');
+  await expect(page.getByRole('textbox', { name: 'Version 4 · Build' })).toContainText('Checked on the build host.');
+  await expect(reader).toBeHidden();
+  for (const side of [before, after]) {
+    expect(await tintedRuns(side.locator('.cm-line'))).toBe(2);
+  }
+  await expect(after.locator('.cm-changedText')).toHaveText([' by 2 s an hour', ' interval, which is 1024 s']);
+
+  /* Closing the diff shows the list again, with focus on Activity's view. */
+  await page.getByRole('button', { name: 'Close the diff' }).click();
+  await expect(panel.getByRole('button', { name: /^Version 3/ })).toBeVisible();
+  await expect(panel).toBeFocused();
+  await page.getByRole('tab', { name: 'Page' }).click();
+  await expect(reader).toBeVisible();
+});

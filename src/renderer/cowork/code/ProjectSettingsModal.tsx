@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import Ico from '../components/Icons';
 import ModelSelect from '../components/ModelSelect';
@@ -7,10 +7,18 @@ import { Alert } from '../components/ui/Alert';
 import Badge from '../components/ui/Badge';
 import Checkbox from '../components/ui/Checkbox';
 import { Collapsible } from '../components/ui/Collapsible';
+import type { PendingExtraFoldersSave } from '../factory/projectSettings/FactoryProjectExtraFoldersRow';
+import { useLibraryFolderOverlap, type PendingLibraryFolder } from '../factory/projectSettings/FactoryProjectLibraryFolderRow';
+import { FactoryProjectKindsRow } from '../factory/projectSettings/FactoryProjectKindsRow';
+import { useSharedContextDraft } from '../factory/projectSettings/FactoryProjectSharedContextRow';
+import { FactoryProjectSkillList } from '../factory/projectSettings/FactoryProjectSkillList';
+import { FactoryTeamSources, type TeamSourcesOptions } from '../factory/projectSettings/FactoryTeamSources';
+import { useRepositoryAccounts } from '../factory/projectSettings/useRepositoryAccounts';
 import { Field, FieldSet } from '../components/ui/Field';
 import Input, { Textarea } from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
+import { rowsMissingBranch } from '../components/project/repositoryRules';
 import type { ConnectorConnection } from '../api';
 import { withoutRouterModels } from '../lib/modelCatalog';
 import {
@@ -23,6 +31,7 @@ import {
   codingApi,
   type CodeComputer,
   type CodeProject,
+  type CodeProjectUpdate,
   type PermissionMode,
   type PlaybookStatus,
   type ProjectCommand,
@@ -32,29 +41,26 @@ import {
   ReasoningEffort,
   type WorkspaceMode,
 } from './api';
-import { formatCommandLine, parseCommandLine } from './commandLine';
 import { DEFAULT_CODING_AGENT_MODEL, preferredCodingModel } from './defaults';
 import { isPermissionMode, permissionOptions } from './permissions';
 import { DEFAULT_WORKSPACE_MODE_VALUE, isWorkspaceMode, projectWorkspaceModeOptions, offersWorkspaceChoice } from './workspaceMode';
 import { MODEL_DEFAULT_VALUE, effortLevelsFor, projectEffortOptions } from './reasoning';
 import { parseEnvironmentVariables, parsePortNames } from './projectDefaults';
 import { ProjectConnectedTools } from './ProjectConnectedTools';
-import { ProjectResourcesEditor } from './ProjectResourcesEditor';
+import { withImportedResources, type ImportedProject } from '../factory/projectSettings/repositoryImport';
+import { applyCommandDrafts, ProjectResourcesEditor } from './ProjectResourcesEditor';
+import { isStaleSettingsRefusal } from './projectSettingsConflict';
 import { ProjectSkillSelector } from './ProjectSkillSelector';
 import { openCodePath, openCodeRepository } from './shellLinks';
 import { useCodingCatalog, type CodingCatalog } from './useCodingCatalog';
-import { useSkillLibrary } from './useSkillLibrary';
+import { SkillScopeContext, useSkillLibrary } from './useSkillLibrary';
+import { ProjectLocationRow } from '../components/project/ProjectLocationRow';
 import i18n, { useTranslation } from '../../lib/i18n';
 
 const supportedProviders = new Set(['github', 'linear']);
 const NO_MODEL_IDS: string[] = [];
 
 type CommandPhase = ProjectCommand['phase'];
-
-function command(id: string, phase: CommandPhase): ProjectCommand {
-  const labels: Record<CommandPhase, string> = { setup: 'Set up', validate: 'Validate', run: 'Run' };
-  return { id, label: labels[phase], argv: [], phase };
-}
 
 function repositoryLabel(repository: string): string {
   const normalized = repository.replace(/[\\/]+$/, '').replace(/\.git$/i, '');
@@ -63,46 +69,81 @@ function repositoryLabel(repository: string): string {
 
 export function ProjectSettingsModal({
   open,
+  unified = false,
   suspended = false,
   project,
   connections,
   busy,
   onClose,
   onSave,
+  onReload,
+  connectorWrite,
   onOpenConnectors = () => {},
   onOpenSkills = () => {},
+  onOpenProjectKinds,
   defaultEngineId = 'codex',
   defaultModel = DEFAULT_CODING_AGENT_MODEL,
   models = [],
   modelMeta = {},
   catalog,
+  requireBaseBranch = false,
+  cloneRepositories = false,
+  onRepositoriesImported,
+  baseBranchPlaceholder,
+  repositoryAccounts,
+  teamSources,
+  skillsInView = false,
 }: {
   open: boolean;
+  unified?: boolean;
   suspended?: boolean;
   project: CodeProject | null;
   connections: ConnectorConnection[];
   busy: boolean;
   onClose: () => void;
-  onSave: (values: Partial<CodeProject> & Pick<CodeProject, 'name' | 'resources'>) => Promise<CodeProject>;
+  onSave: (values: CodeProjectUpdate & Pick<CodeProject, 'name' | 'resources'>) => Promise<CodeProject>;
+  onReload?: () => Promise<void>;
+  connectorWrite?: { projectId: string; from: string; to: string };
   onOpenConnectors?: () => void;
   onOpenSkills?: () => void;
+  onOpenProjectKinds?: (projectId: string) => void;
   defaultEngineId?: string;
   defaultModel?: string;
   models?: ModelPickerSource[];
   modelMeta?: ModelPickerMeta;
   catalog?: CodingCatalog;
+  /** Keep Save off while a repository row has no default branch, as the Repositories card does. */
+  requireBaseBranch?: boolean;
+  /** Clone a repository added by URL into a folder the user picks, as Factory needs a checkout on this computer. */
+  cloneRepositories?: boolean;
+  onRepositoriesImported?: (project: ImportedProject) => void;
+  baseBranchPlaceholder?: string;
+  /** Draw the Projects view's GitHub account picker on a line under each repository's row, as Factory needs.
+   *  `inView` names the repository whose line scrolls into view and whose picker takes the focus. */
+  repositoryAccounts?: { inView: string | null };
+  /** Shows Factory's Team sources in place of Code's skill picker. Only
+   *  Factory's Project settings passes it, so Code mode's dialog keeps its picker. */
+  teamSources?: TeamSourcesOptions;
+  /** Scrolls the Skills group into view once the dialog shows the project. */
+  skillsInView?: boolean;
 }) {
   const { t } = useTranslation('code');
+  const { t: tFactory } = useTranslation('factory');
+  const accountScope = useContext(SkillScopeContext);
   const localCatalog = useCodingCatalog(catalog === undefined);
   const codingCatalog = catalog || localCatalog;
   const { loadModels: loadEngineModels, revision: catalogRevision } = codingCatalog;
   const [name, setName] = useState('');
   const [resources, setResources] = useState<ProjectResource[]>([]);
+  // A running clone holds Save, Cancel and dismissal until its row lands.
+  const [cloning, setCloning] = useState(false);
   const [computers, setComputers] = useState<CodeComputer[]>([]);
   const [availability, setAvailability] = useState<ResourceAvailability[]>([]);
   const [commandDrafts, setCommandDrafts] = useState<Record<string, string>>({});
   const [selectedConnections, setSelectedConnections] = useState<string[]>([]);
-  const { page: skillLibrary, loading: skillsLoading, error: skillsError } = useSkillLibrary(undefined, { enabled: open });
+  /* Code's skill picker reads the library. Factory's Team sources, which
+     replaces the picker, reads it for itself. */
+  const { page: skillLibrary, loading: skillsLoading, error: skillsError } = useSkillLibrary(undefined, { enabled: open && !teamSources });
   const [selectedSkillSources, setSelectedSkillSources] = useState<ProjectSkillSource[]>([]);
   const [skillsSaving, setSkillsSaving] = useState(false);
   const [environmentText, setEnvironmentText] = useState('');
@@ -115,6 +156,10 @@ export function ProjectSettingsModal({
   // Offer the setting only where a task can choose, as the composer does.
   const [workspaceModeChoice, setWorkspaceModeChoice] = useState(false);
   const [error, setError] = useState('');
+  const [settingsConflict, setSettingsConflict] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
+  const savedResources = useRef<ProjectResource[]>([]);
+  const [initialRevision, setInitialRevision] = useState<string>();
   const [playbookBusy, setPlaybookBusy] = useState(false);
   const [playbookStatus, setPlaybookStatus] = useState<PlaybookStatus | null>(null);
   const initializedProjectId = useRef<string | null | undefined>(undefined);
@@ -133,6 +178,45 @@ export function ProjectSettingsModal({
     return () => { current = false; };
   }, [open, projectIdForModes]);
   const resumeWithoutReset = useRef(false);
+  /* The body's scroll position, kept through a suspension, such as a skill
+     opened from Team sources, so the dialog comes back where the user was.
+     The dialog mounts its body after it opens, so a ref on the body's first
+     node follows the scroll and puts it back when the body mounts again. */
+  const bodyScroll = useRef(0);
+  const scrollBack = useRef<number | null>(null);
+  /* The Team sources checked for an update during this opening of the
+     dialog. A suspension keeps it, and a close clears it. */
+  const [checkedTeamSources] = useState(() => new Set<string>());
+  const detachBody = useRef<(() => void) | null>(null);
+  const bodyStart = useCallback((node: HTMLSpanElement | null) => {
+    detachBody.current?.();
+    detachBody.current = null;
+    const body = node?.parentElement;
+    if (!body) return;
+    const remember = () => { bodyScroll.current = body.scrollTop; };
+    body.addEventListener('scroll', remember, { passive: true });
+    const top = scrollBack.current;
+    let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (top === null) {
+      bodyScroll.current = 0;
+    } else {
+      /* After the dialog moves focus to its first field as it opens. The
+         saved place clears only once it is back, since a detach before then,
+         as StrictMode's second ref call makes, cancels the restore. */
+      const restore = () => {
+        body.scrollTop = top;
+        scrollBack.current = null;
+      };
+      frame = requestAnimationFrame(restore);
+      timer = setTimeout(restore, 60);
+    }
+    detachBody.current = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      body.removeEventListener('scroll', remember);
+    };
+  }, []);
   const availableConnections = useMemo(() => {
     const items = new Map(
       connections
@@ -153,8 +237,11 @@ export function ProjectSettingsModal({
     return [...items.values()];
   }, [connections, project]);
 
+  /* The Shared context switch's unsaved position, kept while a page this dialog opened covers it. */
+  const sharedContext = useSharedContextDraft(project?.id ?? null);
   const fillForm = useEffectEvent(() => {
     setName(project?.name || '');
+    sharedContext.set(null);
     const nextResources = project?.resources || (project?.folders || []).map((folder) => ({
       kind: 'local_folder' as const,
       id: folder.id,
@@ -163,12 +250,9 @@ export function ProjectSettingsModal({
       computer_id: 'local',
       commands: folder.commands,
     }));
+    savedResources.current = nextResources;
     setResources(nextResources);
-    setCommandDrafts(Object.fromEntries(nextResources.flatMap((resource) => [
-      [`${resource.id}:setup`, formatCommandLine(resource.commands.find((item) => item.phase === 'setup')?.argv || [])],
-      [`${resource.id}:validate`, formatCommandLine(resource.commands.find((item) => item.phase === 'validate')?.argv || [])],
-      [`${resource.id}:run`, formatCommandLine(resource.commands.find((item) => item.phase === 'run')?.argv || [])],
-    ])));
+    setCommandDrafts({});
     setSelectedConnections((project?.connections || []).map((item) => `${item.provider}:${item.name}`));
     setSelectedSkillSources((project?.skill_sources || []).map((source) => ({
       ...source,
@@ -192,43 +276,88 @@ export function ProjectSettingsModal({
       });
     }
   });
+  // The Connectors write and the saved revision are read when the editor
+  // opens or resumes; a change to either is no reason to reset the draft.
+  const carryConnectorWrite = useEffectEvent((projectId: string | null) => {
+    if (connectorWrite && connectorWrite.projectId === projectId && connectorWrite.from === initialRevision) {
+      setInitialRevision(connectorWrite.to);
+    }
+  });
+  const savedRevision = useEffectEvent(() => project?.settings_revision);
   useEffect(() => {
     if (!open) {
       if (suspended) {
         resumeWithoutReset.current = true;
+        scrollBack.current = bodyScroll.current;
         return;
       }
       initializedProjectId.current = undefined;
       resumeWithoutReset.current = false;
+      scrollBack.current = null;
+      checkedTeamSources.clear();
       return;
     }
     const nextProjectId = project?.id || null;
     if (resumeWithoutReset.current) {
       resumeWithoutReset.current = false;
       initializedProjectId.current = nextProjectId;
+      // An account attached during this editor's Connectors detour is already in the draft.
+      carryConnectorWrite(nextProjectId);
       return;
     }
     const projectWasJustCreated = initializedProjectId.current === null && nextProjectId !== null;
     initializedProjectId.current = nextProjectId;
+    setInitialRevision(savedRevision());
+    setSettingsConflict(false);
     if (projectWasJustCreated) return;
     fillForm();
   // Initialize when the editor changes identity. Saving updates the selected
   // project object before slower playbook work finishes; depending on the full
   // object here would erase the in-progress playbook fields on a recoverable
   // clone/fetch error.
-  }, [defaultEngineId, defaultModel, open, project?.id, suspended]);
+  }, [checkedTeamSources, defaultEngineId, defaultModel, open, project?.id, suspended, reloadCount]);
 
   // Connecting an account from the Connectors detour adds it to the saved
   // project; carry it into a draft that survived the detour so Save keeps it.
   // Only newly saved accounts are added: a project refresh must not re-tick
   // one the user cleared in this draft.
   const savedConnectionKeys = useRef<string[]>([]);
+  /* The Extra folders row's Save while its list is unsaved, so Save changes saves it too. */
+  const pendingExtraFoldersRef: PendingExtraFoldersSave = useRef(null);
+  /* Set while the Library folder row holds a picked folder it hasn't saved. */
+  const pendingLibraryFolderRef: PendingLibraryFolder = useRef(null);
+  /* Save changes stays off while the Library folder row shows an overlap refusal. */
+  const { overlapRefused, onOverlapRefused } = useLibraryFolderOverlap(resources);
   useEffect(() => {
     const keys = (project?.connections || []).map((item) => `${item.provider}:${item.name}`);
     const added = keys.filter((key) => !savedConnectionKeys.current.includes(key));
     savedConnectionKeys.current = keys;
     if (added.length) setSelectedConnections((current) => [...new Set([...current, ...added])]);
   }, [project?.connections]);
+
+  /* Checks a GitHub account under Connectors, so Save attaches it to the project. */
+  const attachGitHub = (connectionName: string) => setSelectedConnections((current) => [...new Set([...current, `github:${connectionName}`])]);
+  /* Unchecks a GitHub account under Connectors that a repository's pick checked. */
+  const detachGitHub = (connectionName: string) => setSelectedConnections((current) => current.filter((key) => key !== `github:${connectionName}`));
+  /* Opened at Skills, the dialog scrolls that group into view when the
+     group first draws, which the dialog's portal does after this
+     component mounts. The ref keeps one identity, so a later render
+     scrolls nothing. */
+  const scrollSkillsIntoView = useCallback((node: HTMLFieldSetElement | null) => {
+    node?.scrollIntoView({ block: 'start' });
+  }, []);
+  const accounts = useRepositoryAccounts({
+    projectId: repositoryAccounts && project ? project.id : null,
+    revision: reloadCount,
+    resources,
+    inventory: connections,
+    selectedConnections,
+    disabled: busy || skillsSaving,
+    inView: repositoryAccounts?.inView ?? null,
+    onAttach: attachGitHub,
+    onDetach: detachGitHub,
+    onError: setError,
+  });
 
   useEffect(() => {
     if (!open) return undefined;
@@ -278,6 +407,7 @@ export function ProjectSettingsModal({
   }
 
   const availableEngines = engines.filter((engine) => engine.available);
+  const missingBranch = requireBaseBranch ? rowsMissingBranch(resources) : [];
 
   const updateCommand = (folderId: string, phase: CommandPhase, value: string) => {
     setCommandDrafts((current) => ({ ...current, [`${folderId}:${phase}`]: value }));
@@ -286,18 +416,10 @@ export function ProjectSettingsModal({
 
   const save = async () => {
     if (!name.trim()) { setError(t('projectSettings.errors.nameRequired')); return; }
-    if (!resources.length) { setError(t('projectSettings.errors.resourceRequired')); return; }
+    if (!unified && !resources.length) { setError(t('projectSettings.errors.resourceRequired')); return; }
     setSkillsSaving(true);
     try {
-      const normalizedResources = resources.map((resource) => {
-        const commands = (['setup', 'validate', 'run'] as const).flatMap((phase) => {
-          const value = commandDrafts[`${resource.id}:${phase}`]?.trim() || '';
-          if (!value) return [];
-          const existing = resource.commands.find((item) => item.phase === phase) || command(`${resource.id}-${phase}`, phase);
-          return [{ ...existing, argv: parseCommandLine(value) }];
-        });
-        return { ...resource, commands };
-      });
+      const normalizedResources = applyCommandDrafts(resources, commandDrafts);
       const projectConnections = availableConnections.filter((item) => selectedConnections.includes(`${item.engine}:${item.name}`)).map((item) => ({
         provider: item.engine as 'github' | 'linear' | 'slack',
         name: item.name,
@@ -305,7 +427,10 @@ export function ProjectSettingsModal({
       }));
       const variables = Object.fromEntries(parseEnvironmentVariables(environmentText));
       const parsedPortNames = parsePortNames(portNames);
-      await onSave({
+      /* A refused list shows on its row, and the dialog stays open with nothing else saved. */
+      if (pendingExtraFoldersRef.current && !await pendingExtraFoldersRef.current()) return;
+      const saved = await onSave({
+        ...(project && initialRevision ? { expected_settings_revision: initialRevision } : {}),
         name: name.trim(), resources: normalizedResources, connections: projectConnections,
         environment: { variables, port_names: parsedPortNames },
         skill_sources: selectedSkillSources,
@@ -315,11 +440,53 @@ export function ProjectSettingsModal({
         permission_mode: projectPermission,
         default_workspace_mode: projectWorkspaceMode,
       });
+      savedResources.current = saved.resources;
+      /* The repositories' accounts save after the project, so an account the
+         Connections card attached in this edit is attached when a pick names
+         it. A refused pick keeps the dialog open, and its next Save checks
+         against the revision this one saved. */
+      if (!await accounts.save()) {
+        if (saved.settings_revision) setInitialRevision(saved.settings_revision);
+        return;
+      }
+      /* A failed save shows on its row, and the dialog stays open with the rest saved. */
+      if (sharedContext.pendingSaveRef.current && !await sharedContext.pendingSaveRef.current()) {
+        if (saved.settings_revision) setInitialRevision(saved.settings_revision);
+        return;
+      }
+      /* A Library folder's Save can't be undone, so only its row's own Save
+         saves a picked folder. The dialog stays open with the rest saved, and
+         the row asks for that Save or a discard. */
+      if (pendingLibraryFolderRef.current) {
+        if (saved.settings_revision) setInitialRevision(saved.settings_revision);
+        pendingLibraryFolderRef.current();
+        return;
+      }
       onClose();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('projectSettings.errors.save'));
+      /* Only the stale-revision refusal reads as "settings changed". Any
+         other 409, such as two team skills of one name, shows its own detail
+         and leaves Save on. */
+      if (initialRevision && isStaleSettingsRefusal(reason)) {
+        setSettingsConflict(true);
+        setError(t('factory:repositories.dialog.settingsChanged'));
+        window.dispatchEvent(new Event('anton:projects-changed'));
+      } else setError(reason instanceof Error ? reason.message : t('projectSettings.errors.save'));
     } finally {
       setPlaybookBusy(false);
+      setSkillsSaving(false);
+    }
+  };
+
+  const reload = async () => {
+    if (!onReload) return;
+    setSkillsSaving(true);
+    try {
+      await onReload();
+      setReloadCount((value) => value + 1);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('projects.loadFailed'));
+    } finally {
       setSkillsSaving(false);
     }
   };
@@ -333,7 +500,7 @@ export function ProjectSettingsModal({
       width={project ? undefined : 'min(560px, 92vw)'}
       maxHeight="min(720px, 88vh)"
       labelledBy="code-project-settings-title"
-      dismissible={!busy && !skillsSaving}
+      dismissible={!busy && !skillsSaving && !cloning}
     >
       <ModalHeader
         id="code-project-settings-title"
@@ -342,15 +509,17 @@ export function ProjectSettingsModal({
         onClose={onClose}
       />
       <ModalBody>
+        <span ref={bodyStart} aria-hidden="true" className="block h-0" />
         <div className="code-project-settings">
           <Field label={t('projectSettings.name')} heading>
             <Input value={name} onChange={setName} placeholder="atlas" spellCheck={false} autoFocus />
           </Field>
+          {project && <ProjectLocationRow projectId={project.id} />}
 
           <ProjectResourcesEditor
             connections={connections}
             onOpenConnectors={onOpenConnectors}
-            onRepositoryConnection={(connectionName) => setSelectedConnections((current) => [...new Set([...current, `github:${connectionName}`])])}
+            onRepositoryConnection={attachGitHub}
             resources={resources}
             computers={computers}
             availability={availability}
@@ -360,32 +529,78 @@ export function ProjectSettingsModal({
             onCommandChange={updateCommand}
             onFirstResource={(resourceName) => { if (!name) setName(resourceName); }}
             onError={setError}
+            title={unified ? t('projectMerge.repositories') : undefined}
             allowMultiple={!!project}
+            savedResourceCount={project?.resources?.length}
+            resourceLimit={project?.max_project_resources}
+            checkout={cloneRepositories ? { updateResources: setResources } : undefined}
+            baseBranchPlaceholder={baseBranchPlaceholder}
+            onBusyChange={setCloning}
+            repositoryLine={repositoryAccounts ? accounts.line : undefined}
+            repositoryImport={project && onRepositoriesImported && initialRevision && !settingsConflict ? {
+              projectId: project.id,
+              revision: initialRevision,
+              onImported: (saved) => {
+                const before = savedResources.current;
+                setResources(current => withImportedResources(current, before, saved.resources));
+                savedResources.current = saved.resources;
+                setInitialRevision(saved.settings_revision);
+                onRepositoriesImported(saved);
+              },
+              onStale: () => {
+                setSettingsConflict(true);
+                setError(t('factory:repositories.dialog.settingsChanged'));
+                window.dispatchEvent(new Event('anton:projects-changed'));
+              },
+            } : undefined}
           />
+          {accounts.notice}
 
           {/* Creating asks only for a name and code. Connectors, skills and
               task defaults are optional, so they wait for Project settings.
               A repository picked through a GitHub account still records that
-              connection, it just isn't shown here. */}
+              connection, it just isn't shown here. An account a repository
+              holds, or one picked for it on its line, stays checked. */}
           {project && <ProjectConnectedTools
-            required={resources.flatMap((resource) => resource.kind === 'repository' && resource.connector_name ? [`github:${resource.connector_name}`] : [])}
+            required={resources.flatMap((resource) => resource.kind === 'repository'
+              ? [resource.connector_name, accounts.picks[resource.id]].flatMap((name) => name ? [`github:${name}`] : [])
+              : [])}
             connections={availableConnections}
             selected={selectedConnections}
             onChange={setSelectedConnections}
             onOpenConnectors={onOpenConnectors}
+            leavingDisabled={cloning}
           />}
 
           {project && <>
-            <FieldSet legend={t('projectSettings.skills')}>
-              <ProjectSkillSelector
-                items={skillLibrary.items}
-                selected={selectedSkillSources}
-                loading={skillsLoading}
-                error={skillsError}
-                onChange={setSelectedSkillSources}
-                onOpenSkills={onOpenSkills}
-              />
+            <FieldSet ref={skillsInView ? scrollSkillsIntoView : undefined} legend={t('projectSettings.skills')}>
+              {teamSources?.onOpenSkill && <FactoryProjectSkillList key={JSON.stringify([accountScope, project.id])} projectName={project.name}
+                onOpen={slug => teamSources.onOpenSkill?.(slug, project.id)} openLibrary={onOpenSkills} />}
+              {teamSources ? (
+                <FactoryTeamSources
+                  key={JSON.stringify([accountScope, project.id])}
+                  projectId={project.id}
+                  projectName={project.name}
+                  selected={selectedSkillSources}
+                  onChange={setSelectedSkillSources}
+                  disabled={busy || skillsSaving || cloning}
+                  onOpenSkill={teamSources.onOpenSkill}
+                  checked={checkedTeamSources}
+                />
+              ) : (
+                <ProjectSkillSelector
+                  items={skillLibrary.items}
+                  selected={selectedSkillSources}
+                  loading={skillsLoading}
+                  error={skillsError}
+                  onChange={setSelectedSkillSources}
+                  onOpenSkills={onOpenSkills}
+                  leavingDisabled={cloning}
+                />
+              )}
             </FieldSet>
+
+            {open && onOpenProjectKinds && <FactoryProjectKindsRow key={JSON.stringify([accountScope, project.id])} projectId={project.id} projectName={project.name} onEdit={onOpenProjectKinds} disabled={busy || skillsSaving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} onLibraryFolderOverlap={onOverlapRefused} sharedContext={sharedContext} />}
 
             {project.playbook && (
               <FieldSet legend={t('projectSettings.teamSetup.title')}>
@@ -491,11 +706,17 @@ export function ProjectSettingsModal({
               </div>
             </FieldSet>
           </>}
+          {missingBranch.length > 0 && (
+            <p className="text-sm text-ink-3" role="status">
+              {tFactory('repositories.dialog.missingBranch', { names: missingBranch.map((resource) => resource.name).join(', ') })}
+            </p>
+          )}
           {error && <Alert variant="danger">{error}</Alert>}
+          {settingsConflict && onReload && <Button size="sm" onClick={reload} disabled={busy || skillsSaving}>{t('repositoryDrawer.refresh')}</Button>}
         </div>
       </ModalBody>
-      <ModalFooter cancel={<Button variant="subtle" onClick={onClose} disabled={busy || skillsSaving}>{t('projectSettings.cancel')}</Button>}>
-        <Button variant="primary" onClick={() => void save()} disabled={busy || skillsSaving || playbookBusy || !name.trim() || !resources.length}>
+      <ModalFooter cancel={<Button variant="subtle" onClick={onClose} disabled={busy || skillsSaving || cloning}>{t('projectSettings.cancel')}</Button>}>
+        <Button variant="primary" onClick={() => void save()} disabled={busy || skillsSaving || playbookBusy || cloning || settingsConflict || !name.trim() || (!unified && !resources.length) || missingBranch.length > 0 || overlapRefused}>
           {busy || skillsSaving || playbookBusy
             ? (project ? t('projectSettings.saving') : t('projectSettings.creating'))
             : project ? t('projectSettings.save') : <>{Ico.plus(14)} {t('projectSettings.create')}</>}

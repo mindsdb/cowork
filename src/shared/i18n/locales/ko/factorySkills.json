@@ -1,0 +1,40 @@
+{
+  "view": {
+    "back": "프로젝트 설정",
+    "kind": "스킬",
+    "source": "{skill} · 스킬 라이브러리에서",
+    "readOnly": "여기서는 읽기 전용입니다. 버전이 보관된 Cowork의 스킬 라이브러리에서 편집하세요.",
+    "edit": "스킬 라이브러리에서 편집",
+    "whatItDoes": "하는 일",
+    "noInstructions": "이 스킬에는 지침이 없습니다.",
+    "loading": "스킬을 불러오는 중…",
+    "notFound": "스킬 라이브러리에 {skill} 스킬이 없습니다.",
+    "loadFailed": "스킬 라이브러리를 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "adaptNote": "기본 제공 스킬입니다. 맞춤 설정하면 같은 이름으로 내 버전을 만들 수 있습니다.",
+    "adapt": "맞춤 설정"
+  },
+  "skillLayers": {
+    "teamReadOnly": "여기서는 읽기 전용입니다. 팀이 {source} 저장소에서 편집합니다.",
+    "teamLoadFailed": "{source}에서 {skill}을(를) 읽지 못했습니다."
+  },
+  "dependencies": {
+    "roleLayer": "{agent}에서 {skill}({layer})을 사용합니다.",
+    "missing": "필수 스킬이 없습니다: {name}",
+    "cycle": "스킬이 자기 자신을 요구합니다",
+    "missingBody": "{agent}에 필요한 {name} 스킬이 이 프로젝트의 스킬 라이브러리에 없습니다. 시작할 수 없습니다.",
+    "cycleBody": "{chain}. 스킬 라이브러리에서 하나를 수정한 후 다시 시도하세요.",
+    "openLibrary": "스킬 라이브러리 열기",
+    "checkFailed": "시작에 필요한 스킬을 확인할 수 없습니다",
+    "skill_disabled": "{parent}: 이 프로젝트에서 {name} 스킬이 꺼져 있습니다.",
+    "skill_depth": "{parent}: {name} 스킬은 네 단계를 넘어 로드되지 않습니다.",
+    "skill_entry_budget": "{name}의 카탈로그 항목이 1,536자를 초과하여 실행 환경이 설명을 줄일 수 있습니다.",
+    "skill_catalog_budget": "{name}의 스킬 목록이 실행 환경의 카탈로그 한도를 초과하여 설명이 짧아질 수 있습니다.",
+    "pinnedFailed": "시작할 때 고정한 스킬을 읽을 수 없습니다.",
+    "pinned": "시작할 때 로드한 스킬",
+    "more": "{count}개 더 보기",
+    "shared": "공유됨, 한 번만 로드됨",
+    "tree": "{kind}에서 로드하는 스킬",
+    "replacesTeam": "{winner} · 팀 버전을 대체"
+  }
+}

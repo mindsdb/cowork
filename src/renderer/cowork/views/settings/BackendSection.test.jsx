@@ -1,91 +1,122 @@
-import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
-/* The Backend settings section for a backend that would not open its local
-   data store: the reason, and the actions a person can take from here. */
 const hostMock = vi.hoisted(() => ({
-  host: {
-    isWeb: false,
-    isElectron: true,
-    serverDiagnostics: vi.fn(),
-    canRecoverDataStore: vi.fn(() => true),
-    dataStoreStartFresh: vi.fn(),
-    dataStoreUpgrade: vi.fn(),
-    quitApp: vi.fn(async () => {}),
-  },
+  host: { isWeb: false, serverDiagnostics: vi.fn() },
 }));
-vi.mock('../../../platform/host', () => hostMock);
+vi.mock('../../../platform/host', () => ({ host: hostMock.host }));
 
 import BackendSection from './BackendSection';
 
-const { host } = hostMock;
-
-/* Main's diagnostics after a start that failed, as platform/host returns them. */
-const failedStart = (over = {}) => ({
+const DIAG = {
   running: false,
   starting: false,
   port: 26866,
-  lastError: 'The backend exited while starting up (code 1) after 2.0s.',
-  lastErrorKind: 'exited',
+  lastError: null,
+  lastErrorKind: null,
   portHolderPid: null,
-  lastExitCode: 1,
-  lastStartAt: 1_800_000_000_000,
+  lastExitCode: null,
+  lastStartAt: null,
   recentLog: '',
-  lastStopIntentional: false,
-  dataStoreRefusal: null,
-  dataStorePath: null,
-  ...over,
-});
-const newerStore = () => failedStart({
-  lastError: 'The backend exited while starting up (code 3) after 0.4s. cowork-server: [data_store_newer] a newer app wrote this store',
-  lastErrorKind: 'data-store',
-  lastExitCode: 3,
-  dataStoreRefusal: 'data_store_newer',
-  dataStorePath: '/Users/someone/.cowork/cowork.db',
-});
+  lastStopIntentional: null,
+  lastCrash: null,
+};
+
+const CRASH = { at: 1, exitCode: 1, exitSignal: null, log: 'Traceback: boom\napi_key=sk-proj-1234567890abcdef' };
 
 beforeEach(() => {
-  host.serverDiagnostics.mockReset().mockResolvedValue(newerStore());
-  host.canRecoverDataStore.mockReset().mockReturnValue(true);
-  host.dataStoreStartFresh.mockReset().mockResolvedValue({ ok: true, setAside: 'cowork.db.set-aside-20261217T101509Z' });
-  host.dataStoreUpgrade.mockReset().mockResolvedValue({ running: true });
+  hostMock.host.serverDiagnostics.mockReset().mockResolvedValue({ ...DIAG });
 });
 
-describe('BackendSection with a data store the backend would not open', () => {
-  it('says the local data could not be opened, why, and what can be done', async () => {
-    render(<BackendSection onStartServer={() => {}} onStopServer={() => {}} />);
+const controls = { onStartServer: vi.fn(async () => {}), onStopServer: vi.fn(async () => {}) };
 
-    expect(await screen.findByText("Cowork couldn't open your local data.")).toBeInTheDocument();
-    expect(screen.getByText('A newer version of Cowork wrote the data on this computer. Update Cowork to open it.')).toBeInTheDocument();
-    expect(screen.getByText('/Users/someone/.cowork/cowork.db')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Back up and start fresh' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Quit' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Upgrade this data' })).toBeNull();
+describe('BackendSection', () => {
+  /* Main restarts a backend that exited unasked. The restart shows the
+     starting copy, and Stop stays usable so a person can end the loop. */
+  it('keeps Stop and Restart usable while main restarts the backend', async () => {
+    render(<BackendSection serverOnline={false} serverBusy serverBusyKind="starting" serverRestarting {...controls} />);
+    expect(await screen.findByText('MindsHub backend is starting…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop backend' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Restart backend' })).toBeEnabled();
   });
 
-  it('tells the app the backend runs once an action started it', async () => {
-    const onStartServer = vi.fn();
-    render(<BackendSection onStartServer={onStartServer} onStopServer={() => {}} />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Back up and start fresh' }));
-
-    await waitFor(() => expect(onStartServer).toHaveBeenCalledOnce());
-    expect(host.dataStoreStartFresh).toHaveBeenCalledOnce();
+  it('blocks Stop and Restart during a start that is not a restart', async () => {
+    render(<BackendSection serverOnline={false} serverBusy serverBusyKind="starting" {...controls} />);
+    expect(await screen.findByText('MindsHub backend is starting…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop backend' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Restart backend' })).toBeDisabled();
   });
 
-  it('offers no data-store action for any other failed start', async () => {
-    host.serverDiagnostics.mockResolvedValue(failedStart());
-    render(<BackendSection onStartServer={() => {}} onStopServer={() => {}} />);
-
-    expect(await screen.findByText('The backend started and then exited before it finished booting.')).toBeInTheDocument();
-    expect(screen.queryByTestId('data-store-failure-panel')).toBeNull();
+  it('a Stop during a restart reaches main', async () => {
+    const onStopServer = vi.fn(async () => {});
+    render(<BackendSection serverOnline={false} serverBusy serverBusyKind="starting" serverRestarting onStartServer={vi.fn()} onStopServer={onStopServer} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Stop backend' }));
+    expect(onStopServer).toHaveBeenCalledOnce();
   });
 
-  it('offers no data-store action while the backend runs', async () => {
-    render(<BackendSection serverOnline onStartServer={() => {}} onStopServer={() => {}} />);
+  it('reads the diagnostics again whenever the backend state changes', async () => {
+    hostMock.host.serverDiagnostics.mockResolvedValueOnce({ ...DIAG, running: true, recentLog: 'first tail' });
+    const { rerender } = render(<BackendSection serverOnline serverBusy={false} {...controls} />);
+    expect(await screen.findByText('first tail')).toBeInTheDocument();
+    expect(hostMock.host.serverDiagnostics).toHaveBeenCalledTimes(1);
 
-    await waitFor(() => expect(host.serverDiagnostics).toHaveBeenCalled());
-    await screen.findByText('26866');
-    expect(screen.queryByTestId('data-store-failure-panel')).toBeNull();
+    // The backend crashed and main is restarting it.
+    hostMock.host.serverDiagnostics.mockResolvedValueOnce({ ...DIAG, recentLog: 'crash tail' });
+    rerender(<BackendSection serverOnline={false} serverBusy serverRestarting {...controls} />);
+    expect(await screen.findByText('crash tail')).toBeInTheDocument();
+    expect(hostMock.host.serverDiagnostics).toHaveBeenCalledTimes(2);
+
+    // The restart worked.
+    hostMock.host.serverDiagnostics.mockResolvedValueOnce({ ...DIAG, running: true, recentLog: 'second tail' });
+    rerender(<BackendSection serverOnline serverBusy={false} {...controls} />);
+    expect(await screen.findByText('second tail')).toBeInTheDocument();
+    expect(hostMock.host.serverDiagnostics).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the last diagnostics on screen when a re-read fails', async () => {
+    hostMock.host.serverDiagnostics.mockResolvedValueOnce({ ...DIAG, running: true, recentLog: 'first tail' });
+    const { rerender } = render(<BackendSection serverOnline serverBusy={false} {...controls} />);
+    expect(await screen.findByText('first tail')).toBeInTheDocument();
+
+    hostMock.host.serverDiagnostics.mockRejectedValueOnce(new Error('bridge gone'));
+    rerender(<BackendSection serverOnline={false} serverBusy {...controls} />);
+    await waitFor(() => expect(hostMock.host.serverDiagnostics).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('first tail')).toBeInTheDocument();
+  });
+
+  /* Each restart empties the tail, so the crash's own output is what explains
+     it. It is scrubbed like the tail, and labeled as the crash's. */
+  it('shows the crashed backend log, scrubbed and under its own time, when a restart emptied the tail', async () => {
+    hostMock.host.serverDiagnostics.mockResolvedValue({ ...DIAG, recentLog: '', lastCrash: CRASH });
+    render(<BackendSection serverOnline={false} {...controls} />);
+    expect(await screen.findByText(/Traceback: boom/)).toBeInTheDocument();
+    expect(screen.queryByText(/sk-proj-1234567890abcdef/)).not.toBeInTheDocument();
+    expect(screen.getByText(`Output of the backend that stopped at ${new Date(CRASH.at).toLocaleTimeString()}`)).toBeInTheDocument();
+  });
+
+  /* A failed start that printed nothing, after a crash that recovered earlier:
+     the crash's output is not this failure's log. */
+  it("tells a failed start with no output that it has no log, and keeps the earlier crash's output apart", async () => {
+    hostMock.host.serverDiagnostics.mockResolvedValue({
+      ...DIAG,
+      lastError: 'The backend is not installed.',
+      lastErrorKind: 'not-installed',
+      lastStopIntentional: false,
+      recentLog: '',
+      lastCrash: CRASH,
+    });
+    render(<BackendSection serverOnline={false} {...controls} />);
+    expect(await screen.findByText('Nothing has run yet, so there is no log to send.')).toBeInTheDocument();
+    expect(screen.queryByText('If it keeps failing, copy the log below and send it to support.')).not.toBeInTheDocument();
+    expect(screen.getByText('(no log captured yet)')).toBeInTheDocument();
+    expect(screen.getByText(`Output of the backend that stopped at ${new Date(CRASH.at).toLocaleTimeString()}`)).toBeInTheDocument();
+  });
+
+  it('shows the live tail rather than the crash log when the tail has output', async () => {
+    hostMock.host.serverDiagnostics.mockResolvedValue({ ...DIAG, running: true, recentLog: 'restarted fine', lastCrash: CRASH });
+    render(<BackendSection serverOnline {...controls} />);
+    expect(await screen.findByText('restarted fine')).toBeInTheDocument();
+    expect(screen.queryByText(/Traceback: boom/)).not.toBeInTheDocument();
   });
 });

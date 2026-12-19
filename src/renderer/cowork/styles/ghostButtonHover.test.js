@@ -36,13 +36,16 @@ describe('ghost buttons stay borderless on hover', () => {
     expect(body).not.toMatch(/border-color/);
   });
 
-  it.each(['.btn.subtle:hover', 'button.meta-pill:hover'])('%s uses the shared ghost fill', (selector) => {
+  // A locked pill takes no hover fill, so the pill's hover rule skips a disabled pill.
+  const pillHover = 'button.meta-pill:hover:not(:disabled, [data-disabled])';
+
+  it.each(['.btn.subtle:hover', pillHover])('%s uses the shared ghost fill', (selector) => {
     expect(ruleBody(selector)).toMatch(/background:\s*var\(--ghost-hover\)/);
   });
 
   it('.meta-pill hover does not gain a border', () => {
-    const body = ruleBody('button.meta-pill:hover');
-    expect(body, 'button.meta-pill:hover rule not found').not.toBeNull();
+    const body = ruleBody(pillHover);
+    expect(body, `${pillHover} rule not found`).not.toBeNull();
     expect(body).not.toMatch(/border/);
   });
 });

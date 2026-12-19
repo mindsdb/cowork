@@ -6,13 +6,16 @@
 // reads as a card; the list is the same item with its meta inline.
 // See components/project/ProjectCard.jsx.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { projectEditableName, projectLabel, projectMatches } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import Composer from '../components/Composer';
 import { WorkingFolderBox, ContextBox, ScheduledBox } from '../components/rail';
 import { TaskList } from '../components/task';
 import { ProjectCard, ProjectRow } from '../components/project/ProjectCard';
+import ProjectRepositories from '../components/project/ProjectRepositories';
+import { UnifiedProjectsContext } from '../code/UnifiedProjectsContext';
+import { useOpenFactoryProjectSettingsIfMounted } from '../factory/projectSettings/FactoryProjectSettings';
 import NewProjectModal from '../components/project/NewProjectModal';
 import SharedProjectFiles from '../components/project/SharedProjectFiles';
 import {
@@ -205,9 +208,7 @@ function ProjectMenu({ open, anchorRect, project, pinned, isReserved, undeletabl
       label: t('projectsView.menu.rename'),
       icon: Ico.edit(14),
       disabled: !canRename,
-      // A project pointed at a folder the user chose cannot be renamed
-      // because renaming moves the directory, and that folder is theirs.
-      // Saying "Admin or creator" there blames the wrong thing.
+      // Older desktop servers disallow renaming a chosen folder.
       hint: !canRename
         ? (directoryIsExternal ? t('projectsView.menu.chosenFolderHint') : t('projectsView.menu.adminOrCreatorHint'))
         : undefined,
@@ -332,6 +333,8 @@ function ProjectDetail({
   // "Created by you" for their own project. Read only when there is one.
   const accountUser = useAccountUser(false, { active: !!project?.attribution });
   const { t } = useTranslation('projects');
+  const projectMerge = useContext(UnifiedProjectsContext);
+  const openFactoryProjectSettings = useOpenFactoryProjectSettingsIfMounted();
   const projectTasks = (tasks || [])
     .filter((t) => t.projectName === project.name || t.projectPath === project.path)
     .sort((a, b) => timestampOfProject(b, []) - timestampOfProject(a, []) || 0);
@@ -639,6 +642,15 @@ function ProjectDetail({
               </button>
             </Tooltip>
           </div>
+          {projectMerge.enabled && project.id && (
+            <ProjectRepositories key={JSON.stringify([projectMerge.accountScope, project.id])} project={project} connections={projectMerge.connections}
+              allowRepositoryImport={projectMerge.factoryAvailable && canRunProject(project) && !!projectMerge.accountScope && projectMerge.accountScope !== 'signed-out'}
+              onOpenProjectKinds={canRunProject(project) ? projectMerge.onOpenProjectKinds : undefined} suspended={projectMerge.projectSettingsSuspended}
+              /* With Factory on, Project settings is Factory's whole dialog, Skills and Team sources included. */
+              onOpenProjectSettings={projectMerge.factoryAvailable && canRunProject(project) && openFactoryProjectSettings
+                ? (onClose) => openFactoryProjectSettings(project.id, { workspace: 'cowork', onClose }) : undefined}
+              onNavigateToConnectors={onNavigateToConnectors} />
+          )}
           <WorkingFolderBox project={project} />
           <ContextBox
             projects={projects}
@@ -779,8 +791,11 @@ export default function ProjectsView({
       if (!fresh) return current.shared ? null : current;
       // Recipients cannot rename locally; the owner's current descriptor wins.
       if (current.shared) return sameServerField(current, fresh) ? current : fresh;
+      // A list request begun before our rename can finish after it. Only a
+      // newer server revision can replace the local name and folder.
+      const newer = Date.parse(fresh.modified_at) > (Date.parse(current.modified_at) || 0);
       if (
-        sameServerField(current.capabilities, fresh.capabilities)
+        !newer && sameServerField(current.capabilities, fresh.capabilities)
         && sameServerField(current.attribution, fresh.attribution)
         && sameServerField(current.access, fresh.access)
         && sameServerField(current.display_label, fresh.display_label)
@@ -788,6 +803,7 @@ export default function ProjectsView({
       ) return current;
       return {
         ...current,
+        ...(newer && { name: fresh.name, display_name: fresh.display_name, path: fresh.path, modified_at: fresh.modified_at }),
         capabilities: fresh.capabilities,
         attribution: fresh.attribution,
         // Who can see it, and its `org-<name>` label (ENG-4943).
@@ -855,7 +871,7 @@ export default function ProjectsView({
       return;
     }
     const next = (rawNext || '').trim();
-    if (!next || next === oldName || next === projectEditableName(sourceProject)) return;
+    if (!next || next === projectEditableName(sourceProject)) return;
     try {
       const result = await renameProject(sourceProject, next);
       const finalName = result?.name || next;
@@ -1133,6 +1149,7 @@ export default function ProjectsView({
       <NewProjectModal
         from="projects_page"
         open={creating}
+        cloneRepositories
         onClose={() => setCreating(false)}
         onCreated={(result) => {
           // Reuse the existing parent callback so the App-level

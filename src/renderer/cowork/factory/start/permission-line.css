@@ -1,0 +1,78 @@
+/* The next-agent ask's permission line, as D-NextMore draws it: an icon, the
+   text in the muted ink of an info row, and its action at the row's right end. */
+.factory-permission__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.factory-permission__icon {
+  flex: none;
+  align-self: center;
+  color: var(--ink-3, currentColor);
+}
+
+.factory-permission__row[data-level='warning'] .factory-permission__icon {
+  color: var(--warning, currentColor);
+}
+
+.factory-permission__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.factory-permission__row:not([data-level]) .factory-permission__text {
+  color: var(--ink-3, var(--ink));
+}
+
+.factory-permission__text code,
+.factory-permission__copy code {
+  color: var(--ink);
+  font: 400 12px/1.4 var(--font-mono, ui-monospace, monospace);
+}
+
+.factory-permission__action {
+  flex: none;
+  margin-left: auto;
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.factory-permission__action[aria-pressed='true'] {
+  font-weight: 600;
+}
+
+/* The explanation under a warning lines up with the text above it: the
+   14px icon, Cowork's scale step nearest the board's 15px, and the row's 8px gap. */
+.factory-permission__detail {
+  padding-left: 22px;
+  color: var(--ink-3, var(--ink));
+}
+
+/* "Ask in the Inbox for this agent" in a row of its own, on a Claude Code
+   line with no warning: no icon, so the button starts where the text of the
+   rows above it does, and sits at the row's start, not its right end. */
+.factory-permission__pick {
+  padding-left: 22px;
+}
+
+.factory-permission__pick .factory-permission__action {
+  margin-left: 0;
+}
+
+.factory-permission__copy {
+  padding-left: 22px;
+}
+
+.factory-permission__copy-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+/* A copy shows whole, so the user sees every line they paste: the longest,
+   Claude Code's settings with the Git rules, runs 11 lines. */
+.factory-permission__copy .factory-launch-checks__error {
+  max-height: none;
+}

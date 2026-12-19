@@ -1,0 +1,240 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { KeptLine } from '../../../../shared/factory-contract';
+import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
+import { FactoryAskCard } from './FactoryAskCard';
+import { FactoryAskCards } from './FactoryAskCards';
+import { openDetails } from './askRowsTesting';
+import type { FactoryAsk, KeptAsk } from './types';
+import { AskAnswerRefused } from './useFactoryAsks';
+import { keptAsk } from '../inbox/inboxFixtures';
+
+/* Desktop main's answer to a kept card's line, as each test sets it. */
+const answerKept = vi.hoisted(() => vi.fn<(sessionId: string, askId: string, kept: KeptLine) => Promise<SendTypeOutcome>>());
+vi.mock('../../../platform/host', async importActual => ({
+  ...await importActual<typeof import('../../../platform/host')>(),
+  answerFactoryKeptAsk: answerKept,
+}));
+
+const onAnswer = vi.fn(async () => {});
+const onOpenTerminal = vi.fn();
+const TYPED: SendTypeOutcome = { kind: 'typed', id: `rec_${'1'.padStart(32, '0')}`, agentName: 'build-7', state: 'typed' };
+const PLAN: KeptAsk['shown'] = { shows: 'plan', plan: '1. Add the CSV export\n2. Test it on an empty table', plan_truncated: true };
+const DRAFT: KeptAsk['shown'] = { shows: 'draft_pr', draft_pr: { repo: 'mindsdb/cowork', head: 'jdoe/export', base: 'staging', title: 'Add the CSV export' } };
+const LINEAR: KeptAsk['shown'] = { shows: 'linear_write', linear_kind: 'ticket', summary: 'Create the ticket "Export fails on empty rows"' };
+const askAgainOnly: Partial<KeptAsk> = { actions: ['ask_again', 'dismiss'], answer_max_chars: null };
+
+function card(ask: FactoryAsk, layout: 'card' | 'row' = 'card') {
+  return render(<FactoryAskCard ask={ask} agent="build-7" workItem="CSV export" layout={layout} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+}
+
+afterEach(() => { vi.clearAllMocks(); });
+
+describe('a kept card', () => {
+  it("shows a cut-off plan as a plan that may be cut, says what cut it, and offers Ask again and Dismiss, never Approve", async () => {
+    card(keptAsk('kept-plan', { shown: PLAN, original_kind: 'plan_review', ...askAgainOnly }));
+    const article = screen.getByRole('article');
+    expect(article).toHaveClass('factory-ask--plan');
+    expect(within(article).getByRole('heading', { name: 'The plan’s approval was cut off' })).toBeVisible();
+    expect(screen.getByText('The agent restarted before you answered, so it stopped waiting.')).toBeVisible();
+    expect(article.querySelector('.factory-ask__plan')).toHaveTextContent('Add the CSV export');
+    expect(screen.getByText('This copy of the plan may be cut. Ask again to see all of it.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull();
+    answerKept.mockResolvedValue(TYPED);
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+    expect(answerKept).toHaveBeenCalledExactlyOnceWith('b1', 'kept-plan', { decision: 'ask_again' });
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['quit', 'Cowork stopped the agent before you answered, so the agent stopped waiting.'],
+    ['timeout', 'The agent stopped waiting after ten minutes.'],
+  ] as const)('names a %s as what cut it', (cut, words) => {
+    card(keptAsk('kept-1', { cut }));
+    expect(screen.getByText(words)).toBeVisible();
+  });
+
+  it("shows a cut-off draft PR request's title and branches, and asks for it again", async () => {
+    card(keptAsk('kept-pr', { shown: DRAFT, original_kind: 'reaches_people', cut: 'quit', ...askAgainOnly }));
+    const article = screen.getByRole('article');
+    expect(article).toHaveClass('factory-ask--draft-pr');
+    expect(within(article).getByRole('heading', { name: 'The draft PR request was cut off' })).toBeVisible();
+    expect(screen.getByText('Add the CSV export')).toHaveClass('factory-ask__pr-title');
+    expect(screen.getByText('jdoe/export into staging on mindsdb/cowork')).toBeVisible();
+    expect(screen.getByText(/Nothing reaches GitHub until you allow it/)).toBeVisible();
+    answerKept.mockResolvedValue(TYPED);
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+    expect(answerKept).toHaveBeenCalledExactlyOnceWith('b1', 'kept-pr', { decision: 'ask_again' });
+  });
+
+  it("shows a cut-off Linear request's summary", () => {
+    card(keptAsk('kept-linear', { shown: LINEAR, original_kind: 'reaches_people', cut: 'timeout', ...askAgainOnly }));
+    expect(screen.getByRole('article')).toHaveClass('factory-ask--linear');
+    expect(screen.getByRole('heading', { name: 'The Linear request was cut off' })).toBeVisible();
+    expect(screen.getByText('Create the ticket "Export fails on empty rows"')).toBeVisible();
+  });
+
+  it('answers a cut-off question with the picked option, or the typed text with the room left', async () => {
+    answerKept.mockResolvedValue(TYPED);
+    card(keptAsk('kept-q'));
+    expect(screen.getByRole('heading', { name: 'Which database should the export read?' })).toBeVisible();
+    const send = screen.getByRole('button', { name: 'Send answer' });
+    expect(send).toBeDisabled();
+    expect(screen.getByText('40 characters left')).toBeVisible();
+    /* A single-choice question draws the live card's option buttons, and a
+       pick stays marked until Send answer. */
+    const sqlite = screen.getByRole('button', { name: 'SQLite' });
+    expect(sqlite.closest('.factory-ask__choices')).not.toBeNull();
+    await userEvent.click(sqlite);
+    expect(sqlite).toHaveAttribute('aria-pressed', 'true');
+    expect(answerKept).not.toHaveBeenCalled();
+    expect(send).toBeEnabled();
+    await userEvent.click(send);
+    expect(answerKept).toHaveBeenLastCalledWith('b1', 'kept-q', { decision: 'answer', answers: [{ index: 0, values: ['SQLite'] }] });
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your answer' }), 'MySQL');
+    expect(screen.getByText('35 characters left')).toBeVisible();
+    await userEvent.click(send);
+    expect(answerKept).toHaveBeenLastCalledWith('b1', 'kept-q', { decision: 'answer', answers: [{ index: 0, values: [], text: 'MySQL' }] });
+  });
+
+  it('draws a multi-select question as checkboxes, and puts the room left right under the answer', async () => {
+    const question = {
+      text: 'Which databases should the export read?', multi_select: true, is_other: true,
+      options: [{ label: 'Postgres', description: null }, { label: 'SQLite', description: 'The local cache' }],
+    };
+    card(keptAsk('kept-multi', { shown: { shows: 'questions', questions: [question] } }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Postgres' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'SQLite' }));
+    expect(screen.queryByRole('button', { name: 'Postgres' })).toBeNull();
+    const answer = screen.getByRole('textbox', { name: 'Your answer' });
+    const room = screen.getByText('40 characters left');
+    expect(answer.compareDocumentPosition(room) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const offer = screen.getByText(/^Send answer gives the agent your answer as a message/);
+    expect(room.compareDocumentPosition(offer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('outlines Dismiss when it is the second button', () => {
+    card(keptAsk('kept-plan-outline', { shown: { shows: 'plan', plan: '1. Read the logs.', plan_truncated: false }, original_kind: 'plan_review', ...askAgainOnly }));
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveClass('btn', 'default');
+  });
+
+  it('holds Send answer off while the typed text runs past the bound, and says by how much', () => {
+    card(keptAsk('kept-q', { answer_max_chars: 3 }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your answer' }), { target: { value: 'MySQL' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('2 characters too many');
+    expect(screen.getByRole('button', { name: 'Send answer' })).toBeDisabled();
+  });
+
+  it('asks a question again, and offers only Ask again when an answer may already have reached the agent', async () => {
+    answerKept.mockResolvedValue(TYPED);
+    const { unmount } = card(keptAsk('kept-q'));
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+    expect(answerKept).toHaveBeenCalledExactlyOnceWith('b1', 'kept-q', { decision: 'ask_again' });
+    unmount();
+
+    card(keptAsk('kept-q', { ...askAgainOnly, answer_may_have_reached: true }));
+    expect(screen.getByText('You answered before the cut, and your answer may have reached the agent.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('button', { name: 'SQLite' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Ask again' })).toBeEnabled();
+  });
+
+  it('closes through the answer route with Dismiss alone', async () => {
+    card(keptAsk('kept-q'));
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('kept-q', { decision: 'dismiss' });
+    expect(answerKept).not.toHaveBeenCalled();
+  });
+
+  it('reads Sent while its line waits, says why, and still offers Dismiss', () => {
+    card(keptAsk('kept-q', { send_hold: 'needs_you' }, { sent_at: '2026-12-16T19:30:00Z' }));
+    expect(screen.getByText('build-7 · CSV export · Sent')).toBeVisible();
+    expect(screen.getByText('Waits for your answer in build-7.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Ask again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
+  });
+
+  it('says why a click was refused, with no Retry, and clears it once the card moves on', async () => {
+    answerKept.mockResolvedValue({ kind: 'refused', refusal: 'not_due' });
+    const ask = keptAsk('kept-q', askAgainOnly);
+    const { rerender } = card(ask, 'row');
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+    expect(await screen.findByRole('group', { name: 'Error This was already sent, or it closed.' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    rerender(<FactoryAskCard ask={{ ...ask, sent_at: '2026-12-16T19:30:00Z' }} agent="build-7" layout="row" onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+    expect(screen.queryByText('This was already sent, or it closed.')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Cut-off request Which database should the export read?' })).toHaveTextContent('Sent');
+  });
+
+  it("offers Retry on a row when desktop main's queue was out of reach, which sends the same line again", async () => {
+    answerKept.mockResolvedValueOnce({ kind: 'failed', failure: 'unavailable' }).mockResolvedValueOnce(TYPED);
+    const onErrorChange = vi.fn();
+    render(<FactoryAskCard ask={keptAsk('kept-q', askAgainOnly)} agent="build-7" layout="row" onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
+      onErrorChange={onErrorChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+    expect(await screen.findByRole('group', { name: 'Error Cowork couldn’t reach build-7’s queue. Try again in a moment.' })).toBeVisible();
+    expect(onErrorChange).toHaveBeenLastCalledWith(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(answerKept).toHaveBeenCalledTimes(2);
+    expect(answerKept).toHaveBeenLastCalledWith('b1', 'kept-q', { decision: 'ask_again' });
+    expect(onErrorChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('offers no Retry for a Dismiss the answer route refused', async () => {
+    onAnswer.mockRejectedValueOnce(new AskAnswerRefused(409, null));
+    card(keptAsk('kept-q', askAgainOnly), 'row');
+    await openDetails();
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await userEvent.keyboard('{Escape}');
+    expect(await screen.findByRole('group', { name: /Error Cowork could not send your answer/ })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it("draws a row with its original's icon, and Answer opens Details, where the question and Send answer wait", async () => {
+    answerKept.mockResolvedValue(TYPED);
+    card(keptAsk('kept-q'), 'row');
+    const row = screen.getByRole('group', { name: 'Cut-off request Which database should the export read?' });
+    expect(row.querySelector('.factory-ask-row__icon')).toHaveAttribute('data-kind', 'question');
+    expect(within(row).getByRole('button', { name: 'Ask again' })).toBeVisible();
+    await userEvent.click(within(row).getByRole('button', { name: 'Answer' }));
+    const details = within(await screen.findByRole('dialog'));
+    await userEvent.click(details.getByRole('button', { name: 'Postgres' }));
+    await userEvent.click(details.getByRole('button', { name: 'Send answer' }));
+    expect(answerKept).toHaveBeenCalledExactlyOnceWith('b1', 'kept-q', { decision: 'answer', answers: [{ index: 0, values: ['Postgres'] }] });
+  });
+
+  it("draws a stream preview that carries no copy as its summary, with no buttons", () => {
+    const preview = keptAsk('kept-q', {}, { kept: undefined });
+    const { unmount } = card(preview);
+    expect(screen.getByRole('heading', { name: 'Which database should the export read?' })).toBeVisible();
+    expect(screen.queryByRole('button')).toBeNull();
+    unmount();
+    card(preview, 'row');
+    expect(screen.getByRole('group', { name: 'Cut-off request Which database should the export read?' })).toBeVisible();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('reads how it closed in its line, and draws in History as any closed ask does', () => {
+    const dismissed = keptAsk('kept-q', askAgainOnly, { state: 'withdrawn', withdrawal_reason: 'Dismissed' });
+    const { unmount } = card(dismissed);
+    expect(screen.getByText('build-7 · CSV export · Dismissed')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+    unmount();
+    render(<FactoryAskCard ask={keptAsk('kept-q', askAgainOnly, { state: 'answered', decision: 'ask_again', closed_at: '2026-12-16T19:40:00Z' })}
+      agent="build-7" layout="history" onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+    expect(screen.getByText('Asked again')).toHaveClass('factory-answer__chip--held');
+    expect(screen.getByText('Cut-off request')).toBeVisible();
+  });
+
+  it('draws as a card in a list of cards', () => {
+    act(() => {
+      render(<FactoryAskCards asks={[keptAsk('kept-q')]} layout="cards" workItemTitle={() => 'CSV export'} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+    });
+    expect(screen.getByRole('heading', { name: 'Which database should the export read?' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Send answer' })).toBeDisabled();
+  });
+});

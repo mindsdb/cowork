@@ -81,6 +81,8 @@ const diagnostics = vi.hoisted(() => ({ diagnostic: vi.fn() }));
 vi.mock('../shared/diagnostics', () => diagnostics);
 
 const { ElectronTab, NAVIGATION_WAIT_MS } = await import('./browser-view');
+const { setUserTerminalAvailable } = await import('./factory/user-terminal-keys');
+const { IPC } = await import('../shared/ipc-channels');
 
 type Contents = InstanceType<typeof electron.FakeContents>;
 
@@ -105,7 +107,7 @@ function onPlatform(platform: NodeJS.Platform, run: () => void): void {
 }
 
 function setup(popupAllowed = false) {
-  const window = { contentView: { addChildView: vi.fn(), removeChildView: vi.fn() } };
+  const window = { contentView: { addChildView: vi.fn(), removeChildView: vi.fn() }, isDestroyed: () => false, webContents: { send: vi.fn() } };
   const hooks: TabHooks = {
     changed: vi.fn(),
     personInput: vi.fn(),
@@ -412,6 +414,59 @@ describe('ElectronTab', () => {
       const event = { preventDefault: vi.fn() };
       contents.listeners['before-input-event'][0](event, { type: 'keyDown', control: true, alt: false, ...key });
       expect(event.preventDefault).toHaveBeenCalledTimes(kept ? 1 : 0);
+    });
+  });
+
+  it("sends the person's Cmd+J and Cmd+T to the window's Terminal while the window shows it, and leaves every other chord to the page", () => {
+    onPlatform('darwin', () => {
+      const { contents, window } = setup();
+      const input = contents.listeners['before-input-event'][0];
+      const press = (key: Record<string, unknown>) => {
+        const event = { preventDefault: vi.fn() };
+        input(event, { type: 'keyDown', meta: true, control: false, shift: false, alt: false, isAutoRepeat: false, isComposing: false, ...key });
+        return event.preventDefault.mock.calls.length;
+      };
+      try {
+        // Hidden Terminal: the page keeps both chords.
+        expect(press({ key: 'j', code: 'KeyJ' })).toBe(0);
+        expect(press({ key: 't', code: 'KeyT' })).toBe(0);
+        expect(window.webContents.send).not.toHaveBeenCalled();
+
+        setUserTerminalAvailable(true);
+        expect(press({ key: 'j', code: 'KeyJ' })).toBe(1);
+        expect(press({ key: 't', code: 'KeyT' })).toBe(1);
+        // The T key on a Cyrillic layout, which the window matches by position.
+        expect(press({ key: 'е', code: 'KeyT' })).toBe(1);
+        expect(window.webContents.send.mock.calls).toEqual([[IPC.USER_TERMINAL_TOGGLE], [IPC.USER_TERMINAL_NEW_TAB], [IPC.USER_TERMINAL_NEW_TAB]]);
+
+        // A held Cmd+T stays out of the page and opens no more tabs.
+        expect(press({ key: 't', code: 'KeyT', isAutoRepeat: true })).toBe(1);
+        // Other chords, a composition and the key's release stay with the page.
+        expect(press({ key: 't', code: 'KeyT', shift: true })).toBe(0);
+        expect(press({ key: 't', code: 'KeyT', alt: true })).toBe(0);
+        expect(press({ key: 't', code: 'KeyT', meta: false, control: true })).toBe(0);
+        expect(press({ key: 't', code: 'KeyT', isComposing: true })).toBe(0);
+        expect(press({ key: 'k', code: 'KeyK' })).toBe(0);
+        expect(press({ type: 'keyUp', key: 't', code: 'KeyT' })).toBe(0);
+        expect(window.webContents.send).toHaveBeenCalledTimes(3);
+      } finally {
+        setUserTerminalAvailable(false);
+      }
+    });
+  });
+
+  it.each(['win32', 'linux'] as const)('leaves Cmd+J and Cmd+T to the page on %s, where there is no Terminal', (platform) => {
+    onPlatform(platform, () => {
+      const { contents, window } = setup();
+      setUserTerminalAvailable(true);
+      try {
+        const event = { preventDefault: vi.fn() };
+        contents.listeners['before-input-event'][0](event, { type: 'keyDown', key: 't', code: 'KeyT', meta: true, control: false, shift: false, alt: false });
+        expect(event.preventDefault).not.toHaveBeenCalled();
+        expect(window.webContents.send).not.toHaveBeenCalled();
+      } finally {
+        setUserTerminalAvailable(false);
+      }
     });
   });
 

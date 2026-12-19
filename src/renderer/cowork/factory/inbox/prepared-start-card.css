@@ -1,0 +1,64 @@
+/* Start work's card on a work item the project's coordinator prepares, as
+   the prepared work item's board draws it: the ask rows' box (12px corners, the
+   surface fill and the line border), its title and the coordinator's line
+   beside Start work, then the kind and the picks the Start box's pills draw. */
+.factory-wi-prepared {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.factory-wi-prepared__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.factory-wi-prepared__title {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.factory-wi-prepared__name {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.factory-wi-prepared__line {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.factory-wi-prepared__picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.factory-wi-prepared__label {
+  margin-inline-end: 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+/* The Suggested tag sits at the pill's own 6px gap from its pick, as the
+   board draws it, without the Start box's extra 4px. */
+.factory-wi-prepared__picks .factory-start__suggested {
+  margin-left: 0;
+}
+/* 10px more between the kind and "Runs on". */
+.factory-wi-prepared__runs-on {
+  margin-inline-start: 10px;
+}
+/* What keeps Start off or why the last Start started nothing, as the
+   next-agent card shows it (HostedStartNotes). With nothing to show, the
+   box is empty and takes no row, so the card keeps the board's look. */
+.factory-wi-prepared__notes {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.factory-wi-prepared__notes:empty {
+  display: none;
+}

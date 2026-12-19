@@ -1,0 +1,50 @@
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  Haiku 5.5 · Claude Ultra
+ ▝▝   ▝▝   /tmp/cowork-fixtures/r6-queue-project
+
+
+❯ Run the Bash command sleep 4 5 times, as 5 separate Bash tool calls made one after another (never in parallel, never chained). After the last one, reply DONE-A.
+
+⏺ Bash(sleep 4)
+  ⎿  (No output)
+
+❯ QTOKEN-r03-up-fold reply with the word PAPAYA
+
+⏺ Bash(sleep 4)
+  ⎿  (No output)
+
+⏺ Bash(sleep 4)
+  ⎿  (No output)
+
+⏺ Bash(sleep 4)
+  ⎿  (No output)
+
+⏺ Bash(sleep 4)
+  ⎿  (No output)
+
+⏺ PAPAYA
+
+  All five sleep 4 calls ran one after another.
+
+  DONE-A
+
+✻ Cogitated for 28s · done 12:32 PM
+
+─── History 28/28 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ QTOKEN-r03-up-fold reply with the word PAPAYA
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on
+
+
+
+
+
+
+
+
+
+
+
+
+
+

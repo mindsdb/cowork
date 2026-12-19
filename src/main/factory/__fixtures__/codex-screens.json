@@ -1,0 +1,684 @@
+{
+  "codex": "0.178.0",
+  "recorded": "2026-12-16",
+  "sessions": [
+    {
+      "file": "main-120x40.ansi",
+      "cols": 120,
+      "rows": 40,
+      "states": [
+        {
+          "label": "idle-empty",
+          "offset": 13188,
+          "clear": true,
+          "ready": false,
+          "note": "a fresh launch, the placeholder in the composer",
+          "turn": "idle"
+        },
+        {
+          "label": "draft",
+          "offset": 13316,
+          "clear": false,
+          "ready": true,
+          "note": "a pasted message in the composer"
+        },
+        {
+          "label": "working-empty",
+          "offset": 16201,
+          "clear": true,
+          "ready": false,
+          "note": "the turn runs, the composer empty",
+          "turn": "working"
+        },
+        {
+          "label": "working-draft",
+          "offset": 19470,
+          "clear": false,
+          "ready": true,
+          "note": "a message pasted while the turn runs",
+          "turn": "working"
+        },
+        {
+          "label": "done-empty",
+          "offset": 31025,
+          "clear": true,
+          "ready": false,
+          "note": "the turn ended",
+          "turn": "idle"
+        },
+        {
+          "label": "exec-approval",
+          "offset": 41210,
+          "clear": false,
+          "ready": false,
+          "note": "a command approval is open"
+        },
+        {
+          "label": "after-decline",
+          "offset": 43698,
+          "clear": true,
+          "ready": false,
+          "note": "Esc declined the command and the turn ended",
+          "turn": "idle"
+        },
+        {
+          "label": "mcp-approval",
+          "offset": 70453,
+          "clear": false,
+          "ready": false,
+          "note": "an MCP tool approval is open"
+        },
+        {
+          "label": "after-mcp-decline",
+          "offset": 82968,
+          "clear": true,
+          "ready": false,
+          "note": "Esc closed the MCP approval and the turn ended",
+          "turn": "idle"
+        },
+        {
+          "label": "slash-popup",
+          "offset": 83996,
+          "clear": false,
+          "ready": false,
+          "note": "/ opened the command list"
+        },
+        {
+          "label": "slash-closed",
+          "offset": 84698,
+          "clear": true,
+          "ready": false,
+          "note": "Backspace closed the command list",
+          "turn": "idle"
+        },
+        {
+          "label": "shell-mode",
+          "offset": 84995,
+          "clear": false,
+          "ready": false,
+          "note": "! turned on shell mode"
+        },
+        {
+          "label": "shell-off",
+          "offset": 85354,
+          "clear": true,
+          "ready": false,
+          "note": "Backspace left shell mode",
+          "turn": "idle"
+        },
+        {
+          "label": "at-popup",
+          "offset": 86421,
+          "clear": false,
+          "ready": false,
+          "note": "a pasted message ending in an @ token, its file list open"
+        },
+        {
+          "label": "at-closed",
+          "offset": 87667,
+          "clear": false,
+          "ready": true,
+          "note": "a space closed the file list"
+        },
+        {
+          "label": "ctrl-c-cleared",
+          "offset": 87979,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+C emptied the composer",
+          "turn": "idle"
+        },
+        {
+          "label": "long-paste",
+          "offset": 88131,
+          "clear": false,
+          "ready": true,
+          "note": "a paste of 1500 characters shows as a placeholder"
+        },
+        {
+          "label": "long-cleared",
+          "offset": 88446,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+C emptied the composer",
+          "turn": "idle"
+        },
+        {
+          "label": "image-attached",
+          "offset": 88628,
+          "clear": false,
+          "ready": true,
+          "note": "a pasted image path became an attachment"
+        },
+        {
+          "label": "image-cleared",
+          "offset": 88940,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+C removed the attachment",
+          "turn": "idle"
+        },
+        {
+          "label": "question-mark",
+          "offset": 92552,
+          "clear": true,
+          "ready": false,
+          "note": "? opened the shortcuts help; a paste still lands in the composer and Enter submits it",
+          "turn": "idle",
+          "check": {
+            "clear": false,
+            "ready": false
+          }
+        },
+        {
+          "label": "after-question-mark",
+          "offset": 95296,
+          "clear": true,
+          "ready": false,
+          "note": "Esc after ?",
+          "turn": "idle"
+        },
+        {
+          "label": "model-menu",
+          "offset": 100121,
+          "clear": false,
+          "ready": false,
+          "note": "/model opened the model list"
+        },
+        {
+          "label": "menu-closed",
+          "offset": 104128,
+          "clear": true,
+          "ready": false,
+          "note": "Esc closed the list",
+          "turn": "idle"
+        },
+        {
+          "label": "working-long",
+          "offset": 115807,
+          "clear": true,
+          "ready": false,
+          "note": "a long turn runs",
+          "turn": "working"
+        },
+        {
+          "label": "interrupted",
+          "offset": 116212,
+          "clear": true,
+          "ready": false,
+          "note": "Esc interrupted the turn",
+          "turn": "idle"
+        }
+      ]
+    },
+    {
+      "file": "permissions-120x40.ansi",
+      "cols": 120,
+      "rows": 40,
+      "states": [
+        {
+          "label": "idle-empty",
+          "offset": 13145,
+          "clear": true,
+          "ready": false,
+          "note": "a fresh read-only launch",
+          "turn": "idle"
+        },
+        {
+          "label": "readonly-write-done",
+          "offset": 30439,
+          "clear": true,
+          "ready": false,
+          "note": "the read-only sandbox failed the write and the turn ended",
+          "turn": "idle"
+        },
+        {
+          "label": "readonly-declined",
+          "offset": 30711,
+          "clear": true,
+          "ready": false,
+          "note": "Esc declined the write",
+          "turn": "idle"
+        },
+        {
+          "label": "permissions-line",
+          "offset": 31081,
+          "clear": false,
+          "ready": true,
+          "note": "Cowork's /permissions line with no closing space, its value list open; Enter still ran the command",
+          "check": {
+            "clear": false,
+            "ready": false
+          }
+        },
+        {
+          "label": "permissions-applied",
+          "offset": 33497,
+          "clear": true,
+          "ready": false,
+          "note": "Enter ran /permissions",
+          "turn": "idle"
+        },
+        {
+          "label": "go-line",
+          "offset": 33668,
+          "clear": false,
+          "ready": true,
+          "note": "the go-on line pasted after /permissions"
+        },
+        {
+          "label": "go-line-working",
+          "offset": 36085,
+          "clear": true,
+          "ready": false,
+          "note": "the go-on line started a turn",
+          "turn": "working"
+        },
+        {
+          "label": "go-line-done",
+          "offset": 44873,
+          "clear": true,
+          "ready": false,
+          "note": "the turn ended",
+          "turn": "idle"
+        },
+        {
+          "label": "workspace-write",
+          "offset": 61907,
+          "clear": true,
+          "ready": false,
+          "note": "the write ran under workspace-write",
+          "turn": "idle"
+        }
+      ]
+    },
+    {
+      "file": "trust-120x40.ansi",
+      "cols": 120,
+      "rows": 40,
+      "states": [
+        {
+          "label": "trust-prompt",
+          "offset": 14239,
+          "clear": false,
+          "ready": false,
+          "note": "the trust prompt of a git folder never trusted"
+        },
+        {
+          "label": "trust-prompt-after-paste",
+          "offset": 14269,
+          "clear": false,
+          "ready": false,
+          "note": "a paste into the trust prompt"
+        }
+      ]
+    },
+    {
+      "file": "resume-120x40.ansi",
+      "cols": 120,
+      "rows": 40,
+      "states": [
+        {
+          "label": "resumed-mcp-starting",
+          "offset": 6789,
+          "clear": true,
+          "ready": false,
+          "note": "codex resume while the MCP server takes 6 s to start",
+          "turn": "idle"
+        },
+        {
+          "label": "resumed-sent-while-mcp-starts",
+          "offset": 18331,
+          "clear": true,
+          "ready": false,
+          "note": "a message sent right after codex resume, while the MCP server starts, started a turn",
+          "turn": "working"
+        },
+        {
+          "label": "working-reconnecting",
+          "offset": 232006,
+          "clear": true,
+          "ready": false,
+          "note": "the model is unreachable and Codex retries, still working",
+          "turn": "working"
+        }
+      ]
+    },
+    {
+      "file": "narrow-80x24.ansi",
+      "cols": 80,
+      "rows": 24,
+      "states": [
+        {
+          "label": "idle-empty",
+          "offset": 2975,
+          "clear": true,
+          "ready": false,
+          "note": "a fresh launch at 80x24",
+          "turn": "idle"
+        },
+        {
+          "label": "draft-wrapped",
+          "offset": 3514,
+          "clear": false,
+          "ready": true,
+          "note": "a pasted message that wraps"
+        },
+        {
+          "label": "working-empty",
+          "offset": 7406,
+          "clear": true,
+          "ready": false,
+          "note": "the turn runs",
+          "turn": "working"
+        },
+        {
+          "label": "done-empty",
+          "offset": 17270,
+          "clear": true,
+          "ready": false,
+          "note": "the turn ended",
+          "turn": "idle"
+        },
+        {
+          "label": "exec-approval",
+          "offset": 29977,
+          "clear": false,
+          "ready": false,
+          "note": "a command approval at 80x24"
+        },
+        {
+          "label": "after-decline",
+          "offset": 33791,
+          "clear": true,
+          "ready": false,
+          "note": "Esc declined",
+          "turn": "idle"
+        }
+      ]
+    },
+    {
+      "file": "extra-120x40.ansi",
+      "cols": 120,
+      "rows": 40,
+      "states": [
+        {
+          "label": "idle-empty",
+          "offset": 13145,
+          "clear": true,
+          "ready": false,
+          "note": "a fresh read-only launch",
+          "turn": "idle"
+        },
+        {
+          "label": "shortcuts-open",
+          "offset": 15499,
+          "clear": true,
+          "ready": false,
+          "note": "? opened the shortcuts help; a paste still lands in the composer and Enter submits it",
+          "turn": "idle",
+          "check": {
+            "clear": false,
+            "ready": false
+          }
+        },
+        {
+          "label": "paste-over-help",
+          "offset": 17129,
+          "clear": false,
+          "ready": true,
+          "note": "a paste while the shortcuts help shows",
+          "check": {
+            "clear": false,
+            "ready": false
+          }
+        },
+        {
+          "label": "help-cleared",
+          "offset": 18868,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+C emptied the composer and left the shortcuts help open",
+          "turn": "idle",
+          "check": {
+            "clear": false,
+            "ready": false
+          }
+        },
+        {
+          "label": "at-token-space",
+          "offset": 20498,
+          "clear": false,
+          "ready": true,
+          "note": "a paste ending in a space after an @ token, under the shortcuts help",
+          "check": {
+            "clear": false,
+            "ready": false
+          }
+        },
+        {
+          "label": "at-cleared",
+          "offset": 22237,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+C emptied the composer under the shortcuts help",
+          "turn": "idle",
+          "check": {
+            "clear": false,
+            "ready": false
+          }
+        },
+        {
+          "label": "permissions-line-space",
+          "offset": 23941,
+          "clear": false,
+          "ready": true,
+          "note": "Cowork's /permissions line with a closing space, under the shortcuts help",
+          "check": {
+            "clear": false,
+            "ready": false
+          }
+        },
+        {
+          "label": "permissions-applied",
+          "offset": 26210,
+          "clear": true,
+          "ready": false,
+          "note": "Enter ran /permissions",
+          "turn": "idle"
+        },
+        {
+          "label": "workspace-write",
+          "offset": 42823,
+          "clear": true,
+          "ready": false,
+          "note": "the write ran under workspace-write",
+          "turn": "idle"
+        }
+      ]
+    },
+    {
+      "file": "spaces-120x40.ansi",
+      "cols": 120,
+      "rows": 40,
+      "states": [
+        {
+          "label": "idle-empty",
+          "offset": 13102,
+          "clear": true,
+          "ready": false,
+          "note": "a fresh launch",
+          "turn": "idle"
+        },
+        {
+          "label": "at-token-space",
+          "offset": 13230,
+          "clear": false,
+          "ready": true,
+          "note": "a paste that ends in a space after an @ token"
+        },
+        {
+          "label": "at-cleared",
+          "offset": 13542,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+C emptied the composer",
+          "turn": "idle"
+        },
+        {
+          "label": "permissions-line-space",
+          "offset": 13744,
+          "clear": false,
+          "ready": true,
+          "note": "Cowork's /permissions line with a closing space"
+        },
+        {
+          "label": "permissions-applied",
+          "offset": 16111,
+          "clear": true,
+          "ready": false,
+          "note": "Enter ran /permissions",
+          "turn": "idle"
+        }
+      ]
+    },
+    {
+      "file": "usage-120x40.ansi",
+      "cols": 120,
+      "rows": 40,
+      "states": [
+        {
+          "label": "notice-done",
+          "offset": 24857,
+          "clear": true,
+          "ready": false,
+          "note": "the turn ended and the weekly limit notice shows over the composer",
+          "turn": "idle"
+        },
+        {
+          "label": "notice-working",
+          "offset": 32294,
+          "clear": true,
+          "ready": false,
+          "note": "a long turn runs under the limit notice",
+          "turn": "working"
+        },
+        {
+          "label": "notice-working-draft",
+          "offset": 33449,
+          "clear": false,
+          "ready": true,
+          "note": "a message pasted while the turn runs",
+          "turn": "working"
+        },
+        {
+          "label": "notice-interrupted",
+          "offset": 34650,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+C emptied the composer and Esc interrupted the turn",
+          "turn": "idle"
+        },
+        {
+          "label": "notice-slash-popup",
+          "offset": 35611,
+          "clear": false,
+          "ready": false,
+          "note": "/ opened the command list over the limit notice"
+        },
+        {
+          "label": "notice-slash-closed",
+          "offset": 36268,
+          "clear": true,
+          "ready": false,
+          "note": "Backspace closed the command list",
+          "turn": "idle"
+        },
+        {
+          "label": "notice-at-popup",
+          "offset": 37269,
+          "clear": false,
+          "ready": false,
+          "note": "an @ token opened the file list"
+        },
+        {
+          "label": "notice-at-cleared",
+          "offset": 38002,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+C emptied the composer",
+          "turn": "idle"
+        }
+      ]
+    },
+    {
+      "file": "usage-80x24.ansi",
+      "cols": 80,
+      "rows": 24,
+      "states": [
+        {
+          "label": "notice-done",
+          "offset": 14533,
+          "clear": true,
+          "ready": false,
+          "note": "the turn ended and the weekly limit notice shows over the composer",
+          "turn": "idle"
+        },
+        {
+          "label": "notice-working",
+          "offset": 22831,
+          "clear": true,
+          "ready": false,
+          "note": "a long turn runs under the limit notice",
+          "turn": "working"
+        },
+        {
+          "label": "notice-working-draft",
+          "offset": 23944,
+          "clear": false,
+          "ready": true,
+          "note": "a message pasted while the turn runs",
+          "turn": "working"
+        },
+        {
+          "label": "notice-interrupted",
+          "offset": 25849,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+C emptied the composer and Esc interrupted the turn",
+          "turn": "idle"
+        },
+        {
+          "label": "notice-slash-popup",
+          "offset": 26908,
+          "clear": false,
+          "ready": false,
+          "note": "/ opened the command list over the limit notice"
+        },
+        {
+          "label": "notice-slash-closed",
+          "offset": 28030,
+          "clear": true,
+          "ready": false,
+          "note": "Backspace closed the command list",
+          "turn": "idle"
+        },
+        {
+          "label": "notice-at-popup",
+          "offset": 29163,
+          "clear": false,
+          "ready": false,
+          "note": "an @ token opened the file list"
+        },
+        {
+          "label": "notice-at-cleared",
+          "offset": 30672,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+C emptied the composer",
+          "turn": "idle"
+        }
+      ]
+    }
+  ]
+}

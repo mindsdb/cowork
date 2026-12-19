@@ -34,6 +34,7 @@ const failed = (kind: ServerStartErrorKind, lastError: string, more: Partial<Ser
   lastStopIntentional: null,
   dataStoreRefusal: null,
   dataStorePath: null,
+  lastCrash: null,
   ...more,
 });
 

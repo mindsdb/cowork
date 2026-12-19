@@ -1,0 +1,223 @@
+/* The Library list in Linear's layout: the pills row, the group bars and
+   the dense rows from the Factory parts (parts.css), on the main column's
+   22px edge. */
+
+/* The pills row's controls sit 6px apart, as the pills do. */
+.factory-library .factory-pills-row__actions {
+  gap: 6px;
+}
+
+/* The thin line between the display button and the project picker and
+   "Add to the Library", at the pills row's right end. */
+.factory-library__divider {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line-2);
+}
+
+/* The lines over the list, such as a failed move or a missing file, on the
+   22px edge. */
+.factory-library__notices {
+  display: grid;
+  gap: 12px;
+  padding: 0 22px;
+}
+.factory-library__notices:not(:empty) {
+  padding-block: 12px;
+}
+
+/* A row: the stretched title button opens the page from anywhere on it, so
+   the row is its positioning context, and its controls sit above that
+   button. The checkbox sits in the row's 22px gutter, so the unread dot's
+   slot starts on the edge. */
+.factory-library-row {
+  position: relative;
+}
+.factory-library-row[data-selected] {
+  background: var(--surface-3);
+}
+.factory-library-row:has([data-item-activator]:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.factory-library-row__select {
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  z-index: 1;
+  display: inline-flex;
+  transform: translateY(-50%);
+}
+/* The checkbox and the row's "⋯" show while the row is pointed at, holds
+   focus or is selected, while its menu is open, and, for the checkboxes,
+   while any row is selected. Opacity keeps both in the tab order. */
+.factory-library-row__select,
+.factory-library-row [data-page-menu] {
+  opacity: 0;
+}
+.factory-library-row:is(:hover, :focus-within, [data-selected]) :is(.factory-library-row__select, [data-page-menu]),
+.factory-library[data-selecting] .factory-library-row__select,
+.factory-library-row [data-page-menu]:has([aria-expanded="true"]) {
+  opacity: 1;
+}
+.factory-library-row__unread {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 14px;
+}
+.factory-library-row__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.factory-library-row__book {
+  flex: none;
+  color: var(--ink-3);
+}
+/* The title takes the room the row has left, so the actions, the chip
+   column and the time hold their places on every row. */
+.factory-library-row .factory-row__name {
+  flex: 1 1 auto;
+}
+.factory-library-row .factory-row__context {
+  flex: none;
+}
+.factory-library-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.factory-library-row__title {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-library-row[data-unread] .factory-library-row__title {
+  color: var(--ink);
+  font-weight: 500;
+}
+/* An answer's question, a gray second line; its row grows to hold it. */
+.factory-library-row--two {
+  height: auto;
+  min-height: 56px;
+  padding-block: 8px;
+}
+.factory-library-row__second {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-library-row__actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* One chip column, so every row's kind chip starts at the same x. */
+.factory-library-row .factory-row__chips {
+  width: 132px;
+}
+/* The time column: a time's 12px muted ink. */
+.factory-library-row .factory-row__time {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+/* The reminders view's time column holds a whole date and time on one line,
+   such as "Until Sep 30, 2026, 12:00 PM" or "Bis 30.09.2026, 12:00". Every
+   row in the view takes the same width, so the chips still line up. */
+.factory-library-row--reminder .factory-row__time {
+  width: 190px;
+  white-space: nowrap;
+}
+/* The list's top and bottom lines: the first group bar draws a line under
+   the pills row, and the list's last row a line under itself, in the line
+   between rows. */
+.factory-library__groups > section:first-child > .factory-group-bar {
+  border-top: 1px solid var(--line);
+}
+.factory-library__groups > section:last-child .factory-library-row:last-child {
+  border-bottom: 1px solid var(--line);
+}
+body[data-theme="dark"] .factory-library__groups > section:last-child .factory-library-row:last-child {
+  border-bottom-color: var(--surface-2);
+}
+
+/* The folder group: the project's own Library folder, drawn as one list of
+   folders and pages. Each row sits one 16px step in for each folder it sits
+   inside (`--library-depth`), past the unread dot's slot, so a folder's caret
+   lines up with its pages' book icons. */
+.factory-library-tree .factory-row__line {
+  padding-left: calc(22px + var(--library-depth, 0) * 16px);
+}
+.factory-library-tree__caret {
+  flex: none;
+  color: var(--ink-3);
+  transition: transform 120ms ease;
+}
+.factory-library-tree__folder[data-open] .factory-library-tree__caret {
+  transform: rotate(90deg);
+}
+/* The folder's name opens and folds it from anywhere on its row. It sits at
+   the top of its line, or the line's baseline lifts it 1px above the caret. */
+.factory-library-tree__name {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: top;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.factory-library-tree__name::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.factory-library-tree__name:focus-visible {
+  outline: none;
+}
+.factory-library-tree__icon {
+  flex: none;
+  color: var(--ink-3);
+}
+.factory-library-tree__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-library-tree__count {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+/* The row that loads: an opened folder's first part, or a level's next part
+   as the list scrolls to it, in the muted ink, where the next row starts. */
+.factory-library-tree__more {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding-left: calc(22px + 24px + var(--library-depth, 0) * 16px);
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 13px;
+}
+body[data-theme="dark"] .factory-library-tree__more {
+  border-top-color: var(--surface-2);
+}

@@ -1,0 +1,40 @@
+{
+  "view": {
+    "back": "Configuración del proyecto",
+    "kind": "Habilidad",
+    "source": "{skill} · de la biblioteca de Habilidades",
+    "readOnly": "Aquí es de solo lectura. Edítala en la biblioteca de Habilidades de Cowork, donde están sus versiones.",
+    "edit": "Editar en la biblioteca de Habilidades",
+    "whatItDoes": "Qué hace",
+    "noInstructions": "Esta habilidad no tiene instrucciones.",
+    "loading": "Cargando la habilidad…",
+    "notFound": "La biblioteca de Habilidades no tiene ninguna habilidad llamada {skill}.",
+    "loadFailed": "No se pudo cargar la biblioteca de Habilidades.",
+    "retry": "Reintentar",
+    "adaptNote": "Integrada. Adáptala para crear tu propia versión con el mismo nombre.",
+    "adapt": "Adaptar"
+  },
+  "skillLayers": {
+    "teamReadOnly": "Aquí es de solo lectura. Tu equipo la edita en el repositorio {source}.",
+    "teamLoadFailed": "No se pudo leer {skill} desde {source}."
+  },
+  "dependencies": {
+    "roleLayer": "{agent} usa {skill} ({layer}).",
+    "missing": "Falta una habilidad necesaria: {name}",
+    "cycle": "Una habilidad se requiere a sí misma",
+    "missingBody": "{agent} necesita {name}, pero la biblioteca de este proyecto no la contiene. Iniciar sigue desactivado.",
+    "cycleBody": "{chain}. Corrige una de ellas en la biblioteca de habilidades y vuelve a intentarlo.",
+    "openLibrary": "Abrir la biblioteca de habilidades",
+    "checkFailed": "No se pudieron comprobar las habilidades para este inicio",
+    "skill_disabled": "{parent}: {name} está desactivada en este proyecto.",
+    "skill_depth": "{parent}: {name} está a más de cuatro pasos y no se cargará.",
+    "skill_entry_budget": "La entrada de {name} supera los 1536 caracteres. El entorno puede acortar su descripción.",
+    "skill_catalog_budget": "La lista de habilidades de {name} supera el límite del catálogo del entorno. El entorno puede acortar las descripciones.",
+    "pinnedFailed": "No se pudieron leer las habilidades fijadas al inicio.",
+    "pinned": "Habilidades cargadas al inicio",
+    "more": "+ {count} más",
+    "shared": "compartida, cargada una vez",
+    "tree": "{kind}: habilidades que carga",
+    "replacesTeam": "{winner} · reemplaza la del equipo"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "title": "How a Library page opens",
+  "introduction": "The Library loads the saved page and shows its diagram to the reader.",
+  "sequence": [
+    "sequenceDiagram",
+    "    actor Reader",
+    "    participant Library",
+    "    participant Store",
+    "    Reader->>Library: Open plan",
+    "    Library->>Store: Read page",
+    "    Store-->>Library: Markdown",
+    "    Library-->>Reader: Show diagram"
+  ],
+  "malformed": "This is not a diagram language",
+  "chart": "{\"type\":\"bar\",\"data\":{\"labels\":[\"Monday\"],\"datasets\":[{\"data\":[2]}]}}",
+  "overNodes": 120,
+  "overBytes": 20100
+}

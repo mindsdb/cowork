@@ -126,3 +126,42 @@ describe('RepositoryPicker', () => {
     'normalizes %s for duplicate detection', (value) => expect(repositoryKey(value)).toBe('https://github.com/acme/web'),
   );
 });
+
+/* Both ways: spellings of one repository share a key, and different
+   repositories never do. */
+const SAME_REPOSITORY: Array<[string, string]> = [
+  ['https://github.com/acme/api', 'git@github.com:acme/api.git'],
+  ['https://github.com/acme/api.git', 'ssh://git@github.com/acme/api.git'],
+  ['https://github.com/acme/api', 'ssh://git@github.com:22/acme/api.git'],
+  ['https://github.com/acme/api', 'ssh://github.com/acme/api.git'],
+  ['https://github.com/acme/api', 'ssh://github.com:22/acme/api'],
+  ['https://gitlab.example.test/group/sub/api', 'ssh://deploy@gitlab.example.test:2222/group/sub/api.git'],
+  ['https://github.com/acme/api', 'org-123@github.com:acme/api.git'],
+  ['https://github.com/acme/api.git', 'https://github.com/acme/api/'],
+  ['https://github.com/acme/api', 'https://github.com/acme/api.git/'],
+  ['https://github.com/Acme/API.git', 'https://github.com/acme/api'],
+  ['git@GitHub.com:Acme/Api.git', 'SSH://git@github.com/acme/api'],
+  [' https://github.com/acme/api.git ', 'git@github.com:acme/api'],
+];
+
+const OTHER_REPOSITORY: Array<[string, string]> = [
+  ['https://github.com/acme/api', 'https://github.com/acme/web'],
+  ['https://github.com/acme/api', 'https://github.com/other/api'],
+  ['git@github.com:acme/api.git', 'git@github.com:forker/api.git'],
+  ['https://github.com/acme/api', 'https://gitlab.com/acme/api'],
+  ['ssh://git@github.com:22/acme/api.git', 'ssh://git@gitlab.com:22/acme/api.git'],
+  ['https://github.com/acme/api', 'https://github.com/acme/api-docs'],
+  ['git@github.com:acme/api.git', 'https://github.com/acme/api/docs'],
+  ['ssh://git@github.com/acme/api.git', 'https://github.com/acme'],
+  ['https://github.com/acme/api', 'https://github.com.example.test/acme/api'],
+];
+
+describe('repositoryKey', () => {
+  it.each(SAME_REPOSITORY)('matches %s and %s', (left, right) => {
+    expect(repositoryKey(left)).toBe(repositoryKey(right));
+  });
+
+  it.each(OTHER_REPOSITORY)('tells %s from %s', (left, right) => {
+    expect(repositoryKey(left)).not.toBe(repositoryKey(right));
+  });
+});

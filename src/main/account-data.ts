@@ -10,7 +10,9 @@ import { diagnostic } from '../shared/diagnostics';
 //
 // cowork-server derives everything from COWORK_HOME, so pointing that one
 // variable at an account's root moves the database, every file store, the master
-// key and the dotenv chain together. `test_cowork_home.py` pins that.
+// key and the dotenv chain together. `test_cowork_home.py` pins that. A second
+// variable, COWORK_SHARED_HOME, names the shared home to that account's
+// sidecar, so the sidecar counts it as Cowork data too (sidecarEnvForSession).
 //
 // Ownership is an exclusive create, written whole and then linked into place,
 // so the filesystem picks the winner and no account can overwrite another's
@@ -562,11 +564,21 @@ export function accountDataHome(home: string, active: ActiveAccount): string {
 }
 
 /**
- * The sidecar's environment additions. One variable, because cowork-server
- * derives every store, the master key and the dotenv chain from it. Empty for
- * the account on the default root, so its environment is what it is today —
- * which is also what keeps prod's legacy `~/.anton/.env` fallback, since that is
- * dropped only when COWORK_HOME is set.
+ * The sidecar's environment additions. Two variables, both absolute paths, as
+ * `home` (coworkHome()) is.
+ * COWORK_HOME is the account's root: cowork-server derives every store, the
+ * master key and the dotenv chain from it. COWORK_SHARED_HOME is the shared
+ * home that root sits in, which holds the default account's stores and every
+ * other account's root. The server counts the shared home as Cowork data, as
+ * it counts its own home: where it refuses Cowork's data folder, such as for a
+ * project's Library folder, it refuses the shared home, a folder inside it and
+ * a folder that holds it. The server can't work the shared home out from
+ * COWORK_HOME's path: a COWORK_HOME someone sets by hand under a folder named
+ * `accounts` would then make that folder's parent, such as their home folder,
+ * Cowork data. Empty for the account on the default root, so its environment
+ * is what it is today, and the server's own home is the shared home. That also
+ * keeps prod's legacy `~/.anton/.env` fallback, since the server drops it only
+ * when COWORK_HOME is set.
  */
 export function sidecarEnvForSession(home: string, active: ActiveAccount): Record<string, string> {
   const root = accountDataHome(home, active);
@@ -577,7 +589,7 @@ export function sidecarEnvForSession(home: string, active: ActiveAccount): Recor
       + 'starting on an empty root. Signing in rewrites the account record.',
     );
   }
-  return { COWORK_HOME: root };
+  return { COWORK_HOME: root, COWORK_SHARED_HOME: home };
 }
 
 // The organization half of `_sessionUnresolved`, and it exists for the same
@@ -761,6 +773,7 @@ export function orgStoreEnv(accountRoot: string, orgId: string | null): Record<s
     DATABASE_URI: `sqlite:///${path.join(root, STORE_DATABASE_FILE)}`,
     COWORK_PROJECTS_DIR: path.join(root, 'projects'),
     COWORK_FILES_DIR: path.join(root, 'files'),
+    COWORK_LIBRARY_DIR: path.join(root, 'library'),
     COWORK_SKILLS_DIR: path.join(root, 'skills'),
     COWORK_VAULT_DIR: path.join(root, 'data-vault'),
     COWORK_MEMORY_DIR: path.join(root, 'memory'),

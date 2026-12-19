@@ -1,15 +1,17 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { listProjects, createProject, updateProject, trackProjectCreated } = vi.hoisted(() => ({
+const { listProjects, createProject, legacyProject, deleteProject, updateProject, trackProjectCreated } = vi.hoisted(() => ({
   updateProject: vi.fn(),
   trackProjectCreated: vi.fn(),
   listProjects: vi.fn(),
   createProject: vi.fn(),
+  legacyProject: vi.fn(),
+  deleteProject: vi.fn(),
 }));
 
 vi.mock('./api', () => ({
-  codingApi: { projects: listProjects, createProject, updateProject },
+  codingApi: { projects: listProjects, createProject, legacyProject, deleteProject, updateProject },
 }));
 vi.mock('../lib/analytics', () => ({ trackProjectCreated }));
 
@@ -54,6 +56,32 @@ describe('useCodeProjects', () => {
     const second = renderHook(() => useCodeProjects());
     await waitFor(() => expect(second.result.current.loading).toBe(false));
     expect(second.result.current.selectedId).toBeNull();
+  });
+
+  it('resolves the saved Code identity even when the old UUID now names a different Project', async () => {
+    const imported = { ...project, id: 'imported', name: 'Imported' };
+    listProjects.mockResolvedValue({ items: [project, imported], unified_projects: true });
+    localStorage.setItem('mindshub-code:last-project', project.id);
+    legacyProject.mockResolvedValue({ id: imported.id });
+
+    const first = renderHook(() => useCodeProjects());
+    await waitFor(() => expect(first.result.current.selectedId).toBe(imported.id));
+    expect(legacyProject).toHaveBeenCalledWith(project.id);
+    first.unmount();
+
+    legacyProject.mockClear();
+    const second = renderHook(() => useCodeProjects());
+    await waitFor(() => expect(second.result.current.selectedId).toBe(imported.id));
+    expect(legacyProject).not.toHaveBeenCalled();
+  });
+
+  it('keeps the project selected when its Code setup is removed', async () => {
+    listProjects.mockResolvedValue({ items: [project], unified_projects: true });
+    const { result } = renderHook(() => useCodeProjects());
+    await waitFor(() => expect(result.current.selectedId).toBe(project.id));
+    await act(async () => { await result.current.remove(project.id); });
+    expect(deleteProject).toHaveBeenCalledWith(project.id);
+    expect(result.current.selectedId).toBe(project.id);
   });
 
   it('keeps a reasoning default chosen while creating a project', async () => {

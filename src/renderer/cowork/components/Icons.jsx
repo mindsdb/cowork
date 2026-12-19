@@ -49,6 +49,7 @@ import {
   FolderOpen,
   Gamepad2,
   Globe,
+  GraduationCap,
   Image,
   Info,
   KeyRound,
@@ -61,6 +62,7 @@ import {
   Maximize2,
   Mail,
   Menu,
+  Bell,
   MessagesSquare,
   Mic,
   Minimize2,
@@ -93,11 +95,13 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  FlaskConical,
   FileStack,
   SquareCheckBig,
   Sun,
   Table,
   Telescope,
+  Terminal,
   ThumbsDown,
   ThumbsUp,
   Trash2,
@@ -118,6 +122,7 @@ const ico = (Cmp, d = 16) => (s = d) => <Icon of={Cmp} size={s} />;
 const Ico = {
   search:   ico(Search),
   chats:    ico(MessagesSquare),
+  bell:     ico(Bell),
   list:     ico(List),
   // A plan: the page builder's brief card in a chat.
   listChecks: ico(ListChecks),
@@ -157,6 +162,8 @@ const Ico = {
   phone:    ico(Smartphone),
   clock:    ico(Clock),
   sparkle:  ico(Sparkles),
+  // The sample repository's Try it card on Factory's Welcome view.
+  flask:    ico(FlaskConical),
   // Live Artifacts as a place (nav, search type, its page); sparkle stays the
   // agent's own actions.
   fileStack: ico(FileStack),
@@ -180,6 +187,10 @@ const Ico = {
   // Rounded-square card with an inner tick — the onboarding "Get to know
   // Cowork" / "you've got the basics" glyph.
   taskCheck: ico(SquareCheckBig),
+  // Settings › Standards and learning.
+  graduationCap: ico(GraduationCap),
+  // Terminal prompt: the user's own terminal tabs.
+  terminal: ico(Terminal),
   more:     ico(Ellipsis),
   // Vertical 3-dot kebab — per-row task action menu in the sidebar and
   // the chat header.

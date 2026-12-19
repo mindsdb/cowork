@@ -1,0 +1,122 @@
+{
+  "card/claude_code/builtin/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "card/claude_code/builtin/click": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "card/claude_code/default/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "card/claude_code/default/click": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "card/claude_code/acceptEdits/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "card/claude_code/acceptEdits/click": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "card/claude_code/plan/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "card/claude_code/plan/click": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "card/claude_code/auto/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "card/claude_code/auto/click": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "card/claude_code/dontAsk/none": {
+    "shown": "unpressed",
+    "detail": true,
+    "sent": false
+  },
+  "card/claude_code/dontAsk/click": {
+    "shown": "unpressed",
+    "detail": true,
+    "sent": true
+  },
+  "card/claude_code/bypassPermissions/none": {
+    "shown": "unpressed",
+    "detail": true,
+    "sent": false
+  },
+  "card/claude_code/bypassPermissions/click": {
+    "shown": "unpressed",
+    "detail": true,
+    "sent": true
+  },
+  "card/claude_code/unreadable_none/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "card/codex_tab/asks/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "card/codex_tab/skips/none": {
+    "shown": "unpressed",
+    "detail": true,
+    "sent": false
+  },
+  "card/codex_tab/skips/click": {
+    "shown": "unpressed",
+    "detail": true,
+    "sent": true
+  },
+  "card/codex_engine/supervised/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "card/codex_engine/full_access/none": {
+    "shown": "unpressed",
+    "detail": true,
+    "sent": false
+  },
+  "card/codex_engine/full_access/click": {
+    "shown": "unpressed",
+    "detail": true,
+    "sent": true
+  },
+  "start_box/claude_code/none/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "start_box/codex_tab/none/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  },
+  "start_box/codex_engine/none/none": {
+    "shown": "none",
+    "detail": false,
+    "sent": false
+  }
+}

@@ -1,0 +1,144 @@
+import { expect, it } from 'vitest';
+import i18n, { changeLocale } from '../../../lib/i18n';
+import type { FactoryAgentHit, FactoryMessageHit, FactoryPageHit, FactorySearchHit, FactoryWorkItemHit } from '../../../../shared/factory-contract';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
+import { agent, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import type { InboxSnapshot } from '../inbox/inboxModel';
+import { searchGroups } from './searchRows';
+import { parseFactorySearchResponse } from './searchResponse';
+
+const item: FactoryWorkItemHit = {
+  type: 'work_item', id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', title: 'Restore tests', state: 'in_progress', item_type: 'work_item',
+  work_kind: 'pr_review', flow_step: 'start_work', agent_step: null, needs_you: false, running: false,
+  created_at: '2026-12-01T12:00:00Z', updated_at: '2026-12-06T15:00:00Z', snoozed_until: null,
+};
+const page: FactoryPageHit = {
+  type: 'page', id: 'pg1', title: 'Onboarding', kind: 'source', writer: null, work_item_title: null,
+};
+const message: FactoryMessageHit = {
+  type: 'message', id: 'msg1', title: 'Status', sender_id: 's1', sender_name: 'Build', recipient_name: 'user',
+  work_item_title: null, created_at: item.created_at,
+};
+function rows(hits: FactorySearchHit[], locale = 'en', models?: ModelPickerSource[], inbox: InboxSnapshot | null = null) {
+  return searchGroups(hits, i18n.getFixedT(locale, 'factory'), locale, models, inbox).flatMap(group => group.items);
+}
+
+it('shares the Inbox standing and first-agent rules for idle and draft work', () => {
+  expect(rows([item])[0].subtitle).toMatch(/ · Idle$/);
+  expect(rows([{ ...item, state: 'draft' }])[0].subtitle).toBe('PR review · PR review · Draft');
+});
+
+it.each(['done', 'combined', 'dropped'] as const)('shows %s without treating the last edit as a closure date', state => {
+  const before = rows([{ ...item, state }])[0].subtitle;
+  expect(before).toBe('PR review · ' + i18n.t('state.' + state, { ns: 'factoryInbox' }));
+  expect(rows([{ ...item, state, updated_at: '2026-12-07T18:30:00Z' }])[0].subtitle).toBe(before);
+});
+
+it('names a Library writer by its kind, and one whose kind is unknown by its session name', () => {
+  const finding: FactoryPageHit = { ...page, kind: 'findings', writer: 'build', work_item_title: item.title };
+  expect(rows([
+    { ...finding, writer_name: 'build-8cb51212' }, { ...finding, id: 'pg2', writer: null, writer_name: 'newer-8cb51212' },
+    { ...page, writer_is_user: true },
+  ]).map(row => row.subtitle)).toEqual([
+    'Finding · Build · Restore tests', 'Finding · newer-8cb51212 · Restore tests', 'Source · You',
+  ]);
+});
+
+it('names agents, writers and message senders by kind, and tells two Builds on one work item apart', () => {
+  const inbox = snapshot({ work_items: [workItem(1, { title: item.title })], sessions: [
+    agent('b1', workItemUuid(1), { name: 'build-8cb51212' }), agent('b2', workItemUuid(1), { name: 'build-8cb51212-b' }),
+    agent('r1', workItemUuid(1), { name: 'review-8cb51212', flow_agent: 'review' }),
+  ] });
+  const hit: FactoryAgentHit = { type: 'agent', id: 'b1', title: 'build-8cb51212', work_item_title: item.title, harness: 'claude_code',
+    model: null, effort: null, state: 'idle', group: 'idle' };
+  const titles = (hits: FactorySearchHit[]) => rows(hits, 'en', undefined, inbox).map(row => row.title);
+  expect(titles([hit])).toEqual(['Build']);
+  expect(titles([hit, { ...hit, id: 'b2', title: 'build-8cb51212-b' }])).toEqual(['Build', 'Build 2']);
+  expect(titles([{ ...hit, id: 'gone', title: 'newer-8cb51212' }])).toEqual(['newer-8cb51212']);
+  expect(titles([{ ...message, sender_id: 'b1', sender_name: 'build-8cb51212', recipient_name: 'review-8cb51212' }]))
+    .toEqual(['Build to Review: Status']);
+});
+
+it('leaves two projects’ coordinators to their project on the second line', () => {
+  const coordinator = (id: string, project: string, launched: string) => agent(id, null, { project_id: project, name: 'coord-' + project, flow_agent: 'coordinator', launched_at: launched });
+  const inbox = snapshot({ sessions: [coordinator('c1', 'docs', '2026-12-16T09:00:00Z'), coordinator('c2', 'docs', '2026-12-16T10:00:00Z'),
+    coordinator('c3', 'auth', '2026-12-16T11:00:00Z')] });
+  const hit = (id: string, project: string): FactoryAgentHit => ({ type: 'agent', id, title: 'coord-' + project, work_item_title: null, harness: 'claude_code',
+    model: null, effort: null, state: 'idle', group: 'idle', project_id: project, project_name: project });
+  expect(rows([hit('c2', 'docs'), hit('c3', 'auth')], 'en', undefined, inbox).map(row => row.title)).toEqual(['Coordinator', 'Coordinator']);
+  expect(rows([hit('c1', 'docs'), hit('c2', 'docs')], 'en', undefined, inbox).map(row => row.title)).toEqual(['Coordinator', 'Coordinator 2']);
+});
+
+it('adds project labels only to otherwise indistinguishable results, including projects with a shared name', () => {
+  const docs = { ...page, project_id: 'p1', project_name: 'Docs' };
+  const infra = { ...page, id: 'pg2', project_id: 'p2', project_name: 'Infra' };
+  const sameName = { ...page, id: 'pg3', project_id: 'p3', project_name: 'Docs' };
+  const unique = { ...docs, id: 'pg4', title: 'Getting started' };
+  expect(rows([docs, infra, sameName, unique]).map(row => row.subtitle)).toEqual([
+    'Source · Docs · p1', 'Source · Infra', 'Source · Docs · p3', 'Source',
+  ]);
+});
+
+it('uses a project ID for colliding labels when the project was removed', () => {
+  const hits = [
+    page, { ...page, id: 'legacy' },
+    { ...page, id: 'pg2', project_id: 'removed-1', project_name: null },
+    { ...page, id: 'pg3', project_id: 'removed-2', project_name: null },
+  ];
+  expect(rows(hits).map(row => row.subtitle)).toEqual([
+    'Source · pg1', 'Source · legacy', 'Source · removed-1', 'Source · removed-2',
+  ]);
+});
+
+it('uses complete Spanish sentences when the recipient is the user', async () => {
+  try {
+    expect(await changeLocale('es')).toBe('es');
+    const hits = [message, { ...message, id: 'msg2', title: '¿Listo?' }];
+    expect(rows(hits, 'es').map(row => row.title)).toEqual(['De Build para ti: Status', 'Build te preguntó: ¿Listo?']);
+  } finally {
+    await changeLocale('en');
+  }
+});
+
+it('dates a to-do and a message as every Factory date reads, with the full date and time for the row\'s hover', () => {
+  /* A Friday evening, three days after both were made. */
+  const now = Date.parse('2026-12-04T22:41:00Z');
+  const todo: FactoryWorkItemHit = { ...item, item_type: 'todo', state: 'draft' };
+  const reminded: FactoryWorkItemHit = { ...todo, id: 'reminded', title: 'Later', snoozed_until: '2026-12-10T00:00:00Z' };
+  const [todoRow, remindedRow, messageRow] = searchGroups([todo, reminded, message], i18n.getFixedT('en', 'factory'), 'en', undefined, null, now)
+    .flatMap(group => group.items);
+  const full = /^Tuesday, December 1, 2026(?:,| at) 12:00\sPM$/;
+  expect(todoRow.subtitle).toBe('To-do · added Tue, Dec 1');
+  expect(todoRow.dateHover).toMatch(full);
+  expect(messageRow.subtitle).toBe('Message · Tue, Dec 1');
+  expect(messageRow.dateHover).toMatch(full);
+  /* A reminded to-do's subtitle names no day, so its row has no hover. */
+  expect(remindedRow.subtitle).toBe('To-do · Reminded later');
+  expect(remindedRow.dateHover).toBeUndefined();
+});
+
+it('reads a work item hit, which carries no number, and drops the number an older sidecar sends', () => {
+  const read = [{ ...item, project_id: null, project_name: null }];
+  expect(parseFactorySearchResponse({ results: [item] }).results).toEqual(read);
+  expect(parseFactorySearchResponse({ results: [{ ...item, number: 1 }] }).results).toEqual(read);
+});
+
+it('decodes older responses without project or writer details', () => {
+  const legacy = { ...page, writer: 'build' as const, writer_name: ' ', project_name: '' };
+  expect(rows(parseFactorySearchResponse({ results: [legacy] }).results)[0].subtitle).toBe('Source · Build');
+  expect(parseFactorySearchResponse({ results: [page] }).results).toEqual([
+    { ...page, project_name: null, project_id: null, writer_name: null, writer_is_user: false },
+  ]);
+});
+
+it('names an Anton agent as its Agents row does, by the composer catalog and with no effort', () => {
+  const agent: FactoryAgentHit = {
+    type: 'agent', id: 'conv-1', title: 'answer-2', work_item_title: item.title, harness: 'anton',
+    model: 'gpt-sol-6-1', effort: 'high', state: 'idle', group: 'idle',
+  };
+  const models = [{ id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
+  expect(rows([agent], 'en', models)[0].subtitle).toBe('On Restore tests · Anton · GPT-6.1 Sol');
+  expect(rows([{ ...agent, model: null }], 'en', models)[0].subtitle).toBe('On Restore tests · Anton');
+  expect(rows([{ ...agent, harness: 'claude_code', model: 'claude-opus-5-5' }], 'en', models)[0].subtitle)
+    .toBe('On Restore tests · Claude · Opus 5.5 · High');
+});

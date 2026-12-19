@@ -23,7 +23,7 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId }));
 const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn() }));
 vi.mock('./lib/organizationTransition', () => transitionMock);
 
-import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, voiceConsult, voiceConsultOutcome, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
+import { fetchProjects, fetchProjectsStrict, authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, voiceConsult, voiceConsultOutcome, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
 import { onZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { setOrgMode } from '../lib/orgMode';
@@ -1883,6 +1883,18 @@ function _abortAwareFetch(delayMs, body) {
 describe('req() timeout scoping', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
+  it('gives up on a memory listing that never answers', async () => {
+    vi.useFakeTimers();
+    const slow = _abortAwareFetch(2 * SHORT_REQUEST_TIMEOUT_MS, []);
+    vi.stubGlobal('fetch', vi.fn((url, options) => (
+      String(url).includes('/memory/') ? slow(url, options) : Promise.resolve(jsonRes([]))
+    )));
+    const listing = fetchMemory(undefined, { forceFresh: true });
+    const refused = expect(listing).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.advanceTimersByTimeAsync(SHORT_REQUEST_TIMEOUT_MS);
+    await refused;
+  });
+
   it('does not time out a request that opts out (past the short-timeout window)', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', _abortAwareFetch(12_000, { connected: true }));
@@ -2636,5 +2648,17 @@ describe('voiceConsult (ENG-5770)', () => {
     globalThis.fetch = vi.fn(async () => jsonRes({}, false, 500));
     await expect(voiceConsultOutcome('k1', true)).resolves.toBeUndefined();
     expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual({ id: 'k1', worked: true });
+  });
+});
+
+describe('reading the Projects list for the Factory Library', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('distinguishes an unsuccessful read from a confirmed empty list, preserving the default client fallback', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })));
+    await expect(fetchProjectsStrict()).rejects.toMatchObject({ status: 503 });
+    await expect(fetchProjects()).resolves.toEqual([]);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('[]')));
+    await expect(fetchProjectsStrict()).resolves.toEqual([]);
   });
 });

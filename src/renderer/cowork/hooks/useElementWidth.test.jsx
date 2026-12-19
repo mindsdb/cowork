@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render } from '@testing-library/react';
-import { useRef } from 'react';
-import { useElementWidth } from './useElementWidth';
+import { useRef, useState } from 'react';
+import { useElementWidth, useElementWidthOf } from './useElementWidth';
 
 function Probe({ onWidth }) {
   const ref = useRef(null);
@@ -41,5 +41,37 @@ describe('useElementWidth', () => {
     const widths = [];
     render(<Probe onWidth={(w) => widths.push(w)} />);
     expect(widths.at(-1)).toBe(0);
+  });
+});
+
+/* Draws one box or another in the same place, as a page draws a new box when
+   it switches between Read and Edit, and measures whichever shows through a
+   callback ref. */
+function Swapper({ wide, onWidth }) {
+  const [box, setBox] = useState(null);
+  onWidth(useElementWidthOf(box));
+  return wide ? <section ref={setBox} className="wide" /> : <div ref={setBox} className="narrow" />;
+}
+
+describe('useElementWidthOf', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('measures the element in state, and the next one when another takes its place', () => {
+    const watched = [];
+    vi.stubGlobal('ResizeObserver', class {
+      observe(el) { watched.push(el); }
+      disconnect() {}
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function () { return this.classList.contains('wide') ? 900 : 500; });
+    const widths = [];
+    const view = render(<Swapper wide={false} onWidth={(w) => widths.push(w)} />);
+    expect(widths.at(-1)).toBe(500);
+    view.rerender(<Swapper wide onWidth={(w) => widths.push(w)} />);
+    expect(widths.at(-1)).toBe(900);
+    expect(watched.map(el => el.className)).toEqual(['narrow', 'wide']);
   });
 });

@@ -9,27 +9,8 @@ import { Modal, ModalBody, ModalHeader } from '../components/ui/Modal';
 import Select from '../components/ui/Select';
 import Spinner from '../components/ui/Spinner';
 import { codingApi, type SkillLibraryDocument, type SkillLibraryItem } from './api';
+import { parseSkillContent } from './skillContent';
 import './skill-detail.css';
-
-interface ParsedSkillContent {
-  body: string;
-  metadata: Array<{ label: string; value: string }>;
-}
-
-function parseSkillContent(content: string): ParsedSkillContent {
-  if (!content.startsWith('---\n')) return { body: content, metadata: [] };
-  const closing = content.indexOf('\n---', 4);
-  if (closing < 0) return { body: content, metadata: [] };
-
-  const metadata = content.slice(4, closing).split('\n').flatMap((line) => {
-    const separator = line.indexOf(':');
-    if (separator < 1) return [];
-    const label = line.slice(0, separator).trim().replace(/-/g, ' ');
-    const value = line.slice(separator + 1).trim();
-    return label && value ? [{ label, value }] : [];
-  });
-  return { metadata, body: content.slice(closing + 4).trimStart() };
-}
 
 function kindLabel(kind: SkillLibraryItem['kind'], t: (key: string) => string): string {
   if (kind === 'instructions') return t('skills.kind.instructions');
@@ -138,9 +119,7 @@ export function SkillDetailModal({
                   id={`skill-document-${displayedDocument.item.id}-${displayedDocument.selected_path}`}
                   text={parsed.body}
                   complete
-                  enableForms={false}
-                  enableCharts={false}
-                  isAssistant={false}
+                  reader
                 />
               </div>
             )}

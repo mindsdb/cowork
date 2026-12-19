@@ -1,0 +1,1 @@
+The go check, relaunch and tray reopen take first_run_setup, which desktop main sends when Claude Code's first-run setup is still to come in the shared Claude · MindsHub config folder. The sidecar then reports the waiting_on_setup state and line and the setup_pending Inbox line in place of the trust wait.

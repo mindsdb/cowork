@@ -1,0 +1,1 @@
+The MCP server serves work_item_note_append, which appends Markdown to a work item's note as one version and answers its version. Each append emits report.written with report_kind note. Plan's sign-off takes a draft of up to 65,536 characters, which enters the note when the user signs off.

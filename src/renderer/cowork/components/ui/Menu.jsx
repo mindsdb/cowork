@@ -214,7 +214,8 @@ export function Menu({
   side = 'bottom',
   align = 'end',
   sideOffset = 6,
-  // Min width of the popup (px). Items can still push it wider.
+  // Min width of the popup (px). Items can still push it wider. 'anchor'
+  // makes the popup exactly as wide as its trigger, and long labels truncate.
   width = 200,
   // z-index of the positioner. Default sits above default-layer modals
   // (Modal.jsx `default` layer is 80) so a kebab inside a modal stacks
@@ -225,6 +226,10 @@ export function Menu({
   // Base UI's Menu.Trigger (not the trigger element) so the two triggers
   // compose onto one element instead of competing for its ref.
   tooltip,
+  // Base UI's Menu.Popup finalFocus: where focus goes when the menu closes.
+  // Without it Base UI returns focus to the last tabbable element it saw
+  // focused, which skips a row with tabIndex -1 that opened the menu.
+  finalFocus,
   // Controlled open state. Pass for anchored mode (the call site owns
   // the trigger); omit for the common uncontrolled trigger case.
   open,
@@ -318,8 +323,11 @@ export function Menu({
           >
             <BaseMenu.Popup
               className={MENU_POPUP_CLASSES}
+              finalFocus={finalFocus}
               aria-label={ariaLabel}
-              style={{ '--cw-menu-w': `${width}px` }}
+              style={width === 'anchor'
+                ? { '--cw-menu-w': 'var(--anchor-width)', maxWidth: 'var(--anchor-width)' }
+                : { '--cw-menu-w': `${width}px` }}
             >
               {renderItems(items, zIndex, anchoredMode ? onClose : undefined, anchoredMode)}
             </BaseMenu.Popup>

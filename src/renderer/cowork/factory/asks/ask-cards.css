@@ -1,0 +1,1053 @@
+/* In Factory the tray lives in a standalone card, outside the Code composer:
+   one amber box, its text at the left and its buttons at the right. */
+.factory-ask {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--warning) 6%, transparent);
+  color: var(--ink);
+  font: 400 13px/1.45 var(--font-sans);
+}
+
+/* The session-close card keeps its band (SessionCloseCard), and the Retry
+   and Open links keep the link style. */
+.factory-ask__header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--warning) 6%, var(--surface-0));
+}
+
+.factory-ask__toggle, .factory-ask__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  padding: 2px 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.factory-ask__work { flex: 1; color: var(--ink-2); overflow-wrap: anywhere; }
+.factory-ask__link { color: var(--ink-2); text-decoration: underline; }
+.factory-ask__toggle:focus-visible, .factory-ask__link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The buttons share the text's row and wrap under it, aligned right, once
+   the card is too narrow for both. */
+.factory-ask > .code-decision-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  width: auto;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.factory-ask__body { display: grid; flex: 1 1 22rem; gap: 6px; min-width: 0; }
+.factory-ask__rest { display: grid; gap: 6px; min-width: 0; }
+.factory-ask__rest[hidden] { display: none; }
+/* The text of a hand-off's summary or a question of more than one line,
+   under the one line that names it, drawn as the Details text is
+   (.factory-ask-details__text).
+   Like the rest, it takes no width from its words, so a long code line or
+   address stays inside the body's column and never widens the card. A long
+   text scrolls in its own box, as a draft PR's body does, and the card's
+   tray drops the Code tray's own scroller. So the card's buttons stay at
+   its bottom edge, in view, and no text passes under them: they need no
+   fill over the card's tint, which lets the window show through. The box
+   takes the Code tray's 48vh less the 8rem that the card's padding, the
+   lines around the text and a wrapped row of buttons take. It is the
+   containing block of what its Markdown positions, such as a link's words
+   for a screen reader, so those scroll with the text. Its padding, which
+   its margin takes back at the top and the sides, leaves a link's focus
+   ring its room at the box's edges. Its bottom margin takes nothing back,
+   so the body's own gap between its blocks (.factory-ask__body) stands
+   between the box's bottom edge and the next block, and a line the edge
+   cuts reads as cut. Each edge that cuts the text fades, as the plan's box
+   does (ScrollBox), and the box's frame, which takes no width either,
+   draws its focus ring. */
+.factory-ask__summary-frame { min-width: 0; }
+.factory-ask__summary {
+  position: relative;
+  min-width: 0;
+  max-height: max(6rem, 48vh - 8rem);
+  margin: -2px -4px 0;
+  padding: 2px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Only the box under a card's question drops the tray's cap: the fold's
+   box sits deeper, under the Start box, and the tray keeps its cap for it,
+   so an open fold never pushes the picks, the checks and Not now out of view. */
+.factory-ask:has(> .code-decision-tray > .factory-ask__body > .factory-ask__summary-frame) > .code-decision-tray { max-height: none; overflow: visible; }
+/* Details under a box that cuts its text, which opens the whole summary in
+   a popup. */
+.factory-ask__read-whole { justify-self: start; font-size: 12px; line-height: 1.45; }
+/* A hand-off's summary on a card that proposes its next agent, in a fold
+   under the card's Start box, so Start stays above it (HandoffFold). The
+   toggle reads as the card's quiet text, and its chevron points right while
+   the fold is closed. Open, the text takes a sign-off's box above, which
+   scrolls on its own inside the tray. The fold starts open, so its box
+   takes the plan's 18rem cap as well, and the checks and Not now under it
+   stay near. Like the box, the fold takes no width from its words. */
+.factory-ask__fold { display: grid; gap: 6px; min-width: 0; }
+.factory-ask__fold .factory-ask__summary { max-height: min(18rem, max(6rem, 48vh - 8rem)); }
+.factory-ask__fold-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: 500 12.5px/1.4 var(--font-sans);
+  cursor: pointer;
+}
+.factory-ask__fold-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-ask__fold-chevron { flex: none; color: var(--ink-3); transition: transform 120ms ease; }
+.factory-ask__fold-toggle[aria-expanded="false"] .factory-ask__fold-chevron { transform: rotate(-90deg); }
+
+/* Who asks, on which work item, and any state but Open. It is also the
+   fold's button, so it reads as text. */
+.factory-ask__line {
+  justify-self: start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: 400 11.5px/1.4 var(--font-sans);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.factory-ask__line:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* In an Auto work item, the line ends with its tag (AutoTag) at the card's
+   right edge (TaggedLine): a card's line, a one-line plan's first line, and
+   Details' subtitle. A row shows the tag beside its buttons. A tagged line
+   shortens with an ellipsis before the tag gives way. An untagged line wraps
+   as it always has. */
+.factory-ask__line-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.factory-ask__line-row--tagged > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-ask__auto-tag {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+}
+/* "Auto answers this" is the Suggested tag, which sits at the line's end
+   here rather than 4px after a pill's label. */
+.factory-start__suggested.factory-ask__auto-tag { margin-left: auto; }
+/* "Waits on you" is the Inbox board's amber "you" tag: the warning fill,
+   10.5px at weight 600 on a 16px line, 4px corners and padding 0 5px. Its
+   text is the surface, as the rail's amber count draws it, and the board's
+   #1a1300 in Normal Dark. */
+.factory-ask__auto-tag--you {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--warning);
+  color: var(--surface);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+}
+body[data-skin="normal"][data-theme="dark"] .factory-ask__auto-tag--you { color: #1a1300; }
+.factory-ask .code-decision-tray__question { color: var(--ink); font: 500 13.5px/1.45 var(--font-sans); }
+/* An Anton ask's wait, in D-Expiry's muted sub line: 12px --ink-3. In the
+   light theme --ink-3 falls to 4.48:1 on the card's amber tint over --bg,
+   below WCAG AA, so the line takes --ink-2 there. */
+.factory-ask .factory-ask__waits { color: var(--ink-3); font-size: 12px; }
+body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--ink-2); }
+/* A grant's command, paths and hosts show in full, wrapped, never cut short. */
+.factory-ask .code-decision-tray__question code {
+  color: var(--ink);
+  font: 400 12px/1.45 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.factory-ask .code-decision-tray__actions,
+.factory-ask .code-decision-tray__actions:last-child {
+  position: static;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+.factory-ask__terminal { flex-shrink: 0; }
+/* Under a card above its agent's Terminal, which takes the same answer. */
+.factory-ask__answer-below {
+  margin: 6px 0 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.factory-ask .code-decision-tray__detail:empty,
+.factory-ask .code-decision-tray__actions:empty { display: none; }
+.factory-ask .code-decision-tray__detail { margin: 0; }
+.factory-ask .code-decision-tray__detail pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.factory-ask .code-decision-tray p { margin: 0; }
+/* A hand-off's paragraphs inside one list item or quote keep the gap that
+   Details gives them (.factory-ask-details__text p). */
+.factory-ask .factory-ask__summary :is(li, blockquote) p { margin: 0 0 6px; }
+.factory-ask__files { display: grid; gap: 8px; min-width: 0; }
+.factory-ask__files figure { min-width: 0; margin: 0; }
+.factory-ask__files figcaption { overflow-wrap: anywhere; }
+.factory-ask__files pre {
+  overflow: auto;
+  max-height: 18rem;
+  margin: 4px 0 0;
+  padding: 8px;
+  border: 1px solid var(--border-01);
+  border-radius: var(--r-md);
+}
+.factory-ask__question {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.factory-ask__question legend { margin-bottom: 4px; padding: 0; }
+.factory-ask__choices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.factory-ask__choices .btn { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
+/* The board's labels sit at the right of the button row. Options that carry
+   a description read as a list instead: one per row, each as wide as the
+   card, from its left edge, so long descriptions never stagger. */
+.factory-ask__choices:has(.factory-ask__option small) { flex-direction: column; align-items: stretch; }
+.factory-ask__choices:has(.factory-ask__option small) .btn { justify-content: flex-start; }
+/* A permission's lasting choices read as a list, one per row from the card's
+   left edge, each with its warning under it, as the agent's own prompt lists
+   them. */
+.factory-ask__permission-choices .factory-ask__choices { flex-direction: column; align-items: stretch; }
+.factory-ask__permission-choice { display: grid; gap: 2px; min-width: 0; }
+.factory-ask__permission-choice .btn { justify-content: flex-start; text-align: start; }
+.factory-ask__permission-choice .btn code,
+.factory-ask__arguments dt { font-family: var(--font-mono); }
+.factory-ask .factory-ask__permission-warning { margin: 0; color: var(--warning-text); font-size: 12px; line-height: 1.35; }
+/* A tool's arguments by name, a patch, and why a request is hidden. */
+.factory-ask__arguments { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; margin: 6px 0 0; }
+.factory-ask__arguments > div { display: contents; }
+.factory-ask__arguments dt { color: var(--ink-3); }
+.factory-ask__arguments dd { min-width: 0; margin: 0; }
+.factory-ask__arguments pre,
+.factory-ask__patch { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.factory-ask__patch { overflow: auto; max-height: 18rem; margin-top: 6px; }
+.factory-ask .factory-ask__withheld { margin: 0; color: var(--ink-2); font-size: 12.5px; line-height: 1.45; }
+/* An option's label, with the engine's description of it on a second line in
+   smaller, quieter text. The description takes --ink-2, since --ink-3 falls
+   to 4.49:1 on a picked option's light tinted fill, below WCAG AA. */
+.factory-ask__option { display: grid; justify-items: start; gap: 2px; min-width: 0; text-align: start; }
+.factory-ask__choices .factory-ask__option { padding: 4px 0; }
+.factory-ask .factory-ask__option small { margin: 0; color: var(--ink-2); font-size: 12px; font-weight: 400; line-height: 1.35; }
+/* A question's Your answer, alone or in a set: R7-Asks-v3's 12px label over
+   the box it shares with the plan's input. A set's options keep their own
+   margins, so its answer keeps the lone question's 10px gap above. */
+.factory-ask .factory-ask__answer-label { display: grid; gap: 4px; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
+.factory-ask .code-question .factory-ask__answer-label { margin-top: 10px; }
+/* D-Expiry's closed row: a fainter frame sets it apart from an open card,
+   and its text and button keep full strength. Dimming the whole row would
+   drop its 12px --ink-3 line below WCAG AA contrast in both themes. */
+.factory-ask--expired {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--border-01) 60%, transparent);
+  border-radius: 12px;
+  background: none;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+/* A closed Anton card keeps its text and takes the closed row's frame. */
+.factory-ask--closed {
+  border-color: color-mix(in srgb, var(--border-01) 60%, transparent);
+  background: none;
+}
+.factory-ask--expired h3 { margin-bottom: 2px; color: var(--ink); font-size: 13.5px; font-weight: 500; }
+.factory-ask--expired h3 code { font-family: var(--font-mono); font-size: 12px; }
+.factory-ask--expired .btn { flex-shrink: 0; }
+/* When it expired, then a longer question's Details, which wraps under it. */
+.factory-ask__expired-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+/* An answered page question, folded into one line beside Open the finding. */
+.factory-ask--answered-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-01);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.factory-ask--answered-line strong { color: var(--ink); font-weight: 500; }
+/* The board's one-line answer box: it grows only as far as the field's own resize. */
+.factory-ask .factory-ask__page-answer { min-height: 34px; padding-block: 6px; }
+.factory-ask--answered-line p { margin: 0; }
+.factory-ask__answered { color: var(--success); }
+.factory-ask__refusal {
+  padding: 6px 8px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--warning) 8%, var(--surface-0));
+}
+/* A refused answer under its ask's row or one-line plan, as
+   C-Refusals-Line draws it. The red fill and border are the board's, as a
+   launch refusal's card takes them (launch-checks.css). */
+.factory-ask-refused {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid rgb(239 68 68 / 0.3);
+  border-radius: 8px;
+  background: rgb(239 68 68 / 0.08);
+  color: var(--danger-text);
+  font: 400 12.5px/1.45 var(--font-sans);
+}
+.factory-ask-refused > svg { flex: none; margin-top: 2px; }
+.factory-ask-refused > span { min-width: 0; overflow-wrap: anywhere; }
+/* In the rows' box, the line keeps the row's 12px sides. */
+.factory-ask-rows__list .factory-ask-refused { margin: 0 12px 10px; }
+/* A repeated agent's heading over the one ask its group shows. The column
+   takes the group's width and no more, so a long line gives way inside it. */
+.factory-asks__repeated { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+/* D-AskingRepeatedly: the title over the count, and the two buttons at the
+   right, which wrap under them in a narrow pane. */
+.factory-asks__repeated-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.factory-asks__repeated-title { display: grid; flex: 1 1 14rem; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.factory-asks__repeated-title h3 { margin: 0; color: var(--ink); font: 500 13.5px/1.5 var(--font-sans); }
+.factory-asks__repeated-title p { margin: 0; color: var(--ink-3); font: 400 12px/1.5 var(--font-sans); }
+.factory-asks__agent-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px; min-width: 0; margin-left: auto; }
+/* The stop's result takes its own line under the buttons, and adds nothing
+   to their width, so a click never moves them. */
+.factory-asks__stop-result { flex: none; width: 0; min-width: 100%; font-size: 12px; text-align: end; }
+
+.factory-handoff__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.factory-handoff__line label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+}
+.factory-handoff__line textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  /* It grows with its text, as the Start box's text does, so a narrow card
+     shows all of it. */
+  min-height: calc(2lh + 12px);
+  max-height: 240px;
+  field-sizing: content;
+  resize: vertical;
+  border: 1px solid var(--border-01);
+  border-radius: var(--r-md);
+  background: var(--surface-0);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* A hand-off's question, at the board's size, weight and line height. */
+.factory-ask .code-decision-tray__question.factory-ask__next { font: 600 14px/1.5 var(--font-sans); }
+/* A hand-off's question, with the agent that suggested its picks beside it
+   on the same baseline in 12px --ink-3 at line height 1.5, as D-NextMore and
+   R7-Asks draw them. The Details popup's title takes the same line. */
+.factory-ask__next-head,
+.factory-ask-details__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.factory-ask__suggester {
+  color: var(--ink-3);
+  font: 400 12px/1.5 var(--font-sans);
+}
+
+/* A draft PR card, as the D-DraftPR board draws it: its text centered beside
+   its buttons, at the board's line height of 1.5, its lines 2px apart, the
+   PR's title in 12px --ink-2, and its body and quiet lines in 12px --ink-3.
+   The body keeps its own line breaks and is never cut. A body taller than
+   18rem scrolls in its own box; a shorter body draws as the board draws it.
+   Deny and Allow once stay on the bottom edge of the box that scrolls the
+   card, such as the agent tab's cards, even when a narrow card wraps them
+   under the whole text: the card clips its corners without scrolling, the
+   tray drops the Code tray's own scroller, and the buttons stick to that
+   edge on the header's fill, since wrapped buttons pass over the body.
+   Wrapped buttons take a line of their own, which grows to the card's
+   width, so that fill covers the body passing under them; beside the text
+   they take almost none of the free space. The board draws no deadline; the tool call's deadline lines take D-Expiry's
+   muted sub line, the quiet lines' style. The buttons are the board's 30px
+   with 12px sides, 8px apart, and Allow once's ⌘↵ sits 6px after its
+   label. A Linear card holds as much text, so it clips its corners and keeps
+   its buttons on that edge in the same way. */
+.factory-ask--draft-pr,
+.factory-ask--draft-pr .code-decision-tray__question { line-height: 1.5; }
+.factory-ask--linear,
+.factory-ask--draft-pr { overflow: clip; }
+.factory-ask--draft-pr > .code-decision-tray { align-items: center; max-height: none; overflow: visible; }
+/* :last-child matches the specificity of the Factory card's static rule above. */
+.factory-ask--linear .code-decision-tray__actions:last-child,
+.factory-ask--draft-pr .code-decision-tray__actions:last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  flex-grow: 1;
+  background: color-mix(in srgb, var(--warning) 6%, var(--surface-0));
+}
+.factory-ask--draft-pr > .code-decision-tray > .factory-ask__body { flex-grow: 1000; }
+.factory-ask--draft-pr .factory-ask__body,
+.factory-ask--draft-pr .factory-ask__rest { gap: 2px; }
+.factory-ask--linear .factory-ask__line,
+.factory-ask--draft-pr .factory-ask__line { cursor: auto; }
+.factory-ask--draft-pr .code-decision-tray__actions { gap: 8px; }
+.factory-ask--draft-pr .btn.sm { height: 30px; padding: 0 12px; gap: 0; }
+/* What a Linear card asks to write (LinearWritePreview). On the card it
+   scrolls in its own box and fades at a cut edge, as a plan does; in
+   History's Details it takes the popup's scroller. A word longer than the
+   line breaks, so a long path or link is read in full. */
+.factory-ask--linear > .code-decision-tray { max-height: none; overflow: visible; }
+.factory-ask--linear .factory-ask__body { flex-basis: 100%; }
+.factory-ask__linear-frame { min-width: 0; }
+.factory-ask__linear-preview { overflow-wrap: anywhere; }
+.factory-ask__linear-preview ul { list-style: none; margin: 0; padding: 0; }
+.factory-ask__linear-preview dt { color: var(--ink-3); overflow-wrap: normal; white-space: nowrap; }
+body:not([data-theme="dark"]) .factory-ask__linear-preview dt { color: var(--ink-2); }
+.factory-ask--linear .factory-ask__linear-preview {
+  max-height: max(8rem, 52vh - 6rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+  margin: -3px;
+}
+/* The editor already scrolls its own text. Keep the field's border and the
+   helper below it visible when the window is short. */
+.factory-ask--linear .factory-ask__linear-preview:has(textarea) { max-height: none; overflow: visible; }
+.factory-ask--linear .factory-ask__linear-preview textarea { max-height: max(6rem, 28vh); }
+/* The lines a description's change removes or adds. The word above them says
+   which, so the color and the bar only repeat it. */
+.factory-ask__linear-changed {
+  display: block;
+  margin: 2px 0;
+  padding: 1px 8px;
+  border-left: 2px solid var(--danger);
+  background: var(--danger-bg);
+  text-decoration: none;
+}
+ins.factory-ask__linear-changed { border-left-color: var(--success); background: var(--success-bg); }
+.factory-ask__linear-mark { display: block; font-size: 11px; font-weight: 600; }
+.factory-ask__key { margin-left: 6px; font: inherit; font-size: 11px; opacity: 0.75; }
+.factory-ask__pr-title { color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
+.factory-ask__pr-body,
+.factory-ask__quiet,
+.factory-ask--draft-pr .factory-ask__deadline { color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere; }
+.factory-ask__pr-body { max-height: 18rem; overflow-y: auto; overscroll-behavior: contain; white-space: pre-wrap; }
+/* The D-DraftPR board's 10px paragraph gap, specific enough to win over
+   the zero margin every Factory card's tray sets on its paragraphs. */
+.factory-ask--draft-pr .factory-ask__pr-body > p + p { margin-top: 10px; }
+/* In the light theme --ink-3 falls below WCAG AA on the card's amber tint,
+   as it does for .factory-ask__waits, so these lines take --ink-2 there,
+   and the title takes --ink, so it still stands one step above the body. */
+body:not([data-theme="dark"]) .factory-ask__pr-body,
+body:not([data-theme="dark"]) .factory-ask__quiet,
+body:not([data-theme="dark"]) .factory-ask--draft-pr .factory-ask__deadline { color: var(--ink-2); }
+body:not([data-theme="dark"]) .factory-ask__pr-title { color: var(--ink); }
+
+/* A Claude Code agent's own plan, in full (R7-Asks-v2 with R7-PlanAsk's input
+   field): the plan, the effort, the input, then the buttons on a row of
+   their own, aligned right, and the keys' line under them. The plan's box
+   is the card's only scroller, so the tray takes the card's whole height
+   and its buttons show under the box without a second scroll. */
+.factory-ask--plan > .code-decision-tray { max-height: none; overflow: visible; }
+.factory-ask--plan > .code-decision-tray .factory-ask__body { flex-basis: 100%; }
+.factory-ask__plan {
+  max-height: 18rem;
+  overflow-y: auto;
+  color: var(--ink-2);
+  font: 400 13px/1.45 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+/* Each edge of the plan, a hand-off's text or a Linear card's preview with
+   more of it past that edge fades (ScrollBox). A short box fades less, so most of it stays readable. */
+:is(.factory-ask__plan, .factory-ask__summary, .factory-ask__linear-preview).is-cut-end {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - min(2.5rem, 20%)), transparent);
+          mask-image: linear-gradient(to bottom, #000 calc(100% - min(2.5rem, 20%)), transparent);
+}
+:is(.factory-ask__plan, .factory-ask__summary, .factory-ask__linear-preview).is-cut-start {
+  -webkit-mask-image: linear-gradient(to top, #000 calc(100% - min(1.5rem, 12%)), transparent);
+          mask-image: linear-gradient(to top, #000 calc(100% - min(1.5rem, 12%)), transparent);
+}
+:is(.factory-ask__plan, .factory-ask__summary, .factory-ask__linear-preview).is-cut-start.is-cut-end {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 min(1.5rem, 12%), #000 calc(100% - min(2.5rem, 20%)), transparent);
+          mask-image: linear-gradient(to bottom, transparent, #000 min(1.5rem, 12%), #000 calc(100% - min(2.5rem, 20%)), transparent);
+}
+/* R7-Asks-v2 draws the plan at the card's body size, 13px on a 1.45 line,
+   so the plan's markdown takes the box's type over its own 12.5px, and its
+   top headings keep their weight at that size. */
+.factory-ask__plan :is(.markdown-content, p, ol, ul, li) { font-size: inherit; line-height: inherit; }
+.factory-ask__plan :is(h1, h2) { font-size: inherit; line-height: inherit; }
+/* The mask clips the box's own outline, so the frame around it draws the
+   focus ring of a box the keyboard focused to scroll. */
+.factory-ask__plan-frame:has(> .factory-ask__plan:focus-visible),
+.factory-ask__linear-frame:has(> .factory-ask__linear-preview:focus-visible),
+.factory-ask__summary-frame:has(> .factory-ask__summary:focus-visible) {
+  border-radius: var(--r);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:is(.factory-ask__plan, .factory-ask__summary, .factory-ask__linear-preview):focus-visible { outline: none; }
+.factory-ask__effort { color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+/* R7-PlanAsk: a Codex writer's plan says the build's effort as one
+   read-only row, 30px tall, in the card's text color. */
+.factory-ask__effort--read-only { display: flex; align-items: center; min-height: 30px; margin: 0; color: var(--ink); font-size: 12.5px; }
+/* R7-PlanAsk: the Effort and Ultracode rows, 30px tall with 2px
+   between them, each a 148px label then its control 10px after it, and 10px
+   between the rows, the restart line and the parts around them. The card's
+   column puts 6px between its parts, so the block adds 4px on each side. */
+.factory-ask__plan-build { display: grid; gap: 10px; min-width: 0; margin: 4px 0; }
+.factory-ask__plan-picks { display: flex; flex-direction: column; gap: 2px; }
+.factory-ask__plan-pick { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+.factory-ask__plan-pick-label { flex: none; width: 148px; color: var(--ink-3); font-size: 12px; line-height: 1.5; }
+.factory-ask__plan-control { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+/* The tag sits 6px after the level in the pill, and 6px after On or Off,
+   on the board's 1.5 line. */
+.factory-ask__plan-picks .factory-start__suggested { margin-left: 0; line-height: 1.5; }
+.factory-ask__plan-picks .meta-pill { line-height: 1.5; }
+.factory-ask__plan-switch { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
+/* The plan's suggestion and the restart line read as quiet notes under the
+   rows. */
+.factory-ask__plan-suggestion, .factory-ask__plan-restart { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.45; }
+.factory-ask__plan-suggestion .factory-ask__link { padding: 0; }
+.factory-ask__plan-suggestion .factory-ask__link:disabled { cursor: default; opacity: 0.6; }
+/* --ink-3 falls below WCAG AA on the amber tint in the light theme, so the
+   rows' labels, the suggestion and the restart line take --ink-2 there. */
+body:not([data-theme="dark"]) :is(.factory-ask__plan-pick-label, .factory-ask__plan-suggestion, .factory-ask__plan-restart) { color: var(--ink-2); }
+/* R7-PlanAsk's plan input. A question's Your answer shares its box, so one
+   rule draws both: 8px 10px in, an 8px corner and a --line border, with
+   12.5px text and no grip, on the page's own fill. Each field's rows set its
+   height. Their fill and placeholder no token holds, so they take the
+   board's values in the look it draws, Normal Dark. */
+.factory-ask :is(.factory-ask__plan-input, .factory-ask__answer-input) {
+  min-height: 0;
+  padding: 8px 10px;
+  border-color: var(--line);
+  border-radius: 8px;
+  background: var(--surface-0);
+  font: 400 12.5px/1.45 var(--font-sans);
+  resize: none;
+}
+.factory-ask :is(.factory-ask__plan-input, .factory-ask__answer-input)::placeholder { color: var(--ink-3); }
+body[data-skin="normal"][data-theme="dark"] .factory-ask :is(.factory-ask__plan-input, .factory-ask__answer-input) { background: #0B1322; }
+body[data-skin="normal"][data-theme="dark"] .factory-ask :is(.factory-ask__plan-input, .factory-ask__answer-input)::placeholder { color: #5A6A8A; }
+.factory-ask__keys { margin: 0; padding: 0 14px 12px; color: var(--ink-3); font-size: 11.5px; line-height: 1.5; }
+.factory-ask__untyped { display: grid; gap: 6px; min-width: 0; }
+.factory-ask__untyped textarea { min-height: 38px; }
+/* The alert under a plan's row, which stays in view while Details is closed. */
+.factory-ask-row__untyped { padding: 0 12px 10px; }
+/* "With your input", or the input's bound, beside a plan's line or row. */
+.factory-ask__plan-input-state { color: var(--ink-3); font-size: 12px; line-height: 1.45; }
+/* An input past its bound reads in the danger color, on the line and on the
+   row. The selector weighs three classes, so it wins over the light theme's
+   line color below. */
+:is(.factory-ask, .factory-ask-row) .factory-ask__plan-input-state[data-over] { color: var(--danger-text); }
+.factory-ask-row .factory-ask__plan-input-state { flex: none; white-space: nowrap; }
+
+/* The plan as one line (WI-Linear-a5, H-Review and R14-AgentTerm): what is
+   ready over the plan's first line and the wait, with Open the plan and
+   Approve plan at the right, which wrap under the text on a narrow card. */
+.factory-ask--plan-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 14px;
+}
+.factory-ask__plan-line { display: grid; flex: 1 1 16rem; gap: 2px; min-width: 0; }
+.factory-ask__plan-line b { color: var(--ink); font: 500 13.5px/1.5 var(--font-sans); overflow-wrap: anywhere; }
+.factory-ask__plan-line > span { color: var(--ink-3); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+/* A queued plan's link to the earlier ask, in place of the input's state. */
+.factory-ask__plan-line > .factory-ask__link { justify-self: start; font-size: 12px; line-height: 1.45; text-align: start; }
+.factory-ask__plan-line p { margin: 0; }
+.factory-ask__plan-actions { flex: none; margin-left: auto; white-space: nowrap; }
+.factory-ask__wait { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+/* --ink-3 falls below WCAG AA on the amber tint in the light theme, as the
+   Anton wait's line does, so these lines take --ink-2 there. */
+body:not([data-theme="dark"]) .factory-ask__plan-line > span,
+body:not([data-theme="dark"]) .factory-ask__keys { color: var(--ink-2); }
+body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { color: var(--ink-2); }
+
+/* The agent page's and the work item page's open asks and errors, one row
+   each (AskRow), as RT3-After-Rows draws them: "N waiting on you", then the
+   rows in one box. */
+.factory-ask-rows { display: grid; gap: 0; min-width: 0; container: factory-ask-rows / inline-size; }
+.factory-ask-rows__head { margin: 0; padding: 0 2px 6px; color: var(--ink-3); font-size: 12px; }
+/* Two classes, so the count stays amber over the dark theme's
+   body[data-theme="dark"] b. */
+.factory-ask-rows .factory-ask-rows__head b { color: var(--warning-text); font-weight: 600; }
+/* Four rows show. A fifth makes the rows scroll, and then the scrollbar
+   always shows: the list sets its own WebKit scrollbar, which Chromium draws
+   in place of the overlay one once the standard scrollbar properties are
+   back to auto. */
+.factory-ask-rows__list {
+  --factory-ask-row-height: 44px;
+  /* Four rows, the three 1 px lines between them, and the list's own top
+     and bottom border, since the box is border-box. AskRows then measures
+     the rows and ends the list at the fourth one's foot, so a taller row,
+     such as a repeated agent's under its heading, still leaves four in view;
+     the measure reads each row's offset from the list, its offset parent. */
+  max-height: calc(4 * var(--factory-ask-row-height) + 5px);
+  position: relative;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+.factory-ask-rows__list::-webkit-scrollbar { width: 8px; }
+.factory-ask-rows__list::-webkit-scrollbar-track { background: color-mix(in srgb, var(--ink) 6%, transparent); border-radius: 4px; }
+.factory-ask-rows__list::-webkit-scrollbar-thumb { background: var(--ink-4); border-radius: 4px; }
+.factory-ask-rows__list > * + * { border-top: 1px solid var(--surface-3); }
+.factory-ask-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--factory-ask-row-height, 44px);
+  padding: 7px 12px;
+  box-sizing: border-box;
+  font-size: 13px;
+  outline: none;
+}
+.factory-ask-row[data-has-supplement] { flex-wrap: wrap; row-gap: 3px; }
+.factory-ask-row__supplement { flex: 0 0 100%; min-width: 0; overflow-wrap: anywhere; }
+.factory-ask-row:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.factory-ask-row__icon { flex: none; color: color-mix(in srgb, var(--accent) 65%, var(--ink)); }
+.factory-ask-row[data-tone="error"] .factory-ask-row__icon { color: var(--danger); }
+.factory-ask-row__icon[data-kind="permission"] { color: var(--warning); }
+.factory-ask-row__kind { flex: none; width: 84px; overflow: hidden; color: var(--ink-3); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+/* A sign-off waits on the person, so its kind takes the waiting text color, as the step strip's waiting state and the "N waiting on you" count do. */
+.factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind { color: var(--warning-text); }
+.factory-ask-row__text { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.factory-ask-row__controls { display: contents; }
+.factory-ask__estimate { color: var(--ink-2); overflow-wrap: anywhere; }
+.factory-ask-row__description {
+  min-width: 0;
+  max-width: 45%;
+  color: var(--ink-2);
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@container factory-ask-rows (max-width: 639px) {
+  .factory-ask-row[data-plan-row] {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .factory-ask-row[data-plan-row] .factory-ask-row__kind { width: auto; max-width: 84px; }
+  .factory-ask-row[data-plan-row] .factory-ask-row__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 10px;
+    max-width: 100%;
+  }
+  .factory-ask-row__description { flex: 1 0 100%; max-width: none; padding-inline-start: 25px; box-sizing: border-box; }
+  /* A state, such as "Answer this on the agent's page", never shortens, so
+     the buttons move under the line, which keeps room for its words. */
+  .factory-ask-row:has(> .factory-ask-row__state) { flex-wrap: wrap; row-gap: 4px; }
+  .factory-ask-row:has(> .factory-ask-row__state) .factory-ask-row__text { flex-basis: 8rem; }
+  .factory-ask-row:has(> .factory-ask-row__state) .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
+}
+/* The buttons, and an Auto work item's tag, can leave a row's line no room.
+   The line keeps 80px, and the buttons move as one group to a second
+   line when the row can't hold both. The line fills the row, so the buttons
+   stay at its end; beside a tag or a note it stops at its own length, and the
+   note takes the rest. */
+:where(.factory-ask-rows) .factory-ask-row { flex-wrap: wrap; row-gap: 4px; }
+:where(.factory-ask-rows) .factory-ask-row__text { flex: 999 1 80px; }
+:where(.factory-ask-rows) .factory-ask-row__text:has(~ :is(.factory-ask__auto-tag, .factory-ask-row__note)) { max-width: max-content; }
+:where(.factory-ask-rows) .factory-ask-row:not([data-tagged]) .factory-ask-row__note { margin-inline-end: auto; }
+.factory-ask-rows .factory-ask-row .factory-ask-row__note { flex-grow: 1; }
+:where(.factory-ask-rows) .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
+@container factory-ask-rows (max-width: 639px) {
+  .factory-ask-row[data-tagged] { column-gap: 8px; }
+  .factory-ask-row[data-tagged] .factory-ask-row__kind { width: auto; max-width: 84px; }
+  .factory-ask-row[data-tagged] .factory-ask-row__text { flex-basis: 72px; }
+  /* "Plan approval" is the longest kind. The plan's line and its tag stay together in a wider font too. */
+  .factory-ask-row[data-tagged][data-plan-row] .factory-ask-row__kind { max-width: 72px; }
+  .factory-ask-row[data-tagged][data-plan-row] .factory-ask-row__text { flex-basis: 3.5rem; }
+  /* A Manual plan's line takes its own line before it is cut. */
+  .factory-ask-row[data-plan-row]:not([data-tagged]) .factory-ask-row__text { flex: 1 1 auto; }
+  /* A plan's estimate takes its own line, under the line and its tag. */
+  .factory-ask-row[data-tagged] .factory-ask-row__description { order: 1; padding-inline-start: 23px; }
+  .factory-ask-row[data-tagged] .factory-ask-row__controls { order: 2; }
+  .factory-ask-row[data-tagged] .factory-ask-row__supplement { order: 3; }
+}
+.factory-ask-row__text code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font: 11.5px var(--font-mono, ui-monospace, monospace);
+}
+.factory-ask-row[data-tone="error"] .factory-ask-row__text { color: var(--danger-text); }
+/* A permission's line that names a path (pathParts): a cut takes the path's
+   head first, with …, and keeps its tail, the part that tells the row from
+   its agent's other asks. The line lays its words and the path's two parts
+   out in one row, whose words keep their spaces at each end. The code's own
+   box draws nothing: each part draws its side of it, and holds its words in
+   a box that hides, with …, what the part has no room for.
+
+   The line's room goes to the tail first, then to the words after the path,
+   and to the head last:
+   - The tail starts whole, and it is the one part of the line that
+     shrinks. So it gives way only in a line narrower than the line's words,
+     the head's least width and the tail together, and it then ends in … at
+     the line's edge. Its end padding is a spacer that the tail's spare room
+     fills, so the padding goes before the tail's words do.
+   - The words after the path, "?" or more in other languages, start with no
+     width and take the line's spare room up to their own length. They grow
+     99999 times as fast as the head, so the head takes less than a 64th of
+     a pixel of that room before they show whole.
+   - The head starts at its least width, a character and its …, so a cut
+     path never reads as a whole one, and grows up to its whole length. It
+     is a grid, whose least width is that of the box inside it, where a
+     block's would be its words' whole length.
+
+   So the line's own least width (min-content) is its words, the head's
+   least width and the whole tail, which a row of open asks takes as the
+   line's basis below. The line's rule weighs one class, so the Inbox's
+   request rows keep their own line, which wraps, and the parts run inline
+   there (WorkItemsList.css). */
+.factory-ask-row__text:where(:has(> .factory-ask-path)) { display: flex; align-items: baseline; white-space: pre; }
+.factory-ask-row__text code.factory-ask-path { display: contents; }
+.factory-ask-path > span { background: var(--surface-2); }
+.factory-ask-path > span > span { overflow: hidden; text-overflow: ellipsis; }
+.factory-ask-path__head { display: grid; flex: 1 0 min-content; max-width: max-content; border-radius: 4px 0 0 4px; }
+.factory-ask-path__head > span { min-width: calc(2ch + 4px); padding-inline-start: 4px; }
+.factory-ask-path__tail { display: flex; min-width: 0; border-radius: 0 4px 4px 0; }
+.factory-ask-path__tail::after { content: ''; flex: 1 0 0; width: 4px; max-width: 4px; }
+.factory-ask-path__tail:only-child { padding-inline-start: 4px; border-radius: 4px; }
+.factory-ask-after-path { flex: 99999 0 0; max-width: max-content; overflow: hidden; }
+/* In the rows of open asks, a path's line asks its row for its least width,
+   its words and the path's, where another line asks for 80px. The row then
+   moves the buttons to their own line, and then the line to its own, before
+   it cuts the tail. The width is the line's basis and no floor: a line with
+   a tail longer than the row still ends at the row's edge, where its tail
+   ends in …, and a floor would scroll the list sideways. In a narrow pane a tagged row's line and
+   one beside a state ask for lesser widths, and a path's line takes none of
+   them: each of those rules has its like here, after it. A plan's row draws
+   no path, so its rule has none. */
+:where(.factory-ask-rows) .factory-ask-row__text:where(:has(> .factory-ask-path)) { flex-basis: min-content; }
+@container factory-ask-rows (max-width: 639px) {
+  .factory-ask-row[data-tagged] .factory-ask-row__text:where(:has(> .factory-ask-path)),
+  .factory-ask-row:has(> .factory-ask-row__state) .factory-ask-row__text:where(:has(> .factory-ask-path)) { flex-basis: min-content; }
+}
+.factory-ask-row .btn { flex: none; }
+/* A row with its agent's reason on a second line, as WI-AddRepo-Ask draws
+   an agent's ask to add a repository: the icon, the kind (64 to 84 px), the
+   line, which fills and ends in …, and the buttons on the first line, and
+   the reason under the line and the buttons, in the kind's gray, ending in …
+   when long. Anything else the row shows, such as a state or Auto's tag,
+   takes a line of its own under them. */
+.factory-ask-row[data-has-reason] {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 1px;
+  padding: 8px 12px;
+}
+.factory-ask-row[data-has-reason] > * { grid-column: 1 / -1; }
+.factory-ask-row[data-has-reason] > .factory-ask-row__icon { grid-area: 1 / 1; }
+.factory-ask-row[data-has-reason] > .factory-ask-row__kind { grid-area: 1 / 2; width: auto; min-width: 64px; max-width: 84px; }
+.factory-ask-row[data-has-reason] > .factory-ask-row__text { grid-area: 1 / 3; }
+.factory-ask-row[data-has-reason] > .factory-ask-row__controls { grid-area: 1 / 4; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; }
+.factory-ask-row[data-has-reason] > .factory-ask-row__reason {
+  grid-area: 2 / 3 / 3 / 5;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.factory-ask-row__off, .factory-ask-row__state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.factory-ask-row__off { color: var(--danger-text); }
+.factory-ask-row__off i { width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+.factory-ask-row__state { color: var(--ink-3); }
+/* A note beside an open row's buttons, such as a Codex tab's sandbox line,
+   takes only the room the row's line leaves, so the command the row asks
+   about keeps its room: from no width, it grows up to its own length. It
+   cuts with an ellipsis, and its title shows it whole. The row's 10 px gap
+   before it moves inside it as its indent, so a note with no room costs the
+   line nothing. */
+.factory-ask-row__note {
+  flex: 999 1 0;
+  min-width: 0;
+  max-width: max-content;
+  margin-inline-start: -10px;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12px;
+  text-indent: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A held row's line under the row, which says to answer the earlier ask
+   first and links to that ask's row. It starts under the row's kind, as a
+   description on its own line does, and wraps rather than cut. */
+.factory-ask-row__held {
+  margin: 0;
+  padding-inline-start: 25px;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.factory-ask-row__held .factory-ask__link { padding: 0; text-align: start; }
+
+/* Details: the whole card in a popup (AskDetails), as RT2-After-Fold-v3
+   draws it. The popup frame and its header are Cowork's Modal. */
+.factory-ask-details, .factory-ask-details__content { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.factory-ask-details__holder { display: none; }
+.factory-ask-details__title { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.3; }
+/* A repeated agent's heading and its buttons sit in the list above its row. */
+.factory-ask-rows__list .factory-asks__repeated-head { padding: 10px 12px 0; }
+.factory-ask.factory-ask--details {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  outline: none;
+}
+.factory-ask-details__tabs {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.factory-ask-details__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.factory-ask-details__tab[aria-selected="true"] { border-color: var(--ink-5); background: var(--surface-3); color: var(--ink); }
+.factory-ask-details__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.factory-ask-details__refused { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px; color: var(--danger-text); font-size: 11.5px; }
+/* A kept Start's failure and why Auto held the start, between the tabs and
+   the panel, at the panel's own margin. */
+.factory-ask-details__notes { display: grid; flex: none; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px 18px 0; }
+.factory-ask-details__notes:empty { display: none; }
+.factory-ask-details__notes > .factory-ask__link { justify-self: start; }
+.factory-ask-details__start { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+/* Its one column takes no width from its words, so a long code line scrolls
+   in its own block and never pushes the text past the popup's edge. */
+.factory-ask-details__panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 18px;
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+.factory-ask-details__panel[hidden] { display: none; }
+.factory-ask-details__panel::-webkit-scrollbar { width: 8px; }
+.factory-ask-details__panel::-webkit-scrollbar-track { background: color-mix(in srgb, var(--ink) 6%, transparent); border-radius: 4px; }
+.factory-ask-details__panel::-webkit-scrollbar-thumb { background: var(--ink-4); border-radius: 4px; }
+/* The hand-off as Markdown: headings, numbered and bulleted lists, code and links. */
+.factory-ask-details__text { color: var(--ink-2); font-size: 13.5px; line-height: 1.55; }
+/* MarkdownContent gives a ## heading .s-h3's 1.3 line, so each heading
+   takes the text's own line. */
+.factory-ask-details__text :is(h1, h2, h3, h4, h5, h6) { margin: 10px 0 3px; color: var(--ink); font-size: 13.5px; font-weight: 600; line-height: inherit; }
+.factory-ask-details__text :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+/* MarkdownContent sets .text-body's 14 px on its wrapper and on each
+   paragraph and item. */
+.factory-ask-details__text :is(.markdown-content, p, li) { font-size: 13.5px; line-height: 1.55; }
+.factory-ask-details__text p { margin: 0 0 6px; }
+.factory-ask-details__text :is(ol, ul) { margin: 0 0 6px; padding-left: 22px; }
+.factory-ask-details__text li { margin: 0 0 3px; }
+.factory-ask-details__text :not(pre) > code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--ink);
+  font: 12px var(--font-mono, ui-monospace, monospace);
+}
+.factory-ask-details__text a { color: color-mix(in srgb, var(--accent) 65%, var(--ink)); text-decoration: none; }
+/* The card's action row at the popup's foot: the picks, a refusal's fix,
+   Not now and Start, or the card's own buttons. */
+.factory-ask-details__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.factory-ask-details__actions .factory-start__spacer { flex: 1 1 auto; }
+/* Over the theme's body[data-theme] .btn.default. */
+.factory-ask-details__actions .factory-ask-details__fix.btn.default { border-color: color-mix(in srgb, var(--accent) 50%, transparent); color: color-mix(in srgb, var(--accent) 65%, var(--ink)); }
+
+/* History: the closed asks of an agent or a work item, newest close first,
+   one line each, as RT2-After-Fold-v4 draws them: the time, the kind, what
+   was asked, the answer, and Details. A Send back's note sits under its
+   answer. */
+.factory-answers { display: flex; flex-direction: column; min-height: 0; container: factory-answers / inline-size; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.factory-answers__head { display: flex; align-items: baseline; gap: 6px; margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--surface-3); font-size: 13px; font-weight: 600; }
+.factory-answers__head span { color: var(--ink-3); font-size: 12px; font-weight: 400; }
+/* The list owns the columns and each row takes them (subgrid), so the rows
+   stay in line. The time's column fits its longest text, up to a width that
+   holds a date and a time. The answer's stops at 280px, and the question
+   keeps at least 9rem. */
+.factory-answers__list {
+  --factory-answer-kind: 96px;
+  display: grid;
+  grid-template-columns: fit-content(160px) var(--factory-answer-kind) minmax(9rem, 1fr) fit-content(280px) minmax(64px, auto);
+  align-content: start;
+  column-gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.factory-answers__list > * + * { border-top: 1px solid var(--surface-3); }
+.factory-answers__status { display: flex; align-items: center; gap: 10px; margin: 0; padding: 14px 16px; color: var(--ink-3); font-size: 13px; }
+.factory-answers__more { padding: 8px 16px 12px; border-top: 1px solid var(--surface-3); }
+.factory-answer {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+  row-gap: 12px;
+  padding: 12px 16px;
+  font-size: 13px;
+}
+/* A work item's History names each row's agent above its kind. The " · "
+   between them stays for a screen reader. */
+.factory-answers--agents .factory-answers__list { --factory-answer-kind: 132px; }
+.factory-answers--agents .factory-answer__kind { display: grid; gap: 2px; }
+.factory-answers--agents .factory-answer__kind > span { overflow: hidden; text-overflow: ellipsis; }
+.factory-answers--agents .factory-answer__sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.factory-answer__time { overflow: hidden; color: var(--ink-3); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.factory-answer__kind { overflow: hidden; color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap; }
+.factory-answer__agent { color: var(--ink-2); }
+.factory-answer__sep { color: var(--ink-3); }
+.factory-answer__asked { display: grid; gap: 6px; min-width: 0; }
+.factory-answer__question { margin: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.factory-answer__asked code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font: 11.5px var(--font-mono, ui-monospace, monospace);
+}
+.factory-answer__chip {
+  justify-self: end;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-answer__chip--go { background: var(--success-bg); color: var(--success-text); }
+.factory-answer__chip--held { background: var(--warning-bg); color: var(--warning-text); }
+.factory-answer__chip--refused { background: var(--danger-bg); color: var(--danger-text); }
+.factory-answer__note { margin: 0; color: var(--ink-3); font-size: 12px; }
+/* Why an allowed draft PR didn't finish, which can hold Git's own lines: each
+   line keeps its break, a long word wraps, and the row shows four lines. Its
+   Details shows the rest. */
+.factory-answer__note--reason {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.factory-ask__pr-failure { overflow-wrap: anywhere; white-space: pre-line; }
+.factory-answer .btn { justify-self: end; }
+/* In a narrow pane the question takes a second line, beside Details, and the
+   time, the kind and the answer keep the first. */
+@container factory-answers (max-width: 639px) {
+  .factory-answers__list { grid-template-columns: fit-content(160px) minmax(0, 1fr) fit-content(45%); }
+  .factory-answer { row-gap: 6px; }
+  .factory-answer__asked { grid-column: 1 / 3; grid-row: 2; }
+  .factory-answer__chip { grid-column: 3; grid-row: 1; }
+  .factory-answer > :last-child { grid-column: 3; grid-row: 2; }
+}
+.factory-answer__footer { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--surface-3); color: var(--ink-3); font-size: 12px; }

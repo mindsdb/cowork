@@ -1,0 +1,40 @@
+/* Test-only entry: Factory's parts at the widths a pane takes, so Playwright
+   can measure that their text and buttons stay inside their boxes, which
+   happy-dom can't lay out. `?part` names the part, and `width` sets the width
+   of the pane around it (1080 by default, a work item's page at 1,440). The
+   Normal look in Dark is the default, as the boards draw it.
+   body[data-ready] is set once the part shows. */
+import { Suspense, type ComponentType } from 'react';
+import { createRoot } from 'react-dom/client';
+/* The global CSS loads before the parts' own, as CoworkApp loads it, so a
+   part's rule wins over a shared one of the same weight. */
+import '../../src/renderer/cowork/styles/tailwind.css';
+import '../../src/renderer/cowork/styles/globals.css';
+import { whenI18nReady } from '../../src/renderer/lib/i18n';
+import { HistoryRows, RefusedRow, RepeatedCard } from './asks';
+import { Chat } from './chat';
+import { Coordinator } from './coordinator';
+import { Agents, Foot, Projects, WorkItems, WorkItemTitle } from './lists';
+import { SideBar } from './sidebar';
+
+const PARTS: Readonly<Record<string, ComponentType>> = {
+  history: HistoryRows, repeated: RepeatedCard, refused: RefusedRow,
+  work: WorkItems, title: WorkItemTitle, agents: Agents, projects: Projects, foot: Foot, chat: Chat, coordinator: Coordinator, sidebar: SideBar,
+};
+
+const params = new URLSearchParams(location.search);
+const part = params.get('part') ?? '';
+const Part = PARTS[part];
+if (!Part) throw new Error(`no part "${part}"; the parts are ${Object.keys(PARTS).join(', ')}`);
+
+document.body.setAttribute('data-theme', params.get('theme') === 'light' ? 'light' : 'dark');
+document.body.setAttribute('data-skin', 'normal');
+document.body.style.background = 'var(--surface)';
+
+await whenI18nReady();
+createRoot(document.getElementById('root')!).render(
+  <main data-testid="pane" style={{ width: Number(params.get('width') ?? 1080), containerType: 'inline-size' }}>
+    <Suspense><Part /></Suspense>
+  </main>,
+);
+requestAnimationFrame(() => document.body.setAttribute('data-ready', '1'));

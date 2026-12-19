@@ -1,0 +1,1 @@
+A next-agent ask's Not now, and an ended hand-off card's Start or Rerun, take an optional memory_level as a Start does. The usage summary gains the server version and per-harness hook times and splits its next-agent and rule-card counts, and an unpriced reason in it and in the coverage groups can read "unknown".

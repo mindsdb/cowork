@@ -42,7 +42,18 @@ import VoiceSettingsSection from './VoiceSettingsSection';
 import ComputerSettingsSection, { ComputerHelperNotBuilt } from './ComputerSettingsSection';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 import ComputersSettingsSection from './ComputersSettingsSection';
-import { navItemsForHost } from './settingsNavigation';
+import { FACTORY_SECTION_IDS, navItemsForHost, SIDECAR_FREE_SECTION_IDS } from './settingsNavigation';
+import { TerminalSettingsPane } from '../../terminal/TerminalSettingsPane';
+import { refreshFactoryVersion, useFactoryVersion } from '../../factory/useFactoryVersion';
+import { FactoryProjectsPane } from '../../factory/projects/FactoryProjectsPane';
+import { canRunProject } from '../../lib/sharedResourceAccess';
+import { projectLabel } from '../../lib/projectLabel';
+import { FactoryKindsPane } from '../../factory/workPicks/FactoryKindsPane';
+import { FactoryWorkPane } from '../../factory/work/FactoryWorkPane';
+import { NotificationSettings } from '../../factory/notifications/NotificationSettings';
+import { FactoryRecordsSettings } from '../../factory/records/FactoryRecordsPane';
+import { FactoryHealthPane } from '../../factory/health/FactoryHealthPane';
+import { FactoryStandardsPane } from '../../factory/standards/FactoryStandardsPane';
 import i18n, { useTranslation } from '../../../lib/i18n';
 import { useCodeModeAccess } from '../../code/codeModeAccess';
 import { useSettingsDraft } from './useSettingsDraft';
@@ -813,13 +824,12 @@ function SettingsNav({ section, onSectionChange, serverOnline = true, items = []
       {items.map((item, index) => {
         const active = section === item.id;
         // A dead local server cannot accept most settings saves. Keep Backend
-        // available as the recovery path and Coding agent available because
-        // the Code switch is device-local and works before the runtime starts.
-        // Hosted rows remain usable because those APIs are managed.
+        // available as the recovery path, and Coding agent and Terminal
+        // available because desktop main keeps them and they work before the
+        // runtime starts. Hosted rows remain usable because those APIs are managed.
         const disabled = !host.isWeb
           && !serverOnline
-          && item.id !== 'backend'
-          && item.id !== 'codingAgent';
+          && !SIDECAR_FREE_SECTION_IDS.has(item.id);
         const icon = Ico[item.icon] ? Ico[item.icon](14) : null;
         const showGroup = index === 0 || items[index - 1]?.group !== item.group;
         return (
@@ -850,6 +860,21 @@ function SettingsNav({ section, onSectionChange, serverOnline = true, items = []
   );
 }
 
+/* Each Memory mode's hint, by what the sidecar does with an agent's
+   proposals. A Factory sidecar that reports autopilot_saves saves lessons
+   and repository facts on its own under Autopilot. An older Factory sidecar
+   holds each proposal for review, and a sidecar without Factory routes keeps
+   its own memory behavior. */
+const MEMORY_MODE_HINTS = {
+  memory: { autopilot: 'memory.mode.autopilotHint', copilot: 'memory.mode.copilotHint', off: 'memory.mode.offHint' },
+  factoryHeld: {
+    autopilot: 'memory.mode.factoryHeldAutopilotHint', copilot: 'memory.mode.factoryHeldCopilotHint', off: 'memory.mode.offHint',
+  },
+  factorySaves: {
+    autopilot: 'memory.mode.factoryAutopilotHint', copilot: 'memory.mode.factoryCopilotHint', off: 'memory.mode.factoryOffHint',
+  },
+};
+
 // A save can succeed and leave a key out: one equal to the saved value, or one
 // an older server doesn't know. Its result names the keys it took.
 const keysTaken = (result, keys) => (
@@ -864,6 +889,7 @@ export default function SettingsView({
   serverOnline = false,
   serverBusy = false,
   serverBusyKind = 'starting',
+  serverRestarting = false,
   onStartServer,
   onStopServer,
   section = 'agent',
@@ -895,6 +921,19 @@ export default function SettingsView({
   // and what to call once it has.
   appearanceAnchor = null,
   onAppearanceAnchorShown,
+  /* The user's Cowork projects for Factory → Projects, and what opens one's
+     page (App closes Settings as it opens the page). */
+  factoryProjects = [],
+  factoryAccountKey,
+  factoryKindsEntry = null,
+  factoryModels,
+  factoryModelMeta,
+  onOpenFactorySkills,
+  onOpenFactoryProject,
+  /* The Factory Inbox, whose open "changed outside Cowork" cards on the
+     standards show under their rows in Factory → Standards and learning.
+     Absent outside Factory. */
+  factoryInbox,
 }) {
   const mountedRef = useRef(false);
   useEffect(() => {
@@ -916,15 +955,43 @@ export default function SettingsView({
     ? consoleUrlFor(GET_KEY_URL[type], { organizationId: accountUser?.orgId ?? null, subject: accountUser?.sub ?? null })
     : GET_KEY_URL[type]);
   const canEditBranding = Boolean(orgBranding?.enabled && orgBranding?.canEdit);
+  /* False until the sidecar's Factory route answers, and false for a
+     cowork-server without Factory routes or a failed read. Web never
+     shows the Factory group, so it never reads the route. */
+  const { result: factoryVersion } = useFactoryVersion({ enabled: !host.isWeb });
+  const factoryAvailable = factoryVersion?.kind === 'version';
+  // A sidecar without Factory routes keeps its own memory behavior. A Factory
+  // sidecar enables writes when its rule card is ready.
+  const canEnableMemory = host.isWeb || factoryVersion?.kind === 'missing' || factoryVersion?.rule_cards === true;
+  /* Both Memory mode controls, Agent's and Standards and learning's, show
+     these hints, so neither promises an Autopilot save the sidecar won't
+     make. With no mode saved, both show the sidecar's default, Autopilot. */
+  const memoryModeHints = !factoryAvailable ? MEMORY_MODE_HINTS.memory
+    : factoryVersion.autopilot_saves === true ? MEMORY_MODE_HINTS.factorySaves : MEMORY_MODE_HINTS.factoryHeld;
+  const memoryMode = settings.memoryMode ?? 'autopilot';
+  /* A read that failed while the service was down or still starting is read
+     again once the service answers. A kept `version` or `missing` answer
+     makes this read nothing. */
+  useEffect(() => {
+    if (!host.isWeb && serverOnline) void refreshFactoryVersion();
+  }, [serverOnline]);
   const visibleNav = navItemsForHost(
     host.isWeb,
     codeModeAccess.available,
     codeModeAccess.enabled,
-    { branding: canEditBranding, mobileShell: host.isMobileShell },
+    { branding: canEditBranding, mobileShell: host.isMobileShell, factory: factoryAvailable, terminal: host.userTerminal !== null },
   );
-  // Branding is for org admins; anyone else sent there (a deep link, a
-  // stale section) lands on Appearance, where their own look is.
-  const shownSection = section === 'branding' && !canEditBranding ? 'appearance' : section;
+  /* Branding is for org admins; anyone else sent there (a deep link, a
+     stale section) lands on Appearance, where their own look is. A Factory
+     section asked for while the group is hidden (a stale section, a deep
+     link before the read settles, a cowork-server without Factory routes)
+     lands on Updates, whose Factory row says why. Web offers neither Updates
+     nor Factory, so there it ends where any hidden section does: the first
+     visible section on desktop widths (effectiveSection), the section list on
+     mobile. */
+  const shownSection = section === 'branding' && !canEditBranding ? 'appearance'
+    : FACTORY_SECTION_IDS.has(section) && !factoryAvailable ? 'updates'
+      : section;
   // The section on screen, as both layouts resolve it: mobile's list is null,
   // and desktop falls back to the first section this host offers.
   const viewedSection = mobile
@@ -2171,17 +2238,22 @@ export default function SettingsView({
         </div>
 
         <SettingsGroup title={t('memory.title')}>
-          <Section title={t('memory.mode.title')} subtitle={t('memory.mode.subtitle', { agent: agentLabel || 'Anton' })}>
-            <ToggleGroup
-              value={settings.memoryMode ?? 'autopilot'}
-              onValueChange={(v) => setSetting('memoryMode', v)}
-              aria-label={t('memory.mode.ariaLabel')}
-              options={[
-                { value: 'autopilot', label: t('memory.mode.autopilot'), title: t('memory.mode.autopilotHint', { agent: agentLabel || 'Anton' }) },
-                { value: 'copilot', label: t('memory.mode.copilot'), title: t('memory.mode.copilotHint', { agent: agentLabel || 'Anton' }) },
-                { value: 'off', label: t('memory.mode.off'), title: t('memory.mode.offHint') },
-              ]}
-            />
+          {/* Saved as soon as it changes, as Standards and learning saves the
+              same setting, so the two never show an unsaved pick as saved. */}
+          <Section title={t('memory.mode.title')} subtitle={t(factoryAvailable ? 'memory.mode.factorySubtitle' : 'memory.mode.subtitle', { agent: agentLabel || 'Anton' })}>
+            <div className="flex items-center">
+              <ToggleGroup
+                value={memoryMode}
+                onValueChange={(v) => autoSaveSetting('memoryMode', v)}
+                aria-label={t('memory.mode.ariaLabel')}
+                options={[
+                  { value: 'autopilot', disabled: !canEnableMemory, label: t('memory.mode.autopilot'), title: t(memoryModeHints.autopilot, { agent: agentLabel || 'Anton' }) },
+                  { value: 'copilot', disabled: !canEnableMemory, label: t('memory.mode.copilot'), title: t(memoryModeHints.copilot, { agent: agentLabel || 'Anton' }) },
+                  { value: 'off', label: t('memory.mode.off'), title: t(memoryModeHints.off) },
+                ]}
+              />
+              <AutoSaveTag settingKey="memoryMode" />
+            </div>
           </Section>
           <Section title={t('memory.episodic.title')} subtitle={t('memory.episodic.subtitle')}>
             <Switch
@@ -2522,6 +2594,63 @@ export default function SettingsView({
   );
 
   const renderComputersSection = () => <ComputersSettingsSection />;
+
+  const renderFactoryWorkSection = () => (
+    <SettingsSectionPanel>
+      <FactoryWorkPane key={factoryAccountKey} models={factoryModels} modelMeta={factoryModelMeta} />
+    </SettingsSectionPanel>
+  );
+
+  const renderFactoryKindsSection = () => (
+    <SettingsSectionPanel>
+      <FactoryKindsPane key={JSON.stringify([factoryAccountKey, factoryKindsEntry?.projectId, factoryKindsEntry?.focusKind])}
+        projects={factoryProjects.filter(project => project.id && canRunProject(project))
+          .map(project => ({ id: project.id, name: projectLabel(project) }))}
+        initialProjectId={factoryKindsEntry?.projectId} initialFocusKind={factoryKindsEntry?.focusKind} onOpenSkills={onOpenFactorySkills}
+        models={factoryModels} modelMeta={factoryModelMeta} />
+    </SettingsSectionPanel>
+  );
+
+  /* Factory → Projects: the user's Cowork projects, each opening its page. */
+  const renderFactoryProjectsSection = () => (
+    <SettingsSectionPanel>
+      <FactoryProjectsPane projects={factoryProjects} onOpenProject={(project) => onOpenFactoryProject?.(project)} />
+    </SettingsSectionPanel>
+  );
+
+  const renderNotificationSection = () => (
+    <SettingsSectionPanel><NotificationSettings accountKey={factoryAccountKey} /></SettingsSectionPanel>
+  );
+
+  const renderFactoryTerminalSection = () => (
+    <SettingsSectionPanel><TerminalSettingsPane /></SettingsSectionPanel>
+  );
+
+  /* Factory → Records: Delete all, and the organizations whose stores still
+     hold records. */
+  const renderFactoryRecordsSection = () => (
+    <SettingsSectionPanel>
+      <FactoryRecordsSettings accountUser={accountUser} accountKey={factoryAccountKey} />
+    </SettingsSectionPanel>
+  );
+
+  const renderFactoryHealthSection = () => (
+    <SettingsSectionPanel>
+      <FactoryHealthPane connected={serverOnline} projectName={id => factoryProjects.find(project => project.id === id)?.name} />
+    </SettingsSectionPanel>
+  );
+
+  /* Factory → Standards and learning: the user's standards with their open
+     "changed outside Cowork" cards, Memory mode (the Agent section's setting,
+     saved as soon as it changes in either place), and Claude Code's memory
+     folder. */
+  const renderFactoryStandardsSection = () => (
+    <SettingsSectionPanel>
+      <FactoryStandardsPane key={factoryAccountKey} memoryMode={memoryMode} hints={memoryModeHints}
+        canEnableMemory={canEnableMemory} onMemoryModeChange={(mode) => autoSaveSetting('memoryMode', mode)}
+        memoryStatus={<AutoSaveTag settingKey="memoryMode" />} inbox={factoryInbox} />
+    </SettingsSectionPanel>
+  );
 
   // Settings → Appearance: Your style, then Display.
   //   Your style — the person's own style, theme and greeting, over the org's
@@ -2977,6 +3106,7 @@ export default function SettingsView({
       serverOnline={serverOnline}
       serverBusy={serverBusy}
       serverBusyKind={serverBusyKind}
+      serverRestarting={serverRestarting}
       onStartServer={onStartServer}
       onStopServer={onStopServer}
     />
@@ -3021,6 +3151,14 @@ export default function SettingsView({
       agent: renderAgentSection,
       codingAgent: renderCodingAgentSection,
       computers: renderComputersSection,
+      factoryWork: renderFactoryWorkSection,
+      factoryKinds: renderFactoryKindsSection,
+      factoryProjects: renderFactoryProjectsSection,
+      factoryHealth: renderFactoryHealthSection,
+      factoryStandards: renderFactoryStandardsSection,
+      factoryNotifications: renderNotificationSection,
+      factoryTerminal: renderFactoryTerminalSection,
+      factoryRecords: renderFactoryRecordsSection,
       appearance: renderAppearanceSection,
       branding: renderBrandingSection,
       channels: renderChannelsSection,
@@ -3056,12 +3194,11 @@ export default function SettingsView({
             <nav className="settings-list" role="navigation" aria-label={t('nav.ariaLabel')}>
               {mobileNav.map((item, index, items) => {
                 // Match the desktop nav: Backend can recover a dead local
-                // server, while Coding agent owns a device-local opt-in and
-                // remains actionable without the runtime.
+                // server, while Coding agent and Terminal stay actionable
+                // without the runtime.
                 const disabled = !host.isWeb
                   && !serverOnline
-                  && item.id !== 'backend'
-                  && item.id !== 'codingAgent'
+                  && !SIDECAR_FREE_SECTION_IDS.has(item.id)
                   && item.id !== 'language';
                 const icon = Ico[item.icon] ? Ico[item.icon](16) : null;
                 return (
@@ -3112,6 +3249,14 @@ export default function SettingsView({
       {effectiveSection === 'agent' && renderAgentSection()}
       {effectiveSection === 'codingAgent' && renderCodingAgentSection()}
       {effectiveSection === 'computers' && renderComputersSection()}
+      {effectiveSection === 'factoryWork' && renderFactoryWorkSection()}
+      {effectiveSection === 'factoryKinds' && renderFactoryKindsSection()}
+      {effectiveSection === 'factoryProjects' && renderFactoryProjectsSection()}
+      {effectiveSection === 'factoryHealth' && renderFactoryHealthSection()}
+      {effectiveSection === 'factoryStandards' && renderFactoryStandardsSection()}
+      {effectiveSection === 'factoryNotifications' && renderNotificationSection()}
+      {effectiveSection === 'factoryTerminal' && renderFactoryTerminalSection()}
+      {effectiveSection === 'factoryRecords' && renderFactoryRecordsSection()}
       {effectiveSection === 'appearance' && renderAppearanceSection()}
       {effectiveSection === 'branding' && renderBrandingSection()}
       {effectiveSection === 'desktop' && renderDesktopSection()}

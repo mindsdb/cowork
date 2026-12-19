@@ -102,6 +102,7 @@
     "savedToSkills": "Enregistrée dans vos compétences",
     "noPermission": "Vous n’êtes pas autorisé à remplacer cette compétence partagée.",
     "verifyFailed": "Impossible de vérifier l’autorisation de remplacer cette compétence partagée. Réessayez.",
+    "factoryBuiltin": "{name} est une compétence intégrée de Factory. Adaptez-la dans Compétences, ou enregistrez la vôtre sous un autre nom.",
     "sharingKept": "La compétence existante a été remplacée. Les personnes qui peuvent l’utiliser n’ont pas changé : modifiez-les sur la page de la compétence.",
     "saveFailed": "Impossible d’enregistrer la compétence.",
     "saved": "Enregistrée",
@@ -130,6 +131,17 @@
     "addInstructions": "Ajouter des instructions"
   },
   "skillModal": {
+    "factory": {
+      "title": "Compétences chargées",
+      "agents": "Compétence de chaque agent",
+      "agentsHelp": "Chaque agent charge cette compétence et celle indiquée à côté de son nom. Si la ligne est vide, il charge sa compétence intégrée.",
+      "requires": "Chargées avec elle",
+      "requiresHelp": "Tout agent qui charge cette compétence charge aussi les suivantes. Séparez les noms par des virgules.",
+      "none": "Aucune",
+      "invalidName": "Utilisez au plus 64 caractères parmi les lettres minuscules et les chiffres. Séparez les mots par un seul trait d’union.",
+      "invalidAgents": "Vérifiez les noms des compétences attribuées aux agents.",
+      "invalidRequires": "Séparez les noms par des virgules. Chaque nom peut compter jusqu’à 64 caractères parmi les lettres minuscules, les chiffres et les traits d’union simples entre les mots."
+    },
     "noEditPermission": "Vous n’êtes pas autorisé à modifier cette compétence partagée.",
     "unknownError": "erreur inconnue",
     "shareUpdateFailed": "Compétence enregistrée, mais le partage n’a pas pu être mis à jour : {reason}.",
@@ -174,6 +186,7 @@
       "ownSharedHint": "{label}. L’activer ou la désactiver s’applique à toutes les personnes avec qui elle est partagée."
     },
     "updatedAge": "Mise à jour {age}",
+    "replacedRowName": "{name}, {line}",
     "sharedBy": "Partagée par {email}",
     "sharedByPrefix": "Partagée par {email}. ",
     "upload": {
@@ -211,7 +224,9 @@
       "stoppedSharing": "{name} n’est plus partagée.",
       "updateFailed": "Impossible de mettre à jour la compétence.",
       "onForEveryone": "{name} a été activée pour tout le monde.",
-      "offForEveryone": "{name} a été désactivée pour tout le monde."
+      "offForEveryone": "{name} a été désactivée pour tout le monde.",
+      "reset": "{name} a été rétablie à la version intégrée.",
+      "resetFailed": "Impossible de rétablir la compétence."
     },
     "menu": {
       "disableEveryone": "Désactiver pour tous",
@@ -220,7 +235,8 @@
       "edit": "Modifier",
       "noEditPermission": "Vous n’êtes pas autorisé à modifier cette compétence.",
       "uninstall": "Désinstaller",
-      "noUninstallPermission": "Vous n’êtes pas autorisé à désinstaller cette compétence."
+      "noUninstallPermission": "Vous n’êtes pas autorisé à désinstaller cette compétence.",
+      "noResetPermission": "Vous n’êtes pas autorisé à rétablir cette compétence."
     },
     "sharedAriaLabel": "Partagée : {name}",
     "moreActionsFor": "Plus d’actions pour {name}",
@@ -244,6 +260,103 @@
     "disableEveryone": {
       "title": "Désactiver {name} pour toutes les personnes avec qui elle est partagée ?",
       "message": "Anton ne l’utilisera dans les tâches de personne jusqu’à ce qu’un éditeur la réactive."
+    },
+    "adapt": {
+      "button": "Adapter",
+      "title": "Adapter {name}",
+      "keepsName": "La vôtre garde le nom {name}, donc chaque agent qui la charge exécute la vôtre.",
+      "thin": "Partir de la version intégrée (reçoit ses mises à jour)",
+      "thinHint": "La vôtre suit la version intégrée et ne liste que vos modifications, donc les correctifs ultérieurs l’atteignent toujours.",
+      "copy": "Copie complète",
+      "copyHint": "La vôtre contient tout le texte. Quand la version intégrée change, vous voyez Mise à jour disponible et vous décidez.",
+      "continue": "Continuer",
+      "formLabel": "Comment la vôtre commence",
+      "editorThinHint": {
+        "before": "Écrivez vos modifications sous la première ligne. Désignez une étape par son id, par exemple ",
+        "after": "."
+      },
+      "editorCopyHint": "Voici tout le texte de la version intégrée. Modifiez ce dont vous avez besoin.",
+      "thinHeaderMissing": "La première ligne doit rester telle quelle, pour que la vôtre continue de recevoir les mises à jour de la version intégrée. Rétablissez-la pour enregistrer.",
+      "thinNothingAfterHeader": "Écrivez au moins une modification sous la première ligne pour enregistrer.",
+      "team": {
+        "thinHint": "Votre version suit la skill de l’équipe et ne liste que vos modifications, donc ses corrections ultérieures vous parviennent toujours.",
+        "copyHint": "Votre version contient tout le texte. Quand la skill de l’équipe change, vous voyez « Mise à jour disponible » et vous décidez.",
+        "editorCopyHint": "Voici le texte complet de la skill de l’équipe. Modifiez ce dont vous avez besoin.",
+        "thinHeaderMissing": "La première ligne doit rester telle quelle pour que votre version continue de recevoir les mises à jour de l’équipe. Rétablissez-la pour enregistrer.",
+        "thin": "Partir de la version de l’équipe",
+        "copyHintSource": "Votre version contient tout le texte. Quand {source} le modifie, vous voyez « Mise à jour disponible » et vous décidez.",
+        "thinOnlyFactory": "« Partir de la version de l’équipe » est réservé aux skills Factory."
+      },
+      "refusal": {
+        "adapt_form_unavailable": "« Partir de la version de l’équipe » n’est possible que pour une skill d’équipe qui remplace une skill Factory. Choisissez plutôt « Copie complète ».",
+        "team_skill_mismatch": "Cette skill d’équipe ne s’appelle plus {name}. Rouvrez la page Skills et adaptez-la depuis là.",
+        "team_skill_not_found": "Cette skill d’équipe n’est plus dans la bibliothèque de skills.",
+        "team_skill_gone": "Cowork ne peut pas lire la copie de cette source. Reconnectez-la dans les paramètres du projet.",
+        "team_skill_busy": "La source de skills de l’équipe est en train de changer ou ne peut pas être lue pour l’instant. Réessayez dans un instant.",
+        "team_skill_invalid": "Impossible de copier la skill de l’équipe : son SKILL.md n’est pas un texte que Cowork peut lire ou n’a pas de frontmatter, ou l’un de ses fichiers a un nom que Cowork ne peut pas copier. Corrigez-la d’abord dans sa source.",
+        "team_name_unusable": "Un nom de skill ne contient que des minuscules, des chiffres et des tirets simples : cette skill d’équipe ne peut donc pas être adaptée sous son nom. Renommez-la d’abord dans sa source.",
+        "team_skill_too_large": "Le dossier de cette skill d’équipe est trop volumineux pour être copié dans vos skills.",
+        "skill_name_taken": "Vous avez déjà une skill nommée {name}. Renommez-la ou supprimez-la pour adapter celle de l’équipe."
+      }
+    },
+    "reset": {
+      "action": "Rétablir la version intégrée",
+      "title": "Rétablir la version intégrée de {name} ?",
+      "message": "Vos modifications de {name} disparaissent, et le texte de la version intégrée revient.",
+      "confirm": "Rétablir"
+    },
+    "team": {
+      "chip": "Équipe",
+      "groupLabel": "Compétences d’équipe de {source}",
+      "sourceUnavailable": "Cowork ne peut pas lire la copie de cette source. Reconnectez-la dans les paramètres du projet.",
+      "pickProject": "Choisissez un projet dans Factory pour voir ses compétences d’équipe.",
+      "loadFailed": "Impossible de charger les compétences d’équipe : {error}",
+      "edit": "Modifier",
+      "editLabel": "Modifier {name}",
+      "status": {
+        "uncommitted": "{count, plural, one {Modifications non commitées · # fichier} other {Modifications non commitées · # fichiers}}",
+        "updateAvailable": "Mise à jour disponible",
+        "otherBranch": "Ce dossier est sur {current}. Appliquer ne prend que les commits de {branch}.",
+        "detached": "Ce dossier n’a aucune branche en cours. Appliquer ne prend que les commits de {branch}.",
+        "openSettings": "Ouvrir les paramètres du projet",
+        "readFailed": "Impossible de lire l’état du dossier : {error}",
+        "retry": "Réessayer"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "Fichiers",
+        "fileLabel": "Fichier",
+        "editorLabel": "Texte de {file}",
+        "loading": "Chargement…",
+        "save": "Enregistrer",
+        "retry": "Réessayer",
+        "notSaved": "Non enregistré : {reason}",
+        "changedOnDisk": "Ce fichier a changé sur le disque depuis que vous l’avez ouvert.",
+        "reload": "Recharger",
+        "lostSave": "{file} dans {skill} n’a pas été enregistré : {reason}",
+        "discard": {
+          "title": "Abandonner vos modifications de {file} ?",
+          "message": "Elles n’ont pas été enregistrées.",
+          "confirm": "Abandonner"
+        },
+        "title": "Modifier {name}",
+        "cancel": "Annuler",
+        "agentsRun": "Les agents continuent d’utiliser {revision} jusqu’à ce que vous commitiez ce dossier et cliquiez sur Appliquer."
+      },
+      "refusal": {
+        "skill_source_not_found": "La source de cette skill n’est plus dans la bibliothèque de skills.",
+        "skill_item_not_found": "Cette skill n’est plus dans sa source.",
+        "skill_source_not_folder": "Cette source provient d’une URL Git, dont les fichiers ne peuvent pas être modifiés ici.",
+        "skill_folder_unavailable": "Impossible de lire le dossier de la source : il a été déplacé, n’est pas un arbre de travail Git, ou son historique ne contient pas le commit appliqué.",
+        "skill_file_not_listed": "Ce fichier ne fait pas partie des fichiers modifiables du dossier de la skill.",
+        "skill_file_changed": "Le fichier a changé sur le disque depuis que vous l’avez ouvert.",
+        "skill_file_invalid_read": "Impossible d’ouvrir ce fichier ici : ce n’est pas du texte UTF-8, il contient un caractère NUL ou dépasse 512 000 octets.",
+        "skill_file_invalid_save": "Impossible d’enregistrer le texte : un fichier de skill contient du texte UTF-8 sans caractère NUL, de 512 000 octets au plus.",
+        "skill_file_unwritable": "Cowork n’a pas pu écrire le fichier dans le dossier. Vérifiez que vous pouvez y écrire et que le disque a de la place, puis réessayez.",
+        "skill_folder_unreadable_read": "Cowork ne peut pas lire ce dossier. Vérifiez que vous pouvez l’ouvrir, puis rouvrez l’éditeur.",
+        "skill_folder_unreadable_save": "Cowork ne peut pas lire ce dossier. Vérifiez que vous pouvez l’ouvrir, puis enregistrez à nouveau.",
+        "skill_folder_git_unreadable": "Cowork n’a pas pu lire l’état Git de ce dossier."
+      }
     }
   },
   "connections": {
@@ -309,13 +422,34 @@
     "title": "Utilitaire"
   },
   "memory": {
+    "draftChanged": "Cette entrée a changé pendant la modification. Comparez votre brouillon au fichier actuel ci-dessous avant d’enregistrer.",
+    "reviewed": "J’ai vérifié le fichier actuel",
+    "listingTimedOut": "Le chargement des mémoires a pris trop de temps.",
+    "reloadFailed": "Impossible de recharger vos mémoires. Cette page n’est peut-être plus à jour.",
     "title": "Mémoire",
     "subtitle": "Profil, règles et leçons que l’agent peut réutiliser d’une tâche à l’autre.",
     "scope": {
       "global": "Globale",
       "deployment": "Déploiement",
       "projectMemory": "Mémoire du projet",
-      "project": "Projet · {name}"
+      "project": "Projet · {name}",
+      "repository": "Dépôt · {name}"
+    },
+    "repository": {
+      "noFacts": "Aucun fait pour l’instant.",
+      "unreadable": "{product} ne peut pas lire le fichier de faits de ce dépôt.",
+      "remove": "Retirer",
+      "removeFailed": "Impossible de retirer ce fait. Réessayez.",
+      "removeLessonFailed": "Impossible de retirer cette leçon. Réessayez.",
+      "outside": "Ajouté en dehors de {product}",
+      "loadFailed": "Impossible de charger ce que les agents ont appris sur vos dépôts et vos projets.",
+      "savedAutomatically": "Enregistré automatiquement",
+      "facts": "Faits",
+      "lessons": "Leçons",
+      "origin": "{agent} sur {workItem}",
+      "fromCommand": "d’après {command}",
+      "removeLabel": "Retirer le fait : {text}",
+      "removeLessonLabel": "Retirer la leçon : {text}"
     },
     "readOnly": {
       "deployment": "Lecture seule. Votre opérateur définit ces règles pour tout le monde, et chaque réponse les respecte.",

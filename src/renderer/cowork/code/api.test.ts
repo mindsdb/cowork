@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ServerControlResult } from '../../../shared/server-status';
 
 const hostMock = vi.hoisted(() => ({
-  serverStart: vi.fn(async () => ({ running: true })),
+  serverStart: vi.fn(async (): Promise<ServerControlResult> => ({ running: true })),
 }));
 
 vi.mock('../../platform/host', () => ({
@@ -111,6 +112,26 @@ describe('coding API boundary', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('says the person stopped the local service when it stays down after their Stop', async () => {
+    hostMock.serverStart.mockResolvedValue({ running: false, stoppedByPerson: true });
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(codingApi.projects()).rejects.toThrow('You stopped the local backend. Click "Start backend" in Settings › Backend to bring it back up.');
+    await expect(codingApi.createProject({
+      name: 'Project One',
+      resources: [],
+      connections: [],
+      environment: { variables: {}, port_names: [] },
+      skill_sources: [],
+      default_engine_id: 'codex',
+      default_model: 'gpt-5.6-sol',
+      permission_mode: 'supervised',
+    })).rejects.toThrow('You stopped the local backend.');
+    // The read failed once, and the write never went out.
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it('never replays a project write after an ambiguous network failure', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     vi.stubGlobal('fetch', fetchMock);
@@ -182,6 +203,38 @@ describe('coding API boundary', () => {
       message: 'Handoff stopped before changing the source',
       status: 409,
     });
+  });
+
+  it("shows the first message of a refused body's error list, without pydantic's prefix", async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 422,
+      json: async () => ({ detail: [
+        { type: 'value_error', loc: ['body', 'parent_path'], msg: 'Value error, Choose a folder on this computer.', input: 'relative' },
+        { type: 'missing', loc: ['body', 'id'], msg: 'Field required', input: {} },
+      ] }),
+    })));
+    await expect(codingApi.cloneResource({ id: 'api-1', source_url: 'https://github.com/acme/api.git', parent_path: 'relative' })).rejects.toMatchObject({
+      message: 'Choose a folder on this computer.',
+      status: 422,
+    });
+
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 422,
+      json: async () => ({ detail: [{ type: 'missing', loc: ['body', 'id'] }] }),
+    })));
+    await expect(codingApi.cloneResource({ id: '', source_url: '', parent_path: '' })).rejects.toThrow('Coding request failed (422)');
+  });
+
+  it('stops a running clone by its request id', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ stopped: true }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(codingApi.stopClone('api/1 2')).resolves.toEqual({ stopped: true });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:26866/api/v1/coding/project-resources/clone/api%2F1%202/stop',
+      expect.objectContaining({ method: 'POST' }),
+    );
   });
 
   it('carries the error code the server names in a header', async () => {

@@ -12,8 +12,8 @@
 // in place of the comments if they were open: the doc's theme draws the page
 // and its tabs (.doc-themed), never the pane's chrome.
 // As a preview (`variant="modal"`) it has the artifact viewer's panel rail on
-// its right edge: Add tab, and Comments, which opens the viewer's comments
-// inbox beside the page. Comments sit on blocks (docComments); the doc beside
+// its right edge: Add tab, and Comments, which opens the Comments panel
+// beside the page. Comments sit on blocks (docComments); the doc beside
 // a chat has no rail and adds tabs from the page and the tab list instead.
 // Comments opened from the rail start in comment mode (the Comment / Edit
 // switch over the page): the page is read-only to the person, and a click on a
@@ -277,8 +277,8 @@ export default function DocPane({
 
   const tab = useMemo(() => doc?.tabs?.find((t) => t.id === activeTab) || doc?.tabs?.[0] || null, [doc, activeTab]);
 
-  // Comment mode, while the inbox is open: from the rail it starts on; a
-  // comment from the formatting bar opens the inbox and stays in edit mode.
+  // Comment mode, while the Comments panel is open: from the rail it starts on; a
+  // comment from the formatting bar opens the Comments panel and stays in edit mode.
   const [commentMode, setCommentMode] = useState(false);
   // A tab the person adds opens at once, its title selected to be named.
   const [naming, setNaming] = useState(null);
@@ -330,11 +330,11 @@ export default function DocPane({
   } = useDocComments({ projectRef, artifactId, enabled: preview, onError: warn });
   const [commentsOpen, setCommentsOpen] = useState(false);
   const sidePanelId = useId();
-  const inboxOpen = commentsOpen && commentsEnabled;
-  const [inboxWasOpen, setInboxWasOpen] = useState(inboxOpen);
-  if (inboxWasOpen !== inboxOpen) {
-    setInboxWasOpen(inboxOpen);
-    if (!inboxOpen) setCommentMode(false);
+  const commentsPanelOpen = commentsOpen && commentsEnabled;
+  const [commentsPanelWasOpen, setCommentsPanelWasOpen] = useState(commentsPanelOpen);
+  if (commentsPanelWasOpen !== commentsPanelOpen) {
+    setCommentsPanelWasOpen(commentsPanelOpen);
+    if (!commentsPanelOpen) setCommentMode(false);
   }
   // One side panel: opening the comments or the appearance settings closes the other.
   const closeAppearance = useCallback(() => setAppearance((was) => (was.open ? { ...was, open: false } : was)), []);
@@ -350,19 +350,19 @@ export default function DocPane({
   };
   const toggleComments = () => {
     closeAppearance();
-    setCommentsOpen(!inboxOpen);
-    setCommentMode(!inboxOpen);
+    setCommentsOpen(!commentsPanelOpen);
+    setCommentMode(!commentsPanelOpen);
   };
-  // Someone who cannot edit has nothing to switch to: the open inbox is comment mode.
-  const commenting = inboxOpen && !version && (commentMode || !editable);
+  // For readers without edit access, the open Comments panel enables comment mode.
+  const commenting = commentsPanelOpen && !version && (commentMode || !editable);
   // The page, its tabs and its theme take edits: not in an earlier version, nor in comment mode.
   const pageEditable = editable && !version && !commenting;
   useEffect(() => {
-    if (inboxOpen && unreadCount > 0) markRead();
-  }, [inboxOpen, unreadCount, markRead]);
-  // Where each comment sits now; only the open inbox and the page beside it ask.
-  const locations = useMemo(() => (inboxOpen ? threadLocations(doc, threads) : NO_LOCATIONS), [inboxOpen, doc, threads]);
-  // While the inbox slides out its cards keep no anchor labels rather than read as detached.
+    if (commentsPanelOpen && unreadCount > 0) markRead();
+  }, [commentsPanelOpen, unreadCount, markRead]);
+  // Find comment locations while the Comments panel is open.
+  const locations = useMemo(() => (commentsPanelOpen ? threadLocations(doc, threads) : NO_LOCATIONS), [commentsPanelOpen, doc, threads]);
+  // While the Comments panel slides out its cards keep no anchor labels rather than read as detached.
   const anchorStates = useMemo(
     () => (locations === NO_LOCATIONS ? NO_STATES : docAnchorStates(threads, locations)),
     [threads, locations],
@@ -371,7 +371,7 @@ export default function DocPane({
     () => (version ? NO_BLOCKS : commentedBlocks(threads, locations)),
     [version, threads, locations],
   );
-  // The blocks a card in the inbox points at: while it is hovered, and for a
+  // The blocks a card in the Comments panel points at: while it is hovered, and for a
   // moment after it is clicked (its tab opened and the page scrolled there).
   const [hoveredId, setHoveredId] = useState(null);
   const [focused, setFocused] = useState(null);
@@ -401,7 +401,7 @@ export default function DocPane({
     return ids.length ? new Set(ids) : NO_BLOCKS;
   }, [version, locations, hoveredId, focused]);
   const commentKind = commentKindFor(commentViewer);
-  // The inbox opens first: the new thread shows there, and so does a failure to post it.
+  // The Comments panel opens first: the new thread shows there, and so does a failure to post it.
   const commentOnBlocks = useCallback(({ tab: tabId, blockIds, quote, text }) => {
     closeAppearance();
     setCommentsOpen(true);
@@ -445,7 +445,7 @@ export default function DocPane({
       icon: Ico.chats(16),
       label: tArtifacts('layers.comments'),
       description: tArtifacts('rail.commentsHint'),
-      pressed: inboxOpen,
+      pressed: commentsPanelOpen,
       onSelect: toggleComments,
       badge: openComments,
       badgeLabel: tArtifacts('rail.commentsOpen', { count: openComments }),
@@ -661,7 +661,7 @@ export default function DocPane({
   // the chat beside it may be about something else entirely.
   const live = agentActive;
   const appearanceShown = appearanceOpen && !!doc && !!capabilities?.themes;
-  const sidePanel = inboxOpen ? 'comments' : appearanceShown ? 'appearance' : null;
+  const sidePanel = commentsPanelOpen ? 'comments' : appearanceShown ? 'appearance' : null;
   const narrow = room === 'narrow' || (room === 'tight' && appearanceShown);
   const tabbed = (shown?.tabs.length || 0) > 1;
   // The rail beside the page on the theme's side, or the strip over it: in a
@@ -861,7 +861,7 @@ export default function DocPane({
                 </div>
               </div>
             )}
-            {inboxOpen && doc && editable && !version && (
+            {commentsPanelOpen && doc && editable && !version && (
               <DocCommentModeSwitch commenting={commentMode} onChange={setCommentMode} />
             )}
           </div>

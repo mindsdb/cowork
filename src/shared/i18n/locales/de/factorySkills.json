@@ -1,0 +1,40 @@
+{
+  "view": {
+    "back": "Projekteinstellungen",
+    "kind": "Skill",
+    "source": "{skill} · aus der Skills-Bibliothek",
+    "readOnly": "Hier nur lesbar. Bearbeiten Sie ihn in der Skills-Bibliothek von Cowork, wo seine Versionen liegen.",
+    "edit": "In der Skills-Bibliothek bearbeiten",
+    "whatItDoes": "Was er tut",
+    "noInstructions": "Dieser Skill hat keine Anweisungen.",
+    "loading": "Skill wird geladen…",
+    "notFound": "Die Skills-Bibliothek hat keinen Skill namens {skill}.",
+    "loadFailed": "Die Skills-Bibliothek konnte nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "adaptNote": "Integriert. Passen Sie ihn an, um Ihre eigene Version unter demselben Namen zu erstellen.",
+    "adapt": "Anpassen"
+  },
+  "skillLayers": {
+    "teamReadOnly": "Hier nur lesbar. Ihr Team bearbeitet ihn im Repository {source}.",
+    "teamLoadFailed": "{skill} konnte nicht aus {source} gelesen werden."
+  },
+  "dependencies": {
+    "roleLayer": "{agent} nutzt {skill} ({layer}).",
+    "missing": "Eine erforderliche Fähigkeit fehlt: {name}",
+    "cycle": "Eine Fähigkeit benötigt sich selbst",
+    "missingBody": "{agent} benötigt {name}. Die Fähigkeit fehlt in der Bibliothek dieses Projekts. Start bleibt deaktiviert.",
+    "cycleBody": "{chain}. Korrigieren Sie eine davon in der Fähigkeitenbibliothek und versuchen Sie es dann erneut.",
+    "openLibrary": "Fähigkeitenbibliothek öffnen",
+    "checkFailed": "Die Fähigkeiten für diesen Start konnten nicht geprüft werden",
+    "skill_disabled": "{parent}: {name} ist in diesem Projekt deaktiviert.",
+    "skill_depth": "{parent}: {name} ist mehr als vier Schritte entfernt und wird nicht geladen.",
+    "skill_entry_budget": "Der Katalogeintrag für {name} überschreitet 1.536 Zeichen. Die Laufzeit kann die Beschreibung kürzen.",
+    "skill_catalog_budget": "Die Liste für {name} überschreitet das Katalogbudget der Laufzeit. Beschreibungen können gekürzt werden.",
+    "pinnedFailed": "Die beim Start geladenen Fähigkeiten konnten nicht gelesen werden.",
+    "pinned": "Beim Start geladene Fähigkeiten",
+    "more": "+ {count} weitere",
+    "shared": "geteilt, einmal geladen",
+    "tree": "{kind}: geladene Fähigkeiten",
+    "replacesTeam": "{winner} · ersetzt Team"
+  }
+}

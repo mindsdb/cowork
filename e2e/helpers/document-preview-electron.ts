@@ -12,6 +12,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
+import { closeFixtureApp } from './close-fixture-app';
 
 /* A 1x1 PNG. */
 const PIXEL_PNG = Buffer.from(
@@ -126,7 +127,7 @@ export async function launchPreviewHost(server: TokenServer): Promise<PreviewHos
     page,
     record: () => app.evaluate(() => (globalThis as unknown as { previewHost: HostRecord }).previewHost),
     close: async () => {
-      await app.close();
+      await closeFixtureApp(app);
       fs.rmSync(profile, { recursive: true, force: true });
     },
   };

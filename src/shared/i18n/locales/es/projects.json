@@ -595,6 +595,7 @@
     },
     "time": {
       "justNow": "justo ahora",
+      "todayAt": "hoy, {time}",
       "ago": {
         "s": "hace {value} s",
         "m": "hace {value} min",
@@ -936,11 +937,16 @@
     "instructionsLabel": "Instrucciones",
     "savedAs": "Se guarda como",
     "instructionsPlaceholder": "Dile al agente cómo trabajar en este proyecto: convenciones del código, preferencias de resultados, cosas que evitar…",
-    "locationLabel": "Ubicación",
-    "locationHelpChosen": "El agente trabaja con los archivos que ya están en esta carpeta. Cowork agrega las carpetas skills/ y .anton/ dentro, y eliminar el proyecto deja tus archivos donde están.",
+    "locationLabel": "Carpeta de trabajo",
+    "locationHelpChosen": "Los chats y agentes de este proyecto trabajan con los archivos de esta carpeta, donde están. Cowork agrega las carpetas skills/ y .anton/ dentro, y eliminar el proyecto deja tus archivos donde están. Los agentes de Factory trabajan en worktrees de los repositorios del proyecto, y en esta carpeta solo cuando el proyecto no tiene ninguno.",
     "locationHelpDefault": "De forma predeterminada, Cowork crea una carpeta nueva para el proyecto.",
     "changeFolder": "Cambiar carpeta",
     "useExistingFolder": "Usar una carpeta existente",
+    "locationRefused": {
+      "location_agent_config": "Cowork no puede usar {folder} como carpeta de trabajo de este proyecto. Es, contiene o está dentro de una carpeta con la configuración o las claves de tus agentes, como ~/.ssh o ~/.claude, y los agentes de un proyecto editan los archivos de su carpeta de trabajo sin preguntar. Elige otra carpeta.",
+      "location_cowork_data": "Cowork no puede usar {folder} como carpeta de trabajo de este proyecto. Es, contiene o está dentro de una carpeta donde Cowork guarda sus propios datos y claves, como ~/.anton. Elige otra carpeta.",
+      "location_project_folder": "Cowork no puede usar {folder} como carpeta de trabajo de este proyecto. Es, contiene o está dentro de la carpeta o de una carpeta adicional de otro proyecto, y los agentes de los dos proyectos editarían los mismos archivos. Elige otra carpeta."
+    },
     "clear": "Borrar",
     "filesLabel": "Archivos",
     "optional": "(opcional)",
@@ -950,6 +956,12 @@
     "cancel": "Cancelar",
     "creating": "Creando…",
     "create": "Crear"
+  },
+  "projectLocation": {
+    "label": "Carpeta de trabajo",
+    "coworkFolder": "La carpeta propia de Cowork",
+    "fixed": "No puedes cambiar ni quitar la carpeta de trabajo después de crear el proyecto. Para usar otra carpeta, crea un proyecto nuevo y mueve a él los chats de este proyecto con «Mover a un proyecto».",
+    "withHelp": "{help} {fixed}"
   },
   "projectCard": {
     "untitledTask": "Tarea sin título",

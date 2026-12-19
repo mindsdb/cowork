@@ -5,6 +5,7 @@
     "groups": {
       "General": "Général",
       "Code": "Code",
+      "Factory": "Factory",
       "App": "Application",
       "System": "Système"
     },
@@ -19,7 +20,15 @@
       "updates": "Mises à jour",
       "backend": "Backend",
       "usage": "Utilisation",
-      "account": "Compte"
+      "account": "Compte",
+      "factoryNotifications": "Notifications",
+      "factoryTerminal": "Terminal",
+      "factoryRecords": "Enregistrements",
+      "factoryWork": "Travail",
+      "factoryProjects": "Projets",
+      "factoryHealth": "État",
+      "factoryStandards": "Normes et apprentissage",
+      "factoryKinds": "Types de travail"
     }
   },
   "header": {
@@ -368,13 +377,19 @@
     "mode": {
       "title": "Mode de mémoire",
       "subtitle": "La façon dont {agent} met à jour sa mémoire à long terme.",
+      "factorySubtitle": "Comment {agent} et les agents Factory mettent à jour la mémoire à long terme.",
       "ariaLabel": "Mode de mémoire",
       "autopilot": "Automatique",
       "autopilotHint": "{agent} met à jour la mémoire à long terme automatiquement.",
       "copilot": "Avec validation",
       "copilotHint": "{agent} propose des mises à jour de la mémoire que vous validez.",
       "off": "Désactivé",
-      "offHint": "Désactiver les mises à jour de la mémoire à long terme."
+      "offHint": "Désactiver les mises à jour de la mémoire à long terme.",
+      "factoryAutopilotHint": "Les leçons et les faits du dépôt s’enregistrent d’eux-mêmes, chacun avec sa source. Les règles vous attendent.",
+      "factoryCopilotHint": "Chaque leçon, fait du dépôt et règle vous attend sur une carte.",
+      "factoryOffHint": "Les agents lisent ce qui est enregistré et n’enregistrent rien de nouveau.",
+      "factoryHeldAutopilotHint": "Les règles et les leçons proposées attendent votre examen.",
+      "factoryHeldCopilotHint": "Chaque modification proposée de la mémoire attend votre examen."
     },
     "episodic": {
       "title": "Mémoire épisodique",
@@ -563,6 +578,36 @@
     "voiceTitle": "Voix",
     "voiceHelp": "Choisissez-en une pour l’écouter. {agent} dit une courte phrase avec chaque nouvelle voix.",
     "zdrSubtitle": "Désactivé tant que la conservation zéro des données est activée."
+  },
+  "factoryWork": {
+    "title": "Travail",
+    "unavailable": "Cette version de Cowork ne propose pas encore de réglage pour le préfixe des branches.",
+    "branches": {
+      "title": "Branches et agents",
+      "prefix": {
+        "label": "Préfixe de branche",
+        "description": "La branche de chaque agent commence par ceci, suivi du ticket et du titre.",
+        "invalid": "Git ne peut pas utiliser ce préfixe de branche.",
+        "readFailed": "Impossible de lire le préfixe de branche.",
+        "retry": "Réessayer",
+        "saveFailed": "Impossible d’enregistrer le préfixe de branche. Réessayez.",
+        "saved": "Enregistré"
+      }
+    },
+    "howWorkRuns": {
+      "title": "Déroulement du travail",
+      "suggestPicks": {
+        "label": "Suggérer les choix de chaque agent",
+        "description": "Lors du passage de relais, chaque agent suggère le harness, le modèle et l’effort de l’agent suivant, et son plan suggère l’effort et Ultracode pour le build. Vous pouvez tout modifier avant de démarrer."
+      },
+      "mode": {
+        "label": "Mode des nouveaux éléments de travail",
+        "description": "Manuel vous attend à chaque demande. Automatique démarre chaque agent suivant avec ses choix suggérés, approuve les plans de Build, Debug et Review et valide leur travail, et répond à une question avec l’option que suggère son agent. Il vous attend pour le brouillon de « Planification », pour ce qui atteint d’autres personnes, pour une demande que ses règles ne couvrent pas, et en cas d’échec. Automatique ne fonctionne que sur MindsHub : il ne démarre aucun agent avec votre propre compte Claude ou ChatGPT, et ne répond à rien de ce qu’un tel agent demande."
+      },
+      "readFailed": "Impossible de lire les réglages de travail.",
+      "retry": "Réessayer",
+      "saveFailed": "Impossible d’enregistrer ce réglage. Réessayez."
+    }
   },
   "zdrUnknownSubtitle": "Indisponible pour le moment. Réessayez dans un instant."
 }

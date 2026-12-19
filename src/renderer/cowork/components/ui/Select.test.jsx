@@ -175,6 +175,17 @@ describe('Select', () => {
     expect(document.querySelector('.shadow-sh-popup').style.minWidth).toBe('280px');
   });
 
+  it("hangs the menu from the trigger's left edge through menuAlign, and centers it without", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Harness menuAlign="start" />);
+    await user.click(screen.getByRole('combobox'));
+    expect(screen.getByRole('listbox').closest('[data-align]')).toHaveAttribute('data-align', 'start');
+    unmount();
+    render(<Harness />);
+    await user.click(screen.getByRole('combobox'));
+    expect(screen.getByRole('listbox').closest('[data-align]')).toHaveAttribute('data-align', 'center');
+  });
+
   // Base UI 1.7.0 repointed `Select.Separator` from the generic Separator
   // (role="separator") at ListboxSeparator (role="presentation"): ARIA allows
   // only `option` and `group` children inside a `listbox`, so the old role was

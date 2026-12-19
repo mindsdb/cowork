@@ -233,7 +233,10 @@ const STEP_ICON: Record<StepIcon, (size: IconSize) => ReactNode> = {
 };
 
 
-function StepHead({ icon, verb, target, failed, extra }: { icon: StepIcon; verb: string; target: string; failed?: boolean; extra?: ReactNode }) {
+/* A step's one line: its icon, verb and target, a failure marker and any
+   extra mark. A hosted Factory agent's Chat draws its tool steps with it and
+   Step too (factory/agent/HostedAgentChat.tsx). */
+export function StepHead({ icon, verb, target, failed, extra }: { icon: StepIcon; verb: string; target: string; failed?: boolean; extra?: ReactNode }) {
   const { t } = useTranslation('code');
   return (
     <>
@@ -253,7 +256,7 @@ function StepHead({ icon, verb, target, failed, extra }: { icon: StepIcon; verb:
 // A step with nothing more to show is a plain line; otherwise the line
 // opens onto its detail. A failure starts closed like any other step: the
 // agent usually moves past it, and its failed marker already says so.
-function Step({ head, failed = false, detail }: { head: ReactNode; failed?: boolean; detail?: () => ReactNode }) {
+export function Step({ head, failed = false, detail }: { head: ReactNode; failed?: boolean; detail?: () => ReactNode }) {
   const [open, setOpen] = useState(false);
   const className = `code-step${failed ? ' is-failed' : ''}`;
   if (!detail) return <div className={className}><div className="code-step__head">{head}</div></div>;
@@ -506,7 +509,8 @@ function TurnChanges({ diff, onOpenReview }: { diff: CodingEvent; onOpenReview?:
       <ul>
         {files.slice(0, TURN_CHANGES_SHOWN).map((file) => (
           <li key={file.path}>
-            <span className="code-turn-changes__path">{file.path}</span>
+            {/* The box cuts a long path at its start; the path itself reads left to right, so a leading "." or "/" stays in front. */}
+            <span className="code-turn-changes__path" title={file.path}><bdi dir="ltr">{file.path}</bdi></span>
             <LineCounts additions={file.additions} deletions={file.deletions} />
           </li>
         ))}

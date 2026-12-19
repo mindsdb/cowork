@@ -1,4 +1,4 @@
-// Figma-exact icon set for the comments chrome (toolbar + inbox panel),
+// Figma-exact icon set for the comments chrome (toolbar and panel),
 // lifted 1:1 from the published-viewer redesign (ENG-472) so the in-app
 // chrome renders the same glyphs: 16px grid, 1px stroke (1.5px where the
 // design says so). Feature-local on purpose — these are not the app-wide

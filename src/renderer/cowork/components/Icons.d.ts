@@ -8,6 +8,9 @@ declare const Ico: {
   chats: IconRenderer;
   list: IconRenderer;
   listChecks: IconRenderer;
+
+  flask: IconRenderer;
+  graduationCap: IconRenderer;
   grid: IconRenderer;
   image: IconRenderer;
   sidebar: IconRenderer;
@@ -52,6 +55,8 @@ declare const Ico: {
   voice: IconRenderer;
   micOff: IconRenderer;
   call: IconRenderer;
+
+  robot: IconRenderer;
   send: IconRenderer;
   attach: IconRenderer;
   download: IconRenderer;
@@ -78,7 +83,6 @@ declare const Ico: {
   building: IconRenderer;
   user: IconRenderer;
   userPlus: IconRenderer;
-  robot: IconRenderer;
   link: IconRenderer;
   plug: IconRenderer;
   connectApps: IconRenderer;

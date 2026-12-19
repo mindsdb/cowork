@@ -140,7 +140,7 @@ export function ArtifactViewerBody({
     layer,
     open: commentsOpen,
     enabled: commentsEnabled,
-    inboxOpen,
+    commentsPanelOpen,
     onToggle: toggleComments,
     userDir: commentUserDir,
     reportId: commentReportId,
@@ -163,10 +163,9 @@ export function ArtifactViewerBody({
   const editorKey = htmlSource ? `${workspace.source.artifactId || ''}:${sourcePath}` : '';
   const showEditor = (layers ? layers.source : workspace.mode === 'edit') && !!workspace.source && !workspace.source.binary;
   const [retainedEditorKey, setRetainedEditorKey] = useState('');
-  // The one side panel (ViewerSidePanel) holds whichever of Live edit, the
-  // comments inbox and Stats is open; the viewer keeps them exclusive.
-  const inboxShown = !!(commentsOpen && inboxOpen && commentsEnabled && commentUserDir && commentReportId);
-  const sideMode = showEditor ? 'source' : inboxShown ? 'comments' : stats?.open ? 'stats' : null;
+  // ViewerSidePanel shows one of Live edit, Comments, or Stats at a time.
+  const commentsPanelShown = !!(commentsOpen && commentsPanelOpen && commentsEnabled && commentUserDir && commentReportId);
+  const sideMode = showEditor ? 'source' : commentsPanelShown ? 'comments' : stats?.open ? 'stats' : null;
   // The Live edit panel's slot, where the editor renders its controls.
   const [liveEditSlot, setLiveEditSlot] = useState(null);
   // Rejecting restores the pre-agent content over head. Once the artifact has
@@ -353,10 +352,10 @@ export function ArtifactViewerBody({
             ) : showEditor ? sourceEditor : previewContent}
           </div>
           {/* The compact toolbar is for placing and revealing comments. It
-              shows with the inbox, and closing either turns Comments off.
+              shows with the Comments panel, and closing either turns Comments off.
               Not over a published app: its frame holds only the app's own
               code, with no comment layer to place a pin, so Comment would do
-              nothing; its comments are left in the inbox's composer. Nor for
+              nothing; its comments are left in the Comments panel's composer. Nor for
               a viewer, who reads comments but places none (ENG-5283). */}
           {commentsOpen && commentsEnabled && previewKind !== 'published' && canComment && (
             <CommentsToolbar

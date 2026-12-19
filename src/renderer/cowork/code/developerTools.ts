@@ -1,4 +1,5 @@
 import type { ConnectorConnection } from '../api';
+import { normalizeWebUrl } from '../../../shared/external-url';
 import type { ProjectConnection, SourceContext } from './api';
 import i18n from '../../lib/i18n';
 
@@ -25,6 +26,13 @@ export function sourceProviderLabel(provider: SourceContext['provider']): string
 
 export function developerConnections(connections: ProjectConnection[]): ProjectConnection[] {
   return connections.filter((connection) => connection.provider === 'github' || connection.provider === 'linear');
+}
+
+/** Whether an account in Connect Apps and Data can't be used until the user
+ *  reconnects it or connects it again: it needs a reconnect, or its record is
+ *  gone. Every picker and Try it leave such an account unpicked. */
+export function connectionUnavailable(connection: { status?: string | null } | undefined): boolean {
+  return connection?.status === 'needs_reconnect' || connection?.status === 'missing';
 }
 
 export function availableDeveloperConnections(connections: ConnectorConnection[]): ProjectConnection[] {
@@ -78,14 +86,7 @@ export function parseDeveloperSourceUrl(value: string): DeveloperSourceTarget | 
  * `file:`, `javascript:`, or custom application handlers.
  */
 export function safeCodeExternalUrl(value: string | null | undefined): string | null {
-  if (!value) return null;
-  try {
-    const parsed = new URL(value);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
-    return parsed.href;
-  } catch {
-    return null;
-  }
+  return normalizeWebUrl(value);
 }
 
 export function sourceContextLabel(context: SourceContext): string {

@@ -1,0 +1,40 @@
+{
+  "view": {
+    "back": "项目设置",
+    "kind": "技能",
+    "source": "{skill} · 来自技能库",
+    "readOnly": "此处为只读。请在 Cowork 的技能库中编辑，它的各个版本保存在那里。",
+    "edit": "在技能库中编辑",
+    "whatItDoes": "作用",
+    "noInstructions": "此技能没有说明。",
+    "loading": "正在加载技能…",
+    "notFound": "技能库中没有名为 {skill} 的技能。",
+    "loadFailed": "无法加载技能库。",
+    "retry": "重试",
+    "adaptNote": "内置技能。自定义后可在同一名称下创建你自己的版本。",
+    "adapt": "自定义"
+  },
+  "skillLayers": {
+    "teamReadOnly": "此处为只读。你的团队在 {source} 仓库中编辑它。",
+    "teamLoadFailed": "无法从 {source} 读取 {skill}。"
+  },
+  "dependencies": {
+    "roleLayer": "{agent} 使用 {skill}（{layer}）。",
+    "missing": "缺少必需的技能：{name}",
+    "cycle": "技能依赖自身",
+    "missingBody": "{agent} 需要 {name}，但此项目的技能库中没有它。启动按钮保持禁用。",
+    "cycleBody": "{chain}。请在技能库中修正其中一个技能，然后重试。",
+    "openLibrary": "打开技能库",
+    "checkFailed": "无法检查本次启动所需的技能",
+    "skill_disabled": "{parent}：此项目已禁用 {name}。",
+    "skill_depth": "{parent}：{name} 超过四层依赖，不会加载。",
+    "skill_entry_budget": "{name} 的目录条目超过 1,536 个字符。运行环境可能会缩短其描述。",
+    "skill_catalog_budget": "{name} 的技能列表超过运行环境的目录限额。描述可能会被缩短。",
+    "pinnedFailed": "无法读取启动时固定的技能。",
+    "pinned": "启动时加载的技能",
+    "more": "另有 {count} 项",
+    "shared": "共享，仅加载一次",
+    "tree": "{kind} 加载的技能",
+    "replacesTeam": "{winner} · 替代团队版本"
+  }
+}

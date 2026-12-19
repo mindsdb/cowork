@@ -1,0 +1,1 @@
+A Start request and the prefill take no kind, and a first start with no kind launches Start work. `step_done` takes `work_kind` with Start work's sign-off on a work item that has no kind, and the work item exposes `work_kind_fixed`.

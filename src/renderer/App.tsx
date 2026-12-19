@@ -6,6 +6,8 @@ import OnboardingScreen from './pages/arcade/OnboardingScreen';
 import CoworkApp from './CoworkApp';
 import AccountOwnershipModal from './cowork/components/AccountOwnershipModal';
 import RestartConfirmHost from './RestartConfirmHost';
+import QuitConfirmHost from './QuitConfirmHost';
+import FactoryStartGate from './cowork/factory/FactoryStartGate';
 import OrbitMorph from './cowork/components/ui/OrbitMorph';
 import { WelcomeLoading, applyArcadePreset } from './WelcomeLoading';
 import { Tooltip } from './cowork/components/ui/Tooltip';
@@ -349,6 +351,9 @@ export default function App() {
           here for the same reason as the ownership dialog: it must reach a
           restart asked from any page, including onboarding. */}
       <RestartConfirmHost />
+      <QuitConfirmHost />
+
+      <FactoryStartGate />
 
       {ownership && (
         <AccountOwnershipModal

@@ -1,0 +1,292 @@
+/*
+ * The agent page and the work item page show each open ask or error as one
+ * row above the Terminal: its kind, what it asks in one line, its main
+ * buttons and Details. Details opens a popup with the whole card. The card's
+ * body stays mounted while the popup is closed, in a holder the page never
+ * shows, so its checks, picks and drafts live on and the row's buttons act
+ * on the same state the popup shows.
+ */
+import { createPortal } from 'react-dom';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { ArrowRight, CircleAlert, CodeXml, FileText, ListChecks, MessageCircleQuestion, PenLine, Power, Shield } from 'lucide-react';
+import { useTranslation } from '../../../lib/i18n';
+import { ActionBar, shortcutHint, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
+import Button from '../../components/ui/Button';
+import { Modal, ModalHeader } from '../../components/ui/Modal';
+import { Tooltip } from '../../components/ui/Tooltip';
+import type { StartState } from '../start/HostedStartComposer';
+import type { AskKind } from './types';
+
+/* The kind's icon in its row, as the boards draw them: a shield for a
+   permission, an arrow for the next agent, the repository icon of Project
+   settings' list (Ico.code) for an ask to add a repository, and the alert
+   for an error. A
+   kept card takes the icon of what it shows (shownKind), so a kept plan's
+   row draws a plan's. */
+const KIND_ICONS: Partial<Record<AskKind, typeof Shield>> = {
+  permission: Shield,
+  question: MessageCircleQuestion,
+  plan_review: ListChecks,
+  next_agent: ArrowRight,
+  sign_off: PenLine,
+  session_close: Power,
+  repository_add: CodeXml,
+};
+
+export type AskRowTone = 'ask' | 'error';
+
+export function AskRowIcon({ kind, tone, pageQuestion = false }: { kind?: AskKind; tone: AskRowTone; pageQuestion?: boolean }) {
+  const Glyph = tone === 'error' ? CircleAlert : pageQuestion ? FileText : (kind && KIND_ICONS[kind]) || MessageCircleQuestion;
+  return <Glyph aria-hidden size={15} className="factory-ask-row__icon" data-kind={tone === 'error' ? 'error' : kind} />;
+}
+
+export interface AskRowProps {
+  tone: AskRowTone;
+  icon: ReactNode;
+  /* The kind's label, such as "Permission" or "Start Build?". */
+  kind: string;
+  /* What it asks, in one line. */
+  text: ReactNode;
+  /* The line's words in one run, where the line is laid out in parts, as a
+     path drawn in two is. They name the row and its Details in the line's
+     place, since Chromium puts a space at each part of such a line when it
+     names an element from it. */
+  label?: string;
+  /* The whole line for hover, when the row cuts it. Without one, hover
+     shows the line's own text, such as a permission's command. */
+  title?: string;
+  /** Additional row text, such as a plan estimate. */
+  description?: string;
+  /* The agent's reason, on a second line under the line and the buttons,
+     cut with … when long, such as why an agent asks to add a repository. */
+  reason?: string;
+  /* A short state beside the buttons, such as "Start is off". */
+  note?: ReactNode;
+  /** A full-width explanation with its action, such as a held start's settings link. */
+  supplement?: ReactNode;
+  /* The row's main buttons. */
+  children?: ReactNode;
+  onDetails?: () => void;
+  rowRef?: RefObject<HTMLDivElement | null>;
+  onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+  /* The card's identity attributes, so a row and a card find the same ask. */
+  data?: Record<string, string | number | undefined>;
+  /* The live region that announces the ask, which belongs where it shows. */
+  live?: ReactNode;
+}
+
+export function AskRow({ tone, icon, kind, text, label, title, description, reason, note, supplement, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
+  const { t } = useTranslation('factory');
+  /* The row reads as its kind and its line, such as "Permission Run touch
+     probe.txt?", so rows of one kind stay apart. A line laid out in parts
+     is named by its words in one run (label), which no one sees. */
+  const id = useId();
+  const lineName = label === undefined ? `${id}-text` : `${id}-label`;
+  const textElement = useRef<HTMLSpanElement>(null);
+  /* A line drawn from nodes, such as a permission's command as code, takes
+     its own words as its hint, read as the hint opens. */
+  const [ownWords, setOwnWords] = useState('');
+  const describedBy = [description && id + '-description', reason && id + '-reason', supplement && id + '-supplement'].filter(Boolean).join(' ');
+  /* The wrapper takes the keys of the row and its buttons, such as ⌘↵, as
+     the card's wrapper does. */
+  return <div role="presentation" onKeyDown={onKeyDown}>
+    <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${lineName}`} aria-describedby={describedBy || undefined} tabIndex={-1} data-tone={tone} data-has-supplement={supplement ? '' : undefined}
+      data-has-reason={reason ? '' : undefined} className="factory-ask-row" {...data}>
+      {live}
+      {icon}
+      <span id={`${id}-kind`} className="factory-ask-row__kind">{kind}</span>
+      {/* The whole line and description show on hover in the app's own
+          hint, which opens beside them. A native title is drawn by macOS,
+          which can put it at the window's top left, far from the row. The
+          line's own words go in a fragment, which is never empty, so the
+          Tooltip wraps the line from its first render and never mounts it
+          again when the words arrive. A long command with no spaces breaks
+          to fit the hint, and a command of several lines, such as a
+          heredoc, keeps its lines and indents, as the native title did. */}
+      <Tooltip content={title ?? <>{ownWords}</>} side="top" align="start" className="whitespace-pre-wrap break-words"
+        onOpenChange={open => { if (open && title === undefined) setOwnWords(textElement.current?.textContent ?? ''); }}>
+        <span ref={textElement} id={`${id}-text`} className="factory-ask-row__text">{text}</span>
+      </Tooltip>
+      {label !== undefined && <span id={`${id}-label`} hidden>{label}</span>}
+      {description && <Tooltip content={description} side="top" align="start" className="break-words">
+        <span id={`${id}-description`} className="factory-ask-row__description">{description}</span>
+      </Tooltip>}
+      {note}
+      <div className="factory-ask-row__controls">
+        {children}
+        {/* "Details" alone would name several buttons on a page, so its name
+            carries the row's kind and line, as "Details Permission Run touch
+            probe.txt?". */}
+        {onDetails && <Button id={`${id}-details`} size="sm" className="factory-ask-row__details" onClick={onDetails}
+          aria-labelledby={`${id}-details ${id}-kind ${lineName}`}>{t('asks.rows.details')}</Button>}
+      </div>
+      {reason && <Tooltip content={reason} side="top" align="start" className="break-words">
+        <span id={`${id}-reason`} className="factory-ask-row__reason">{reason}</span>
+      </Tooltip>}
+      {supplement && <div id={`${id}-supplement`} className="factory-ask-row__supplement">{supplement}</div>}
+    </div>
+  </div>;
+}
+
+/* A row's button, with its chord's hint, such as ⌘↵, or Ctrl↵ where the
+   chord is Ctrl+Enter. */
+function RowButton({ action, primary = false, describedBy }: { action: ActionSpec; primary?: boolean; describedBy?: string }) {
+  return <Button size="sm" variant={primary ? 'primary' : action.tone === 'danger' ? 'danger' : 'default'} disabled={action.disabled}
+    aria-busy={action.busy || undefined} aria-keyshortcuts={action.shortcut} aria-describedby={describedBy} onClick={action.onClick}>
+    {action.label}{action.shortcut && <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcutHint(action.shortcut)}</kbd>}
+  </Button>;
+}
+
+/** A row's main buttons from its card's action row: the secondary, such as
+ * Deny, then the primary, such as Allow once. `describedBy` names the row's
+ * own note that both describe, since the actions' `describedBy` names a line
+ * in Details. */
+export function AskRowActions({ actions, primary, secondary, describedBy }: {
+  actions: ActionBarProps; primary: boolean; secondary: boolean; describedBy?: string;
+}) {
+  return <>
+    {secondary && actions.secondary && <RowButton action={actions.secondary} describedBy={describedBy} />}
+    {primary && actions.primary && <RowButton action={actions.primary} primary={actions.primary.tone !== 'danger'} describedBy={describedBy} />}
+  </>;
+}
+
+/** The card's action row at the foot of Details, or nothing when the card has no buttons. */
+export function DetailsActions({ actions }: { actions: ActionBarProps }) {
+  if (!actions.primary && !actions.secondary && !actions.tertiary) return null;
+  return <ActionBar {...actions} menuSide="top" className="factory-ask-details__actions" />;
+}
+
+/** The platform's chord modifier: Cmd with no Ctrl on macOS (`mac`), and
+ * Ctrl with no Cmd elsewhere, as Factory's other shortcuts read the platform. */
+export function answerChord(event: KeyboardEvent<HTMLElement>, mac: boolean): boolean {
+  return mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+}
+
+/** The chord alone on Enter, as a row's buttons take it: ⌘↵ where `mac`,
+ * and Ctrl+Enter elsewhere. */
+export function isRowKey(event: KeyboardEvent<HTMLElement>, mac: boolean): boolean {
+  return !event.defaultPrevented && !event.nativeEvent.isComposing && event.key === 'Enter' && answerChord(event, mac)
+    && !event.altKey && !event.shiftKey && !event.repeat;
+}
+
+/** ⌘↵ alone, as a row's Start or primary button takes it. */
+export function isRowStartKey(event: KeyboardEvent<HTMLElement>): boolean {
+  return isRowKey(event, true);
+}
+
+/** Clicks the Start of the composer kept in a row's Details, so its checks,
+ * picks and in-flight guard decide the Start, as ⌘↵ on the card does. */
+export function clickKeptStart(content: HTMLElement) {
+  content.querySelector<HTMLButtonElement>('button[data-factory-start]')?.click();
+}
+
+/** A row's Start ⌘↵: the kept composer's Start, on while the composer can
+    start. `label` names it in place of "Start", as "Start Plan again" on a
+    Send back's redo. */
+export function RowStartButton({ state, content, label }: { state: StartState | null; content: HTMLElement; label?: string }) {
+  const { t } = useTranslation('factory');
+  return <Button size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" disabled={!state?.canStart}
+    aria-busy={state?.busy || undefined} onClick={() => clickKeptStart(content)}>
+    {state?.busy ? t('startBox.preparing') : label ?? t('startBox.start')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
+  </Button>;
+}
+
+/** "Start is off", in red with its dot, as the boards draw it beside a row's Details. */
+export function StartOffNote() {
+  const { t } = useTranslation('factory');
+  return <span className="factory-ask-row__off"><i aria-hidden="true" />{t('asks.rows.startOff')}</span>;
+}
+
+/**
+ * The rows list: "N waiting on you", then the rows in the order the caller
+ * gives, errors first. Four rows show; a fifth makes the list scroll, with a
+ * scrollbar that always shows (ask-cards.css).
+ */
+export function AskRows({ count, children }: { count: number; children: ReactNode }) {
+  const { t } = useTranslation('factory');
+  const list = useRef<HTMLDivElement>(null);
+  /* With a fifth row, the list ends at the fourth row's foot, whatever the
+     rows' heights, such as a repeated agent's row under its heading; with
+     four or fewer, it takes them all. Before it measures, ask-cards.css caps
+     it at four rows of the usual height. */
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    const fit = () => {
+      const rows = [...element.children].filter((child): child is HTMLElement => child instanceof HTMLElement && child.offsetParent !== null);
+      const fourth = rows[3];
+      element.style.maxHeight = rows.length > 4 && fourth ? `${fourth.offsetTop + fourth.offsetHeight + element.clientTop * 2}px` : 'none';
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(fit);
+    for (const child of element.children) observer.observe(child);
+    return () => observer.disconnect();
+  });
+  if (count === 0) return null;
+  return <section className="factory-ask-rows" aria-label={t('asks.rows.waiting', { count })}>
+    <p className="factory-ask-rows__head"><b>{t('asks.rows.waiting', { count })}</b> <span>{t('asks.rows.order')}</span></p>
+    <div ref={list} className="factory-ask-rows__list">{children}</div>
+  </section>;
+}
+
+/**
+ * A node that holds the card's body for as long as its row is mounted, so
+ * the popup can show it without mounting it again. Its children render
+ * through `createPortal`, and the node itself moves between the row's
+ * hidden holder and the open popup.
+ */
+export function useKeptContent(): HTMLDivElement {
+  const [node] = useState(() => {
+    const element = document.createElement('div');
+    element.className = 'factory-ask-details__content';
+    return element;
+  });
+  return node;
+}
+
+/* The popup takes its content's height, up to the window's height less a 24 px margin above and below. */
+const DETAILS_MAX_HEIGHT = 'calc(100dvh - 48px)';
+
+export interface AskDetailsProps {
+  open: boolean;
+  onClose: () => void;
+  title: ReactNode;
+  /* Words beside the title on its baseline, such as who suggested a
+     hand-off's picks. */
+  aside?: ReactNode;
+  subtitle?: ReactNode;
+  /* The kept node from useKeptContent, and what renders into it. */
+  content: HTMLDivElement;
+  children: ReactNode;
+  /* Where the focus goes as the popup opens, such as the card's Sign off
+     when a row's Review and sign off opens it. Without one, Modal's own
+     first focus. */
+  initialFocus?: () => HTMLElement | null;
+}
+
+/**
+ * Details: the card's whole body in a popup, with × in its header. Esc
+ * closes it too (Modal). While closed, the body waits in a hidden holder
+ * beside the row.
+ */
+export function AskDetails({ open, onClose, title, aside, subtitle, content, children, initialFocus }: AskDetailsProps) {
+  const holder = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  /* Closing moves the body back before the popup unmounts, so nothing in it
+     unmounts with the popup. */
+  useLayoutEffect(() => {
+    if (!open && content.parentElement !== holder.current) holder.current?.appendChild(content);
+  }, [open, content]);
+  return <>
+    <div ref={holder} hidden className="factory-ask-details__holder" />
+    {createPortal(children, content)}
+    <Modal open={open} onClose={onClose} labelledBy={titleId} width="min(900px, 92vw)" maxHeight={DETAILS_MAX_HEIGHT}
+      initialFocus={initialFocus && (() => initialFocus() ?? true)}>
+      <ModalHeader id={titleId} title={<div className="factory-ask-details__head">
+        <h2 className="factory-ask-details__title">{title}</h2>{aside}
+      </div>} subtitle={subtitle} onClose={onClose} />
+      <div className="factory-ask-details" ref={slot => { if (slot && open && content.parentElement !== slot) slot.appendChild(content); }} />
+    </Modal>
+  </>;
+}

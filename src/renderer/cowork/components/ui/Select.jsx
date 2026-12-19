@@ -213,11 +213,16 @@ export function Select({
   // Pill-variant prefix, e.g. "Sort by". Falls back to `ariaLabel` when
   // omitted so a pill always has an accessible name.
   label,
+  // false: a pill whose value names itself, such as a model, shows no prefix.
+  // `ariaLabel` still names the trigger.
+  showLabel = true,
   // Optional identity shown only inside the open popup. Composer controls
   // use this to stay terse when closed without making a menu ambiguous.
   menuLabel,
   // Quiet-variant icon before the value (the sort arrows).
   leading,
+  // Drawn after the value, before the chevron, such as a "Suggested" tag.
+  trailing,
   ariaLabel,
   title,
   id,
@@ -227,6 +232,14 @@ export function Select({
   // Floor for the popup's width, for a compact trigger whose menu carries
   // descriptions or metas. The popup otherwise matches the trigger's width.
   menuMinWidth,
+  // For a list taller than the room on either side of its trigger. The popup
+  // keeps its side and moves within the window, over its trigger if it must,
+  // so it takes the window's height before it scrolls. Off, the popup flips
+  // to the side with more room and scrolls there.
+  menuFitsWindow = false,
+  // Where the popup lines up along its trigger: 'start' hangs it from the
+  // trigger's left edge. Unset keeps Base UI's default, centered.
+  menuAlign,
   className,
   style,
   zIndex = 95,
@@ -290,7 +303,7 @@ export function Select({
         {...rest}
       >
         {variant === 'quiet' && leading && <span className="inline-flex shrink-0 text-ink-4">{leading}</span>}
-        {variant === 'pill' && (label || ariaLabel) && (
+        {variant === 'pill' && showLabel && (label || ariaLabel) && (
           <span className="text-ink-4 text-[11.5px]">{label || ariaLabel}:</span>
         )}
         {/* Base UI stamps `data-placeholder` on this span when nothing is
@@ -299,6 +312,7 @@ export function Select({
             Without this the placeholder inherited full-strength `text-ink` and
             looked identical to a real selection. */}
         <BaseSelect.Value placeholder={placeholder === undefined ? t('ui.select.placeholder') : placeholder} className="truncate data-[placeholder]:text-ink-4" />
+        {trailing}
         <BaseSelect.Icon className="inline-flex shrink-0 text-ink-3">
           {loading
             ? <Spinner style={{ color: 'currentColor' }} />
@@ -311,6 +325,8 @@ export function Select({
           className="box-border outline-none"
           sideOffset={6}
           alignItemWithTrigger={false}
+          {...(menuAlign && { align: menuAlign })}
+          {...(menuFitsWindow && { collisionAvoidance: { side: 'shift', fallbackAxisSide: 'none' } })}
           style={{ zIndex }}
         >
           <BaseSelect.Popup

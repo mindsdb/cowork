@@ -1,0 +1,1 @@
+A Claude Code relaunch answer carries ask_first and plan_approved, and the go check's answer carries plan_approved for a Claude Code Build part whose split plan the user approved. With both true for a writer, desktop main writes the worktree Edit allow and ask rules into the session's settings, and every ask_first session gets useAutoModeDuringPlan false.

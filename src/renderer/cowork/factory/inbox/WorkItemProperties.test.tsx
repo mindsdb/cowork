@@ -1,0 +1,281 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useMemo, useState } from 'react';
+import { FactoryKeysHost } from '../keys/FactoryKeysHost';
+import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
+import { patchWorkItem, WorkItemPatchError } from '../workItems';
+import { agent, answeredWorkItem, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { buildEntries, type InboxWorkItem } from './inboxModel';
+import { WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
+
+vi.mock('../workItems', async importActual => ({
+  ...await importActual<typeof import('../workItems')>(), patchWorkItem: vi.fn(),
+}));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.resetAllMocks();
+});
+
+/* The Due row's popover. */
+const calendar = () => screen.getByRole('dialog', { name: 'Due date' });
+const calendarDay = (name: string) => within(calendar()).getByRole('button', { name });
+const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+describe("the work item page's Properties card", () => {
+  it('shows its rows in order, with the priority mark, the due day, the kind and project, and None yet for what is missing', () => {
+    const { container } = render(<WorkItemProperties item={workItem(4, { priority: 1, due: '2026-12-11', work_kind: 'feature',
+      branch: 'feat/add-retry-sync-job', sources: [{ provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' }] })}
+      projectName="general" />);
+    expect(Array.from(container.querySelectorAll('dt'), term => term.textContent))
+      .toEqual(['Priority', 'Due', 'Kind', 'Mode', 'Branch', 'PR', 'Ticket', 'Created']);
+    const priority = screen.getByRole('button', { name: 'Priority: Urgent' });
+    expect(priority.querySelector('.factory-work-priority')).toHaveAttribute('data-priority', '1');
+    expect(screen.getByRole('button', { name: 'Due: Dec 11' })).toBeVisible();
+    expect(screen.getByText('Feature · general')).toBeVisible();
+    expect(screen.getByText('Manual')).toBeVisible();
+    expect(screen.getByText('feat/add-retry-sync-job').tagName).toBe('CODE');
+    expect(screen.getByText('None yet')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'NW-128' })).toBeVisible();
+  });
+
+  it('keeps Priority and Due as editors with their empty words, and Kind as Change before the project with no kind of work', () => {
+    render(<WorkItemProperties item={workItem(4, { priority: 0, due: null, flow_step: 'start_work', work_kind: null, work_kind_fixed: false })} projectName="general" />);
+    const priority = screen.getByRole('button', { name: 'Priority: No priority' });
+    expect(priority.querySelector('.factory-work-priority')).toHaveAttribute('data-priority', '0');
+    expect(screen.getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Kind: Change' })).toBeVisible();
+    expect(screen.getByText('· general')).toBeVisible();
+  });
+
+  it("shows Plan's pick of kind as Kind's editor, with the project after it", () => {
+    render(<WorkItemProperties item={workItem(4, { flow_step: 'start_work', work_kind: 'feature', work_kind_fixed: false })} projectName="general" />);
+    expect(screen.getByRole('button', { name: 'Kind: Feature, picked by Plan' })).toBeVisible();
+    expect(screen.getByText('· general')).toBeVisible();
+  });
+
+  it("takes a Linear ticket over a GitHub issue, and never shows a pull request as the ticket", () => {
+    const pr = { provider: 'github' as const, ref: 'northwind/app#2', url: 'https://github.com/northwind/app/pull/2' };
+    const issue = { provider: 'github' as const, ref: 'northwind/app#7', url: 'https://github.com/northwind/app/issues/7' };
+    const { container, rerender } = render(<WorkItemProperties item={workItem(4, { sources: [pr] })} />);
+    const ticketRow = () => Array.from(container.querySelectorAll('dt')).find(term => term.textContent === 'Ticket')?.nextElementSibling;
+    expect(ticketRow()).toHaveTextContent('None yet');
+    rerender(<WorkItemProperties item={workItem(4, { sources: [pr, issue] })} />);
+    expect(screen.getByRole('link', { name: 'northwind/app#7' })).toBeVisible();
+  });
+
+  it('says who created the work item, you or the agent that captured it, and when, with the full date on hover', () => {
+    const start = agent('start', workItemUuid(4), { name: 'Start work', flow_agent: 'start_work' });
+    const { rerender } = render(<WorkItemProperties item={workItem(4, { created_at: new Date(NOW).toISOString() })} />);
+    const created = screen.getByText(/, by you$/);
+    expect(created).toBeVisible();
+    expect(created).toHaveTextContent(/^today, 12:00\sPM, by you$/);
+    expect(created.getAttribute('title')).toMatch(/^Friday, December 4, 2026(?:,| at) 12:00\sPM$/);
+    rerender(<WorkItemProperties item={workItem(4, { created_at: new Date(NOW).toISOString() })} creator={start} />);
+    expect(screen.getByText(/, by Plan$/)).toBeVisible();
+  });
+
+  it('opens the editor the page asks for, once', async () => {
+    const handled = vi.fn();
+    const { rerender } = render(<WorkItemProperties item={workItem(4, { due: null })} request="due" onRequestHandled={handled} />);
+    await waitFor(() => expect(calendarDay('Friday, December 4, 2026')).toHaveFocus());
+    expect(calendar()).toBeVisible();
+    expect(handled).toHaveBeenCalledOnce();
+    rerender(<WorkItemProperties item={workItem(4, { due: null })} request="priority" onRequestHandled={handled} />);
+    expect(await screen.findAllByRole('menuitemradio')).toHaveLength(5);
+  });
+
+  it("sets this work item's priority from its menu, and retries a failed write", async () => {
+    const user = userEvent.setup();
+    vi.mocked(patchWorkItem).mockRejectedValueOnce(new Error('Failed to save'));
+    render(<WorkItemProperties item={workItem(4, { title: 'Fix login', priority: 1 })} />);
+    await user.click(screen.getByRole('button', { name: 'Priority: Urgent' }));
+    const items = await screen.findAllByRole('menuitemradio');
+    expect(items.map(item => item.textContent)).toEqual(['!Urgent1', 'High2', 'Medium3', 'Low4', '···No priority0']);
+    expect(items.map(item => item.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
+    await user.click(screen.getByRole('menuitemradio', { name: /^High/ }));
+    expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(4), { priority: 2 });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Priority · Couldn’t update Fix login.');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(patchWorkItem).toHaveBeenLastCalledWith(workItemUuid(4), { priority: 2 });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('offers no Retry for a write the sidecar refuses, which a later try would meet the same way', async () => {
+    const user = userEvent.setup();
+    vi.mocked(patchWorkItem).mockRejectedValueOnce(new WorkItemPatchError(409, 'invalid_transition', null, 'invalid_transition'));
+    render(<WorkItemProperties item={workItem(4, { title: 'Fix login', priority: 1 })} />);
+    await user.click(screen.getByRole('button', { name: 'Priority: Urgent' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: /^High/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Priority · Couldn’t update Fix login.');
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it("picks a level with its digit while the Priority menu is open, and only then", async () => {
+    const user = userEvent.setup();
+    render(<WorkItemProperties item={workItem(4, { priority: 1 })} />);
+    await user.keyboard('3');
+    expect(patchWorkItem).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Priority: Urgent' }));
+    await screen.findAllByRole('menuitemradio');
+    await user.keyboard('{Meta>}1{/Meta}');
+    expect(patchWorkItem).not.toHaveBeenCalled();
+    await user.keyboard('0');
+    expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(4), { priority: 0 });
+    expect(screen.queryByRole('menuitemradio')).toBeNull();
+    await user.keyboard('2');
+    expect(patchWorkItem).toHaveBeenCalledOnce();
+  });
+});
+
+/* The card on a page whose D asks for the Due editor, as WorkItemPage's
+   `edit` does, with the Factory's key host listening. */
+function OnPage({ item }: { item: InboxWorkItem }) {
+  const [request, setRequest] = useState<PropertyRequest | null>(null);
+  const actions = useMemo<WorkItemActions>(() => ({ due: () => setRequest('due') }), []);
+  const state = snapshot({ work_items: [item] });
+  const inbox = { view: { kind: 'item' as const, id: item.id }, latest: buildEntries(state), load: { snapshot: state } };
+  return <WorkItemActionsProvider value={actions}>
+    <div data-factory-key-view="">
+      <WorkItemProperties item={item} request={request} onRequestHandled={() => setRequest(null)} />
+    </div>
+    <FactoryKeysHost pageVisible inbox={inbox} />
+  </WorkItemActionsProvider>;
+}
+
+/* The system locale the calendar reads its region from (systemLocale). */
+const resolvedOptions = Intl.DateTimeFormat.prototype.resolvedOptions;
+function onSystem(locale: string) {
+  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
+    return { ...resolvedOptions.call(this), locale };
+  });
+}
+
+/* NOW is Friday 4 December 2026. */
+describe("the Due row's calendar", () => {
+  beforeEach(() => onSystem('en-US'));
+  afterEach(() => vi.restoreAllMocks());
+
+  it('opens under the row on a click, pressed, on the due date\'s month with focus on the due date', async () => {
+    const user = userEvent.setup();
+    render(<WorkItemProperties item={workItem(4, { due: '2026-12-18' })} />);
+    const due = screen.getByRole('button', { name: 'Due: Dec 18' });
+    expect(due).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(due);
+    expect(within(calendar()).getByRole('grid')).toHaveAccessibleName('December 2026');
+    expect(due).toHaveAttribute('aria-expanded', 'true');
+    expect(due).toHaveAttribute('data-popup-open');
+    expect(due).toHaveClass('factory-wi-props__edit', 'data-[popup-open]:!bg-surface-2');
+    await waitFor(() => expect(calendarDay('Friday, December 18, 2026')).toHaveFocus());
+    expect(calendarDay('Friday, December 18, 2026').closest('[role="gridcell"]')).toHaveAttribute('aria-selected', 'true');
+    expect(calendarDay('Friday, December 4, 2026')).toHaveAttribute('aria-current', 'date');
+    expect(patchWorkItem).not.toHaveBeenCalled();
+  });
+
+  it('opens from D, on today with no due date set, and leaves a D inside it alone', async () => {
+    const user = userEvent.setup();
+    render(<OnPage item={workItem(4, { due: null })} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.keyboard('d');
+    expect(screen.getByRole('button', { name: 'Due: Set due date' })).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(calendarDay('Friday, December 4, 2026')).toHaveFocus());
+    expect(within(calendar()).queryAllByRole('gridcell').some(cell => cell.getAttribute('aria-selected') === 'true')).toBe(false);
+    await user.keyboard('d');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(calendarDay('Friday, December 4, 2026')).toHaveFocus();
+    expect(patchWorkItem).not.toHaveBeenCalled();
+  });
+
+  it.each([['Today', '2026-12-04'], ['Tomorrow', '2026-12-05'], ['In a week', '2026-12-11']])(
+    'saves %s as %s and closes', async (name, day) => {
+      const user = userEvent.setup();
+      render(<WorkItemProperties item={workItem(4, { due: '2026-12-18' })} />);
+      await user.click(screen.getByRole('button', { name: 'Due: Dec 18' }));
+      await user.click(within(calendar()).getByRole('button', { name }));
+      expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(4), { due: day });
+      await closed();
+    });
+
+  it("saves a picked day as the work item's due date, by a click or with Enter, and retries a failed save", async () => {
+    const user = userEvent.setup();
+    vi.mocked(patchWorkItem).mockRejectedValueOnce(new Error('Failed to save'));
+    render(<WorkItemProperties item={workItem(4, { title: 'Fix login', due: null })} />);
+    const due = screen.getByRole('button', { name: 'Due: Set due date' });
+    await user.click(due);
+    await user.click(calendarDay('Wednesday, December 23, 2026'));
+    expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(4), { due: '2026-12-23' });
+    await closed();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Due · Couldn’t update Fix login.');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(patchWorkItem).toHaveBeenLastCalledWith(workItemUuid(4), { due: '2026-12-23' });
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await user.click(due);
+    await waitFor(() => expect(calendarDay('Friday, December 4, 2026')).toHaveFocus());
+    await user.keyboard('{ArrowRight}{ArrowDown}{Enter}');
+    expect(patchWorkItem).toHaveBeenLastCalledWith(workItemUuid(4), { due: '2026-12-12' });
+    await closed();
+    await user.click(due);
+    await user.click(calendarDay('Saturday, January 2, 2027'));
+    expect(patchWorkItem).toHaveBeenLastCalledWith(workItemUuid(4), { due: '2027-01-02' });
+    expect(patchWorkItem).toHaveBeenCalledTimes(4);
+  });
+
+  it('clears the due date with No due date, and holds the row while the save runs', async () => {
+    const user = userEvent.setup();
+    let finish = () => {};
+    vi.mocked(patchWorkItem).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(answeredWorkItem(4, { due: null })); }));
+    render(<WorkItemProperties item={workItem(4, { due: '2026-12-18' })} />);
+    const due = screen.getByRole('button', { name: 'Due: Dec 18' });
+    await user.click(due);
+    await user.click(within(calendar()).getByRole('button', { name: 'No due date' }));
+    expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(4), { due: null });
+    await closed();
+    expect(due).toBeDisabled();
+    await act(async () => finish());
+    expect(due).toBeEnabled();
+  });
+
+  it('closes on Escape with nothing saved, and gives focus back to the Due row', async () => {
+    const user = userEvent.setup();
+    render(<WorkItemProperties item={workItem(4, { due: '2026-12-18' })} />);
+    const due = screen.getByRole('button', { name: 'Due: Dec 18' });
+    await user.click(due);
+    await waitFor(() => expect(calendarDay('Friday, December 18, 2026')).toHaveFocus());
+    await user.keyboard('{ArrowRight}{PageDown}{Escape}');
+    await closed();
+    expect(due).toHaveFocus();
+    expect(due).toHaveAttribute('aria-expanded', 'false');
+    expect(patchWorkItem).not.toHaveBeenCalled();
+    await user.click(due);
+    expect(within(calendar()).getByRole('grid')).toHaveAccessibleName('December 2026');
+  });
+
+  it('closes on a press anywhere outside it with nothing saved', async () => {
+    const user = userEvent.setup();
+    render(<WorkItemProperties item={workItem(4, { due: '2026-12-18' })} />);
+    await user.click(screen.getByRole('button', { name: 'Due: Dec 18' }));
+    await user.pointer({ keys: '[MouseLeft]', target: screen.getByTestId('factory-due-outside') });
+    await closed();
+    expect(screen.queryByTestId('factory-due-outside')).toBeNull();
+    expect(patchWorkItem).not.toHaveBeenCalled();
+  });
+
+  it("starts the week on the system region's first day: Sunday in the US, Monday in the UK", async () => {
+    const user = userEvent.setup();
+    const weekdays = () => within(calendar()).getAllByRole('columnheader').map(header => header.getAttribute('aria-label'));
+    const { unmount } = render(<WorkItemProperties item={workItem(4, { due: '2026-12-18' })} />);
+    await user.click(screen.getByRole('button', { name: 'Due: Dec 18' }));
+    expect(weekdays()).toEqual(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']);
+    unmount();
+    onSystem('en-GB');
+    render(<WorkItemProperties item={workItem(4, { due: '2026-12-18' })} />);
+    await user.click(screen.getByRole('button', { name: 'Due: Dec 18' }));
+    expect(weekdays()).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+    expect(within(within(calendar()).getByRole('grid')).getAllByRole('button')[0]).toHaveAccessibleName('Monday, November 30, 2026');
+  });
+});

@@ -37,6 +37,9 @@ export function ConfirmModal({
   note,
   busyLabel,
   error,
+  // Where focus goes when the dialog closes (Modal's finalFocus); the
+  // element that opened it by default.
+  finalFocus,
   onConfirm,
   onClose,
 }) {
@@ -74,6 +77,7 @@ export function ConfirmModal({
       width="min(420px, 92vw)"
       labelledBy="confirm-modal-title"
       dismissible={!locked}
+      finalFocus={finalFocus}
     >
       <ModalHeader id="confirm-modal-title" title={title} onClose={onClose} />
       {/* ModalBody sets no text typography — carry the muted body style

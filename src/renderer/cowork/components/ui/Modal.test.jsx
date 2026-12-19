@@ -63,6 +63,22 @@ describe('Modal dismissible', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
   });
 
+  // A double click on a button that opens a dialog lands its second press on
+  // the dialog's viewport. That press doesn't close the dialog; a press of its
+  // own does. This dialog stays open, so both presses reach it.
+  it('closes on a click outside, but not on the second press of a double click', async () => {
+    const onClose = renderModal();
+    const viewport = (await screen.findByRole('dialog')).parentElement;
+    const user = userEvent.setup({ delay: null });
+
+    await user.pointer([{ keys: '[MouseLeft]', target: viewport }, { keys: '[MouseLeft]', target: viewport }]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await new Promise((r) => setTimeout(r, 600));
+    await user.pointer({ keys: '[MouseLeft]', target: viewport });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
   it('hides the X and ignores Escape when not dismissible', async () => {
     const onClose = renderModal({ dismissible: false });
     await screen.findByRole('dialog');
@@ -145,5 +161,50 @@ describe('Modal on a phone', () => {
     setWidth(1280);
     render(<Modal open onClose={vi.fn()} ariaLabel="Directory" size="md"><ModalBody>Body</ModalBody></Modal>);
     expect(await popup()).not.toHaveClass('modal-sheet');
+  });
+});
+
+describe('Modal focus return', () => {
+  /* A row the keyboard focused, with tabIndex -1, that holds a button, and
+     a dialog that opens over it while it has focus, as a shortcut opens one. */
+  function RowAndDialog({ onPress }) {
+    const [open, setOpen] = useState(false);
+    useEffect(() => {
+      const shortcut = (event) => { if (event.key === 'o') setOpen(true); };
+      document.addEventListener('keydown', shortcut);
+      return () => document.removeEventListener('keydown', shortcut);
+    }, []);
+    return <>
+      <div role="group" aria-label="Row" tabIndex={-1}>
+        <button type="button" onClick={onPress}>Sign off</button>
+      </div>
+      <button type="button" onClick={() => setOpen(true)}>Open</button>
+      {open && <Modal open onClose={() => setOpen(false)} ariaLabel="Confirm">
+        <button type="button" onClick={() => setOpen(false)}>Cancel</button>
+      </Modal>}
+    </>;
+  }
+
+  it.each(['{Escape}', '{Enter}'])('gives focus back to a row it opened over, not to the button inside it (%s)', async (close) => {
+    const onPress = vi.fn();
+    render(<RowAndDialog onPress={onPress} />);
+    const row = screen.getByRole('group', { name: 'Row' });
+    row.focus();
+    await userEvent.keyboard('o');
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await userEvent.keyboard(close);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(row).toHaveFocus());
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard(' ');
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('gives focus back to a tabbable opener as Base UI does', async () => {
+    render(<RowAndDialog onPress={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus());
   });
 });

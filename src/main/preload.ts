@@ -2,8 +2,13 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import type { InstallStep } from './installer';
 import { IPC } from '../shared/ipc-channels';
 import type { UpdateAction } from '../shared/update-coordinator';
+import type { ServerStartOptions, ServerState } from '../shared/server-status';
+import type { CodeFolderPickOptions } from '../shared/code-folder-pick';
+import type { TaskWork } from './coding-workspace';
 import type { CallAction, CallState, ComputerControlBridge, ComputerStatus, PillRect, TalkEdge, WidgetEvent } from '../shared/computer-contract';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
+import { factoryWorkspaceBridge, factoryNotificationBridge, factoryHealthBridge, factoryLaunchBridge, factoryRecordsBridge, factoryStartBridge, factoryTrayBridge, factorySendQueueBridge, factoryChatDraftsBridge } from './factory/preload-bridge';
+import { userTerminalBridge } from './factory/user-terminal-bridge';
 
 /* The in-app browser's pane (browser-host.ts). The renderer reaches it only
    through platform/host.ts, and main answers it only from this window's main
@@ -110,6 +115,8 @@ contextBridge.exposeInMainWorld('antontron', {
   // switch explicitly disables it; hosted web receives no Electron bridge
   // and therefore cannot expose the feature.
   codeModeAvailable: process.env.COWORK_CODE_MODE_AVAILABLE !== 'false',
+  // The user's home folder, which a Factory agent's line shows as "~".
+  homeDir: process.env.HOME || process.env.USERPROFILE || null,
   // This shell's main process guards the document preview frame
   // (document-preview-guard.ts). The renderer previews .xlsx, .docx, .pptx
   // and .pdf files only when this is true, so an older shell keeps opening
@@ -139,12 +146,17 @@ contextBridge.exposeInMainWorld('antontron', {
 
   // Anton python server lifecycle
   serverInfo:   () => ipcRenderer.invoke('server:get-info'),
-  serverStart:  () => ipcRenderer.invoke('server:start'),
+  serverStart:  (opts?: ServerStartOptions) => ipcRenderer.invoke('server:start', opts),
   serverStop:   () => ipcRenderer.invoke('server:stop'),
-  serverToggle: () => ipcRenderer.invoke('server:toggle'),
   // Diagnostics — last start error + tail of stdout/stderr. Used
   // by the renderer's "why is the backend offline?" help modal.
   serverDiagnostics: () => ipcRenderer.invoke('server:get-diagnostics'),
+  // Main sends the sidecar's state on every change, a crash and a restart included.
+  onServerState: (cb: (state: ServerState) => void) => {
+    const listener = (_: unknown, state: ServerState) => cb(state);
+    ipcRenderer.on(IPC.SERVER_STATE, listener);
+    return () => ipcRenderer.removeListener(IPC.SERVER_STATE, listener);
+  },
   /* What a person can do after the server would not open its local data
      store. Main decides from its own record of the last start whether each
      may run, so none takes an argument. The renderer shows the buttons only
@@ -237,21 +249,34 @@ contextBridge.exposeInMainWorld('antontron', {
     ipcRenderer.on(IPC.MINDSHUB_CREDENTIAL_CHANGED, listener);
     return () => ipcRenderer.removeListener(IPC.MINDSHUB_CREDENTIAL_CHANGED, listener);
   },
+  // Whether main names a Factory account for the current store, which can
+  // differ from the MindsHub flag above: read on mount, then pushed after
+  // every auth transition and sidecar state change. Returns an unsubscribe.
+  getFactoryAccountState: () => ipcRenderer.invoke(IPC.FACTORY_ACCOUNT_STATE_GET),
+  onFactoryAccountChanged: (cb: (state: unknown) => void) => {
+    const listener = (_: IpcRendererEvent, state: unknown) => cb(state);
+    ipcRenderer.on(IPC.FACTORY_ACCOUNT_CHANGED, listener);
+    return () => ipcRenderer.removeListener(IPC.FACTORY_ACCOUNT_CHANGED, listener);
+  },
 
   // Open a local file/folder in the OS default handler.
   openPath:     (p: string) => ipcRenderer.invoke('shell:open-path', p),
+  supportsLibraryAttachmentActions: process.platform === 'darwin',
+  actOnLibraryAttachment: (id: string, action: string) => ipcRenderer.invoke(IPC.FACTORY_LIBRARY_FILE_ACTION, id, action),
+  flushLibraryDrafts: () => ipcRenderer.invoke(IPC.FACTORY_LIBRARY_DRAFTS_FLUSH),
   showItemInFolder: (p: string) => ipcRenderer.invoke(IPC.SHOW_ITEM_IN_FOLDER, p),
-  pickCodeFolder: () => ipcRenderer.invoke(IPC.CODE_PICK_FOLDER),
+  pickCodeFolder: (options?: CodeFolderPickOptions) => ipcRenderer.invoke(IPC.CODE_PICK_FOLDER, options),
   // The voice call's actions on this computer (ENG-5766): resolves one sentence.
   computerAction: (action: string, args: unknown) => ipcRenderer.invoke(IPC.COMPUTER_ACTION, action, args),
   // operate_computer's loop (ENG-5770): op is observe | act_body | confirm | dismiss_confirm | record.
   computerNav: (op: string, args: unknown) => ipcRenderer.invoke(IPC.COMPUTER_NAV, op, args),
 
-  // Coding mode (MVP): detect a local `claude` CLI, run it in an embedded PTY.
+  // Coding mode: detect a local `claude` CLI, relaunch a saved task in an embedded PTY.
   detectClaudeCode: () => ipcRenderer.invoke(IPC.CODING_DETECT_CLI),
+  getCodingTerminalMode: (taskId: string) => ipcRenderer.invoke(IPC.CODING_TERMINAL_MODE, taskId),
   startCodingTerminal: (
     taskId: string,
-    opts: { projectPath: string; message: string; model: string },
+    opts: { projectPath: string; mode?: 'mindshub' | 'own_login'; model?: string },
     cols: number,
     rows: number,
   ) => ipcRenderer.invoke(IPC.CODING_TERMINAL_START, taskId, opts, cols, rows),
@@ -263,8 +288,11 @@ contextBridge.exposeInMainWorld('antontron', {
     ipcRenderer.invoke(IPC.CODING_TERMINAL_IS_RUNNING, taskId),
   killCodingTerminal: (taskId: string) =>
     ipcRenderer.invoke(IPC.CODING_TERMINAL_KILL, taskId),
-  removeCodingTask: (taskId: string, projectPath: string) =>
-    ipcRenderer.invoke(IPC.CODING_REMOVE_TASK, taskId, projectPath),
+  // alsoDeleting: the ids of the other tasks in the same delete.
+  inspectCodingTask: (taskId: string, projectPath: string, alsoDeleting: readonly string[] = []) =>
+    ipcRenderer.invoke(IPC.CODING_INSPECT_TASK, taskId, projectPath, alsoDeleting),
+  removeCodingTask: (taskId: string, projectPath: string, confirmed: TaskWork | null, alsoDeleting: readonly string[] = []) =>
+    ipcRenderer.invoke(IPC.CODING_REMOVE_TASK, taskId, projectPath, confirmed, alsoDeleting),
   onCodingTerminalData: (cb: (taskId: string, data: string) => void) => {
     const listener = (_: IpcRendererEvent, taskId: string, data: string) => cb(taskId, data);
     ipcRenderer.on(IPC.CODING_TERMINAL_DATA, listener);
@@ -337,6 +365,16 @@ contextBridge.exposeInMainWorld('antontron', {
 
   // Server
   restartServer: () => ipcRenderer.invoke(IPC.SERVER_RESTART),
+  factoryStart: factoryStartBridge(ipcRenderer),
+  factoryHealth: factoryHealthBridge(ipcRenderer),
+  factoryRecords: factoryRecordsBridge(ipcRenderer),
+  factoryWorkspace: factoryWorkspaceBridge(ipcRenderer),
+  factoryNotifications: factoryNotificationBridge(ipcRenderer),
+  factoryLaunch: factoryLaunchBridge(ipcRenderer),
+  factoryTray: factoryTrayBridge(ipcRenderer),
+  factorySendQueue: factorySendQueueBridge(ipcRenderer),
+  factoryChatDrafts: factoryChatDraftsBridge(ipcRenderer),
+  userTerminal: userTerminalBridge(ipcRenderer),
 
   // UI Updates
   checkForUpdate: () => ipcRenderer.invoke(IPC.UI_UPDATE_CHECK),

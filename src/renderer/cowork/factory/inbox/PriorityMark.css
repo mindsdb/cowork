@@ -1,0 +1,30 @@
+.factory-work-priority {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 14px;
+  align-items: end;
+  gap: 2px;
+}
+.factory-work-priority i { width: 3px; border-radius: 1px; background: var(--line-2); }
+.factory-work-priority i:nth-child(1) { height: 5px; }
+.factory-work-priority i:nth-child(2) { height: 9px; }
+.factory-work-priority i:nth-child(3) { height: 13px; }
+.factory-work-priority[data-priority="2"] i,
+.factory-work-priority[data-priority="3"] i:nth-child(-n+2),
+.factory-work-priority[data-priority="4"] i:nth-child(1) { background: var(--ink-2); }
+.factory-work-priority[data-priority="1"] {
+  width: 14px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  background: var(--danger);
+  color: #fff;
+  font: bold 10px/1 sans-serif;
+}
+.factory-work-priority[data-priority="0"] {
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-4);
+  font-size: 12px;
+}

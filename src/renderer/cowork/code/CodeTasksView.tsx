@@ -37,11 +37,12 @@ const TONE: Record<ReturnType<typeof codingSessionStatus>['tone'], StatusTone> =
 };
 
 export function CodeTasksView({
-  sessions, projects, projectId = null, active = true, loading, error,
+  sessions, projects, unified = false, projectId = null, active = true, loading, error,
   onOpen, onOpenProject, onNewTask, onEditProject, onDeleteProject, onBack, onRetry, taskActions,
 }: {
   sessions: CodingSession[];
   projects: CodeProject[];
+  unified?: boolean;
   projectId?: string | null;
   active?: boolean;
   loading: boolean;
@@ -158,7 +159,7 @@ export function CodeTasksView({
         actions={<div className="code-tasks-view__actions">
           {project && <Menu
             trigger={<Button icon variant="subtle" aria-label={t('tasksView.projectActions', { name: project.name })}>{Ico.moreVert(16)}</Button>}
-            items={projectActions(project.id, onEditProject, onDeleteProject)}
+            items={projectActions(project.id, onEditProject, onDeleteProject, unified)}
           />}
           <Button variant="primary" disabled={!canCreate || loading} onClick={() => onNewTask(newTaskProjectId)}>{Ico.plus(14)} {t('tasksView.newTask')}</Button>
         </div>}

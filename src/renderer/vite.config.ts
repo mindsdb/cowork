@@ -7,10 +7,12 @@ import { execSync } from 'child_process';
 import { isSpaNavigation } from './web-spa-fallback';
 import { devApiProxyHook } from './dev-api-proxy';
 import { platformUiEnabled } from '../shared/ui-capabilities';
+import { devServerPort } from '../shared/server-port';
 import { withDeploymentBrand } from '../shared/deployment-brand';
 import { withDraftLinkFrameSources } from '../shared/draft-link-origins';
 import { orgBrandImageOrigins, withOrgBrandImageSources } from '../shared/org-brand-image-origins';
 import { galleryImageOrigins, withGalleryImageSources } from '../shared/gallery-image-origins';
+import { withLibraryMermaidHash } from './cowork/factory/library/mermaid/windowPolicy';
 
 const pkg = JSON.parse(readFileSync(path.resolve(__dirname, '../../package.json'), 'utf-8'));
 
@@ -51,7 +53,7 @@ try {
 const IS_WEB = process.env.BUILD_TARGET === 'web';
 const WEB_ENTRY = 'index-web.html';
 
-const SERVER_PORT = Number(process.env.COWORK_SERVER_PORT || 26866);
+const SERVER_PORT = devServerPort(process.env);
 const VITE_PORT = Number(process.env.VITE_RENDERER_PORT || 5173);
 
 /* Under `npm run dev:web` only, the /api proxy adds the server's bearer token
@@ -164,6 +166,7 @@ export default defineConfig(({ mode, command }) => ({
     // rides @rolldown/plugin-babel with the exported preset.
     react(),
     babel({ presets: [reactCompilerPreset()] }),
+    ...(!IS_WEB ? [{ name: 'library-mermaid-window-policy', transformIndexHtml: withLibraryMermaidHash }] : []),
     ...(IS_WEB ? [webSpaFallback, deploymentBrand] : []),
     ...(IS_WEB && platformUiFor(mode) ? [draftLinkFrameSources, orgBrandImageSourcesFor(mode), galleryImageSourcesFor(mode)] : []),
     devApiProxy.plugin,

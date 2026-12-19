@@ -595,6 +595,7 @@
     },
     "time": {
       "justNow": "gerade eben",
+      "todayAt": "heute, {time}",
       "ago": {
         "s": "vor {value} Sek.",
         "m": "vor {value} Min.",
@@ -936,11 +937,16 @@
     "instructionsLabel": "Anweisungen",
     "savedAs": "Gespeichert als",
     "instructionsPlaceholder": "Beschreiben Sie dem Agenten, wie er in diesem Projekt arbeiten soll – Codekonventionen, gewünschte Ausgaben, was zu vermeiden ist…",
-    "locationLabel": "Speicherort",
-    "locationHelpChosen": "Der Agent arbeitet mit den Dateien, die bereits in diesem Ordner liegen. Cowork legt darin die Ordner skills/ und .anton/ an. Wenn Sie das Projekt löschen, bleiben Ihre Dateien erhalten.",
+    "locationLabel": "Arbeitsordner",
+    "locationHelpChosen": "Die Chats und Agenten dieses Projekts arbeiten direkt mit den Dateien in diesem Ordner. Cowork legt darin die Ordner skills/ und .anton/ an. Wenn Sie das Projekt löschen, bleiben Ihre Dateien erhalten. Die Agenten von Factory arbeiten in Worktrees der Repositorys des Projekts und nur dann in diesem Ordner, wenn das Projekt keines hat.",
     "locationHelpDefault": "Standardmäßig erstellt Cowork einen neuen Ordner für das Projekt.",
     "changeFolder": "Ordner ändern",
     "useExistingFolder": "Vorhandenen Ordner verwenden",
+    "locationRefused": {
+      "location_agent_config": "Cowork kann {folder} nicht als Arbeitsordner dieses Projekts verwenden. Der Ordner ist, enthält oder liegt in einem Ordner mit den Einstellungen oder Schlüsseln Ihrer Agenten, etwa ~/.ssh oder ~/.claude, und die Agenten eines Projekts bearbeiten Dateien in seinem Arbeitsordner ohne Nachfrage. Wählen Sie einen anderen Ordner.",
+      "location_cowork_data": "Cowork kann {folder} nicht als Arbeitsordner dieses Projekts verwenden. Der Ordner ist, enthält oder liegt in einem Ordner, in dem Cowork seine eigenen Daten und Schlüssel speichert, etwa ~/.anton. Wählen Sie einen anderen Ordner.",
+      "location_project_folder": "Cowork kann {folder} nicht als Arbeitsordner dieses Projekts verwenden. Der Ordner ist, enthält oder liegt im Ordner oder in einem zusätzlichen Ordner eines anderen Projekts, und die Agenten beider Projekte würden dieselben Dateien bearbeiten. Wählen Sie einen anderen Ordner."
+    },
     "clear": "Zurücksetzen",
     "filesLabel": "Dateien",
     "optional": "(optional)",
@@ -950,6 +956,12 @@
     "cancel": "Abbrechen",
     "creating": "Wird erstellt…",
     "create": "Erstellen"
+  },
+  "projectLocation": {
+    "label": "Arbeitsordner",
+    "coworkFolder": "Coworks eigener Ordner",
+    "fixed": "Den Arbeitsordner kannst du nach dem Erstellen des Projekts nicht mehr ändern oder entfernen. Um einen anderen Ordner zu nutzen, erstelle ein neues Projekt und verschiebe die Chats dieses Projekts mit „In Projekt verschieben“ dorthin.",
+    "withHelp": "{help} {fixed}"
   },
   "projectCard": {
     "untitledTask": "Unbenannte Aufgabe",

@@ -1,20 +1,26 @@
 /* The operating-system lookups behind the server start, against real
    processes and real ports on macOS and Linux, and the Windows netstat parse. */
-import { describe, it, expect, afterEach } from 'vitest';
-import { spawn, type ChildProcess } from 'child_process';
+import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
+import { execFileSync, spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import {
+  descendantsStopped,
+  descendedFrom,
+  endProcesses,
   judgeListeners,
   listenerPids,
   parseNetstatListeners,
   portIsHeld,
   processIdentity,
   processStartedAt,
+  processTree,
+  signalWriterTree,
   sleep,
   stopProcessTree,
+  writerGroupStopped,
 } from './server-os';
 
 /** A script that listens on a free port at `host` and prints the port. */
@@ -41,6 +47,15 @@ afterEach(() => {
   }
 });
 
+describe('descendedFrom', () => {
+  const row = (pid: number, ppid: number) => ({ pid, ppid, pgid: pid, stat: 'S', startedAt: 'start' });
+  it('takes the root and its descendants by parent, root first, and nothing for a pid that is gone', () => {
+    const rows = [row(1, 0), row(10, 1), row(11, 10), row(12, 11), row(20, 1), row(13, 10)];
+    expect(descendedFrom(rows, 10).map(entry => entry.pid)).toEqual([10, 11, 13, 12]);
+    expect(descendedFrom(rows, 99)).toEqual([]);
+  });
+});
+
 describe('parseNetstatListeners', () => {
   it('takes only listening TCP rows on the port, in any state word', () => {
     const out = [
@@ -55,7 +70,22 @@ describe('parseNetstatListeners', () => {
   });
 });
 
+it('leaves a Windows or unsupported writer registered when a group stop cannot be observed', async () => {
+  expect(await writerGroupStopped(process.pid, 'win32')).toBeNull();
+  expect(await writerGroupStopped(process.pid, 'freebsd')).toBeNull();
+});
+
 describe.skipIf(process.platform === 'win32')('the lookups on macOS and Linux', () => {
+  let tools: string | undefined;
+  let observer: string | undefined;
+  beforeAll(() => {
+    if (process.platform !== 'darwin') return;
+    tools = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-writer-session-'));
+    observer = path.join(tools, 'writer-session');
+    execFileSync('xcrun', ['clang', '-Wall', '-Werror', path.join(__dirname, '../../scripts/factory-writer-session.c'), '-o', observer]);
+  });
+  afterAll(() => { if (tools) fs.rmSync(tools, { recursive: true, force: true }); });
+  const parked = (pid: number) => writerGroupStopped(pid, process.platform, observer);
   it('finds the process listening on a port, and nothing on a free one', async () => {
     const { proc, port } = await listener();
 
@@ -113,6 +143,133 @@ describe.skipIf(process.platform === 'win32')('the lookups on macOS and Linux', 
     const initStartedAt = await processStartedAt(1);
     expect(initStartedAt).toBeTruthy();
     expect(initStartedAt).not.toBe(identity?.startedAt);
+  });
+
+  it('observes the whole disposable writer group before cleanup, including its child', async () => {
+    const script = `const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
+      child.on('spawn', () => process.stdout.write('ready')); setInterval(() => {}, 1000);`;
+    const writer = spawn(process.execPath, ['-e', script], { detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+    await new Promise<void>((resolve, reject) => { writer.stdout.once('data', () => resolve()); writer.once('error', reject); });
+    const pid = writer.pid!;
+    try {
+      process.kill(pid, 'SIGSTOP');
+      expect(await parked(pid)).toBe(false);
+      process.kill(-pid, 'SIGSTOP');
+      expect(await parked(pid)).toBe(true);
+      process.kill(-pid, 'SIGCONT');
+      expect(await parked(pid)).toBe(false);
+    } finally {
+      const exited = new Promise(resolve => writer.once('exit', resolve));
+      process.kill(-pid, 'SIGKILL');
+      await exited;
+    }
+  });
+
+  /* A writer as the pty hosts claude, its own group's leader, that runs a
+     command as Claude Code's Bash tool does: the leader of a session of its
+     own, which marks each SIGTERM it gets. */
+  async function writerWithCommand(): Promise<{ leader: ChildProcess; command: number; marks: string }> {
+    const marks = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-tree-')), 'marks');
+    const script = [
+      'import os, signal, sys',
+      'if os.fork() == 0:',
+      '    os.setsid()',
+      `    signal.signal(signal.SIGTERM, lambda *_: open(${JSON.stringify(marks)}, "a").write("command-term\\n"))`,
+      '    print(os.getpid(), flush=True)',
+      '    while True: signal.pause()',
+      'else:',
+      '    while True: signal.pause()',
+    ].join('\n');
+    const leader = spawn('python3', ['-c', script], { detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+    started.push(leader);
+    const command = await new Promise<number>((resolve, reject) => {
+      leader.stdout!.once('data', data => resolve(Number(data.toString().trim())));
+      leader.once('error', reject);
+    });
+    return { leader, command, marks };
+  }
+
+  /* Whether `pid` runs: a zombie its parent hasn't reaped yet has ended. */
+  const running = async (pid: number) => !/^Z/.test((await processTree(pid))?.[0].stat ?? 'Z');
+
+  it("reads a writer's command in a session of its own as part of its tree, which the group signal misses", async () => {
+    const { leader, command } = await writerWithCommand();
+    try {
+      const tree = await processTree(leader.pid!);
+      expect(tree?.map(row => row.pid)).toEqual([leader.pid, command]);
+      expect(tree?.[1]).toMatchObject({ ppid: leader.pid, pgid: command });
+      process.kill(-leader.pid!, 'SIGSTOP');
+      expect(await descendantsStopped(leader.pid!)).toBe(false);
+      expect(await signalWriterTree(leader.pid!, 'SIGSTOP')).toBe(true);
+      expect(await descendantsStopped(leader.pid!)).toBe(true);
+      expect((await processTree(leader.pid!))?.map(row => row.stat[0])).toEqual(['T', 'T']);
+      expect(await signalWriterTree(leader.pid!, 'SIGCONT')).toBe(true);
+      expect((await processTree(leader.pid!))?.some(row => row.stat.startsWith('T'))).toBe(false);
+    } finally {
+      process.kill(command, 'SIGKILL');
+    }
+  });
+
+  it("ends a stopped CLI's command after the CLI's group is gone, from the tree read before", async () => {
+    const { leader, command, marks } = await writerWithCommand();
+    try {
+      await signalWriterTree(leader.pid!, 'SIGSTOP');
+      const tree = (await processTree(leader.pid!))!;
+      const exited = new Promise(resolve => leader.once('exit', resolve));
+      process.kill(-leader.pid!, 'SIGKILL');
+      await exited;
+      expect(await running(command)).toBe(true);
+      expect(await processTree(leader.pid!)).toBeNull();
+      await endProcesses(tree);
+      await sleep(100);
+      expect(await running(command)).toBe(false);
+      expect(fs.existsSync(marks)).toBe(false);
+    } finally {
+      try { process.kill(command, 'SIGKILL'); } catch { /* gone */ }
+    }
+  });
+
+  it('sends SIGTERM first with a grace, and signals no process whose start differs from the read', async () => {
+    const { leader, command, marks } = await writerWithCommand();
+    try {
+      const tree = (await processTree(leader.pid!))!;
+      await endProcesses(tree.map(row => ({ ...row, startedAt: 'Thu Jan  1 00:00:00 1970' })), 200);
+      expect(await running(leader.pid!) && await running(command)).toBe(true);
+      await endProcesses(tree.slice(1), 300);
+      await sleep(100);
+      expect(fs.readFileSync(marks, 'utf-8')).toBe('command-term\n');
+      expect(await running(command)).toBe(false);
+      expect(await running(leader.pid!)).toBe(true);
+    } finally {
+      try { process.kill(command, 'SIGKILL'); } catch { /* gone */ }
+    }
+  });
+
+  it('keeps the checkout when a child runs in a separate job-control group of the hosted session', async () => {
+    const script = [
+      'import os, signal',
+      'if os.fork() == 0:',
+      '    os.setpgid(0, 0)',
+      '    print(os.getpid(), flush=True)',
+      '    signal.pause()',
+      'else:',
+      '    os.wait()',
+    ].join('\n');
+    const leader = spawn('python3', ['-c', script], { detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = await new Promise<number>((resolve, reject) => {
+      leader.stdout.once('data', data => resolve(Number(data.toString().trim())));
+      leader.once('error', reject);
+      leader.once('exit', () => reject(new Error('writer exited before establishing its job group')));
+    });
+    try {
+      process.kill(-leader.pid!, 'SIGSTOP');
+      expect(await parked(leader.pid!)).toBe(false);
+    } finally {
+      const exited = new Promise(resolve => leader.once('exit', resolve));
+      process.kill(-leader.pid!, 'SIGCONT');
+      process.kill(child, 'SIGTERM');
+      await exited;
+    }
   });
 
   it('reads a port as held while a process listens on it, even a paused one', async () => {

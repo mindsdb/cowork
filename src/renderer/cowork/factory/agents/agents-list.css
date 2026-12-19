@@ -1,0 +1,335 @@
+/* The Agents list in Linear's layout: the dense rows on one set of columns
+   (the dot, the name, the state and its time, the step, the chips, the
+   row's buttons, the cost and the menu), a step's earlier attempts nested
+   under its row, the coordinator's row, and the day's total under the pills
+   row. The parts themselves live in parts/parts.css. */
+
+/* The name opens the agent's page. It reads as the row's name, not as a
+   button. */
+.factory-agents__name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.factory-agents__name:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-agents__row {
+  cursor: pointer;
+}
+/* One set of columns for every row, so each part sits at the same place down
+   the list: the dot's 7px, the name's 86px, the state's 190px, the step,
+   which takes the room left and ends in an ellipsis, the chips, the row's
+   buttons, the cost's 64px and the menu's 26px, 10px apart. The row draws
+   its one time in the state column, so the dense row's time column goes. */
+.factory-agents .factory-row__name {
+  flex: none;
+  width: 86px;
+}
+.factory-agents .factory-row__context {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.factory-agents .factory-row__time {
+  display: none;
+}
+/* The state's word at weight 500 in its own ink, then its time in the muted
+   ink. */
+.factory-agents__state {
+  flex: none;
+  width: 190px;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* An agent at a usage limit may say "no news since today, 4:36 AM" for its
+   time, which is wider than the column. Its state grows to fit and takes the
+   room from the step beside it, which gives way down to the earlier attempts'
+   button. The chips after the step keep their place, and a time that fits
+   keeps the step's too. */
+.factory-agents__state--limited {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 190px;
+}
+.factory-agents__state--limited + .factory-agents__step {
+  min-width: min-content;
+}
+/* With no width of its own, the text adds nothing to the step's least width,
+   and it grows only up to its words. */
+.factory-agents__state--limited + .factory-agents__step > .factory-agents__step-text {
+  flex: 1 1 0;
+  width: 0;
+  max-width: max-content;
+}
+.factory-agents__word {
+  font-weight: 500;
+}
+/* The step column: the step's words, which give way first, then the earlier
+   attempts' button, which keeps its words. */
+.factory-agents__step {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.factory-agents__step-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-agents__attempts {
+  flex: none;
+  white-space: nowrap;
+}
+.factory-agents__attempts svg {
+  width: 11px;
+  height: 11px;
+  color: var(--ink-3);
+}
+/* The row's buttons, Open Terminal, Resume and an attempt's Open, end where
+   the cost column starts on every row. */
+.factory-agents__buttons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+/* The coordinator's row has no cost and no menu, so its buttons take those
+   columns too and end on the row's edge: its chips then end where every
+   other row's do. The box is the menu's 26px and one 10px gap, and with Show
+   cost on the cost's 64px and its gap as well. */
+.factory-agents__buttons--end {
+  min-width: 36px;
+}
+.factory-agents:has(.factory-agents__cost) .factory-agents__buttons--end {
+  min-width: 110px;
+}
+/* With Show cost on, the cost alone in 64px, right-aligned. */
+.factory-agents__cost {
+  flex: none;
+  width: 64px;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.factory-agents__menu {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+}
+/* A group's bar draws the line over itself once the group above it shows its
+   rows, as the shared bar does for a bar that is one button; a work item's
+   bar is a row of two buttons, which that rule leaves out. */
+.factory-agents__list:not([hidden]) + .factory-group-bar {
+  border-top: 1px solid var(--line);
+}
+/* A work item's step marks and its current step, at its bar's right end: the
+   step's words keep a 118px column in the muted ink, cut with …, so the marks
+   of every bar start on one edge. The 42px after them is the rows' menu
+   column and the 10px before it, less the bar's own padding. */
+.factory-group-bar__end .factory-progress {
+  margin-right: 42px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: normal;
+}
+.factory-group-bar__end .factory-progress-label {
+  flex: none;
+  width: 118px;
+  text-align: left;
+}
+/* An open work item's "+" sits in the rows' menu column, where their "⋮"
+   sits: 26px wide, 22px from the bar's right edge, which is 6px past the
+   bar's own padding. The step marks before it then keep the 10px the rows
+   keep before their menu, 8px of it the bar's gap. */
+.factory-group-bar__action:has(.factory-agents__add) {
+  justify-content: center;
+  width: 26px;
+  margin-right: 6px;
+}
+.factory-group-bar__end:has(+ .factory-group-bar__action) .factory-progress {
+  margin-right: 2px;
+}
+/* An ended agent in All: its name, state and cost in the muted ink. */
+.factory-agents__row--quiet .factory-row__name,
+.factory-agents__row--quiet .factory-row__name *,
+.factory-agents__row--quiet .factory-agents__cost {
+  color: var(--ink-3);
+}
+.factory-agents__row--quiet .factory-agents__word {
+  font-weight: normal;
+}
+/* A bar with no state dot, such as "No work item", keeps the dot's 7px and
+   its 8px gap, so its name starts where the other bars' names do. */
+.factory-group-bar:has(+ .factory-agents__list--no-dot) .factory-group-bar__name {
+  margin-left: 15px;
+}
+/* The history of a step's attempts didn't load: the line under them, on the
+   attempts' own edge. */
+.factory-agents__attempts-failed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 22px 8px 48px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+/* An earlier attempt, nested under its step's row: no dot, so its 77px name
+   starts 48px in and its state lines up with the rows' above. The elbow from
+   the step's row to the attempt is a 1px line with a rounded corner, and a
+   second attempt's elbow reaches up to the first's. */
+.factory-agents__attempt {
+  position: relative;
+}
+.factory-agents__attempt > .factory-row__line {
+  padding-left: 48px;
+}
+.factory-agents__attempt .factory-row__name {
+  width: 77px;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.factory-agents__attempt::before {
+  position: absolute;
+  top: -6px;
+  left: 25px;
+  box-sizing: border-box;
+  width: 13px;
+  height: 26px;
+  border-bottom: 1px solid var(--line-2);
+  border-left: 1px solid var(--line-2);
+  border-bottom-left-radius: 6px;
+  content: "";
+  pointer-events: none;
+}
+.factory-agents__attempt + .factory-agents__attempt::before {
+  top: -21px;
+  height: 41px;
+}
+/* Why the attempt was replaced, which keeps its words; a Send back's note
+   after it gives way. */
+.factory-agents__reason {
+  flex: none;
+  color: var(--ink-2);
+}
+/* A second-line item: it wraps rather than cut what Cowork can't see. */
+.factory-agents__line {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+/* A link in a second-line item, such as an Anton row's Open and its
+   artifacts' names: it reads in its line's own ink and underlines on hover
+   and focus. */
+.factory-agents__link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.factory-agents__link:hover,
+.factory-agents__link:focus-visible {
+  text-decoration: underline;
+}
+.factory-agents__link:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.factory-agents__queue {
+  justify-self: stretch;
+  margin-top: 2px;
+  cursor: auto;
+}
+/* The day's total under the pills row with Show cost on, on the 22px edge
+   (R9-Agents-Linear-v5): "Today $5.62 and 2 h 27 min", the amount in white
+   at weight 500. */
+.factory-agents__total {
+  margin: 0;
+  padding: 0 22px 10px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.factory-agents__total b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.factory-agents__alerts {
+  display: grid;
+  gap: 12px;
+  padding: 4px 22px 12px;
+}
+.factory-agents__alerts:empty {
+  display: none;
+}
+/* A view with no rows under the filters, such as Ended before any agent ended. */
+.factory-agents__none {
+  margin: 0;
+  padding: 12px 22px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+/* The saved filters while they can't change: the server is offline, or the
+   saved view hasn't loaded. */
+.factory-agents__filters--off {
+  opacity: 0.5;
+}
+/* The list measures its own width, so a narrow pane or a split drops chips
+   rather than the name: the access or Ultracode chip first, then effort,
+   then the harness and model (AgentRow's NarrowDrops). The step gives way
+   before any of them. */
+.factory-agents {
+  container-type: inline-size;
+}
+.factory-agents__drops {
+  display: contents;
+}
+@container (max-width: 900px) {
+  .factory-agents__drops[data-drop="1"] { display: none; }
+}
+@container (max-width: 780px) {
+  .factory-agents__drops[data-drop="2"] { display: none; }
+}
+@container (max-width: 660px) {
+  .factory-agents__drops[data-drop="3"] { display: none; }
+}
+/* A row's second line as R9-Agents-Linear-v6 draws it: the row grows to
+   60px, with line two's 20px line from 36px to 56px, and an xs button on it
+   keeps that 20px line. The Inbox keeps the shared part's spacing. */
+.factory-agents .factory-row--detail {
+  padding-bottom: 4px;
+}
+.factory-agents .factory-row__detail {
+  margin-top: -4px;
+  line-height: 20px;
+}
+.factory-agents .factory-row__detail button {
+  height: 20px;
+}

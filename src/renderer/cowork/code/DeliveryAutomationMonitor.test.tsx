@@ -99,6 +99,33 @@ describe('DeliveryAutomationMonitor', () => {
     expect(mocks.deliveryPlan).not.toHaveBeenCalled();
   });
 
+  it('runs an opted-in fix on a direct task and skips a Factory agent with the same policy', async () => {
+    const agent = { ...session('agent'), factory_owned: true };
+    render(<DeliveryAutomationMonitor sessions={[agent, session('direct')]} loadSessions={vi.fn()} onError={vi.fn()} />);
+    await waitFor(() => expect(mocks.turn).toHaveBeenCalledWith('direct', expect.any(String)));
+    expect(mocks.deliveryPlan.mock.calls).toEqual([['direct']]);
+    expect(mocks.pullRequestAction).not.toHaveBeenCalled();
+  });
+
+  it('auto-merges only the eligible direct task when the provider reports approval and passing CI', async () => {
+    const plan = failingPlan();
+    const item = plan.items[0];
+    if (!item.pull_request_status) throw new Error('missing PR fixture');
+    item.pull_request_status.review_state = 'approved';
+    item.pull_request_status.ci_state = 'passing';
+    item.pull_request_status.checks = [];
+    mocks.deliveryPlan.mockResolvedValue(plan);
+    const delivery_policy = { ...policy, merge_when_approved: true };
+    const agent = { ...session('agent'), delivery_policy, factory_owned: true };
+    const direct = { ...session('direct'), delivery_policy };
+    render(<DeliveryAutomationMonitor sessions={[agent, direct]} loadSessions={vi.fn()} onError={vi.fn()} />);
+    await waitFor(() => expect(mocks.pullRequestAction).toHaveBeenCalledWith(
+      'direct', expect.objectContaining({ action: 'merge', confirmed: true }),
+    ));
+    expect(mocks.deliveryPlan.mock.calls).toEqual([['direct']]);
+    expect(mocks.pullRequestAction).toHaveBeenCalledOnce();
+  });
+
   it('forgets executed actions for tasks that leave the list', async () => {
     const props = { loadSessions: vi.fn(async (): Promise<CodingSession[]> => []), onError: vi.fn() };
     const view = render(<DeliveryAutomationMonitor sessions={[session('task-1')]} {...props} />);

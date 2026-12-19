@@ -58,6 +58,21 @@ describe('Task attention and notifications', () => {
     await tick(); expect(Notice.items).toHaveLength(1);
   });
 
+  it('alerts for a direct task when both Code and Factory agents need attention', async () => {
+    const agent = { ...task, id: 'factory', factory_owned: true };
+    const rows = [agent, task];
+    const waiting = rows.map(row => ({ ...row, status: 'failed' as const }));
+    const view = render(<TaskAttentionBar {...props} sessions={rows} />);
+    await enable();
+    mocks.visible = false;
+    mocks.sessions.mockResolvedValue({ items: waiting });
+    await tick();
+    expect(Notice.items.map(notice => notice.options.tag)).toEqual([`code-task-${task.id}`]);
+    view.rerender(<TaskAttentionBar {...props} selectedId={null} sessions={waiting} />);
+    fireEvent.click(screen.getByRole('button', { name: '1 task needs you →' }));
+    expect(props.onSelect).toHaveBeenCalledWith(task.id);
+  });
+
   it('continues monitoring when the user switches to Cowork and closes alerts when disabled', async () => {
     const view = render(<TaskAttentionBar {...props} />);
     await enable();

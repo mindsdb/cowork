@@ -179,6 +179,10 @@ body, body[data-theme="light"], .doc-themed[data-scheme="light"] {
   /* Solid CTA fill; color-mix so custom-skin accent re-tints propagate. */
   --accent-solid:     color-mix(in srgb, var(--accent) 75%, black);
   --accent-solid-ink: #FFFFFF;
+  /* A running agent's state color: the stock accent, kept as its own token so
+     an organization's custom style (customTheme.ts), which replaces the
+     accent, never turns running into the done green. */
+  --state-running: #1F9CB0;
 
   /* Status — brandbook-aligned */
   --ok:           #15803D;
@@ -227,6 +231,8 @@ body, body[data-theme="light"], .doc-themed[data-scheme="light"] {
   --surface-01:     var(--surface-2);
   --surface-02:     var(--surface-3);
   --surface-03:     var(--surface-2);
+  /* A Factory agent's Terminal box (agent-page.css). */
+  --terminal-surface: var(--surface);
   /* Near-opaque so the macOS inactive traffic lights (light grey)
      read against the sidebar background. 0.78 was too translucent —
      the inactive grey blended into the gravity field below. */
@@ -371,6 +377,7 @@ body[data-theme="dark"], .doc-themed[data-scheme="dark"] {
   /* Solid CTA fill; color-mix so custom-skin accent re-tints propagate. */
   --accent-solid:     var(--accent);
   --accent-solid-ink: var(--bg);
+  --state-running: rgb(34, 211, 238);
 
   --danger:       #F87171;
   --danger-bg:    rgba(248, 113, 113, 0.12);
@@ -416,6 +423,9 @@ body[data-theme="dark"], .doc-themed[data-scheme="dark"] {
   --surface-01:     var(--surface-2);
   --surface-02:     var(--surface-3);
   --surface-03:     var(--surface-2);
+  /* A Factory agent's Terminal box (agent-page.css): darker than the page,
+     so its output reads as a screen. */
+  --terminal-surface: #05080f;
   --surface-glass:  rgba(14, 22, 38, 0.72);
   --surface-glass-blur: 18px;
   --border-0:       var(--line);
@@ -1083,8 +1093,10 @@ button.meta-pill { cursor: pointer; }
 /* Model Router's pill names the model it will run: let it shrink so the name truncates inside its slot. */
 button.meta-pill.meta-pill-routed { min-width: 0; }
 /* Ghost hover: fill + ink only, no border (matches .btn.subtle). */
-button.meta-pill:hover { background: var(--ghost-hover); color: var(--text-strong); }
-button.meta-pill:active { background: var(--ghost-press); }
+button.meta-pill:hover:not(:disabled, [data-disabled]) { background: var(--ghost-hover); color: var(--text-strong); }
+button.meta-pill:active:not(:disabled, [data-disabled]) { background: var(--ghost-press); }
+/* A locked pick, such as a running coordinator's effort, reads as locked, as the model pill's does. */
+button.meta-pill:is(:disabled, [data-disabled]) { opacity: 0.55; cursor: not-allowed; }
 /* Send button — single shared treatment across the home composer
    ("create new task") and the in-task chat composer. The legacy
    --primary-700 token didn't have a dark-mode partner and read as
@@ -2059,6 +2071,29 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   flex: 1 1 auto;
   white-space: nowrap;
 }
+/* Something in Factory waits on the user: an amber dot after the Factory
+   label, or on the corner of its icon in the icon-only switch. */
+.workspace-mode-switch__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.workspace-mode-switch__icon {
+  position: relative;
+  display: inline-flex;
+}
+.workspace-mode-switch__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.workspace-mode-switch__icon > .workspace-mode-switch__dot {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+}
 
 .anton-sidebar__cta-wrap { padding: 8px 10px 10px; }
 /* The New task CTA aligns to the rail gutter, not the standard .btn.lg inset.
@@ -2362,9 +2397,14 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
   border-top: 1px solid var(--line);
   padding: 8px 10px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 6px;
   background: transparent;
+}
+.anton-sidebar__footer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .backend-status-control {
   display: inline-flex;
@@ -4355,6 +4395,31 @@ body[data-theme="light"] .anton-inline-code {
 body[data-theme] .markdown-steps :is(strong, b) {
   color: inherit;
 }
+/* The Library reader (LibraryReader): the block a line link opened stays lit
+   for two seconds, then fades back. */
+.library-reader [data-line] {
+  transition: background-color 400ms ease, box-shadow 400ms ease;
+}
+.library-reader .library-reader-flash {
+  border-radius: var(--r);
+  background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+/* Pinned to the top of the view, so a notice for a link clicked far down the
+   page shows where the user is. */
+.library-reader-notice {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
 .markdown-steps .anton-code-block {
   margin: 2px 0;
   border-radius: var(--r);

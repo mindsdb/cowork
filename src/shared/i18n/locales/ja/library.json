@@ -102,6 +102,7 @@
     "savedToSkills": "スキルに保存しました",
     "noPermission": "この共有スキルを置き換える権限がありません。",
     "verifyFailed": "この共有スキルを置き換える権限を確認できませんでした。もう一度お試しください。",
+    "factoryBuiltin": "{name}はFactoryの組み込みスキルです。スキルでカスタマイズするか、別の名前で保存してください。",
     "sharingKept": "既存のスキルに上書き保存しました。使用できるユーザーは変更されていません。スキルのページで設定してください。",
     "saveFailed": "スキルを保存できませんでした。",
     "saved": "保存しました",
@@ -130,6 +131,17 @@
     "addInstructions": "指示を追加"
   },
   "skillModal": {
+    "factory": {
+      "title": "読み込むスキル",
+      "agents": "各エージェントのスキル",
+      "agentsHelp": "各エージェントは、このスキルと自分の行に指定されたスキルを読み込みます。空欄にすると、そのエージェントの組み込みスキルを読み込みます。",
+      "requires": "一緒に読み込むスキル",
+      "requiresHelp": "このスキルを読み込むすべてのエージェントが、ここに指定したスキルも読み込みます。名前はカンマで区切ります。",
+      "none": "なし",
+      "invalidName": "名前は64文字以内で、小文字の英字と数字を使います。単語の間はハイフン1つで区切ってください。",
+      "invalidAgents": "各エージェントに割り当てたスキル名を確認してください。",
+      "invalidRequires": "スキル名はコンマで区切ってください。各名前は64文字以内とし、小文字の英字と数字を使い、単語の間はハイフン1つで区切ります。"
+    },
     "noEditPermission": "この共有スキルを編集する権限がありません。",
     "unknownError": "不明なエラー",
     "shareUpdateFailed": "スキルは保存されましたが、共有設定を更新できませんでした：{reason}。",
@@ -174,6 +186,7 @@
       "ownSharedHint": "{label}。オン／オフを切り替えると、共有先の全員に反映されます。"
     },
     "updatedAge": "{age}に更新",
+    "replacedRowName": "{name}、{line}",
     "sharedBy": "{email}が共有",
     "sharedByPrefix": "{email}が共有。",
     "upload": {
@@ -211,7 +224,9 @@
       "stoppedSharing": "{name}の共有を停止しました。",
       "updateFailed": "スキルを更新できませんでした。",
       "onForEveryone": "{name}を全員に対してオンにしました。",
-      "offForEveryone": "{name}を全員に対してオフにしました。"
+      "offForEveryone": "{name}を全員に対してオフにしました。",
+      "reset": "{name}を組み込み版に戻しました。",
+      "resetFailed": "スキルを元に戻せませんでした。"
     },
     "menu": {
       "disableEveryone": "全員に対して無効にする",
@@ -220,7 +235,8 @@
       "edit": "編集",
       "noEditPermission": "このスキルを編集する権限がありません。",
       "uninstall": "アンインストール",
-      "noUninstallPermission": "このスキルをアンインストールする権限がありません。"
+      "noUninstallPermission": "このスキルをアンインストールする権限がありません。",
+      "noResetPermission": "このスキルを戻す権限がありません。"
     },
     "sharedAriaLabel": "共有中：{name}",
     "moreActionsFor": "{name}のその他の操作",
@@ -244,6 +260,103 @@
     "disableEveryone": {
       "title": "共有先の全員に対して{name}をオフにしますか？",
       "message": "編集者が再びオンにするまで、Antonは誰のタスクでもこのスキルを使用しません。"
+    },
+    "adapt": {
+      "button": "カスタマイズ",
+      "title": "{name}をカスタマイズ",
+      "keepsName": "あなたの版は{name}という名前のままなので、これを読み込むすべてのエージェントがあなたの版を実行します。",
+      "thin": "組み込み版から始める（更新を受け取る）",
+      "thinHint": "あなたの版は組み込み版に従い、変更点だけを記載するので、今後の修正も引き続き反映されます。",
+      "copy": "完全なコピー",
+      "copyHint": "あなたの版が全文を保持します。組み込み版が変わると「更新あり」が表示され、どうするかを決められます。",
+      "continue": "続ける",
+      "formLabel": "あなたの版の始め方",
+      "editorThinHint": {
+        "before": "1行目の下に変更点を書いてください。ステップはIDで指定します（例: ",
+        "after": "）。"
+      },
+      "editorCopyHint": "これは組み込み版の全文です。必要な箇所を変更してください。",
+      "thinHeaderMissing": "1行目は元のままにしてください。そうすることで、あなたの版は組み込み版の更新を受け取り続けます。保存するには1行目を元に戻してください。",
+      "thinNothingAfterHeader": "保存するには、1行目の下に変更点を少なくとも1つ書いてください。",
+      "team": {
+        "thinHint": "あなたの版はチームのスキルに従い、変更点だけを記載するので、チームの今後の修正も引き続き反映されます。",
+        "copyHint": "あなたの版が全文を保持します。チームのスキルが変わると「更新あり」が表示され、どうするかを決められます。",
+        "editorCopyHint": "これはチームのスキルの全文です。必要な箇所を変更してください。",
+        "thinHeaderMissing": "1行目は元のままにしてください。そうすることで、あなたの版はチームの更新を受け取り続けます。保存するには1行目を元に戻してください。",
+        "thin": "チームの版から始める",
+        "copyHintSource": "あなたの版が全文を保持します。{source} で変更されると「更新あり」が表示され、どうするかを決められます。",
+        "thinOnlyFactory": "「チームの版から始める」は Factory のスキル専用です。"
+      },
+      "refusal": {
+        "adapt_form_unavailable": "「チームの版から始める」は、Factory のスキルを置き換えるチームのスキルでのみ使えます。代わりに「完全なコピー」を選んでください。",
+        "team_skill_mismatch": "このチームのスキルの名前は {name} ではなくなりました。スキルページを開き直して、そこから調整してください。",
+        "team_skill_not_found": "このチームのスキルはスキルライブラリにもうありません。",
+        "team_skill_gone": "このソースのコピーを Cowork で読み込めません。プロジェクト設定で接続し直してください。",
+        "team_skill_busy": "チームのスキルソースが変更中か、今は読み込めません。少し待ってからもう一度お試しください。",
+        "team_skill_invalid": "チームのスキルをコピーできません。SKILL.md が Cowork の読めるテキストでないかフロントマターがないか、ファイルのいずれかに Cowork がコピーできない名前が付いています。先にソースで修正してください。",
+        "team_name_unusable": "スキル名には英小文字、数字、単独のハイフンしか使えないため、このチームのスキルはその名前のままでは調整できません。先にソースで名前を変更してください。",
+        "team_skill_too_large": "このチームのスキルのフォルダーは大きすぎて、あなたのスキルにコピーできません。",
+        "skill_name_taken": "{name} という名前のスキルがすでにあります。チームのスキルを調整するには、名前を変えるか削除してください。"
+      }
+    },
+    "reset": {
+      "action": "組み込み版に戻す",
+      "title": "{name}を組み込み版に戻しますか？",
+      "message": "{name}への変更は破棄され、組み込み版のテキストに戻ります。",
+      "confirm": "戻す"
+    },
+    "team": {
+      "chip": "チーム",
+      "groupLabel": "{source} のチームスキル",
+      "sourceUnavailable": "このソースのコピーを Cowork で読み込めません。プロジェクト設定で接続し直してください。",
+      "pickProject": "Factory でプロジェクトを選ぶと、そのチームスキルが表示されます。",
+      "loadFailed": "チームスキルを読み込めませんでした: {error}",
+      "edit": "編集",
+      "editLabel": "{name}を編集",
+      "status": {
+        "uncommitted": "{count, plural, other {コミットされていない変更 · # 個のファイル}}",
+        "updateAvailable": "更新あり",
+        "otherBranch": "このフォルダーは {current} にあります。適用で取り込まれるのは {branch} のコミットだけです。",
+        "detached": "このフォルダーではブランチがチェックアウトされていません。適用で取り込まれるのは {branch} のコミットだけです。",
+        "openSettings": "プロジェクト設定を開く",
+        "readFailed": "フォルダーの状態を読み込めませんでした: {error}",
+        "retry": "再試行"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "ファイル",
+        "fileLabel": "ファイル",
+        "editorLabel": "{file} のテキスト",
+        "loading": "読み込み中…",
+        "save": "保存",
+        "retry": "再試行",
+        "notSaved": "保存されていません: {reason}",
+        "changedOnDisk": "このファイルは、開いた後にディスク上で変更されました。",
+        "reload": "再読み込み",
+        "lostSave": "{skill} の {file} は保存されませんでした: {reason}",
+        "discard": {
+          "title": "{file} への変更を破棄しますか？",
+          "message": "変更はまだ保存されていません。",
+          "confirm": "破棄"
+        },
+        "title": "{name} を編集",
+        "cancel": "キャンセル",
+        "agentsRun": "このフォルダーをコミットして「適用」をクリックするまで、エージェントは {revision} を使い続けます。"
+      },
+      "refusal": {
+        "skill_source_not_found": "このスキルのソースはもうスキルライブラリにありません。",
+        "skill_item_not_found": "このスキルはもうソースにありません。",
+        "skill_source_not_folder": "このソースは Git URL から取得されているため、ここではファイルを編集できません。",
+        "skill_folder_unavailable": "ソースのフォルダーを読み込めません。移動されたか、Git の作業ツリーではないか、適用済みのコミットが履歴にありません。",
+        "skill_file_not_listed": "このファイルは、スキルのフォルダー内で編集できるファイルではありません。",
+        "skill_file_changed": "開いた後に、ディスク上のファイルが変更されました。",
+        "skill_file_invalid_read": "このファイルはここでは開けません。UTF-8 のテキストではないか、NUL 文字が含まれているか、512,000 バイトを超えています。",
+        "skill_file_invalid_save": "テキストを保存できません。スキルのファイルには、NUL 文字を含まない 512,000 バイトまでの UTF-8 テキストが入ります。",
+        "skill_file_unwritable": "Cowork はフォルダーにファイルを書き込めませんでした。書き込み権限とディスクの空き容量を確認してから、もう一度お試しください。",
+        "skill_folder_unreadable_read": "Cowork はこのフォルダーを読み取れません。フォルダーを開けることを確認してから、エディターを開き直してください。",
+        "skill_folder_unreadable_save": "Cowork はこのフォルダーを読み取れません。フォルダーを開けることを確認してから、もう一度保存してください。",
+        "skill_folder_git_unreadable": "Cowork はこのフォルダーの Git の状態を読み取れませんでした。"
+      }
     }
   },
   "connections": {
@@ -309,13 +422,34 @@
     "title": "ユーティリティ"
   },
   "memory": {
+    "draftChanged": "編集中にこの項目が変更されました。保存する前に、下書きと以下の現在のファイルを比較してください。",
+    "reviewed": "現在のファイルを確認しました",
+    "listingTimedOut": "メモリの読み込みに時間がかかりすぎました。",
+    "reloadFailed": "メモリを再読み込みできませんでした。このページは最新ではない可能性があります。",
     "title": "メモリ",
-    "subtitle": "エージェントがタスクをまたいで再利用できるプロフィール、ルール、学習内容です。",
+    "subtitle": "エージェントがタスクをまたいで再利用できるプロフィール、ルール、教訓です。",
     "scope": {
       "global": "グローバル",
       "deployment": "デプロイメント",
       "projectMemory": "プロジェクトのメモリ",
-      "project": "プロジェクト · {name}"
+      "project": "プロジェクト · {name}",
+      "repository": "リポジトリ · {name}"
+    },
+    "repository": {
+      "noFacts": "まだ事実はありません。",
+      "unreadable": "{product}はこのリポジトリの事実ファイルを読み取れません。",
+      "remove": "削除",
+      "removeFailed": "この事実を削除できませんでした。もう一度お試しください。",
+      "removeLessonFailed": "この教訓を削除できませんでした。もう一度お試しください。",
+      "outside": "{product}の外部で追加",
+      "loadFailed": "エージェントがリポジトリとプロジェクトについて学んだ内容を読み込めませんでした。",
+      "savedAutomatically": "自動で保存",
+      "facts": "事実",
+      "lessons": "教訓",
+      "origin": "{workItem} の {agent}",
+      "fromCommand": "{command} から",
+      "removeLabel": "事実を削除：{text}",
+      "removeLessonLabel": "教訓を削除：{text}"
     },
     "readOnly": {
       "deployment": "読み取り専用です。これらのルールは運用担当者が全員に対して設定しており、すべての回答に適用されます。",
@@ -340,7 +474,7 @@
     "resetFailed": "メモリをリセットできませんでした。",
     "reset": {
       "title": "メモリをリセットしますか？",
-      "message": "{product}があなたについて学習した内容（あなたのすべてのプロジェクトのプロフィール、ルール、学習内容）がすべて削除されます。次の質問は何も学習していない状態から始まります。デプロイメントのルールは残ります。この操作は元に戻せません。",
+      "message": "{product}があなたについて学習した内容（あなたのすべてのプロジェクトのプロフィール、ルール、教訓）がすべて削除されます。次の質問は何も学習していない状態から始まります。デプロイメントのルールは残ります。この操作は元に戻せません。",
       "confirm": "メモリをリセット",
       "busy": "リセット中…"
     },

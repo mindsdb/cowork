@@ -1,0 +1,1 @@
+GET /api/v1/factory/coverage answers the coverage query: each group's turns with request records, its incomplete turns, its requests by maker, its priced requests, its unpriced requests by reason and its Anton requests by payer, the engineers per harness, and each open session's hook-turn share and telemetry state.

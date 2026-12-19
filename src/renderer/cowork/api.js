@@ -3,6 +3,7 @@ import { planFailureFields } from './lib/subscriptionPlan';
 import { PLATFORM_UI } from '../lib/deployment';
 import { modelPickerMode, operatorEffortLevels } from '../lib/modelPicker';
 import { STOCK_PRODUCT_NAME } from '../../shared/product-name';
+import { ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT, sessionWorktreeFilePath } from '../../shared/factory-contract';
 // API client — talks to the FastAPI backend at /v1/*.
 // The origin comes from the host abstraction: packaged Electron addresses
 // the loopback server on the per-OS-user port main resolved (ENG-439); Vite
@@ -12,14 +13,16 @@ import { STOCK_PRODUCT_NAME } from '../../shared/product-name';
 import { iterateSSE } from './lib/responseStreamAdapter';
 import { noteRefreshScopes } from './lib/modelRefresh';
 import { reduceServerEvents, replayedAnswer } from './lib/conversationHistory';
+import { FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_ATTEMPT_HEADER } from '../../shared/factory-contract';
 import { withQuickEditGroup } from './lib/quickEditGroup';
 import { isAntonConfigError } from './lib/antonErrors';
 import { ADDON_REQUEST_TIMEOUT_MS, foldAddonMessages, isValidLocalKey } from './lib/addons';
-import { NO_SERVER_ANSWER_CODE, readRefusalBody, readRefusalObject, readRetryAfter, refusalMessage } from './lib/httpRefusal';
+import { NO_SERVER_ANSWER_CODE, readErrorHeaders, readRefusalBody, readRefusalObject, readRetryAfter, refusalMessage } from './lib/httpRefusal';
 import { host } from '../platform/host';
 import { refusedUploadsSentence, splitRefusedUploads } from './lib/uploadFileTypes';
 import { withoutNotionPageNotes, stripNotionPageNoteFromTitle } from './lib/notionPageNote';
 import { currentServerLocale } from '../lib/i18n';
+import { UI_LOCALE_HEADER } from '../../shared/i18n/locales';
 import { transformSettingsRows, diffSettingsForWrite, mergeRecommendedModels, committedSettingsPatch, CLIENT_TO_SERVER } from './lib/settingsTransform';
 import { isZdrRefusal, noteZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
@@ -117,7 +120,7 @@ function hasHeader(headers, name) {
   return Object.keys(headers).some((key) => key.toLowerCase() === wanted);
 }
 
-export const UI_LOCALE_HEADER = 'X-Cowork-UI-Locale';
+export { UI_LOCALE_HEADER };
 
 export function withUiLocale(options = {}) {
   if (hasHeader(options.headers, UI_LOCALE_HEADER)) return options;
@@ -226,10 +229,14 @@ function dedupe(key, factory, { forceFresh = false } = {}) {
 }
 
 /**
- * A refused request, with what its body and headers said about it.
+ * A refused request, with what its body and headers said about it. `code` is
+ * the body's code; `header_code` and `header_folder` are the code and folder
+ * the X-MindsHub-Error-Code and X-MindsHub-Error-Folder headers name.
  * @typedef {Error & {
  *   status: number,
  *   code: string|null,
+ *   header_code: string|null,
+ *   header_folder: string|null,
  *   retry_after: number|null,
  *   retry_at: string|null,
  *   body: Record<string, unknown>|null,
@@ -288,8 +295,11 @@ async function responseError(res, fallback, { fileUpload = false } = {}) {
   const { message, code } = readRefusalBody(text);
   const { retry_after, retry_at } = readRetryAfter(res.headers?.get?.('Retry-After'));
   const err = /** @type {RefusalError} */ (new Error(refusalMessage({ status: res.status, message, fallback, fileUpload })));
+  const named = readErrorHeaders(res.headers);
   err.status = res.status;
   err.code = code;
+  err.header_code = named.code;
+  err.header_folder = named.folder;
   err.retry_after = retry_after;
   err.retry_at = retry_at;
   err.body = readRefusalObject(text);
@@ -812,8 +822,11 @@ const ASK_USER_DEFAULT_TIMEOUT_S = 300;
 // server's own deadline passes, and that deadline equals the normal idle
 // window — so the two timers raced and the client cancelled a healthy turn
 // as "stalled". Past the question's deadline the usual window applies again.
+// More time moves an open question's deadline, and its live-only
+// ASK_USER_EXTENDED_EVENT frame states the seconds left in its own
+// `timeout_s`, so it restarts the window as a new question does.
 function idleWindowAfter(msg, idleTimeoutMs) {
-  if (msg?.type !== 'response.ask_user') return idleTimeoutMs;
+  if (msg?.type !== 'response.ask_user' && msg?.type !== ASK_USER_EXTENDED_EVENT) return idleTimeoutMs;
   const timeoutS = Number(msg.timeout_s) > 0 ? Number(msg.timeout_s) : ASK_USER_DEFAULT_TIMEOUT_S;
   return timeoutS * 1000 + idleTimeoutMs;
 }
@@ -851,7 +864,7 @@ export function sendablePicks(model, reasoningEffort) {
   return { sendsPicks, model: sentModel, reasoningEffort: sendsEffort ? reasoningEffort : null };
 }
 
-function _streamResponse(text, { conversationId, projectName, projectId, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, computer = false, output, docContext, origin, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
+function _streamResponse(text, { conversationId, trayAttemptId, projectName, projectId, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, computer = false, output, docContext, origin, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
   markWorkStarted();
   const ctrl = turnStreamController(onEvent);
   let userMessageId = null;
@@ -886,9 +899,10 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
   (async () => {
     try {
       bumpIdle();
-      const res = await authFetch(`${BASE}/responses`, {
+      const url = trayAttemptId ? API_ORIGIN + FACTORY_TRAY_ANTON_RESPONSE_PATH : `${BASE}/responses`;
+      const res = await authFetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(trayAttemptId && { [FACTORY_TRAY_ATTEMPT_HEADER]: trayAttemptId }) },
         body: JSON.stringify({
           input: text,
           model: sentModel,
@@ -1244,11 +1258,16 @@ export function streamMessage(sessionId, text, opts = {}) {
 // ─── Projects ─────────────────────────────────────────────────────────────────
 // Server returns a flat array of project objects (with id, name, path,
 // is_active). Older servers wrapped in { projects: [...] } — handle both.
+export async function fetchProjectsStrict(signal) {
+  const data = await req('/projects/', { signal });
+  const rows = Array.isArray(data) ? data : data?.projects;
+  if (!Array.isArray(rows)) throw new Error('Invalid project list');
+  return rows;
+}
+
 export async function fetchProjects() {
   try {
-    const data = await req('/projects/');
-    if (Array.isArray(data)) return data;
-    return Array.isArray(data?.projects) ? data.projects : [];
+    return await fetchProjectsStrict();
   } catch {
     return [];
   }
@@ -1257,9 +1276,11 @@ export async function fetchProjects() {
 // `path` points the project at a folder the user already has, instead of
 // letting the server allocate one under its projects root. Desktop only: the
 // server refuses it on an org deployment and off loopback.
-export async function createProject(name, path) {
-  const body = path ? { name, path } : { name };
-  return req('/projects/', { method: 'POST', body: JSON.stringify(body) });
+export async function createProject(name, path, repositories) {
+  const body = { name, ...(path && { path }), ...(repositories?.length && { repositories }) };
+  const project = await req('/projects/', { method: 'POST', body: JSON.stringify(body) });
+  window.dispatchEvent(new Event('anton:projects-changed'));
+  return project;
 }
 
 // Rename — backed by PATCH /api/v1/projects/{id}. Server moves the
@@ -1364,12 +1385,19 @@ export async function cancelResponse(conversationId, { reason } = {}) {
  * swallow failures: 404 means the question is gone (the card should become
  * inert and the composer should stop redirecting), 409 means somebody else
  * already answered.
+ *
+ * `source: ANSWER_SOURCE_INBOX` names Factory's Inbox, or a work item's page,
+ * as where the answer came from, in ANSWER_SOURCE_HEADER; the sidecar records
+ * any answer without it as given in the chat's own tab. `signal` stops the
+ * request.
  */
-export async function submitAnswer(conversationId, questionId, answer) {
+export async function submitAnswer(conversationId, questionId, answer, { source, signal } = {}) {
   if (!conversationId || !questionId) return { status: 'not_found' };
   try {
     return await req('/responses/answer', {
       method: 'POST',
+      signal,
+      headers: source === ANSWER_SOURCE_INBOX ? { [ANSWER_SOURCE_HEADER]: ANSWER_SOURCE_INBOX } : undefined,
       body: JSON.stringify({
         conversation_id: conversationId,
         question_id: questionId,
@@ -1510,6 +1538,20 @@ export async function deleteArtifact(artifact) {
   return { status: 'deleted' };
 }
 
+export function fetchFactoryProjectConnections(projectId, signal) {
+  return req(`/factory/projects/${encodeURIComponent(projectId)}/connections`, { signal });
+}
+
+export async function updateFactoryProjectConnections(projectId, changes, { signal } = {}) {
+  const settings = await req(`/factory/projects/${encodeURIComponent(projectId)}/connections`, {
+    method: 'PATCH',
+    body: JSON.stringify(changes),
+    signal,
+  });
+  window.dispatchEvent(new Event('anton:projects-changed'));
+  return settings;
+}
+
 // Delete a project by object (with id) or name string.
 // `othersWork` (ENG-4943): what happens to other people's work in the
 // project. 'return' (the server's default) gives it back to them; 'delete'
@@ -1529,6 +1571,7 @@ export async function deleteProject(projectOrName, { othersWork } = {}) {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
   });
+  if (res.ok || res.status === 404) window.dispatchEvent(new Event('anton:projects-changed'));
   if (res.status === 404) return { status: 'gone', name };
   if (res.status === 204) return { status: 'deleted', name };
   if (!res.ok) throw await responseError(res, `Delete failed (${res.status})`);
@@ -1693,6 +1736,12 @@ export function projectFileDownloadUrl(projectName, path) {
   return `${BASE}/projects/${enc(projectName)}/files-raw/${safe}`;
 }
 
+// Absolute URL for a file in one of a Factory agent's working folders, by its
+// absolute path, typed and pinned as files-raw serves a project file.
+export function factoryWorktreeFileUrl(sessionId, path) {
+  return ROOT_BASE + sessionWorktreeFilePath(sessionId, path);
+}
+
 export async function writeProjectFile(projectName, path, content) {
   const safe = path.split('/').map(enc).join('/');
   const res = await authFetch(BASE + `/projects/${enc(projectName)}/files/${safe}`, {
@@ -1809,7 +1858,8 @@ export async function fetchArtifactsStrict({ projectId, projectPath } = {}) {
   if (projectId) suffix = `?project_id=${encodeURIComponent(projectId)}`;
   else if (projectPath) suffix = `?project_path=${encodeURIComponent(projectPath)}`;
   const data = await req(`/artifacts/${suffix}`);
-  return Array.isArray(data) ? data : [];
+  if (!Array.isArray(data)) throw new Error(`API /artifacts/${suffix} answered no list`);
+  return data;
 }
 
 export function fetchSharedArtifactPreview(target, signal) {
@@ -2393,7 +2443,8 @@ export async function fetchMemory(projectRef, { forceFresh = false } = {}) {
   // listing at the same moment; this collapses the duplicates.
   return dedupe(`memory${suffix}`, async () => {
     const [items, projects] = await Promise.all([
-      req(`/memory/${suffix}`),
+      // Memories offers Retry and keeps pending decisions answerable after a failure.
+      req(`/memory/${suffix}`, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS }),
       fetchProjectsShared(),
     ]);
     const list = Array.isArray(items) ? items : [];
@@ -2671,6 +2722,44 @@ export async function deleteSkill(label) {
   return req(`/skills/${encodeURIComponent(label)}`, { method: 'DELETE' });
 }
 
+/* Makes the caller's own version of a Factory built-in under the same name,
+   or with `teamItemId`, of that team library item's skill, whose name is
+   `label`. `form` 'thin' follows what it adapts and lists only the caller's
+   changes, so its `declarative` starts with lib/skillAdaptContract's
+   adaptThinHeader (the server answers 422 otherwise); 'copy' holds the
+   whole text. Answers the caller's new skill.
+   @param {string} label
+   @param {import('./lib/skillsStore').SkillAdaptRequest} body */
+export async function adaptSkill(label, { form, declarative, factoryAgents, factoryRequires, teamItemId }) {
+  return req(`/skills/${encodeURIComponent(label)}/adapt`, {
+    method: 'POST',
+    body: JSON.stringify({ form, declarative, factoryAgents, factoryRequires, teamItemId }),
+  });
+}
+
+/* Drops the caller's adapted skill and brings the built-in back. Answers the
+   restored built-in.
+   @param {string} label */
+export async function resetSkill(label) {
+  return req(`/skills/${encodeURIComponent(label)}/reset`, { method: 'POST' });
+}
+
+/* Keeps the caller's adapted skill as it is after the built-in changed: "Keep
+   mine" on a full copy, "Got it" on a thin one. Answers the skill.
+   @param {string} label */
+export async function keepMySkill(label) {
+  return req(`/skills/${encodeURIComponent(label)}/keep-mine`, { method: 'POST' });
+}
+
+/* The built-in's changes since the caller's full copy started: a unified
+   `diff`, null when that earlier version isn't kept, and the built-in's text
+   now as `current`.
+   @param {string} label
+   @returns {Promise<import('./lib/skillsStore').SkillUpdate>} */
+export async function fetchSkillUpdate(label) {
+  return req(`/skills/${encodeURIComponent(label)}/update`);
+}
+
 // Sweep a staged skill draft (after Save or dismiss). Idempotent server-side —
 // a missing draft is a no-op — so callers can fire-and-forget.
 export async function deleteSkillDraft(projectName, slug) {
@@ -2691,8 +2780,8 @@ export async function disconnectTeamsBot() {
   return req('/teams-connection', { method: 'DELETE' });
 }
 
-export async function fetchDatasources() {
-  const data = await req('/connectors/connections/');
+export async function fetchDatasources({ signal } = {}) {
+  const data = await req('/connectors/connections/', { signal });
   return { connections: Array.isArray(data) ? data : [] };
 }
 
@@ -2810,8 +2899,8 @@ export async function fetchNotionPage(name, page, { signal } = {}) {
 // field still carrying the sentinel resolves server-side against
 // the prior record (the modify merge — see anton-core's
 // `resolve_modify_merge`). Empty string means "explicitly clear".
-export async function fetchSavedConnection(engine, name) {
-  return req(`/connectors/connections/${encodeURIComponent(engine)}/${encodeURIComponent(name)}`);
+export async function fetchSavedConnection(engine, name, { signal } = {}) {
+  return req(`/connectors/connections/${encodeURIComponent(engine)}/${encodeURIComponent(name)}`, { signal });
 }
 
 // Changes an MCP-based connection's read/write/none tool-access mode after

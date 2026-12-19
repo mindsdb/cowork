@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 
 export interface ModalProps {
   open: boolean;
@@ -19,6 +19,11 @@ export interface ModalProps {
   leftOffset?: number;
   /** Dim the dialog under this one when it is opened over another (Base UI draws no nested backdrop by default). */
   backdropWhenNested?: boolean;
+  slotStyles?: { backdrop?: CSSProperties; viewport?: CSSProperties; popup?: CSSProperties };
+  /** Where focus goes when the dialog opens, as Base UI's `Dialog.Popup` takes it. */
+  initialFocus?: boolean | RefObject<HTMLElement | null> | (() => boolean | HTMLElement | null);
+  /** Where focus goes when the dialog closes, as Base UI's `Dialog.Popup` takes it. */
+  finalFocus?: boolean | RefObject<HTMLElement | null> | (() => boolean | HTMLElement | null);
   children?: ReactNode;
 }
 

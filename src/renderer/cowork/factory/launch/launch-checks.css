@@ -1,0 +1,99 @@
+/* The launch checks and refusals under the Start box and on the next-agent ask. */
+.factory-launch-checks {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 400 13px/1.45 var(--font-sans);
+}
+
+.factory-launch-checks__heading {
+  margin: 0 0 4px;
+  font: 600 13px/1.45 var(--font-sans);
+}
+
+/* A refusal note stands alone, outside the list, so it sets the list's font. */
+.factory-launch-checks__check {
+  margin: 0;
+  font: 400 13px/1.45 var(--font-sans);
+}
+
+/* The branch line's rows, as R13-Launch draws them. */
+.factory-launch-checks[data-factory-branch] .factory-launch-checks__check {
+  line-height: 1.5;
+}
+
+.factory-launch-checks__check[data-level='refusal'] {
+  color: var(--danger, var(--ink));
+}
+
+.factory-launch-checks__check[data-level='warning'] {
+  color: var(--warning, var(--ink));
+}
+
+.factory-launch-checks__action {
+  margin-left: 8px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent, inherit);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.factory-launch-checks__error {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  max-height: 160px;
+  overflow: auto;
+  border-radius: var(--r-md, 6px);
+  background: var(--surface-1, var(--surface-0));
+  color: var(--ink);
+  font: 400 12px/1.4 var(--font-mono, ui-monospace, monospace);
+  white-space: pre-wrap;
+}
+
+/* A refusal: D-Refusals' card, with the kind of note above its title and
+   the button for its fix. The red is the board's, not the theme's --danger,
+   which is lighter in Dark. */
+.factory-launch-checks__card {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid rgb(239 68 68 / 0.35);
+  border-radius: var(--card-radius, 12px);
+  background: rgb(239 68 68 / 0.05);
+  color: var(--ink-2, var(--ink));
+  font: 400 13px/1.5 var(--font-sans);
+}
+
+.factory-launch-checks__kicker {
+  margin: 0;
+  color: var(--ink-3, var(--ink));
+  font: 600 11.5px/1.5 var(--font-sans);
+}
+
+.factory-launch-checks__title {
+  margin: 0;
+  color: var(--ink);
+  font: 600 14px/1.5 var(--font-sans);
+}
+
+.factory-launch-checks__body {
+  margin: 0;
+}
+
+/* A card's two buttons, side by side as the board draws them. */
+.factory-launch-checks__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The waits and warnings under a refusal card. */
+.factory-launch-checks__card + .factory-launch-checks {
+  margin-top: 8px;
+}

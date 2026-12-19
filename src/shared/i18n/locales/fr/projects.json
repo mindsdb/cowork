@@ -595,6 +595,7 @@
     },
     "time": {
       "justNow": "à l’instant",
+      "todayAt": "aujourd’hui, {time}",
       "ago": {
         "s": "il y a {value} s",
         "m": "il y a {value} min",
@@ -936,11 +937,16 @@
     "instructionsLabel": "Instructions",
     "savedAs": "Enregistré sous",
     "instructionsPlaceholder": "Expliquez à l’agent comment travailler dans ce projet : conventions du code, préférences de sortie, choses à éviter…",
-    "locationLabel": "Emplacement",
-    "locationHelpChosen": "L’agent travaille sur les fichiers déjà présents dans ce dossier. Cowork y ajoute les dossiers skills/ et .anton/, et la suppression du projet laisse vos fichiers en place.",
+    "locationLabel": "Dossier de travail",
+    "locationHelpChosen": "Les discussions et les agents de ce projet travaillent sur les fichiers de ce dossier, là où ils se trouvent. Cowork y ajoute les dossiers skills/ et .anton/, et la suppression du projet laisse vos fichiers en place. Les agents de Factory travaillent dans des worktrees des dépôts du projet, et dans ce dossier seulement si le projet n’en a aucun.",
     "locationHelpDefault": "Par défaut, Cowork crée un nouveau dossier pour le projet.",
     "changeFolder": "Changer de dossier",
     "useExistingFolder": "Utiliser un dossier existant",
+    "locationRefused": {
+      "location_agent_config": "Cowork ne peut pas utiliser {folder} comme dossier de travail de ce projet. Ce dossier est, contient ou se trouve dans un dossier qui contient les réglages ou les clés de vos agents, comme ~/.ssh ou ~/.claude, et les agents d’un projet modifient les fichiers de son dossier de travail sans demander. Choisissez un autre dossier.",
+      "location_cowork_data": "Cowork ne peut pas utiliser {folder} comme dossier de travail de ce projet. Ce dossier est, contient ou se trouve dans un dossier où Cowork conserve ses propres données et clés, comme ~/.anton. Choisissez un autre dossier.",
+      "location_project_folder": "Cowork ne peut pas utiliser {folder} comme dossier de travail de ce projet. Ce dossier est, contient ou se trouve dans le dossier ou un dossier supplémentaire d’un autre projet, et les agents des deux projets modifieraient les mêmes fichiers. Choisissez un autre dossier."
+    },
     "clear": "Effacer",
     "filesLabel": "Fichiers",
     "optional": "(facultatif)",
@@ -950,6 +956,12 @@
     "cancel": "Annuler",
     "creating": "Création…",
     "create": "Créer"
+  },
+  "projectLocation": {
+    "label": "Dossier de travail",
+    "coworkFolder": "Le dossier propre à Cowork",
+    "fixed": "Vous ne pouvez plus modifier ni effacer le dossier de travail une fois le projet créé. Pour utiliser un autre dossier, créez un nouveau projet et déplacez-y les discussions de ce projet avec « Déplacer vers un projet ».",
+    "withHelp": "{help} {fixed}"
   },
   "projectCard": {
     "untitledTask": "Tâche sans titre",

@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ipcRenderer } from 'electron';
 import type { InAppBrowserBridge } from '../shared/browser-contract';
@@ -53,6 +53,22 @@ describe('the in-app browser in the preload', () => {
     } finally {
       delete (process.versions as Record<string, unknown>).electron;
     }
+  });
+});
+
+describe('the home folder in the preload', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['HOME', '/Users/me', 'C:\\Users\\me', '/Users/me'],
+    ['USERPROFILE when HOME is unset, as on Windows', undefined, 'C:\\Users\\me', 'C:\\Users\\me'],
+    ['neither', undefined, undefined, null],
+  ])('reads %s', async (_label, home, userProfile, homeDir) => {
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', userProfile);
+    vi.resetModules();
+    await import('./preload');
+    expect(exposed.current?.homeDir).toBe(homeDir);
   });
 });
 

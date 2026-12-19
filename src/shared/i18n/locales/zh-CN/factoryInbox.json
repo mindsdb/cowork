@@ -1,0 +1,867 @@
+{
+  "lifecycle": {
+    "reviewChecks": "查看关闭检查",
+    "reviewCleanup": "查看清理内容",
+    "closeTitle": "关闭“{title}”？",
+    "dropTitle": "放弃“{title}”？",
+    "closeMany": "{count, plural, other {关闭 # 个工作项？}}",
+    "dropMany": "{count, plural, other {放弃 # 个工作项？}}",
+    "changesTitle": "丢弃本地更改？",
+    "changesHelp": "Factory 会停用受管理的工作树，并将其中的工作文件保存在 retained-worktrees 恢复文件夹中。清理不会更改远程分支。",
+    "stopAgent": "停止 {name}",
+    "keep": "继续运行",
+    "closeAnyway": "仍然关闭",
+    "dropAnyway": "仍然放弃",
+    "discard": "丢弃并继续",
+    "cancel": "取消",
+    "reopen": "重新打开",
+    "undo": "撤销",
+    "closed": "已关闭：{titles}",
+    "markedDone": "已标记为完成：{titles}",
+    "stopUnavailable": "此阶段 {name} 无法写备注，将直接结束。",
+    "dropped": "已放弃：{titles}",
+    "retry": "重试",
+    "changed": "检查结果已更改。请重新确认。",
+    "failure": "无法更新工作项。请检查其当前状态，然后重试。",
+    "todoFailure": "无法更新待办事项。请检查其当前状态，然后重试。",
+    "alreadyDone": "它已完成。",
+    "alreadyDropped": "它已放弃。",
+    "undoExpired": "已无法撤销。",
+    "stale": "Cowork 保存你的更改时，工作项发生了变化。请重试。",
+    "todoStale": "Cowork 保存你的更改时，待办事项发生了变化。请重试。",
+    "stopFailed": "无法停止 {name}。请打开该智能体，然后重试。",
+    "closedRunning": "{count, plural, other {已关闭，仍有 # 个智能体在运行}}",
+    "droppedRunning": "{count, plural, other {已放弃，仍有 # 个智能体在运行}}",
+    "unpushed": "有未推送提交的分支：{branch}",
+    "checkFailed": "Cowork 无法检查所有本地更改。请重试后再继续。",
+    "openCount": "{count, plural, other {还有 # 项待处理}}",
+    "running": "{name} 仍在运行。",
+    "stopHelp": "智能体会先写一条进度备注，然后结束。",
+    "keepHelp": "在智能体结束之前，工作项将保留在“进行中”。",
+    "closeHelp": "关闭后，待处理的请求将被撤回。工作项将移至“已完成”，之后可以重新打开。",
+    "dropHelp": "工作项将被放弃。你可以撤销此操作。",
+    "closeWaits": "Cowork 重新连接后才能关闭。",
+    "dropWaits": "Cowork 重新连接后才能放弃。",
+    "branches": {
+      "title": "{count, plural, other {保留未推送的分支？}}",
+      "closeLead": "{count, plural, other {这些提交仅存在于这台计算机上。关闭后会保留分支并移除其工作树。}}",
+      "dropLead": "{count, plural, other {这些提交仅存在于这台计算机上。放弃后会保留分支并移除其工作树。}}",
+      "commits": "{count, plural, other {# 个 GitHub 上没有的提交}}",
+      "compareFailed": "无法与 GitHub 比较",
+      "unreachable": "Cowork 无法连接到 GitHub。",
+      "fetchFailed": "GitHub 未发送其最新提交。",
+      "filesHeading": "未提交的文件",
+      "discard": "删除…",
+      "closeKeep": "{count, plural, other {关闭并保留分支}}",
+      "dropKeep": "{count, plural, other {放弃并保留分支}}",
+      "deleteTitle": "{count, plural, other {删除未推送的分支？}}",
+      "deletes": "{count, plural, =0 {这将删除 {repo} 中的 {branch}。} other {这将删除 {repo} 中的 {branch} 及其 # 个 GitHub 上没有的提交。}}",
+      "cannotUndo": "此操作无法撤销。",
+      "onlyCopy": "Cowork 无法与 GitHub 比较，因此这些可能是这些提交的唯一副本。",
+      "back": "返回",
+      "delete": "删除"
+    }
+  },
+  "keys": {
+    "title": "键盘快捷键",
+    "anywhere": "Factory 中的任何位置",
+    "reader": "在资料库页面上",
+    "list": "列表中",
+    "item": "工作项页面",
+    "ask": "请求卡片上",
+    "panes": "历史记录、窗格和终端",
+    "destinations": "收件箱、智能体、资料库",
+    "searchAll": "搜索全部内容",
+    "startWork": "开始工作",
+    "capture": "记录待办事项",
+    "captureText": "记录选中的文本",
+    "highlight": "高亮选中的文本",
+    "note": "为选中的文本添加笔记",
+    "togglePanel": "显示或隐藏详细信息",
+    "sendTray": "发送托盘中的笔记",
+    "oldestAsk": "打开最早的请求",
+    "hideSidebar": "隐藏侧栏",
+    "showKeys": "显示这些快捷键",
+    "move": "向下或向上移动",
+    "open": "打开",
+    "selectMoving": "移动时扩展选择",
+    "selectAll": "全选",
+    "searchList": "搜索此列表",
+    "close": "关闭",
+    "drop": "放弃",
+    "remind": "稍后提醒我",
+    "rename": "重命名",
+    "startTodo": "开始处理待办事项",
+    "approve": "批准或继续",
+    "nextButton": "移到下一个按钮",
+    "dismissAsk": "关闭但不答复",
+    "back": "后退",
+    "forward": "前进",
+    "closePane": "关闭拆分视图",
+    "otherPane": "在另一窗格中打开链接",
+    "toggleTerminal": "显示或隐藏终端",
+    "newTerminal": "新建终端标签页",
+    "leaveTerminal": "将焦点移出终端",
+    "click": "点按"
+  },
+  "selection": {
+    "cannotClose": "无法关闭 {titles}。",
+    "cannotMarkDone": "无法将 {titles} 标记为已完成。",
+    "cannotDrop": "无法放弃 {titles}。",
+    "cannotCloseOrDrop": "无法关闭或放弃 {titles}。",
+    "cannotMarkDoneOrDrop": "无法将 {titles} 标记为已完成或放弃。",
+    "cannotRemind": "无法为 {titles} 设置稍后提醒。",
+    "row": "选择{title}",
+    "all": "已选 {selected} 项，共 {total} 项",
+    "count": "已选 {count} 项",
+    "hint": "J 和 K 移动 · ↵ 打开 · ⇧J 移动时扩展选择 · 按住 Shift 点按可选择范围 · ⌘A 全选 · Esc 清除选择",
+    "priority": "优先级",
+    "due": "截止日期",
+    "remind": "稍后提醒我 (Z)",
+    "combine": "合并…",
+    "close": "关闭 (E)",
+    "markDone": "标记为已完成 (E)",
+    "drop": "放弃 (X)",
+    "clear": "清除选择",
+    "apply": "应用",
+    "clearDue": "清除截止日期",
+    "failed": "未能更新以下项目：{titles}",
+    "retry": "重试",
+    "setPriority": "设置优先级",
+    "setDue": "设置截止日期",
+    "noPriority": "无优先级"
+  },
+  "inbox": "收件箱",
+  "sidebar": {
+    "openInSplit": "在拆分视图中打开"
+  },
+  "workItems": "工作项",
+  "groups": {
+    "needsYou": "需要你处理",
+    "inProgress": "进行中",
+    "idle": "空闲",
+    "todos": "待办事项",
+    "done": "已完成",
+    "dropped": "已放弃",
+    "combined": "已合并"
+  },
+  "tabs": {
+    "open": "未完成",
+    "done": "已完成",
+    "dropped": "已放弃或已并入",
+    "all": "全部"
+  },
+  "updates": {
+    "one": "1 条更新 · 显示",
+    "many": "{count} 条更新 · 显示"
+  },
+  "row": {
+    "took": "已完成 · 耗时 {took}",
+    "tookWithEstimate": "已完成 · 耗时 {took}，预计 {estimate}",
+    "waitsOnYou": "等待你处理",
+    "waiting": "已等待 {time}",
+    "running": "已运行 {time}",
+    "idleSince": "自 {day} 起空闲",
+    "added": "{day} 添加",
+    "due": "截止 {date}",
+    "dueToday": "今天",
+    "waitingInTerminal": "已在终端中等待 {time}",
+    "inTerminal": "正在终端中等待",
+    "pr": "PR #{number}",
+    "prs": "{count} 个 PR",
+    "prsLabel": "{count, plural, other {PR {numbers}}}"
+  },
+  "state": {
+    "needsYouFor": "需要你处理 · {time}",
+    "inProgressFor": "进行中 · {time}",
+    "todo": "待办事项",
+    "done": "已完成",
+    "markedDone": "已完成 · 已标记为完成",
+    "dropped": "已放弃",
+    "combined": "已并入"
+  },
+  "time": {
+    "minutes": "{count} 分钟",
+    "hours": "{count, number} 小时",
+    "lessThanHours": "少于 {count, number} 小时",
+    "days": "{count} 天",
+    "hoursMinutes": "{hours} 小时 {minutes} 分钟",
+    "todayAt": "今天 {time}"
+  },
+  "load": {
+    "loading": "正在加载收件箱…",
+    "error": "无法加载收件箱。",
+    "listError": "无法加载你的工作项。",
+    "retry": "重试",
+    "empty": "暂无工作项。",
+    "emptyStart": "按 {shortcut} 开始一个工作项。",
+    "emptyDescription": "在“开始”框中开始工作后，工作项会显示在这里。",
+    "noneInTab": "“{tab}”中没有工作项。",
+    "stale": "正在重新连接… 当前显示上次加载的收件箱",
+    "staleAsOf": "正在重新连接… 当前显示截至 {time} 的收件箱",
+    "listStale": "正在重新连接… 当前显示上次加载的列表。回答将等到 Cowork 重新连接。",
+    "listStaleAsOf": "正在重新连接… 当前显示截至 {time} 的列表。回答将等到 Cowork 重新连接。",
+    "pageStale": "正在重新连接… 回答将等到 Cowork 重新连接。",
+    "pageStaleAsOf": "正在重新连接… 截至 {time}。回答将等到 Cowork 重新连接。",
+    "signedOut": "已退出 Cowork。请登录以查看你的工作项。"
+  },
+  "envNotice": {
+    "title": "Cowork 忽略了 .env 中的一行",
+    "line": "{file} 中的 {name}",
+    "why": "原因",
+    "dismiss": "关闭",
+    "whyText": "Cowork 在启动本地服务器时会自行设置其安全开关，因此写入 .env 的安全开关不会改变它们。Cowork 已照常启动。请从 .env 中删除该行。"
+  },
+  "restoreCard": {
+    "header": "Cowork 于 {time} 意外关闭。{count, plural, other {当时有 # 个智能体处于打开状态。}}",
+    "dismiss": "关闭",
+    "back": "已恢复",
+    "backIdle": "已恢复，空闲",
+    "extraFolder": "无法恢复运行：{folder} 缺失或无法使用。请将它放回原处或从列表中移除，然后选择重试。",
+    "retry": "重试",
+    "projectSettings": "项目设置",
+    "notBack": "{count, plural, other {# 个智能体无法恢复运行}}",
+    "interrupted": "这个步骤尚未完成。要继续吗？",
+    "continue": "继续"
+  },
+  "page": {
+    "details": "详细信息",
+    "missing": "此工作项不在收件箱中。",
+    "renameHint": "按 Enter 保存 · 按 Esc 取消",
+    "title": "工作项标题"
+  },
+  "fields": {
+    "id": "ID",
+    "kind": "类型",
+    "workKind": "工作类型",
+    "project": "项目",
+    "sources": "来源",
+    "repositories": "仓库",
+    "repoFrom": "{repo}（来自 {branch}）",
+    "branch": "分支",
+    "parts": "部分",
+    "partsDone": "{total} 个部分中已完成 {done} 个",
+    "agents": "智能体",
+    "openAsks": "待答复请求",
+    "priority": "优先级",
+    "due": "截止日期",
+    "combinedFrom": "合并自",
+    "mode": "模式",
+    "ultracode": "Ultracode",
+    "capturedFrom": "采集自"
+  },
+  "agents": {
+    "start_work": "规划",
+    "build": "构建",
+    "review": "审查",
+    "debug": "调试",
+    "answer": "回答",
+    "pr_review": "PR 审查",
+    "coordinator": "协调员"
+  },
+  "steps": {
+    "draft": "草稿",
+    "ticket_draft": "工单草稿",
+    "sign_off": "签核",
+    "create_ticket": "创建工单",
+    "plan": "构建计划",
+    "code": "代码",
+    "fix_plan": "修复计划",
+    "push_fixes": "推送修复",
+    "ask_for_reviews": "请求评审",
+    "reproduce": "复现",
+    "find_cause": "查找原因",
+    "plan_fix": "修复计划",
+    "fix": "修复",
+    "verify": "验证",
+    "read_ask": "阅读请求",
+    "review": "评审",
+    "reconcile": "核对",
+    "draft_comments": "起草评论",
+    "post": "发布",
+    "answer": "回答"
+  },
+  "workKinds": {
+    "feature": "功能",
+    "small_fix": "小修复",
+    "debug": "调试",
+    "pr_review": "PR 审查",
+    "pr_fix": "修复我的 PR",
+    "refactor": "重构",
+    "tests": "测试",
+    "docs": "文档",
+    "dependency_update": "依赖项更新",
+    "security": "安全",
+    "ops": "运维",
+    "architecture": "架构",
+    "general": "通用"
+  },
+  "kind": {
+    "pickedByStartWork": "{kind}（由“规划”选择）",
+    "change": "更改",
+    "named": "类型：{kind}",
+    "fixed": "工作类型已无法更改。"
+  },
+  "priority": {
+    "1": "紧急",
+    "2": "高",
+    "3": "中",
+    "4": "低"
+  },
+  "modes": {
+    "manual": "手动",
+    "auto": "自动"
+  },
+  "agentStates": {
+    "starting": "正在启动",
+    "waiting_on_trust": "等待信任",
+    "waiting_on_setup": "等待设置",
+    "waiting_on_approval": "等待批准",
+    "working": "工作中",
+    "needs_you": "需要你处理",
+    "waiting_outside": "在外部等待",
+    "limit_reached": "使用限额",
+    "idle": "空闲",
+    "stopping": "正在停止",
+    "stopped": "已停止",
+    "interrupted": "已中断",
+    "failed": "失败",
+    "done": "已结束"
+  },
+  "partStates": {
+    "proposed": "已提议",
+    "running": "运行中",
+    "done": "已完成",
+    "failed": "失败",
+    "merged": "已合并",
+    "dropped": "已放弃"
+  },
+  "prStates": {
+    "draft": "草稿",
+    "open": "已打开",
+    "merged": "已合并",
+    "closed": "已关闭"
+  },
+  "ciStates": {
+    "pending": "待处理",
+    "passing": "通过",
+    "failing": "失败",
+    "none": "无"
+  },
+  "progress": {
+    "partsFailed": "{count} 个失败",
+    "segment": {
+      "done": "{agent}：已完成",
+      "waiting": "{agent}：等待你处理",
+      "running": "{agent}：运行中",
+      "idle": "{agent}：空闲",
+      "next": "{agent}：下一个"
+    },
+    "barWithStep": "{step}。{states}",
+    "signedOff": "已签核"
+  },
+  "rules": {
+    "itemRules": "{count, plural, other {#}} 条规则",
+    "itemLessons": "{count, plural, other {#}} 条经验",
+    "itemFacts": "{count, plural, other {#}} 条事实",
+    "headingItems": "{agent} 想记住 {items}",
+    "countItems": "{items}待审核",
+    "context": "源自你的输入 · 不阻塞任务",
+    "contextWithFacts": "源自你的输入和它运行的命令 · 不阻塞任务",
+    "contextFacts": "源自它运行的命令 · 不阻塞任务",
+    "memories": "在记忆中编辑规则",
+    "openMemories": "打开记忆",
+    "ended": "{agent} 已结束。你仍可审核这些规则。",
+    "endedWithFacts": "{agent} 已结束。你仍可审核它想记住的内容。",
+    "unchecked": "来自其他智能体的消息会未经核验直接送达这里。",
+    "kind": "规则类型",
+    "text": "规则内容",
+    "factText": "事实内容",
+    "done": "完成",
+    "edit": "编辑",
+    "save": "保存所选项",
+    "drop": "全部丢弃",
+    "saved": "规则已保存。",
+    "savedLesson": "经验已保存。",
+    "savedFact": "事实已保存。",
+    "savedItems": "已保存 {items}。",
+    "undo": "撤销",
+    "undoFailed": "无法撤销此次保存。",
+    "sourceFailed": "无法加载引用的对话轮次。",
+    "turnTitle": "你发送给 {agent}",
+    "agent": "此智能体",
+    "always": "始终",
+    "never": "禁止",
+    "when": "当…时",
+    "profile": "个人资料",
+    "lessons": "经验",
+    "global": "所有项目",
+    "project": "此项目",
+    "repository": "仓库 · {name}",
+    "fromCommand": "来自智能体运行的命令：",
+    "commandNotRecorded": "未记录命令",
+    "replaces": "替换：{text}",
+    "anton": "由 Anton 学到",
+    "answerFailed": "无法应用你的决定。请重试。",
+    "reach": "新的 Claude、Codex 和 Anton 智能体将遵循这条指示。",
+    "tooLong": "请将规则缩短至 2,048 个字符以内。",
+    "tooLongFact": "请将事实缩短至 2,048 个字符以内。",
+    "memoryOff": "记忆已关闭。请在设置中开启记忆以保存这条规则。",
+    "slotChanged": "已保存的记忆发生了变化。请先在记忆页面查看，然后重试。",
+    "slotUnreadable": "无法读取记忆文件。请检查文件后重试。",
+    "factsFull": "这些事实已超出智能体能读取的范围。请在记忆中移除一条事实，或缩短你的编辑。",
+    "publishFailed": "无法写入记忆文件。请检查写入权限后重试。",
+    "publishPending": "你的决定正在等待写入记忆。请重试以完成保存。",
+    "replacementChanged": "你要替换的规则已更改。请重新检查卡片后再保存。",
+    "readOnlyScope": "新智能体只能读取保存在本项目中的经验。请取消选择全局经验以继续。"
+  },
+  "memoryChange": {
+    "pending": "另一项记忆更改正在保存。请在保存完成后重试。",
+    "retryRevert": "重试还原",
+    "title": {
+      "rules": "你的规则在 Cowork 外部被更改",
+      "lessons": "你的经验在 Cowork 外部被更改",
+      "profile": "你的个人资料在 Cowork 外部被更改"
+    },
+    "repositoryTitle": "关于 {name} 的事实在 Cowork 外部被更改",
+    "slot": {
+      "rules": "规则",
+      "lessons": "经验",
+      "profile": "个人资料"
+    },
+    "standardTitle": {
+      "coding": "你的编码规范在 Cowork 外部被更改",
+      "writing": "你的写作风格在 Cowork 外部被更改",
+      "review": "你的审查规则在 Cowork 外部被更改"
+    },
+    "standard": {
+      "coding": "编码规范",
+      "writing": "写作风格",
+      "review": "审查规则"
+    },
+    "writer": "此 Mac 上的一个程序",
+    "message": {
+      "project": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}此项目的{slot}。你可以保留更改，也可以恢复到上一版本。",
+      "global": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}你的全局{slot}。你可以保留更改，也可以恢复到上一版本。",
+      "managed": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}受管理的{slot}。保留更改即可将其记录在 Cowork 中。",
+      "standards": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}你的{slot}。你可以保留更改，也可以恢复到上一版本。",
+      "repository": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}智能体对此仓库学到的内容。你可以保留更改，也可以恢复到上一版本。"
+    },
+    "see": "查看更改",
+    "hide": "隐藏更改",
+    "revert": "还原",
+    "keep": "保留",
+    "noDifferences": "此版本与用于比较的版本相同。",
+    "initialSnapshot": "与初始快照对比。",
+    "removed": "文件已被删除。",
+    "revertReached": "还原已更改该文件。请重试还原以完成操作。",
+    "changed": "文件再次发生更改。请先查看最新更改再作答。",
+    "failed": "无法保存答复。请重试。"
+  },
+  "workItemPage": {
+    "views": "工作项视图",
+    "overview": "概览",
+    "rightHalf": "智能体、调查结果和详细信息",
+    "waits": "等待你的事项",
+    "findingsFailed": "无法加载此工作项的调查结果。",
+    "descriptionFailed": "无法加载描述的历史记录。",
+    "loadError": "无法加载此工作项。",
+    "activityFailed": "无法加载此工作项的动态。",
+    "detailsSummary": "ID、来源、仓库、部分",
+    "standing": {
+      "todo": "待办"
+    },
+    "cards": {
+      "description": "描述",
+      "findings": "调查结果",
+      "properties": "属性",
+      "steps": "步骤",
+      "cost": "时间和成本"
+    },
+    "findings": {
+      "list": "页面，最新的在前",
+      "rowBy": "{title}，{agent} 撰写，{date}",
+      "row": "{title}，{date}",
+      "count": "{count, plural, other {# 个页面}}"
+    },
+    "properties": {
+      "due": "截止",
+      "pr": "PR",
+      "ticket": "工单",
+      "created": "创建",
+      "noneYet": "暂无",
+      "prLine": "#{number} · {state} · CI {ci}",
+      "createdBy": "{day}，由你创建",
+      "createdByAgent": "{day}，由 {agent} 创建"
+    },
+    "steps": {
+      "none": "暂无步骤。",
+      "done": "已完成",
+      "notStarted": "未开始",
+      "waitsOnYou": "等你处理",
+      "waitsOnYouStep": "{step} · 等你处理",
+      "current": "进行中"
+    },
+    "cost": {
+      "work": "工作",
+      "cost": "成本",
+      "soFar": "迄今 {cost}",
+      "unavailable": "无法获取成本",
+      "toNow": "{from} 至今",
+      "span": "{from} 至 {to}",
+      "share": "{share}%"
+    },
+    "activity": {
+      "title": "活动",
+      "seeAll": "查看全部",
+      "filters": "显示",
+      "filter": {
+        "all": "全部",
+        "asks": "请求",
+        "agents": "智能体",
+        "findings": "调查结果",
+        "comments": "评论",
+        "description": "描述"
+      },
+      "today": "今天",
+      "empty": "这里还没有内容。",
+      "ago": "{time}前",
+      "anAgent": "某个智能体",
+      "started": "{agent} 已开始",
+      "finished": "{agent} 已完成",
+      "stopped": "{agent} 已停止",
+      "youStopped": "你停止了 {agent}",
+      "youStoppedAnAgent": "你停止了某个智能体",
+      "endedWithoutHandoff": "{agent} 已结束，未进行交接",
+      "wrote": "{agent} 写了 {title}",
+      "description": "{agent} 为描述添加了备注",
+      "commented": "你评论了 {title}",
+      "commentedOnDescription": "你评论了描述",
+      "commentedOnPage": "你评论了一个页面",
+      "youCommented": "你发表了评论",
+      "created": "你创建了此工作项",
+      "createdBy": "{agent} 创建了此工作项",
+      "ask": {
+        "planReview": "{agent} 请你批准其计划",
+        "signOff": "{agent} 请求你的最终确认",
+        "nextAgent": "{agent} 请你启动下一个智能体",
+        "question": "{agent} 向你提问",
+        "permission": "{agent} 请求你的许可",
+        "reachesPeople": "{agent} 在联系他人之前征求你的同意",
+        "draftPr": "{agent} 请求推送 {head} 并在 {repo} 上创建草稿 PR",
+        "repositoryAdd": "{agent} 请求添加 {name}",
+        "sessionClose": "{agent} 请求结束",
+        "other": "{agent} 向你询问"
+      }
+    },
+    "description": {
+      "addedBy": "{agent}，{time}：",
+      "none": "还没有描述。"
+    },
+    "controls": {
+      "notOpen": "此工作项不在进行中。",
+      "gone": "此工作项已不存在。"
+    },
+    "start": {
+      "label": "下一个智能体",
+      "lineSignedOffPr": "{agent} 已创建 PR #{number}，你已签核。准备好后启动 {next}。",
+      "lineSignedOff": "{agent} 已签核。准备好后启动 {next}。",
+      "linePr": "{agent} 已创建 PR #{number}。准备好后启动 {next}。",
+      "line": "准备好后启动 {next}。",
+      "lineAgain": "准备好后再次运行 {agent}。",
+      "button": "启动{agent}",
+      "failed": "无法启动 {agent}。",
+      "notNext": "{agent} 不是此工作项的下一个智能体。",
+      "redoUnavailable": "{agent} 无法再次运行：其上次会话的记录已被删除。",
+      "goPending": "{agent} 已在启动中。",
+      "running": "{agent} 仍在运行。",
+      "signOffRequired": "请先签核 {first} 的草稿，再启动 {agent}。",
+      "linearTicketDue": "{agent} 正在等待 Linear 工单。请在 {first} 的标签页或聊天中让它重新显示工单，或再次运行 {first}。",
+      "draftPrDue": "{agent} 正在先创建草稿 PR。",
+      "refused": "Cowork 未启动 {agent}。"
+    },
+    "close": {
+      "label": "最后一个智能体",
+      "signedOff": "{agent} 已签核。",
+      "ended": "{agent} 已结束。",
+      "line": "准备好后关闭工作项。"
+    },
+    "signOff": {
+      "failed": "无法打开 {agent} 的签核。",
+      "signedOff": "{agent} 已签核。",
+      "notCurrent": "{agent} 不是此工作项的当前智能体。",
+      "noStep": "{agent} 没有签核步骤。",
+      "nextStarting": "{agent} 之后的智能体已在启动中。"
+    },
+    "draft": {
+      "title": "还没有智能体。",
+      "description": "点击开始后，会先显示 {agent} 的选择。",
+      "starting": "{agent} 正在启动。",
+      "none": "Cowork 找不到此工作项的首次启动。",
+      "failed": "无法打开 {agent} 的选择。"
+    },
+    "more": {
+      "label": "此工作项的更多操作",
+      "tooltip": "更多",
+      "combine": "合并到另一个工作项…",
+      "versions": "页面版本",
+      "endStage": "结束 {agent}"
+    },
+    "account": {
+      "line": "{repo} 没有 GitHub 连接。",
+      "pick": "在项目设置中选择一个"
+    },
+    "mode": {
+      "autoNote": "自动模式只回答从现在起打开的内容，且仅在 MindsHub 上运行。使用你自己的登录或密钥时，它仍会等你。只有当提案和工作类型对应的设置行都选择了 MindsHub 上的运行环境时，自动模式才会启动下一个智能体。如果该行不可用，则采用默认设置。对于在 MindsHub 上运行的智能体，自动模式仍可批准计划、确认工作并用建议选项回答问题。"
+    },
+    "startCard": {
+      "kind": "类型",
+      "start": "开始工作",
+      "failed": "无法启动“规划”。请重试。",
+      "kindChanged": "工作类型已改为{kind}，因此未启动任何内容。请检查所选项，然后点击“开始工作”。",
+      "kindCleared": "工作类型已清除，因此未启动任何内容。请检查所选项，然后点击“开始工作”。",
+      "noReopen": "卡片未按新的工作类型重新打开，因此未启动任何内容。请重试。",
+      "repositories": {
+        "label": "仓库",
+        "chips": "此工作项的仓库",
+        "remove": "移除 {name}",
+        "add": "添加",
+        "others": "项目的其他仓库",
+        "search": "搜索仓库…",
+        "more": "{count, plural, other {+ 另外 # 个仓库}}",
+        "count": "{count}/{total}",
+        "picked": "{count}/{total} · 由协调员{from, select, ticket {根据工单} start_text {根据你的开始文本} other {根据项目上下文}}选择",
+        "mixed": "{count}/{total} · {picked} 个由协调员{from, select, ticket {根据工单} start_text {根据你的开始文本} other {根据项目上下文}}选择，{yours} 个由你选择",
+        "fixed": "{agent} 已在准备这些仓库的文件夹，因此现在无法更改。",
+        "failed": "Cowork 无法保存仓库。请重试。",
+        "noReopen": "卡片没有以新仓库重新打开，因此没有启动任何内容。请重试。"
+      }
+    },
+    "planLine": {
+      "approved": "{agent} 还没有收到你对计划的批准。",
+      "keepPlanning": "{agent} 还没有收到你的继续规划。"
+    },
+    "session": {
+      "none": "还没有会话。"
+    },
+    "messages": {
+      "none": "还没有会话，因此没有消息。"
+    }
+  },
+  "todoPage": {
+    "markDone": "标记为已完成",
+    "markDoneWaits": "Cowork 重新连接后才能标记为已完成。",
+    "meta": "待办事项 · {project} · {day} 添加",
+    "startWork": "开始工作",
+    "more": "更多操作",
+    "note": "笔记",
+    "comments": "评论",
+    "commentsCount": "评论 {count}",
+    "addComment": "添加评论",
+    "commentFailed": "无法添加评论。你的文字仍保留在这里。",
+    "commentsFailed": "无法加载评论。",
+    "hint": "待办事项不会运行智能体。点击“开始工作”会打开已填入此笔记的“开始”框，你在那里选择工作类型。",
+    "loadError": "无法加载此待办事项。",
+    "missing": "此待办事项不在收件箱中。",
+    "stale": "正在重新连接… 当前显示上次加载的待办事项",
+    "staleAsOf": "正在重新连接… 截至 {time}",
+    "source": {
+      "key": "用 C 采集，{day}",
+      "from": "采集自 {source}，{day}",
+      "fromLine": "采集自 {source} 第 {line} 行，{day}",
+      "chat": "采集自 {source} 的聊天，{day}",
+      "aPage": "资料库页面",
+      "anAgent": "智能体"
+    },
+    "suggestion": {
+      "by": "{coordinator} 的建议：",
+      "depths": {
+        "lean": "精简",
+        "thorough": "全面"
+      }
+    },
+    "hintSuggested": "待办事项不会运行智能体。点击“开始工作”会打开已填入此笔记和 {coordinator} 建议选项的“开始”框。"
+  },
+  "filters": {
+    "kind": {
+      "label": "类型"
+    },
+    "step": {
+      "label": "步骤"
+    },
+    "project": {
+      "label": "项目"
+    },
+    "priority": {
+      "label": "优先级"
+    },
+    "due": {
+      "label": "截止",
+      "overdue": "已逾期",
+      "today": "今天",
+      "thisWeek": "本周",
+      "none": "无截止日期"
+    },
+    "hasPr": {
+      "label": "有 PR"
+    },
+    "rules": {
+      "label": "待审核规则"
+    },
+    "clear": "清除筛选",
+    "noMatch": "没有符合这些筛选条件的工作项。",
+    "hidden": "{count, plural, other {# 个工作项被筛选隐藏}}"
+  },
+  "calendar": {
+    "previousMonth": "上个月",
+    "nextMonth": "下个月"
+  },
+  "changes": {
+    "label": "协调员提议的更改",
+    "appliedLabel": "已应用的更改",
+    "heading": "计划 · 等你处理",
+    "applied": "已应用 {total} 项中的 {applied} 项",
+    "dismiss": "忽略",
+    "apply": "应用所选项",
+    "ended": "协调员已结束。你仍可应用这些更改。",
+    "changed": "在你查看之后，协调员又添加了一项更改。请检查列表，然后重新应用。",
+    "skipped": "已跳过",
+    "appliedJustNow": "刚刚应用",
+    "appliedAgo": "{time}前应用",
+    "undo": "撤销",
+    "undoLabel": "撤销：{change}",
+    "undoFailed": "无法撤销。请重试。",
+    "undoRefused": "无法撤销。",
+    "propose": {
+      "set_priority": "{priority, select, urgent {将 {title} 设为紧急} high {将 {title} 设为高优先级} medium {将 {title} 设为中优先级} low {将 {title} 设为低优先级} other {清除 {title} 的优先级}}",
+      "set_kind": "将 {title} 改为 {kind}",
+      "combine": "将 {title} 合并到 {target}",
+      "split": "{count, plural, other {将 {title} 拆分为 # 个部分}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {已将 {title} 设为紧急} high {已将 {title} 设为高优先级} medium {已将 {title} 设为中优先级} low {已将 {title} 设为低优先级} other {已清除 {title} 的优先级}}",
+      "set_kind": "已将 {title} 改为 {kind}",
+      "combine": "已将 {title} 合并到 {target}",
+      "split": "{count, plural, other {已将 {title} 拆分为 # 个部分}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {无法将 {title} 设为紧急} high {无法将 {title} 设为高优先级} medium {无法将 {title} 设为中优先级} low {无法将 {title} 设为低优先级} other {无法清除 {title} 的优先级}}",
+      "set_kind": "无法将 {title} 改为 {kind}",
+      "combine": "无法将 {title} 合并到 {target}",
+      "split": "{count, plural, other {无法将 {title} 拆分为 # 个部分}}"
+    },
+    "effect": {
+      "top": "它会移到{group}的顶部。",
+      "up": "它会在{group}中上移。",
+      "down": "它会在{group}中下移。",
+      "same": "它在{group}中的位置不变。",
+      "set_kind": "它之后的智能体将遵循 {kind} 流程。",
+      "combine": "它的笔记、智能体和 PR 会一并移过去。",
+      "split": "{count, plural, other {构建会将它规划为最多 # 个部分。}}"
+    },
+    "refusals": {
+      "combine_unavailable": "合并功能暂不可用。",
+      "split_unavailable": "拆分功能暂不可用。",
+      "unknown": "Cowork 无法应用此更改。"
+    },
+    "receiptLabel": "协调员的更改",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {协调员已将此项设为紧急} high {协调员已将此项设为高优先级} medium {协调员已将此项设为中优先级} low {协调员已将此项设为低优先级} other {协调员已清除此项的优先级}}",
+      "set_kind": "协调员已将此项改为 {kind}"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {刚刚已撤销。} other {{time}前已撤销。}}{priority, select, urgent {它又是紧急了。} high {它又是高优先级了。} medium {它又是中优先级了。} low {它又是低优先级了。} other {它又没有优先级了。}}",
+      "set_kind": "{ago, select, now {刚刚已撤销。} other {{time}前已撤销。}}它又是 {kind} 了。",
+      "no_kind": "{ago, select, now {刚刚已撤销。} other {{time}前已撤销。}}它又没有类型了。"
+    }
+  },
+  "newLine": {
+    "label": "新",
+    "ask": {
+      "permission": {
+        "command": "{agent} 请求运行 {target}",
+        "file_write": "{agent} 请求编辑 {target}",
+        "network": "{agent} 请求访问 {target}",
+        "tool": "{agent} 请求使用 {target}"
+      },
+      "question": "{agent} 向你提了一个问题",
+      "plan_review": "{agent} 的计划已准备好",
+      "next_agent": "{agent} 已完成。接下来是 {other_agent}。",
+      "next_agent_final": "{agent} 已完成",
+      "next_agent_ended": "{agent} 已结束，未进行交接",
+      "next_agent_sent_back": "{agent} 正在修改",
+      "sign_off": "{agent} 请求你的批准",
+      "reaches_people": "{agent} 请求：{target}",
+      "draft_pr": "{agent} 请求推送 {target} 并在 {repo} 上创建草稿 PR",
+      "linear_ticket": "{agent} 请求为此工作项创建 Linear 工单",
+      "linear_sub_issues": "{agent} 请求在 Linear 中创建 {target} 的子议题",
+      "linear_update": "{agent} 请求在 Linear 中更新 {target}"
+    },
+    "trust_pending": "请在 {agent} 的终端中回应信任提示",
+    "setup_pending": "请在 {agent} 的终端中完成 Claude Code 的设置",
+    "waiting": "{agent} 正在等你",
+    "report": {
+      "findings": "新发现：{summary}",
+      "plan": "新计划：{summary}",
+      "answer": "新回答：{summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} 已打开",
+      "merged": "PR #{number} 已合并",
+      "closed": "PR #{number} 已关闭"
+    },
+    "ci": {
+      "failing": "CI 失败：{checks}",
+      "passing_again": "CI 已重新通过"
+    },
+    "part": {
+      "done": "部分 {part} 已完成",
+      "failed": "部分 {part} 失败"
+    },
+    "failed": "{agent} 失败了",
+    "interrupted": "{agent} 被中断了",
+    "resume_needed": "{agent} 可以继续，请打开它的标签页",
+    "mail": {
+      "stopped": "{agent}：{count, plural, other {# 条消息已暂存，等待其继续}}",
+      "loop_stopped": "{agent} 和 {other_agent} 连续互发了 {count, plural, other {# 次}}消息，因此它们的消息已停止",
+      "permission_class": "{agent}：{count, plural, other {# 条消息已暂存}} · 一条规则阻止了唤醒"
+    },
+    "notes_answered": "{agent} 回复了你的笔记",
+    "reminder_due": "你的提醒时间到了",
+    "unnamed": {
+      "permission": "{agent} 请求权限",
+      "reachesPeople": "{agent} 请求联系其他人",
+      "findings": "新发现",
+      "plan": "新计划",
+      "answer": "新回答",
+      "ciFailing": "CI 失败",
+      "trustPending": "请在智能体的终端中回应信任提示",
+      "setupPending": "请在智能体的终端中完成 Claude Code 的设置",
+      "loopStopped": "{agent} 和另一个智能体连续互发了 {count, plural, other {# 次}}消息，因此它们的消息已停止"
+    }
+  },
+  "reminder": {
+    "today": "今天 {time}",
+    "tomorrow": "明天 {time}",
+    "chip": "稍后提醒 · {time}",
+    "clear": "清除提醒",
+    "failed": "无法设置提醒，请重试。",
+    "clearFailed": "无法清除提醒，请重试。",
+    "closed": "无法设置提醒：{count, plural, other {{titles} 已关闭}}。",
+    "outOfRange": "无法设置提醒：请选择从现在起一年内的时间。"
+  },
+  "stageRow": {
+    "label": "阶段",
+    "asks": "{stage} 提问：",
+    "answer": "回答",
+    "answersLabel": "{stage} 的问题",
+    "stepsOf": "{stage} 的步骤",
+    "doneSteps": "{count, plural, other {# 个步骤}}",
+    "doneStepsLabel": "{count, plural, other {已完成 # 个步骤}}",
+    "openAsk": "{step} 需要你处理。打开回答。",
+    "openSignOff": "{step} 需要你处理。前往签核。"
+  },
+  "session": {
+    "label": "{agent} 的会话"
+  }
+}

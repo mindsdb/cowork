@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { CHANNELS } from './channels';
 
 // app-identity.ts runs its logic as a MODULE-LOAD side effect (it calls
@@ -49,6 +49,48 @@ describe('app-identity — per-channel app name (userData isolation)', () => {
       );
     },
   );
+});
+
+// A named dev run (`make dev RUN=<name>`) gets its own app name, so its own
+// userData folder and single-instance lock; a malformed one stops the app here.
+describe('app-identity — named dev runs', () => {
+  beforeEach(() => {
+    appMock.setName.mockClear();
+    startCrashReporterMock.mockClear();
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function stubRun(name: string, port = '26867'): void {
+    vi.stubEnv('COWORK_DEV_RUN', name);
+    vi.stubEnv('COWORK_SERVER_PORT', port);
+    vi.stubEnv('COWORK_DEV_HOME', `/Users/dev/.cowork-factory-${name}`);
+  }
+
+  it('a plain dev run keeps "MindsHub Cowork (Dev)"', async () => {
+    vi.stubEnv('COWORK_DEV_RUN', '');
+    await loadForKind('dev');
+    expect(appMock.setName).toHaveBeenCalledExactlyOnceWith('MindsHub Cowork (Dev)');
+  });
+
+  it('a named dev run sets "MindsHub Cowork (Dev <name>)"', async () => {
+    stubRun('devruns');
+    await loadForKind('dev');
+    expect(appMock.setName).toHaveBeenCalledExactlyOnceWith('MindsHub Cowork (Dev devruns)');
+  });
+
+  it('prod ignores a run name', async () => {
+    stubRun('devruns');
+    await loadForKind('prod');
+    expect(appMock.setName).not.toHaveBeenCalled();
+  });
+
+  it('a malformed named run throws before the app name is set', async () => {
+    stubRun('devruns', '26866');
+    await expect(loadForKind('dev')).rejects.toThrow(/needs its own COWORK_SERVER_PORT/);
+    expect(appMock.setName).not.toHaveBeenCalled();
+  });
 });
 
 describe('app-identity — a dev home keeps its own Electron data', () => {

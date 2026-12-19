@@ -1,0 +1,40 @@
+{
+  "view": {
+    "back": "Paramètres du projet",
+    "kind": "Compétence",
+    "source": "{skill} · de la bibliothèque de compétences",
+    "readOnly": "Lecture seule ici. Modifiez-la dans la bibliothèque de compétences de Cowork, où se trouvent ses versions.",
+    "edit": "Modifier dans la bibliothèque de compétences",
+    "whatItDoes": "Ce qu'il fait",
+    "noInstructions": "Cette compétence n’a pas d’instructions.",
+    "loading": "Chargement de la compétence…",
+    "notFound": "La bibliothèque de compétences n’a aucune compétence nommée {skill}.",
+    "loadFailed": "Impossible de charger la bibliothèque de compétences.",
+    "retry": "Réessayer",
+    "adaptNote": "Intégrée. Adaptez-la pour créer votre propre version sous le même nom.",
+    "adapt": "Adapter"
+  },
+  "skillLayers": {
+    "teamReadOnly": "Lecture seule ici. Votre équipe la modifie dans le dépôt {source}.",
+    "teamLoadFailed": "Impossible de lire {skill} depuis {source}."
+  },
+  "dependencies": {
+    "roleLayer": "{agent} utilise {skill} ({layer}).",
+    "missing": "Une compétence requise manque : {name}",
+    "cycle": "Une compétence dépend d’elle-même",
+    "missingBody": "{agent} a besoin de {name}, qui manque dans la bibliothèque de ce projet. Le démarrage reste désactivé.",
+    "cycleBody": "{chain}. Corrigez l’une de ces compétences dans la bibliothèque, puis réessayez.",
+    "openLibrary": "Ouvrir la bibliothèque de compétences",
+    "checkFailed": "Impossible de vérifier les compétences pour ce démarrage",
+    "skill_disabled": "{parent} : {name} est désactivée dans ce projet.",
+    "skill_depth": "{parent} : {name} se trouve à plus de quatre niveaux et ne sera pas chargée.",
+    "skill_entry_budget": "L’entrée de catalogue de {name} dépasse 1 536 caractères. L’environnement peut raccourcir sa description.",
+    "skill_catalog_budget": "La liste des compétences de {name} dépasse la limite du catalogue. L’environnement peut raccourcir les descriptions.",
+    "pinnedFailed": "Impossible de lire les compétences fixées au démarrage.",
+    "pinned": "Compétences chargées au démarrage",
+    "more": "+ {count} autres",
+    "shared": "partagée, chargée une fois",
+    "tree": "{kind} : compétences chargées",
+    "replacesTeam": "{winner} · remplace celle de l’équipe"
+  }
+}

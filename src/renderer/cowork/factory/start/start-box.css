@@ -1,0 +1,561 @@
+/* The Start box, as the canvas draws it (Main and C-StartBox): the description
+   sits in Cowork's composer frame with the project and the kind under it as
+   unfilled pills, and a foot holds the agent's picks and Start. */
+
+.factory-start__text {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  max-height: 240px;
+  overflow-y: auto;
+  /* Rests at the board's two lines and grows with the text. */
+  field-sizing: content;
+  margin: 0 0 4px;
+  /* The board sets the text flush with the pills under it. */
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+}
+
+.factory-start__text::placeholder {
+  color: var(--ink-4);
+}
+
+/* A card's row of picks, with Start at its right end. */
+.factory-start__picks {
+  display: flex;
+  flex-wrap: nowrap;
+  margin-top: 4px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The frame is the query container for a card's narrow row and for the label
+   of the Start box's foot, both below. */
+.factory-start__frame {
+  container: factory-start / inline-size;
+}
+
+/* A card with no hand-off, such as a first agent's proposal, keeps its picks
+   and Start on one line in a frame whose content box is the board's 654px or
+   wider. A narrower frame wraps the row as a hand-off's card does: the picks
+   wrap as one group, and Start sits at the right of the last line. */
+@container factory-start (width < 654px) {
+  .factory-start__picks {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .factory-start__picks .factory-start__agent-picks {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 6px;
+    min-width: 0;
+  }
+
+  .factory-start__picks .factory-start__go {
+    margin-left: auto;
+  }
+}
+
+.factory-start__picks--wrap {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  /* The query container for the "runs on" label below. */
+  container-type: inline-size;
+}
+
+/* The body's row of the Start box: the context picks, 10px under the text
+   with the text's own 4px margin. It wraps when its picks need more than one
+   line. */
+.factory-start__context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 6px;
+  margin-top: 6px;
+  min-width: 0;
+}
+
+/* The Start box's frame keeps 14px at each side, as the board draws it. A
+   card's frame keeps 12px. */
+.factory-start__frame.factory-start__frame--box {
+  padding-inline: 14px;
+}
+
+/* The Start box's foot: "Runs on", the agent's picks and Start, 12px under
+   the body's row. Its margins take back the frame's padding, so its rule
+   and its fill run from edge to edge of the frame and end in the frame's
+   bottom corners, inside its 1px border. The rule and the fill are those of
+   the action row in a card's Details popup (.factory-ask-details__actions). */
+.factory-start__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 6px;
+  margin: 12px -14px -12px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 calc(var(--r-xl) - 1px) calc(var(--r-xl) - 1px);
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+}
+
+/* The picks wrap as one group, so Start takes a line of its own, at the
+   right, as soon as the picks and Start no longer fit on one. */
+.factory-start__picks--wrap .factory-start__agent-picks,
+.factory-start__foot .factory-start__agent-picks {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 6px;
+  min-width: 0;
+}
+
+.factory-start__picks--wrap .factory-start__go,
+.factory-start__foot .factory-start__go {
+  margin-left: auto;
+}
+
+/* "Build runs on" leads a hand-off's picks, and takes a line of its own in a
+   narrow card, as D-NextMore and R7-Asks draw it. "Runs on" leads the Start
+   box's foot the same way: its query container is the box's frame, whose
+   content box is as wide as the foot's. */
+.factory-start__runs-on {
+  margin-right: 4px;
+  color: var(--ink-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@container (max-width: 480px) {
+  .factory-start__picks--wrap .factory-start__runs-on,
+  .factory-start__foot .factory-start__runs-on {
+    flex-basis: 100%;
+  }
+}
+
+.factory-start__pick-group {
+  /* Its picks sit straight in the row. The fieldset still disables them. */
+  display: contents;
+}
+
+/* A pick keeps its name and Start keeps its size. In a card's row and in its
+   Details popup only the harness pill shortens when the row is too wide, by
+   the rule below. In the Start box no pick shortens. */
+.factory-start__pick-group > * {
+  flex: none;
+}
+
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .harness-menu-trigger {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* "Starts to-do: <title>" with ×, the to-do a Start turns into the work
+   item. It keeps its whole title: one wider than the box wraps inside the
+   pill, which grows taller. × drops the to-do. */
+.factory-start__todo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 3px 4px 3px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.factory-start__todo-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.factory-start__todo-drop {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.factory-start__todo-drop:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.factory-start__todo-drop:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The project picker's wrapper sits straight in the body's row. It keeps the
+   width of its whole name, up to the width of the row. */
+.factory-start__project {
+  display: contents;
+}
+
+.factory-start__project > * {
+  flex: none;
+  max-width: 100%;
+}
+
+.factory-start__spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.factory-start__go {
+  flex: none;
+}
+
+/* In the Start box's foot Start is as tall as the picks beside it, over
+   the small button's 28px. */
+.factory-start__foot .btn.factory-start__go {
+  height: 30px;
+  padding-inline: 12px;
+}
+
+/* Every pick is the board's pill: no fill, a --line-2 border, 30px tall, in
+   the Start box, in the coordinator's composer, on Start work's card on a prepared work item, on the
+   card, in its Details popup's action row, and in a plan's Effort row. */
+:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) .meta-pill,
+:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) [role="combobox"],
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .meta-pill,
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) [role="combobox"] {
+  max-width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  gap: 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) button.meta-pill:hover,
+:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) [role="combobox"]:hover,
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) button.meta-pill:hover,
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) [role="combobox"]:hover {
+  border-color: var(--line-2);
+  background: var(--ghost-hover);
+}
+
+/* On a card, in its Details popup and in a plan's Effort row a pill's label
+   shortens with the pill. In the Start box no pill shortens, so no label
+   does. */
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .meta-pill > span:not(.inline-flex) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The harness pill's "Agents" prefix keeps its width, so a short row cuts only
+   the harness name, the part that tells Claude from Codex. */
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .harness-menu-trigger > span:first-child {
+  flex: none;
+}
+
+:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) .meta-pill > svg,
+:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) .meta-pill > span.inline-flex,
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .meta-pill > svg,
+:is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .meta-pill > span.inline-flex {
+  flex: none;
+}
+
+/* A project name wider than the Start box wraps inside its pill, which grows
+   taller, over the pill's one line and fixed height above. A name that fits
+   keeps one line at the pill's 30px. */
+.factory-start__project .meta-pill {
+  height: auto;
+  min-height: 30px;
+  padding-block: 4px;
+  white-space: normal;
+}
+
+.factory-start__project .meta-pill > span:not(.inline-flex) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+/* A line under Start that names a skill the first agent runs in place of the
+   built-in, in the board's quiet line style. The box's column puts 12px
+   between its parts, so each line pulls up 4px to sit 8px under the part
+   above it, as the board's lines sit. */
+.factory-start__skill-line {
+  margin: -4px 0 0;
+  padding-left: 14px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+/* Starting picks that didn't load, with Retry. */
+.factory-start__picks-failed {
+  margin: 6px 0 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+/* A refused Fix my PR, as the board draws it: 8px under the box, inside the
+   composer's 12px column gap. */
+.factory-start__refusal {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: -4px;
+  padding: 8px 10px;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.08);
+  color: var(--danger-text);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.factory-start__refusal > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.factory-start__refusal + .factory-start__picks-failed {
+  margin-top: 8px;
+}
+
+/* A hand-off's Not now: Cowork's default button at the board's 30px, which
+   sits between the small (28px) and default (32px) sizes. */
+.btn.sm.factory-start__not-now {
+  height: 30px;
+}
+
+/* Try it: the sample card under the Start box. */
+.factory-try {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-top: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.factory-try__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.factory-try__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.factory-try__text b {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.factory-try__text p {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.factory-try__folder {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.factory-try__ok {
+  display: inline-flex;
+  margin-right: 6px;
+  color: var(--ok);
+  vertical-align: -2px;
+}
+
+.factory-try__error {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: 8px;
+  background: var(--danger-bg);
+}
+
+.factory-try__error span {
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+.factory-try__error small {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  /* A long path breaks inside itself only when it can't fit on its own line. */
+  overflow-wrap: anywhere;
+}
+
+.factory-try__button {
+  flex: none;
+  align-self: center;
+}
+
+.factory-try__spinner {
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border: 2px solid var(--line-2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: factory-try-spin 0.8s linear infinite;
+}
+
+@keyframes factory-try-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .factory-try__spinner { animation: none; }
+}
+
+/* The sample project's starter examples under the Start box, as Home's
+   sample rows at the box's width. */
+.factory-examples {
+  --composer-max-width: 100%;
+
+  margin-top: 14px;
+}
+
+.factory-examples > b {
+  display: block;
+  padding: 0 4px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Under the title: the project the examples run in, when the box has picked
+   another, and the GitHub account the setup gave the sample project. */
+.factory-examples__project,
+.factory-examples__account {
+  margin: 4px 4px 6px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+/* The status line stays in the page with no height while it is empty. Its
+   text shows as soon as a pick starts, since a set-up updates the sample from
+   GitHub first, which takes a second or more. */
+.factory-examples__wait {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.factory-examples__wait > span {
+  display: block;
+  margin: 6px 4px 0;
+  animation: fadein-up var(--dur-layout) var(--ease-out) both;
+}
+
+/* The line under the box that says the project's coordinator didn't start. */
+/* The box's column puts its own 12px gap above the line, so the line pulls
+   up to start its text 11.5px under the box, as the board draws it. */
+.factory-start__coordinator {
+  margin: -6.5px 0 0;
+  padding-left: 14px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.factory-start__coordinator-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--factory-link-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.factory-start__coordinator-open:hover {
+  text-decoration: underline;
+}
+
+/* The Suggested tag, inside the effort pill between the level and the
+   chevron, while the pick holds the picks a hand-off suggested (StartPicks).
+   Its border comes from the accent token and its text from the Ultracode
+   ink, the boards' #67E8F9 in Normal Dark (parts.css), so each look keeps
+   its own. Its line height is the pill's 1.5, as the boards draw it. */
+.factory-start__suggested {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 4px;
+  color: var(--factory-ultracode-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* The Mode pill's menu (ModePill), as the Mode board draws it: the
+   kind menu's listbox, 340px wide, with each mode's note under its name in
+   11.5px on a 1.4 line in the muted ink. A note wraps inside the menu and
+   never widens it: its containment gives it no width of its own. The check
+   sits by the mode's name, 4px down, rather than centered on both lines. */
+.factory-start__mode-note {
+  display: block;
+  contain: inline-size;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.4;
+  white-space: normal;
+}
+[role="option"]:has(.factory-start__mode-note) {
+  align-items: flex-start;
+}
+[role="option"]:has(.factory-start__mode-note) > :last-child {
+  margin-top: 4px;
+}

@@ -1,0 +1,326 @@
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DRAFT_PR_MISSING, type DraftPrMissing } from '../../../../shared/factory-contract';
+import { changeLocale } from '../../../lib/i18n';
+import { FactoryAskCard } from './FactoryAskCard';
+import { FactoryAskCards } from './FactoryAskCards';
+import type { FactoryAsk } from './types';
+import { askRow, openDetails } from './askRowsTesting';
+import { ask, DRAFT_PR, DRAFT_PR_GRANT, draftPrAsk, minutesAgo } from '../inbox/inboxFixtures';
+
+const onAnswer = vi.fn(async () => {});
+const onOpenTerminal = vi.fn();
+const list = (asks: FactoryAsk[], layout: 'cards' | 'rows' = 'cards', revealedAsk?: FactoryAsk) => <FactoryAskCards asks={asks} layout={layout}
+  revealedAsk={revealedAsk} workItemTitle={() => 'Login flake'} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />;
+const QUESTION = 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?';
+const AGENT_LINE = 'Build finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it.';
+/* The Depends-On line the sidecar adds after a body, when the PR in merge_after is public. */
+const TAIL = '\n\nDepends-On: https://github.com/mindsdb/cowork-server/pull/12';
+/* An element whose whole text reads `text`, line breaks included. */
+const whole = (tag: string, text: string) => (_: string, element: Element | null) => element?.tagName === tag && element.textContent === text;
+/* The body box's paragraphs, which the card sets apart where the body has a blank line. */
+const paragraphsOf = (root: Element) => [...root.querySelectorAll('.factory-ask__pr-body > p')].map(paragraph => paragraph.textContent);
+const BODY_PARAGRAPHS = DRAFT_PR.body.split('\n\n');
+
+afterEach(() => { vi.clearAllMocks(); });
+
+describe('a draft PR card', () => {
+  it('asks to push the branch and open the PR, with its title, its whole body and the agent that asks', () => {
+    render(list([draftPrAsk('draft')]));
+    const card = screen.getByRole('article');
+    const question = screen.getByText(whole('H3', QUESTION));
+    expect(within(question).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+    expect(screen.getByText('Fix the flaky login test')).toBeVisible();
+    expect(card.querySelector('.factory-ask__pr-body')).toBeVisible();
+    expect(paragraphsOf(card)).toEqual(BODY_PARAGRAPHS);
+    expect(screen.getByText(AGENT_LINE)).toBeVisible();
+    expect(screen.queryByText(/^Merges after/)).toBeNull();
+    /* The open card draws no who-line, and nothing folds it. */
+    expect(card.querySelector('.factory-ask__line')).toBeNull();
+    const deny = screen.getByRole('button', { name: 'Deny' });
+    const allow = screen.getByRole('button', { name: 'Allow once' });
+    expect(deny.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(allow).toHaveTextContent('Allow once⌘↵');
+    expect(allow).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    expect(card).toHaveClass('factory-ask--draft-pr');
+  });
+
+  it.each([['review', 'Review'], ['debug', 'Debug']] as const)("names %s as the agent that asks", (agent, name) => {
+    render(list([draftPrAsk('draft', {}, { agent })]));
+    expect(screen.getByText(`${name} finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it.`)).toBeVisible();
+  });
+
+  it('names the PRs that merge first', () => {
+    render(list([draftPrAsk('draft', {}, { merge_after: ['mindsdb/cowork-server#12', 'mindsdb/cowork-server#14'] })]));
+    expect(screen.getByText('Merges after mindsdb/cowork-server#12 and mindsdb/cowork-server#14')).toBeVisible();
+  });
+
+  it('shows no body line for an empty body', () => {
+    const { container } = render(list([draftPrAsk('draft', {}, { body: '' })]));
+    expect(container.querySelector('.factory-ask__pr-body')).toBeNull();
+    expect(screen.getByText(AGENT_LINE)).toBeVisible();
+  });
+
+  it('shows the body as GitHub gets it, with the Depends-On lines the sidecar adds under it', () => {
+    const { container } = render(list([draftPrAsk('draft', {}, { merge_after: ['mindsdb/cowork-server#12'], published_body_tail: TAIL })]));
+    expect(container.querySelectorAll('.factory-ask__pr-body')).toHaveLength(1);
+    expect(paragraphsOf(container)).toEqual([...BODY_PARAGRAPHS, 'Depends-On: https://github.com/mindsdb/cowork-server/pull/12']);
+  });
+
+  it("keeps each paragraph's own line breaks and reads any run of blank lines as one paragraph break", () => {
+    const body = 'First line\nsecond line\n\n\n  \nNext paragraph\n\n```\ncode\n```';
+    const { container } = render(list([draftPrAsk('draft', {}, { body })]));
+    expect(paragraphsOf(container)).toEqual(['First line\nsecond line', 'Next paragraph', '```\ncode\n```']);
+  });
+
+  it('shows only the Depends-On lines as the body when the agent wrote none', () => {
+    const lines = 'Depends-On: https://github.com/mindsdb/cowork-server/pull/12';
+    const { container } = render(list([draftPrAsk('draft', {}, { body: '', merge_after: ['mindsdb/cowork-server#12'], published_body_tail: lines })]));
+    expect(paragraphsOf(container)).toEqual([lines]);
+  });
+
+  /* The tool's own ask carries the same tool grant on every harness. */
+  it.each(['hook', 'mcp'] as const)('draws no box for the tool grant on an ask from %s', source => {
+    const { container } = render(list([draftPrAsk('draft', { source, grant: DRAFT_PR_GRANT })]));
+    expect(screen.getByText(whole('H3', QUESTION))).toBeVisible();
+    expect(paragraphsOf(container)).toEqual(BODY_PARAGRAPHS);
+    expect(screen.getByText(AGENT_LINE)).toBeVisible();
+    expect(container.querySelector('.code-decision-tray__detail')).toBeNull();
+    expect(screen.queryByText('mcp__cowork__pr_create_draft')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeVisible();
+  });
+
+  it("shows the tool call's deadline and what happens when it runs out", () => {
+    render(list([draftPrAsk('draft', { expires_at: new Date(Date.now() + 8 * 60_000).toISOString(), expiry_effect: 'no_answer' })]));
+    expect(screen.getByText(/^Time left: \d+ min$/)).toBeVisible();
+    expect(screen.getByText('When time runs out, the waiting tool receives no answer.')).toBeVisible();
+  });
+
+  it.each([
+    ['Allow once', { decision: 'allow_once' }],
+    ['Deny', { decision: 'deny' }],
+  ] as const)('sends only the decision from %s, with no rule and no note', async (button, body) => {
+    render(list([draftPrAsk('draft')]));
+    await userEvent.click(screen.getByRole('button', { name: button }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('draft', body);
+  });
+
+  it('allows once on ⌘↵, and Esc leaves the card and its PR showing', async () => {
+    render(list([draftPrAsk('draft')]));
+    screen.getByRole('article').focus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('article').querySelector('.factory-ask__pr-body')).toBeVisible();
+    expect(paragraphsOf(screen.getByRole('article'))).toEqual(BODY_PARAGRAPHS);
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeVisible();
+    await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('draft', { decision: 'allow_once' });
+  });
+
+  it.each([
+    /* The Terminal's allow only lets the call reach the tool, which then
+       takes the ask over and waits for Allow once on this card. */
+    ['answerable only in its tab', { answerable_in: ['tab'] as FactoryAsk['answerable_in'] },
+      'Build · Let the call through in its Terminal; nothing reaches GitHub until you Allow once here.'],
+    ['secret', { secret: true }, 'Build · Answer in its terminal'],
+  ])('shows no buttons when it is %s', (_label, fields, line) => {
+    render(list([draftPrAsk('draft', fields)]));
+    expect(screen.getByText(whole('H3', QUESTION))).toBeVisible();
+    expect(screen.getByText(line)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Deny' })).toBeNull();
+  });
+
+  it("offers the agent's Terminal when only its tab can answer", async () => {
+    render(list([draftPrAsk('draft', { answerable_in: ['tab'], session_id: 'b1' })]));
+    await userEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
+    expect(onOpenTerminal).toHaveBeenCalledExactlyOnceWith('b1', 'p1');
+  });
+
+  it('stays a whole card where the other open asks are rows', () => {
+    const { container } = render(list([draftPrAsk('draft'), draftPrAsk('other', { kind: 'permission', draft_pr: undefined, summary: 'Run npm test?',
+      grant: { type: 'command', command: 'npm test', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } })], 'rows'));
+    expect(container.querySelector('.factory-ask__pr-body')).toBeVisible();
+    expect(paragraphsOf(container)).toEqual(BODY_PARAGRAPHS);
+    expect(screen.getByText(AGENT_LINE)).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'Allow once' })).toHaveLength(2);
+    /* The permission is the rows' one row; the draft PR card stands above them. */
+    const rows = screen.getByRole('region', { name: '1 waiting on you' });
+    expect(rows).toBeVisible();
+    const [card] = screen.getAllByRole('article');
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(card.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  /* The sidecar holds the draft PR ask's answers behind its agent's earlier
+     ask, so the card's buttons point at the line that says why, and the line
+     links to that ask as a card or as a row. */
+  it("links to its agent's earlier ask while that ask holds it, and its buttons point at that line", async () => {
+    const EARLIER = 'Answer Build’s earlier ask first.';
+    const permission = ask('permission', { session_id: 'b1', opened_at: minutesAgo(3),
+      grant: { type: 'command', command: 'npm test', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } });
+    const queued = draftPrAsk('draft', { session_id: 'b1', opened_at: minutesAgo(1), queue_blocked: true, queue_blocked_by: 'permission' });
+    const holder = () => document.querySelector('[data-factory-ask="permission"]');
+    const draftCard = () => document.querySelector<HTMLElement>('[data-factory-ask="draft"]')!;
+    const { rerender } = render(list([permission, queued]));
+    for (const name of ['Allow once', 'Deny']) {
+      const button = within(draftCard()).getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(EARLIER);
+    }
+    await userEvent.click(within(draftCard()).getByRole('button', { name: EARLIER }));
+    expect(holder()).toHaveFocus();
+    rerender(list([permission, queued], 'rows'));
+    await userEvent.click(within(draftCard()).getByRole('button', { name: EARLIER }));
+    expect(holder()).toHaveFocus();
+    expect(holder()).toBe(askRow(/npm test/));
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it("puts the notification's draft PR card first, ahead of the rows, though it is the older one", () => {
+    const older = draftPrAsk('older', { opened_at: minutesAgo(10) }, { repo: 'mindsdb/cowork-server', head: 'jdoe/ENG-123-server' });
+    const newer = draftPrAsk('newer', { opened_at: minutesAgo(1) });
+    const permission = ask('permission', { grant: { type: 'command', command: 'npm test', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } });
+    const questions = () => screen.getAllByRole('article').map(card => card.querySelector('h3')?.textContent);
+    const olderQuestion = 'Push jdoe/ENG-123-server and open a draft PR on mindsdb/cowork-server into staging?';
+    const { rerender } = render(list([older, permission, newer], 'rows'));
+    expect(questions()).toEqual([QUESTION, olderQuestion]);
+    rerender(list([older, permission, newer], 'rows', older));
+    expect(questions()).toEqual([olderQuestion, QUESTION]);
+    const rows = screen.getByRole('region', { name: '1 waiting on you' });
+    for (const card of screen.getAllByRole('article')) {
+      expect(card.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it("keeps a row's open Details and its typed answer while a draft PR card comes and goes", async () => {
+    const question = ask('page', {
+      kind: 'question', session_id: 'build-1', work_item_id: 'wi_1', answerable_in: ['inbox'], summary: 'Ship both together?',
+      questions: [{ text: 'Ship both together?', options: [], multi_select: false, is_other: true }], page_id: 'pg_plan', line: 9, item_key: 'q1',
+      page_title: 'Release plan',
+    });
+    const { rerender } = render(list([question], 'rows'));
+    const details = await openDetails(/Ship both together\?$/);
+    const answer = details.getByRole('textbox', { name: 'Your answer' });
+    await userEvent.type(answer, 'Both together');
+    rerender(list([question, draftPrAsk('draft')], 'rows'));
+    expect(screen.getByText(AGENT_LINE)).toBeVisible();
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Your answer' })).toBe(answer);
+    expect(answer).toHaveValue('Both together');
+    rerender(list([question], 'rows'));
+    expect(screen.queryByText(AGENT_LINE)).toBeNull();
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Your answer' })).toBe(answer);
+    expect(answer).toHaveValue('Both together');
+  });
+
+  it('leaves the rows for the History once answered', () => {
+    render(list([draftPrAsk('draft', { state: 'answered', decision: 'allow_once', answered_at: '2026-12-02T11:05:00Z' })], 'rows'));
+    expect(screen.queryByText(AGENT_LINE)).toBeNull();
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+  });
+
+  it.each([
+    ['allow_once', 'Allowed once by you'],
+    ['deny', 'Denied by you'],
+  ])('reads %s once answered, with its PR still showing and no buttons', (decision, state) => {
+    const { container } = render(list([draftPrAsk('draft', { state: 'answered', decision, work_item_id: '12' })]));
+    expect(screen.getByText(`Build · Login flake · ${state}`)).toBeVisible();
+    expect(container.querySelector('.factory-ask__pr-body')).toBeVisible();
+    expect(paragraphsOf(container)).toEqual(BODY_PARAGRAPHS);
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  });
+});
+
+describe('an allowed draft PR that opened no PR', () => {
+  /* What the sidecar stores when it knows nothing the user can fix: one
+     sentence for the user, which can say that the push landed or that a PR
+     is open. */
+  const REASON = 'The push landed and mindsdb/cowork#7 is open, but Cowork couldn\u2019t link it to this work item.';
+  /* Each missing value's own sentence, which leaves the sidecar's reason out. */
+  const SENTENCES: Record<DraftPrMissing, string> = {
+    connection: 'No PR opened: mindsdb/cowork has no GitHub connection. Pick one in Project settings.',
+    sign_in: 'No PR opened: GitHub no longer accepts this project\u2019s GitHub connection. Reconnect GitHub in Connect Apps and Data.',
+    contents: 'Not pushed: this project\u2019s GitHub connection can\u2019t push to mindsdb/cowork. Its account needs write access to the'
+      + ' repository, and its token needs Contents: Read and write, or the repo scope.',
+    workflow: 'Not pushed: this project\u2019s GitHub connection can\u2019t change GitHub Actions workflow files in mindsdb/cowork. Its token'
+      + ' needs Workflows: Read and write, or the workflow scope.',
+    pull_requests: 'Pushed, but no PR opened: this project\u2019s GitHub connection can\u2019t open a PR on mindsdb/cowork. Its token needs'
+      + ' Pull requests: Read and write, or the repo scope.',
+    organization: 'No PR opened: the mindsdb organization on GitHub hasn\u2019t let this project\u2019s GitHub connection in. An owner of'
+      + ' mindsdb can approve it on GitHub. If mindsdb requires single sign-on, you can also authorize the connection\u2019s token for'
+      + ' mindsdb yourself.',
+  };
+  const failed = (missing: DraftPrMissing | null, reason = REASON) => draftPrAsk('draft', { state: 'answered', decision: 'allow_once',
+    answered_at: '2026-12-02T11:05:00Z', closed_at: '2026-12-02T11:05:00Z', grant: DRAFT_PR_GRANT }, { failure: { missing, reason } });
+  const historyRow = (shown: FactoryAsk) => render(<div role="list"><FactoryAskCard layout="history" ask={shown} onAnswer={onAnswer}
+    onOpenTerminal={onOpenTerminal} announce={false} /></div>);
+  const noteOf = () => screen.getByRole('listitem').querySelector('.factory-answer__note');
+
+  it.each(DRAFT_PR_MISSING)('says what %s lacks in its History row, in its own sentence', missing => {
+    historyRow(failed(missing));
+    expect(noteOf()?.textContent).toBe(SENTENCES[missing]);
+  });
+
+  it("shows the sidecar's sentence alone for any other failure, with no claim that no PR opened", () => {
+    historyRow(failed(null));
+    expect(noteOf()?.textContent).toBe(REASON);
+  });
+
+  it('keeps the line breaks of a long reason in the row, and shows it once in full in Details, in place of the agent line', async () => {
+    const reason = 'GitHub refused the push of jdoe/ENG-123-login-flake.\nremote: error: GH013: Repository rule violations found.'
+      + '\nremote: - Changes must be made through a pull request.';
+    historyRow(failed(null, reason));
+    const note = noteOf()!;
+    expect(note).toHaveClass('factory-answer__note--reason');
+    expect(note.textContent).toBe(reason);
+    await userEvent.click(within(screen.getByRole('listitem')).getByRole('button', { name: /^Details / }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('note')).toHaveClass('factory-ask__pr-failure');
+    expect(within(dialog).getByRole('note').textContent).toBe(reason);
+    expect(within(dialog).queryByText(AGENT_LINE)).toBeNull();
+    expect(dialog.querySelector('.factory-answer__note')).toBeNull();
+  });
+});
+
+describe('a draft PR ask in the History', () => {
+  const answered = draftPrAsk('draft', { state: 'answered', decision: 'allow_once', answered_at: '2026-12-02T11:05:00Z',
+    closed_at: '2026-12-02T11:05:00Z', grant: DRAFT_PR_GRANT });
+  const row = () => render(<div role="list"><FactoryAskCard layout="history" ask={answered} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
+    announce={false} /></div>);
+
+  it("asks the card's question, with the branch as code, and offers no Details while nothing failed", () => {
+    row();
+    expect(within(screen.getByRole('listitem')).queryByRole('button', { name: /^Details / })).toBeNull();
+    expect(screen.getByRole('listitem').querySelector('.factory-answer__note')).toBeNull();
+    const question = screen.getByRole('listitem').querySelector('.factory-answer__question')!;
+    expect(question).toHaveTextContent(QUESTION);
+    expect(question).toHaveAttribute('title', QUESTION);
+    expect(within(question as HTMLElement).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+  });
+
+  /* A retry's newer hook ask answers the call, and the call withdraws the
+     older one with this reason, so an allow on the older card reads as
+     replaced, not lost. */
+  it('reads that a newer request replaced an ask that a retry superseded', () => {
+    const superseded = draftPrAsk('draft', { state: 'withdrawn', withdrawal_reason: 'Superseded by a newer request',
+      closed_at: '2026-12-02T11:05:00Z', grant: DRAFT_PR_GRANT });
+    render(<div role="list"><FactoryAskCard layout="history" ask={superseded} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
+      announce={false} /></div>);
+    expect(screen.getByRole('listitem').querySelector('.factory-answer__chip')).toHaveTextContent('A newer request replaced it');
+  });
+
+  it("asks it in the window's language, not in the sidecar's English summary", async () => {
+    await act(() => changeLocale('de'));
+    try {
+      row();
+      const german = 'jdoe/ENG-123-login-flake pushen und auf mindsdb/cowork einen PR-Entwurf nach staging öffnen?';
+      const question = screen.getByRole('listitem').querySelector('.factory-answer__question')!;
+      expect(question).toHaveTextContent(german);
+      expect(question).toHaveAttribute('title', german);
+      expect(within(question as HTMLElement).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+      expect(screen.queryByText(/open a draft PR/)).toBeNull();
+    } finally {
+      await act(() => changeLocale('en'));
+    }
+  });
+});

@@ -99,9 +99,13 @@ export function scrubLog(text) {
  * @param {string} args.requestId The turn's server-side correlation id.
  * @param {string} args.code The failure's wire code.
  * @param {string} [args.log] Raw recentLog; scrubbed here, omitted when empty.
+ * @param {{ at: number, exitCode: number|null, exitSignal: string|null, log: string }|null} [args.crash]
+ *   The last backend that exited unasked after it was healthy. Main's automatic
+ *   restarts empty the tail, so its exit and output go beside it, scrubbed and
+ *   capped the same way.
  * @returns {string} Plain text ready for the clipboard.
  */
-export function diagnosticsText({ rows, requestId, code, log }) {
+export function diagnosticsText({ rows, requestId, code, log, crash }) {
   const parts = (rows || []).map(([k, v]) => `${k}: ${v}`);
   parts.push(`Reference: ${requestId}`);
   // A failure can carry an id and no code; printing "null" helps nobody.
@@ -110,7 +114,19 @@ export function diagnosticsText({ rows, requestId, code, log }) {
   // from no snapshot at all, so it says nothing about the server at copy time.
   const backendMissing = (rows || []).some(([k, v]) => (k === 'Server' || k === 'Agent') && v === DASH);
   if (backendMissing) parts.push(`Note: ${DASH} means the server did not report that version.`);
-  const scrubbed = scrubLog(log).split('\n').slice(-LOG_TAIL_LINES).join('\n');
+  const scrubbed = logTail(log);
   if (scrubbed) parts.push('', 'Recent server log:', scrubbed);
+  if (crash) {
+    const exit = crash.exitSignal ? `, signal ${crash.exitSignal}`
+      : crash.exitCode != null ? `, exit code ${crash.exitCode}`
+      : '';
+    parts.push('', `Last crash: ${new Date(crash.at).toISOString()}${exit}`);
+    const crashLog = logTail(crash.log);
+    if (crashLog.trim()) parts.push('Last crash log:', crashLog);
+  }
   return parts.join('\n');
+}
+
+function logTail(text) {
+  return scrubLog(text).split('\n').slice(-LOG_TAIL_LINES).join('\n');
 }

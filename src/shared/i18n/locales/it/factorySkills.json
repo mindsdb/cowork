@@ -1,0 +1,40 @@
+{
+  "view": {
+    "back": "Impostazioni del progetto",
+    "kind": "Competenza",
+    "source": "{skill} · dalla libreria delle Competenze",
+    "readOnly": "Qui è di sola lettura. Modificala nella libreria delle Competenze di Cowork, dove si trovano le sue versioni.",
+    "edit": "Modifica nella libreria delle Competenze",
+    "whatItDoes": "Cosa fa",
+    "noInstructions": "Questa competenza non ha istruzioni.",
+    "loading": "Caricamento della competenza…",
+    "notFound": "La libreria delle Competenze non ha nessuna competenza chiamata {skill}.",
+    "loadFailed": "Impossibile caricare la libreria delle Competenze.",
+    "retry": "Riprova",
+    "adaptNote": "Integrata. Adattala per creare la tua versione con lo stesso nome.",
+    "adapt": "Adatta"
+  },
+  "skillLayers": {
+    "teamReadOnly": "Qui è di sola lettura. Il tuo team la modifica nel repository {source}.",
+    "teamLoadFailed": "Impossibile leggere {skill} da {source}."
+  },
+  "dependencies": {
+    "roleLayer": "{agent} usa {skill} ({layer}).",
+    "missing": "Manca una competenza richiesta: {name}",
+    "cycle": "Una competenza richiede se stessa",
+    "missingBody": "{agent} richiede {name}, che manca nella libreria di questo progetto. Avvia resta disattivato.",
+    "cycleBody": "{chain}. Correggi una delle competenze nella libreria, poi riprova.",
+    "openLibrary": "Apri la libreria delle competenze",
+    "checkFailed": "Impossibile verificare le competenze per questo avvio",
+    "skill_disabled": "{parent}: {name} è disattivata in questo progetto.",
+    "skill_depth": "{parent}: {name} dista più di quattro passaggi e non verrà caricata.",
+    "skill_entry_budget": "La voce di catalogo di {name} supera i 1.536 caratteri. L’ambiente può abbreviare la descrizione.",
+    "skill_catalog_budget": "L’elenco delle competenze di {name} supera il limite del catalogo dell’ambiente. Le descrizioni potrebbero essere abbreviate.",
+    "pinnedFailed": "Impossibile leggere le competenze fissate all’avvio.",
+    "pinned": "Competenze caricate all’avvio",
+    "more": "+ altre {count}",
+    "shared": "condivisa, caricata una volta",
+    "tree": "{kind}: competenze caricate",
+    "replacesTeam": "{winner} · sostituisce quella del team"
+  }
+}

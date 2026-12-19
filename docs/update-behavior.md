@@ -122,6 +122,15 @@ When enabled, main owns one immutable shell-update snapshot:
   `host.applyUpdate` / `host.installShellAutoUpdate`, so every restart button
   inherits it; the dialog is `RestartConfirmHost`, mounted once in `App.tsx`.
   A plain quit (Cmd+Q) does not ask.
+- **A shell install also counts terminal tabs that run a command.** The
+  install quits desktop main, which ends the shell in each of the user's
+  terminal tabs, so `requestShellInstall` also counts the tabs whose shell runs
+  a command (`countUserTerminalJobs`), in the same bounded wait as the sidecar
+  count, and reports it as `terminalJobs` beside `runningTasks`. A count above
+  0 asks even when no task runs, and the dialog adds "A terminal tab is
+  running a command. Restarting stops it." A UI or server apply only reloads
+  the window or restarts the sidecar and leaves the shells running, so it
+  doesn't count them.
 - **The sidecar stops before the shell exits.** `installShellAutoUpdate` first
   freezes the pending install (`ready-to-install` → `installing`), so a
   background refresh that finds a newer build during the stop is refused rather
@@ -136,7 +145,12 @@ When enabled, main owns one immutable shell-update snapshot:
   the installer throws or reports an `error` event, or the app has not begun
   quitting within 60 seconds, the install is re-armed (`INSTALL_ABORTED`, back
   to `ready-to-install`) and the sidecar is
-  started again, so an app that stays open keeps its backend. The reason stays
+  started again, so an app that stays open keeps its backend. Every stop
+  cancels a pending automatic restart of a sidecar that exited unasked, so an
+  update, an install, or a quit never races one. The install and a server
+  update count a sidecar waiting for that restart as running, so an install
+  that aborts starts it again, and a server update starts the new build itself
+  and rolls it back if it does not come up. The abort's reason stays
   on the snapshot until the next attempt: the sidebar pill reads "Last restart
   attempt failed" with a **Try again** action, and the Settings card says the
   same under its title, so the pill never flips from "Installing…" back to
@@ -558,7 +572,8 @@ Main pushes the state on `UPDATE_STATE` on every change and answers
 `UPDATE_STATE_GET` on mount. One `UPDATE_APPLY` performs the action: a ready
 shell download goes to `requestShellInstall`, a pending OTA to the apply
 handler, so both inherit the running-tasks confirmation (ENG-3291) and answer
-with the same `{ confirm, runningTasks }` report. The three legacy channels
+with the same `{ confirm, runningTasks, terminalJobs }` report, where only
+the shell install sets `terminalJobs`. The three legacy channels
 keep emitting, and `UI_UPDATE_APPLY` keeps working, for renderers older than
 these; nothing is renamed. A newer OTA renderer on a shell older than
 `UPDATE_STATE` composes the same state in `platform/host.ts` from the channels

@@ -1,0 +1,113 @@
+/* A stand-in for the desktop bridge on macOS, set before platform/host reads
+   it, for factory-work-items.tsx: the side bar leaves the traffic lights'
+   room as the Mac app does, and the signed-in account is Alex Morgan in
+   Northwind, whose initials mark a comment. The token is unsigned: only the
+   page decodes it, and no request leaves the page.
+
+   A scene whose agent runs in a terminal or as an engine agent (Scene.
+   terminal and Scene.coding, ENG-5776's wi- scenes) gets desktop main's
+   registry as the agent's own page fixture stubs it (factory-agent-
+   bridge.ts): agents() lists the terminal's tab, and the terminal replays
+   the scene's screen, drawn again at each resize while the agent runs, as
+   Claude Code redraws to the terminal's width. The agent holds its branch's
+   folder, the send queue holds the scene's queued text, and the Chat's
+   composer keeps no draft. */
+
+import './factory-next-agent-bridge';
+import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
+import type { FactoryLaunchBridge, TerminalChunk } from '../../shared/factory-launch';
+import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../shared/factory-send-queue';
+import { isScene, sceneOf, type SceneTerminal } from './factory-work-item-scenes';
+
+const sceneName = new URLSearchParams(window.location.search).get('scene');
+const scene = isScene(sceneName) ? sceneOf(sceneName) : null;
+const terminal = scene?.terminal ?? null;
+/* The next-agent fixture's checked launcher: hosted Claude Code is on and
+   the worktree is free. */
+const nextAgentLaunch = window.antontron.factoryLaunch as FactoryLaunchBridge;
+
+/* The width the terminal's first page is drawn at, before its first resize. */
+const FIRST_COLS = 80;
+/* Clears the screen and its scrollback, and puts the cursor home. */
+const CLEAR = '\x1b[2J\x1b[3J\x1b[H';
+
+/* The scene's terminal in the registry, if any, with its first page of
+   output and a redraw at each resize while it runs, and its branch's folder
+   held by its own agent, so the terminal and an engine writer's composer
+   take keys. */
+function sessionLaunch(shown: SceneTerminal | null): FactoryLaunchBridge {
+  const listeners = new Set<(sessionId: string, chunk: TerminalChunk) => void>();
+  let seq = 1;
+  return {
+    ...nextAgentLaunch,
+    agents: async () => (shown ? [shown.agent] : []),
+    page: async (sessionId: string, after: number) => (!shown || sessionId !== shown.agent.sessionId ? null : {
+      items: after < 1 ? [{ seq: 1, data: shown.screen(FIRST_COLS) }] : [], firstSeq: 1, nextSeq: seq,
+      status: shown.agent.running ? 'running' : 'exited', exitCode: shown.agent.exitCode,
+    }),
+    resize: (sessionId: string, cols: number) => {
+      if (!shown?.agent.running || sessionId !== shown.agent.sessionId) return;
+      seq += 1;
+      const chunk = { seq, data: CLEAR + shown.screen(cols) };
+      for (const listener of listeners) listener(sessionId, chunk);
+    },
+    onData: (callback: (sessionId: string, chunk: TerminalChunk) => void) => {
+      listeners.add(callback);
+      return () => { listeners.delete(callback); };
+    },
+    worktreeAuthority: async () => ({ kind: 'ok', value: {
+      authorized: true, held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null,
+    } }),
+    onRelaunched: () => () => {},
+    resumeAgent: async () => ({ ok: true }),
+  } as FactoryLaunchBridge;
+}
+
+/* The queue's one text for the agent, which waits until it resumes. */
+function queueOf({ agent, queued }: SceneTerminal): SendQueueSnapshot {
+  if (!queued) return { queues: [], returned: [] };
+  return {
+    queues: [{ sessionId: agent.sessionId, agentName: agent.name, items: [{
+      kind: 'text', id: 'rec_0123456789abcdef0123456789abcdef', sessionId: agent.sessionId, agentName: agent.name,
+      box: 'dock', text: queued, reason: 'no_input_state', queuedAt: '2026-12-01T15:53:00Z',
+    }] }],
+    returned: [],
+  };
+}
+
+const factorySendQueue: FactorySendQueueBridge | undefined = terminal ? {
+  type: async () => ({ kind: 'failed', failure: 'unavailable' }),
+  act: async () => ({ kind: 'failed', failure: 'unavailable' }),
+  snapshot: async () => queueOf(terminal),
+  onChanged: () => () => {},
+} : undefined;
+
+const factoryChatDrafts: FactoryChatDraftsBridge = {
+  read: async () => ({ kind: 'read', text: '' }),
+  write: async () => true,
+};
+
+/* Plan's open Start Build uses the same checked desktop launch as the
+   next-agent fixture. Other work-item scenes only need the account. */
+const launch = terminal || scene?.coding ? sessionLaunch(terminal) : sceneName === 'plan-handoff' ? nextAgentLaunch : undefined;
+
+function base64Url(value: object): string {
+  return btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+const TOKEN = [
+  base64Url({ alg: 'none', typ: 'JWT' }),
+  base64Url({
+    sub: 'owner', name: 'Alex Morgan', email: 'alex@northwind.example', preferred_username: 'alex',
+    activate_organization: { id: 'org-northwind', name: 'Northwind' },
+  }),
+  '',
+].join('.');
+
+Object.assign(window, { antontron: {
+  factoryLaunch: launch,
+  ...(terminal && { factorySendQueue, factoryChatDrafts }),
+  homeDir: '/Users/alex',
+  getPlatform: () => 'darwin',
+  getAccessToken: async () => TOKEN,
+} });

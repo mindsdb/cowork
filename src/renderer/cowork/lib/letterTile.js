@@ -9,7 +9,7 @@
 // caller passes the id.
 //
 // **The colours are mixed against the theme tokens rather than fixed.** The
-// existing hashed avatar in the comments inbox paints a fixed hex with white
+// existing hashed avatar in the Comments panel paints a fixed hex with white
 // text, which is one palette for both themes and was never contrast-checked in
 // light mode. Mixing the hue into `--surface` for the fill and into `--ink` for
 // the glyph inherits the flip for free: in light mode that is a pale tint under

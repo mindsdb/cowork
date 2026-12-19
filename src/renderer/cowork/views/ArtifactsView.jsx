@@ -819,6 +819,10 @@ export default function ArtifactsView({
   agentLabel = 'the agent',
   // True until the app's first artifacts fetch settles; shows skeletons.
   loading = false,
+  /* An artifact another view sent here to open, such as an Anton agent's link
+     on Factory's Agents list: `{ path, artifact }`, a new object for each ask,
+     with the card the viewer shows while the list lacks that path. */
+  openRequest = null,
 }) {
   // For the grid's shared menu below. The list view's menu (rowMenuItems) reads
   // this for itself; the grid's is built here, so the gate has to be applied at
@@ -862,7 +866,12 @@ export default function ArtifactsView({
   // By path, so the viewer always shows the current card and closes once the
   // card leaves the list (e.g. after a delete).
   const [viewerPath, setViewerPath] = useState(null);
-  const viewer = viewerPath ? list.find((a) => a.path === viewerPath) || null : null;
+  /* The latest ask from another view that this page took. Its card stands in
+     while the list lacks its path, such as an artifact older than the list's
+     newest cards. */
+  const [openTaken, setOpenTaken] = useState(null);
+  const carried = openTaken?.path === viewerPath ? openTaken.artifact ?? null : null;
+  const viewer = viewerPath ? list.find((a) => a.path === viewerPath) || carried : null;
   // A new object each time a comments counter opens the viewer: it opens on
   // its Comments panel then (ArtifactViewer's commentsRequest), and as it
   // remembers otherwise.
@@ -876,6 +885,13 @@ export default function ArtifactsView({
     setViewerPath(artifact?.path || null);
   };
   const openComments = (artifact) => openViewer(artifact, { comments: true });
+  /* Each ask from another view opens its artifact once, as a click on its
+     card does; a viewer closed since stays closed, and an ask that goes
+     leaves an open viewer open. */
+  if (openRequest && openRequest !== openTaken) {
+    setOpenTaken(openRequest);
+    openViewer(openRequest);
+  }
   // Read again after the viewer closes: its comments may have been resolved
   // or added while it was open.
   const [commentsRefresh, setCommentsRefresh] = useState(0);

@@ -102,6 +102,7 @@
     "savedToSkills": "Salvata nelle tue competenze",
     "noPermission": "Non hai l’autorizzazione per sostituire questa competenza condivisa.",
     "verifyFailed": "Impossibile verificare l’autorizzazione a sostituire questa competenza condivisa. Riprova.",
+    "factoryBuiltin": "{name} è una competenza integrata di Factory. Adattala in Competenze, oppure salva la tua con un altro nome.",
     "sharingKept": "Salvata sopra la competenza esistente. Chi può usarla non è cambiato: impostalo nella pagina della competenza.",
     "saveFailed": "Impossibile salvare la competenza.",
     "saved": "Salvata",
@@ -130,6 +131,17 @@
     "addInstructions": "Aggiungi istruzioni"
   },
   "skillModal": {
+    "factory": {
+      "title": "Competenze caricate",
+      "agents": "Competenza di ogni agente",
+      "agentsHelp": "Ogni agente carica questa competenza e quella indicata accanto al suo nome. Se la riga è vuota, carica la sua competenza integrata.",
+      "requires": "Carica insieme",
+      "requiresHelp": "Ogni agente che carica questa competenza carica anche le seguenti. Separa i nomi con virgole.",
+      "none": "Nessuna",
+      "invalidName": "Usa fino a 64 lettere minuscole e cifre. Separa le parole con un solo trattino.",
+      "invalidAgents": "Controlla i nomi delle competenze assegnate agli agenti.",
+      "invalidRequires": "Separa i nomi con virgole. Ogni nome può contenere fino a 64 caratteri tra lettere minuscole, cifre e singoli trattini tra le parole."
+    },
     "noEditPermission": "Non hai l’autorizzazione per modificare questa competenza condivisa.",
     "unknownError": "errore sconosciuto",
     "shareUpdateFailed": "Competenza salvata, ma non è stato possibile aggiornare la condivisione: {reason}.",
@@ -174,6 +186,7 @@
       "ownSharedHint": "{label}. Attivarla o disattivarla la cambia per tutte le persone con cui è condivisa."
     },
     "updatedAge": "Aggiornata {age}",
+    "replacedRowName": "{name}, {line}",
     "sharedBy": "Condivisa da {email}",
     "sharedByPrefix": "Condivisa da {email}. ",
     "upload": {
@@ -211,7 +224,9 @@
       "stoppedSharing": "Condivisione di {name} interrotta.",
       "updateFailed": "Impossibile aggiornare la competenza.",
       "onForEveryone": "{name} attivata per tutti.",
-      "offForEveryone": "{name} disattivata per tutti."
+      "offForEveryone": "{name} disattivata per tutti.",
+      "reset": "{name} ripristinata alla versione integrata.",
+      "resetFailed": "Impossibile ripristinare la competenza."
     },
     "menu": {
       "disableEveryone": "Disattiva per tutti",
@@ -220,7 +235,8 @@
       "edit": "Modifica",
       "noEditPermission": "Non hai l’autorizzazione per modificare questa competenza.",
       "uninstall": "Disinstalla",
-      "noUninstallPermission": "Non hai l’autorizzazione per disinstallare questa competenza."
+      "noUninstallPermission": "Non hai l’autorizzazione per disinstallare questa competenza.",
+      "noResetPermission": "Non hai l’autorizzazione per ripristinare questa competenza."
     },
     "sharedAriaLabel": "Condivisa: {name}",
     "moreActionsFor": "Altre azioni per {name}",
@@ -244,6 +260,103 @@
     "disableEveryone": {
       "title": "Disattivare {name} per tutte le persone con cui è condivisa?",
       "message": "Anton non la userà nelle attività di nessuno finché un editor non la riattiva."
+    },
+    "adapt": {
+      "button": "Adatta",
+      "title": "Adatta {name}",
+      "keepsName": "La tua mantiene il nome {name}, quindi ogni agente che la carica esegue la tua.",
+      "thin": "Parti da quella integrata (riceve i suoi aggiornamenti)",
+      "thinHint": "La tua segue quella integrata ed elenca solo le tue modifiche, così le correzioni successive la raggiungono ancora.",
+      "copy": "Copia completa",
+      "copyHint": "La tua contiene tutto il testo. Quando quella integrata cambia, vedi Aggiornamento disponibile e decidi tu.",
+      "continue": "Continua",
+      "formLabel": "Come inizia la tua",
+      "editorThinHint": {
+        "before": "Scrivi le tue modifiche sotto la prima riga. Indica un passaggio con il suo id, ad esempio ",
+        "after": "."
+      },
+      "editorCopyHint": "Questo è tutto il testo della versione integrata. Cambia ciò che ti serve.",
+      "thinHeaderMissing": "La prima riga deve restare com’era, così la tua continua a ricevere gli aggiornamenti della versione integrata. Ripristinala per salvare.",
+      "thinNothingAfterHeader": "Scrivi almeno una modifica sotto la prima riga per salvare.",
+      "team": {
+        "thinHint": "La tua versione segue la skill del team ed elenca solo le tue modifiche, così le loro correzioni successive ti raggiungono ancora.",
+        "copyHint": "La tua versione contiene l’intero testo. Quando la skill del team cambia, vedi «Aggiornamento disponibile» e decidi tu.",
+        "editorCopyHint": "Questo è l’intero testo della skill del team. Cambia ciò che ti serve.",
+        "thinHeaderMissing": "La prima riga deve restare com’era, così la tua versione continua a ricevere gli aggiornamenti del team. Ripristinala per salvare.",
+        "thin": "Parti dalla versione del team",
+        "copyHintSource": "La tua versione contiene l’intero testo. Quando {source} lo cambia, vedi «Aggiornamento disponibile» e decidi tu.",
+        "thinOnlyFactory": "«Parti dalla versione del team» è solo per le skill di Factory."
+      },
+      "refusal": {
+        "adapt_form_unavailable": "«Parti dalla versione del team» è disponibile solo per una skill del team che sostituisce una skill di Factory. Scegli invece «Copia completa».",
+        "team_skill_mismatch": "Questa skill del team non si chiama più {name}. Riapri la pagina Skill e adattala da lì.",
+        "team_skill_not_found": "Questa skill del team non è più nella libreria delle skill.",
+        "team_skill_gone": "Cowork non riesce a leggere la copia di questa fonte. Ricollegala nelle impostazioni del progetto.",
+        "team_skill_busy": "La fonte di skill del team sta cambiando o al momento non si può leggere. Riprova tra poco.",
+        "team_skill_invalid": "Non è possibile copiare la skill del team: il suo SKILL.md non è un testo che Cowork può leggere o non ha il frontmatter, oppure uno dei suoi file ha un nome che Cowork non può copiare. Correggila prima nella sua fonte.",
+        "team_name_unusable": "Un nome di skill contiene solo lettere minuscole, cifre e trattini singoli, quindi questa skill del team non si può adattare con il suo nome. Rinominala prima nella sua fonte.",
+        "team_skill_too_large": "La cartella di questa skill del team è troppo grande per copiarla nelle tue skill.",
+        "skill_name_taken": "Hai già una skill chiamata {name}. Rinominala o eliminala per adattare quella del team."
+      }
+    },
+    "reset": {
+      "action": "Ripristina la versione integrata",
+      "title": "Ripristinare la versione integrata di {name}?",
+      "message": "Le tue modifiche a {name} vanno perse e torna il testo della versione integrata.",
+      "confirm": "Ripristina"
+    },
+    "team": {
+      "chip": "Team",
+      "groupLabel": "Competenze del team da {source}",
+      "sourceUnavailable": "Cowork non riesce a leggere la copia di questa fonte. Ricollegala nelle impostazioni del progetto.",
+      "pickProject": "Scegli un progetto in Factory per vedere le sue competenze del team.",
+      "loadFailed": "Impossibile caricare le competenze del team: {error}",
+      "edit": "Modifica",
+      "editLabel": "Modifica {name}",
+      "status": {
+        "uncommitted": "{count, plural, one {Modifiche non committate · # file} other {Modifiche non committate · # file}}",
+        "updateAvailable": "Aggiornamento disponibile",
+        "otherBranch": "Questa cartella è su {current}. Applica prende solo i commit su {branch}.",
+        "detached": "In questa cartella non è attivo nessun branch. Applica prende solo i commit su {branch}.",
+        "openSettings": "Apri le impostazioni del progetto",
+        "readFailed": "Impossibile leggere lo stato della cartella: {error}",
+        "retry": "Riprova"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "File",
+        "fileLabel": "File",
+        "editorLabel": "Testo di {file}",
+        "loading": "Caricamento…",
+        "save": "Salva",
+        "retry": "Riprova",
+        "notSaved": "Non salvato: {reason}",
+        "changedOnDisk": "Questo file è cambiato sul disco da quando l’hai aperto.",
+        "reload": "Ricarica",
+        "lostSave": "{file} in {skill} non è stato salvato: {reason}",
+        "discard": {
+          "title": "Scartare le modifiche a {file}?",
+          "message": "Non sono state salvate.",
+          "confirm": "Scarta"
+        },
+        "title": "Modifica {name}",
+        "cancel": "Annulla",
+        "agentsRun": "Gli agenti continuano a usare {revision} finché non fai il commit di questa cartella e clicchi su Applica."
+      },
+      "refusal": {
+        "skill_source_not_found": "L’origine di questa skill non è più nella libreria delle skill.",
+        "skill_item_not_found": "Questa skill non è più nella sua origine.",
+        "skill_source_not_folder": "Questa origine proviene da un URL Git, i cui file non si possono modificare qui.",
+        "skill_folder_unavailable": "Impossibile leggere la cartella dell’origine: è stata spostata, non è un albero di lavoro Git o nella sua cronologia manca il commit applicato.",
+        "skill_file_not_listed": "Questo file non è tra i file modificabili della cartella della skill.",
+        "skill_file_changed": "Il file è cambiato sul disco da quando l’hai aperto.",
+        "skill_file_invalid_read": "Impossibile aprire questo file qui: non è testo UTF-8, contiene un carattere NUL o supera i 512.000 byte.",
+        "skill_file_invalid_save": "Impossibile salvare il testo: un file di skill contiene testo UTF-8 senza caratteri NUL, fino a 512.000 byte.",
+        "skill_file_unwritable": "Cowork non è riuscito a scrivere il file nella cartella. Verifica di poter scrivere lì e che il disco abbia spazio, poi riprova.",
+        "skill_folder_unreadable_read": "Cowork non riesce a leggere questa cartella. Verifica di poterla aprire, poi riapri l’editor.",
+        "skill_folder_unreadable_save": "Cowork non riesce a leggere questa cartella. Verifica di poterla aprire, poi salva di nuovo.",
+        "skill_folder_git_unreadable": "Cowork non è riuscito a leggere lo stato Git di questa cartella."
+      }
     }
   },
   "connections": {
@@ -309,13 +422,34 @@
     "title": "Utilità"
   },
   "memory": {
+    "draftChanged": "Questa voce è cambiata durante la modifica. Prima di salvare, confronta la bozza con il file attuale riportato qui sotto.",
+    "reviewed": "Ho controllato il file attuale",
+    "listingTimedOut": "Il caricamento delle memorie ha richiesto troppo tempo.",
+    "reloadFailed": "Impossibile ricaricare le tue memorie. Questa pagina potrebbe non essere aggiornata.",
     "title": "Memorie",
     "subtitle": "Profilo, regole e lezioni che l’agente può riutilizzare tra le attività.",
     "scope": {
       "global": "Globale",
       "deployment": "Deployment",
       "projectMemory": "Memoria del progetto",
-      "project": "Progetto · {name}"
+      "project": "Progetto · {name}",
+      "repository": "Repository · {name}"
+    },
+    "repository": {
+      "noFacts": "Ancora nessun fatto.",
+      "unreadable": "{product} non riesce a leggere il file dei fatti di questo repository.",
+      "remove": "Rimuovi",
+      "removeFailed": "Impossibile rimuovere questo fatto. Riprova.",
+      "removeLessonFailed": "Impossibile rimuovere questa lezione. Riprova.",
+      "outside": "Aggiunto fuori da {product}",
+      "loadFailed": "Impossibile caricare ciò che gli agenti hanno imparato sui tuoi repository e progetti.",
+      "savedAutomatically": "Salvato automaticamente",
+      "facts": "Fatti",
+      "lessons": "Lezioni",
+      "origin": "{agent} su {workItem}",
+      "fromCommand": "da {command}",
+      "removeLabel": "Rimuovi fatto: {text}",
+      "removeLessonLabel": "Rimuovi lezione: {text}"
     },
     "readOnly": {
       "deployment": "Sola lettura. Il tuo operatore imposta queste regole per tutti e ogni risposta le rispetta.",

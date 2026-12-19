@@ -1,0 +1,1 @@
+Factory checks the skill warning revision and the desktop’s paging capability before it accepts a launch. Hosted clients can request pages for a specific launch and select the instructions for the skills they actually deliver.

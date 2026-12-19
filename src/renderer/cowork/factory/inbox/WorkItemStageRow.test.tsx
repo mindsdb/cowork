@@ -1,0 +1,251 @@
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { HostedAgentInfo, ResumeResult } from '../../../../shared/factory-launch';
+import { factoryLaunch } from '../../../platform/host';
+import { focusAsk } from '../asks/focusAsk';
+import { agent, ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { buildEntries, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
+import { WorkItemStageRow, type WorkItemNotification, type WorkItemStageRowProps } from './WorkItemStageRow';
+
+/* The hand-off step's press finds the sign-off card in the row; the test reads what it asked for. */
+vi.mock('../asks/focusAsk', () => ({ focusAsk: vi.fn(() => true) }));
+
+const ID = workItemUuid(12);
+const QUESTION = 'Retry the login test 3 or 5 times in CI?';
+const ANSWERS = <div data-testid="answers">The ask cards</div>;
+
+const working = agent('build', ID, { line_code: null });
+const waiting = agent('build', ID, { group: 'needs_you', state: 'needs_you', line_code: null });
+const question = ask('q1', { kind: 'question', session_id: 'build', work_item_id: ID, summary: QUESTION });
+
+function entryOf(row: InboxAgent, item: Partial<InboxWorkItem> = {}): InboxEntry {
+  return buildEntries(snapshot({
+    work_items: [workItem(12, { flow_step: 'build', agent_step: 'code', session_ids: [row.session_id], ...item })],
+    sessions: [row],
+  }))[0];
+}
+
+function show(props: Partial<WorkItemStageRowProps> & Pick<WorkItemStageRowProps, 'entry' | 'agent'>) {
+  return render(<WorkItemStageRow events={[]} answers={ANSWERS} live stepsFit {...props} />);
+}
+
+const region = () => screen.getByRole('region', { name: 'Stage' });
+const stepsOf = (stage: string) => within(screen.getByRole('list', { name: stage + '’s steps' })).getAllByRole('listitem');
+
+/* Saved descriptors of the sizes a fold test stubs. */
+const SIZES = ['scrollWidth', 'clientWidth'] as const;
+const saved = SIZES.map(name => Object.getOwnPropertyDescriptor(HTMLElement.prototype, name));
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  SIZES.forEach((name, index) => {
+    const original = saved[index];
+    if (original) Object.defineProperty(HTMLElement.prototype, name, original);
+    else Reflect.deleteProperty(HTMLElement.prototype, name);
+  });
+});
+
+describe('the stage row', () => {
+  it('draws no stage for a work item with no agent yet, and still shows the host\'s cards', () => {
+    show({ entry: entryOf(working), agent: undefined });
+    expect(screen.queryByRole('region', { name: 'Stage' })).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByTestId('answers')).toBeVisible();
+  });
+
+  it('shows the host\'s cards under a working stage, where no Answer holds them', () => {
+    show({ entry: entryOf(working), agent: working });
+    expect(screen.getByTestId('answers')).toBeVisible();
+  });
+
+  it('shows only the stage, the step and Working while the stage works, with Stop, which stops the agent', async () => {
+    const stop = vi.spyOn(factoryLaunch, 'stop').mockResolvedValue(true);
+    show({ entry: entryOf(working), agent: working });
+    expect(region()).toHaveTextContent('Build·Code·Working');
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Answer/ })).toBeNull();
+    expect(within(region()).getAllByRole('button').map(button => button.textContent)).toEqual(['Stop']);
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(stop).toHaveBeenCalledWith('build');
+  });
+
+  it('keeps Stop off until the Inbox stream is live', () => {
+    show({ entry: entryOf(working), agent: working, live: false });
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
+  });
+
+  it("asks the agent's question with Answer, which opens the answers in a popover, and Stop, over the steps", async () => {
+    show({ entry: { ...entryOf(waiting), asks: [question] }, agent: waiting });
+    expect(region()).toHaveTextContent('Build asks:' + QUESTION);
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    expect(stepsOf('Build').map(step => step.textContent)).toEqual(['Build plan', 'CodeNeeds you', 'Sign-off']);
+    /* The popup stays mounted while closed, so a typed answer survives a close. */
+    expect(screen.queryByTestId('answers')).not.toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Answer' }));
+    const popup = await screen.findByTestId('answers');
+    expect(popup).toBeVisible();
+    expect(region()).not.toContainElement(popup);
+  });
+
+  /* A notification the host matched to an open ask opens the answers,
+     once: a close keeps them closed until the next notification. */
+  it("opens the answers on the question a notification names, once per notification", async () => {
+    const entry = { ...entryOf(waiting), asks: [question] };
+    const notification = { kind: 'work-item', workItemId: ID, askId: question.ask_id } as WorkItemNotification;
+    const view = show({ entry, agent: waiting, notification });
+    expect(await screen.findByTestId('answers')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => expect(screen.getByTestId('answers')).not.toBeVisible());
+    view.rerender(<WorkItemStageRow entry={entry} agent={waiting} events={[]} answers={ANSWERS} live stepsFit notification={notification} />);
+    expect(screen.getByTestId('answers')).not.toBeVisible();
+    view.rerender(<WorkItemStageRow entry={entry} agent={waiting} events={[]} answers={ANSWERS} live stepsFit notification={{ ...notification }} />);
+    expect(await screen.findByTestId('answers')).toBeVisible();
+  });
+
+  it("leaves the answers closed for a notification while the row asks nothing", () => {
+    const notification = { kind: 'work-item', workItemId: ID, askId: 'q1' } as WorkItemNotification;
+    show({ entry: entryOf(working), agent: working, notification });
+    expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
+  });
+
+  /* The notification came before the row asked: the answers open once the
+     agent's question arrives, and a close keeps them closed for the same
+     notification. */
+  it("opens the answers once the row asks, for a notification that came while it worked, and only once", async () => {
+    const notification = { kind: 'work-item', workItemId: ID, askId: question.ask_id } as WorkItemNotification;
+    const quiet = entryOf(working);
+    const asking = { ...quiet, asks: [question] };
+    const row = (entry: InboxEntry) => <WorkItemStageRow entry={entry} agent={working} events={[]} answers={ANSWERS} live stepsFit notification={notification} />;
+    const view = show({ entry: quiet, agent: working, notification });
+    expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
+    view.rerender(row(asking));
+    expect(await screen.findByTestId('answers')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => expect(screen.getByTestId('answers')).not.toBeVisible());
+    view.rerender(row(asking));
+    expect(screen.getByTestId('answers')).not.toBeVisible();
+  });
+
+  /* The popover is the ask's: a new ask opens closed. */
+  it('closes the answers when the agent asks a new question in place of the one they were open on', async () => {
+    const next = ask('q2', { kind: 'question', session_id: 'build', work_item_id: ID, summary: 'Keep the old fixture?' });
+    const view = show({ entry: { ...entryOf(waiting), asks: [question] }, agent: waiting });
+    await userEvent.click(screen.getByRole('button', { name: 'Answer' }));
+    expect(await screen.findByTestId('answers')).toBeVisible();
+    view.rerender(<WorkItemStageRow entry={{ ...entryOf(waiting), asks: [{ ...question, state: 'answered' }, next] }} agent={waiting}
+      events={[]} answers={ANSWERS} live stepsFit />);
+    expect(region()).toHaveTextContent('Build asks:Keep the old fixture?');
+    await vi.waitFor(() => expect(screen.getByTestId('answers')).not.toBeVisible());
+  });
+
+  /* An ask whose session id names the agent but whose project is another
+     one belongs to another agent, as the cards the row holds read it. */
+  it("asks no question that another project's agent of the same session id asked", () => {
+    const elsewhere = ask('q2', { kind: 'question', session_id: 'build', work_item_id: ID, summary: 'Another project', project_id: 'p2' });
+    show({ entry: { ...entryOf(waiting), asks: [elsewhere] }, agent: waiting });
+    expect(region()).not.toHaveTextContent('Another project');
+    expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
+  });
+
+  it('opens the same answers from the step that needs you', async () => {
+    show({ entry: { ...entryOf(waiting), asks: [question] }, agent: waiting });
+    await userEvent.click(screen.getByRole('button', { name: /^Code needs you/ }));
+    expect(await screen.findByTestId('answers')).toBeInTheDocument();
+  });
+
+  it('offers Resume on a stopped stage, over its steps', () => {
+    const stopped = agent('build', ID, { group: 'stopped', state: 'stopped', action_code: 'resume', line_code: null });
+    show({ entry: entryOf(stopped), agent: stopped });
+    expect(region()).toHaveTextContent('Build·Code·Stopped');
+    expect(screen.getByRole('button', { name: 'Resume Build' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(stepsOf('Build')[1]).toHaveTextContent('CodeStopped');
+    expect(stepsOf('Build')[1]).toHaveAttribute('aria-current', 'step');
+  });
+
+  /* A tab whose process exited without Cowork asking, on a row the note
+     Resume doesn't cover, relaunches from the row, as from its own page. */
+  it("offers the agent page's Resume after an exit Cowork did not ask for, and names a refused relaunch", async () => {
+    const exited = agent('build', ID, { group: 'idle', state: 'idle', line_code: null });
+    const tab: HostedAgentInfo = { sessionId: 'build', name: 'build-12', flowAgent: 'build', workItemId: ID, cliVersion: '2.1.322',
+      model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false, permissionMode: 'plan', cwd: '/Users/me/.cowork/worktrees/wt_1',
+      commit: 'abc1234', running: false, exitCode: 137, resumable: true };
+    vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([tab]);
+    const resumeAgent = vi.spyOn(factoryLaunch, 'resumeAgent').mockResolvedValue({ ok: false, reason: 'session_not_found' } satisfies ResumeResult);
+    show({ entry: entryOf(exited), agent: exited });
+    await userEvent.click(await screen.findByRole('button', { name: 'Resume' }));
+    expect(resumeAgent).toHaveBeenCalledWith('build');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
+  });
+
+  it('offers no Resume after an exit Cowork asked for', async () => {
+    const ended = agent('build', ID, { group: 'idle', state: 'idle', line_code: null });
+    const tab = { sessionId: 'build', running: false, exitCode: 0, resumable: false } as HostedAgentInfo;
+    const agents = vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([tab]);
+    show({ entry: entryOf(ended), agent: ended });
+    await vi.waitFor(() => expect(agents).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: /Resume/ })).toBeNull();
+  });
+
+  it('shows the hand-off line at a waiting sign-off: the done steps and the waiting step, with the answers under the line', () => {
+    const idle = agent('build', ID, { group: 'idle', state: 'idle', line_code: null });
+    const signOff = ask('s1', { kind: 'sign_off', session_id: 'build', work_item_id: ID });
+    show({ entry: { ...entryOf(idle, { agent_step: 'sign_off' }), asks: [signOff] }, agent: idle });
+    expect(stepsOf('Build').map(step => step.textContent)).toEqual(['Build plan', 'Code', 'Sign-off']);
+    expect(screen.getByRole('button', { name: /^Sign-off needs you/ })).toBeInTheDocument();
+    const answers = within(region()).getByTestId('answers');
+    const list = screen.getByRole('list', { name: 'Build’s steps' });
+    expect(list.compareDocumentPosition(answers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(answers.closest('.factory-stage-row__line')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
+  it("focuses the sign-off's card in the row from the waiting Sign-off step", async () => {
+    vi.mocked(focusAsk).mockClear();
+    const idle = agent('build', ID, { group: 'idle', state: 'idle', line_code: null });
+    const signOff = ask('s1', { kind: 'sign_off', session_id: 'build', work_item_id: ID });
+    show({ entry: { ...entryOf(idle, { agent_step: 'sign_off' }), asks: [signOff] }, agent: idle });
+    expect(focusAsk).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: /^Sign-off needs you/ }));
+    expect(focusAsk).toHaveBeenCalledExactlyOnceWith(region(), signOff, 0);
+  });
+
+  describe('a hand-off whose steps do not fit', () => {
+    const debug = agent('debug', ID, { flow_agent: 'debug', name: 'Debug', group: 'idle', state: 'idle', line_code: null });
+    const signOff = ask('s1', { kind: 'sign_off', session_id: 'debug', work_item_id: ID });
+    const entry = () => ({
+      ...entryOf(debug, { work_kind: 'debug', flow_step: 'debug', agent_step: 'sign_off' }), asks: [signOff],
+    });
+
+    it('folds the done steps into one chip that opens their list', async () => {
+      show({ entry: entry(), agent: debug, stepsFit: false });
+      expect(stepsOf('Debug').map(step => step.textContent)).toEqual(['4 steps', 'Sign-off']);
+      await userEvent.click(screen.getByRole('button', { name: '4 steps done' }));
+      const list = await screen.findByText('Reproduce');
+      expect(list.closest('ul')).toHaveTextContent('ReproduceFind the causeFix planFix');
+    });
+
+    it('draws every step while they fit', () => {
+      show({ entry: entry(), agent: debug, stepsFit: true });
+      expect(stepsOf('Debug')).toHaveLength(5);
+    });
+
+    it('measures its room when no fit is given, and folds when the line is wider than it', () => {
+      class ObserveAtOnce {
+        readonly callback: () => void;
+        constructor(callback: () => void) { this.callback = callback; }
+        observe() { this.callback(); }
+        unobserve() {}
+        disconnect() {}
+      }
+      vi.stubGlobal('ResizeObserver', ObserveAtOnce);
+      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => 900 });
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 400 });
+      render(<WorkItemStageRow entry={entry()} agent={debug} events={[]} answers={ANSWERS} live />);
+      expect(stepsOf('Debug').map(step => step.textContent)).toEqual(['4 steps', 'Sign-off']);
+    });
+  });
+});

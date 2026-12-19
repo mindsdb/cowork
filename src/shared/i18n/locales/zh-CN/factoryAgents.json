@@ -1,0 +1,291 @@
+{
+  "mail": {
+    "unread": "{count, plural, other {# 条未读消息}}",
+    "older": "加载更早的消息",
+    "agent": "其他代理",
+    "claude_session": "另一个 Claude Code 会话",
+    "withOthers": "{sender} 和另外 {count, plural, other {# 个代理}}",
+    "heading": "{agent} 与其他智能体之间的消息",
+    "empty": "暂无消息。",
+    "emptyDescription": "你可以在这里阅读 {agent} 与其他智能体之间的消息。",
+    "failed": "无法加载 {agent} 的消息。",
+    "stale": "正在重新连接… 显示截至 {time} 的消息",
+    "foot": "你可以在这里阅读消息。消息绝不会代你批准任何操作。",
+    "from": "来自",
+    "to": "发给",
+    "read": "已读",
+    "readBy": "{agent} 已读",
+    "woke": "已唤醒 {agent}",
+    "asked": "{sender} 询问了 {receiver}",
+    "wakeDetail": "这条消息唤醒了 {agent}。",
+    "openChat": "打开 {agent} 的聊天",
+    "stopped": "{count, plural, other {# 条消息等待恢复后送达}}",
+    "unchecked": "这些消息来自其他智能体，送达时未经核验。",
+    "blocked": "{count, plural, other {# 条消息已暂缓 · 规则阻止了唤醒}}",
+    "no_wait": "{count, plural, other {# 条未读：开始回合时会读取}}",
+    "loop": "{agent} 和 {sender} 已连续互发消息 3 次，因此消息交换已暂停。",
+    "deliver": "立即送达",
+    "continue": "继续",
+    "deliveryFailed": "无法送达消息。",
+    "wokenBy": "已被 {sender} 的消息唤醒"
+  },
+  "title": "智能体",
+  "memoryPressure": {
+    "normal": "正常",
+    "warning": "偏高",
+    "critical": "严重"
+  },
+  "filters": {
+    "workItem": "工作项",
+    "otherAccountWorkItem": "其他账户的工作项",
+    "savedWorkItem": "已保存的工作项",
+    "harness": "运行环境",
+    "showCost": "显示费用"
+  },
+  "preferences": {
+    "error": "无法加载或保存你的筛选条件。"
+  },
+  "load": {
+    "retry": "重试",
+    "error": "无法加载你的智能体。",
+    "empty": "暂无智能体。",
+    "emptyDescription": "工作项启动智能体后，它会显示在这里。",
+    "noMatch": "没有符合这些筛选条件的智能体。",
+    "clearFilters": "清除筛选条件",
+    "stale": "正在重新连接… 显示上次加载时的状态",
+    "staleAsOf": "正在重新连接… 显示截至 {time} 的状态",
+    "staleRows": "每一行保留其最后的状态。"
+  },
+  "groups": {
+    "needs_you": "需要你处理",
+    "working": "工作中",
+    "idle": "空闲",
+    "stopped": "已停止",
+    "ended": "已结束",
+    "coordinator": "协调者",
+    "none": "无工作项",
+    "openWorkItem": "打开工作项 {title}",
+    "barLabel": "{title}，{state}"
+  },
+  "coordinator": {
+    "openLabel": "打开协调员：{details}",
+    "project": "{name} 项目"
+  },
+  "row": {
+    "open": "打开",
+    "openPage": "打开 {title}",
+    "artifacts": "产物：",
+    "separator": " · ",
+    "menu": "{agent} 的更多操作",
+    "actions": "智能体操作",
+    "tabLater": "Factory 支持标签页后，此智能体将在其智能体标签页中打开。",
+    "deleteRecords": "删除记录…",
+    "deleteRecordsOnceStopped": "删除记录…（停止后）",
+    "stop": "停止",
+    "stopHint": "先写一条备注说明进展，然后停止。你可以随时恢复它。",
+    "signedOff": "已签核",
+    "sentBack": "已退回"
+  },
+  "time": {
+    "noNewsSince": "自 {day} 起无新消息",
+    "recordsDeleted": "记录已删除"
+  },
+  "state": {
+    "needs_you": "等待你处理",
+    "working": "工作中",
+    "waiting": "等待中",
+    "idle": "空闲",
+    "stopped": "已停止",
+    "ended": "已结束",
+    "failed": "失败"
+  },
+  "line": {
+    "codexMayRetry": "模型请求失败，Codex 可能会重试",
+    "endedByUser": "已结束",
+    "starting": "正在启动…",
+    "wrotePage": "撰写了页面：{title}",
+    "waitingOnTrust": "请在其终端中回应信任提示",
+    "waitingOnSetup": "请在其终端中完成 Claude Code 的设置",
+    "waitingOnApproval": "请在其终端中批准你所在组织的托管设置",
+    "waitingOutside": "正在等待 {reason}",
+    "waitingOutsideUntil": "正在等待 {reason} · 最多 {time}",
+    "backgroundTasks": "{count, plural, other {# 个后台任务正在运行}}",
+    "recurringCrons": "{count, plural, other {# 个计划唤醒待执行}}",
+    "waitEnded": "等待已结束：{reason}",
+    "waitEndedNoReason": "等待已结束",
+    "limitReached": "已达到使用限额。重置时可能会自行继续。",
+    "limitReachedAt": "已达到使用限额。请在 {time} 后重试。",
+    "interrupted": "Cowork 关闭时，在某个步骤中途被中断",
+    "interruptedIdle": "本轮进行到一半。要继续吗？",
+    "turnCut": "本轮在完成前被中断。发送消息即可继续。",
+    "failed": "失败",
+    "failedExit": "失败：以代码 {code} 退出",
+    "trustNotAccepted": "失败：未接受信任",
+    "managedSettingsRejected": "拒绝你所在组织的托管设置时，Claude Code 会退出",
+    "taskDeleted": "其任务已被删除",
+    "chatDeleted": "其聊天已被删除",
+    "archived": "其任务已被归档",
+    "recordsDeleted": "记录已删除 · 其发现和 PR 会保留",
+    "trayWorking": "正在处理托盘中的笔记 · {time}"
+  },
+  "watch": {
+    "trustCodexHooks": "Codex 尚未信任 Cowork 的钩子；请在 /hooks 中信任它们",
+    "asksInTerminal": "请求显示在其终端中",
+    "chatAndCost": "聊天视图和费用不可用",
+    "chat": "聊天视图不可用",
+    "asksInTerminalCause": "请求显示在其终端中：{cause}",
+    "causes": {
+      "managed_hooks_only": "托管设置阻止了 Cowork 的钩子",
+      "all_hooks_off": "托管设置阻止了 Cowork 的钩子",
+      "trust_declined": "其文件夹未受信任",
+      "sidecar_restarted": "运行期间 Cowork 已重启",
+      "agent_view_disabled": "Claude Code 的智能体视图已关闭",
+      "no_hooks": "Cowork 的钩子无法到达它"
+    }
+  },
+  "tools": {
+    "causes": {
+      "sideload_flags": "启动时没有 Cowork 的 sideload 参数，因此 Cowork 只能看到它的终端"
+    }
+  },
+  "cost": {
+    "conversations": "{count, plural, other {# 个对话}}",
+    "servedBy": "响应模型：{models}",
+    "unpriced": "{count, plural, other {# 个请求没有价格}}",
+    "noCost": "{count, plural, other {# 个智能体没有费用}}",
+    "unavailable": "费用不可用"
+  },
+  "attempts": {
+    "button": "{count, plural, other {# 次先前尝试}}",
+    "name": "第 {number} 次尝试",
+    "open": "打开",
+    "openLabel": "打开 {agent} 的第 {number} 次尝试（只读）",
+    "reasons": {
+      "sent_back": "已附备注退回",
+      "no_handoff": "未交接",
+      "run_again": "已重新运行"
+    },
+    "note": "“{note}”",
+    "loadFailed": "无法加载这些尝试结束的原因。"
+  },
+  "end": {
+    "title": "结束 {name}？",
+    "changed": "自你打开以来，此内容已更改。",
+    "stopsNow": "它会立即停止，不写备注。它的发现会保留在此工作项中。",
+    "stopsNowAskCloses": "{count, plural, other {它会立即停止，不写备注，其待答复请求也会关闭。它的发现会保留在此工作项中。}}",
+    "stopsNowAnyAskCloses": "它会立即停止，不写备注，任何待答复请求也会关闭。它的发现会保留在此工作项中。",
+    "keepsGoing": "工作项会继续进行。你可以从工作项页面启动新的 {name}。如需停止并稍后恢复，请改用“停止”。",
+    "runsAgain": "工作项会继续进行：工作项页面会打开新 {name} 的“开始”，你点击后新的 {name} 才会开始。如需停止并稍后恢复，请改用“停止”。",
+    "closesQuestion": "除非工作项上还有其他未完成的内容，否则问题也会关闭。",
+    "coordinatorStopsNow": "它会立即停止，不写备注。",
+    "coordinatorStopsNowAskCloses": "{count, plural, other {它会立即停止，不写备注，其待答复请求也会关闭。}}",
+    "coordinatorStopsNowAnyAskCloses": "它会立即停止，不写备注，任何待答复请求也会关闭。",
+    "coordinatorKeepsGoing": "项目的工作项会继续进行。你可以从协调者面板启动新的协调者。",
+    "checking": "正在检查仍未完成的内容…",
+    "checkFailed": "无法检查 {name} 仍未完成的内容。",
+    "asksOpen": "{count, plural, other {仍有 # 个请求待答复。}}",
+    "asksOpenList": "待答复请求",
+    "midTurn": "{name} 正在进行一轮操作。",
+    "backgroundTasks": "{count, plural, other {仍有 # 个后台任务正在运行。}}",
+    "wakeups": "{count, plural, other {仍有 # 个计划唤醒待执行。}}",
+    "confirm": "结束智能体",
+    "cancel": "取消",
+    "ending": "正在结束…",
+    "keeping": "正在保持运行…",
+    "notFound": "Cowork 找不到 {name}。它可能已经结束。",
+    "failed": "无法结束 {name}。请重试。",
+    "keepFailed": "无法让 {name} 继续。请重试。"
+  },
+  "deleteRecords": {
+    "title": "删除 {name} 的记录？",
+    "removes": "这会删除 {name} 的聊天视图、时间和费用，以及 Cowork 保存的转录副本。工作项、其发现、备注和 PR 会保留。",
+    "onlyStopped": "只能删除已停止或已结束的智能体的记录。正在运行的智能体会请你先停止它。",
+    "confirm": "删除记录",
+    "deleting": "正在删除…",
+    "running": "{name} 正在运行。请先停止它，再删除其记录。",
+    "notFound": "Cowork 找不到 {name}。",
+    "failed": "无法删除 {name} 的记录。请重试。",
+    "cleanupFailed": "Cowork 已删除 {name} 的记录，但未能移除其全部副本。请重试。",
+    "tryAgain": "重试",
+    "dismiss": "关闭"
+  },
+  "chat": {
+    "recordsDeleted": "{name} 的记录已删除，因此无法继续。请启动一个新的智能体。"
+  },
+  "stopAll": {
+    "action": "全部停止",
+    "title": "停止所有智能体？",
+    "body": "每个智能体都会先写一条备注说明进展，然后停止，协调者也会停止。恢复任何一个智能体时，会先恢复协调者。",
+    "stopNowCaption": "立即停止所有智能体，不写备注。",
+    "failed": "Cowork 无法停止这些智能体。请重试。"
+  },
+  "views": {
+    "label": "智能体视图",
+    "open": "未结束",
+    "ended": "已结束",
+    "all": "全部",
+    "none": {
+      "open": "没有未结束的智能体。",
+      "ended": "没有已结束的智能体。",
+      "all": "没有智能体。"
+    }
+  },
+  "display": {
+    "label": "显示选项",
+    "labelCostOn": "显示选项：已开启显示费用"
+  },
+  "total": {
+    "today": "今天 {cost}，{time}"
+  },
+  "resumeNote": {
+    "stopped": "{agent} 于 {time} 停止",
+    "coordinatorStopped": "协调者于 {time} 停止",
+    "interrupted": "{agent} 于 {time} 中断",
+    "ended": "{agent} 于 {time} 结束",
+    "writtenBy": "撰写者：{writer}",
+    "outside": "已在 Cowork 外编辑",
+    "byYou": "由你编辑",
+    "version": "版本 {version}",
+    "changed": "停止后有改动",
+    "noNote": "无笔记",
+    "edit": "编辑",
+    "editLabel": "编辑 {agent} 的笔记",
+    "close": "关闭笔记",
+    "save": "保存笔记",
+    "cancel": "取消",
+    "where": "当前进度",
+    "next": "下一步",
+    "open": "待解决事项",
+    "note": "笔记",
+    "startLine": "启动指令",
+    "staged": "恢复时将保存修改。",
+    "details": "详情",
+    "resumePair": "与协调者一起恢复",
+    "start": "启动",
+    "startAgent": "启动新智能体",
+    "stale": "笔记或智能体状态已更改。请查看最新版本后再继续。",
+    "unavailable": "无法恢复此智能体。",
+    "wrongWriter": "写下此页面的智能体已无法接收这些笔记。",
+    "replacement": "会话记录已丢失。请在此工作项的同一步骤启动新智能体。",
+    "endedTranscriptGone": "{agent} 的会话记录已丢失，无法重新打开。",
+    "loading": "正在读取恢复笔记…"
+  },
+  "add": {
+    "label": "在 {title} 上启动代理",
+    "title": "在此工作项上启动代理",
+    "next": "启动 {agent}",
+    "after": "在 {agent} 签核之后",
+    "afterTicket": "在创建 Linear 工单之后",
+    "afterHandoff": "在 {agent} 交接之后",
+    "starting": "正在启动…",
+    "checking": "正在检查…",
+    "checkFailed": "无法检查",
+    "again": "再次运行 {agent}",
+    "replaces": "替换 {agent} 的行",
+    "reconnecting": "Cowork 重新连接后才能启动 {agent}。请届时再试。",
+    "endAndRunAgain": "结束并再次运行"
+  },
+  "terminalImage": {
+    "pathRefused": "图片已保存，但其文件夹路径中含有无法输入的字符，因此未添加。"
+  }
+}

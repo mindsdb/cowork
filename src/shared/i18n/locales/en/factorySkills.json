@@ -1,0 +1,40 @@
+{
+  "view": {
+    "back": "Project settings",
+    "kind": "Skill",
+    "source": "{skill} · from the Skills library",
+    "readOnly": "Read only here. Edit it in Cowork's Skills library, where its versions live.",
+    "edit": "Edit in the Skills library",
+    "whatItDoes": "What it does",
+    "noInstructions": "This skill has no instructions.",
+    "loading": "Loading the skill…",
+    "notFound": "The Skills library has no skill named {skill}.",
+    "loadFailed": "Couldn't load the Skills library.",
+    "retry": "Retry",
+    "adaptNote": "Built-in. Adapt it to make your own version under the same name.",
+    "adapt": "Adapt"
+  },
+  "skillLayers": {
+    "teamReadOnly": "Read only here. Your team edits it in the {source} repository.",
+    "teamLoadFailed": "Couldn't read {skill} from {source}."
+  },
+  "dependencies": {
+    "roleLayer": "{agent} runs {skill} ({layer}).",
+    "missing": "A required skill is missing: {name}",
+    "cycle": "A skill requires itself",
+    "missingBody": "{agent}’s skill requires {name}, and this project’s Skills library doesn’t have it. Start stays off.",
+    "cycleBody": "{chain}. Fix one of them in the Skills library, then try again.",
+    "openLibrary": "Open the Skills library",
+    "checkFailed": "Couldn’t check the skills for this launch",
+    "skill_disabled": "{parent}: {name} is off in this project.",
+    "skill_depth": "{parent}: {name} is more than four steps away and won’t load.",
+    "skill_entry_budget": "The catalog entry for {name} exceeds 1,536 characters. The harness may shorten its description.",
+    "skill_catalog_budget": "The skill listing for {name} exceeds this harness’s catalog budget. The harness may shorten descriptions.",
+    "pinnedFailed": "Couldn’t read the skills pinned at launch.",
+    "pinned": "Skills loaded at launch",
+    "more": "+ {count} more",
+    "shared": "shared, loaded once",
+    "tree": "{kind}: the skills it loads",
+    "replacesTeam": "{winner} · replaces team"
+  }
+}

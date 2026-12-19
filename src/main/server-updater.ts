@@ -33,6 +33,7 @@ import {
   forgetServerCapability,
   isServerRunning,
   restoreMigrationBackupAfterStop,
+  serverRestartPending,
   startServer,
   stopServer,
   withServerMaintenance,
@@ -692,7 +693,10 @@ async function _gitUpdate(uv: string, coworkVcs: VcsInfo): Promise<ServerUpdateR
     const prevCowork = coworkVcs.commit;
     const prevAnton = antonVcs?.commit;
 
-    const wasRunning = isServerRunning();
+    /* A sidecar waiting for its automatic restart counts as running: the stop
+       cancels that restart, and this update starts the new build itself, so a
+       build that cannot start is rolled back here. */
+    const wasRunning = isServerRunning() || serverRestartPending();
     if (wasRunning) await stopServer();
 
     _notify?.({ phase: 'downloading', to: (coworkRemote || prevCowork).slice(0, 7) }); // sidecar goes down (ENG-749)
@@ -774,7 +778,10 @@ async function _pypiUpdate(uv: string): Promise<ServerUpdateResult> {
   const repairFlag = repair.action === 'repair' ? { repair: true as const } : {};
   diagnostic("main.server-updater", "INFO", "server_updater_update_available", `[server-updater] update available: ${from} → ${to}`);
   return withServerMaintenance(async () => {
-    const wasRunning = isServerRunning();
+    /* A sidecar waiting for its automatic restart counts as running: the stop
+       cancels that restart, and this update starts the new build itself, so a
+       build that cannot start is rolled back here. */
+    const wasRunning = isServerRunning() || serverRestartPending();
     if (wasRunning) await stopServer();
 
     // The consumer installs this exact release and snapshots the existing

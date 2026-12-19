@@ -102,6 +102,7 @@
     "savedToSkills": "Salva nas suas habilidades",
     "noPermission": "Você não tem permissão para substituir esta habilidade compartilhada.",
     "verifyFailed": "Não foi possível verificar a permissão para substituir esta habilidade compartilhada. Tente novamente.",
+    "factoryBuiltin": "{name} é uma habilidade integrada do Factory. Adapte-a em Habilidades ou salve a sua com outro nome.",
     "sharingKept": "Salva sobre a habilidade existente. Quem pode usá-la não mudou: defina isso na página da habilidade.",
     "saveFailed": "Não foi possível salvar a habilidade.",
     "saved": "Salva",
@@ -130,6 +131,17 @@
     "addInstructions": "Adicionar instruções"
   },
   "skillModal": {
+    "factory": {
+      "title": "Habilidades carregadas",
+      "agents": "Habilidade de cada agente",
+      "agentsHelp": "Cada agente carrega esta habilidade e a indicada ao lado do seu nome. Se a linha estiver vazia, o agente carregará sua habilidade integrada.",
+      "requires": "Carregar junto",
+      "requiresHelp": "Todo agente que carrega esta habilidade também carrega as seguintes. Separe os nomes por vírgulas.",
+      "none": "Nenhuma",
+      "invalidName": "Use até 64 letras minúsculas e dígitos. Separe as palavras com um único hífen.",
+      "invalidAgents": "Confira os nomes das habilidades atribuídas aos agentes.",
+      "invalidRequires": "Separe os nomes com vírgulas. Cada nome aceita até 64 caracteres entre letras minúsculas, dígitos e hífens simples entre palavras."
+    },
     "noEditPermission": "Você não tem permissão para editar esta habilidade compartilhada.",
     "unknownError": "erro desconhecido",
     "shareUpdateFailed": "A habilidade foi salva, mas não foi possível atualizar o compartilhamento: {reason}.",
@@ -174,6 +186,7 @@
       "ownSharedHint": "{label}. Ativá-la ou desativá-la altera isso para todos com quem ela é compartilhada."
     },
     "updatedAge": "Atualizada {age}",
+    "replacedRowName": "{name}, {line}",
     "sharedBy": "Compartilhada por {email}",
     "sharedByPrefix": "Compartilhada por {email}. ",
     "upload": {
@@ -211,7 +224,9 @@
       "stoppedSharing": "{name} deixou de ser compartilhada.",
       "updateFailed": "Não foi possível atualizar a habilidade.",
       "onForEveryone": "{name} foi ativada para todos.",
-      "offForEveryone": "{name} foi desativada para todos."
+      "offForEveryone": "{name} foi desativada para todos.",
+      "reset": "{name} foi restaurada para a integrada.",
+      "resetFailed": "Não foi possível restaurar a habilidade."
     },
     "menu": {
       "disableEveryone": "Desativar para todos",
@@ -220,7 +235,8 @@
       "edit": "Editar",
       "noEditPermission": "Você não tem permissão para editar esta habilidade.",
       "uninstall": "Desinstalar",
-      "noUninstallPermission": "Você não tem permissão para desinstalar esta habilidade."
+      "noUninstallPermission": "Você não tem permissão para desinstalar esta habilidade.",
+      "noResetPermission": "Você não tem permissão para restaurar esta habilidade."
     },
     "sharedAriaLabel": "Compartilhada: {name}",
     "moreActionsFor": "Mais ações para {name}",
@@ -244,6 +260,103 @@
     "disableEveryone": {
       "title": "Desativar {name} para todos com quem ela é compartilhada?",
       "message": "O Anton não a usará nas tarefas de ninguém até que um editor a reative."
+    },
+    "adapt": {
+      "button": "Adaptar",
+      "title": "Adaptar {name}",
+      "keepsName": "A sua mantém o nome {name}, então todo agente que a carregar executa a sua.",
+      "thin": "Partir da integrada (recebe as atualizações dela)",
+      "thinHint": "A sua segue a integrada e lista só as suas alterações, então as correções futuras continuam chegando a ela.",
+      "copy": "Cópia completa",
+      "copyHint": "A sua guarda o texto inteiro. Quando a integrada muda, você vê Atualização disponível e decide.",
+      "continue": "Continuar",
+      "formLabel": "Como a sua começa",
+      "editorThinHint": {
+        "before": "Escreva suas alterações abaixo da primeira linha. Indique uma etapa pelo id, como ",
+        "after": "."
+      },
+      "editorCopyHint": "Este é o texto inteiro da integrada. Altere o que precisar.",
+      "thinHeaderMissing": "A primeira linha precisa ficar como estava, para que a sua continue recebendo as atualizações da integrada. Restaure-a para salvar.",
+      "thinNothingAfterHeader": "Escreva pelo menos uma alteração abaixo da primeira linha para salvar.",
+      "team": {
+        "thinHint": "A sua versão segue a skill da equipe e lista só as suas mudanças, então as correções posteriores dela continuam chegando.",
+        "copyHint": "A sua versão contém o texto inteiro. Quando a skill da equipe mudar, você verá “Atualização disponível” e decidirá.",
+        "editorCopyHint": "Este é o texto inteiro da skill da equipe. Mude o que precisar.",
+        "thinHeaderMissing": "A primeira linha precisa ficar como estava, para que a sua versão continue recebendo as atualizações da equipe. Restaure-a para salvar.",
+        "thin": "Partir da versão da equipe",
+        "copyHintSource": "A sua versão contém o texto inteiro. Quando {source} o alterar, você verá “Atualização disponível” e decidirá.",
+        "thinOnlyFactory": "“Partir da versão da equipe” é só para as skills do Factory."
+      },
+      "refusal": {
+        "adapt_form_unavailable": "“Partir da versão da equipe” só está disponível para uma skill da equipe que substitui uma skill do Factory. Escolha “Cópia completa”.",
+        "team_skill_mismatch": "Esta skill da equipe não se chama mais {name}. Abra a página Skills de novo e adapte-a de lá.",
+        "team_skill_not_found": "Esta skill da equipe não está mais na biblioteca de skills.",
+        "team_skill_gone": "O Cowork não consegue ler a cópia desta fonte. Reconecte-a nas configurações do projeto.",
+        "team_skill_busy": "A fonte de skills da equipe está mudando ou não pode ser lida agora. Tente de novo em instantes.",
+        "team_skill_invalid": "Não é possível copiar a skill da equipe: o SKILL.md dela não é um texto que o Cowork consiga ler ou não tem frontmatter, ou um dos arquivos tem um nome que o Cowork não consegue copiar. Corrija-o primeiro na fonte.",
+        "team_name_unusable": "Um nome de skill só contém letras minúsculas, dígitos e hifens simples, então esta skill da equipe não pode ser adaptada com o nome dela. Renomeie-a na fonte primeiro.",
+        "team_skill_too_large": "A pasta desta skill da equipe é grande demais para copiar para as suas skills.",
+        "skill_name_taken": "Você já tem uma skill chamada {name}. Renomeie-a ou exclua-a para adaptar a da equipe."
+      }
+    },
+    "reset": {
+      "action": "Restaurar a integrada",
+      "title": "Restaurar {name} para a integrada?",
+      "message": "Suas alterações em {name} são descartadas e o texto da integrada volta.",
+      "confirm": "Restaurar"
+    },
+    "team": {
+      "chip": "Equipe",
+      "groupLabel": "Habilidades da equipe de {source}",
+      "sourceUnavailable": "O Cowork não consegue ler a cópia desta fonte. Reconecte-a nas configurações do projeto.",
+      "pickProject": "Escolha um projeto no Factory para ver as habilidades da equipe dele.",
+      "loadFailed": "Não foi possível carregar as habilidades da equipe: {error}",
+      "edit": "Editar",
+      "editLabel": "Editar {name}",
+      "status": {
+        "uncommitted": "{count, plural, one {Alterações sem commit · # arquivo} other {Alterações sem commit · # arquivos}}",
+        "updateAvailable": "Atualização disponível",
+        "otherBranch": "Esta pasta está em {current}. Aplicar só pega commits de {branch}.",
+        "detached": "Esta pasta não tem nenhum branch em uso. Aplicar só pega commits de {branch}.",
+        "openSettings": "Abrir configurações do projeto",
+        "readFailed": "Não foi possível ler o status da pasta: {error}",
+        "retry": "Tentar de novo"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "Arquivos",
+        "fileLabel": "Arquivo",
+        "editorLabel": "Texto de {file}",
+        "loading": "Carregando…",
+        "save": "Salvar",
+        "retry": "Tentar de novo",
+        "notSaved": "Não salvo: {reason}",
+        "changedOnDisk": "Este arquivo mudou no disco desde que você o abriu.",
+        "reload": "Recarregar",
+        "lostSave": "{file} em {skill} não foi salvo: {reason}",
+        "discard": {
+          "title": "Descartar suas alterações em {file}?",
+          "message": "Elas não foram salvas.",
+          "confirm": "Descartar"
+        },
+        "title": "Editar {name}",
+        "cancel": "Cancelar",
+        "agentsRun": "Os agentes continuam usando {revision} até você fazer o commit desta pasta e clicar em Aplicar."
+      },
+      "refusal": {
+        "skill_source_not_found": "A origem desta skill não está mais na biblioteca de skills.",
+        "skill_item_not_found": "Esta skill não está mais na origem dela.",
+        "skill_source_not_folder": "Esta origem vem de uma URL do Git, cujos arquivos não podem ser editados aqui.",
+        "skill_folder_unavailable": "Não é possível ler a pasta da origem: ela foi movida, não é uma árvore de trabalho do Git ou o histórico dela não tem o commit aplicado.",
+        "skill_file_not_listed": "Este arquivo não é um dos arquivos editáveis da pasta da skill.",
+        "skill_file_changed": "O arquivo mudou no disco desde que você o abriu.",
+        "skill_file_invalid_read": "Não é possível abrir este arquivo aqui: ele não é texto UTF-8, contém um caractere NUL ou passa de 512.000 bytes.",
+        "skill_file_invalid_save": "Não é possível salvar o texto: um arquivo de skill contém texto UTF-8 sem caractere NUL, com até 512.000 bytes.",
+        "skill_file_unwritable": "O Cowork não conseguiu gravar o arquivo na pasta. Verifique se você pode gravar ali e se o disco tem espaço, e tente de novo.",
+        "skill_folder_unreadable_read": "O Cowork não consegue ler esta pasta. Verifique se você consegue abri-la e reabra o editor.",
+        "skill_folder_unreadable_save": "O Cowork não consegue ler esta pasta. Verifique se você consegue abri-la e salve de novo.",
+        "skill_folder_git_unreadable": "O Cowork não conseguiu ler o estado do Git desta pasta."
+      }
     }
   },
   "connections": {
@@ -309,13 +422,34 @@
     "title": "Utilitário"
   },
   "memory": {
+    "draftChanged": "Este item mudou durante a edição. Antes de salvar, compare seu rascunho com o arquivo atual abaixo.",
+    "reviewed": "Revisei o arquivo atual",
+    "listingTimedOut": "As memórias demoraram demais para carregar.",
+    "reloadFailed": "Não foi possível carregar suas memórias de novo. Esta página pode estar desatualizada.",
     "title": "Memórias",
     "subtitle": "Perfil, regras e lições que o agente pode reutilizar entre tarefas.",
     "scope": {
       "global": "Global",
       "deployment": "Implantação",
       "projectMemory": "Memória do projeto",
-      "project": "Projeto · {name}"
+      "project": "Projeto · {name}",
+      "repository": "Repositório · {name}"
+    },
+    "repository": {
+      "noFacts": "Ainda não há fatos.",
+      "unreadable": "O {product} não consegue ler o arquivo de fatos deste repositório.",
+      "remove": "Remover",
+      "removeFailed": "Não foi possível remover este fato. Tente novamente.",
+      "removeLessonFailed": "Não foi possível remover esta lição. Tente novamente.",
+      "outside": "Adicionado fora do {product}",
+      "loadFailed": "Não foi possível carregar o que os agentes aprenderam sobre seus repositórios e projetos.",
+      "savedAutomatically": "Salvo automaticamente",
+      "facts": "Fatos",
+      "lessons": "Lições",
+      "origin": "{agent} em {workItem}",
+      "fromCommand": "de {command}",
+      "removeLabel": "Remover fato: {text}",
+      "removeLessonLabel": "Remover lição: {text}"
     },
     "readOnly": {
       "deployment": "Somente leitura. Seu operador define estas regras para todos, e todas as respostas as seguem.",

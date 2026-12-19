@@ -595,6 +595,7 @@
     },
     "time": {
       "justNow": "たった今",
+      "todayAt": "今日 {time}",
       "ago": {
         "s": "{value}秒前",
         "m": "{value}分前",
@@ -936,11 +937,16 @@
     "instructionsLabel": "指示",
     "savedAs": "保存先：",
     "instructionsPlaceholder": "このプロジェクトでのエージェントの作業方法を指示してください。コードベースの規約、出力の好み、避けるべきことなど…",
-    "locationLabel": "場所",
-    "locationHelpChosen": "エージェントはこのフォルダ内の既存のファイルを使って作業します。Coworkはフォルダ内にskills/と.anton/フォルダを追加します。プロジェクトを削除してもファイルはそのまま残ります。",
+    "locationLabel": "作業フォルダ",
+    "locationHelpChosen": "このプロジェクトのチャットとエージェントは、このフォルダ内のファイルをその場で使って作業します。Coworkはフォルダ内にskills/と.anton/フォルダを追加します。プロジェクトを削除してもファイルはそのまま残ります。Factoryのエージェントはプロジェクトのリポジトリのworktreeで作業し、プロジェクトにリポジトリがない場合にのみこのフォルダで作業します。",
     "locationHelpDefault": "デフォルトでは、Coworkがプロジェクト用の新しいフォルダを作成します。",
     "changeFolder": "フォルダを変更",
     "useExistingFolder": "既存のフォルダを使用",
+    "locationRefused": {
+      "location_agent_config": "Coworkは{folder}をこのプロジェクトの作業フォルダとして使用できません。このフォルダは、エージェントの設定やキーがあるフォルダ（~/.sshや~/.claudeなど）そのものか、それを含むか、その中にあります。プロジェクトのエージェントは確認せずに作業フォルダの中のファイルを編集します。別のフォルダを選んでください。",
+      "location_cowork_data": "Coworkは{folder}をこのプロジェクトの作業フォルダとして使用できません。このフォルダは、Coworkが自身のデータやキーを保存するフォルダ（~/.antonなど）そのものか、それを含むか、その中にあります。別のフォルダを選んでください。",
+      "location_project_folder": "Coworkは{folder}をこのプロジェクトの作業フォルダとして使用できません。このフォルダは、別のプロジェクトのフォルダまたは追加フォルダそのものか、それを含むか、その中にあります。2つのプロジェクトのエージェントが同じファイルを編集することになります。別のフォルダを選んでください。"
+    },
     "clear": "クリア",
     "filesLabel": "ファイル",
     "optional": "（任意）",
@@ -950,6 +956,12 @@
     "cancel": "キャンセル",
     "creating": "作成中…",
     "create": "作成"
+  },
+  "projectLocation": {
+    "label": "作業フォルダ",
+    "coworkFolder": "Cowork専用のフォルダ",
+    "fixed": "プロジェクトを作成した後は、作業フォルダを変更したり解除したりできません。別のフォルダを使うには、新しいプロジェクトを作成し、「プロジェクトに移動」でこのプロジェクトのチャットをそこへ移動してください。",
+    "withHelp": "{help}{fixed}"
   },
   "projectCard": {
     "untitledTask": "無題のタスク",

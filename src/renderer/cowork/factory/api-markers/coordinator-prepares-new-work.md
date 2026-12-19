@@ -1,0 +1,1 @@
+work_item_suggest stores the coordinator's suggestion for a work item or a to-do, PUT /api/v1/factory/model-menu names the default harness's models with each one's effort levels, work items and to-dos carry suggestion, Start takes coordinator_prepares, and the send queue takes the coordinator_prepare and coordinator_suggest lines.

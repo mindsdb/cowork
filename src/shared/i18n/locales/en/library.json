@@ -102,6 +102,7 @@
     "savedToSkills": "Saved to your skills",
     "noPermission": "You do not have permission to replace this shared skill.",
     "verifyFailed": "Could not verify permission to replace this shared skill. Try again.",
+    "factoryBuiltin": "{name} is a Factory built-in skill. Adapt it in Skills, or save yours under another name.",
     "sharingKept": "Saved over the existing skill. Who can use it didn't change: set it on the skill's page.",
     "saveFailed": "Could not save skill.",
     "saved": "Saved",
@@ -130,6 +131,17 @@
     "addInstructions": "Add instructions"
   },
   "skillModal": {
+    "factory": {
+      "title": "Skills it loads",
+      "agents": "Each agent’s skill",
+      "agentsHelp": "Each agent loads this skill and the one named beside it. Leave a row empty and that agent loads its built-in skill.",
+      "requires": "Loads with it",
+      "requiresHelp": "Every agent that loads this skill also loads these. Separate names with commas.",
+      "none": "None",
+      "invalidName": "Use up to 64 lowercase letters and digits. Separate words with a single hyphen.",
+      "invalidAgents": "Check the skill names assigned to the agents.",
+      "invalidRequires": "Separate skill names with commas. Each name allows up to 64 lowercase letters and digits, with single hyphens between words."
+    },
     "noEditPermission": "You do not have permission to edit this shared skill.",
     "unknownError": "unknown error",
     "shareUpdateFailed": "Skill saved, but sharing couldn't be updated: {reason}.",
@@ -174,6 +186,7 @@
       "ownSharedHint": "{label}. Turning it on or off changes it for everyone it's shared with."
     },
     "updatedAge": "Updated {age}",
+    "replacedRowName": "{name}, {line}",
     "sharedBy": "Shared by {email}",
     "sharedByPrefix": "Shared by {email}. ",
     "upload": {
@@ -211,7 +224,9 @@
       "stoppedSharing": "Stopped sharing {name}.",
       "updateFailed": "Could not update skill.",
       "onForEveryone": "Turned {name} on for everyone.",
-      "offForEveryone": "Turned {name} off for everyone."
+      "offForEveryone": "Turned {name} off for everyone.",
+      "reset": "Reset {name} to the built-in.",
+      "resetFailed": "Could not reset skill."
     },
     "menu": {
       "disableEveryone": "Disable for everyone",
@@ -220,7 +235,8 @@
       "edit": "Edit",
       "noEditPermission": "You do not have permission to edit this skill.",
       "uninstall": "Uninstall",
-      "noUninstallPermission": "You do not have permission to uninstall this skill."
+      "noUninstallPermission": "You do not have permission to uninstall this skill.",
+      "noResetPermission": "You do not have permission to reset this skill."
     },
     "sharedAriaLabel": "Shared: {name}",
     "moreActionsFor": "More actions for {name}",
@@ -244,6 +260,103 @@
     "disableEveryone": {
       "title": "Turn off {name} for everyone it's shared with?",
       "message": "Anton won't use it in anyone's tasks until an editor turns it back on."
+    },
+    "adapt": {
+      "button": "Adapt",
+      "title": "Adapt {name}",
+      "keepsName": "Yours keeps the name {name}, so every agent that loads it runs yours.",
+      "thin": "Start from theirs (gets their updates)",
+      "thinHint": "Yours follows the built-in and lists only your changes, so later fixes still reach it.",
+      "copy": "Full copy",
+      "copyHint": "Yours holds the whole text. When the built-in changes, you see Update available and decide.",
+      "continue": "Continue",
+      "formLabel": "How yours starts",
+      "editorThinHint": {
+        "before": "Write your changes under the first line. Name a step by its id, such as ",
+        "after": "."
+      },
+      "editorCopyHint": "This is the built-in's whole text. Change what you need.",
+      "thinHeaderMissing": "The first line must stay as it was, so yours keeps getting the built-in's updates. Put it back to save.",
+      "thinNothingAfterHeader": "Write at least one change under the first line to save.",
+      "team": {
+        "thinHint": "Yours follows the team’s skill and lists only your changes, so their later fixes still reach it.",
+        "copyHint": "Yours holds the whole text. When the team’s skill changes, you see Update available and decide.",
+        "editorCopyHint": "This is the team skill’s whole text. Change what you need.",
+        "thinHeaderMissing": "The first line must stay as it was, so yours keeps getting the team’s updates. Put it back to save.",
+        "thin": "Start from the team’s version",
+        "copyHintSource": "Yours holds the whole text. When {source} changes it, you see Update available and decide.",
+        "thinOnlyFactory": "Start from the team’s version is for Factory’s skills only."
+      },
+      "refusal": {
+        "adapt_form_unavailable": "Start from the team’s version works only for a team skill that replaces a Factory skill. Choose Full copy instead.",
+        "team_skill_mismatch": "This team skill isn’t named {name} anymore. Open the Skills page again and adapt it from there.",
+        "team_skill_not_found": "This team skill is no longer in the Skills Library.",
+        "team_skill_gone": "Cowork can’t read this source’s copy. Reconnect it in Project settings.",
+        "team_skill_busy": "The team’s skill source is changing or can’t be read right now. Try again in a moment.",
+        "team_skill_invalid": "The team’s skill can’t be copied: its SKILL.md isn’t text Cowork can read or has no frontmatter, or one of its files has a name Cowork can’t copy. Fix it in its source first.",
+        "team_name_unusable": "A skill name holds only lowercase letters, digits and single hyphens, so this team skill can’t be adapted under its name. Rename it in its source first.",
+        "team_skill_too_large": "This team skill’s folder is too large to copy into your skills.",
+        "skill_name_taken": "You already have a skill named {name}. Rename or delete it to adapt the team’s."
+      }
+    },
+    "reset": {
+      "action": "Reset to the built-in",
+      "title": "Reset {name} to the built-in?",
+      "message": "Your changes to {name} go, and the built-in's text comes back.",
+      "confirm": "Reset"
+    },
+    "team": {
+      "chip": "Team",
+      "groupLabel": "Team skills from {source}",
+      "sourceUnavailable": "Cowork can’t read this source’s copy. Reconnect it in Project settings.",
+      "pickProject": "Pick a project in Factory to see its team skills.",
+      "loadFailed": "Team skills couldn’t load: {error}",
+      "edit": "Edit",
+      "editLabel": "Edit {name}",
+      "status": {
+        "uncommitted": "{count, plural, one {Edits not committed · # file} other {Edits not committed · # files}}",
+        "updateAvailable": "Update available",
+        "otherBranch": "This folder is on {current}. Apply takes commits on {branch} only.",
+        "detached": "This folder has no branch checked out. Apply takes commits on {branch} only.",
+        "openSettings": "Open Project settings",
+        "readFailed": "The folder’s status couldn’t be read: {error}",
+        "retry": "Retry"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "Files",
+        "fileLabel": "File",
+        "editorLabel": "Text of {file}",
+        "loading": "Loading…",
+        "save": "Save",
+        "retry": "Retry",
+        "notSaved": "Not saved: {reason}",
+        "changedOnDisk": "This file changed on disk since you opened it.",
+        "reload": "Reload",
+        "lostSave": "{file} in {skill} wasn’t saved: {reason}",
+        "discard": {
+          "title": "Discard your changes to {file}?",
+          "message": "They haven’t been saved.",
+          "confirm": "Discard"
+        },
+        "title": "Edit {name}",
+        "cancel": "Cancel",
+        "agentsRun": "Agents keep running {revision} until you commit this folder and click Apply."
+      },
+      "refusal": {
+        "skill_source_not_found": "This skill’s source is no longer in the Skills Library.",
+        "skill_item_not_found": "This skill is no longer in its source.",
+        "skill_source_not_folder": "This source comes from a Git URL, whose files can’t be edited here.",
+        "skill_folder_unavailable": "The source’s folder can’t be read: it moved, isn’t a Git working tree, or its history lacks the applied commit.",
+        "skill_file_not_listed": "This file isn’t one of the skill folder’s editable files.",
+        "skill_file_changed": "The file changed on disk since you opened it.",
+        "skill_file_invalid_read": "This file can’t be opened here: it isn’t UTF-8 text, holds a NUL character or passes 512,000 bytes.",
+        "skill_file_invalid_save": "The text can’t be saved: a skill file holds UTF-8 text with no NUL character, up to 512,000 bytes.",
+        "skill_file_unwritable": "Cowork couldn’t write the file in the folder. Check that you can write there and that the disk has room, then try again.",
+        "skill_folder_unreadable_read": "Cowork can’t read this folder. Check that you can open it, then reopen the editor.",
+        "skill_folder_unreadable_save": "Cowork can’t read this folder. Check that you can open it, then save again.",
+        "skill_folder_git_unreadable": "Cowork couldn’t read this folder’s Git state."
+      }
     }
   },
   "connections": {
@@ -309,13 +422,34 @@
     "title": "Utility"
   },
   "memory": {
+    "draftChanged": "This slot changed while you were editing. Compare your draft with the current file below before saving.",
+    "reviewed": "I reviewed the current file",
+    "listingTimedOut": "Memories took too long to load.",
+    "reloadFailed": "Could not load your memories again. This page may be out of date.",
     "title": "Memories",
     "subtitle": "Profile, rules, and lessons the agent can reuse across tasks.",
     "scope": {
       "global": "Global",
       "deployment": "Deployment",
       "projectMemory": "Project memory",
-      "project": "Project · {name}"
+      "project": "Project · {name}",
+      "repository": "Repository · {name}"
+    },
+    "repository": {
+      "noFacts": "No facts yet.",
+      "unreadable": "{product} can't read this repository's facts file.",
+      "remove": "Remove",
+      "removeFailed": "Could not remove this fact. Try again.",
+      "removeLessonFailed": "Could not remove this lesson. Try again.",
+      "outside": "Added outside {product}",
+      "loadFailed": "Could not load what agents learned about your repositories and projects.",
+      "savedAutomatically": "Saved automatically",
+      "facts": "Facts",
+      "lessons": "Lessons",
+      "origin": "{agent} on {workItem}",
+      "fromCommand": "from {command}",
+      "removeLabel": "Remove fact: {text}",
+      "removeLessonLabel": "Remove lesson: {text}"
     },
     "readOnly": {
       "deployment": "Read only. Your operator sets these rules for everyone, and every answer follows them.",

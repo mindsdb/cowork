@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   projectsLoad: vi.fn(async () => {}),
   projectsReplace: vi.fn(),
   projectsSetSelectedId: vi.fn(),
+  unifiedProjects: vi.fn(() => false),
   projectsRemove: vi.fn(),
   useCodingSession: vi.fn(),
   composerRender: vi.fn(),
@@ -124,6 +125,7 @@ vi.mock('./NewTaskPanel', () => ({
 }));
 vi.mock('./useCodeProjects', () => ({
   useCodeProjects: () => ({
+    unified: mocks.unifiedProjects(),
     projects: [{
       schema_version: 1, id: 'project-1', name: 'Web app', resources: [], folders: [], connections: [],
       environment: { variables: {}, port_names: [] }, default_engine_id: 'codex', default_model: 'gpt',
@@ -149,8 +151,13 @@ vi.mock('./CodeProjectsView', () => ({
   CodeProjectsView: ({ onEdit, onOpen }: { onEdit: (id: string) => void; onOpen: (id: string) => void }) => <><button type="button" onClick={() => onEdit('project-1')}>Edit project stub</button><button type="button" onClick={() => onOpen('project-1')}>View project tasks stub</button></>,
 }));
 vi.mock('./ProjectSettingsModal', () => ({
-  ProjectSettingsModal: ({ open, suspended, onOpenConnectors }: { open: boolean; suspended?: boolean; onOpenConnectors?: () => void }) => (
-    open || suspended ? <div>{open ? 'Project settings modal' : 'Project settings modal (suspended)'}<button type="button" onClick={onOpenConnectors}>Open Connectors from settings</button></div> : null
+  ProjectSettingsModal: ({ open, suspended, onOpenConnectors, onOpenProjectKinds }: {
+    open: boolean; suspended?: boolean; onOpenConnectors?: () => void; onOpenProjectKinds?: (id: string) => void;
+  }) => (
+    open || suspended ? <div>{open ? 'Project settings modal' : 'Project settings modal (suspended)'}
+      <button type="button" onClick={onOpenConnectors}>Open Connectors from settings</button>
+      {onOpenProjectKinds && <button type="button" onClick={() => onOpenProjectKinds('project-1')}>Edit project kinds</button>}
+    </div> : null
   ),
 }));
 vi.mock('./EventTimeline', () => ({ EventTimeline: () => <div>Timeline</div> }));
@@ -1026,6 +1033,21 @@ describe('CodeView session-list reconciliation', () => {
     await act(async () => { steer.resolve(current); });
   });
 
+  it('keeps a restored Factory plan out of Code and ignores its Build shortcut', async () => {
+    const agent = { ...session('factory'), task_mode: 'plan' as const, factory_owned: true };
+    mocks.sessions.mockResolvedValue({ items: [agent] });
+    mocks.useCodingSession.mockReturnValue({
+      session: agent, events: [], latestEvents: {}, git: null, diff: [], loading: false, error: '',
+      refresh: vi.fn(), refreshReview: vi.fn(),
+    });
+    const view = renderCode({ sessions: [], selectedId: agent.id });
+    await waitFor(() => expect(view.props.onSelectionChange).toHaveBeenCalledWith(null, true));
+    expect(screen.queryByRole('button', { name: 'Build from plan' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Review menu action' })).not.toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    expect(mocks.modeTurn).not.toHaveBeenCalled();
+  });
+
   it('approves the displayed plan revision and preserves edits through session polling', async () => {
     let current: CodingSession = { ...session('plan'), task_mode: 'plan', event_count: 20 };
     mocks.modeTurn.mockResolvedValue(current);
@@ -1390,5 +1412,19 @@ describe('CodeView connector return flow', () => {
     fireEvent.click(screen.getByText('Connect GitHub stub'));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(mocks.updateProject).not.toHaveBeenCalled();
+  });
+
+  it('suspends the unified project editor until Factory Settings closes', async () => {
+    await mocks.unifiedProjects.withImplementation(() => true, async () => {
+      const onOpenProjectKinds = vi.fn();
+      const { rerender, props } = renderCode({ projectsOpen: true, onOpenProjectKinds });
+      fireEvent.click(screen.getByText('Edit project stub'));
+      fireEvent.click(screen.getByRole('button', { name: 'Edit project kinds' }));
+      expect(onOpenProjectKinds).toHaveBeenCalledExactlyOnceWith('project-1');
+      rerender(<CodeView {...props} settingsOpen />);
+      expect(screen.getByText('Project settings modal (suspended)')).toBeInTheDocument();
+      rerender(<CodeView {...props} />);
+      expect(screen.getByText('Project settings modal')).toBeInTheDocument();
+    });
   });
 });

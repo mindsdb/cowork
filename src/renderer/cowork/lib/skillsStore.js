@@ -17,6 +17,7 @@ import { useSyncExternalStore } from 'react';
 
 import {
   fetchSkills, saveSkill, deleteSkill, setSkillSharing, setSkillAccess, setSkillEnabledForMe,
+  adaptSkill, resetSkill, keepMySkill,
 } from '../api';
 import i18n from '../../lib/i18n';
 
@@ -78,7 +79,7 @@ export async function reloadSkills({ afterCurrent = false } = {}) {
       }
       _skills = data.skills;
       _canShare = data.canShare === true;
-      _skillNames = new Set(_skills.map((s) => s.label).filter(Boolean));
+      _skillNames = new Set(_skills.filter((s) => s.factoryOnly !== true).map((s) => s.label).filter(Boolean));
       _catalogueStatus = 'loaded';
       return { ok: true, skills: _skills };
     } catch (error) {
@@ -133,7 +134,7 @@ export function useSkills() {
 }
 
 /**
- * React hook: stable Set of known skill label strings, rebuilt once per reload.
+ * React hook: stable Set of chat skill labels, rebuilt once per reload.
  * Prefer this over useSkills() when you only need label membership (e.g. for
  * mention highlighting) — all consumers share one Set instead of each building
  * their own inside a useMemo.
@@ -222,4 +223,31 @@ export async function deleteSkillAndSync(label) {
   const res = await deleteSkill(label);
   await reloadSkills({ afterCurrent: true });
   return res;
+}
+
+/** Make the caller's own version of a Factory built-in under its name, then
+ *  refresh the shared list so every surface (the Skills page, Factory's
+ *  "Your copies" and the "/" menu) shows theirs. Re-throws, so the editor can
+ *  show a refusal. */
+export async function adaptSkillAndSync(label, body) {
+  const saved = await adaptSkill(label, body);
+  await reloadSkills({ afterCurrent: true });
+  return saved;
+}
+
+/** Drop the caller's adapted skill and bring the built-in back, then refresh
+ *  the shared list. Re-throws on failure. */
+export async function resetSkillAndSync(label) {
+  const restored = await resetSkill(label);
+  await reloadSkills({ afterCurrent: true });
+  return restored;
+}
+
+/** Keep the caller's adapted skill as it is after the built-in changed ("Keep
+ *  mine", "Got it"), then refresh the shared list so its state follows.
+ *  Re-throws on failure. */
+export async function keepMySkillAndSync(label) {
+  const kept = await keepMySkill(label);
+  await reloadSkills({ afterCurrent: true });
+  return kept;
 }

@@ -595,6 +595,7 @@
     },
     "time": {
       "justNow": "proprio ora",
+      "todayAt": "oggi, {time}",
       "ago": {
         "s": "{value} s fa",
         "m": "{value} min fa",
@@ -936,11 +937,16 @@
     "instructionsLabel": "Istruzioni",
     "savedAs": "Salvato come",
     "instructionsPlaceholder": "Spiega all’agente come lavorare in questo progetto: convenzioni del codice, preferenze sull’output, cose da evitare…",
-    "locationLabel": "Posizione",
-    "locationHelpChosen": "L’agente lavora sui file già presenti in questa cartella. Cowork vi aggiunge le cartelle skills/ e .anton/, ed eliminando il progetto i tuoi file restano dove sono.",
+    "locationLabel": "Cartella di lavoro",
+    "locationHelpChosen": "Le chat e gli agenti di questo progetto lavorano sui file di questa cartella, dove si trovano. Cowork vi aggiunge le cartelle skills/ e .anton/, ed eliminando il progetto i tuoi file restano dove sono. Gli agenti di Factory lavorano nei worktree dei repository del progetto, e in questa cartella solo quando il progetto non ne ha.",
     "locationHelpDefault": "Per impostazione predefinita, Cowork crea una nuova cartella per il progetto.",
     "changeFolder": "Cambia cartella",
     "useExistingFolder": "Usa una cartella esistente",
+    "locationRefused": {
+      "location_agent_config": "Cowork non può usare {folder} come cartella di lavoro di questo progetto. La cartella è, contiene o si trova in una cartella con le impostazioni o le chiavi dei tuoi agenti, come ~/.ssh o ~/.claude, e gli agenti di un progetto modificano i file nella sua cartella di lavoro senza chiedere. Scegli un’altra cartella.",
+      "location_cowork_data": "Cowork non può usare {folder} come cartella di lavoro di questo progetto. La cartella è, contiene o si trova in una cartella in cui Cowork conserva i propri dati e le proprie chiavi, come ~/.anton. Scegli un’altra cartella.",
+      "location_project_folder": "Cowork non può usare {folder} come cartella di lavoro di questo progetto. La cartella è, contiene o si trova nella cartella o in una cartella aggiuntiva di un altro progetto, e gli agenti dei due progetti modificherebbero gli stessi file. Scegli un’altra cartella."
+    },
     "clear": "Cancella",
     "filesLabel": "File",
     "optional": "(facoltativo)",
@@ -950,6 +956,12 @@
     "cancel": "Annulla",
     "creating": "Creazione…",
     "create": "Crea"
+  },
+  "projectLocation": {
+    "label": "Cartella di lavoro",
+    "coworkFolder": "La cartella di Cowork",
+    "fixed": "Dopo aver creato il progetto non puoi più cambiare né rimuovere la cartella di lavoro. Per usare un’altra cartella, crea un nuovo progetto e spostaci le chat di questo progetto con «Sposta nel progetto».",
+    "withHelp": "{help} {fixed}"
   },
   "projectCard": {
     "untitledTask": "Attività senza titolo",

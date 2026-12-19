@@ -1,0 +1,48 @@
+/* A work item page's controls (WorkItemControls). */
+
+/* The Start card, as WI-Linear-a5-Start draws it: the ask rows' box with one
+   ask row inside (ask-cards.css), and its words in a column. The first line
+   takes the page's strong weight in the row's ink, and the second the ask
+   rows' head line: 12px in --ink-3. Each keeps to one line and cuts with an
+   ellipsis, as the row's text does (.factory-ask-row__text). */
+.factory-wi-start {
+  flex: none;
+}
+.factory-wi-start__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+.factory-wi-start__head,
+.factory-wi-start__line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-wi-start__head {
+  color: var(--ink);
+  font-weight: 500;
+}
+.factory-wi-start__line {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* The account line, as WI-Linear-a5-Account draws it: the next-agent ask's
+   warning row (launch-checks.css and permission-line.css), at the top of
+   Overview's main column. */
+.factory-wi-account {
+  flex: none;
+}
+
+/* The title row's buttons, at its end. */
+.factory-wi-title__actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}

@@ -5,6 +5,7 @@
     "groups": {
       "General": "Geral",
       "Code": "Código",
+      "Factory": "Factory",
       "App": "App",
       "System": "Sistema"
     },
@@ -19,7 +20,15 @@
       "updates": "Atualizações",
       "backend": "Backend",
       "usage": "Uso",
-      "account": "Conta"
+      "account": "Conta",
+      "factoryNotifications": "Notificações",
+      "factoryTerminal": "Terminal",
+      "factoryRecords": "Registros",
+      "factoryWork": "Trabalho",
+      "factoryProjects": "Projetos",
+      "factoryHealth": "Status",
+      "factoryStandards": "Padrões e aprendizado",
+      "factoryKinds": "Tipos de trabalho"
     }
   },
   "header": {
@@ -368,13 +377,19 @@
     "mode": {
       "title": "Modo de memória",
       "subtitle": "Como {agent} atualiza a memória de longo prazo.",
+      "factorySubtitle": "Como {agent} e os agentes do Factory atualizam a memória de longo prazo.",
       "ariaLabel": "Modo de memória",
       "autopilot": "Automático",
       "autopilotHint": "{agent} atualiza a memória de longo prazo automaticamente.",
       "copilot": "Copiloto",
       "copilotHint": "{agent} sugere atualizações de memória para você confirmar.",
       "off": "Desativado",
-      "offHint": "Desativa as atualizações da memória de longo prazo."
+      "offHint": "Desativa as atualizações da memória de longo prazo.",
+      "factoryAutopilotHint": "Lições e fatos do repositório são salvos sozinhos, cada um com sua origem. As regras aguardam você.",
+      "factoryCopilotHint": "Cada lição, fato do repositório e regra aguarda você em um cartão.",
+      "factoryOffHint": "Os agentes leem o que está salvo e não salvam nada novo.",
+      "factoryHeldAutopilotHint": "As regras e lições propostas aguardam sua revisão.",
+      "factoryHeldCopilotHint": "Cada alteração proposta na memória aguarda sua revisão."
     },
     "episodic": {
       "title": "Memória episódica",
@@ -563,6 +578,36 @@
     "voiceTitle": "Voz",
     "voiceHelp": "Escolha uma para ouvi-la. {agent} diz uma frase curta em cada voz nova.",
     "zdrSubtitle": "Desativado enquanto a retenção zero de dados estiver ativada."
+  },
+  "factoryWork": {
+    "title": "Trabalho",
+    "unavailable": "Esta versão do Cowork ainda não permite configurar o prefixo das branches.",
+    "branches": {
+      "title": "Branches e agentes",
+      "prefix": {
+        "label": "Prefixo da branch",
+        "description": "A branch de cada agente começa com isto, seguido do ticket e do título.",
+        "invalid": "O Git não pode usar isto como prefixo de branch.",
+        "readFailed": "Não foi possível ler o prefixo da branch.",
+        "retry": "Tentar novamente",
+        "saveFailed": "Não foi possível salvar o prefixo da branch. Tente novamente.",
+        "saved": "Salvo"
+      }
+    },
+    "howWorkRuns": {
+      "title": "Como o trabalho avança",
+      "suggestPicks": {
+        "label": "Sugerir as escolhas de cada agente",
+        "description": "Cada agente sugere o harness, o modelo e o esforço do próximo agente ao fazer a passagem, e o plano sugere o esforço e o Ultracode para o build. Você pode mudar qualquer um deles antes de começar."
+      },
+      "mode": {
+        "label": "Modo para novos itens de trabalho",
+        "description": "Manual espera por você a cada solicitação. Automático inicia cada próximo agente com as escolhas sugeridas, aprova os planos de Build, Debug e Review e valida o trabalho deles, e responde a uma pergunta com a opção que o agente sugere. Ele espera por você no rascunho de Planejamento, no que chega a outras pessoas, em uma solicitação que suas regras não cobrem e em uma falha. O Automático funciona só no MindsHub: não inicia nenhum agente com seu próprio login do Claude ou do ChatGPT e não responde nada que um agente assim pergunte."
+      },
+      "readFailed": "Não foi possível ler as configurações de trabalho.",
+      "retry": "Tentar novamente",
+      "saveFailed": "Não foi possível salvar esta configuração. Tente novamente."
+    }
   },
   "zdrUnknownSubtitle": "Indisponível no momento. Tente novamente em instantes."
 }

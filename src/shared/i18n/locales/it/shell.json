@@ -268,7 +268,11 @@
     "code": "Codice",
     "coworkHint": "Modalità Cowork: assegna attività",
     "codeHint": "Modalità Code: programma con l’IA",
-    "compareHint": "Modalità Confronta: confronta i modelli su un’attività"
+    "compareHint": "Modalità Confronta: confronta i modelli su un’attività",
+    "factory": "Factory",
+    "factoryHint": "Modalità Factory: fai lavorare gli agenti sugli elementi di lavoro",
+    "factoryWaiting": "Qualcosa ti aspetta",
+    "factoryWaitingName": "Factory, qualcosa ti aspetta"
   },
   "search": {
     "label": "Cerca in {product}",

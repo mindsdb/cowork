@@ -1,6 +1,10 @@
 import { useCallback, useState } from 'react';
 import { getDraft, setDraft } from '../lib/draftStore';
 
+/* The window's own store (lib/draftStore.js), which keeps drafts in memory
+   and in localStorage. */
+const WINDOW_DRAFTS = { get: getDraft, set: setDraft };
+
 /**
  * Composer text that survives unmount. Drop-in for `useState('')`.
  *
@@ -10,8 +14,14 @@ import { getDraft, setDraft } from '../lib/draftStore';
  * subscription would add a second render for no visible gain.
  *
  * `setText` takes a string or an updater function, like `useState`'s setter.
+ *
+ * `store` is where the text lives: `{ get(key), set(key, text) }`, the
+ * window's own by default. A surface whose text belongs elsewhere passes its
+ * own, as a hosted agent's Chat does, whose text desktop main keeps.
  */
-export function useDraft(key) {
+export function useDraft(key, store = WINDOW_DRAFTS) {
+  const getDraft = store.get;
+  const setDraft = store.set;
   const [state, setState] = useState(() => ({ key, text: getDraft(key) }));
 
   // Same hook instance, different surface: ChatView is rendered without a
@@ -32,7 +42,7 @@ export function useDraft(key) {
     // as a draft.
     setDraft(key, value);
     setState({ key, text: value });
-  }, [key]);
+  }, [key, getDraft, setDraft]);
 
   return [text, setText];
 }

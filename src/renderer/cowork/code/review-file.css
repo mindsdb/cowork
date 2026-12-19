@@ -7,7 +7,9 @@
 .code-diff-line.is-selected { box-shadow: inset 3px 0 var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
 .code-diff-line__spacer { min-height: 22px; }
 .code-diff-line__number { min-height: 22px; padding: 0 5px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--ink-4); cursor: pointer; font: inherit; user-select: none; }
-.code-diff-line__number:hover { color: var(--ink-2); background: var(--surface-2); }
+button.code-diff-line__number:hover { color: var(--ink-2); background: var(--surface-2); }
+/* A read-only diff numbers its lines as plain text. */
+span.code-diff-line__number { cursor: default; }
 .code-diff-line code { padding: 3px 9px; white-space: pre; color: inherit; font: inherit; }
 
 .code-file-review { border-top: 1px solid var(--line); background: var(--surface); }

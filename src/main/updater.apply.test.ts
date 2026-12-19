@@ -43,6 +43,10 @@ const sidecar = vi.hoisted(() => ({ running: true }));
 vi.mock('./server-process', () => ({ isServerRunning: () => sidecar.running }));
 const tasks = vi.hoisted(() => ({ count: vi.fn(async (): Promise<number | null> => 0) }));
 vi.mock('./running-tasks', () => ({ countRunningTasks: tasks.count }));
+// A server restart and a window reload leave desktop main, and the shells in
+// the user's terminal tabs, running, so this apply must never count them.
+const terminals = vi.hoisted(() => ({ jobs: vi.fn(async (): Promise<number> => 2) }));
+vi.mock('./factory/user-terminal-wiring', () => ({ countUserTerminalJobs: terminals.jobs }));
 vi.mock('./cowork-home', () => ({ buildKindStrict: () => 'prod' }));
 vi.mock('./server-source', () => ({ getAppDisplayVersion: () => '2.26.9.28.1' }));
 vi.mock('./update-maintenance', () => ({ withUpdateMaintenance: (fn: () => unknown) => fn() }));
@@ -65,6 +69,7 @@ beforeEach(() => {
   journal.record.mockClear();
   tasks.count.mockClear();
   tasks.count.mockResolvedValue(0);
+  terminals.jobs.mockClear();
   sidecar.running = true;
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -107,6 +112,18 @@ describe('UI_UPDATE_APPLY (ENG-3291)', () => {
     expect(tasks.count).toHaveBeenCalledTimes(1);
     expect(serverUpdater.check).toHaveBeenCalledTimes(1);
     expect(serverUpdater.apply).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies without asking about terminal tabs that run a command, whose shells it keeps', async () => {
+    await checkForUpdates();
+
+    expect(await apply({})).toBe(true);
+    expect(terminals.jobs).not.toHaveBeenCalled();
+    expect(serverUpdater.apply).toHaveBeenCalledTimes(1);
+
+    tasks.count.mockResolvedValue(1);
+    expect(await apply({})).toEqual({ confirm: true, runningTasks: 1 });
+    expect(terminals.jobs).not.toHaveBeenCalled();
   });
 
   it('still asks when the re-check finds a server update the last poll did not know about', async () => {
@@ -290,6 +307,7 @@ describe('UI_UPDATE_APPLY (ENG-3291)', () => {
     tasks.count.mockResolvedValue(3);
     await apply({});
     expect(tasks.count).not.toHaveBeenCalled();
+    expect(terminals.jobs).not.toHaveBeenCalled();
     expect(serverUpdater.apply).not.toHaveBeenCalled();
     // The last check offered no UI either, so a UI apply that lands nothing
     // is a server-only restart, not a failed UI update.

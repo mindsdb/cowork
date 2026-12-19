@@ -24,11 +24,16 @@ export interface SelectProps {
   variant?: 'field' | 'pill' | 'quiet' | 'unstyled';
   /** Icon before the value; quiet variant only. */
   leading?: ReactNode;
+  /** Drawn after the value, before the chevron. */
+  trailing?: ReactNode;
+  'aria-describedby'?: string;
   size?: 'md' | 'sm';
   disabled?: boolean;
   loading?: boolean;
   invalid?: boolean;
   label?: ReactNode;
+  /** false: the pill shows no "Label:" prefix; ariaLabel still names it. */
+  showLabel?: boolean;
   menuLabel?: ReactNode;
   ariaLabel?: string;
   title?: string;
@@ -38,6 +43,11 @@ export interface SelectProps {
   minWidth?: number | string;
   /** Floor for the popup's width; the popup otherwise matches the trigger's width. */
   menuMinWidth?: number | string;
+  /** The popup moves within the window, over its trigger if it must, so a long
+   *  list takes the window's height before it scrolls. */
+  menuFitsWindow?: boolean;
+  /** Where the popup lines up along its trigger; unset keeps it centered. */
+  menuAlign?: 'start' | 'center' | 'end';
   className?: string;
   style?: CSSProperties;
   zIndex?: number;
