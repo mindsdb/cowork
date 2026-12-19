@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Cowork.ComputerCore;
+using static CoworkComputerHelper.Native;
 
 namespace CoworkComputerHelper;
 
@@ -36,6 +37,15 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
         var results = new List<Dictionary<string, object?>>();
         string? stopped = null;
         var failed = false;
+        // The table's app in front first (FrontRule): a step never lands on whatever is on top.
+        var decoded = raw.OfType<JsonObject>().Select(TryDecode).OfType<Command>().ToList();
+        if (tableId is not null && Tables().PidOf(tableId) is { } pid && FrontRule.NeedsFront(decoded))
+        {
+            var front = BringToFront(pid);
+            if (front != FrontRule.Outcome.Front)
+                return (FrontRule.Refused(front, raw.Count, Apps.Info(pid).Name is { Length: > 0 } name ? name : "the app"),
+                    front == FrontRule.Outcome.Stopped ? StopState()?.Raw() ?? Cowork.ComputerCore.StopState.StopRequest.Raw() : null);
+        }
         for (var i = 0; i < raw.Count; i++)
         {
             if (failed)
@@ -79,6 +89,45 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
         }
         ReleaseAll();
         return (results, stopped);
+    }
+
+    static Command? TryDecode(JsonObject o)
+    {
+        try { return Command.Decode(o); } catch (Command.DecodeError) { return null; }
+    }
+
+    /// <summary>The app whose window is in the foreground (a UWP frame's real app).</summary>
+    static int? ForegroundPid()
+    {
+        var h = GetForegroundWindow();
+        if (h == IntPtr.Zero) return null;
+        var root = GetAncestor(h, GA_ROOT);
+        return Apps.ResolvedPid(root == IntPtr.Zero ? h : root);
+    }
+
+    /// <summary>
+    /// Brings `pid`'s front window up (Apps.Foreground) and waits until its app has the
+    /// foreground, polling every FrontRule.PollMs for at most FrontRule.ActivateTimeoutMs, a
+    /// pending stop ending it. After a real activation its window gets FrontRule.SettleMs to take
+    /// the keyboard, so the first key isn't lost or sent to the app before.
+    /// </summary>
+    FrontRule.Outcome BringToFront(int pid)
+    {
+        if (StopState() is not null) return FrontRule.Outcome.Stopped;
+        if (ForegroundPid() == pid) return FrontRule.Outcome.Front;
+        if (Apps.FrontWindow(pid) is not { } win) return FrontRule.Outcome.Failed;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Apps.Foreground(win.Hwnd, poster);
+        FrontRule.Outcome? got;
+        while ((got = FrontRule.Poll(ForegroundPid() == pid, StopState() is not null, clock.ElapsedMilliseconds >= FrontRule.ActivateTimeoutMs)) is null)
+            Thread.Sleep(FrontRule.PollMs);
+        if (got != FrontRule.Outcome.Front) return got.Value;
+        for (var waited = 0; waited < FrontRule.SettleMs; waited += FrontRule.PollMs)
+        {
+            if (StopState() is not null) return FrontRule.Outcome.Stopped;
+            Thread.Sleep(FrontRule.PollMs);
+        }
+        return StopState() is not null ? FrontRule.Outcome.Stopped : FrontRule.Outcome.Front;
     }
 
     /// <summary>Lets go of every held key and button.</summary>
