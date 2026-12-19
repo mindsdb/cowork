@@ -13,6 +13,8 @@
 import { voiceOperate } from '../../api';
 import { describeArtifacts } from './screenArtifacts';
 import { describeWaiting } from './callNeeds';
+import { describeCallProjects } from './callProjects';
+import { projectLabel, projectLabelByName } from '../projectLabel';
 
 export const MAX_ROUNDS = 6;
 const MAX_HISTORY = 40;
@@ -168,14 +170,17 @@ export const isRunning = (task) => (task.messages || []).some((m) => m.role === 
  */
 export function describeScreen({
   route, currentTask, selectedProject, projects, tasks, callTaskId = null, working = null, browserPage = '', artifacts = [], waiting = [], maxTasks = 30,
+  orgName = null,
 }) {
   const lines = [];
+  // A task's project by the name people see, never its slug (ENG-5823).
+  const projectOf = (task) => (task?.projectName ? projectLabelByName(projects, task.projectName) : 'no project');
   if (route === 'task' && currentTask) {
     // Each id comes before the text around it: the server cuts every snapshot
     // line to a fixed length, and a long title must not cut off the id.
-    lines.push(`On screen: the task (id ${currentTask.id}) "${currentTask.title || 'Untitled'}" in project "${currentTask.projectName || 'general'}".`);
+    lines.push(`On screen: the task (id ${currentTask.id}) "${currentTask.title || 'Untitled'}" in project "${projectOf(currentTask)}".`);
   } else if (route === 'projects' && selectedProject) {
-    lines.push(`On screen: the project "${selectedProject.name}".`);
+    lines.push(`On screen: the project "${projectLabel(selectedProject)}".`);
   } else {
     lines.push('On screen: Home. A request for work starts a new task.');
   }
@@ -200,19 +205,19 @@ export function describeScreen({
     });
     lines.push('More work in one of those tasks queues behind it there. Work for a new task or another task starts at once, beside it.');
   }
-  lines.push(`Projects: ${(projects || []).map((p) => `"${p.name}"`).join(', ') || 'none'}.`);
+  lines.push(describeCallProjects(projects, { orgName }));
   const recent = (tasks || []).slice(0, maxTasks);
   if (recent.length) {
     lines.push('Recent tasks, newest first:');
     recent.forEach((t) => {
-      lines.push(`- id ${t.id}: "${t.title || 'Untitled'}" in "${t.projectName || 'general'}"${isRunning(t) ? ', running now' : ''}`);
+      lines.push(`- id ${t.id}: "${t.title || 'Untitled'}" in "${projectOf(t)}"${isRunning(t) ? ', running now' : ''}`);
     });
   }
   // A running task past that list still counts: the person can ask for it.
   const older = (tasks || []).slice(maxTasks).filter(isRunning);
   if (older.length) {
     lines.push('Also running, older:');
-    older.forEach((t) => lines.push(`- id ${t.id}: "${t.title || 'Untitled'}" in "${t.projectName || 'general'}", running now`));
+    older.forEach((t) => lines.push(`- id ${t.id}: "${t.title || 'Untitled'}" in "${projectOf(t)}", running now`));
   }
   return lines.join('\n');
 }
@@ -255,7 +260,7 @@ const searchTerms = (text) => String(text ?? '').toLowerCase().split(/[^\p{L}\p{
  * recent ones the snapshot lists) and the tasks loaded here (`tasks`), which
  * also know which are running. At most `max`, as `{id, title, project, running}`.
  */
-export function findTasks({ query, tasks = [], hits = [], max = 8 }) {
+export function findTasks({ query, tasks = [], hits = [], projects = [], max = 8 }) {
   const terms = searchTerms(query);
   if (!terms.length) return [];
   const loaded = new Map((tasks || []).map((t) => [String(t.id), t]));
@@ -268,7 +273,8 @@ export function findTasks({ query, tasks = [], hits = [], max = 8 }) {
     found.set(key, {
       id: key,
       title: task?.title || title || 'Untitled',
-      project: task?.projectName || project || 'general',
+      // The name people see (ENG-5823): a slug resolves to its label.
+      project: projectLabelByName(projects, task?.projectName || project) || 'no project',
       running: task ? isRunning(task) : false,
       score,
     });

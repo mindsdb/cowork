@@ -145,7 +145,7 @@ describe('the voice operator', () => {
     // ENG-4631: other work isn't held behind it.
     expect(busy).toContain('Work for a new task or another task starts at once, beside it.');
     expect(screen).toContain('the task (id t1) "Q3 sales" in project "Sales"');
-    expect(screen).toContain('Projects: "general", "Sales".');
+    expect(screen).toContain('Projects: "general" (your default), "Sales".');
     expect(screen).toContain('- id t1: "Q3 sales" in "Sales", running now');
 
     expect(describeSteps(tasks[0])).toBe('Running now. Its steps so far:\n- Opened the browser\n- Reading the report (running)\nIts answer so far: So far');
@@ -153,6 +153,30 @@ describe('the voice operator', () => {
   });
 });
 
+
+/* ENG-5823: the operator hears projects and tasks by the names people see,
+   which project is the person's default, and who can see each, never the
+   slugs that made "General" mean the org's. */
+describe('describeScreen in MindsHub mode', () => {
+  const access = (over = {}) => ({ mode: 'private', is_owner: true, org_allowed: false, allowed_team_ids: [], allowed_user_ids: [], ...over });
+  const projects = [
+    { name: 'general', display_label: 'General', access: access({ mode: 'org', org_allowed: true, is_owner: false }) },
+    { name: '_general-3f2a', display_label: 'My workspace', is_default: true, is_personal: true, access: access() },
+  ];
+  it('names projects and tasks by label, with the default and who can see them', () => {
+    const tasks = [{ id: 't1', title: 'Taxes', projectName: '_general-3f2a', messages: [] }];
+    const text = describeScreen({ route: 'projects', selectedProject: projects[1], projects, tasks });
+    expect(text).toContain('On screen: the project "My workspace".');
+    expect(text).toContain('Projects: "General" (everyone at the org), "My workspace" (your default, only you).');
+    expect(text).toContain('- id t1: "Taxes" in "My workspace"');
+    expect(text).not.toContain('_general-3f2a');
+  });
+
+  it('labels the projects of the tasks search_tasks finds', () => {
+    const found = findTasks({ query: 'taxes', tasks: [{ id: 't1', title: 'Taxes', projectName: '_general-3f2a' }], projects });
+    expect(found[0].project).toBe('My workspace');
+  });
+});
 
 describe('describeScreen with a long task title', () => {
   it('puts each task id early enough that the server cut of a line keeps it', () => {

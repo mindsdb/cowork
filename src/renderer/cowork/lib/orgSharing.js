@@ -13,7 +13,7 @@
 import {
   isGeneratedPersonalOrgName, isIdOrganizationName, organizationLabel, orgDisplayName, personalOrgName,
 } from '../../../shared/minds-orgs';
-import { canUseSharedResource } from './sharedResourceAccess';
+import { canUseSharedResource, isReservedProjectName } from './sharedResourceAccess';
 import { isSharedArtifactRole } from './artifactAuthorship';
 import {
   MINDSHUB_ERROR_CODE,
@@ -681,6 +681,54 @@ export function projectShareState(project, { teams = [], orgName = null } = {}) 
     people: access.allowedUserIds.length,
   });
   return { shared: true, kind: 'specific', hint: phrase ? tr('share.with', { phrase }) : tr('share.shared') };
+}
+
+/**
+ * Who can see a project, as its access tag reads it (ENG-5823):
+ * `{ choice, count, label }`, where `label` is "Only you", "Everyone at
+ * ‹org›", or "Shared · N" for specific teams and people (N counts them, the
+ * org's default team left out). Someone the project was shared with isn't
+ * sent its lists, so theirs reads "Shared". Null without the project's
+ * `access` (desktop, an older server).
+ */
+export function projectAccessSummary(project, { teams = [], orgName = null } = {}) {
+  const choice = projectAudienceChoice(project, { teams });
+  if (!choice) return null;
+  if (choice === AUDIENCE_CHOICE.PRIVATE) return { choice, count: 0, label: i18n.t('status.badge.onlyYou', { ns: 'artifacts' }) };
+  if (choice === AUDIENCE_CHOICE.ORG) return { choice, count: 0, label: everyoneAtLabel(orgName) };
+  const access = readProjectAccess(project);
+  const count = withoutDefaultTeam(access.allowedTeamIds, teams).length + access.allowedUserIds.length;
+  return { choice, count, label: count ? tr('accessTag.sharedCount', { count }) : tr('share.shared') };
+}
+
+/** Why the caller's default project can't be shared, said when its tag is
+    clicked: it stays private until another project is the default. */
+export const defaultStaysPrivate = () => tr('accessTag.defaultStaysPrivate');
+/** Why the caller's built-in project ("My workspace") can't be shared. */
+export const builtinStaysPrivate = () => tr('accessTag.builtinStaysPrivate');
+
+/**
+ * Whether "Use as default for new tasks" is offered on `project` (ENG-5823):
+ * only when the server says so (`capabilities.canSetDefault`: the caller owns
+ * it, only they can see it, and it isn't the org's General), and not on the
+ * one that already is. An older server sends no `canSetDefault` and has no
+ * route to set one (404), so nothing is offered there.
+ */
+export function canMakeDefaultProject(project) {
+  if (!project || project.is_default || project.shared || isReservedProjectName(project.name)) return false;
+  return project.capabilities?.canSetDefault === true;
+}
+
+/**
+ * Whether moving a task from `from` to `to` lets more people see it: a task
+ * in a project only its owner sees, going to one shared with others. Returns
+ * the target's access summary then (who will see it), else null.
+ */
+export function moveRevealsTo(from, to, { teams = [], orgName = null } = {}) {
+  const target = projectAccessSummary(to, { teams, orgName });
+  if (!target || target.choice === AUDIENCE_CHOICE.PRIVATE) return null;
+  const source = projectAudienceChoice(from, { teams });
+  return source === AUDIENCE_CHOICE.PRIVATE ? target : null;
 }
 
 /**
