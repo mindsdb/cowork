@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RepositoriesFrom, WorkItemSuggestion } from '../../../../shared/factory-contract';
@@ -173,6 +173,17 @@ describe('the Start card’s Repositories row', () => {
     render(<Row repositories={PICKED} />);
     expect(countLine()).toHaveTextContent(/^2 of 17$/);
     expect(fetchProject).toHaveBeenCalledOnce();
+  });
+
+  it('waits for the store to read the work item’s repositories, with no row and Start off, then shows them', async () => {
+    const { result, rerender } = renderHook(({ repositories }) => useStartCardRepositories({
+      item: { id: WORK_ITEM, project_id: 'p1', repositories }, ask: START, agent: 'Plan', onAwaitReopen: () => {},
+    }), { initialProps: { repositories: null as WorkItemRepository[] | null } });
+    await waitFor(() => expect(result.current.project.status).toBe('ready'));
+    expect(result.current).toMatchObject({ unread: true, shown: false, blocksStart: false, chosen: [] });
+    rerender({ repositories: PICKED });
+    expect(result.current).toMatchObject({ unread: false, shown: true, blocksStart: false });
+    expect(result.current.chosen.map(chosen => chosen.resource_id)).toEqual(['res-1', 'res-2']);
   });
 
   it('draws no row when the Project offers no repository and the work item has none', async () => {

@@ -222,7 +222,7 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
   const start = useHostedStart({
     projectId: item.project_id, flowAgent, workKind: kind, repositories: ask.proposal?.repositories,
     agentFolder: ask.agent_folder ?? null, pick: goPick ?? DEFAULT_START_PICK, modelMeta, ready: live && goPick !== null,
-    startOff: settingsStop || switching || repositories.blocksStart, failureMessage: t('workItemPage.startCard.failed'), onStart: go,
+    startOff: settingsStop || switching || repositories.unread || repositories.blocksStart, failureMessage: t('workItemPage.startCard.failed'), onStart: go,
   });
   const shownPick = goPick && start.shownPick;
   const suggested = suggestion && rowPick && shownPick ? suggestionHolds(shownPick, rowPick, suggestion, levelsFor) : null;

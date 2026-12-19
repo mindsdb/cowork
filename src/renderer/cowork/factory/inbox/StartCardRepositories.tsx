@@ -122,6 +122,10 @@ export interface StartCardRepositoryEdits {
   readonly shown: boolean;
   /* No chip is left of a Project that offers repositories, so Start stays off. */
   readonly blocksStart: boolean;
+  /* The store's read left the work item's repositories out. They come with
+     its next read, since the page follows them. Until then the row draws
+     nothing and Start stays off, so no change saves a list without them. */
+  readonly unread: boolean;
   /* Why the last change didn't save, with no Start waiting on it. */
   readonly error: string | null;
   readonly change: (next: readonly ChosenRepository[]) => void;
@@ -149,7 +153,8 @@ export function useStartCardRepositories({ item, ask, agent, onAwaitReopen }: {
   const latest = useRef(ask);
   /* Saves go one at a time, so the sidecar keeps the last change. */
   const queue = useRef<Promise<void>>(Promise.resolve());
-  const chosen = edited ?? item.repositories.map(({ resource_id, base_branch, repo }) => ({ resource_id, base_branch, repo }));
+  const unread = edited === null && item.repositories === null;
+  const chosen = edited ?? (item.repositories ?? []).map(({ resource_id, base_branch, repo }) => ({ resource_id, base_branch, repo }));
   const takeable = takeableRepositories(project).length;
 
   function end(waiting: PendingChange, next: AwaitedReopen | null) {
@@ -225,9 +230,9 @@ export function useStartCardRepositories({ item, ask, agent, onAwaitReopen }: {
   useEffect(() => () => stopWaiting(), []);
 
   return {
-    project, chosen, error, change, settled,
-    shown: !(project.status === 'ready' && takeable === 0 && chosen.length === 0),
-    blocksStart: chosen.length === 0 && takeable > 0,
+    project, chosen, error, change, settled, unread,
+    shown: !unread && !(project.status === 'ready' && takeable === 0 && chosen.length === 0),
+    blocksStart: !unread && chosen.length === 0 && takeable > 0,
   };
 }
 
