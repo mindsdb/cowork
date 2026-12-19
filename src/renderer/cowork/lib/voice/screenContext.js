@@ -176,12 +176,12 @@ export function lookedAt(shot) {
 
 /**
  * A turn's screen, for a dev log line: whether it was sent and, if not, why
- * (Computer control off, not a Mac, main's reason), with the capabilities
+ * (Computer control off, not the desktop app on a Mac or a PC, main's reason), with the capabilities
  * sent and the app in front. Never a window's title or what anyone said.
  */
 export function turnScreenDebug({ capabilities = [], ready, screen, why, status = null }) {
   const caps = Array.isArray(capabilities) ? capabilities : [];
-  const reason = !caps.includes('open_app') ? 'not the desktop app on a Mac'
+  const reason = !caps.includes('open_app') ? 'not the desktop app on a Mac or a PC'
     : !ready ? 'Computer control is off, or its steps are not ready'
       : screen ? '' : String(why || 'nothing read');
   return {

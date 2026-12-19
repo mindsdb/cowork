@@ -14,7 +14,7 @@
 
 import { compactState, createTaskState } from './taskState';
 import { runComputerTask } from './computerNav';
-import { isActive, routeIntent } from './intent';
+import { appsAsked, forOperator, helpAnswer, isActive, moveToApp, routeIntent, saysNo, spokenValue } from './intent';
 import { createNarrator } from './narrator';
 
 // What a person calls this app (main's computer-actions.ts isOwnApp knows the running app's own names too).
@@ -26,18 +26,54 @@ const ABOUT_THIS_APP = /^(?:(?:open|show|switch\s+to|go\s+(?:back\s+)?to|bring\s
 // A goal whose point is another app on screen: when it is done, that app stays in front.
 const SHOWS_ANOTHER_APP = /^(?:open|show|start|join|call|go\s+to|switch\s+to|bring\s+up)\b/i;
 
-/** What a finished task did: its objective, app, how it ended and what it says about it. */
+/**
+ * What a finished task did and saw, in a few sentences: its note, its last
+ * step and where, and the window's title, from what it was to what it is
+ * (ENG-5770 owner retest: the next call knows what happened, not just "Done.").
+ */
+export function outcomeOf(state) {
+  const note = String(state.note || '').trim() || (state.status === 'done' ? 'Done.' : '');
+  const did = state.steps.filter((s) => s.action !== 'none').at(-1);
+  const seen = state.observation || {};
+  const parts = [note];
+  if (did) parts.push(`Last step: ${did.action}${did.target_label ? ` "${did.target_label}"` : ''} (${did.result})${seen.app ? ` in ${seen.app}` : ''}.`);
+  if (seen.from && seen.window && seen.from !== seen.window) parts.push(`The window went from "${seen.from}" to "${seen.window}".`);
+  else if (seen.window) parts.push(`The window showed "${seen.window}".`);
+  return parts.filter(Boolean).join(' ').slice(0, 500);
+}
+
+/** What a finished task did: its objective, app, how it ended and what it says about it, and what a read first found. */
 export function taskResult(state) {
-  const outcome = state.note || (state.status === 'done' ? 'Done.' : '');
   return {
     objective: state.objective.text,
     app: state.observation?.app || state.objective.app || '',
     status: state.status,
-    outcome: outcome.slice(0, 500),
+    outcome: outcomeOf(state),
     steps: state.steps.filter((s) => s.action !== 'none').length,
+    ...(state.found && Object.keys(state.found).length ? { found: state.found } : {}),
     ...(state.items?.length ? { items: state.items } : {}),
   };
 }
+
+/**
+ * operate_computer's `read_first` as the task takes it, {app, what} or null,
+ * the same whichever path chose the call: the LLM's object, or the decision
+ * model's arguments, where it may come as that object in JSON, or as the
+ * app's name alone.
+ */
+export function readFirstOf(value) {
+  let given = value;
+  if (typeof given === 'string') {
+    const text = given.trim();
+    if (!text) return null;
+    try { given = JSON.parse(text); } catch { given = { app: text }; }
+  }
+  if (!given || typeof given !== 'object' || Array.isArray(given)) return null;
+  const app = String(given.app ?? '').trim();
+  return app ? { app: app.slice(0, 120), what: String(given.what ?? '').trim().slice(0, 300) } : null;
+}
+
+const plainName = (name) => String(name || '').toLowerCase().replace(/\.(?:app|exe)$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** A read's items for the answer card: one line each, who it is from and the gist. */
 export function itemLines(items) {
@@ -54,7 +90,28 @@ export function itemLines(items) {
  * for the stuck ladder ({unavailable: true} where the server has none);
  * `record`: dev only.
  */
-export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, record = null, log = null }) {
+/* What the operator's hand-back says when the intent router already took the
+   person's words for the running task: the task changed (or stopped) and goes
+   on; the call says a word at most. A question, chit-chat or nothing clear is
+   the operator's own to answer, or to start a task for. */
+const TAKEN_LINES = {
+  append_to_objective: 'The running computer task already took that and goes on with it; say only "Okay." or nothing.',
+  update_objective: 'The running computer task already took that change and goes on with it; say only "Okay." or nothing.',
+  new_objective: 'The running computer task already switched to that; say only "Okay." or nothing.',
+  stop_task: 'The computer task is stopped; say nothing more.',
+  confirm: 'That answered the waiting question; say nothing more.',
+};
+/** How long the hand-back waits for the router, and how recent its words must be to be these. */
+export const ROUTED_WAIT_MS = 2_500;
+export const ROUTED_RECENT_MS = 8_000;
+// How long a hand-back that came before its words were routed waits for them.
+export const ROUTED_EARLY_MS = 800;
+// How much of a request the routed words must cover to be the words it came from.
+export const ROUTED_MATCH = 0.34;
+// Words that say nothing of which request it was.
+const COMMON = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'please', 'can', 'you', 'actually', 'instead', 'just', 'now', 'then', 'open', 'want', 'like', 'what', 'how']);
+
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null }) {
   let task = null;
   let narrator = null;
   let unsubscribe = null;
@@ -63,6 +120,71 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   // hand-back of the same words must not start a new task over it.
   let helpedAt = -Infinity;
   const HELP_ANSWER_MS = 15_000;
+  // What the intent router made of each thing the person said while a task ran
+  // (heard), newest last: the operator's hand-back of the same words waits for
+  // that routing and no other, so one path decides each request and a running
+  // task is changed, never restarted under it. A hand-back that came before its
+  // words were routed waits a moment for them.
+  const routings = [];
+  let onRouted = null;
+
+  const words = (text) => new Set(String(text || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !COMMON.has(w)));
+  /** How much of a request the routed words cover, 0 to 1. */
+  const overlap = (request, said) => {
+    const a = words(request);
+    const b = words(said);
+    if (!a.size || !b.size) return 0;
+    let shared = 0;
+    a.forEach((w) => { if (b.has(w)) shared += 1; });
+    return Math.max(shared / a.size, shared / b.size);
+  };
+  const recentRoutings = () => routings.filter((r) => !r.used && Date.now() - r.at <= ROUTED_RECENT_MS);
+  const matching = (request) => {
+    let best = null;
+    for (const r of recentRoutings()) {
+      const score = overlap(request, r.said);
+      if (score >= ROUTED_MATCH && (!best || score >= best.score)) best = { r, score };
+    }
+    return best?.r || null;
+  };
+
+  /** The router's call on the words this request came from; null when none (or not in time). */
+  const routedFor = async (request) => {
+    const deadline = Date.now() + ROUTED_WAIT_MS;
+    let found = matching(request);
+    // Not routed yet: the hand-back came first; the words' routing may be a moment behind.
+    while (!found && Date.now() < Math.min(deadline, Date.now() + ROUTED_EARLY_MS)) {
+      const arrived = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(false), ROUTED_EARLY_MS);
+        onRouted = () => { clearTimeout(timer); resolve(true); };
+      });
+      onRouted = null;
+      if (!arrived) break;
+      found = matching(request);
+    }
+    if (!found) return null;
+    found.used = true;
+    const timeout = new Promise((resolve) => { setTimeout(() => resolve({ tool: null }), Math.max(0, deadline - Date.now())); });
+    const { tool } = await Promise.race([found.result, timeout]);
+    return tool || null;
+  };
+
+  /* The app the person moved a task to ("go to the web browser", "switch to
+     Chrome"): the browser in front or the default one; or an installed app
+     they named by its name or a whole word of it. Null for none. */
+  const findApp = async (asked) => {
+    if (asked?.browser) {
+      const found = await Promise.resolve(nav('resolve_browser', {})).catch(() => null);
+      return found?.app?.name ? { name: found.app.name } : null;
+    }
+    if (!asked?.name || !resolveApp) return null;
+    const found = await Promise.resolve(resolveApp(asked.name)).catch(() => null);
+    const name = String(found?.app?.name || '');
+    const want = plainName(asked.name);
+    const got = plainName(name);
+    const same = got === want || got.replace(/ /g, '') === want.replace(/ /g, '') || got.split(' ').includes(want);
+    return name && same ? { name } : null;
+  };
 
   const release = () => {
     unsubscribe?.();
@@ -71,7 +193,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     narrator = null;
   };
 
-  function start({ goal, app = '', inputs = {}, announced = '' }) {
+  function start({ goal, app = '', inputs = {}, announced = '', readFirst = null }) {
     const text = String(goal || '').trim();
     if (!text) return 'Say what to do on the computer.';
     if (task && isActive(task)) task.stop('Replaced by a new request.');
@@ -80,7 +202,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     Object.entries(inputs && typeof inputs === 'object' ? inputs : {}).forEach(([k, v]) => {
       if (typeof v === 'string' || typeof v === 'number') values[k] = String(v);
     });
-    const current = createTaskState({ text, inputs: values, app });
+    const current = createTaskState({ text, inputs: values, app, readFirst });
     task = current;
     narrator = createNarrator({ send: (content, item) => tell(content, item) });
     const seen = narrator;
@@ -90,7 +212,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     });
     seen.observe(current.get(), null);
     const say = (line) => seen.say(line, current.get());
-    void runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, say, announced, ...(askBefore ? { askBefore } : {}) })
+    void runComputerTask(current, { nav, decide, openApp, resolveApp, record, log, consult, consultOutcome, extract, recent: () => recent.slice(), say, announced, ...(askBefore ? { askBefore } : {}) })
       .catch((err) => current.finish('failed', `It stopped on an error (${err?.message || err}).`))
       .then(() => {
         const end = current.get();
@@ -99,7 +221,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         if (task === current && !(end.status === 'done' && SHOWS_ANOTHER_APP.test(end.objective.text))) void showApp?.();
       });
     // Said in a few words: what it found or did comes when it ends, and nothing in between unless it is slow or needs them.
-    return `Started on the computer${app ? ` in ${app}` : ''}: ${text}. Say only "On it." or as few words, nothing about the steps or what you will look at; the result comes when it is done.`;
+    // Never the objective: a line with it in gets read out. The result comes when it is done.
+    return `Started on the computer${readFirst ? ` (reading ${readFirst.app} first)` : ''}${app ? ` in ${app}` : ''}. Say only "On it." or as few words, nothing about the task, the steps or what you will look at; the result comes when it is done.`;
   }
 
   return {
@@ -109,16 +232,44 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
      * pill or their own spoken yes, through the intent router, can.
      * `confirmed` confirms nothing.
      */
-    operate({ goal, app, inputs, announced = '' }) {
+    operate(asked) {
+      // Words said while it runs went to the intent router first: what it made of them stands,
+      // and only what it left alone can start a task in its place.
+      // Just helped on a stuck question: the hand-back of the same answer is no new request.
+      if (isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return this.operateNow(asked);
+      if (isActive(task) && task.get().status === 'running') {
+        const request = [asked?.goal, ...Object.values(asked?.inputs || {})].join(' ');
+        return routedFor(request).then((taken) => TAKEN_LINES[taken] || this.operateNow(asked));
+      }
+      return this.operateNow(asked);
+    },
+    /** operate, with nothing the router is deciding. */
+    operateNow({ goal, app, inputs, announced = '', read_first: readFirst = null }) {
       if (task?.get().status === 'waiting_confirm') return "That waits for the person's own yes or no, said out loud or on the pill; say nothing more.";
       // Stuck and asking where to go: this is the answer, and the task goes on.
       if (task?.get().status === 'waiting_help' && String(goal || '').trim()) {
-        task.setObjective({ text: `(The person's help: ${String(goal).trim()})`, append: true });
-        return 'Going on with that.';
+        // Noise handed back as words is no answer: the question keeps waiting.
+        // A question back or "I don't know" handed over as words: no answer; the operator answers it.
+        if (forOperator(goal)) return 'That is no answer to the question: answer what they asked, and the question keeps waiting.';
+        if (saysNo(goal)) {
+          task.stop('Stopped: you said no.', { heard: true });
+          return 'Stopped, as they said no.';
+        }
+        const waiting = task;
+        const answer = () => {
+          const help = waiting.wants?.() ? spokenValue(goal) : helpAnswer(goal, { names: waiting.seen?.() || [] });
+          // The objective handed back again is no answer: never joined to itself.
+          if (!help || !waiting.answerHelp(help)) return 'That was no answer to the question; say nothing more.';
+          return 'Going on with that.';
+        };
+        // "Go to the web browser": the task moves there and goes on.
+        if (!appsAsked(goal).length) return answer();
+        return moveToApp(waiting, goal, { findApp, log }).then((moved) => (moved ? `Going on in ${moved.app}.` : answer()));
       }
       if (task && isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return 'Already going on with what they said; say nothing more.';
       if (showApp && (isOwnApp(app) || ABOUT_THIS_APP.test(String(goal || '').trim()))) return Promise.resolve(showApp()).then((said) => String(said || 'Cowork is in front.'));
-      return start({ goal, app, inputs, announced });
+      // Look, then act: `read_first` {app, what}, an app to read for what it then types.
+      return start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) });
     },
     /** call_contact, kept for the operator's tool: the executor starts the call. */
     callContact({ app = 'zoom', name, announced = '' }) {
@@ -135,7 +286,11 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       recent.push(said);
       if (recent.length > 8) recent.shift();
       if (!isActive(task)) return Promise.resolve({ tool: null });
-      return routeIntent({ utterance: said, recent: before, task }, { decide, endCall, log });
+      const routed = routeIntent({ utterance: said, recent: before, task }, { decide, endCall, log, findApp });
+      routings.push({ at: Date.now(), said, used: false, result: routed.catch(() => ({ tool: null })) });
+      while (routings.length > 8) routings.shift();
+      onRouted?.();
+      return routed;
     },
     /** The running task, compact, for the operator's request (task_state), or null. */
     state: () => (isActive(task) ? compactState(task.get()) : null),

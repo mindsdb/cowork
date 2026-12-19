@@ -18,6 +18,10 @@ enum ElementReader {
         kAXDescriptionAttribute, "AXPlaceholderValue", kAXIdentifierAttribute, kAXValueAttribute, kAXEnabledAttribute,
     ]
 
+    /// A terminal's walk: its text area's value is the whole buffer, read
+    /// apart (TerminalReader), never in the batch.
+    static let terminalWalkAttributes: [String] = walkAttributes.filter { $0 != kAXValueAttribute }
+
     /// How many unnamed controls a read names by the text inside them: past
     /// them a long list's rows cost more than they are worth.
     static let maxInnerNames = 60
@@ -68,6 +72,9 @@ enum ElementReader {
                       withText: Bool = false) -> (entries: [ElementEntry<AXNode>], truncated: Bool, text: ReadText?) {
         if ManualAccessibility.enable(pid) { ManualAccessibility.settle(pid) }
         var text = withText ? ReadText() : nil
+        // A terminal app (contract v1.7): its output area is read apart, and listed as one read-only element.
+        let isTerminal = TerminalText.isTerminal(bundle: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "")
+        var terminal: (node: AXNode, attrs: AXAttrs, rect: (x: Int, y: Int, w: Int, h: Int), path: String, area: Double)?
         let root = AXNode.application(pid: pid)
         let started = Date()
         // The focused window first, so the caps cut the windows behind it, not it.
@@ -102,9 +109,19 @@ enum ElementReader {
             }
             seen += 1
             if !isRoot, transient.contains(where: { CFEqual($0.0.element, n.element) }) { continue }
-            let a = n.batch(walkAttributes)
+            let a = n.batch(isTerminal ? terminalWalkAttributes : walkAttributes)
             let role = a.string(kAXRoleAttribute), subrole = a.string(kAXSubroleAttribute)
             if ElementNaming.isSecure(role: role, subrole: subrole) { continue }
+            // The terminal's output: the text area that shows most on the frame, read after the walk.
+            // Its top is far above the screen once it has scrollback: only its visible part is weighed.
+            if isTerminal, role == "AXTextArea" {
+                if let f = a.frame,
+                   let shown = TerminalText.shown(x: Double(f.minX), y: Double(f.minY), w: Double(f.width), h: Double(f.height), on: mapping),
+                   shown.area > (terminal?.area ?? 0) {
+                    terminal = (n, a, shown.rect, ElementNaming.path(above), shown.area)
+                }
+                continue
+            }
             let layer = ElementNaming.layer(role: role, subrole: subrole) ?? inherited
             let title = a.string(kAXTitleAttribute)
             let label = a.string(kAXDescriptionAttribute)
@@ -148,7 +165,54 @@ enum ElementReader {
                 }
             }
         }
+        if let terminal, let snap = AXNode.snapshot(terminal.attrs, pid: pid) {
+            let (lines, linesCut) = TerminalReader.tail(terminal.node)
+            let item = ElementItem(role: TerminalText.role, name: TerminalText.name,
+                                   value: TerminalText.lastLine(lines).map(ElementNaming.capped), enabled: true, layer: nil, dialog: nil,
+                                   x: terminal.rect.x + terminal.rect.w / 2, y: terminal.rect.y + terminal.rect.h / 2,
+                                   w: terminal.rect.w, h: terminal.rect.h, path: terminal.path)
+            // Listed first among what can't be acted on: it is what a terminal is read for.
+            out.insert(ElementEntry(item: item, actionable: false, snapshot: snap, ref: terminal.node), at: 0)
+            if withText { text = ReadText.withTerminal(lines, cut: linesCut, then: text) }
+        }
         let (numbered, over) = ElementOrdering.numbered(out, limit: limit)
         return (numbered, over || cut, text)
+    }
+}
+
+/// A terminal's output, from the end of its buffer (contract v1.7): what is on
+/// screen when the view is scrolled back, else the buffer's end. Read by
+/// range, so a long scrollback is never copied whole.
+enum TerminalReader {
+    static func tail(_ node: AXNode) -> (lines: [String], cut: Bool) {
+        guard let (text, bufferCut) = end(of: node) else { return ([], false) }
+        return TerminalText.tail(text, bufferCut: bufferCut)
+    }
+
+    /// The last TerminalText.readChars characters up to the visible end, and whether more come before them.
+    static func end(of node: AXNode) -> (String, Bool)? {
+        let total = (node.attr(kAXNumberOfCharactersAttribute) as? Int) ?? -1
+        var upTo = total
+        if let visible = node.attr(kAXVisibleCharacterRangeAttribute), CFGetTypeID(visible) == AXValueGetTypeID() {
+            var range = CFRange()
+            if AXValueGetValue(visible as! AXValue, .cfRange, &range), range.length > 0, total < 0 || range.location + range.length <= total {
+                upTo = range.location + range.length
+            }
+        }
+        if upTo > 0 {
+            let start = max(0, upTo - TerminalText.readChars)
+            var range = CFRange(location: start, length: upTo - start)
+            if let asked = AXValueCreate(.cfRange, &range) {
+                var value: CFTypeRef?
+                if AXUIElementCopyParameterizedAttributeValue(node.element, kAXStringForRangeParameterizedAttribute as CFString, asked, &value) == .success,
+                   let s = value as? String {
+                    return (s, start > 0)
+                }
+            }
+        }
+        // No ranges: the value, its end.
+        guard let whole = node.value else { return nil }
+        let cut = whole.count > TerminalText.readChars
+        return (cut ? String(whole.suffix(TerminalText.readChars)) : whole, cut)
     }
 }

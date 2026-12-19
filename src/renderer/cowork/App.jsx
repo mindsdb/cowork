@@ -162,7 +162,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceConsultOutcome} from './api';
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceConsultOutcome, voiceExtract} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
@@ -223,7 +223,7 @@ import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSe
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
-import { describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, runOperator } from './lib/voice/operator';
+import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, runOperator, seedComputerResults } from './lib/voice/operator';
 import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/voice/callProjects';
 import { useSharingOrgName } from './hooks/useOrgSharing';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
@@ -840,6 +840,8 @@ function AppCore() {
   // queue's drain and every queue write report to it.
   const callQueueWatchRef = useRef(createQueueWatch());
   const voiceHistoryRef = useRef([]);
+  // What the computer did on earlier calls (main keeps it 30 minutes), said to the call at its start in one line.
+  const computerRecapRef = useRef('');
   // Tasks the call's search_tasks found, by id, so open_task can open one
   // older than the tasks loaded here.
   const callFoundRef = useRef(new Map());
@@ -879,6 +881,8 @@ function AppCore() {
   const lookingRef = useRef(false);
   // The whole of the operator's last long answer: shown, not spoken (the widget, or the call's card).
   const [callDetail, setCallDetail] = useState('');
+  // Whether the detail is what a read found (shown a little longer, then gone: it was said).
+  const [callDetailRead, setCallDetailRead] = useState(false);
   const callDetailRef = useRef('');
   callDetailRef.current = callDetail;
   // The agent's name, for the widget's legend and the stuck ladder's lines.
@@ -887,8 +891,11 @@ function AppCore() {
   const voiceCall = useVoiceCall({
     onAsk: (request, spoken) => operateFromCallRef.current(request, spoken),
     context: () => callContextRef.current?.() || '',
+    recap: () => computerRecapRef.current,
     // Work running for the call: a quiet call hangs up and calls back once it's done.
     busy: () => callWorkRef.current.busy(),
+    // A computer task runs: the call keeps listening, so the person can change it, ask, or stop it.
+    keepListening: () => computerTasksRef.current?.state() != null,
     onAway: () => { callBackRef.current = true; setCallBackPending(true); },
     // A tap on the card: what Anton is doing for the call, said in a sentence or two (ENG-5766).
     update: () => describeCallActivity({ works: callWorkRef.current.all(), tasks: tasksRef.current }),
@@ -926,12 +933,19 @@ function AppCore() {
       // What a finished task did, in the call's history for the server to remember.
       onFinished: (result, id) => {
         noteComputerResult(voiceHistoryRef.current, result, id);
+        // Kept by main for the next calls (30 minutes, this account's only).
+        void Promise.resolve(host.computerNav?.('remember_result', { result })).catch(() => {});
         // A read's latest items (who, the gist) show whole in the answer card; the summary is said.
-        if (result.items?.length) setCallDetail(itemLines(result.items));
+        if (result.items?.length) {
+          setCallDetail(itemLines(result.items));
+          setCallDetailRead(true);
+        }
       },
       // Stuck: Anton's plan, then his look at the screen (POST /voice/consult).
       consult: voiceConsult,
       consultOutcome: voiceConsultOutcome,
+      // Look, then act: the values a read found (POST /voice/extract).
+      extract: voiceExtract,
       // Dev only: each step for evals/voice_agent, written by main when
       // COWORK_VOICE_RECORD_DIR is set (computer-nav.ts).
       record: import.meta.env.DEV ? (step) => host.computerNav('record', { step }) : null,
@@ -6028,10 +6042,13 @@ function AppCore() {
       }) : null;
       if (import.meta.env?.DEV) {
         // Dev: each turn's screen, sent or why not (the console, and the recording folder when set).
-        const status = await host.computerControl.getStatus().catch(() => null);
-        const turn = turnScreenDebug({ capabilities: host.computerCapabilities(), ready, screen, why: screenContextRef.current.why?.(), status });
-        console.debug('[voice] turn screen', turn);
-        void host.computerNav?.('turn_debug', { turn }).catch?.(() => {});
+        // Beside the turn, never in its way: the status read (a helper poll) doesn't hold the 200 ms context.
+        const why = screenContextRef.current.why?.();
+        void host.computerControl.getStatus().catch(() => null).then((status) => {
+          const turn = turnScreenDebug({ capabilities: host.computerCapabilities(), ready, screen, why, status });
+          console.debug('[voice] turn screen', turn);
+          void host.computerNav?.('turn_debug', { turn }).catch?.(() => {});
+        });
       }
       return {
         ...(ready ? { screen, work: describeWork({ tasks: tasksRef.current, currentTask: callScreenRef.current.currentTask }) } : {}),
@@ -6042,6 +6059,7 @@ function AppCore() {
     // The server split it already (#1419: a look's answer and its detail).
     onDetail: (detail) => { serverDetail = detail; },
   }).then((said) => {
+    setCallDetailRead(false);
     if (serverDetail) { setCallDetail(serverDetail); return said; }
     // Spoken short; the whole of a long answer shows on screen.
     const { spoken, detail } = splitAnswer(said);
@@ -6168,14 +6186,25 @@ function AppCore() {
       // said on this call. Work left over with nothing running anywhere is
       // stale: it would hold the call busy for good.
       if (!callBackRef.current) {
-        voiceHistoryRef.current = [];
+        const history = [];
+        voiceHistoryRef.current = history;
         callFoundRef.current = new Map();
+        computerRecapRef.current = '';
+        // What the computer did on earlier calls: in this call's history, and one line for it to start with.
+        void Promise.resolve(host.computerNav?.('recent_results', {})).then((answer) => {
+          if (voiceHistoryRef.current !== history || !Array.isArray(answer?.results)) return;
+          seedComputerResults(history, answer.results);
+          computerRecapRef.current = computerRecap(answer.results);
+        }).catch(() => {});
       }
       const anythingRunning = Boolean(activeStreamingTaskIdRef.current) || tasksRef.current.some(isRunning)
         || Object.values(messageQueueRef.current).some((queue) => queue?.length);
       if (!anythingRunning) callWorkRef.current.clear();
       callBackRef.current = false;
       setCallBackPending(false);
+      // A new call shows nothing of the last one's.
+      setCallDetail('');
+      setCallDetailRead(false);
       void voiceCall.start({ voice: getVoicePrefs().voice, invokedAt });
     }
     : null;
@@ -6279,7 +6308,7 @@ function AppCore() {
   // and the card to show inside it while a call is up.
   // What Anton is doing for the call, on its card (ENG-5766).
   const voiceActivity = voiceCallRunning(voiceCall.phase) ? callActivity({ works: callWorkRef.current.all(), tasks }) : null;
-  const voiceCallCard = voiceCall.phase !== 'idle' && !computerWidgetShown ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} /> : null;
+  const voiceCallCard = voiceCall.phase !== 'idle' && !computerWidgetShown ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} /> : null;
   const voiceCallCtx = { shortcut: voiceCallShortcut, card: voiceCallCard };
   const offTaskShortcuts = (
     // The browser's button only while the shared browser is on (Settings, beta) and offered.
@@ -8185,7 +8214,7 @@ function AppCore() {
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
-          callCard={dockVoiceCall && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} /> : null}
+          callCard={dockVoiceCall && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} /> : null}
           onStartChat={(text) => {
             // Popout sidebar (narrow desktop, or Coding Mode) is an overlay
             // drawer. Close it like navigate/onOpenSchedule do, so the new
@@ -8413,7 +8442,7 @@ function AppCore() {
             projectTasks={projectTasksForBrowsers}
             onOpenTaskBrowser={(id, sessionId) => { selectTask(id); setBrowserRequest({ taskId: id, sessionId, at: Date.now() }); }}
             openBrowserSignal={taskBrowserSignal}
-            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} /> : null}
+            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} /> : null}
             phoneCall={callInTaskOnPhone ? voiceCall : null}
             browserSwitch={browserSwitchShown && currentTask
               ? { on: !currentTask.browserOff, onChange: (on) => handleTaskBrowserSwitch(currentTask.id, on), agentLabel }
@@ -9004,7 +9033,7 @@ function AppCore() {
       />
       )}
 
-      {!dockVoiceCall && !callInTaskOnPhone && voiceCardHere && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} />}
+      {!dockVoiceCall && !callInTaskOnPhone && voiceCardHere && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} />}
       {/* Narrow, or off Home and Projects: the browser floats over the page. */}
       {offTaskPane && !dockOffTask && offTaskPane}
 

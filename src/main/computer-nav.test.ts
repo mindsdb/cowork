@@ -12,11 +12,19 @@ import {
   screenContext,
   STOPPED,
   type HelperItem,
+  ELEVATED,
+  heldMessage,
   type NavDeps,
 } from './computer-nav';
 import type { PageSnapshot } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
+import { runningApps } from './computer-screen';
+import WINDOWS_SAMPLE from './__fixtures__/computer-contract/windows.json';
 import type { ComputerOps } from './computer-bridge';
+import { readFileSync } from 'fs';
+import * as path from 'path';
+import { parseStartApps, WINDOWS_APP_MATCH } from './computer-platform-win32';
+import { createResultStore } from './computer-results';
 
 describe('frameSize', () => {
   it('fits the longest side to 768 and keeps the aspect', () => {
@@ -67,7 +75,7 @@ function navDeps(overrides: Partial<NavDeps> = {}, perms = { accessibility: true
   const dismissConfirm = vi.fn();
   const openPrivacy = vi.fn();
   const deps: NavDeps = {
-    platform: 'darwin',
+    supported: () => true,
     computer: () => ({ ops: ops as unknown as ComputerOps, permissions: () => perms, dismissConfirm }),
     openPrivacy,
     downscale: vi.fn(async (_image, size) => ({ base64: 'QUJD', ...size(2880, 1800) })),
@@ -144,7 +152,7 @@ describe('createComputerNav: observe', () => {
   });
 
   it('is only for a Mac', async () => {
-    expect((await createComputerNav(navDeps({ platform: 'linux' }).deps).observe('')).error).toMatch(/on a Mac/);
+    expect((await createComputerNav(navDeps({ supported: () => false }).deps).observe('')).error).toMatch(/on a Mac or a PC/);
   });
 
   it("with `window`, captures the app last read alone, at most 768 px", async () => {
@@ -284,6 +292,13 @@ describe('createComputerNav: act_body', () => {
     expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: "That step wasn't one I can take." });
     ops.act.mockRejectedValueOnce(new Error('helper gone'));
     expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: "That didn't work." });
+    // The helper couldn't bring the table's app to the front (owner retest: Slack stayed behind Cowork).
+    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'not_front', message: "I couldn't bring Slack to the front." }], stopped: null });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: "I couldn't bring Slack to the front.", notFront: true });
+    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'not_front', message: 'anything else' }], stopped: null });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: "I couldn't bring the app to the front.", notFront: true });
+    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'off_screen', message: 'x' }], stopped: null });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: "That isn't on screen." });
   });
 });
 
@@ -485,6 +500,115 @@ describe('the screen, for the voice operator', () => {
   });
 });
 
+describe('"the browser", the app in front, and what tasks did lately (ENG-5770 owner retest)', () => {
+  const win = (pid: number, app: string, title: string, x: number, own = false) => ({ pid, app, title, own, x, y: 0, width: 900, height: 700 });
+  const list = async () => [
+    { name: 'Google Chrome', path: '/Applications/Google Chrome.app', bundle: 'com.google.Chrome' },
+    { name: 'Safari', path: '/Applications/Safari.app', bundle: 'com.apple.Safari' },
+    { name: 'Terminal', path: '/System/Applications/Utilities/Terminal.app', bundle: 'com.apple.Terminal' },
+  ];
+
+  it('is the browser in front or nearest it, else the default one', async () => {
+    const { deps, ops } = navDeps({ apps: { list }, defaultBrowser: () => 'Safari' });
+    const nav = createComputerNav(deps);
+    ops.windows.mockResolvedValueOnce({ frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null, windows: [win(20, 'Terminal', 'zsh', 0), win(30, 'Google Chrome', 'Contact us', 950)] });
+    expect(await nav.browser()).toEqual({ app: { name: 'Google Chrome', bundle: 'com.google.Chrome' } });
+    ops.windows.mockResolvedValueOnce({ frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null, windows: [win(20, 'Terminal', 'zsh', 0)] });
+    expect(await nav.browser()).toEqual({ app: { name: 'Safari', bundle: 'com.apple.Safari' } });
+    expect(await createComputerNav(navDeps({ computer: () => null, apps: { list } }).deps).browser()).toEqual({ none: true });
+  });
+
+  it("lists the apps switch_app can go to: running first (the front one first), then installed, never this app, capped", async () => {
+    const { deps, ops } = navDeps({ apps: { list } });
+    ops.windows.mockImplementation(async () => ({ frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null, windows: [win(20, 'Terminal', 'w', 0), win(21, 'Google Chrome', 'w', 1), { ...win(22, 'Cowork', 'w', 2), own: true }] }));
+    const nav = createComputerNav(deps);
+    const { apps: names } = await nav.apps({ running: true }) as { apps: string[] };
+    expect(names.slice(0, 2)).toEqual(['Terminal', 'Google Chrome']);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).not.toContain('Cowork');
+    expect(await nav.apps({ running: true, most: 1 })).toEqual({ apps: ['Terminal'] });
+  });
+
+  it('brings an app to the front (switch_app): matched as open_app matches it, then waited for', async () => {
+    let front = 'Google Chrome';
+    const openApp = vi.fn(async (name: string) => { front = name; return `Opened ${name}.`; });
+    const { deps, ops } = navDeps({ apps: { list }, openApp });
+    ops.windows.mockImplementation(async () => ({ frontmost: { app: front, pid: 20, own: false }, pointer: null, windows: [win(20, front, 'w', 0)] }));
+    const nav = createComputerNav(deps);
+    expect(await nav.bringToFront('terminal', { settleMs: 50, pollMs: 1 })).toEqual({ app: { name: 'Terminal', bundle: 'com.apple.Terminal' } });
+    expect(openApp).toHaveBeenCalledWith('Terminal');
+    // Already in front: nothing is opened.
+    openApp.mockClear();
+    expect(await nav.bringToFront('Terminal', { settleMs: 50, pollMs: 1 })).toMatchObject({ app: { name: 'Terminal' } });
+    expect(openApp).not.toHaveBeenCalled();
+    expect(await nav.bringToFront('Notion', { settleMs: 50, pollMs: 1 })).toEqual({ error: "I couldn't find an app called Notion on this computer." });
+  });
+
+  it("says what runs on other Spaces in the screen context (\"what's open\"): names only, this app never", async () => {
+    const { deps, ops } = navDeps({ apps: { list } });
+    ops.windows.mockImplementation(async () => ({
+      frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null, windows: [win(20, 'Terminal', 'zsh', 0)],
+      running: [{ app: 'Terminal', pid: 20 }, { app: 'Slack', pid: 41 }, { app: 'Notes', pid: 42 }],
+    }));
+    ops.observe.mockResolvedValue({ elements: { app: 'Terminal', items: [] } } as never);
+    expect((await createComputerNav(deps).screen()).screen?.running).toEqual(['Terminal', 'Slack', 'Notes']);
+  });
+
+  it('counts the app as in front once its window is topmost, though the helper still names the app before (a stale front)', async () => {
+    let opened = false;
+    const openApp = vi.fn(async () => { opened = true; return 'Opened Safari.'; });
+    const { deps, ops } = navDeps({ apps: { list }, openApp });
+    // Owner retest: Notes in front within 80 ms, the helper's frontmost still the app before for seconds.
+    ops.windows.mockImplementation(async () => ({
+      frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null,
+      windows: opened ? [win(40, 'Safari', 'w', 0), win(20, 'Terminal', 'w', 0)] : [win(20, 'Terminal', 'w', 0)],
+    }));
+    expect(await createComputerNav(deps).bringToFront('Safari', { settleMs: 50, pollMs: 1 })).toEqual({ app: { name: 'Safari', bundle: 'com.apple.Safari' } });
+  });
+
+  it('reads the contract sample of windows (v1.7): running apps from other Spaces, in order', () => {
+    expect(runningApps(WINDOWS_SAMPLE as never)).toEqual(['Terminal', 'Google Chrome', 'Slack', 'Notes']);
+  });
+
+  it('lists apps running on other Spaces before the installed ones (the helper\'s running, v1.7)', async () => {
+    const { deps, ops } = navDeps({ apps: { list } });
+    // One app on this Space; Safari and Chrome on others, or full screen.
+    ops.windows.mockImplementation(async () => ({
+      frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null, windows: [win(20, 'Terminal', 'w', 0)],
+      running: [{ app: 'Terminal', pid: 20 }, { app: 'Safari', pid: 40 }, { app: 'Cowork', pid: 7 }, { app: 'Google Chrome', pid: 30 }],
+    }));
+    const nav = createComputerNav({ ...deps, appName: 'Cowork' });
+    expect(await nav.apps({ running: true, most: 3 })).toEqual({ apps: ['Terminal', 'Safari', 'Google Chrome'] });
+  });
+
+  it("says not_front when the app it opened never comes to the front, or doesn't open", async () => {
+    const { deps, ops } = navDeps({ apps: { list }, openApp: vi.fn(async () => 'Opened Safari.') });
+    ops.windows.mockImplementation(async () => ({ frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null, windows: [win(20, 'Terminal', 'w', 0)] }));
+    expect(await createComputerNav(deps).bringToFront('Safari', { settleMs: 20, pollMs: 1 })).toEqual({ error: "Safari didn't come to the front.", not_front: true });
+    const failing = navDeps({ apps: { list }, openApp: vi.fn(async () => "Safari didn't open.") });
+    failing.ops.windows.mockImplementation(async () => ({ frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null, windows: [] }));
+    expect(await createComputerNav(failing.deps).bringToFront('Safari', { settleMs: 20, pollMs: 1 })).toEqual({ error: "Safari didn't open.", not_front: true });
+  });
+
+  it('names the app in front', async () => {
+    const { deps, ops } = navDeps();
+    ops.windows.mockResolvedValueOnce({ frontmost: { app: 'Google Chrome', pid: 30, own: false }, pointer: null, windows: [win(30, 'Google Chrome', 'Contact us', 0)] });
+    expect(await createComputerNav(deps).front()).toEqual({ app: 'Google Chrome', own: false });
+    expect(await createComputerNav(navDeps({ computer: () => null }).deps).front()).toEqual({ error: expect.stringContaining('Computer control is off') });
+  });
+
+  it("keeps a finished task's result for the account signed in, and nothing without a store", async () => {
+    let account = 'acct-1';
+    const results = createResultStore();
+    const nav = createComputerNav(navDeps({ results, account: () => account }).deps);
+    expect(nav.rememberResult({ objective: 'fill the form', app: 'Google Chrome', status: 'done', outcome: 'Filled it.', found: { name: 'Ada Lovelace' } })).toEqual({ ok: true });
+    expect(nav.recentResults().results).toEqual([expect.objectContaining({ app: 'Google Chrome', found: { name: 'Ada Lovelace' } })]);
+    account = 'acct-2';
+    expect(nav.recentResults()).toEqual({ results: [] });
+    expect(createComputerNav(navDeps({ account: () => { throw new Error('no home'); } }).deps).recentResults()).toEqual({ results: [] });
+  });
+});
+
 describe('the installed apps, for the call', () => {
   const list = async () => [{ name: 'Clock', path: '/System/Applications/Clock.app', bundle: 'com.apple.clock' }, { name: 'zoom.us', path: '/Applications/zoom.us.app' }];
   it('lists them by spoken name and resolves one, with Computer control off', async () => {
@@ -492,7 +616,14 @@ describe('the installed apps, for the call', () => {
     expect(await nav.apps()).toEqual({ apps: ['Clock', 'Zoom'] });
     expect(await nav.resolve('clock')).toEqual({ app: { name: 'Clock', bundle: 'com.apple.clock' } });
     expect(await nav.resolve('alarms')).toEqual({ none: true });
-    expect(await createComputerNav(navDeps({ platform: 'linux', apps: { list } }).deps).apps()).toEqual({ error: 'That only works in the desktop app on a Mac.' });
+    expect(await createComputerNav(navDeps({ apps: null }).deps).apps()).toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
+  });
+
+  it("resolves with the OS's app matching", async () => {
+    const start = async () => [{ name: 'Microsoft Edge', path: 'MSEdge', bundle: 'MSEdge' }, { name: 'Microsoft Edge Dev', path: 'MSEdgeDev', bundle: 'MSEdgeDev' }];
+    expect(await createComputerNav(navDeps({ apps: { list: start } }).deps).resolve('edge')).toEqual({ ambiguous: ['Microsoft Edge', 'Microsoft Edge Dev'] });
+    const pc = createComputerNav(navDeps({ apps: { list: start }, appMatch: { preferApps: true, shorterWins: true } }).deps);
+    expect(await pc.resolve('edge')).toEqual({ app: { name: 'Microsoft Edge', bundle: 'MSEdge' } });
   });
 });
 
@@ -635,18 +766,20 @@ describe("a browser's tabs (owner retest)", () => {
     { window: 1, tab: 1, title: 'News', url: 'https://news.example.com', active: false },
     { window: 1, tab: 2, title: 'Inbox', url: 'https://mail.example.com', active: true },
   ];
+  const BROWSERS = ['google chrome', 'safari'];
   const fakeTabs = (allowed = true) => ({
+    handles: vi.fn((app: string) => BROWSERS.includes(app.toLowerCase())),
     list: vi.fn(async () => ({ tabs: TABS })), switchTo: vi.fn(async () => ({ ok: true as const })), allowed: vi.fn(() => allowed),
   });
 
-  it('lists and switches through the browser, for browsers only, on a Mac only', async () => {
+  it('lists and switches through the browser, for browsers only, where a helper ships', async () => {
     const tabs = fakeTabs();
     const nav = createComputerNav(navDeps({ tabs }).deps);
     expect(await nav.tabs('Google Chrome', 'list')).toEqual({ tabs: TABS });
     expect(await nav.tabs('Safari', 'switch', 1, 2)).toEqual({ ok: true });
     expect(tabs.switchTo).toHaveBeenCalledWith('Safari', 1, 2);
     expect(await nav.tabs('Slack', 'list')).toEqual({ error: "I can't list Slack's tabs." });
-    expect(await createComputerNav(navDeps({ tabs, platform: 'linux' }).deps).tabs('Google Chrome', 'list')).toEqual({ error: 'That only works in the desktop app on a Mac.' });
+    expect(await createComputerNav(navDeps({ tabs, supported: () => false }).deps).tabs('Google Chrome', 'list')).toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
     expect(tabs.list).toHaveBeenCalledTimes(1);
   });
 
@@ -670,5 +803,80 @@ describe("a browser's tabs (owner retest)", () => {
     const read = await createComputerNav(deps).observe('zoom.us', false, false, false, true);
     expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true, text: true, keep_stop: true, target_app: 'zoom.us' });
     expect((read.observation?.elements as { text: unknown }).text).toEqual(text);
+  });
+});
+
+/* ENG-5822: a task that names an app on Windows. The Start menu lists "Word" under an
+   AppUserModelID; the running app is "Microsoft Word", winword.exe. The renderer reads it by
+   resolve's bundle, else its name (computerNav.js targetOf). */
+describe('a named app on Windows, from the Start menu to an act', () => {
+  const fixture = JSON.parse(readFileSync(path.join(__dirname, '__fixtures__', 'start-menu-apps.json'), 'utf8')) as { apps: unknown[] };
+  const startMenu = parseStartApps(JSON.stringify(fixture.apps));
+  const WORD = {
+    ...OBSERVED,
+    elements: { ...OBSERVED.elements, app: 'Microsoft Word', bundle: 'winword.exe', pid: 77, items: TABLE.map((i) => ({ ...i, path: 'Microsoft Word' })) },
+    frontmost: { app: 'Microsoft Word', bundle: 'winword.exe', pid: 77 },
+  };
+
+  it('opens "Word", reads the running Microsoft Word as it, and acts on it', async () => {
+    const { deps, ops } = navDeps({ apps: { list: async () => startMenu }, appMatch: WINDOWS_APP_MATCH });
+    const nav = createComputerNav(deps);
+    const resolved = await nav.resolve('Word');
+    expect(resolved).toEqual({ app: { name: 'Word', bundle: '' } });
+    const target = 'app' in resolved ? resolved.app.bundle || resolved.app.name : '';
+    ops.observe.mockResolvedValueOnce(WORD);
+    const read = await nav.observe(target);
+    expect(ops.observe).toHaveBeenLastCalledWith(expect.objectContaining({ target_app: 'Word' }));
+    expect(read).toMatchObject({ observation: { elements: { app: 'Microsoft Word' } } });
+    expect(await nav.actBody({ frame_seq: 9, table_id: 't9', commands: [{ op: 'el_press', n: 3 }] })).toEqual({ ok: true, label: 'Contacts', results: [{ i: 0, ok: true }] });
+    // "Microsoft Word" finds the Start menu's "Word" too.
+    expect(await nav.resolve('Microsoft Word')).toEqual({ app: { name: 'Word', bundle: '' } });
+  });
+
+  it('reads an .exe entry by its exe name, and says so when another app answers', async () => {
+    const { deps, ops } = navDeps({ apps: { list: async () => startMenu }, appMatch: WINDOWS_APP_MATCH });
+    const nav = createComputerNav(deps);
+    expect(await nav.resolve('notepad++')).toEqual({ app: { name: 'Notepad++', bundle: 'notepad++.exe' } });
+    // Word isn't running: the helper read the front app instead.
+    ops.observe.mockResolvedValueOnce({ ...WORD, elements: { ...WORD.elements, app: 'Notepad', bundle: 'notepad.exe' } });
+    expect(await nav.observe('Word')).toEqual({ error: "Word isn't open." });
+  });
+});
+
+/* ENG-5822: Windows asks for neither screen nor accessibility; its helper's permission_missing
+   means an app running as administrator, which no Settings page can fix. */
+describe('an app running as administrator, on Windows', () => {
+  const pc = { asks: ['microphone'] as const };
+  const elevated = new ComputerError('permission_missing', "That app is running as administrator, so Cowork can't control it.");
+
+  it("says so in the helper's words, and opens no settings page", async () => {
+    const { deps, ops } = navDeps(pc);
+    const nav = createComputerNav(deps);
+    ops.observe.mockRejectedValueOnce(elevated);
+    expect(await nav.observe('Registry Editor')).toEqual({ error: elevated.message });
+    await nav.observe('zoom.us');
+    ops.act.mockRejectedValueOnce(elevated);
+    expect(await nav.actBody({ frame_seq: 9, table_id: 't9', commands: [{ op: 'el_press', n: 3 }] })).toEqual({ error: elevated.message, label: 'Contacts' });
+    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'permission_missing', message: elevated.message }], stopped: null, last_seq: 9 });
+    expect(await nav.actBody({ frame_seq: 9, table_id: 't9', commands: [{ op: 'el_press', n: 3 }] })).toMatchObject({ error: elevated.message });
+    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'permission_missing' }], stopped: null, last_seq: 9 });
+    expect(await nav.actBody({ frame_seq: 9, table_id: 't9', commands: [{ op: 'el_press', n: 3 }] })).toMatchObject({ error: ELEVATED });
+    expect(deps.openPrivacy).not.toHaveBeenCalled();
+  });
+
+  it('reads a blocked table and a held frame as the administrator app, not a password field', async () => {
+    const { deps, ops } = navDeps(pc);
+    const nav = createComputerNav(deps);
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, elements: { ...OBSERVED.elements, blocked: 'elevated', items: [] } });
+    expect(await nav.observe('zoom.us')).toEqual({ error: "zoom.us is running as administrator, so Cowork can't control it." });
+    expect(heldMessage({ reason: 'elevated', since: 1 })).toBe("The app in front is running as administrator, so I won't look at it.");
+    expect(heldMessage({ reason: 'mask_scan_incomplete', since: 1 })).toBe("A password field is on screen, so I won't look at it.");
+  });
+
+  it('still opens the pane on a Mac', async () => {
+    const { deps, ops } = navDeps();
+    ops.observe.mockRejectedValueOnce(new ComputerError('permission_missing', 'no ax'));
+    expect(await createComputerNav(deps).observe('zoom.us')).toEqual({ error: needsAccessibility('MindsHub Cowork') });
+    expect(deps.openPrivacy).toHaveBeenCalledWith('accessibility');
   });
 });

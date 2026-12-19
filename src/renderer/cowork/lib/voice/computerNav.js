@@ -1,5 +1,5 @@
 // The computer task executor (ENG-5770, ARCHITECTURE.md section 5): reaches a
-// TaskState's objective on the person's Mac one control at a time.
+// TaskState's objective on the person's computer one control at a time.
 //
 //   observe: main asks the computer-control helper for the app's element
 //            table (observe {frame: false}, no capture), or reads the
@@ -48,6 +48,15 @@
 // - A browser (TAB_BROWSER): each step lists its tabs (main's `tabs`, the
 //   browser's own scripting) into the step's state; `switch_tab` shows one
 //   without a click. Its titles and addresses are never recorded.
+// - Look, then act (ENG-5770 owner retest): a task with `read_first` ({app,
+//   what}) first reads that app (Terminal: its output's last lines, v1.7)
+//   with no act, has POST /voice/extract pull out the values the goal needs
+//   (`found`, which become its inputs), asks the person one short question
+//   for any it didn't find, and then acts in its own app ("Reading
+//   Terminal…", then "Filling the form in Chrome…").
+// - The app can change mid-task: the person says "go to the browser"
+//   (intent.js moveToApp), or brings up an app the objective names. The
+//   next step brings it to the front and reads it there.
 // - Stops at `done`, at MAX_STEPS, on `ask_person` (blocked), on any error
 //   (failed), or when the task is stopped.
 // - `record` (dev only) gets each step in the evals/voice_agent step-set form.
@@ -55,6 +64,7 @@
 import { ASK_BEFORE_DEFAULTS, asksBefore } from '../../../../shared/voice-risky-actions';
 import { FINISHED, compactState } from './taskState';
 import { stuckQuestion, stuckReason } from './stuck';
+import { arrived, jumpFor, stillOpen, switcherField } from './quickSwitch';
 
 export const MAX_STEPS = 15;
 export const MAX_NONE = 2;
@@ -62,11 +72,67 @@ export const MAX_NONE = 2;
 // An app launched for the task: its window is looked for every APP_POLL_MS, up to APP_READY_MS.
 export const APP_READY_MS = 5_000;
 export const APP_POLL_MS = 500;
+// The most apps voice_step's state offers switch_app (main caps them too).
+export const STEP_APPS_MAX = 40;
+// After open_app brings a running app up (a main without bring_to_front): time for it to be in front.
+export const FRONT_WAIT_MS = 700;
 // step/2 (cowork-server evals/voice_agent/datasets.py): the row carries the
 // observe answer, which the eval cuts with the server's own ranking, and the
 // labelled controls as `candidates` for a person to label against.
 export const STEP_FORMAT = 'voice_agent.step/2';
 const MAX_RECORDED_CANDIDATES = 25;
+
+// A read for another app's values: at most these many of its lines, each this long, go to POST /voice/extract.
+export const READ_FIRST_LINES = 400;
+export const READ_FIRST_LINE_CHARS = 1000;
+// An objective that fills something in: its act phase says so ("Filling the form in Chrome…").
+const FILLS = /\b(?:fill|form|fields?|sign ?up|register|enter|paste|put)\b/i;
+const plainName = (name) => String(name || '').toLowerCase().replace(/\.(?:app|exe)$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * What a read says, as /voice/extract takes it: a terminal's lines first, its
+ * newest kept (its last ones), then the window's other lines from the top,
+ * at most READ_FIRST_LINES in all, each at most READ_FIRST_LINE_CHARS.
+ */
+export function readLines(observe, { most = READ_FIRST_LINES, chars = READ_FIRST_LINE_CHARS } = {}) {
+  const all = (observe?.elements?.text?.lines || [])
+    .map((l) => ({ terminal: l?.path === 'terminal', text: String(l?.text ?? '').slice(0, chars) }))
+    .filter((l) => l.text.trim());
+  const terminal = all.filter((l) => l.terminal).slice(-most);
+  const rest = all.filter((l) => !l.terminal).slice(0, most - terminal.length);
+  return [...terminal, ...rest].map((l) => l.text);
+}
+
+/** POST /voice/extract's found values as a task's inputs: names as parseInputs keeps them, text values only. */
+export function foundInputs(found) {
+  const inputs = {};
+  Object.entries(found && typeof found === 'object' ? found : {}).slice(0, 20).forEach(([key, value]) => {
+    const name = String(key).trim().replace(/[^\w-]/g, '_').slice(0, 40);
+    const text = typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, 500) : '';
+    if (name && text) inputs[name] = text;
+  });
+  return inputs;
+}
+
+/** The one short question for the values a read didn't find, and the input its answer is. */
+export function missingQuestion(missing, { app = '', unavailable = false } = {}) {
+  const names = (missing || []).map((m) => String(m).replace(/_/g, ' ').trim()).filter(Boolean).slice(0, 4);
+  if (unavailable && !names.length) return { question: `I can't pull the details out of ${app || 'that app'} myself. What should I fill in?`, wants: 'details' };
+  if (names.length === 1) return { question: `I didn't find the ${names[0]}${app ? ` in ${app}` : ''}. What is it?`, wants: String(missing[0]) };
+  const list = `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  return { question: `I didn't find the ${list}${app ? ` in ${app}` : ''}. What are they?`, wants: 'details' };
+}
+
+/** Whether the objective names `app` ("chrome" for Google Chrome; "browser" for any browser): a task follows the person there. */
+export function objectiveNames(text, app) {
+  const said = ` ${plainName(text)} `;
+  const name = plainName(app);
+  if (!name) return false;
+  if (said.includes(` ${name} `)) return true;
+  const last = name.split(' ').at(-1);
+  if (last.length >= 4 && said.includes(` ${last} `)) return true;
+  return TAB_BROWSER.test(String(app).replace(/\.(?:app|exe)$/i, '')) && /\b(?:browser|web|website|site|page)\b/i.test(said);
+}
 
 /** The labelled controls of a read, as a step/2 row lists them (the recorder's candidateOf). */
 export function recordedCandidates(items) {
@@ -190,6 +256,40 @@ export function stepState(state, observe, plan = null) {
 const elementsOnly = (observe) => ({ ...observe, frame: observe?.frame ? { ...observe.frame, jpeg_b64: null } : null });
 
 const itemsOf = (observe) => observe?.elements?.items || [];
+
+/* Reading until it settles (ENG-5770 owner retest). Right after a switch an app
+   reads thin: Chrome 300 ms after coming up showed 62 elements and no lines
+   (107 and 22 from behind), Slack 3 elements until a few seconds in front
+   (Electron builds its tree only once asked), Notes nothing. */
+export const SETTLE_EVERY_MS = 250;
+export const SETTLE_TRIES = 8;
+// A Chromium or Electron app this thin is still building its tree, switched to or not.
+export const THIN_ITEMS = 3;
+export const LAZY_TREE_APPS = /\b(?:google chrome|chrome|chromium|microsoft edge|msedge|brave|arc|opera|vivaldi|slack|discord|visual studio code|cursor|notion|figma|microsoft teams|teams|whatsapp|signal|obsidian|spotify|postman|linear|claude|chatgpt|1password|electron)\b/i;
+const countsOf = (observe) => ({ items: itemsOf(observe).length, lines: (observe?.elements?.text?.lines || []).length });
+const thin = (c, app) => c.items <= THIN_ITEMS && c.lines === 0 && LAZY_TREE_APPS.test(String(app || ''));
+
+/**
+ * Whether a read needs another: right after a switch (`switched`) until two
+ * reads in a row show as many elements and lines, or it shows text; a thin
+ * read of a Chromium or Electron app (THIN_ITEMS or fewer elements, no text)
+ * until it isn't. `before` is the
+ * read before this one, null for the first.
+ */
+export function readsAgain(observe, before, { switched = false } = {}) {
+  const now = countsOf(observe);
+  if (thin(now, observe?.elements?.app)) return true;
+  if (!switched || now.lines > 0) return false;
+  return !before || now.items !== before.items || now.lines !== before.lines;
+}
+// The quick switcher's waits: for it to open, for its list to follow the name, for the place to show.
+export const JUMP_OPEN_MS = 600;
+export const JUMP_TYPE_MS = 800;
+export const JUMP_ARRIVE_MS = 900;
+// How often each of those is read again before giving up.
+export const JUMP_TRIES = 3;
+/** How an act ran, per command (the helper's `via`: ax-press, hid-events, ax-insert…), or null. */
+const ranOf = (done) => (Array.isArray(done?.results) ? done.results.map((r) => r?.via || (r?.ok ? 'ok' : r?.error || 'failed')) : null);
 /** The table item a step's target ("c12") names: the table's own n. */
 export const itemFor = (items, target) => {
   const n = /^c(\d+)$/.exec(String(target || ''))?.[1];
@@ -252,12 +352,15 @@ const signature = (items) => items.map((i) => `${i.role}|${i.name}|${i.value}|${
  */
 export async function runComputerTask(task, {
   nav, decide, openApp = null, resolveApp = null, announced = '', record = null, log = null, frames = true, confirmTimeoutS = CONFIRM_TIMEOUT_S,
-  consult = null, consultOutcome = null, say = null,
+  consult = null, consultOutcome = null, say = null, extract = null, recent = () => [],
   askBefore = () => ASK_BEFORE_DEFAULTS,
   wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), maxSteps = MAX_STEPS, now = Date.now,
 }) {
   let unsure = 0;
   let opened = false;
+  // The quick switcher's jump, tried once per task; and what the last act ran (the helper's `via`), for the record.
+  let jumpTried = false;
+  let lastRan = null;
   // The app the objective names, resolved once to an installed one: its bundle id to read it by, its name to say.
   const resolved = new Map();
   const targetOf = async (app) => {
@@ -265,16 +368,15 @@ export async function runComputerTask(task, {
     if (!resolved.has(app)) resolved.set(app, await Promise.resolve(resolveApp(app)).catch(() => null));
     const found = resolved.get(app);
     if (found?.app) return { target: found.app.bundle || found.app.name, name: found.app.name };
-    if (found?.none) return { missing: `I couldn't find an app called ${app} on this Mac.` };
+    if (found?.none) return { missing: `I couldn't find an app called ${app} on this computer.` };
     if (found?.ambiguous?.length) return { missing: `More than one app matches ${app}: ${found.ambiguous.join(', ')}. Which one?` };
-    // Not on a Mac, or no list: read it as asked.
+    // No app list: read it as asked.
     return { target: app, name: app };
   };
-  // The stuck ladder: the steps seen since the last rung, the rung reached, Anton's plan and where he says it is.
+  // The stuck ladder: the steps seen since the last rung, the rung reached and Anton's plan (never said out loud).
   let seen = [];
   let rung = 0;
   let plan = null;
-  let spot = '';
   // Consults whose fix isn't judged yet: it worked if the task gets done, not if it ends otherwise or asks the person.
   let consulted = [];
   const judge = (worked) => {
@@ -288,11 +390,97 @@ export async function runComputerTask(task, {
   });
   let previous = null;
   let tabsDenied = false;
+  const sourceOf = (app) => (/^browser$/i.test(app) ? 'pane' : 'app');
+  /* Every read of the app goes through here: `args` as nav's observe takes them,
+     read again every SETTLE_EVERY_MS (SETTLE_TRIES at most) while readsAgain
+     says so; `switched` right after the app came to the front. A read with an
+     error or a stop ends it; the last good read is the answer. */
+  const readApp = async (args, { switched = false } = {}) => settle(await nav('observe', args), args, { switched });
+  const settle = async (first, args, { switched = false } = {}) => {
+    let read = first;
+    let before = null;
+    for (let tries = 0; tries < SETTLE_TRIES; tries += 1) {
+      if (!read?.observation || read.error || read.stopped || !readsAgain(read.observation, before, { switched })) break;
+      before = countsOf(read.observation);
+      await wait(SETTLE_EVERY_MS);
+      if (halted()) break;
+      // A stop from before was cleared by the first read: never again.
+      const again = { ...args };
+      delete again.fresh;
+      const next = await nav('observe', again);
+      if (next?.stopped) return next;
+      if (!next?.observation || next.error) break;
+      read = next;
+    }
+    if (read !== first) log?.({ settled: countsOf(read.observation) });
+    return read;
+  };
+  /* The apps to offer switch_app: running first, then installed, by the names
+     open_app uses (main's apps op). Names only, STEP_APPS_MAX at most; [] when
+     main has none to give. */
+  const appsToSwitchTo = async () => {
+    const answer = await Promise.resolve(nav('apps', { running: true })).catch(() => null);
+    if (!Array.isArray(answer?.apps)) return [];
+    return [...new Set(answer.apps.map((a) => String(a || '').trim().slice(0, 120)).filter(Boolean))].slice(0, STEP_APPS_MAX);
+  };
+  /* switch_app and a moved task: main brings the app to the front and waits
+     until it is (bring_to_front); a main from before it, open_app and a moment. */
+  const toFront = async (name) => {
+    const went = await Promise.resolve(nav('bring_to_front', { name })).catch((err) => ({ error: err?.message || 'no answer' }));
+    if (went?.error && /no operation/i.test(went.error)) {
+      if (!openApp) return { error: went.error };
+      await Promise.resolve(openApp(name)).catch(() => '');
+      await wait(FRONT_WAIT_MS);
+      return { app: { name } };
+    }
+    return went || { error: 'no answer' };
+  };
   const halted = () => task.signal.aborted || FINISHED.has(task.get().status);
+
+  /* Look, then act: reads `read_first.app` with no act, has /voice/extract
+     find the values the goal needs (its inputs from then on), and asks the
+     person for what it didn't find. Resolves true to go on to the act. */
+  async function readFirst({ app: from, what }) {
+    const named = await targetOf(from);
+    if (named.missing) { task.finish('failed', named.missing); return false; }
+    task.update({ doing: { action: 'read_from', target: named.name } });
+    let read = await readApp({ app: named.target, text: true, fresh: true });
+    if (halted()) return false;
+    // Nothing to read: its window may be on another Space or full screen, which
+    // Accessibility can't see from behind (owner retest: Terminal read as no
+    // window at all). It comes to the front for the read; the act's app comes
+    // back to the front after.
+    if (!read?.error && read?.observation && !readLines(read.observation).length && sourceOf(named.target) === 'app') {
+      const went = await toFront(named.name);
+      if (halted()) return false;
+      if (!went?.error) read = await readApp({ app: named.target, text: true }, { switched: true });
+      if (halted()) return false;
+    }
+    if (read?.stopped) { task.finish('stopped', read.error || 'Stopped by the person.'); return false; }
+    if (read?.error || !read?.observation) { task.finish('failed', read?.error || `I couldn't read ${named.name}.`); return false; }
+    const lines = readLines(read.observation);
+    task.update({ observation: { app: String(read.observation.elements?.app || named.name), window: read.window_title || '', summary: `${lines.length} lines` } });
+    const goal = `${task.get().objective.text}${what ? ` (what to read in ${named.name}: ${what})` : ''}`;
+    const answer = extract
+      ? await Promise.resolve(extract({ goal, read: { app: named.name, lines }, recent: (recent() || []).slice(-12).map(String) })).catch(() => null)
+      : null;
+    if (halted()) return false;
+    const found = foundInputs(answer?.found);
+    const unavailable = !answer || answer.note === 'unavailable';
+    const missing = (Array.isArray(answer?.missing) ? answer.missing : []).map(String).filter((m) => m && !(m in found));
+    log?.({ read_first: named.name, lines: lines.length, found: Object.keys(found).length, missing: missing.length, unavailable });
+    task.update((s) => ({ found, objective: { ...s.objective, inputs: { ...s.objective.inputs, ...found } } }));
+    // Only the names of what it found: the values are the person's.
+    task.addStep({ action: 'read', target_label: named.name, result: Object.keys(found).length ? `found ${Object.keys(found).join(', ')}` : 'found nothing' });
+    if (!missing.length && !(unavailable && !Object.keys(found).length)) return true;
+    const { question, wants } = missingQuestion(missing, { app: named.name, unavailable });
+    const answered = await task.waitForHelp(question, { wants });
+    return answered && !halted();
+  }
 
   /* One rung up the stuck ladder. Resolves true to go on (with a plan, or
      the person's answer), false when the task ended meanwhile. */
-  async function climb({ observe, app, window, source }) {
+  async function climb({ observe, app, source }) {
     rung += 1;
     seen = [];
     unsure = 0;
@@ -300,7 +488,9 @@ export async function runComputerTask(task, {
     const ask = async () => {
       judge(false);
       rung = 0;
-      const question = stuckQuestion({ app, window, where: spot, plan: plan || [], objective: objective.text });
+      // What it last tried to reach, named as on screen: the question's one detail.
+      const tried = [...task.get().steps].reverse().find((s) => s.target_label)?.target_label || '';
+      const question = stuckQuestion({ app, tried });
       plan = null;
       const answered = await task.waitForHelp(question);
       return answered && !halted();
@@ -324,21 +514,117 @@ export async function runComputerTask(task, {
     // No consult on this server, no answer, or Anton unsure: the person.
     if (!answer || answer.unavailable || answer.confident === false) return ask();
     plan = Array.isArray(answer.plan) ? answer.plan.map(String).filter(Boolean).slice(0, 8) : plan;
-    if (typeof answer.where === 'string' && answer.where.trim()) spot = answer.where.trim().slice(0, 200);
     return true;
   }
 
+  /* The switcher's jump: key, name, Return, then the window's title says whether it got there.
+     Each act brings the app to the front first (the helper). Resolves {arrived} or {error}. */
+  async function quickJump({ key, input, value }, { read, app, where }) {
+    const bodyOn = (observed, commands) => ({ frame_seq: observed?.frame?.seq, table_id: observed?.elements?.table_id, commands });
+    const step = async (action, label, observed, commands) => {
+      task.update({ doing: { action, target: label } });
+      const done = await nav('act_body', { body: bodyOn(observed, commands) });
+      lastRan = ranOf(done);
+      log?.({ jump: action, ran: lastRan, error: done?.error || null });
+      task.addStep({ action, target_label: label, result: done?.error ? `failed: ${done.error}` : 'ok' });
+      return done;
+    };
+    // The switcher's own polls: each look is one read, never settled (the loop below waits on it).
+    const look = async () => (halted() ? null : nav('observe', { app, text: true }));
+    const before = itemsOf(read.observation);
+    const titleBefore = read.window_title || '';
+    const opened = await step('press_key', key, read.observation, [{ op: 'press', keys: key.split('+') }]);
+    if (opened?.error) return opened.notFront ? { error: opened.error } : { arrived: false };
+    // The switcher's field, read again while it opens (an app just brought to the front draws it late).
+    let switcher = null;
+    let field = null;
+    for (let tries = 0; tries < JUMP_TRIES && !field; tries += 1) {
+      await wait(JUMP_OPEN_MS);
+      switcher = await look();
+      field = switcherField(itemsOf(switcher?.observation), before);
+    }
+    if (!field) {
+      if (switcher?.observation) await step('press_key', 'escape', switcher.observation, [{ op: 'press', keys: ['escape'] }]);
+      return { arrived: false };
+    }
+    const typed = await step('type', input, switcher.observation, [{ op: 'el_type', n: field.n, text: value }]);
+    if (typed?.error) return { arrived: false };
+    await wait(JUMP_TYPE_MS);
+    const listed = await look();
+    if (!listed?.observation) return { arrived: false };
+    // Return only into the switcher: closed, it would send whatever the message box holds.
+    if (!stillOpen(itemsOf(listed.observation), field)) return { arrived: false };
+    await step('press_key', 'return', listed.observation, [{ op: 'press', keys: ['return'] }]);
+    // There: read again while the place opens.
+    let there = null;
+    let ok = false;
+    for (let tries = 0; tries < JUMP_TRIES && !ok; tries += 1) {
+      await wait(JUMP_ARRIVE_MS);
+      there = await look();
+      ok = arrived({ title: there?.window_title || '', titleBefore, items: itemsOf(there?.observation), before, field, value });
+    }
+    log?.({ jump: 'arrived', ok, app: where });
+    if (!ok && there?.observation) await step('press_key', 'escape', there.observation, [{ op: 'press', keys: ['escape'] }]);
+    task.update({ observation: { app: where, window: there?.window_title || '', summary: '' } });
+    return { arrived: ok };
+  }
+
+  const first = task.get().objective.read_first;
+  if (first?.app && !(await readFirst(first))) return task.get();
+  // The app the last step worked in: a new one (the person moved the task, or the act after a read) is brought to the front.
+  let workedIn = first?.app ? String(first.app) : null;
+  // voice_step's `apps`: null until read for this task, and after a switch.
+  let stepApps = null;
+  // The app came to the front since the last read: the next one reads until it settles.
+  let switched = false;
+
   for (let i = 0; i < maxSteps; i += 1) {
     if (halted()) return task.get();
+    // The person brought up an app the objective names: the task follows them there.
+    if (i > 0 && !/^browser$/i.test(task.get().objective.app || '')) {
+      const front = await Promise.resolve(nav('front_app', {})).catch(() => null);
+      const shown = String(front?.app || '');
+      const here = plainName(task.get().observation.app || task.get().objective.app);
+      // Never back to the app it read first: the objective names it as where the values come from.
+      const readApp = plainName(first?.app);
+      if (shown && !front.own && plainName(shown) !== here && plainName(shown) !== readApp && objectiveNames(task.get().objective.text, shown)) {
+        log?.({ step: i + 1, follows: 'front' });
+        task.update((s) => ({ objective: { ...s.objective, app: shown } }));
+        workedIn = shown;
+      }
+    }
     const { objective } = task.get();
     const asked = objective.app || '';
     const named = await targetOf(asked);
     if (named.missing) return task.finish('failed', named.missing);
     const app = named.target;
-    task.update({ doing: { action: 'read', target: task.get().observation.app || named.name } });
+    if (workedIn !== null && asked !== workedIn) {
+      // Moved to another app: to the front, read there, and a fresh start on the ladder.
+      previous = null;
+      seen = [];
+      unsure = 0;
+      rung = 0;
+      plan = null;
+      jumpTried = false;
+      if (sourceOf(app) === 'app') {
+        task.update({ doing: { action: 'switch_app', target: named.name } });
+        const went = await toFront(named.name);
+        stepApps = null;
+        switched = true;
+        log?.({ step: i + 1, front: went?.error ? 'not_front' : 'ok' });
+      }
+      if (halted()) return task.get();
+    }
+    workedIn = asked;
+    // Filling in what a read found: said so, for each step there.
+    const filling = Object.keys(task.get().found || {}).length > 0 && FILLS.test(objective.text);
+    task.update({ doing: filling ? { action: 'fill', target: named.name } : { action: 'read', target: task.get().observation.app || named.name } });
     // The task's first read clears a stop from before it; every later one ends the task on the person's stop.
     // `text`: what the windows say, for a task that reads (and for the decision's done).
-    let read = await nav('observe', { app, text: true, ...(i === 0 ? { fresh: true } : {}) });
+    // After a read first, that read was the task's first: a stop since then stands.
+    const reading = { app, text: true, ...(i === 0 && !first?.app ? { fresh: true } : {}) };
+    let read = await readApp(reading, { switched });
+    switched = false;
     // Not running: launch it, say so once, and wait for its window (never "isn't open").
     if (read?.error && app && openApp && !opened && /isn't open/.test(read.error)) {
       opened = true;
@@ -353,6 +639,8 @@ export async function runComputerTask(task, {
         if (halted()) return task.get();
         read = await nav('observe', { app, text: true });
       } while (read?.error && /isn't open/.test(read.error) && now() < until);
+      // Just launched: its window fills in after it shows.
+      read = await settle(read, { app, text: true }, { switched: true });
     }
     if (halted()) return task.get();
     if (read?.stopped) return task.finish('stopped', read.error || 'Stopped by the person.');
@@ -360,14 +648,31 @@ export async function runComputerTask(task, {
     if (read?.error || !observe) return task.finish('failed', read?.error || "I couldn't read the app.");
     const items = itemsOf(observe);
     const where = String(observe.elements?.app || app);
-    const source = /^browser$/i.test(app) ? 'pane' : 'app';
+    const source = sourceOf(app);
     // Verify: the last act changed nothing on screen.
     const last = task.get().steps.at(-1);
     if (previous !== null && last?.result === 'ok' && (last.action === 'click' || last.action === 'type') && signature(items) === previous) {
       task.update((s) => ({ steps: s.steps.map((st) => (st === last ? { ...st, result: 'ok, nothing changed on screen' } : st)) }));
     }
     previous = signature(items);
-    task.update({ observation: { app: where, window: read.window_title || '', summary: `${items.length} controls` } });
+    // What a one-word answer to "can you point me to it?" may name.
+    task.setSeen?.(items.map((it) => it.name).filter(Boolean));
+    // `from`: the window's title when the task first read this app, so its result can say what changed.
+    const before = task.get().observation;
+    const from = before.app === where && typeof before.from === 'string' ? before.from : read.window_title || '';
+    task.update({ observation: { app: where, window: read.window_title || '', summary: `${items.length} controls`, from } });
+
+    // "Go to <place>" in an app with a quick switcher: its switcher, no model guess.
+    const jump = !jumpTried && source === 'app' ? jumpFor({ app: where, objective: task.get().objective }) : null;
+    if (jump) {
+      jumpTried = true;
+      const went = await quickJump(jump, { read, app, where });
+      if (halted()) return task.get();
+      if (went.error) return task.finish('failed', went.error);
+      if (went.arrived && jump.only) return task.finish('done', `${jump.value} is open.`);
+      // Arrived with more to do, or not: the screen changed either way, so it is read again.
+      continue;
+    }
 
     // A browser: its tabs, listed by the browser itself (every window, with addresses), to switch to one without a click.
     const listTabs = async () => {
@@ -382,7 +687,11 @@ export async function runComputerTask(task, {
       tabs = await listTabs();
       if (halted()) return task.get();
     }
-    const state = { ...stepState(task.get(), observe, plan), ...(tabs ? { tabs: stepTabs(tabs) } : {}) };
+    // The apps switch_app can go to (server #1449 offers it only with them): read once
+    // for the task, and again after each switch.
+    if (stepApps === null) stepApps = await appsToSwitchTo();
+    if (halted()) return task.get();
+    const state = { ...stepState(task.get(), observe, plan), ...(tabs ? { tabs: stepTabs(tabs) } : {}), ...(stepApps.length ? { apps: stepApps } : {}) };
     const started = now();
     let answer;
     // The frame this step used, if any: its size and timing, never the image.
@@ -438,6 +747,8 @@ export async function runComputerTask(task, {
       frame,
       chosen: call ? { name: call.name, arguments: call.arguments, p: call.p } : null,
       act: answer.act ?? null,
+      // How the previous step's act ran (the helper's route per command: ax-press, hid-events, ...).
+      ran_before: lastRan,
       expected: null,
       model: answer.model || null,
       ms,
@@ -484,6 +795,25 @@ export async function runComputerTask(task, {
       task.addStep({ action: 'switch_tab', target_label: chosen.title, result: 'ok', ms });
       continue;
     }
+    if (call?.name === 'switch_app') {
+      // The step model's own move (server #1449): that app to the front, and the task's app from here on.
+      const to = String(call.arguments.app || '').trim();
+      task.update({ doing: { action: 'switch_app', target: to } });
+      const went = to ? await toFront(to) : { error: 'Which app?' };
+      if (halted()) return task.get();
+      if (went?.error || !went?.app?.name) {
+        unsure += 1;
+        task.addStep({ action: 'switch_app', target_label: to, result: `failed: ${went?.error || 'no answer'}`, ms });
+        continue;
+      }
+      task.update((s) => ({ objective: { ...s.objective, app: went.app.name } }));
+      // Already in front: the next step reads it there with no second switch.
+      workedIn = went.app.name;
+      stepApps = null;
+      switched = true;
+      task.addStep({ action: 'switch_app', target_label: went.app.name, result: 'ok', ms });
+      continue;
+    }
     if (call?.name === 'ask_person') return task.finish('blocked', `I need you to take over in ${where}.`);
     const target = call?.arguments.target ? itemFor(items, call.arguments.target) : null;
     const missing = Boolean(call) && call.name !== 'press_key' && !target;
@@ -493,7 +823,7 @@ export async function runComputerTask(task, {
     if (stuck) {
       // Before any more clicks: up the ladder.
       log?.({ step: i + 1, stuck, rung: rung + 1 });
-      const went = await climb({ reason: stuck, observe, app: where, window: read.window_title || '', source });
+      const went = await climb({ reason: stuck, observe, app: where, source });
       if (!went) return task.get();
       continue;
     }
@@ -527,6 +857,8 @@ export async function runComputerTask(task, {
       task.addStep({ action: call.name, target_label: label, result: `failed: ${done.error}`, ms });
       return task.finish('failed', done.error);
     }
+    lastRan = ranOf(done);
+    log?.({ step: i + 1, ran: lastRan });
     task.addStep({ action: call.name, target_label: call.name === 'press_key' ? String(call.arguments.key) : label, result: 'ok', ms });
   }
   return task.finish('blocked', `That took more than ${maxSteps} steps.`);

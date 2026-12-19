@@ -19,12 +19,12 @@ import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credenti
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
-import { createAppCatalog, registerComputerActions } from './computer-actions';
+import { createAppCatalog, openApp as openComputerApp, registerComputerActions } from './computer-actions';
 import { createAskBeforeStore } from './computer-ask-before';
 import { createComputerNav, registerComputerNav } from './computer-nav';
+import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createBrowserTabs } from './browser-tabs';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
 import { awaitBootSettled } from './boot-gate';
 import { runBootAuth } from './boot-auth';
@@ -126,13 +126,15 @@ import {
 import { installMainErrorDialog } from './main-error-dialog';
 import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
-import { ComputerHost } from './computer-host';
+import { ComputerHost, readHelperProbe, type HelperProbe } from './computer-host';
 import { helperBinaryPath } from './computer-helper';
+import { computerOsOf, computerPlatform, type ComputerPlatform, type ExecFile } from './computer-platform';
 import { ComputerTray, TRAY_PX, type TrayIcon } from './computer-tray';
 import { ComputerWidgetWindow } from './computer-widget-window';
 import { COMPUTER_WIDGET_PAGE, computerControlArgument } from './main-window-preferences';
 // An unpackaged run on macOS: Settings says how to build a missing helper.
-const DEV_MAC = process.platform === 'darwin' && !app.isPackaged;
+/* An unpackaged run on an OS with a helper: Settings says how to build a missing one. */
+const DEV_HELPER_OS = computerOsOf(process.platform) !== null && !app.isPackaged;
 import { spawn as spawnProcess } from 'child_process';
 import { markDownloaded } from './download-quarantine';
 import { secondLaunchHandler, whyLockRefused } from './single-instance';
@@ -190,11 +192,32 @@ const inAppBrowser = new InAppBrowserHost({
   userDataDir: () => app.getPath('userData'),
 });
 
-/* "Talk to your Mac" (computer-host.ts, ENG-5748): the Swift helper, the
- * loopback bridge anton's computer tool calls, the floating widget and the
- * menu-bar item. Everything starts only while the person's setting is on,
- * which main reads from the server after each start and when Settings saves
- * it. */
+/* "Talk to your Mac" and "Talk to your PC" (computer-host.ts, ENG-5748,
+ * ENG-5822): the helper, the loopback bridge anton's computer tool calls, the
+ * floating widget and the menu-bar (tray) item. Everything starts only while
+ * the person's setting is on, which main reads from the server after each
+ * start and when Settings saves it. What differs by OS is computerOs's. */
+const runComputerFile: ExecFile = async (file, args, options) => {
+  // windowsHide: PowerShell and explorer.exe open no console window on Windows.
+  const { stdout, stderr } = await promisify(execFileCb)(file, args, { ...options, encoding: 'utf8', windowsHide: true });
+  return { stdout, stderr };
+};
+const computerOs: ComputerPlatform | null = computerPlatform(process.platform, {
+  execFile: runComputerFile,
+  listDir: (dir) => fs.promises.readdir(dir),
+  home: app.getPath('home'),
+  appName: app.getName(),
+  helper: () => computerControl.helperRequest(),
+  askForMediaAccess: (kind) => systemPreferences.askForMediaAccess(kind),
+  microphoneStatus: () => systemPreferences.getMediaAccessStatus('microphone'),
+  screenStatus: () => systemPreferences.getMediaAccessStatus('screen'),
+  accessibilityTrusted: () => systemPreferences.isTrustedAccessibilityClient(false),
+  // Electron's DIPs against physical pixels, where Electron has the conversion (Windows, Linux).
+  screen: {
+    dipToScreenRect: (win, rect) => (typeof screen.dipToScreenRect === 'function' ? screen.dipToScreenRect(win, rect) : rect),
+    screenToDipPoint: (point) => (typeof screen.screenToDipPoint === 'function' ? screen.screenToDipPoint(point) : point),
+  },
+});
 let computerHelperFile: string | null | undefined;
 function computerHelperBinary(): string | null {
   if (computerHelperFile === undefined) {
@@ -209,7 +232,7 @@ function computerHelperBinary(): string | null {
 }
 const computerWidget = new ComputerWidgetWindow({
   create: (options) => new BrowserWindow(options),
-  webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_MAC)),
+  webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
   load: (win) => loadComputerWidget(win),
   displayBounds: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
   cursor: () => screen.getCursorScreenPoint(),
@@ -226,12 +249,22 @@ function computerTrayIcon(brand: string | null): TrayIcon {
   const bear = nativeImage.createFromPath(path.join(path.dirname(getIconPath()), 'tray', 'bearTemplate@2x.png'));
   return { bitmap: bear.isEmpty() ? Buffer.alloc(TRAY_PX * TRAY_PX * 4) : bear.resize(size).toBitmap(), template: true };
 }
+/* The taskbar's theme, where the OS themes it apart from apps (Windows); null follows the app theme. */
+let taskbarDark: boolean | null = null;
+const readTaskbarTheme = (): void => {
+  void computerOs?.taskbarDark().then((dark) => {
+    if (dark === taskbarDark) return;
+    taskbarDark = dark;
+    computerTray.repaint();
+  }).catch(() => {});
+};
 const computerTray = new ComputerTray({
   createTray: (image) => new Tray(image),
   createImage: (bitmap, size) => nativeImage.createFromBitmap(bitmap, { width: size, height: size, scaleFactor: 2 }),
   buildMenu: (template) => Menu.buildFromTemplate(template),
   icon: computerTrayIcon,
-  menuBarDark: () => nativeTheme.shouldUseDarkColors,
+  menuBarDark: () => taskbarDark ?? nativeTheme.shouldUseDarkColors,
+  templateImages: computerOs?.templateTrayIcons ?? true,
   onToggleWidget: () => computerControl.toggleWidget(),
   onTurnOff: () => void computerControl.turnOffFeature(),
   onListen: () => computerControl.toggleTalk(),
@@ -241,14 +274,33 @@ const computerTray = new ComputerTray({
 });
 const computerControl: ComputerHost = new ComputerHost({
   platform: process.platform,
+  computerPlatform: computerOs,
   helperBinary: computerHelperBinary,
-  spawn: (file, args) => spawnProcess(file, args, { stdio: ['pipe', 'pipe', 'pipe'] }),
+  // windowsHide: the Windows helper is a console program; without it a console window stays open
+  // while Computer control is on, and closing it ends the helper.
+  spawn: (file, args) => spawnProcess(file, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }),
   ownerPids: () => [process.pid],
   serverPort: runningServerPort,
   authHeader,
   fetch: (input, init) => fetch(input, init),
   microphoneGranted: () => systemPreferences.getMediaAccessStatus('microphone') === 'granted',
-  askMicrophone: () => systemPreferences.askForMediaAccess('microphone'),
+  // What the OS says of this app's own screen and accessibility access: macOS only; Windows asks for neither.
+  screenGranted: computerOs ? () => computerOs.screenGranted() : undefined,
+  accessibilityGranted: computerOs ? () => computerOs.accessibilityGranted() : undefined,
+  // The OS answers for the helper binary, which isn't always Electron's answer: Settings shows its.
+  // Both helpers answer --probe (on Windows: allowed, as Windows asks for neither).
+  probeHelper: () => new Promise<HelperProbe | null>((resolve) => {
+    const file = computerHelperBinary();
+    if (!file) { resolve(null); return; }
+    execFileCb(file, ['--probe'], { timeout: 3_000, encoding: 'utf8', windowsHide: true }, (error, stdout) => resolve(error ? null : readHelperProbe(stdout)));
+  }),
+  recordStatus: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
+    ? (line) => {
+      const dir = String(process.env.COWORK_VOICE_RECORD_DIR);
+      void fs.promises.mkdir(dir, { recursive: true }).then(() => fs.promises.appendFile(path.join(dir, 'computer-status.jsonl'), `${line}\n`, 'utf8')).catch(() => {});
+    }
+    : undefined,
+  askMicrophone: () => computerOs?.askMicrophone() ?? Promise.resolve(false),
   openExternal: (url) => shell.openExternal(url),
   settingsFile: () => path.join(app.getPath('userData'), 'computer-control.json'),
   widget: computerWidget,
@@ -699,7 +751,7 @@ function createWindow() {
     trafficLightPosition: process.platform === 'darwin' ? { x: 20, y: 24 } : undefined,
     backgroundColor: '#0a0a0f',
     show: false,
-    webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_MAC)),
+    webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
   });
   // The in-app browser's tabs are children of this window; they close with it.
   inAppBrowser.attachWindow(mainWindow);
@@ -879,7 +931,11 @@ const SIGN_OUT_FLUSH_SIGN_IN_WAIT_MS = 30_000;
 // minted device key at boot. The sequence lives in `sign-out.ts`, which can
 // be tested; the ordering inside it is load-bearing and is explained there
 // step by step.
+// What the voice call's computer tasks did lately, kept across calls in memory (ENG-5770); a sign-out forgets it.
+const computerResults = createResultStore();
+
 async function performMindsSignOut() {
+  computerResults.clear();
   beginMindsCredentialSignOut();
   beginSignOutRouting();
   try {
@@ -1945,35 +2001,31 @@ function setupIPC() {
   registerUpdateHandlers(() => mainWindow);
   registerUpdateJournalHandlers();
   registerKeepAwakeHandlers();
-  // The voice call's open_app (ENG-5766).
-  const execFileAsync = promisify(execFileCb);
-  const runFile = async (file: string, args: string[], options?: { timeout?: number }) => {
-    const { stdout, stderr } = await execFileAsync(file, args, { ...options, encoding: 'utf8' });
-    return { stdout, stderr };
-  };
   // Settings › Computer control › Ask before, kept here so a risky click is never allowed by what the window says.
   const computerAskBefore = createAskBeforeStore(path.join(app.getPath('userData'), 'computer-ask-before.json'));
   // The installed apps, read at start and every 10 minutes: open_app and the call's computer tasks pick from them.
-  const appCatalog = createAppCatalog({ platform: process.platform, home: app.getPath('home'), listDir: (dir) => fs.promises.readdir(dir), execFile: runFile });
-  if (process.platform === 'darwin') appCatalog.start();
-  registerComputerActions(ipcMain, () => mainWindow, () => ({
-    platform: process.platform,
-    home: app.getPath('home'),
-    listDir: (dir) => fs.promises.readdir(dir),
-    execFile: runFile,
-    catalog: appCatalog,
+  const appCatalog = computerOs ? createAppCatalog(computerOs) : null;
+  appCatalog?.start();
+  // The tray's ink follows the taskbar on Windows: read now and whenever the system theme changes.
+  readTaskbarTheme();
+  nativeTheme.on('updated', readTaskbarTheme);
+  const computerActionDeps = () => ({
+    platform: computerOs,
+    ...(appCatalog ? { catalog: appCatalog } : {}),
     // "Open Cowork", "show me what you did": this window, never the helper or `open -a`.
     showApp: () => focusMainWindow(),
     appName: app.getName(),
     // In a dev run the process is Electron: that name means this app too.
     ownNames: [app.getName(), ...(app.isPackaged ? [] : ['Electron'])],
-  }));
+  });
+  registerComputerActions(ipcMain, () => mainWindow, computerActionDeps);
   // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
   registerComputerNav(ipcMain, IPC.COMPUTER_NAV, () => mainWindow, createComputerNav({
-    platform: process.platform,
+    supported: () => computerControl.supported(),
     // The helper's observe and act, in process (computer-bridge.ts), while Computer control is on.
     computer: () => computerControl.voiceAccess(),
     openPrivacy: (pane) => computerControl.openPrivacy(pane),
+    asks: computerOs?.asks,
     downscale: async (source, size, quality) => {
       const image = nativeImage.createFromBuffer(source);
       const { width, height } = image.getSize();
@@ -1993,6 +2045,7 @@ function setupIPC() {
       : null,
     appName: app.getName(),
     apps: appCatalog,
+    appMatch: computerOs?.appMatch,
     // Dev only: each voice call start's timing, and each turn's screen (sent or why not).
     recordDev: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
       ? async (file, line) => {
@@ -2001,8 +2054,8 @@ function setupIPC() {
         await fs.promises.appendFile(path.join(dir, file), line, 'utf8');
       }
       : null,
-    // The displays as the helper's window list measures them (CoreGraphics ids, global points).
-    displays: () => screen.getAllDisplays().map((d) => ({ id: d.id, ...d.bounds })),
+    // The displays as the helper's window list measures them (global points on a Mac, physical pixels on Windows).
+    displays: () => screen.getAllDisplays().map((d) => ({ id: d.id, ...(computerOs ? computerOs.toHelperRect(d.bounds) : d.bounds) })),
     // This app's main window, when it is the one in front: its title, and a picture of it for look_at_screen.
     ownWindow: () => {
       const win = mainWindow;
@@ -2016,11 +2069,21 @@ function setupIPC() {
         },
       };
     },
-    // A browser's tabs, listed and switched by its own scripting (osascript, never a shell).
-    tabs: process.platform === 'darwin' ? createBrowserTabs({ run: runFile, appName: app.getName() }) : null,
+    // A browser's tabs: its own scripting on a Mac (osascript, never a shell), its tab strip through the helper on Windows.
+    tabs: computerOs?.browserTabs() ?? null,
     askBefore: () => computerAskBefore.get(),
     saveAskBefore: (ask) => computerAskBefore.set(ask),
     dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',
+    // switch_app: the same matching and launch as open_app.
+    openApp: (name) => openComputerApp(name, computerActionDeps()),
+    // "The browser": the default one, when none is open.
+    defaultBrowser: () => { try { return app.getApplicationNameForProtocol('https://'); } catch { return ''; } },
+    // A task finished on one call is known on the next, for the account signed in.
+    results: computerResults,
+    account: () => {
+      const active = readActiveAccount(coworkHome());
+      return active.kind === 'signed-in' ? active.accountId : active.kind;
+    },
     now: () => Date.now(),
   }));
 }

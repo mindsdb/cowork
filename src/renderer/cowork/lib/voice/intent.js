@@ -21,7 +21,7 @@
 // here: GPT-Live's own delegation to the operator handles what needs action. Only a task that is still going is routed: with
 // none, the operator starts one (operate_computer).
 
-import { FINISHED, compactState } from './taskState';
+import { FINISHED, beyondObjective, compactState } from './taskState';
 
 export const RECENT_UTTERANCES = 4;
 
@@ -86,8 +86,120 @@ export function confirmAnswer(utterance) {
   return yes ? true : null;
 }
 
+// Sounds the transcription marks rather than words ("[tongue click]", "(noise)",
+// "*cough*", a cut-off "[tongue click").
+const NON_SPEECH = /\[[^\]]*(?:\]|$)|\([^)]*(?:\)|$)|\*[^*]*(?:\*|$)|<[^>]*(?:>|$)/g;
+// Words that answer nothing on their own: fillers, yes and no, and vague
+// pointers ("window", "that one", "there") with nothing to point at.
+const EMPTY_WORDS = new Set([
+  'um', 'uh', 'uhm', 'umm', 'hmm', 'hm', 'mm', 'mhm', 'ah', 'oh', 'er', 'erm', 'eh',
+  'yes', 'yeah', 'yea', 'yep', 'yup', 'sure', 'ok', 'okay', 'right', 'no', 'nope', 'nah', 'not',
+  'but', 'and', 'so', 'or', 'well', 'like', 'just', 'maybe', 'then', 'now', 'please', 'thanks', 'anton',
+  'the', 'a', 'an', 'it', 'this', 'that', 'these', 'those', 'here', 'there', 'one', 'thing', 'stuff',
+  'window', 'screen', 'app', 'page', 'i', 'you', 'is', 'it\'s', 'its',
+  // Asking for a moment: the question keeps waiting.
+  'wait', 'hold', 'hang', 'on', 'yet', 'sec', 'second', 'moment', 'minute', 'let', 'me', 'see', 'think',
+]);
+export const MIN_HELP_CHARS = 4;
+const bare = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/**
+ * The person's help for a stuck task, as words worth adding to its objective,
+ * or '' when it isn't help. Help carries content: two words that say
+ * something, or one that names something in the window (`names`, its
+ * controls: "mindshub_daily_stats"). Never noise the transcription marked,
+ * fillers, a yes or a no, or a vague word alone ("Yeah", "window", "No, but").
+ */
+export function helpAnswer(utterance, { names = [] } = {}) {
+  if (forOperator(utterance)) return '';
+  const words = String(utterance || '').replace(NON_SPEECH, ' ').replace(/\s+/g, ' ').trim();
+  const content = words.toLowerCase().split(/[^\p{L}\p{N}'_-]+/u).filter((w) => w && !EMPTY_WORDS.has(w));
+  if (!content.length || content.join('').length < MIN_HELP_CHARS) return '';
+  if (content.length === 1) {
+    const one = bare(content[0]);
+    const named = one.length >= 3 && names.some((name) => bare(name).includes(one));
+    if (!named) return '';
+  }
+  return words.slice(0, 500);
+}
+
+/** What was said as a value to type: its words, without the sounds the transcription marked; '' for none. */
+export function spokenValue(utterance) {
+  const words = String(utterance || '').replace(NON_SPEECH, ' ').replace(/\s+/g, ' ').trim().replace(/^(?:it'?s|it is|that'?s|the \w+ is)\s+/i, '').replace(/[.!]+$/, '');
+  return /[\p{L}\p{N}]/u.test(words) ? words.slice(0, 500) : '';
+}
+
+// A plain no to "can you point me to it?", and nothing more. Not "wait", "hold on" or
+// "not yet": those keep the question waiting.
+const PLAIN_NO = /^(?:no|nope|nah|no thanks|no thank you|stop|cancel|never ?mind)[\s.!]*$/i;
+/** Whether what was said is a plain no to the question: it ends the wait. */
+export const saysNo = (utterance) => PLAIN_NO.test(String(utterance || '').replace(NON_SPEECH, ' ').replace(/[,]/g, ' ').replace(/\s+/g, ' ').trim());
+
+// A question back, or not knowing: for the operator to answer, never help for the task.
+const NOT_HELP = /\?|\b(?:i\s+don'?t\s+know|no\s+idea|not\s+sure|i'?m\s+not\s+sure|dunno)\b/i;
+/** Whether what was said asks something or says they don't know: the operator's to answer. */
+export const forOperator = (utterance) => NOT_HELP.test(String(utterance || ''));
+
+// "Go to the web browser", "switch to Chrome", "now in Slack", "open the browser instead":
+// the person moves the task to another app (ENG-5770 owner retest).
+const GO_TO_APP = /^(?:(?:no|ok(?:ay)?|now|actually|and|then|so|please)[,\s]+)*(?:(?:go|switch|move|head|jump|come|get)\s+(?:over\s+|back\s+)*(?:to|into)|(?:back\s+)?to|open(?:\s+up)?|bring\s+up|use|try|(?:do\s+it\s+)?(?:in|on))\s+(?:the\s+|my\s+)?(.+?)(?:\s+(?:app|application|window))?(?:\s+(?:instead|now|please|then))*[.!]*$/i;
+const BROWSER_WORDS = /^(?:web\s+|internet\s+)?browser$|^(?:the\s+)?(?:web|internet)$/i;
+// Places inside an app, never an app to go to ("go to settings" in Chrome is its settings).
+const IN_APP_PLACES = new Set(['settings', 'preferences', 'home', 'search', 'help', 'top', 'bottom', 'start', 'end', 'next', 'previous', 'back', 'tab', 'page', 'form', 'field', 'menu', 'sidebar', 'inbox', 'folder', 'file', 'channel', 'chat', 'message', 'email', 'link', 'button']);
+
+// "Open the Terminal app", "the Slack app": an app named as one, anywhere in what was said.
+const NAMED_APP = /\b(?:the|my)\s+([\p{L}\p{N}][\p{L}\p{N}.+-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}.+-]*){0,2}?)\s+(?:app|application)\b/iu;
+// "…, my terminal": what they call theirs, at the end of a clause.
+const MY_THING = /\bmy\s+([\p{L}\p{N}][\p{L}\p{N}.+-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}.+-]*)?)$/iu;
+// "… on my computer": where, not which.
+const ON_THIS_COMPUTER = /\s+(?:on|in)\s+(?:my|this|the)\s+(?:computer|mac|pc|laptop|desktop|screen)\b.*$/i;
+// "Not in Chrome", "don't use Safari": an app they turn away from, never one to go to.
+const NEGATED = /^(?:no\s+)?(?:not|never|don'?t|do\s+not)\b|\bnot\s+(?:in|on|to|into|with|from|the)\b/i;
+// Words after "my" that are no app.
+const NOT_APPS = new Set(['computer', 'mac', 'pc', 'laptop', 'desktop', 'screen', 'phone', 'info', 'information', 'details', 'name', 'address', 'number', 'account', 'password', 'card', 'work', 'stuff', 'things', 'files', 'documents', 'downloads', 'photos', 'own']);
+
+/**
+ * The apps the person tells a task to move to, in the order said:
+ * {browser: true} for "the browser", {name} for an app named (resolved by the
+ * caller, which checks it is one). "Go to / switch to / open / in X", "the X
+ * app", "my X"; never one they turn away from ("not in Chrome"). [] for none.
+ */
+export function appsAsked(utterance) {
+  const said = String(utterance || '').replace(NON_SPEECH, ' ').replace(/\s+/g, ' ').trim();
+  if (!said || said.length > 200 || said.includes('?')) return [];
+  const out = [];
+  const add = (raw) => {
+    const target = String(raw || '').replace(/[.,!]+$/, '').replace(/^(?:the|my)\s+/i, '').trim();
+    if (!target) return;
+    if (BROWSER_WORDS.test(target)) {
+      if (!out.some((a) => a.browser)) out.push({ browser: true });
+      return;
+    }
+    const words = target.split(/\s+/);
+    const last = words.at(-1).toLowerCase();
+    if (words.length > 3 || IN_APP_PLACES.has(last) || NOT_APPS.has(last)) return;
+    if (!out.some((a) => a.name?.toLowerCase() === target.toLowerCase())) out.push({ name: target });
+  };
+  for (const clause of said.split(/[,;.!]+|\s+but\s+/i)) {
+    const words = clause.trim().replace(ON_THIS_COMPUTER, '').trim();
+    if (!words || NEGATED.test(words)) continue;
+    add(GO_TO_APP.exec(words)?.[1]);
+    add(NAMED_APP.exec(words)?.[1]);
+    add(MY_THING.exec(words)?.[1]);
+  }
+  return out;
+}
+
+/** The first app the person tells a task to move to, or null (appsAsked). */
+export function appAsked(utterance) {
+  return appsAsked(utterance)[0] || null;
+}
+
 // Giving up when asked for help ("stop", "never mind").
 const GIVE_UP = /^(?:no,?\s+)?(?:stop|cancel|never ?mind|forget (?:it|about it)|leave it)\b/i;
+
+// The longest line that is taken as a move on its own.
+const MOVE_SAID_MAX = 60;
 
 /** Whether a task is still going, so what the person says may be about it. */
 export const isActive = (task) => !!task && !FINISHED.has(task.get().status);
@@ -98,17 +210,39 @@ export const isActive = (task) => !!task && !FINISHED.has(task.get().status);
  * the threshold). A rewrite is applied when it comes back, without holding
  * this up; `rewritten` resolves when it has.
  */
-export async function routeIntent({ utterance, recent = [], task }, { decide, endCall = null, log = null }) {
+export async function routeIntent({ utterance, recent = [], task }, { decide, endCall = null, log = null, findApp = null }) {
   const said = String(utterance || '').trim();
   if (!said || !isActive(task)) return { tool: null };
+  // "Go to the web browser", "no, not in Chrome, my terminal": the task moves to that app, and goes on
+  // there (a question waiting included). Only a short line: a longer one is an amendment, which moves
+  // the task once it is folded in (below).
+  const moved = said.length <= MOVE_SAID_MAX ? await moveToApp(task, said, { findApp, log }) : null;
+  if (moved) return moved;
   if (task.get().status === 'waiting_help') {
     // Stuck, it asked where to go: the answer joins the objective as said, and it goes on.
-    if (GIVE_UP.test(said)) {
-      task.stop(undefined, { heard: true });
+    // "Stop", or a plain "no" to "can you point me to it?": the wait ends, and the task with it.
+    if (GIVE_UP.test(said) || saysNo(said)) {
+      task.stop(saysNo(said) ? 'Stopped: you said no.' : undefined, { heard: true });
       return { tool: 'stop_task', p: 1, rewritten: null };
     }
+    // A question back or "I don't know": the operator answers it (it hears them too); the question keeps waiting.
+    if (forOperator(said)) {
+      log?.({ intent: 'help_question', local: true });
+      return { tool: null, operator: true };
+    }
+    // Only help with content: noise, a filler, a yes, or a vague word alone leaves the question waiting.
+    // A value it asked for ("What is the company?") is any words: "Acme".
+    const help = task.wants?.() ? spokenValue(said) : helpAnswer(said, { names: task.seen?.() || [] });
+    if (!help) {
+      log?.({ intent: 'help_ignored', local: true });
+      return { tool: null };
+    }
+    // The objective said again is no answer: it is never joined to itself.
+    if (!task.answerHelp(help, { heard: true })) {
+      log?.({ intent: 'help_ignored', local: true });
+      return { tool: null };
+    }
     log?.({ intent: 'help_answer', local: true });
-    task.setObjective({ text: `(The person's help: ${said})`, append: true, heard: true });
     return { tool: 'append_to_objective', p: 1, rewritten: null };
   }
   if (task.get().status === 'waiting_confirm') {
@@ -138,9 +272,13 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
   const args = call.arguments || {};
   let rewritten = null;
   switch (call.name) {
-    case 'append_to_objective':
-      if (String(args.text || '').trim()) task.setObjective({ text: args.text, append: true, heard: true });
+    case 'append_to_objective': {
+      const more = beyondObjective(args.text, task.get().objective.text);
+      if (more) task.setObjective({ text: more, append: true, heard: true });
+      // An amendment naming another app moves the task there before its next step.
+      if (more) rewritten = moveToApp(task, more, { findApp, log }).then(Boolean);
       break;
+    }
     case 'update_objective':
     case 'new_objective': {
       const before = task.get().objective;
@@ -158,12 +296,14 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
           inputs: before.inputs,
           utterance: said,
         },
-      }).then((r) => {
+      }).then(async (r) => {
         const set = r?.tool_calls?.find((c) => c.name === 'set_objective');
         if (!set || !isActive(task)) return false;
         const text = String(set.arguments.text || args.text || '').trim();
         if (!text) return false;
         task.setObjective({ text, inputs: parseInputs(set.arguments.inputs), heard: true });
+        // The new objective names another app ("Open the Terminal app."): the task moves there before its next step.
+        await moveToApp(task, text, { findApp, log });
         return true;
       }).catch(() => false);
       break;
@@ -180,4 +320,25 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
     default:
   }
   return { tool: call.name, p: call.p, rewritten };
+}
+
+/**
+ * Moves a running task to the app the person named ("go to the web
+ * browser"): `findApp(asked)` resolves it ({name} or null: "the browser" is
+ * the one in front or the default one). Resolves the routing, or null when
+ * they named no app this computer has, or the one it is in.
+ */
+export async function moveToApp(task, utterance, { findApp = null, log = null } = {}) {
+  if (!findApp) return null;
+  for (const asked of appsAsked(utterance)) {
+    const found = await Promise.resolve(findApp(asked)).catch(() => null);
+    const name = String(found?.name || '').trim();
+    if (!isActive(task)) return null;
+    // The app it is in already, or none: the next one said, if any.
+    if (!name || name.toLowerCase() === String(task.get().objective.app || '').toLowerCase()) continue;
+    log?.({ intent: 'move_app', local: true });
+    task.setObjective({ text: '', app: name, heard: true });
+    return { tool: 'update_objective', p: 1, rewritten: null, app: name };
+  }
+  return null;
 }

@@ -3,6 +3,7 @@ import Menu from './ui/Menu';
 import VoiceWaves from './VoiceWaves';
 import { VOICES, setVoicePrefs, useVoicePrefs, voiceLabel } from '../lib/voice/voicePrefs';
 import './voice-call.css';
+import { FADE_MS, fadeStyle, readingMs, useFade } from '../lib/voice/useFade';
 import { useTranslation } from '../../lib/i18n';
 import { host } from '../../platform/host';
 import { asksAdminForFunds, offersBilling } from '../lib/billingLinks';
@@ -28,7 +29,9 @@ import { trackBillingOpened } from '../lib/analytics';
 // on the card, and on a small Listening pill while the card has faded out.
 //
 // `detail`: the whole of a long answer the call said in short ("The rest is
-// on the screen"), shown under the status.
+// on the screen"), or what a read found (`detailRead`), shown under the
+// status for its reading time (a read's for about 8 s: it was said), then
+// gone; a newer one replaces it at once (useFade.js).
 
 // The status line's key for each phase that has one of its own.
 const STATUS = {
@@ -36,8 +39,10 @@ const STATUS = {
   ending: 'voiceCall.ending',
 };
 
-export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = false, activity = null, detail = '' }) {
+export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = false, activity = null, detail = '', detailRead = false }) {
   const { phase, notice, working, micOn, meters, closing, lingering } = call;
+  const detailMs = detailRead ? FADE_MS.read : readingMs(detail);
+  const detailShows = useFade(phase === 'live' ? detail : '', detailMs);
   const prefs = useVoicePrefs();
   const { t } = useTranslation('chat');
   const usageContext = useHubUsageContext();
@@ -162,7 +167,7 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
             ) : (
               <div className="voice-call__status">{statusLine}</div>
             )}
-            {live && detail && <div className="voice-call__detail" aria-live="polite">{detail}</div>}
+            {live && detailShows && <div key={detail} className="voice-call__detail fades-out" style={fadeStyle(detailMs)} aria-live="polite">{detail}</div>}
             {/* Refused for want of credits (ENG-4923): straight to adding some,
                 or for a member, a line asking an admin to. */}
             {ended && call.needsCredits && offersBilling() && asksAdmin && (

@@ -111,6 +111,14 @@ describe('a voice call', () => {
     expect(greet.content).toMatch(/short hi/);
   });
 
+  it("starts knowing what the computer did on earlier calls, and still says hi (ENG-5770 owner retest)", async () => {
+    await started({ onAsk: vi.fn(), context: () => '', recap: () => 'Earlier on this computer, on a past call: "fill the form" in Google Chrome (done).' });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    expect(peer.channel.sent[0]).toMatchObject({ type: 'session.thinking.append', content: expect.stringContaining('Earlier on this computer') });
+    expect(peer.channel.sent[1]).toMatchObject({ type: 'session.instructions.append' });
+    expect(peer.channel.sent[1].content).toMatch(/short hi/);
+  });
+
   it('starts in the voice asked for, and a switch hangs up at once and starts again in the new one', async () => {
     const hook = renderHook(() => useVoiceCall({ onAsk: vi.fn(), context: () => '' }));
     await act(() => hook.result.current.start({ voice: 'willow' }));
@@ -497,6 +505,21 @@ describe('a voice call', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(IDLE_MS + LINGER_MS + 2_000); });
     expect(next.channel.sent.at(-1)).toEqual({ type: 'session.close' });
     answer('Done.');
+  });
+
+  it('keeps listening through a long, quiet computer task: no fade, no hang-up, the microphone stays on (owner retest)', async () => {
+    let running = true;
+    const { result } = await started({ onAsk: vi.fn(), context: () => '', keepListening: () => running });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(IDLE_MS * 3); });
+    expect(result.current.lingering).toBe(false);
+    expect(result.current.micOn).toBe(true);
+    expect(track.enabled).toBe(true);
+    expect(peer.channel.sent).not.toContainEqual({ type: 'session.close' });
+    // The task ends: the usual quiet rule is back, counted from then.
+    running = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(IDLE_MS + LINGER_MS + 2_000); });
+    expect(peer.channel.sent.at(-1)).toEqual({ type: 'session.close' });
   });
 
   it('mutes by turning the microphone track off', async () => {

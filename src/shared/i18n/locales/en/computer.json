@@ -19,6 +19,7 @@
   },
   "type": {
     "placeholder": "Ask your Mac to do something",
+    "placeholderPc": "Ask your PC to do something",
     "label": "Request",
     "voiceUnavailable": "Voice needs MindsHub. Type instead.",
     "busy": "Busy, try again in a moment."
@@ -31,6 +32,7 @@
   },
   "tray": {
     "title": "Talk to your Mac",
+    "titlePc": "Talk to your PC",
     "listen": "Start listening",
     "stopListening": "Stop listening",
     "type": "Type a request…",
@@ -38,18 +40,21 @@
     "settings": "Computer control settings…",
     "showWidget": "Show widget",
     "hideWidget": "Hide widget",
-    "turnOff": "Turn off Talk to your Mac"
+    "turnOff": "Turn off Talk to your Mac",
+    "turnOffPc": "Turn off Talk to your PC"
   },
   "settings": {
     "title": "Computer control",
     "beta": "Beta",
     "switchTitle": "Talk to your Mac",
+    "switchTitlePc": "Talk to your PC",
     "switchHelp": "Press {shortcut} to start a call and say what you want done. {agent} sees your screen, then clicks and types for you. Press {shortcut} again to end the call, or Esc twice to stop.",
     "zdr": "Off while zero data retention is on.",
     "zdrUnknown": "Unavailable right now. Try again in a moment.",
     "notOnServer": "Your Cowork server doesn't offer computer control yet. Update it to turn this on.",
     "helperCrashed": "The computer helper stopped. Turn the switch off and on to restart it.",
     "helperMissing": "This build of Cowork can't control your Mac.",
+    "helperMissingPc": "This build of Cowork can't control your PC.",
     "permission": {
       "screen": "Screen Recording",
       "screenHelp": "To see your screen.",
@@ -61,7 +66,9 @@
     "granted": "Allowed",
     "notGranted": "Not allowed",
     "openSystemSettings": "Open System Settings",
+    "openWindowsSettings": "Open Windows Settings",
     "reopenNote": "After you allow Screen Recording, macOS may ask you to quit and reopen {product}.",
+    "adminNote": "Apps running as administrator can't be controlled. Cowork tells you when it meets one.",
     "shortcutTitle": "Talk shortcut",
     "shortcutHelp": "Press it once to start a call, and again to end it.",
     "voiceUnavailable": "Voice needs MindsHub as your model provider; you can still type.",
@@ -80,12 +87,19 @@
     "stopControlsHelp": "Let you stop {agent} with Esc twice, or by using the mouse or keyboard yourself. Until they're ready, {agent} doesn't act.",
     "ready": "Ready",
     "notReady": "Not ready",
+    "checking": "Checking…",
+    "checkAgain": "Check again",
     "agentUnsupported": "The agent in this version of Cowork can't control your Mac yet. Update Cowork to use this.",
+    "agentUnsupportedPc": "The agent in this version of Cowork can't control your PC yet. Update Cowork to use this.",
+    "unsupportedPlatform": "This computer isn't supported yet.",
+    "agentUnsupportedPlatform": "Update Cowork to use Talk to your PC.",
     "orgDisabled": "Your organization turned computer control off.",
     "unavailable": "Computer control isn't available right now.",
     "shortcutConflict": "macOS also uses ⌃Space to switch input sources. If you have more than one, pick another shortcut, or turn off “Select the previous input source” in System Settings › Keyboard › Keyboard Shortcuts › Input Sources.",
+    "shortcutConflictPc": "Windows also uses Ctrl+Space to switch input languages on some keyboards. If the shortcut doesn't start a call, pick another one.",
     "helperNotBuiltTitle": "Helper not built",
-    "helperNotBuilt": "Talk to your Mac needs its helper. In the Cowork folder, run {command}, then restart Cowork."
+    "helperNotBuilt": "Talk to your Mac needs its helper. In the Cowork folder, run {command}, then restart Cowork.",
+    "helperNotBuiltPc": "Talk to your PC needs its helper. In the Cowork folder, run {command}, then restart Cowork."
   },
   "status": {
     "connecting": "Connecting",
@@ -109,7 +123,10 @@
     "press_key": "Pressing {target}",
     "plan": "Planning with {agent}",
     "help": "Asking {agent}",
-    "look": "Looking at your screen"
+    "look": "Looking at your screen",
+    "read_from": "Reading {target}…",
+    "fill": "Filling the form in {target}…",
+    "switch_app": "In {target}"
   },
   "call": {
     "controls": "Call controls",

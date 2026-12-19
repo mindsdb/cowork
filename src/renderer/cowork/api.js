@@ -3746,6 +3746,52 @@ export async function voiceConsult(body) {
   }
 }
 
+/* A read's values for a task that acts on them (ENG-5770, POST /voice/extract):
+   `goal` (what the person asked), `read` ({app, lines}: what the read app's
+   window says) and the call's `recent` words in; {found: {name: value},
+   missing: [name], note} out. Never throws: a server without it (404), one
+   that refuses it (403: ZDR, or Computer control off), a body it won't take
+   (422), no model (`note: "unavailable"`) or any other failure answers
+   {found: {}, missing: [], note: "unavailable"}, and the task asks the person
+   for the values instead. */
+export const EXTRACT_LIMITS = { goal: 2000, app: 200, lines: 400, line: 1000, recent: 12, said: 1000 };
+const UNAVAILABLE = () => ({ found: {}, missing: [], note: 'unavailable' });
+
+/** The extract body, clipped to what the server takes: the last lines and the latest words are the ones kept. */
+export function extractBody({ goal, read, recent = [] }) {
+  const L = EXTRACT_LIMITS;
+  const clip = (v, most) => String(v ?? '').slice(0, most);
+  const lines = (Array.isArray(read?.lines) ? read.lines : []).slice(-L.lines).map((l) => clip(l, L.line));
+  return {
+    goal: clip(goal, L.goal),
+    read: { app: clip(read?.app, L.app), lines },
+    recent: (Array.isArray(recent) ? recent : []).slice(-L.recent).map((r) => clip(r, L.said)),
+  };
+}
+
+export async function voiceExtract(body) {
+  let answer;
+  try {
+    answer = await req('/voice/extract', {
+      method: 'POST',
+      timeoutMs: 30_000,
+      headers: await hubHeaders(),
+      body: JSON.stringify(extractBody(body || {})),
+    });
+  } catch {
+    return UNAVAILABLE();
+  }
+  const found = {};
+  if (answer?.found && typeof answer.found === 'object') {
+    Object.entries(answer.found).forEach(([k, v]) => { if (typeof v === 'string' || typeof v === 'number') found[k] = String(v); });
+  }
+  return {
+    found,
+    missing: Array.isArray(answer?.missing) ? answer.missing.map(String) : [],
+    note: typeof answer?.note === 'string' ? answer.note : '',
+  };
+}
+
 /* Whether a consult's plan worked (POST /voice/consult/outcome): one that
    did is a lesson the server may keep. Never throws. */
 export async function voiceConsultOutcome(id, worked) {

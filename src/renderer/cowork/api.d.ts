@@ -1225,3 +1225,6 @@ export function fetchComputerStatus(options?: { timeoutMs?: number }): Promise<R
 export function voiceConsult(body: Record<string, unknown>): Promise<Record<string, any>>;
 /** POST /voice/consult/outcome: whether a consult's advice worked. */
 export function voiceConsultOutcome(id: string, worked: boolean): Promise<void>;
+export function voiceExtract(body: { goal: string; read: { app: string; lines: string[] }; recent?: string[] }): Promise<{ found: Record<string, string>; missing: string[]; note: string }>;
+export const EXTRACT_LIMITS: { goal: number; app: number; lines: number; line: number; recent: number; said: number };
+export function extractBody(body: { goal: string; read: { app: string; lines: string[] }; recent?: string[] }): { goal: string; read: { app: string; lines: string[] }; recent: string[] };

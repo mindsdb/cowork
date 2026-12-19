@@ -42,11 +42,12 @@ export function stuckReason({ seen = [], unsure = 0, missing = false }) {
  * `where` is Anton's description from the help rung, when there is one;
  * `plan` his plan (its first step is what it couldn't do).
  */
-export function stuckQuestion({ app = '', window = '', where = '', plan = [], target = '', objective = '' }) {
-  const place = where || [app, window && window !== app ? `on ${window}` : ''].filter(Boolean).join(' ');
-  let problem = `I'm not getting anywhere with "${objective}"`;
-  if (target) problem = `I can't find "${target}"`;
-  else if (plan[0]) problem = `I can't get "${plan[0]}" to work`;
-  const lead = place ? `I'm in ${place}, but ${problem}` : problem;
-  return `${lead}. Where should I click, or should I try something else?`;
+const clip = (text, most) => { const t = String(text || '').replace(/\s+/g, ' ').trim(); return t.length > most ? `${t.slice(0, most - 1)}…` : t; };
+
+export function stuckQuestion({ app = '', target = '', tried = '' } = {}) {
+  // One short sentence, said once: never the objective, the window, a plan or how it got here.
+  const what = clip(target || tried, 40);
+  const where = clip(app, 30);
+  if (what) return `I can't get to "${what}"${where ? ` in ${where}` : ''}. Can you point me to it?`;
+  return `I'm stuck${where ? ` in ${where}` : ''}. Where should I go?`;
 }

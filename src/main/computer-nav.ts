@@ -1,4 +1,4 @@
-// The voice call's computer navigation (ENG-5770, macOS only): main's side
+// The voice call's computer navigation (ENG-5770; Windows too, ENG-5822): main's side
 // of the voice steps' loop (lib/voice/computerNav.js). The loop is
 // observe -> POST /decide (purpose voice_step, the observe answer in its
 // state) -> /act: cowork-server ranks the element table, cuts it to 25
@@ -32,9 +32,10 @@ import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-c
 import { ComputerError } from '../shared/computer-contract';
 import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
-import { appNames, resolveApp, type InstalledApp } from './computer-actions';
-import { browserFlavor, tabsSummary, type BrowserTabs } from './browser-tabs';
-import { lookTarget, ownWindowShows, screenLayout, withOwnName, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
+import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
+import { isBrowserApp, tabsSummary, type BrowserTabs } from './browser-tabs';
+import type { ResultStore } from './computer-results';
+import { lookTarget, ownWindowShows, runningApps, screenLayout, withOwnName, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
 export const MAX_LABEL_CHARS = 120;
@@ -108,11 +109,16 @@ export interface ComputerAccess {
 }
 
 export interface NavDeps {
-  platform: NodeJS.Platform;
+  /** A helper ships for this OS (a Mac's or a PC's). The one question asked of the OS here. */
+  supported: () => boolean;
   /** Null while Computer control is off (or the helper isn't there). */
   computer: () => ComputerAccess | null;
   /** Opens a System Settings privacy pane ("accessibility" | "screen"). */
   openPrivacy: (pane: 'accessibility' | 'screen') => Promise<void> | void;
+  /** The permissions this OS asks for (ComputerPlatform.asks); a Mac's three when absent. On
+      Windows, which asks for neither screen nor accessibility, the helper's permission_missing
+      means an app running as administrator, and its own words say so. */
+  asks?: readonly string[];
   // Encoded image bytes to a JPEG at `size`, base64 without a prefix (the browser pane's frame).
   downscale: (image: Buffer, size: (w: number, h: number) => { width: number; height: number }, quality: number) => Promise<{ base64: string; width: number; height: number }>;
   pane: () => PaneDriver | null;
@@ -124,23 +130,50 @@ export interface NavDeps {
   /** The "Ask before" switches, from main's own store (never from an act's arguments), and their save. */
   askBefore?: () => AskBefore;
   saveAskBefore?: (ask: AskBefore) => void;
-  /** The installed apps (computer-actions.ts createAppCatalog), on a Mac. */
+  /** The installed apps (computer-actions.ts createAppCatalog), where the OS lists them. */
   apps?: { list: () => Promise<InstalledApp[]> } | null;
+  /** How this OS matches app names (ComputerPlatform.appMatch); the shared ranking alone when absent. */
+  appMatch?: AppMatchOptions;
   /** Appends a call start's timing to the recording folder (dev only), when it is set. */
   recordDev?: ((file: 'call-timing.jsonl' | 'voice-turns.jsonl', line: string) => Promise<void>) | null;
   /** The displays, in global points (Electron's screen; ids are CoreGraphics'). */
   displays?: () => DisplayBounds[];
   /** This app's own focused window: its title, and a JPEG of it for look_at_screen asked about Cowork itself. */
   ownWindow?: () => { title: string; capture: () => Promise<{ jpeg: Buffer; width: number; height: number } | null> } | null;
-  /** A browser's tabs (browser-tabs.ts), on a Mac. */
+  /** A browser's tabs (browser-tabs.ts on a Mac, browser-tabs-win32.ts on Windows), where the OS lists them. */
   tabs?: BrowserTabs | null;
+  /** open_app (computer-actions.ts openApp): activates an installed app, or launches it; its sentence back. */
+  openApp?: (name: string) => Promise<string>;
+  /** The default web browser's name (Electron's app.getApplicationNameForProtocol), '' when unknown. */
+  defaultBrowser?: () => string;
+  /** What the call's computer tasks did lately, kept across calls (computer-results.ts), and whose they are. */
+  results?: ResultStore | null;
+  account?: () => string;
 }
+
+/** At most this many apps in voice_step's `apps` (running first). */
+export const STEP_APPS_MAX = 40;
+
+/** How long switch_app waits for the app it brought up to be in front, and how often it looks. */
+export const FRONT_SETTLE_MS = 3_000;
+export const FRONT_POLL_MS = 100;
 
 export const needsAccessibility = (appName: string) => `I need permission to use other apps for you. Tell the person: open System Settings, then Privacy & Security, then Accessibility, turn on ${appName}, and ask again. I've opened that page for them.`;
 export const needsScreen = (appName: string) => `I need permission to see the screen. Tell the person: open System Settings, then Privacy & Security, then Screen & System Audio Recording, turn on ${appName}, then quit and reopen it. I've opened that page for them.`;
 /** A read while the person's stop is pending: the task ends. */
 export const STOPPED = 'Stopped by the person.';
 export const CONTROL_OFF = 'Computer control is off. Tell the person: turn it on in Settings, then Agent, then Computer control, and ask again.';
+
+/** What the helper's permission_missing means on Windows: an app running as administrator. */
+export const ELEVATED = "That app is running as administrator, so Cowork can't control it.";
+const elevatedApp = (app: string) => (app ? `${clip(app, 60)} is running as administrator, so Cowork can't control it.` : ELEVATED);
+
+/** Why a frame was held, in words: an administrator app in front, else a password field. */
+export function heldMessage(held: unknown): string {
+  return (held as { reason?: unknown } | null)?.reason === 'elevated'
+    ? "The app in front is running as administrator, so I won't look at it."
+    : "A password field is on screen, so I won't look at it.";
+}
 
 // A frame for a decision model (ARCHITECTURE.md section 5): JPEG, longest side <= 768.
 export const FRAME_MAX_SIDE = 768;
@@ -162,7 +195,7 @@ const PANE_ROLES: Record<string, string> = {
 // The page beside the chat has no tabs nor address bar of its own: the browser's chords (cmd+1, cmd+l) aren't its.
 const PANE_KEYS: Record<string, string> = { return: 'Enter', escape: 'Escape', tab: 'Tab', down: 'ArrowDown', up: 'ArrowUp', space: ' ', pagedown: 'PageDown', pageup: 'PageUp' };
 
-type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string; results?: unknown[] };
+type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string; results?: unknown[]; notFront?: boolean };
 /** What `observe` answers: the observe answer as /decide takes it, its window's title, and how long the read took. */
 export type ObserveAnswer = { observation?: Record<string, unknown>; window_title?: string; read_ms?: number; error?: string; stopped?: string };
 
@@ -195,7 +228,10 @@ export interface ScreenContext {
   url?: string;
   /** A browser in front whose tabs were read this session: its front window's tab titles (at most 15), and the one shown. */
   tabs?: { titles: string[]; active: string };
+  /** The apps that run, wherever their windows are (another Space, full screen): names only, front first, at most 25. */
+  running?: string[];
 }
+export const SCREEN_RUNNING_APPS = 25;
 export const SCREEN_SUMMARY_ITEMS = 20;
 const SCREEN_LABEL_CHARS = 80;
 // A browser's address field: its value is the page's address.
@@ -222,6 +258,8 @@ function actError(code: string): string {
   if (code === 'element_disabled') return "That control isn't available right now.";
   if (code === 'stopped') return 'Stopped by the person.';
   if (code === 'self_target') return "I won't act on this app's own window.";
+  if (code === 'off_screen') return "That isn't on screen.";
+  if (code === 'not_front') return "I couldn't bring the app to the front.";
   return "That didn't work.";
 }
 
@@ -263,17 +301,26 @@ export function createComputerNav(deps: NavDeps) {
   type PaneTable = { source: 'pane'; table_id: string; items: Map<number, HelperItem>; ids: Map<number, PageElement> };
   let last: AppTable | PaneTable | null = null;
   let paneSeq = 0;
-  const notMac = { error: 'That only works in the desktop app on a Mac.' };
+  const notHere = { error: NOT_ON_THIS_COMPUTER };
+  const asks = deps.asks ?? ['screen', 'accessibility', 'microphone'];
+
+  /* What a permission_missing means: on an OS that asks for the pane, open it and say how to
+     allow it; elsewhere (Windows) the helper's own words: an app running as administrator. */
+  async function missing(pane: 'accessibility' | 'screen', error?: unknown, quiet = false): Promise<string> {
+    if (asks.includes(pane)) {
+      if (!quiet) await deps.openPrivacy(pane);
+      return pane === 'screen' ? needsScreen(deps.appName) : needsAccessibility(deps.appName);
+    }
+    const message = error instanceof ComputerError ? error.message : String((error as { message?: unknown } | undefined)?.message ?? '');
+    return message && !/^\s*$/.test(message) ? clip(message, 160) : ELEVATED;
+  }
 
   /* Computer control and Accessibility, or the words for what's missing. */
   async function ready(): Promise<{ computer: ComputerAccess } | { error: string }> {
-    if (deps.platform !== 'darwin') return notMac;
+    if (!deps.supported()) return notHere;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
-    if (!computer.permissions().accessibility) {
-      await deps.openPrivacy('accessibility');
-      return { error: needsAccessibility(deps.appName) };
-    }
+    if (!computer.permissions().accessibility) return { error: await missing('accessibility') };
     return { computer };
   }
 
@@ -331,14 +378,11 @@ export function createComputerNav(deps: NavDeps) {
         const answer = await gate.computer.ops.observe({ window: true, elements: false, max_edge: FRAME_MAX_SIDE, keep_stop: true, ...(target ? { target_app: target } : {}) });
         if (answer.stopped) return { error: STOPPED, stopped: String(answer.stopped) };
         const frame = answer.frame as { jpeg_b64?: string | null } | null | undefined;
-        if (answer.frames_held) return { error: "A password field is on screen, so I won't look at it." };
+        if (answer.frames_held) return { error: heldMessage(answer.frames_held) };
         if (!frame?.jpeg_b64) return { error: "I couldn't capture the window." };
         return { observation: answer, read_ms: deps.now() - started };
       } catch (error) {
-        if (error instanceof ComputerError && error.code === 'permission_missing') {
-          if (!quiet) await deps.openPrivacy('screen');
-          return { error: needsScreen(deps.appName) };
-        }
+        if (error instanceof ComputerError && error.code === 'permission_missing') return { error: await missing('screen', error, quiet) };
         return { error: "I couldn't capture the window." };
       }
     }
@@ -347,24 +391,19 @@ export function createComputerNav(deps: NavDeps) {
       // `text` (contract v1.5): what the windows say, for a task that reads.
       answer = await gate.computer.ops.observe({ frame: false, elements: true, ...(text ? { text: true } : {}), ...(fresh ? {} : { keep_stop: true }), ...(app ? { target_app: app } : {}) });
     } catch (error) {
-      if (error instanceof ComputerError && error.code === 'permission_missing') {
-        await deps.openPrivacy('accessibility');
-        return { error: needsAccessibility(deps.appName) };
-      }
+      if (error instanceof ComputerError && error.code === 'permission_missing') return { error: await missing('accessibility', error) };
       return { error: "I couldn't read the app's window." };
     }
     if (!fresh && answer.stopped) return { error: STOPPED, stopped: String(answer.stopped) };
     const held = answer.frames_held as { reason?: string } | null | undefined;
-    if (held?.reason === 'accessibility_off') {
-      await deps.openPrivacy('accessibility');
-      return { error: needsAccessibility(deps.appName) };
-    }
+    if (held?.reason === 'accessibility_off') return { error: await missing('accessibility') };
     const frame = answer.frame as { seq?: number } | null | undefined;
-    const elements = answer.elements as { table_id?: string; app?: string; bundle?: string; items?: HelperItem[] } | null | undefined;
+    const elements = answer.elements as { table_id?: string; app?: string; bundle?: string; blocked?: string; items?: HelperItem[] } | null | undefined;
+    // Windows keeps a normal app from reading one that runs as administrator (contract v1.6).
+    if (elements?.blocked === 'elevated') return { error: elevatedApp(String(elements.app || app)) };
     if (!frame || typeof frame.seq !== 'number' || !elements?.table_id) return { error: `${app || 'That app'} isn't open.` };
     // An app that isn't running reads as the frontmost one: that is not the app asked for.
-    const asked = app.trim().toLowerCase();
-    if (asked && asked !== String(elements.app || '').toLowerCase() && asked !== String(elements.bundle || '').toLowerCase()) {
+    if (!namesSameApp(app, String(elements.app || ''), String(elements.bundle || ''))) {
       return { error: `${app} isn't open.` };
     }
     const items = (elements.items || []).map(sendable);
@@ -495,12 +534,17 @@ export function createComputerNav(deps: NavDeps) {
       const failed = results.find((r) => !r.ok);
       if (failed || results.length !== commands.length) {
         const code = String(failed?.error || '');
-        if (code === 'permission_missing') { await deps.openPrivacy('accessibility'); return { error: needsAccessibility(deps.appName), label, results }; }
+        // The helper names the app it couldn't bring up: "I couldn't bring Slack to the front."
+        if (code === 'not_front') {
+          const said = String((failed as { message?: unknown }).message || '');
+          return { error: /^I couldn't bring .{1,80} to the front\.$/.test(said) ? said : actError(code), label, results, notFront: true };
+        }
+        if (code === 'permission_missing') return { error: await missing('accessibility', failed), label, results };
         return { error: actError(code), label, results };
       }
       return { ok: true, label, results };
     } catch (error) {
-      if (error instanceof ComputerError && error.code === 'permission_missing') { await deps.openPrivacy('accessibility'); return { error: needsAccessibility(deps.appName), label }; }
+      if (error instanceof ComputerError && error.code === 'permission_missing') return { error: await missing('accessibility', error), label };
       if (error instanceof ComputerError && error.code === 'bad_command') return { error: "That step wasn't one I can take.", label };
       return { error: "That didn't work.", label };
     }
@@ -510,7 +554,7 @@ export function createComputerNav(deps: NavDeps) {
      resolves with the person's answer there. A timeout or Esc is a no; with
      no pill to show (no widget), `shown` is false and the spoken yes alone decides. */
   async function confirm(summary: string, target = '', countdownS = CONFIRM_COUNTDOWN_S): Promise<{ approved: boolean; reason: string; shown: boolean }> {
-    const computer = deps.platform === 'darwin' ? deps.computer() : null;
+    const computer = deps.supported() ? deps.computer() : null;
     if (!computer) return { approved: false, reason: 'no_widget', shown: false };
     const n = /^c(\d+)$/.exec(target)?.[1];
     const asked = last && n ? last.items.get(Number(n)) : undefined;
@@ -574,28 +618,31 @@ export function createComputerNav(deps: NavDeps) {
   /* A browser in front, its tabs already read once this session (so this asks
      for no permission): its front window's titles. Never waited on long. */
   async function screenTabs(app: string): Promise<ScreenContext['tabs'] | null> {
-    if (!deps.tabs || !browserFlavor(app) || !deps.tabs.allowed(app)) return null;
+    if (!deps.tabs || !deps.tabs.handles(app) || !deps.tabs.allowed(app)) return null;
     const answer = await Promise.race([deps.tabs.list(app), new Promise<null>((r) => { setTimeout(() => r(null), 600); })]);
     return answer && 'tabs' in answer && answer.tabs.length ? tabsSummary(answer.tabs) : null;
   }
 
   /**
    * A browser's tabs (`op` "list"), or a switch to one ("switch", window
-   * and tab 1-based): Chrome, Edge, Brave, Arc and Safari. Mac only.
+   * and tab 1-based): Chrome, Edge, Brave, Arc and Safari on a Mac; Chrome,
+   * Edge, Brave, Firefox and the like on Windows (their tab strips).
    */
   async function tabs(app: string, op: string, window = 0, tab = 0): Promise<Record<string, unknown>> {
-    if (deps.platform !== 'darwin') return notMac;
-    if (!deps.tabs || !browserFlavor(app)) return { error: `I can't list ${app || 'that app'}'s tabs.` };
+    if (!deps.supported()) return notHere;
+    if (!deps.tabs || !deps.tabs.handles(app)) return { error: `I can't list ${app || 'that app'}'s tabs.` };
     if (op === 'switch') return deps.tabs.switchTo(app, window, tab);
     return deps.tabs.list(app);
   }
 
   async function screen(): Promise<{ screen?: ScreenContext; error?: string }> {
-    if (deps.platform !== 'darwin') return notMac;
+    if (!deps.supported()) return notHere;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
     const seen = await layoutOf(computer);
-    const around = seen ? { visible: seen.layout.visible, displays: seen.layout.displays } : {};
+    // What runs, wherever it is ("what's open"): names only, this app never.
+    const running = runningApps(seen?.raw).slice(0, SCREEN_RUNNING_APPS);
+    const around = seen ? { visible: seen.layout.visible, displays: seen.layout.displays, ...(running.length ? { running } : {}) } : {};
     const front = seen?.layout.front ?? null;
     // This app is in front: it describes itself from its own state.
     if (front?.own) {
@@ -638,7 +685,7 @@ export function createComputerNav(deps: NavDeps) {
   }
 
   async function look(ask: { display?: number; app?: string; ownSensitive?: boolean } = {}): Promise<{ image?: string; width?: number; height?: number; app?: string; display?: number | null; active_display?: boolean; displays?: number; error?: string }> {
-    if (deps.platform !== 'darwin') return notMac;
+    if (!deps.supported()) return notHere;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
     const seen = await layoutOf(computer);
@@ -669,30 +716,119 @@ export function createComputerNav(deps: NavDeps) {
     }
     try {
       const answer = await computer.ops.observe({ window: true, elements: false, keep_stop: true, max_edge: 1024, ...(target ? { target_app: target } : { skip_own: true }) });
-      if (answer.frames_held) return { error: "A password field is on screen, so I won't look at it." };
+      if (answer.frames_held) return { error: heldMessage(answer.frames_held) };
       const frame = answer.frame as { jpeg_b64?: string | null; width?: number; height?: number } | null | undefined;
       if (!frame?.jpeg_b64) return { error: "I couldn't capture the window." };
       const front = answer.frontmost as { app?: string } | null | undefined;
       return { image: frame.jpeg_b64, width: frame.width, height: frame.height, app: target || String(front?.app || ''), ...where };
     } catch (error) {
-      if (error instanceof ComputerError && error.code === 'permission_missing') {
-        await deps.openPrivacy('screen');
-        return { error: needsScreen(deps.appName) };
-      }
+      if (error instanceof ComputerError && error.code === 'permission_missing') return { error: await missing('screen', error) };
       return { error: "I couldn't capture the window." };
     }
   }
 
-  /** The installed apps' names, for the operator to pick from (no Computer control needed). */
-  async function apps(): Promise<{ apps: string[] } | { error: string }> {
-    if (deps.platform !== 'darwin' || !deps.apps) return notMac;
-    try { return { apps: appNames(await deps.apps.list()) }; } catch { return { apps: [] }; }
+  /** The installed apps' names, for the operator to pick from (no Computer control needed).
+      With `running`, the apps with a window come first (the one in front first), by the
+      names open_app uses, then the installed ones; this app never, `most` at most:
+      voice_step's `apps`, the apps switch_app can go to. */
+  async function apps({ running = false, most = 300 }: { running?: boolean; most?: number } = {}): Promise<{ apps: string[] } | { error: string }> {
+    if (!deps.apps) return notHere;
+    let installed: InstalledApp[];
+    try { installed = await deps.apps.list(); } catch { return { apps: [] }; }
+    const names = appNames(installed);
+    if (!running) return { apps: names.slice(0, most) };
+    const computer = deps.supported() ? deps.computer() : null;
+    const seen = computer ? await layoutOf(computer) : null;
+    // The front app, those on screen, then those running elsewhere (another Space, full screen).
+    const open = runningApps(seen?.raw).map((app) => {
+      const found = resolveApp(app, installed, deps.appMatch);
+      return 'app' in found ? found.app.name : app;
+    });
+    const out: string[] = [];
+    const taken = new Set<string>();
+    for (const name of [...open, ...names]) {
+      const key = String(name || '').trim().toLowerCase();
+      if (!key || taken.has(key) || (deps.appName && key === deps.appName.toLowerCase())) continue;
+      taken.add(key);
+      out.push(String(name).trim().slice(0, MAX_LABEL_CHARS));
+      if (out.length >= most) break;
+    }
+    return { apps: out };
   }
 
   /** The one installed app a name means ("clock", "Zoom", "zoom.us"), its bundle id with it. */
   async function resolve(name: string): Promise<ReturnType<typeof resolveApp> | { error: string }> {
-    if (deps.platform !== 'darwin' || !deps.apps) return notMac;
-    try { return resolveApp(name, await deps.apps.list()); } catch { return { none: true }; }
+    if (!deps.apps) return notHere;
+    try { return resolveApp(name, await deps.apps.list(), deps.appMatch); } catch { return { none: true }; }
+  }
+
+  /* "The browser" (ENG-5770 owner retest): the one in front or nearest the
+     front, else one that runs, else the default one, as an installed app. */
+  async function browser(): Promise<ReturnType<typeof resolveApp> | { error: string }> {
+    const computer = deps.supported() ? deps.computer() : null;
+    const seen = computer ? await layoutOf(computer) : null;
+    const named = [
+      seen?.layout.front?.app,
+      ...(seen?.layout.visible ?? []).map((w) => w.app),
+      ...(seen?.read.windows ?? []).map((w) => w.app),
+    ].find((app): app is string => typeof app === 'string' && isBrowserApp(app));
+    const pick = named || String(deps.defaultBrowser?.() || '').replace(/\.app$/i, '');
+    if (!pick) return { none: true };
+    const found = await resolve(pick);
+    // No app list here: the name as the windows give it.
+    return 'error' in found ? { app: { name: pick, bundle: '' } } : found;
+  }
+
+  /* switch_app (ENG-5770 owner retest): `name` matched as open_app matches
+     it, brought to the front (activated, else launched: `open -a` on a Mac
+     also moves to its Space), then waited for until the window list has it
+     in front. {app} once it is; {error, not_front} when it never came. */
+  async function bringToFront(name: string, { settleMs = FRONT_SETTLE_MS, pollMs = FRONT_POLL_MS } = {}): Promise<{ app: { name: string; bundle: string } } | { error: string; not_front?: true }> {
+    if (!deps.supported()) return notHere;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    const found = await resolve(name);
+    if ('error' in found) return found;
+    if ('none' in found) return { error: `I couldn't find an app called ${name} on this computer.` };
+    if ('ambiguous' in found) return { error: `More than one app matches ${name}: ${found.ambiguous.join(', ')}.` };
+    // In front: the helper's front app, or the topmost window on screen being the app's.
+    const inFront = async () => {
+      const seen = await layoutOf(computer);
+      const front = seen?.layout.front;
+      if (front && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle)) return true;
+      const top = seen?.read.windows.find((w) => !w.own);
+      return !!top && seen?.read.windows[0] === top && namesSameApp(found.app.name, top.app, found.app.bundle);
+    };
+    if (await inFront()) return found;
+    const said = deps.openApp ? await deps.openApp(found.app.name).catch(() => '') : '';
+    if (!deps.openApp || /^I couldn't find|^More than one app|didn't open/.test(said)) return { error: said || `${found.app.name} didn't open.`, not_front: true };
+    const until = deps.now() + settleMs;
+    while (deps.now() < until) {
+      await new Promise((r) => { setTimeout(r, pollMs); });
+      if (await inFront()) return found;
+    }
+    return { error: `${found.app.name} didn't come to the front.`, not_front: true };
+  }
+
+  /* The app in front, by name, and whether it is this one: for a task that
+     follows the person to the app they brought up. No permission asked. */
+  async function front(): Promise<{ app: string; own: boolean } | { error: string }> {
+    if (!deps.supported()) return notHere;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    const seen = await layoutOf(computer);
+    const app = seen?.layout.front;
+    return app ? { app: app.app, own: app.own } : { error: 'Nothing is in front.' };
+  }
+
+  /* The call's finished computer tasks, kept for 30 minutes across calls,
+     the signed-in account's only (computer-results.ts). */
+  const account = () => { try { return deps.account?.() || ''; } catch { return ''; } };
+  function rememberResult(result: unknown): { ok: boolean } {
+    return { ok: Boolean(deps.results?.remember(account(), result)) };
+  }
+  function recentResults(): { results: ReturnType<ResultStore['recent']> } {
+    return { results: deps.results?.recent(account()) ?? [] };
   }
 
   const askBefore = (): AskBefore => deps.askBefore?.() ?? ASK_BEFORE_DEFAULTS;
@@ -738,7 +874,7 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
-  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, devLog, tabs };
+  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, rememberResult, recentResults, devLog, tabs };
 }
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
@@ -781,11 +917,16 @@ export function registerComputerNav(
         ownSensitive: ownWindowMayShowSecret(given.own_sensitive),
       });
     }
-    if (op === 'apps') return nav.apps();
+    if (op === 'apps') return nav.apps(given.running === true ? { running: true, most: STEP_APPS_MAX } : {});
     if (op === 'timing') return nav.devLog('timing', given.timing);
     if (op === 'turn_debug') return nav.devLog('turn', given.turn);
     if (op === 'speech_debug') return nav.devLog('speech', given.speech);
     if (op === 'resolve_app') return nav.resolve(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
+    if (op === 'resolve_browser') return nav.browser();
+    if (op === 'front_app') return nav.front();
+    if (op === 'bring_to_front') return nav.bringToFront(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
+    if (op === 'remember_result') return nav.rememberResult(given.result);
+    if (op === 'recent_results') return nav.recentResults();
     return { error: `There is no operation ${String(op)}.` };
   });
 }

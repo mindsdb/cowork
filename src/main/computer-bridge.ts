@@ -31,6 +31,7 @@ import {
   frameToGlobal,
   type HelperCommand,
   type HelperStatus,
+  maskTerminalOutput,
   MAX_COMPUTER_BODY_BYTES,
   type OverlayRequest,
   parseActRequest,
@@ -72,6 +73,18 @@ export interface ComputerBridgeDeps {
   stopped(): void;
   /** /act started or ended, for the tray's busy dot and the widget. */
   acting?(busy: boolean): void;
+  /** The OS's keys (ComputerPlatform): the contract's names as this OS's helper
+      presses them, and the chords this OS refuses besides the contract's. A Mac's are the contract's. */
+  keys?: { map(keys: readonly string[]): string[]; refuses(keys: readonly string[]): boolean };
+}
+
+/** A press command with the OS's keys, or the refusal: the contract's
+    refusals ran already, on the contract's names. */
+export function withOsKeys(command: HelperCommand, keys: ComputerBridgeDeps['keys']): { ok: true; command: HelperCommand } | { ok: false; error: 'refused_chord'; message: string } {
+  if (!keys || command.op !== 'press' || !Array.isArray(command.keys)) return { ok: true, command };
+  const mapped = keys.map(command.keys as string[]);
+  if (keys.refuses(mapped)) return { ok: false, error: 'refused_chord', message: 'That key combination locks, logs out or opens Task Manager, so it is never sent.' };
+  return { ok: true, command: { ...command, keys: mapped } };
 }
 
 export interface ComputerBridge {
@@ -227,7 +240,11 @@ export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
         if (g) ring.add(frame.seq, g);
       }
       // `stopped`: the stop that was pending when this observe began; the helper cleared it.
-      return { ok: true, ...result, frame: frame ? publicFrame(frame) : null, stopped: result.stopped ?? null };
+      // v1.7: a terminal's output leaves the desktop with its secrets masked.
+      return {
+        ok: true, ...result, frame: frame ? publicFrame(frame) : null, stopped: result.stopped ?? null,
+        ...(result.elements ? { elements: maskTerminalOutput(result.elements) } : {}),
+      };
     },
     async act(input: unknown) {
       const body = checked(parseActRequest(input));
@@ -246,7 +263,8 @@ export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
           failure = { i, ok: false, error: 'no_frame_mapping', message: `frame ${body.frame_seq} is no longer mapped; observe again` };
           break;
         }
-        const out = toHelperCommand(cmd, geometry ?? { x: 0, y: 0, width_pt: 1, height_pt: 1, width: 1, height: 1 });
+        const converted = toHelperCommand(cmd, geometry ?? { x: 0, y: 0, width_pt: 1, height_pt: 1, width: 1, height: 1 });
+        const out = converted.ok ? withOsKeys(converted.command, deps.keys) : converted;
         if (!out.ok) {
           failure = { i, ok: false, error: out.error, message: out.message };
           break;
