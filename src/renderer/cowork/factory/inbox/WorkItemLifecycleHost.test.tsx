@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { changeLocale } from '../../../lib/i18n';
 import { authFetch } from '../../api';
@@ -28,15 +29,20 @@ const moveItems = vi.fn();
 const clearMoves = vi.fn();
 const latest = buildEntries(snapshot({ work_items: items }));
 
-function response(fields: Partial<CloseCheck> = {}) {
-  const check: CloseCheck = { kind: 'transition', closed: true, dropped: false, needs_confirm: false, results: items, open_asks: [], running_agents: [],
-    uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: null, undo_token: null, ...fields };
+/* A lifecycle answer as the sidecar sends it, whose rows are whole work items. */
+type Answer = Omit<CloseCheck, 'results'> & { results: InboxWorkItem[] };
+/* A close that offers Undo keeps its work items' folders 15 seconds, as the sidecar does. */
+const undoUntil = (seconds = 15) => new Date(Date.now() + seconds * 1000).toISOString();
+function response(fields: Partial<Answer> = {}) {
+  const check: Answer = { kind: 'transition', closed: true, dropped: false, needs_confirm: false, results: items, open_asks: [], running_agents: [],
+    uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: null, undo_token: null,
+    undo_until: fields.undo_token ? undoUntil() : null, ...fields };
   return Response.json(check);
 }
-function reply(fields: Partial<CloseCheck> = {}) {
+function reply(fields: Partial<Answer> = {}) {
   vi.mocked(authFetch).mockResolvedValueOnce(response(fields));
 }
-const findings: Partial<CloseCheck> = {
+const findings: Partial<Answer> = {
   needs_confirm: true, confirmation_token: 'checked-1',
   open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', summary: 'Plan waits for approval' }],
   running_agents: [
@@ -54,11 +60,13 @@ function Single() {
   return <><button onClick={() => actions.close?.([ids[0]], closeHandoff)}>Finish hand-off</button>
     <button onClick={() => actions.drop?.([ids[0]])}>Drop first</button><button onClick={() => actions.reopen?.(ids[0])}>Reopen item</button></>;
 }
+/* The host over `entries`, whose snapshot is `inboxSnapshot`, else one
+   that holds the entries' work items alone. */
 function host(entries = latest, showPending = false, storeKey = 'account-a', live = true, inboxSnapshot: InboxSnapshot | null = null) {
   return <ToastProvider><FactoryWorkItemActions>
     <WorkItemBulkBar ids={ids} onClear={vi.fn()} /><Single />
     <WorkItemLifecycleHost storeKey={storeKey} inbox={{ latest: entries, applyUpdates, moveItems, clearMoves,
-      load: { retry, stale: false, failed: false, live, snapshot: inboxSnapshot } }}
+      load: { retry, stale: false, failed: false, live, snapshot: inboxSnapshot ?? snapshot({ work_items: entries.map(entry => entry.item) }) } }}
       showPending={showPending} />
   </FactoryWorkItemActions></ToastProvider>;
 }
@@ -217,7 +225,7 @@ it('drops a clean group without a dialog, groups its Undo, and reopens a single 
    so the item's absence there settles the drop. A read with the dropped
    items that lacks the item doesn't. */
 it('settles a drop once a read that left the dropped items out lacks the item', async () => {
-  const droppedRow = { ...items[0], state: 'dropped', updated_at: '2026-12-19T12:00:00Z' };
+  const droppedRow = { ...items[0], state: 'dropped' as const, updated_at: '2026-12-19T12:00:00Z' };
   reply({ closed: false, dropped: true, results: [droppedRow], undo_token: 'drop-1' });
   const view = mount();
   fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
@@ -549,6 +557,9 @@ it('retries a failed automatic preview and ignores a superseded pending generati
     });
   }
   expect(screen.queryByRole('dialog', { name: 'Close ' + items[0].title + '?' })).toBeNull();
+  /* The check moved nothing, so its stale answer has nothing to explain. */
+  await act(async () => {});
+  expect(screen.queryByText(/changed while Cowork was saving/)).toBeNull();
 });
 
 it('waits for the first window to finish its clean Drop before attempting recovery in a second window', async () => {
@@ -582,7 +593,7 @@ it('waits for the first window to finish its clean Drop before attempting recove
 /* A branch with commits GitHub doesn't have, on the first work item. */
 const branch = (fields: Partial<UnpushedBranch> = {}): UnpushedBranch =>
   ({ work_item_id: ids[0], repo: 'mindsdb/x', branch: 'fix/foo', commits: 2, compare_error: null, ...fields });
-function changesCheck(unpushed: UnpushedBranch[], files = true): Partial<CloseCheck> {
+function changesCheck(unpushed: UnpushedBranch[], files = true): Partial<Answer> {
   return { needs_confirm: true, confirmation_token: 'checked-1', unpushed_branches: unpushed,
     uncommitted_files: files ? [{ work_item_id: ids[0], repo: 'mindsdb/x', branch: 'fix/foo', path: 'scratch.txt' }] : [] };
 }
@@ -858,15 +869,18 @@ it('names a to-do as a to-do when moving it fails', async () => {
 const MOVE_STORE = { storeKey: 'account-a' };
 function Groups({ entries }: { entries: InboxEntry[] }) {
   const actions = useWorkItemActions();
-  return <ul>{entries.map(({ item, standing }) => <li key={item.id} data-id={item.id} data-closed-reason={item.closed_reason ?? undefined}>
+  return <ul>{entries.map(({ item, standing }) => <li key={item.id} data-id={item.id} data-closed-reason={item.closed_reason ?? undefined}
+    data-updated-at={item.updated_at}>
     <span>{standing}</span><button onClick={() => actions.reopen?.(item.id)}>Reopen {item.title}</button>
   </li>)}</ul>;
 }
-function Moving({ data, showPending = false, hosted = true }: { data: InboxSnapshot; showPending?: boolean; hosted?: boolean }) {
-  const layer = usePendingMoves(MOVE_STORE, data.epoch);
+function Moving({ data, showPending = false, hosted = true, children }: {
+  data: InboxSnapshot; showPending?: boolean; hosted?: boolean; children?: ReactNode;
+}) {
+  const layer = usePendingMoves(MOVE_STORE, data);
   const entries = buildEntries(withMoves(data, layer.moves), undefined, layer.stopping);
   return <ToastProvider><FactoryWorkItemActions>
-    <WorkItemBulkBar ids={ids} onClear={vi.fn()} /><Single /><TodoButtons /><Groups entries={entries} />
+    <WorkItemBulkBar ids={ids} onClear={vi.fn()} /><Single /><TodoButtons /><Groups entries={entries} />{children}
     {hosted && <WorkItemLifecycleHost storeKey="account-a" showPending={showPending} inbox={{ latest: entries, applyUpdates,
       moveItems: layer.moveItems, clearMoves: layer.clearMoves, load: { retry, stale: false, failed: false, live: true, snapshot: data } }} />}
   </FactoryWorkItemActions></ToastProvider>;
@@ -874,6 +888,7 @@ function Moving({ data, showPending = false, hosted = true }: { data: InboxSnaps
 const moveData = snapshot({ work_items: [...items, todo] });
 const standing = (id: string) => document.querySelector(`[data-id="${id}"] span`)?.textContent;
 const closedReason = (id: string) => document.querySelector(`[data-id="${id}"]`)?.getAttribute('data-closed-reason');
+const updatedAt = (id: string) => document.querySelector(`[data-id="${id}"]`)?.getAttribute('data-updated-at');
 /* The next request's answer, which waits until the test sends it. */
 function waiting() {
   let settle!: (response: Response) => void;
@@ -881,7 +896,9 @@ function waiting() {
   vi.mocked(authFetch).mockReturnValueOnce(new Promise((resolve, reject) => { settle = resolve; fail = reject; }));
   return { answer: (answer: Response) => act(async () => settle(answer)), fail: (cause: unknown) => act(async () => fail(cause)) };
 }
-const closed = (item: InboxWorkItem, state: 'done' | 'dropped') => ({ ...item, state, closed_reason: state, updated_at: minutesAgo(1) });
+/* `item` closed a minute ago, as the sidecar answers it: a Drop keeps the open state it left in dropped_from. */
+const closed = (item: InboxWorkItem, state: 'done' | 'dropped') => ({ ...item, state, closed_reason: state, updated_at: minutesAgo(1),
+  dropped_from: state === 'dropped' && (item.state === 'draft' || item.state === 'in_progress') ? item.state : null });
 
 it.each([
   ['the bulk bar’s Close', () => fireEvent.click(screen.getByTitle('Close (E)')), ids, 'done'],
@@ -939,13 +956,24 @@ it('puts the items back as the confirm opens, and its Close moves them again bef
   expect(ids.map(standing)).toEqual(['done', 'done']);
 });
 
-it('puts the items back on a stale answer', async () => {
+it('puts the items back on a stale answer, and its toast says the work item changed', async () => {
   const request = waiting();
   render(<Moving data={moveData} />);
   fireEvent.click(screen.getByTitle('Drop (X)'));
   expect(ids.map(standing)).toEqual(['dropped', 'dropped']);
   await request.answer(response({ kind: 'stale', closed: false, results: [] }));
   expect(ids.map(standing)).toEqual(['idle', 'idle']);
+  expect(await screen.findByText('The work item changed while Cowork was saving your change. Try again.')).toBeVisible();
+});
+
+it('puts a to-do back on a stale answer, and its toast names it a to-do', async () => {
+  const request = waiting();
+  render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+  expect(standing(todo.id)).toBe('done');
+  await request.answer(response({ kind: 'stale', closed: false, results: [] }));
+  expect(standing(todo.id)).toBe('todos');
+  expect(await screen.findByText('The to-do changed while Cowork was saving your change. Try again.')).toBeVisible();
 });
 
 it('keeps the move through a snapshot older than the Close, and ends it once a snapshot carries the new state', async () => {
@@ -1013,20 +1041,82 @@ it.each([
 /* A sidecar that predates dropped_from doesn't say which state a dropped work item goes back to. */
 it('leaves a dropped work item that names no dropped_from in place on Reopen until the snapshot after the answer', async () => {
   waiting();
-  render(<Moving data={snapshot({ work_items: [closed(items[0], 'dropped')] })} />);
+  render(<Moving data={snapshot({ work_items: [{ ...closed(items[0], 'dropped'), dropped_from: undefined }] })} />);
   fireEvent.click(screen.getByRole('button', { name: 'Reopen ' + items[0].title }));
   expect(authFetch).toHaveBeenCalledTimes(1);
   expect(standing(ids[0])).toBe('dropped');
 });
 
-it('moves nothing for a click while another request waits', () => {
-  waiting();
+it('moves a click’s item at once while another request waits, and sends its request once that one ends', async () => {
+  const first = waiting();
   render(<Moving data={moveData} />);
   fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  const second = waiting();
   fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
   expect(authFetch).toHaveBeenCalledTimes(1);
   expect(standing(ids[0])).toBe('dropped');
-  expect(standing(todo.id)).toBe('todos');
+  expect(standing(todo.id)).toBe('done');
+  await first.answer(response({ closed: false, dropped: true, results: [closed(items[0], 'dropped')] }));
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(authFetch).mock.lastCall?.[0]).toBe('/api/v1/factory/work-items/' + todo.id + '/done');
+  expect(standing(todo.id)).toBe('done');
+  await second.answer(response({ results: [closed(todo, 'done')] }));
+  expect([standing(ids[0]), standing(todo.id)]).toEqual(['dropped', 'done']);
+});
+
+it('sends the next request once a failed one ends, and puts back only the failed one’s item', async () => {
+  const first = waiting();
+  render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  const second = waiting();
+  fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+  await first.fail(new TypeError('Failed to fetch'));
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2));
+  expect([standing(ids[0]), standing(todo.id)]).toEqual(['idle', 'done']);
+  await second.answer(response({ results: [closed(todo, 'done')] }));
+  expect(standing(todo.id)).toBe('done');
+});
+
+it('does nothing for a click on an item whose request is in flight', async () => {
+  const request = waiting();
+  render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Finish hand-off' }));
+  expect(standing(ids[0])).toBe('dropped');
+  await request.answer(response({ closed: false, dropped: true, results: [closed(items[0], 'dropped')] }));
+  await act(async () => {});
+  expect(authFetch).toHaveBeenCalledTimes(1);
+  expect(standing(ids[0])).toBe('dropped');
+});
+
+it('sends the toast’s Undo at once beside a request in flight, and moves its items back from the click', async () => {
+  reply({ closed: false, dropped: true, undo_token: 'group-1', results: [closed(items[0], 'dropped')] });
+  render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  const undo = await screen.findByRole('button', { name: 'Undo' });
+  waiting();
+  fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+  expect(authFetch).toHaveBeenCalledTimes(2);
+  const request = waiting();
+  fireEvent.click(undo);
+  expect(authFetch).toHaveBeenCalledTimes(3);
+  expect(vi.mocked(authFetch).mock.lastCall?.[0]).toBe('/api/v1/factory/work-items/bulk/undo');
+  expect([standing(ids[0]), standing(todo.id)]).toEqual(['idle', 'done']);
+  await request.answer(response({ results: [{ ...items[0], updated_at: minutesAgo(0) }] }));
+  expect(standing(ids[0])).toBe('idle');
+});
+
+it('sends no Undo while a Reopen of its item is in flight', async () => {
+  reply({ closed: false, dropped: true, undo_token: 'group-1', results: [closed(items[0], 'dropped')] });
+  render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  const undo = await screen.findByRole('button', { name: 'Undo' });
+  waiting();
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen ' + items[0].title }));
+  expect(authFetch).toHaveBeenCalledTimes(2);
+  fireEvent.click(undo);
+  expect(authFetch).toHaveBeenCalledTimes(2);
+  expect(standing(ids[0])).toBe('idle');
 });
 
 it.each(['a pending close’s check', 'a saved Close’s replay'])('moves nothing for %s', async kind => {
@@ -1037,6 +1127,17 @@ it.each(['a pending close’s check', 'a saved Close’s replay'])('moves nothin
   render(<Moving showPending data={replay ? moveData : snapshot({ work_items: [{ ...items[0], pending_close: 'merge' }, items[1], todo] })} />);
   await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(1));
   expect(standing(ids[0])).toBe('idle');
+});
+
+it('shows no stale toast for a saved Close’s replay, which moved nothing', async () => {
+  localStorage.setItem('factory.workItemLifecycle.account-a.saved', JSON.stringify({ operation_id: 'saved', action: 'done',
+    ids: [ids[0]], confirmation_token: 'checked', keep_branches: true, stops: [] }));
+  reply({ kind: 'stale', closed: false, results: [] });
+  render(<Moving data={moveData} />);
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  await act(async () => {});
+  expect(standing(ids[0])).toBe('idle');
+  expect(screen.queryByText(/changed while Cowork was saving/)).toBeNull();
 });
 
 /* Both items have a running agent: Build on the first and Answer on the second (findings.running_agents). */
@@ -1098,20 +1199,88 @@ it.each([
   ['an ask waits', snapshot({ work_items: [{ ...items[0], session_ids: ['build-12'] }, items[1]],
     sessions: [agent('build-12', ids[0], { state: 'stopped', group: 'stopped', launch_seq: 32 })],
     open_asks: [ask('ask-12', { session_id: 'build-12', work_item_id: ids[0] })] }), 'Close (E)', 'needs_you'],
-] as const)('moves nothing at the first click when %s, so the item stays in its group as the confirm opens', async (_, data, button, group) => {
+] as const)('moves the item at the first click when %s, puts it back as the confirm opens, and moves it again at its Close', async (_, data, button, group) => {
   const check = waiting();
   render(<Moving data={data} />);
   expect(standing(ids[0])).toBe(group);
   fireEvent.click(screen.getByTitle(button));
-  expect(closedReason(ids[0])).toBeNull();
-  expect(standing(ids[0])).toBe(group);
+  expect(closedReason(ids[0])).toBe('done');
+  expect(standing(ids[0])).toBe('done');
   await check.answer(runningCheck());
   await screen.findByRole('button', { name: 'Close anyway' });
+  expect(closedReason(ids[0])).toBeNull();
   expect(standing(ids[0])).toBe(group);
   const commit = waiting();
   fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
   expect(closedReason(ids[0])).toBe('done');
+  expect(standing(ids[0])).toBe('done');
   await commit.answer(response({ results: items.map(item => closed(item, 'done')), running_agents: findings.running_agents }));
+  expect(standing(ids[0])).toBe('done');
+});
+
+it('leaves the items in their groups when the confirm their first click brought is canceled', async () => {
+  const check = waiting();
+  render(<Moving data={runningData} />);
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(ids.map(standing)).toEqual(['done', 'done']);
+  await check.answer(runningCheck());
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(ids.map(standing)).toEqual(['in_progress', 'in_progress']);
+  expect(authFetch).toHaveBeenCalledTimes(1);
+});
+
+/* A Close of each work item on its own. */
+function CloseEach() {
+  const actions = useWorkItemActions();
+  return <>{items.map(item => <button key={item.id} onClick={() => actions.close?.([item.id])}>Close {item.title}</button>)}</>;
+}
+/* The confirm the sidecar asks for when the agent of `items[index]` alone still runs. */
+const runningCheckOf = (index: number) => response({ needs_confirm: true, confirmation_token: 'checked-' + ids[index],
+  running_agents: [findings.running_agents![index]], results: [items[index]] });
+/* The Close confirm of `items[index]`, which the dialog's title names. */
+const confirmOf = (index: number) => screen.queryByRole('dialog', { name: 'Close ' + items[index].title + '?' });
+/* Closes the first work item, then the second while the first's request is
+   in flight, and answers the first with its confirm. */
+async function closeBothWithFirstConfirm(data: InboxSnapshot) {
+  const first = waiting();
+  render(<Moving data={data}><CloseEach /></Moving>);
+  fireEvent.click(screen.getByRole('button', { name: 'Close ' + items[0].title }));
+  const second = waiting();
+  fireEvent.click(screen.getByRole('button', { name: 'Close ' + items[1].title }));
+  expect(authFetch).toHaveBeenCalledTimes(1);
+  await first.answer(runningCheckOf(0));
+  await waitFor(() => expect(confirmOf(0)).toBeVisible());
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2));
+  return second;
+}
+
+it('keeps a confirm a later answer asks for behind the open one, and shows it with its own token once that one closes', async () => {
+  const second = await closeBothWithFirstConfirm(runningData);
+  await second.answer(runningCheckOf(1));
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  expect(confirmOf(0)).toBeVisible();
+  expect(confirmOf(1)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(confirmOf(1)).toBeVisible());
+  expect(confirmOf(0)).toBeNull();
+  const commit = waiting();
+  fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
+  expect(authFetch).toHaveBeenCalledTimes(3);
+  expect(vi.mocked(authFetch).mock.lastCall?.[0]).toBe('/api/v1/factory/work-items/' + ids[1] + '/done');
+  expect(JSON.parse(String(vi.mocked(authFetch).mock.lastCall?.[1]?.body))).toMatchObject({ confirmation_token: 'checked-' + ids[1] });
+  await commit.answer(response({ results: [closed(items[1], 'done')], running_agents: [findings.running_agents![1]] }));
+  expect(ids.map(standing)).toEqual(['in_progress', 'done']);
+});
+
+it('keeps the open confirm when a request queued behind it commits with no confirm', async () => {
+  const second = await closeBothWithFirstConfirm(snapshot({ work_items: [{ ...items[0], session_ids: ['build-12'] }, items[1]],
+    sessions: [agent('build-12', ids[0], { launch_seq: 32 })] }));
+  await second.answer(response({ results: [closed(items[1], 'done')] }));
+  expect(standing(ids[1])).toBe('done');
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  expect(confirmOf(0)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Close anyway' })).toBeEnabled();
 });
 
 it('still moves a Drop at the first click when only an ask waits, since a Drop withdraws most asks', async () => {
@@ -1122,4 +1291,319 @@ it('still moves a Drop at the first click when only an ask waits, since a Drop w
   fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
   expect(standing(ids[0])).toBe('dropped');
   await request.answer(response({ closed: false, dropped: true, results: [closed(items[0], 'dropped')] }));
+});
+
+/* The sidecar commits this Close without a confirm: an open hand-off card
+   is no ask the close checks name. */
+it('moves an In progress item whose agent ended at the Close while its hand-off card is open, and its Undo moves it back', async () => {
+  const data = snapshot({ work_items: [{ ...items[0], session_ids: ['build-12'] }, items[1]],
+    sessions: [agent('build-12', ids[0], { state: 'stopped', group: 'stopped', launch_seq: 32 })],
+    open_asks: [ask('next-12', { kind: 'next_agent', session_id: 'build-12', work_item_id: ids[0], summary: 'Ready for Review',
+      handoff: { kind: 'next', flow_agent: 'build', report_written: true } })] });
+  const request = waiting();
+  render(<Moving data={data} />);
+  expect(standing(ids[0])).toBe('needs_you');
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(ids.map(standing)).toEqual(['done', 'done']);
+  await request.answer(response({ undo_token: 'group-1', results: items.map(item => closed(item, 'done')) }));
+  expect(ids.map(standing)).toEqual(['done', 'done']);
+  waiting();
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  expect(ids.map(standing)).toEqual(['needs_you', 'idle']);
+});
+
+it('moves a Close of an item a merged PR prompts at the click, and puts it back as the confirm opens', async () => {
+  const check = waiting();
+  render(<Moving data={snapshot({ work_items: [{ ...items[0], pending_close: 'merge' }, items[1], todo] })} />);
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  expect(ids.map(standing)).toEqual(['done', 'done']);
+  await check.answer(response({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: findings.open_asks }));
+  await screen.findByRole('dialog');
+  expect(ids.map(standing)).toEqual(['idle', 'idle']);
+});
+
+it('moves nothing for a merged PR’s check, then moves the item at the prompt’s Close, before its answer', async () => {
+  reply({ needs_confirm: true, confirmation_token: 'merge-1', open_asks: findings.open_asks, results: [items[0]] });
+  render(<Moving showPending data={snapshot({ work_items: [{ ...items[0], pending_close: 'merge' }, items[1], todo] })} />);
+  const proceed = await screen.findByRole('button', { name: 'Close anyway' });
+  expect(standing(ids[0])).toBe('idle');
+  const commit = waiting();
+  fireEvent.click(proceed);
+  expect(authFetch).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(String(vi.mocked(authFetch).mock.lastCall?.[1]?.body))).toMatchObject({ confirmation_token: 'merge-1' });
+  expect(standing(ids[0])).toBe('done');
+  await commit.answer(response({ results: [closed(items[0], 'done')] }));
+  expect(standing(ids[0])).toBe('done');
+});
+
+it('moves nothing at Proceed on a dropped item’s cleanup prompt, since the item is already where it goes', async () => {
+  reply({ needs_confirm: true, confirmation_token: 'new-local-contents',
+    uncommitted_files: [{ work_item_id: ids[0], repo: 'sync', branch: 'retry-sync', path: 'after-close.txt' }] });
+  reply({ kind: 'cleanup', closed: false, dropped: true, results: [closed(items[0], 'dropped')] });
+  const entries = buildEntries(snapshot({ work_items: [{ ...closed(items[0], 'dropped'), pending_close: 'cleanup' }] }));
+  mount(entries, true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard and continue' }));
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  expect(authFetch).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(moveItems).mock.calls.every(([moves]) => moves.size === 0)).toBe(true);
+});
+
+it('ends at In progress when the user reopens a dropped item before the Drop’s snapshot', async () => {
+  const dropped = closed(items[0], 'dropped');
+  const reopened = { ...items[0], updated_at: minutesAgo(0) };
+  reply({ closed: false, dropped: true, results: [dropped] });
+  const view = render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  expect(standing(ids[0])).toBe('dropped');
+  const request = waiting();
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen ' + items[0].title }));
+  expect(authFetch).toHaveBeenCalledTimes(2);
+  expect(standing(ids[0])).toBe('idle');
+  await request.answer(response({ results: [reopened] }));
+  /* The Drop's snapshot is older than the Reopen's answer: the Reopen's move holds. */
+  view.rerender(<Moving data={snapshot({ work_items: [dropped, items[1], todo] })} />);
+  expect(standing(ids[0])).toBe('idle');
+  expect(applyUpdates).not.toHaveBeenCalled();
+  view.rerender(<Moving data={snapshot({ work_items: [reopened, items[1], todo] })} />);
+  expect(standing(ids[0])).toBe('idle');
+  expect(applyUpdates).toHaveBeenCalledTimes(1);
+  /* No move stays: an older snapshot shows the item as it reads there. */
+  view.rerender(<Moving data={snapshot({ work_items: [dropped, items[1], todo] })} />);
+  expect(standing(ids[0])).toBe('dropped');
+});
+
+it('ends a move once a snapshot carries a later edit of the item, whatever state that edit left', async () => {
+  reply({ results: [closed(items[0], 'done')] });
+  const view = render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Finish hand-off' }));
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  expect(standing(ids[0])).toBe('done');
+  /* Another window reopened the item after the Close. */
+  view.rerender(<Moving data={snapshot({ work_items: [{ ...items[0], updated_at: minutesAgo(0) }, items[1], todo] })} />);
+  expect(applyUpdates).toHaveBeenCalledTimes(1);
+  expect(standing(ids[0])).toBe('idle');
+});
+
+/* A Drop whose Stop failed stays saved, and its replay three seconds later
+   answers before the Drop's snapshot. The replay moved nothing, so the
+   Drop's move must end at its answer: no later snapshot would end it. */
+it('ends a Drop’s move when its replay answers first, so a reopen from another window shows', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    vi.mocked(factoryLaunch.stop).mockResolvedValueOnce(false);
+    const build = findings.running_agents![0];
+    const running = snapshot({ work_items: [{ ...items[0], session_ids: ['build-12'] }, items[1], todo],
+      sessions: [agent('build-12', ids[0], { launch_seq: 32 })] });
+    const dropped = { ...closed(items[0], 'dropped'), session_ids: ['build-12'] };
+    reply({ needs_confirm: true, confirmation_token: 'checked-1', running_agents: [build] });
+    reply({ closed: false, dropped: true, results: [dropped], running_agents: [build] });
+    reply({ closed: false, dropped: true, results: [dropped], running_agents: [build] });
+    const view = render(<Moving data={running} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.click(screen.getByRole('button', { name: 'Drop anyway' }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(factoryLaunch.stop).toHaveBeenCalledOnce();
+    expect(standing(ids[0])).toBe('in_progress');
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(authFetch).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(String(vi.mocked(authFetch).mock.lastCall?.[1]?.body))).toMatchObject({ replay_only: true });
+    expect(factoryLaunch.stop).toHaveBeenCalledTimes(2);
+    /* The Drop's snapshot, with Build ended, then another window's reopen. */
+    const ended = [agent('build-12', ids[0], { state: 'stopped', group: 'stopped', launch_seq: 32 })];
+    view.rerender(<Moving data={snapshot({ work_items: [dropped, items[1], todo], sessions: ended })} />);
+    expect(standing(ids[0])).toBe('dropped');
+    const reopened = { ...items[0], session_ids: ['build-12'], updated_at: minutesAgo(0) };
+    view.rerender(<Moving data={snapshot({ work_items: [reopened, items[1], todo], sessions: ended })} />);
+    expect(closedReason(ids[0])).toBeNull();
+    expect(standing(ids[0])).toBe('idle');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('keeps the Undo’s move through the Drop’s snapshot while the Undo is in flight', async () => {
+  const dropped = closed(items[0], 'dropped');
+  const restored = { ...items[0], updated_at: minutesAgo(0) };
+  reply({ closed: false, dropped: true, undo_token: 'group-1', results: [dropped] });
+  const view = render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  const undo = await screen.findByRole('button', { name: 'Undo' });
+  const request = waiting();
+  fireEvent.click(undo);
+  expect(standing(ids[0])).toBe('idle');
+  view.rerender(<Moving data={snapshot({ work_items: [dropped, items[1], todo] })} />);
+  expect(applyUpdates).toHaveBeenCalledTimes(1);
+  expect(standing(ids[0])).toBe('idle');
+  await request.answer(response({ results: [restored] }));
+  expect(standing(ids[0])).toBe('idle');
+  view.rerender(<Moving data={snapshot({ work_items: [restored, items[1], todo] })} />);
+  expect(applyUpdates).toHaveBeenCalledTimes(2);
+  view.rerender(<Moving data={snapshot({ work_items: [dropped, items[1], todo] })} />);
+  expect(standing(ids[0])).toBe('dropped');
+});
+
+it('gives a moved item the click’s time until the snapshot carries the answer', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(Date.parse('2026-12-19T15:00:00Z'));
+    waiting();
+    render(<Moving data={moveData} />);
+    fireEvent.click(screen.getByTitle('Close (E)'));
+    expect(ids.map(updatedAt)).toEqual(['2026-12-19T15:00:00.000Z', '2026-12-19T15:00:00.000Z']);
+    expect(updatedAt(todo.id)).toBe(todo.updated_at);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([
+  ['done', 'It is already done.'],
+  ['dropped', 'It is already dropped.'],
+])('puts the items back when the sidecar finds them already %s, and its toast says so', async (state, reason) => {
+  const request = waiting();
+  render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  await request.answer(Response.json({ error: 'invalid_transition', state }, { status: 409 }));
+  expect(ids.map(standing)).toEqual(['idle', 'idle']);
+  expect(await screen.findByText('Could not update the work item. Check its current state and try again.')).toBeVisible();
+  expect(screen.getByText(reason)).toBeVisible();
+});
+
+it('says Undo is no longer available when the sidecar no longer keeps the Drop’s Undo', async () => {
+  reply({ closed: false, dropped: true, undo_token: 'group-1', results: [closed(items[0], 'dropped')] });
+  render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  const request = waiting();
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  await request.answer(Response.json({ error: 'invalid_transition', state: 'undo_expired' }, { status: 409 }));
+  expect(standing(ids[0])).toBe('dropped');
+  expect(await screen.findByText('Undo is no longer available.')).toBeVisible();
+});
+
+it('gives no second line for a refusal it has no words for', async () => {
+  const request = waiting();
+  render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  await request.answer(Response.json({ error: 'invalid_transition', state: 'combined' }, { status: 409 }));
+  expect(await screen.findByText(/Could not update the work item/)).toBeVisible();
+  expect(screen.queryByText(/already|no longer available/)).toBeNull();
+});
+
+/* A saved Drop whose answer was lost: the reload's replay moves nothing, and
+   its toast's Undo moves the item from the answer's row. */
+const savedDrop = () => localStorage.setItem('factory.workItemLifecycle.account-a.saved', JSON.stringify({ operation_id: 'saved',
+  action: 'drop', ids: [ids[0]], confirmation_token: 'checked', keep_branches: true, stops: [] }));
+
+it('moves a replayed Drop’s item back on its Undo, from the row the answer carries', async () => {
+  const dropped = closed(items[0], 'dropped');
+  savedDrop();
+  reply({ closed: false, dropped: true, undo_token: 'group-1', results: [dropped] });
+  render(<Moving data={snapshot({ work_items: [dropped, items[1], todo] })} />);
+  const undo = await screen.findByRole('button', { name: 'Undo' });
+  expect(standing(ids[0])).toBe('dropped');
+  waiting();
+  fireEvent.click(undo);
+  expect(standing(ids[0])).toBe('idle');
+});
+
+/* Watches for an Undo button from now on, even one a timer takes away a
+   moment later, and says whether one ever showed after one real tick. Fake
+   timers would keep Base UI's toast from drawing at all. */
+function watchUndo() {
+  let seen = false;
+  const observer = new MutationObserver(() => {
+    seen ||= [...document.querySelectorAll('button')].some(button => button.textContent === 'Undo');
+  });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  return async () => {
+    await act(() => new Promise(resolve => { setTimeout(resolve, 0); }));
+    observer.disconnect();
+    return seen;
+  };
+}
+
+it.each([
+  ['has passed', -1000],
+  ['is less than a second away', 500],
+])('offers no Undo for a replayed Drop whose undo_until %s', async (_, ms) => {
+  const dropped = closed(items[0], 'dropped');
+  savedDrop();
+  reply({ closed: false, dropped: true, undo_token: 'group-1', undo_until: new Date(Date.now() + ms).toISOString(), results: [dropped] });
+  const undoShown = watchUndo();
+  render(<Moving data={snapshot({ work_items: [dropped, items[1], todo] })} />);
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  await act(async () => {});
+  expect(await undoShown()).toBe(false);
+});
+
+it('offers no Undo for a close whose answer names no undo_until', async () => {
+  reply({ closed: false, dropped: true, undo_token: 'group-1', undo_until: null, results: [closed(items[0], 'dropped')] });
+  const undoShown = watchUndo();
+  render(<Moving data={moveData} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  await act(async () => {});
+  expect(await undoShown()).toBe(false);
+});
+
+it('reads an undo_until that is no time as a failed check', async () => {
+  const check = await response({ undo_token: 'group-1' }).json() as CloseCheck;
+  for (const undo_until of [15, 'soon', {}]) {
+    expect(() => parseWorkItemCloseCheck({ ...check, undo_until })).toThrow(MalformedBody);
+  }
+  expect(parseWorkItemCloseCheck({ ...check, undo_until: undefined }).undo_until).toBeNull();
+});
+
+it('reads undo_until as the sidecar writes an aware time, with microseconds and either UTC suffix', async () => {
+  const check = await response({ undo_token: 'group-1' }).json() as CloseCheck;
+  for (const undo_until of ['2026-12-19T15:00:15.123456Z', '2026-12-19T15:00:15.123456+00:00']) {
+    expect(Date.parse(parseWorkItemCloseCheck({ ...check, undo_until }).undo_until!)).toBe(Date.parse('2026-12-19T15:00:15.123Z'));
+  }
+});
+
+it('closes the Undo toast a second before undo_until, while the pointer rests on it and while the window has no focus', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  try {
+    reply({ closed: false, dropped: true, undo_token: 'group-1', undo_until: new Date(Date.now() + 15_000).toISOString(),
+      results: [closed(items[0], 'dropped')] });
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    /* Base UI pauses its own timeouts for both. */
+    fireEvent.mouseEnter(undo);
+    act(() => { window.dispatchEvent(new Event('blur')); });
+    await act(() => vi.advanceTimersByTimeAsync(13_999));
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
+    /* 14.1 seconds in, still well before undo_until: the toast closed at 14 seconds. */
+    await act(() => vi.advanceTimersByTimeAsync(101));
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('sends no Undo once the wall clock reaches a second before undo_until, though the toast’s timer has not fired', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  try {
+    reply({ closed: false, dropped: true, undo_token: 'group-1', undo_until: new Date(Date.now() + 15_000).toISOString(),
+      results: [closed(items[0], 'dropped')] });
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    const movesBefore = moveItems.mock.calls.length;
+    /* The Mac slept for 14 seconds: the wall clock moved on, and no timer fired. */
+    vi.setSystemTime(Date.now() + 14_000);
+    fireEvent.click(undo);
+    expect(authFetch).toHaveBeenCalledTimes(1);
+    expect(moveItems).toHaveBeenCalledTimes(movesBefore);
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(authFetch).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });

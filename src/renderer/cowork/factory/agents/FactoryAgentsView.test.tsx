@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult } from '../../../../shared/factory-launch';
 import { authFetch, fetchArtifactsStrict } from '../../api';
@@ -7,9 +8,9 @@ import type { ArtifactViewerArtifact } from '../../components/artifact';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { onOpenFactoryAgentPage } from '../agent/agentPage';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
-import type { AgentHarness, InboxAgent, InboxSnapshot, SessionCost } from '../inbox/inboxModel';
+import { stopKey, type AgentHarness, type InboxAgent, type InboxSnapshot, type SessionCost } from '../inbox/inboxModel';
 import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
-import { useFactoryInbox } from '../inbox/useFactoryInbox';
+import { useFactoryInbox, type PendingMoves } from '../inbox/useFactoryInbox';
 import type { AgentsPreferences } from './agentsModel';
 import { FactoryAgentsView, todayTotal } from './FactoryAgentsView';
 
@@ -157,14 +158,17 @@ const onOpenWorkItem = vi.fn();
 const onOpenPage = vi.fn();
 const onOpenArtifact = vi.fn();
 
-function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models, serverOnline = true, harnessFilter, linked = false }: {
+function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models, serverOnline = true, harnessFilter, linked = false, moved }: {
   storeKey?: string; canOpenCoordinator?: (projectId: string) => boolean; revealAgent?: { id: string };
   models?: ModelPickerSource[]; serverOnline?: boolean; harnessFilter?: { harness: AgentHarness };
   /* Whether the host can show a work item's page, which makes each work item's title a link. */
   linked?: boolean;
+  /* Moves and Stops the window shows once the snapshot loads, as a Close's click lays them. */
+  moved?: { moves: PendingMoves; stops: readonly string[] };
 }) {
-  const { load } = useFactoryInbox({ enabled: true, storeKey, onOpen: () => {} });
-  return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline={serverOnline} onOpenCoordinator={onOpenCoordinator}
+  const { load, pendingMoves, moveItems } = useFactoryInbox({ enabled: true, storeKey, onOpen: () => {} });
+  useEffect(() => { if (moved) moveItems(moved.moves, moved.stops); }, [moveItems, moved]);
+  return <FactoryAgentsView load={load} pendingMoves={pendingMoves} storeKey={storeKey} serverOnline={serverOnline} onOpenCoordinator={onOpenCoordinator}
     onOpenPage={onOpenPage} onOpenArtifact={onOpenArtifact} onOpenWorkItem={linked ? onOpenWorkItem : undefined} canOpenCoordinator={canOpenCoordinator} revealAgent={revealAgent} projectName={id => (id === 'p1' ? 'general' : undefined)}
     models={models} harnessFilter={harnessFilter} />;
 }
@@ -730,6 +734,20 @@ describe("the Agents list's work item bars", () => {
     await userEvent.click(screen.getByRole('button', { name: 'Fix the flaky login test Needs you' }));
     expect(row('n1')).toBeNull();
     expect(onOpenWorkItem).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['with the Stop of each of its agents', ['n1', 'w2'], 'Done'],
+    ['while its agents keep running', [], 'In progress'],
+  ])('shows where a Close the snapshot doesn’t carry yet moved a work item, %s', async (_, stopped, words) => {
+    /* The work item names both its agents, so a running one keeps a closed work item under In progress. */
+    state.work_items[0] = { ...state.work_items[0], session_ids: ['n1', 'w2'] };
+    const launches = state.sessions.filter(row => stopped.includes(row.session_id));
+    const moved = { moves: new Map([[workItemUuid(1), { state: 'done', closed_reason: 'done', dropped_from: null, updated_at: minutesAgo(0) }]]) as PendingMoves,
+      stops: launches.map(row => stopKey(row.session_id, row.launch_seq)) };
+    render(<Window moved={moved} />);
+    expect(await screen.findByRole('list', { name: 'Fix the flaky login test, ' + words })).toBeVisible();
+    expect(names('Fix the flaky login test, ' + words)).toEqual(['n1', 'w2']);
   });
 
   it('draws no step marks for a work item that names no step', async () => {

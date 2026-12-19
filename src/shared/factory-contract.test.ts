@@ -3376,7 +3376,8 @@ describe('the factory launch contract with the sidecar', () => {
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('reads every kind of finding from the paired sidecar lifecycle result', () => {
     const work_item_id = windowWorkItem.id;
     const check = {
-      kind: 'transition', closed: false, dropped: false, needs_confirm: true, confirmation_token: null, undo_token: null, results: [windowWorkItem],
+      kind: 'transition', closed: false, dropped: false, needs_confirm: true, confirmation_token: null, undo_token: null, undo_until: null,
+      results: [windowWorkItem],
       open_asks: [{ work_item_id, ask_id: 'plan', summary: 'Review the plan' },
         { work_item_id, ask_id: 'draft', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?',
           draft_pr: CHECKED_DRAFT_PR },
@@ -5371,10 +5372,11 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
     + 'add each marker file to the side that lacks it').toEqual({ sidecarLacks: [], desktopLacks: [] });
 });
 
-/* The suggested picks and Auto marker, the plan approval as shown marker
-   and the team skill folders marker say the same on each side, byte for
-   byte, so a change to their text on one side shows here. */
-it.skipIf(!markerSidecar).each(['suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md'])(
+/* The suggested picks and Auto marker, the plan approval as shown marker,
+   the team skill folders marker and the Undo time marker say the same on
+   each side, byte for byte, so a change to their text on one side shows
+   here. */
+it.skipIf(!markerSidecar).each(['suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md'])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));
     expect(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'cowork', 'factory', 'api-markers', name))).toEqual(theirs);

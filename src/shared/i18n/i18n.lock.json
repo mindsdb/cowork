@@ -197199,6 +197199,74 @@
       "text": "820443ca46fb"
     }
   },
+  "factoryInbox:lifecycle.alreadyDone": {
+    "de": {
+      "from": "322cfed56fb4",
+      "text": "2b86b02e6f02"
+    },
+    "es": {
+      "from": "322cfed56fb4",
+      "text": "d90f80c3333e"
+    },
+    "fr": {
+      "from": "322cfed56fb4",
+      "text": "4afe461b11e1"
+    },
+    "it": {
+      "from": "322cfed56fb4",
+      "text": "eb7a7202c0cf"
+    },
+    "ja": {
+      "from": "322cfed56fb4",
+      "text": "2cdd59f5bb1e"
+    },
+    "ko": {
+      "from": "322cfed56fb4",
+      "text": "893a2c49d98a"
+    },
+    "pt-BR": {
+      "from": "322cfed56fb4",
+      "text": "2e35ddc74c56"
+    },
+    "zh-CN": {
+      "from": "322cfed56fb4",
+      "text": "1350927e0704"
+    }
+  },
+  "factoryInbox:lifecycle.alreadyDropped": {
+    "de": {
+      "from": "010519900a1f",
+      "text": "3c18a87cbd64"
+    },
+    "es": {
+      "from": "010519900a1f",
+      "text": "5a927d00c3cb"
+    },
+    "fr": {
+      "from": "010519900a1f",
+      "text": "50c366d03090"
+    },
+    "it": {
+      "from": "010519900a1f",
+      "text": "279cae9825cd"
+    },
+    "ja": {
+      "from": "010519900a1f",
+      "text": "c21f2cacb14b"
+    },
+    "ko": {
+      "from": "010519900a1f",
+      "text": "43d7259f1284"
+    },
+    "pt-BR": {
+      "from": "010519900a1f",
+      "text": "a888476d336a"
+    },
+    "zh-CN": {
+      "from": "010519900a1f",
+      "text": "2428f241ed96"
+    }
+  },
   "factoryInbox:lifecycle.branches.back": {
     "de": {
       "from": "76900f1bfd16",
@@ -198797,6 +198865,40 @@
       "text": "fd2980cd2eec"
     }
   },
+  "factoryInbox:lifecycle.stale": {
+    "de": {
+      "from": "26532990d2da",
+      "text": "66a132bfa564"
+    },
+    "es": {
+      "from": "26532990d2da",
+      "text": "6f10cb965d9e"
+    },
+    "fr": {
+      "from": "26532990d2da",
+      "text": "271aec72acae"
+    },
+    "it": {
+      "from": "26532990d2da",
+      "text": "649acaab0c9b"
+    },
+    "ja": {
+      "from": "26532990d2da",
+      "text": "c4c2ce346242"
+    },
+    "ko": {
+      "from": "26532990d2da",
+      "text": "40473651e674"
+    },
+    "pt-BR": {
+      "from": "26532990d2da",
+      "text": "ae42d0f2e2e3"
+    },
+    "zh-CN": {
+      "from": "26532990d2da",
+      "text": "038be7ac63e6"
+    }
+  },
   "factoryInbox:lifecycle.stopAgent": {
     "de": {
       "from": "300c88bb31db",
@@ -198967,6 +199069,40 @@
       "text": "5fc4861f9a02"
     }
   },
+  "factoryInbox:lifecycle.todoStale": {
+    "de": {
+      "from": "0a6215e3547a",
+      "text": "5f15818e00ae"
+    },
+    "es": {
+      "from": "0a6215e3547a",
+      "text": "3636629927e2"
+    },
+    "fr": {
+      "from": "0a6215e3547a",
+      "text": "26b78883d9eb"
+    },
+    "it": {
+      "from": "0a6215e3547a",
+      "text": "ae00c2bb22bb"
+    },
+    "ja": {
+      "from": "0a6215e3547a",
+      "text": "9324ba3fbdac"
+    },
+    "ko": {
+      "from": "0a6215e3547a",
+      "text": "45b0981b2187"
+    },
+    "pt-BR": {
+      "from": "0a6215e3547a",
+      "text": "9cf17ee023f2"
+    },
+    "zh-CN": {
+      "from": "0a6215e3547a",
+      "text": "8567550de5a7"
+    }
+  },
   "factoryInbox:lifecycle.undo": {
     "de": {
       "from": "a8283ade3185",
@@ -198999,6 +199135,40 @@
     "zh-CN": {
       "from": "a8283ade3185",
       "text": "926a50b98ece"
+    }
+  },
+  "factoryInbox:lifecycle.undoExpired": {
+    "de": {
+      "from": "9edf4cc8a609",
+      "text": "3c3b8bbd63f0"
+    },
+    "es": {
+      "from": "9edf4cc8a609",
+      "text": "ee0b44e303d7"
+    },
+    "fr": {
+      "from": "9edf4cc8a609",
+      "text": "4e997f9bb2a7"
+    },
+    "it": {
+      "from": "9edf4cc8a609",
+      "text": "aec8cc5b7007"
+    },
+    "ja": {
+      "from": "9edf4cc8a609",
+      "text": "2c92168112ea"
+    },
+    "ko": {
+      "from": "9edf4cc8a609",
+      "text": "6f99582d1d52"
+    },
+    "pt-BR": {
+      "from": "9edf4cc8a609",
+      "text": "d8700eeac399"
+    },
+    "zh-CN": {
+      "from": "9edf4cc8a609",
+      "text": "bec42ca8a6e3"
     }
   },
   "factoryInbox:lifecycle.unpushed": {
