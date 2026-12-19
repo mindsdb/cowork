@@ -316,5 +316,9 @@
   "deleteTasks": {
     "title": "{count, plural, other {#件のタスクを削除しますか？}}",
     "message": "会話履歴と各タスクのスクラッチパッドのセルが削除されます。元に戻すことはできません。"
+  },
+  "projects": {
+    "defaultSet": "新しいタスクは{name}で始まるようになりました。",
+    "defaultFailed": "このプロジェクトをデフォルトにできませんでした。"
   }
 }

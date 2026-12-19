@@ -386,7 +386,12 @@
         "password": "Protegido por senha",
         "shared": "Compartilhado"
       },
-      "restrictedDesc": "Compartilhado com equipes e pessoas escolhidas"
+      "restrictedDesc": "Compartilhado com equipes e pessoas escolhidas",
+      "accessTag": {
+        "sharedCount": "Compartilhado · {count}",
+        "defaultStaysPrivate": "Seu projeto padrão continua privado. Para compartilhá-lo, escolha outro padrão primeiro.",
+        "builtinStaysPrivate": "Seu projeto integrado é sempre privado. Para trabalhar com outras pessoas, crie um projeto e compartilhe-o."
+      }
     },
     "sharedResourceAccess": {
       "otherActor": "Outro membro",
@@ -396,7 +401,7 @@
       "shareLabel": "Permitir que outros dupliquem…",
       "everyoneLabel": "Todos neste stack",
       "sharedWithYouLabel": "Apps que você pode duplicar",
-      "copyGoesToGeneral": "Sua cópia vai para o seu projeto General.",
+      "copyGoesToBuiltin": "Sua cópia vai para {name}.",
       "from": "De {owner}",
       "fromForEveryone": "De {owner} · para todos",
       "duplicatedFrom": "Duplicado de {owner}",
@@ -1011,7 +1016,10 @@
     "moveTo": "Mover para {name}",
     "move": "Mover",
     "subtitleMany": "{count, plural, one {Mover # tarefa e seu trabalho} other {Mover # tarefas e seu trabalho}}",
-    "alreadyInMany": "Estas tarefas já estão em “{name}”."
+    "alreadyInMany": "Estas tarefas já estão em “{name}”.",
+    "revealsOrg": "Todos em {org} poderão ver esta tarefa e os arquivos dela.",
+    "revealsOrgGeneric": "Todos na sua organização poderão ver esta tarefa e os arquivos dela.",
+    "revealsSpecific": "As pessoas com quem este projeto é compartilhado poderão ver esta tarefa e os arquivos dela."
   },
   "projectsView": {
     "newProject": "Novo projeto",
@@ -1038,7 +1046,9 @@
       "delete": "Excluir…",
       "generalUndeletable": "O projeto General não pode ser excluído — é o espaço de trabalho de reserva para tarefas sem projeto.",
       "noDeletePermission": "Você não tem permissão para excluir este projeto.",
-      "ariaLabel": "Ações do projeto"
+      "ariaLabel": "Ações do projeto",
+      "makeDefault": "Usar como padrão para novas tarefas",
+      "personalUndeletable": "Seu projeto privado integrado não pode ser excluído."
     },
     "noRenamePermission": "Você não tem permissão para renomear este projeto.",
     "renameFailed": "Não foi possível renomear: {error}",
@@ -1057,7 +1067,9 @@
       "description": "Crie seu primeiro projeto para começar a agrupar conversas e resultados.",
       "action": "Criar seu primeiro projeto"
     },
-    "viewerCantRun": "Você pode ver este projeto. Somente o proprietário ou um editor pode iniciar tarefas aqui."
+    "viewerCantRun": "Você pode ver este projeto. Somente o proprietário ou um editor pode iniciar tarefas aqui.",
+    "defaultBadge": "Padrão",
+    "defaultBadgeHint": "Novas tarefas começam aqui quando você não escolhe um projeto."
   },
   "scheduleStarters": {
     "heading": "Comece com uma ideia",
@@ -1131,10 +1143,6 @@
       "label": "As conversas e os artefatos dessas pessoas",
       "giveBack": "Devolver a elas, no próprio projeto privado de cada uma",
       "delete": "Excluir com o projeto"
-    },
-    "notShareable": {
-      "label": "Não pode ser compartilhado",
-      "hint": "General é o seu espaço privado, então não pode ser compartilhado. Para trabalhar com outras pessoas, crie um projeto e compartilhe-o."
     }
   }
 }

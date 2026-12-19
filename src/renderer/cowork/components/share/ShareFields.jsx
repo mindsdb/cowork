@@ -99,7 +99,7 @@ function RoleControl({ kind, role, name, editable, onChange, disabled }) {
 
 /* A row's trash. With `lockReason` it can't remove (the save would be
    refused) and says why on hover and focus: aria-disabled rather than
-   disabled, so the hint still reaches it, as ProjectNotShareable does. */
+   disabled, so the hint still reaches it. */
 function RemoveButton({ name, onClick, disabled, lockReason = null }) {
   const { t } = useTranslation('library');
   return (
