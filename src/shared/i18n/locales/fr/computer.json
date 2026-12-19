@@ -80,6 +80,8 @@
     "stopControlsHelp": "Elles vous permettent d'arrêter {agent} en appuyant deux fois sur Échap, ou en utilisant vous-même la souris ou le clavier. Tant qu'elles ne sont pas prêtes, {agent} n'agit pas.",
     "ready": "Prêt",
     "notReady": "Pas prêt",
+    "checking": "Vérification…",
+    "checkAgain": "Vérifier à nouveau",
     "agentUnsupported": "L'agent de cette version de Cowork ne peut pas encore contrôler votre Mac. Mettez Cowork à jour pour l'utiliser.",
     "orgDisabled": "Votre organisation a désactivé le contrôle de l'ordinateur.",
     "unavailable": "Le contrôle de l'ordinateur n'est pas disponible pour le moment.",

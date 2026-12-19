@@ -80,6 +80,8 @@
     "stopControlsHelp": "Te permiten detener a {agent} pulsando Esc dos veces o usando tú el mouse o el teclado. Hasta que estén listos, {agent} no actúa.",
     "ready": "Listo",
     "notReady": "No listo",
+    "checking": "Comprobando…",
+    "checkAgain": "Comprobar de nuevo",
     "agentUnsupported": "El agente de esta versión de Cowork aún no puede controlar tu Mac. Actualiza Cowork para usarlo.",
     "orgDisabled": "Tu organización desactivó el control de la computadora.",
     "unavailable": "El control de la computadora no está disponible en este momento.",

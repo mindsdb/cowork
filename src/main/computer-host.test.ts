@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComputerHost, readComputerSwitch, toAccelerator, TURN_IDLE_MS } from './computer-host';
+import { ComputerHost, readComputerSwitch, toAccelerator, TURN_IDLE_MS, type ComputerHostDeps } from './computer-host';
 import { COMPUTER_REGISTRATION_PATH, COMPUTER_STATUS_PATH } from '../shared/computer-contract';
 import type { ComputerWidgetWindow } from './computer-widget-window';
 import type { ComputerTray } from './computer-tray';
@@ -57,7 +57,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function host(switchBody: unknown = { enabled: true, reason: 'not_registered' }, lastInjection = { at: 0, acting: false }) {
+function host(switchBody: unknown = { enabled: true, reason: 'not_registered' }, lastInjection = { at: 0, acting: false }, extra: Partial<ComputerHostDeps> = {}) {
   const { spawn, spawned } = fakeHelperSpawner((method) => {
     if (method === 'set_shortcut') return { registered: true, via: 'hotkey' };
     if (method === 'last_injection') return lastInjection;
@@ -94,6 +94,7 @@ function host(switchBody: unknown = { enabled: true, reason: 'not_registered' },
     unregisterShortcut: vi.fn(),
     showSettings: vi.fn(),
     buildMenu: vi.fn((template) => template as never),
+    ...extra,
   });
   return { h, spawned, calls, widget, tray, mainWin, fetch, setSwitch: (next: unknown) => { body = next; } };
 }
@@ -136,6 +137,31 @@ describe('turning the feature on and off', () => {
     await h.serverStarted();
     expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2);
     await h.stop();
+  });
+
+  it("shows granted permissions before Save: main's own reading until the helper reports (owner retest)", async () => {
+    const granted = { screen: true, accessibility: true };
+    const { h, spawned, setSwitch } = host({ enabled: false, reason: 'disabled' }, undefined, {
+      screenGranted: () => granted.screen, accessibilityGranted: () => granted.accessibility,
+    });
+    await h.serverStarted();
+    // Off, no helper: what macOS says of the app, live, and the stop controls it would have.
+    expect(spawned).toHaveLength(0);
+    expect(h.status()).toMatchObject({ permissions: { screen: true, accessibility: true, microphone: true }, stopControls: true });
+    granted.accessibility = false;
+    expect(h.status()).toMatchObject({ permissions: { accessibility: false }, stopControls: false });
+    // On, the helper ready: its own report wins.
+    granted.accessibility = true;
+    setSwitch({ enabled: true, reason: 'not_registered' });
+    await h.refresh();
+    spawned[0].emit({ event: 'ready', permissions: { screen: false, accessibility: true }, stop_controls: false });
+    expect(h.status()).toMatchObject({ permissions: { screen: false, accessibility: true }, stopControls: false });
+  });
+
+  it("without main's reading, Settings shows what the helper last said", async () => {
+    const { h } = host({ enabled: false, reason: 'disabled' });
+    await h.serverStarted();
+    expect(h.status()).toMatchObject({ permissions: { screen: false, accessibility: false }, stopControls: false });
   });
 
   it('stays off with the switch off, and under zero data retention', async () => {

@@ -110,6 +110,10 @@ export interface ComputerHostDeps extends RegistrationDeps {
   spawn(file: string, args: string[]): ChildProcess;
   ownerPids(): number[];
   microphoneGranted(): boolean;
+  /** What macOS says of this app's Screen Recording and Accessibility, read in main: the
+      helper runs as the app, so these are its answers too, before it ever starts. */
+  screenGranted?(): boolean;
+  accessibilityGranted?(): boolean;
   askMicrophone(): Promise<boolean>;
   openExternal(url: string): Promise<void> | void;
   /** Where the desktop's own settings for the feature live (the talk shortcut). */
@@ -323,6 +327,35 @@ export class ComputerHost {
     return { ...this.permissionsSeen, microphone: this.deps.microphoneGranted() };
   }
 
+  /* Whether the running helper has reported its permissions; until then, main's own reading stands in. */
+  private helperReports(): boolean {
+    return this.enabled && this.helper.state === 'ready';
+  }
+
+  /** The permissions Settings shows: the helper's once it runs, else main's own reading, so
+      granted permissions show as granted the moment the switch is on, before Save. */
+  private shownPermissions(): ComputerPermissions {
+    if (this.helperReports()) return this.permissions();
+    return {
+      screen: this.deps.screenGranted?.() ?? this.permissionsSeen.screen,
+      accessibility: this.deps.accessibilityGranted?.() ?? this.permissionsSeen.accessibility,
+      microphone: this.deps.microphoneGranted(),
+    };
+  }
+
+  /** The stop controls Settings shows: the helper's tap once it runs; before, whether it could
+      run (the tap needs Accessibility, or Input Monitoring which only the helper can read). */
+  private shownStopControls(): boolean {
+    if (this.helperReports()) return this.stopControls;
+    return this.shownPermissions().accessibility;
+  }
+
+  /** Settings' re-check: the running helper is asked at once; main's own reading is live. */
+  private recheck(): ComputerStatus {
+    void this.pollHelper();
+    return this.status();
+  }
+
   private async register(): Promise<void> {
     if (!this.enabled || !this.bridge) return;
     const body: ComputerRegistrationBody = {
@@ -369,12 +402,12 @@ export class ComputerHost {
       supported,
       enabled: this.enabled,
       helper,
-      permissions: this.permissions(),
+      permissions: this.shownPermissions(),
       shortcut: this.shortcut,
       talk: this.enabled ? this.talkVia : 'none',
       registered: this.registered,
       reason: this.serverReason,
-      stopControls: this.enabled && this.stopControls,
+      stopControls: this.shownStopControls(),
       widgetShown: this.enabled && !this.widgetHidden,
     };
   }
@@ -791,7 +824,7 @@ export class ComputerHost {
         return run(...args);
       });
     };
-    settings(IPC.COMPUTER_STATUS_GET, () => this.status());
+    settings(IPC.COMPUTER_STATUS_GET, () => this.recheck());
     settings(IPC.COMPUTER_REFRESH, () => this.refresh().then(() => this.status()));
     settings(IPC.COMPUTER_SET_SHORTCUT, (value) => this.setShortcut(value));
     settings(IPC.COMPUTER_OPEN_PRIVACY, (pane) => this.openPrivacy(pane as PrivacyPane));

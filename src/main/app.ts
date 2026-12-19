@@ -248,6 +248,8 @@ const computerControl: ComputerHost = new ComputerHost({
   authHeader,
   fetch: (input, init) => fetch(input, init),
   microphoneGranted: () => systemPreferences.getMediaAccessStatus('microphone') === 'granted',
+  screenGranted: () => systemPreferences.getMediaAccessStatus('screen') === 'granted',
+  accessibilityGranted: () => systemPreferences.isTrustedAccessibilityClient(false),
   askMicrophone: () => systemPreferences.askForMediaAccess('microphone'),
   openExternal: (url) => shell.openExternal(url),
   settingsFile: () => path.join(app.getPath('userData'), 'computer-control.json'),

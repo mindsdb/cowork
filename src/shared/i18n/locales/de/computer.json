@@ -80,6 +80,8 @@
     "stopControlsHelp": "Damit können Sie {agent} mit zweimal Esc stoppen oder indem Sie selbst Maus oder Tastatur benutzen. Solange sie nicht bereit ist, handelt {agent} nicht.",
     "ready": "Bereit",
     "notReady": "Nicht bereit",
+    "checking": "Wird geprüft…",
+    "checkAgain": "Erneut prüfen",
     "agentUnsupported": "Der Agent in dieser Cowork-Version kann Ihren Mac noch nicht steuern. Aktualisieren Sie Cowork, um dies zu nutzen.",
     "orgDisabled": "Ihre Organisation hat die Computersteuerung ausgeschaltet.",
     "unavailable": "Die Computersteuerung ist gerade nicht verfügbar.",

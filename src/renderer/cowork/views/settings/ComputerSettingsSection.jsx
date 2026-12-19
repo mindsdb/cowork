@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Section, SettingsGroup } from './settingsLayout';
 import { Switch } from '../../components/ui/Switch';
 import Select from '../../components/ui/Select';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
+import Spinner from '../../components/ui/Spinner';
+import Ico from '../../components/Icons';
 import { fetchComputerStatus } from '../../api';
 import { host } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
@@ -25,7 +27,11 @@ import { ASK_CATEGORIES } from '../../../../shared/voice-risky-actions';
 
    With it on: a row for each macOS permission (Screen Recording,
    Accessibility, Microphone) with its state and a link to its pane in System
-   Settings, the note that macOS may want the app reopened after Screen
+   Settings. The state is read the moment the switch turns on, before Save
+   (main reads macOS's answer itself until the helper runs), shows "Checking…"
+   until then, never a yellow flash, and is read again when the window comes
+   back (from System Settings), every 2 s while a row isn't ready, and on the
+   row's own "Check again". Then the note that macOS may want the app reopened after Screen
    Recording, and the hold-to-talk shortcut. Voice runs only where the voice
    call does (MindsHub as the model provider, not under ZDR); elsewhere one
    line says typing still works.
@@ -57,10 +63,44 @@ export function shortcutLabel(shortcut) {
 }
 
 const PERMISSIONS = ['screen', 'accessibility', 'microphone'];
+/** How often a row that isn't ready is read again while the section shows. */
+export const RECHECK_MS = 2_000;
+/* A re-check's spinner shows at least this long, so a quick answer still reads as checked. */
+const RECHECK_SPIN_MS = 600;
+
+/** Whether every row is ready: each permission the OS asks for (a status's `asks`, else a Mac's
+    three), and the stop controls. Unknown (not read yet) is not. */
+export function allReady(status) {
+  const asks = Array.isArray(status?.asks) ? status.asks : PERMISSIONS;
+  return !!status && asks.every((kind) => status.permissions?.[kind] === true) && status.stopControls === true;
+}
 
 /* The server's reasons this build knows. Any other one keeps the switch off
    and locked with one general line, as main keeps the feature off for it. */
 const KNOWN_REASONS = new Set([null, undefined, 'not_desktop', 'not_registered', 'disabled', 'zdr_restricted', 'agent_unsupported', 'org_disabled']);
+
+/* One row's state: "Checking…" (neutral) until the first read, then allowed
+   (green) or not (yellow, with a small "Check again" that reads every row). */
+function PermissionState({ pending, ok, okLabel, notLabel, rechecking, onCheckAgain }) {
+  const { t } = useTranslation('computer');
+  if (pending) return <Badge variant="default" size="xs">{t('settings.checking')}</Badge>;
+  if (ok) return <Badge variant="success" size="xs">{okLabel}</Badge>;
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Badge variant="warning" size="xs">{notLabel}</Badge>
+      <button
+        type="button"
+        className="inline-flex h-5 w-5 items-center justify-center rounded text-ink-3 hover:text-ink disabled:opacity-60"
+        onClick={onCheckAgain}
+        disabled={rechecking}
+        aria-label={t('settings.checkAgain')}
+        title={t('settings.checkAgain')}
+      >
+        {rechecking ? <Spinner aria-hidden="true" /> : Ico.refresh(12)}
+      </button>
+    </span>
+  );
+}
 
 /** An unpackaged run on macOS without the helper: how to build it, in place of the section. */
 export function ComputerHelperNotBuilt() {
@@ -76,7 +116,15 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
   const { t } = useTranslation('computer');
   const [status, setStatus] = useState(null);
   const [server, setServer] = useState(null);
+  const [rechecking, setRechecking] = useState(false);
   const askBefore = useAskBefore();
+
+  // This Mac's permissions, read again (main answers from macOS, or from the running helper).
+  const readDesktop = useCallback(async () => {
+    const desktop = await host.computerControl.getStatus().catch(() => null);
+    if (desktop) setStatus(desktop);
+    return desktop;
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -100,6 +148,28 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
   const unknownReason = server !== null && !KNOWN_REASONS.has(server.reason);
   const locked = zdr || unknownReason || server?.reason === 'agent_unsupported' || server?.reason === 'org_disabled';
   const on = !locked && settings.computerControlEnabled === true;
+  const ready = allReady(status);
+
+  // While a row isn't ready and the section shows: read again every 2 s, until all are (or it closes).
+  useEffect(() => {
+    if (!on || ready) return undefined;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'hidden') void readDesktop();
+    }, RECHECK_MS);
+    return () => clearInterval(timer);
+  }, [on, ready, readDesktop]);
+
+  const turn = (value) => {
+    setSetting('computerControlEnabled', value);
+    // Read at once, not after Save: permissions already allowed show as allowed.
+    if (value) void readDesktop();
+  };
+
+  const checkAgain = async () => {
+    setRechecking(true);
+    await Promise.all([readDesktop(), new Promise((resolve) => { setTimeout(resolve, RECHECK_SPIN_MS); })]);
+    setRechecking(false);
+  };
   const shortcut = status?.shortcut || TALK_SHORTCUT_CHOICES[0];
   // Voice is the server's word alone (/computer/status voice_available).
   const voiceAvailable = server?.voice_available === true;
@@ -146,7 +216,7 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
         <Switch
           checked={on}
           disabled={locked}
-          onCheckedChange={(value) => setSetting('computerControlEnabled', value)}
+          onCheckedChange={turn}
           aria-label={t('settings.switchTitle')}
         />
       </Section>
@@ -170,8 +240,15 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
             return (
               <Section key={kind} title={t(`settings.permission.${kind}`)} subtitle={t(`settings.permission.${kind}Help`)}>
                 <span className="inline-flex items-center gap-2">
-                  <Badge variant={granted ? 'success' : 'warning'} size="xs">{granted ? t('settings.granted') : t('settings.notGranted')}</Badge>
-                  <Button size="sm" variant="subtle" onClick={() => void openPane(kind)}>{t('settings.openSystemSettings')}</Button>
+                  <PermissionState
+                    pending={status === null}
+                    ok={granted}
+                    okLabel={t('settings.granted')}
+                    notLabel={t('settings.notGranted')}
+                    rechecking={rechecking}
+                    onCheckAgain={() => void checkAgain()}
+                  />
+                  {status !== null && !granted && <Button size="sm" variant="subtle" onClick={() => void openPane(kind)}>{t('settings.openSystemSettings')}</Button>}
                 </span>
               </Section>
             );
@@ -179,8 +256,15 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
           {/* Esc twice and taking over need the helper's input tap; without it the agent doesn't act. */}
           <Section title={t('settings.stopControls')} subtitle={t('settings.stopControlsHelp', { agent: agentLabel })}>
             <span className="inline-flex items-center gap-2">
-              <Badge variant={status?.stopControls ? 'success' : 'warning'} size="xs">{status?.stopControls ? t('settings.ready') : t('settings.notReady')}</Badge>
-              {!status?.stopControls && (
+              <PermissionState
+                pending={status === null}
+                ok={status?.stopControls === true}
+                okLabel={t('settings.ready')}
+                notLabel={t('settings.notReady')}
+                rechecking={rechecking}
+                onCheckAgain={() => void checkAgain()}
+              />
+              {status !== null && !status.stopControls && (
                 <Button size="sm" variant="subtle" onClick={() => void openPane('input')}>{t('settings.openSystemSettings')}</Button>
               )}
             </span>
