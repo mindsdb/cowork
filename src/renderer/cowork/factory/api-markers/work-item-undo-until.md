@@ -1,0 +1,1 @@
+A close, drop or mark done that offers Undo answers `undo_until`, the time its Undo stops keeping the work item's folders, and the window closes the Undo toast a second before it, so an Undo the toast offers always finds every folder.

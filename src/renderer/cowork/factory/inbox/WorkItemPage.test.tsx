@@ -970,7 +970,7 @@ describe('a reminded work item page', () => {
     const latest = [entry()];
     render(<ToastProvider><FactoryWorkItemActions>
       <WorkItemPage entry={latest[0]} titleOf={() => undefined} models={undefined} />
-      <WorkItemRemindHost inbox={{ latest, applyUpdates: vi.fn(), markAsksSeen: vi.fn(), load: { retry: vi.fn() } }} />
+      <WorkItemRemindHost inbox={{ latest, applyUpdates: vi.fn(), markAsksSeen: vi.fn(), load: { retry: vi.fn(), snapshot: null } }} />
     </FactoryWorkItemActions></ToastProvider>);
     const snoozes = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/snooze'));
     await userEvent.click(screen.getByRole('button', { name: 'Remind me later (Z)' }));

@@ -17,7 +17,8 @@ import { useFactorySignedOut } from '../account/useFactoryAccount';
 import type { WorkItemFrameCounter } from '../asks/workItemChanges';
 import type { WorkItem } from '../workItems';
 import {
-  agentPageAsks, buildEntries, countRequestUpdates, isOpenSlotChange, withReadParts, countUpdates, withLatestProgress, type InboxAgent, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
+  agentPageAsks, buildEntries, countRequestUpdates, heldStops, isOpenSlotChange, withReadParts, countUpdates, withLatestProgress, type InboxAgent, type InboxEntry, type InboxSnapshot,
+  type WorkItemsTab,
 } from './inboxModel';
 import { matchesNotificationOpening } from './NotificationAsk';
 import { useBelowFoldAsks } from './useBelowFoldAsks';
@@ -205,6 +206,9 @@ export interface FactoryInbox {
      New at once, and the next snapshot confirms it. The workspace calls it on
      every open of the work item's page (useFactoryWindow). */
   markRead: (workItemId: string) => void;
+  /* The moves and Stops the window shows, for a view that builds its own
+     entries from `load.snapshot`, such as the Agents list (movedEntries). */
+  pendingMoves: PendingMoveView;
   /* Shows each work item in `moves` in its new state at once, in the side
      bar, every list and its page, until clearMoves drops the move
      (WorkItemLifecycleHost). The agent launches `stopping` names (stopKey)
@@ -232,10 +236,12 @@ function withReads(snapshot: InboxSnapshot, reads: ReadonlyMap<string, number>):
 /* The fields a Close, Drop, Mark done, Undo or Reopen that the window asked
    for gives a work item, as `_commit` in cowork-server's
    cowork/factory/work_item_lifecycle.py sets them: Close sets closed_reason
-   to "done", Drop to "dropped", and a reopen clears it. Of the item's own
-   fields, its state and its type decide its group (buildEntries), and no
-   move changes its type. */
-export type PendingMove = Pick<WorkItem, 'state' | 'closed_reason'>;
+   to "done", Drop sets it to "dropped" and keeps the open state the item
+   leaves in dropped_from, and a reopen clears both. updated_at is the
+   click's time, which a done or dropped row shows as its day. Of the item's
+   own fields, its state and its type decide its group (buildEntries), and
+   no move changes its type. */
+export type PendingMove = Required<Pick<WorkItem, 'state' | 'closed_reason' | 'dropped_from' | 'updated_at'>>;
 /* The pending moves by work item id. */
 export type PendingMoves = ReadonlyMap<string, PendingMove>;
 const NO_MOVES: PendingMoves = new Map();
@@ -246,17 +252,29 @@ export function withMoves(snapshot: InboxSnapshot, moves: PendingMoves): InboxSn
   return {
     ...snapshot, work_items: snapshot.work_items.map(item => {
       const move = moves.get(item.id);
-      return move ? { ...item, state: move.state, closed_reason: move.closed_reason } : item;
+      return move ? { ...item, ...move } : item;
     }),
   };
 }
 
 const NO_STOPS: ReadonlySet<string> = new Set();
 
-export interface PendingMoveLayer {
+/* The moves and Stops the window shows over the snapshot. */
+export interface PendingMoveView {
   moves: PendingMoves;
-  /* The agent launches whose Stop the window asked for (stopKey). */
+  /* The agent launches whose Stop the window asked for and that still hold
+     (heldStops), by stopKey. */
   stopping: ReadonlySet<string>;
+}
+
+/* The entries of `snapshot` with the window's moves and Stops laid over it,
+   as the side bar, every list, the work item's page and the Agents list show
+   them. */
+export function movedEntries(snapshot: InboxSnapshot, pending: PendingMoveView, now: number): InboxEntry[] {
+  return buildEntries(withMoves(snapshot, pending.moves), now, pending.stopping);
+}
+
+export interface PendingMoveLayer extends PendingMoveView {
   moveItems: FactoryInbox['moveItems'];
   clearMoves: FactoryInbox['clearMoves'];
 }
@@ -268,16 +286,24 @@ interface PendingLayer {
   stopping: ReadonlySet<string>;
 }
 
-/* The window's pending moves, kept for one store and epoch as the reads are:
-   a restore can bring a work item back in another state. A clear drops only
-   the very move it names, so a request that ends never drops the move of a
-   later request on the same work item. A Stop names one launch, so it stays
-   until the store or epoch changes: the stopped launch never runs again. */
-export function usePendingMoves(store: object, epoch: number | undefined): PendingMoveLayer {
+/* The window's pending moves over `snapshot`, the store's latest, kept for
+   one store and epoch as the reads are: a restore can bring a work item back
+   in another state. A clear drops only the very move it names, so a request
+   that ends never drops the move of a later request on the same work item.
+   A Stop names one launch, so it stays until the store or epoch changes, or
+   until the snapshot says it no longer holds (heldStops): a launch that
+   ended never runs again. */
+export function usePendingMoves(store: object, snapshot: InboxSnapshot | null): PendingMoveLayer {
+  const epoch = snapshot?.epoch;
   const [layer, setLayer] = useState<PendingLayer | null>(null);
   const current = layer?.store === store && layer.epoch === epoch ? layer : null;
   const moves = current?.moves ?? NO_MOVES;
-  const stopping = current?.stopping ?? NO_STOPS;
+  const asked = current?.stopping ?? NO_STOPS;
+  const stopping = useMemo(() => (snapshot && asked.size ? heldStops(snapshot, asked, moves) : asked),
+    [snapshot, moves, asked]);
+  /* A Stop that no longer holds goes for good, so a later close of its work
+     item counts its launch as running again unless that close stops it too. */
+  if (current && stopping !== asked) setLayer({ ...current, stopping });
   const moveItems = useCallback((next: PendingMoves, stops: readonly string[] = []) => {
     if (epoch === undefined || (!next.size && !stops.length)) return;
     setLayer(previous => {
@@ -446,14 +472,15 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   const readsRef = useRef(reads);
   useLayoutEffect(() => { readsRef.current = reads; }, [reads]);
   /* The moves this window asked for, over the latest snapshot and the held one alike. */
-  const { moves, stopping, moveItems, clearMoves } = usePendingMoves(store, epoch);
+  const { moves, stopping, moveItems, clearMoves } = usePendingMoves(store, latestSnapshot);
+  const pendingMoves: PendingMoveView = useMemo(() => ({ moves, stopping }), [moves, stopping]);
   /* The time a reminder counts against: it moves when the nearest reminder comes due. */
   const [clock, setClock] = useState(() => Date.now());
-  const latest = useMemo(() => (latestSnapshot ? buildEntries(withMoves(withReads(latestSnapshot, reads), moves), clock, stopping) : []),
-    [latestSnapshot, reads, moves, stopping, clock]);
+  const latest = useMemo(() => (latestSnapshot ? movedEntries(withReads(latestSnapshot, reads), pendingMoves, clock) : []),
+    [latestSnapshot, reads, pendingMoves, clock]);
   const { newAskCount, markAsksSeen } = useBelowFoldAsks(storeKey, latestSnapshot?.epoch, latest);
-  const shown = useMemo(() => (held ? withLatestProgress(buildEntries(withMoves(withReads(held, reads), moves), clock, stopping), latest) : latest),
-    [held, reads, moves, stopping, clock, latest]);
+  const shown = useMemo(() => (held ? withLatestProgress(movedEntries(withReads(held, reads), pendingMoves, clock), latest) : latest),
+    [held, reads, pendingMoves, clock, latest]);
   const retryRef = useRef(retry);
   useLayoutEffect(() => { retryRef.current = retry; }, [retry]);
   /* A reminder that comes due brings its work item back into the side bar
@@ -563,7 +590,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   return {
     load, asks, answer, autoStarts, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest,
     listSnapshot: held ?? latestSnapshot, listRestored, pendingUpdates, applyUpdates, holdHandlers, releaseList, view, showList, showTab, showItem, markRead,
-    moveItems, clearMoves, windowAsks,
+    pendingMoves, moveItems, clearMoves, windowAsks,
   };
 }
 

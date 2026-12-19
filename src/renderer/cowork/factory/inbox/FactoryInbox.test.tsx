@@ -557,7 +557,7 @@ describe('the side bar', () => {
       if (url.endsWith(`/factory/work-items/${workItemUuid(1)}/done`) && init?.method === 'POST') {
         return json({ kind: 'transition', closed: false, dropped: false, needs_confirm: true, results: [],
           open_asks: [{ work_item_id: workItemUuid(1), ask_id: 'signoff', summary: 'Review the parser change.' }], running_agents: [],
-          uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'confirm-1', undo_token: null });
+          uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'confirm-1', undo_token: null, undo_until: null });
       }
       return original(url, init);
     });
