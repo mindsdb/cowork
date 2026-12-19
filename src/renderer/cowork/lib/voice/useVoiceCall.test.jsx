@@ -111,6 +111,14 @@ describe('a voice call', () => {
     expect(greet.content).toMatch(/short hi/);
   });
 
+  it("starts knowing what the computer did on earlier calls, and still says hi (ENG-5770 owner retest)", async () => {
+    await started({ onAsk: vi.fn(), context: () => '', recap: () => 'Earlier on this computer, on a past call: "fill the form" in Google Chrome (done).' });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    expect(peer.channel.sent[0]).toMatchObject({ type: 'session.thinking.append', content: expect.stringContaining('Earlier on this computer') });
+    expect(peer.channel.sent[1]).toMatchObject({ type: 'session.instructions.append' });
+    expect(peer.channel.sent[1].content).toMatch(/short hi/);
+  });
+
   it('starts in the voice asked for, and a switch hangs up at once and starts again in the new one', async () => {
     const hook = renderHook(() => useVoiceCall({ onAsk: vi.fn(), context: () => '' }));
     await act(() => hook.result.current.start({ voice: 'willow' }));

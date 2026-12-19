@@ -123,7 +123,9 @@
     "press_key": "Preme {target}",
     "plan": "Pianifica con {agent}",
     "help": "Chiede a {agent}",
-    "look": "Guarda il tuo schermo"
+    "look": "Guarda il tuo schermo",
+    "read_from": "Lettura di {target}…",
+    "fill": "Compilazione del modulo in {target}…"
   },
   "call": {
     "controls": "Controlli della chiamata",

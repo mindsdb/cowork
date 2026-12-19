@@ -29,7 +29,7 @@ const STATES = {
     { kind: 'confirm', confirm: { id: 'c1', summary: 'Send the form?', detail: 'Contact us · Acme', countdownS: 20, at: null } },
   ],
   help: [{ kind: 'call', call: call({ task: task({ status: 'waiting_help', note: 'I can\'t find the email field in Chrome. Can you point me to it?' }) }) }],
-  error: [{ kind: 'turn', event: { type: 'failed', message: 'Turn on Accessibility for MindsHub Cowork in System Settings.' } }],
+  error: [{ kind: 'turn', event: { type: 'failed', message: 'Turn on Accessibility for this app in System Settings, then ask again.' } }],
   done: [{ kind: 'call', call: call({ task: task({ status: 'done', note: 'Filled the form in Chrome.' }) }) }],
   typing: [{ kind: 'type' }],
 };

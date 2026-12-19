@@ -123,7 +123,9 @@
     "press_key": "Appuie sur {target}",
     "plan": "Planifie avec {agent}",
     "help": "Demande à {agent}",
-    "look": "Regarde votre écran"
+    "look": "Regarde votre écran",
+    "read_from": "Lecture de {target}…",
+    "fill": "Remplissage du formulaire dans {target}…"
   },
   "call": {
     "controls": "Commandes de l'appel",

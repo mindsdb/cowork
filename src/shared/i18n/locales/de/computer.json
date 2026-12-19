@@ -123,7 +123,9 @@
     "press_key": "Drückt {target}",
     "plan": "Plant mit {agent}",
     "help": "Fragt {agent}",
-    "look": "Schaut auf deinen Bildschirm"
+    "look": "Schaut auf deinen Bildschirm",
+    "read_from": "Lese {target} …",
+    "fill": "Fülle das Formular in {target} aus …"
   },
   "call": {
     "controls": "Anrufsteuerung",

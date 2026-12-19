@@ -33,7 +33,8 @@ import { ComputerError } from '../shared/computer-contract';
 import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
 import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
-import { tabsSummary, type BrowserTabs } from './browser-tabs';
+import { isBrowserApp, tabsSummary, type BrowserTabs } from './browser-tabs';
+import type { ResultStore } from './computer-results';
 import { lookTarget, ownWindowShows, screenLayout, withOwnName, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
@@ -141,6 +142,11 @@ export interface NavDeps {
   ownWindow?: () => { title: string; capture: () => Promise<{ jpeg: Buffer; width: number; height: number } | null> } | null;
   /** A browser's tabs (browser-tabs.ts on a Mac, browser-tabs-win32.ts on Windows), where the OS lists them. */
   tabs?: BrowserTabs | null;
+  /** The default web browser's name (Electron's app.getApplicationNameForProtocol), '' when unknown. */
+  defaultBrowser?: () => string;
+  /** What the call's computer tasks did lately, kept across calls (computer-results.ts), and whose they are. */
+  results?: ResultStore | null;
+  account?: () => string;
 }
 
 export const needsAccessibility = (appName: string) => `I need permission to use other apps for you. Tell the person: open System Settings, then Privacy & Security, then Accessibility, turn on ${appName}, and ask again. I've opened that page for them.`;
@@ -719,6 +725,44 @@ export function createComputerNav(deps: NavDeps) {
     try { return resolveApp(name, await deps.apps.list(), deps.appMatch); } catch { return { none: true }; }
   }
 
+  /* "The browser" (ENG-5770 owner retest): the one in front or nearest the
+     front, else one that runs, else the default one, as an installed app. */
+  async function browser(): Promise<ReturnType<typeof resolveApp> | { error: string }> {
+    const computer = deps.supported() ? deps.computer() : null;
+    const seen = computer ? await layoutOf(computer) : null;
+    const named = [
+      seen?.layout.front?.app,
+      ...(seen?.layout.visible ?? []).map((w) => w.app),
+      ...(seen?.read.windows ?? []).map((w) => w.app),
+    ].find((app): app is string => typeof app === 'string' && isBrowserApp(app));
+    const pick = named || String(deps.defaultBrowser?.() || '').replace(/\.app$/i, '');
+    if (!pick) return { none: true };
+    const found = await resolve(pick);
+    // No app list here: the name as the windows give it.
+    return 'error' in found ? { app: { name: pick, bundle: '' } } : found;
+  }
+
+  /* The app in front, by name, and whether it is this one: for a task that
+     follows the person to the app they brought up. No permission asked. */
+  async function front(): Promise<{ app: string; own: boolean } | { error: string }> {
+    if (!deps.supported()) return notHere;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    const seen = await layoutOf(computer);
+    const app = seen?.layout.front;
+    return app ? { app: app.app, own: app.own } : { error: 'Nothing is in front.' };
+  }
+
+  /* The call's finished computer tasks, kept for 30 minutes across calls,
+     the signed-in account's only (computer-results.ts). */
+  const account = () => { try { return deps.account?.() || ''; } catch { return ''; } };
+  function rememberResult(result: unknown): { ok: boolean } {
+    return { ok: Boolean(deps.results?.remember(account(), result)) };
+  }
+  function recentResults(): { results: ReturnType<ResultStore['recent']> } {
+    return { results: deps.results?.recent(account()) ?? [] };
+  }
+
   const askBefore = (): AskBefore => deps.askBefore?.() ?? ASK_BEFORE_DEFAULTS;
   function setAskBefore(ask: AskBefore): AskBefore {
     deps.saveAskBefore?.(ask);
@@ -762,7 +806,7 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
-  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, devLog, tabs };
+  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, rememberResult, recentResults, devLog, tabs };
 }
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
@@ -810,6 +854,10 @@ export function registerComputerNav(
     if (op === 'turn_debug') return nav.devLog('turn', given.turn);
     if (op === 'speech_debug') return nav.devLog('speech', given.speech);
     if (op === 'resolve_app') return nav.resolve(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
+    if (op === 'resolve_browser') return nav.browser();
+    if (op === 'front_app') return nav.front();
+    if (op === 'remember_result') return nav.rememberResult(given.result);
+    if (op === 'recent_results') return nav.recentResults();
     return { error: `There is no operation ${String(op)}.` };
   });
 }

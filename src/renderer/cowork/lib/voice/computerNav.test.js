@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  APP_POLL_MS, APP_READY_MS, CONFIRM_TIMEOUT_S, MAX_NONE, MAX_STEPS, READS, STEP_FORMAT, TAB_BROWSER, confirmQuestion, confirmStep, itemFor, needsConfirmation,
-  readResult, readText, recordedObserve, runComputerTask, stepState, stepTabs, tabAsked, withText,
+  APP_POLL_MS, APP_READY_MS, CONFIRM_TIMEOUT_S, MAX_NONE, MAX_STEPS, READS, STEP_FORMAT, TAB_BROWSER, confirmQuestion, confirmStep, foundInputs, itemFor, missingQuestion, needsConfirmation,
+  objectiveNames, readLines, readResult, readText, recordedObserve, runComputerTask, stepState, stepTabs, tabAsked, withText,
 } from './computerNav';
 import { createTaskState } from './taskState';
+import { routeIntent } from './intent';
+import TERMINAL_OBSERVE from '../../../../main/__fixtures__/computer-contract/observe-terminal.json';
 
 // The helper's element table, as main's observe answers it.
 const TABLE = [
@@ -890,5 +892,161 @@ describe('go to a place through the quick switcher (owner retest)', () => {
     const final = await runComputerTask(goTo('Go to the channel in channel and read the latest messages'), { nav, decide, wait: async () => {} });
     expect(decide).toHaveBeenCalledTimes(1);
     expect(final.status).toBe('done');
+  });
+});
+
+
+describe('look, then act (ENG-5770 owner retest)', () => {
+  // Terminal, as the helper reads it (contract v1.7's fixture: its output's last lines first, a key already masked).
+  const terminal = { observation: TERMINAL_OBSERVE, window_title: 'demo — zsh', read_ms: 30 };
+  // scripts/voice-eval/web/contact.html in Chrome, as the helper reads it.
+  const CONTACT = [
+    { n: 1, role: 'textfield', name: 'Your name', value: '', enabled: true, focused: false, path: 'Contact us', x: 100, y: 100 },
+    { n: 2, role: 'textfield', name: 'Email', value: '', enabled: true, focused: false, path: 'Contact us', x: 100, y: 140 },
+    { n: 3, role: 'popupbutton', name: 'Topic', value: 'Billing', enabled: true, focused: false, path: 'Contact us', x: 100, y: 180 },
+    { n: 4, role: 'textarea', name: 'Message', value: '', enabled: true, focused: false, path: 'Contact us', x: 100, y: 220 },
+    { n: 5, role: 'checkbox', name: 'Send me a copy', value: '0', enabled: true, focused: false, path: 'Contact us', x: 100, y: 300 },
+    { n: 6, role: 'button', name: 'Send message', value: '', enabled: true, focused: false, path: 'Contact us', x: 100, y: 340 },
+    { n: 7, role: 'button', name: 'Clear', value: '', enabled: true, focused: false, path: 'Contact us', x: 200, y: 340 },
+  ];
+  const APPS = { Terminal: { name: 'Terminal', bundle: 'com.apple.Terminal' }, Chrome: { name: 'Google Chrome', bundle: 'com.google.Chrome' }, 'Google Chrome': { name: 'Google Chrome', bundle: 'com.google.Chrome' } };
+  const resolveApp = vi.fn(async (name) => (APPS[name] ? { app: APPS[name] } : { none: true }));
+  const contactAct = (name, args) => {
+    const n = Number(/^c(\d+)$/.exec(String(args.target || ''))?.[1]);
+    if (name === 'click') return { frame_seq: 7, table_id: 'c7', commands: [{ op: 'el_press', n }] };
+    return { frame_seq: 7, table_id: 'c7', commands: [{ op: 'el_type', n, input: args.input }] };
+  };
+  const step = (name, args) => ({ tool_calls: [{ id: 's', name, arguments: args, p: 0.95 }], model: 'jev', ms: 200, act: contactAct(name, args) });
+
+  /* The person's two apps: what is typed into the form shows in its next read. Terminal stays in front until Chrome is brought up. */
+  function desk({ pill = { approved: false, reason: 'no', shown: true } } = {}) {
+    const typed = {};
+    let front = 'Terminal';
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'observe' && args.window) return SHOT;
+      if (op === 'observe' && args.app === 'com.apple.Terminal') return terminal;
+      if (op === 'observe' && args.app === 'com.google.Chrome') {
+        const items = CONTACT.map((c) => ({ ...c, value: typed[c.n] ?? c.value }));
+        return { observation: { frame: { seq: 7, jpeg_b64: null }, elements: { app: 'Google Chrome', table_id: 'c7', items }, frontmost: { app: front } }, window_title: 'Contact us', read_ms: 40 };
+      }
+      if (op === 'front_app') return { app: front, own: false };
+      if (op === 'act_body') {
+        const [command] = args.body.commands;
+        if (command.op === 'el_type') typed[command.n] = command.text;
+        return { ok: true };
+      }
+      if (op === 'confirm') return pill;
+      return {};
+    });
+    const openApp = vi.fn(async (name) => { front = name; return `${name} is open.`; });
+    return { nav, openApp, typed };
+  }
+  const deciding = () => {
+    const steps = [step('type', { target: 'c1', input: 'name' }), step('type', { target: 'c2', input: 'email' }), step('click', { target: 'c6' }), call('done')];
+    return vi.fn(async ({ purpose }) => (purpose === 'voice_step' ? steps.shift() ?? none() : none()));
+  };
+  const reading = () => createTaskState({ text: 'fill the contact form in Chrome with the info from the terminal', app: 'Chrome', readFirst: { app: 'Terminal', what: 'the contact card' } });
+
+  it('reads Terminal, switches to Chrome, fills the form with what it found, and stops before it sends (Ask before)', async () => {
+    const { nav, openApp, typed } = desk();
+    const extract = vi.fn(async () => ({ found: { name: 'Ada Lovelace', email: 'ada@example.com', company: 'Acme' }, missing: [], note: '' }));
+    const decide = deciding();
+    const t = reading();
+    const doing = [];
+    t.subscribe((s) => { if (s.doing && doing.at(-1) !== `${s.doing.action} ${s.doing.target}`) doing.push(`${s.doing.action} ${s.doing.target}`); });
+    const record = vi.fn();
+    const end = await runComputerTask(t, { nav, decide, openApp, resolveApp, extract, record, recent: () => ['look at the terminal', 'then help me fill a form in my browser with that'], askBefore: () => ({ delete: true, buy: true, send: true }), frames: false, wait: async () => {} });
+
+    // Read: Terminal by its bundle, text only, nothing done there.
+    expect(nav.mock.calls[0]).toEqual(['observe', { app: 'com.apple.Terminal', text: true, fresh: true }]);
+    expect(extract).toHaveBeenCalledWith({
+      goal: 'fill the contact form in Chrome with the info from the terminal (what to read in Terminal: the contact card)',
+      read: { app: 'Terminal', lines: expect.arrayContaining(['name: Ada Lovelace', 'email: ada@example.com', 'company: Acme']) },
+      recent: ['look at the terminal', 'then help me fill a form in my browser with that'],
+    });
+    // The key the terminal showed never left masked.
+    expect(JSON.stringify(extract.mock.calls)).not.toMatch(/sk-/);
+    // Switch: Chrome to the front, then read there; never back to Terminal, which stayed named in the objective.
+    expect(openApp).toHaveBeenCalledWith('Google Chrome');
+    expect(nav.mock.calls.filter(([op, a]) => op === 'observe' && a.app === 'com.apple.Terminal')).toHaveLength(1);
+    // Fill: what it found, typed by name.
+    expect(typed).toEqual({ 1: 'Ada Lovelace', 2: 'ada@example.com' });
+    // The widget's lines: reading Terminal, then filling the form in Chrome.
+    expect(doing.slice(0, 2)).toEqual(['read_from Terminal', 'fill Google Chrome']);
+    // Ask before: the send asked, the person said no, nothing was sent.
+    expect(nav).toHaveBeenCalledWith('confirm', expect.objectContaining({ target: 'c6' }));
+    expect(acts(nav).map(([, a]) => a.body.commands[0].n)).toEqual([1, 2]);
+    expect(end).toMatchObject({ status: 'stopped', found: { name: 'Ada Lovelace', email: 'ada@example.com', company: 'Acme' } });
+    expect(end.steps[0]).toMatchObject({ action: 'read', target_label: 'Terminal', result: 'found name, email, company' });
+    // Recorded steps name the inputs, never the values found (the fields' own values are the table's).
+    expect(JSON.stringify(record.mock.calls.map(([row]) => [row.objective, row.history, row.chosen]))).not.toContain('Ada Lovelace');
+    expect(record.mock.calls[0][0]).toMatchObject({ app: 'Google Chrome', objective: { inputs: ['name', 'email', 'company'] }, chosen: { name: 'type' } });
+  });
+
+  it("asks the person one short question for a value it didn't find, and types their answer", async () => {
+    const { nav, openApp, typed } = desk({ pill: { approved: true, reason: 'approve', shown: true } });
+    const extract = vi.fn(async () => ({ found: { name: 'Ada Lovelace' }, missing: ['email'], note: '' }));
+    const t = reading();
+    const running = runComputerTask(t, { nav, decide: deciding(), openApp, resolveApp, extract, askBefore: () => ({ delete: true, buy: true, send: true }), frames: false, wait: async () => {} });
+    await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
+    expect(t.get().note).toBe("I didn't find the email in Terminal. What is it?");
+    // One word is an answer here: it is the value asked for.
+    await routeIntent({ utterance: 'ada@example.com', task: t }, { decide: vi.fn() });
+    const end = await running;
+    expect(typed).toEqual({ 1: 'Ada Lovelace', 2: 'ada@example.com' });
+    expect(end.status).toBe('done');
+  });
+
+  it('with no model to read for it (unavailable), asks the person for the values', async () => {
+    const { nav, openApp } = desk();
+    const t = reading();
+    const running = runComputerTask(t, { nav, decide: deciding(), openApp, resolveApp, extract: async () => ({ found: {}, missing: [], note: 'unavailable' }), frames: false, wait: async () => {} });
+    await vi.waitFor(() => expect(t.get().status).toBe('waiting_help'));
+    expect(t.get().note).toBe("I can't pull the details out of Terminal myself. What should I fill in?");
+    t.stop();
+    await running;
+  });
+
+  it("fails plainly when the app to read isn't open", async () => {
+    const nav = vi.fn(async () => ({ error: "Terminal isn't open." }));
+    const end = await runComputerTask(reading(), { nav, decide: vi.fn(), resolveApp, extract: vi.fn(), frames: false });
+    expect(end).toMatchObject({ status: 'failed', note: "Terminal isn't open." });
+  });
+
+  it('a task moved to the browser mid-way brings it to the front and reads it there', async () => {
+    const { nav, openApp } = desk();
+    const t = createTaskState({ text: 'fill the contact form', app: 'Terminal' });
+    const answers = [() => { t.setObjective({ text: '', app: 'Google Chrome', heard: true }); return none(); }, () => step('type', { target: 'c1', input: 'name' }), () => call('done')];
+    const decide = vi.fn(async () => answers.shift()());
+    t.update((s) => ({ objective: { ...s.objective, inputs: { name: 'Ada Lovelace' } } }));
+    const running = runComputerTask(t, { nav, decide, openApp, resolveApp, frames: false, maxSteps: 3, wait: async () => {} });
+    await running;
+    expect(openApp).toHaveBeenCalledWith('Google Chrome');
+    expect(nav.mock.calls.filter(([op]) => op === 'observe').map(([, a]) => a.app)).toEqual(['com.apple.Terminal', 'com.google.Chrome', 'com.google.Chrome']);
+  });
+
+  it('follows the person to an app they bring up, when the objective names it', async () => {
+    const { nav } = desk();
+    const t = createTaskState({ text: 'copy the order number from Terminal into the Chrome form', app: 'Terminal' });
+    nav.mockImplementation(async (op, args) => {
+      if (op === 'front_app') return { app: 'Google Chrome', own: false };
+      if (op === 'observe') return args.app === 'com.apple.Terminal' ? terminal : { observation: { frame: { seq: 7 }, elements: { app: 'Google Chrome', table_id: 'c7', items: CONTACT } }, window_title: 'Contact us' };
+      return {};
+    });
+    const answers = [none(), call('done')];
+    await runComputerTask(t, { nav, decide: vi.fn(async () => answers.shift()), resolveApp, frames: false, maxSteps: 2, wait: async () => {} });
+    expect(t.get().objective.app).toBe('Google Chrome');
+    expect(nav.mock.calls.filter(([op]) => op === 'observe').map(([, a]) => a.app)).toEqual(['com.apple.Terminal', 'com.google.Chrome']);
+  });
+
+  it('pieces: the lines it reads, the inputs it keeps, the question it asks, the apps an objective names', () => {
+    expect(readLines(TERMINAL_OBSERVE).slice(0, 4)).toEqual(['$ cat card.txt', 'name: Ada Lovelace', 'email: ada@example.com', 'company: Acme']);
+    expect(readLines({ elements: { text: { lines: [{ text: 'a'.repeat(30) }, { text: ' ' }, { text: 'b'.repeat(30) }] } } }, { chars: 40 })).toEqual(['a'.repeat(30)]);
+    expect(foundInputs({ 'first name': 'Ada', zip: 12345, empty: '', obj: {} })).toEqual({ first_name: 'Ada', zip: '12345' });
+    expect(missingQuestion(['phone', 'job_title'], { app: 'Terminal' })).toEqual({ question: "I didn't find the phone and job title in Terminal. What are they?", wants: 'details' });
+    expect(objectiveNames('fill the form in chrome', 'Google Chrome')).toBe(true);
+    expect(objectiveNames('fill the form in my browser', 'Safari')).toBe(true);
+    expect(objectiveNames('fill the form in my browser', 'Slack')).toBe(false);
+    expect(objectiveNames('read the terminal', 'Terminal')).toBe(true);
   });
 });

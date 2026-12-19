@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../api', () => ({ voiceOperate: vi.fn() }));
 
-import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, runOperator, toolContent } from './operator';
+import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, runOperator, seedComputerResults, computerRecap, toolContent } from './operator';
 
 describe('the voice operator', () => {
   it('runs the calls in order, sends their results back and returns what to say', async () => {
@@ -336,5 +336,29 @@ describe("one speaker for each line (#1419's decided lines)", () => {
     const sent = operate.mock.calls[0][0];
     expect(sent.slice(-2)).toEqual([{ role: 'assistant', content: 'One moment.' }, { role: 'user', content: 'open Notes' }]);
     expect(history.map((m) => m.content)).toEqual(['One moment.', 'open Notes', 'Done.']);
+  });
+});
+
+describe('what the computer did on earlier calls (ENG-5770 owner retest)', () => {
+  const earlier = [
+    { objective: 'fill the contact form with the info from the terminal', app: 'Google Chrome', status: 'done', outcome: 'Done. Last step: type "Email" (ok) in Google Chrome.', found: { name: 'Ada Lovelace', email: 'ada@example.com' }, minutes_ago: 12 },
+    { objective: '', status: 'done' },
+  ];
+
+  it("joins a new call's history as finished operate_computer exchanges", () => {
+    const history = [];
+    seedComputerResults(history, earlier);
+    expect(history).toHaveLength(2);
+    expect(history[0].tool_calls[0]).toMatchObject({ id: 'ct_done_earlier_0', function: { name: 'operate_computer' } });
+    expect(JSON.parse(history[1].content)).toMatchObject({ finished: true, earlier_call: true, found: { email: 'ada@example.com' }, minutes_ago: 12 });
+    seedComputerResults(history, null);
+    expect(history).toHaveLength(2);
+  });
+
+  it('is one line for the call to start with, naming what was found but not the values', () => {
+    const line = computerRecap(earlier);
+    expect(line).toBe('Earlier on this computer, on a past call: "fill the contact form with the info from the terminal" in Google Chrome (done, found name, email, 12 min ago). The user may refer to it.');
+    expect(line).not.toContain('ada@example.com');
+    expect(computerRecap([])).toBe('');
   });
 });

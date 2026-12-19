@@ -162,7 +162,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceConsultOutcome} from './api';
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceConsultOutcome, voiceExtract} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
@@ -223,7 +223,7 @@ import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSe
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
-import { describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, runOperator } from './lib/voice/operator';
+import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, runOperator, seedComputerResults } from './lib/voice/operator';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
@@ -838,6 +838,8 @@ function AppCore() {
   // queue's drain and every queue write report to it.
   const callQueueWatchRef = useRef(createQueueWatch());
   const voiceHistoryRef = useRef([]);
+  // What the computer did on earlier calls (main keeps it 30 minutes), said to the call at its start in one line.
+  const computerRecapRef = useRef('');
   // Tasks the call's search_tasks found, by id, so open_task can open one
   // older than the tasks loaded here.
   const callFoundRef = useRef(new Map());
@@ -887,6 +889,7 @@ function AppCore() {
   const voiceCall = useVoiceCall({
     onAsk: (request, spoken) => operateFromCallRef.current(request, spoken),
     context: () => callContextRef.current?.() || '',
+    recap: () => computerRecapRef.current,
     // Work running for the call: a quiet call hangs up and calls back once it's done.
     busy: () => callWorkRef.current.busy(),
     // A computer task runs: the call keeps listening, so the person can change it, ask, or stop it.
@@ -928,6 +931,8 @@ function AppCore() {
       // What a finished task did, in the call's history for the server to remember.
       onFinished: (result, id) => {
         noteComputerResult(voiceHistoryRef.current, result, id);
+        // Kept by main for the next calls (30 minutes, this account's only).
+        void Promise.resolve(host.computerNav?.('remember_result', { result })).catch(() => {});
         // A read's latest items (who, the gist) show whole in the answer card; the summary is said.
         if (result.items?.length) {
           setCallDetail(itemLines(result.items));
@@ -937,6 +942,8 @@ function AppCore() {
       // Stuck: Anton's plan, then his look at the screen (POST /voice/consult).
       consult: voiceConsult,
       consultOutcome: voiceConsultOutcome,
+      // Look, then act: the values a read found (POST /voice/extract).
+      extract: voiceExtract,
       // Dev only: each step for evals/voice_agent, written by main when
       // COWORK_VOICE_RECORD_DIR is set (computer-nav.ts).
       record: import.meta.env.DEV ? (step) => host.computerNav('record', { step }) : null,
@@ -6159,8 +6166,16 @@ function AppCore() {
       // said on this call. Work left over with nothing running anywhere is
       // stale: it would hold the call busy for good.
       if (!callBackRef.current) {
-        voiceHistoryRef.current = [];
+        const history = [];
+        voiceHistoryRef.current = history;
         callFoundRef.current = new Map();
+        computerRecapRef.current = '';
+        // What the computer did on earlier calls: in this call's history, and one line for it to start with.
+        void Promise.resolve(host.computerNav?.('recent_results', {})).then((answer) => {
+          if (voiceHistoryRef.current !== history || !Array.isArray(answer?.results)) return;
+          seedComputerResults(history, answer.results);
+          computerRecapRef.current = computerRecap(answer.results);
+        }).catch(() => {});
       }
       const anythingRunning = Boolean(activeStreamingTaskIdRef.current) || tasksRef.current.some(isRunning)
         || Object.values(messageQueueRef.current).some((queue) => queue?.length);

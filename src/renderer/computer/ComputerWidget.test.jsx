@@ -144,6 +144,16 @@ describe('messages go away on their own (ENG-5770 owner feedback)', () => {
   const after = (ms) => act(() => { vi.advanceTimersByTime(ms); });
   const done = () => { vi.useRealTimers(); control.onWidgetEvent.mockImplementation(() => () => {}); };
 
+  it('says it reads one app, then fills the form in another (look, then act)', () => {
+    render(<ComputerWidget />);
+    act(() => send({ kind: 'call', call: { ...call, task: task('running', { action: 'read_from', target: 'Terminal' }) } }));
+    expect(screen.getByText('Reading Terminal…')).toBeInTheDocument();
+    act(() => send({ kind: 'call', call: { ...call, task: task('running', { action: 'fill', target: 'Google Chrome' }) } }));
+    expect(screen.getByText('Filling the form in Google Chrome…')).toBeInTheDocument();
+    expect(screen.queryByText('Reading Terminal…')).not.toBeInTheDocument();
+    done();
+  });
+
   it('what it is doing fades after about 4 s, and nothing piles up in its place', () => {
     render(<ComputerWidget />);
     act(() => send({ kind: 'call', call: { ...call, task: task('running', { action: 'click', target: 'New Meeting' }) } }));

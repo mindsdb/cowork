@@ -113,6 +113,30 @@ export function noteComputerResult(history, result, id) {
 }
 
 /**
+ * What the computer did on earlier calls, kept by main for 30 minutes
+ * (ENG-5770 owner retest): each joins a new call's history as a finished
+ * operate_computer, so the operator knows it ("fill it in again", "what was
+ * her email?").
+ */
+export function seedComputerResults(history, results) {
+  (Array.isArray(results) ? results : []).forEach((result, i) => {
+    if (result?.objective) noteComputerResult(history, { ...result, earlier_call: true }, `earlier_${i}`);
+  });
+}
+
+/** One line for the call's model at its start: what the computer did on earlier calls; '' for nothing. */
+export function computerRecap(results) {
+  const done = (Array.isArray(results) ? results : []).filter((r) => r?.objective).slice(-4);
+  if (!done.length) return '';
+  const said = done.map((r) => {
+    const when = Number.isFinite(r.minutes_ago) ? `, ${r.minutes_ago} min ago` : '';
+    const found = r.found && Object.keys(r.found).length ? `, found ${Object.keys(r.found).join(', ')}` : '';
+    return `"${String(r.objective).slice(0, 120)}"${r.app ? ` in ${r.app}` : ''} (${r.status}${found}${when})`;
+  });
+  return `Earlier on this computer, on a past call: ${said.join('; ')}. The user may refer to it.`.slice(0, 600);
+}
+
+/**
  * A tool's result as its message content: its words, or, for a result with a
  * picture ({text, image: data URL}, look_at_screen), the words and the image
  * as OpenAI content parts.

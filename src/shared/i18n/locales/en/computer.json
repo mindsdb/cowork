@@ -123,7 +123,9 @@
     "press_key": "Pressing {target}",
     "plan": "Planning with {agent}",
     "help": "Asking {agent}",
-    "look": "Looking at your screen"
+    "look": "Looking at your screen",
+    "read_from": "Reading {target}…",
+    "fill": "Filling the form in {target}…"
   },
   "call": {
     "controls": "Call controls",

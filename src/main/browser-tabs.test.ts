@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MAX_TITLE_CHARS, TABS_SCRIPT, TABS_TIMEOUT_MS, automationDenied, browserFlavor, createBrowserTabs, tabOf, tabsSummary, type RunFile } from './browser-tabs';
+import { MAX_TITLE_CHARS, TABS_SCRIPT, TABS_TIMEOUT_MS, automationDenied, browserFlavor, isBrowserApp, createBrowserTabs, tabOf, tabsSummary, type RunFile } from './browser-tabs';
 
 const TABS = [
   { window: 1, tab: 1, title: 'News', url: 'https://news.example.com', active: false },
@@ -8,6 +8,11 @@ const TABS = [
 ];
 const answering = (stdout: unknown): RunFile => vi.fn(async () => ({ stdout: typeof stdout === 'string' ? stdout : JSON.stringify(stdout) }));
 const failing = (err: Record<string, unknown>): RunFile => vi.fn(async () => { throw Object.assign(new Error(String(err.message || 'failed')), err); });
+
+describe('isBrowserApp (ENG-5770 owner retest)', () => {
+  it.each(['Google Chrome', 'Safari', 'Arc', 'Firefox', 'Microsoft Edge', 'msedge.exe', 'Zen Browser', 'Brave Browser'])('%s is a browser', (app) => expect(isBrowserApp(app)).toBe(true));
+  it.each(['Terminal', 'Slack', 'Finder', '', 'Chrome Remote Desktop'])('%s is not', (app) => expect(isBrowserApp(app)).toBe(false));
+});
 
 describe('browserFlavor', () => {
   it.each([

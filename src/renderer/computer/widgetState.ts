@@ -189,7 +189,7 @@ export function widgetLine(model: WidgetModel): WidgetLine {
       case 'stopped': return line('stopped', task.note);
       default:
         if (model.phase === 'listening') return line('listening', '', doing);
-        return line(doing && !['read', 'look', 'plan', 'help'].includes(doing.action) ? 'acting' : 'thinking', '', doing);
+        return line(doing && !['read', 'look', 'plan', 'help', 'read_from'].includes(doing.action) ? 'acting' : 'thinking', '', doing);
     }
   }
   // It asked a question and waits, the microphone open: the answer goes straight in.

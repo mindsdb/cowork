@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { confirmAnswer, helpAnswer, parseInputs, routeIntent, saysNo } from './intent';
+import { appAsked, confirmAnswer, helpAnswer, moveToApp, parseInputs, routeIntent, saysNo } from './intent';
 import { createTaskState } from './taskState';
 
 const call = (name, args = {}, p = 0.95) => ({ tool_calls: [{ id: 'x', name, arguments: args, p }], model: 'jev', ms: 200 });
@@ -205,5 +205,77 @@ describe("the person's help for a stuck task (owner retest)", () => {
     expect(t.get().status).toBe('running');
     expect(t.get().objective.text).toBe("open the Daily Stats channel (The person's help: it is called mindshub daily stats)");
     expect(decide).not.toHaveBeenCalled();
+  });
+});
+
+describe('moving a task to another app (ENG-5770 owner retest)', () => {
+  it.each([
+    ['To the web browser', { browser: true }],
+    ['go to the web browser', { browser: true }],
+    ['open the browser instead', { browser: true }],
+    ['in the browser', { browser: true }],
+    ['Switch to Chrome', { name: 'Chrome' }],
+    ['now in Slack', { name: 'Slack' }],
+    ['No, go back to Terminal.', { name: 'Terminal' }],
+  ])('"%s" names an app', (said, asked) => expect(appAsked(said)).toEqual(asked));
+
+  it.each(['go to settings', 'go to the next page', 'what is in the browser?', 'fill the form with the info from the terminal', 'click send', ''])('"%s" names none', (said) => {
+    expect(appAsked(said)).toBeNull();
+  });
+
+  const reading = () => createTaskState({ text: 'fill the contact form with the info from the terminal', app: 'Terminal' });
+  const findApp = vi.fn(async (asked) => (asked.browser ? { name: 'Google Chrome' } : asked.name === 'Terminal' ? { name: 'Terminal' } : null));
+
+  it('moves the running task, and the router asks no model', async () => {
+    const t = reading();
+    const decide = vi.fn();
+    expect(await routeIntent({ utterance: 'go to the web browser', task: t }, { decide, findApp })).toEqual({ tool: 'update_objective', p: 1, rewritten: null, app: 'Google Chrome' });
+    expect(t.get().objective).toMatchObject({ app: 'Google Chrome', version: 2, text: 'fill the contact form with the info from the terminal' });
+    expect(t.get().heard).toBe(true);
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it('answers a waiting question with the move, never by joining the words to the objective', async () => {
+    const t = reading();
+    const waiting = t.waitForHelp('Can you point me to it?');
+    expect(await routeIntent({ utterance: 'To the web browser', task: t }, { decide: vi.fn(), findApp })).toMatchObject({ tool: 'update_objective', app: 'Google Chrome' });
+    await expect(waiting).resolves.toBe(true);
+    expect(t.get()).toMatchObject({ status: 'running', objective: { app: 'Google Chrome', text: 'fill the contact form with the info from the terminal' } });
+  });
+
+  it('leaves the task where it is for an app it is already in, or one this computer lacks', async () => {
+    const t = reading();
+    expect(await moveToApp(t, 'go back to Terminal', { findApp })).toBeNull();
+    expect(await moveToApp(t, 'switch to Notion', { findApp })).toBeNull();
+    expect(await moveToApp(t, 'go to the browser', { findApp: null })).toBeNull();
+    expect(t.get().objective.version).toBe(1);
+  });
+});
+
+describe('help never joins the objective to itself (ENG-5770 owner retest)', () => {
+  const stuck = () => {
+    const t = createTaskState({ text: 'fill the contact form with the info from the terminal', app: 'Terminal' });
+    void t.waitForHelp('Can you point me to it?');
+    return t;
+  };
+
+  it('the objective said again keeps the question waiting', async () => {
+    const t = stuck();
+    expect(await routeIntent({ utterance: 'Fill the contact form with the info from the terminal.', task: t }, { decide: vi.fn() })).toEqual({ tool: null });
+    expect(t.get()).toMatchObject({ status: 'waiting_help', objective: { text: 'fill the contact form with the info from the terminal', version: 1 } });
+  });
+
+  it('the objective with more adds only the more; help given twice is joined once', async () => {
+    const t = stuck();
+    expect(t.answerHelp('fill the contact form with the info from the terminal, the one in the second tab')).toBe(true);
+    expect(t.get().objective.text).toBe("fill the contact form with the info from the terminal (The person's help: the one in the second tab)");
+    void t.waitForHelp('Can you point me to it?');
+    expect(t.answerHelp('the one in the second tab')).toBe(false);
+  });
+
+  it("a router's append that repeats the objective changes nothing", async () => {
+    const t = createTaskState({ text: 'fill the contact form', app: 'Google Chrome' });
+    await routeIntent({ utterance: 'fill the contact form', task: t }, { decide: vi.fn(async () => call('append_to_objective', { text: 'fill the contact form' })) });
+    expect(t.get().objective).toMatchObject({ text: 'fill the contact form', version: 1 });
   });
 });

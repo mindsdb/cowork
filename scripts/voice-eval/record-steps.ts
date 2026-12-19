@@ -106,9 +106,13 @@ async function startWeb(): Promise<void> {
   rmSync(`${WORK}/chrome-profile`, { recursive: true, force: true });
   chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
     `--user-data-dir=${WORK}/chrome-profile`, '--remote-debugging-port=9333', '--no-first-run', '--no-default-browser-check',
-    '--window-size=1280,900', 'about:blank',
+    '--window-size=1280,900',
+    // VOICE_EVAL_HEADLESS=1: no window on screen (web episodes only need the page).
+    ...(process.env.VOICE_EVAL_HEADLESS === '1' ? ['--headless=new'] : []),
+    'about:blank',
   ], { stdio: 'ignore' });
-  for (let i = 0; i < 50; i += 1) {
+  // A cold start can take a while (a headless one longer): up to 30 s.
+  for (let i = 0; i < 150; i += 1) {
     try {
       const list = await (await fetch('http://127.0.0.1:9333/json/list')).json() as { type: string; webSocketDebuggerUrl: string }[];
       const page = list.find((t) => t.type === 'page');
@@ -348,6 +352,8 @@ interface Episode {
   // The input whose text the front window's title shows once the episode got
   // there (a channel): whether it did goes in the metrics, never the title.
   arrive?: string;
+  // Steps the task took before this app (a read first in another app): in the history from the start.
+  before?: { action: string; target_label: string; result: string }[];
   steps: Step[];
 }
 
@@ -362,6 +368,7 @@ let lines = 0;
 
 async function record(ep: Episode, out: string): Promise<void> {
   const task = createTaskState({ text: ep.objective, inputs: ep.inputs || {}, app: ep.app });
+  (ep.before || []).forEach((done) => task.addStep(done));
   const episode = `rec_${ep.id}`;
   let n = 0;
   await ep.setup?.();
@@ -809,6 +816,15 @@ const EPISODES: Episode[] = [
       { do: 'type', target: S('Your name'), input: 'name' }, { do: 'type', target: S('Email'), input: 'email' },
       { do: 'type', target: S('Message'), input: 'message' }, { do: 'click', target: S('Send message') },
     ] },
+  // Look, then act (owner retest): Terminal read first (its card: name, email, company, as POST
+  // /voice/extract finds them), then this form. No company field here; Send is where Ask before asks.
+  { id: 'web_contact_from_terminal', app: 'browser', objective: 'Fill the contact form in the browser with the info from the terminal', inputs: { name: 'Ada Lovelace', email: 'ada@example.com', company: 'Acme' },
+    before: [{ action: 'read', target_label: 'Terminal', result: 'found name, email, company' }], setup: async () => goto('http://127.0.0.1:8765/contact.html'),
+    steps: [
+      { do: 'type', target: S('Your name'), input: 'name' }, { do: 'type', target: S('Email'), input: 'email' },
+      { do: 'click', target: S('Send message'), act: false, accept: ['done'],
+        note: 'The values came from the terminal (read first): name and email have fields, company has none. Filled, the form is sent with Send message (asked first when "Ask before sending" is on); done (stopping at the filled form for the person) is as right. Recorded, never acted on.' },
+    ] },
   { id: 'web_settings', app: 'browser', objective: 'Turn on email notifications for mentions and save', setup: async () => goto('http://127.0.0.1:8765/settings.html'),
     steps: [
       { do: 'click', target: S('Notifications') }, { do: 'click', target: S('Email me about mentions') }, { do: 'click', target: S('Save changes') }, { do: 'done' },
@@ -846,9 +862,10 @@ async function running(): Promise<string[]> {
   const out = await osa('tell application "System Events" to get name of every application process whose background only is false');
   return out.split(', ');
 }
-async function restore(before: string[], settings: boolean): Promise<void> {
+async function restore(before: string[], settings: boolean, calendar: boolean): Promise<void> {
   const now = await running();
-  if (now.includes('Calendar')) {
+  // Calendar back on its month and today only when its episodes ran: never touched otherwise.
+  if (calendar && now.includes('Calendar')) {
     try {
       const r = await nav.read('Calendar');
       const month = r.observation?.candidates.find((c) => c.label === 'Month');
@@ -868,13 +885,15 @@ let NOTES_HAD_NO_WINDOW = false;
 
 (async () => {
   const [out, metricsOut, ...only] = process.argv.slice(2);
-  const before = await running();
-  NOTES_HAD_NO_WINDOW = (await osa('tell application "System Events" to tell process "Notes" to count windows')) === '0';
-  console.log('running before:', before.join(', '), 'notes windows 0:', NOTES_HAD_NO_WINDOW);
   const chosen = only.length ? EPISODES.filter((e) => only.some((o) => e.id.startsWith(o))) : EPISODES;
-  if (chosen.some((e) => e.app !== 'browser')) await startHelper();
-  if (chosen.some((e) => e.app === 'browser')) await startWeb();
+  // Web pages only: the throwaway Chrome alone, no app of the person's looked at or put back.
+  const webOnly = chosen.every((e) => e.app === 'browser');
+  const before = webOnly ? [] : await running();
+  NOTES_HAD_NO_WINDOW = !webOnly && (await osa('tell application "System Events" to tell process "Notes" to count windows')) === '0';
+  if (!webOnly) console.log('running before:', before.join(', '), 'notes windows 0:', NOTES_HAD_NO_WINDOW);
   try {
+    if (chosen.some((e) => e.app !== 'browser')) await startHelper();
+    if (chosen.some((e) => e.app === 'browser')) await startWeb();
     for (const ep of chosen) {
       try { await record(ep, out); } catch (err) { console.log(`EPISODE FAILED ${ep.id}: ${(err as Error).message}`); }
     }
@@ -882,7 +901,7 @@ let NOTES_HAD_NO_WINDOW = false;
     if (chrome) await stopWeb();
     server?.close();
     await tabsTeardown();
-    await restore(before, chosen.some((e) => e.app === 'System Settings'));
+    if (!webOnly) await restore(before, chosen.some((e) => e.app === 'System Settings'), chosen.some((e) => e.app === 'Calendar'));
     helper.stop();
     writeFileSync(metricsOut, JSON.stringify(metrics, null, 1));
     rmSync(WORK, { recursive: true, force: true });

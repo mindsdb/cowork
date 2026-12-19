@@ -22,6 +22,7 @@ import type { ComputerOps } from './computer-bridge';
 import { readFileSync } from 'fs';
 import * as path from 'path';
 import { parseStartApps, WINDOWS_APP_MATCH } from './computer-platform-win32';
+import { createResultStore } from './computer-results';
 
 describe('frameSize', () => {
   it('fits the longest side to 768 and keeps the aspect', () => {
@@ -494,6 +495,43 @@ describe('the screen, for the voice operator', () => {
     expect(ops.observe).toHaveBeenCalledWith({ window: true, elements: false, skip_own: true, keep_stop: true, max_edge: 1024 });
     ops.observe.mockResolvedValueOnce({ frame: null, frames_held: { reason: 'secure_field' } } as never);
     expect(await nav.look()).toEqual({ error: "A password field is on screen, so I won't look at it." });
+  });
+});
+
+describe('"the browser", the app in front, and what tasks did lately (ENG-5770 owner retest)', () => {
+  const win = (pid: number, app: string, title: string, x: number, own = false) => ({ pid, app, title, own, x, y: 0, width: 900, height: 700 });
+  const list = async () => [
+    { name: 'Google Chrome', path: '/Applications/Google Chrome.app', bundle: 'com.google.Chrome' },
+    { name: 'Safari', path: '/Applications/Safari.app', bundle: 'com.apple.Safari' },
+    { name: 'Terminal', path: '/System/Applications/Utilities/Terminal.app', bundle: 'com.apple.Terminal' },
+  ];
+
+  it('is the browser in front or nearest it, else the default one', async () => {
+    const { deps, ops } = navDeps({ apps: { list }, defaultBrowser: () => 'Safari' });
+    const nav = createComputerNav(deps);
+    ops.windows.mockResolvedValueOnce({ frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null, windows: [win(20, 'Terminal', 'zsh', 0), win(30, 'Google Chrome', 'Contact us', 950)] });
+    expect(await nav.browser()).toEqual({ app: { name: 'Google Chrome', bundle: 'com.google.Chrome' } });
+    ops.windows.mockResolvedValueOnce({ frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null, windows: [win(20, 'Terminal', 'zsh', 0)] });
+    expect(await nav.browser()).toEqual({ app: { name: 'Safari', bundle: 'com.apple.Safari' } });
+    expect(await createComputerNav(navDeps({ computer: () => null, apps: { list } }).deps).browser()).toEqual({ none: true });
+  });
+
+  it('names the app in front', async () => {
+    const { deps, ops } = navDeps();
+    ops.windows.mockResolvedValueOnce({ frontmost: { app: 'Google Chrome', pid: 30, own: false }, pointer: null, windows: [win(30, 'Google Chrome', 'Contact us', 0)] });
+    expect(await createComputerNav(deps).front()).toEqual({ app: 'Google Chrome', own: false });
+    expect(await createComputerNav(navDeps({ computer: () => null }).deps).front()).toEqual({ error: expect.stringContaining('Computer control is off') });
+  });
+
+  it("keeps a finished task's result for the account signed in, and nothing without a store", async () => {
+    let account = 'acct-1';
+    const results = createResultStore();
+    const nav = createComputerNav(navDeps({ results, account: () => account }).deps);
+    expect(nav.rememberResult({ objective: 'fill the form', app: 'Google Chrome', status: 'done', outcome: 'Filled it.', found: { name: 'Ada Lovelace' } })).toEqual({ ok: true });
+    expect(nav.recentResults().results).toEqual([expect.objectContaining({ app: 'Google Chrome', found: { name: 'Ada Lovelace' } })]);
+    account = 'acct-2';
+    expect(nav.recentResults()).toEqual({ results: [] });
+    expect(createComputerNav(navDeps({ account: () => { throw new Error('no home'); } }).deps).recentResults()).toEqual({ results: [] });
   });
 });
 

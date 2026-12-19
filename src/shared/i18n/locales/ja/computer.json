@@ -123,7 +123,9 @@
     "press_key": "{target} を押しています",
     "plan": "{agent} と計画中",
     "help": "{agent} に相談中",
-    "look": "画面を確認中"
+    "look": "画面を確認中",
+    "read_from": "{target} を読み取り中…",
+    "fill": "{target} でフォームに入力中…"
   },
   "call": {
     "controls": "通話の操作",

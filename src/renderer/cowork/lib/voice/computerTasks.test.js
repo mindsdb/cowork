@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createComputerTasks, isOwnApp, itemLines, taskResult } from './computerTasks';
+import { createComputerTasks, isOwnApp, itemLines, outcomeOf, taskResult } from './computerTasks';
 
 // The helper's table as main observes it: one "Meet" button.
 const OBS = {
@@ -310,5 +310,56 @@ describe('which routing a hand-back is (review)', () => {
     const answer = tasks.operate({ goal: 'stop the calendar task' });
     await tasks.heard('stop the calendar task');
     expect(await answer).toMatch(/stopped/);
+  });
+});
+
+describe('a result that says what it did and saw (ENG-5770 owner retest)', () => {
+  const state = (extra = {}) => ({
+    objective: { text: 'fill the contact form in Chrome with the info from the terminal', app: 'Chrome' },
+    observation: { app: 'Google Chrome', window: 'Thanks — Contact us', from: 'Contact us' },
+    status: 'done', note: '',
+    steps: [{ n: 1, action: 'read', target_label: 'Terminal', result: 'found name, email' }, { n: 2, action: 'type', target_label: 'Email', result: 'ok' }, { n: 3, action: 'none', target_label: '', result: 'no confident step' }],
+    found: { name: 'Ada Lovelace', email: 'ada@example.com' },
+    ...extra,
+  });
+
+  it('says its note, its last step and where, and how the window changed', () => {
+    expect(outcomeOf(state())).toBe('Done. Last step: type "Email" (ok) in Google Chrome. The window went from "Contact us" to "Thanks — Contact us".');
+    expect(outcomeOf(state({ status: 'stopped', note: "Send message? It didn't go through: the person said no.", observation: { app: 'Google Chrome', window: 'Contact us', from: 'Contact us' } })))
+      .toBe('Send message? It didn\'t go through: the person said no. Last step: type "Email" (ok) in Google Chrome. The window showed "Contact us".');
+    expect(outcomeOf(state({ status: 'failed', note: 'x', steps: [], observation: {} }))).toBe('x');
+  });
+
+  it('carries what a read first found', () => {
+    expect(taskResult(state())).toMatchObject({ app: 'Google Chrome', steps: 2, found: { name: 'Ada Lovelace', email: 'ada@example.com' } });
+    expect(taskResult(state({ found: {} }))).not.toHaveProperty('found');
+  });
+
+  it('operate_computer takes read_first, and a stuck task moves to the browser the person names', async () => {
+    const nav = vi.fn(async (op) => {
+      if (op === 'resolve_browser') return { app: { name: 'Google Chrome', bundle: 'com.google.Chrome' } };
+      if (op === 'observe') return { observation: OBS, window_title: 'Zoom', read_ms: 30 };
+      return {};
+    });
+    const decide = vi.fn(() => new Promise(() => {}));
+    const extract = vi.fn(() => new Promise(() => {}));
+    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), extract });
+    const said = tasks.operate({ goal: 'fill the form with the info from the terminal', app: 'Chrome', read_first: { app: 'Terminal', what: 'the card' } });
+    expect(said).toMatch(/^Started on the computer \(reading Terminal first\) in Chrome\./);
+    const t = tasks.current();
+    expect(t.get().objective.read_first).toEqual({ app: 'Terminal', what: 'the card' });
+    await vi.waitFor(() => expect(extract).toHaveBeenCalled());
+    t.stop();
+
+    tasks.operate({ goal: 'fill the form', app: 'Terminal' });
+    const stuck = tasks.current();
+    void stuck.waitForHelp('Can you point me to it?');
+    expect(await tasks.operateNow({ goal: 'To the web browser' })).toBe('Going on in Google Chrome.');
+    expect(stuck.get()).toMatchObject({ status: 'running', objective: { app: 'Google Chrome', text: 'fill the form' } });
+    void stuck.waitForHelp('Can you point me to it?');
+    // The objective handed back again is no answer: never joined to itself.
+    expect(tasks.operateNow({ goal: 'fill the form' })).toMatch(/no answer/);
+    expect(stuck.get().objective.text).toBe('fill the form');
+    stuck.stop();
   });
 });

@@ -31,6 +31,15 @@ export const TAB_BROWSERS: Readonly<Record<string, TabFlavor>> = {
   Arc: 'arc',
 };
 
+// Browsers whose tabs aren't listed, by the names their windows go by (a Mac's app names, Windows' too).
+const OTHER_BROWSERS = /^(?:firefox(?: developer edition| nightly)?|zen(?: browser)?|vivaldi|opera(?: gx)?|orion|duckduckgo|librewolf|waterfox|tor browser|google chrome.*|chrome|msedge|brave)$/i;
+
+/** Whether `app` is a web browser, the person's "the browser" (ENG-5770 owner retest). */
+export function isBrowserApp(app: string): boolean {
+  const name = String(app || '').trim().replace(/\.(?:app|exe)$/i, '');
+  return Boolean(name) && (browserFlavor(name) !== null || OTHER_BROWSERS.test(name));
+}
+
 /** Which dictionary `app` speaks, or null when its tabs can't be listed. */
 export function browserFlavor(app: string): TabFlavor | null {
   const name = String(app || '').trim().replace(/\.app$/i, '');

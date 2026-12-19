@@ -22,6 +22,7 @@ import { registerKeepAwakeHandlers } from './keep-awake';
 import { createAppCatalog, registerComputerActions } from './computer-actions';
 import { createAskBeforeStore } from './computer-ask-before';
 import { createComputerNav, registerComputerNav } from './computer-nav';
+import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
@@ -930,7 +931,11 @@ const SIGN_OUT_FLUSH_SIGN_IN_WAIT_MS = 30_000;
 // minted device key at boot. The sequence lives in `sign-out.ts`, which can
 // be tested; the ordering inside it is load-bearing and is explained there
 // step by step.
+// What the voice call's computer tasks did lately, kept across calls in memory (ENG-5770); a sign-out forgets it.
+const computerResults = createResultStore();
+
 async function performMindsSignOut() {
+  computerResults.clear();
   beginMindsCredentialSignOut();
   beginSignOutRouting();
   try {
@@ -2068,6 +2073,14 @@ function setupIPC() {
     askBefore: () => computerAskBefore.get(),
     saveAskBefore: (ask) => computerAskBefore.set(ask),
     dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',
+    // "The browser": the default one, when none is open.
+    defaultBrowser: () => { try { return app.getApplicationNameForProtocol('https://'); } catch { return ''; } },
+    // A task finished on one call is known on the next, for the account signed in.
+    results: computerResults,
+    account: () => {
+      const active = readActiveAccount(coworkHome());
+      return active.kind === 'signed-in' ? active.accountId : active.kind;
+    },
     now: () => Date.now(),
   }));
 }

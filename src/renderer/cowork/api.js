@@ -3736,6 +3736,31 @@ export async function voiceConsult(body) {
   }
 }
 
+/* A read's values for a task that acts on them (ENG-5770, POST /voice/extract):
+   `goal` (what the person asked), `read` ({app, lines}: what the read app's
+   window says) and the call's `recent` words in; {found: {name: value},
+   missing: [name], note} out. A server without it, or without a model
+   (`note: "unavailable"`), answers {found: {}, missing: [], note:
+   "unavailable"}: the task asks the person for the values instead. */
+export async function voiceExtract({ goal, read, recent = [] }) {
+  try {
+    const answer = await req('/voice/extract', {
+      method: 'POST',
+      timeoutMs: 30_000,
+      headers: await hubHeaders(),
+      body: JSON.stringify({ goal, read, recent }),
+    });
+    return {
+      found: answer?.found && typeof answer.found === 'object' ? answer.found : {},
+      missing: Array.isArray(answer?.missing) ? answer.missing.map(String) : [],
+      note: typeof answer?.note === 'string' ? answer.note : '',
+    };
+  } catch (err) {
+    if (err?.status === 404 || err?.status === 405) return { found: {}, missing: [], note: 'unavailable' };
+    throw err;
+  }
+}
+
 /* Whether a consult's plan worked (POST /voice/consult/outcome): one that
    did is a lesson the server may keep. Never throws. */
 export async function voiceConsultOutcome(id, worked) {

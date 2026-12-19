@@ -11,8 +11,13 @@
 // narrator says nothing more. Each update clears it unless it sets it.
 //
 // status: running | waiting_confirm | waiting_help | blocked | done | failed | stopped.
-// waiting_help: stuck, it asked the person where to go (stuck.js); their
-// answer joins the objective and the task goes on.
+// waiting_help: stuck, it asked the person where to go (stuck.js), or for a
+// value a read didn't find; their answer joins the objective (or fills that
+// value) and the task goes on (answerHelp).
+// objective.app: the app it works in, which the person may change mid-task
+// ("go to the browser"); objective.read_first: {app, what}, an app it reads
+// first for what it then types (computerNav.js readFirst). `found`: what that
+// read found, by name; its values are the task's inputs.
 // Whoever changes it calls `update`, and every listener hears the new state
 // with the old one, so the narrator can tell what changed.
 
@@ -27,11 +32,36 @@ let seq = 0;
 export const HELP_WAIT_MS = 60_000;
 export const HELP_GAVE_UP = "I'll stop here; tell me when you want to continue.";
 
-export function createTaskState({ text, inputs = {}, app = '', now = Date.now } = {}) {
+// The objective's own words, and the help already joined to it.
+const HELP_MARK = " (The person's help: ";
+const plain = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * What the person's help adds to the objective (ENG-5770 owner retest): '' when
+ * it is the objective again, or help already given; for help that repeats the
+ * objective with more, only the more. Never the objective joined to itself.
+ */
+export function beyondObjective(help, objective) {
+  const said = plain(help);
+  if (!said) return '';
+  const whole = plain(objective);
+  const own = plain(String(objective || '').split(HELP_MARK)[0]);
+  if (whole.includes(said)) return '';
+  if (own && said.includes(own)) {
+    const rest = said.replace(own, ' ').replace(/\s+/g, ' ').trim();
+    return rest.length >= 4 ? rest : '';
+  }
+  return String(help).trim();
+}
+
+export function createTaskState({ text, inputs = {}, app = '', readFirst = null, now = Date.now } = {}) {
   seq += 1;
   let state = {
     id: `ct_${now().toString(36)}_${seq}`,
-    objective: { text: String(text || '').trim(), version: 1, inputs: { ...inputs }, app: String(app || '') },
+    objective: {
+      text: String(text || '').trim(), version: 1, inputs: { ...inputs }, app: String(app || ''),
+      ...(readFirst?.app ? { read_first: { app: String(readFirst.app), what: String(readFirst.what || '') } } : {}),
+    },
     status: 'running',
     steps: [],
     observation: { app: '', window: '', summary: '' },
@@ -44,7 +74,9 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
   // Wakes whoever waits on the person (a confirmation), with their answer.
   let answerConfirm = null;
   // Wakes the executor stuck on the person's help, once they answer (a new objective).
-  let answerHelp = null;
+  let wakeHelp = null;
+  // The value the waiting question asks for (a read didn't find it): the answer is it.
+  let wanted = '';
   // The window's control names at the last read: what a one-word answer may name. Never in the state.
   let seenNames = [];
   // Set once the task is stopped: the executor checks it at each step boundary.
@@ -63,14 +95,16 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
     get signal() { return controller.signal; },
     update,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /** The value the waiting question asks for ('' when it asks where to go): any answer with words is it. */
+    wants: () => wanted,
     /** The controls the last read saw, by name (kept out of the state, so never said or sent). */
     setSeen(names) { seenNames = (Array.isArray(names) ? names : []).map(String).filter(Boolean).slice(0, 500); },
     seen: () => seenNames,
     addStep(step) {
       return update((s) => ({ steps: [...s.steps, { n: s.steps.length + 1, ...step }] }));
     },
-    /** A new version of the objective: the executor takes it at its next step. */
-    setObjective({ text, inputs, append = false, heard = false }) {
+    /** A new version of the objective (its words, inputs, or app): the executor takes it at its next step. */
+    setObjective({ text, inputs, app, append = false, heard = false }) {
       const helped = state.status === 'waiting_help';
       const next = update((s) => ({
         heard,
@@ -79,20 +113,47 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
           ...s.objective,
           text: append ? `${s.objective.text} ${String(text || '').trim()}`.trim() : String(text || '').trim() || s.objective.text,
           inputs: inputs ? { ...s.objective.inputs, ...inputs } : s.objective.inputs,
+          ...(app ? { app: String(app) } : {}),
           version: s.objective.version + 1,
         },
       }));
-      if (helped) answerHelp?.(true);
+      if (helped) {
+        wanted = '';
+        wakeHelp?.(true);
+      }
       return next;
     },
-    /** Stuck: asks the person `question`; resolves true once they answer (setObjective), false if the task stops. */
-    waitForHelp(question, { timeoutMs = HELP_WAIT_MS, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+    /**
+     * The person's answer to the waiting question: the value it asked for,
+     * or help joined to the objective (never the objective again). False when
+     * it adds nothing: the question keeps waiting.
+     */
+    answerHelp(help, { heard = false } = {}) {
+      if (state.status !== 'waiting_help') return false;
+      const said = String(help || '').trim();
+      if (!said) return false;
+      if (wanted) {
+        task.setObjective({ text: '', inputs: { [wanted]: said.slice(0, 500) }, heard });
+        return true;
+      }
+      const more = beyondObjective(said, state.objective.text);
+      if (!more) return false;
+      task.setObjective({ text: `(The person's help: ${more})`, append: true, heard });
+      return true;
+    },
+    /**
+     * Stuck: asks the person `question`; resolves true once they answer
+     * (setObjective), false if the task stops. `wants`: the input the answer
+     * is (a value a read didn't find).
+     */
+    waitForHelp(question, { wants = '', timeoutMs = HELP_WAIT_MS, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+      wanted = String(wants || '');
       update({ status: 'waiting_help', note: String(question || ''), doing: null });
       return new Promise((resolve) => {
         // No answer in time: it stops, and says how to go on.
-        const timer = setTimer(() => { if (answerHelp) task.stop(HELP_GAVE_UP); }, timeoutMs);
-        answerHelp = (yes) => { answerHelp = null; clearTimer(timer); resolve(yes); };
-        controller.signal.addEventListener('abort', () => answerHelp?.(false), { once: true });
+        const timer = setTimer(() => { if (wakeHelp) task.stop(HELP_GAVE_UP); }, timeoutMs);
+        wakeHelp = (yes) => { wakeHelp = null; wanted = ''; clearTimer(timer); resolve(yes); };
+        controller.signal.addEventListener('abort', () => wakeHelp?.(false), { once: true });
       });
     },
     /** Resolves true or false once the person answers (`confirm`), or false if the task stops. */

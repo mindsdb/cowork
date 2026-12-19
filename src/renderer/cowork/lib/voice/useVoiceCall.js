@@ -268,9 +268,11 @@ const eventId = (prefix) => `${prefix}_${Date.now().toString(36)}_${(eventSeq +=
 
 /**
  * `onAsk(request)` resolves with Anton's answer, or rejects. `context()`
- * returns background about the task, or ''.
+ * returns background about the task, or ''. `recap()`: one line of what the
+ * computer did on earlier calls, or '': known from the start, and never
+ * silencing the greeting (the task's context does).
  */
-export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance, onSpeechStart, onTiming, onSpeechLog, keepListening }) {
+export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, update, onUtterance, onSpeechStart, onTiming, onSpeechLog, keepListening }) {
   // idle | starting | live | ending | ended
   const [phase, setPhase] = useState('idle');
   const [notice, setNotice] = useState('');
@@ -307,6 +309,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
   const opening = useRef('call');
   const onAskRef = useRef(onAsk);
   const contextRef = useRef(context);
+  const recapRef = useRef(recap);
   useInsertionEffect(() => {
     onAskRef.current = onAsk;
   });
@@ -375,6 +378,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
   const goodbyeRef = useRef(null);
   useInsertionEffect(() => {
     contextRef.current = context;
+    recapRef.current = recap;
   });
 
   const cleanup = useCallback(() => {
@@ -552,6 +556,8 @@ export function useVoiceCall({ onAsk, context, busy, onAway, update, onUtterance
         const kind = opening.current;
         const about = kind === 'preview' ? '' : withoutPhoneNumbers(contextRef.current?.() || '').slice(0, 1800);
         if (about) send({ type: 'session.thinking.append', event_id: eventId('context'), delegation_id: null, content: about });
+        const earlier = kind === 'preview' ? '' : String(recapRef.current?.() || '').slice(0, 600);
+        if (earlier) send({ type: 'session.thinking.append', event_id: eventId('recap'), delegation_id: null, content: earlier });
         const line = kind === 'call' ? (about ? OPENINGS.task : OPENINGS.fresh)
           : kind === 'callBack' ? (needs.current ? OPENINGS.callBackNeeds : OPENINGS.callBack)(news.current, lastSaid.current)
           : OPENINGS[kind];

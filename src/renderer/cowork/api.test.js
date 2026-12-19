@@ -23,7 +23,7 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId }));
 const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn() }));
 vi.mock('./lib/organizationTransition', () => transitionMock);
 
-import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, voiceConsult, voiceConsultOutcome, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
+import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, voiceConsult, voiceConsultOutcome, voiceExtract, operatorRound, decide, toolCallsOf, readBrowserApproveSteps } from './api';
 import { onZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { setOrgMode } from '../lib/orgMode';
@@ -2630,6 +2630,18 @@ describe('voiceConsult (ENG-5770)', () => {
     expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual(body);
     globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Not Found' }, false, 404));
     expect(await voiceConsult(body)).toEqual({ unavailable: true });
+  });
+
+  it('extracts a read\'s values for the act (POST /voice/extract); a server without it is unavailable', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ found: { name: 'Ada Lovelace', email: 'ada@example.com' }, missing: ['phone'], note: '' }));
+    const body = { goal: 'fill the form with the info from the terminal', read: { app: 'Terminal', lines: ['name: Ada Lovelace'] }, recent: ['fill the form'] };
+    expect(await voiceExtract(body)).toEqual({ found: { name: 'Ada Lovelace', email: 'ada@example.com' }, missing: ['phone'], note: '' });
+    expect(globalThis.fetch.mock.calls[0][0]).toMatch(/\/voice\/extract$/);
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toEqual(body);
+    globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Not Found' }, false, 404));
+    expect(await voiceExtract(body)).toEqual({ found: {}, missing: [], note: 'unavailable' });
+    globalThis.fetch = vi.fn(async () => jsonRes({ found: null, note: 'unavailable' }));
+    expect(await voiceExtract(body)).toEqual({ found: {}, missing: [], note: 'unavailable' });
   });
 
   it('reports whether a plan worked, and never throws', async () => {
