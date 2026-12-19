@@ -31,6 +31,7 @@ import {
   frameToGlobal,
   type HelperCommand,
   type HelperStatus,
+  maskTerminalOutput,
   MAX_COMPUTER_BODY_BYTES,
   type OverlayRequest,
   parseActRequest,
@@ -239,7 +240,11 @@ export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
         if (g) ring.add(frame.seq, g);
       }
       // `stopped`: the stop that was pending when this observe began; the helper cleared it.
-      return { ok: true, ...result, frame: frame ? publicFrame(frame) : null, stopped: result.stopped ?? null };
+      // v1.7: a terminal's output leaves the desktop with its secrets masked.
+      return {
+        ok: true, ...result, frame: frame ? publicFrame(frame) : null, stopped: result.stopped ?? null,
+        ...(result.elements ? { elements: maskTerminalOutput(result.elements) } : {}),
+      };
     },
     async act(input: unknown) {
       const body = checked(parseActRequest(input));

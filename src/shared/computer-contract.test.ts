@@ -23,6 +23,9 @@ import {
   PRIVACY_PANE_URLS,
   toHelperCommand,
   type FrameGeometry,
+  maskTerminalOutput,
+  TERMINAL_PATH,
+  TERMINAL_ROLE,
 } from './computer-contract';
 
 const FIXTURES = path.resolve(__dirname, '../main/__fixtures__/computer-contract');
@@ -65,6 +68,12 @@ describe('the contract fixtures', () => {
     const windowed = fixture('observe-window.json') as { frame: { width: number; height: number }; elements: unknown };
     expect(Math.max(windowed.frame.width, windowed.frame.height)).toBeLessThanOrEqual(WINDOW_MAX_EDGE);
     expect(windowed.elements).toBeNull();
+    // v1.7: a terminal's output, one read-only element and its last lines first, a secret masked.
+    const terminal = fixture('observe-terminal.json') as { elements: { items: Array<{ role: string; name: string }>; text: { lines: Array<{ text: string; path: string }>; cut: boolean } } };
+    expect(terminal.elements.items[0]).toMatchObject({ role: TERMINAL_ROLE, name: 'Terminal output' });
+    expect(terminal.elements.text.lines.slice(0, 6).every((l) => l.path === TERMINAL_PATH)).toBe(true);
+    expect(terminal.elements.text.lines.map((l) => l.text)).toContain('$ export OPENAI_API_KEY=[redacted]');
+    expect(maskTerminalOutput(terminal.elements)).toEqual(terminal.elements);
     const credential = fixture('runtime-credential.json') as Record<string, unknown>;
     expect(Object.keys(credential).sort()).toEqual(['key', 'permissions', 'platform', 'url', 'version']);
   });
@@ -293,5 +302,28 @@ describe('the talk key and the orb start and end a hands-free call', () => {
     expect(parseCallState({ phase: 'live', task: { status: 'dancing' } })!.task).toBeNull();
     expect(parseCallAction('end')).toBe('end');
     expect(parseCallAction('open')).toBeNull();
+  });
+});
+
+describe('maskTerminalOutput (v1.7)', () => {
+  it("masks secrets in a terminal's lines and its item's value, and nothing else", () => {
+    const elements = {
+      table_id: 't1',
+      items: [
+        { n: 1, role: TERMINAL_ROLE, name: 'Terminal output', value: 'export GITHUB_TOKEN=ghp_abcdefghijklmnop1234' },
+        { n: 2, role: 'textfield', name: 'Token', value: 'GITHUB_TOKEN=ghp_abcdefghijklmnop1234' },
+      ],
+      text: { lines: [
+        { text: 'export GITHUB_TOKEN=ghp_abcdefghijklmnop1234', path: TERMINAL_PATH },
+        { text: 'name: Ada Lovelace', path: TERMINAL_PATH },
+        { text: 'GITHUB_TOKEN=ghp_abcdefghijklmnop1234', path: 'Docs' },
+      ], cut: false },
+    };
+    const masked = maskTerminalOutput(elements);
+    expect(masked.items[0].value).toBe('export GITHUB_TOKEN=[redacted]');
+    expect(masked.items[1]).toBe(elements.items[1]);
+    expect(masked.text.lines.map((l) => l.text)).toEqual(['export GITHUB_TOKEN=[redacted]', 'name: Ada Lovelace', 'GITHUB_TOKEN=ghp_abcdefghijklmnop1234']);
+    expect(maskTerminalOutput(null)).toBeNull();
+    expect(maskTerminalOutput({ table_id: 't2' })).toEqual({ table_id: 't2' });
   });
 });

@@ -246,6 +246,8 @@ final class Executor {
         if ownerPids.contains(entry.snapshot.pid) {
             throw Failure(code: "self_target", message: "That element is in Cowork.")
         }
+        // A terminal's output is read, never pressed or typed into (contract v1.7).
+        if entry.item.role == TerminalText.role { throw Failure(code: "element_disabled", message: TerminalText.readOnly) }
         guard AXIsProcessTrusted() else { throw Failure(code: "permission_missing", message: "Accessibility is off.") }
         let node = entry.ref
         let now = node.snapshot()

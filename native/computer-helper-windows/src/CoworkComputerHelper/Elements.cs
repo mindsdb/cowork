@@ -89,6 +89,9 @@ static class ElementReader
         int pid, Mapping mapping, int limit = ElementOrdering.DefaultLimit, int maxNodes = 4000, double deadline = 0.8, bool withText = false)
     {
         var text = withText ? new ReadText() : null;
+        // A terminal app (contract v1.7): its output control is read apart, and listed as one read-only element.
+        var isTerminal = TerminalText.IsTerminal(Apps.Info(pid).Bundle);
+        (Uia.Node Node, ElementSnapshot Snap, (int X, int Y, int W, int H) Rect, string Path, double Area)? terminal = null;
         var windows = Apps.WindowsOf(pid);
         Prime(pid, windows);
         var clock = Stopwatch.StartNew();
@@ -128,6 +131,16 @@ static class ElementReader
             if (n.Password) continue;
             var role = isTab ? "tab" : n.Role;
             var layer = RoleMap.Layer(n.ControlType, n.Dialog, false) ?? inherited;
+            // The terminal's output: the largest text control on the frame (Windows Terminal's
+            // TermControl is a Text control, a console's a Document), read after the walk.
+            if (isTerminal && n.TextAvailable && n.ControlType is RoleMap.Text or RoleMap.Document)
+            {
+                if (n.Rect is { } tf && tf[2] > 1 && tf[3] > 1 && mapping.ToShot(tf[0], tf[1]) is not null
+                    && mapping.RectToShot(tf[0], tf[1], tf[2], tf[3]) is { } tr && tf[2] * tf[3] > (terminal?.Area ?? 0)
+                    && n.Snapshot() is { } tsnap)
+                    terminal = (n, tsnap, (tr.X, tr.Y, tr.W, tr.H), ElementNaming.Path(above), tf[2] * tf[3]);
+                continue;
+            }
             if (RoleMap.Listed.Contains(role) && n.Rect is { } f && f[2] > 1 && f[3] > 1
                 && mapping.ToShot(f[0], f[1]) is not null && mapping.RectToShot(f[0], f[1], f[2], f[3]) is { } r)
             {
@@ -164,6 +177,16 @@ static class ElementReader
             {
                 for (var i = kids.Count - 1; i >= 0; i--) stack.Push(new Frame(kids[i], childDialog, layer, false, below, false));
             }
+        }
+        if (terminal is { } term)
+        {
+            var (lines, linesCut) = Uia.TerminalEnd(term.Node.El) is { } end ? TerminalText.Tail(end.Text, end.Cut) : ([], false);
+            var item = new ElementItem(TerminalText.Role, TerminalText.Name,
+                TerminalText.LastLine(lines) is { } last ? ElementNaming.Capped(last) : null, true, null, null,
+                term.Rect.X + term.Rect.W / 2, term.Rect.Y + term.Rect.H / 2, term.Rect.W, term.Rect.H, term.Path);
+            // Listed first among what can't be acted on: it is what a terminal is read for.
+            output.Insert(0, new ElementEntry<Uia.Node>(item, false, term.Snap, term.Node));
+            if (withText) text = TerminalText.WithTerminal(lines, linesCut, text);
         }
         var (numbered, over) = ElementOrdering.Numbered(output, limit);
         return (numbered, over || cut, text);

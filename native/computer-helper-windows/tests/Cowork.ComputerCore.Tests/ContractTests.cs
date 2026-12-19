@@ -122,6 +122,33 @@ public class ContractShapeTests
     }
 
     [Fact]
+    public void TerminalObserveMatchesTheFixture()
+    {
+        // Contract v1.7: a terminal's output, one read-only element, and its last lines first.
+        var fixture = Fixtures.Load("observe-terminal.json");
+        fixture.Remove("ok");
+        var result = Contract.Observe(Contract.App("Windows Terminal", "windowsterminal.exe", 662));
+        result["frame"] = Contract.Frame(45, 1, 1734450001.5, 1512, 982, new DisplayGeometry(1, 0, 0, 1512, 982, 1), true, null, null);
+        var (lines, cut) = TerminalText.Tail("PS> type card.txt\r\nname: Ada Lovelace\r\ncompany: Acme\r\nPS>", bufferCut: true);
+        var other = new ReadText();
+        other.Add("Windows PowerShell", "");
+        var items = new[]
+        {
+            new ElementItem(TerminalText.Role, TerminalText.Name, TerminalText.LastLine(lines), true, null, null, 756, 500, 1490, 900, "Windows PowerShell"),
+            new ElementItem("statictext", "Windows PowerShell", null, true, null, null, 756, 12, 400, 16, ""),
+        };
+        for (var i = 0; i < items.Length; i++) items[i].N = i + 1;
+        result["elements"] = Contract.Elements("t45", false, "Windows Terminal", "windowsterminal.exe", 662, items, TerminalText.WithTerminal(lines, cut, other));
+        result["pointer"] = Contract.Point(700, 500);
+        result["stopped"] = null;
+        var actual = Serialized(result);
+        SameShape(fixture, actual, "$", HelperExtras);
+        Assert.Equal("terminal", (string)actual["elements"]!["items"]![0]!["role"]!);
+        Assert.Equal("terminal", (string)actual["elements"]!["text"]!["lines"]![0]!["path"]!);
+        Assert.True((bool)actual["elements"]!["text"]!["cut"]!);
+    }
+
+    [Fact]
     public void HeldFrameAndTextLines()
     {
         var held = Serialized(Contract.Held("mask_scan_incomplete", 1734450000.0));

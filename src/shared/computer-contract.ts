@@ -12,6 +12,8 @@
  * library); each returns a tagged result.
  */
 
+import { scrubTerminalLine } from './secret-scrub';
+
 /** GET /healthz's `version`, and the registration's. Bumped with any shape change, in every repo. */
 export const COMPUTER_BRIDGE_VERSION = 1;
 
@@ -160,6 +162,37 @@ export interface ObserveRequest {
 
 /** The longest edge of a `window: true` frame. */
 export const WINDOW_MAX_EDGE = 768;
+
+/** v1.7: a terminal's output, the one value a read carries: its table role and its `text` lines' path. */
+export const TERMINAL_ROLE = 'terminal';
+export const TERMINAL_PATH = 'terminal';
+
+/**
+ * An observe answer's `elements` with a terminal's output masked (v1.7):
+ * secret-shaped values in its `text` lines and in its item's value become
+ * [redacted] before the answer leaves the desktop. Everything else as it was.
+ */
+export function maskTerminalOutput<T>(elements: T): T {
+  if (!elements || typeof elements !== 'object') return elements;
+  const e = elements as { items?: unknown; text?: { lines?: unknown } };
+  const items = Array.isArray(e.items)
+    ? e.items.map((item) => {
+      const it = item as { role?: unknown; value?: unknown };
+      return it && it.role === TERMINAL_ROLE && typeof it.value === 'string' ? { ...it, value: scrubTerminalLine(it.value) } : item;
+    })
+    : e.items;
+  const lines = Array.isArray(e.text?.lines)
+    ? e.text.lines.map((line) => {
+      const l = line as { path?: unknown; text?: unknown };
+      return l && l.path === TERMINAL_PATH && typeof l.text === 'string' ? { ...l, text: scrubTerminalLine(l.text) } : line;
+    })
+    : undefined;
+  return {
+    ...e,
+    ...(Array.isArray(e.items) ? { items } : {}),
+    ...(lines ? { text: { ...e.text, lines } } : {}),
+  } as T;
+}
 
 export function parseObserveRequest(body: unknown): Parsed<ObserveRequest> {
   const b = body === undefined ? {} : body;

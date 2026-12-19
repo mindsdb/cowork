@@ -253,6 +253,8 @@ sealed class Executor(IReadOnlySet<int> ownerPids, Poster poster)
         if (tableId is null || store.Lookup(tableId, n) is not { } entry)
             throw new Failure("element_missing", $"No element #{n} in that table; observe again.");
         if (ownerPids.Contains(entry.Snapshot.Pid)) throw new Failure("self_target", "That element is in Cowork.");
+        // A terminal's output is read, never pressed or typed into (contract v1.7).
+        if (entry.Item.Role == TerminalText.Role) throw new Failure("element_disabled", TerminalText.ReadOnly);
         RequireNotElevated(entry.Snapshot.Pid);
         var el = entry.Ref.El;
         // An element off screen in a scrolled list is scrolled to first, then read again.

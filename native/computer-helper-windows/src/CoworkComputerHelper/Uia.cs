@@ -231,6 +231,34 @@ static class Uia
     }
 
     /// <summary>The selected text of a field with a Text pattern; null without one.</summary>
+    /// <summary>A terminal's output, from its end (contract v1.7): up to the end of what shows
+    /// (the last visible range), else the document's end, TerminalText.ReadLines lines back.
+    /// Null when the control has no text pattern.</summary>
+    public static (string Text, bool Cut)? TerminalEnd(IUIAutomationElement el)
+    {
+        try
+        {
+            if (Pattern<IUIAutomationTextPattern>(el, TextPattern) is not { } t) return null;
+            var doc = t.DocumentRange;
+            IUIAutomationTextRange end = doc;
+            try
+            {
+                var visible = t.GetVisibleRanges();
+                if (visible is not null && visible.Length > 0) end = visible.GetElement(visible.Length - 1);
+            }
+            catch (COMException) { /* the document's end, then */ }
+            var range = doc.Clone();
+            range.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_End, end, TextPatternRangeEndpoint.TextPatternRangeEndpoint_End);
+            range.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, end, TextPatternRangeEndpoint.TextPatternRangeEndpoint_End);
+            var moved = range.MoveEndpointByUnit(TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, TextUnit.TextUnit_Line, -TerminalText.ReadLines);
+            var text = range.GetText(TerminalText.ReadChars) ?? "";
+            // Moved the whole way back: there is more before; a read cut at ReadChars ends mid-buffer too.
+            return (text, moved <= -TerminalText.ReadLines || text.Length >= TerminalText.ReadChars);
+        }
+        catch (COMException) { return null; }
+        catch (InvalidCastException) { return null; }
+    }
+
     public static string? SelectedText(IUIAutomationElement el)
     {
         try

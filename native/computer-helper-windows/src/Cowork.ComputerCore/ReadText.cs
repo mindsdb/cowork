@@ -38,6 +38,9 @@ public sealed class ReadText
         return true;
     }
 
+    /// <summary>More was there than this read keeps.</summary>
+    public void MarkCut() => Cut = true;
+
     public Dictionary<string, object?> Json() => new()
     {
         ["lines"] = lines.Select(l => new Dictionary<string, object?> { ["text"] = l.Text, ["path"] = l.Path }).ToList(),
