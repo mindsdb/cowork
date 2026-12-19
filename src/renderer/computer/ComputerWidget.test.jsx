@@ -18,7 +18,7 @@ const control = vi.hoisted(() => ({
 }));
 const status = vi.hoisted(() => ({ value: { voice_available: false } }));
 
-vi.mock('../platform/host', () => ({ computerControl: control }));
+vi.mock('../platform/host', () => ({ computerControl: control, computerOs: () => 'darwin' }));
 vi.mock('../cowork/api', () => ({ fetchComputerStatus: vi.fn(async () => status.value) }));
 vi.mock('../cowork/components/VoiceWaves', () => ({ default: () => null }));
 

@@ -29,10 +29,21 @@ export const MAX_OBSERVE_TIMEOUT_MS = 10_000;
 /** The bridge keeps the geometry of its last 8 frames. */
 export const FRAME_GEOMETRY_RING = 8;
 
-/** The talk shortcut's setting and its default. */
+/** The operating systems with a computer-control helper (ENG-5748 macOS, ENG-5822 Windows). */
+export type ComputerOs = 'darwin' | 'win32';
+
+/** The talk shortcut's setting and its default (on a Mac). */
 export const DEFAULT_TALK_SHORTCUT = 'ctrl+space';
-/** The shortcuts Settings offers. Each is one key plus modifiers the helper registers globally. */
+/** The shortcuts Settings offers on a Mac. Each is one key plus modifiers the helper registers globally. */
 export const TALK_SHORTCUT_CHOICES = ['ctrl+space', 'alt+space', 'ctrl+alt+space', 'cmd+shift+space', 'ctrl+shift+space'] as const;
+/** On Windows: Ctrl+Space switches input languages and Alt+Space opens a window's
+    system menu, so the default is Ctrl+Alt+Space, and the Windows key is never offered. */
+export const WINDOWS_TALK_SHORTCUT_CHOICES = ['ctrl+alt+space', 'ctrl+shift+space', 'ctrl+space'] as const;
+
+/** Each OS's talk-shortcut choices, its default first. */
+export function talkShortcutChoices(os: ComputerOs | null | undefined): readonly string[] {
+  return os === 'win32' ? WINDOWS_TALK_SHORTCUT_CHOICES : TALK_SHORTCUT_CHOICES;
+}
 
 export type HelperStatus = 'ready' | 'starting' | 'missing' | 'crashed';
 
@@ -727,6 +738,12 @@ export interface ComputerStatus {
   stopControls: boolean;
   /** The floating widget is up (on, and not hidden): the app's window shows no voice card of its own. */
   widgetShown: boolean;
+  /** The OS the helper runs on (ENG-5822). Missing from an older shell: a Mac. */
+  os?: ComputerOs;
+  /** The permissions this OS asks the person for, the rows Settings shows. Missing: all three. */
+  asks?: PrivacyPane[];
+  /** The talk shortcuts this OS offers, its default first. Missing: TALK_SHORTCUT_CHOICES. */
+  shortcutChoices?: string[];
 }
 
 export type PrivacyPane = 'screen' | 'accessibility' | 'microphone' | 'input';
@@ -739,8 +756,9 @@ export const PRIVACY_PANE_URLS: Record<PrivacyPane, string> = {
   input: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent',
 };
 
-export function isTalkShortcut(value: unknown): value is string {
-  return typeof value === 'string' && (TALK_SHORTCUT_CHOICES as readonly string[]).includes(value);
+/** One of `os`'s talk-shortcut choices (a Mac's when no OS is given). */
+export function isTalkShortcut(value: unknown, os?: ComputerOs | null): value is string {
+  return typeof value === 'string' && talkShortcutChoices(os).includes(value);
 }
 
 /** What the preload exposes as `computer` (platform/host.ts wraps it). */

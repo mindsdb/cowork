@@ -19,6 +19,7 @@
   },
   "type": {
     "placeholder": "Mac에 할 일을 요청하세요",
+    "placeholderPc": "PC에 할 일을 요청하세요",
     "label": "요청",
     "voiceUnavailable": "음성에는 MindsHub가 필요합니다. 대신 입력하세요.",
     "busy": "처리 중입니다. 잠시 후 다시 시도하세요."
@@ -31,6 +32,7 @@
   },
   "tray": {
     "title": "Mac과 대화하기",
+    "titlePc": "PC와 대화하기",
     "listen": "듣기 시작",
     "stopListening": "듣기 중지",
     "type": "요청 입력…",
@@ -38,18 +40,21 @@
     "settings": "컴퓨터 제어 설정…",
     "showWidget": "위젯 보기",
     "hideWidget": "위젯 숨기기",
-    "turnOff": "Mac과 대화하기 끄기"
+    "turnOff": "Mac과 대화하기 끄기",
+    "turnOffPc": "PC와 대화하기 끄기"
   },
   "settings": {
     "title": "컴퓨터 제어",
     "beta": "베타",
     "switchTitle": "Mac과 대화하기",
+    "switchTitlePc": "PC와 대화하기",
     "switchHelp": "{shortcut}을(를) 눌러 통화를 시작하고 할 일을 말하세요. {agent}이(가) 화면을 보고 대신 클릭하고 입력합니다. {shortcut}을(를) 다시 누르면 통화가 끝나고, Esc를 두 번 누르면 멈춥니다.",
     "zdr": "제로 데이터 보존이 켜져 있는 동안에는 꺼집니다.",
     "zdrUnknown": "지금은 사용할 수 없습니다. 잠시 후 다시 시도하세요.",
     "notOnServer": "Cowork 서버가 아직 컴퓨터 제어를 지원하지 않습니다. 켜려면 서버를 업데이트하세요.",
     "helperCrashed": "컴퓨터 제어 도우미가 중지되었습니다. 스위치를 껐다가 다시 켜면 다시 시작됩니다.",
     "helperMissing": "이 버전의 Cowork는 Mac을 제어할 수 없습니다.",
+    "helperMissingPc": "이 버전의 Cowork는 PC를 제어할 수 없습니다.",
     "permission": {
       "screen": "화면 기록",
       "screenHelp": "화면을 보기 위해 사용합니다.",
@@ -61,7 +66,9 @@
     "granted": "허용됨",
     "notGranted": "허용 안 됨",
     "openSystemSettings": "시스템 설정 열기",
+    "openWindowsSettings": "Windows 설정 열기",
     "reopenNote": "화면 기록을 허용한 뒤 macOS에서 {product}를 종료하고 다시 열라고 요청할 수 있습니다.",
+    "adminNote": "관리자 권한으로 실행 중인 앱은 제어할 수 없습니다. Cowork가 그런 앱을 만나면 알려 드립니다.",
     "shortcutTitle": "말하기 단축키",
     "shortcutHelp": "한 번 누르면 통화가 시작되고, 다시 누르면 끝납니다.",
     "voiceUnavailable": "음성에는 모델 제공자로 MindsHub가 필요합니다. 입력은 계속 사용할 수 있습니다.",
@@ -81,11 +88,14 @@
     "ready": "준비됨",
     "notReady": "준비 안 됨",
     "agentUnsupported": "이 버전의 Cowork에 포함된 에이전트는 아직 Mac을 제어할 수 없습니다. 사용하려면 Cowork를 업데이트하세요.",
+    "agentUnsupportedPc": "이 버전의 Cowork에 포함된 에이전트는 아직 PC를 제어할 수 없습니다. 사용하려면 Cowork를 업데이트하세요.",
     "orgDisabled": "조직에서 컴퓨터 제어를 껐습니다.",
     "unavailable": "지금은 컴퓨터 제어를 사용할 수 없습니다.",
     "shortcutConflict": "macOS도 ⌃Space를 입력 소스 전환에 사용합니다. 입력 소스가 여러 개라면 다른 단축키를 고르거나, 시스템 설정 › 키보드 › 키보드 단축키 › 입력 소스에서 ‘이전 입력 소스 선택’을 끄세요.",
+    "shortcutConflictPc": "일부 키보드에서는 Windows도 Ctrl+Space로 입력 언어를 전환합니다. 단축키로 통화가 시작되지 않으면 다른 단축키를 선택하세요.",
     "helperNotBuiltTitle": "도우미가 빌드되지 않음",
-    "helperNotBuilt": "Mac과 대화하기에는 도우미가 필요합니다. Cowork 폴더에서 {command}을(를) 실행한 다음 Cowork를 다시 시작하세요."
+    "helperNotBuilt": "Mac과 대화하기에는 도우미가 필요합니다. Cowork 폴더에서 {command}을(를) 실행한 다음 Cowork를 다시 시작하세요.",
+    "helperNotBuiltPc": "PC와 대화하기에는 도우미가 필요합니다. Cowork 폴더에서 {command}을(를) 실행한 다음 Cowork를 다시 시작하세요."
   },
   "status": {
     "connecting": "연결 중",

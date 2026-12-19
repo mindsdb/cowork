@@ -1,0 +1,159 @@
+import * as path from 'path';
+import { describe, expect, it, vi } from 'vitest';
+import { computerOsOf, computerPlatform, platformHelperBinaryPath, type ExecFile } from './computer-platform';
+import { darwinPlatform } from './computer-platform-darwin';
+import {
+  isAppId,
+  launchStartApp,
+  parseStartApps,
+  START_APPS_COMMAND,
+  win32HelperBinaryPath,
+  win32Platform,
+  windowsKeys,
+  windowsRefusesChord,
+} from './computer-platform-win32';
+import { isRefusedChord, talkShortcutChoices, isTalkShortcut, TALK_SHORTCUT_CHOICES } from '../shared/computer-contract';
+
+describe('computerPlatform: one implementation per OS with a helper', () => {
+  it('has a Mac and a PC, and nothing elsewhere', () => {
+    expect(computerOsOf('darwin')).toBe('darwin');
+    expect(computerOsOf('win32')).toBe('win32');
+    expect(computerOsOf('linux')).toBeNull();
+    expect(computerPlatform('darwin')?.os).toBe('darwin');
+    expect(computerPlatform('win32')?.os).toBe('win32');
+    expect(computerPlatform('linux')).toBeNull();
+    expect(platformHelperBinaryPath('linux', { packaged: true, resourcesPath: '/r', appPath: '/a', exists: () => true })).toBeNull();
+  });
+
+  it('a Mac keeps its keys, shortcut, permissions and System Settings panes', () => {
+    const mac = darwinPlatform({});
+    expect(mac.noun).toBe('Mac');
+    expect(mac.defaultTalkShortcut).toBe('ctrl+space');
+    expect(mac.talkShortcutChoices).toEqual(TALK_SHORTCUT_CHOICES);
+    expect(mac.asks).toEqual(['screen', 'accessibility', 'microphone']);
+    expect(mac.privacyPaneUrl('accessibility')).toMatch(/^x-apple\.systempreferences:.*Privacy_Accessibility$/);
+    expect(mac.mapKeys(['cmd', 'shift', 't'])).toEqual(['cmd', 'shift', 't']);
+    expect(mac.refusesChord(['ctrl', 'shift', 'escape'])).toBe(false);
+    expect(mac.templateTrayIcons).toBe(true);
+    expect(mac.toHelperRect({ x: 1, y: 2, width: 3, height: 4 })).toEqual({ x: 1, y: 2, width: 3, height: 4 });
+    expect(mac.fromHelperPoint({ x: 5, y: 6 })).toEqual({ x: 5, y: 6 });
+  });
+
+  it('a PC asks only for the microphone, in Windows Settings, and talks on Ctrl+Alt+Space', () => {
+    const pc = win32Platform({});
+    expect(pc.noun).toBe('PC');
+    expect(pc.defaultTalkShortcut).toBe('ctrl+alt+space');
+    expect(pc.asks).toEqual(['microphone']);
+    expect(pc.privacyPaneUrl('microphone')).toBe('ms-settings:privacy-microphone');
+    expect(pc.privacyPaneUrl('screen')).toBeNull();
+    expect(pc.privacyPaneUrl('accessibility')).toBeNull();
+    expect(pc.templateTrayIcons).toBe(false);
+    expect(talkShortcutChoices('win32')).toEqual(pc.talkShortcutChoices);
+    expect(isTalkShortcut('cmd+shift+space', 'win32')).toBe(false);
+    expect(isTalkShortcut('cmd+shift+space')).toBe(true);
+    expect(isTalkShortcut('ctrl+alt+space', 'win32')).toBe(true);
+  });
+
+  it("the microphone: a Mac asks Electron's prompt; a PC reads what Windows allows", async () => {
+    const ask = vi.fn(async () => true);
+    expect(await darwinPlatform({ askForMediaAccess: ask }).askMicrophone()).toBe(true);
+    expect(ask).toHaveBeenCalledWith('microphone');
+    expect(await win32Platform({ microphoneStatus: () => 'granted' }).askMicrophone()).toBe(true);
+    expect(await win32Platform({ microphoneStatus: () => 'denied' }).askMicrophone()).toBe(false);
+  });
+});
+
+describe('Windows keys', () => {
+  it.each([
+    [['cmd', 'l'], ['ctrl', 'l']],
+    [['command', 'shift', 't'], ['ctrl', 'shift', 't']],
+    [['cmd', 'ctrl', 'c'], ['ctrl', 'c']],
+    [['fn', 'f5'], ['f5']],
+    [['option', 'tab'], ['alt', 'tab']],
+    [['Return'], ['return']],
+  ])('%j presses %j', (keys, expected) => {
+    expect(windowsKeys(keys)).toEqual(expected);
+  });
+
+  it('refuses Task Manager and Ctrl+Alt+Delete, on top of the contract', () => {
+    expect(windowsRefusesChord(['ctrl', 'shift', 'escape'])).toBe(true);
+    expect(windowsRefusesChord(windowsKeys(['cmd', 'shift', 'esc']))).toBe(true);
+    expect(windowsRefusesChord(['ctrl', 'alt', 'del'])).toBe(true);
+    expect(windowsRefusesChord(['ctrl', 'alt', 'forwarddelete'])).toBe(true);
+    // A Mac's "delete" is Backspace: Ctrl+Alt+Backspace is nothing special.
+    expect(windowsRefusesChord(['ctrl', 'alt', 'delete'])).toBe(false);
+    expect(windowsRefusesChord(['ctrl', 'escape'])).toBe(false);
+    expect(windowsRefusesChord(['ctrl', 'l'])).toBe(false);
+    // The contract's refusals still run first, on its own names.
+    expect(isRefusedChord(['cmd', 'alt', 'escape'])).toBe(true);
+  });
+});
+
+describe('the Windows helper binary', () => {
+  it('is in resources\\computer-helper when packaged, the build output in a run from the repository', () => {
+    expect(win32HelperBinaryPath({ packaged: true, resourcesPath: '/App/resources', appPath: '/x', exists: () => true }))
+      .toBe(path.join('/App/resources', 'computer-helper', 'CoworkComputerHelper.exe'));
+    const files = new Set(['/repo/package.json', path.join('/repo', 'build', 'computer-helper-windows', 'CoworkComputerHelper.exe')]);
+    expect(win32HelperBinaryPath({ packaged: false, resourcesPath: '/r', appPath: '/repo/dist/main/main', exists: (f) => files.has(f) }))
+      .toBe(path.join('/repo', 'build', 'computer-helper-windows', 'CoworkComputerHelper.exe'));
+    expect(win32HelperBinaryPath({ packaged: true, resourcesPath: '/r', appPath: '/a', exists: () => false })).toBeNull();
+    expect(platformHelperBinaryPath('win32', { packaged: true, resourcesPath: '/r', appPath: '/a', exists: () => true })).toMatch(/CoworkComputerHelper\.exe$/);
+  });
+});
+
+describe("Windows' installed apps (the Start menu)", () => {
+  const START_APPS = JSON.stringify([
+    { Name: 'Notepad', AppID: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App' },
+    { Name: 'Slack', AppID: 'com.squirrel.slack.slack' },
+    { Name: 'Uninstall Slack', AppID: 'com.squirrel.slack.uninstall' },
+    { Name: 'notepad', AppID: 'Other!App' },
+    { Name: '', AppID: 'x' },
+    { Name: 'Bad', AppID: 'a"b' },
+    { Name: 'Zoom', AppID: 'C:\\Users\\me\\AppData\\Roaming\\Zoom\\bin\\Zoom.exe' },
+  ]);
+
+  it("reads Get-StartApps' names and ids, without uninstallers, doubles or odd ids", () => {
+    expect(parseStartApps(START_APPS)).toEqual([
+      { name: 'Notepad', path: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', bundle: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App' },
+      { name: 'Slack', path: 'com.squirrel.slack.slack', bundle: 'com.squirrel.slack.slack' },
+      { name: 'Zoom', path: 'C:\\Users\\me\\AppData\\Roaming\\Zoom\\bin\\Zoom.exe', bundle: 'C:\\Users\\me\\AppData\\Roaming\\Zoom\\bin\\Zoom.exe' },
+    ]);
+    // One app is one object, not a list.
+    expect(parseStartApps(JSON.stringify({ Name: 'Paint', AppID: 'Paint!App' }))).toEqual([{ name: 'Paint', path: 'Paint!App', bundle: 'Paint!App' }]);
+    expect(parseStartApps('not json')).toEqual([]);
+    expect(parseStartApps('')).toEqual([]);
+    expect(isAppId('a\u0000b')).toBe(false);
+  });
+
+  it('lists them through PowerShell, with execFile and no shell, and nothing when it fails', async () => {
+    const execFile = vi.fn(async () => ({ stdout: START_APPS, stderr: '' }));
+    const pc = win32Platform({ execFile: execFile as unknown as ExecFile });
+    expect((await pc.readApps()).map((a) => a.name)).toEqual(['Notepad', 'Slack', 'Zoom']);
+    expect(execFile).toHaveBeenCalledWith('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', START_APPS_COMMAND], { timeout: 15_000 });
+    const failing = win32Platform({ execFile: (async () => { throw new Error('no powershell'); }) as ExecFile });
+    expect(await failing.readApps()).toEqual([]);
+  });
+
+  it('opens one through shell:AppsFolder, taking explorer.exe exiting 1 as opened', async () => {
+    const execFile = vi.fn(async () => { throw Object.assign(new Error('exit 1'), { code: 1 }); });
+    await launchStartApp(execFile as unknown as ExecFile, { name: 'Notepad', path: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App' });
+    expect(execFile).toHaveBeenCalledWith('explorer.exe', ['shell:AppsFolder\\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'], { timeout: 15_000 });
+    const broken = vi.fn(async () => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); });
+    await expect(launchStartApp(broken as unknown as ExecFile, { name: 'X', path: 'X!App' })).rejects.toThrow('ENOENT');
+    await expect(launchStartApp(execFile as unknown as ExecFile, { name: 'X', path: 'a"b' })).rejects.toThrow('bad app id');
+  });
+});
+
+describe('screen space', () => {
+  it("converts between Electron's DIPs and the Windows helper's pixels, and passes through without Electron's conversion", () => {
+    const pc = win32Platform({
+      screen: {
+        dipToScreenRect: (_w, r) => ({ x: r.x * 2, y: r.y * 2, width: r.width * 2, height: r.height * 2 }),
+        screenToDipPoint: (p) => ({ x: p.x / 2, y: p.y / 2 }),
+      },
+    });
+    expect(pc.toHelperRect({ x: 10, y: 20, width: 30, height: 40 })).toEqual({ x: 20, y: 40, width: 60, height: 80 });
+    expect(pc.fromHelperPoint({ x: 100, y: 50 })).toEqual({ x: 50, y: 25 });
+    expect(win32Platform({}).fromHelperPoint({ x: 1, y: 1 })).toEqual({ x: 1, y: 1 });
+  });
+});

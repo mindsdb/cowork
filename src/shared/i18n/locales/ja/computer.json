@@ -19,6 +19,7 @@
   },
   "type": {
     "placeholder": "Mac にしてほしいことを入力",
+    "placeholderPc": "PC にしてほしいことを入力",
     "label": "リクエスト",
     "voiceUnavailable": "音声には MindsHub が必要です。入力してください。",
     "busy": "処理中です。しばらくしてからもう一度お試しください。"
@@ -31,6 +32,7 @@
   },
   "tray": {
     "title": "Mac と話す",
+    "titlePc": "PC と話す",
     "listen": "聞き取りを開始",
     "stopListening": "聞き取りを停止",
     "type": "リクエストを入力…",
@@ -38,18 +40,21 @@
     "settings": "コンピューター操作の設定…",
     "showWidget": "ウィジェットを表示",
     "hideWidget": "ウィジェットを隠す",
-    "turnOff": "「Mac と話す」をオフにする"
+    "turnOff": "「Mac と話す」をオフにする",
+    "turnOffPc": "「PC と話す」をオフにする"
   },
   "settings": {
     "title": "コンピューター操作",
     "beta": "ベータ",
     "switchTitle": "Mac と話す",
+    "switchTitlePc": "PC と話す",
     "switchHelp": "{shortcut} を押して通話を始め、してほしいことを話してください。{agent} が画面を見て、クリックや入力をします。もう一度 {shortcut} を押すと通話が終わり、Esc を2回押すと止まります。",
     "zdr": "ゼロデータ保持が有効な間はオフです。",
     "zdrUnknown": "現在ご利用いただけません。しばらくしてからもう一度お試しください。",
     "notOnServer": "お使いの Cowork サーバーはまだコンピューター操作に対応していません。オンにするにはサーバーを更新してください。",
     "helperCrashed": "コンピューター操作のヘルパーが停止しました。スイッチをオフにしてからオンにすると再起動します。",
     "helperMissing": "このバージョンの Cowork は Mac を操作できません。",
+    "helperMissingPc": "このバージョンの Cowork は PC を操作できません。",
     "permission": {
       "screen": "画面収録",
       "screenHelp": "画面を見るために使います。",
@@ -61,7 +66,9 @@
     "granted": "許可済み",
     "notGranted": "未許可",
     "openSystemSettings": "システム設定を開く",
+    "openWindowsSettings": "Windows の設定を開く",
     "reopenNote": "画面収録を許可したあと、macOS から {product} の終了と再起動を求められることがあります。",
+    "adminNote": "管理者として実行中のアプリは操作できません。そのようなアプリがあると Cowork がお知らせします。",
     "shortcutTitle": "話すためのショートカット",
     "shortcutHelp": "1回押すと通話が始まり、もう一度押すと終わります。",
     "voiceUnavailable": "音声にはモデルプロバイダーとして MindsHub が必要です。入力は引き続き使えます。",
@@ -81,11 +88,14 @@
     "ready": "準備完了",
     "notReady": "未準備",
     "agentUnsupported": "このバージョンの Cowork のエージェントは、まだ Mac を操作できません。使うには Cowork を更新してください。",
+    "agentUnsupportedPc": "このバージョンの Cowork のエージェントは、まだ PC を操作できません。使うには Cowork を更新してください。",
     "orgDisabled": "組織によってコンピューター操作がオフにされています。",
     "unavailable": "コンピューター操作は現在ご利用いただけません。",
     "shortcutConflict": "macOS は ⌃Space を入力ソースの切り替えにも使います。入力ソースが複数ある場合は、別のショートカットを選ぶか、システム設定 › キーボード › キーボードショートカット › 入力ソースで「前の入力ソースを選択」をオフにしてください。",
+    "shortcutConflictPc": "一部のキーボードでは、Windows も Ctrl+Space で入力言語を切り替えます。ショートカットで通話が始まらない場合は、別のものを選んでください。",
     "helperNotBuiltTitle": "ヘルパーが未ビルド",
-    "helperNotBuilt": "Mac と話す にはヘルパーが必要です。Cowork のフォルダで {command} を実行し、Cowork を再起動してください。"
+    "helperNotBuilt": "Mac と話す にはヘルパーが必要です。Cowork のフォルダで {command} を実行し、Cowork を再起動してください。",
+    "helperNotBuiltPc": "PC と話す にはヘルパーが必要です。Cowork のフォルダで {command} を実行し、Cowork を再起動してください。"
   },
   "status": {
     "connecting": "接続中",

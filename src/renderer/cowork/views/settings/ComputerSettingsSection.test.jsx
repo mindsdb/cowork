@@ -10,6 +10,7 @@ const desktop = {
 vi.mock('../../../platform/host', () => ({
   host: {
     supportsComputerControl: true,
+    computerOs: vi.fn(() => 'darwin'),
     computerCapabilities: () => ['open_app', 'show_cowork'],
     // Main keeps the Ask before switches: it answers its own (the defaults here) and takes each change.
     computerNav: vi.fn(async (op, args) => (op === 'ask_before' ? { ask: { delete: true, buy: false, send: false } } : { ask: args?.ask })),
@@ -156,5 +157,37 @@ describe('Settings > Computer control, for a developer', () => {
     render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" />);
     expect(await screen.findByText(/macOS also uses ⌃Space to switch input sources/)).toBeInTheDocument();
     expect(screen.getByText('Press it once to start a call, and again to end it.')).toBeInTheDocument();
+  });
+});
+
+describe('Settings > Computer control on Windows ("Talk to your PC", ENG-5822)', () => {
+  const pc = {
+    ...desktop, os: 'win32', asks: ['microphone'], shortcut: 'ctrl+alt+space', stopControls: true,
+    shortcutChoices: ['ctrl+alt+space', 'ctrl+shift+space', 'ctrl+space'],
+    permissions: { screen: true, accessibility: true, microphone: false },
+  };
+
+  it('says "Talk to your PC", shows only the microphone, in Windows Settings, and Windows\' talk keys', async () => {
+    vi.mocked(host.computerControl.getStatus).mockResolvedValueOnce(pc);
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" />);
+    expect(await screen.findByRole('combobox', { name: 'Talk shortcut' })).toHaveTextContent('Ctrl+Alt+Space');
+    expect(screen.getByRole('switch', { name: 'Talk to your PC' })).toBeInTheDocument();
+    expect(screen.getByText('Microphone')).toBeInTheDocument();
+    expect(screen.queryByText('Screen Recording')).not.toBeInTheDocument();
+    expect(screen.queryByText('Accessibility')).not.toBeInTheDocument();
+    expect(screen.queryByText(/macOS may ask you to quit and reopen/)).not.toBeInTheDocument();
+    expect(screen.getByText("Apps running as administrator can't be controlled. Cowork tells you when it meets one.")).toBeInTheDocument();
+    const links = screen.getAllByRole('button', { name: 'Open Windows Settings' });
+    expect(links).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Open System Settings' })).not.toBeInTheDocument();
+    await userEvent.click(links[0]);
+    expect(host.computerControl.requestPermission).toHaveBeenCalledWith('microphone');
+    expect(host.computerControl.openPrivacy).toHaveBeenCalledWith('microphone');
+  });
+
+  it('labels the shortcuts the way Windows spells them', async () => {
+    const { shortcutLabel } = await import('./ComputerSettingsSection');
+    expect(shortcutLabel('ctrl+shift+space', 'win32')).toBe('Ctrl+Shift+Space');
+    expect(shortcutLabel('ctrl+shift+space')).toBe('⌃⇧ Space');
   });
 });

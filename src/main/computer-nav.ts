@@ -1,4 +1,4 @@
-// The voice call's computer navigation (ENG-5770, macOS only): main's side
+// The voice call's computer navigation (ENG-5770; Windows too, ENG-5822): main's side
 // of the voice steps' loop (lib/voice/computerNav.js). The loop is
 // observe -> POST /decide (purpose voice_step, the observe answer in its
 // state) -> /act: cowork-server ranks the element table, cuts it to 25
@@ -32,8 +32,8 @@ import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-c
 import { ComputerError } from '../shared/computer-contract';
 import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
-import { appNames, resolveApp, type InstalledApp } from './computer-actions';
-import { browserFlavor, tabsSummary, type BrowserTabs } from './browser-tabs';
+import { appNames, NOT_ON_THIS_COMPUTER, resolveApp, type InstalledApp } from './computer-actions';
+import { tabsSummary, type BrowserTabs } from './browser-tabs';
 import { lookTarget, ownWindowShows, screenLayout, withOwnName, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
@@ -108,7 +108,8 @@ export interface ComputerAccess {
 }
 
 export interface NavDeps {
-  platform: NodeJS.Platform;
+  /** A helper ships for this OS (a Mac's or a PC's). The one question asked of the OS here. */
+  supported: () => boolean;
   /** Null while Computer control is off (or the helper isn't there). */
   computer: () => ComputerAccess | null;
   /** Opens a System Settings privacy pane ("accessibility" | "screen"). */
@@ -124,7 +125,7 @@ export interface NavDeps {
   /** The "Ask before" switches, from main's own store (never from an act's arguments), and their save. */
   askBefore?: () => AskBefore;
   saveAskBefore?: (ask: AskBefore) => void;
-  /** The installed apps (computer-actions.ts createAppCatalog), on a Mac. */
+  /** The installed apps (computer-actions.ts createAppCatalog), where the OS lists them. */
   apps?: { list: () => Promise<InstalledApp[]> } | null;
   /** Appends a call start's timing to the recording folder (dev only), when it is set. */
   recordDev?: ((file: 'call-timing.jsonl' | 'voice-turns.jsonl', line: string) => Promise<void>) | null;
@@ -132,7 +133,7 @@ export interface NavDeps {
   displays?: () => DisplayBounds[];
   /** This app's own focused window: its title, and a JPEG of it for look_at_screen asked about Cowork itself. */
   ownWindow?: () => { title: string; capture: () => Promise<{ jpeg: Buffer; width: number; height: number } | null> } | null;
-  /** A browser's tabs (browser-tabs.ts), on a Mac. */
+  /** A browser's tabs (browser-tabs.ts on a Mac, browser-tabs-win32.ts on Windows), where the OS lists them. */
   tabs?: BrowserTabs | null;
 }
 
@@ -263,11 +264,11 @@ export function createComputerNav(deps: NavDeps) {
   type PaneTable = { source: 'pane'; table_id: string; items: Map<number, HelperItem>; ids: Map<number, PageElement> };
   let last: AppTable | PaneTable | null = null;
   let paneSeq = 0;
-  const notMac = { error: 'That only works in the desktop app on a Mac.' };
+  const notHere = { error: NOT_ON_THIS_COMPUTER };
 
   /* Computer control and Accessibility, or the words for what's missing. */
   async function ready(): Promise<{ computer: ComputerAccess } | { error: string }> {
-    if (deps.platform !== 'darwin') return notMac;
+    if (!deps.supported()) return notHere;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
     if (!computer.permissions().accessibility) {
@@ -510,7 +511,7 @@ export function createComputerNav(deps: NavDeps) {
      resolves with the person's answer there. A timeout or Esc is a no; with
      no pill to show (no widget), `shown` is false and the spoken yes alone decides. */
   async function confirm(summary: string, target = '', countdownS = CONFIRM_COUNTDOWN_S): Promise<{ approved: boolean; reason: string; shown: boolean }> {
-    const computer = deps.platform === 'darwin' ? deps.computer() : null;
+    const computer = deps.supported() ? deps.computer() : null;
     if (!computer) return { approved: false, reason: 'no_widget', shown: false };
     const n = /^c(\d+)$/.exec(target)?.[1];
     const asked = last && n ? last.items.get(Number(n)) : undefined;
@@ -574,24 +575,25 @@ export function createComputerNav(deps: NavDeps) {
   /* A browser in front, its tabs already read once this session (so this asks
      for no permission): its front window's titles. Never waited on long. */
   async function screenTabs(app: string): Promise<ScreenContext['tabs'] | null> {
-    if (!deps.tabs || !browserFlavor(app) || !deps.tabs.allowed(app)) return null;
+    if (!deps.tabs || !deps.tabs.handles(app) || !deps.tabs.allowed(app)) return null;
     const answer = await Promise.race([deps.tabs.list(app), new Promise<null>((r) => { setTimeout(() => r(null), 600); })]);
     return answer && 'tabs' in answer && answer.tabs.length ? tabsSummary(answer.tabs) : null;
   }
 
   /**
    * A browser's tabs (`op` "list"), or a switch to one ("switch", window
-   * and tab 1-based): Chrome, Edge, Brave, Arc and Safari. Mac only.
+   * and tab 1-based): Chrome, Edge, Brave, Arc and Safari on a Mac; Chrome,
+   * Edge, Brave, Firefox and the like on Windows (their tab strips).
    */
   async function tabs(app: string, op: string, window = 0, tab = 0): Promise<Record<string, unknown>> {
-    if (deps.platform !== 'darwin') return notMac;
-    if (!deps.tabs || !browserFlavor(app)) return { error: `I can't list ${app || 'that app'}'s tabs.` };
+    if (!deps.supported()) return notHere;
+    if (!deps.tabs || !deps.tabs.handles(app)) return { error: `I can't list ${app || 'that app'}'s tabs.` };
     if (op === 'switch') return deps.tabs.switchTo(app, window, tab);
     return deps.tabs.list(app);
   }
 
   async function screen(): Promise<{ screen?: ScreenContext; error?: string }> {
-    if (deps.platform !== 'darwin') return notMac;
+    if (!deps.supported()) return notHere;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
     const seen = await layoutOf(computer);
@@ -638,7 +640,7 @@ export function createComputerNav(deps: NavDeps) {
   }
 
   async function look(ask: { display?: number; app?: string; ownSensitive?: boolean } = {}): Promise<{ image?: string; width?: number; height?: number; app?: string; display?: number | null; active_display?: boolean; displays?: number; error?: string }> {
-    if (deps.platform !== 'darwin') return notMac;
+    if (!deps.supported()) return notHere;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
     const seen = await layoutOf(computer);
@@ -685,13 +687,13 @@ export function createComputerNav(deps: NavDeps) {
 
   /** The installed apps' names, for the operator to pick from (no Computer control needed). */
   async function apps(): Promise<{ apps: string[] } | { error: string }> {
-    if (deps.platform !== 'darwin' || !deps.apps) return notMac;
+    if (!deps.apps) return notHere;
     try { return { apps: appNames(await deps.apps.list()) }; } catch { return { apps: [] }; }
   }
 
   /** The one installed app a name means ("clock", "Zoom", "zoom.us"), its bundle id with it. */
   async function resolve(name: string): Promise<ReturnType<typeof resolveApp> | { error: string }> {
-    if (deps.platform !== 'darwin' || !deps.apps) return notMac;
+    if (!deps.apps) return notHere;
     try { return resolveApp(name, await deps.apps.list()); } catch { return { none: true }; }
   }
 

@@ -2,7 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComputerHost, readComputerSwitch, toAccelerator, TURN_IDLE_MS } from './computer-host';
+import { ComputerHost, readComputerSwitch, toAccelerator, TURN_IDLE_MS, type ComputerHostDeps } from './computer-host';
+import { win32Platform } from './computer-platform-win32';
 import { COMPUTER_REGISTRATION_PATH, COMPUTER_STATUS_PATH } from '../shared/computer-contract';
 import type { ComputerWidgetWindow } from './computer-widget-window';
 import type { ComputerTray } from './computer-tray';
@@ -57,10 +58,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function host(switchBody: unknown = { enabled: true, reason: 'not_registered' }, lastInjection = { at: 0, acting: false }) {
+function host(switchBody: unknown = { enabled: true, reason: 'not_registered' }, lastInjection = { at: 0, acting: false }, extra: Partial<ComputerHostDeps> = {}) {
   const { spawn, spawned } = fakeHelperSpawner((method) => {
     if (method === 'set_shortcut') return { registered: true, via: 'hotkey' };
     if (method === 'last_injection') return lastInjection;
+    if (method === 'act') return { results: [{ i: 0, ok: true, via: 'hid-events' }], stopped: null, last_seq: 1 };
     return {};
   });
   const calls: Array<{ url: string; method: string; body: unknown; headers: Record<string, string> }> = [];
@@ -94,6 +96,7 @@ function host(switchBody: unknown = { enabled: true, reason: 'not_registered' },
     unregisterShortcut: vi.fn(),
     showSettings: vi.fn(),
     buildMenu: vi.fn((template) => template as never),
+    ...extra,
   });
   return { h, spawned, calls, widget, tray, mainWin, fetch, setSwitch: (next: unknown) => { body = next; } };
 }
@@ -154,6 +157,60 @@ describe('turning the feature on and off', () => {
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'computer-control.json'), 'utf-8'))).toEqual({ talkShortcut: 'alt+space' });
     expect(host().h.status().shortcut).toBe('alt+space');
     await expect(h.setShortcut('cmd+q')).rejects.toThrow();
+  });
+});
+
+describe('on Windows ("Talk to your PC", ENG-5822)', () => {
+  // Electron's DIPs at 150 %: the helper measures physical pixels.
+  const screen = {
+    dipToScreenRect: (_w: null, r: { x: number; y: number; width: number; height: number }) => ({ x: r.x * 1.5, y: r.y * 1.5, width: r.width * 1.5, height: r.height * 1.5 }),
+    screenToDipPoint: (p: { x: number; y: number }) => ({ x: p.x / 1.5, y: p.y / 1.5 }),
+  };
+  const windows = (extra: Partial<ComputerHostDeps> = {}) => host(undefined, undefined, {
+    platform: 'win32', computerPlatform: win32Platform({ screen }), openExternal: vi.fn(), ...extra,
+  });
+
+  it('registers the helper as win32, asks only for the microphone, and defaults the talk key to Ctrl+Alt+Space', async () => {
+    const { h, calls } = windows();
+    expect(h.supported()).toBe(true);
+    await h.serverStarted();
+    expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ platform: 'win32' });
+    expect(h.status()).toMatchObject({ os: 'win32', asks: ['microphone'], shortcut: 'ctrl+alt+space', shortcutChoices: ['ctrl+alt+space', 'ctrl+shift+space', 'ctrl+space'] });
+    // A Mac's choices aren't a PC's: the Windows key is never a talk key.
+    await expect(h.setShortcut('cmd+shift+space')).rejects.toThrow();
+    await h.setShortcut('ctrl+shift+space');
+    expect(h.status().shortcut).toBe('ctrl+shift+space');
+    await h.stop();
+  });
+
+  it("opens Windows' microphone page, and no page for what Windows doesn't ask", async () => {
+    const openExternal = vi.fn();
+    const { h } = windows({ openExternal });
+    await h.openPrivacy('microphone');
+    expect(openExternal).toHaveBeenCalledWith('ms-settings:privacy-microphone');
+    await expect(h.openPrivacy('accessibility')).rejects.toThrow('bad pane');
+  });
+
+  it("presses the contract's cmd as Ctrl, refuses Task Manager, and hands the helper the widget's rect in its pixels", async () => {
+    const made = windows();
+    const { h, widget } = made;
+    widget.forbiddenRects.mockReturnValue([[100, 100, 20, 10]] as never);
+    await h.serverStarted();
+    made.spawned[0].emit({ event: 'ready', permissions: {} });
+    await vi.waitFor(() => expect(h.helperState()).toBe('ready'));
+    const ops = h.voiceAccess()!.ops;
+    expect(await ops.act({ frame_seq: 1, commands: [{ op: 'press', keys: ['cmd', 'l'] }] })).toMatchObject({ results: [{ ok: true }] });
+    const act = made.spawned[0].requests.find((r) => r.method === 'act')!;
+    expect(act.params).toMatchObject({ commands: [{ op: 'press', keys: ['ctrl', 'l'] }], forbidden_rects: [[150, 150, 30, 15]] });
+    const refused = await ops.act({ frame_seq: 1, commands: [{ op: 'press', keys: ['ctrl', 'shift', 'esc'] }] });
+    expect(refused.results).toEqual([expect.objectContaining({ ok: false, error: 'refused_chord' })]);
+    expect(made.spawned[0].requests.filter((r) => r.method === 'act')).toHaveLength(1);
+    await h.stop();
+  });
+
+  it('is unsupported where no helper ships', () => {
+    expect(host(undefined, undefined, { platform: 'linux', computerPlatform: null }).h.supported()).toBe(false);
+    expect(host(undefined, undefined, { helperBinary: () => null }).h.supported()).toBe(false);
   });
 });
 

@@ -340,12 +340,18 @@ describe('PR tests', () => {
   });
 
   it.skipIf(isWindows).each([
-    ['native/computer-helper/Sources/ComputerCore/Chords.swift', true],
-    ['scripts/build-computer-helper.sh', true],
-    ['.github/workflows/computer-helper.yml', true],
-    ['missing-diff', true],
-    ['src/main/computer-bridge.ts', false],
-  ] as const)('runs the computer helper\'s macOS tests only when the tested merge changes it: %s', (path, changed) => {
+    ['native/computer-helper/Sources/ComputerCore/Chords.swift', true, false],
+    ['scripts/build-computer-helper.sh', true, false],
+    ['.github/workflows/computer-helper.yml', true, false],
+    ['native/computer-helper-windows/src/CoworkComputerHelper/Program.cs', false, true],
+    ['scripts/build-computer-helper-windows.sh', false, true],
+    ['scripts/computer-helper-contract-check.mjs', false, true],
+    ['src/main/__fixtures__/computer-contract/observe.json', false, true],
+    ['.github/workflows/computer-helper-windows.yml', false, true],
+    ['.github/workflows/pr-test-suite.yml', true, true],
+    ['missing-diff', true, true],
+    ['src/main/computer-bridge.ts', false, false],
+  ] as const)('runs a computer helper\'s tests (macOS, Windows) only when the tested merge changes it: %s', (path, changed, windows) => {
     const filter = suite['computer-helper-changes'];
     const git = [
       'git() {',
@@ -356,8 +362,10 @@ describe('PR tests', () => {
     ].join('\n');
     const run = runStep(filter.steps!.find(s => s.id === 'diff')!.run!, { TEST_FILE: path }, git);
     expect(run.status).toBe(0);
-    expect(run.output).toBe(`changed=${changed}`);
+    expect(run.output).toBe(`changed=${changed}\nwindows=${windows}`);
     expect(suite['computer-helper'].needs).toEqual(['computer-helper-changes']);
+    expect(suite['computer-helper-windows'].needs).toEqual(['computer-helper-changes']);
+    expect(suite['computer-helper-windows'].if).toBe("${{ !cancelled() && needs.computer-helper-changes.outputs.windows == 'true' }}");
   });
 
   // GitHub adds success() to a job `if` without a status function, and success()

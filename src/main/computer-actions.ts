@@ -1,18 +1,20 @@
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
+import type { ComputerPlatform } from './computer-platform';
 
 // The voice call's actions on the person's own computer (ENG-5766): open an
 // installed app, and bring this app's own window to the front (show_cowork:
 // "open Cowork", "show me what you did", "go back to the app"). The voice operator offers it only to a desktop app on a Mac
-// (the renderer lists it in `capabilities`, host.ts), and the renderer reaches
+// or a PC (the renderer lists it in `capabilities`, host.ts), and the renderer reaches
 // it only through IPC.COMPUTER_ACTION, which answers the app's own main frame
 // alone. Anything more (starting a Zoom call, ENG-5770) goes through the
 // accessibility-tree loop in computer-nav.ts.
 //
-// - Nothing here runs a shell: `open` runs through execFile.
+// - The installed apps and how one opens are the OS's (ComputerPlatform,
+//   computer-platform.ts): a Mac's app folders and `open -a`, Windows' Start
+//   menu. The matching here is shared. Nothing runs a shell.
 // - open_app opens only an app that is installed: the name is matched against
-//   the .app bundles in /Applications, ~/Applications and /System/Applications
-//   (and their Utilities folders), and the bundle's path is what `open -a` gets.
+//   the catalog, and the matched app is what the OS opens.
 // - This app itself is never opened that way, nor acted on through the
 //   helper: open_app with one of its names ("Cowork", "MindsHub Cowork", the
 //   running app's own name, "Electron" in a dev run) shows and focuses its
@@ -21,7 +23,7 @@ import { IPC } from '../shared/ipc-channels';
 export const COMPUTER_ACTIONS = ['open_app', 'show_cowork'] as const;
 export type ComputerAction = (typeof COMPUTER_ACTIONS)[number];
 
-export const NOT_ON_THIS_COMPUTER = 'That only works in the desktop app on a Mac.';
+export const NOT_ON_THIS_COMPUTER = 'That only works in the desktop app on a Mac or a PC.';
 
 export interface InstalledApp {
   name: string;
@@ -30,20 +32,15 @@ export interface InstalledApp {
   bundle?: string;
 }
 
-type ExecFile = (file: string, args: string[], options?: { timeout?: number }) => Promise<{ stdout: string; stderr: string }>;
-
 export interface ComputerDeps {
-  platform: NodeJS.Platform;
-  home: string;
-  // The .app bundle names in a folder ([] when it can't be read).
-  listDir: (dir: string) => Promise<string[]>;
-  execFile: ExecFile;
+  /** This OS's computer pieces (computer-platform.ts): its apps and how one opens. Null where there are none. */
+  platform: ComputerPlatform | null;
   // Shows and focuses this app's main window (show, focus, app.focus({steal})); the name it goes by.
   showApp?: () => void;
   appName?: string;
   // The names this app answers to: its product name, the running process's name.
   ownNames?: string[];
-  // The cached installed apps (createAppCatalog); without it, the folders are read each time.
+  // The cached installed apps (createAppCatalog); without it, the OS lists them each time.
   catalog?: { list: () => Promise<InstalledApp[]> };
 }
 
@@ -69,72 +66,20 @@ export function showCowork(deps: Pick<ComputerDeps, 'showApp' | 'appName'>): str
   return `${name} is in front.`;
 }
 
-export function appFolders(home: string): string[] {
-  return [
-    '/Applications',
-    '/Applications/Utilities',
-    `${home}/Applications`,
-    '/System/Applications',
-    '/System/Applications/Utilities',
-  ];
-}
-
-export async function installedApps(deps: Pick<ComputerDeps, 'home' | 'listDir'>): Promise<InstalledApp[]> {
-  const found: InstalledApp[] = [];
-  const seen = new Set<string>();
-  for (const dir of appFolders(deps.home)) {
-    let entries: string[];
-    try { entries = await deps.listDir(dir); } catch { entries = []; }
-    for (const entry of entries) {
-      if (!entry.toLowerCase().endsWith('.app')) continue;
-      const name = entry.slice(0, -4);
-      if (seen.has(name.toLowerCase())) continue;
-      seen.add(name.toLowerCase());
-      found.push({ name, path: `${dir}/${entry}` });
-    }
-  }
-  return found;
-}
-
-// Finder lives outside the app folders.
-const FINDER: InstalledApp = { name: 'Finder', path: '/System/Library/CoreServices/Finder.app', bundle: 'com.apple.finder' };
-const MDFIND_QUERY = "kMDItemContentType == 'com.apple.application-bundle'";
-
-/** `mdfind -attr kMDItemCFBundleIdentifier` lines as path -> bundle id. */
-export function parseBundleIds(stdout: string): Map<string, string> {
-  const ids = new Map<string, string>();
-  for (const line of String(stdout || '').split('\n')) {
-    const m = /^(\/.+?\.app)\s+kMDItemCFBundleIdentifier = "?([\w.-]+)"?\s*$/.exec(line);
-    if (m && m[2] !== '(null)') ids.set(m[1], m[2]);
-  }
-  return ids;
-}
-
 // How often the installed apps are read again.
 export const APP_CATALOG_MS = 10 * 60_000;
 
 /**
- * The installed apps, read at start and every APP_CATALOG_MS: the .app
- * bundles in the app folders and Finder, names and bundle ids only (the
- * ids from one Spotlight query, when it answers within 3 s).
+ * The installed apps, read at start and every APP_CATALOG_MS through the OS's
+ * own listing (ComputerPlatform.readApps). Without a platform, none.
  */
-export function createAppCatalog(deps: Pick<ComputerDeps, 'platform' | 'home' | 'listDir' | 'execFile'>, now: () => number = Date.now) {
+export function createAppCatalog(platform: Pick<ComputerPlatform, 'readApps'> | null, now: () => number = Date.now) {
   let apps: InstalledApp[] = [];
   let at = -Infinity;
   let reading: Promise<InstalledApp[]> | null = null;
-  async function read(): Promise<InstalledApp[]> {
-    const found = await installedApps(deps);
-    if (!found.some((a) => a.name.toLowerCase() === 'finder')) found.push({ ...FINDER });
-    let ids = new Map<string, string>();
-    try {
-      const { stdout } = await deps.execFile('mdfind', ['-attr', 'kMDItemCFBundleIdentifier', MDFIND_QUERY], { timeout: 3_000 });
-      ids = parseBundleIds(stdout);
-    } catch { /* names alone, then */ }
-    return found.map((a) => (ids.has(a.path) ? { ...a, bundle: ids.get(a.path) } : a));
-  }
   async function refresh(): Promise<InstalledApp[]> {
-    if (deps.platform !== 'darwin') return [];
-    reading ??= read().then((list) => { apps = list; at = now(); return list; }).finally(() => { reading = null; });
+    if (!platform) return [];
+    reading ??= platform.readApps().then((list) => { apps = list; at = now(); return list; }).finally(() => { reading = null; });
     return reading;
   }
   return {
@@ -238,17 +183,18 @@ const spokenName = (app: InstalledApp) => SPOKEN_NAMES[app.name.toLowerCase()] |
 const said = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
 
 export async function openApp(name: unknown, deps: ComputerDeps): Promise<string> {
-  if (deps.platform !== 'darwin') return NOT_ON_THIS_COMPUTER;
+  const platform = deps.platform;
+  if (!platform) return NOT_ON_THIS_COMPUTER;
   const asked = said(name);
   if (!asked) return 'Which app? Ask the person for its name.';
   if (isOwnApp(asked, deps.ownNames)) return showCowork(deps);
-  const match = matchApp(asked, await (deps.catalog ? deps.catalog.list() : installedApps(deps)));
-  if ('none' in match) return `I couldn't find an app called ${asked} on this Mac.`;
+  const match = matchApp(asked, await (deps.catalog ? deps.catalog.list() : platform.readApps()));
+  if ('none' in match) return `I couldn't find an app called ${asked} on this ${platform.noun}.`;
   if ('ambiguous' in match) {
     return `More than one app matches ${asked}: ${match.ambiguous.slice(0, 5).map((a) => a.name).join(', ')}. Ask the person which one.`;
   }
   try {
-    await deps.execFile('open', ['-a', match.app.path], { timeout: 15_000 });
+    await platform.launchApp(match.app);
   } catch {
     return `${spokenName(match.app)} didn't open.`;
   }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { computerControl } from '../platform/host';
+import { computerControl, computerOs } from '../platform/host';
 import { useTranslation } from '../lib/i18n';
 import { fetchComputerStatus } from '../cowork/api';
 import { onVoiceZdrOff } from '../cowork/lib/voice/zdrVoice';
@@ -11,6 +11,9 @@ import { planFlight, pointAt } from './flight';
 import { clampHome, isDrag, ORB, placement, readHome, writeHome } from './home';
 import { levelMeter, widgetVoiceAvailable } from './widgetTurn';
 import './computer-widget.css';
+
+/* The helper's OS names the computer in the widget's words: "your PC" on Windows. */
+const PC = computerOs() === 'win32';
 
 /* The "Talk to your Mac" widget (ENG-5748): an orb in the corner of the
    screen and a pill beside it. Hold the talk shortcut to speak (rings follow
@@ -151,12 +154,12 @@ export default function ComputerWidget() {
   // Main starts the call on the talk key's down edge, only with voice available.
   useEffect(() => { computerControl.setVoiceAvailable?.(voiceOk); }, [voiceOk]);
 
-  // ---- Tray labels in the person's language. ----
+  // ---- Tray labels in the person's language ("Talk to your PC" on Windows). ----
   useEffect(() => {
     computerControl.setTrayLabels({
-      title: t('tray.title'), listen: t('tray.listen'), stopListening: t('tray.stopListening'),
+      title: t(PC ? 'tray.titlePc' : 'tray.title'), listen: t('tray.listen'), stopListening: t('tray.stopListening'),
       type: t('tray.type'), stop: t('tray.stop'), settings: t('tray.settings'),
-      showWidget: t('tray.showWidget'), hideWidget: t('tray.hideWidget'), turnOff: t('tray.turnOff'),
+      showWidget: t('tray.showWidget'), hideWidget: t('tray.hideWidget'), turnOff: t(PC ? 'tray.turnOffPc' : 'tray.turnOff'),
     });
   }, [t]);
 
@@ -410,7 +413,7 @@ export default function ComputerWidget() {
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Escape') { setDraft(''); dispatch({ type: 'type_close' }); } }}
-                    placeholder={t('type.placeholder')}
+                    placeholder={t(PC ? 'type.placeholderPc' : 'type.placeholder')}
                     aria-label={t('type.label')}
                     maxLength={2000}
                   />

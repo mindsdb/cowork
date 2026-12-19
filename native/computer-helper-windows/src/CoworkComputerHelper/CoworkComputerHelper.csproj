@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Windows helper behind "Talk to your PC" (ENG-5822): UI Automation,
+       SendInput, GDI capture. Electron main spawns it and speaks
+       newline-delimited JSON over stdin/stdout, as with the Swift helper.
+       scripts/build-computer-helper-windows.sh publishes it as one
+       self-contained file. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <RootNamespace>CoworkComputerHelper</RootNamespace>
+    <AssemblyName>CoworkComputerHelper</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <PublishTrimmed>false</PublishTrimmed>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <Product>MindsHub Cowork computer helper</Product>
+    <Company>MindsDB</Company>
+    <Description>Reads the screen and acts for MindsHub Cowork's voice computer control</Description>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
+    <PackageReference Include="System.Drawing.Common" Version="8.0.10" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Cowork.ComputerCore\Cowork.ComputerCore.csproj" />
+  </ItemGroup>
+</Project>

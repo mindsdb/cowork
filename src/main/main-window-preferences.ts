@@ -6,16 +6,19 @@ import type { WebPreferences } from 'electron';
  * its window from this same function, so its isolation checks run under the
  * settings the app ships with.
  */
-/** The "Talk to your Mac" widget's page, beside index.html in every renderer build. */
+/** The "Talk to your Mac" / "Talk to your PC" widget's page, beside index.html in every renderer build. */
 export const COMPUTER_WIDGET_PAGE = 'computer-widget.html';
 
-/** The argument that tells the preload this shell can control the Mac
-    (computer-host.ts): macOS with the helper binary. An unpackaged run on
-    macOS without the binary (`devMac`) says the helper isn't built, so
-    Settings shows how to build it. None otherwise. */
-export function computerControlArgument(supported: boolean, devMac = false): string[] {
-  if (supported) return ['--cowork-computer-control=1'];
-  return devMac ? ['--cowork-computer-helper-missing=1'] : [];
+/** The arguments that tell the preload this shell can control the computer
+    (computer-host.ts): an OS with a helper, and the helper binary. An
+    unpackaged run without the binary (`devHelper`) says the helper isn't
+    built, so Settings shows how to build it. `os`, when given, names the
+    helper's OS (ENG-5822): the renderer's words and its capability checks
+    read it, never the OS itself. */
+export function computerControlArgument(supported: boolean, devHelper = false, os: 'darwin' | 'win32' | null = null): string[] {
+  const named = os ? [`--cowork-computer-os=${os}`] : [];
+  if (supported) return ['--cowork-computer-control=1', ...named];
+  return devHelper ? ['--cowork-computer-helper-missing=1', ...named] : named;
 }
 
 export function mainWindowWebPreferences(serverPort: number, extraArguments: string[] = []): WebPreferences {

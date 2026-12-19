@@ -12,18 +12,23 @@ import { STOCK_PRODUCT_NAME } from '../../../../shared/product-name';
 import { productName } from '../../../lib/deploymentBrand';
 
 const HELPER_BUILD_COMMAND = 'swift build -c release --product CoworkComputerHelper --package-path native/computer-helper';
+const WINDOWS_HELPER_BUILD_COMMAND = 'bash scripts/build-computer-helper-windows.sh x64';
 import { setAskBefore, useAskBefore } from '../../lib/voice/computerAskPrefs';
 import { ASK_CATEGORIES } from '../../../../shared/voice-risky-actions';
 
-/* Settings > Agent > Computer control ("Talk to your Mac", ENG-5748). Shown
-   only on a macOS shell that ships the helper (host.supportsComputerControl).
+/* Settings > Agent > Computer control ("Talk to your Mac", ENG-5748; "Talk to
+   your PC", ENG-5822). Shown only on a shell that ships the helper
+   (host.supportsComputerControl). What differs on Windows comes from main's
+   status (`os`, `asks`, `shortcutChoices`): the words say "PC", the only
+   permission row is the microphone, in Windows Settings, and the talk
+   shortcuts are Windows' own.
 
    One switch, `computer_control_enabled`, off by default and saved with the
    rest of the form; main reads it back from the server after the save
    (api.js updateSettings) and starts or stops the helper, the bridge and the
    widget. Under zero data retention the switch is off and locked, as voice is.
 
-   With it on: a row for each macOS permission (Screen Recording,
+   With it on: a row for each permission the OS asks for (on a Mac Screen Recording,
    Accessibility, Microphone) with its state and a link to its pane in System
    Settings, the note that macOS may want the app reopened after Screen
    Recording, and the hold-to-talk shortcut. Voice runs only where the voice
@@ -52,22 +57,31 @@ const SHORTCUT_LABELS = {
   'ctrl+shift+space': '⌃⇧ Space',
 };
 
-export function shortcutLabel(shortcut) {
+const WINDOWS_KEY_NAMES = { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', space: 'Space' };
+
+/** A talk shortcut as the keyboard spells it: ⌃⌥ Space on a Mac, Ctrl+Alt+Space on a PC. */
+export function shortcutLabel(shortcut, os = 'darwin') {
+  if (os === 'win32') return String(shortcut).split('+').map((k) => WINDOWS_KEY_NAMES[k] || k.toUpperCase()).join('+');
   return SHORTCUT_LABELS[shortcut] || shortcut;
 }
 
+/* An older shell's status names no permissions: a Mac's three. */
 const PERMISSIONS = ['screen', 'accessibility', 'microphone'];
 
 /* The server's reasons this build knows. Any other one keeps the switch off
    and locked with one general line, as main keeps the feature off for it. */
 const KNOWN_REASONS = new Set([null, undefined, 'not_desktop', 'not_registered', 'disabled', 'zdr_restricted', 'agent_unsupported', 'org_disabled']);
 
-/** An unpackaged run on macOS without the helper: how to build it, in place of the section. */
+/** An unpackaged run without the helper: how to build it, in place of the section. */
 export function ComputerHelperNotBuilt() {
   const { t } = useTranslation('computer');
+  const pc = host.computerOs() === 'win32';
+  const subtitle = pc
+    ? t('settings.helperNotBuiltPc', { command: WINDOWS_HELPER_BUILD_COMMAND })
+    : t('settings.helperNotBuilt', { command: HELPER_BUILD_COMMAND });
   return (
     <SettingsGroup title={t('settings.title')}>
-      <Section title={t('settings.helperNotBuiltTitle')} subtitle={t('settings.helperNotBuilt', { command: HELPER_BUILD_COMMAND })} />
+      <Section title={t('settings.helperNotBuiltTitle')} subtitle={subtitle} />
     </SettingsGroup>
   );
 }
@@ -100,20 +114,24 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
   const unknownReason = server !== null && !KNOWN_REASONS.has(server.reason);
   const locked = zdr || unknownReason || server?.reason === 'agent_unsupported' || server?.reason === 'org_disabled';
   const on = !locked && settings.computerControlEnabled === true;
-  const shortcut = status?.shortcut || TALK_SHORTCUT_CHOICES[0];
+  const os = status?.os || host.computerOs() || 'darwin';
+  const pc = os === 'win32';
+  const shortcutChoices = status?.shortcutChoices?.length ? status.shortcutChoices : TALK_SHORTCUT_CHOICES;
+  const shortcut = status?.shortcut || shortcutChoices[0];
+  const asks = Array.isArray(status?.asks) ? status.asks : PERMISSIONS;
   // Voice is the server's word alone (/computer/status voice_available).
   const voiceAvailable = server?.voice_available === true;
 
-  let switchHelp = t('settings.switchHelp', { shortcut: shortcutLabel(shortcut), agent: agentLabel });
+  let switchHelp = t('settings.switchHelp', { shortcut: shortcutLabel(shortcut, os), agent: agentLabel });
   if (zdr) switchHelp = zdrUnknown ? t('settings.zdrUnknown') : t('settings.zdr');
   else if (unknownReason) switchHelp = t('settings.unavailable');
-  else if (server?.reason === 'agent_unsupported') switchHelp = t('settings.agentUnsupported');
+  else if (server?.reason === 'agent_unsupported') switchHelp = t(pc ? 'settings.agentUnsupportedPc' : 'settings.agentUnsupported');
   else if (server?.reason === 'org_disabled') switchHelp = t('settings.orgDisabled');
   else if (server === null && status !== null && status.reason === 'not_supported_by_server') switchHelp = t('settings.notOnServer');
 
   let helperNote = null;
   if (on && status?.helper === 'crashed') helperNote = t('settings.helperCrashed');
-  else if (on && status?.helper === 'missing') helperNote = t('settings.helperMissing');
+  else if (on && status?.helper === 'missing') helperNote = t(pc ? 'settings.helperMissingPc' : 'settings.helperMissing');
 
   const decider = server?.decisions_model === 'own' || server?.decisions_model === 'mindshub' ? server.decisions_model : 'none';
 
@@ -136,7 +154,7 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
       <Section
         title={(
           <>
-            {t('settings.switchTitle')}
+            {t(pc ? 'settings.switchTitlePc' : 'settings.switchTitle')}
             <Badge variant="accent" size="xs" className="ml-2 align-middle uppercase tracking-[0.04em]">{t('settings.beta')}</Badge>
           </>
         )}
@@ -147,7 +165,7 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
           checked={on}
           disabled={locked}
           onCheckedChange={(value) => setSetting('computerControlEnabled', value)}
-          aria-label={t('settings.switchTitle')}
+          aria-label={t(pc ? 'settings.switchTitlePc' : 'settings.switchTitle')}
         />
       </Section>
       {on && (
@@ -165,13 +183,13 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
               />
             </Section>
           ))}
-          {PERMISSIONS.map((kind) => {
+          {asks.map((kind) => {
             const granted = status?.permissions?.[kind] === true;
             return (
               <Section key={kind} title={t(`settings.permission.${kind}`)} subtitle={t(`settings.permission.${kind}Help`)}>
                 <span className="inline-flex items-center gap-2">
                   <Badge variant={granted ? 'success' : 'warning'} size="xs">{granted ? t('settings.granted') : t('settings.notGranted')}</Badge>
-                  <Button size="sm" variant="subtle" onClick={() => void openPane(kind)}>{t('settings.openSystemSettings')}</Button>
+                  <Button size="sm" variant="subtle" onClick={() => void openPane(kind)}>{t(pc ? 'settings.openWindowsSettings' : 'settings.openSystemSettings')}</Button>
                 </span>
               </Section>
             );
@@ -180,24 +198,26 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
           <Section title={t('settings.stopControls')} subtitle={t('settings.stopControlsHelp', { agent: agentLabel })}>
             <span className="inline-flex items-center gap-2">
               <Badge variant={status?.stopControls ? 'success' : 'warning'} size="xs">{status?.stopControls ? t('settings.ready') : t('settings.notReady')}</Badge>
-              {!status?.stopControls && (
+              {!status?.stopControls && asks.includes('accessibility') && (
                 <Button size="sm" variant="subtle" onClick={() => void openPane('input')}>{t('settings.openSystemSettings')}</Button>
               )}
             </span>
           </Section>
-          <p className="m-0 pb-3 text-sm text-ink-3">{t('settings.reopenNote', { product: productName(STOCK_PRODUCT_NAME) })}</p>
+          {asks.includes('screen') && <p className="m-0 pb-3 text-sm text-ink-3">{t('settings.reopenNote', { product: productName(STOCK_PRODUCT_NAME) })}</p>}
+          {/* Windows keeps a normal app away from one running as administrator (UIPI). */}
+          {pc && <p className="m-0 pb-3 text-sm text-ink-3">{t('settings.adminNote')}</p>}
           <Section title={t('settings.shortcutTitle')} subtitle={t('settings.shortcutHelp')}>
             <Select
               value={shortcut}
               onValueChange={(value) => void changeShortcut(value)}
-              options={TALK_SHORTCUT_CHOICES.map((value) => ({ value, label: shortcutLabel(value) }))}
+              options={shortcutChoices.map((value) => ({ value, label: shortcutLabel(value, os) }))}
               ariaLabel={t('settings.shortcutTitle')}
               size="sm"
               minWidth={140}
             />
           </Section>
-          {/* ⌃Space is also macOS's "previous input source" shortcut. */}
-          {shortcut === 'ctrl+space' && <p className="m-0 pb-3 text-sm text-ink-3">{t('settings.shortcutConflict')}</p>}
+          {/* ⌃Space is also macOS's "previous input source" shortcut, and Windows' input-language switch. */}
+          {shortcut === 'ctrl+space' && <p className="m-0 pb-3 text-sm text-ink-3">{t(pc ? 'settings.shortcutConflictPc' : 'settings.shortcutConflict')}</p>}
           {!voiceAvailable && <p className="m-0 pb-3 text-sm text-ink-2">{t('settings.voiceUnavailable')}</p>}
         </>
       )}

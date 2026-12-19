@@ -1,10 +1,10 @@
 /*
- * "Talk to your Mac" (ENG-5748): the lifecycle of the helper, the bridge,
- * the floating widget and the menu-bar item, and the registration with the
- * local server.
+ * "Talk to your Mac" (ENG-5748) and "Talk to your PC" (ENG-5822): the
+ * lifecycle of the helper, the bridge, the floating widget and the menu-bar
+ * (or tray) item, and the registration with the local server. The same on
+ * both: what differs by OS comes from ComputerPlatform (computer-platform.ts).
  *
- * - The feature runs only on macOS, only when the helper binary ships, and
- *   only while the person's `computer_control_enabled` setting is on. Main
+ * - The feature runs only where a helper binary ships, and only while the person's `computer_control_enabled` setting is on. Main
  *   reads the setting from the server's GET /api/v1/computer/status, as the
  *   in-app browser's own status comes from the server: after every server
  *   start and whenever Settings saves the switch (computer:refresh). A
@@ -47,12 +47,14 @@ import {
   parseCallAction,
   parseCallState,
   parsePillRect,
-  PRIVACY_PANE_URLS,
   talkInput,
   type PrivacyPane,
   type TalkEdge,
   type CallAction,
+  type ComputerOs,
+  TALK_SHORTCUT_CHOICES,
 } from '../shared/computer-contract';
+import { computerPlatform, type ComputerPlatform } from './computer-platform';
 import { type ComputerBridge, type OverlayCommand, startComputerBridge } from './computer-bridge';
 import { ComputerHelper, type HelperEvent } from './computer-helper';
 import type { ComputerAccess } from './computer-nav';
@@ -100,12 +102,15 @@ export interface ComputerRegistrationBody {
   url: string;
   key: string;
   version: number;
-  platform: 'darwin';
+  /** The helper's OS: the server words and keys its prompts for it. */
+  platform: ComputerOs;
   permissions: ComputerPermissions;
 }
 
 export interface ComputerHostDeps extends RegistrationDeps {
   platform: NodeJS.Platform;
+  /** This OS's pieces (computer-platform.ts). Missing: computerPlatform(platform) without services. */
+  computerPlatform?: ComputerPlatform | null;
   helperBinary(): string | null;
   spawn(file: string, args: string[]): ChildProcess;
   ownerPids(): number[];
@@ -162,7 +167,7 @@ export class ComputerHost {
   private callWorking = false;
   /* The org's icon (a data: URI) for the orb and the menu-bar item; null is the stock bear. */
   private brandIcon: string | null = null;
-  private shortcut = DEFAULT_TALK_SHORTCUT;
+  private shortcut: string = DEFAULT_TALK_SHORTCUT;
   private fallbackAccelerator: string | null = null;
   private talking = false;
   private acting = false;
@@ -172,7 +177,10 @@ export class ComputerHost {
   private poll: NodeJS.Timeout | null = null;
   private sync: Promise<void> = Promise.resolve();
 
+  private readonly os: ComputerPlatform | null;
+
   constructor(private readonly deps: ComputerHostDeps) {
+    this.os = deps.computerPlatform !== undefined ? deps.computerPlatform : computerPlatform(deps.platform);
     this.shortcut = this.readShortcut();
     this.helper = new ComputerHelper({
       binaryPath: () => deps.helperBinary(),
@@ -189,9 +197,17 @@ export class ComputerHost {
     });
   }
 
-  /** macOS with the helper binary: what the preload's supportsComputerControl says. */
+  /** A helper ships for this OS: what the preload's supportsComputerControl says. */
   supported(): boolean {
-    return this.deps.platform === 'darwin' && this.deps.helperBinary() !== null;
+    return this.os !== null && this.deps.helperBinary() !== null;
+  }
+
+  private defaultShortcut(): string {
+    return this.os?.defaultTalkShortcut ?? DEFAULT_TALK_SHORTCUT;
+  }
+
+  private shortcutChoices(): readonly string[] {
+    return this.os?.talkShortcutChoices ?? TALK_SHORTCUT_CHOICES;
   }
 
   currentKey(): string {
@@ -204,6 +220,12 @@ export class ComputerHost {
 
   /** The voice call's steps (computer-nav.ts): the bridge's calls in process,
       while the switch is on and the helper runs; null otherwise. */
+  /** The running helper's requests, for the OS's own reads (a browser's tab strip on Windows); null while it doesn't run. */
+  helperRequest(): ((method: string, params: Record<string, unknown>, timeoutMs?: number) => Promise<Record<string, unknown>>) | null {
+    if (!this.enabled || this.helper.state !== 'ready') return null;
+    return (method, params, timeoutMs) => this.helper.request(method, params, timeoutMs);
+  }
+
   voiceAccess(): ComputerAccess | null {
     const bridge = this.bridge;
     if (!this.enabled || !bridge || this.helper.state !== 'ready') return null;
@@ -216,7 +238,7 @@ export class ComputerHost {
 
   /** Opens a System Settings privacy pane. */
   async openPrivacy(pane: PrivacyPane): Promise<void> {
-    const url = PRIVACY_PANE_URLS[pane];
+    const url = this.os?.privacyPaneUrl(pane) ?? null;
     if (!url) throw new Error('bad pane');
     await this.deps.openExternal(url);
   }
@@ -276,7 +298,12 @@ export class ComputerHost {
       stopControls: () => this.stopControls,
       confirm: (request, target) => this.askConfirm(request.id, request.summary, request.detail, request.countdown_s, target),
       overlay: (command) => this.overlay(command),
-      forbiddenRects: () => this.deps.widget.forbiddenRects(),
+      // The widget measures in Electron's DIPs; the helper in its own space (the same on a Mac).
+      forbiddenRects: () => this.deps.widget.forbiddenRects().map((r) => {
+        const h = this.toHelperRect({ x: r[0], y: r[1], width: r[2], height: r[3] });
+        return [h.x, h.y, h.width, h.height];
+      }),
+      keys: this.os ? { map: (keys) => this.os!.mapKeys(keys), refuses: (keys) => this.os!.refusesChord(keys) } : undefined,
       stopped: () => this.deps.widget.sendEvent({ kind: 'stop' }),
       acting: (busy) => this.setActing(busy),
     });
@@ -329,7 +356,7 @@ export class ComputerHost {
       url: this.bridge.url,
       key: this.key,
       version: COMPUTER_BRIDGE_VERSION,
-      platform: 'darwin',
+      platform: this.os?.os ?? 'darwin',
       permissions: this.permissions(),
     };
     this.registered = await this.registration.push(body);
@@ -376,7 +403,20 @@ export class ComputerHost {
       reason: this.serverReason,
       stopControls: this.enabled && this.stopControls,
       widgetShown: this.enabled && !this.widgetHidden,
+      os: this.os?.os ?? 'darwin',
+      asks: [...(this.os?.asks ?? ['screen', 'accessibility', 'microphone'])],
+      shortcutChoices: [...this.shortcutChoices()],
     };
+  }
+
+  private toHelperRect(rect: { x: number; y: number; width: number; height: number }) {
+    return this.os ? this.os.toHelperRect(rect) : rect;
+  }
+
+  /** A point the helper gave (a frame's target), in Electron's DIPs, where the widget draws. */
+  private fromHelper(gx: number, gy: number): { gx: number; gy: number } {
+    const p = this.os ? this.os.fromHelperPoint({ x: gx, y: gy }) : { x: gx, y: gy };
+    return { gx: p.x, gy: p.y };
   }
 
   private pushStatus(): void {
@@ -408,11 +448,11 @@ export class ComputerHost {
 
   private readShortcut(): string {
     const saved = this.readSaved().talkShortcut;
-    return isTalkShortcut(saved) ? saved : DEFAULT_TALK_SHORTCUT;
+    return isTalkShortcut(saved, this.os?.os) ? saved : this.defaultShortcut();
   }
 
   async setShortcut(value: unknown): Promise<ComputerStatus> {
-    if (!isTalkShortcut(value)) throw new Error('bad shortcut');
+    if (!isTalkShortcut(value, this.os?.os)) throw new Error('bad shortcut');
     this.shortcut = value;
     this.writeSaved({ talkShortcut: value });
     if (this.enabled && this.helper.state === 'ready') {
@@ -534,7 +574,8 @@ export class ComputerHost {
     if (!widget.open || widget.visible) widget.show();
     switch (command.op) {
       case 'preview': {
-        const at = widget.toLocal(command.gx, command.gy);
+        const g = this.fromHelper(command.gx, command.gy);
+        const at = widget.toLocal(g.gx, g.gy);
         if (at) widget.sendEvent({ kind: 'preview', x: at.x, y: at.y, label: command.label });
         break;
       }
@@ -579,7 +620,8 @@ export class ComputerHost {
           resolve({ approved: reason === 'approve', reason });
         },
       };
-      const at = target ? widget.toLocal(target.gx, target.gy) : null;
+      const g = target ? this.fromHelper(target.gx, target.gy) : null;
+      const at = g ? widget.toLocal(g.gx, g.gy) : null;
       widget.sendEvent({ kind: 'confirm', confirm: { id, summary, detail, countdownS, at } });
     });
   }

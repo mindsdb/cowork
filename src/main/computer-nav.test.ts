@@ -67,7 +67,7 @@ function navDeps(overrides: Partial<NavDeps> = {}, perms = { accessibility: true
   const dismissConfirm = vi.fn();
   const openPrivacy = vi.fn();
   const deps: NavDeps = {
-    platform: 'darwin',
+    supported: () => true,
     computer: () => ({ ops: ops as unknown as ComputerOps, permissions: () => perms, dismissConfirm }),
     openPrivacy,
     downscale: vi.fn(async (_image, size) => ({ base64: 'QUJD', ...size(2880, 1800) })),
@@ -144,7 +144,7 @@ describe('createComputerNav: observe', () => {
   });
 
   it('is only for a Mac', async () => {
-    expect((await createComputerNav(navDeps({ platform: 'linux' }).deps).observe('')).error).toMatch(/on a Mac/);
+    expect((await createComputerNav(navDeps({ supported: () => false }).deps).observe('')).error).toMatch(/on a Mac or a PC/);
   });
 
   it("with `window`, captures the app last read alone, at most 768 px", async () => {
@@ -492,7 +492,7 @@ describe('the installed apps, for the call', () => {
     expect(await nav.apps()).toEqual({ apps: ['Clock', 'Zoom'] });
     expect(await nav.resolve('clock')).toEqual({ app: { name: 'Clock', bundle: 'com.apple.clock' } });
     expect(await nav.resolve('alarms')).toEqual({ none: true });
-    expect(await createComputerNav(navDeps({ platform: 'linux', apps: { list } }).deps).apps()).toEqual({ error: 'That only works in the desktop app on a Mac.' });
+    expect(await createComputerNav(navDeps({ apps: null }).deps).apps()).toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
   });
 });
 
@@ -635,18 +635,20 @@ describe("a browser's tabs (owner retest)", () => {
     { window: 1, tab: 1, title: 'News', url: 'https://news.example.com', active: false },
     { window: 1, tab: 2, title: 'Inbox', url: 'https://mail.example.com', active: true },
   ];
+  const BROWSERS = ['google chrome', 'safari'];
   const fakeTabs = (allowed = true) => ({
+    handles: vi.fn((app: string) => BROWSERS.includes(app.toLowerCase())),
     list: vi.fn(async () => ({ tabs: TABS })), switchTo: vi.fn(async () => ({ ok: true as const })), allowed: vi.fn(() => allowed),
   });
 
-  it('lists and switches through the browser, for browsers only, on a Mac only', async () => {
+  it('lists and switches through the browser, for browsers only, where a helper ships', async () => {
     const tabs = fakeTabs();
     const nav = createComputerNav(navDeps({ tabs }).deps);
     expect(await nav.tabs('Google Chrome', 'list')).toEqual({ tabs: TABS });
     expect(await nav.tabs('Safari', 'switch', 1, 2)).toEqual({ ok: true });
     expect(tabs.switchTo).toHaveBeenCalledWith('Safari', 1, 2);
     expect(await nav.tabs('Slack', 'list')).toEqual({ error: "I can't list Slack's tabs." });
-    expect(await createComputerNav(navDeps({ tabs, platform: 'linux' }).deps).tabs('Google Chrome', 'list')).toEqual({ error: 'That only works in the desktop app on a Mac.' });
+    expect(await createComputerNav(navDeps({ tabs, supported: () => false }).deps).tabs('Google Chrome', 'list')).toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
     expect(tabs.list).toHaveBeenCalledTimes(1);
   });
 

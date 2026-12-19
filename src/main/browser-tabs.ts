@@ -130,7 +130,7 @@ function failure(err: unknown, app: string, appName: string): { error: string; d
 }
 
 /** `run` is execFile, promisified; `appName` this app's own name, for the permission's words. */
-export function createBrowserTabs({ run, appName }: { run: RunFile; appName: string }) {
+export function createBrowserTabs({ run, appName }: { run: RunFile; appName: string }): BrowserTabs {
   // Browsers that answered once: the permission is there.
   const allowed = new Set<string>();
 
@@ -153,6 +153,8 @@ export function createBrowserTabs({ run, appName }: { run: RunFile; appName: str
   }
 
   return {
+    /** Whether `app` is a browser whose tabs this can list. */
+    handles: (app: string) => browserFlavor(app) !== null,
     /** Every tab of `app`, front window first. */
     async list(app: string): Promise<TabsAnswer> {
       const got = await call(app, ['list']);
@@ -172,7 +174,19 @@ export function createBrowserTabs({ run, appName }: { run: RunFile; appName: str
   };
 }
 
-export type BrowserTabs = ReturnType<typeof createBrowserTabs>;
+/** A browser's tabs, listed and switched by the OS's own means: AppleScript
+    on a Mac (createBrowserTabs), the tab strip through the helper on Windows
+    (browser-tabs-win32.ts). computer-nav.ts uses either the same way. */
+export interface BrowserTabs {
+  /** Whether `app` is a browser whose tabs can be listed here. */
+  handles(app: string): boolean;
+  /** Every tab of `app`, front window first. */
+  list(app: string): Promise<TabsAnswer>;
+  /** Shows tab `tab` of window `window` (1-based), and brings that window and the browser to the front. */
+  switchTo(app: string, window: number, tab: number): Promise<SwitchAnswer>;
+  /** Whether `app` let its tabs be read this session (so reading them asks nothing). */
+  allowed(app: string): boolean;
+}
 
 /** The screen context's tabs: the front window's titles, at most `most`, and which one shows. */
 export function tabsSummary(tabs: BrowserTab[], most = 15): { titles: string[]; active: string } {

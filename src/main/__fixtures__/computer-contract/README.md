@@ -4,6 +4,8 @@ This contract is shared by **mindsdb/anton**, **mindsdb/cowork-server** and **mi
 
 If you change a shape here, change it in all three repos. The fixtures under `computer-contract/` are byte-identical in every repo, and each repo's tests load them.
 
+**Windows (ENG-5822, additive, bridge version stays `1`):** the desktop registers `"platform": "win32"` when its helper is the Windows one (native/computer-helper-windows, UI Automation). Everything below holds on both. The bridge takes the same key names on both; on Windows the desktop presses `cmd` as Ctrl, drops `fn`, and refuses Ctrl+Shift+Esc and Ctrl+Alt+Delete on top of the list below. On Windows `permissions.screen` and `permissions.accessibility` are always `true` (Windows asks for neither), and an app running as administrator can't be acted on: `/act` fails with `permission_missing` and says so. Global coordinates are the helper's own: Quartz points on a Mac, physical pixels on Windows; `/act` maps frame pixels with the frame's own `geometry` either way.
+
 **v1.1 (additive, bridge version stays `1`):** element items carry `path`; `/observe` takes `frame: false` (elements only, no capture) and `window: true` (the target app's window alone, long edge at most 768). A client that sends neither sees v1 unchanged, apart from the extra `path` field.
 
 The reference implementation is Freefall (https://github.com/walidboulanouar/freefall, MIT, commit 8fc22dd). Any file ported or adapted from it carries this header:
@@ -235,7 +237,7 @@ Desktop main registers the bridge on startup, and again on every server restart:
 ```
 PUT    /api/v1/runtime-credential/computer   (requires X-Cowork-Window-Proof, like browser)
        {"url": "http://127.0.0.1:<port>", "key": "<bearer>", "version": 1,
-        "platform": "darwin", "permissions": {...same as healthz...}}
+        "platform": "darwin" | "win32", "permissions": {...same as healthz...}}
 DELETE /api/v1/runtime-credential/computer
 ```
 

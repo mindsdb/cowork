@@ -19,6 +19,7 @@
   },
   "type": {
     "placeholder": "让你的 Mac 做点什么",
+    "placeholderPc": "让你的电脑做点什么",
     "label": "请求",
     "voiceUnavailable": "语音需要 MindsHub，请改为输入。",
     "busy": "正忙，请稍后再试。"
@@ -31,6 +32,7 @@
   },
   "tray": {
     "title": "和你的 Mac 对话",
+    "titlePc": "和你的电脑对话",
     "listen": "开始聆听",
     "stopListening": "停止聆听",
     "type": "输入请求…",
@@ -38,18 +40,21 @@
     "settings": "电脑控制设置…",
     "showWidget": "显示小组件",
     "hideWidget": "隐藏小组件",
-    "turnOff": "关闭“和你的 Mac 对话”"
+    "turnOff": "关闭“和你的 Mac 对话”",
+    "turnOffPc": "关闭“和你的电脑对话”"
   },
   "settings": {
     "title": "电脑控制",
     "beta": "测试版",
     "switchTitle": "和你的 Mac 对话",
+    "switchTitlePc": "和你的电脑对话",
     "switchHelp": "按 {shortcut} 开始通话，说出你想做的事。{agent} 会看到你的屏幕，然后替你点击和输入。再按一次 {shortcut} 结束通话，或按两次 Esc 停止。",
     "zdr": "零数据保留开启时此功能关闭。",
     "zdrUnknown": "暂时不可用，请稍后再试。",
     "notOnServer": "你的 Cowork 服务器还不支持电脑控制。请更新服务器后再开启。",
     "helperCrashed": "电脑控制助手已停止。关闭再打开开关即可重新启动。",
     "helperMissing": "此版本的 Cowork 无法控制你的 Mac。",
+    "helperMissingPc": "此版本的 Cowork 无法控制你的电脑。",
     "permission": {
       "screen": "屏幕录制",
       "screenHelp": "用于查看你的屏幕。",
@@ -61,7 +66,9 @@
     "granted": "已允许",
     "notGranted": "未允许",
     "openSystemSettings": "打开系统设置",
+    "openWindowsSettings": "打开 Windows 设置",
     "reopenNote": "允许屏幕录制后，macOS 可能会要求你退出并重新打开 {product}。",
+    "adminNote": "无法控制以管理员身份运行的应用。Cowork 遇到这类应用时会告诉你。",
     "shortcutTitle": "说话快捷键",
     "shortcutHelp": "按一次开始通话，再按一次结束。",
     "voiceUnavailable": "语音需要将 MindsHub 作为模型提供商；你仍然可以输入。",
@@ -81,11 +88,14 @@
     "ready": "已就绪",
     "notReady": "未就绪",
     "agentUnsupported": "此版本 Cowork 中的智能体还无法控制你的 Mac。请更新 Cowork 后使用。",
+    "agentUnsupportedPc": "此版本 Cowork 中的智能体还无法控制你的电脑。请更新 Cowork 后使用。",
     "orgDisabled": "你所在的组织已关闭电脑控制。",
     "unavailable": "电脑控制目前不可用。",
     "shortcutConflict": "macOS 也用 ⌃空格 切换输入法。如果你有多个输入法，请换一个快捷键，或在 系统设置 › 键盘 › 键盘快捷键 › 输入法 中关闭“选择上一个输入法”。",
+    "shortcutConflictPc": "在某些键盘上，Windows 也用 Ctrl+空格 切换输入语言。如果这个快捷键没有开始通话，请换一个。",
     "helperNotBuiltTitle": "助手未构建",
-    "helperNotBuilt": "与 Mac 对话需要它的助手。请在 Cowork 文件夹中运行 {command}，然后重启 Cowork。"
+    "helperNotBuilt": "与 Mac 对话需要它的助手。请在 Cowork 文件夹中运行 {command}，然后重启 Cowork。",
+    "helperNotBuiltPc": "和你的电脑对话需要它的助手。请在 Cowork 文件夹中运行 {command}，然后重启 Cowork。"
   },
   "status": {
     "connecting": "正在连接",
