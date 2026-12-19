@@ -1,6 +1,6 @@
 import { renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FactoryCoordinatorSession } from '../../../../shared/factory-contract';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CoordinatorLifecycle, FactoryCoordinator, FactoryCoordinatorSession } from '../../../../shared/factory-contract';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 
 const host = vi.hoisted(() => ({
@@ -17,8 +17,8 @@ import type { ResolvedStartPrefill } from '../start/firstStart';
 import { readStartPrefill } from '../start/startRequest';
 import { readCoordinator, startCoordinator } from './coordinatorApi';
 import {
-  bringCoordinator, coordinatorBringing, coordinatorStep, coordinatorTakesLine, failedLaunchKey, noClickStep, onCoordinatorBringing,
-  readCoordinatorOnStart, sameCoordinatorStep, startAsCoordinatorBring, useCoordinatorOnStart, type CoordinatorRead,
+  bringCoordinator, bringCoordinatorForSend, coordinatorBringing, coordinatorStep, coordinatorTakesLine, failedLaunchKey, noClickStep, onCoordinatorBringing,
+  readCoordinatorOnStart, replaceHoldsSends, sameCoordinatorStep, startAsCoordinatorBring, useCoordinatorOnStart, type CoordinatorRead,
 } from './coordinatorOnStart';
 import { heldCoordinatorStart } from './heldStart';
 
@@ -281,6 +281,91 @@ describe('bringCoordinator', () => {
     await expect(bringCoordinator(PROJECT, { kind: 'resume', session })).resolves.toBe(false);
     host.resumeStopped = undefined;
     await expect(bringCoordinator(PROJECT, { kind: 'resume', session })).resolves.toBe(false);
+  });
+});
+
+describe('bringCoordinatorForSend', () => {
+  const started = { kind: 'started' as const, receipt: { proposal_ask_id: 'coordinator-ask', name: 'coord-alpha' } };
+  const listed: FactoryCoordinatorSession = { ...session, harness: 'claude_code', state: 'starting' };
+  /* The sidecar's read of the project's coordinator, as GET /coordinator answers it. */
+  const read = (coordinator: FactoryCoordinatorSession | null, lifecycle: CoordinatorLifecycle | null = null): FactoryCoordinator => ({
+    project_id: PROJECT, name: 'coord-alpha', coordinator, lifecycle, replies: [], started: [],
+  });
+  const signal = () => new AbortController().signal;
+  afterEach(() => vi.useRealTimers());
+
+  it('starts one, then answers once the sidecar lists it, so the send finds it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+    vi.mocked(readCoordinator).mockResolvedValueOnce(read(null)).mockResolvedValueOnce(read(null))
+      .mockResolvedValue(read(listed));
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    const brought = bringCoordinatorForSend(PROJECT, catalog, signal());
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(brought).resolves.toBe('ready');
+    expect(startCoordinator).toHaveBeenCalledTimes(1);
+    expect(readCoordinator).toHaveBeenCalledTimes(3);
+  });
+
+  it('answers starting when the sidecar doesn’t list the new one in time', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+    vi.mocked(readCoordinator).mockResolvedValue(read(null));
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    const brought = bringCoordinatorForSend(PROJECT, catalog, signal());
+    await vi.advanceTimersByTimeAsync(15_500);
+    await expect(brought).resolves.toBe('starting');
+  });
+
+  it('resumes a Stopped one and answers at once, since the sidecar already lists it', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(read(session));
+    host.agents.mockResolvedValue([]);
+    host.resumeStopped!.mockResolvedValue({ ok: true });
+    await expect(bringCoordinatorForSend(PROJECT, catalog, signal())).resolves.toBe('ready');
+    expect(host.resumeStopped).toHaveBeenCalledTimes(1);
+    expect(readCoordinator).toHaveBeenCalledTimes(1);
+  });
+
+  it('brings nothing for one that runs', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(read({ ...session, state: 'idle' }));
+    await expect(bringCoordinatorForSend(PROJECT, catalog, signal())).resolves.toBe('ready');
+    expect(startCoordinator).not.toHaveBeenCalled();
+    expect(host.resumeStopped).not.toHaveBeenCalled();
+  });
+
+  it.each(['writing', 'review'] as const)('brings nothing while a Replace card is %s, and answers replacing', async stage => {
+    const replace: CoordinatorLifecycle = { session_id: session.session_id, ask_id: 'replace-ask', kind: 'coordinator_replace', stage,
+      stopped_at: null, note: null };
+    vi.mocked(readCoordinator).mockResolvedValue(read(session, replace));
+    host.agents.mockResolvedValue([]);
+    await expect(bringCoordinatorForSend(PROJECT, catalog, signal())).resolves.toBe('replacing');
+    expect(startCoordinator).not.toHaveBeenCalled();
+    expect(host.resumeStopped).not.toHaveBeenCalled();
+  });
+
+  it('answers failed, and starts nothing, when the read fails or the start fails', async () => {
+    vi.mocked(readCoordinator).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(bringCoordinatorForSend(PROJECT, catalog, signal())).resolves.toBe('failed');
+    expect(startCoordinator).not.toHaveBeenCalled();
+    vi.mocked(readCoordinator).mockResolvedValue(read(null));
+    vi.mocked(startCoordinator).mockRejectedValue(new Error('refused'));
+    await expect(bringCoordinatorForSend(PROJECT, catalog, signal())).resolves.toBe('failed');
+    expect(readCoordinator).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('replaceHoldsSends', () => {
+  const card = (kind: CoordinatorLifecycle['kind'], stage: CoordinatorLifecycle['stage']): CoordinatorLifecycle => ({
+    session_id: session.session_id, ask_id: 'a1', kind, stage, stopped_at: null, note: null,
+  });
+  it.each<[string, CoordinatorLifecycle | null, boolean]>([
+    ['no card', null, false],
+    ['a Replace card on its offer', card('coordinator_replace', 'offer'), false],
+    ['a Replace card writing its note', card('coordinator_replace', 'writing'), true],
+    ['a Replace card in review', card('coordinator_replace', 'review'), true],
+    ['a Restart card', card('coordinator_restart', 'offer'), false],
+  ])('answers for %s', (_label, lifecycle, held) => {
+    expect(replaceHoldsSends(lifecycle)).toBe(held);
   });
 });
 

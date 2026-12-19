@@ -42,7 +42,9 @@
     "activityLine": "{who} {detail}",
     "openVersion": "バージョン{version}を開く",
     "notesInTray": "トレイのメモ",
-    "sendTo": "{agent}に送信"
+    "sendTo": "{agent}に送信",
+    "startCoordinatorAndSend": "コーディネーターを起動して送信",
+    "startingCoordinator": "コーディネーターを起動しています…"
   },
   "asked": "あなたの質問：{request}",
   "noUnread": "未読のページはありません。",
@@ -417,7 +419,10 @@
     "reopenNotRecorded": "{agent} を再開できませんでした: {reason}。",
     "reopenReturned": "{agent} にメモは届きませんでした。メモは元のページのトレイに戻りました。",
     "reopenSkillUnavailable": "{agent} を再開できません: 使用するスキルが8 MBを超えているか、読み取れません。そのスキルを修正するかオフにしてから、もう一度送信してください。",
-    "reopenTeamSourcesUnreadable": "{agent} を再開できません: Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してから、もう一度送信してください。"
+    "reopenTeamSourcesUnreadable": "{agent} を再開できません: Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してから、もう一度送信してください。",
+    "coordinatorNotStarted": "コーディネーターが起動しなかったため、この送信はここに残ります。コーディネーターのページを開いて起動してください。",
+    "coordinatorStarting": "コーディネーターはまだ起動中のため、この送信はここに残ります。準備ができたらもう一度お試しください。",
+    "coordinatorReplacing": "コーディネーターは交代中のため、この送信はここに残ります。コーディネーターのページで交代を終えてから、もう一度お試しください。"
   },
   "trayDelivery": {
     "recipient": "送信先",
@@ -455,7 +460,11 @@
     "replaceDraft": "未送信の開始用下書きをこの返信に置き換えますか？",
     "replaceReopenDraft": "{agent} への未送信のメッセージをこれらのメモに置き換えますか?",
     "transfer": "コーディネーターに送信",
-    "replaceAttachedDraft": "{agent} 宛ての未送信メッセージを置き換え、添付ファイルを削除しますか？"
+    "replaceAttachedDraft": "{agent} 宛ての未送信メッセージを置き換え、添付ファイルを削除しますか？",
+    "coordinatorOffNotice": "{project} プロジェクトのコーディネーターは起動していません。送信するとコーディネーターが起動し、準備ができ次第メモが届きます。",
+    "coordinatorReplacingNotice": "{project} プロジェクトのコーディネーターは交代中です。コーディネーターのページで交代を終えてから送信してください。",
+    "coordinatorOff": "起動していないため、送信すると先に起動します。",
+    "coordinatorReplacing": "交代中のため、そのページで交代を終えるまで送信は待機します。"
   },
   "margin": {
     "comment": "コメント",
@@ -477,6 +486,11 @@
     "replyUnknown": "配信を確認できませんでした。再試行して元の返信の状態を確認してください。",
     "replyRejected": "返信は送信されませんでした。現在の箇所を確認して、もう一度お試しください。",
     "pickComment": "該当箇所が変更されました。新しいテキストを選択し、「ここに添付」を選んでください。",
-    "withdraw": "返信を取り下げる"
+    "withdraw": "返信を取り下げる",
+    "coordinatorOff": "コーディネーターは起動していません。返信するとコーディネーターが起動し、準備ができ次第返信が届きます。",
+    "startCoordinatorAndReply": "コーディネーターを起動して返信",
+    "coordinatorNotStarted": "コーディネーターが起動しなかったため、返信は送信されませんでした。コーディネーターのページを開いて起動してください。",
+    "coordinatorStarting": "コーディネーターはまだ起動中のため、返信は送信されませんでした。準備ができたらもう一度返信してください。",
+    "coordinatorReplacing": "コーディネーターは交代中です。コーディネーターのページで交代を終えてから返信してください。"
   }
 }

@@ -1456,7 +1456,10 @@
       "save": "No se ha podido guardar tu nota.",
       "remove": "No se ha podido quitar la nota.",
       "resolve": "No se ha podido resolver el envío.",
-      "takeBack": "No se han podido devolver las notas a la bandeja."
+      "takeBack": "No se han podido devolver las notas a la bandeja.",
+      "coordinator": "El coordinador no se inició, así que tus notas se quedan en la bandeja. Abre la página del coordinador para iniciarlo.",
+      "coordinatorStarting": "El coordinador aún se está iniciando, así que tus notas se quedan en la bandeja. Vuelve a enviar cuando esté listo.",
+      "coordinatorReplacing": "El coordinador se está reemplazando, así que tus notas se quedan en la bandeja. Termina el reemplazo en la página del coordinador y vuelve a enviar."
     },
     "send": "Enviar",
     "sending": "Enviando…",

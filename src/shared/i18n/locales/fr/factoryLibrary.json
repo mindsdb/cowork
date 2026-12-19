@@ -42,7 +42,9 @@
     "activityLine": "{who} {detail}",
     "openVersion": "Ouvrir la version {version}",
     "notesInTray": "Notes dans le panier",
-    "sendTo": "Envoyer à {agent}"
+    "sendTo": "Envoyer à {agent}",
+    "startCoordinatorAndSend": "Démarrer le coordinateur et envoyer",
+    "startingCoordinator": "Démarrage du coordinateur…"
   },
   "asked": "Vous avez demandé : {request}",
   "noUnread": "Aucune page non lue.",
@@ -417,7 +419,10 @@
     "reopenNotRecorded": "Impossible de rouvrir {agent} : {reason}.",
     "reopenReturned": "{agent} n’a pas reçu vos notes. Elles sont de retour dans le panier de leur page.",
     "reopenSkillUnavailable": "{agent} ne peut pas être rouvert : une compétence qu’il utilise dépasse 8 MB ou ne peut pas être lue. Corrigez ou désactivez cette compétence, puis envoyez à nouveau.",
-    "reopenTeamSourcesUnreadable": "{agent} ne peut pas être rouvert : Cowork ne peut pas lire la liste des sources d’équipe. Vérifiez-les dans la bibliothèque de compétences du mode Code, puis envoyez à nouveau."
+    "reopenTeamSourcesUnreadable": "{agent} ne peut pas être rouvert : Cowork ne peut pas lire la liste des sources d’équipe. Vérifiez-les dans la bibliothèque de compétences du mode Code, puis envoyez à nouveau.",
+    "coordinatorNotStarted": "Le coordinateur n’a pas démarré, donc cet envoi reste ici. Ouvrez la page du coordinateur pour le démarrer.",
+    "coordinatorStarting": "Le coordinateur démarre encore, donc cet envoi reste ici. Réessayez dès qu’il est prêt.",
+    "coordinatorReplacing": "Le coordinateur est en cours de remplacement, donc cet envoi reste ici. Terminez le remplacement sur la page du coordinateur, puis réessayez."
   },
   "trayDelivery": {
     "recipient": "Destinataire",
@@ -455,7 +460,11 @@
     "replaceDraft": "Remplacer votre brouillon de démarrage non envoyé par cette réponse ?",
     "replaceReopenDraft": "Remplacer votre message non envoyé à {agent} par ces notes ?",
     "transfer": "Envoyer au coordinateur",
-    "replaceAttachedDraft": "Remplacer votre message non envoyé à {agent} et retirer ses pièces jointes ?"
+    "replaceAttachedDraft": "Remplacer votre message non envoyé à {agent} et retirer ses pièces jointes ?",
+    "coordinatorOffNotice": "Le coordinateur du projet {project} n’est pas actif. Envoyer le démarre, et vos notes lui parviennent dès qu’il est prêt.",
+    "coordinatorReplacingNotice": "Le coordinateur du projet {project} est en cours de remplacement. Terminez le remplacement sur la page du coordinateur, puis envoyez.",
+    "coordinatorOff": "Il n’est pas actif, donc Envoyer le démarre d’abord.",
+    "coordinatorReplacing": "Il est en cours de remplacement, donc Envoyer attend que vous terminiez le remplacement sur sa page."
   },
   "margin": {
     "comment": "Commenter",
@@ -477,6 +486,11 @@
     "replyUnknown": "Impossible de confirmer la livraison. Réessayez pour vérifier l’envoi initial.",
     "replyRejected": "La réponse n’a pas été envoyée. Vérifiez le passage actuel et réessayez.",
     "pickComment": "Le passage a changé. Sélectionnez le texte de remplacement, puis choisissez « Ancrer ici ».",
-    "withdraw": "Retirer la réponse"
+    "withdraw": "Retirer la réponse",
+    "coordinatorOff": "Le coordinateur n’est pas actif. Répondre le démarre, et votre réponse lui parvient dès qu’il est prêt.",
+    "startCoordinatorAndReply": "Démarrer le coordinateur et répondre",
+    "coordinatorNotStarted": "Le coordinateur n’a pas démarré, donc votre réponse n’a pas été envoyée. Ouvrez la page du coordinateur pour le démarrer.",
+    "coordinatorStarting": "Le coordinateur démarre encore, donc votre réponse n’a pas été envoyée. Répondez à nouveau dès qu’il est prêt.",
+    "coordinatorReplacing": "Le coordinateur est en cours de remplacement. Terminez le remplacement sur la page du coordinateur, puis répondez."
   }
 }

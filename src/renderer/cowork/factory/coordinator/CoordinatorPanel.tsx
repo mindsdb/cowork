@@ -81,7 +81,7 @@ import { startCoordinator } from './coordinatorApi';
 import { heldCoordinatorStart, holdCoordinatorStart, onHeldCoordinatorStart, releaseCoordinatorStart, type HeldCoordinatorStart } from './heldStart';
 import {
   coordinatorBringing, dropUnansweredCoordinatorStart, keepUnansweredCoordinatorStart, onCoordinatorBringing,
-  startAsCoordinatorBring, unansweredCoordinatorStart,
+  replaceHoldsSends, startAsCoordinatorBring, unansweredCoordinatorStart,
 } from './coordinatorOnStart';
 import { useCoordinator, type CoordinatorView } from './useCoordinator';
 import { SignInLine } from '../account/FactorySignIn';
@@ -486,7 +486,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
      launch checks allow. */
   const canSend = (text: string) => !bringing && (startable ? launcher.canStart && launcher.refusal?.code !== 'setup_failed'
     : Boolean(sessionId) && !reconnecting && Boolean(text.trim())
-      && !(loaded?.lifecycle?.kind === 'coordinator_replace' && loaded.lifecycle.stage !== 'offer'));
+      && !replaceHoldsSends(loaded?.lifecycle));
 
   function changePick(next: FactoryStartPick) {
     /* A new pick is a new start: a lost answer's start goes no more. */

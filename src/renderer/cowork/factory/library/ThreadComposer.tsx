@@ -15,6 +15,16 @@ interface ThreadComposerProps {
   run: (action: () => Promise<boolean>) => Promise<boolean>;
 }
 
+/* The alert for each reply that didn't go. */
+const REPLY_ALERTS: Record<Exclude<ReplyResult, 'accepted'>, string> = {
+  unknown: 'margin.replyUnknown',
+  rejected: 'margin.replyRejected',
+  returned: 'margin.replyRejected',
+  not_started: 'margin.coordinatorNotStarted',
+  starting: 'margin.coordinatorStarting',
+  replacing: 'margin.coordinatorReplacing',
+};
+
 /* The recipient belongs to one thread. An explicit pick wins until the reply
    is sent, then the sidecar supplies that thread's next recipient. */
 export function ThreadComposer({ thread, actions, version, line, disabled, drafts, run }: ThreadComposerProps) {
@@ -34,10 +44,12 @@ export function ThreadComposer({ thread, actions, version, line, disabled, draft
   // Retrying the same words also preserves the original recipient.
   const to = choice && (choice.sentAt === undefined || choice.sentAt === thread.revision)
     ? choice.to : retry?.to ?? thread.to;
-  const { writerName, coordinatorName } = actions;
+  const { writerName, coordinatorName, coordinatorOff, coordinatorReplacing, startingCoordinator } = actions;
+  const startsCoordinator = to === 'coordinator' && coordinatorOff;
+  const replacing = to === 'coordinator' && coordinatorReplacing;
   const recipient = to === 'writer' ? writerName : coordinatorName;
   const held = disabled || Boolean(draft.sending);
-  const canReply = !held && Boolean(recipient && text);
+  const canReply = !held && !replacing && Boolean(recipient && text);
   async function reply() {
     if (!canReply || drafts.read(id).sending) return;
     /* A receipt can be lost after the sidecar accepted the reply. An
@@ -61,8 +73,9 @@ export function ThreadComposer({ thread, actions, version, line, disabled, draft
     });
   }
   return <div className="library-thread-composer">
-    {draft.result && draft.result !== 'accepted' && !returned && (draft.result !== 'unknown' || retry?.to === to) &&
-      <p role="alert" className="m-0 text-danger">{t(draft.result === 'unknown' ? 'margin.replyUnknown' : 'margin.replyRejected')}</p>}
+    {draft.result && draft.result !== 'accepted' && !returned && (draft.result !== 'unknown' || retry?.to === to)
+      && !(draft.result === 'replacing' && replacing) &&
+      <p role="alert" className="m-0 text-danger">{t(REPLY_ALERTS[draft.result])}</p>}
     <textarea rows={1} aria-label={t('margin.reply')}
       placeholder={initial || t('margin.reply')} value={draft.text} readOnly={held}
       onChange={event => drafts.update(id, { text: limitThreadText(event.target.value) })} />
@@ -79,8 +92,11 @@ export function ThreadComposer({ thread, actions, version, line, disabled, draft
         }} />
     </div>
     {!recipient && <p className="m-0">{t(to === 'writer' ? 'trayDelivery.unavailable' : 'trayDelivery.missing')}</p>}
+    {recipient && startsCoordinator && <p role="status" className="m-0 text-warning-text">{t('margin.coordinatorOff')}</p>}
+    {recipient && replacing && <p role="status" className="m-0 text-warning-text">{t('margin.coordinatorReplacing')}</p>}
     <Button variant="primary" className="justify-self-end" size="xs" disabled={!canReply} onClick={reply}>
-      {t('margin.reply')}
+      {t(draft.sending && startingCoordinator && to === 'coordinator' ? 'pageView.startingCoordinator'
+        : startsCoordinator ? 'margin.startCoordinatorAndReply' : 'margin.reply')}
     </Button>
   </div>;
 }

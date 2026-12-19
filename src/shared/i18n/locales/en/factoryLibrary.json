@@ -42,7 +42,9 @@
     "activityLine": "{who} {detail}",
     "openVersion": "Open version {version}",
     "notesInTray": "Notes in the tray",
-    "sendTo": "Send to {agent}"
+    "sendTo": "Send to {agent}",
+    "startCoordinatorAndSend": "Start coordinator and send",
+    "startingCoordinator": "Starting the coordinator…"
   },
   "asked": "You asked: {request}",
   "noUnread": "No pages are unread.",
@@ -417,7 +419,10 @@
     "reopenNotRecorded": "Couldn’t reopen {agent}: {reason}.",
     "reopenReturned": "{agent} didn’t get your notes. They’re back in the tray on their page.",
     "reopenSkillUnavailable": "{agent} can’t reopen: a skill it uses is over 8 MB or can’t be read. Fix or turn off that skill, then send again.",
-    "reopenTeamSourcesUnreadable": "{agent} can’t reopen: Cowork can’t read the list of team skill sources. Check them in Code’s Skills Library, then send again."
+    "reopenTeamSourcesUnreadable": "{agent} can’t reopen: Cowork can’t read the list of team skill sources. Check them in Code’s Skills Library, then send again.",
+    "coordinatorNotStarted": "The coordinator didn’t start, so this send stays here. Open the coordinator’s page to start it.",
+    "coordinatorStarting": "The coordinator is still starting, so this send stays here. Try again once it’s ready.",
+    "coordinatorReplacing": "The coordinator is being replaced, so this send stays here. Finish the replacement on the coordinator’s page, then try again."
   },
   "trayDelivery": {
     "recipient": "Recipient",
@@ -455,7 +460,11 @@
     "replaceDraft": "Replace your unsent Start draft with this reply?",
     "replaceReopenDraft": "Replace your unsent message to {agent} with these notes?",
     "transfer": "Send to the coordinator",
-    "replaceAttachedDraft": "Replace your unsent message to {agent} and remove its attached files?"
+    "replaceAttachedDraft": "Replace your unsent message to {agent} and remove its attached files?",
+    "coordinatorOffNotice": "The {project} project’s coordinator isn’t running. Send starts it, and your notes go to it once it’s ready.",
+    "coordinatorReplacingNotice": "The {project} project’s coordinator is being replaced. Finish the replacement on the coordinator’s page, then send.",
+    "coordinatorOff": "It isn’t running, so Send starts it first.",
+    "coordinatorReplacing": "It’s being replaced, so Send waits until you finish the replacement on its page."
   },
   "margin": {
     "comment": "Comment",
@@ -477,6 +486,11 @@
     "replyUnknown": "Couldn’t confirm delivery. Retry to check the original reply.",
     "replyRejected": "The reply wasn’t sent. Check the current passage and try again.",
     "pickComment": "The passage changed. Select replacement text, then choose Attach here.",
-    "withdraw": "Withdraw reply"
+    "withdraw": "Withdraw reply",
+    "coordinatorOff": "The coordinator isn’t running. Reply starts it, and your reply goes to it once it’s ready.",
+    "startCoordinatorAndReply": "Start coordinator and reply",
+    "coordinatorNotStarted": "The coordinator didn’t start, so your reply wasn’t sent. Open the coordinator’s page to start it.",
+    "coordinatorStarting": "The coordinator is still starting, so your reply wasn’t sent. Reply again once it’s ready.",
+    "coordinatorReplacing": "The coordinator is being replaced. Finish the replacement on the coordinator’s page, then reply."
   }
 }

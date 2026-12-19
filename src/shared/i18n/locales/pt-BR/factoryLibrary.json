@@ -42,7 +42,9 @@
     "activityLine": "{who} {detail}",
     "openVersion": "Abrir a versão {version}",
     "notesInTray": "Notas na bandeja",
-    "sendTo": "Enviar para {agent}"
+    "sendTo": "Enviar para {agent}",
+    "startCoordinatorAndSend": "Iniciar o coordenador e enviar",
+    "startingCoordinator": "Iniciando o coordenador…"
   },
   "asked": "Você perguntou: {request}",
   "noUnread": "Não há páginas não lidas.",
@@ -417,7 +419,10 @@
     "reopenNotRecorded": "Não foi possível reabrir {agent}: {reason}.",
     "reopenReturned": "{agent} não recebeu suas notas. Elas voltaram para a bandeja da página delas.",
     "reopenSkillUnavailable": "Não é possível reabrir {agent}: uma habilidade que ele usa passa de 8 MB ou não pode ser lida. Corrija ou desative essa habilidade e envie de novo.",
-    "reopenTeamSourcesUnreadable": "Não é possível reabrir {agent}: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e envie de novo."
+    "reopenTeamSourcesUnreadable": "Não é possível reabrir {agent}: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e envie de novo.",
+    "coordinatorNotStarted": "O coordenador não iniciou, então este envio fica aqui. Abra a página do coordenador para iniciá-lo.",
+    "coordinatorStarting": "O coordenador ainda está iniciando, então este envio fica aqui. Tente de novo assim que ele estiver pronto.",
+    "coordinatorReplacing": "O coordenador está sendo substituído, então este envio fica aqui. Conclua a substituição na página do coordenador e tente de novo."
   },
   "trayDelivery": {
     "recipient": "Destinatário",
@@ -455,7 +460,11 @@
     "replaceDraft": "Substituir seu rascunho de início não enviado por esta resposta?",
     "replaceReopenDraft": "Substituir sua mensagem não enviada para {agent} por estas notas?",
     "transfer": "Enviar ao coordenador",
-    "replaceAttachedDraft": "Substituir sua mensagem não enviada para {agent} e remover os arquivos anexados?"
+    "replaceAttachedDraft": "Substituir sua mensagem não enviada para {agent} e remover os arquivos anexados?",
+    "coordinatorOffNotice": "O coordenador do projeto {project} não está em execução. Enviar o inicia, e suas notas chegam a ele assim que estiver pronto.",
+    "coordinatorReplacingNotice": "O coordenador do projeto {project} está sendo substituído. Conclua a substituição na página do coordenador e depois envie.",
+    "coordinatorOff": "Ele não está em execução, então Enviar o inicia primeiro.",
+    "coordinatorReplacing": "Ele está sendo substituído, então Enviar espera até você concluir a substituição na página dele."
   },
   "margin": {
     "comment": "Comentar",
@@ -477,6 +486,11 @@
     "replyUnknown": "Não foi possível confirmar a entrega. Tente novamente para verificar a resposta original.",
     "replyRejected": "A resposta não foi enviada. Confira o trecho atual e tente novamente.",
     "pickComment": "O trecho mudou. Selecione o texto substituto e escolha “Anexar aqui”.",
-    "withdraw": "Retirar resposta"
+    "withdraw": "Retirar resposta",
+    "coordinatorOff": "O coordenador não está em execução. Responder o inicia, e sua resposta chega a ele assim que estiver pronto.",
+    "startCoordinatorAndReply": "Iniciar o coordenador e responder",
+    "coordinatorNotStarted": "O coordenador não iniciou, então sua resposta não foi enviada. Abra a página do coordenador para iniciá-lo.",
+    "coordinatorStarting": "O coordenador ainda está iniciando, então sua resposta não foi enviada. Responda de novo assim que ele estiver pronto.",
+    "coordinatorReplacing": "O coordenador está sendo substituído. Conclua a substituição na página do coordenador e depois responda."
   }
 }
