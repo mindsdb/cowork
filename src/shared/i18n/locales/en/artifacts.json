@@ -546,7 +546,7 @@
     "deleteFailed": "Delete failed: {message}",
     "title": "Artifacts",
     "subtitle": "Documents, dashboards, and code {agent} produces. To get a web link for a page or document, open it and choose Share.",
-    "duplicated": "Duplicated into My workspace.",
+    "duplicated": "Duplicated into {name}.",
     "search": "Search artifacts",
     "emptyTitle": "No artifacts yet",
     "emptyBody": "When {agent} creates documents, dashboards, or code outputs they'll appear here.",

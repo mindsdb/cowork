@@ -1303,27 +1303,19 @@ describe('a keyboard send while the previous send is still settling', () => {
   });
 });
 
-/* ENG-5823: the project chip under a project's composer says who can see it,
-   a lock while only its owner can, so a private question stays visibly
-   private. Nothing without the project's access (desktop). */
-describe('Composer — project privacy on the chip (ENG-5823)', () => {
-  const access = (over = {}) => ({ mode: 'private', is_owner: true, org_allowed: false, allowed_team_ids: [], allowed_user_ids: [], ...over });
-  it('shows a lock on a private project and says so', () => {
-    const project = { name: '_general-1', display_label: 'My workspace', access: access() };
-    renderComposer({ project, projects: [project], metaReadOnly: true });
-    const mark = screen.getByTestId('composer-project-privacy');
-    expect(mark).toHaveAttribute('data-access', 'private');
-    expect(mark).toHaveTextContent('Only you can see this project');
+/* ENG-5823: the project chip under a project's composer carries the host's
+   access tag (ProjectsView passes the compact ProjectAccessTag), beside the
+   project's name. */
+describe('Composer — project access on the chip (ENG-5823)', () => {
+  it("shows the host's tag beside the project name", () => {
+    const project = { name: '_general-1', display_label: 'My workspace' };
+    renderComposer({ project, projects: [project], metaReadOnly: true, metaProjectTag: <span data-testid="chip-tag">Only you</span> });
+    const tag = screen.getByTestId('chip-tag');
+    expect(tag.closest('.meta-pill')).toHaveTextContent('My workspace');
   });
 
-  it('says when everyone at the org can see it', () => {
-    const project = { name: 'general', display_label: 'General', access: access({ mode: 'org', org_allowed: true, is_owner: false }) };
-    renderComposer({ project, projects: [project], metaReadOnly: true });
-    expect(screen.getByTestId('composer-project-privacy')).toHaveAttribute('data-access', 'org');
-  });
-
-  it('shows nothing without access', () => {
+  it('shows nothing extra without one', () => {
     renderComposer({ metaReadOnly: true });
-    expect(screen.queryByTestId('composer-project-privacy')).toBeNull();
+    expect(screen.queryByTestId('chip-tag')).toBeNull();
   });
 });

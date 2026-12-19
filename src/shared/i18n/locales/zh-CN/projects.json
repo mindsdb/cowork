@@ -388,8 +388,6 @@
       },
       "restrictedDesc": "已与所选团队和人员共享",
       "accessTag": {
-        "onlyYou": "仅自己",
-        "shared": "已分享",
         "sharedCount": "已分享 · {count}",
         "defaultStaysPrivate": "你的默认项目保持私密。要分享它，请先选择另一个默认项目。",
         "builtinStaysPrivate": "你的内置项目始终是私密的。要与他人协作，请创建一个项目并分享它。"
@@ -403,7 +401,7 @@
       "shareLabel": "允许他人复制…",
       "everyoneLabel": "此部署中的所有人",
       "sharedWithYouLabel": "可复制的应用",
-      "copyGoesToGeneral": "你的副本会放入“我的工作区”。",
+      "copyGoesToBuiltin": "你的副本会放入“{name}”。",
       "from": "来自 {owner}",
       "fromForEveryone": "来自 {owner} · 面向所有人",
       "duplicatedFrom": "复制自 {owner}",

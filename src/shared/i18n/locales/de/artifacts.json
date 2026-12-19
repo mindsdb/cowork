@@ -546,7 +546,7 @@
     "deleteFailed": "Löschen fehlgeschlagen: {message}",
     "title": "Artefakte",
     "subtitle": "Dokumente, Dashboards und Code, die {agent} erstellt. Um einen Weblink für eine Seite oder ein Dokument zu erhalten, öffnen Sie es und wählen Sie „Teilen“.",
-    "duplicated": "In „Mein Arbeitsbereich“ dupliziert.",
+    "duplicated": "In „{name}“ dupliziert.",
     "search": "Artefakte suchen",
     "emptyTitle": "Noch keine Artefakte",
     "emptyBody": "Wenn {agent} Dokumente, Dashboards oder Code erstellt, erscheinen sie hier.",

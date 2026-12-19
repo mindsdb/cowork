@@ -369,10 +369,7 @@
     "send": "发送",
     "project": {
       "fixed": "此任务的项目已固定",
-      "none": "无项目",
-      "onlyYou": "只有你能看到此项目",
-      "everyone": "你组织中的所有人都能看到此项目",
-      "shared": "已与选定的人员和团队分享"
+      "none": "无项目"
     },
     "chooseHarness": "选择运行环境",
     "voiceCall": "语音模式",

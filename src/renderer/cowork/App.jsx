@@ -90,7 +90,7 @@ import { host } from '../platform/host';
 import { applyFavicon, applyNavTitleColor, applyOrgFavicon } from '../lib/navBranding';
 import { getAgentLabel } from './lib/agentLabel';
 import { resolveTaskProject } from './lib/resolveTaskProject';
-import { canRunProject, canUseSharedResource, findDefaultProject } from './lib/sharedResourceAccess';
+import { canRunProject, canUseSharedResource, findDefaultProject, findPersonalProject } from './lib/sharedResourceAccess';
 import {
   selectNextQueuedTask, mergeQueuesForAdoptedId, reservationReleaseDecision, finishedCids,
   runsAwaitingTheirStart, runStartProbeOutcome, RUN_START_PROBE_DELAYS_MS,
@@ -224,7 +224,8 @@ import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, runOperator } from './lib/voice/operator';
-import { findCallProject, newCallTaskProject } from './lib/voice/callProjects';
+import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/voice/callProjects';
+import { useSharingOrgName } from './hooks/useOrgSharing';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
@@ -3675,9 +3676,12 @@ function AppCore() {
     // The prefill starts Home's draft over.
     clearDraftAttachments('new');
     setComposerPrefill({ text, bump: Date.now() });
-    const proj = projectName && projectName !== 'general'
-      ? projects.find((p) => p.name === projectName)
-      : findDefaultProject(projects);
+    // No project: the person's default. `general` names the built-in project
+    // (My workspace in MindsHub mode, ENG-5823), never the org's shared
+    // `general`, which a lookup by name would find.
+    const proj = !projectName ? findDefaultProject(projects)
+      : projectName === 'general' ? findPersonalProject(projects)
+      : projects.find((p) => p.name === projectName);
     if (proj) setSelectedProject(proj);
     setRoute('home');
   };
@@ -3864,7 +3868,8 @@ function AppCore() {
     const tempId = 'tmp-connect-' + Date.now();
     const hasLiteralForm = !!(full && full.form);
     const chatBlocked = !hasLiteralForm && !mayConnectThroughChat({ orgMode, connector });
-    // With no project picked, the person's default (ENG-5823), not the org's General.
+    // With no project picked, the person's default (ENG-5823), not the org's
+    // General. `general` is left only for a desktop with no project at all.
     const connectProject = runnableSelectedProject || findDefaultProject(runnableProjects);
 
     setTasks((prev) => [{
@@ -4046,6 +4051,9 @@ function AppCore() {
     refreshData,
   });
   const codeAccountUser = useAccountUser(ssoConnected);
+  // The org's name as the project header shows it, for what the voice call
+  // says about who can see a project ("everyone at Acme", ENG-5823).
+  const callOrgName = useSharingOrgName(orgMode);
   // Start the person's browser pod as soon as their web session opens
   // (lib/browserWarmUp.js), not when a task first needs it.
   const warmAccount = codeAccountUser?.sub ?? null;
@@ -4635,6 +4643,8 @@ function AppCore() {
       if (Array.isArray(fresh)) setProjects(fresh);
       // createProject resolved, so `general` exists even if this refetch came
       // back stale — fall back to a name-only record so the caller adopts it.
+      // Only desktop gets here: in MindsHub mode the built-in project always
+      // exists, so findDefaultProject above already answered (ENG-5823).
       return findDefaultProject((fresh || []).filter(canRunProject)) || { name: 'general' };
     } catch (e) {
       diagnostic("renderer.cowork.App", "WARNING", "ensuregeneralproject_could_not_bootstrap_general_project", '[ensureGeneralProject] could not bootstrap general project', e);
@@ -5360,7 +5370,7 @@ function AppCore() {
       // throws the actionable "Pick a project…" error (surfaced via the toast
       // below) rather than sending against a project that isn't there.
       if (general) {
-        taskProjectName = general.name || 'general';
+        taskProjectName = general.name;
         taskProjectId = general.id || null;
         taskProjectPath = general.path || null;
       }
@@ -5752,7 +5762,7 @@ function AppCore() {
   // here as the person, through the same handlers their clicks use. The
   // operator reads the screen each round, so it reads it from this ref, which
   // every render refreshes.
-  callScreenRef.current = { route, currentTask, selectedProject, projects, settingsOpen };
+  callScreenRef.current = { route, currentTask, selectedProject, projects, settingsOpen, orgName: callOrgName };
   const callTask = (id) => {
     const task = tasksRef.current.find((t) => t.id === id);
     if (!task) throw new Error(`There is no task with the id ${id}.`);
@@ -5853,12 +5863,17 @@ function AppCore() {
     move_task: async ({ task_id: taskId, project }) => {
       const task = callTask(taskId);
       const known = callProject(project);
+      // Out of a private project into a shared one: the person hears who can
+      // now see it (ENG-5823).
+      const from = (callScreenRef.current.projects || []).find((p) => p.name === task.projectName);
+      const reveal = known ? describeMoveReveal(from, known, { orgName: callScreenRef.current.orgName }) : null;
       try {
         await moveTask(task, known?.name || String(project).trim(), { isNew: !known });
       } finally {
         await refreshAfterMove();
       }
-      return `Moved "${task.title}" to ${known ? `"${projectLabel(known)}"` : `a new project, "${project}"`}.`;
+      const moved = `Moved "${task.title}" to ${known ? `"${projectLabel(known)}"` : `a new project, "${project}"`}.`;
+      return reveal ? `${moved} ${reveal}` : moved;
     },
     open_task: ({ task_id: taskId }) => {
       // A task search_tasks found can be older than the tasks loaded here.

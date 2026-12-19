@@ -388,8 +388,6 @@
       },
       "restrictedDesc": "Condiviso con team e persone scelti",
       "accessTag": {
-        "onlyYou": "Solo tu",
-        "shared": "Condiviso",
         "sharedCount": "Condiviso · {count}",
         "defaultStaysPrivate": "Il tuo progetto predefinito resta privato. Per condividerlo, scegli prima un altro progetto predefinito.",
         "builtinStaysPrivate": "Il tuo progetto integrato è sempre privato. Per lavorare con altri, crea un progetto e condividilo."
@@ -403,7 +401,7 @@
       "shareLabel": "Consenti ad altri di duplicare…",
       "everyoneLabel": "Tutti su questo stack",
       "sharedWithYouLabel": "App che puoi duplicare",
-      "copyGoesToGeneral": "La tua copia va in La mia area di lavoro.",
+      "copyGoesToBuiltin": "La tua copia va in {name}.",
       "from": "Da {owner}",
       "fromForEveryone": "Da {owner} · per tutti",
       "duplicatedFrom": "Duplicata da {owner}",

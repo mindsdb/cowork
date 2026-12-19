@@ -574,6 +574,10 @@ function ProjectDetail({
                 placeholder={canRun
                   ? t('projectsView.composerPlaceholder', { project: projectLabel(project) })
                   : t('projectsView.viewerCantRun')}
+                // Who can see the project, as its header says (ENG-5823).
+                metaProjectTag={access ? (
+                  <ProjectAccessTag project={project} orgName={sharing.orgName} teams={sharing.teams || []} compact testId="composer-project-access" />
+                ) : null}
                 // Who made the project, beside its name under the composer.
                 metaTrailing={(
                   <SharedResourceAttribution

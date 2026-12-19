@@ -13,7 +13,7 @@
 import {
   isGeneratedPersonalOrgName, isIdOrganizationName, organizationLabel, orgDisplayName, personalOrgName,
 } from '../../../shared/minds-orgs';
-import { canUseSharedResource } from './sharedResourceAccess';
+import { canUseSharedResource, isReservedProjectName } from './sharedResourceAccess';
 import { isSharedArtifactRole } from './artifactAuthorship';
 import {
   MINDSHUB_ERROR_CODE,
@@ -694,11 +694,11 @@ export function projectShareState(project, { teams = [], orgName = null } = {}) 
 export function projectAccessSummary(project, { teams = [], orgName = null } = {}) {
   const choice = projectAudienceChoice(project, { teams });
   if (!choice) return null;
-  if (choice === AUDIENCE_CHOICE.PRIVATE) return { choice, count: 0, label: tr('accessTag.onlyYou') };
+  if (choice === AUDIENCE_CHOICE.PRIVATE) return { choice, count: 0, label: i18n.t('status.badge.onlyYou', { ns: 'artifacts' }) };
   if (choice === AUDIENCE_CHOICE.ORG) return { choice, count: 0, label: everyoneAtLabel(orgName) };
   const access = readProjectAccess(project);
   const count = withoutDefaultTeam(access.allowedTeamIds, teams).length + access.allowedUserIds.length;
-  return { choice, count, label: count ? tr('accessTag.sharedCount', { count }) : tr('accessTag.shared') };
+  return { choice, count, label: count ? tr('accessTag.sharedCount', { count }) : tr('share.shared') };
 }
 
 /** Why the caller's default project can't be shared, said when its tag is
@@ -709,18 +709,14 @@ export const builtinStaysPrivate = () => tr('accessTag.builtinStaysPrivate');
 
 /**
  * Whether "Use as default for new tasks" is offered on `project` (ENG-5823):
- * only on a project the caller owns that only they can see, and not on the
- * one that already is. The server says so in `capabilities.canSetDefault`
- * (true on the current default too); without it, the app reads the same from
- * `access`. The server decides again (403 not the owner, 409 shared, 400 the
- * org's General).
+ * only when the server says so (`capabilities.canSetDefault`: the caller owns
+ * it, only they can see it, and it isn't the org's General), and not on the
+ * one that already is. An older server sends no `canSetDefault` and has no
+ * route to set one (404), so nothing is offered there.
  */
 export function canMakeDefaultProject(project) {
-  if (!project || project.is_default || project.shared || project.name === 'general') return false;
-  const said = project.capabilities?.canSetDefault;
-  if (typeof said === 'boolean') return said;
-  const access = readProjectAccess(project);
-  return Boolean(access?.isOwner) && projectAudienceChoice(project) === AUDIENCE_CHOICE.PRIVATE;
+  if (!project || project.is_default || project.shared || isReservedProjectName(project.name)) return false;
+  return project.capabilities?.canSetDefault === true;
 }
 
 /**

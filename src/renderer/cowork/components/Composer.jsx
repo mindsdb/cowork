@@ -1,6 +1,5 @@
 import { useCallback, useContext, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
-import { AUDIENCE_CHOICE, projectAudienceChoice } from '../lib/orgSharing';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
 import { Spinner, Tooltip } from './ui';
@@ -127,29 +126,6 @@ function ModelsPendingPill({ unavailable, onRetry, onFocusLost }) {
   );
 }
 
-/* Who can see the project, beside its name under the composer (ENG-5823): a
-   lock while only its owner can, so a private question stays visibly
-   private. Nothing without the project's `access` (desktop). */
-const PRIVACY_MARK = {
-  [AUDIENCE_CHOICE.PRIVATE]: { icon: Ico.lock, key: 'composer.project.onlyYou' },
-  [AUDIENCE_CHOICE.ORG]: { icon: Ico.building, key: 'composer.project.everyone' },
-  [AUDIENCE_CHOICE.SPECIFIC]: { icon: Ico.people, key: 'composer.project.shared' },
-};
-
-export function ProjectPrivacyMark({ project }) {
-  const { t } = useTranslation('chat');
-  const mark = PRIVACY_MARK[projectAudienceChoice(project)];
-  if (!mark) return null;
-  return (
-    <Tooltip content={t(mark.key)}>
-      <span className="inline-flex text-ink-3" data-testid="composer-project-privacy" data-access={projectAudienceChoice(project)}>
-        <span aria-hidden="true" className="inline-flex">{mark.icon(12)}</span>
-        <span className="sr-only">{t(mark.key)}</span>
-      </span>
-    </Tooltip>
-  );
-}
-
 export default function Composer({
   // Drawn at the end of the row under the box, opposite the project picker.
   metaEnd = null,
@@ -230,6 +206,9 @@ export default function Composer({
   // Quiet text beside the fixed project pill, such as the project page's
   // "· Created by you · <date>". Only the read-only pill takes it.
   metaTrailing = null,
+  // Who can see the project, beside its name in the read-only chip
+  // (ENG-5823): the host's compact ProjectAccessTag, so it matches the header.
+  metaProjectTag = null,
   // When true, the send button is replaced with a stop button that
   // calls onStop (cancel the in-flight stream + scratchpad).
   streaming = false,
@@ -1908,7 +1887,7 @@ export default function Composer({
                 <span className="meta-pill" title={t('composer.project.fixed')}>
                   {Ico.folder(14)}
                   <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
-                  <ProjectPrivacyMark project={project} />
+                  {metaProjectTag}
                 </span>
                 {metaTrailing}
               </span>

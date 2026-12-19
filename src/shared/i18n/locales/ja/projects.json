@@ -388,8 +388,6 @@
       },
       "restrictedDesc": "選んだチームとユーザーと共有中",
       "accessTag": {
-        "onlyYou": "自分のみ",
-        "shared": "共有中",
         "sharedCount": "共有中 · {count}",
         "defaultStaysPrivate": "デフォルトのプロジェクトは非公開のままです。共有するには、先に別のプロジェクトをデフォルトにしてください。",
         "builtinStaysPrivate": "組み込みのプロジェクトは常に非公開です。ほかの人と作業するには、プロジェクトを作成して共有してください。"
@@ -403,7 +401,7 @@
       "shareLabel": "他のユーザーに複製を許可…",
       "everyoneLabel": "このスタックの全員",
       "sharedWithYouLabel": "複製できるアプリ",
-      "copyGoesToGeneral": "コピーはマイワークスペースに保存されます。",
+      "copyGoesToBuiltin": "コピーは{name}に保存されます。",
       "from": "提供元：{owner}",
       "fromForEveryone": "提供元：{owner} · 全員向け",
       "duplicatedFrom": "{owner}から複製",

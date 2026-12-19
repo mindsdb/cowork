@@ -546,7 +546,7 @@
     "deleteFailed": "Falha ao excluir: {message}",
     "title": "Artefatos",
     "subtitle": "Documentos, painéis e código que {agent} produz. Para obter um link da web de uma página ou documento, abra-o e escolha Compartilhar.",
-    "duplicated": "Duplicado em Meu espaço de trabalho.",
+    "duplicated": "Duplicado em {name}.",
     "search": "Buscar artefatos",
     "emptyTitle": "Nenhum artefato ainda",
     "emptyBody": "Quando {agent} criar documentos, painéis ou resultados de código, eles aparecerão aqui.",

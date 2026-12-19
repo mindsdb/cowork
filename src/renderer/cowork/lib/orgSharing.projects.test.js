@@ -160,25 +160,24 @@ describe('projectAccessSummary', () => {
 });
 
 describe('canMakeDefaultProject', () => {
-  it('offers it only on a private project the caller owns that is not the default', () => {
-    expect(canMakeDefaultProject(project('research'))).toBe(true);
-    expect(canMakeDefaultProject(project('own', {}, { is_default: true, is_personal: true }))).toBe(false);
+  const can = { capabilities: { canSetDefault: true } };
+  it("offers it only when the server's canSetDefault says so, never on the default", () => {
+    expect(canMakeDefaultProject(project('research', {}, can))).toBe(true);
     // The built-in project can be the default again once another one is.
-    expect(canMakeDefaultProject(project('_general-1', {}, { is_default: false, is_personal: true }))).toBe(true);
-    expect(canMakeDefaultProject(project('launch', { mode: 'org', org_allowed: true }))).toBe(false);
-    expect(canMakeDefaultProject(project('team', { mode: 'specific', allowed_user_ids: ['u2'] }))).toBe(false);
-    expect(canMakeDefaultProject(project('theirs', { is_owner: false }))).toBe(false);
-    expect(canMakeDefaultProject(project('general', { mode: 'org', org_allowed: true, is_owner: false }))).toBe(false);
-    expect(canMakeDefaultProject(project('p', {}, { shared: true }))).toBe(false);
-    expect(canMakeDefaultProject({ name: 'desktop' })).toBe(false);
+    expect(canMakeDefaultProject(project('_general-1', {}, { is_default: false, is_personal: true, ...can }))).toBe(true);
+    // True on the current default too: the menu still leaves it out.
+    expect(canMakeDefaultProject(project('own', {}, { is_default: true, ...can }))).toBe(false);
+    expect(canMakeDefaultProject(project('research', {}, { capabilities: { canSetDefault: false } }))).toBe(false);
+    expect(canMakeDefaultProject(project('general', { mode: 'org', org_allowed: true, is_owner: false }, can))).toBe(false);
+    expect(canMakeDefaultProject(project('p', {}, { shared: true, ...can }))).toBe(false);
     expect(canMakeDefaultProject(null)).toBe(false);
   });
 
-  it("follows the server's canSetDefault when it sends one", () => {
-    expect(canMakeDefaultProject(project('research', {}, { capabilities: { canSetDefault: false } }))).toBe(false);
-    expect(canMakeDefaultProject(project('team', { mode: 'specific', allowed_user_ids: ['u2'] }, { capabilities: { canSetDefault: true } }))).toBe(true);
-    // True on the current default too: the menu still leaves it out.
-    expect(canMakeDefaultProject(project('own', {}, { is_default: true, capabilities: { canSetDefault: true } }))).toBe(false);
+  /* An older server sends no canSetDefault and answers the route with 404:
+     a private project the caller owns is not enough there. */
+  it('offers nothing without canSetDefault', () => {
+    expect(canMakeDefaultProject(project('research'))).toBe(false);
+    expect(canMakeDefaultProject({ name: 'desktop' })).toBe(false);
   });
 });
 

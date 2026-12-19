@@ -388,8 +388,6 @@
       },
       "restrictedDesc": "Shared with chosen teams and people",
       "accessTag": {
-        "onlyYou": "Only you",
-        "shared": "Shared",
         "sharedCount": "Shared · {count}",
         "defaultStaysPrivate": "Your default project stays private. To share it, choose another default first.",
         "builtinStaysPrivate": "Your built-in project is always private. To work with others, create a project and share that."
@@ -403,7 +401,7 @@
       "shareLabel": "Let others duplicate…",
       "everyoneLabel": "Everyone on this stack",
       "sharedWithYouLabel": "Apps you can duplicate",
-      "copyGoesToGeneral": "Your copy goes to My workspace.",
+      "copyGoesToBuiltin": "Your copy goes to {name}.",
       "from": "From {owner}",
       "fromForEveryone": "From {owner} · for everyone",
       "duplicatedFrom": "Duplicated from {owner}",

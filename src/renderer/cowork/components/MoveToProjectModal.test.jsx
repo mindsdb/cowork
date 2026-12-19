@@ -44,4 +44,11 @@ describe('MoveToProjectModal', () => {
     expect(screen.getByRole('button', { name: 'Metrics' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Ops' })).toBeTruthy();
   });
+
+  // Desktop: its General is everyone's default, and nothing marks it.
+  it('shows no Default marker or access tag on desktop', () => {
+    render(<MoveToProjectModal open tasks={[{ id: 't1', title: 'A', projectName: 'ops' }]} projects={[{ name: 'general', is_default: true }, ...PROJECTS]} onClose={() => {}} onConfirm={() => {}} />);
+    expect(screen.queryByTestId('project-default-badge')).toBeNull();
+    expect(screen.queryByTestId('move-project-access-tag')).toBeNull();
+  });
 });

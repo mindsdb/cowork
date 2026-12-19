@@ -5,23 +5,18 @@
 // `access`.
 
 import { AccessTag } from '../AccessTag';
-import Ico from '../Icons';
 import { Badge, Tooltip } from '../ui';
 import { ArtifactAuthorshipBadge } from '../artifacts/ArtifactAuthorshipBadge';
-import { AUDIENCE_CHOICE, projectAccessSummary, readProjectAccess, SHARED_KIND } from '../../lib/orgSharing';
+import { projectAccessSummary, readProjectAccess, SHARED_KIND } from '../../lib/orgSharing';
 import { useTranslation } from '../../../lib/i18n';
-
-/** The icon a project's access shows: a lock while only its owner sees it. */
-export function projectAccessIcon(choice, size = 12) {
-  if (choice === AUDIENCE_CHOICE.ORG) return Ico.building(size);
-  if (choice === AUDIENCE_CHOICE.SPECIFIC) return Ico.people(size);
-  return Ico.lock(size);
-}
 
 /** The access tag on a project (AccessTag). Only the owner's access lists
     the teams and people a shared one reaches. `onClick` makes it a button
-    (the header's opens Share); `hint` replaces its hover. */
-export function ProjectAccessTag({ project, orgName = null, teams = [], onClick = null, hint = null, size = 'sm', testId = 'project-access-tag', hintOpen, onHintOpenChange,
+    (the header's opens Share); `hint` replaces its hover; `compact` draws
+    the icon alone (the composer's project chip). */
+export function ProjectAccessTag({
+  project, orgName = null, teams = [], onClick = null, hint = null, size = 'sm', testId = 'project-access-tag',
+  hintOpen, onHintOpenChange, compact = false,
 }) {
   const summary = projectAccessSummary(project, { teams, orgName });
   if (!summary) return null;
@@ -30,7 +25,6 @@ export function ProjectAccessTag({ project, orgName = null, teams = [], onClick 
     <AccessTag
       choice={summary.choice}
       label={summary.label}
-      icon={projectAccessIcon(summary.choice)}
       teamIds={access?.allowedTeamIds || []}
       userIds={access?.allowedUserIds || []}
       orgName={orgName}
@@ -41,15 +35,22 @@ export function ProjectAccessTag({ project, orgName = null, teams = [], onClick 
       size={size}
       hintOpen={hintOpen}
       onHintOpenChange={onHintOpenChange}
+      compact={compact}
     />
   );
 }
 
+/** Whether a project wears "Default": the caller's default, in MindsHub mode. */
+export function showsDefaultBadge(project) {
+  return Boolean(project?.is_default) && readProjectAccess(project) !== null;
+}
+
 /** "Default" on the caller's default project (ENG-5823): new tasks with no
-    project start there. */
+    project start there. MindsHub mode only (the project carries `access`):
+    desktop's one General is everyone's default and shows nothing, as before. */
 export function DefaultProjectBadge({ project }) {
   const { t } = useTranslation('projects');
-  if (!project?.is_default) return null;
+  if (!showsDefaultBadge(project)) return null;
   return (
     <Tooltip content={t('projectsView.defaultBadgeHint')}>
       <span className="relative z-10 inline-flex">

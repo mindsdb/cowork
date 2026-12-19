@@ -3,7 +3,7 @@
 // the whole org could read it. These pin the names it hears, the project a
 // name resolves to, and where a new task goes.
 import { describe, expect, it } from 'vitest';
-import { describeCallProject, describeCallProjects, findCallProject, newCallTaskProject } from './callProjects';
+import { describeCallProject, describeCallProjects, describeMoveReveal, findCallProject, newCallTaskProject } from './callProjects';
 
 const access = (over = {}) => ({
   mode: 'private', owner_user_id: 'u-me', is_owner: true, org_allowed: false,
@@ -85,5 +85,23 @@ describe('where a new task from the call goes', () => {
   it('falls back to general only on desktop, where it is the default', () => {
     expect(newCallTaskProject([{ name: 'general' }, { name: 'reports' }])).toEqual({ name: 'general' });
     expect(newCallTaskProject([])).toBeNull();
+  });
+});
+
+/* move_task's result tells the operator who can now see a task that left a
+   private project for a shared one, so the person hears it on the call. */
+describe('what moving a task tells the call', () => {
+  it('says who can now see it when it leaves a private project for a shared one', () => {
+    expect(describeMoveReveal(workspace, orgGeneral, { orgName: 'Acme' }))
+      .toBe('Everyone at Acme can now see this task and its files; tell the user.');
+    expect(describeMoveReveal(workspace, orgGeneral)).toBe('Everyone at the org can now see this task and its files; tell the user.');
+    expect(describeMoveReveal(research, sales)).toBe('The people this project is shared with can now see this task and its files; tell the user.');
+  });
+
+  it('says nothing when nobody new can see it', () => {
+    expect(describeMoveReveal(workspace, research)).toBeNull();
+    expect(describeMoveReveal(orgGeneral, sales)).toBeNull();
+    expect(describeMoveReveal(undefined, sales)).toBeNull();
+    expect(describeMoveReveal({ name: 'general' }, { name: 'reports' })).toBeNull();
   });
 });

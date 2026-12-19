@@ -369,10 +369,7 @@
     "send": "Send",
     "project": {
       "fixed": "Project is fixed for this task",
-      "none": "No project",
-      "onlyYou": "Only you can see this project",
-      "everyone": "Everyone in your organization can see this project",
-      "shared": "Shared with chosen people and teams"
+      "none": "No project"
     },
     "chooseHarness": "Choose harness",
     "voiceCall": "Voice mode",

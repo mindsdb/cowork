@@ -8535,36 +8535,36 @@
   },
   "artifacts:artifactsView.duplicated": {
     "de": {
-      "from": "ef546fd8e847",
-      "text": "cdb62aa307cd"
+      "from": "1e9006226e52",
+      "text": "d3788c6650c8"
     },
     "es": {
-      "from": "ef546fd8e847",
-      "text": "53c5d2a28e1b"
+      "from": "1e9006226e52",
+      "text": "10bd5e04f06a"
     },
     "fr": {
-      "from": "ef546fd8e847",
-      "text": "0154e55d8841"
+      "from": "1e9006226e52",
+      "text": "a32075ccd144"
     },
     "it": {
-      "from": "ef546fd8e847",
-      "text": "1b94743b7d50"
+      "from": "1e9006226e52",
+      "text": "01fdca2c58d7"
     },
     "ja": {
-      "from": "ef546fd8e847",
-      "text": "d9318e88259c"
+      "from": "1e9006226e52",
+      "text": "49eb78daf584"
     },
     "ko": {
-      "from": "ef546fd8e847",
-      "text": "374c56c32152"
+      "from": "1e9006226e52",
+      "text": "3e4b83a01f11"
     },
     "pt-BR": {
-      "from": "ef546fd8e847",
-      "text": "516d5f0bea16"
+      "from": "1e9006226e52",
+      "text": "989918e316b9"
     },
     "zh-CN": {
-      "from": "ef546fd8e847",
-      "text": "b59faeff55e4"
+      "from": "1e9006226e52",
+      "text": "33f51164cf1e"
     }
   },
   "artifacts:artifactsView.emptyBody": {
@@ -49979,40 +49979,6 @@
       "text": "addafe31ca1b"
     }
   },
-  "chat:composer.project.everyone": {
-    "de": {
-      "from": "de46a4ea2fff",
-      "text": "684d0be6fb21"
-    },
-    "es": {
-      "from": "de46a4ea2fff",
-      "text": "7cbba835ecd7"
-    },
-    "fr": {
-      "from": "de46a4ea2fff",
-      "text": "fa8b7e4f4fc5"
-    },
-    "it": {
-      "from": "de46a4ea2fff",
-      "text": "93dafd565c61"
-    },
-    "ja": {
-      "from": "de46a4ea2fff",
-      "text": "90230cdffd15"
-    },
-    "ko": {
-      "from": "de46a4ea2fff",
-      "text": "e47ccd7f944c"
-    },
-    "pt-BR": {
-      "from": "de46a4ea2fff",
-      "text": "bc5e87b35d9b"
-    },
-    "zh-CN": {
-      "from": "de46a4ea2fff",
-      "text": "840b14247db8"
-    }
-  },
   "chat:composer.project.fixed": {
     "de": {
       "from": "b47375f82763",
@@ -50079,74 +50045,6 @@
     "zh-CN": {
       "from": "f34c2be0d1c5",
       "text": "335f6e2bca50"
-    }
-  },
-  "chat:composer.project.onlyYou": {
-    "de": {
-      "from": "a970b48cdfe9",
-      "text": "dd8971a7f118"
-    },
-    "es": {
-      "from": "a970b48cdfe9",
-      "text": "93733a108257"
-    },
-    "fr": {
-      "from": "a970b48cdfe9",
-      "text": "1e876ec8ad8a"
-    },
-    "it": {
-      "from": "a970b48cdfe9",
-      "text": "9890204a036b"
-    },
-    "ja": {
-      "from": "a970b48cdfe9",
-      "text": "81f1e43e92dd"
-    },
-    "ko": {
-      "from": "a970b48cdfe9",
-      "text": "f90782aa8ede"
-    },
-    "pt-BR": {
-      "from": "a970b48cdfe9",
-      "text": "7ff3399008e4"
-    },
-    "zh-CN": {
-      "from": "a970b48cdfe9",
-      "text": "f85f144df4c6"
-    }
-  },
-  "chat:composer.project.shared": {
-    "de": {
-      "from": "1c07bb37694f",
-      "text": "d5b41080701f"
-    },
-    "es": {
-      "from": "1c07bb37694f",
-      "text": "cb0962552729"
-    },
-    "fr": {
-      "from": "1c07bb37694f",
-      "text": "a9aa751a22cb"
-    },
-    "it": {
-      "from": "1c07bb37694f",
-      "text": "8f913ca4850d"
-    },
-    "ja": {
-      "from": "1c07bb37694f",
-      "text": "f0dc83b7d8ed"
-    },
-    "ko": {
-      "from": "1c07bb37694f",
-      "text": "77f047df80dd"
-    },
-    "pt-BR": {
-      "from": "1c07bb37694f",
-      "text": "1c0ed0982d94"
-    },
-    "zh-CN": {
-      "from": "1c07bb37694f",
-      "text": "a3e947f04484"
     }
   },
   "chat:composer.removeMode": {
@@ -149599,38 +149497,38 @@
       "text": "7a4eaedc63d2"
     }
   },
-  "projects:messages.liveAppSharing.copyGoesToGeneral": {
+  "projects:messages.liveAppSharing.copyGoesToBuiltin": {
     "de": {
-      "from": "ff196981b66f",
-      "text": "a969332a333c"
+      "from": "ae4bca60fafc",
+      "text": "3b85fc2a527c"
     },
     "es": {
-      "from": "ff196981b66f",
-      "text": "70a91e26efad"
+      "from": "ae4bca60fafc",
+      "text": "c5e612e85381"
     },
     "fr": {
-      "from": "ff196981b66f",
-      "text": "00e9280b5f24"
+      "from": "ae4bca60fafc",
+      "text": "c11eef4bc218"
     },
     "it": {
-      "from": "ff196981b66f",
-      "text": "c28bbf44c680"
+      "from": "ae4bca60fafc",
+      "text": "ff433a776f93"
     },
     "ja": {
-      "from": "ff196981b66f",
-      "text": "33e3efa5ed13"
+      "from": "ae4bca60fafc",
+      "text": "7f0f5d3930d5"
     },
     "ko": {
-      "from": "ff196981b66f",
-      "text": "e7f634c5b718"
+      "from": "ae4bca60fafc",
+      "text": "0eebce4d4612"
     },
     "pt-BR": {
-      "from": "ff196981b66f",
-      "text": "a2facf605fd6"
+      "from": "ae4bca60fafc",
+      "text": "73d6db1d7931"
     },
     "zh-CN": {
-      "from": "ff196981b66f",
-      "text": "658b25117a47"
+      "from": "ae4bca60fafc",
+      "text": "32b84b153e59"
     }
   },
   "projects:messages.liveAppSharing.duplicateDisclaimer": {
@@ -150923,74 +150821,6 @@
     "zh-CN": {
       "from": "e26b209bff10",
       "text": "e1f287571f83"
-    }
-  },
-  "projects:messages.orgSharing.accessTag.onlyYou": {
-    "de": {
-      "from": "c080649df657",
-      "text": "d7e300c61d05"
-    },
-    "es": {
-      "from": "c080649df657",
-      "text": "2eb594138b1b"
-    },
-    "fr": {
-      "from": "c080649df657",
-      "text": "cd4a28c45a43"
-    },
-    "it": {
-      "from": "c080649df657",
-      "text": "876ccfcb8d29"
-    },
-    "ja": {
-      "from": "c080649df657",
-      "text": "c780ad0a25d6"
-    },
-    "ko": {
-      "from": "c080649df657",
-      "text": "94653aba3044"
-    },
-    "pt-BR": {
-      "from": "c080649df657",
-      "text": "ed009d3d5c1e"
-    },
-    "zh-CN": {
-      "from": "c080649df657",
-      "text": "3a5a4ca6b4fc"
-    }
-  },
-  "projects:messages.orgSharing.accessTag.shared": {
-    "de": {
-      "from": "e3c4b39d6d50",
-      "text": "152bf8180b85"
-    },
-    "es": {
-      "from": "e3c4b39d6d50",
-      "text": "0a7c7d467e91"
-    },
-    "fr": {
-      "from": "e3c4b39d6d50",
-      "text": "155175b51ffa"
-    },
-    "it": {
-      "from": "e3c4b39d6d50",
-      "text": "5a9713979edd"
-    },
-    "ja": {
-      "from": "e3c4b39d6d50",
-      "text": "8d8a047cbb5d"
-    },
-    "ko": {
-      "from": "e3c4b39d6d50",
-      "text": "9f344fca71a0"
-    },
-    "pt-BR": {
-      "from": "e3c4b39d6d50",
-      "text": "62465da9230d"
-    },
-    "zh-CN": {
-      "from": "e3c4b39d6d50",
-      "text": "f62961edbb8f"
     }
   },
   "projects:messages.orgSharing.accessTag.sharedCount": {

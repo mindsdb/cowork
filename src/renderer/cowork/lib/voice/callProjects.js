@@ -7,9 +7,9 @@
 // (projectLabel), which is the person's default for new tasks, and who can
 // see each one; a name said on the call resolves by label or slug.
 
-import { projectLabel } from '../projectLabel';
+import { projectLabel, projectNamed } from '../projectLabel';
 import { findDefaultProject, isPersonalProject } from '../sharedResourceAccess';
-import { AUDIENCE_CHOICE, projectAudienceChoice } from '../orgSharing';
+import { AUDIENCE_CHOICE, moveRevealsTo, projectAudienceChoice } from '../orgSharing';
 
 /** Who can see a project, in the operator's words, or null when the server
     doesn't say (desktop). */
@@ -19,6 +19,20 @@ function audienceWords(project, orgName) {
   if (choice === AUDIENCE_CHOICE.ORG) return orgName ? `everyone at ${orgName}` : 'everyone at the org';
   if (choice === AUDIENCE_CHOICE.SPECIFIC) return 'shared with some people';
   return null;
+}
+
+/**
+ * What move_task adds when the move shows the task to more people: a task
+ * leaving a private project for a shared one. The operator says it, so the
+ * person hears who can now see their task. Null when nobody new can.
+ */
+export function describeMoveReveal(from, to, { orgName = null } = {}) {
+  const reveal = moveRevealsTo(from, to, { orgName });
+  if (!reveal) return null;
+  const who = reveal.choice === AUDIENCE_CHOICE.ORG
+    ? (orgName ? `Everyone at ${orgName}` : 'Everyone at the org')
+    : 'The people this project is shared with';
+  return `${who} can now see this task and its files; tell the user.`;
 }
 
 /**
@@ -56,11 +70,8 @@ function isPrivate(project) {
  * default, then a private one, never the org's shared one ahead of either.
  */
 export function findCallProject(projects, name) {
-  const wanted = String(name ?? '').trim().toLowerCase();
-  if (!wanted) return null;
   const list = (projects || []).filter(Boolean);
-  const matches = list.filter((p) => (projectLabel(p) || '').toLowerCase() === wanted
-    || String(p.name || '').toLowerCase() === wanted);
+  const matches = list.filter((p) => projectNamed(p, String(name ?? '')));
   if (matches.length <= 1) return matches[0] || null;
   const defaultProject = findDefaultProject(list);
   return matches.find((p) => p === defaultProject) || matches.find(isPrivate) || matches[0];

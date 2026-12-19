@@ -388,8 +388,6 @@
       },
       "restrictedDesc": "선택한 팀 및 사용자와 공유됨",
       "accessTag": {
-        "onlyYou": "나만",
-        "shared": "공유됨",
         "sharedCount": "공유됨 · {count}",
         "defaultStaysPrivate": "기본 프로젝트는 비공개로 유지됩니다. 공유하려면 먼저 다른 프로젝트를 기본값으로 선택합니다.",
         "builtinStaysPrivate": "기본 제공 프로젝트는 항상 비공개입니다. 다른 사람과 작업하려면 프로젝트를 만들어 공유합니다."
@@ -403,7 +401,7 @@
       "shareLabel": "다른 사람이 복제하도록 허용…",
       "everyoneLabel": "이 스택의 모든 사용자",
       "sharedWithYouLabel": "복제할 수 있는 앱",
-      "copyGoesToGeneral": "사본은 내 워크스페이스에 저장됩니다.",
+      "copyGoesToBuiltin": "사본은 {name}에 저장됩니다.",
       "from": "{owner} 제공",
       "fromForEveryone": "{owner} 제공 · 모든 사용자용",
       "duplicatedFrom": "{owner}에게서 복제됨",

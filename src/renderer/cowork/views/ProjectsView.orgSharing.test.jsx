@@ -20,7 +20,7 @@ vi.mock('../api', () => ({
   fetchProjectSharing: vi.fn(async () => ({ access: null })), setProjectSharing: vi.fn(), dismissProjectSharingNotice: vi.fn(),
 }));
 vi.mock('../components/rail', () => ({ WorkingFolderBox: () => null, ContextBox: () => null, ScheduledBox: () => null }));
-vi.mock('../components/Composer', () => ({ default: () => <div>Agent composer</div> }));
+vi.mock('../components/Composer', () => ({ default: ({ metaProjectTag }) => <div>Agent composer{metaProjectTag}</div> }));
 vi.mock('../components/task', () => ({ TaskList: () => null }));
 vi.mock('../components/project/NewProjectModal', () => ({ default: () => null }));
 vi.mock('../../platform/host', () => ({ host: { isWeb: true, isMobileShell: false } }));
@@ -178,7 +178,7 @@ describe('default project menu', () => {
     id: 'p-own', name: '_general-abc', display_name: 'My workspace', display_label: 'My workspace',
     is_default: true, is_personal: true, access: access(), capabilities: { canRename: true, canDelete: false },
   };
-  const research = { ...mine, id: 'p-research', name: 'research', display_label: 'Research', capabilities: { canRename: true, canDelete: true } };
+  const research = { ...mine, id: 'p-research', name: 'research', display_label: 'Research', capabilities: { canRename: true, canDelete: true, canSetDefault: true } };
 
   it('offers the default action on a private project the caller owns, and calls it', () => {
     const onMakeDefaultProject = vi.fn();
@@ -186,6 +186,14 @@ describe('default project menu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Project menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Use as default for new tasks/ }));
     expect(onMakeDefaultProject).toHaveBeenCalledWith(research);
+  });
+
+  // An older server sends no canSetDefault and has no route to set one.
+  it('does not offer it when the server does not say the caller can', () => {
+    const old = { ...research, capabilities: { canRename: true, canDelete: true } };
+    render(<ProjectsView projects={[old]} selectedProject={old} onMakeDefaultProject={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Project menu' }));
+    expect(screen.queryByRole('menuitem', { name: /Use as default/ })).toBeNull();
   });
 
   it('does not offer it on the default, a shared project, or someone else’s', () => {
@@ -215,6 +223,13 @@ describe('default project menu', () => {
     expect(screen.queryByRole('button', { name: 'Project menu' })).toBeNull();
   });
 
+  it('shows the composer chip with the same access tag as the header', () => {
+    render(<ProjectsView projects={[workspace]} selectedProject={workspace} />);
+    const chip = screen.getByTestId('composer-project-access');
+    expect(chip).toHaveAttribute('data-access', 'private');
+    expect(chip).toHaveTextContent('Only you');
+  });
+
   it('marks the default in the projects list', () => {
     render(<ProjectsView projects={[workspace, research]} />);
     const yours = screen.getByRole('region', { name: 'Yours' });
@@ -231,5 +246,21 @@ describe('project picker', () => {
     const others = screen.getByRole('group', { name: 'Shared by others' });
     expect(within(others).getByTestId('project-owner-tag')).toHaveTextContent('Ana Ruiz');
     expect(within(screen.getByRole('group', { name: 'Yours' })).getByTestId('project-access-tag')).toHaveTextContent('Only you');
+  });
+});
+
+/* Desktop: the server marks its one General `is_default`, but nothing about
+   who can see a project shows there, so it looks as it did before. */
+describe('desktop (no access)', () => {
+  it('shows no Default marker, tag or chip tag on the General', () => {
+    sharing.capabilities = { enabled: false };
+    const general = { id: 'p-g', name: 'general', is_default: true, capabilities: { canRename: false } };
+    const { unmount } = render(<ProjectsView projects={[general, { id: 'p-x', name: 'reports' }]} />);
+    expect(screen.queryByTestId('project-default-badge')).toBeNull();
+    unmount();
+    render(<ProjectsView projects={[general]} selectedProject={general} />);
+    expect(screen.queryByTestId('project-default-badge')).toBeNull();
+    expect(screen.queryByTestId('project-header-access-tag')).toBeNull();
+    expect(screen.queryByTestId('composer-project-access')).toBeNull();
   });
 });
