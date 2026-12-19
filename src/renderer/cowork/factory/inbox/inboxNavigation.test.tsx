@@ -7,13 +7,13 @@ import { FactoryInboxMain, InboxSidebarSection, useFactoryInbox } from './Factor
 import { fourGroups, snapshot, workItem } from './inboxFixtures';
 import type { InboxSnapshot } from './inboxModel';
 
-vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn() }));
+vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn(), useFollowPart: vi.fn() }));
 
 function supply(state: InboxSnapshot) {
   vi.mocked(useFactoryAsks).mockReturnValue({
     asks: state.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), loading: false, error: false,
     snapshot: state, syncedAt: 0, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0, retry: vi.fn(), followUsage: vi.fn(() => () => {}), live: true,
-    epoch: state.epoch, workItemChanges: new WorkItemFrameCounter(),
+    epoch: state.epoch, workItemChanges: new WorkItemFrameCounter(), followPart: vi.fn(() => () => {}), subscribeStoreMoved: vi.fn(() => () => {}),
   });
 }
 

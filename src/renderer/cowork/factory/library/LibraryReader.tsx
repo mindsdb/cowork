@@ -11,6 +11,7 @@ import { useReaderTray, type ReaderTray } from './trayReader';
 import { ImageZoomProvider } from './ImageZoom';
 import { LibraryImageContext } from './pageImages';
 import { usePageImages } from './usePageImages';
+import { refusedLinkPageId } from './pages';
 import './reader-contents.css';
 
 /* How long a block a link opened stays highlighted. */
@@ -30,6 +31,14 @@ export interface LibraryPageText {
   version?: number;
 }
 
+/* The place on a page a link names, which a workspace opens the page at. */
+export interface LinkPlace {
+  line?: number;
+  heading?: string;
+  fallbackHeading?: string;
+  sendId?: string;
+}
+
 export interface LibraryReaderProps<TPage extends LibraryPageText = LibraryPageText> extends LibraryPageText {
   /* The line to open at, as a `library:<page_id>#L<n>` link names it; null opens at the top. */
   line?: number | null;
@@ -42,7 +51,13 @@ export interface LibraryReaderProps<TPage extends LibraryPageText = LibraryPageT
   loadPage: (pageId: string) => Promise<TPage | null>;
   loadRelativePage?: (path: string, fromPageId: string) => Promise<TPage | null>;
   /* A workspace opens the resolved page in a tab and leaves this reader in place. */
-  onOpenPage?: (page: TPage, fragment: { line?: number; heading?: string; fallbackHeading?: string; sendId?: string }, otherPane: boolean) => void;
+  onOpenPage?: (page: TPage, fragment: LinkPlace, otherPane: boolean) => void;
+  /* A workspace opens a page whose first read the sidecar refused
+     (firstReadRefusal), by its id: the one a `library:` link names, or the
+     one a relative link's path led to (RefusedLinkPage). The tab reads the
+     page and says why. Without it, the reader says it couldn't open the
+     page. */
+  onOpenRefusedPage?: (pageId: string, fragment: LinkPlace, otherPane: boolean) => void;
   /* A thread address on the shown page, `library:<page_id>#snd_<id>`: the
      host brings that send's thread into view. */
   onOpenThread?: (sendId: string) => void;
@@ -262,7 +277,7 @@ function keepReadingPlace(container: HTMLElement, column: HTMLElement, place: Pl
    through `onShowPage`. */
 export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
   pageId, text, attachmentName, path, version, line = null, heading = null, fallbackHeading = null, loadPage, loadRelativePage, initialScrollTop, onScrollPosition, onOpenPage,
-  onOpenThread, navigation, navigationActive = true, visible = true, onDisplayPage, onShowPage = null, header, tray = null,
+  onOpenRefusedPage, onOpenThread, navigation, navigationActive = true, visible = true, onDisplayPage, onShowPage = null, header, tray = null,
 }: LibraryReaderProps<TPage>) {
   const { t } = useTranslation('factory');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -280,9 +295,9 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
   const flash = useRef<{ el: HTMLElement; timer: ReturnType<typeof setTimeout> } | null>(null);
   // Read at click time, so a host passing fresh callbacks every render doesn't
   // make the page parse again.
-  const host = useRef({ loadPage, loadRelativePage, onOpenPage, onOpenThread, onScrollPosition, onDisplayPage, onShowPage });
+  const host = useRef({ loadPage, loadRelativePage, onOpenPage, onOpenRefusedPage, onOpenThread, onScrollPosition, onDisplayPage, onShowPage });
   useLayoutEffect(() => {
-    host.current = { loadPage, loadRelativePage, onOpenPage, onOpenThread, onScrollPosition, onDisplayPage, onShowPage };
+    host.current = { loadPage, loadRelativePage, onOpenPage, onOpenRefusedPage, onOpenThread, onScrollPosition, onDisplayPage, onShowPage };
   });
 
   // The host showing another page or line replaces whatever a link opened
@@ -429,6 +444,10 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
     const parsed = absolute ?? relative;
     if (!parsed) return;
     const seq = ++loadSeq.current;
+    const place: LinkPlace = {
+      line: parsed.line ?? undefined, heading: parsed.heading, fallbackHeading: parsed.fallbackHeading,
+      ...(parsed.sendId && { sendId: parsed.sendId }),
+    };
     const openTarget = () => setTarget(prev => ({
       line: parsed.line, heading: parsed.heading, fallbackHeading: parsed.fallbackHeading, seq: prev.seq + 1,
     }));
@@ -454,17 +473,23 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
       setNotice(null);
       if (host.current.onOpenPage) {
         host.current.onScrollPosition?.(previousScrollTop);
-        host.current.onOpenPage(loaded, {
-          line: parsed.line ?? undefined, heading: parsed.heading, fallbackHeading: parsed.fallbackHeading,
-          ...(parsed.sendId && { sendId: parsed.sendId }),
-        }, otherPane);
+        host.current.onOpenPage(loaded, place, otherPane);
         return;
       }
       setPage(loaded);
       openTarget();
       host.current.onDisplayPage?.(loaded, previousScrollTop);
-    }, () => {
-      if (seq === loadSeq.current) setNotice({ kind: 'pageLoadFailed', address: href });
+    }, (error: unknown) => {
+      if (seq !== loadSeq.current) return;
+      const openRefused = host.current.onOpenRefusedPage;
+      const refusedId = refusedLinkPageId(error, absolute?.pageId);
+      if (refusedId && openRefused) {
+        setNotice(null);
+        host.current.onScrollPosition?.(scrollRef.current?.scrollTop ?? 0);
+        openRefused(refusedId, place, otherPane);
+        return;
+      }
+      setNotice({ kind: 'pageLoadFailed', address: href });
     });
   }, [page.pageId]);
 

@@ -15,6 +15,7 @@
  * loaded under the stale line; it has no empty state, since a to-do always
  * has its note.
  */
+import { useHeldWhileHidden } from '../workspace/workspaceViewContext';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
@@ -36,7 +37,7 @@ import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage
 import { readPage, type PageDetail } from '../library/pages';
 import { StateDot, standingDot } from '../parts';
 import { StaleBar } from '../StaleBar';
-import { addWorkItemComment, retryable, workItemComments, type WorkItem } from '../workItems';
+import { addWorkItemComment, retryable, workItemComments, type WorkItemWithoutRepositories } from '../workItems';
 import { dateTitle, dayLabel, dueDayLabel, stateLabel } from './inboxLabels';
 import { staleLine, type StaleKeys } from './InboxLoadState';
 import type { InboxAgent, InboxEntry } from './inboxModel';
@@ -73,7 +74,8 @@ export function TodoPage({ entry, onBack, ...rest }: TodoPageProps) {
   const [openedAt] = useState(() => load.snapshot?.as_of_seq ?? null);
   if (!entry) {
     const failed = load.failed && !load.snapshot;
-    const waiting = !load.snapshot || (openedAt !== null && load.snapshot.as_of_seq <= openedAt);
+    /* A read that left the dropped items out can't say the to-do is gone either. */
+    const waiting = !load.snapshot || (openedAt !== null && load.snapshot.as_of_seq <= openedAt) || load.snapshot.left_out.includes('dropped');
     const title = load.loading ? t('load.loading') : failed ? t('todoPage.loadError')
       : waiting ? t('load.loading') : t('todoPage.missing');
     /* A failed read says so in one line with Retry and Back, in a card, as
@@ -98,6 +100,8 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
   const now = useNow();
   const noteId = useId();
   const { item } = entry;
+  /* A kept page that another view hides reads nothing until it shows again. */
+  const fileRead = useHeldWhileHidden(workItemFileRead(load, item.id, item.notes_page_id));
   const locale = i18n.language;
   const draft = item.state === 'draft';
   const meta = t('todoPage.meta', {
@@ -116,7 +120,7 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
       <section className="factory-todo__note" aria-labelledby={noteId}>
         <h2 id={noteId} className="factory-todo__label">{t('todoPage.note')}</h2>
         {item.notes_page_id && <div className="factory-todo__note-text">
-          <WorkItemDescription notesPageId={item.notes_page_id} fileRead={workItemFileRead(load, item.id, item.notes_page_id)} onOpenPage={onOpenPage}
+          <WorkItemDescription notesPageId={item.notes_page_id} fileRead={fileRead} onOpenPage={onOpenPage}
             navigationActive={navigationActive} visible={visible} connected={connected} agentsEdit={false} />
         </div>}
         <p className="factory-todo__source" title={dateTitle(item.created_at, locale)}>
@@ -159,7 +163,7 @@ const PILL_CHEVRON = <Icon of={ChevronDown} size={12} className="factory-todo__c
    line, with the full date and time on its hover, and `actions` at the
    row's right. P and D open the pills from the keyboard. */
 function TodoProperties({ item, meta, navigationActive, actions }: {
-  item: WorkItem; meta: string; navigationActive?: boolean; actions: ReactNode;
+  item: WorkItemWithoutRepositories; meta: string; navigationActive?: boolean; actions: ReactNode;
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
@@ -251,7 +255,7 @@ function useOriginPage(pageId: string | null): PageDetail | null {
    5", which opens the address in the browser. A to-do the coordinator added
    says "Added by Coordinator, today, 9:02 PM". */
 function TodoSource({ item, agents, onOpenPage, onOpenAgent }: {
-  item: WorkItem;
+  item: WorkItemWithoutRepositories;
   agents: readonly InboxAgent[];
   onOpenPage?: OpenLibraryTab;
   onOpenAgent?: WorkItemPageProps['onOpenAgent'];

@@ -80,8 +80,7 @@ describe("the Library folder's answers", () => {
 
   it('reads each skipped file with its reason, in the order the sidecar sorted them', () => {
     const skipped = [
-      { path: 'a/huge.md', reason: 'too_large' }, { path: 'b.md', reason: 'not_utf8' },
-      { path: 'locked.md', reason: 'unreadable' }, { path: 'what?.md', reason: 'name' },
+      { path: 'a/huge.md', reason: 'too_large' }, { path: 'locked.md', reason: 'unreadable' }, { path: 'what?.md', reason: 'name' },
     ];
     expect(parseLibraryFolderListing({ ...SETTING, listed: 0, unlisted_files: 4_200, unread_folders: 0, skipped_files: skipped }))
       .toEqual({ ...SETTING, listed: 0, unlisted_files: 4_200, unread_folders: 0, skipped_files: skipped });
@@ -89,10 +88,10 @@ describe("the Library folder's answers", () => {
 
   it('drops a skipped file whose reason a newer sidecar added, and keeps the rest and the exact count', () => {
     const answer = { ...SETTING, listed: 1, unlisted_files: 2, unread_folders: 0, skipped_files: [
-      { path: 'a.md', reason: 'quarantined' }, { path: 'b.md', reason: 'not_utf8' },
+      { path: 'a.md', reason: 'quarantined' }, { path: 'b.md', reason: 'unreadable' },
     ] };
     expect(parseLibraryFolderListing(answer))
-      .toEqual({ ...answer, skipped_files: [{ path: 'b.md', reason: 'not_utf8' }] });
+      .toEqual({ ...answer, skipped_files: [{ path: 'b.md', reason: 'unreadable' }] });
   });
 
   it.each([
@@ -145,7 +144,7 @@ describe("the Library folder's answers", () => {
     const watches = { ...LISTING_RUN, phase: 'watches', done: 3_200, listed: 3_200 };
     const listed = {
       ...LISTING_RUN, kind: 'look', phase: 'listed', done: 3_200, listed: 3_195, unlisted_files: 5, unread_folders: 1,
-      skipped_files: [{ path: 'a.md', reason: 'not_utf8' }, { path: 'b.md', reason: 'too_large' }],
+      skipped_files: [{ path: 'a.md', reason: 'unreadable' }, { path: 'b.md', reason: 'too_large' }],
     };
     const listedNoTotal = { ...listed, kind: 'start', total: null };
     const failed = { ...LISTING_RUN, phase: 'failed', failed_in: 'listing', reason: 'library_folder_unreadable' };

@@ -2,6 +2,7 @@
    `GET /api/v1/factory/state` answers. */
 import type { DraftPr } from '../../../../shared/factory-contract';
 import type { FactoryAsk, KeptAsk } from '../asks/types';
+import type { WorkItem } from '../workItems';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from './inboxModel';
 
 export const NOW = Date.parse('2026-12-04T12:00:00Z');
@@ -32,6 +33,12 @@ export function workItem(n: number, fields: Partial<InboxWorkItem> = {}): InboxW
     combined_into: null, combined_from: [], snoozed_until: null, created_at: new Date(NOW - 600 * 60_000 + n).toISOString(),
     updated_at: minutesAgo(300), closed_reason: null, changed_seq: n, takes_linear_ticket: false, start_sign_off: null, handoff_under_way: false, ...fields,
   };
+}
+
+/* Work item `n` as a work item request answers it (WorkItem): a request's
+   answer always carries the repositories, which a lean read leaves out. */
+export function answeredWorkItem(n: number, fields: Partial<WorkItem> = {}): WorkItem {
+  return { ...workItem(n), repositories: [], ...fields };
 }
 
 export function agent(sessionId: string, workItemId: string | null, fields: Partial<InboxAgent> = {}): InboxAgent {
@@ -110,7 +117,7 @@ export function draftPrAsk(askId: string, fields: Partial<FactoryAsk> = {}, draf
 }
 
 export function snapshot(parts: Partial<InboxSnapshot> = {}): InboxSnapshot {
-  return { epoch: 1, as_of_seq: 40, open_asks: [], sessions: [], work_items: [], unread: [], session_costs: [], today: null, ...parts };
+  return { epoch: 1, as_of_seq: 40, open_asks: [], sessions: [], work_items: [], unread: [], session_costs: [], today: null, left_out: [], ...parts };
 }
 
 /* Two work items that wait on the user, read at NOW: work item 13's agent

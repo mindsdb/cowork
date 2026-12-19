@@ -438,6 +438,7 @@
       "next_agent": "Nächster Agent",
       "sign_off": "Freigabe",
       "reaches_people": "Erreicht andere Personen",
+      "repository_add": "Repository",
       "rule_proposal": "Regelvorschlag",
       "work_item_change": "Änderung am Arbeitselement",
       "memory_change": "Speicheränderung",
@@ -459,12 +460,18 @@
         "organization": "Kein PR geöffnet: Die Organisation {owner} auf GitHub hat die GitHub-Verbindung dieses Projekts nicht zugelassen. Ein Owner von {owner} kann sie auf GitHub genehmigen. Wenn {owner} Single Sign-On verlangt, können Sie das Token der Verbindung auch selbst für {owner} autorisieren."
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent} möchte {name} hinzufügen",
+      "asksNoAgent": "Ein Agent möchte {name} hinzufügen",
+      "allow": "Erlauben"
+    },
     "states": {
       "open": "Offen",
       "sent": "Gesendet",
       "answered": "Beantwortet",
       "answeredByAuto": "Von Auto beantwortet",
       "allowed": "Von Ihnen einmal erlaubt",
+      "allowedByYou": "Von Ihnen erlaubt",
       "answered_in_tab": "Der Agent meldet, dass er fortgefahren ist",
       "answeredInChat": "Im Chat des Agenten beantwortet",
       "withdrawn": "Zurückgezogen",
@@ -807,13 +814,12 @@
       "look": "Nach neuen Dateien suchen",
       "looking": "Suche läuft…",
       "listed": "{count, plural, =0 {Keine neuen Dateien.} one {# neue Datei aufgeführt.} other {# neue Dateien aufgeführt.}}",
-      "unlistedFiles": "{count, plural, one {# Markdown-Datei wurde nicht aufgeführt: Sie ist kein UTF-8-Text, ist größer als {limit} MB oder Cowork kann sie nicht lesen.} other {# Markdown-Dateien wurden nicht aufgeführt: Sie sind kein UTF-8-Text, sind größer als {limit} MB oder Cowork kann sie nicht lesen.}}",
+      "unlistedFiles": "{count, plural, one {# Markdown-Datei wurde nicht aufgeführt: Sie ist größer als {limit} MB, Cowork kann sie nicht lesen oder Cowork kann ihren Namen nicht verwenden.} other {# Markdown-Dateien wurden nicht aufgeführt: Sie sind größer als {limit} MB, Cowork kann sie nicht lesen oder Cowork kann ihre Namen nicht verwenden.}}",
       "unlistedCount": "{count, plural, one {# Markdown-Datei wurde nicht aufgeführt:} other {# Markdown-Dateien wurden nicht aufgeführt:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "größer als {limit} MB",
-          "notUtf8": "kein UTF-8-Text",
           "unreadable": "Cowork kann sie nicht lesen",
           "name": "Cowork kann ihren Namen nicht verwenden"
         },

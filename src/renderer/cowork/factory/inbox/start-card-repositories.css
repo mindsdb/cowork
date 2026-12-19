@@ -1,0 +1,168 @@
+/* The Start card's Repositories row (StartCardRepositories), as the round's
+   boards draw it in Normal Dark: the label beside the first line of chips,
+   chips in the card's pill box, a quiet "+ Add" last, and the count line
+   under the chips. */
+.factory-wi-repos {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+/* The label keeps Kind's style and sits on the first line of chips. */
+.factory-wi-repos__label {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 30px;
+}
+.factory-wi-repos__field {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+/* Chips and + Add wrap together under the first chip. */
+.factory-wi-repos__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.factory-wi-repos__list {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The card's pill box: 30px, 8px corners, the --line-2 border, 12.5px at
+   500, with 10px before the name and the Remove button at the end. */
+.factory-wi-repos__chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 3px 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  color: var(--ink-2);
+  font: 500 12.5px var(--font-sans);
+  white-space: nowrap;
+}
+.factory-wi-repos__name {
+  min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.factory-wi-repos__remove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.factory-wi-repos__remove:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--ghost-hover);
+  color: var(--ink);
+}
+.factory-wi-repos__remove:disabled {
+  cursor: default;
+}
+/* + Add: as tall as a chip, with no border, in the muted ink. While its
+   list is open it takes the Mode pill's open fill. */
+.factory-wi-repos__add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 10px 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-3);
+  font: 500 12.5px var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.factory-wi-repos__add:is(:hover, :focus-visible):not(:disabled) {
+  color: var(--ink);
+}
+.factory-wi-repos__add[aria-expanded="true"] {
+  border-color: var(--line-2);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+.factory-wi-repos__add:disabled {
+  cursor: default;
+}
+.factory-wi-repos__count {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+/* + Add's list: the Inbox filter menu's box at 300px. */
+.factory-filter-popup.factory-wi-repos__menu {
+  width: 300px;
+}
+/* The search field with its magnifier, in the filter menu's field box. */
+.factory-wi-repos__search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  box-sizing: border-box;
+  height: 30px;
+  margin: 2px 2px 6px;
+  padding: 0 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink-3);
+}
+.factory-wi-repos__search svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+.factory-wi-repos__search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 12.5px var(--font-sans);
+  outline: none;
+}
+.factory-wi-repos__search input::placeholder {
+  color: var(--ink-3);
+}
+/* A checked repository keeps the row's faint fill. */
+.factory-wi-repos__menu .factory-filter-menu__row[aria-checked="true"] {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.factory-wi-repos__more {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* The tick on a checked repository takes the change card's dark ink on the accent, as the board draws it. */
+.factory-wi-repos__menu .factory-filter-menu__row[aria-checked="true"] .factory-filter-menu__check {
+  color: #04202a;
+}

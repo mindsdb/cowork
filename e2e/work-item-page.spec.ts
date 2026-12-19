@@ -20,6 +20,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
  */
 
 const BOARD_TIME = new Date('2026-12-01T16:41:30-05:00');
+/* How long after the last change the in-place document saves itself, as
+   LibraryPage.tsx's IN_PLACE_IDLE_MS. */
+const IN_PLACE_IDLE_MS = 1_500;
 const WI_TIME = new Date('2026-12-01T11:02:00-05:00');
 
 /* The parts of the page, in the order a narrow page draws them: the session
@@ -182,6 +185,8 @@ test('draws Terminal and Chat in one window box, and only what the box shows cha
   await expect(page.locator('.factory-wi-session__terminal')).toBeVisible();
   await expect(page.locator('.factory-wi-session__chat')).toBeHidden();
   const terminal = { window: await box(window), fixed: await fixedBoxes(page) };
+  /* A mark on this terminal's node, which a new terminal wouldn't carry. */
+  await page.locator('.factory-wi-session__terminal .xterm').evaluate(node => node.setAttribute('data-stamp', 'before-chat'));
   await showTab(page, 'Chat');
   await expect(page.locator('.factory-wi-session__chat')).toBeVisible();
   await expect(page.locator('.factory-wi-session__terminal')).toBeHidden();
@@ -191,6 +196,7 @@ test('draws Terminal and Chat in one window box, and only what the box shows cha
   /* Back on Terminal, the same terminal shows again, not a new one. */
   await showTab(page, 'Terminal');
   await expect(page.locator('.factory-wi-session__terminal .xterm-rows')).toContainText('●');
+  await expect(page.locator('.factory-wi-session__terminal .xterm[data-stamp="before-chat"]')).toHaveCount(1);
   expect(await box(window)).toEqual(terminal.window);
 });
 
@@ -239,6 +245,9 @@ test("leaves the terminal's box and its scroll where they were while the wheel s
   await openScene(page, 'wi-asks', 1440, 700);
   const window = page.locator('.factory-wi-session__window');
   const viewport = page.locator('.factory-wi-session__terminal .xterm-viewport');
+  /* The terminal has scrollback to move, so a scroll it took would show. */
+  const room = await viewport.evaluate(node => [node.scrollHeight, node.clientHeight]);
+  expect(room[0], "the terminal's scroll height over its own height " + room[1]).toBeGreaterThan(room[1]);
   const before = { window: await box(window), scroll: await viewport.evaluate(node => node.scrollTop) };
   const doc = await box(page.locator('.factory-wi__doc'));
   await page.mouse.move(doc.x + doc.width / 2, Math.min(doc.y + 200, 650));
@@ -273,10 +282,9 @@ test('saves a line typed into the document once, after a short pause, with no Ed
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type('\nA line typed on Overview.');
   const saves = () => page.evaluate(() => (window as unknown as { fixtureSaves: { body_markdown: string }[] }).fixtureSaves);
-  await page.waitForTimeout(1_600);
   await expect.poll(async () => (await saves()).length, { timeout: 5_000 }).toBe(1);
-  /* Nothing more saves once nothing more is typed. */
-  await page.waitForTimeout(2_000);
+  /* Nothing more saves once nothing more is typed, a pause and more later. */
+  await page.waitForTimeout(IN_PLACE_IDLE_MS + 500);
   const saved = await saves();
   expect(saved).toHaveLength(1);
   expect(saved[0].body_markdown).toContain('A line typed on Overview.');
@@ -306,6 +314,50 @@ test('draws the hand-off line on one row, with the sign-off rows under it across
   expect.soft(line.height, 'the hand-off line').toBeLessThanOrEqual(64);
   expect.soft(controls.width, "the sign-off rows' width").toBeGreaterThanOrEqual(row.width - 64);
   expect(controls.y).toBeGreaterThanOrEqual(line.y + line.height);
+  /* The sign-off's kind in its 64px column, as the boards draw it. */
+  const kind = stage.locator('.factory-stage-row__handoff .factory-ask-row__kind');
+  await expect(kind).toHaveCSS('width', '64px');
+  await expect(kind).toHaveText('Sign-off');
+});
+
+/* The hand-off's kind, "Sign-off" as the boards draw it, shows whole in
+   every language: in its 64px column, or up to 84px for a longer word, as
+   Italian's "Approvazione". */
+for (const language of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt-BR', 'zh-CN']) {
+  test(`shows a sign-off's whole kind in the hand-off in ${language}`, async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
+    await openScene(page, 'wi-handoff');
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    const kind = await page.locator('.factory-stage-row__handoff .factory-ask-row__kind').evaluate(node => [node.scrollWidth, node.clientWidth]);
+    expect(kind[0]).toBeLessThanOrEqual(kind[1]);
+    expect(kind[1]).toBeGreaterThanOrEqual(64);
+    expect(kind[1]).toBeLessThanOrEqual(84);
+  });
+}
+
+/* With no session, the Start card or the Draft's frame takes the session
+   window's place, and its column scrolls it, so its Start stays in reach;
+   under 900px the column is as tall as what it holds. */
+test("scrolls a draft's frame in the session window's place, and keeps no session's room under 900px", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 520 });
+  await page.clock.setFixedTime(BOARD_TIME);
+  await page.goto('/?scene=draft');
+  const column = page.locator('.factory-wi__session');
+  const start = column.getByRole('button', { name: /^Start/ }).first();
+  await expect(start).toBeAttached({ timeout: 20_000 });
+  await expect(column).toHaveCSS('overflow-y', 'auto');
+  await start.scrollIntoViewIfNeeded();
+  await expect(start).toBeInViewport();
+
+  await page.setViewportSize({ width: 800, height: 1000 });
+  await expect(page.locator('.factory-wi__body')).toHaveCSS('flex-direction', 'column');
+  const held = await column.evaluate(node => {
+    const style = getComputedStyle(node);
+    const children = [...node.children].reduce((sum, child) => sum + (child as HTMLElement).offsetHeight, 0);
+    return { height: node.getBoundingClientRect().height, content: children + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.rowGap || '0') * Math.max(0, node.children.length - 1) };
+  });
+  expect(held.height).toBeCloseTo(held.content, 0);
+  expect(held.height).toBeLessThan(Math.min(640, 0.7 * 1000));
 });
 
 test('flows the cards into columns of at least 360px: one at 1,440, two at 1,920', async ({ page }) => {

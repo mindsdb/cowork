@@ -546,7 +546,7 @@
     "deleteFailed": "Échec de la suppression : {message}",
     "title": "Artefacts",
     "subtitle": "Documents, tableaux de bord et code produits par {agent}. Pour obtenir un lien web vers une page ou un document, ouvrez-le et choisissez Partager.",
-    "duplicated": "Dupliqué dans votre projet « General ».",
+    "duplicated": "Dupliqué dans {name}.",
     "search": "Rechercher des artefacts",
     "emptyTitle": "Aucun artefact pour l’instant",
     "emptyBody": "Les documents, tableaux de bord et résultats de code créés par {agent} apparaîtront ici.",

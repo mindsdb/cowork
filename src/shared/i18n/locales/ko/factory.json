@@ -502,6 +502,7 @@
       "next_agent": "다음 에이전트",
       "sign_off": "최종 승인",
       "reaches_people": "다른 사람에게 전달되는 작업",
+      "repository_add": "저장소",
       "rule_proposal": "제안된 규칙",
       "work_item_change": "작업 항목 변경",
       "memory_change": "메모리 변경",
@@ -523,12 +524,18 @@
         "organization": "PR이 열리지 않았습니다. GitHub의 {owner} 조직이 이 프로젝트의 GitHub 연결을 허용하지 않았습니다. {owner} 소유자가 GitHub에서 승인할 수 있습니다. {owner}에서 Single Sign-On을 요구하는 경우, 직접 연결의 토큰을 {owner}에 대해 승인할 수도 있습니다."
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent}이(가) {name} 추가를 요청합니다",
+      "asksNoAgent": "에이전트가 {name} 추가를 요청합니다",
+      "allow": "허용"
+    },
     "states": {
       "open": "열림",
       "sent": "전송됨",
       "answered": "답변 완료",
       "answeredByAuto": "Auto가 답변함",
       "allowed": "사용자가 한 번 허용함",
+      "allowedByYou": "사용자가 허용함",
       "answered_in_tab": "에이전트가 다음 단계로 진행했다고 보고했습니다",
       "answeredInChat": "에이전트 채팅에서 답변 완료",
       "withdrawn": "철회됨",
@@ -871,13 +878,12 @@
       "look": "새 파일 찾기",
       "looking": "찾는 중…",
       "listed": "{count, plural, =0 {새 파일이 없습니다.} other {새 파일 #개를 목록에 추가했습니다.}}",
-      "unlistedFiles": "{count, plural, other {Markdown 파일 #개를 목록에 추가하지 못했습니다. UTF-8 텍스트가 아니거나, {limit}MB를 넘거나, Cowork가 읽을 수 없는 파일입니다.}}",
+      "unlistedFiles": "{count, plural, other {Markdown 파일 #개를 목록에 추가하지 못했습니다. {limit}MB를 넘거나, Cowork가 읽을 수 없거나, Cowork가 이름을 사용할 수 없는 파일입니다.}}",
       "unlistedCount": "{count, plural, other {Markdown 파일 #개를 목록에 추가하지 못했습니다:}}",
       "skipped": {
         "file": "{path} · {reason}",
         "reasons": {
           "tooLarge": "{limit}MB 초과",
-          "notUtf8": "UTF-8 텍스트가 아님",
           "unreadable": "Cowork가 읽을 수 없음",
           "name": "Cowork가 이름을 사용할 수 없음"
         },

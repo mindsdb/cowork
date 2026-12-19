@@ -5,7 +5,7 @@ import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
 import { snoozeWorkItem, WorkItemPatchError } from '../workItems';
 import { WorkItemRemindHost } from './WorkItemRemindHost';
-import { ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { answeredWorkItem, ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries } from './inboxModel';
 
 vi.mock('../workItems', async importOriginal => ({ ...await importOriginal<typeof import('../workItems')>(), snoozeWorkItem: vi.fn() }));
@@ -51,7 +51,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 10, 28, 8));
   /* The host reads the snapshot again and keeps only the answer's `updated_at`. */
-  vi.mocked(snoozeWorkItem).mockImplementation(async id => ({ ...workItem(12), id, updated_at: new Date().toISOString() }));
+  vi.mocked(snoozeWorkItem).mockImplementation(async id => ({ ...answeredWorkItem(12), id, updated_at: new Date().toISOString() }));
 });
 afterEach(() => vi.useRealTimers());
 

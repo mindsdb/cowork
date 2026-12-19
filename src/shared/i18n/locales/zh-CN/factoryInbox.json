@@ -545,6 +545,7 @@
         "permission": "{agent} 请求你的许可",
         "reachesPeople": "{agent} 在联系他人之前征求你的同意",
         "draftPr": "{agent} 请求推送 {head} 并在 {repo} 上创建草稿 PR",
+        "repositoryAdd": "{agent} 请求添加 {name}",
         "sessionClose": "{agent} 请求结束",
         "other": "{agent} 向你询问"
       }
@@ -615,7 +616,22 @@
       "failed": "无法启动“规划”。请重试。",
       "kindChanged": "工作类型已改为{kind}，因此未启动任何内容。请检查所选项，然后点击“开始工作”。",
       "kindCleared": "工作类型已清除，因此未启动任何内容。请检查所选项，然后点击“开始工作”。",
-      "noReopen": "卡片未按新的工作类型重新打开，因此未启动任何内容。请重试。"
+      "noReopen": "卡片未按新的工作类型重新打开，因此未启动任何内容。请重试。",
+      "repositories": {
+        "label": "仓库",
+        "chips": "此工作项的仓库",
+        "remove": "移除 {name}",
+        "add": "添加",
+        "others": "项目的其他仓库",
+        "search": "搜索仓库…",
+        "more": "{count, plural, other {+ 另外 # 个仓库}}",
+        "count": "{count}/{total}",
+        "picked": "{count}/{total} · 由协调员{from, select, ticket {根据工单} start_text {根据你的开始文本} other {根据项目上下文}}选择",
+        "mixed": "{count}/{total} · {picked} 个由协调员{from, select, ticket {根据工单} start_text {根据你的开始文本} other {根据项目上下文}}选择，{yours} 个由你选择",
+        "fixed": "{agent} 已在准备这些仓库的文件夹，因此现在无法更改。",
+        "failed": "Cowork 无法保存仓库。请重试。",
+        "noReopen": "卡片没有以新仓库重新打开，因此没有启动任何内容。请重试。"
+      }
     },
     "planLine": {
       "approved": "{agent} 还没有收到你对计划的批准。",

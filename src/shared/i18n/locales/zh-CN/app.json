@@ -354,5 +354,9 @@
   "deleteTasks": {
     "title": "{count, plural, other {删除 # 个任务？}}",
     "message": "这些任务的对话记录和每个任务的草稿单元格都将被删除。此操作无法撤销。"
+  },
+  "projects": {
+    "defaultSet": "新任务现在会从 {name} 开始。",
+    "defaultFailed": "无法将此项目设为默认项目。"
   }
 }

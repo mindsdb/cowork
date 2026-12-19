@@ -44,6 +44,7 @@ function List({ tab = 'open', showItem = vi.fn(), initial = [], data = inboxData
     chips, setChips, openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(), markRead: vi.fn(),
     entries, latest: entries, asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), pendingUpdates: 0, applyUpdates: vi.fn(),
     showItem, showList: vi.fn(), showTab: vi.fn(), moveItems: vi.fn(), clearMoves: vi.fn(),
+    windowAsks: { asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), error: false, snapshot: data, subscribeStoreMoved: vi.fn(() => () => {}), followPart: vi.fn(() => () => {}) },
     load: { snapshot: data, stale: false, failed: false, live: true, loading: false, syncedAt: null, retry: vi.fn() }, listSnapshot: data, listRestored: false,
     view: { kind: 'list', tab }, releaseList: vi.fn(),
     holdHandlers: (list: string) => ({ onFocus: vi.fn(), onBlur: vi.fn(), onPointerEnter: vi.fn(), onPointerLeave: vi.fn(), 'data-factory-hold': list }),

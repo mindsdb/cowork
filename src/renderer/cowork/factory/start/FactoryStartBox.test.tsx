@@ -21,7 +21,7 @@ import { readPage, type PageDetail } from '../library/pages';
 import { agent, snapshot, workItem } from '../inbox/inboxFixtures';
 import { buildEntries } from '../inbox/inboxModel';
 import { InboxEntriesProvider } from '../inbox/inboxSnapshot';
-import type { WorkItem } from '../workItems';
+import type { WorkItemWithoutRepositories } from '../workItems';
 import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
 import {
   createStartWorkItem, MindsHubCostRecordsPending, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused,
@@ -2524,7 +2524,7 @@ describe('A to-do’s Start', () => {
 
   /* Asks for the to-do's Start, as Capture's Start work or S does, and lets
      the note's read and the draft's seeding answer. */
-  async function startTodo(item: WorkItem = todo) {
+  async function startTodo(item: WorkItemWithoutRepositories = todo) {
     await act(async () => {
       requestTodoStart(item);
       await new Promise(resolve => { setTimeout(resolve, 0); });

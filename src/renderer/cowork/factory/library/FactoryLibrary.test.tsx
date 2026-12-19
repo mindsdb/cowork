@@ -15,8 +15,8 @@ import { buildEntries } from '../inbox/inboxModel';
 import { InboxEntriesProvider } from '../inbox/inboxSnapshot';
 import { WorkItemOpenerProvider } from '../inbox/workItemOpener';
 import {
-  defaultPreferences, isDeletable, libraryKinds, readCursor, type ArchivedPageDelete, type FileRestore, type PageActionRequest,
-  type PageFileState, type PageKind, type PageSummary, type WatcherStopped,
+  defaultPreferences, isDeletable, libraryKinds, readCursor, type ArchivedPageDelete, type FileRestore, type FirstReadRefusal,
+  type PageActionRequest, type PageFileState, type PageKind, type PageSummary, type WatcherStopped,
 } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
 
@@ -83,9 +83,9 @@ function fixture(pages: PageSummary[]) {
     pageFiles: [] as string[],
     stopped: new Map<string, WatcherStopped>(),
     pageStops: new Map<string, WatcherStopped>(),
-    /* The code each page with no version answers its first read with, a 409
-       for a file Cowork can't keep. */
-    firstReadRefusals: new Map<string, string>(),
+    /* The code each page with no version answers its first read with, at
+       the status the sidecar answers it with. */
+    firstReadRefusals: new Map<string, FirstReadRefusal>(),
   };
   function update(id: string, changes: Partial<PageSummary>) {
     state.pages = state.pages.map(row => row.page_id === id ? { ...row, ...changes } : row);
@@ -167,7 +167,7 @@ function fixture(pages: PageSummary[]) {
        file is there. */
     if (!action && page.head_version === 0) {
       const refusal = page.file_missing ? 'page_file_missing' : state.firstReadRefusals.get(id);
-      if (refusal) return json({ detail: { error: refusal } }, 409);
+      if (refusal) return json({ detail: { error: refusal } }, refusal === 'store_busy' ? 503 : refusal === 'disk_full' ? 507 : 409);
       update(id, { head_version: 1 });
       return json({
         ...page, head_version: 1, version: 1, watcher_stopped: null, body_markdown: state.bodies.get(id) ?? state.markdown, file_state: 'ok',
@@ -796,7 +796,7 @@ it('discards an outstanding read when a different store opens the same project i
   let newStore = false;
   vi.mocked(authFetch).mockImplementation(async url => {
     if (url.includes('/library/preferences?')) return json(defaultPreferences);
-    if (url.endsWith('/factory/state')) return json({ epoch: 1, as_of_seq: 0 });
+    if (url.split('?')[0].endsWith('/factory/state')) return json({ epoch: 1, as_of_seq: 0 });
     if (newStore) return json({ pages: [{ ...summary, title: 'Other store report' }] });
     return new Promise<Response>(resolve => { resolveOld = resolve; });
   });
@@ -3689,6 +3689,64 @@ it('says why a page tab with no version shows no text when its first read is ref
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(props.onBack).toHaveBeenCalledOnce();
   expect(props.onOutcome).toHaveBeenLastCalledWith({ outcome: 'error' });
+});
+
+it('names the page by the title its open knew in a page tab whose file is missing, and by no heading when the open knew none', async () => {
+  fixture([{ ...unreadFile, file_missing: true }]);
+  const view = render(<FactoryLibraryTab {...workspacePageProps()} title={unreadFile.title} heading="setup" />);
+  expect(await screen.findByText('The retry race: its file is missing on disk.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Restore file/ })).toBeNull();
+  view.unmount();
+
+  render(<FactoryLibraryTab {...workspacePageProps()} heading="setup" />);
+  expect(await screen.findByText('This page’s file is missing on disk.')).toBeInTheDocument();
+  expect(screen.queryByText(/^setup/)).toBeNull();
+});
+
+it('offers Retry on a page tab whose first read found the store busy, and the retry shows the page', async () => {
+  const state = fixture([unreadFile]);
+  state.firstReadRefusals.set('p1', 'store_busy');
+  render(<FactoryLibraryTab {...workspacePageProps()} />);
+  expect(await screen.findByText('Couldn’t load the Library.')).toBeInTheDocument();
+  expect(screen.queryByText(/open the page again/)).toBeNull();
+  state.firstReadRefusals.delete('p1');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('Initial body')).toBeInTheDocument();
+});
+
+it('opens a linked page whose first read the sidecar refuses in its own tab, named as its row names it, with no line about the link', async () => {
+  const unreadNotes: PageSummary = { ...unreadFile, page_id: 'p2', title: 'notes.md', path: 'notes.md' };
+  const state = fixture([summary, unreadNotes]);
+  state.markdown = 'See [the notes](library:p2#L3).';
+  state.firstReadRefusals.set('p2', 'page_file_not_text');
+  const props = workspacePageProps();
+  render(<FactoryLibraryTab {...props} />);
+  const link = await screen.findByRole('button', { name: 'the notes' });
+  /* The project's list, which names the unread page, has loaded. */
+  await waitFor(() => expect(listReads()).toBeGreaterThan(0));
+  await settle();
+  fireEvent.click(link);
+  await waitFor(() => expect(props.onOpenPage).toHaveBeenCalledOnce());
+  expect(props.onOpenPage).toHaveBeenCalledWith({ id: 'p2', title: 'notes.md', projectId: 'auth', line: 3 }, false);
+  expect(props.onOpenPage.mock.calls[0]).toHaveLength(2);
+  expect(screen.queryByText("Couldn't open this page")).toBeNull();
+});
+
+it('opens the page a relative link leads to in its own tab when the sidecar refuses its first read', async () => {
+  const unreadNotes: PageSummary = { ...unreadFile, page_id: 'p2', title: 'notes.md', path: 'findings/notes.md' };
+  const state = fixture([summary, unreadNotes]);
+  state.markdown = 'See [the notes](notes.md).';
+  state.firstReadRefusals.set('p2', 'page_file_not_text');
+  const props = workspacePageProps();
+  render(<FactoryLibraryTab {...props} />);
+  const link = await screen.findByRole('button', { name: 'the notes' });
+  await waitFor(() => expect(listReads()).toBeGreaterThan(0));
+  await settle();
+  fireEvent.click(link);
+  await waitFor(() => expect(props.onOpenPage).toHaveBeenCalledOnce());
+  expect(props.onOpenPage).toHaveBeenCalledWith({ id: 'p2', title: 'notes.md', projectId: 'auth' }, false);
+  expect(props.onOpenPage.mock.calls[0]).toHaveLength(2);
+  expect(screen.queryByText("Couldn't open this page")).toBeNull();
 });
 
 it('reads a refused page tab again each time the page opens again, and shows the page once the file is fixed', async () => {

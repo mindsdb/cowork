@@ -546,7 +546,7 @@
     "deleteFailed": "Eliminazione non riuscita: {message}",
     "title": "Artefatti",
     "subtitle": "Documenti, dashboard e codice prodotti da {agent}. Per ottenere un link web per una pagina o un documento, aprilo e scegli Condividi.",
-    "duplicated": "Duplicato nel tuo progetto «General».",
+    "duplicated": "Duplicato in {name}.",
     "search": "Cerca artefatti",
     "emptyTitle": "Ancora nessun artefatto",
     "emptyBody": "Quando {agent} crea documenti, dashboard o output di codice, li troverai qui.",
