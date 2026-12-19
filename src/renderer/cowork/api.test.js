@@ -1515,6 +1515,18 @@ describe('fetchHealth hands the anton install id to analytics (ENG-1689)', () =>
   });
 });
 
+/* The server routes health at `/api/v1/health/`. Without the slash every
+   check, startup's included, costs a redirect round trip first. */
+describe('fetchHealth asks the path the server serves', () => {
+  it('requests /api/v1/health/ with its trailing slash', async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ status: 'ok' }));
+
+    await fetchHealth();
+
+    expect(new URL(globalThis.fetch.mock.calls[0][0], 'http://x').pathname).toBe('/api/v1/health/');
+  });
+});
+
 /* Every send waits on this check first. With no bound, a server that holds
    the request open leaves Send busy with no message, for every tester at once. */
 describe('fetchHealth gives up on a server that does not answer', () => {
