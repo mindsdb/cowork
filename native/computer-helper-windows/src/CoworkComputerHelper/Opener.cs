@@ -19,9 +19,12 @@ static class StartApps
         {
             if (cached is not null && DateTime.UtcNow - at < TimeSpan.FromMinutes(10)) return cached;
         }
-        var found = new List<App>();
+        // The thread fills a list of its own and hands it over only when it has finished: one that
+        // runs past the timeout keeps writing to a list nobody reads, and nothing partial is cached.
+        List<App>? read = null;
         var t = new Thread(() =>
         {
+            var found = new List<App>();
             try
             {
                 var type = Type.GetTypeFromProgID("Shell.Application");
@@ -34,14 +37,19 @@ static class StartApps
                     string id = item.Path;
                     if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(id)) found.Add(new App(name, id));
                 }
+                Volatile.Write(ref read, found);
             }
             catch (Exception e) { Out.Log($"start menu apps unreadable: {e.GetType().Name}"); }
         });
         t.SetApartmentState(ApartmentState.STA);
         t.IsBackground = true;
         t.Start();
-        t.Join(TimeSpan.FromSeconds(10));
-        var list = found.GroupBy(a => a.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        if (!t.Join(TimeSpan.FromSeconds(10)) || Volatile.Read(ref read) is not { } complete)
+        {
+            Out.Log("start menu apps: no complete list; the last one stands");
+            lock (Gate) return cached ?? [];
+        }
+        var list = complete.GroupBy(a => a.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
         lock (Gate)
         {
             cached = list;
@@ -70,7 +78,10 @@ static class StartApps
         if (string.IsNullOrWhiteSpace(id) || id.Contains('"')) return false;
         try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{id}") { UseShellExecute = false });
+            // One argument, however many spaces the id or path holds.
+            var start = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+            start.ArgumentList.Add($"shell:AppsFolder\\{id}");
+            Process.Start(start);
             return true;
         }
         catch (Exception) { return false; }
@@ -106,7 +117,12 @@ static class Opener
         }
         if (Folder(t) is { } folder)
         {
-            try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = false }); }
+            try
+            {
+                var start = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+                start.ArgumentList.Add(folder);
+                Process.Start(start);
+            }
             catch (Exception) { throw new Failure("open_not_found", $"{t} could not be opened."); }
             return;
         }

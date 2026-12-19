@@ -58,8 +58,11 @@ static class Tabs
         return new() { ["tabs"] = tabs };
     }
 
-    public static Dictionary<string, object?> Switch(string app, int window, int tab, Poster poster)
+    /// <summary>Selects a tab and brings its window up. Runs on the act queue. A stop pending refuses
+    /// it; the fallback click lands only on the browser's own window (TabClick).</summary>
+    public static Dictionary<string, object?> Switch(string app, int window, int tab, Poster poster, IReadOnlySet<int> ownerPids, Func<bool> stopPending)
     {
+        if (stopPending()) throw new Failure("stopped", "Stopped by the person.");
         var info = Running(app);
         if (Apps.BlockedByElevation(info.Pid)) throw new Failure("permission_missing", Apps.ElevatedMessage);
         var strips = Strips(info.Pid);
@@ -71,7 +74,14 @@ static class Tabs
         if (!Uia.Select(node.El) && !Uia.Invoke(node.El))
         {
             if (node.Rect is not { } r) throw new Failure("element_missing", "That tab isn't open anymore.");
-            foreach (var e in EventPlanner.Plan(new Command.Click(r[0] + r[2] / 2, r[1] + r[3] / 2, MouseButton.Left, 1))) poster.Post(e);
+            double x = r[0] + r[2] / 2, y = r[1] + r[3] / 2;
+            if (TabClick.Refusal(stopPending(), Apps.PidAt(x, y), info.Pid, ownerPids) is { } refused) throw new Failure(refused.Code, refused.Message);
+            foreach (var e in EventPlanner.Plan(new Command.Click(x, y, MouseButton.Left, 1)))
+            {
+                if (stopPending()) throw new Failure("stopped", "Stopped by the person.");
+                if (e.Kind == OSEvent.EventKind.Sleep) Thread.Sleep(e.Ms);
+                else poster.Post(e);
+            }
         }
         return new() { ["ok"] = true };
     }

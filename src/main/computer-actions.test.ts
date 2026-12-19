@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  namesSameApp,
   APP_CATALOG_MS,
   NOT_ON_THIS_COMPUTER,
   appNames,
@@ -239,5 +240,29 @@ describe('the installed apps (a cached catalog)', () => {
     expect(d.execFile).toHaveBeenCalledWith('open', ['-a', '/System/Applications/Clock.app'], { timeout: 15_000 });
     expect(listDir).not.toHaveBeenCalled();
     await expect(openApp('alarm clock radio', d)).resolves.toBe("I couldn't find an app called alarm clock radio on this Mac.");
+  });
+});
+
+describe('namesSameApp: is the app the helper read the one asked for?', () => {
+  it.each([
+    ['Word', 'Microsoft Word', 'winword.exe', true],
+    ['winword.exe', 'Microsoft Word', 'winword.exe', true],
+    ['zoom.us', 'zoom.us', 'us.zoom.xos', true],
+    ['us.zoom.xos', 'zoom.us', 'us.zoom.xos', true],
+    ['Teams', 'Microsoft Teams', '', true],
+    ['', 'Notepad', 'notepad.exe', true],
+    ['Word', 'Notepad', 'notepad.exe', false],
+    // Never by a prefix or a slip in hearing: an app that isn't running reads as the front one.
+    ['Note', 'Notepad', 'notepad.exe', false],
+    ['Maps', 'Mail', 'com.apple.mail', false],
+  ])('%s against %s (%s): %s', (asked, app, bundle, same) => {
+    expect(namesSameApp(asked, app, bundle)).toBe(same);
+  });
+
+  it("tries without a vendor word only when the OS asks for it (Windows), so a Mac's matching is as it was", () => {
+    const apps = [{ name: 'Word', path: 'w' }];
+    expect(matchApp('Microsoft Word', apps)).toEqual({ none: true });
+    expect(matchApp('Microsoft Word', apps, { dropVendor: true })).toEqual({ app: apps[0] });
+    expect(matchApp('Microsoft', [{ name: 'Edge', path: 'e' }], { dropVendor: true })).toEqual({ none: true });
   });
 });

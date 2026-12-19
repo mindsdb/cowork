@@ -64,8 +64,10 @@ sealed class Capturer
         return bmp;
     }
 
-    /// <summary>One window's pixels, even where another window covers it; the screen's pixels as a fallback.</summary>
-    public static Bitmap Window(IntPtr hwnd, RECT bounds)
+    /// <summary>One window's own pixels (PrintWindow), even where another window covers it; null when
+    /// the window can't print itself or prints blank. The caller then grabs the screen, which shows
+    /// whatever covers the window, so it checks every window over the rect first.</summary>
+    public static Bitmap? Window(IntPtr hwnd, RECT bounds)
     {
         GetWindowRect(hwnd, out var full);
         var bmp = new Bitmap(Math.Max(1, full.Width), Math.Max(1, full.Height), PixelFormat.Format32bppArgb);
@@ -79,7 +81,7 @@ sealed class Capturer
         if (!ok || Blank(bmp))
         {
             bmp.Dispose();
-            return Screen(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+            return null;
         }
         // The visible bounds sit inside the full rect (invisible resize borders).
         var crop = new Rectangle(bounds.Left - full.Left, bounds.Top - full.Top, bounds.Width, bounds.Height);

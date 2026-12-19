@@ -110,16 +110,21 @@ static class Apps
         return pid is { } p ? Info(p) : null;
     }
 
-    /// <summary>A running app with a window, by its name, its executable ("notepad.exe" or "notepad") or its pid; the frontmost first.</summary>
+    /// <summary>
+    /// A running app with a window, the way main names it: its name, its exe, an AppUserModelID
+    /// of one of its windows, its full exe path, or a whole word of its name ("Word" for the
+    /// running "Microsoft Word"). The frontmost first (RunningAppMatch).
+    /// </summary>
     public static AppInfo? Find(string nameOrBundle)
     {
-        var q = nameOrBundle.Trim().ToLowerInvariant();
-        if (q.Length == 0) return null;
+        if (nameOrBundle.Trim().Length == 0) return null;
         var windows = TopLevel().Where(w => WindowStack.IsAppWindow(w.Listed)).ToList();
-        var infos = windows.Select(w => w.Listed.Pid).Distinct().Select(Info).ToList();
-        return infos.FirstOrDefault(a => a.Name.ToLowerInvariant() == q)
-            ?? infos.FirstOrDefault(a => a.Bundle == q || a.Bundle == q + ".exe")
-            ?? infos.FirstOrDefault(a => Path.GetFileNameWithoutExtension(a.Bundle) == q.Replace(" ", ""));
+        var pids = windows.Select(w => w.Listed.Pid).Distinct().ToList();
+        var infos = pids.Select(Info).ToList();
+        var running = pids.Select((pid, i) => new RunningApp(infos[i].Name, infos[i].Bundle, ImagePath(pid))).ToList();
+        IEnumerable<string> AppIdsOf(int i) =>
+            windows.Where(w => w.Listed.Pid == pids[i]).Select(w => AppIds.Of(w.Hwnd)).OfType<string>();
+        return RunningAppMatch.Pick(nameOrBundle, running, AppIdsOf) is { } index ? infos[index] : null;
     }
 
     /// <summary>The app's windows a read walks: every shown top-level window of it, front to back.</summary>

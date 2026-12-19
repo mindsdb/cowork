@@ -1,5 +1,5 @@
 {
-  "note": "A Windows Start menu as Get-StartApps lists it (Name, AppID), and what each spoken name opens with Windows' app matching. Read by computer-platform.test.ts and by the Windows helper's AppMatchTests, so main and the helper match alike. `app` is the one app opened; `ambiguous` the candidates (any order); `none` no app.",
+  "note": "A Windows Start menu as Get-StartApps lists it (Name, AppID), and what each spoken name opens with Windows' app matching. Read by computer-platform.test.ts and by the Windows helper's AppMatchTests, so main and the helper match alike. `app` is the one app opened; `ambiguous` the candidates (any order); `none` no app. A name that matches nothing is tried once more without a leading vendor word (Microsoft, Google, Adobe, Apple).",
   "apps": [
     { "Name": "Microsoft Edge", "AppID": "MSEdge" },
     { "Name": "Microsoft Edge Dev", "AppID": "MSEdgeDev" },
@@ -30,7 +30,9 @@
     { "asked": "Edge Dev", "app": "Microsoft Edge Dev" },
     { "asked": "Teams", "app": "Microsoft Teams" },
     { "asked": "Word", "app": "Word" },
-    { "asked": "Microsoft Word", "none": true },
+    { "asked": "Microsoft Word", "app": "Word" },
+    { "asked": "Microsoft Excel", "app": "Excel" },
+    { "asked": "Google Spotify", "none": true },
     { "asked": "Excel", "app": "Excel" },
     { "asked": "Notepad", "app": "Notepad" },
     { "asked": "notepad++", "app": "Notepad++" },

@@ -168,7 +168,7 @@ jobs:
                 changed=true ;;
             esac
             case "$path" in
-              native/computer-helper-windows/*|scripts/build-computer-helper-windows.sh|scripts/computer-helper-contract-check.mjs|src/main/__fixtures__/computer-contract/*|src/main/__fixtures__/start-menu-apps.json|.github/workflows/pr-test-suite.yml|.github/workflows/computer-helper-windows.yml)
+              native/computer-helper-windows/*|src/main/computer-*.ts|src/shared/computer-contract.ts|scripts/build-computer-helper-windows.sh|scripts/computer-helper-contract-check.mjs|src/main/__fixtures__/computer-contract/*|src/main/__fixtures__/start-menu-apps.json|.github/workflows/pr-test-suite.yml|.github/workflows/computer-helper-windows.yml)
                 windows=true ;;
             esac
           done < "$paths"

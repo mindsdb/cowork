@@ -351,7 +351,11 @@ describe('PR tests', () => {
     ['.github/workflows/computer-helper-windows.yml', false, true],
     ['.github/workflows/pr-test-suite.yml', true, true],
     ['missing-diff', true, true],
-    ['src/main/computer-bridge.ts', false, false],
+    // Main's computer control and the contract it speaks: the Windows helper's contract check runs.
+    ['src/main/computer-bridge.ts', false, true],
+    ['src/main/computer-platform-win32.ts', false, true],
+    ['src/shared/computer-contract.ts', false, true],
+    ['src/main/app.ts', false, false],
   ] as const)('runs a computer helper\'s tests (macOS, Windows) only when the tested merge changes it: %s', (path, changed, windows) => {
     const filter = suite['computer-helper-changes'];
     const git = [

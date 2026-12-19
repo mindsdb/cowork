@@ -28,7 +28,9 @@ export const NOT_ON_THIS_COMPUTER = 'That only works in the desktop app on a Mac
 export interface InstalledApp {
   name: string;
   path: string;
-  /** Its bundle id, where Spotlight knows it ("us.zoom.xos"). */
+  /** What the helper knows the running app by: a Mac's bundle id, where Spotlight knows it
+      ("us.zoom.xos"); on Windows the lowercased exe name, where the Start menu entry is one
+      ("notepad++.exe"). Missing: the app is read by its name. */
   bundle?: string;
 }
 
@@ -139,6 +141,8 @@ function editDistance(a: string, b: string): number {
   return row[b.length];
 }
 
+const WHOLE_WORD = 3;
+
 // How well an app's name answers what was asked: lower is closer, null is no match.
 function matchRank(asked: string, app: string): number | null {
   if (app === asked) return 0;
@@ -147,7 +151,7 @@ function matchRank(asked: string, app: string): number | null {
   const words = app.split(' ');
   // "zoom" for "zoom us", "teams" for "microsoft teams", "visual studio" for "visual studio code".
   if (app.startsWith(`${asked} `)) return 2;
-  if (words.includes(asked) || app.endsWith(` ${asked}`) || app.includes(` ${asked} `)) return 3;
+  if (words.includes(asked) || app.endsWith(` ${asked}`) || app.includes(` ${asked} `)) return WHOLE_WORD;
   if (asked.length >= 4 && app.startsWith(asked)) return 4;
   // A slip in how it was heard ("slak"): short names allow one edit, longer ones two.
   const allowed = asked.length >= 8 ? 2 : asked.length >= 4 ? 1 : 0;
@@ -157,6 +161,17 @@ function matchRank(asked: string, app: string): number | null {
 
 export type AppMatch = { app: InstalledApp } | { ambiguous: InstalledApp[] } | { none: true };
 
+/** Whether the app the helper read (its name or bundle) is the one asked for: the same id, or a
+    name that matches closely (exactly, ignoring spaces, by its first words or a whole word:
+    "Word" is the running "Microsoft Word"). Never by a prefix or a slip in hearing. */
+export function namesSameApp(asked: string, app: string, bundle = ''): boolean {
+  const wanted = asked.trim().toLowerCase();
+  if (!wanted) return true;
+  if (wanted === app.trim().toLowerCase() || wanted === bundle.trim().toLowerCase()) return true;
+  const rank = matchRank(normalizeAppName(asked), normalizeAppName(app));
+  return rank !== null && rank <= WHOLE_WORD;
+}
+
 /** How an OS's app list is matched beyond the shared ranking (ComputerPlatform.appMatch). */
 export interface AppMatchOptions {
   /** An uninstaller, help or docs entry ranks below every app, unless it is what was asked for. */
@@ -164,7 +179,12 @@ export interface AppMatchOptions {
   /** Of names that tie, the shortest wins when it starts each of the others
       ("Microsoft Edge" over "Microsoft Edge Dev"); other ties stay ambiguous. */
   shorterWins?: boolean;
+  /** A name that matches nothing is tried once more without a leading vendor word
+      ("Microsoft Word" for the Start menu's "Word"). */
+  dropVendor?: boolean;
 }
+
+const VENDOR = /^(?:microsoft|google|adobe|apple)\s+(?=\S)/u;
 
 // Start menu entries that aren't the app itself.
 const NOT_AN_APP = /\b(?:uninstall|help|documentation|docs|readme|manuals?|release notes)\b/u;
@@ -172,6 +192,13 @@ const BELOW_EVERY_APP = 100;
 
 /** The one installed app `asked` names, the closest ones when several tie, or none. */
 export function matchApp(asked: string, apps: InstalledApp[], options: AppMatchOptions = {}): AppMatch {
+  const match = matchOnce(asked, apps, options);
+  if (!('none' in match) || !options.dropVendor) return match;
+  const unbranded = normalizeAppName(asked).replace(VENDOR, '');
+  return unbranded === normalizeAppName(asked) ? match : matchOnce(unbranded, apps, options);
+}
+
+function matchOnce(asked: string, apps: InstalledApp[], options: AppMatchOptions): AppMatch {
   const wanted = normalizeAppName(asked);
   if (!wanted) return { none: true };
   const askedForDocs = NOT_AN_APP.test(wanted);

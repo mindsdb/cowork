@@ -132,6 +132,7 @@ export function darwinPlatform(deps: PlatformDeps): ComputerPlatform {
     appMatch: {},
     launchApp: async (app) => { await execFile('open', ['-a', app.path], { timeout: 15_000 }); },
     browserTabs: () => createBrowserTabs({ run: (file, args, options) => execFile(file, args, options), appName: deps.appName ?? 'Cowork' }),
+    taskbarDark: async () => null,
     screenGranted: () => deps.screenStatus?.() === 'granted',
     accessibilityGranted: () => deps.accessibilityTrusted?.() ?? false,
     askMicrophone: async () => (deps.askForMediaAccess ? deps.askForMediaAccess('microphone') : false),

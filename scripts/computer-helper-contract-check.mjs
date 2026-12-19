@@ -6,8 +6,10 @@
 //
 //   node scripts/computer-helper-contract-check.mjs <helper> [--notepad]
 //
-// --notepad (Windows only) also opens Notepad, types into its editor with
-// el_type through the element table, reads the text back and closes it.
+// --notepad (Windows only) also opens Notepad and requires real answers for it:
+// a frame of the screen and of its window that isn't held, its element table by
+// its name and by its exe, then types into its editor with el_type, reads the
+// text back and closes it.
 // No dependencies. Exits non-zero with a message per failed check.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -129,6 +131,27 @@ function checkShape(name, expected, actual) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Why an observe answer isn't a real frame (held, missing, not a JPEG), or null when it is. */
+export function frameProblem(answer) {
+  if (!answer?.ok) return `failed: ${answer?.error ?? '?'} ${answer?.message ?? ''}`.trim();
+  const r = answer.result;
+  if (r?.frames_held) return `held: ${r.frames_held.reason}`;
+  const jpeg = r?.frame?.jpeg_b64;
+  if (typeof jpeg !== 'string') return 'no picture';
+  if (!Buffer.from(jpeg, 'base64').subarray(0, 2).equals(Buffer.from([0xff, 0xd8]))) return 'not a JPEG';
+  return null;
+}
+
+/** `--probe`'s answer as main reads it (readHelperProbe): the last stdout line, three booleans. */
+export function readProbe(stdout) {
+  try {
+    const p = JSON.parse(String(stdout).trim().split('\n').pop() || '');
+    return ['screen', 'accessibility', 'stop_controls'].every((k) => typeof p[k] === 'boolean') ? p : null;
+  } catch {
+    return null;
+  }
+}
+
 function statusShape(s, where) {
   check(`${where}: version is 1`, s?.version === 1, JSON.stringify(s?.version));
   check(`${where}: permissions`, kind(s?.permissions?.screen) === 'bool' && kind(s?.permissions?.accessibility) === 'bool');
@@ -155,6 +178,14 @@ async function notepad(helper) {
     }
     check('notepad: element table lists its editor', !!read, 'no textarea/textfield in Notepad within 10 s');
     if (!read) return;
+    // Notepad is up: from here a held frame or element_missing is a failure, not a quiet runner.
+    const byExe = await helper.request('observe', { frame: false, target_app: 'notepad.exe' });
+    check('notepad: target_app by exe reads Notepad', byExe.ok && byExe.result?.elements?.bundle === 'notepad.exe', JSON.stringify(byExe).slice(0, 300));
+    const screen = await helper.request('observe', {});
+    check('notepad: observe {} is a real frame', frameProblem(screen) === null, frameProblem(screen) ?? '');
+    const own = await helper.request('observe', { window: true, target_app: 'Notepad' });
+    check('notepad: observe {window:true} is a real frame of it', frameProblem(own) === null && own.result?.elements?.bundle === 'notepad.exe',
+      frameProblem(own) ?? JSON.stringify(own.result?.elements?.bundle));
     const editor = read.elements.items.find((it) => it.role === 'textarea') ?? read.elements.items.find((it) => it.role === 'textfield');
     const text = 'Hello from Cowork';
     const act = await helper.request('act', {
@@ -192,6 +223,8 @@ async function main() {
   }
   const version = spawnSync(exe, ['--version'], { encoding: 'utf8', timeout: 15_000 });
   check('--version prints the protocol', /^CoworkComputerHelper protocol 1\s*$/.test(version.stdout ?? ''), JSON.stringify(version.stdout));
+  const probe = spawnSync(exe, ['--probe'], { encoding: 'utf8', timeout: 15_000 });
+  check('--probe prints its permissions and exits 0', probe.status === 0 && readProbe(probe.stdout ?? '') !== null, JSON.stringify(probe.stdout));
 
   const helper = new Helper(resolve(exe));
   try {
@@ -250,12 +283,6 @@ async function main() {
 
     const unknown = await helper.request('frobnicate');
     check('an unknown method is bad_command', unknown.ok === false && unknown.error === 'bad_command', JSON.stringify(unknown));
-
-    if (process.platform === 'win32') {
-      const apps = await helper.request('apps');
-      check('apps lists the Start menu', apps.ok && Array.isArray(apps.result?.apps) && apps.result.apps.every((a) => kind(a.name) === 'string' && kind(a.id) === 'string'),
-        JSON.stringify(apps).slice(0, 300));
-    }
 
     if (args.includes('--notepad')) await notepad(helper);
   } catch (e) {

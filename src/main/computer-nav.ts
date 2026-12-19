@@ -32,7 +32,7 @@ import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-c
 import { ComputerError } from '../shared/computer-contract';
 import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
-import { appNames, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
+import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
 import { tabsSummary, type BrowserTabs } from './browser-tabs';
 import { lookTarget, ownWindowShows, screenLayout, withOwnName, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
@@ -114,6 +114,10 @@ export interface NavDeps {
   computer: () => ComputerAccess | null;
   /** Opens a System Settings privacy pane ("accessibility" | "screen"). */
   openPrivacy: (pane: 'accessibility' | 'screen') => Promise<void> | void;
+  /** The permissions this OS asks for (ComputerPlatform.asks); a Mac's three when absent. On
+      Windows, which asks for neither screen nor accessibility, the helper's permission_missing
+      means an app running as administrator, and its own words say so. */
+  asks?: readonly string[];
   // Encoded image bytes to a JPEG at `size`, base64 without a prefix (the browser pane's frame).
   downscale: (image: Buffer, size: (w: number, h: number) => { width: number; height: number }, quality: number) => Promise<{ base64: string; width: number; height: number }>;
   pane: () => PaneDriver | null;
@@ -144,6 +148,17 @@ export const needsScreen = (appName: string) => `I need permission to see the sc
 /** A read while the person's stop is pending: the task ends. */
 export const STOPPED = 'Stopped by the person.';
 export const CONTROL_OFF = 'Computer control is off. Tell the person: turn it on in Settings, then Agent, then Computer control, and ask again.';
+
+/** What the helper's permission_missing means on Windows: an app running as administrator. */
+export const ELEVATED = "That app is running as administrator, so Cowork can't control it.";
+const elevatedApp = (app: string) => (app ? `${clip(app, 60)} is running as administrator, so Cowork can't control it.` : ELEVATED);
+
+/** Why a frame was held, in words: an administrator app in front, else a password field. */
+export function heldMessage(held: unknown): string {
+  return (held as { reason?: unknown } | null)?.reason === 'elevated'
+    ? "The app in front is running as administrator, so I won't look at it."
+    : "A password field is on screen, so I won't look at it.";
+}
 
 // A frame for a decision model (ARCHITECTURE.md section 5): JPEG, longest side <= 768.
 export const FRAME_MAX_SIDE = 768;
@@ -268,16 +283,25 @@ export function createComputerNav(deps: NavDeps) {
   let last: AppTable | PaneTable | null = null;
   let paneSeq = 0;
   const notHere = { error: NOT_ON_THIS_COMPUTER };
+  const asks = deps.asks ?? ['screen', 'accessibility', 'microphone'];
+
+  /* What a permission_missing means: on an OS that asks for the pane, open it and say how to
+     allow it; elsewhere (Windows) the helper's own words: an app running as administrator. */
+  async function missing(pane: 'accessibility' | 'screen', error?: unknown, quiet = false): Promise<string> {
+    if (asks.includes(pane)) {
+      if (!quiet) await deps.openPrivacy(pane);
+      return pane === 'screen' ? needsScreen(deps.appName) : needsAccessibility(deps.appName);
+    }
+    const message = error instanceof ComputerError ? error.message : String((error as { message?: unknown } | undefined)?.message ?? '');
+    return message && !/^\s*$/.test(message) ? clip(message, 160) : ELEVATED;
+  }
 
   /* Computer control and Accessibility, or the words for what's missing. */
   async function ready(): Promise<{ computer: ComputerAccess } | { error: string }> {
     if (!deps.supported()) return notHere;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
-    if (!computer.permissions().accessibility) {
-      await deps.openPrivacy('accessibility');
-      return { error: needsAccessibility(deps.appName) };
-    }
+    if (!computer.permissions().accessibility) return { error: await missing('accessibility') };
     return { computer };
   }
 
@@ -335,14 +359,11 @@ export function createComputerNav(deps: NavDeps) {
         const answer = await gate.computer.ops.observe({ window: true, elements: false, max_edge: FRAME_MAX_SIDE, keep_stop: true, ...(target ? { target_app: target } : {}) });
         if (answer.stopped) return { error: STOPPED, stopped: String(answer.stopped) };
         const frame = answer.frame as { jpeg_b64?: string | null } | null | undefined;
-        if (answer.frames_held) return { error: "A password field is on screen, so I won't look at it." };
+        if (answer.frames_held) return { error: heldMessage(answer.frames_held) };
         if (!frame?.jpeg_b64) return { error: "I couldn't capture the window." };
         return { observation: answer, read_ms: deps.now() - started };
       } catch (error) {
-        if (error instanceof ComputerError && error.code === 'permission_missing') {
-          if (!quiet) await deps.openPrivacy('screen');
-          return { error: needsScreen(deps.appName) };
-        }
+        if (error instanceof ComputerError && error.code === 'permission_missing') return { error: await missing('screen', error, quiet) };
         return { error: "I couldn't capture the window." };
       }
     }
@@ -351,24 +372,19 @@ export function createComputerNav(deps: NavDeps) {
       // `text` (contract v1.5): what the windows say, for a task that reads.
       answer = await gate.computer.ops.observe({ frame: false, elements: true, ...(text ? { text: true } : {}), ...(fresh ? {} : { keep_stop: true }), ...(app ? { target_app: app } : {}) });
     } catch (error) {
-      if (error instanceof ComputerError && error.code === 'permission_missing') {
-        await deps.openPrivacy('accessibility');
-        return { error: needsAccessibility(deps.appName) };
-      }
+      if (error instanceof ComputerError && error.code === 'permission_missing') return { error: await missing('accessibility', error) };
       return { error: "I couldn't read the app's window." };
     }
     if (!fresh && answer.stopped) return { error: STOPPED, stopped: String(answer.stopped) };
     const held = answer.frames_held as { reason?: string } | null | undefined;
-    if (held?.reason === 'accessibility_off') {
-      await deps.openPrivacy('accessibility');
-      return { error: needsAccessibility(deps.appName) };
-    }
+    if (held?.reason === 'accessibility_off') return { error: await missing('accessibility') };
     const frame = answer.frame as { seq?: number } | null | undefined;
-    const elements = answer.elements as { table_id?: string; app?: string; bundle?: string; items?: HelperItem[] } | null | undefined;
+    const elements = answer.elements as { table_id?: string; app?: string; bundle?: string; blocked?: string; items?: HelperItem[] } | null | undefined;
+    // Windows keeps a normal app from reading one that runs as administrator (contract v1.6).
+    if (elements?.blocked === 'elevated') return { error: elevatedApp(String(elements.app || app)) };
     if (!frame || typeof frame.seq !== 'number' || !elements?.table_id) return { error: `${app || 'That app'} isn't open.` };
     // An app that isn't running reads as the frontmost one: that is not the app asked for.
-    const asked = app.trim().toLowerCase();
-    if (asked && asked !== String(elements.app || '').toLowerCase() && asked !== String(elements.bundle || '').toLowerCase()) {
+    if (!namesSameApp(app, String(elements.app || ''), String(elements.bundle || ''))) {
       return { error: `${app} isn't open.` };
     }
     const items = (elements.items || []).map(sendable);
@@ -503,12 +519,12 @@ export function createComputerNav(deps: NavDeps) {
         if (code === 'off_screen' && typeof (failed as { message?: unknown }).message === 'string' && /^I couldn't bring /.test(String((failed as { message?: unknown }).message))) {
           return { error: clip(String((failed as { message?: unknown }).message), 120), label, results };
         }
-        if (code === 'permission_missing') { await deps.openPrivacy('accessibility'); return { error: needsAccessibility(deps.appName), label, results }; }
+        if (code === 'permission_missing') return { error: await missing('accessibility', failed), label, results };
         return { error: actError(code), label, results };
       }
       return { ok: true, label, results };
     } catch (error) {
-      if (error instanceof ComputerError && error.code === 'permission_missing') { await deps.openPrivacy('accessibility'); return { error: needsAccessibility(deps.appName), label }; }
+      if (error instanceof ComputerError && error.code === 'permission_missing') return { error: await missing('accessibility', error), label };
       if (error instanceof ComputerError && error.code === 'bad_command') return { error: "That step wasn't one I can take.", label };
       return { error: "That didn't work.", label };
     }
@@ -678,16 +694,13 @@ export function createComputerNav(deps: NavDeps) {
     }
     try {
       const answer = await computer.ops.observe({ window: true, elements: false, keep_stop: true, max_edge: 1024, ...(target ? { target_app: target } : { skip_own: true }) });
-      if (answer.frames_held) return { error: "A password field is on screen, so I won't look at it." };
+      if (answer.frames_held) return { error: heldMessage(answer.frames_held) };
       const frame = answer.frame as { jpeg_b64?: string | null; width?: number; height?: number } | null | undefined;
       if (!frame?.jpeg_b64) return { error: "I couldn't capture the window." };
       const front = answer.frontmost as { app?: string } | null | undefined;
       return { image: frame.jpeg_b64, width: frame.width, height: frame.height, app: target || String(front?.app || ''), ...where };
     } catch (error) {
-      if (error instanceof ComputerError && error.code === 'permission_missing') {
-        await deps.openPrivacy('screen');
-        return { error: needsScreen(deps.appName) };
-      }
+      if (error instanceof ComputerError && error.code === 'permission_missing') return { error: await missing('screen', error) };
       return { error: "I couldn't capture the window." };
     }
   }

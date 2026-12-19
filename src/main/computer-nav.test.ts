@@ -12,11 +12,16 @@ import {
   screenContext,
   STOPPED,
   type HelperItem,
+  ELEVATED,
+  heldMessage,
   type NavDeps,
 } from './computer-nav';
 import type { PageSnapshot } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
 import type { ComputerOps } from './computer-bridge';
+import { readFileSync } from 'fs';
+import * as path from 'path';
+import { parseStartApps, WINDOWS_APP_MATCH } from './computer-platform-win32';
 
 describe('frameSize', () => {
   it('fits the longest side to 768 and keeps the aspect', () => {
@@ -684,5 +689,80 @@ describe("a browser's tabs (owner retest)", () => {
     const read = await createComputerNav(deps).observe('zoom.us', false, false, false, true);
     expect(ops.observe).toHaveBeenCalledWith({ frame: false, elements: true, text: true, keep_stop: true, target_app: 'zoom.us' });
     expect((read.observation?.elements as { text: unknown }).text).toEqual(text);
+  });
+});
+
+/* ENG-5822: a task that names an app on Windows. The Start menu lists "Word" under an
+   AppUserModelID; the running app is "Microsoft Word", winword.exe. The renderer reads it by
+   resolve's bundle, else its name (computerNav.js targetOf). */
+describe('a named app on Windows, from the Start menu to an act', () => {
+  const fixture = JSON.parse(readFileSync(path.join(__dirname, '__fixtures__', 'start-menu-apps.json'), 'utf8')) as { apps: unknown[] };
+  const startMenu = parseStartApps(JSON.stringify(fixture.apps));
+  const WORD = {
+    ...OBSERVED,
+    elements: { ...OBSERVED.elements, app: 'Microsoft Word', bundle: 'winword.exe', pid: 77, items: TABLE.map((i) => ({ ...i, path: 'Microsoft Word' })) },
+    frontmost: { app: 'Microsoft Word', bundle: 'winword.exe', pid: 77 },
+  };
+
+  it('opens "Word", reads the running Microsoft Word as it, and acts on it', async () => {
+    const { deps, ops } = navDeps({ apps: { list: async () => startMenu }, appMatch: WINDOWS_APP_MATCH });
+    const nav = createComputerNav(deps);
+    const resolved = await nav.resolve('Word');
+    expect(resolved).toEqual({ app: { name: 'Word', bundle: '' } });
+    const target = 'app' in resolved ? resolved.app.bundle || resolved.app.name : '';
+    ops.observe.mockResolvedValueOnce(WORD);
+    const read = await nav.observe(target);
+    expect(ops.observe).toHaveBeenLastCalledWith(expect.objectContaining({ target_app: 'Word' }));
+    expect(read).toMatchObject({ observation: { elements: { app: 'Microsoft Word' } } });
+    expect(await nav.actBody({ frame_seq: 9, table_id: 't9', commands: [{ op: 'el_press', n: 3 }] })).toEqual({ ok: true, label: 'Contacts', results: [{ i: 0, ok: true }] });
+    // "Microsoft Word" finds the Start menu's "Word" too.
+    expect(await nav.resolve('Microsoft Word')).toEqual({ app: { name: 'Word', bundle: '' } });
+  });
+
+  it('reads an .exe entry by its exe name, and says so when another app answers', async () => {
+    const { deps, ops } = navDeps({ apps: { list: async () => startMenu }, appMatch: WINDOWS_APP_MATCH });
+    const nav = createComputerNav(deps);
+    expect(await nav.resolve('notepad++')).toEqual({ app: { name: 'Notepad++', bundle: 'notepad++.exe' } });
+    // Word isn't running: the helper read the front app instead.
+    ops.observe.mockResolvedValueOnce({ ...WORD, elements: { ...WORD.elements, app: 'Notepad', bundle: 'notepad.exe' } });
+    expect(await nav.observe('Word')).toEqual({ error: "Word isn't open." });
+  });
+});
+
+/* ENG-5822: Windows asks for neither screen nor accessibility; its helper's permission_missing
+   means an app running as administrator, which no Settings page can fix. */
+describe('an app running as administrator, on Windows', () => {
+  const pc = { asks: ['microphone'] as const };
+  const elevated = new ComputerError('permission_missing', "That app is running as administrator, so Cowork can't control it.");
+
+  it("says so in the helper's words, and opens no settings page", async () => {
+    const { deps, ops } = navDeps(pc);
+    const nav = createComputerNav(deps);
+    ops.observe.mockRejectedValueOnce(elevated);
+    expect(await nav.observe('Registry Editor')).toEqual({ error: elevated.message });
+    await nav.observe('zoom.us');
+    ops.act.mockRejectedValueOnce(elevated);
+    expect(await nav.actBody({ frame_seq: 9, table_id: 't9', commands: [{ op: 'el_press', n: 3 }] })).toEqual({ error: elevated.message, label: 'Contacts' });
+    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'permission_missing', message: elevated.message }], stopped: null, last_seq: 9 });
+    expect(await nav.actBody({ frame_seq: 9, table_id: 't9', commands: [{ op: 'el_press', n: 3 }] })).toMatchObject({ error: elevated.message });
+    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'permission_missing' }], stopped: null, last_seq: 9 });
+    expect(await nav.actBody({ frame_seq: 9, table_id: 't9', commands: [{ op: 'el_press', n: 3 }] })).toMatchObject({ error: ELEVATED });
+    expect(deps.openPrivacy).not.toHaveBeenCalled();
+  });
+
+  it('reads a blocked table and a held frame as the administrator app, not a password field', async () => {
+    const { deps, ops } = navDeps(pc);
+    const nav = createComputerNav(deps);
+    ops.observe.mockResolvedValueOnce({ ...OBSERVED, elements: { ...OBSERVED.elements, blocked: 'elevated', items: [] } });
+    expect(await nav.observe('zoom.us')).toEqual({ error: "zoom.us is running as administrator, so Cowork can't control it." });
+    expect(heldMessage({ reason: 'elevated', since: 1 })).toBe("The app in front is running as administrator, so I won't look at it.");
+    expect(heldMessage({ reason: 'mask_scan_incomplete', since: 1 })).toBe("A password field is on screen, so I won't look at it.");
+  });
+
+  it('still opens the pane on a Mac', async () => {
+    const { deps, ops } = navDeps();
+    ops.observe.mockRejectedValueOnce(new ComputerError('permission_missing', 'no ax'));
+    expect(await createComputerNav(deps).observe('zoom.us')).toEqual({ error: needsAccessibility('MindsHub Cowork') });
+    expect(deps.openPrivacy).toHaveBeenCalledWith('accessibility');
   });
 });

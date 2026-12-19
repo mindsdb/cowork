@@ -39,7 +39,7 @@ sealed class SerialQueue
 /// requests {id, method, params}; responses {id, ok: true, result} or
 /// {id, ok: false, error, message}; unsolicited events {event: ...} (ready,
 /// talk_down, talk_up, stopped, escape_key). It exits when stdin closes.
-/// Windows-only methods: tabs, apps, open_app.
+/// Windows-only method: tabs.
 /// </summary>
 sealed class Helper
 {
@@ -180,21 +180,9 @@ sealed class Helper
                 var app = Json.Str(p["app"]) ?? "";
                 var op = Json.Str(p["op"]) == "switch" ? "switch" : "list";
                 int w = Json.Int(p["window"]) ?? 0, t = Json.Int(p["tab"]) ?? 0;
-                observeQueue.Async(() => Guard(id, () => op == "switch" ? Tabs.Switch(app, w, t, poster) : Tabs.List(app)));
-                break;
-            }
-            case "apps":
-                Task.Run(() => Guard(id, () => new()
-                {
-                    ["apps"] = StartApps.List().Select(a => new Dictionary<string, object?> { ["name"] = a.Name, ["id"] = a.Id }).ToList(),
-                }));
-                break;
-            case "open_app":
-            {
-                var appId = Json.Str(p["id"]) ?? "";
-                Task.Run(() => Guard(id, () => StartApps.Launch(appId)
-                    ? new Dictionary<string, object?> { ["ok"] = true }
-                    : throw new Failure("open_not_found", "That app could not be opened.")));
+                // A switch acts (it may click): on the act queue, after any act, under the stop.
+                if (op == "switch") actQueue.Async(() => Guard(id, () => Tabs.Switch(app, w, t, poster, ownerPids, () => StopNow is not null)));
+                else observeQueue.Async(() => Guard(id, () => Tabs.List(app)));
                 break;
             }
             default:
@@ -363,7 +351,22 @@ sealed class Helper
         try
         {
             var bounds = new RECT { Left = (int)l.X, Top = (int)l.Y, Right = (int)(l.X + l.Width), Bottom = (int)(l.Y + l.Height) };
-            using var bmp = Capturer.Scale(Capturer.Window(win.Hwnd, bounds), w, h);
+            var own = Capturer.Window(win.Hwnd, bounds);
+            if (own is null)
+            {
+                // The window can't print itself: the screen's pixels show whatever covers it, so every
+                // window over the rect is checked, as for a screen frame, before it is grabbed.
+                var cover = Verdict(g, null);
+                if (cover is MaskDecision.Hold covered)
+                {
+                    result["frames_held"] = Contract.Held(covered.Reason, Json.EpochNow());
+                    respond(result);
+                    return;
+                }
+                fields = ((MaskDecision.Mask)cover).Rects;
+                own = Capturer.Screen(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+            }
+            using var bmp = Capturer.Scale(own, w, h);
             Capturer.Mask(bmp, new Mapping(w, h, g), fields);
             jpeg = Capturer.Encode(bmp);
         }
@@ -379,10 +382,14 @@ sealed class Helper
     }
 
     /// <summary>
-    /// Whether a frame of `area` may go out: every window shown in it scanned for password
-    /// fields (UIA IsPassword), with a time budget. A scan that fails or runs out holds the frame
-    /// when its window is in front; a background window's counts as showing none. Cowork's own
-    /// windows are blacked out (the Mac leaves them out of the capture). With `only`, that window alone.
+    /// Whether a frame of `area` may go out: the focused element read first (a focused password
+    /// field is blacked out, or holds the frame when it has no bounds), then every window shown
+    /// in it scanned for password fields (UIA IsPassword) within a total time budget. A scan that
+    /// fails or runs out holds the frame when its window is in front or holds the focused password
+    /// field; a background window's counts as showing none. A budget spent before every window was
+    /// scanned holds the frame. A window of an app running as administrator can't be read: in
+    /// front it holds the frame as "elevated". Cowork's own windows are always blacked out (the
+    /// Mac leaves them out of the capture), whatever the budget. With `only`, that window alone.
     /// </summary>
     MaskDecision Verdict(DisplayGeometry area, IntPtr? only)
     {
@@ -390,28 +397,54 @@ sealed class Helper
         var windows = Apps.TopLevel().Where(w => !w.Listed.Cloaked && !w.Listed.Minimized && !w.Listed.Transparent
             && w.Listed.X < area.X + area.WidthPt && area.X < w.Listed.X + w.Listed.Width
             && w.Listed.Y < area.Y + area.HeightPt && area.Y < w.Listed.Y + w.Listed.Height
-            && (only is null || w.Hwnd == only)).Take(16).ToList();
-        var scans = new List<MaskScan>();
-        foreach (var w in windows)
+            && (only is null || w.Hwnd == only)).ToList();
+        var focus = FocusedField(windows.Select(w => w.Listed.Pid).ToHashSet());
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var spent = false;
+        var scans = new List<WindowScan>();
+        // Cowork's own windows first: blacked out whatever happens to the budget after.
+        foreach (var w in windows.Where(w => ownerPids.Contains(w.Listed.Pid)))
+        {
+            var l = w.Listed;
+            scans.Add(new WindowScan(l.Pid, new MaskScan.Complete([[l.X, l.Y, l.Width, l.Height]]), false));
+        }
+        foreach (var w in windows.Where(w => !ownerPids.Contains(w.Listed.Pid)))
         {
             var frontmost = only is not null || w.Hwnd == fg;
             var l = w.Listed;
-            if (ownerPids.Contains(l.Pid))
-            {
-                scans.Add(new MaskScan.Complete([[l.X, l.Y, l.Width, l.Height]]));
-                continue;
-            }
             if (Apps.BlockedByElevation(l.Pid))
             {
-                scans.Add(ScanCache.Settle(new MaskScan.Failed(), frontmost, false));
+                scans.Add(new WindowScan(l.Pid, new MaskScan.Elevated(), frontmost));
                 continue;
             }
+            var left = VerdictBudgetMs - (int)clock.ElapsedMilliseconds;
+            if (left <= 0)
+            {
+                spent = true;
+                break;
+            }
             var task = Task.Run(() => Uia.FromHandle(w.Hwnd) is { } root ? Uia.PasswordRects(root.El) : null);
-            MaskScan scan = !task.Wait(TimeSpan.FromMilliseconds(frontmost ? 1000 : 400)) ? new MaskScan.Incomplete()
+            MaskScan scan = !task.Wait(TimeSpan.FromMilliseconds(Math.Min(frontmost ? 1000 : 400, left))) ? new MaskScan.Incomplete()
                 : task.Result is { } rects ? new MaskScan.Complete(rects) : new MaskScan.Failed();
-            scans.Add(ScanCache.Settle(scan, frontmost, false));
+            scans.Add(new WindowScan(l.Pid, scan, frontmost));
         }
-        return MaskDecision.Combine(scans);
+        return FrameCheck.Decide(focus, scans, spent);
+    }
+
+    /// <summary>All window scans of one frame check together, at most this long.</summary>
+    const int VerdictBudgetMs = 3000;
+
+    /// <summary>The focused element when it is a password field of an app shown in the area.</summary>
+    static FocusRead FocusedField(IReadOnlySet<int> shownPids)
+    {
+        var task = Task.Run(() =>
+        {
+            try { return Uia.Read(Uia.A.GetFocusedElementBuildCache(Uia.Cache)); } catch (Exception) { return null; }
+        });
+        // Unread in time or unreadable: the window scans decide, as on the Mac.
+        if (!task.Wait(TimeSpan.FromMilliseconds(300)) || task.Result is not { } node || !node.Password) return new FocusRead.Plain();
+        if (!shownPids.Contains(node.Pid)) return new FocusRead.Plain();
+        return new FocusRead.Secure(node.Pid, node.Rect);
     }
 
     // ---- act ---------------------------------------------------------------------
@@ -466,6 +499,12 @@ static class Program
                 case "--version":
                     Console.WriteLine($"CoworkComputerHelper protocol {Helper.ProtocolVersion}");
                     return 0;
+                case "--probe":
+                    // Settings' re-check before the feature runs, as the Swift helper's: one JSON line, then
+                    // exit, nothing started. Windows asks for neither permission, and the stop controls poll
+                    // input (GetLastInputInfo), which needs no grant either.
+                    Console.WriteLine("{\"screen\":true,\"accessibility\":true,\"stop_controls\":true}");
+                    return 0;
             }
         }
         if (!OperatingSystem.IsWindows())
@@ -478,11 +517,20 @@ static class Program
         helper.Start(shortcut);
         Out.Event("ready", helper.Status());
         using var stdin = new StreamReader(Console.OpenStandardInput(), new System.Text.UTF8Encoding(false));
-        string? line;
-        while ((line = stdin.ReadLine()) is not null)
+        var lines = new BoundedLines(stdin);
+        while (lines.Next() is { } next)
         {
-            if (line.Length == 0) continue;
-            helper.Handle(line);
+            switch (next)
+            {
+                case BoundedLines.Whole { Text.Length: > 0 } whole:
+                    helper.Handle(whole.Text);
+                    break;
+                case BoundedLines.TooLong tooLong:
+                    // Skipped whole; answered when its id can be read, so main's request doesn't wait out its timeout.
+                    Out.Log("skipped a request line over the size cap");
+                    if (BoundedLines.IdIn(tooLong.Head) is { } id) Out.Fail(id, "bad_command", "That request is too long.");
+                    break;
+            }
         }
         // stdin closed: Electron main is gone or stopped us. A running batch is stopped, then
         // held keys are let go on the act queue, after it, so the two never post at once.

@@ -248,12 +248,21 @@ function computerTrayIcon(brand: string | null): TrayIcon {
   const bear = nativeImage.createFromPath(path.join(path.dirname(getIconPath()), 'tray', 'bearTemplate@2x.png'));
   return { bitmap: bear.isEmpty() ? Buffer.alloc(TRAY_PX * TRAY_PX * 4) : bear.resize(size).toBitmap(), template: true };
 }
+/* The taskbar's theme, where the OS themes it apart from apps (Windows); null follows the app theme. */
+let taskbarDark: boolean | null = null;
+const readTaskbarTheme = (): void => {
+  void computerOs?.taskbarDark().then((dark) => {
+    if (dark === taskbarDark) return;
+    taskbarDark = dark;
+    computerTray.repaint();
+  }).catch(() => {});
+};
 const computerTray = new ComputerTray({
   createTray: (image) => new Tray(image),
   createImage: (bitmap, size) => nativeImage.createFromBitmap(bitmap, { width: size, height: size, scaleFactor: 2 }),
   buildMenu: (template) => Menu.buildFromTemplate(template),
   icon: computerTrayIcon,
-  menuBarDark: () => nativeTheme.shouldUseDarkColors,
+  menuBarDark: () => taskbarDark ?? nativeTheme.shouldUseDarkColors,
   templateImages: computerOs?.templateTrayIcons ?? true,
   onToggleWidget: () => computerControl.toggleWidget(),
   onTurnOff: () => void computerControl.turnOffFeature(),
@@ -266,7 +275,9 @@ const computerControl: ComputerHost = new ComputerHost({
   platform: process.platform,
   computerPlatform: computerOs,
   helperBinary: computerHelperBinary,
-  spawn: (file, args) => spawnProcess(file, args, { stdio: ['pipe', 'pipe', 'pipe'] }),
+  // windowsHide: the Windows helper is a console program; without it a console window stays open
+  // while Computer control is on, and closing it ends the helper.
+  spawn: (file, args) => spawnProcess(file, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }),
   ownerPids: () => [process.pid],
   serverPort: runningServerPort,
   authHeader,
@@ -1989,6 +2000,9 @@ function setupIPC() {
   // The installed apps, read at start and every 10 minutes: open_app and the call's computer tasks pick from them.
   const appCatalog = computerOs ? createAppCatalog(computerOs) : null;
   appCatalog?.start();
+  // The tray's ink follows the taskbar on Windows: read now and whenever the system theme changes.
+  readTaskbarTheme();
+  nativeTheme.on('updated', readTaskbarTheme);
   registerComputerActions(ipcMain, () => mainWindow, () => ({
     platform: computerOs,
     ...(appCatalog ? { catalog: appCatalog } : {}),
@@ -2004,6 +2018,7 @@ function setupIPC() {
     // The helper's observe and act, in process (computer-bridge.ts), while Computer control is on.
     computer: () => computerControl.voiceAccess(),
     openPrivacy: (pane) => computerControl.openPrivacy(pane),
+    asks: computerOs?.asks,
     downscale: async (source, size, quality) => {
       const image = nativeImage.createFromBuffer(source);
       const { width, height } = image.getSize();

@@ -97,4 +97,17 @@ describe("the tray where the OS doesn't draw template images (Windows)", () => {
     expect(px(shown.bitmap, 1, 0)[3]).toBe(0);
     expect(withInk(Buffer.from([1, 2, 3, 4]), [10, 20, 30])).toEqual(Buffer.from([30, 20, 10, 4]));
   });
+  it('draws again in the new ink when the taskbar turns light', () => {
+    const bear = Buffer.alloc(TRAY_PX * TRAY_PX * 4, 0x00);
+    bear[3] = 0xff;
+    let dark = true;
+    const { item, deps, images, tray } = trayWith({ bitmap: bear, template: true }, false);
+    deps.menuBarDark = () => dark;
+    item.show();
+    expect(px(images.at(-1)!.bitmap, 0, 0)).toEqual([255, 255, 255, 255]);
+    dark = false;
+    item.repaint();
+    expect(tray.setImage).toHaveBeenCalledTimes(1);
+    expect(px(images.at(-1)!.bitmap, 0, 0)).toEqual([0, 0, 0, 255]);
+  });
 });

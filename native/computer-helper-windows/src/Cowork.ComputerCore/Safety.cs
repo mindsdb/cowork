@@ -126,6 +126,8 @@ public abstract record MaskScan
     public sealed record Complete(IReadOnlyList<double[]> Rects) : MaskScan;
     public sealed record Incomplete : MaskScan;
     public sealed record Failed : MaskScan;
+    /// <summary>The window's app runs as administrator: UIPI keeps a helper that isn't from reading it.</summary>
+    public sealed record Elevated : MaskScan;
 }
 
 public abstract record MaskDecision
@@ -142,6 +144,7 @@ public abstract record MaskDecision
             {
                 case MaskScan.Complete c: rects.AddRange(c.Rects); break;
                 case MaskScan.Incomplete: return new Hold("mask_scan_incomplete");
+                case MaskScan.Elevated: return new Hold("elevated");
                 default: return new Hold("ax_read_failed");
             }
         }
@@ -189,4 +192,39 @@ public static class ScanCache
 {
     public static MaskScan Settle(MaskScan scan, bool frontmost, bool secureFocus) =>
         scan is MaskScan.Complete || frontmost || secureFocus ? scan : new MaskScan.Complete([]);
+}
+
+/// <summary>The focused element, as the frame check reads it first (the Swift helper's focused-field read).</summary>
+public abstract record FocusRead
+{
+    /// <summary>No focused element, not a password field, or it couldn't be read (the window scans decide).</summary>
+    public sealed record Plain : FocusRead;
+    /// <summary>A focused password field of `Pid`, at `Rect` (x, y, w, h), or null when it has no bounds.</summary>
+    public sealed record Secure(int Pid, double[]? Rect) : FocusRead;
+}
+
+/// <summary>One window's scan in a frame check: its app, its scan, whether it is in front.</summary>
+public sealed record WindowScan(int Pid, MaskScan Scan, bool Frontmost);
+
+/// <summary>
+/// The frame check's decision, from the focused element and every window's scan:
+/// a focused password field with no bounds holds the frame (password_field_unbounded);
+/// one with bounds is blacked out, and its app's scan must finish even in the background
+/// (secureFocus); a window scan that didn't finish holds the frame when its window is in
+/// front; a scan budget that ran out before every window was scanned holds it too.
+/// </summary>
+public static class FrameCheck
+{
+    public static MaskDecision Decide(FocusRead focus, IEnumerable<WindowScan> windows, bool budgetSpent)
+    {
+        if (focus is FocusRead.Secure { Rect: null }) return new MaskDecision.Hold("password_field_unbounded");
+        var securePid = focus is FocusRead.Secure s ? s.Pid : (int?)null;
+        var settled = windows.Select(w => ScanCache.Settle(w.Scan, w.Frontmost, w.Pid == securePid)).ToList();
+        var combined = MaskDecision.Combine(settled);
+        if (combined is MaskDecision.Hold) return combined;
+        if (budgetSpent) return new MaskDecision.Hold("mask_scan_incomplete");
+        var rects = ((MaskDecision.Mask)combined).Rects.ToList();
+        if (focus is FocusRead.Secure { Rect: { } r }) rects.Add(r);
+        return new MaskDecision.Mask(rects);
+    }
 }

@@ -20,6 +20,8 @@
     <Company>MindsDB</Company>
     <Description>Reads the screen and acts for MindsHub Cowork's voice computer control</Description>
     <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <!-- No DOTNET_STARTUP_HOOKS: nothing from the environment loads into the helper before Main. -->
+    <StartupHookSupport>false</StartupHookSupport>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />

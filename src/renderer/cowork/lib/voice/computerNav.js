@@ -1,5 +1,5 @@
 // The computer task executor (ENG-5770, ARCHITECTURE.md section 5): reaches a
-// TaskState's objective on the person's Mac one control at a time.
+// TaskState's objective on the person's computer one control at a time.
 //
 //   observe: main asks the computer-control helper for the app's element
 //            table (observe {frame: false}, no capture), or reads the
@@ -277,9 +277,9 @@ export async function runComputerTask(task, {
     if (!resolved.has(app)) resolved.set(app, await Promise.resolve(resolveApp(app)).catch(() => null));
     const found = resolved.get(app);
     if (found?.app) return { target: found.app.bundle || found.app.name, name: found.app.name };
-    if (found?.none) return { missing: `I couldn't find an app called ${app} on this Mac.` };
+    if (found?.none) return { missing: `I couldn't find an app called ${app} on this computer.` };
     if (found?.ambiguous?.length) return { missing: `More than one app matches ${app}: ${found.ambiguous.join(', ')}. Which one?` };
-    // Not on a Mac, or no list: read it as asked.
+    // No app list: read it as asked.
     return { target: app, name: app };
   };
   // The stuck ladder: the steps seen since the last rung, the rung reached and Anton's plan (never said out loud).

@@ -103,7 +103,7 @@ export interface TrayDeps {
   buildMenu(template: MenuItemConstructorOptions[]): Menu;
   /** The org's icon (a data: URI) at TRAY_PX, else the stock bear. */
   icon(brand: string | null): TrayIcon;
-  /** Whether the menu bar is dark, for the busy bear's ink. */
+  /** Whether the menu bar (Windows: the taskbar) is dark, for the icon's ink. */
   menuBarDark(): boolean;
   /** Whether the OS draws template images in the menu bar's ink (a Mac's does; Windows' tray doesn't). Default true. */
   templateImages?: boolean;
@@ -164,6 +164,11 @@ export class ComputerTray {
   setLabels(labels: TrayLabels): void {
     this.labels = labels;
     this.refresh();
+  }
+
+  /** Draws the icon again: the taskbar's theme changed (Windows; a Mac's template image follows by itself). */
+  repaint(): void {
+    this.tray?.setImage(this.image());
   }
 
   get currentLabels(): TrayLabels {

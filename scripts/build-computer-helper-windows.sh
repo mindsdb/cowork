@@ -33,13 +33,20 @@ dotnet publish "$PROJECT" \
   -r "win-$ARCH" \
   --self-contained \
   -p:PublishSingleFile=true \
-  -p:IncludeNativeLibrariesForSelfExtract=true \
+  -p:IncludeNativeLibrariesForSelfExtract=false \
   -p:EnableCompressionInSingleFile=true \
   -p:DebugType=none \
   -o "$OUT"
 
 if [[ ! -f "$OUT/$PRODUCT" ]]; then
   echo "[computer-helper-windows] publish finished without $OUT/$PRODUCT" >&2
+  exit 1
+fi
+# No native library may need unpacking to %TEMP% at start: with self-extract off, one would land
+# beside the exe, and only the exe ships, so the build stops here instead.
+if compgen -G "$OUT/*.dll" > /dev/null; then
+  echo "[computer-helper-windows] a native library sits beside the exe; only the exe ships:" >&2
+  ls "$OUT"/*.dll >&2
   exit 1
 fi
 # Only the exe ships: nothing else the publish leaves behind is needed at run time.

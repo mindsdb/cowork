@@ -83,10 +83,16 @@ export function windowsRefusesChord(keys: readonly string[]): boolean {
   return WINDOWS_REFUSED.some((chord) => all.has(chord.key) && chord.modifiers.every((m) => all.has(m)));
 }
 
-export const START_APPS_COMMAND = 'Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress';
+/* UTF-8 out, as windows-signatures.mjs does: the console's code page would garble app names
+   outside it ("Café", "微信"). */
+export const START_APPS_COMMAND = '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress';
 
-/** Get-StartApps' JSON (one object or a list) as installed apps: `path` and
-    `bundle` both carry the AppUserModelID. Uninstallers and doubles left out. */
+/** Get-StartApps' JSON (one object or a list) as installed apps. `path` carries the
+    AppUserModelID the Start menu opens. `bundle` is what the helper reads a running app by:
+    the lowercased exe name when the entry is an .exe path ("notepad++.exe"), else none, so
+    the app is read by its name ("Word" is the running "Microsoft Word"). The helper also
+    takes an AppUserModelID, but the read checks the app it got by name or exe name.
+    Uninstallers and doubles left out. */
 export function parseStartApps(stdout: string): InstalledApp[] {
   let parsed: unknown;
   try { parsed = JSON.parse(String(stdout || '').trim() || '[]'); } catch { return []; }
@@ -100,13 +106,24 @@ export function parseStartApps(stdout: string): InstalledApp[] {
     if (!name || !id || !isAppId(id) || /^uninstall\b/i.test(name)) continue;
     if (seen.has(name.toLowerCase())) continue;
     seen.add(name.toLowerCase());
-    out.push({ name, path: id, bundle: id });
+    const exe = /\.exe$/i.test(id) ? id.split(/[\\/]/).pop()!.toLowerCase() : '';
+    out.push(exe ? { name, path: id, bundle: exe } : { name, path: id });
   }
   return out;
 }
 
+/* The taskbar's theme: SystemUsesLightTheme, apart from the apps' (AppsUseLightTheme, which
+   nativeTheme.shouldUseDarkColors follows). A dark taskbar with light apps is Windows' default. */
+export const PERSONALIZE_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';
+
+/** reg.exe's answer for SystemUsesLightTheme: dark when it is 0, null when it isn't there. */
+export function taskbarDarkFrom(stdout: string): boolean | null {
+  const m = /SystemUsesLightTheme\s+REG_DWORD\s+0x([0-9a-f]+)/i.exec(String(stdout || ''));
+  return m ? parseInt(m[1], 16) === 0 : null;
+}
+
 /** How a spoken name picks a Start menu app (the helper's AppMatch does the same). */
-export const WINDOWS_APP_MATCH: AppMatchOptions = { preferApps: true, shorterWins: true };
+export const WINDOWS_APP_MATCH: AppMatchOptions = { preferApps: true, shorterWins: true, dropVendor: true };
 
 /** An AppUserModelID or a path Get-StartApps lists: printable, no quotes, bounded. */
 export function isAppId(id: string): boolean {
@@ -152,6 +169,14 @@ export function win32Platform(deps: PlatformDeps): ComputerPlatform {
     launchApp: (app) => launchStartApp(execFile, app),
     browserTabs: () => createHelperBrowserTabs({ helper: deps.helper ?? (() => null) }),
     // Windows asks when the microphone is first used; Settings is where the person allows it.
+    taskbarDark: async () => {
+      try {
+        const { stdout } = await execFile('reg.exe', ['query', PERSONALIZE_KEY, '/v', 'SystemUsesLightTheme'], { timeout: 5_000 });
+        return taskbarDarkFrom(stdout);
+      } catch {
+        return null;
+      }
+    },
     // Windows asks for neither: the helper reports both as allowed.
     screenGranted: () => true,
     accessibilityGranted: () => true,

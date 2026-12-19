@@ -11,6 +11,8 @@ namespace Cowork.ComputerCore;
 /// unless it is what was asked for. Of names that tie, the one spelled as
 /// asked wins, then the shortest when it starts each of the others; any other
 /// tie is ambiguous and its candidates go back so the person can be asked.
+/// A name that matches nothing is tried once more without a leading vendor
+/// word (Microsoft, Google, Adobe, Apple): "Microsoft Word" finds "Word".
 /// src/main/__fixtures__/start-menu-apps.json holds the cases both pass.
 /// </summary>
 public static class AppMatch
@@ -65,7 +67,24 @@ public static class AppMatch
         return null;
     }
 
-    public static Result Find(string asked, IReadOnlyList<string> names)
+    /// <summary>Vendor words a person may put before an app's name ("Microsoft Word" for "Word").</summary>
+    static readonly string[] Vendors = ["microsoft", "google", "adobe", "apple"];
+
+    /// <summary>The app `asked` names; when nothing matches, tried once more without a leading vendor word.</summary>
+    /// <summary>The closest rank that is still a whole-word match ("Edge" in "Microsoft Edge"): no prefix, no slip.</summary>
+    public const int WholeWord = 3;
+
+    /// <summary>The app `asked` names (ranks up to `maxRank`); when nothing matches, tried once more without a leading vendor word.</summary>
+    public static Result Find(string asked, IReadOnlyList<string> names, int maxRank = int.MaxValue)
+    {
+        var first = FindOnce(asked, names, maxRank);
+        if (first is not None) return first;
+        var wanted = Normalize(asked);
+        var vendor = Vendors.FirstOrDefault(v => wanted.StartsWith(v + " ", StringComparison.Ordinal));
+        return vendor is null ? first : FindOnce(wanted[(vendor.Length + 1)..], names, maxRank);
+    }
+
+    static Result FindOnce(string asked, IReadOnlyList<string> names, int maxRank)
     {
         var wanted = Normalize(asked);
         if (wanted.Length == 0) return new None();
@@ -77,6 +96,7 @@ public static class AppMatch
             var normalized = Normalize(names[i]);
             if (Rank(wanted, normalized) is not int rank) continue;
             if (!askedForDocs && NotAnApp.IsMatch(normalized)) rank += BelowEveryApp;
+            if (rank > maxRank) continue;
             if (rank > best) continue;
             if (rank < best) { best = rank; picks.Clear(); }
             picks.Add(i);

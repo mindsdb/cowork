@@ -92,6 +92,9 @@ export interface ComputerPlatform {
   launchApp(app: InstalledApp): Promise<void>;
   /** A browser's tabs, or null where they can't be listed. */
   browserTabs(): BrowserTabs | null;
+  /** Whether the taskbar is dark, where the OS themes it apart from apps (Windows'
+      SystemUsesLightTheme); null to follow the app theme (a Mac's menu bar, or unknown). */
+  taskbarDark(): Promise<boolean | null>;
   /** Whether this app may record the screen, as the OS answers main (the helper's own answer can differ). */
   screenGranted(): boolean;
   /** Whether this app may use accessibility, as the OS answers main. */

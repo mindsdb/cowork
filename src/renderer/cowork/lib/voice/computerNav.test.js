@@ -296,7 +296,7 @@ describe('runComputerTask', () => {
     expect(say).not.toHaveBeenCalled();
   });
 
-  it('gives up on a launched window after 5 s, and on an app this Mac does not have, with a clear line', async () => {
+  it('gives up on a launched window after 5 s, and on an app this computer does not have, with a clear line', async () => {
     let t0 = 0;
     const nav = fakeNav({ reads: Array(20).fill({ error: "Clock isn't open." }) });
     const slow = await runComputerTask(createTaskState({ text: 'alarm', app: 'Clock' }), {
@@ -308,7 +308,7 @@ describe('runComputerTask', () => {
     const missing = await runComputerTask(createTaskState({ text: 'set an alarm', app: 'Alarms' }), {
       nav: nav2, decide: vi.fn(), openApp: vi.fn(), resolveApp: async () => ({ none: true }),
     });
-    expect(missing).toMatchObject({ status: 'failed', note: "I couldn't find an app called Alarms on this Mac." });
+    expect(missing).toMatchObject({ status: 'failed', note: "I couldn't find an app called Alarms on this computer." });
     expect(nav2).not.toHaveBeenCalled();
     const unopenable = await runComputerTask(createTaskState({ text: 'x', app: 'Clock' }), {
       nav: fakeNav({ reads: [{ error: "Clock isn't open." }] }), decide: vi.fn(), openApp: async () => "I couldn't find an app called Clock on this Mac.", wait: async () => {},

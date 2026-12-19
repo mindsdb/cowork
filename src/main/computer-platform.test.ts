@@ -10,6 +10,8 @@ import {
   parseStartApps,
   START_APPS_COMMAND,
   win32HelperBinaryPath,
+  taskbarDarkFrom,
+  PERSONALIZE_KEY,
   win32Platform,
   WINDOWS_APP_MATCH,
   windowsKeys,
@@ -126,13 +128,18 @@ describe("Windows' installed apps (the Start menu)", () => {
 
   it("reads Get-StartApps' names and ids, without uninstallers, doubles or odd ids", () => {
     expect(parseStartApps(START_APPS)).toEqual([
-      { name: 'Notepad', path: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', bundle: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App' },
-      { name: 'Slack', path: 'com.squirrel.slack.slack', bundle: 'com.squirrel.slack.slack' },
-      { name: 'Zoom', path: 'C:\\Users\\me\\AppData\\Roaming\\Zoom\\bin\\Zoom.exe', bundle: 'C:\\Users\\me\\AppData\\Roaming\\Zoom\\bin\\Zoom.exe' },
+      // An AppUserModelID is no name the helper reads a running app by: the app goes by its name.
+      { name: 'Notepad', path: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App' },
+      { name: 'Slack', path: 'com.squirrel.slack.slack' },
+      // An .exe entry: the helper reads the running app by its exe name.
+      { name: 'Zoom', path: 'C:\\Users\\me\\AppData\\Roaming\\Zoom\\bin\\Zoom.exe', bundle: 'zoom.exe' },
     ]);
     // One app is one object, not a list.
-    expect(parseStartApps(JSON.stringify({ Name: 'Paint', AppID: 'Paint!App' }))).toEqual([{ name: 'Paint', path: 'Paint!App', bundle: 'Paint!App' }]);
+    expect(parseStartApps(JSON.stringify({ Name: 'Paint', AppID: 'Paint!App' }))).toEqual([{ name: 'Paint', path: 'Paint!App' }]);
     expect(parseStartApps('not json')).toEqual([]);
+    // PowerShell writes UTF-8, so a name outside the console's code page reads back whole.
+    expect(START_APPS_COMMAND.startsWith('[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false);')).toBe(true);
+    expect(parseStartApps(JSON.stringify([{ Name: '微信', AppID: 'Tencent.WeChat!App' }]))).toEqual([{ name: '微信', path: 'Tencent.WeChat!App' }]);
     expect(parseStartApps('')).toEqual([]);
     expect(isAppId('a\u0000b')).toBe(false);
   });
@@ -177,7 +184,7 @@ describe("Windows' app matching, on a Start menu fixture", () => {
   // As the platform reads them, minus parseStartApps' own uninstaller filter (the helper has none).
   const apps = fixture.apps.map((row) => {
     const { Name, AppID } = row as { Name: string; AppID: string };
-    return { name: Name, path: AppID, bundle: AppID };
+    return { name: Name, path: AppID };
   });
 
   it.each(fixture.cases)('$asked', (c) => {
@@ -204,5 +211,29 @@ describe("Windows' app matching, on a Start menu fixture", () => {
     expect(execFile).toHaveBeenLastCalledWith('explorer.exe', ['shell:AppsFolder\\MSEdge'], expect.anything());
     expect(await openApp('Git', { platform })).toBe('More than one app matches Git: Git GUI, Git Bash. Ask the person which one.');
     expect(await openApp('Spotify', { platform })).toBe("I couldn't find an app called Spotify on this PC.");
+  });
+});
+
+describe("main's Windows processes", () => {
+  it('start the helper, its probe, PowerShell and explorer.exe without a console window', () => {
+    const source = readFileSync(path.join(__dirname, 'app.ts'), 'utf8');
+    expect(source).toContain("spawnProcess(file, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })");
+    expect(source).toContain("{ ...options, encoding: 'utf8', windowsHide: true }");
+    expect(source).toContain("['--probe'], { timeout: 3_000, encoding: 'utf8', windowsHide: true }");
+  });
+});
+
+describe("the tray's ink on Windows", () => {
+  it("follows the taskbar's theme (SystemUsesLightTheme), not the apps'", async () => {
+    const out = (v: string) => `\r\nHKEY_CURRENT_USER\\...\\Personalize\r\n    SystemUsesLightTheme    REG_DWORD    0x${v}\r\n\r\n`;
+    expect(taskbarDarkFrom(out('0'))).toBe(true);
+    expect(taskbarDarkFrom(out('1'))).toBe(false);
+    expect(taskbarDarkFrom('ERROR: The system was unable to find the specified registry key or value.')).toBeNull();
+    const execFile = vi.fn(async () => ({ stdout: out('0'), stderr: '' })) as unknown as ExecFile;
+    expect(await win32Platform({ execFile }).taskbarDark()).toBe(true);
+    expect(execFile).toHaveBeenCalledWith('reg.exe', ['query', PERSONALIZE_KEY, '/v', 'SystemUsesLightTheme'], { timeout: 5_000 });
+    const failing = vi.fn(async () => { throw new Error('no reg'); }) as unknown as ExecFile;
+    expect(await win32Platform({ execFile: failing }).taskbarDark()).toBeNull();
+    expect(await darwinPlatform({}).taskbarDark()).toBeNull();
   });
 });
