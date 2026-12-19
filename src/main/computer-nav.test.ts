@@ -516,6 +516,17 @@ describe('"the browser", the app in front, and what tasks did lately (ENG-5770 o
     expect(await createComputerNav(navDeps({ computer: () => null, apps: { list } }).deps).browser()).toEqual({ none: true });
   });
 
+  it("lists the apps switch_app can go to: running first (the front one first), then installed, never this app, capped", async () => {
+    const { deps, ops } = navDeps({ apps: { list } });
+    ops.windows.mockImplementation(async () => ({ frontmost: { app: 'Terminal', pid: 20, own: false }, pointer: null, windows: [win(20, 'Terminal', 'w', 0), win(21, 'Google Chrome', 'w', 1), { ...win(22, 'Cowork', 'w', 2), own: true }] }));
+    const nav = createComputerNav(deps);
+    const { apps: names } = await nav.apps({ running: true }) as { apps: string[] };
+    expect(names.slice(0, 2)).toEqual(['Terminal', 'Google Chrome']);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).not.toContain('Cowork');
+    expect(await nav.apps({ running: true, most: 1 })).toEqual({ apps: ['Terminal'] });
+  });
+
   it('brings an app to the front (switch_app): matched as open_app matches it, then waited for', async () => {
     let front = 'Google Chrome';
     const openApp = vi.fn(async (name: string) => { front = name; return `Opened ${name}.`; });

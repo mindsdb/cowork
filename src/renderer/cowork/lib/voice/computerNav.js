@@ -72,6 +72,8 @@ export const MAX_NONE = 2;
 // An app launched for the task: its window is looked for every APP_POLL_MS, up to APP_READY_MS.
 export const APP_READY_MS = 5_000;
 export const APP_POLL_MS = 500;
+// The most apps voice_step's state offers switch_app (main caps them too).
+export const STEP_APPS_MAX = 40;
 // After open_app brings a running app up (a main without bring_to_front): time for it to be in front.
 export const FRONT_WAIT_MS = 700;
 // step/2 (cowork-server evals/voice_agent/datasets.py): the row carries the
@@ -363,6 +365,14 @@ export async function runComputerTask(task, {
   let previous = null;
   let tabsDenied = false;
   const sourceOf = (app) => (/^browser$/i.test(app) ? 'pane' : 'app');
+  /* The apps to offer switch_app: running first, then installed, by the names
+     open_app uses (main's apps op). Names only, STEP_APPS_MAX at most; [] when
+     main has none to give. */
+  const appsToSwitchTo = async () => {
+    const answer = await Promise.resolve(nav('apps', { running: true })).catch(() => null);
+    if (!Array.isArray(answer?.apps)) return [];
+    return [...new Set(answer.apps.map((a) => String(a || '').trim().slice(0, 120)).filter(Boolean))].slice(0, STEP_APPS_MAX);
+  };
   /* switch_app and a moved task: main brings the app to the front and waits
      until it is (bring_to_front); a main from before it, open_app and a moment. */
   const toFront = async (name) => {
@@ -512,6 +522,8 @@ export async function runComputerTask(task, {
   if (first?.app && !(await readFirst(first))) return task.get();
   // The app the last step worked in: a new one (the person moved the task, or the act after a read) is brought to the front.
   let workedIn = first?.app ? String(first.app) : null;
+  // voice_step's `apps`: null until read for this task, and after a switch.
+  let stepApps = null;
 
   for (let i = 0; i < maxSteps; i += 1) {
     if (halted()) return task.get();
@@ -544,6 +556,7 @@ export async function runComputerTask(task, {
       if (sourceOf(app) === 'app') {
         task.update({ doing: { action: 'switch_app', target: named.name } });
         const went = await toFront(named.name);
+        stepApps = null;
         log?.({ step: i + 1, front: went?.error ? 'not_front' : 'ok' });
       }
       if (halted()) return task.get();
@@ -616,7 +629,11 @@ export async function runComputerTask(task, {
       tabs = await listTabs();
       if (halted()) return task.get();
     }
-    const state = { ...stepState(task.get(), observe, plan), ...(tabs ? { tabs: stepTabs(tabs) } : {}) };
+    // The apps switch_app can go to (server #1449 offers it only with them): read once
+    // for the task, and again after each switch.
+    if (stepApps === null) stepApps = await appsToSwitchTo();
+    if (halted()) return task.get();
+    const state = { ...stepState(task.get(), observe, plan), ...(tabs ? { tabs: stepTabs(tabs) } : {}), ...(stepApps.length ? { apps: stepApps } : {}) };
     const started = now();
     let answer;
     // The frame this step used, if any: its size and timing, never the image.
@@ -734,6 +751,7 @@ export async function runComputerTask(task, {
       task.update((s) => ({ objective: { ...s.objective, app: went.app.name } }));
       // Already in front: the next step reads it there with no second switch.
       workedIn = went.app.name;
+      stepApps = null;
       task.addStep({ action: 'switch_app', target_label: went.app.name, result: 'ok', ms });
       continue;
     }

@@ -492,7 +492,7 @@ describe('runComputerTask', () => {
       t.confirm(true);
       expect((await running).status).toBe('done');
       // The same step, on the same table, at once: never re-read, so the yes still fits it.
-      const ops = nav.mock.calls.map(([op]) => op).filter((op) => op !== 'confirm' && op !== 'dismiss_confirm' && op !== 'record');
+      const ops = nav.mock.calls.map(([op]) => op).filter((op) => op !== 'confirm' && op !== 'dismiss_confirm' && op !== 'record' && op !== 'apps');
       expect(ops.slice(0, 4)).toEqual(['observe', 'act_body', 'confirm_spoken', 'act_body']);
     });
 
@@ -930,6 +930,7 @@ describe('look, then act (ENG-5770 owner retest)', () => {
         return { observation: { frame: { seq: 7, jpeg_b64: null }, elements: { app: 'Google Chrome', table_id: 'c7', items }, frontmost: { app: front } }, window_title: 'Contact us', read_ms: 40 };
       }
       if (op === 'front_app') return { app: front, own: false };
+      if (op === 'apps') return { apps: args.running ? [front, ...['Google Chrome', 'Terminal', 'Notes'].filter((n) => n !== front)] : ['Google Chrome', 'Notes', 'Terminal'] };
       if (op === 'bring_to_front') {
         const app = APPS[args.name];
         if (!app) return { error: `I couldn't find an app called ${args.name} on this computer.` };
@@ -1077,6 +1078,42 @@ describe('look, then act (ENG-5770 owner retest)', () => {
     ]);
     // The widget said where it went.
     expect(doing).toEqual(expect.arrayContaining(['switch_app Terminal', 'switch_app Chrome']));
+  });
+
+  it("offers switch_app the apps to go to (state.apps: running first), read once per task and again after a switch; a decided switch_app goes through bring_to_front", async () => {
+    const { nav, openApp } = desk();
+    nav.mockClear();
+    const t = createTaskState({ text: 'copy the order number from my terminal into the Chrome form', app: 'Google Chrome' });
+    const states = [];
+    const answers = [() => call('switch_app', { app: 'Terminal' }), () => none(), () => call('done')];
+    const decide = vi.fn(async ({ purpose, state }) => {
+      if (purpose !== 'voice_step') return none();
+      states.push(state);
+      return answers.shift()();
+    });
+    const end = await runComputerTask(t, { nav, decide, openApp, resolveApp, frames: false, maxSteps: 4, wait: async () => {} });
+    expect(end.status).toBe('done');
+    // Names only, the app in front first; read again after the switch, not on every step.
+    expect(states[0].apps).toEqual(['Terminal', 'Google Chrome', 'Notes']);
+    expect(states[1].apps).toEqual(['Terminal', 'Google Chrome', 'Notes']);
+    expect(nav.mock.calls.filter(([op]) => op === 'apps')).toEqual([['apps', { running: true }], ['apps', { running: true }]]);
+    expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Terminal' });
+    expect(end.objective.app).toBe('Terminal');
+    // Only voice_step carries them.
+    expect(decide.mock.calls.filter(([a]) => a.purpose !== 'voice_step' && a.state?.apps)).toEqual([]);
+  });
+
+  it('caps the apps offered and leaves them out when main has none', async () => {
+    const { nav, openApp } = desk();
+    const plain = nav.getMockImplementation();
+    nav.mockImplementation(async (op, args) => (op === 'apps' ? { apps: Array.from({ length: 60 }, (_, k) => `App ${k}`) } : plain(op, args)));
+    const states = [];
+    await runComputerTask(createTaskState({ text: 'fill the form', app: 'Google Chrome' }), { nav, decide: vi.fn(async ({ state }) => { states.push(state); return call('done'); }), openApp, resolveApp, frames: false, maxSteps: 1, wait: async () => {} });
+    expect(states[0].apps).toHaveLength(40);
+    nav.mockImplementation(async (op, args) => (op === 'apps' ? { error: 'That only works in the desktop app on a Mac or a PC.' } : plain(op, args)));
+    states.length = 0;
+    await runComputerTask(createTaskState({ text: 'fill the form', app: 'Google Chrome' }), { nav, decide: vi.fn(async ({ state }) => { states.push(state); return call('done'); }), openApp, resolveApp, frames: false, maxSteps: 1, wait: async () => {} });
+    expect(states[0]).not.toHaveProperty('apps');
   });
 
   it("a switch_app to an app that doesn't come up is a failed step, and the task stays where it was", async () => {

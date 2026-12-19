@@ -151,6 +151,9 @@ export interface NavDeps {
   account?: () => string;
 }
 
+/** At most this many apps in voice_step's `apps` (running first). */
+export const STEP_APPS_MAX = 40;
+
 /** How long switch_app waits for the app it brought up to be in front, and how often it looks. */
 export const FRONT_SETTLE_MS = 2_000;
 export const FRONT_POLL_MS = 150;
@@ -719,10 +722,33 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
-  /** The installed apps' names, for the operator to pick from (no Computer control needed). */
-  async function apps(): Promise<{ apps: string[] } | { error: string }> {
+  /** The installed apps' names, for the operator to pick from (no Computer control needed).
+      With `running`, the apps with a window come first (the one in front first), by the
+      names open_app uses, then the installed ones; this app never, `most` at most:
+      voice_step's `apps`, the apps switch_app can go to. */
+  async function apps({ running = false, most = 300 }: { running?: boolean; most?: number } = {}): Promise<{ apps: string[] } | { error: string }> {
     if (!deps.apps) return notHere;
-    try { return { apps: appNames(await deps.apps.list()) }; } catch { return { apps: [] }; }
+    let installed: InstalledApp[];
+    try { installed = await deps.apps.list(); } catch { return { apps: [] }; }
+    const names = appNames(installed);
+    if (!running) return { apps: names.slice(0, most) };
+    const computer = deps.supported() ? deps.computer() : null;
+    const seen = computer ? await layoutOf(computer) : null;
+    const front = seen?.read.frontmost && !seen.read.frontmost.own ? [seen.read.frontmost.app] : [];
+    const open = [...front, ...(seen?.read.windows ?? []).filter((w) => !w.own).map((w) => w.app)].map((app) => {
+      const found = resolveApp(app, installed, deps.appMatch);
+      return 'app' in found ? found.app.name : app;
+    });
+    const out: string[] = [];
+    const taken = new Set<string>();
+    for (const name of [...open, ...names]) {
+      const key = String(name || '').trim().toLowerCase();
+      if (!key || taken.has(key) || (deps.appName && key === deps.appName.toLowerCase())) continue;
+      taken.add(key);
+      out.push(String(name).trim().slice(0, MAX_LABEL_CHARS));
+      if (out.length >= most) break;
+    }
+    return { apps: out };
   }
 
   /** The one installed app a name means ("clock", "Zoom", "zoom.us"), its bundle id with it. */
@@ -882,7 +908,7 @@ export function registerComputerNav(
         ownSensitive: ownWindowMayShowSecret(given.own_sensitive),
       });
     }
-    if (op === 'apps') return nav.apps();
+    if (op === 'apps') return nav.apps(given.running === true ? { running: true, most: STEP_APPS_MAX } : {});
     if (op === 'timing') return nav.devLog('timing', given.timing);
     if (op === 'turn_debug') return nav.devLog('turn', given.turn);
     if (op === 'speech_debug') return nav.devLog('speech', given.speech);
