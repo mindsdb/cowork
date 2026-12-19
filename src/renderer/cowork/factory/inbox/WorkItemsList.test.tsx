@@ -143,6 +143,19 @@ describe('the Work items list', () => {
     expect(within(row('D to-do')).getByText('To-do')).toHaveClass('factory-chip');
   });
 
+  it("gives the coordinator's to-do a Coordinator chip after its To-do chip, and a captured to-do none", () => {
+    render(<List edit={data => {
+      const todo = data.work_items.findIndex(item => item.title === 'D to-do');
+      data.work_items[todo] = { ...data.work_items[todo], item_type: 'todo', origin: { page_id: null, session_id: 'coord-1', url: null, line: null, added_by: 'coordinator' as const } };
+      data.work_items.push(workItem(9, { item_type: 'todo', state: 'draft', title: 'E captured', flow_step: null, agent_step: null, work_kind: null }));
+    }} />);
+    const chips = within(row('D to-do')).getAllByText(/^(To-do|Coordinator)$/);
+    expect(chips.map(chip => chip.textContent)).toEqual(['To-do', 'Coordinator']);
+    expect(chips[1]).toHaveClass('factory-chip');
+    expect(chips[1]).toHaveAttribute('title', 'Added by Coordinator');
+    expect(within(row('E captured')).queryByText('Coordinator')).toBeNull();
+  });
+
   it('marks a New row after its title with the dot, its line and the accent edge, and leaves the others plain', () => {
     render(<List edit={data => {
       data.unread.push({ entry_key: workItemUuid(2), last_read_seq: 3, marked_seq: 9, unread_reason: 'ci.failing',

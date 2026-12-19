@@ -164,7 +164,8 @@
     "inTerminal": "Wartet im Terminal",
     "pr": "PR #{number}",
     "prs": "{count} PRs",
-    "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}"
+    "prsLabel": "{count, plural, one {PR {numbers}} other {PRs {numbers}}}",
+    "addedByCoordinator": "Von {coordinator} hinzugefügt"
   },
   "state": {
     "needsYouFor": "Braucht Sie · {time}",
@@ -665,6 +666,7 @@
       "from": "Erfasst aus {source}, {day}",
       "fromLine": "Erfasst aus {source}, Zeile {line}, {day}",
       "chat": "Erfasst aus dem Chat von {source}, {day}",
+      "coordinator": "Von {coordinator} hinzugefügt, {day}",
       "aPage": "einer Bibliotheksseite",
       "anAgent": "einem Agenten"
     },

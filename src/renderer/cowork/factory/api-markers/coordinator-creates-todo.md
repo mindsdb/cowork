@@ -1,0 +1,1 @@
+The MCP server serves work_item_create, which adds a to-do on the coordinator's ask, and a work item's origin carries added_by, coordinator for a to-do the coordinator added, which the window's to-do capture refuses.

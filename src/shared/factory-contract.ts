@@ -4589,6 +4589,17 @@ export interface WorkItemOrigin {
   readonly line: number | null;
 }
 
+/* Mirrored as Origin.added_by in cowork-server's cowork/factory/work_item_contracts.py.
+   A to-do the project's coordinator added with work_item_create carries
+   `added_by: 'coordinator'` in its snapshot origin; the sidecar leaves the
+   field out otherwise, and refuses a capture that sends it, so the window
+   only reads it. */
+export const WORK_ITEM_ORIGIN_ADDED_BY = ['coordinator'] as const;
+export type WorkItemOriginAddedBy = (typeof WORK_ITEM_ORIGIN_ADDED_BY)[number];
+export interface SnapshotWorkItemOrigin extends WorkItemOrigin {
+  readonly added_by?: WorkItemOriginAddedBy;
+}
+
 /* Mirrored as TodoCapture in cowork-server's cowork/factory/work_item_contracts.py.
    Capture's Add and Start work post it to FACTORY_TODOS_PATH. The sidecar
    quotes `quote` in the to-do's note under a source-text label, after `note`

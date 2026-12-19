@@ -252,7 +252,8 @@ function useOriginPage(pageId: string | null): PageDetail | null {
    Sat, Dec 12" with no origin; "Captured from Login flake, line 42, Dec 5",
    which opens the page at that line; "Captured from build-12's chat, today,
    9:02 PM", which opens the agent's tab; or "Captured from github.com, Dec
-   5", which opens the address in the browser. */
+   5", which opens the address in the browser. A to-do the coordinator added
+   says "Added by Coordinator, today, 9:02 PM". */
 function TodoSource({ item, agents, onOpenPage, onOpenAgent }: {
   item: WorkItemWithoutRepositories;
   agents: readonly InboxAgent[];
@@ -264,6 +265,7 @@ function TodoSource({ item, agents, onOpenPage, onOpenAgent }: {
   const { origin } = item;
   const page = useOriginPage(origin?.page_id ?? null);
   const day = dayLabel(item.created_at, now, i18n.language);
+  if (origin?.added_by === 'coordinator') return t('todoPage.source.coordinator', { coordinator: t('agents.coordinator'), day });
   if (origin?.page_id) {
     const line = origin.line;
     const name = page && onOpenPage

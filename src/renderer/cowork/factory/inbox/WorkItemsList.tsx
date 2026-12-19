@@ -43,6 +43,7 @@ import { ProgressLine, showsProgress } from './ProgressLine';
 import { useNow } from './useNow';
 import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
 import { PriorityMark } from './PriorityMark';
+import { addedByCoordinator, CoordinatorChip } from './CoordinatorMark';
 import { NewDot, NewLineText, useNewLineText } from './NewMark';
 import type { WorkItem, WorkKind } from '../workItems';
 import {
@@ -131,8 +132,9 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
   const selected = keys.isSelected(item.id);
   const newLine = useNewLineText(entry);
   const review = reviewCountLabel(t, entry);
-  /* A dropped or combined work item stopped short of its flow, so its row draws no step chip. */
-  const step = entry.standing === 'todos' ? <Chip>{t('state.todo')}</Chip>
+  /* A dropped or combined work item stopped short of its flow, so its row draws no step chip. A to-do, which has
+     no asks or PRs, draws To-do there, and the Coordinator chip after it when the coordinator added it. */
+  const step = entry.standing === 'todos' ? <><Chip>{t('state.todo')}</Chip>{addedByCoordinator(item) && <CoordinatorChip />}</>
     : entry.standing !== 'dropped' && entry.standing !== 'combined' && showsProgress(t, entry) ? <Chip className="factory-work-step"><ProgressLine entry={entry} /></Chip> : null;
   return <DenseRow role="listitem" className="factory-work-row" data-work-item-id={item.id} data-selected={selected || undefined}
     data-new={entry.newLine ? '' : undefined}

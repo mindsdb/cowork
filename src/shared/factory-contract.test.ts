@@ -347,6 +347,7 @@ import {
   type SkillLayerWinner, type SkillSourceUpdate, type SkillSourceUpdateRefusal, type WorkKind,
   CARD_CHANGED, DRAFT_PR_AGENTS, DRAFT_PR_MISSING, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
   type DraftPr, type WorkItemChangeRefusal, parsePlanRestart, FACTORY_STATE_INCLUDES, type FactoryStartAnswer,
+  WORK_ITEM_ORIGIN_ADDED_BY, type SnapshotWorkItemOrigin, type WorkItemOrigin,
 } from './factory-contract';
 import {
   parseLibraryFolder, parseLibraryFolderListing, parseLibraryFolderPlan, parseRefusal, parseRun,
@@ -5384,6 +5385,16 @@ it.skipIf(!markerSidecar).each(['suggested-picks-and-auto.md', 'plan-approval-as
    through the sidecar's PostToolUse stop: its marker says so, so a sidecar
    without the change reads as one this build is not written against
    (factoryVersion.js). */
+/* A to-do the coordinator added carries added_by in its snapshot origin,
+   which cowork-server's test_factory_contract pins as ("coordinator",). A
+   capture's origin can't name it, since the sidecar refuses it there. */
+it('reads the coordinator mark on a snapshot origin and never sends it in a capture', () => {
+  expect(WORK_ITEM_ORIGIN_ADDED_BY).toEqual(['coordinator']);
+  expect(FACTORY_API_MARKERS).toContain('coordinator-creates-todo');
+  expectTypeOf<SnapshotWorkItemOrigin['added_by']>().toEqualTypeOf<'coordinator' | undefined>();
+  expectTypeOf<WorkItemOrigin>().not.toHaveProperty('added_by');
+});
+
 it('names the plan approval as shown marker among the Factory API markers this build is written against', () => {
   expect(FACTORY_API_MARKERS).toContain('plan-approval-as-shown');
 });
