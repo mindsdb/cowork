@@ -7,9 +7,8 @@
  * list's Needs you group also holds a row for each coordinator request,
  * which belongs to no work item (CoordinatorRequests).
  */
-import { useContext, useRef } from 'react';
+import { useRef } from 'react';
 import { useFollowPart } from '../asks/useFactoryAsks';
-import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { ANSWER_SOURCE_INBOX } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
@@ -75,16 +74,15 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   /* A view the pane shows asks the store for the parts it draws, which the
      state leaves out unless asked (followPart). The Work items list asks for
      the dropped items on its Dropped and All pills. A work item's page asks
-     for the repositories, and for the dropped items while its item is
-     dropped or the state doesn't hold it, since a lean read leaves a dropped
-     item out. A kept view that doesn't show asks for nothing. */
-  const shown = useContext(WorkspaceViewShownContext);
+     for the repositories. An item's page, a to-do's too, asks for the dropped
+     items, so a drop from another window or an agent keeps the page on its
+     item: a lean read would leave it out, and the page would blank until it
+     asked. A kept view that doesn't show asks for nothing (useFollowPart). */
   const { view } = inbox;
   const pageEntry = view.kind === 'item' ? inbox.latest.find(candidate => candidate.item.id === view.id) : undefined;
   const workItemPage = view.kind === 'item' && (pageEntry?.item.item_type ?? view.itemType) !== 'todo';
-  useFollowPart(load.followPart, 'repositories', shown && workItemPage);
-  useFollowPart(load.followPart, 'dropped', shown && ((view.kind === 'list' && (view.tab === 'dropped' || view.tab === 'all'))
-    || (view.kind === 'item' && load.snapshot !== null && (!pageEntry || pageEntry.item.state === 'dropped'))));
+  useFollowPart(load.followPart, 'repositories', workItemPage);
+  useFollowPart(load.followPart, 'dropped', (view.kind === 'list' && (view.tab === 'dropped' || view.tab === 'all')) || view.kind === 'item');
   if (inbox.view.kind === 'list') {
     const tab = inbox.view.tab;
     const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && matchesChips(entry, inbox.chips, now));

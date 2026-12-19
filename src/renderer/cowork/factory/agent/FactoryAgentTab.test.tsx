@@ -7,7 +7,7 @@ import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, StartAgainRow, TerminalChunk } from '../../../../shared/factory-launch';
 import type { QueuedText, ReturnedText, SendQueueActionOutcome, SendQueueSnapshot, SendTypeOutcome } from '../../../../shared/factory-send-queue';
-import type { SessionContinue, WorkItemEvent } from '../../../../shared/factory-contract';
+import type { FactoryStateInclude, SessionContinue, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
 import type { ContinueResult, ResumeEdit, ResumePreview } from '../../../../shared/factory-resume';
 
@@ -2503,4 +2503,18 @@ describe("the note Resume on an agent's page", () => {
     expect(resumes()).toEqual([]);
     expect(launch.resumeAgent).not.toHaveBeenCalled();
   });
+});
+
+/* A lean read leaves a dropped work item out, so the tab asks the store for
+   the dropped items while the state lacks its agent's work item, and its
+   title then comes back. */
+it("asks the store for the dropped items only while the state lacks its agent's work item", () => {
+  const followPart = vi.fn<(part: FactoryStateInclude) => () => void>(() => () => {});
+  const lacking = inboxWith(snapshot({ work_items: [], sessions: [agentRow] }));
+  const view = render(<FactoryAgentTab {...props} inbox={{ ...lacking, load: { ...lacking.load, followPart } }} receipt={AGENT} />);
+  expect(followPart).toHaveBeenCalledWith('dropped');
+  view.unmount();
+  followPart.mockClear();
+  render(<FactoryAgentTab {...props} inbox={{ ...loaded, load: { ...loaded.load, followPart } }} receipt={AGENT} />);
+  expect(followPart).not.toHaveBeenCalled();
 });

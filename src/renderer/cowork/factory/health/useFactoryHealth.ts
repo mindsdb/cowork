@@ -12,8 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FactoryReadFailed, readFactoryRoute, type FactoryRead } from '../factoryRead';
 import { useFactoryAccount, type FactoryAccount } from '../account/useFactoryAccount';
 import { FACTORY_COVERAGE_PATH, parseFactoryCoverage, type FactoryCoverage } from './coverage';
-import { FACTORY_STATE_PATH, parseHealthSnapshot, type HealthSnapshot } from './snapshot';
-import { factoryStateQuery } from '../../../../shared/factory-contract';
+import { factoryStatePath, parseHealthSnapshot, type HealthSnapshot } from './snapshot';
 
 export const HEALTH_REFRESH_MS = 30_000;
 
@@ -48,7 +47,7 @@ function readCoverage(signal: AbortSignal, account: FactoryAccount): Promise<Fac
 export async function readFactoryHealth(signal: AbortSignal, account: FactoryAccount): Promise<HealthReading> {
   const [state, coverage] = await Promise.all([
     /* Each row names its work item, a dropped one too. */
-    readFactoryRoute(FACTORY_STATE_PATH + factoryStateQuery(['dropped']), signal),
+    readFactoryRoute(factoryStatePath(['dropped']), signal),
     readCoverage(signal, account),
   ]);
   if (state.kind !== 'body') throw new FactoryReadFailed('state route missing');

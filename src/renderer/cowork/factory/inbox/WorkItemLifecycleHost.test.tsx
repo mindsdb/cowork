@@ -213,6 +213,22 @@ it('drops a clean group without a dialog, groups its Undo, and reopens a single 
   expect(factoryLaunch.stop).not.toHaveBeenCalled();
 });
 
+/* A read that left the dropped items out lists no item this window dropped,
+   so the item's absence there settles the drop. A read with the dropped
+   items that lacks the item doesn't. */
+it('settles a drop once a read that left the dropped items out lacks the item', async () => {
+  const droppedRow = { ...items[0], state: 'dropped', updated_at: '2026-12-19T12:00:00Z' };
+  reply({ closed: false, dropped: true, results: [droppedRow], undo_token: 'drop-1' });
+  const view = mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Drop first' }));
+  await waitFor(() => expect(retry).toHaveBeenCalledOnce());
+  const rest = snapshot({ work_items: [items[1]] });
+  view.rerender(host(buildEntries(rest), false, 'account-a', true, rest));
+  expect(applyUpdates).not.toHaveBeenCalled();
+  view.rerender(host(buildEntries(rest), false, 'account-a', true, { ...rest, left_out: ['dropped'] }));
+  expect(applyUpdates).toHaveBeenCalledOnce();
+});
+
 it('starts no Close or Drop until the stream is live, then starts them once it is', async () => {
   reply({ closed: false, dropped: true, undo_token: 'group-1' });
   const view = render(host(latest, false, 'account-a', false));

@@ -6,10 +6,10 @@
  */
 import { authFetch } from '../../api';
 import { parseRefusalBody } from '../../lib/httpRefusal';
-import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, factoryStateQuery } from '../../../../shared/factory-contract';
+import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES } from '../../../../shared/factory-contract';
 import { FactoryReadFailed, factoryRouteUrl, readFactoryRoute } from '../factoryRead';
 import { MalformedBody, record, text } from '../health/parseHelpers';
-import { FACTORY_STATE_PATH } from '../health/snapshot';
+import { factoryStatePath } from '../health/snapshot';
 import type { WorkItem } from '../workItems';
 
 
@@ -189,7 +189,7 @@ export function parseWorkItemChoices(body: unknown): WorkItemChoice[] {
 
 /** The project's work items from GET /factory/state. */
 export async function readProjectWorkItems(projectId: string, signal: AbortSignal): Promise<WorkItemChoice[]> {
-  const state = await readFactoryRoute(FACTORY_STATE_PATH + factoryStateQuery(['dropped']), signal);
+  const state = await readFactoryRoute(factoryStatePath(['dropped']), signal);
   if (state.kind !== 'body') throw new FactoryReadFailed('state route missing');
   return parseWorkItemChoices(state.body).filter(item => item.project_id === projectId);
 }

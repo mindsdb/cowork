@@ -42,3 +42,20 @@ it('replaces held rows and forgets a missing selection when the store is restore
   view.rerender(<Window />);
   expect(within(screen.getByRole('main')).getByRole('tab', { name: /^Open/ })).toBeVisible();
 });
+
+/* A restored store's lean read leaves the dropped items out, so it can't say
+   the selected item is gone: the page stays on it until a read with the
+   dropped items lacks it too. */
+it('keeps a selection the restored lean read lacks until a read with the dropped items lacks it too', async () => {
+  const view = render(<Window />);
+  const nav = within(screen.getByRole('navigation'));
+  const main = () => within(screen.getByRole('main'));
+  await userEvent.click(nav.getByRole('button', { name: /B runs/ }));
+  const restored = snapshot({ epoch: 2, work_items: [workItem(9, { title: 'Restored item' })] });
+  supply({ ...restored, left_out: ['dropped'] });
+  view.rerender(<Window />);
+  expect(main().queryByRole('tab', { name: /^Open/ })).toBeNull();
+  supply(restored);
+  view.rerender(<Window />);
+  expect(main().getByRole('tab', { name: /^Open/ })).toBeVisible();
+});

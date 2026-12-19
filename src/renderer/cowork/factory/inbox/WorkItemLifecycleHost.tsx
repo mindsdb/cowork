@@ -185,6 +185,16 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
         advanced = true;
       }
     }
+    /* A read that left the dropped items out lists no item this window
+       dropped, so its absence there settles the drop. */
+    if (inbox.load.snapshot?.left_out.includes('dropped')) {
+      for (const [id, receipt] of waitingFor.current) {
+        if (receipt.row.state !== 'dropped' || inbox.latest.some(({ item }) => item.id === id)) continue;
+        waitingFor.current.delete(id);
+        if (receipt.move) settled.set(id, receipt.move);
+        advanced = true;
+      }
+    }
     if (settled.size) unshow(shownMoves(settled));
     if (advanced) inbox.applyUpdates();
   });

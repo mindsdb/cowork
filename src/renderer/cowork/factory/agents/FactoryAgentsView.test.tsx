@@ -199,6 +199,21 @@ const displayOptions = () => screen.getByRole('button', { name: /^Display option
 const filterBar = () => screen.getByRole('group', { name: 'Filters' });
 const clock = (at: string) => new Intl.DateTimeFormat('en', { timeStyle: 'short' }).format(Date.parse(at));
 
+/* The state as the sidecar sends it on `include`: without `dropped` no
+   dropped work item is listed. */
+function serveLeanState() {
+  const prior = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, init) => {
+    const read = new URL(String(url), 'http://localhost');
+    if (!read.pathname.endsWith('/factory/state')) return prior(url, init);
+    const included = read.searchParams.getAll('include');
+    return json({ ...state, included, work_items: state.work_items.filter(item => included.includes('dropped') || item.state !== 'dropped') });
+  });
+}
+
+/* Whether a state read asked for the dropped items. */
+const askedDropped = () => vi.mocked(authFetch).mock.calls.some(([url]) => new URL(String(url), 'http://localhost').searchParams.getAll('include').includes('dropped'));
+
 /* Renders the list and waits until its first group shows and the saved view can take a change. */
 async function loaded(firstGroup = 'Coordinator') {
   render(<Window />);
@@ -1986,4 +2001,21 @@ describe("All's quiet rows", () => {
     expect(row('e1')).not.toHaveClass('factory-agents__row--quiet');
     expect(within(row('e1')).getByRole('button', { name: /Open Terminal/ })).toBeVisible();
   });
+});
+
+/* A lean read leaves a dropped work item out, so the list asks for the
+   dropped items while one of its agents names a work item the state lacks,
+   and asks for nothing while none does. */
+it('asks the state for the dropped items only while an agent names a work item the lean read left out', async () => {
+  serveLeanState();
+  const view = render(<Window />);
+  await screen.findByRole('list', { name: 'Coordinator' });
+  expect(askedDropped()).toBe(false);
+  view.unmount();
+  Stream.instances = [];
+  const named = board().sessions.find(agent => agent.work_item_id !== null)!;
+  state = { ...board(), work_items: board().work_items.map(item => (item.id === named.work_item_id
+    ? { ...item, state: 'dropped' as const, closed_reason: 'dropped' as const } : item)) };
+  render(<Window />);
+  await waitFor(() => expect(askedDropped()).toBe(true));
 });

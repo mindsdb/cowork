@@ -1344,4 +1344,14 @@ describe("a Start's rows from its answer", () => {
     expect(withStartedRows({ ...read, as_of_seq: 12 }, [started])).toEqual({ ...read, as_of_seq: 12 });
     expect(withStartedRows({ ...read, epoch: 8 }, [started])).toEqual({ ...read, epoch: 8 });
   });
+
+  /* A started row is lean, so a read that held every repository no longer
+     does once the row joins it, and a view that follows them reads again. */
+  it('marks the repositories left out when a joined row brings none', () => {
+    expect(read.left_out).toEqual([]);
+    expect(withStartedRows(read, [started]).left_out).toEqual(['repositories']);
+    expect(withStartedRows({ ...read, left_out: ['repositories', 'dropped'] }, [started]).left_out).toEqual(['repositories', 'dropped']);
+    const full = { ...started, work_items: [{ ...started.work_items[0], repositories: [] }] };
+    expect(withStartedRows(read, [full]).left_out).toEqual([]);
+  });
 });
