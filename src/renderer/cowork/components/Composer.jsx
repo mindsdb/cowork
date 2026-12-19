@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
+import { AUDIENCE_CHOICE, projectAudienceChoice } from '../lib/orgSharing';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
 import { Spinner, Tooltip } from './ui';
@@ -122,6 +123,29 @@ function ModelsPendingPill({ unavailable, onRetry, onFocusLost }) {
         </span>
         {unavailable ? null : <Spinner className="shrink-0 text-ink-3" />}
       </button>
+    </Tooltip>
+  );
+}
+
+/* Who can see the project, beside its name under the composer (ENG-5823): a
+   lock while only its owner can, so a private question stays visibly
+   private. Nothing without the project's `access` (desktop). */
+const PRIVACY_MARK = {
+  [AUDIENCE_CHOICE.PRIVATE]: { icon: Ico.lock, key: 'composer.project.onlyYou' },
+  [AUDIENCE_CHOICE.ORG]: { icon: Ico.building, key: 'composer.project.everyone' },
+  [AUDIENCE_CHOICE.SPECIFIC]: { icon: Ico.people, key: 'composer.project.shared' },
+};
+
+export function ProjectPrivacyMark({ project }) {
+  const { t } = useTranslation('chat');
+  const mark = PRIVACY_MARK[projectAudienceChoice(project)];
+  if (!mark) return null;
+  return (
+    <Tooltip content={t(mark.key)}>
+      <span className="inline-flex text-ink-3" data-testid="composer-project-privacy" data-access={projectAudienceChoice(project)}>
+        <span aria-hidden="true" className="inline-flex">{mark.icon(12)}</span>
+        <span className="sr-only">{t(mark.key)}</span>
+      </span>
     </Tooltip>
   );
 }
@@ -1884,6 +1908,7 @@ export default function Composer({
                 <span className="meta-pill" title={t('composer.project.fixed')}>
                   {Ico.folder(14)}
                   <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
+                  <ProjectPrivacyMark project={project} />
                 </span>
                 {metaTrailing}
               </span>

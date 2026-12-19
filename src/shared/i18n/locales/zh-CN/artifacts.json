@@ -546,7 +546,7 @@
     "deleteFailed": "删除失败：{message}",
     "title": "产物",
     "subtitle": "{agent} 生成的文档、仪表板和代码。要获取页面或文档的网页链接，请打开它并选择“分享”。",
-    "duplicated": "已复制到你的“General”项目。",
+    "duplicated": "已复制到“我的工作区”。",
     "search": "搜索产物",
     "emptyTitle": "暂无产物",
     "emptyBody": "{agent} 创建的文档、仪表板或代码输出会显示在这里。",

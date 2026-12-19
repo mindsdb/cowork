@@ -24,15 +24,49 @@ function hintFor(choice, { teamIds, userIds, orgName, kind }) {
   return <AudienceHint audience={{ teamIds, userIds }} orgName={orgName} />;
 }
 
-export function AccessTag({ choice, teamIds = [], userIds = [], orgName = null, kind, testId }) {
+/**
+ * `label`, `icon` and `hint` replace the choice's own (a project's tag reads
+ * "Shared · 2" with a lock on "Only you", ENG-5823). With `onClick` the tag
+ * is a button (the project header's opens Share); `testId` then marks it.
+ * `hintOpen` / `onHintOpenChange` hold its hover open, for a hint a click
+ * also shows (the default project's: why it can't be shared).
+ */
+export function AccessTag({
+  choice, teamIds = [], userIds = [], orgName = null, kind, testId, label = null, icon = null, hint = null, onClick = null, size = 'sm',
+  hintOpen, onHintOpenChange,
+}) {
   if (!choice || !ICONS[choice]) return null;
+  const badge = (
+    <Badge
+      variant="default"
+      size={size}
+      icon={icon || ICONS[choice](12)}
+      data-testid={onClick ? undefined : testId}
+      data-access={choice}
+    >
+      {label || audienceChoiceLabel(choice, orgName)}
+    </Badge>
+  );
   return (
-    <Tooltip content={hintFor(choice, { teamIds, userIds, orgName, kind })}>
+    <Tooltip
+      content={hint ?? hintFor(choice, { teamIds, userIds, orgName, kind })}
+      open={hintOpen}
+      onOpenChange={onHintOpenChange}
+      closeOnClick={onHintOpenChange ? false : undefined}
+    >
       {/* Above a row's own click target, so the hover reaches the tag. */}
       <span className="relative z-10 inline-flex">
-        <Badge variant="default" size="sm" icon={ICONS[choice](12)} data-testid={testId} data-access={choice}>
-          {audienceChoiceLabel(choice, orgName)}
-        </Badge>
+        {onClick ? (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onClick(e); }}
+            data-testid={testId}
+            data-access={choice}
+            className="inline-flex cursor-pointer rounded-full border-0 bg-transparent p-0 text-inherit hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent [-webkit-app-region:no-drag]"
+          >
+            {badge}
+          </button>
+        ) : badge}
       </span>
     </Tooltip>
   );

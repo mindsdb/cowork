@@ -546,7 +546,7 @@
     "deleteFailed": "삭제하지 못했습니다: {message}",
     "title": "아티팩트",
     "subtitle": "{agent}이(가) 만든 문서, 대시보드, 코드입니다. 페이지나 문서의 웹 링크를 받으려면 열어서 ‘공유’를 선택하세요.",
-    "duplicated": "‘General’ 프로젝트에 복제했습니다.",
+    "duplicated": "내 워크스페이스에 복제했습니다.",
     "search": "아티팩트 검색",
     "emptyTitle": "아직 아티팩트가 없습니다",
     "emptyBody": "{agent}이(가) 만든 문서, 대시보드, 코드 결과물이 여기에 표시됩니다.",

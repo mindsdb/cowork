@@ -369,7 +369,10 @@
     "send": "Senden",
     "project": {
       "fixed": "Das Projekt ist für diese Aufgabe festgelegt",
-      "none": "Kein Projekt"
+      "none": "Kein Projekt",
+      "onlyYou": "Nur Sie können dieses Projekt sehen",
+      "everyone": "Alle in Ihrer Organisation können dieses Projekt sehen",
+      "shared": "Mit ausgewählten Personen und Teams geteilt"
     },
     "chooseHarness": "Harness wählen",
     "voiceCall": "Sprachmodus",

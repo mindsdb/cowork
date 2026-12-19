@@ -12,7 +12,7 @@ import { downloadUnavailableMessage } from '../lib/browserDownload';
 
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
-import { findDefaultProject, ownerDisplayName } from '../lib/sharedResourceAccess';
+import { findPersonalProject, ownerDisplayName } from '../lib/sharedResourceAccess';
 import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import Ico from '../components/Icons';
 import { Card } from '../components/ui/Card';
@@ -851,8 +851,9 @@ export default function ArtifactsView({
   const launchOf = (a) => (launchLiveApp && canLaunchLiveApp(a, { liveApps, states: liveAppStates })
     ? launchLiveApp
     : undefined);
-  // Where a copy made from "Shared with you" goes; boot creates it (hooks/useBootDecisions.js).
-  const generalProjectId = findDefaultProject(projects)?.id || null;
+  // Where a copy made from "Shared with you" goes: the caller's built-in
+  // project ("My workspace", ENG-5823), whatever their default is.
+  const generalProjectId = findPersonalProject(projects)?.id || null;
   // The live app whose "Share with…" dialog is open.
   const [shareTarget, setShareTarget] = useState(null);
   // By path, so the viewer always shows the current card and closes once the

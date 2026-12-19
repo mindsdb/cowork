@@ -32,7 +32,7 @@ describe('MoveToProjectModal', () => {
     expect(screen.getByText('Move 2 tasks and their work')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Metrics' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Ops' }));
-    await user.click(screen.getByRole('button', { name: 'Move to ops' }));
+    await user.click(screen.getByRole('button', { name: 'Move to Ops' }));
     expect(onConfirm).toHaveBeenCalledWith('ops', { isNew: false, moveEverything: true });
   });
 

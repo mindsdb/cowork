@@ -295,6 +295,8 @@ export function setProjectSharing(
   body: import('./lib/sharingContract').ProjectAccessPayload,
 ): Promise<any>;
 export function dismissProjectSharingNotice(projectId: string): Promise<any>;
+/** Makes the project the caller's default for new tasks (ENG-5823); answers the project. */
+export function setDefaultProject(projectId: string): Promise<any>;
 /** Answers `{ action, moved_to_project_id? }`. */
 export function removeProjectArtifact(
   projectId: string,

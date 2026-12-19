@@ -684,6 +684,58 @@ export function projectShareState(project, { teams = [], orgName = null } = {}) 
 }
 
 /**
+ * Who can see a project, as its access tag reads it (ENG-5823):
+ * `{ choice, count, label }`, where `label` is "Only you", "Everyone at
+ * ‹org›", or "Shared · N" for specific teams and people (N counts them, the
+ * org's default team left out). Someone the project was shared with isn't
+ * sent its lists, so theirs reads "Shared". Null without the project's
+ * `access` (desktop, an older server).
+ */
+export function projectAccessSummary(project, { teams = [], orgName = null } = {}) {
+  const choice = projectAudienceChoice(project, { teams });
+  if (!choice) return null;
+  if (choice === AUDIENCE_CHOICE.PRIVATE) return { choice, count: 0, label: tr('accessTag.onlyYou') };
+  if (choice === AUDIENCE_CHOICE.ORG) return { choice, count: 0, label: everyoneAtLabel(orgName) };
+  const access = readProjectAccess(project);
+  const count = withoutDefaultTeam(access.allowedTeamIds, teams).length + access.allowedUserIds.length;
+  return { choice, count, label: count ? tr('accessTag.sharedCount', { count }) : tr('accessTag.shared') };
+}
+
+/** Why the caller's default project can't be shared, said when its tag is
+    clicked: it stays private until another project is the default. */
+export const defaultStaysPrivate = () => tr('accessTag.defaultStaysPrivate');
+/** Why the caller's built-in project ("My workspace") can't be shared. */
+export const builtinStaysPrivate = () => tr('accessTag.builtinStaysPrivate');
+
+/**
+ * Whether "Use as default for new tasks" is offered on `project` (ENG-5823):
+ * only on a project the caller owns that only they can see, and not on the
+ * one that already is. The server says so in `capabilities.canSetDefault`
+ * (true on the current default too); without it, the app reads the same from
+ * `access`. The server decides again (403 not the owner, 409 shared, 400 the
+ * org's General).
+ */
+export function canMakeDefaultProject(project) {
+  if (!project || project.is_default || project.shared || project.name === 'general') return false;
+  const said = project.capabilities?.canSetDefault;
+  if (typeof said === 'boolean') return said;
+  const access = readProjectAccess(project);
+  return Boolean(access?.isOwner) && projectAudienceChoice(project) === AUDIENCE_CHOICE.PRIVATE;
+}
+
+/**
+ * Whether moving a task from `from` to `to` lets more people see it: a task
+ * in a project only its owner sees, going to one shared with others. Returns
+ * the target's access summary then (who will see it), else null.
+ */
+export function moveRevealsTo(from, to, { teams = [], orgName = null } = {}) {
+  const target = projectAccessSummary(to, { teams, orgName });
+  if (!target || target.choice === AUDIENCE_CHOICE.PRIVATE) return null;
+  const source = projectAudienceChoice(from, { teams });
+  return source === AUDIENCE_CHOICE.PRIVATE ? target : null;
+}
+
+/**
  * Whether the caller, as `project`'s owner, may remove someone else's
  * artifact from it, deleting it or giving it back (ENG-4943). Never their own
  * (that is an ordinary delete), never one whose owner nobody recorded (there

@@ -386,7 +386,14 @@
         "password": "Password protected",
         "shared": "Shared"
       },
-      "restrictedDesc": "Shared with chosen teams and people"
+      "restrictedDesc": "Shared with chosen teams and people",
+      "accessTag": {
+        "onlyYou": "Only you",
+        "shared": "Shared",
+        "sharedCount": "Shared · {count}",
+        "defaultStaysPrivate": "Your default project stays private. To share it, choose another default first.",
+        "builtinStaysPrivate": "Your built-in project is always private. To work with others, create a project and share that."
+      }
     },
     "sharedResourceAccess": {
       "otherActor": "Another member",
@@ -396,7 +403,7 @@
       "shareLabel": "Let others duplicate…",
       "everyoneLabel": "Everyone on this stack",
       "sharedWithYouLabel": "Apps you can duplicate",
-      "copyGoesToGeneral": "Your copy goes to your General project.",
+      "copyGoesToGeneral": "Your copy goes to My workspace.",
       "from": "From {owner}",
       "fromForEveryone": "From {owner} · for everyone",
       "duplicatedFrom": "Duplicated from {owner}",
@@ -1011,7 +1018,10 @@
     "moveTo": "Move to {name}",
     "move": "Move",
     "subtitleMany": "{count, plural, one {Move # task and its work} other {Move # tasks and their work}}",
-    "alreadyInMany": "These tasks are already in “{name}”."
+    "alreadyInMany": "These tasks are already in “{name}”.",
+    "revealsOrg": "Everyone at {org} will be able to see this task and its files.",
+    "revealsOrgGeneric": "Everyone in your organization will be able to see this task and its files.",
+    "revealsSpecific": "The people this project is shared with will be able to see this task and its files."
   },
   "projectsView": {
     "newProject": "New project",
@@ -1038,7 +1048,9 @@
       "delete": "Delete…",
       "generalUndeletable": "The General project can't be deleted — it's the orphan-fallback workspace.",
       "noDeletePermission": "You do not have permission to delete this project.",
-      "ariaLabel": "Project actions"
+      "ariaLabel": "Project actions",
+      "makeDefault": "Use as default for new tasks",
+      "personalUndeletable": "Your built-in private project can't be deleted."
     },
     "noRenamePermission": "You do not have permission to rename this project.",
     "renameFailed": "Rename failed: {error}",
@@ -1057,7 +1069,9 @@
       "description": "Create your first project to start grouping conversations and outputs.",
       "action": "Create your first project"
     },
-    "viewerCantRun": "You can view this project. Only its owner or an editor can start tasks here."
+    "viewerCantRun": "You can view this project. Only its owner or an editor can start tasks here.",
+    "defaultBadge": "Default",
+    "defaultBadgeHint": "New tasks start here when you don't pick a project."
   },
   "scheduleStarters": {
     "heading": "Start from an idea",
@@ -1131,10 +1145,6 @@
       "label": "Their conversations and artifacts",
       "giveBack": "Give them back to them, in their own private project",
       "delete": "Delete them with the project"
-    },
-    "notShareable": {
-      "label": "Not shareable",
-      "hint": "General is your own private space, so it can't be shared. To work with others, create a project and share that."
     }
   }
 }

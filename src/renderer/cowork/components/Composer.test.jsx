@@ -1302,3 +1302,28 @@ describe('a keyboard send while the previous send is still settling', () => {
     expect(onSend.mock.calls.map(([text]) => text)).toEqual(['first', 'second']);
   });
 });
+
+/* ENG-5823: the project chip under a project's composer says who can see it,
+   a lock while only its owner can, so a private question stays visibly
+   private. Nothing without the project's access (desktop). */
+describe('Composer — project privacy on the chip (ENG-5823)', () => {
+  const access = (over = {}) => ({ mode: 'private', is_owner: true, org_allowed: false, allowed_team_ids: [], allowed_user_ids: [], ...over });
+  it('shows a lock on a private project and says so', () => {
+    const project = { name: '_general-1', display_label: 'My workspace', access: access() };
+    renderComposer({ project, projects: [project], metaReadOnly: true });
+    const mark = screen.getByTestId('composer-project-privacy');
+    expect(mark).toHaveAttribute('data-access', 'private');
+    expect(mark).toHaveTextContent('Only you can see this project');
+  });
+
+  it('says when everyone at the org can see it', () => {
+    const project = { name: 'general', display_label: 'General', access: access({ mode: 'org', org_allowed: true, is_owner: false }) };
+    renderComposer({ project, projects: [project], metaReadOnly: true });
+    expect(screen.getByTestId('composer-project-privacy')).toHaveAttribute('data-access', 'org');
+  });
+
+  it('shows nothing without access', () => {
+    renderComposer({ metaReadOnly: true });
+    expect(screen.queryByTestId('composer-project-privacy')).toBeNull();
+  });
+});

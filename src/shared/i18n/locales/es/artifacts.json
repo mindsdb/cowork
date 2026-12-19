@@ -546,7 +546,7 @@
     "deleteFailed": "No se pudo eliminar: {message}",
     "title": "Artefactos",
     "subtitle": "Documentos, paneles y código que produce {agent}. Para obtener un enlace web de una página o documento, ábrelo y elige Compartir.",
-    "duplicated": "Se duplicó en tu proyecto General.",
+    "duplicated": "Duplicado en Mi espacio de trabajo.",
     "search": "Buscar artefactos",
     "emptyTitle": "Aún no hay artefactos",
     "emptyBody": "Cuando {agent} cree documentos, paneles o resultados de código, aparecerán aquí.",

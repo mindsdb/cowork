@@ -158,7 +158,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          recordTaskVisit,
          runScheduleNow, fetchScheduleRuns, fetchDatasources,
          renameConversation, fetchConversationTitle, deleteConversation, deleteConversationTurn, moveTaskToProject,
-         deleteProject, cancelScratchpad, cancelResponse, fetchConnector,
+         deleteProject, setDefaultProject, cancelScratchpad, cancelResponse, fetchConnector,
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
@@ -224,6 +224,7 @@ import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, runOperator } from './lib/voice/operator';
+import { findCallProject, newCallTaskProject } from './lib/voice/callProjects';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
@@ -3863,6 +3864,8 @@ function AppCore() {
     const tempId = 'tmp-connect-' + Date.now();
     const hasLiteralForm = !!(full && full.form);
     const chatBlocked = !hasLiteralForm && !mayConnectThroughChat({ orgMode, connector });
+    // With no project picked, the person's default (ENG-5823), not the org's General.
+    const connectProject = runnableSelectedProject || findDefaultProject(runnableProjects);
 
     setTasks((prev) => [{
       id: tempId,
@@ -3904,8 +3907,8 @@ function AppCore() {
               _client_only: true,
             },
           ],
-      projectName: runnableSelectedProject?.name || 'general',
-      projectPath: runnableSelectedProject?.path || null,
+      projectName: connectProject?.name || 'general',
+      projectPath: connectProject?.path || null,
       model: selectedModel?.id || null,
       reasoningEffort: selectedEffort || null,
       attachments: [],
@@ -3994,6 +3997,7 @@ function AppCore() {
     removeGoogleDriveFileReference,
   } = useGoogleDrivePicker({
     selectedProject: runnableSelectedProject,
+    defaultProjectName: findDefaultProject(runnableProjects)?.name || null,
     currentTask,
     setComposerAttachments,
     setActiveTaskId,
@@ -4011,7 +4015,7 @@ function AppCore() {
     handleAddNotionProjectPages,
     fetchNotionProjectPages,
     removeNotionProjectPage,
-  } = useNotionPagePicker({ selectedProject, setComposerAttachments });
+  } = useNotionPagePicker({ selectedProject, setComposerAttachments, defaultProjectName: findDefaultProject(runnableProjects)?.name || null });
   const { startSharePointImport, sharePointModals } = useSharePointImport({
     connections: connectors,
     projects,
@@ -5668,9 +5672,12 @@ function AppCore() {
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       return { taskId: id, finished };
     }
+    // A new task goes where the person named, else to their default project
+    // (ENG-5823): never the project on screen or the org's General by default.
+    const target = newCallTaskProject((callScreenRef.current.projects || []).filter(canRunProject), project);
     const turn = waitForTurnEnd(id);
     const sent = await handleSendFromHome(request, {
-      conversationId: id, attachments: [], disabledConnections: [], origin: 'voice', ...(project ? { project } : {}),
+      conversationId: id, attachments: [], disabledConnections: [], origin: 'voice', ...(target ? { project: target } : {}),
       ...(callComputerRef.current ? { computer: true } : {}),
     });
     if (sent === false) {
@@ -5751,10 +5758,8 @@ function AppCore() {
     if (!task) throw new Error(`There is no task with the id ${id}.`);
     return task;
   };
-  const callProject = (name) => {
-    const wanted = String(name || '').trim().toLowerCase();
-    return (callScreenRef.current.projects || []).find((p) => p.name.toLowerCase() === wanted) || null;
-  };
+  // A project the call names, by the label people see or its slug (ENG-5823).
+  const callProject = (name) => findCallProject(callScreenRef.current.projects, name);
   // Work the call gave Anton that is still running, each in its own task.
   // Work for a new task, or a task the call isn't working in, starts at once
   // beside it (ENG-4631: it used to queue behind whatever ran). More work in a
@@ -5841,9 +5846,9 @@ function AppCore() {
     },
     create_project: async ({ name }) => {
       const known = callProject(name);
-      if (known) return `The project "${known.name}" already exists.`;
+      if (known) return `The project "${projectLabel(known)}" already exists.`;
       const created = await handleCreateProject({ name: String(name).trim(), _inline: true, from: 'voice_call' });
-      return `Created the project "${created?.name || name}".`;
+      return `Created the project "${projectLabel(created) || name}".`;
     },
     move_task: async ({ task_id: taskId, project }) => {
       const task = callTask(taskId);
@@ -5853,7 +5858,7 @@ function AppCore() {
       } finally {
         await refreshAfterMove();
       }
-      return `Moved "${task.title}" to ${known ? `"${known.name}"` : `a new project, "${project}"`}.`;
+      return `Moved "${task.title}" to ${known ? `"${projectLabel(known)}"` : `a new project, "${project}"`}.`;
     },
     open_task: ({ task_id: taskId }) => {
       // A task search_tasks found can be older than the tasks loaded here.
@@ -5872,7 +5877,7 @@ function AppCore() {
       } catch {
         // The loaded tasks still answer.
       }
-      const found = findTasks({ query: text, tasks: tasksRef.current, hits });
+      const found = findTasks({ query: text, tasks: tasksRef.current, hits, projects: callScreenRef.current.projects });
       found.forEach((t) => callFoundRef.current.set(t.id, t));
       return describeFound(text, found);
     },
@@ -5881,7 +5886,7 @@ function AppCore() {
       if (!known) throw new Error(`There is no project called "${project}".`);
       setSelectedProject(known);
       setRoute('projects');
-      return `Opened the project "${known.name}".`;
+      return `Opened the project "${projectLabel(known)}".`;
     },
     task_steps: async ({ task_id: taskId }) => {
       let task = callTask(taskId);
@@ -7426,6 +7431,21 @@ function AppCore() {
     }
   };
 
+  // "Use as default for new tasks" (ENG-5823): the server swaps the default
+  // and answers the project; the list refetches so every surface (the
+  // Default tag, voice, Home) reads the new one. A refusal says the server's
+  // reason.
+  const handleMakeDefaultProject = async (project) => {
+    if (!project?.id) return;
+    try {
+      await setDefaultProject(project.id);
+      toastManager.add({ type: 'success', title: tApp('projects.defaultSet', { name: projectLabel(project) }) });
+      window.dispatchEvent(new CustomEvent('anton:projects-changed'));
+    } catch (err) {
+      toastManager.add({ type: 'danger', title: tApp('projects.defaultFailed'), description: err?.message || undefined });
+    }
+  };
+
   const handleDeleteProject = (project) => {
     if (!project?.name) return;
     if (!canUseSharedResource(project, 'canDelete')) return;
@@ -8491,6 +8511,7 @@ function AppCore() {
             onDeleteTask={handleDeleteTask}
             onMoveTaskToProject={handleOpenMoveModal}
             onDeleteProject={handleDeleteProject}
+            onMakeDefaultProject={handleMakeDefaultProject}
             deletingProjectKeys={deletingProjectKeys}
             attachments={composerAttachments}
             connectors={composerConnectors}

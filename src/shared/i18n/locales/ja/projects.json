@@ -386,7 +386,14 @@
         "password": "パスワードで保護",
         "shared": "共有中"
       },
-      "restrictedDesc": "選んだチームとユーザーと共有中"
+      "restrictedDesc": "選んだチームとユーザーと共有中",
+      "accessTag": {
+        "onlyYou": "自分のみ",
+        "shared": "共有中",
+        "sharedCount": "共有中 · {count}",
+        "defaultStaysPrivate": "デフォルトのプロジェクトは非公開のままです。共有するには、先に別のプロジェクトをデフォルトにしてください。",
+        "builtinStaysPrivate": "組み込みのプロジェクトは常に非公開です。ほかの人と作業するには、プロジェクトを作成して共有してください。"
+      }
     },
     "sharedResourceAccess": {
       "otherActor": "別のメンバー",
@@ -396,7 +403,7 @@
       "shareLabel": "他のユーザーに複製を許可…",
       "everyoneLabel": "このスタックの全員",
       "sharedWithYouLabel": "複製できるアプリ",
-      "copyGoesToGeneral": "コピーは「General」プロジェクトに保存されます。",
+      "copyGoesToGeneral": "コピーはマイワークスペースに保存されます。",
       "from": "提供元：{owner}",
       "fromForEveryone": "提供元：{owner} · 全員向け",
       "duplicatedFrom": "{owner}から複製",
@@ -1011,7 +1018,10 @@
     "moveTo": "{name}に移動",
     "move": "移動",
     "subtitleMany": "{count, plural, other {#件のタスクとその成果物を移動}}",
-    "alreadyInMany": "これらのタスクはすでに「{name}」にあります。"
+    "alreadyInMany": "これらのタスクはすでに「{name}」にあります。",
+    "revealsOrg": "{org}の全員がこのタスクとそのファイルを見られるようになります。",
+    "revealsOrgGeneric": "組織の全員がこのタスクとそのファイルを見られるようになります。",
+    "revealsSpecific": "このプロジェクトの共有相手が、このタスクとそのファイルを見られるようになります。"
   },
   "projectsView": {
     "newProject": "新規プロジェクト",
@@ -1038,7 +1048,9 @@
       "delete": "削除…",
       "generalUndeletable": "「General」プロジェクトは、所属先のない項目の受け皿となるワークスペースのため削除できません。",
       "noDeletePermission": "このプロジェクトを削除する権限がありません。",
-      "ariaLabel": "プロジェクトの操作"
+      "ariaLabel": "プロジェクトの操作",
+      "makeDefault": "新しいタスクのデフォルトにする",
+      "personalUndeletable": "組み込みの非公開プロジェクトは削除できません。"
     },
     "noRenamePermission": "このプロジェクトの名前を変更する権限がありません。",
     "renameFailed": "名前を変更できませんでした：{error}",
@@ -1057,7 +1069,9 @@
       "description": "最初のプロジェクトを作成して、会話や成果物をまとめましょう。",
       "action": "最初のプロジェクトを作成"
     },
-    "viewerCantRun": "このプロジェクトを閲覧できます。ここでタスクを開始できるのはオーナーまたは編集者だけです。"
+    "viewerCantRun": "このプロジェクトを閲覧できます。ここでタスクを開始できるのはオーナーまたは編集者だけです。",
+    "defaultBadge": "デフォルト",
+    "defaultBadgeHint": "プロジェクトを選ばない場合、新しいタスクはここで始まります。"
   },
   "scheduleStarters": {
     "heading": "アイデアから始める",
@@ -1131,10 +1145,6 @@
       "label": "その人たちの会話とアーティファクト",
       "giveBack": "本人に返す（本人の非公開プロジェクトへ）",
       "delete": "プロジェクトと一緒に削除する"
-    },
-    "notShareable": {
-      "label": "共有できません",
-      "hint": "General はあなた専用の非公開スペースのため、共有できません。他の人と作業するには、プロジェクトを作成して共有してください。"
     }
   }
 }

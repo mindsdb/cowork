@@ -369,7 +369,10 @@
     "send": "Invia",
     "project": {
       "fixed": "Il progetto è fisso per questa attività",
-      "none": "Nessun progetto"
+      "none": "Nessun progetto",
+      "onlyYou": "Solo tu puoi vedere questo progetto",
+      "everyone": "Tutti nella tua organizzazione possono vedere questo progetto",
+      "shared": "Condiviso con persone e team scelti"
     },
     "chooseHarness": "Scegli ambiente di esecuzione",
     "voiceCall": "Modalità vocale",

@@ -18,6 +18,7 @@ import { belongsToProject } from '../../lib/artifactProject';
 import SharedResourceAttribution from '../SharedResourceAttribution';
 import SharedProjectReference from './SharedProjectReference';
 import { isReservedProject } from '../../lib/sharedResourceAccess';
+import { DefaultProjectBadge } from './ProjectAccessTag';
 import i18n, { useTranslation } from '../../../lib/i18n';
 
 function tasksFor(project, tasks) {
@@ -252,6 +253,9 @@ function useProjectSlots({
     // counts, then who made it and when, in the same type.
     meta: (
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        {/* The caller's default for new tasks (ENG-5823), first on the line
+            so the title row keeps its room for the name. */}
+        {project.is_default && <span className="self-center"><DefaultProjectBadge project={project} /></span>}
         {active ? <StatusDot tone="success">{when}</StatusDot> : <span className="whitespace-nowrap">{when}</span>}
         {running > 0 && <span className="whitespace-nowrap text-accent"><span aria-hidden="true" className="text-ink-4">· </span>{t('projectCard.running', { count: running })}</span>}
         {cardStats.length > 0 && <span className="min-w-0"><span aria-hidden="true">· </span>{cardStats.map((s) => s.label).join(' · ')}</span>}
