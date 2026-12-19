@@ -438,6 +438,7 @@
       "next_agent": "Próximo agente",
       "sign_off": "Validação",
       "reaches_people": "Chega a outras pessoas",
+      "repository_add": "Repositório",
       "rule_proposal": "Regra proposta",
       "work_item_change": "Alteração no item de trabalho",
       "memory_change": "Alteração na memória",
@@ -459,12 +460,18 @@
         "organization": "Nenhum PR aberto: a organização {owner} no GitHub não permitiu a conexão com o GitHub deste projeto. Um proprietário de {owner} pode aprová-la no GitHub. Se {owner} exigir login único (SSO), você mesmo também pode autorizar o token da conexão para {owner}."
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent} pede para adicionar {name}",
+      "asksNoAgent": "Um agente pede para adicionar {name}",
+      "allow": "Permitir"
+    },
     "states": {
       "open": "Aberta",
       "sent": "Enviada",
       "answered": "Respondida",
       "answeredByAuto": "Respondida pelo Auto",
       "allowed": "Permitida uma vez por você",
+      "allowedByYou": "Permitido por você",
       "answered_in_tab": "O agente informou que prosseguiu",
       "answeredInChat": "Respondida no chat do agente",
       "withdrawn": "Retirada",

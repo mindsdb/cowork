@@ -700,7 +700,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expectTypeOf<FactoryModelMenu>().toEqualTypeOf<{ readonly harness: StartHarness; readonly models: readonly FactoryModelMenuEntry[] }>();
     expectTypeOf<FactoryModelMenuEntry>().toEqualTypeOf<{ readonly id: string; readonly efforts: readonly string[] }>();
     expect(SUGGESTION_DEPTHS).toEqual(['lean', 'thorough']);
-    expectTypeOf<keyof WorkItemSuggestion>().toEqualTypeOf<'work_kind' | 'model' | 'depth' | 'reason' | 'coordinator_name' | 'stored_at'>();
+    expectTypeOf<keyof WorkItemSuggestion>().toEqualTypeOf<'work_kind' | 'model' | 'depth' | 'reason' | 'coordinator_name' | 'stored_at' | 'repositories' | 'repositories_from'>();
     expect(FACTORY_WORK_SETTINGS_PATH).toBe('/api/v1/factory/work-settings');
     expect(WORK_ITEM_MODES).toEqual(['manual', 'auto']);
     expectTypeOf<FactoryWorkSettings>().toEqualTypeOf<{ readonly suggest_picks: boolean; readonly new_work_item_mode: 'manual' | 'auto' }>();
@@ -3338,7 +3338,7 @@ describe('the factory launch contract with the sidecar', () => {
     handoff_under_way: true,
     close_handoff: { session_id: 'plan-2', sign_off_seq: 8, next_agent: 'build', handoff_seq: 9 },
     suggestion: { work_kind: 'small_fix', model: 'claude-sonnet-5-5', depth: 'lean', reason: 'One flaky test in one fixture.',
-      coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z' },
+      coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z', repositories: ['cowork'], repositories_from: 'ticket' },
   } satisfies Required<InboxWorkItem>;
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('reads every kind of finding from the paired sidecar lifecycle result', () => {
     const work_item_id = windowWorkItem.id;

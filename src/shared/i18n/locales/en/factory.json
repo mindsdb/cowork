@@ -438,6 +438,7 @@
       "next_agent": "Next agent",
       "sign_off": "Sign-off",
       "reaches_people": "Reaches other people",
+      "repository_add": "Repository",
       "rule_proposal": "Proposed rule",
       "work_item_change": "Work item change",
       "memory_change": "Memory change",
@@ -459,12 +460,18 @@
         "organization": "No PR opened: the {owner} organization on GitHub hasn’t let this project’s GitHub connection in. An owner of {owner} can approve it on GitHub. If {owner} requires single sign-on, you can also authorize the connection’s token for {owner} yourself."
       }
     },
+    "repositoryAdd": {
+      "asks": "{agent} asks to add {name}",
+      "asksNoAgent": "An agent asks to add {name}",
+      "allow": "Allow"
+    },
     "states": {
       "open": "Open",
       "sent": "Sent",
       "answered": "Answered",
       "answeredByAuto": "Answered by Auto",
       "allowed": "Allowed once by you",
+      "allowedByYou": "Allowed by you",
       "answered_in_tab": "Agent reports it moved on",
       "answeredInChat": "Answered in the agent’s chat",
       "withdrawn": "Withdrawn",

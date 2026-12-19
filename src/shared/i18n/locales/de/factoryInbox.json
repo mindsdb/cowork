@@ -493,7 +493,7 @@
       "none": "Noch keine Schritte.",
       "done": "Fertig",
       "notStarted": "Nicht begonnen",
-      "waitsOnYou": "wartet auf Sie",
+      "waitsOnYou": "Wartet auf Sie",
       "waitsOnYouStep": "{step} · wartet auf Sie",
       "current": "Läuft"
     },
@@ -544,6 +544,7 @@
         "permission": "{agent} bittet um Ihre Erlaubnis",
         "reachesPeople": "{agent} fragt, bevor er Personen kontaktiert",
         "draftPr": "{agent} möchte {head} pushen und auf {repo} einen PR-Entwurf öffnen",
+        "repositoryAdd": "{agent} möchte {name} hinzufügen",
         "sessionClose": "{agent} bittet darum, zu enden",
         "other": "{agent} fragt Sie"
       }
@@ -614,7 +615,22 @@
       "failed": "„Planung“ konnte nicht starten. Versuchen Sie es erneut.",
       "kindChanged": "Die Art der Arbeit wurde zu {kind} geändert, daher wurde nichts gestartet. Prüfen Sie die Auswahl und klicken Sie dann auf „Arbeit starten“.",
       "kindCleared": "Die Art der Arbeit wurde entfernt, daher wurde nichts gestartet. Prüfen Sie die Auswahl und klicken Sie dann auf „Arbeit starten“.",
-      "noReopen": "Die Karte wurde für die neue Art der Arbeit nicht erneut geöffnet, daher wurde nichts gestartet. Versuchen Sie es erneut."
+      "noReopen": "Die Karte wurde für die neue Art der Arbeit nicht erneut geöffnet, daher wurde nichts gestartet. Versuchen Sie es erneut.",
+      "repositories": {
+        "label": "Repositorys",
+        "chips": "Repositorys für dieses Arbeitselement",
+        "remove": "{name} entfernen",
+        "add": "Hinzufügen",
+        "others": "Die anderen Repositorys des Projekts",
+        "search": "Repositorys durchsuchen…",
+        "more": "{count, plural, one {+ # weiteres Repository} other {+ # weitere Repositorys}}",
+        "count": "{count} von {total}",
+        "picked": "{count} von {total} · von der Koordination gewählt {from, select, ticket {aus dem Ticket} start_text {aus Ihrem Start-Text} other {aus dem Kontext des Projekts}}",
+        "mixed": "{count} von {total} · {picked} von der Koordination gewählt {from, select, ticket {aus dem Ticket} start_text {aus Ihrem Start-Text} other {aus dem Kontext des Projekts}}, {yours} von Ihnen",
+        "fixed": "{agent} bereitet die Ordner dieser Repositorys bereits vor, daher können sie jetzt nicht mehr geändert werden.",
+        "failed": "Cowork konnte die Repositorys nicht speichern. Versuchen Sie es erneut.",
+        "noReopen": "Die Karte wurde mit den neuen Repositorys nicht erneut geöffnet, daher wurde nichts gestartet. Versuchen Sie es erneut."
+      }
     },
     "planLine": {
       "approved": "{agent} hat Ihre Genehmigung seines Plans noch nicht erhalten.",

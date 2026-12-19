@@ -50,12 +50,19 @@ import { readStartPrefill } from '../start/startRequest';
 import { resetFactoryVersionStoreForTests } from '../useFactoryVersion';
 import { resetRememberedAskFirstForTests } from '../start/rememberedAskFirst';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
-import { patchWorkItem } from '../workItems';
+import { patchWorkItem, WorkItemPatchError, type WorkItemRepository } from '../workItems';
 import { ask } from './inboxFixtures';
 import type { FactoryAsk } from '../asks/types';
-import { isPreparedStart, REOPEN_WAIT_MS } from './PreparedStartCard';
+import { isPreparedStart } from './PreparedStartCard';
+import { REOPEN_WAIT_MS } from './startCardReopen';
+import { forgetProjectRepositoriesForTests } from './useProjectRepositories';
 
 const WORK_ITEM = '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c';
+/* The sidecar's reason for the reopen a change of repositories makes, as
+   the window reads it. */
+const REPOSITORIES_CHANGED = 'repositories_changed' as string as FactoryAsk['launch_failure_reason'];
+/* The work item's repository: the Project's one, checked out at /work/auth. */
+const REPOSITORIES: WorkItemRepository[] = [{ resource_id: 'r1', repo: 'mindsdb/auth', base_branch: 'main', branch_created_at: null, tier_key: null }];
 const row = (model: string, effort: string, ultracode = false): ResolvedStartPrefill => ({
   prefill: { harness: 'claude_code', launch_mode: 'own_login', model, effort, ultracode, mode: 'manual' }, prefill_source: 'kind_of_work_table',
 });
@@ -91,7 +98,7 @@ function firstStart(kind: WorkKind | null, fields: Partial<FactoryAsk> = {}): Fa
 const answer = vi.fn();
 function show(kind: WorkKind | null, held: WorkItemSuggestion | null, asks = [firstStart(kind)], modelMeta?: StartCatalog['modelMeta']) {
   return render(<WorkItemStartAsks asks={asks} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS} modelMeta={modelMeta}
-    workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: kind, suggestion: held }} live />);
+    workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: kind, suggestion: held }} live />);
 }
 const card = () => screen.getByRole('region', { name: 'Plan' });
 const startButton = () => within(card()).getByRole('button', { name: /^Start (work|anyway)$/ });
@@ -105,6 +112,7 @@ const line = () => within(card()).queryByText('Coordinator suggests these picks'
 
 beforeEach(() => {
   resetFactoryVersionStoreForTests();
+  forgetProjectRepositoriesForTests();
   forgetSpawnChecks();
   openSettings.mockReset();
   openLibrary.mockReset();
@@ -199,7 +207,7 @@ describe('Start work’s card on a prepared work item', () => {
      item the card waits on you, as the row it stands in for would say. */
   it('ends its head with "Waits on you" beside Start in an Auto work item, and shows no tag in a Manual one', async () => {
     const page = (mode: WorkItemMode) => <WorkItemStartAsks asks={[firstStart('small_fix')]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM}
-      projectId="p1" models={MODELS} workItemMode={mode} workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: 'small_fix', suggestion: null }} live />;
+      projectId="p1" models={MODELS} workItemMode={mode} workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: 'small_fix', suggestion: null }} live />;
     const view = render(page('auto'));
     await waitFor(() => expect(effort()).toHaveTextContent(/^Medium$/));
     const tag = within(card()).getByText('Waits on you');
@@ -424,7 +432,7 @@ describe('Start work’s card on a prepared work item', () => {
     expect(answer).not.toHaveBeenCalled();
     const reopened = firstStart('small_fix', { opened_seq: 13, launch_failure_reason: 'work_kind_changed' });
     view.rerender(<WorkItemStartAsks asks={[reopened]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
-      workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: 'small_fix', suggestion: suggestion() }} live />);
+      workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: 'small_fix', suggestion: suggestion() }} live />);
     await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('start-1', { decision: 'start', opened_seq: 13, memory_level: null,
       pick: { model: 'claude-sonnet-5-5', effort: 'low', ultracode: false, ask_first: true } }, checked));
     /* The reopened ask is still the card, never a row beside it. */
@@ -437,7 +445,7 @@ describe('Start work’s card on a prepared work item', () => {
      The card, its picks and its Start stay through that. */
   describe('while the kind its Start saved closes and reopens the ask', () => {
     const page = (asks: FactoryAsk[], kind: WorkKind | null) => <WorkItemStartAsks asks={asks} answer={answer} storeKey="store-a"
-      workItemId={WORK_ITEM} projectId="p1" models={MODELS} workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: kind, suggestion: suggestion() }} live />;
+      workItemId={WORK_ITEM} projectId="p1" models={MODELS} workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: kind, suggestion: suggestion() }} live />;
     const closed = (fields: Partial<FactoryAsk> = {}) => firstStart(null, { state: 'withdrawn', withdrawal_reason: 'work_kind_changed', ...fields });
 
     it.each([
@@ -550,7 +558,7 @@ describe('Start work’s card on a prepared work item', () => {
     const notification = target && { ...target, workItemId: WORK_ITEM, projectId: 'p1' } as never;
     const page = (asks: FactoryAsk[], kind: WorkKind | null, held: WorkItemSuggestion) => <WorkItemStartAsks asks={asks} answer={answer} storeKey="store-a"
       workItemId={WORK_ITEM} projectId="p1" models={MODELS} notification={notification}
-      workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: kind, suggestion: held }} live />;
+      workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: kind, suggestion: held }} live />;
     const reopenedOn = (kind: WorkKind) => {
       const opening = firstStart(kind, { opened_seq: 13, launch_failure_reason: 'work_kind_changed' });
       return { ...opening, proposal: { ...opening.proposal!, flow_agent: kind === 'pr_review' ? 'pr_review' as const : 'start_work' as const } };
@@ -592,7 +600,7 @@ describe('Start work’s card on a prepared work item', () => {
     try {
       render(<WorkItemStartAsks asks={[firstStart('small_fix')]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
         notification={{ kind: 'work-item', askId: 'start-1', openedSeq: 12, workItemId: WORK_ITEM, projectId: 'p1' } as never}
-        workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: 'small_fix', suggestion: null }} live />);
+        workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: 'small_fix', suggestion: null }} live />);
       await waitFor(() => expect(scroll.mock.contexts).toContain(card()));
     } finally {
       Element.prototype.scrollIntoView = before;
@@ -615,7 +623,7 @@ describe('Start work’s card on a prepared work item', () => {
     expect(answer).not.toHaveBeenCalled();
     view.rerender(<WorkItemStartAsks asks={[firstStart(null, { opened_seq: 13, launch_failure_reason: 'work_kind_changed' })]} answer={answer}
       storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
-      workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: null, suggestion: null }} live />);
+      workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: null, suggestion: null }} live />);
     await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('start-1', { decision: 'start', opened_seq: 13, memory_level: null,
       pick: { model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, ask_first: true } }, checked));
   });
@@ -641,7 +649,7 @@ describe('Start work’s card on a prepared work item', () => {
       proposal: { flow_agent: 'start_work', work_kind: 'small_fix', harness: 'codex_tab', launch_mode: null, model: null, effort: null,
         ultracode: false, start_line: 'Start work on the work item.', proposed_by_session_id: null, proposed_by_name: null } });
     view.rerender(<WorkItemStartAsks asks={[reopened]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
-      workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: 'small_fix', suggestion: null }} live />);
+      workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: 'small_fix', suggestion: null }} live />);
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull());
     const details = await openDetails();
     checksTab();
@@ -688,7 +696,7 @@ describe('Start work’s card on a prepared work item', () => {
     const view = show(null, suggestion());
     await waitFor(() => expect(effort()).toHaveTextContent(/^LowSuggested$/));
     view.rerender(<WorkItemStartAsks asks={[firstStart(null)]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
-      workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: null, suggestion: suggestion() }} live />);
+      workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: null, suggestion: suggestion() }} live />);
     view.unmount();
     show(null, suggestion());
     await act(async () => { await Promise.resolve(); });
@@ -706,8 +714,178 @@ describe('Start work’s card on a prepared work item', () => {
     ['an answered ask', { state: 'answered' as const }, false],
     ['the Start box’s own open first start', {}, true],
     ['the first start reopened on a new kind', { launch_failure_reason: 'work_kind_changed' as const }, true],
+    ['the first start reopened with new repositories', { launch_failure_reason: REPOSITORIES_CHANGED }, true],
   ])('takes %s as a prepared Start: %s', (_label, fields, prepared) => {
     expect(isPreparedStart(firstStart(null, fields))).toBe(prepared);
+  });
+});
+
+/* The Repositories row: each change saves at once and reopens the ask with
+   the new repositories, which the card and a Start clicked meanwhile wait
+   for. */
+describe('the Repositories row on Start work’s card', () => {
+  const resource = (id: string, name: string) => ({
+    kind: 'repository', id, name, repository: `mindsdb/${name}`, local_path: `/work/${name}`, commands: [], checkout_strategy: 'worktree',
+  });
+  const COWORK: WorkItemRepository = { resource_id: 'r2', repo: 'mindsdb/cowork', base_branch: 'main', branch_created_at: null, tier_key: null };
+  const TWO = [...REPOSITORIES, COWORK];
+  const NOTIFIED = { kind: 'work-item', askId: 'start-1', openedSeq: 12, workItemId: WORK_ITEM, projectId: 'p1' } as never;
+  const page = (asks: FactoryAsk[], repositories: WorkItemRepository[], notification?: never) => <WorkItemStartAsks asks={asks} answer={answer}
+    storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS} notification={notification}
+    workItem={{ id: WORK_ITEM, project_id: 'p1', repositories, work_kind: 'small_fix', suggestion: null }} live />;
+  /* The first start, its proposal naming `ids`. */
+  const opening = (ids: readonly string[], fields: Partial<FactoryAsk> = {}): FactoryAsk => {
+    const base = firstStart('small_fix', fields);
+    return { ...base, proposal: { ...base.proposal!, repositories: ids.map(id => ({ resource_id: id, base_branch: 'main' })) } };
+  };
+  const reopenedWith = (ids: readonly string[], seq = 13) => opening(ids, { opened_seq: seq, launch_failure_reason: REPOSITORIES_CHANGED });
+  const closed = (ids: readonly string[]) => opening(ids, { state: 'withdrawn', withdrawal_reason: 'repositories_changed' });
+  const addButton = () => within(card()).getByRole('button', { name: 'Add' });
+  const list = () => screen.getByRole('dialog', { name: 'The project’s other repositories' });
+  const fixed = () => new WorkItemPatchError(409, 'repositories_fixed', { error: 'repositories_fixed' }, 'repositories_fixed');
+  /* Start reads the skill preview again before its go, so its go waits on
+     the change only once that read answered. */
+  async function startAndWait() {
+    const reads = previewKinds.length;
+    await userEvent.click(startButton());
+    await waitFor(() => expect(previewKinds.length).toBeGreaterThan(reads));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  }
+
+  beforeEach(() => {
+    fetchProject.mockResolvedValue({ resources: [resource('r1', 'auth'), resource('r2', 'cowork'), resource('r3', 'anton')] });
+    vi.mocked(patchWorkItem).mockResolvedValue({} as never);
+  });
+
+  it('turns Start off and says so once no repository is left', async () => {
+    render(page([opening(['r1'])], REPOSITORIES));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await waitFor(() => expect(addButton()).toBeEnabled());
+    expect(within(card()).queryByRole('note')).toBeNull();
+    await userEvent.click(within(card()).getByRole('button', { name: 'Remove auth' }));
+    await waitFor(() => expect(startButton()).toBeDisabled());
+    expect(within(card()).getByRole('note')).toHaveTextContent('Select a repository for this work item first.');
+  });
+
+  it('leaves Start on with no repository in a Project that offers none', async () => {
+    fetchProject.mockResolvedValue({ resources: [{ ...resource('r1', 'scratch'), repository: null }] });
+    render(page([opening([])], []));
+    await waitFor(() => expect(fetchProject).toHaveBeenCalled());
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    expect(within(card()).queryByRole('note')).toBeNull();
+  });
+
+  it('sends a Start clicked while a change saves to the ask the change reopened', async () => {
+    const view = render(page([opening(['r1', 'r2'])], TWO));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(within(card()).getByRole('button', { name: 'Remove cowork' }));
+    await waitFor(() => expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM, { repositories: [{ resource_id: 'r1', base_branch: 'main' }] }));
+    await userEvent.click(startButton());
+    const shown = card();
+    view.rerender(page([closed(['r1', 'r2'])], TWO));
+    expect(card()).toBe(shown);
+    expect(answer).not.toHaveBeenCalled();
+    view.rerender(page([reopenedWith(['r1'])], REPOSITORIES));
+    await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('start-1', expect.objectContaining({ decision: 'start', opened_seq: 13 }), checked));
+    expect(card()).toBe(shown);
+  });
+
+  it('waits for the reopen of the last of two changes, not the first', async () => {
+    const view = render(page([opening(['r1', 'r2'])], TWO));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await waitFor(() => expect(addButton()).toBeEnabled());
+    await userEvent.click(within(card()).getByRole('button', { name: 'Remove cowork' }));
+    await userEvent.click(addButton());
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('checkbox', { name: 'anton' }));
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(patchWorkItem).toHaveBeenCalledTimes(2));
+    expect(patchWorkItem).toHaveBeenLastCalledWith(WORK_ITEM, { repositories: [{ resource_id: 'r1', base_branch: 'main' }, { resource_id: 'r3', base_branch: null }] });
+    await userEvent.click(startButton());
+    view.rerender(page([reopenedWith(['r1'])], REPOSITORIES));
+    await act(async () => {});
+    expect(answer).not.toHaveBeenCalled();
+    view.rerender(page([reopenedWith(['r1', 'r3'], 14)], REPOSITORIES));
+    await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('start-1', expect.objectContaining({ opened_seq: 14 }), checked));
+  });
+
+  it.each([['directly', undefined], ['from its notification', NOTIFIED]] as const)(
+    'keeps + Add’s list open, with the chip it checked, through the ask’s close and reopen, on a page opened %s', async (_entry, notification) => {
+      const view = render(page([opening(['r1'])], REPOSITORIES, notification));
+      await waitFor(() => expect(addButton()).toBeEnabled());
+      await userEvent.click(addButton());
+      const open = await screen.findByRole('dialog', { name: 'The project’s other repositories' });
+      await userEvent.click(within(open).getByRole('checkbox', { name: 'cowork' }));
+      await waitFor(() => expect(patchWorkItem).toHaveBeenCalledOnce());
+      const shown = card();
+      view.rerender(page([closed(['r1'])], REPOSITORIES, notification));
+      view.rerender(page([reopenedWith(['r1', 'r2'])], TWO, notification));
+      expect(card()).toBe(shown);
+      expect(list()).toBe(open);
+      expect(within(list()).getByRole('checkbox', { name: 'cowork' })).toHaveAttribute('aria-checked', 'true');
+      expect(within(card()).getByRole('button', { name: 'Remove cowork' })).toBeVisible();
+      await userEvent.click(within(list()).getByRole('checkbox', { name: 'anton' }));
+      await waitFor(() => expect(patchWorkItem).toHaveBeenLastCalledWith(WORK_ITEM, { repositories: [
+        { resource_id: 'r1', base_branch: 'main' }, { resource_id: 'r2', base_branch: null }, { resource_id: 'r3', base_branch: null },
+      ] }));
+    });
+
+  it('puts the work item’s repositories back and says why when the sidecar refuses the change', async () => {
+    vi.mocked(patchWorkItem).mockRejectedValue(fixed());
+    render(page([opening(['r1', 'r2'])], TWO));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(within(card()).getByRole('button', { name: 'Remove cowork' }));
+    expect(await within(card()).findByRole('alert')).toHaveTextContent('Plan is already preparing the folders of these repositories, so they can’t change now.');
+    expect(within(card()).getByRole('button', { name: 'Remove cowork' })).toBeVisible();
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it('shows a refusal once, as the Start’s, when a Start waits on the refused change', async () => {
+    let refuse: (cause: unknown) => void = () => {};
+    vi.mocked(patchWorkItem).mockImplementation(() => new Promise((_resolve, reject) => { refuse = reject; }));
+    render(page([opening(['r1', 'r2'])], TWO));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(within(card()).getByRole('button', { name: 'Remove cowork' }));
+    await waitFor(() => expect(patchWorkItem).toHaveBeenCalled());
+    await startAndWait();
+    await act(async () => { refuse(fixed()); });
+    await waitFor(() => expect(within(card()).getAllByRole('alert')).toHaveLength(1));
+    expect(within(card()).getByRole('alert')).toHaveTextContent('Plan is already preparing the folders of these repositories, so they can’t change now.');
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it('shows no refusal of a change a later change replaced', async () => {
+    const answers: { resolve: () => void; reject: (cause: unknown) => void }[] = [];
+    vi.mocked(patchWorkItem).mockImplementation(() => new Promise((resolve, reject) => { answers.push({ resolve: () => resolve({} as never), reject }); }));
+    render(page([opening(['r1', 'r2'])], TWO));
+    await waitFor(() => expect(addButton()).toBeEnabled());
+    await userEvent.click(within(card()).getByRole('button', { name: 'Remove cowork' }));
+    await userEvent.click(addButton());
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('checkbox', { name: 'anton' }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () => { answers[0].reject(fixed()); });
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => { answers[1].resolve(); });
+    expect(within(card()).queryByRole('alert')).toBeNull();
+    expect(within(card()).getByRole('button', { name: 'Remove anton' })).toBeVisible();
+    expect(within(card()).queryByRole('button', { name: 'Remove cowork' })).toBeNull();
+  });
+
+  it('ends a Start whose ask doesn’t reopen once the change saved, and says so', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(page([opening(['r1', 'r2'])], TWO));
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(within(card()).getByRole('button', { name: 'Remove cowork' }));
+      await waitFor(() => expect(patchWorkItem).toHaveBeenCalled());
+      await startAndWait();
+      await act(async () => { await vi.advanceTimersByTimeAsync(REOPEN_WAIT_MS); });
+      expect(await within(card()).findByRole('alert'))
+        .toHaveTextContent('The card didn’t reopen with the new repositories, so nothing started. Try again.');
+      expect(answer).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -722,7 +900,7 @@ describe('the Start box’s own picks on Start work’s card', () => {
     const opening = firstStart(kind, fields);
     const ask = { ...opening, proposal: { ...opening.proposal!, ...picks, ...(own_picks && { own_picks }) } as FactoryAsk['proposal'] };
     return <WorkItemStartAsks asks={[ask]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
-      modelMeta={modelMeta} workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: kind, suggestion: held }} live />;
+      modelMeta={modelMeta} workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: kind, suggestion: held }} live />;
   }
   beforeEach(() => {
     vi.mocked(readStartPrefill).mockImplementation(async (_project, kind, _signal, harness) => harness === 'codex_tab' ? codexRow() : ROWS[kind ?? 'none']);
@@ -846,7 +1024,7 @@ describe('a second pick on Start work’s card', () => {
     host.supportsEngine.mockReturnValue(true);
     engineModels.items = hub.map(({ id }) => id);
     render(<WorkItemStartAsks asks={[firstStart('small_fix')]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1"
-      models={hub} modelMeta={meta} workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: 'small_fix', suggestion: null }} live />);
+      models={hub} modelMeta={meta} workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: 'small_fix', suggestion: null }} live />);
     await waitFor(() => expect(model()).toHaveTextContent('Sonnet 5.5'));
   }
   async function pickHarness(name: string) {
