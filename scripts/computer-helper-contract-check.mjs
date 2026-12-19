@@ -235,7 +235,8 @@ async function main() {
     const bad = await helper.request('observe', { window: true, frame: false });
     check('observe {window:true, frame:false} is refused', bad.ok === false && bad.error === 'bad_request', JSON.stringify(bad));
 
-    const chord = await helper.request('act', { commands: [{ op: 'press', keys: ['ctrl', 'alt', 'delete'] }, { op: 'wait', ms: 0 }] });
+    // The contract's `delete` is Backspace, as on a Mac; Ctrl+Alt+Del is `forwarddelete`.
+    const chord = await helper.request('act', { commands: [{ op: 'press', keys: ['ctrl', 'alt', 'forwarddelete'] }, { op: 'wait', ms: 0 }] });
     const c = chord.result?.results ?? [];
     const actKeys = Object.keys(fixture('act-response.json')).sort().join(',');
     check('act answer has the keys of act-response.json', chord.ok === true && Object.keys(chord.result ?? {}).sort().join(',') === actKeys,
