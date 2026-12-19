@@ -87,22 +87,41 @@ export function confirmAnswer(utterance) {
 }
 
 // Sounds the transcription marks rather than words ("[tongue click]", "(noise)",
-// "*cough*", a cut-off "[tongue click"), and fillers that answer nothing.
+// "*cough*", a cut-off "[tongue click").
 const NON_SPEECH = /\[[^\]]*(?:\]|$)|\([^)]*(?:\)|$)|\*[^*]*(?:\*|$)|<[^>]*(?:>|$)/g;
-const FILLERS = new Set(['um', 'uh', 'uhm', 'umm', 'hmm', 'hm', 'mm', 'mhm', 'ah', 'oh', 'er', 'erm', 'eh']);
+// Words that answer nothing on their own: fillers, yes and no, and vague
+// pointers ("window", "that one", "there") with nothing to point at.
+const EMPTY_WORDS = new Set([
+  'um', 'uh', 'uhm', 'umm', 'hmm', 'hm', 'mm', 'mhm', 'ah', 'oh', 'er', 'erm', 'eh',
+  'yes', 'yeah', 'yea', 'yep', 'yup', 'sure', 'ok', 'okay', 'right', 'no', 'nope', 'nah', 'not',
+  'but', 'and', 'so', 'or', 'well', 'like', 'just', 'maybe', 'then', 'now', 'please', 'thanks', 'anton',
+  'the', 'a', 'an', 'it', 'this', 'that', 'these', 'those', 'here', 'there', 'one', 'thing', 'stuff',
+  'window', 'screen', 'app', 'page', 'i', 'you', 'is', 'it\'s', 'its',
+]);
 export const MIN_HELP_CHARS = 4;
+const bare = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 /**
  * The person's help for a stuck task, as words worth adding to its objective,
- * or '' when it isn't help: noise the transcription marked ("[tongue click]"),
- * fillers ("um"), or too little to be an answer.
+ * or '' when it isn't help. Help carries content: two words that say
+ * something, or one that names something in the window (`names`, its
+ * controls: "mindshub_daily_stats"). Never noise the transcription marked,
+ * fillers, a yes or a no, or a vague word alone ("Yeah", "window", "No, but").
  */
-export function helpAnswer(utterance) {
+export function helpAnswer(utterance, { names = [] } = {}) {
   const words = String(utterance || '').replace(NON_SPEECH, ' ').replace(/\s+/g, ' ').trim();
-  const real = words.toLowerCase().split(/[^\p{L}\p{N}']+/u).filter((w) => w && !FILLERS.has(w));
-  if (!real.length || real.join('').length < MIN_HELP_CHARS) return '';
+  const content = words.toLowerCase().split(/[^\p{L}\p{N}'_-]+/u).filter((w) => w && !EMPTY_WORDS.has(w));
+  if (!content.length || content.join('').length < MIN_HELP_CHARS) return '';
+  if (content.length === 1) {
+    const one = bare(content[0]);
+    const named = one.length >= 3 && names.some((name) => bare(name).includes(one));
+    if (!named) return '';
+  }
   return words.slice(0, 500);
 }
+
+/** Whether what was said is a plain no to the question (and nothing more): it ends the wait. */
+export const saysNo = (utterance) => confirmAnswer(String(utterance || '').replace(NON_SPEECH, ' ').trim()) === false;
 
 // Giving up when asked for help ("stop", "never mind").
 const GIVE_UP = /^(?:no,?\s+)?(?:stop|cancel|never ?mind|forget (?:it|about it)|leave it)\b/i;
@@ -121,12 +140,13 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
   if (!said || !isActive(task)) return { tool: null };
   if (task.get().status === 'waiting_help') {
     // Stuck, it asked where to go: the answer joins the objective as said, and it goes on.
-    if (GIVE_UP.test(said)) {
-      task.stop(undefined, { heard: true });
+    // "Stop", or a plain "no" to "can you point me to it?": the wait ends, and the task with it.
+    if (GIVE_UP.test(said) || saysNo(said)) {
+      task.stop(saysNo(said) ? 'Stopped: you said no.' : undefined, { heard: true });
       return { tool: 'stop_task', p: 1, rewritten: null };
     }
-    // Only real words for it: noise or a filler leaves the question waiting.
-    const help = helpAnswer(said);
+    // Only help with content: noise, a filler, a yes, or a vague word alone leaves the question waiting.
+    const help = helpAnswer(said, { names: task.seen?.() || [] });
     if (!help) {
       log?.({ intent: 'help_ignored', local: true });
       return { tool: null };

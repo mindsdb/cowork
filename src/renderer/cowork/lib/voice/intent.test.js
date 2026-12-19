@@ -142,7 +142,39 @@ describe("the person's help for a stuck task (owner retest)", () => {
     }
     expect(helpAnswer('it is under Channels, near the bottom')).toBe('it is under Channels, near the bottom');
     expect(helpAnswer('[noise] try the quick switcher')).toBe('try the quick switcher');
-    expect(helpAnswer('Sales')).toBe('Sales');
+    // One word is help only when it names something in the window.
+    expect(helpAnswer('Sales')).toBe('');
+    expect(helpAnswer('Sales', { names: ['Sales', 'General'] })).toBe('Sales');
+  });
+
+  it('rejects what the owner retest heard as help: "Yeah", "window", "No, but"', () => {
+    const names = ['mindshub_daily_stats', 'monitoring-prod', 'Search'];
+    for (const said of ['Yeah', 'window', 'No, but', 'yes', 'okay then', 'that one', 'the window', 'um, no']) {
+      expect(helpAnswer(said, { names })).toBe('');
+    }
+    expect(helpAnswer('daily stats', { names })).toBe('daily stats');
+    expect(helpAnswer('stats', { names })).toBe('stats');
+    expect(helpAnswer('use the search box', { names })).toBe('use the search box');
+  });
+
+  it('a plain no ends the wait: the task stops, nothing is appended', async () => {
+    const t = createTaskState({ text: 'open the Daily Stats channel', app: 'Slack' });
+    void t.waitForHelp("I can't get to it. Can you point me to it?");
+    const decide = vi.fn();
+    expect(await routeIntent({ utterance: 'No.', task: t }, { decide })).toMatchObject({ tool: 'stop_task' });
+    expect(t.get()).toMatchObject({ status: 'stopped', objective: { text: 'open the Daily Stats channel' } });
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it('a one-word answer naming a control in the window is help', async () => {
+    const t = createTaskState({ text: 'open the Daily Stats channel', app: 'Slack' });
+    t.setSeen(['mindshub_daily_stats', 'Search']);
+    void t.waitForHelp("I can't get to it. Can you point me to it?");
+    await routeIntent({ utterance: 'Yeah', task: t }, { decide: vi.fn() });
+    expect(t.get().status).toBe('waiting_help');
+    await routeIntent({ utterance: 'mindshub_daily_stats', task: t }, { decide: vi.fn() });
+    expect(t.get().status).toBe('running');
+    expect(t.get().objective.text).toContain("(The person's help: mindshub_daily_stats)");
   });
 
   it('noise while it waits leaves the question waiting; real words go on', async () => {

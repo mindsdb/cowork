@@ -14,7 +14,7 @@
 
 import { compactState, createTaskState } from './taskState';
 import { runComputerTask } from './computerNav';
-import { helpAnswer, isActive, routeIntent } from './intent';
+import { helpAnswer, isActive, routeIntent, saysNo } from './intent';
 import { createNarrator } from './narrator';
 
 // What a person calls this app (main's computer-actions.ts isOwnApp knows the running app's own names too).
@@ -151,7 +151,11 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // Stuck and asking where to go: this is the answer, and the task goes on.
       if (task?.get().status === 'waiting_help' && String(goal || '').trim()) {
         // Noise handed back as words is no answer: the question keeps waiting.
-        const help = helpAnswer(goal);
+        if (saysNo(goal)) {
+          task.stop('Stopped: you said no.', { heard: true });
+          return 'Stopped, as they said no.';
+        }
+        const help = helpAnswer(goal, { names: task.seen?.() || [] });
         if (!help) return 'That was no answer to the question; say nothing more.';
         task.setObjective({ text: `(The person's help: ${help})`, append: true });
         return 'Going on with that.';

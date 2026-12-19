@@ -55,6 +55,7 @@
 import { ASK_BEFORE_DEFAULTS, asksBefore } from '../../../../shared/voice-risky-actions';
 import { FINISHED, compactState } from './taskState';
 import { stuckQuestion, stuckReason } from './stuck';
+import { arrived, jumpFor, switcherField } from './quickSwitch';
 
 export const MAX_STEPS = 15;
 export const MAX_NONE = 2;
@@ -190,6 +191,14 @@ export function stepState(state, observe, plan = null) {
 const elementsOnly = (observe) => ({ ...observe, frame: observe?.frame ? { ...observe.frame, jpeg_b64: null } : null });
 
 const itemsOf = (observe) => observe?.elements?.items || [];
+// The quick switcher's waits: for it to open, for its list to follow the name, for the place to show.
+export const JUMP_OPEN_MS = 600;
+export const JUMP_TYPE_MS = 800;
+export const JUMP_ARRIVE_MS = 900;
+// How often each of those is read again before giving up.
+export const JUMP_TRIES = 3;
+/** How an act ran, per command (the helper's `via`: ax-press, hid-events, ax-insert…), or null. */
+const ranOf = (done) => (Array.isArray(done?.results) ? done.results.map((r) => r?.via || (r?.ok ? 'ok' : r?.error || 'failed')) : null);
 /** The table item a step's target ("c12") names: the table's own n. */
 export const itemFor = (items, target) => {
   const n = /^c(\d+)$/.exec(String(target || ''))?.[1];
@@ -258,6 +267,9 @@ export async function runComputerTask(task, {
 }) {
   let unsure = 0;
   let opened = false;
+  // The quick switcher's jump, tried once per task; and what the last act ran (the helper's `via`), for the record.
+  let jumpTried = false;
+  let lastRan = null;
   // The app the objective names, resolved once to an installed one: its bundle id to read it by, its name to say.
   const resolved = new Map();
   const targetOf = async (app) => {
@@ -328,6 +340,54 @@ export async function runComputerTask(task, {
     return true;
   }
 
+  /* The switcher's jump: key, name, Return, then the window's title says whether it got there.
+     Each act brings the app to the front first (the helper). Resolves {arrived} or {error}. */
+  async function quickJump({ key, input, value }, { read, app, where }) {
+    const bodyOn = (observed, commands) => ({ frame_seq: observed?.frame?.seq, table_id: observed?.elements?.table_id, commands });
+    const step = async (action, label, observed, commands) => {
+      task.update({ doing: { action, target: label } });
+      const done = await nav('act_body', { body: bodyOn(observed, commands) });
+      lastRan = ranOf(done);
+      log?.({ jump: action, ran: lastRan, error: done?.error || null });
+      task.addStep({ action, target_label: label, result: done?.error ? `failed: ${done.error}` : 'ok' });
+      return done;
+    };
+    const look = async () => (halted() ? null : nav('observe', { app, text: true }));
+    const before = itemsOf(read.observation);
+    const opened = await step('press_key', key, read.observation, [{ op: 'press', keys: key.split('+') }]);
+    if (opened?.error) return /front/.test(opened.error) ? { error: opened.error } : { arrived: false };
+    // The switcher's field, read again while it opens (an app just brought to the front draws it late).
+    let switcher = null;
+    let field = null;
+    for (let tries = 0; tries < JUMP_TRIES && !field; tries += 1) {
+      await wait(JUMP_OPEN_MS);
+      switcher = await look();
+      field = switcherField(itemsOf(switcher?.observation), before);
+    }
+    if (!field) {
+      if (switcher?.observation) await step('press_key', 'escape', switcher.observation, [{ op: 'press', keys: ['escape'] }]);
+      return { arrived: false };
+    }
+    const typed = await step('type', input, switcher.observation, [{ op: 'el_type', n: field.n, text: value }]);
+    if (typed?.error) return { arrived: false };
+    await wait(JUMP_TYPE_MS);
+    const listed = await look();
+    if (!listed?.observation) return { arrived: false };
+    await step('press_key', 'return', listed.observation, [{ op: 'press', keys: ['return'] }]);
+    // There: read again while the place opens.
+    let there = null;
+    let ok = false;
+    for (let tries = 0; tries < JUMP_TRIES && !ok; tries += 1) {
+      await wait(JUMP_ARRIVE_MS);
+      there = await look();
+      ok = arrived({ title: there?.window_title || '', items: itemsOf(there?.observation), before, field, value });
+    }
+    log?.({ jump: 'arrived', ok, app: where });
+    if (!ok && there?.observation) await step('press_key', 'escape', there.observation, [{ op: 'press', keys: ['escape'] }]);
+    task.update({ observation: { app: where, window: there?.window_title || '', summary: '' } });
+    return { arrived: ok };
+  }
+
   for (let i = 0; i < maxSteps; i += 1) {
     if (halted()) return task.get();
     const { objective } = task.get();
@@ -367,7 +427,20 @@ export async function runComputerTask(task, {
       task.update((s) => ({ steps: s.steps.map((st) => (st === last ? { ...st, result: 'ok, nothing changed on screen' } : st)) }));
     }
     previous = signature(items);
+    // What a one-word answer to "can you point me to it?" may name.
+    task.setSeen?.(items.map((it) => it.name).filter(Boolean));
     task.update({ observation: { app: where, window: read.window_title || '', summary: `${items.length} controls` } });
+
+    // "Go to <place>" in an app with a quick switcher: its switcher, no model guess.
+    const jump = !jumpTried && source === 'app' ? jumpFor({ app: where, objective: task.get().objective }) : null;
+    if (jump) {
+      jumpTried = true;
+      const went = await quickJump(jump, { read, app, where });
+      if (halted()) return task.get();
+      if (went.error) return task.finish('failed', went.error);
+      if (went.arrived && jump.only) return task.finish('done', `${jump.value} is open.`);
+      if (went.arrived) continue;
+    }
 
     // A browser: its tabs, listed by the browser itself (every window, with addresses), to switch to one without a click.
     const listTabs = async () => {
@@ -438,6 +511,8 @@ export async function runComputerTask(task, {
       frame,
       chosen: call ? { name: call.name, arguments: call.arguments, p: call.p } : null,
       act: answer.act ?? null,
+      // How the previous step's act ran (the helper's route per command: ax-press, hid-events, ...).
+      ran_before: lastRan,
       expected: null,
       model: answer.model || null,
       ms,
@@ -527,6 +602,8 @@ export async function runComputerTask(task, {
       task.addStep({ action: call.name, target_label: label, result: `failed: ${done.error}`, ms });
       return task.finish('failed', done.error);
     }
+    lastRan = ranOf(done);
+    log?.({ step: i + 1, ran: lastRan });
     task.addStep({ action: call.name, target_label: call.name === 'press_key' ? String(call.arguments.key) : label, result: 'ok', ms });
   }
   return task.finish('blocked', `That took more than ${maxSteps} steps.`);

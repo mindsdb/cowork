@@ -36,6 +36,16 @@ final class Executor {
         var results: [[String: Any]] = []
         var stopped: String?
         var failed = false
+        // The table's app in front first, Space and all: a step never lands on whatever is on top.
+        let decoded = raw.compactMap { try? Command.decode($0) }
+        if let tableId, let pid = tables().pid(of: tableId), FrontRule.needsFront(decoded), !bringToFront(pid) {
+            let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "the app"
+            let results: [[String: Any]] = raw.indices.map { i in
+                i == 0 ? ["i": i, "ok": false, "error": "off_screen", "message": "I couldn't bring \(name) to the front."]
+                       : ["i": i, "ok": false, "error": "skipped"]
+            }
+            return (results, nil)
+        }
         for (i, rawCommand) in raw.enumerated() {
             if failed {
                 results.append(["i": i, "ok": false, "error": "skipped"])
@@ -112,6 +122,35 @@ final class Executor {
             try post(EventPlanner.plan(cmd))
             return ["via": "hid-events", "observed": NSNull()]
         }
+    }
+
+    /// Brings `pid`'s app to the front (unhidden, to its Space) and waits until it is, at most
+    /// FrontRule.activateTimeout: activate first, then the way `open -a` does it, which
+    /// macOS honours from a background helper and which switches Spaces.
+    func bringToFront(_ pid: pid_t) -> Bool {
+        if Apps.frontmost?.processIdentifier == pid { return true }
+        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return false }
+        let deadline = Date().addingTimeInterval(FrontRule.activateTimeout)
+        func waitFront(until: Date) -> Bool {
+            while Date() < until {
+                if Apps.frontmost?.processIdentifier == pid { return true }
+                usleep(UInt32(FrontRule.pollInterval * 1_000_000))
+            }
+            return Apps.frontmost?.processIdentifier == pid
+        }
+        app.unhide()
+        app.activate(options: [.activateAllWindows])
+        if waitFront(until: min(deadline, Date().addingTimeInterval(0.4))) { return true }
+        if let url = app.bundleURL {
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = true
+            NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, _ in }
+        }
+        // Settled: frontmost now, and its window drawn where the table read it.
+        guard waitFront(until: deadline) else { return false }
+        // Its key window takes the keyboard a moment after it is frontmost.
+        usleep(300_000)
+        return true
     }
 
     private func requirePosting() throws {

@@ -45,6 +45,8 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
   let answerConfirm = null;
   // Wakes the executor stuck on the person's help, once they answer (a new objective).
   let answerHelp = null;
+  // The window's control names at the last read: what a one-word answer may name. Never in the state.
+  let seenNames = [];
   // Set once the task is stopped: the executor checks it at each step boundary.
   const controller = new AbortController();
 
@@ -61,6 +63,9 @@ export function createTaskState({ text, inputs = {}, app = '', now = Date.now } 
     get signal() { return controller.signal; },
     update,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /** The controls the last read saw, by name (kept out of the state, so never said or sent). */
+    setSeen(names) { seenNames = (Array.isArray(names) ? names : []).map(String).filter(Boolean).slice(0, 500); },
+    seen: () => seenNames,
     addStep(step) {
       return update((s) => ({ steps: [...s.steps, { n: s.steps.length + 1, ...step }] }));
     },
