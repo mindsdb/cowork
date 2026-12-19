@@ -69,6 +69,7 @@ import {
 import './ask-cards.css';
 import '../start/start-box.css';
 import { AskCardsInFull } from './askCardsInFull';
+import { StageLineContext } from './stageLine';
 
 export interface AskCardProps extends StartCatalog {
   recovery?: ProposalRecovery;
@@ -108,9 +109,12 @@ export interface AskCardProps extends StartCatalog {
   terminalBelow?: boolean;
   /** `row`: one row with the card's main buttons and Details, which opens
    * the whole card in a popup (AskRow). The agent page and the work item page
-   * show open asks so. `history`: one line of History, with when the ask
-   * closed and how, and Details read-only, as the ask was when it closed. */
-  layout?: 'card' | 'row' | 'history';
+   * show open asks so. `line`: a sign-off's hand-off at the end of the work
+   * item page's stage line (StageLine), its row's buttons with no Details
+   * button, whose Details the line's Sign-off step opens. `history`: one line
+   * of History, with when the ask closed and how, and Details read-only, as
+   * the ask was when it closed. */
+  layout?: 'card' | 'row' | 'line' | 'history';
   /** A kept Start that failed after its ask closed: the row shows it as an
    * error, and Retry opens Details, where the Start's own Retry sits. An
    * Anton refusal names itself on the row, with no Retry. */
@@ -604,13 +608,15 @@ export function FactoryAskCard(props: AskCardProps) {
   const { ask, layout = 'card' } = props;
   if (ask.kind !== 'kept_ask' || layout === 'history') return <LiveAskCard {...props} />;
   return <KeptAskCard ask={ask} agent={props.agent} workItem={props.workItem} onAnswer={props.onAnswer} onErrorChange={props.onErrorChange}
-    layout={layout} closedLine={ask.state === 'open' ? null : historyAnswer(ask, t).text} />;
+    layout={layout === 'line' ? 'row' : layout} closedLine={ask.state === 'open' ? null : historyAnswer(ask, t).text} />;
 }
 
 function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, otherPaths = [], onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
   layout = 'card', keptError = null, keptNote, onErrorChange }: AskCardProps) {
   const { t } = useTranslation('factory');
-  const row = layout === 'row';
+  /* The stage line draws a row's buttons, and a row's Details. */
+  const inLine = layout === 'line';
+  const row = layout === 'row' || inLine;
   const history = layout === 'history';
   const [folded, setFolded] = useState(false);
   /* Escape or the summary button folded a Claude Code agent's plan into its
@@ -621,6 +627,16 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   /* Details opened from Plan's Review and sign off, so its Sign off takes
      the focus as the popup opens. */
   const [focusPrimary, setFocusPrimary] = useState(false);
+  /* While the stage line draws this sign-off's buttons, its Sign-off step
+     opens the sign-off's Details (StageLine). */
+  const stageLine = useContext(StageLineContext);
+  useLayoutEffect(() => {
+    if (!inLine || !stageLine) return undefined;
+    const opener = stageLine.openDetails;
+    const openFromLine = () => { setFocusPrimary(false); setDetailsOpen(true); };
+    opener.current = openFromLine;
+    return () => { if (opener.current === openFromLine) opener.current = null; };
+  }, [inLine, stageLine]);
   const [detailsTab, setDetailsTab] = useState<DetailsTab>('text');
   const [startState, setStartState] = useState<StartState | null>(null);
   const detailsContent = useKeptContent();
@@ -650,8 +666,6 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const shownNextPick = nextAgent ? chosenNextPick ?? signOffThen?.next_pick ?? null : null;
   const { close: closeWorkItem } = useWorkItemActions();
   const [stopping, setStopping] = useState(false);
-  /* Revise opened Details from the row, so its note box takes the focus as the popup opens. */
-  const [focusNote, setFocusNote] = useState(false);
   const [busy, setBusy] = useState(false);
   /* A refused answer raises no alert, so the live region reads the status the
      card moves to: after moved_on, the store's mark (`movedOn` below), and
@@ -1168,7 +1182,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         ? { label: t('handoff.stopHere.action'), disabled: !canAnswer || draftMissing, onClick: () => setStopping(true) } : null;
       actions.secondary = revise;
       actions.tertiary = stopHereAction;
-      handOff = { revise, stopHere: stopHereAction, picks: nextPicks, primary };
+      /* The row's and the line's Revise send the note from its popover. */
+      const reviseBox = revise && sendBackTo ? { ...reviseNote(t, sendBackTo), note, onNote: setNote, tooLong: noteTooLong,
+        onSend: () => void send({ decision: 'send_back', opened_seq: openedSeq, note }) } : null;
+      handOff = { revise, note: reviseBox, stopHere: stopHereAction, picks: nextPicks, primary };
       handOffShown = signOffThen !== null;
     }
   }
@@ -1722,22 +1739,12 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     function openDetails() {
       if (errorMessage !== null && !failedAnswer && proposalShown) setDetailsTab('checks');
       setFocusPrimary(false);
-      setFocusNote(false);
       setDetailsOpen(true);
     }
     /* Plan's Review and sign off opens Details on the draft with its Sign
        off focused, and sends nothing itself. */
     function reviewDraft() {
       setFocusPrimary(true);
-      setFocusNote(false);
-      setDetailsOpen(true);
-    }
-    /* A row's Revise opens Details with the note box open and focused,
-       where Revise sends the note. */
-    function reviseInDetails() {
-      setEditingNote(true);
-      setFocusPrimary(false);
-      setFocusNote(true);
       setDetailsOpen(true);
     }
     /* Details' Sign off, the action row's button that takes ⌘↵. */
@@ -1747,9 +1754,9 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        agent's plan offers Approve plan, with the input the user typed in
        Details, and Keep planning waits in Details. A sign-off whose `then`
        the sidecar sent carries its hand-off's buttons (HandOffActions):
-       Revise, which opens its note in Details, Stop here, and the primary
-       named for the next stage, joined to that stage's picks pill, whose one
-       click signs off and starts it. Plan's draft with
+       Revise, which opens its note in a popover under it, Stop here, and the
+       primary named for the next stage, joined to that stage's picks pill,
+       whose one click signs off and starts it. Plan's draft with
        no `then` offers no Sign off on its row: its row's Review and sign off
        opens Details, where the draft shows and Sign off waits. */
     const typed = pageQuestion || ask.kind === 'question';
@@ -1792,7 +1799,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       ? (resend ? <Button size="sm" onClick={() => { if (lastAnswer.current) answerAgain(lastAnswer.current); }}>{t('asks.rows.retry')}</Button>
         : !failedAnswer && !failedStart?.antonRefusal && <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>)
       : <>
-        {handOffShown ? <HandOffActions handOff={handOff} describedBy={describedBy} reviseInstead={{ disabled: !canAnswer, onClick: reviseInDetails }} />
+        {handOffShown ? <HandOffActions handOff={handOff} describedBy={describedBy} notePopover />
           : <AskRowActions actions={actions} primary={showPrimary} secondary={showSecondary} describedBy={describedBy} />}
         {rowChoices?.map(option => <Button key={option.label} size="sm" disabled={!canAnswer} title={option.description ?? undefined}
           aria-describedby={describedBy} onClick={() => void send({ answers: [{ index: 0, values: [optionValue(option)], text: null }] })}>{option.label}</Button>)}
@@ -1820,7 +1827,22 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       else if (reviewSignOff) { event.preventDefault(); reviewDraft(); }
       else if (showPrimary && actions.primary?.shortcut && !actions.primary.disabled) { event.preventDefault(); actions.primary.onClick?.(); }
     }
-    return <>
+    /* On the stage line, the row's note and buttons end the line, in a
+       group named as the row is, with no Details button: the line's Sign-off
+       step opens Details. An answer that failed says so beside its Retry.
+       Why the answers wait, and a refusal, take their own line under them. */
+    const shown = inLine ? <div role="presentation" className="factory-ask-line" onKeyDown={rowKey}>
+      <div ref={rowElement} role="group" aria-label={[rowKind, rowTitle].filter(Boolean).join(' ')} tabIndex={-1}
+        className="factory-ask-line__controls" data-tone={errorMessage !== null ? 'error' : 'ask'} {...cardIdentity} data-factory-ask-kind={ask.kind}>
+        <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
+        {tag && <AutoTag kind={tag} />}
+        {rowNote}
+        {errorMessage !== null && <span className="factory-ask-line__error">{errorMessage}</span>}
+        {buttons}
+      </div>
+      {heldLine}
+      {!detailsOpen && <AskRowRefusal ask={ask} />}
+    </div> : <>
       <AskRow tone={errorMessage !== null ? 'error' : 'ask'} icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} />}
         kind={rowKind} text={rowText} label={rowLabel} title={rowTitle} description={estimate} note={<>{tag && <AutoTag kind={tag} />}{rowNote}</>}
         reason={errorMessage === null ? repositoryReason ?? undefined : undefined}
@@ -1832,8 +1854,11 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       </AskRow>
       {untypedAlert && <div className="factory-ask-row__untyped">{untypedAlert}</div>}
       {!detailsOpen && <AskRowRefusal ask={ask} />}
+    </>;
+    return <>
+      {shown}
       <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={headings.next ?? label} aside={suggester} subtitle={subtitle}
-        content={detailsContent} initialFocus={focusPrimary ? detailsPrimary : focusNote ? () => noteInput.current : undefined}>
+        content={detailsContent} initialFocus={focusPrimary ? detailsPrimary : undefined}>
         <div role="presentation" className="contents" onKeyDown={keyDown}>
           <article ref={cardElement} className="factory-ask factory-ask--details" tabIndex={-1}>
             {tabs.length > 1 && <div role="tablist" className="factory-ask-details__tabs" aria-label={headings.next ?? label}>

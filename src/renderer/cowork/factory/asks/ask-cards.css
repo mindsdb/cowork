@@ -715,23 +715,28 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 :where(.factory-ask-rows) .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
 /* A sign-off's hand-off (HandOffActions) on its row, its card and its
    Details, as the hand-off board (3c) draws it: the way back, Revise and
-   Stop here, as one quiet pair in --ink-2 parted by a dot, then a rule, then
-   the way forward, the next stage's picks pill joined to the primary in one
-   accent box, with a 45% accent rule between the two. At the row's
+   Stop here, as one quiet pair in --ink-2 parted by a dot, then a rule 14px
+   from each, then the way forward, the next stage's picks pill joined to the
+   primary in one accent box, with a 45% accent rule between the two. At the row's
    narrowest the group takes its own line under the row's line, the way
    forward wraps under the pair, and the pill's words end in an ellipsis
    down to its minimum width, so the primary stays whole inside the row. */
-.factory-ask__handoff { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 2px; min-width: 0; max-width: 100%; }
+.factory-ask__handoff { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 0; min-width: 0; max-width: 100%; }
 /* The pair keeps one line. Where the row can't hold the pair and the way
    forward, the way forward wraps to its own line at the end, and its rule,
    then at the line's start, hides (HandOffActions sets data-wrapped). */
 .factory-ask__way-back { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 2px; min-width: 0; white-space: nowrap; }
 .factory-ask__ahead { display: inline-flex; flex: 0 1 auto; align-items: center; min-width: 0; max-width: 100%; }
 .factory-ask__handoff[data-wrapped] .factory-ask__handoff-rule { visibility: hidden; }
-.factory-ask__way-back .btn.subtle { padding: 0 8px; color: var(--ink-2); font-weight: 500; }
+/* 7px inside the quiet button's clear 1px border puts the words the
+   board's 8px from each edge. */
+.factory-ask__way-back .btn.subtle { padding: 0 7px; color: var(--ink-2); font-weight: 500; }
 .factory-ask__way-back .btn.subtle:hover { color: var(--ink); }
+/* Revise while its note's popover is open (RevisePopover): the quiet
+   button's hover fill and ink. */
+.factory-ask__way-back .btn.subtle.factory-ask__revise[data-popup-open] { background: var(--ghost-hover); color: var(--ink); }
 .factory-ask__way-back-dot { flex: none; color: var(--ink-4); }
-.factory-ask__handoff-rule { flex: none; width: 1px; height: 18px; margin: 0 6px; background: var(--line-2); }
+.factory-ask__handoff-rule { flex: none; width: 1px; height: 18px; margin: 0 14px; background: var(--line-2); }
 .factory-ask__way-forward { display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .factory-ask__way-forward > .btn.primary {
   flex: none;
@@ -739,6 +744,16 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   border-bottom-left-radius: 0;
   border-left-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
+/* The seam after the pill stays at 45% in Dark too, over the theme's
+   body[data-theme="dark"] .btn.primary and its :hover, whose border is the
+   whole accent: the sibling selector weighs one class more than each. */
+.factory-ask__way-forward > .factory-ask__next-picks ~ .btn.primary,
+.factory-ask__way-forward > .factory-ask__next-picks ~ .btn.primary:hover {
+  border-left-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+/* The primary's chord hint, "⌘↵", in the button's own font at 11px, 500
+   and 85%, as the hand-off board draws it, not the kbd's monospace. */
+.factory-ask__handoff .btn.primary > kbd { font: inherit; font-size: 11px; font-weight: 500; opacity: 0.85; }
 /* Over the Details row's bordered pill (start-box.css). */
 .factory-ask__way-forward > button.meta-pill.factory-ask__next-picks {
   flex: 0 1 auto;
@@ -763,6 +778,14 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   color: var(--ink);
 }
 .factory-ask__way-forward > button.meta-pill.factory-ask__next-picks > svg { flex: none; color: var(--ink-3); }
+/* The pill while its panel is open: a 16% accent fill with the ink's words
+   and chevron. It weighs as much as the hover rule and follows it, so it
+   holds under the pointer that opened it. */
+.factory-ask__way-forward > button.meta-pill.factory-ask__next-picks[data-popup-open]:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--ink);
+}
+.factory-ask__way-forward > button.meta-pill.factory-ask__next-picks[data-popup-open] > svg { color: var(--ink); }
 .factory-ask__next-picks-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The pill's panel holds the Start box's picks stacked (StartPicks,
    layout="panel"), in the harness menu's box (harness-menu.css .harness-menu):
@@ -785,6 +808,42 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   box-shadow: var(--sh-popup);
   outline: none;
 }
+/* Revise's note popover (RevisePopover), as WI-Pick-A-Revise draws it: 380px
+   wide under Revise, right edges in line, 12px in, the label "Note for
+   Plan" in 11.5px 600 --ink-3, a four-line note 110px tall with no grip,
+   7px 10px in, 13px words on the page's fill and a --line-2 border, then the primary
+   Revise at the right. The box is Factory's popover (.factory-popup). */
+.factory-popup.factory-ask__revise-popup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  padding: 12px;
+}
+.factory-ask__revise-label { color: var(--ink-3); font-size: 11.5px; font-weight: 600; line-height: 1.5; }
+.factory-ask__revise-popup .factory-ask__revise-input {
+  min-height: 110px;
+  padding: 7px 10px;
+  border-color: var(--line-2);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: none;
+}
+.factory-ask__revise-popup .factory-ask__revise-input::placeholder { color: var(--ink-3); }
+.factory-ask__revise-limit { margin: 0; color: var(--danger-text); font-size: 12px; }
+.factory-ask__revise-foot { display: flex; justify-content: flex-end; }
+
+/* A sign-off's buttons at the end of the work item page's stage line
+   (StageLine): its row's note and buttons on one line at the line's end,
+   with why its answers wait and a refusal on lines of their own under them. */
+.factory-ask-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; min-width: 0; max-width: 100%; }
+.factory-ask-line > :not(.factory-ask-line__controls) { flex-basis: 100%; margin: 0; text-align: end; }
+.factory-ask-line__controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; min-width: 0; max-width: 100%; outline: none; }
+.factory-ask-line__error { color: var(--danger-text); font-size: 12px; }
+
 .factory-ask__next-picks-popup .factory-picks-panel__rule {
   width: 100%;
   margin: 2px 0;

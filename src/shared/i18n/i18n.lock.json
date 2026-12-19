@@ -208317,6 +208317,40 @@
       "text": "819b678de455"
     }
   },
+  "factoryInbox:stageRow.openSignOffDetails": {
+    "de": {
+      "from": "792ccc8b51f5",
+      "text": "4c8828756b8a"
+    },
+    "es": {
+      "from": "792ccc8b51f5",
+      "text": "bb76cca19aa2"
+    },
+    "fr": {
+      "from": "792ccc8b51f5",
+      "text": "5ffe17c48bba"
+    },
+    "it": {
+      "from": "792ccc8b51f5",
+      "text": "915ead65c1dc"
+    },
+    "ja": {
+      "from": "792ccc8b51f5",
+      "text": "84b116209ad7"
+    },
+    "ko": {
+      "from": "792ccc8b51f5",
+      "text": "59a1e4f95875"
+    },
+    "pt-BR": {
+      "from": "792ccc8b51f5",
+      "text": "86680e532924"
+    },
+    "zh-CN": {
+      "from": "792ccc8b51f5",
+      "text": "0ae98832ffbd"
+    }
+  },
   "factoryInbox:stageRow.stepsOf": {
     "de": {
       "from": "bad00cc39d6c",

@@ -108,8 +108,13 @@ button.meta-pill.harness-menu-trigger[data-popup-open] {
   background: none;
   color: var(--ink);
   font: inherit;
+  /* A button's own line height, so a row is 32px tall, as the menu's are. */
+  line-height: normal;
   text-align: start;
 }
+
+/* The picked harness keeps the menu's checked fill, over the reset above. */
+.harness-panel__rows > .harness-menu__row[data-checked] { background: var(--ghost-hover); }
 
 .harness-panel__rows > .harness-menu__row:hover:not(:disabled),
 .harness-panel__rows > .harness-menu__row:focus-visible { background: var(--ghost-press); }

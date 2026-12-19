@@ -237,6 +237,44 @@ button.factory-stage-row__step:focus-visible {
   padding-bottom: 10px;
 }
 
+/* A sign-off that says what it leads to ends the line with its buttons, as
+   WI-A5-HandOff draws it: "Revise plan · Stop here | Claude · Opus 5.5 ·
+   High ▾ | Start build ⌘↵", 12px from the row's right edge. The steps keep
+   room for the fold and the Sign-off step: past that, the done steps fold
+   (StepsLine), and with no room for even those, the buttons wrap under the
+   line, at its end, and the steps take the line's width again. */
+.factory-stage-row:has(> .factory-stage-row__line[data-ends="handoff"]) {
+  padding-right: 12px;
+}
+
+.factory-stage-row__line[data-ends="handoff"] {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  padding: 10px 0;
+}
+
+.factory-stage-row__line[data-ends="handoff"] .factory-stage-row__steps-room {
+  min-width: 220px;
+}
+
+.factory-stage-row__end {
+  display: flex;
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.factory-stage-row__end:empty {
+  display: none;
+}
+
+.factory-stage-row__end > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* The popovers, in Factory's popover look (.factory-popup in parts.css):
    the answers under Answer, and the folded steps' list, each scrolling
    within the room under the row. */
@@ -282,13 +320,14 @@ button.factory-stage-row__step:focus-visible {
 }
 
 /* The host's cards under the row, in a state with no Answer: hidden while
-   no card draws anything. */
+   no card draws anything. Each host part keeps its wrapper while it draws
+   nothing, so the box hides while every child it holds is empty. */
 .factory-stage-row__cards {
   display: grid;
   gap: 8px;
   margin-top: 10px;
 }
-.factory-stage-row__cards:empty {
+.factory-stage-row__cards:not(:has(> :not(:empty))) {
   display: none;
 }
 /* An ask row's kind, a hand-off's Sign-off included, in a column 64px wide,
@@ -303,6 +342,6 @@ button.factory-stage-row__step:focus-visible {
 .factory-stage-row[data-mode="none"] .factory-stage-row__cards {
   margin: 10px 0;
 }
-.factory-stage-row[data-mode="none"]:has(> .factory-stage-row__cards:empty) {
+.factory-stage-row[data-mode="none"]:has(> .factory-stage-row__cards:not(:has(> :not(:empty)))) {
   display: none;
 }

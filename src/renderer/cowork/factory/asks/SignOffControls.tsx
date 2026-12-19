@@ -3,9 +3,10 @@
  * to (`handoff.then`): the primary button named for what Sign off does, such
  * as "Start build", the next stage's picks pill joined to it, Revise named
  * for the stage it runs again, and Stop here with its confirm. The ask card,
- * its row and its Details draw them in one order (HandOffActions). A list of
- * asks shows the error row of a Stop here whose work item didn't close
- * (useStopHereFailureRows).
+ * its row, the work item page's stage line and its Details draw them in one
+ * order (HandOffActions). The row's and the line's Revise open its note in a
+ * popover under it (RevisePopover). A list of asks shows the error row of a
+ * Stop here whose work item didn't close (useStopHereFailureRows).
  */
 import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
@@ -17,7 +18,9 @@ import { FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION, isOlderVersion } from '../../..
 import type { ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
 import { cn } from '../../lib/cn';
+import { Textarea } from '../../components/ui/Input';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
+import { OutsidePressLayer } from '../../components/ui/OutsidePressLayer';
 import { flowFor } from '../flow';
 import { harnessFamilyEntry } from '../harness/harnessOptions';
 import { pickParts, type Translate } from '../inbox/inboxLabels';
@@ -153,9 +156,26 @@ export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, model
  * stage's picks pill where it starts a next agent. */
 export interface HandOff {
   revise: ActionSpec | null;
+  /* Revise's note, which the row's and the line's Revise open in a popover
+     (RevisePopover); null where the sign-off offers no Revise. */
+  note: ReviseNote | null;
   stopHere: ActionSpec | null;
   picks: ReactNode;
   primary: ActionSpec;
+}
+
+/** Revise's note in its popover: the box's label and placeholder, as "Note
+ * for Plan" and "What should Plan change?" (reviseNote), the note, which
+ * every copy of the card shares (askDrafts), and the Send back that sends
+ * it. */
+export interface ReviseNote {
+  label: string;
+  placeholder: string;
+  note: string;
+  onNote: (note: string) => void;
+  /* The note runs past its bound, which holds the send. */
+  tooLong: boolean;
+  onSend: () => void;
 }
 
 /** A sign-off's buttons, in the order of the hand-off board (3c), on its
@@ -167,9 +187,10 @@ export interface HandOff {
  * hold both, the way forward wraps to its own line at the end, and the rule
  * before it hides. The pill's words shorten with an ellipsis down to its
  * minimum, and the primary is never cut (ask-cards.css). `describedBy` names
- * the line every button points at. `reviseInstead` is what Revise does
- * where its note waits elsewhere, as the row's Revise opens it in Details.
- * Nothing shows with no hand-off. */
+ * the line every button points at. With `notePopover`, as on a row and the
+ * stage line, Revise opens its note in a popover under it (RevisePopover);
+ * the card and Details open their own note box. Nothing shows with no
+ * hand-off. */
 export function HandOffActions({ handOff, ...props }: HandOffGroupProps & { handOff: HandOff | null }) {
   return handOff ? <HandOffGroup handOff={handOff} {...props} /> : null;
 }
@@ -177,10 +198,10 @@ export function HandOffActions({ handOff, ...props }: HandOffGroupProps & { hand
 interface HandOffGroupProps {
   describedBy?: string;
   className?: string;
-  reviseInstead?: Pick<ActionSpec, 'disabled' | 'onClick'>;
+  notePopover?: boolean;
 }
 
-function HandOffGroup({ handOff: { revise, stopHere, picks, primary }, describedBy, className, reviseInstead }: HandOffGroupProps & { handOff: HandOff }) {
+function HandOffGroup({ handOff: { revise, note, stopHere, picks, primary }, describedBy, className, notePopover = false }: HandOffGroupProps & { handOff: HandOff }) {
   const group = useRef<HTMLDivElement>(null);
   const [wrapped, setWrapped] = useState(false);
   /* The way forward has wrapped when it starts below the way back. */
@@ -199,15 +220,16 @@ function HandOffGroup({ handOff: { revise, stopHere, picks, primary }, described
   }, []);
   /* Each keyed by its button, so a Revise that comes or goes leaves Stop
      here's button and its focus in place. */
-  const back = [revise && { key: 'revise', action: { ...revise, ...reviseInstead } }, stopHere && { key: 'stop-here', action: stopHere }]
+  const back = [revise && { key: 'revise', action: revise }, stopHere && { key: 'stop-here', action: stopHere }]
     .filter((button): button is { key: string; action: ActionSpec } => button !== null);
   const forward = <RowButton action={primary} primary describedBy={describedBy} />;
   return <div ref={group} className={cn('factory-ask__handoff', className)} data-wrapped={wrapped ? '' : undefined}>
     {back.length > 0 && <span className="factory-ask__way-back">
       {back.map(({ key, action }, index) => <Fragment key={key}>
         {index > 0 && <span aria-hidden className="factory-ask__way-back-dot">·</span>}
-        <Button size="sm" variant="subtle" className="min-w-0" disabled={action.disabled} aria-describedby={describedBy}
-          onClick={action.onClick}><span className="truncate">{action.label}</span></Button>
+        {key === 'revise' && notePopover && note ? <RevisePopover action={action} note={note} describedBy={describedBy} />
+          : <Button size="sm" variant="subtle" className="min-w-0" disabled={action.disabled} aria-describedby={describedBy}
+            onClick={action.onClick}><span className="truncate">{action.label}</span></Button>}
       </Fragment>)}
     </span>}
     <span className="factory-ask__ahead">
@@ -215,6 +237,43 @@ function HandOffGroup({ handOff: { revise, stopHere, picks, primary }, described
       {picks ? <span className="factory-ask__way-forward">{picks}{forward}</span> : forward}
     </span>
   </div>;
+}
+
+/** Revise and its note's popover, as WI-Pick-A-Revise draws it: Revise opens
+ * a 380px popover under it, right edges in line, with the note's label, a
+ * four-line note that takes the focus, and one primary Revise, which stays
+ * off until the note holds words and sends Send back with them. Escape and a
+ * press outside close it, and the note stays (askDrafts). The line's other
+ * buttons stay as they are meanwhile. A chord typed in the note stays in it,
+ * so the row's ⌘↵ never signs off from the note. */
+function RevisePopover({ action, note, describedBy }: { action: ActionSpec; note: ReviseNote; describedBy?: string }) {
+  const { t } = useTranslation('factory');
+  const [open, setOpen] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const fieldId = useId();
+  const limitId = useId();
+  const sendOff = Boolean(action.disabled) || !note.note.trim() || note.tooLong;
+  return <>
+    {open && <OutsidePressLayer onPress={() => setOpen(false)} zIndex={89} />}
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger render={<Button size="sm" variant="subtle" className="min-w-0 factory-ask__revise" disabled={action.disabled}
+        aria-describedby={describedBy}><span className="truncate">{action.label}</span></Button>} />
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
+          <Popover.Popup className="factory-popup factory-ask__revise-popup" aria-label={note.label} initialFocus={field}
+            onKeyDown={event => { if (event.key === 'Enter') event.stopPropagation(); }}>
+            <label htmlFor={fieldId} className="factory-ask__revise-label">{note.label}</label>
+            <Textarea id={fieldId} ref={field} className="factory-ask__revise-input" rows={4} value={note.note} onChange={note.onNote}
+              placeholder={note.placeholder} aria-invalid={note.tooLong} aria-describedby={note.tooLong ? limitId : undefined} />
+            {note.tooLong && <p role="alert" id={limitId} className="factory-ask__revise-limit">{t('handoff.noteLimit')}</p>}
+            <div className="factory-ask__revise-foot">
+              <Button size="sm" variant="primary" disabled={sendOff} onClick={() => { setOpen(false); note.onSend(); }}>{action.label}</Button>
+            </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  </>;
 }
 
 /** Stop here's confirm, in the Close dialog's look (WorkItemCloseDialog):

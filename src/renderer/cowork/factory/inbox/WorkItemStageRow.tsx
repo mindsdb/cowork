@@ -16,8 +16,14 @@
  * - Stopped: "● Build · Code · Stopped" with Resume, over the steps.
  * - Idle or ended: the stage, its step and its state, over the steps.
  * - Hand-off, while a sign-off ask waits: the stage's name, then the
- *   hand-off line (the done steps, then the waiting Sign-off step), and the
- *   host's hand-off controls (`answers`) at its right.
+ *   hand-off line (the done steps, then the waiting Sign-off step). A
+ *   sign-off that says what its answers lead to (`handoff.then`) ends the
+ *   line with its hand-off controls, "Revise plan · Stop here | Claude ·
+ *   Opus 5.5 · High ▾ | Start build ⌘↵", which the host's cards (`answers`)
+ *   draw there (StageLine), and its Sign-off step opens its Details. Where
+ *   the line has no room for the folded steps and the controls, the
+ *   controls wrap under it, at its end. Any other sign-off's row sits under
+ *   the line, and its Sign-off step goes to that row.
  *
  * When a steps line has no room for every step, the done steps at its start
  * fold into one "✓ 7 steps" chip that opens their list. The line measures a
@@ -45,6 +51,7 @@ import { agentTitle, offersStop } from '../agents/agentsLabels';
 import { askAgentRow, askHeadings } from '../asks/askHeading';
 import { AskCardsInFull } from '../asks/askCardsInFull';
 import { focusAsk } from '../asks/focusAsk';
+import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLine';
 import { dotState, StateDot, type DotState } from '../parts';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { StopNowResult, useStopRequests } from '../useStopNow';
@@ -88,6 +95,12 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, stepsFit
     setNotified(notification);
     setAnswering(view.ask.ask_id);
   }
+  /* The line's end, where a sign-off that says what it leads to draws its
+     controls, and what opens that sign-off's Details. */
+  const [lineEnd, setLineEnd] = useState<HTMLDivElement | null>(null);
+  const openDetails = useRef<(() => void) | null>(null);
+  const lineAsk = view?.mode === 'handoff' && endsStageLine(view.ask) ? view.ask : null;
+  const stageLine: StageLine | null = lineAsk ? { ask: lineAsk, end: lineEnd, openDetails } : null;
   /* With no session, the work item has no stage to name, but the host's
      cards still show: a Start proposal, a change card's Undo, a setup
      retry. Each card draws nothing when it has nothing to show. */
@@ -103,10 +116,17 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, stepsFit
   let onOpenStep: (() => void) | undefined;
   if (view.mode === 'handoff') {
     const { ask } = view;
-    onOpenStep = () => { if (row.current) focusAsk(row.current, ask, ask.storeEpoch ?? 0); };
-    line = <div className="factory-stage-row__line">
+    /* The Sign-off step opens the sign-off's Details where the line holds
+       its controls, and otherwise goes to its row under the line. */
+    onOpenStep = () => {
+      if (stageLine && openDetails.current) openDetails.current();
+      else if (row.current) focusAsk(row.current, ask, ask.storeEpoch ?? 0);
+    };
+    line = <div className="factory-stage-row__line" data-ends={stageLine ? 'handoff' : undefined}>
       <b className="factory-stage-row__stage">{stage}</b>
-      <StepsLine steps={view.steps} stage={stage} stateWord={stateWord} fit={stepsFit} onOpenStep={onOpenStep} />
+      <StepsLine steps={view.steps} stage={stage} stateWord={stateWord} fit={stepsFit} onOpenStep={onOpenStep}
+        opens={stageLine ? 'details' : 'row'} />
+      {stageLine && <div ref={setLineEnd} className="factory-stage-row__end" />}
     </div>;
   } else if (view.mode === 'asks') {
     const { ask } = view;
@@ -146,11 +166,12 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, stepsFit
         onOpenStep={view.mode === 'asks' ? onOpenStep : undefined} />
     </div>}
     {/* A question's answers sit behind Answer. In every other state the
-        host's cards that apply show under the line: a hand-off's sign-off
-        rows, until ENG-5777's buttons fit in the line itself, and otherwise
-        another agent's ask or a change card's Undo. */}
-    {view.mode !== 'asks' && <div className={view.mode === 'handoff' ? 'factory-stage-row__cards factory-stage-row__handoff' : 'factory-stage-row__cards'}>
-      {answers}
+        host's cards that apply show under the line: the rows of a sign-off
+        whose buttons the line doesn't draw, and otherwise another agent's
+        ask or a change card's Undo. A sign-off that says what it leads to
+        draws its buttons at the line's end (StageLine), from here. */}
+    {view.mode !== 'asks' && <div className={view.mode === 'handoff' && !stageLine ? 'factory-stage-row__cards factory-stage-row__handoff' : 'factory-stage-row__cards'}>
+      <StageLineContext.Provider value={stageLine}>{answers}</StageLineContext.Provider>
     </div>}
   </div>;
 }
@@ -273,13 +294,16 @@ function useStepsFit(room: RefObject<HTMLDivElement | null>, full: RefObject<HTM
 
 /* A steps line: each step's chip with an arrow between, and, with no room
    for them all, the done steps at its start folded into one chip. */
-function StepsLine({ steps, stage, stateWord, fit, onOpenStep }: {
+function StepsLine({ steps, stage, stateWord, fit, onOpenStep, opens = 'row' }: {
   steps: readonly StageStep[];
   stage: string;
   stateWord: string;
   fit: boolean | undefined;
   /* Opens what the waiting step waits on; unset, the step is no button. */
   onOpenStep: (() => void) | undefined;
+  /* What the waiting Sign-off step opens, which its name says: the
+     sign-off's row, or its Details. */
+  opens?: SignOffOpens;
 }) {
   const { t } = useTranslation('factoryInbox');
   const room = useRef<HTMLDivElement>(null);
@@ -293,14 +317,14 @@ function StepsLine({ steps, stage, stateWord, fit, onOpenStep }: {
     {fit === undefined && <ol ref={full} className="factory-stage-row__steps factory-stage-row__steps--copy" aria-hidden="true" inert>
       {steps.map((step, index) => <li key={step.name}>
         {index > 0 && <ArrowRight aria-hidden size={12} />}
-        <StepChip step={step} label={label(step)} stateWord={stateWord} onOpen={onOpenStep} />
+        <StepChip step={step} label={label(step)} stateWord={stateWord} onOpen={onOpenStep} opens={opens} />
       </li>)}
     </ol>}
     <ol className="factory-stage-row__steps" aria-label={t('stageRow.stepsOf', { stage })}>
       {folded > 0 && <li><DoneFold steps={steps.slice(0, folded)} stage={stage} /></li>}
       {shown.map((step, index) => <li key={step.name} aria-current={isCurrent(step) ? 'step' : undefined}>
         {(index > 0 || folded > 0) && <ArrowRight aria-hidden size={12} />}
-        <StepChip step={step} label={label(step)} stateWord={stateWord} onOpen={onOpenStep} />
+        <StepChip step={step} label={label(step)} stateWord={stateWord} onOpen={onOpenStep} opens={opens} />
       </li>)}
     </ol>
   </div>;
@@ -321,9 +345,19 @@ function useStepLabel(): (step: StageStep) => string {
     : t('steps.' + step.name, { defaultValue: stepWords(step.name) });
 }
 
+type SignOffOpens = 'row' | 'details';
+
+const OPEN_SIGN_OFF: Readonly<Record<SignOffOpens, string>> = { row: 'stageRow.openSignOff', details: 'stageRow.openSignOffDetails' };
+
 /* One step's chip, in the look its mark gives it. The waiting step is a
    button while the line can open what it waits on. */
-function StepChip({ step, label, stateWord, onOpen }: { step: StageStep; label: string; stateWord: string; onOpen?: () => void }) {
+function StepChip({ step, label, stateWord, onOpen, opens = 'row' }: {
+  step: StageStep;
+  label: string;
+  stateWord: string;
+  onOpen?: () => void;
+  opens?: SignOffOpens;
+}) {
   const { t } = useTranslation('factoryInbox');
   const title = step.mark === 'signed_off' && step.at ? dateTitle(step.at, currentLocale()) : undefined;
   if (step.mark === 'done' || step.mark === 'signed_off') {
@@ -333,7 +367,7 @@ function StepChip({ step, label, stateWord, onOpen }: { step: StageStep; label: 
     const words = step.mark === 'waiting' ? <b>{label}</b> : <><b>{label}</b>{t('agentStates.needs_you')}</>;
     if (!onOpen) return <span className="factory-stage-row__step" data-mark={step.mark}>{words}</span>;
     return <button type="button" className="factory-stage-row__step" data-mark={step.mark} onClick={onOpen}
-      aria-label={t(step.mark === 'waiting' ? 'stageRow.openSignOff' : 'stageRow.openAsk', { step: label })}>
+      aria-label={t(step.mark === 'waiting' ? OPEN_SIGN_OFF[opens] : 'stageRow.openAsk', { step: label })}>
       {words}<ChevronRight aria-hidden size={12} />
     </button>;
   }

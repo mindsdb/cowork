@@ -927,18 +927,67 @@ describe("a sign-off's row that says what it leads to", () => {
     expect(request.mock.invocationCallOrder[0]).toBeLessThan(onAnswer.mock.invocationCallOrder[0]);
   });
 
-  it("opens Revise plan's note in Details, focused, and sends it from there", async () => {
+  /* WI-Pick-A-Revise: Revise opens its note in a popover under it, not
+     Details, and the row keeps its buttons, Start build its primary. */
+  it("opens Revise plan's note in a popover, focused, whose Revise plan stays off until the note has words and sends it back", async () => {
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
     render(page([planSignOff()], onAnswer));
-    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Revise plan' }));
-    const details = within(await screen.findByRole('dialog'));
-    const note = details.getByRole('textbox', { name: 'Note for Plan' });
+    const row = askRow(/Add retry to the sync job$/);
+    await userEvent.click(within(row).getByRole('button', { name: 'Revise plan' }));
+    const popover = await screen.findByRole('dialog', { name: 'Note for Plan' });
+    expect(popover).toHaveClass('factory-ask__revise-popup');
+    expect(screen.getAllByRole('dialog')).toEqual([popover]);
+    const note = within(popover).getByRole('textbox', { name: 'Note for Plan' });
     await waitFor(() => expect(note).toHaveFocus());
     expect(note).toHaveAttribute('placeholder', 'What should Plan change?');
     expect(note).toHaveAttribute('rows', '4');
+    expect(within(popover).getAllByRole('button').map(button => button.textContent)).toEqual(['Revise plan']);
+    const send = within(popover).getByRole('button', { name: 'Revise plan' });
+    expect(send).toHaveClass('primary');
+    expect(send).toBeDisabled();
+    await userEvent.type(note, '   ');
+    expect(send).toBeDisabled();
+    /* The row keeps its buttons while the note is open, and Start build stays its primary. */
+    expect(within(row).getByRole('button', { name: 'Start build' })).toHaveClass('primary');
+    expect(within(row).getByRole('button', { name: 'Revise plan' })).toHaveAttribute('data-popup-open');
+    await userEvent.clear(note);
     await userEvent.type(note, 'Name the audience.');
-    await userEvent.click(details.getByRole('button', { name: 'Revise plan' }));
+    expect(send).toBeEnabled();
+    await userEvent.click(send);
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
+  });
+
+  it("closes Revise plan's popover on Escape and on a press outside, and keeps the note it held", async () => {
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+    render(page([planSignOff()], onAnswer));
+    const revise = within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Revise plan' });
+    await userEvent.click(revise);
+    const note = await screen.findByRole('textbox', { name: 'Note for Plan' });
+    await waitFor(() => expect(note).toHaveFocus());
+    await userEvent.type(note, 'Name the audience.');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Note for Plan' })).toBeNull());
+    await userEvent.click(revise);
+    expect(await screen.findByRole('textbox', { name: 'Note for Plan' })).toHaveValue('Name the audience.');
+    await userEvent.click(document.body);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Note for Plan' })).toBeNull());
+    await userEvent.click(revise);
+    expect(await screen.findByRole('textbox', { name: 'Note for Plan' })).toHaveValue('Name the audience.');
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  /* ⌘↵ in the note stays in the note: the row's chord would sign off. */
+  it("signs nothing off when ⌘↵ is typed in Revise plan's note", async () => {
+    const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+    render(page([planSignOff()], onAnswer));
+    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Revise plan' }));
+    const note = await screen.findByRole('textbox', { name: 'Note for Plan' });
+    await userEvent.type(note, 'Name the audience.');
+    fireEvent.keyDown(note, { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(note, { key: 'Enter', ctrlKey: true });
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("confirms the row's Stop here, stops Plan here with no start, and closes the work item at the hand-off at once", async () => {
