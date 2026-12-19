@@ -149500,7 +149500,7 @@
   "projects:messages.liveAppSharing.copyGoesToBuiltin": {
     "de": {
       "from": "ae4bca60fafc",
-      "text": "3b85fc2a527c"
+      "text": "fbe11f0b3e2e"
     },
     "es": {
       "from": "ae4bca60fafc",
@@ -150758,7 +150758,7 @@
   "projects:messages.orgSharing.accessTag.builtinStaysPrivate": {
     "de": {
       "from": "28b80bb9b258",
-      "text": "235f34e4b9b3"
+      "text": "5f1c882b5b34"
     },
     "es": {
       "from": "28b80bb9b258",
@@ -150792,7 +150792,7 @@
   "projects:messages.orgSharing.accessTag.defaultStaysPrivate": {
     "de": {
       "from": "e26b209bff10",
-      "text": "259f780d1fa6"
+      "text": "e3eeaced7a69"
     },
     "es": {
       "from": "e26b209bff10",
@@ -161094,7 +161094,7 @@
   "projects:moveToProjectModal.revealsOrgGeneric": {
     "de": {
       "from": "8fd96289afb2",
-      "text": "aa84080e6868"
+      "text": "02f4a4483ebb"
     },
     "es": {
       "from": "8fd96289afb2",
@@ -163916,7 +163916,7 @@
   "projects:projectsView.defaultBadgeHint": {
     "de": {
       "from": "73ce25468f23",
-      "text": "3f9d6549a298"
+      "text": "e746ec556afd"
     },
     "es": {
       "from": "73ce25468f23",
@@ -164426,7 +164426,7 @@
   "projects:projectsView.menu.personalUndeletable": {
     "de": {
       "from": "fce4b1fccdf2",
-      "text": "f664fefd95fe"
+      "text": "8a848e308c6e"
     },
     "es": {
       "from": "fce4b1fccdf2",
