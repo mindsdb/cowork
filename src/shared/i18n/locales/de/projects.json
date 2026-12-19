@@ -389,8 +389,8 @@
       "restrictedDesc": "Mit ausgewählten Teams und Personen geteilt",
       "accessTag": {
         "sharedCount": "Geteilt · {count}",
-        "defaultStaysPrivate": "Ihr Standardprojekt bleibt privat. Um es zu teilen, wählen Sie zuerst ein anderes Standardprojekt.",
-        "builtinStaysPrivate": "Ihr integriertes Projekt ist immer privat. Um mit anderen zu arbeiten, erstellen Sie ein Projekt und teilen Sie es."
+        "defaultStaysPrivate": "Dein Standardprojekt bleibt privat. Um es zu teilen, wähle zuerst ein anderes Standardprojekt.",
+        "builtinStaysPrivate": "Dein integriertes Projekt ist immer privat. Um mit anderen zu arbeiten, erstelle ein Projekt und teile es."
       }
     },
     "sharedResourceAccess": {
@@ -401,7 +401,7 @@
       "shareLabel": "Anderen das Duplizieren erlauben…",
       "everyoneLabel": "Alle in diesem Stack",
       "sharedWithYouLabel": "Apps, die Sie duplizieren können",
-      "copyGoesToBuiltin": "Ihre Kopie landet in „{name}“.",
+      "copyGoesToBuiltin": "Deine Kopie landet in „{name}“.",
       "from": "Von {owner}",
       "fromForEveryone": "Von {owner} · für alle",
       "duplicatedFrom": "Dupliziert von {owner}",
@@ -1030,7 +1030,7 @@
     "subtitleMany": "{count, plural, one {# Aufgabe samt Arbeit verschieben} other {# Aufgaben samt Arbeit verschieben}}",
     "alreadyInMany": "Diese Aufgaben sind bereits in „{name}“.",
     "revealsOrg": "Alle bei {org} können diese Aufgabe und ihre Dateien sehen.",
-    "revealsOrgGeneric": "Alle in Ihrer Organisation können diese Aufgabe und ihre Dateien sehen.",
+    "revealsOrgGeneric": "Alle in deiner Organisation können diese Aufgabe und ihre Dateien sehen.",
     "revealsSpecific": "Die Personen, mit denen dieses Projekt geteilt ist, können diese Aufgabe und ihre Dateien sehen."
   },
   "projectsView": {
@@ -1060,7 +1060,7 @@
       "noDeletePermission": "Sie haben keine Berechtigung, dieses Projekt zu löschen.",
       "ariaLabel": "Projektaktionen",
       "makeDefault": "Als Standard für neue Aufgaben verwenden",
-      "personalUndeletable": "Ihr integriertes privates Projekt kann nicht gelöscht werden."
+      "personalUndeletable": "Dein integriertes privates Projekt kann nicht gelöscht werden."
     },
     "noRenamePermission": "Sie haben keine Berechtigung, dieses Projekt umzubenennen.",
     "renameFailed": "Umbenennen fehlgeschlagen: {error}",
@@ -1081,7 +1081,7 @@
     },
     "viewerCantRun": "Sie können dieses Projekt ansehen. Nur der Inhaber oder ein Bearbeiter kann hier Aufgaben starten.",
     "defaultBadge": "Standard",
-    "defaultBadgeHint": "Neue Aufgaben beginnen hier, wenn Sie kein Projekt auswählen."
+    "defaultBadgeHint": "Neue Aufgaben beginnen hier, wenn du kein Projekt auswählst."
   },
   "scheduleStarters": {
     "heading": "Mit einer Idee beginnen",
