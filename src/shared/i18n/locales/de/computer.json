@@ -91,6 +91,8 @@
     "checkAgain": "Erneut prüfen",
     "agentUnsupported": "Der Agent in dieser Cowork-Version kann Ihren Mac noch nicht steuern. Aktualisieren Sie Cowork, um dies zu nutzen.",
     "agentUnsupportedPc": "Der Agent in dieser Cowork-Version kann Ihren PC noch nicht steuern. Aktualisieren Sie Cowork, um dies zu nutzen.",
+    "unsupportedPlatform": "Dieser Computer wird noch nicht unterstützt.",
+    "agentUnsupportedPlatform": "Aktualisieren Sie Cowork, um „Mit Ihrem PC sprechen“ zu nutzen.",
     "orgDisabled": "Ihre Organisation hat die Computersteuerung ausgeschaltet.",
     "unavailable": "Die Computersteuerung ist gerade nicht verfügbar.",
     "shortcutConflict": "macOS nutzt ⌃Leertaste auch zum Wechseln der Eingabequelle. Wenn du mehrere hast, wähle ein anderes Tastenkürzel oder deaktiviere „Vorherige Eingabequelle auswählen“ unter Systemeinstellungen › Tastatur › Tastaturkurzbefehle › Eingabequellen.",

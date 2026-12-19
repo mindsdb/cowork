@@ -91,6 +91,8 @@
     "checkAgain": "다시 확인",
     "agentUnsupported": "이 버전의 Cowork에 포함된 에이전트는 아직 Mac을 제어할 수 없습니다. 사용하려면 Cowork를 업데이트하세요.",
     "agentUnsupportedPc": "이 버전의 Cowork에 포함된 에이전트는 아직 PC를 제어할 수 없습니다. 사용하려면 Cowork를 업데이트하세요.",
+    "unsupportedPlatform": "이 컴퓨터는 아직 지원되지 않습니다.",
+    "agentUnsupportedPlatform": "PC와 대화하기를 사용하려면 Cowork를 업데이트하세요.",
     "orgDisabled": "조직에서 컴퓨터 제어를 껐습니다.",
     "unavailable": "지금은 컴퓨터 제어를 사용할 수 없습니다.",
     "shortcutConflict": "macOS도 ⌃Space를 입력 소스 전환에 사용합니다. 입력 소스가 여러 개라면 다른 단축키를 고르거나, 시스템 설정 › 키보드 › 키보드 단축키 › 입력 소스에서 ‘이전 입력 소스 선택’을 끄세요.",

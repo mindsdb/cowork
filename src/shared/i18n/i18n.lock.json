@@ -107201,6 +107201,40 @@
       "text": "e4d826222351"
     }
   },
+  "computer:settings.agentUnsupportedPlatform": {
+    "de": {
+      "from": "fee145308d77",
+      "text": "b644eaae7679"
+    },
+    "es": {
+      "from": "fee145308d77",
+      "text": "827589287549"
+    },
+    "fr": {
+      "from": "fee145308d77",
+      "text": "bf089c4c36ad"
+    },
+    "it": {
+      "from": "fee145308d77",
+      "text": "f6a13c84ae44"
+    },
+    "ja": {
+      "from": "fee145308d77",
+      "text": "27b3b068176a"
+    },
+    "ko": {
+      "from": "fee145308d77",
+      "text": "58674fcc2cd8"
+    },
+    "pt-BR": {
+      "from": "fee145308d77",
+      "text": "adfe360c6662"
+    },
+    "zh-CN": {
+      "from": "fee145308d77",
+      "text": "50e8783a42e2"
+    }
+  },
   "computer:settings.askBeforeHelp": {
     "de": {
       "from": "2afb2470f425",
@@ -108729,6 +108763,40 @@
     "zh-CN": {
       "from": "3b8e93c7d192",
       "text": "5e065e392f1b"
+    }
+  },
+  "computer:settings.unsupportedPlatform": {
+    "de": {
+      "from": "f2c8fc26cc2e",
+      "text": "a35f90aeda06"
+    },
+    "es": {
+      "from": "f2c8fc26cc2e",
+      "text": "7fe5f0abb31e"
+    },
+    "fr": {
+      "from": "f2c8fc26cc2e",
+      "text": "e810afc9260c"
+    },
+    "it": {
+      "from": "f2c8fc26cc2e",
+      "text": "b176c4092d4c"
+    },
+    "ja": {
+      "from": "f2c8fc26cc2e",
+      "text": "9aa349c38082"
+    },
+    "ko": {
+      "from": "f2c8fc26cc2e",
+      "text": "cb36fcca8ab7"
+    },
+    "pt-BR": {
+      "from": "f2c8fc26cc2e",
+      "text": "b49b0fdce9c9"
+    },
+    "zh-CN": {
+      "from": "f2c8fc26cc2e",
+      "text": "cf110b734a3e"
     }
   },
   "computer:settings.voiceUnavailable": {

@@ -18,6 +18,8 @@ describe('the server switch', () => {
     expect(readComputerSwitch(null)).toEqual({ on: false, reason: 'unreadable' });
     expect(readComputerSwitch({ enabled: true, reason: 'agent_unsupported' })).toEqual({ on: false, reason: 'agent_unsupported' });
     expect(readComputerSwitch({ enabled: true, reason: 'org_disabled' })).toEqual({ on: false, reason: 'org_disabled' });
+    expect(readComputerSwitch({ enabled: true, reason: 'unsupported_platform' })).toEqual({ on: false, reason: 'unsupported_platform' });
+    expect(readComputerSwitch({ enabled: true, reason: 'agent_unsupported_platform' })).toEqual({ on: false, reason: 'agent_unsupported_platform' });
     // A reason this build doesn't know fails closed.
     expect(readComputerSwitch({ enabled: true, reason: 'something_new' })).toEqual({ on: false, reason: 'something_new' });
   });

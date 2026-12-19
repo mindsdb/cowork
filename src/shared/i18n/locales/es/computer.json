@@ -91,6 +91,8 @@
     "checkAgain": "Comprobar de nuevo",
     "agentUnsupported": "El agente de esta versión de Cowork aún no puede controlar tu Mac. Actualiza Cowork para usarlo.",
     "agentUnsupportedPc": "El agente de esta versión de Cowork aún no puede controlar tu PC. Actualiza Cowork para usarlo.",
+    "unsupportedPlatform": "Este equipo aún no es compatible.",
+    "agentUnsupportedPlatform": "Actualiza Cowork para usar Habla con tu PC.",
     "orgDisabled": "Tu organización desactivó el control de la computadora.",
     "unavailable": "El control de la computadora no está disponible en este momento.",
     "shortcutConflict": "macOS también usa ⌃Espacio para cambiar de fuente de entrada. Si tienes más de una, elige otro atajo o desactiva «Seleccionar la fuente de entrada anterior» en Ajustes del Sistema › Teclado › Funciones rápidas de teclado › Fuentes de entrada.",

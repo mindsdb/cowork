@@ -248,10 +248,18 @@ describe('Settings > Computer control', () => {
   it.each([
     ['agent_unsupported', "The agent in this version of Cowork can't control your Mac yet. Update Cowork to use this."],
     ['org_disabled', 'Your organization turned computer control off.'],
+    // The server's (ENG-5822): a platform it doesn't know; a Windows bridge with an agent too old for it.
+    ['unsupported_platform', "This computer isn't supported yet."],
+    ['agent_unsupported_platform', 'Update Cowork to use Talk to your PC.'],
   ])('says why the server keeps it off: %s', async (reason, line) => {
     vi.mocked(fetchComputerStatus).mockResolvedValue({ available: false, enabled: true, reason, voice_available: false });
     render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} />);
     expect(await screen.findByText(line)).toBeInTheDocument();
+    if (reason !== 'agent_unsupported' && reason !== 'org_disabled') {
+      const toggle = screen.getByRole('switch', { name: 'Talk to your Mac' });
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+      expect(toggle).toHaveAttribute('aria-disabled', 'true');
+    }
   });
 
   it('keeps the switch off and locked for a reason it doesn\'t know', async () => {

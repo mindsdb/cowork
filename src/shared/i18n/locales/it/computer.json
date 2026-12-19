@@ -91,6 +91,8 @@
     "checkAgain": "Verifica di nuovo",
     "agentUnsupported": "L'agente di questa versione di Cowork non può ancora controllare il tuo Mac. Aggiorna Cowork per usarlo.",
     "agentUnsupportedPc": "L'agente di questa versione di Cowork non può ancora controllare il tuo PC. Aggiorna Cowork per usarlo.",
+    "unsupportedPlatform": "Questo computer non è ancora supportato.",
+    "agentUnsupportedPlatform": "Aggiorna Cowork per usare Parla con il tuo PC.",
     "orgDisabled": "La tua organizzazione ha disattivato il controllo del computer.",
     "unavailable": "Il controllo del computer non è disponibile al momento.",
     "shortcutConflict": "macOS usa ⌃Spazio anche per cambiare sorgente di input. Se ne hai più di una, scegli un'altra scorciatoia o disattiva “Seleziona la sorgente di input precedente” in Impostazioni di Sistema › Tastiera › Abbreviazioni da tastiera › Sorgenti di input.",

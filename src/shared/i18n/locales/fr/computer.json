@@ -91,6 +91,8 @@
     "checkAgain": "Vérifier à nouveau",
     "agentUnsupported": "L'agent de cette version de Cowork ne peut pas encore contrôler votre Mac. Mettez Cowork à jour pour l'utiliser.",
     "agentUnsupportedPc": "L'agent de cette version de Cowork ne peut pas encore contrôler votre PC. Mettez Cowork à jour pour l'utiliser.",
+    "unsupportedPlatform": "Cet ordinateur n'est pas encore pris en charge.",
+    "agentUnsupportedPlatform": "Mettez Cowork à jour pour utiliser Parlez à votre PC.",
     "orgDisabled": "Votre organisation a désactivé le contrôle de l'ordinateur.",
     "unavailable": "Le contrôle de l'ordinateur n'est pas disponible pour le moment.",
     "shortcutConflict": "macOS utilise aussi ⌃Espace pour changer de source de saisie. Si vous en avez plusieurs, choisissez un autre raccourci ou désactivez « Sélectionner la source de saisie précédente » dans Réglages Système › Clavier › Raccourcis clavier › Sources de saisie.",

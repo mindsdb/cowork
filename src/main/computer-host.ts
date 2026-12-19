@@ -71,7 +71,11 @@ const OWN_INPUT_GRACE_MS = 300;
 export const TURN_IDLE_MS = 5 * 60_000;
 
 /** Server reasons that keep the feature off even with the switch on. */
-const OFF_REASONS = new Set(['disabled', 'zdr_restricted', 'agent_unsupported', 'org_disabled', 'not_desktop']);
+const OFF_REASONS = new Set([
+  'disabled', 'zdr_restricted', 'agent_unsupported', 'org_disabled', 'not_desktop',
+  // The server's (ENG-5822): a platform it doesn't know; a Windows bridge with an agent too old for it.
+  'unsupported_platform', 'agent_unsupported_platform',
+]);
 
 /** Reasons that leave the feature on: none, or the desktop simply not registered yet. */
 const ON_REASONS = new Set([null, 'not_registered']);

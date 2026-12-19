@@ -91,6 +91,8 @@
     "checkAgain": "Check again",
     "agentUnsupported": "The agent in this version of Cowork can't control your Mac yet. Update Cowork to use this.",
     "agentUnsupportedPc": "The agent in this version of Cowork can't control your PC yet. Update Cowork to use this.",
+    "unsupportedPlatform": "This computer isn't supported yet.",
+    "agentUnsupportedPlatform": "Update Cowork to use Talk to your PC.",
     "orgDisabled": "Your organization turned computer control off.",
     "unavailable": "Computer control isn't available right now.",
     "shortcutConflict": "macOS also uses ⌃Space to switch input sources. If you have more than one, pick another shortcut, or turn off “Select the previous input source” in System Settings › Keyboard › Keyboard Shortcuts › Input Sources.",

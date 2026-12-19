@@ -91,6 +91,8 @@
     "checkAgain": "もう一度確認",
     "agentUnsupported": "このバージョンの Cowork のエージェントは、まだ Mac を操作できません。使うには Cowork を更新してください。",
     "agentUnsupportedPc": "このバージョンの Cowork のエージェントは、まだ PC を操作できません。使うには Cowork を更新してください。",
+    "unsupportedPlatform": "このコンピュータにはまだ対応していません。",
+    "agentUnsupportedPlatform": "「PC と話す」を使うには Cowork を更新してください。",
     "orgDisabled": "組織によってコンピューター操作がオフにされています。",
     "unavailable": "コンピューター操作は現在ご利用いただけません。",
     "shortcutConflict": "macOS は ⌃Space を入力ソースの切り替えにも使います。入力ソースが複数ある場合は、別のショートカットを選ぶか、システム設定 › キーボード › キーボードショートカット › 入力ソースで「前の入力ソースを選択」をオフにしてください。",

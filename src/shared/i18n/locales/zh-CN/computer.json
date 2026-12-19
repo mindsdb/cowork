@@ -91,6 +91,8 @@
     "checkAgain": "重新检查",
     "agentUnsupported": "此版本 Cowork 中的智能体还无法控制你的 Mac。请更新 Cowork 后使用。",
     "agentUnsupportedPc": "此版本 Cowork 中的智能体还无法控制你的电脑。请更新 Cowork 后使用。",
+    "unsupportedPlatform": "暂不支持这台电脑。",
+    "agentUnsupportedPlatform": "请更新 Cowork 以使用“和你的电脑对话”。",
     "orgDisabled": "你所在的组织已关闭电脑控制。",
     "unavailable": "电脑控制目前不可用。",
     "shortcutConflict": "macOS 也用 ⌃空格 切换输入法。如果你有多个输入法，请换一个快捷键，或在 系统设置 › 键盘 › 键盘快捷键 › 输入法 中关闭“选择上一个输入法”。",

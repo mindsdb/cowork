@@ -91,7 +91,9 @@ export function allReady(status) {
 
 /* The server's reasons this build knows. Any other one keeps the switch off
    and locked with one general line, as main keeps the feature off for it. */
-const KNOWN_REASONS = new Set([null, undefined, 'not_desktop', 'not_registered', 'disabled', 'zdr_restricted', 'agent_unsupported', 'org_disabled']);
+const KNOWN_REASONS = new Set([null, undefined, 'not_desktop', 'not_registered', 'disabled', 'zdr_restricted', 'agent_unsupported', 'org_disabled', 'unsupported_platform', 'agent_unsupported_platform']);
+/* Reasons that keep the switch off and locked: nothing the person can switch on here. */
+const LOCKING_REASONS = new Set(['agent_unsupported', 'org_disabled', 'unsupported_platform', 'agent_unsupported_platform']);
 
 /* The refresh slot: the size of the app's xxs icon button, so the hover tint is its hit area. */
 const SLOT = 'inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center';
@@ -174,7 +176,7 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
   }, []);
 
   const unknownReason = server !== null && !KNOWN_REASONS.has(server.reason);
-  const locked = zdr || unknownReason || server?.reason === 'agent_unsupported' || server?.reason === 'org_disabled';
+  const locked = zdr || unknownReason || LOCKING_REASONS.has(server?.reason);
   const on = !locked && settings.computerControlEnabled === true;
   const os = status?.os || host.computerOs() || 'darwin';
   const pc = os === 'win32';
@@ -214,6 +216,8 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
   if (zdr) switchHelp = zdrUnknown ? t('settings.zdrUnknown') : t('settings.zdr');
   else if (unknownReason) switchHelp = t('settings.unavailable');
   else if (server?.reason === 'agent_unsupported') switchHelp = t(pc ? 'settings.agentUnsupportedPc' : 'settings.agentUnsupported');
+  else if (server?.reason === 'unsupported_platform') switchHelp = t('settings.unsupportedPlatform');
+  else if (server?.reason === 'agent_unsupported_platform') switchHelp = t('settings.agentUnsupportedPlatform');
   else if (server?.reason === 'org_disabled') switchHelp = t('settings.orgDisabled');
   else if (server === null && status !== null && status.reason === 'not_supported_by_server') switchHelp = t('settings.notOnServer');
 

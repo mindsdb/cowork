@@ -91,6 +91,8 @@
     "checkAgain": "Verificar de novo",
     "agentUnsupported": "O agente desta versão do Cowork ainda não consegue controlar seu Mac. Atualize o Cowork para usar isso.",
     "agentUnsupportedPc": "O agente desta versão do Cowork ainda não consegue controlar seu PC. Atualize o Cowork para usar isso.",
+    "unsupportedPlatform": "Este computador ainda não é compatível.",
+    "agentUnsupportedPlatform": "Atualize o Cowork para usar Fale com seu PC.",
     "orgDisabled": "Sua organização desativou o controle do computador.",
     "unavailable": "O controle do computador não está disponível no momento.",
     "shortcutConflict": "O macOS também usa ⌃Espaço para trocar a fonte de entrada. Se você tem mais de uma, escolha outro atalho ou desative “Selecionar a fonte de entrada anterior” em Ajustes do Sistema › Teclado › Atalhos de Teclado › Fontes de Entrada.",
