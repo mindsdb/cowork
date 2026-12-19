@@ -221067,6 +221067,108 @@
       "text": "ded07da9efc6"
     }
   },
+  "factoryLibrary:folders.label": {
+    "de": {
+      "from": "0cbcf26cbec4",
+      "text": "77ca17fede2e"
+    },
+    "es": {
+      "from": "0cbcf26cbec4",
+      "text": "30d100f22395"
+    },
+    "fr": {
+      "from": "0cbcf26cbec4",
+      "text": "0cbcf26cbec4"
+    },
+    "it": {
+      "from": "0cbcf26cbec4",
+      "text": "30e53f6134ee"
+    },
+    "ja": {
+      "from": "0cbcf26cbec4",
+      "text": "4775543b5800"
+    },
+    "ko": {
+      "from": "0cbcf26cbec4",
+      "text": "33dca1358d28"
+    },
+    "pt-BR": {
+      "from": "0cbcf26cbec4",
+      "text": "30d100f22395"
+    },
+    "zh-CN": {
+      "from": "0cbcf26cbec4",
+      "text": "85223d1a6685"
+    }
+  },
+  "factoryLibrary:folders.loadingMore": {
+    "de": {
+      "from": "41278aa410fa",
+      "text": "ae4958793f6a"
+    },
+    "es": {
+      "from": "41278aa410fa",
+      "text": "84c93688fa37"
+    },
+    "fr": {
+      "from": "41278aa410fa",
+      "text": "cf23bc42fa5c"
+    },
+    "it": {
+      "from": "41278aa410fa",
+      "text": "5aafdc389dbf"
+    },
+    "ja": {
+      "from": "41278aa410fa",
+      "text": "c376c1183441"
+    },
+    "ko": {
+      "from": "41278aa410fa",
+      "text": "b745ac393e68"
+    },
+    "pt-BR": {
+      "from": "41278aa410fa",
+      "text": "8fb07abc3d1b"
+    },
+    "zh-CN": {
+      "from": "41278aa410fa",
+      "text": "7c0d2b037e7c"
+    }
+  },
+  "factoryLibrary:folders.unreadLabel": {
+    "de": {
+      "from": "7696849d574c",
+      "text": "606d35556d7f"
+    },
+    "es": {
+      "from": "7696849d574c",
+      "text": "b494ee4a2ad0"
+    },
+    "fr": {
+      "from": "7696849d574c",
+      "text": "3bc89d9e5bcf"
+    },
+    "it": {
+      "from": "7696849d574c",
+      "text": "67ec3ebb7660"
+    },
+    "ja": {
+      "from": "7696849d574c",
+      "text": "1f2c3c56b385"
+    },
+    "ko": {
+      "from": "7696849d574c",
+      "text": "8fc8367169ad"
+    },
+    "pt-BR": {
+      "from": "7696849d574c",
+      "text": "dd17a08a6d52"
+    },
+    "zh-CN": {
+      "from": "7696849d574c",
+      "text": "0a589c560ebe"
+    }
+  },
   "factoryLibrary:groups.openWorkItem": {
     "de": {
       "from": "d71a8dc953aa",

@@ -2183,6 +2183,19 @@ export const FACTORY_LIBRARY_ATTACHMENT_PATH = FACTORY_LIBRARY_PAGES_PATH + '/at
 /** A filename check for the selected project. The write still rechecks atomically. */
 export const FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH = FACTORY_LIBRARY_ATTACHMENT_PATH + '/availability';
 
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   One level of a project's own Library folder, which the Library list's
+   folder group reads as each folder opens. */
+export const FACTORY_LIBRARY_FOLDER_TREE_PATH = '/api/v1/factory/library/folder-tree';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   How many of a folder level's own files one read answers when it names no
+   `limit`, and the most one read answers. The list reads a long folder a part
+   at a time, and a refresh reads each open level's loaded rows again in one
+   read, up to the most. */
+export const LIBRARY_FOLDER_LEVEL_PART = 200;
+export const LIBRARY_FOLDER_LEVEL_MAX = 1_000;
+
 export function isLibraryCreatePath(path: string): boolean {
   return path === FACTORY_LIBRARY_PAGES_PATH || path === FACTORY_LIBRARY_ATTACHMENT_PATH;
 }

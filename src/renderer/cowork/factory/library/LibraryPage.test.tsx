@@ -460,7 +460,8 @@ it('opens a note link to a file from the project\'s own Library folder by its pa
   fireEvent.click(await screen.findByRole('button', { name: 'Session store' }));
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
     { id: 'pg_folder', title: 'Session store', projectId: 'auth', line: 2 }, false, target));
-  expect(lists).toEqual(['project_id=auth&include_reminded=true']);
+  // The list read asks for the one page at the link's path, which the folder group may hold out of the list.
+  expect(lists).toEqual(['project_id=auth&include_reminded=true&path=design%2FSession+store.md']);
 
   fireEvent.click(screen.getByRole('button', { name: 'Gone' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Page not found');
