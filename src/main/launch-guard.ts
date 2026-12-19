@@ -185,12 +185,35 @@ export function nodeEnvProxyOn(value: string | undefined): boolean {
  *   checkout. COWORK_SERVER_PACKAGE, ANTON_PACKAGE, COWORK_SERVER_REF,
  *   ANTON_REF, COWORK_SERVER_CHANNEL and COWORK_SERVER_MIN_VERSION pick what
  *   gets installed. MINDS_API_HOST picks the host that receives sign-in and
- *   token refresh requests. ANTON_DEVTOOLS opens DevTools on the main window;
- *   View > Toggle Developer Tools still does.
+ *   token refresh requests. AUTH_SERVICE_BASE_URL,
+ *   COWORK_TURN_AUTH_INTERNAL_BASE_URL, ENV, POD_NAMESPACE and NAMESPACE pick
+ *   the host that receives the user's MindsHub credential from the local
+ *   server, as MINDS_API_HOST picks the sign-in host. With the inherited ENV
+ *   gone, the server gets the ENV of the build's own channel (MINDS_ENV_SLUG
+ *   in server-process.ts), and a prod build sets none. ANTON_DEVTOOLS opens
+ *   DevTools on the main window; View > Toggle Developer Tools still does.
+ * - The names that decide what the local server's TLS trusts and checks.
+ *   SSL_CERT_FILE, SSL_CERT_DIR, REQUESTS_CA_BUNDLE and CURL_CA_BUNDLE add
+ *   roots to the server's TLS clients, and on Linux SSL_CERT_FILE and
+ *   SSL_CERT_DIR also replace the paths main's Node reads the system store
+ *   from (system-trust.ts). ANTON_MINDS_SSL_VERIFY turns off the check on the
+ *   server's calls to the MindsHub publisher. OPENSSL_CONF and
+ *   OPENSSL_MODULES make the server's OpenSSL load a config and modules the
+ *   caller picks. ANTON_PUBLISH_URL picks the host that receives the saved
+ *   MindsHub key when the server publishes without the app's sign-in. Agent
+ *   code runs as the user, and it can set the environment the app's next
+ *   launch inherits (`launchctl setenv` on macOS, `setx` on Windows), so with
+ *   a root of its own and a proxy it would read every call that carries the
+ *   user's credential. The server trusts the operating system's root store
+ *   instead (truststore, at cowork-server's start), where IT installs a
+ *   corporate root, and pointUvAtSystemStore below sends uv there too. The
+ *   proxy names stay, because a network can need one to reach MindsHub at
+ *   all, and with no root of the caller's a proxy carries only encrypted
+ *   traffic.
  * Deleting them there keeps Chromium's children and the sidecar from seeing
  * them, and it keeps the app starting for a user who sets one for their own
  * debugging, where refusing to start would not. A packaged build then uses
- * the values baked in at build time. */
+ * the values baked in at build time, or the local server's own defaults. */
 export const SCRUBBED_LAUNCH_ENV = [
   'SSLKEYLOGFILE',
   'NODE_TLS_REJECT_UNAUTHORIZED',
@@ -205,12 +228,49 @@ export const SCRUBBED_LAUNCH_ENV = [
   'COWORK_SERVER_MIN_VERSION',
   'MINDS_API_HOST',
   'ANTON_DEVTOOLS',
+  'AUTH_SERVICE_BASE_URL',
+  'COWORK_TURN_AUTH_INTERNAL_BASE_URL',
+  'ENV',
+  'POD_NAMESPACE',
+  'NAMESPACE',
+  'SSL_CERT_FILE',
+  'SSL_CERT_DIR',
+  'REQUESTS_CA_BUNDLE',
+  'CURL_CA_BUNDLE',
+  'ANTON_MINDS_SSL_VERIFY',
+  'OPENSSL_CONF',
+  'OPENSSL_MODULES',
+  'ANTON_PUBLISH_URL',
 ] as const;
 
-/** Deletes `SCRUBBED_LAUNCH_ENV` from `env` in a packaged run. */
+/* Deletes every name in `SCRUBBED_LAUNCH_ENV` from `env` in a packaged run,
+ * in any spelling the Python server would read as that name. Its settings
+ * fold environment names with Python's `str.lower()`, so
+ * `auth_service_base_url` sets the same setting as `AUTH_SERVICE_BASE_URL`,
+ * and on Windows Python's `os.environ` upper-cases every name first. So the
+ * scrub compares `toUpperCase().toLowerCase()`. Upper-casing turns the long s
+ * (U+017F) into `S`, the dotless i (U+0131) into `I`, the sharp s (U+00DF)
+ * into `SS` and a ligature such as U+FB01 (fi, as in `SSL_CERT_FILE`) into its
+ * letters, as Python on Windows does, and lower-casing folds the Kelvin sign (U+212A) to `k`, as
+ * `str.lower()` does. Elsewhere such a spelling is a name nothing reads, so
+ * deleting it costs nothing. */
 export function scrubLaunchEnv(env: NodeJS.ProcessEnv, packaged: boolean): void {
   if (!packaged) return;
-  for (const name of SCRUBBED_LAUNCH_ENV) delete env[name];
+  const fold = (name: string): string => name.toUpperCase().toLowerCase();
+  const scrubbed = new Set<string>(SCRUBBED_LAUNCH_ENV.map(fold));
+  for (const name of Object.keys(env)) {
+    if (scrubbed.has(fold(name))) delete env[name];
+  }
+}
+
+/* Sends uv to the operating system's root store in a packaged run, in place of
+ * the CA names scrubLaunchEnv deletes. The app runs uv to install and update
+ * the server, and the agent runs it to install packages; both inherit this
+ * environment. With UV_SYSTEM_CERTS set, uv trusts the store where IT installs
+ * a corporate root, as the server and main's Node clients do. A uv older than
+ * the name ignores it and keeps its bundled roots. */
+export function pointUvAtSystemStore(env: NodeJS.ProcessEnv, packaged: boolean): void {
+  if (packaged) env.UV_SYSTEM_CERTS = '1';
 }
 
 export interface RunIdentity {
