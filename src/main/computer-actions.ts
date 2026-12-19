@@ -106,8 +106,8 @@ export function appNames(apps: InstalledApp[], most = 300): string[] {
 }
 
 /** An app name the server or the person gave, resolved to one installed app (for the step loop). */
-export function resolveApp(asked: string, apps: InstalledApp[]): { app: { name: string; bundle: string } } | { ambiguous: string[] } | { none: true } {
-  const match = matchApp(asked, apps);
+export function resolveApp(asked: string, apps: InstalledApp[], options: AppMatchOptions = {}): { app: { name: string; bundle: string } } | { ambiguous: string[] } | { none: true } {
+  const match = matchApp(asked, apps, options);
   if ('app' in match) return { app: { name: spokenName(match.app), bundle: match.app.bundle || '' } };
   if ('ambiguous' in match) return { ambiguous: match.ambiguous.slice(0, 5).map(spokenName) };
   return match;
@@ -157,22 +157,50 @@ function matchRank(asked: string, app: string): number | null {
 
 export type AppMatch = { app: InstalledApp } | { ambiguous: InstalledApp[] } | { none: true };
 
+/** How an OS's app list is matched beyond the shared ranking (ComputerPlatform.appMatch). */
+export interface AppMatchOptions {
+  /** An uninstaller, help or docs entry ranks below every app, unless it is what was asked for. */
+  preferApps?: boolean;
+  /** Of names that tie, the shortest wins when it starts each of the others
+      ("Microsoft Edge" over "Microsoft Edge Dev"); other ties stay ambiguous. */
+  shorterWins?: boolean;
+}
+
+// Start menu entries that aren't the app itself.
+const NOT_AN_APP = /\b(?:uninstall|help|documentation|docs|readme|manuals?|release notes)\b/u;
+const BELOW_EVERY_APP = 100;
+
 /** The one installed app `asked` names, the closest ones when several tie, or none. */
-export function matchApp(asked: string, apps: InstalledApp[]): AppMatch {
+export function matchApp(asked: string, apps: InstalledApp[], options: AppMatchOptions = {}): AppMatch {
   const wanted = normalizeAppName(asked);
   if (!wanted) return { none: true };
+  const askedForDocs = NOT_AN_APP.test(wanted);
   let best = Infinity;
   let picks: InstalledApp[] = [];
   for (const app of apps) {
     const ranks = [matchRank(wanted, normalizeAppName(app.name)), matchRank(wanted, normalizeAppName(spokenName(app)))]
       .filter((r): r is number => r !== null);
-    const rank = ranks.length ? Math.min(...ranks) : null;
+    let rank = ranks.length ? Math.min(...ranks) : null;
+    if (rank !== null && options.preferApps && !askedForDocs && NOT_AN_APP.test(normalizeAppName(app.name))) rank += BELOW_EVERY_APP;
     if (rank === null || rank > best) continue;
     if (rank < best) { best = rank; picks = []; }
     picks.push(app);
   }
   if (!picks.length) return { none: true };
   if (picks.length === 1) return { app: picks[0] };
+  if (options.shorterWins) {
+    // "Notepad++" and "Notepad" read alike once punctuation is off: the one spelled as asked wins.
+    const spelled = picks.filter((app) => app.name.toLowerCase() === asked.trim().toLowerCase());
+    if (spelled.length === 1) return { app: spelled[0] };
+    const shortest = [...picks].sort((a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name));
+    const first = normalizeAppName(shortest[0].name);
+    const startsEach = shortest.slice(1).every((app) => {
+      const other = normalizeAppName(app.name);
+      return app.name.length > shortest[0].name.length && (other === first || other.startsWith(`${first} `));
+    });
+    if (startsEach) return { app: shortest[0] };
+    return { ambiguous: shortest };
+  }
   return { ambiguous: picks };
 }
 
@@ -188,7 +216,7 @@ export async function openApp(name: unknown, deps: ComputerDeps): Promise<string
   const asked = said(name);
   if (!asked) return 'Which app? Ask the person for its name.';
   if (isOwnApp(asked, deps.ownNames)) return showCowork(deps);
-  const match = matchApp(asked, await (deps.catalog ? deps.catalog.list() : platform.readApps()));
+  const match = matchApp(asked, await (deps.catalog ? deps.catalog.list() : platform.readApps()), platform.appMatch);
   if ('none' in match) return `I couldn't find an app called ${asked} on this ${platform.noun}.`;
   if ('ambiguous' in match) {
     return `More than one app matches ${asked}: ${match.ambiguous.slice(0, 5).map((a) => a.name).join(', ')}. Ask the person which one.`;

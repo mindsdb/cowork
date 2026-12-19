@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Cowork.ComputerCore;
 using static CoworkComputerHelper.Native;
 
 namespace CoworkComputerHelper;
@@ -49,16 +50,18 @@ static class StartApps
         return list;
     }
 
-    static string Squash(string s) => new(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
-
-    /// <summary>The app a name means: exactly, then ignoring spaces and punctuation, then by its first word(s).</summary>
+    /// <summary>The app a name means (Cowork.ComputerCore.AppMatch: exact, first words, a whole word,
+    /// apps before uninstallers and docs, the shorter of a family), or null. A name that fits several
+    /// apps fails with the candidates, so the person can be asked which one.</summary>
     public static App? Find(string name)
     {
         var apps = List();
-        var q = name.Trim();
-        return apps.FirstOrDefault(a => string.Equals(a.Name, q, StringComparison.OrdinalIgnoreCase))
-            ?? apps.FirstOrDefault(a => Squash(a.Name) == Squash(q))
-            ?? apps.FirstOrDefault(a => a.Name.StartsWith(q + " ", StringComparison.OrdinalIgnoreCase));
+        return AppMatch.Find(name, apps.Select(a => a.Name).ToList()) switch
+        {
+            AppMatch.One one => apps[one.Index],
+            AppMatch.Ambiguous several => throw new Failure("open_not_found", AppMatch.AmbiguousMessage(name.Trim(), several.Indexes.Select(i => apps[i].Name))),
+            _ => null,
+        };
     }
 
     /// <summary>Starts a Start menu app by its id, as the Start menu does.</summary>

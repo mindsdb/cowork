@@ -25,7 +25,7 @@
  */
 
 import type { ComputerOs, PrivacyPane } from '../shared/computer-contract';
-import type { InstalledApp } from './computer-actions';
+import type { AppMatchOptions, InstalledApp } from './computer-actions';
 import type { BrowserTabs } from './browser-tabs';
 import { darwinPlatform, darwinHelperBinaryPath } from './computer-platform-darwin';
 import { win32Platform, win32HelperBinaryPath } from './computer-platform-win32';
@@ -82,6 +82,8 @@ export interface ComputerPlatform {
   templateTrayIcons: boolean;
   /** The installed apps, read fresh (createAppCatalog caches them). Empty when the OS can't list them. */
   readApps(): Promise<InstalledApp[]>;
+  /** How app names are matched against readApps' list, beyond the shared ranking. */
+  appMatch: AppMatchOptions;
   /** Opens one app readApps listed. Throws when it didn't open. */
   launchApp(app: InstalledApp): Promise<void>;
   /** A browser's tabs, or null where they can't be listed. */

@@ -347,6 +347,7 @@ describe('PR tests', () => {
     ['scripts/build-computer-helper-windows.sh', false, true],
     ['scripts/computer-helper-contract-check.mjs', false, true],
     ['src/main/__fixtures__/computer-contract/observe.json', false, true],
+    ['src/main/__fixtures__/start-menu-apps.json', false, true],
     ['.github/workflows/computer-helper-windows.yml', false, true],
     ['.github/workflows/pr-test-suite.yml', true, true],
     ['missing-diff', true, true],

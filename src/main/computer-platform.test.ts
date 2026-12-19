@@ -2,6 +2,8 @@ import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import { computerOsOf, computerPlatform, platformHelperBinaryPath, type ExecFile } from './computer-platform';
 import { darwinPlatform } from './computer-platform-darwin';
+import { readFileSync } from 'fs';
+import { matchApp, openApp } from './computer-actions';
 import {
   isAppId,
   launchStartApp,
@@ -9,6 +11,7 @@ import {
   START_APPS_COMMAND,
   win32HelperBinaryPath,
   win32Platform,
+  WINDOWS_APP_MATCH,
   windowsKeys,
   windowsRefusesChord,
 } from './computer-platform-win32';
@@ -164,5 +167,42 @@ describe('screen space', () => {
     expect(pc.toHelperRect({ x: 10, y: 20, width: 30, height: 40 })).toEqual({ x: 20, y: 40, width: 60, height: 80 });
     expect(pc.fromHelperPoint({ x: 100, y: 50 })).toEqual({ x: 50, y: 25 });
     expect(win32Platform({}).fromHelperPoint({ x: 1, y: 1 })).toEqual({ x: 1, y: 1 });
+  });
+});
+
+/* The same fixture drives the Windows helper's AppMatchTests, so main and the helper pick alike. */
+describe("Windows' app matching, on a Start menu fixture", () => {
+  type Case = { asked: string; app?: string; ambiguous?: string[]; none?: boolean };
+  const fixture = JSON.parse(readFileSync(path.join(__dirname, '__fixtures__', 'start-menu-apps.json'), 'utf8')) as { apps: unknown[]; cases: Case[] };
+  // As the platform reads them, minus parseStartApps' own uninstaller filter (the helper has none).
+  const apps = fixture.apps.map((row) => {
+    const { Name, AppID } = row as { Name: string; AppID: string };
+    return { name: Name, path: AppID, bundle: AppID };
+  });
+
+  it.each(fixture.cases)('$asked', (c) => {
+    const match = matchApp(c.asked, apps, WINDOWS_APP_MATCH);
+    if (c.app) expect('app' in match && match.app.name).toBe(c.app);
+    else if (c.ambiguous) expect('ambiguous' in match && match.ambiguous.map((a) => a.name).sort()).toEqual([...c.ambiguous].sort());
+    else expect(match).toEqual({ none: true });
+  });
+
+  it('prefers an app over its uninstaller, and leaves a Mac\'s matching as it was', () => {
+    const listed = [{ name: 'Zoom', path: 'z', bundle: 'z' }, { name: 'Uninstall Zoom', path: 'u', bundle: 'u' }];
+    expect(matchApp('zoom', listed, WINDOWS_APP_MATCH)).toEqual({ app: listed[0] });
+    expect(matchApp('uninstall zoom', listed, WINDOWS_APP_MATCH)).toEqual({ app: listed[1] });
+    const family = [{ name: 'Google Chrome', path: 'a' }, { name: 'Google Chrome Canary', path: 'b' }];
+    expect(matchApp('chrome', family)).toEqual({ ambiguous: family });
+    expect(matchApp('chrome', family, WINDOWS_APP_MATCH)).toEqual({ app: family[0] });
+    expect(darwinPlatform({}).appMatch).toEqual({});
+  });
+
+  it('opens "Edge" on a PC, and names the candidates when a name fits several', async () => {
+    const execFile = vi.fn(async () => ({ stdout: JSON.stringify(fixture.apps), stderr: '' })) as unknown as ExecFile;
+    const platform = win32Platform({ execFile });
+    expect(await openApp('Edge', { platform })).toBe('Opened Microsoft Edge.');
+    expect(execFile).toHaveBeenLastCalledWith('explorer.exe', ['shell:AppsFolder\\MSEdge'], expect.anything());
+    expect(await openApp('Git', { platform })).toBe('More than one app matches Git: Git GUI, Git Bash. Ask the person which one.');
+    expect(await openApp('Spotify', { platform })).toBe("I couldn't find an app called Spotify on this PC.");
   });
 });

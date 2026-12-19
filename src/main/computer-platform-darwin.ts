@@ -128,6 +128,8 @@ export function darwinPlatform(deps: PlatformDeps): ComputerPlatform {
     mapKeys: (keys) => [...keys],
     refusesChord: () => false,
     readApps: () => readMacApps({ home, listDir, execFile }),
+    // The shared ranking alone: a Mac's matching is as it was.
+    appMatch: {},
     launchApp: async (app) => { await execFile('open', ['-a', app.path], { timeout: 15_000 }); },
     browserTabs: () => createBrowserTabs({ run: (file, args, options) => execFile(file, args, options), appName: deps.appName ?? 'Cowork' }),
     askMicrophone: async () => (deps.askForMediaAccess ? deps.askForMediaAccess('microphone') : false),

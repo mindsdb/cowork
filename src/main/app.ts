@@ -2005,6 +2005,7 @@ function setupIPC() {
       : null,
     appName: app.getName(),
     apps: appCatalog,
+    appMatch: computerOs?.appMatch,
     // Dev only: each voice call start's timing, and each turn's screen (sent or why not).
     recordDev: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
       ? async (file, line) => {

@@ -32,7 +32,7 @@ import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-c
 import { ComputerError } from '../shared/computer-contract';
 import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
-import { appNames, NOT_ON_THIS_COMPUTER, resolveApp, type InstalledApp } from './computer-actions';
+import { appNames, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
 import { tabsSummary, type BrowserTabs } from './browser-tabs';
 import { lookTarget, ownWindowShows, screenLayout, withOwnName, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
@@ -127,6 +127,8 @@ export interface NavDeps {
   saveAskBefore?: (ask: AskBefore) => void;
   /** The installed apps (computer-actions.ts createAppCatalog), where the OS lists them. */
   apps?: { list: () => Promise<InstalledApp[]> } | null;
+  /** How this OS matches app names (ComputerPlatform.appMatch); the shared ranking alone when absent. */
+  appMatch?: AppMatchOptions;
   /** Appends a call start's timing to the recording folder (dev only), when it is set. */
   recordDev?: ((file: 'call-timing.jsonl' | 'voice-turns.jsonl', line: string) => Promise<void>) | null;
   /** The displays, in global points (Electron's screen; ids are CoreGraphics'). */
@@ -694,7 +696,7 @@ export function createComputerNav(deps: NavDeps) {
   /** The one installed app a name means ("clock", "Zoom", "zoom.us"), its bundle id with it. */
   async function resolve(name: string): Promise<ReturnType<typeof resolveApp> | { error: string }> {
     if (!deps.apps) return notHere;
-    try { return resolveApp(name, await deps.apps.list()); } catch { return { none: true }; }
+    try { return resolveApp(name, await deps.apps.list(), deps.appMatch); } catch { return { none: true }; }
   }
 
   const askBefore = (): AskBefore => deps.askBefore?.() ?? ASK_BEFORE_DEFAULTS;

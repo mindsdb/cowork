@@ -23,7 +23,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { normalizeKey, WINDOWS_TALK_SHORTCUT_CHOICES, type PrivacyPane } from '../shared/computer-contract';
-import type { InstalledApp } from './computer-actions';
+import type { AppMatchOptions, InstalledApp } from './computer-actions';
 import { createHelperBrowserTabs } from './browser-tabs-win32';
 import { repositoryRoot } from './computer-platform-darwin';
 import type { ComputerPlatform, ExecFile, HelperLocation, PlatformDeps } from './computer-platform';
@@ -105,6 +105,9 @@ export function parseStartApps(stdout: string): InstalledApp[] {
   return out;
 }
 
+/** How a spoken name picks a Start menu app (the helper's AppMatch does the same). */
+export const WINDOWS_APP_MATCH: AppMatchOptions = { preferApps: true, shorterWins: true };
+
 /** An AppUserModelID or a path Get-StartApps lists: printable, no quotes, bounded. */
 export function isAppId(id: string): boolean {
   return id.length > 0 && id.length <= 512 && ![...id].some((c) => c.charCodeAt(0) < 0x20 || '"<>|'.includes(c));
@@ -143,6 +146,9 @@ export function win32Platform(deps: PlatformDeps): ComputerPlatform {
         return [];
       }
     },
+    // The Start menu lists uninstallers, help and docs beside apps, and families of
+    // one app ("Microsoft Edge", "Microsoft Edge Dev").
+    appMatch: WINDOWS_APP_MATCH,
     launchApp: (app) => launchStartApp(execFile, app),
     browserTabs: () => createHelperBrowserTabs({ helper: deps.helper ?? (() => null) }),
     // Windows asks when the microphone is first used; Settings is where the person allows it.

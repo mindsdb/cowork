@@ -494,6 +494,13 @@ describe('the installed apps, for the call', () => {
     expect(await nav.resolve('alarms')).toEqual({ none: true });
     expect(await createComputerNav(navDeps({ apps: null }).deps).apps()).toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
   });
+
+  it("resolves with the OS's app matching", async () => {
+    const start = async () => [{ name: 'Microsoft Edge', path: 'MSEdge', bundle: 'MSEdge' }, { name: 'Microsoft Edge Dev', path: 'MSEdgeDev', bundle: 'MSEdgeDev' }];
+    expect(await createComputerNav(navDeps({ apps: { list: start } }).deps).resolve('edge')).toEqual({ ambiguous: ['Microsoft Edge', 'Microsoft Edge Dev'] });
+    const pc = createComputerNav(navDeps({ apps: { list: start }, appMatch: { preferApps: true, shorterWins: true } }).deps);
+    expect(await pc.resolve('edge')).toEqual({ app: { name: 'Microsoft Edge', bundle: 'MSEdge' } });
+  });
 });
 
 describe("the person's stop is never cleared between steps", () => {
