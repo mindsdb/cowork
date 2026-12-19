@@ -134,7 +134,7 @@ export default function CodeView({
   const isBillingOwner = !!hubUsage?.usage?.isBillingOwner;
   const upgrade = useUpgradeOffer();
   const [filesOpen, setFilesOpen] = useState(false);
-  const [reviewOpen, setReviewOpen] = useState(codeFixtureReviewOpen);
+  const [reviewOpen, setReviewOpen] = useState(() => import.meta.env.DEV && codeFixtureReviewOpen());
   const [previewOpen, setPreviewOpen] = useState(false);
   const openReview = useCallback(() => {
     setReviewOpen(true);
@@ -249,7 +249,7 @@ export default function CodeView({
   }
 
   useEffect(() => {
-    setReviewOpen(codeFixtureReviewOpen());
+    setReviewOpen(import.meta.env.DEV && codeFixtureReviewOpen());
     setFilesOpen(false);
     setPreviewOpen(false);
     setTerminalFocusId(null);
