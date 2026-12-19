@@ -97,6 +97,8 @@ const EMPTY_WORDS = new Set([
   'but', 'and', 'so', 'or', 'well', 'like', 'just', 'maybe', 'then', 'now', 'please', 'thanks', 'anton',
   'the', 'a', 'an', 'it', 'this', 'that', 'these', 'those', 'here', 'there', 'one', 'thing', 'stuff',
   'window', 'screen', 'app', 'page', 'i', 'you', 'is', 'it\'s', 'its',
+  // Asking for a moment: the question keeps waiting.
+  'wait', 'hold', 'hang', 'on', 'yet', 'sec', 'second', 'moment', 'minute', 'let', 'me', 'see', 'think',
 ]);
 export const MIN_HELP_CHARS = 4;
 const bare = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -109,6 +111,7 @@ const bare = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/
  * fillers, a yes or a no, or a vague word alone ("Yeah", "window", "No, but").
  */
 export function helpAnswer(utterance, { names = [] } = {}) {
+  if (forOperator(utterance)) return '';
   const words = String(utterance || '').replace(NON_SPEECH, ' ').replace(/\s+/g, ' ').trim();
   const content = words.toLowerCase().split(/[^\p{L}\p{N}'_-]+/u).filter((w) => w && !EMPTY_WORDS.has(w));
   if (!content.length || content.join('').length < MIN_HELP_CHARS) return '';
@@ -120,8 +123,16 @@ export function helpAnswer(utterance, { names = [] } = {}) {
   return words.slice(0, 500);
 }
 
-/** Whether what was said is a plain no to the question (and nothing more): it ends the wait. */
-export const saysNo = (utterance) => confirmAnswer(String(utterance || '').replace(NON_SPEECH, ' ').trim()) === false;
+// A plain no to "can you point me to it?", and nothing more. Not "wait", "hold on" or
+// "not yet": those keep the question waiting.
+const PLAIN_NO = /^(?:no|nope|nah|no thanks|no thank you|stop|cancel|never ?mind)[\s.!]*$/i;
+/** Whether what was said is a plain no to the question: it ends the wait. */
+export const saysNo = (utterance) => PLAIN_NO.test(String(utterance || '').replace(NON_SPEECH, ' ').replace(/[,]/g, ' ').replace(/\s+/g, ' ').trim());
+
+// A question back, or not knowing: for the operator to answer, never help for the task.
+const NOT_HELP = /\?|\b(?:i\s+don'?t\s+know|no\s+idea|not\s+sure|i'?m\s+not\s+sure|dunno)\b/i;
+/** Whether what was said asks something or says they don't know: the operator's to answer. */
+export const forOperator = (utterance) => NOT_HELP.test(String(utterance || ''));
 
 // Giving up when asked for help ("stop", "never mind").
 const GIVE_UP = /^(?:no,?\s+)?(?:stop|cancel|never ?mind|forget (?:it|about it)|leave it)\b/i;
@@ -144,6 +155,11 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
     if (GIVE_UP.test(said) || saysNo(said)) {
       task.stop(saysNo(said) ? 'Stopped: you said no.' : undefined, { heard: true });
       return { tool: 'stop_task', p: 1, rewritten: null };
+    }
+    // A question back or "I don't know": the operator answers it (it hears them too); the question keeps waiting.
+    if (forOperator(said)) {
+      log?.({ intent: 'help_question', local: true });
+      return { tool: null, operator: true };
     }
     // Only help with content: noise, a filler, a yes, or a vague word alone leaves the question waiting.
     const help = helpAnswer(said, { names: task.seen?.() || [] });

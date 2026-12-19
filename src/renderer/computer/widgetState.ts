@@ -26,10 +26,12 @@ export interface WidgetModel {
   call: CallState | null;
   /** A call was asked for and its microphone isn't live yet: "Connecting", the orb opening. */
   connecting: boolean;
+  /** Bumped at each new turn (spoken or typed), so a turn's answer is its own card. */
+  turns: number;
 }
 
 export const INITIAL_WIDGET: WidgetModel = {
-  phase: 'idle', label: '', transcript: '', answer: '', preview: null, confirm: null, typing: false, error: '', stops: 0, call: null, connecting: false,
+  phase: 'idle', label: '', transcript: '', answer: '', preview: null, confirm: null, typing: false, error: '', stops: 0, call: null, connecting: false, turns: 0,
 };
 
 const LIVE = new Set(['starting', 'live']);
@@ -82,14 +84,14 @@ export function widgetReducer(state: WidgetModel, action: WidgetAction): WidgetM
       return { ...state, connecting: true, phase: 'thinking', label: '', answer: '', error: '', typing: false, preview: null };
     case 'talk_down':
       if (state.confirm) return state;
-      return { ...state, phase: 'listening', label: '', transcript: '', answer: '', error: '', typing: false, preview: null };
+      return { ...state, phase: 'listening', label: '', transcript: '', answer: '', error: '', typing: false, preview: null, turns: state.turns + 1 };
     case 'talk_up':
       if (state.phase !== 'listening') return state;
       return state.transcript.trim() ? { ...state, phase: 'thinking' } : { ...state, phase: 'idle' };
     case 'transcript':
       return state.phase === 'listening' ? { ...state, transcript: action.text } : state;
     case 'submit':
-      return { ...state, phase: 'thinking', transcript: action.text, answer: '', error: '', typing: false, label: '' };
+      return { ...state, phase: 'thinking', transcript: action.text, answer: '', error: '', typing: false, label: '', turns: state.turns + 1 };
     case 'chunk':
       return { ...state, answer: state.answer + action.text, phase: state.phase === 'thinking' ? 'working' : state.phase };
     case 'done':

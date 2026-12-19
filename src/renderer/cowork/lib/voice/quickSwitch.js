@@ -21,7 +21,8 @@ const GO_TO = /\b(?:go(?:ing)?\s+(?:in)?to|open|switch\s+to|jump\s+to|take\s+me\
 // More to do once there: then it goes on step by step.
 const AND_THEN = /\b(?:and|then)\b[^.]*\b(?:read|check|send|post|write|reply|type|say|tell|summari[sz]e|find|look|what|who|call|start|join|share|upload|search)\b/i;
 
-const FIELD_ROLE = /^(?:combobox|textfield|searchfield|textarea|text field|search field|AXComboBox|AXTextField|AXSearchField|AXTextArea)$/i;
+// The helper's roles, as it names them (lowercase, no AX).
+const FIELD_ROLE = /^(?:combobox|textfield|searchfield|textarea)$/;
 const itemKey = (it) => `${String(it.role || '').toLowerCase()}|${it.name || ''}|${it.path || ''}`;
 const bare = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
@@ -40,7 +41,8 @@ export function jumpFor({ app, objective }) {
   const inputs = objective?.inputs || {};
   if (!key || !GO_TO.test(text)) return null;
   const names = Object.keys(inputs).filter((name) => String(inputs[name] || '').trim());
-  const input = names.find((name) => PLACE_INPUTS.includes(name.toLowerCase())) || (names.length === 1 ? names[0] : '');
+  // Only a place's input: a message's text ("post the text in message") is never typed into the switcher.
+  const input = names.find((name) => PLACE_INPUTS.includes(name.toLowerCase()));
   if (!input) return null;
   return { key, input, value: String(inputs[input]).trim(), only: !AND_THEN.test(text) };
 }
@@ -53,23 +55,29 @@ export function jumpFor({ app, objective }) {
  */
 export function switcherField(items, before = []) {
   const had = new Set((before || []).map(itemKey));
-  const fields = (items || []).filter((it) => FIELD_ROLE.test(String(it.role || '')) && it.enabled !== false && !it.secure && !had.has(itemKey(it)));
+  const fields = (items || []).filter((it) => FIELD_ROLE.test(String(it.role || '')) && !it.secure && !had.has(itemKey(it)));
   return fields.find((it) => it.focused) || fields[0] || null;
 }
 
 /**
  * Whether the window is the place now. Its title names it ("mindshub_daily_stats"
- * for "Daily Stats"), or, with the switcher closed (`field` gone), something new
+ * for "Daily Stats") where it didn't before the jump (`titleBefore`), or, with the switcher closed (`field` gone), something new
  * since before the jump (`before`) names it: the channel's header or its
  * message box ("Message to mindshub_daily_stats"), never a sidebar row that was
  * there all along.
  */
-export function arrived({ title = '', items = [], before = [], field = null, value }) {
+export function arrived({ title = '', titleBefore = '', items = [], before = [], field = null, value }) {
   const want = bare(value);
   if (want.length < 2) return false;
-  if (bare(title).includes(want)) return true;
+  // The title names it now, and didn't before (a workspace's name already in it says nothing).
+  if (bare(title).includes(want) && !bare(titleBefore).includes(want)) return true;
   if (field && items.some((it) => itemKey(it) === itemKey(field))) return false;
   const had = new Set(before.map(itemKey));
   return items.some((it) => !had.has(itemKey(it)) && !/^(?:row|cell|AXRow|AXCell)$/i.test(String(it.role || ''))
     && bare(`${it.name || ''} ${it.path || ''}`).includes(want));
+}
+
+/** Whether the switcher's `field` is still open in `items`: Return goes to the place, never to a draft. */
+export function stillOpen(items, field) {
+  return !!field && (items || []).some((it) => itemKey(it) === itemKey(field));
 }

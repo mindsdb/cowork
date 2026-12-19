@@ -38,13 +38,16 @@ final class Executor {
         var failed = false
         // The table's app in front first, Space and all: a step never lands on whatever is on top.
         let decoded = raw.compactMap { try? Command.decode($0) }
-        if let tableId, let pid = tables().pid(of: tableId), FrontRule.needsFront(decoded), !bringToFront(pid) {
-            let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "the app"
-            let results: [[String: Any]] = raw.indices.map { i in
-                i == 0 ? ["i": i, "ok": false, "error": "off_screen", "message": "I couldn't bring \(name) to the front."]
-                       : ["i": i, "ok": false, "error": "skipped"]
+        if let tableId, let pid = tables().pid(of: tableId), FrontRule.needsFront(decoded) {
+            let front = bringToFront(pid)
+            if front != .front {
+                let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "the app"
+                let first: [String: Any] = front == .stopped
+                    ? ["i": 0, "ok": false, "error": "stopped", "message": "Stopped before this step."]
+                    : ["i": 0, "ok": false, "error": "not_front", "message": "I couldn't bring \(name) to the front."]
+                let results: [[String: Any]] = raw.indices.map { i in i == 0 ? first : ["i": i, "ok": false, "error": "skipped"] }
+                return (results, front == .stopped ? (stopState()?.rawValue ?? StopState.stopRequest.rawValue) : nil)
             }
-            return (results, nil)
         }
         for (i, rawCommand) in raw.enumerated() {
             if failed {
@@ -124,33 +127,53 @@ final class Executor {
         }
     }
 
+    enum Front { case front, failed, stopped }
+
     /// Brings `pid`'s app to the front (unhidden, to its Space) and waits until it is, at most
     /// FrontRule.activateTimeout: activate first, then the way `open -a` does it, which
-    /// macOS honours from a background helper and which switches Spaces.
-    func bringToFront(_ pid: pid_t) -> Bool {
-        if Apps.frontmost?.processIdentifier == pid { return true }
-        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return false }
+    /// macOS honours from a background helper and which switches Spaces. After any real
+    /// activation its key window gets a moment to take the keyboard, so the first key isn't
+    /// lost or sent to the app before. A stop while waiting ends it.
+    func bringToFront(_ pid: pid_t) -> Front {
+        if Apps.frontmost?.processIdentifier == pid { return .front }
+        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return .failed }
         let deadline = Date().addingTimeInterval(FrontRule.activateTimeout)
-        func waitFront(until: Date) -> Bool {
+        func waitFront(until: Date) -> Front? {
             while Date() < until {
-                if Apps.frontmost?.processIdentifier == pid { return true }
+                if stopState() != nil { return .stopped }
+                if Apps.frontmost?.processIdentifier == pid { return .front }
                 usleep(UInt32(FrontRule.pollInterval * 1_000_000))
             }
-            return Apps.frontmost?.processIdentifier == pid
+            return Apps.frontmost?.processIdentifier == pid ? .front : nil
         }
         app.unhide()
         app.activate(options: [.activateAllWindows])
-        if waitFront(until: min(deadline, Date().addingTimeInterval(0.4))) { return true }
-        if let url = app.bundleURL {
+        var got = waitFront(until: min(deadline, Date().addingTimeInterval(0.4)))
+        if got == nil, let url = app.bundleURL {
             let cfg = NSWorkspace.OpenConfiguration()
             cfg.activates = true
             NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, _ in }
+            got = waitFront(until: deadline)
         }
-        // Settled: frontmost now, and its window drawn where the table read it.
-        guard waitFront(until: deadline) else { return false }
-        // Its key window takes the keyboard a moment after it is frontmost.
-        usleep(300_000)
-        return true
+        guard got == .front else { return got ?? .failed }
+        usleep(UInt32(FrontRule.settle * 1_000_000))
+        return stopState() != nil ? .stopped : .front
+    }
+
+    /// Whether a click at `point` reaches `node`: the window there is its app's, and the
+    /// element there is the node or one inside it.
+    static func hitIs(_ node: AXNode, at point: CGPoint, pid: pid_t) -> Bool {
+        guard Apps.pidAt(point) == pid else { return false }
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
+              let found = hit else { return false }
+        var current: AXNode? = AXNode(found)
+        for _ in 0..<12 {
+            guard let c = current else { return false }
+            if CFEqual(c.element, node.element) { return true }
+            current = c.parent
+        }
+        return false
     }
 
     private func requirePosting() throws {
@@ -240,10 +263,31 @@ final class Executor {
         case .elPress:
             guard now.enabled else { throw Failure(code: "element_disabled", message: "That element is disabled.") }
             if node.isText, focus() { return ["via": "ax-focus", "observed": NSNull()] }
-            // A web view's list row (Slack's channel) takes AXPress and does nothing: a real click opens it.
-            if PressRoute.clicks(role: node.role) {
-                try clickCenter()
-                return ["via": "hid-events", "observed": NSNull()]
+            // A web view's list row (Slack's channel) takes AXPress and does nothing: a real click opens
+            // it, only where the hit test finds the row itself (never a header over it, nor another app).
+            if PressRoute.clicks(role: node.role, subrole: node.subrole) {
+                var scrolled = false
+                while true {
+                    guard let at = node.snapshot()?.center else { throw Failure(code: "stale_target", message: "The element is gone.") }
+                    let point = CGPoint(x: at.x, y: at.y)
+                    switch PressRoute.next(pointIsElement: Self.hitIs(node, at: point, pid: now.pid), scrolled: scrolled,
+                                           canAXPress: node.actions.contains(kAXPressAction)) {
+                    case .click:
+                        try requirePosting()
+                        try requireNotSelf(point, forbidden: forbidden)
+                        try post(EventPlanner.plan(.click(x: point.x, y: point.y, button: .left, count: 1)))
+                        return ["via": "hid-events", "observed": NSNull()]
+                    case .scrollAndRetry:
+                        scrolled = true
+                        node.perform("AXScrollToVisible")
+                        usleep(150_000)
+                    case .axPress:
+                        if node.perform(kAXPressAction) { return ["via": "ax-press", "observed": NSNull()] }
+                        throw Failure(code: "off_screen", message: "That row isn't where it can be clicked.")
+                    case .fail:
+                        throw Failure(code: "off_screen", message: "That row isn't where it can be clicked.")
+                    }
+                }
             }
             if node.actions.contains(kAXPressAction), node.perform(kAXPressAction) { return ["via": "ax-press", "observed": NSNull()] }
             try clickCenter()

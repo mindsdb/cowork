@@ -157,3 +157,13 @@ describe('connecting, from the ask to a live microphone', () => {
     expect(gaveUp.phase).toBe('idle');
   });
 });
+
+describe('one answer card per turn (review)', () => {
+  it('each spoken or typed turn is a new turn, so the same words twice are two answers', () => {
+    const first = run([{ type: 'submit', text: 'what time is it' }, { type: 'chunk', text: 'Noon.' }]);
+    const second = run([{ type: 'submit', text: 'what time is it' }, { type: 'chunk', text: 'Noon.' }], first);
+    expect(second.answer).toBe(first.answer);
+    expect(second.turns).toBe(first.turns + 1);
+    expect(run([{ type: 'talk_down' }], second).turns).toBe(second.turns + 1);
+  });
+});

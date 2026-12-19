@@ -68,11 +68,15 @@ export const RECHECK_MS = 2_000;
 /* A re-check's spinner shows at least this long, so a quick answer still reads as checked. */
 const RECHECK_SPIN_MS = 600;
 
-/** Whether every row is ready: each permission the OS asks for (a status's `asks`, else a Mac's
-    three), and the stop controls. Unknown (not read yet) is not. */
+/* What acting needs, so what the re-reads wait for: the microphone is the call's, asked by the call. */
+const NEEDED = ['screen', 'accessibility'];
+/** How many 2 s re-reads before it stops polling (Check again and coming back to the window still read). */
+export const RECHECK_TRIES = 15;
+
+/** Whether every row acting needs is ready: Screen Recording, Accessibility and the stop
+    controls. Unknown (not read yet) is not. */
 export function allReady(status) {
-  const asks = Array.isArray(status?.asks) ? status.asks : PERMISSIONS;
-  return !!status && asks.every((kind) => status.permissions?.[kind] === true) && status.stopControls === true;
+  return !!status && NEEDED.every((kind) => status.permissions?.[kind] === true) && status.stopControls === true;
 }
 
 /* The server's reasons this build knows. Any other one keeps the switch off
@@ -160,10 +164,14 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
   const on = !locked && settings.computerControlEnabled === true;
   const ready = allReady(status);
 
-  // While a row isn't ready and the section shows: read again every 2 s, until all are (or it closes).
+  // While a row isn't ready and the section shows: read again every 2 s, until all are, it closes,
+  // or RECHECK_TRIES reads went by (each one runs the helper's probe; Check again still reads).
   useEffect(() => {
     if (!on || ready) return undefined;
+    let tries = 0;
     const timer = setInterval(() => {
+      tries += 1;
+      if (tries > RECHECK_TRIES) { clearInterval(timer); return; }
       if (document.visibilityState !== 'hidden') void readDesktop();
     }, RECHECK_MS);
     return () => clearInterval(timer);

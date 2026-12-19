@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { confirmAnswer, helpAnswer, parseInputs, routeIntent } from './intent';
+import { confirmAnswer, helpAnswer, parseInputs, routeIntent, saysNo } from './intent';
 import { createTaskState } from './taskState';
 
 const call = (name, args = {}, p = 0.95) => ({ tool_calls: [{ id: 'x', name, arguments: args, p }], model: 'jev', ms: 200 });
@@ -155,6 +155,24 @@ describe("the person's help for a stuck task (owner retest)", () => {
     expect(helpAnswer('daily stats', { names })).toBe('daily stats');
     expect(helpAnswer('stats', { names })).toBe('stats');
     expect(helpAnswer('use the search box', { names })).toBe('use the search box');
+  });
+
+  it('only a plain no ends the wait: "wait", "hold on", "not yet" keep the question waiting', () => {
+    for (const said of ['No.', 'nope', 'Nah', 'no thanks', 'stop', 'Cancel!', 'never mind', 'nevermind']) expect(saysNo(said)).toBe(true);
+    for (const said of ['wait', 'hold on', 'hang on', 'not yet', 'No, but', 'no, try the other one', '']) expect(saysNo(said)).toBe(false);
+  });
+
+  it('a question back or "I don\'t know" is not help: the operator answers it and the question keeps waiting', async () => {
+    const t = createTaskState({ text: 'open the Daily Stats channel', app: 'Slack' });
+    t.setSeen(['mindshub_daily_stats']);
+    void t.waitForHelp("I can't get to it. Can you point me to it?");
+    for (const said of ['Which channel do you mean?', "I don't know", 'not sure, is it the daily stats one']) {
+      expect(helpAnswer(said, { names: t.seen() })).toBe('');
+      expect(await routeIntent({ utterance: said, task: t }, { decide: vi.fn() })).toEqual({ tool: null, operator: true });
+    }
+    expect(t.get()).toMatchObject({ status: 'waiting_help', objective: { text: 'open the Daily Stats channel' } });
+    await routeIntent({ utterance: 'hold on', task: t }, { decide: vi.fn() });
+    expect(t.get().status).toBe('waiting_help');
   });
 
   it('a plain no ends the wait: the task stops, nothing is appended', async () => {

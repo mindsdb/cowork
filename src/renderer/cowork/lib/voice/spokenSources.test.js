@@ -89,6 +89,25 @@ describe('what the call says of a computer task', () => {
     expect(spoken.some((text) => text.includes("I can't get to \"Daily Stats\" in Slack. Can you point me to it?"))).toBe(true);
   });
 
+  it('a different question within 30 s is asked: the guard is on the words, not the clock', () => {
+    const { narrator, spoken, advance } = call();
+    const t = task();
+    narrator.observe(t.get(), null);
+    const ask = (note) => {
+      const before = t.get();
+      t.update({ status: 'waiting_help', note });
+      narrator.observe(t.get(), before);
+      advance(500);
+      const asked = t.get();
+      t.update({ status: 'running', note: '' });
+      narrator.observe(t.get(), asked);
+    };
+    ask('I can\'t get to "Daily Stats" in Slack. Can you point me to it?');
+    advance(5_000);
+    ask('I can\'t get to "Search" in Slack. Can you point me to it?');
+    expect(spoken.filter((x) => x.includes('Can you point me to it?'))).toHaveLength(2);
+  });
+
   it('asks its question once, not again within 30 s, then again after', () => {
     const { narrator, spoken, advance } = call();
     const t = task();

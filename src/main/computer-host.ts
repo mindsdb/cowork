@@ -393,7 +393,15 @@ export class ComputerHost {
     return status;
   }
 
-  private async probe(): Promise<void> {
+  /* One probe at a time: reads while one runs wait for it, never start another. */
+  private probing: Promise<void> | null = null;
+
+  private probe(): Promise<void> {
+    if (!this.probing) this.probing = this.probeOnce().finally(() => { this.probing = null; });
+    return this.probing;
+  }
+
+  private async probeOnce(): Promise<void> {
     if (!this.supported() || !this.deps.probeHelper) return;
     const probed = await this.deps.probeHelper().catch(() => null);
     if (!probed || this.helperReports()) return;

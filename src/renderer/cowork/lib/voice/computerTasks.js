@@ -14,7 +14,7 @@
 
 import { compactState, createTaskState } from './taskState';
 import { runComputerTask } from './computerNav';
-import { helpAnswer, isActive, routeIntent, saysNo } from './intent';
+import { forOperator, helpAnswer, isActive, routeIntent, saysNo } from './intent';
 import { createNarrator } from './narrator';
 
 // What a person calls this app (main's computer-actions.ts isOwnApp knows the running app's own names too).
@@ -68,6 +68,12 @@ const TAKEN_LINES = {
 /** How long the hand-back waits for the router, and how recent its words must be to be these. */
 export const ROUTED_WAIT_MS = 2_500;
 export const ROUTED_RECENT_MS = 8_000;
+// How long a hand-back that came before its words were routed waits for them.
+export const ROUTED_EARLY_MS = 800;
+// How much of a request the routed words must cover to be the words it came from.
+export const ROUTED_MATCH = 0.34;
+// Words that say nothing of which request it was.
+const COMMON = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'please', 'can', 'you', 'actually', 'instead', 'just', 'now', 'then', 'open', 'want', 'like', 'what', 'how']);
 
 export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, record = null, log = null }) {
   let task = null;
@@ -78,16 +84,52 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   // hand-back of the same words must not start a new task over it.
   let helpedAt = -Infinity;
   const HELP_ANSWER_MS = 15_000;
-  // What the intent router made of the person's last words while a task ran
-  // (heard): the operator's hand-back of the same words waits for it, so one
-  // path decides and a running task is changed, never restarted under it.
-  let routing = null;
+  // What the intent router made of each thing the person said while a task ran
+  // (heard), newest last: the operator's hand-back of the same words waits for
+  // that routing and no other, so one path decides each request and a running
+  // task is changed, never restarted under it. A hand-back that came before its
+  // words were routed waits a moment for them.
+  const routings = [];
+  let onRouted = null;
 
-  // The router's call on the person's latest words, if they were said lately; null when none.
-  const routedLately = async () => {
-    const last = routing;
-    const timeout = new Promise((resolve) => { setTimeout(() => resolve({ tool: null }), ROUTED_WAIT_MS); });
-    const { tool } = await Promise.race([last.result, timeout]);
+  const words = (text) => new Set(String(text || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !COMMON.has(w)));
+  /** How much of a request the routed words cover, 0 to 1. */
+  const overlap = (request, said) => {
+    const a = words(request);
+    const b = words(said);
+    if (!a.size || !b.size) return 0;
+    let shared = 0;
+    a.forEach((w) => { if (b.has(w)) shared += 1; });
+    return Math.max(shared / a.size, shared / b.size);
+  };
+  const recentRoutings = () => routings.filter((r) => !r.used && Date.now() - r.at <= ROUTED_RECENT_MS);
+  const matching = (request) => {
+    let best = null;
+    for (const r of recentRoutings()) {
+      const score = overlap(request, r.said);
+      if (score >= ROUTED_MATCH && (!best || score >= best.score)) best = { r, score };
+    }
+    return best?.r || null;
+  };
+
+  /** The router's call on the words this request came from; null when none (or not in time). */
+  const routedFor = async (request) => {
+    const deadline = Date.now() + ROUTED_WAIT_MS;
+    let found = matching(request);
+    // Not routed yet: the hand-back came first; the words' routing may be a moment behind.
+    while (!found && Date.now() < Math.min(deadline, Date.now() + ROUTED_EARLY_MS)) {
+      const arrived = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(false), ROUTED_EARLY_MS);
+        onRouted = () => { clearTimeout(timer); resolve(true); };
+      });
+      onRouted = null;
+      if (!arrived) break;
+      found = matching(request);
+    }
+    if (!found) return null;
+    found.used = true;
+    const timeout = new Promise((resolve) => { setTimeout(() => resolve({ tool: null }), Math.max(0, deadline - Date.now())); });
+    const { tool } = await Promise.race([found.result, timeout]);
     return tool || null;
   };
 
@@ -140,8 +182,11 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     operate(asked) {
       // Words said while it runs went to the intent router first: what it made of them stands,
       // and only what it left alone can start a task in its place.
-      if (isActive(task) && task.get().status === 'running' && routing && Date.now() - routing.at <= ROUTED_RECENT_MS) {
-        return routedLately().then((taken) => TAKEN_LINES[taken] || this.operateNow(asked));
+      // Just helped on a stuck question: the hand-back of the same answer is no new request.
+      if (isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return this.operateNow(asked);
+      if (isActive(task) && task.get().status === 'running') {
+        const request = [asked?.goal, ...Object.values(asked?.inputs || {})].join(' ');
+        return routedFor(request).then((taken) => TAKEN_LINES[taken] || this.operateNow(asked));
       }
       return this.operateNow(asked);
     },
@@ -151,6 +196,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // Stuck and asking where to go: this is the answer, and the task goes on.
       if (task?.get().status === 'waiting_help' && String(goal || '').trim()) {
         // Noise handed back as words is no answer: the question keeps waiting.
+        // A question back or "I don't know" handed over as words: no answer; the operator answers it.
+        if (forOperator(goal)) return 'That is no answer to the question: answer what they asked, and the question keeps waiting.';
         if (saysNo(goal)) {
           task.stop('Stopped: you said no.', { heard: true });
           return 'Stopped, as they said no.';
@@ -180,7 +227,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       if (recent.length > 8) recent.shift();
       if (!isActive(task)) return Promise.resolve({ tool: null });
       const routed = routeIntent({ utterance: said, recent: before, task }, { decide, endCall, log });
-      routing = { at: Date.now(), result: routed.catch(() => ({ tool: null })) };
+      routings.push({ at: Date.now(), said, used: false, result: routed.catch(() => ({ tool: null })) });
+      while (routings.length > 8) routings.shift();
+      onRouted?.();
       return routed;
     },
     /** The running task, compact, for the operator's request (task_state), or null. */

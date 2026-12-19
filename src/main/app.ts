@@ -126,7 +126,7 @@ import {
 import { installMainErrorDialog } from './main-error-dialog';
 import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
-import { ComputerHost, readHelperProbe } from './computer-host';
+import { ComputerHost, readHelperProbe, type HelperProbe } from './computer-host';
 import { helperBinaryPath } from './computer-helper';
 import { ComputerTray, TRAY_PX, type TrayIcon } from './computer-tray';
 import { ComputerWidgetWindow } from './computer-widget-window';
@@ -248,14 +248,17 @@ const computerControl: ComputerHost = new ComputerHost({
   authHeader,
   fetch: (input, init) => fetch(input, init),
   microphoneGranted: () => systemPreferences.getMediaAccessStatus('microphone') === 'granted',
-  screenGranted: () => systemPreferences.getMediaAccessStatus('screen') === 'granted',
-  accessibilityGranted: () => systemPreferences.isTrustedAccessibilityClient(false),
-  // macOS answers for the helper binary, which isn't always Electron's answer: Settings shows its.
-  probeHelper: () => new Promise((resolve) => {
-    const file = computerHelperBinary();
-    if (!file) { resolve(null); return; }
-    execFileCb(file, ['--probe'], { timeout: 3_000, encoding: 'utf8' }, (error, stdout) => resolve(error ? null : readHelperProbe(stdout)));
-  }),
+  // macOS only: what it says of this app, and of the helper binary (its --probe), which isn't
+  // always Electron's answer. Another platform gives its own or none.
+  ...(process.platform === 'darwin' ? {
+    screenGranted: () => systemPreferences.getMediaAccessStatus('screen') === 'granted',
+    accessibilityGranted: () => systemPreferences.isTrustedAccessibilityClient(false),
+    probeHelper: () => new Promise<HelperProbe | null>((resolve) => {
+      const file = computerHelperBinary();
+      if (!file) { resolve(null); return; }
+      execFileCb(file, ['--probe'], { timeout: 3_000, encoding: 'utf8' }, (error, stdout) => resolve(error ? null : readHelperProbe(stdout)));
+    }),
+  } : {}),
   recordStatus: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
     ? (line) => {
       const dir = String(process.env.COWORK_VOICE_RECORD_DIR);

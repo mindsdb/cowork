@@ -285,9 +285,11 @@ describe('createComputerNav: act_body', () => {
     ops.act.mockRejectedValueOnce(new Error('helper gone'));
     expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: "That didn't work." });
     // The helper couldn't bring the table's app to the front (owner retest: Slack stayed behind Cowork).
-    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'off_screen', message: "I couldn't bring Slack to the front." }], stopped: null });
-    expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: "I couldn't bring Slack to the front." });
-    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'off_screen', message: 'That point is not on any display.' }], stopped: null });
+    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'not_front', message: "I couldn't bring Slack to the front." }], stopped: null });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: "I couldn't bring Slack to the front.", notFront: true });
+    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'not_front', message: 'anything else' }], stopped: null });
+    expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: "I couldn't bring the app to the front.", notFront: true });
+    ops.act.mockResolvedValueOnce({ ok: true, results: [{ i: 0, ok: false, error: 'off_screen', message: 'x' }], stopped: null });
     expect(await nav.actBody(body([{ op: 'el_press', n: 3 }]))).toMatchObject({ error: "That isn't on screen." });
   });
 });

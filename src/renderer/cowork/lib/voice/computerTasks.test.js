@@ -155,14 +155,15 @@ describe('createComputerTasks', () => {
     expect(decide).not.toHaveBeenCalled();
   });
 
-  it('a new request replaces the running task', () => {
+  it('a new request replaces the running task', async () => {
     const { tasks } = setup(() => new Promise(() => {}));
     tasks.operate({ goal: 'open contacts' });
     const first = tasks.current();
-    tasks.operate({ goal: 'open settings' });
+    // Nothing the router took for these words (it waits a moment for them): a new task.
+    await tasks.operate({ goal: 'open settings' });
     expect(first.get()).toMatchObject({ status: 'stopped', note: 'Replaced by a new request.' });
     expect(tasks.current().get().objective.text).toBe('open settings');
-    expect(tasks.operate({ goal: ' ' })).toBe('Say what to do on the computer.');
+    expect(await tasks.operate({ goal: ' ' })).toBe('Say what to do on the computer.');
   });
 });
 
@@ -273,5 +274,41 @@ describe('a hand-back of noise while it waits for help', () => {
     expect(tasks.operate({ goal: 'under Channels, at the bottom' })).toBe('Going on with that.');
     expect(t.get().status).toBe('running');
     t.stop();
+  });
+});
+
+describe('which routing a hand-back is (review)', () => {
+  it("an amendment and then a question: each hand-back gets its own words' routing, never the other's", async () => {
+    const routes = { 'actually make it the Work calendar': 'update_objective', 'how far along are you?': 'answer_question' };
+    const decide = vi.fn(async ({ purpose, state }) => {
+      if (purpose === 'voice_intent') {
+        const tool = routes[state.utterance];
+        if (tool === 'update_objective') return { tool_calls: [{ id: 'r', name: tool, arguments: { objective: 'open the Work calendar' }, p: 0.95 }] };
+        if (tool) return { tool_calls: [{ id: 'r', name: tool, arguments: {}, p: 0.95 }] };
+        return { tool_calls: [] };
+      }
+      return new Promise(() => {});
+    });
+    const { tasks } = setup(decide);
+    tasks.operate({ goal: 'open my calendar', app: 'zoom.us' });
+    await tasks.heard('actually make it the Work calendar');
+    await tasks.heard('how far along are you?');
+    // The amendment's hand-back: the router took it.
+    expect(await tasks.operate({ goal: 'open the Work calendar', app: 'zoom.us' })).toMatch(/already took that change/);
+    // The question's hand-back is not the amendment's routing (that one is used): the operator's own.
+    const first = tasks.current();
+    await tasks.operate({ goal: 'tell how far along the task is' });
+    expect(tasks.current()).not.toBe(first);
+  });
+
+  it('a hand-back that comes before its words are routed waits for them', async () => {
+    const decide = vi.fn(async ({ purpose }) => (purpose === 'voice_intent'
+      ? { tool_calls: [{ id: 'r', name: 'stop_task', arguments: {}, p: 0.95 }] }
+      : new Promise(() => {})));
+    const { tasks } = setup(decide);
+    tasks.operate({ goal: 'open my calendar', app: 'zoom.us' });
+    const answer = tasks.operate({ goal: 'stop the calendar task' });
+    await tasks.heard('stop the calendar task');
+    expect(await answer).toMatch(/stopped/);
   });
 });

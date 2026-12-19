@@ -162,7 +162,7 @@ const PANE_ROLES: Record<string, string> = {
 // The page beside the chat has no tabs nor address bar of its own: the browser's chords (cmd+1, cmd+l) aren't its.
 const PANE_KEYS: Record<string, string> = { return: 'Enter', escape: 'Escape', tab: 'Tab', down: 'ArrowDown', up: 'ArrowUp', space: ' ', pagedown: 'PageDown', pageup: 'PageUp' };
 
-type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string; results?: unknown[] };
+type ActAnswer = { ok?: boolean; error?: string; dryRun?: boolean; label?: string; ask?: string; results?: unknown[]; notFront?: boolean };
 /** What `observe` answers: the observe answer as /decide takes it, its window's title, and how long the read took. */
 export type ObserveAnswer = { observation?: Record<string, unknown>; window_title?: string; read_ms?: number; error?: string; stopped?: string };
 
@@ -223,6 +223,7 @@ function actError(code: string): string {
   if (code === 'stopped') return 'Stopped by the person.';
   if (code === 'self_target') return "I won't act on this app's own window.";
   if (code === 'off_screen') return "That isn't on screen.";
+  if (code === 'not_front') return "I couldn't bring the app to the front.";
   return "That didn't work.";
 }
 
@@ -497,8 +498,9 @@ export function createComputerNav(deps: NavDeps) {
       if (failed || results.length !== commands.length) {
         const code = String(failed?.error || '');
         // The helper names the app it couldn't bring up: "I couldn't bring Slack to the front."
-        if (code === 'off_screen' && typeof (failed as { message?: unknown }).message === 'string' && /^I couldn't bring /.test(String((failed as { message?: unknown }).message))) {
-          return { error: clip(String((failed as { message?: unknown }).message), 120), label, results };
+        if (code === 'not_front') {
+          const said = String((failed as { message?: unknown }).message || '');
+          return { error: /^I couldn't bring .{1,80} to the front\.$/.test(said) ? said : actError(code), label, results, notFront: true };
         }
         if (code === 'permission_missing') { await deps.openPrivacy('accessibility'); return { error: needsAccessibility(deps.appName), label, results }; }
         return { error: actError(code), label, results };

@@ -153,6 +153,8 @@ Before an `el_*` command runs, the client re-reads the element. If its pid, role
 - Typing while cmd or ctrl is held fails with `refused_chord`.
 - Clicks or typing into the Cowork app's own windows, or into the widget, fail with `self_target`.
 
+**The app in front.** Before a batch on an element table that clicks, presses or types, the client brings the table's app to the front (to its Space) and waits for it, at most 1.5 s. When it won't come up, the batch fails with `not_front` and nothing is acted on.
+
 **Execution.** Commands run strictly in order, one at a time. The first failure stops the batch, and the remaining commands are reported as `skipped`. Every injected CGEvent carries `eventSourceUserData = 0x434F574B` ("COWK"), so the tap can ignore our own input.
 
 Response:
@@ -167,7 +169,7 @@ Response:
  "last_seq": 43}
 ```
 
-Error codes: `stale_target`, `element_missing`, `element_disabled`, `no_frame_mapping`, `refused_chord`, `self_target`, `off_screen`, `open_not_found`, `permission_missing`, `helper_unavailable`, `stopped`, `skipped`, `bad_command`, `timeout`.
+Error codes: `stale_target`, `element_missing`, `element_disabled`, `no_frame_mapping`, `refused_chord`, `self_target`, `off_screen`, `not_front`, `open_not_found`, `permission_missing`, `helper_unavailable`, `stopped`, `skipped`, `bad_command`, `timeout`.
 
 ### POST /confirm
 

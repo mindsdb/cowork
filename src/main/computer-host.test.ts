@@ -180,6 +180,22 @@ describe('turning the feature on and off', () => {
     await expect(h.recheck()).resolves.toMatchObject({ permissions: { screen: true, accessibility: false } });
   });
 
+  it('runs one probe at a time: reads while it runs share it', async () => {
+    let release: (value: HelperProbe) => void = () => {};
+    const probeHelper = vi.fn(() => new Promise<HelperProbe>((resolve) => { release = resolve; }));
+    const { h } = host({ enabled: false, reason: 'disabled' }, undefined, { probeHelper });
+    await h.serverStarted();
+    const reads = [h.recheck(), h.recheck(), h.recheck()];
+    expect(probeHelper).toHaveBeenCalledTimes(1);
+    release({ screen: true, accessibility: true, stopControls: true });
+    for (const status of await Promise.all(reads)) expect(status).toMatchObject({ permissions: { screen: true } });
+    // Once it has answered, the next read probes again.
+    const next = h.recheck();
+    expect(probeHelper).toHaveBeenCalledTimes(2);
+    release({ screen: true, accessibility: false, stopControls: false });
+    await expect(next).resolves.toMatchObject({ permissions: { accessibility: false } });
+  });
+
   it('reads the probe line, and nothing else, as the probe', () => {
     expect(readHelperProbe('{"screen":true,"accessibility":false,"stop_controls":true}\n')).toEqual({ screen: true, accessibility: false, stopControls: true });
     expect(readHelperProbe('')).toBeNull();
