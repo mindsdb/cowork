@@ -6094,6 +6094,8 @@ function AppCore() {
     actions: callActions,
     // The server split it already (#1419: a look's answer and its detail).
     onDetail: (detail) => { serverDetail = detail; },
+    // Dev (the voice test harness): each round's route and calls.
+    onRound: import.meta.env?.DEV ? (round) => sendDevText(host.computerNav, 'operator_round', round) : null,
   }).then((said) => {
     setCallDetailRead(false);
     if (serverDetail) { setCallDetail(serverDetail); return said; }

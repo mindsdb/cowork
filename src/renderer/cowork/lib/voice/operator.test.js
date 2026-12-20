@@ -44,10 +44,16 @@ describe('the voice operator', () => {
       .mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'jev_1', name: 'ask_anton', arguments: { request: 'Book it.', task_id: 'new' } }] })
       .mockResolvedValueOnce({ content: 'On it.', route: 'llm', tool_calls: [] });
     const actions = { ask_anton: vi.fn(async () => 'Started.') };
-    const said = await runOperator({ request: 'Book it.', history: [], snapshot: () => 'Home', actions, operate });
+    const onRound = vi.fn();
+    const said = await runOperator({ request: 'Book it.', history: [], snapshot: () => 'Home', actions, operate, onRound });
     expect(actions.ask_anton).toHaveBeenCalledWith({ request: 'Book it.', task_id: 'new' }, { now: false, said: '' });
     expect(operate).toHaveBeenCalledTimes(2);
     expect(said).toBe('On it.');
+    // Each round's route and calls, for the dev log: a decided call vs a text answer.
+    expect(onRound.mock.calls.map(([r]) => r)).toEqual([
+      { round: 0, route: 'decision', calls: ['ask_anton'], words: false },
+      { round: 1, route: 'llm', calls: [], words: true },
+    ]);
   });
 
   it("adds nothing after a computer task starts: its narrator owns the one result line, so an empty answer stays empty (ENG-5770 overnight)", async () => {

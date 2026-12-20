@@ -50,7 +50,7 @@ function asCall(call) {
  */
 export async function runOperator({
   request, history, snapshot, widgets = null, taskState = null, context = null, onDetail = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
-  filler = '', say = null,
+  filler = '', say = null, onRound = null,
 }) {
   // GPT-Live's own line as it handed the request over ("One moment"): the
   // operator sees it as said, so its answer doesn't say it again. It goes
@@ -77,6 +77,8 @@ export async function runOperator({
     else if (taskState) turn = await operate(messages, snapshot(), widgets ? widgets() : undefined, taskState() || undefined);
     else turn = await (widgets ? operate(messages, snapshot(), widgets()) : operate(messages, snapshot()));
     const calls = turn?.tool_calls || [];
+    // How the server routed this round and what it called (the dev log: a decided call vs a text answer).
+    onRound?.({ round, route: String(turn?.route || ''), calls: calls.map((c) => c.name), words: Boolean(String(turn?.content || '').trim()) });
     if (!calls.length) {
       // The server's longer answer (a look at the screen), for showing, not saying.
       if (turn?.detail) onDetail?.(String(turn.detail));
