@@ -330,6 +330,10 @@ final class Executor {
             }
             return nil
         }
+        if let whole = TypeReplace.wholeRange(of: before), node.isSettable(kAXSelectedTextRangeAttribute) {
+            var range = CFRange(location: whole.location, length: whole.length)
+            if let asked = AXValueCreate(.cfRange, &range) { node.set(kAXSelectedTextRangeAttribute, asked) }
+        }
         if node.isSettable(kAXSelectedTextAttribute), node.set(kAXSelectedTextAttribute, text as CFString),
            let after = readBack(countMustGrow: false) { return after }
         let base = before == "\n" ? "" : before
