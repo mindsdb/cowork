@@ -99,7 +99,7 @@
 .doc-banner {
   display: flex; align-items: center; gap: 10px;
   padding: 8px 16px;
-  font-size: var(--text-sm);
+  font-size: var(--doc-small);
   background: var(--warning-bg);
   color: var(--warning-text);
   border-bottom: 1px solid var(--warning-border);
@@ -135,7 +135,7 @@
 .doc-root--narrow .doc-tabstrip { --doc-gutter: 48px; }
 
 /* Loading and failing to load */
-.doc-state { flex: 1; display: grid; place-items: center; padding: 40px; color: var(--ink-3); font-size: var(--text-sm); text-align: center; }
+.doc-state { flex: 1; display: grid; place-items: center; padding: 40px; color: var(--ink-3); font-size: var(--doc-small); text-align: center; }
 .doc-skeleton { max-width: var(--doc-page-max); margin: 0 auto; padding: 40px var(--doc-gutter); display: grid; gap: 12px; }
 .doc-skeleton > div { height: 12px; border-radius: 6px; background: var(--surface-2); }
 .doc-skeleton > div:first-child { height: 28px; width: 60%; margin-bottom: 14px; }
