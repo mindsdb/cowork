@@ -217,7 +217,13 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
   // "go to the web browser", "no, not in Chrome, my terminal" said on its own still does. Only a short
   // line: a longer one is an amendment, which moves the task once it is folded in (applyIntent).
   const moveSaid = () => (said.length <= MOVE_SAID_MAX ? moveToApp(task, said, { findApp, log }) : null);
-  if (task.get().status === 'waiting_help') {
+  // The running apps, read once for this utterance: the router's `apps`, and the quick move's check.
+  const running = apps ? await Promise.resolve(apps()).catch(() => []) : [];
+  // "Switch to Slack", Slack running: the task moves now, not after the router (ENG-5770 overnight:
+  // a switch took a median 3.8 s). The router's verdict still lands: the same app is a no-op
+  // (switchTask), another verdict overrides it.
+  const quick = !task.wants?.() && task.get().status !== 'waiting_confirm' ? await quickMove(task, said, running, { findApp, log }) : null;
+  if (task.get().status === 'waiting_help' && !quick) {
     // Stuck, it asked where to go: the answer joins the objective as said, and it goes on.
     // "Stop", or a plain "no" to "can you point me to it?": the wait ends, and the task with it.
     if (GIVE_UP.test(said) || saysNo(said)) {
@@ -239,7 +245,7 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
     // A change of goal, a stop or a move said while it waits is that, never help (ENG-5770 overnight: amendments
     // joined the objective as "the person's help"). The router decides, unless a value was asked for.
     if (!task.wants?.()) {
-      const verdict = await intentOf(said, recent, task, { decide, apps, log });
+      const verdict = await intentOf(said, recent, task, { decide, running, log });
       if (verdict && TAKES_OVER_HELP.has(verdict.name)) return applyIntent(verdict, said, task, { decide, endCall, log, findApp, back });
       if (!isActive(task) || task.get().status !== 'waiting_help') return { tool: null };
       const moved = verdict ? null : await moveSaid();
@@ -262,17 +268,30 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
       return { tool: 'confirm', p: 1, rewritten: null };
     }
   }
-  const call = await intentOf(said, recent, task, { decide, apps, log });
-  if (!call) return (await moveSaid()) || { tool: null };
+  const call = await intentOf(said, recent, task, { decide, running, log });
+  if (!call) return quick || (await moveSaid()) || { tool: null };
   return applyIntent(call, said, task, { decide, endCall, log, findApp, back });
+}
+
+/* The quick move: one app said plainly ("switch to Slack", "go to the browser", "open Terminal"),
+   that app running, the line short. Moves the task (switchTask) and resolves the routing, or null. */
+async function quickMove(task, said, running, { findApp, log }) {
+  if (said.length > MOVE_SAID_MAX || !findApp || !running?.length) return null;
+  const asked = appsAsked(said);
+  if (asked.length !== 1) return null;
+  const found = await Promise.resolve(findApp(asked[0])).catch(() => null);
+  const name = String(found?.name || '').trim();
+  if (!name || !running.some((app) => String(app).toLowerCase() === name.toLowerCase())) return null;
+  if (name.toLowerCase() === String(task.get().objective.app || '').toLowerCase() || !switchTask(task, name)) return null;
+  log?.({ intent: 'move_app', local: true, quick: true });
+  return { tool: 'update_objective', p: 1, rewritten: null, app: name };
 }
 
 // Verdicts that take over from help while a task waits on the person.
 const TAKES_OVER_HELP = new Set(['new_objective', 'update_objective', 'stop_task', 'switch_to', 'end_call']);
 
 /* The intent router's one verdict on an utterance (POST /decide, voice_intent): its call, or null. */
-async function intentOf(said, recent, task, { decide, apps, log }) {
-  const running = apps ? await Promise.resolve(apps()).catch(() => []) : [];
+async function intentOf(said, recent, task, { decide, running = [], log }) {
   // As voice_tools.intent_state shapes it; `apps` (running, front first) offers switch_to (cowork-server #1449).
   const state = {
     utterance: said.slice(0, 500),

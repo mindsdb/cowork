@@ -446,7 +446,7 @@ describe('one reconciliation of what the person said (ENG-5770 overnight review)
     running.stop();
   });
 
-  it('"go back" while a task runs comes off the focus history once, and the task goes there at its next step', async () => {
+  it('"go back" while a task runs comes off the focus history once, and the task goes there between steps', async () => {
     const { decide, steps } = stepper(() => verdict('switch_to', { app: '', back: true }));
     const nav = vi.fn(async (op, args) => {
       if (op === 'observe') return { observation: OBS, window_title: 'Zoom', read_ms: 30 };
@@ -462,7 +462,9 @@ describe('one reconciliation of what the person said (ENG-5770 overnight review)
     expect(await tasks.operate({ goal: 'go back to what I had before' })).toMatchObject({ narrated: true });
     const backs = nav.mock.calls.filter(([op]) => op === 'focus_back');
     expect(backs).toEqual([['focus_back', { take: true }]]);
-    expect(nav).not.toHaveBeenCalledWith('bring_to_front', expect.anything());
+    // The step in flight was only deciding: its decision is dropped, and the task brings Slack up once, itself.
+    await vi.waitFor(() => expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Slack' }));
+    expect(nav.mock.calls.filter(([op]) => op === 'bring_to_front')).toHaveLength(1);
     running.stop();
   });
 
@@ -488,5 +490,39 @@ describe('one reconciliation of what the person said (ENG-5770 overnight review)
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('a switch while it decides (ENG-5770 overnight: a switch waited a median 3.8 s)', () => {
+  it('drops the decision for the app it left and switches now; a quick "switch to Slack" moves before the router answers', async () => {
+    const steps = [];
+    let verdict;
+    const decide = vi.fn((req) => {
+      if (req.purpose === 'voice_intent') return new Promise((resolve) => { verdict = resolve; });
+      return new Promise((resolve, reject) => {
+        steps.push({ req, go: resolve });
+        req.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+    });
+    const nav = vi.fn(async (op) => {
+      if (op === 'observe') return { observation: OBS, window_title: 'Zoom', read_ms: 30 };
+      if (op === 'apps') return { apps: ['zoom.us', 'Slack'] };
+      return { ok: true };
+    });
+    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), resolveApp: vi.fn(async (name) => ({ app: { name: /slack/i.test(name) ? 'Slack' : name, bundle: '' } })), tell: vi.fn(() => true), endCall: vi.fn() });
+    tasks.operate({ goal: 'read the latest message', app: 'zoom.us' });
+    const running = tasks.current();
+    await vi.waitFor(() => expect(steps.length).toBe(1));
+    const routed = tasks.heard('switch to Slack');
+    // Before the router's verdict: the task moved, the step's decision was dropped, Slack comes up.
+    await vi.waitFor(() => expect(running.get().objective.app).toBe('Slack'));
+    expect(steps[0].req.signal.aborted).toBe(true);
+    await vi.waitFor(() => expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Slack' }));
+    // The verdict confirms it: the same app, no second move.
+    verdict({ tool_calls: [{ id: 'i', name: 'switch_to', arguments: { app: 'Slack', back: false }, p: 0.95 }] });
+    expect(await routed).toMatchObject({ tool: 'switch_to' });
+    expect(running.get().objective.version).toBe(2);
+    expect(nav.mock.calls.filter(([op]) => op === 'bring_to_front')).toHaveLength(1);
+    running.stop();
   });
 });

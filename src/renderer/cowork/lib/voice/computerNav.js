@@ -696,9 +696,21 @@ export async function runComputerTask(task, {
     let answer;
     // The frame this step used, if any: its size and timing, never the image.
     let frame = null;
+    // A hang-up or a stop aborts the decision at once (task.signal); so does the person moving the
+    // task to another app: a decision for the app it was in is never acted on, and the next step
+    // switches now instead of after it (ENG-5770 overnight: a switch waited a median 3.8 s).
+    const deciding = new AbortController();
+    const appWas = String(objective.app || '');
+    const moved = () => String(task.get().objective.app || '') !== appWas;
+    const stopDeciding = () => deciding.abort();
+    const unwatch = task.subscribe(() => { if (moved()) stopDeciding(); });
+    task.signal.addEventListener('abort', stopDeciding, { once: true });
+    const signal = deciding.signal;
+    // Moved while it read: no decision for the app it left.
+    if (moved()) stopDeciding();
     try {
-      // A hang-up or a stop aborts the decision at once (task.signal).
-      answer = await decide({ state, purpose: 'voice_step', signal: task.signal });
+      if (signal.aborted) throw new Error('moved');
+      answer = await decide({ state, purpose: 'voice_step', signal });
       const first = answer.tool_calls?.[0];
       const labelled = items.some((i) => i.name);
       if (frames && (!first || !labelled)) {
@@ -710,7 +722,7 @@ export async function runComputerTask(task, {
         const picture = shot?.observation?.frame;
         if (picture?.jpeg_b64) {
           const asked = now();
-          answer = await decide({ state, images: [`data:image/jpeg;base64,${picture.jpeg_b64}`], purpose: 'voice_step', signal: task.signal });
+          answer = await decide({ state, images: [`data:image/jpeg;base64,${picture.jpeg_b64}`], purpose: 'voice_step', signal });
           frame = {
             width: picture.width, height: picture.height, bytes: Math.floor((picture.jpeg_b64.length * 3) / 4),
             capture_ms: shot.read_ms ?? null, decide_ms: now() - asked, why, cleared: Boolean(answer.tool_calls?.[0]),
@@ -721,11 +733,17 @@ export async function runComputerTask(task, {
       }
     } catch (err) {
       if (halted()) return task.get();
+      if (moved()) { log?.({ step: i + 1, moved: 'decision dropped' }); continue; }
       // A server from before the step loop (no /decide): say so plainly.
       if (err?.status === 404 || err?.status === 405) return task.finish('failed', "This server can't run steps on the computer yet.");
       return task.finish('failed', `The decision failed (${err?.message || 'no answer'}).`);
+    } finally {
+      unwatch();
+      task.signal.removeEventListener('abort', stopDeciding);
     }
     if (halted()) return task.get();
+    // Moved while it decided (the answer came first): that decision was for the app it left.
+    if (moved()) { log?.({ step: i + 1, moved: 'decision dropped' }); continue; }
     const call = answer.tool_calls?.[0] || null;
     const ms = now() - started;
     log?.({ step: i + 1, app: where, controls: items.length, read_ms: read.read_ms, framed: Boolean(frame?.width), frame, tool: call?.name || 'none', p: call?.p, ms, model: answer.model });
