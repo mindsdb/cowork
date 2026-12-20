@@ -112,9 +112,9 @@ describe('a voice call', () => {
   });
 
   it("starts knowing what the computer did on earlier calls, and still says hi (ENG-5770 owner retest)", async () => {
-    await started({ onAsk: vi.fn(), context: () => '', recap: () => 'Earlier on this computer, on a past call: "fill the form" in Google Chrome (done).' });
+    await started({ onAsk: vi.fn(), context: () => '', recap: () => 'What you did on this computer for the user on a past call: "fill the form" in Google Chrome (done).' });
     act(() => peer.channel.emit({ type: 'session.started' }));
-    expect(peer.channel.sent[0]).toMatchObject({ type: 'session.thinking.append', content: expect.stringContaining('Earlier on this computer') });
+    expect(peer.channel.sent[0]).toMatchObject({ type: 'session.thinking.append', content: expect.stringContaining('What you did on this computer') });
     expect(peer.channel.sent[1]).toMatchObject({ type: 'session.instructions.append' });
     expect(peer.channel.sent[1].content).toMatch(/short hi/);
   });

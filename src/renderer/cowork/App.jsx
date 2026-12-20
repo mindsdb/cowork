@@ -6233,6 +6233,8 @@ function AppCore() {
           if (voiceHistoryRef.current !== history || !Array.isArray(answer?.results)) return;
           seedComputerResults(history, answer.results);
           computerRecapRef.current = computerRecap(answer.results);
+          // Dev (the voice test harness): whether the new call started knowing the earlier calls' results.
+          if (import.meta.env.DEV) sendDevText(host.computerNav, 'recap', { results: answer.results.length, chars: computerRecapRef.current.length });
         }).catch(() => {});
       }
       const anythingRunning = Boolean(activeStreamingTaskIdRef.current) || tasksRef.current.some(isRunning)

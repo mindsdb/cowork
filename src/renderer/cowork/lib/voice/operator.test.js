@@ -427,9 +427,16 @@ describe('what the computer did on earlier calls (ENG-5770 owner retest)', () =>
 
   it('is one line for the call to start with, naming what was found but not the values', () => {
     const line = computerRecap(earlier);
-    expect(line).toBe('Earlier on this computer, on a past call: "fill the contact form with the info from the terminal" in Google Chrome (done, found name, email, 12 min ago). The user may refer to it.');
+    expect(line).toBe('What you did on this computer for the user on a past call: "fill the contact form with the info from the terminal" in Google Chrome (done, found name, email, 12 min ago). "What did you do?", "what did you just do?", "do the same again" or "do it again" mean this, not your greeting: hand them to the agent, never answer them yourself.');
     expect(line).not.toContain('ada@example.com');
     expect(computerRecap([])).toBe('');
+  });
+
+  it('keeps the hand-over rule whole however long the list (ENG-5770 overnight: "what did you just do?" was answered from the greeting)', () => {
+    const long = Array.from({ length: 4 }, (_, i) => ({ objective: `${'x'.repeat(200)} ${i}`, app: 'Google Chrome', status: 'done' }));
+    const line = computerRecap(long);
+    expect(line.length).toBeLessThanOrEqual(600);
+    expect(line).toMatch(/hand them to the agent, never answer them yourself\.$/);
   });
 });
 

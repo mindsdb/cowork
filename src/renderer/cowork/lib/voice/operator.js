@@ -166,7 +166,10 @@ export function computerRecap(results) {
     const found = r.found && Object.keys(r.found).length ? `, found ${Object.keys(r.found).join(', ')}` : '';
     return `"${String(r.objective).slice(0, 120)}"${r.app ? ` in ${r.app}` : ''} (${r.status}${found}${when})`;
   });
-  return `Earlier on this computer, on a past call: ${said.join('; ')}. The user may refer to it.`.slice(0, 600);
+  // Said as a rule, not a note (ENG-5770 overnight: "What did you just do?" got "I just said hi" in every set):
+  // GPT-Live answered from its greeting and never handed the question over. The rule is kept whole under the cap.
+  const rule = ' "What did you do?", "what did you just do?", "do the same again" or "do it again" mean this, not your greeting: hand them to the agent, never answer them yourself.';
+  return `${`What you did on this computer for the user on a past call: ${said.join('; ')}.`.slice(0, 600 - rule.length)}${rule}`;
 }
 
 /**
