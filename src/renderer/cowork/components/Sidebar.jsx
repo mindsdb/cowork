@@ -847,7 +847,7 @@ export default function Sidebar({
           {(!navTitleHidden || navLogo || brandLogoUrl()) && (
             <span
               aria-hidden="true"
-              className="text-ink-3 opacity-50 text-[13px] select-none"
+              className="text-ink-3 opacity-50 text-13 select-none"
             >·</span>
           )}
           {(navLogo || brandLogoUrl()) && (
@@ -1144,7 +1144,7 @@ export default function Sidebar({
           const box = `mt-0 mx-2.5 mb-1.5 py-2 px-3 border border-solid rounded-lg flex items-center gap-2 w-[calc(100%-20px)] [-webkit-app-region:no-drag] ${tone.box}`;
           const dot = <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone.dot}`} />;
           const label = (
-            <span className="flex-1 text-[11.5px] text-left text-ink font-[family-name:var(--font-sans)]">
+            <span className="flex-1 text-sm text-left text-ink font-[family-name:var(--font-sans)]">
               {updateBanner.title}
             </span>
           );
@@ -1296,7 +1296,7 @@ export default function Sidebar({
                   <button
                     ref={workspaceReturnFocusRef}
                     // Level with the account row's 36px, not centred on the plan line under it.
-                    className="chrome-btn--small shrink-0 ml-auto self-start mt-[7px] [-webkit-app-region:no-drag]"
+                    className="chrome-btn--small shrink-0 ml-auto self-start mt-2 [-webkit-app-region:no-drag]"
                     onClick={() => onNavigate('settings')}
                     aria-label={t('sidebar.openSettings')}
                   >

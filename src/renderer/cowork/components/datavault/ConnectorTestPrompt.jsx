@@ -17,7 +17,7 @@ const TARGET_TOKEN = '\uE001';
 
 function Row({ label, children }) {
   return (
-    <div className="flex gap-2 text-sm leading-[1.5]">
+    <div className="flex gap-2 text-sm leading-normal">
       <span className="text-ink-3 w-[96px] shrink-0">{label}</span>
       <span className="text-ink-2 min-w-0 break-words">{children}</span>
     </div>
@@ -67,7 +67,7 @@ function TestPreview({ preview }) {
       {preview.first_item != null && (
         <pre
           data-testid="connector-test-preview-item"
-          className="m-0 p-[10px] rounded-card-row text-[12px] leading-[1.5] text-ink-2 whitespace-pre-wrap break-words max-h-[220px] overflow-auto"
+          className="m-0 p-2.5 rounded-card-row text-sm leading-normal text-ink-2 whitespace-pre-wrap break-words max-h-[220px] overflow-auto"
           style={{ background: 'var(--surface-2)' }}
         >{preview.first_item}</pre>
       )}
@@ -79,7 +79,7 @@ export function ConnectorTestPrompt({ pending, busy = false, error = '', onAllow
   const { t } = useTranslation('library');
   const approval = pending.kind === 'approval';
   return (
-    <div className="flex flex-col gap-[14px] font-[family-name:var(--font-body)] py-[14px] px-0">
+    <div className="flex flex-col gap-3.5 font-[family-name:var(--font-body)] py-3.5 px-0">
       {approval ? <PrivateHostQuestion host={pending.host || {}} /> : <TestPreview preview={pending.preview || {}} />}
       {error && <Alert variant="danger">{error}</Alert>}
       <div className="flex justify-end gap-2">

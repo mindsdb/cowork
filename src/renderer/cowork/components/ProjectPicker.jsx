@@ -191,8 +191,8 @@ export default function ProjectPicker({
         >
           {/* Search input — sticky header (first flex
               child of a non-scrolling container). */}
-          <div className="pt-1 px-[6px] pb-[6px]">
-            <div className="flex items-center gap-[6px] bg-surface-2 border border-solid border-line rounded-md py-1 px-2">
+          <div className="pt-1 px-1.5 pb-1.5">
+            <div className="flex items-center gap-1.5 bg-surface-2 border border-solid border-line rounded-md py-1 px-2">
               <span className="inline-flex text-ink-3">{Ico.folder(14)}</span>
               <input
                 ref={projectSearchRef}
@@ -218,7 +218,7 @@ export default function ProjectPicker({
                     else setOpen(false);
                   }
                 }}
-                className="flex-1 min-w-0 bg-transparent border-0 outline-none text-ink text-[13px]"
+                className="flex-1 min-w-0 bg-transparent border-0 outline-none text-ink text-13"
               />
             </div>
           </div>
@@ -238,7 +238,7 @@ export default function ProjectPicker({
               </button>
             )}
             {_filteredProjects.length === 0 ? (
-              <div className="py-[10px] px-3 text-[12px] text-ink-3">
+              <div className="py-2.5 px-3 text-sm text-ink-3">
                 {_projectSearchTrimmed
                   ? t('projectPicker.noMatch', { query: _projectSearchTrimmed })
                   : t('projectPicker.noProjects')}
@@ -246,7 +246,7 @@ export default function ProjectPicker({
             ) : sections.map((section) => (
               <div key={section.id} role={section.title ? 'group' : undefined} aria-label={section.title || undefined}>
                 {section.title && (
-                  <div className="pt-1.5 pb-0.5 px-3 text-[11px] font-semibold text-ink-3" data-testid="picker-section">
+                  <div className="pt-1.5 pb-0.5 px-3 text-xs font-semibold text-ink-3" data-testid="picker-section">
                     {section.title}
                   </div>
                 )}
@@ -312,7 +312,7 @@ export default function ProjectPicker({
           )}
 
           {projectMenuError && (
-            <div className="py-[6px] px-[10px] text-[11.5px] text-danger border-t border-x-0 border-b-0 border-solid border-line">
+            <div className="py-1.5 px-2.5 text-sm text-danger border-t border-x-0 border-b-0 border-solid border-line">
               {projectMenuError}
             </div>
           )}

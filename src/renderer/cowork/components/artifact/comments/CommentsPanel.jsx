@@ -96,7 +96,7 @@ export function CommentsPanel({
 
   return (
     <div
-      className="artifact-comments-panel flex flex-col gap-[10px] bg-surface px-3 py-2
+      className="artifact-comments-panel flex flex-col gap-2.5 bg-surface px-3 py-2
         font-[family-name:var(--font-body)]"
     >
       {/* Header */}
@@ -107,7 +107,7 @@ export function CommentsPanel({
             type="button"
             aria-label={tr('comments.panel.close')}
             className="w-[24px] h-[24px] flex items-center justify-center bg-transparent border-0
-              rounded-[6px] p-0 cursor-pointer text-ink-3 transition-colors
+              rounded-md p-0 cursor-pointer text-ink-3 transition-colors
               hover:text-ink hover:bg-surface-2"
             onClick={onClose}
           >
@@ -118,7 +118,7 @@ export function CommentsPanel({
 
       {/* Notices */}
       {expired && (
-        <div className="shrink-0 rounded-[6px] px-2 py-[6px] text-[12px] leading-[16px] bg-[#FEF3C7] text-[#B45309]">
+        <div className="shrink-0 rounded-md px-2 py-1.5 text-sm leading-[16px] bg-[#FEF3C7] text-[#B45309]">
           {tr('comments.panel.expired')}
         </div>
       )}
@@ -128,14 +128,14 @@ export function CommentsPanel({
         <div
           key={error}
           role="status"
-          className="artifact-comments-warning shrink-0 rounded-[6px] px-2 py-[6px] text-[12px] leading-[16px] bg-[#FEF3C7] text-[#B45309]"
+          className="artifact-comments-warning shrink-0 rounded-md px-2 py-1.5 text-sm leading-[16px] bg-[#FEF3C7] text-[#B45309]"
         >
           {error}
         </div>
       )}
 
       {!canComment && (
-        <div role="note" className="shrink-0 rounded-[6px] px-2 py-[6px] text-[12px] leading-[16px] bg-surface-2 text-ink-3">
+        <div role="note" className="shrink-0 rounded-md px-2 py-1.5 text-sm leading-[16px] bg-surface-2 text-ink-3">
           {tr('comments.panel.viewOnly')}
         </div>
       )}
@@ -149,7 +149,7 @@ export function CommentsPanel({
           if (pick) setTab(pick);
         }}
         aria-label={tr('comments.panel.filter')}
-        className="flex gap-[2px] bg-surface-2 rounded-card-row p-[2px] shrink-0"
+        className="flex gap-0.5 bg-surface-2 rounded-card-row p-0.5 shrink-0"
       >
         {TABS.map((value) => {
           const label = tr(`comments.panel.tabs.${value}`);
@@ -159,8 +159,8 @@ export function CommentsPanel({
               key={value}
               value={value}
               aria-label={label}
-              className="flex-1 h-[24px] rounded-[6px] border-0 cursor-pointer
-                text-[12px] font-medium leading-[16px] transition-[background,color]
+              className="flex-1 h-[24px] rounded-md border-0 cursor-pointer
+                text-sm font-medium leading-[16px] transition-[background,color]
                 bg-transparent text-ink-3 hover:text-ink font-[inherit]
                 data-[pressed]:bg-surface data-[pressed]:text-ink"
               style={{
@@ -178,7 +178,7 @@ export function CommentsPanel({
 
       {/* Card list — scrollbar hugs the panel edge instead of stealing card width. */}
       <div ref={listRef}
-        className="flex-1 overflow-y-auto flex flex-col gap-[10px] -mr-[10px] pr-1 overscroll-contain">
+        className="flex-1 overflow-y-auto flex flex-col gap-2.5 -mr-2.5 pr-1 overscroll-contain">
         {/* Nothing in this tab: the guide, in the middle of the list. */}
         {visible.length === 0 && (
           <PanelGuide title={tr(`comments.panel.empty.${tab}`)} text={tr('comments.guide.body')} />

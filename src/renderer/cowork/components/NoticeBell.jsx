@@ -34,12 +34,12 @@ export function useNoticeMenuItems({
       id: notice.id,
       icon: unread ? UNREAD_DOT : NO_DOT,
       label: (
-        <span className="flex flex-col min-w-0 max-w-[250px] gap-[2px]">
+        <span className="flex flex-col min-w-0 max-w-[250px] gap-0.5">
           <span className={`whitespace-normal leading-snug ${unread ? 'text-ink' : 'text-ink-3'}`}>
             {unread && <span className="sr-only">{t('notices.unread')} </span>}
             {text.line}
           </span>
-          <span className="text-[11.5px] text-ink-4">{relativeAge(notice.createdAt)}</span>
+          <span className="text-sm text-ink-4">{relativeAge(notice.createdAt)}</span>
         </span>
       ),
       onClick: () => openNotice?.(notice),
@@ -49,7 +49,7 @@ export function useNoticeMenuItems({
   let body = rows;
   if (rows.length === 0) {
     if (listStatus === 'failed') {
-      body = [{ heading: <span className="text-[12.5px] text-ink-3">{t('notices.loadFailed')}</span> }];
+      body = [{ heading: <span className="text-sm text-ink-3">{t('notices.loadFailed')}</span> }];
     } else if (listStatus === 'ready') {
       body = [{
         heading: (
@@ -63,12 +63,12 @@ export function useNoticeMenuItems({
         ),
       }];
     } else {
-      body = [{ heading: <span className="flex justify-center py-[12px]"><Spinner /></span> }];
+      body = [{ heading: <span className="flex justify-center py-3"><Spinner /></span> }];
     }
   }
 
   const items = [
-    { heading: <span className="text-[12px] font-semibold text-ink-3">{t('notices.title')}</span> },
+    { heading: <span className="text-sm font-semibold text-ink-3">{t('notices.title')}</span> },
     ...body,
   ];
   if (rows.length > 0) {

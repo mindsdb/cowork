@@ -614,7 +614,7 @@ export function WorkingFolderLive({
                     <span className="flex flex-col min-w-0">
                       <span className="text-sm text-ink truncate">{title}</span>
                       {sublines.map((line) => (
-                        <span key={line} className="text-[11px] leading-[1.35] text-ink-4 [overflow-wrap:anywhere]">{line}</span>
+                        <span key={line} className="text-xs leading-[1.35] text-ink-4 [overflow-wrap:anywhere]">{line}</span>
                       ))}
                     </span>
                   ) : (
@@ -625,7 +625,7 @@ export function WorkingFolderLive({
                       trick keeps row width stable. */}
                   <span className="relative inline-flex items-center justify-end flex-none min-w-[22px]">
                     <span className={clsx(
-                      'text-[10.5px] text-ink-4 transition-opacity',
+                      'text-xs text-ink-4 transition-opacity',
                       'group-hover:opacity-0',
                       menuOpen && 'opacity-0',
                     )}>

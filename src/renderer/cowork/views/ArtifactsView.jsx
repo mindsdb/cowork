@@ -348,8 +348,8 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
       onActivate={select ? select.onChange : openBest}
     >
       {/* Body — icon + name·ext + actions, then the status row. */}
-      <div className="flex flex-col gap-3 py-[14px] px-4 flex-1">
-        <div className="flex items-center gap-[10px] min-w-0">
+      <div className="flex flex-col gap-3 py-3.5 px-4 flex-1">
+        <div className="flex items-center gap-2.5 min-w-0">
           {select && (
             // Above the card's own click, which also ticks it.
             <span className="relative z-10 inline-flex shrink-0 self-start mt-0.5" onClick={(e) => e.stopPropagation()}>
@@ -370,7 +370,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
               <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-ink">{base}</span>
             </div>
             <div
-              className="flex items-baseline min-w-0 font-[family-name:var(--font-body)] text-[12px] leading-[1.2] min-h-[1.2em]"
+              className="flex items-baseline min-w-0 font-[family-name:var(--font-body)] text-sm leading-[1.2] min-h-[1.2em]"
               title={received || (secondary ? secondary.name + secondary.ext : undefined)}
             >
               {received ? (
@@ -415,12 +415,12 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
           />
         </div>
         {liveLines?.state && (
-          <div className="font-[family-name:var(--font-body)] text-[12px] leading-[1.35] text-ink-3">{liveLines.state}</div>
+          <div className="font-[family-name:var(--font-body)] text-sm leading-[1.35] text-ink-3">{liveLines.state}</div>
         )}
       </div>
 
       {/* Footer — project origin + last-updated, divided from the body. */}
-      <div className="card__rail flex items-center gap-2 py-[9px] px-4">
+      <div className="card__rail flex items-center gap-2 py-2 px-4">
         <span className="inline-flex shrink-0 text-ink-4">{Ico.folder(14)}</span>
         {canOpenProject ? (
           <Tooltip content={t('artifactsView.openProject', { project: projectLabel(projectMatch) })}>
@@ -440,9 +440,9 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
             >{projectDisplay}</button>
           </Tooltip>
         ) : (
-          <span title={projectDisplay} className="font-[family-name:var(--font-body)] text-[12px] text-ink-3 min-w-0 flex-[0_1_auto] overflow-hidden text-ellipsis whitespace-nowrap">{projectDisplay}</span>
+          <span title={projectDisplay} className="font-[family-name:var(--font-body)] text-sm text-ink-3 min-w-0 flex-[0_1_auto] overflow-hidden text-ellipsis whitespace-nowrap">{projectDisplay}</span>
         )}
-        <span className="ml-auto shrink-0 font-[family-name:var(--font-body)] text-[12px] text-ink-4">{artifact.updated || '—'}</span>
+        <span className="ml-auto shrink-0 font-[family-name:var(--font-body)] text-sm text-ink-4">{artifact.updated || '—'}</span>
       </div>
     </Card>
   );
@@ -1384,7 +1384,7 @@ export default function ArtifactsView({
             <div className={`${GRID_INSETS} flex flex-col gap-6`}>
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
-                  <div className="flex items-center gap-2 font-body text-[13px] font-semibold text-ink">
+                  <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
                     <SharingSectionTitle section={section} />
                     <span className="font-normal text-ink-4" data-testid="section-count">{section.artifacts.length}</span>
                   </div>

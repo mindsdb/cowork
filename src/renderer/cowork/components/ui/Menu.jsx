@@ -66,7 +66,7 @@ const MENU_POPUP_CLASSES = cn(
   // this popup outside every opted-out surface, so it opts out itself;
   // otherwise its items only respond where a button or scroller sits beneath.
   '[-webkit-app-region:no-drag]',
-  'py-[4px] outline-none font-body [transform-origin:var(--transform-origin)]',
+  'py-1 outline-none font-body [transform-origin:var(--transform-origin)]',
   // A long menu (the Filter menu's project list) scrolls within the space
   // Base UI measures below its anchor instead of running off-screen, as
   // Select's popup does.
@@ -76,9 +76,9 @@ const MENU_POPUP_CLASSES = cn(
 
 const itemVariants = cva(
   [
-    'flex items-center gap-[10px]',
-    'w-[calc(100%-8px)] mx-[4px] px-[10px] py-[8px] rounded-[5px]',
-    'text-[13px] cursor-pointer select-none outline-none box-border',
+    'flex items-center gap-2.5',
+    'w-[calc(100%-8px)] mx-1 px-2.5 py-2 rounded-[5px]',
+    'text-13 cursor-pointer select-none outline-none box-border',
     'data-[disabled]:opacity-55 data-[disabled]:cursor-not-allowed',
   ],
   {
@@ -141,13 +141,13 @@ function renderItems(items, z, onActivate, anchored = false) {
     const key = it.id || it.key || it.label || i;
 
     if (it.divider || it.separator) {
-      return <BaseMenu.Separator key={`sep-${key}-${i}`} className="h-px bg-line my-[4px]" />;
+      return <BaseMenu.Separator key={`sep-${key}-${i}`} className="h-px bg-line my-1" />;
     }
 
     if (it.heading) {
       return (
         <BaseMenu.Group key={`heading-${key}-${i}`}>
-          <BaseMenu.GroupLabel className="px-[14px] pt-[6px] pb-[4px] select-none cursor-default">
+          <BaseMenu.GroupLabel className="px-3.5 pt-1.5 pb-1 select-none cursor-default">
             {it.heading}
           </BaseMenu.GroupLabel>
         </BaseMenu.Group>
@@ -165,7 +165,7 @@ function renderItems(items, z, onActivate, anchored = false) {
               <span className={cn('inline-flex shrink-0', it.danger ? 'text-danger' : 'text-ink-3')}>{it.icon}</span>
             )}
             <span className="flex-1 min-w-0 truncate">{it.label}</span>
-            {it.hint && <span className="max-w-[12rem] truncate text-[12px] text-ink-4">{it.hint}</span>}
+            {it.hint && <span className="max-w-[12rem] truncate text-sm text-ink-4">{it.hint}</span>}
             <span className="inline-flex shrink-0 text-ink-4">{CHEVRON_RIGHT}</span>
           </BaseMenu.SubmenuTrigger>
           <BaseMenu.Portal>
@@ -196,7 +196,7 @@ function renderItems(items, z, onActivate, anchored = false) {
           <span className={cn('inline-flex shrink-0', it.danger ? 'text-danger' : 'text-ink-3')}>{it.icon}</span>
         )}
         <span className="flex-1 min-w-0 truncate">{it.label}</span>
-        {it.hint && <span className="text-[12px] text-ink-3">{it.hint}</span>}
+        {it.hint && <span className="text-sm text-ink-3">{it.hint}</span>}
       </BaseMenu.Item>
     );
   });

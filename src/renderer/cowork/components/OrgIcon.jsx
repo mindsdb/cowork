@@ -36,7 +36,7 @@ export function OrgIcon({ iconUrl, label, size = 16, fallback = true }) {
         aria-hidden="true"
         referrerPolicy="no-referrer"
         onError={() => setFailedSrc(src)}
-        className="shrink-0 rounded-[4px] object-cover"
+        className="shrink-0 rounded object-cover"
         style={box}
         data-testid="org-icon-image"
       />
@@ -46,7 +46,7 @@ export function OrgIcon({ iconUrl, label, size = 16, fallback = true }) {
   return (
     <span
       aria-hidden="true"
-      className="shrink-0 inline-flex items-center justify-center rounded-[4px] text-[10px] font-bold text-accent select-none bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))]"
+      className="shrink-0 inline-flex items-center justify-center rounded text-2xs font-bold text-accent select-none bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))]"
       style={box}
       data-testid="org-icon-initial"
     >

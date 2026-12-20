@@ -145,7 +145,7 @@ function ThreadReplies({ thread, loadImage, onReply, canComment = true }) {
         const email = replyAuthorEmail(reply);
         return (
           <div key={reply?.id || index} className="flex flex-col gap-1">
-            <div className="flex items-center gap-[6px] min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
               <AuthorLine email={email} at={reply?.created_at} />
             </div>
             <div className="text-base leading-[20px] text-ink whitespace-pre-wrap break-words">{body}</div>
@@ -231,7 +231,7 @@ export function InboxCard({
       onClick={() => onFocus?.(thread.id)}
     >
       {/* Head: avatar · name · time (+edited) */}
-      <div className="flex items-center gap-[6px] min-w-0">
+      <div className="flex items-center gap-1.5 min-w-0">
         <AuthorLine email={email} at={thread.created_at || thread.updated_at}>
           {thread.payload?.edited_at && (
             <span className="text-xs text-ink-4"> {t('comments.card.edited')}</span>
@@ -278,27 +278,27 @@ export function InboxCard({
       {/* Foot: reply count and plain-language location context. */}
       {(repliesTxt || unanchored || hidden || pinned) && (
         <div className="flex items-center justify-between min-h-[16px]">
-          <span className="text-[12px] leading-[16px] text-ink-4">{repliesTxt}</span>
+          <span className="text-sm leading-[16px] text-ink-4">{repliesTxt}</span>
           {hidden ? (
             <Tooltip content={t('comments.card.hiddenTip')}>
-              <span className="inline-flex items-center gap-1 px-[2px] rounded-[4px]
-                bg-surface-2 text-ink-3 text-[12px] leading-[16px] cursor-default">
+              <span className="inline-flex items-center gap-1 px-0.5 rounded
+                bg-surface-2 text-ink-3 text-sm leading-[16px] cursor-default">
                 <InfoIcon />
                 <span>{t('comments.card.notVisible')}</span>
               </span>
             </Tooltip>
           ) : unanchored ? (
             <Tooltip content={general ? t('comments.card.generalTip') : t('comments.card.unattachedTip')}>
-              <span className="inline-flex items-center gap-1 px-[2px] rounded-[4px]
-                bg-surface-2 text-ink-3 text-[12px] leading-[16px] cursor-default">
+              <span className="inline-flex items-center gap-1 px-0.5 rounded
+                bg-surface-2 text-ink-3 text-sm leading-[16px] cursor-default">
                 <InfoIcon />
                 <span>{general ? t('comments.card.general') : t('comments.card.notAttached')}</span>
               </span>
             </Tooltip>
           ) : pinned ? (
             <Tooltip content={t('comments.card.pinnedTip')}>
-              <span className="inline-flex items-center gap-1 px-[2px] rounded-[4px]
-                bg-surface-2 text-ink-3 text-[12px] leading-[16px] cursor-default">
+              <span className="inline-flex items-center gap-1 px-0.5 rounded
+                bg-surface-2 text-ink-3 text-sm leading-[16px] cursor-default">
                 {Ico.pin(12)}
                 <span>{t('comments.card.pinned')}</span>
               </span>

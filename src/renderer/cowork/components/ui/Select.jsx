@@ -64,7 +64,7 @@ import Spinner from './Spinner.jsx';
 // must look identical to a Select trigger (same tokens, same variants).
 export const triggerVariants = cva(
   [
-    'inline-flex items-center justify-between gap-[10px]',
+    'inline-flex items-center justify-between gap-2.5',
     // `border-solid` is load-bearing, not redundant: preflight is disabled
     // (tailwind.config.js), so nothing resets the trigger `<button>`'s UA
     // default `border-style: outset`. Tailwind's `border` sets only width,
@@ -81,10 +81,10 @@ export const triggerVariants = cva(
   {
     variants: {
       variant: {
-        field: 'w-full px-[10px] py-[7px] text-[13px]',
-        pill: 'rounded-[7px] px-[11px] py-[7px] bg-surface-2 text-ink-2 text-[12.5px]',
+        field: 'w-full px-2.5 py-2 text-13',
+        pill: 'rounded-[7px] px-3 py-2 bg-surface-2 text-ink-2 text-sm',
         // Borderless until hover: for display controls (sort) beside filter pills.
-        quiet: 'gap-[6px] rounded-[7px] px-[9px] py-[7px] bg-transparent border-transparent text-ink-3 text-[12.5px] hover:border-transparent hover:bg-surface-2',
+        quiet: 'gap-1.5 rounded-[7px] px-2 py-2 bg-transparent border-transparent text-ink-3 text-sm hover:border-transparent hover:bg-surface-2',
       },
       size: {
         md: '',
@@ -95,7 +95,7 @@ export const triggerVariants = cva(
       // Only the field variant has a distinct "sm" size — a pill's size
       // is fixed regardless of `size` (matches the original hand-rolled
       // SelectPill, which never took a size prop).
-      { variant: 'field', size: 'sm', class: 'px-[8px] py-[5px] text-[12px]' },
+      { variant: 'field', size: 'sm', class: 'px-2 py-1 text-sm' },
     ],
     defaultVariants: { variant: 'field', size: 'md' },
   },
@@ -104,7 +104,7 @@ export const triggerVariants = cva(
 export function PickerMenuHeading({ children }) {
   if (!children) return null;
   return (
-    <div className="px-[14px] pt-[9px] pb-[5px] text-[10.5px] font-semibold leading-[16px] text-ink-4 select-none">
+    <div className="px-3.5 pt-2 pb-1 text-xs font-semibold leading-[16px] text-ink-4 select-none">
       {children}
     </div>
   );
@@ -135,13 +135,13 @@ function flattenForLabels(options) {
 function renderOptions(options) {
   return options.filter(Boolean).map((opt, i) => {
     if (opt.separator) {
-      return <BaseSelect.Separator key={`sep-${i}`} className="h-px bg-line my-[4px]" />;
+      return <BaseSelect.Separator key={`sep-${i}`} className="h-px bg-line my-1" />;
     }
 
     if (Array.isArray(opt.options)) {
       return (
         <BaseSelect.Group key={opt.group ?? i}>
-          <BaseSelect.GroupLabel className="section-label pt-[6px] px-[14px] pb-[2px]">
+          <BaseSelect.GroupLabel className="section-label pt-1.5 px-3.5 pb-0.5">
             {opt.group}
           </BaseSelect.GroupLabel>
           {renderOptions(opt.options)}
@@ -156,9 +156,9 @@ function renderOptions(options) {
         disabled={opt.disabled}
         title={opt.title}
         className={cn(
-          'group flex items-center gap-[8px]',
-          'w-[calc(100%-8px)] mx-[4px] px-[10px] py-[8px] rounded-[5px]',
-          'text-[13px] text-ink-2 cursor-pointer select-none outline-none box-border',
+          'group flex items-center gap-2',
+          'w-[calc(100%-8px)] mx-1 px-2.5 py-2 rounded-[5px]',
+          'text-13 text-ink-2 cursor-pointer select-none outline-none box-border',
           'data-[highlighted]:bg-surface-2',
           'data-[disabled]:opacity-55 data-[disabled]:cursor-not-allowed',
         )}
@@ -169,13 +169,13 @@ function renderOptions(options) {
         <BaseSelect.ItemText className="flex-1 min-w-0">
           <span className="block truncate">{opt.label}</span>
           {opt.description && (
-            <span className="block mt-[2px] truncate text-[11px] leading-[14px] font-normal text-ink-4">
+            <span className="block mt-0.5 truncate text-xs leading-[14px] font-normal text-ink-4">
               {opt.description}
             </span>
           )}
         </BaseSelect.ItemText>
         {opt.meta && (
-          <span className="inline-flex shrink-0 text-[10.5px] text-ink-4">{opt.meta}</span>
+          <span className="inline-flex shrink-0 text-xs text-ink-4">{opt.meta}</span>
         )}
         <span className="inline-flex shrink-0 text-accent invisible group-data-[selected]:visible">
           <BaseSelect.ItemIndicator>{CHECK}</BaseSelect.ItemIndicator>
@@ -291,7 +291,7 @@ export function Select({
       >
         {variant === 'quiet' && leading && <span className="inline-flex shrink-0 text-ink-4">{leading}</span>}
         {variant === 'pill' && (label || ariaLabel) && (
-          <span className="text-ink-4 text-[11.5px]">{label || ariaLabel}:</span>
+          <span className="text-ink-4 text-sm">{label || ariaLabel}:</span>
         )}
         {/* Base UI stamps `data-placeholder` on this span when nothing is
             selected — mute it to `text-ink-4` so an unselected control reads as
@@ -328,7 +328,7 @@ export function Select({
               // its top edge all but vanishes. (When ENG-790 lands it drops
               // borders from every popup — Menu and Select together — so
               // matching Menu today keeps the two in lockstep either way.)
-              'bg-surface border border-solid border-line rounded-[10px] shadow-sh-popup py-[4px] outline-none font-body',
+              'bg-surface border border-solid border-line rounded-[10px] shadow-sh-popup py-1 outline-none font-body',
               '[transform-origin:var(--transform-origin)]',
               'data-[open]:animate-scale-in data-[closed]:animate-scale-out',
             )}

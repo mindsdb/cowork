@@ -933,7 +933,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             type="button"
             onClick={onBackToOptions}
             disabled={busy}
-            className="flex-1 min-w-0 flex items-center gap-2 px-[14px] py-0 bg-transparent border-0 text-left font-[family-name:var(--font-body)]"
+            className="flex-1 min-w-0 flex items-center gap-2 px-3.5 py-0 bg-transparent border-0 text-left font-[family-name:var(--font-body)]"
             style={{
               cursor: busy ? 'not-allowed' : 'pointer',
               opacity: busy ? 0.6 : 1,
@@ -942,7 +942,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             onMouseOver={(e) => { if (!busy) e.currentTarget.style.background = 'var(--surface-2)'; }}
             onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; }}
           >
-            <span className="text-accent text-[13px] font-semibold inline-flex items-center gap-1 shrink-0">
+            <span className="text-accent text-13 font-semibold inline-flex items-center gap-1 shrink-0">
               <span aria-hidden>{'←'}</span>
               {t('dataVault.backToOptions')}
             </span>
@@ -951,7 +951,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             </span>
           </button>
         ) : (
-          <div className="flex-1 min-w-0 flex items-center px-[14px] py-0 font-[family-name:var(--font-body)] text-[13px] font-semibold text-ink tracking-[0] overflow-hidden text-ellipsis whitespace-nowrap">
+          <div className="flex-1 min-w-0 flex items-center px-3.5 py-0 font-[family-name:var(--font-body)] text-13 font-semibold text-ink tracking-[0] overflow-hidden text-ellipsis whitespace-nowrap">
             {t('connections.connect')}
           </div>
         )}
@@ -970,7 +970,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         </Tooltip>
       </div>
 
-      <div className="pt-[10px] px-[14px] pb-[14px]">
+      <div className="pt-2.5 px-3.5 pb-3.5">
         {pendingTest ? (
           <ConnectorTestPrompt
             pending={pendingTest}
@@ -996,19 +996,19 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
                 animation: 'spin 720ms linear infinite',
               }}
             />
-            <span className="text-ink-2 text-[13px] text-center">
+            <span className="text-ink-2 text-13 text-center">
               {spec.status_text || t('dataVault.testing')}
             </span>
           </div>
         ) : spec.form_error && !spec._is_error ? (
           /* Probe returned failure — show error card + Try again. */
-          <div className="flex flex-col gap-3 pt-1 px-0 pb-[2px]">
+          <div className="flex flex-col gap-3 pt-1 px-0 pb-0.5">
             <Alert variant="danger" title={t('dataVault.connectionFailed')}>
               <div className="text-sm text-ink-2 leading-[1.55]">
                 {spec.form_error}
               </div>
               {spec.subtitle && (
-                <div className="text-sm text-ink-3 leading-[1.4] mt-[6px]">
+                <div className="text-sm text-ink-3 leading-snug mt-1.5">
                   {spec.subtitle}
                 </div>
               )}
@@ -1055,7 +1055,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             {showStatusToast && (
               <div
                 key={spec.status_text}
-                className="flex items-center gap-[10px] mb-3 pt-2 pr-[10px] pb-2 pl-3 rounded-card-row text-ink-2 text-sm"
+                className="flex items-center gap-2.5 mb-3 pt-2 pr-2.5 pb-2 pl-3 rounded-card-row text-ink-2 text-sm"
                 style={{
                   background: 'color-mix(in srgb, var(--accent) 10%, var(--surface))',
                   border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',

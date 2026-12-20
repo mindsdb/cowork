@@ -9,7 +9,7 @@
 //     query={search}
 //     onClear={() => setSearch('')}
 //     skeleton={effectiveView === 'grid' ? 'cards' : 'rows'}
-//     skeletonClassName="pt-1.5 px-8 mt-[18px]"
+//     skeletonClassName="pt-1.5 px-8 mt-5"
 //     empty={{ icon, title: 'No projects yet', description, action }}
 //   >
 //     {grid or list}
@@ -43,7 +43,7 @@ function Bar({ className }: { className: string }) {
 
 export function SkeletonCard() {
   return (
-    <div className="min-h-[120px] rounded-card py-[14px] px-4 border border-solid border-line bg-surface flex flex-col gap-[10px]">
+    <div className="min-h-[120px] rounded-card py-3.5 px-4 border border-solid border-line bg-surface flex flex-col gap-2.5">
       <Bar className="h-3.5 w-3/5" />
       <div className="flex-1 flex flex-col gap-1.5">
         <Bar className="h-[11px] w-[90%]" />
@@ -114,7 +114,7 @@ export function CollectionState({
   skeleton = 'cards',
   skeletonCount = 6,
   skeletonClassName,
-  skeletonGridClassName = 'grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-[14px]',
+  skeletonGridClassName = 'grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3.5',
   empty,
   children,
 }: CollectionStateProps) {

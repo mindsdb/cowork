@@ -30,7 +30,7 @@ export default function OnboardingItem({ step, done, onStart }) {
   return (
     <button
       type="button"
-      className="onboarding-step-row flex gap-[10px] items-start w-full text-left font-[inherit] border-0 rounded-[var(--r-sm)] py-[7px] px-[6px]"
+      className="onboarding-step-row flex gap-2.5 items-start w-full text-left font-[inherit] border-0 rounded-[var(--r-sm)] py-2 px-1.5"
       data-done={done || undefined}
       onClick={() => onStart(step)}
       style={{ cursor: done ? 'default' : 'pointer' }}
@@ -38,7 +38,7 @@ export default function OnboardingItem({ step, done, onStart }) {
       <Checkbox done={done} />
       <span className="flex-1 min-w-0">
         <span
-          className="block text-[13px] font-[550] leading-[1.35] [text-decoration-color:var(--frost-500)]"
+          className="block text-13 font-[550] leading-[1.35] [text-decoration-color:var(--frost-500)]"
           style={{
             color: done ? 'var(--frost-500)' : 'var(--text-strong)',
             textDecoration: done ? 'line-through' : 'none',
@@ -50,7 +50,7 @@ export default function OnboardingItem({ step, done, onStart }) {
             open/closed without hard-coding a pixel value. */}
         <span className="onboarding-step-desc">
           <span className="overflow-hidden min-h-0">
-            <span className="block text-[12px] leading-[1.4] text-[var(--frost-600)] mt-[2px]">
+            <span className="block text-sm leading-snug text-[var(--frost-600)] mt-0.5">
               {description}
             </span>
           </span>

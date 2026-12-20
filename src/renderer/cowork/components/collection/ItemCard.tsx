@@ -24,7 +24,7 @@ export interface CardGridProps {
 
 /** Responsive card grid, the same track and gap as the loading skeleton. */
 export function CardGrid({ children, className }: CardGridProps) {
-  return <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-[14px]', className)}>{children}</div>;
+  return <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3.5', className)}>{children}</div>;
 }
 
 export interface ItemCardProps extends ItemSlots, Omit<HTMLAttributes<HTMLElement>, 'title' | 'children' | 'className'> {

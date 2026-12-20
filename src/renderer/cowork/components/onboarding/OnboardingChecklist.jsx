@@ -71,15 +71,15 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples, onOpe
   const header = (
     <button
       type="button"
-      className="onboarding-collapse-toggle flex items-baseline gap-2 w-full font-[inherit] text-left border-0 cursor-pointer rounded-[var(--r-sm)] py-1 px-[6px]"
+      className="onboarding-collapse-toggle flex items-baseline gap-2 w-full font-[inherit] text-left border-0 cursor-pointer rounded-[var(--r-sm)] py-1 px-1.5"
       onClick={() => setCollapsed((c) => !c)}
       aria-expanded={!collapsed}
       aria-controls={STEPS_ID}
     >
-      <span className="flex-1 text-[13px] font-[650] text-strong">
+      <span className="flex-1 text-13 font-[650] text-strong">
         {t('checklist.title')}
       </span>
-      <span className="text-[11.5px] font-medium text-[var(--frost-600)] tabular-nums">
+      <span className="text-sm font-medium text-[var(--frost-600)] tabular-nums">
         {completedCount}/{total}
       </span>
       <span
@@ -112,10 +112,10 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples, onOpe
   const progress = (
     <div
       aria-hidden
-      className="h-1 rounded-[2px] mt-[6px] mx-[6px] mb-2 bg-[color-mix(in_srgb,var(--ink)_8%,transparent)] overflow-hidden"
+      className="h-1 rounded-sm mt-1.5 mx-1.5 mb-2 bg-[color-mix(in_srgb,var(--ink)_8%,transparent)] overflow-hidden"
     >
       <div
-        className="h-full rounded-[2px] bg-accent [transition:width_var(--dur-layout)_var(--ease-out)]"
+        className="h-full rounded-sm bg-accent [transition:width_var(--dur-layout)_var(--ease-out)]"
         style={{ width: `${(completedCount / total) * 100}%` }}
       />
     </div>
@@ -125,7 +125,7 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples, onOpe
     <OnboardingComplete onDismiss={dismiss} />
   ) : (
     <>
-      <div className="flex items-center gap-[2px]">
+      <div className="flex items-center gap-0.5">
         {header}
         {closeBtn}
       </div>
@@ -154,7 +154,7 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples, onOpe
   );
 
   return (
-    <div className="shrink-0 mt-1 mx-[10px] mb-2 [animation:fadein-up_var(--dur-layout)_ease-out_both]">
+    <div className="shrink-0 mt-1 mx-2.5 mb-2 [animation:fadein-up_var(--dur-layout)_ease-out_both]">
       <div className="onboarding-card p-3">{body}</div>
     </div>
   );

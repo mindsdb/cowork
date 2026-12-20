@@ -306,7 +306,7 @@ export function ReviewPanel({
                   <Alert variant={validationNotice.variant}>
                     {validationNotice.text}
                     {validationNotice.offerAdopt && onAdoptProjectCommands && (
-                      <div className="mt-[8px]">
+                      <div className="mt-2">
                         <Button size="sm" variant="subtle" disabled={active || busy} onClick={() => void adoptProjectCommands()}>
                           {t('reviewPanel.checks.adopt')}
                         </Button>

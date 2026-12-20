@@ -104,16 +104,16 @@ function PreviewErrorsPopover({ errors, onDismiss }) {
                   return (
                     <li
                       key={index}
-                      className="py-[6px] border-b border-t-0 border-x-0 border-solid border-line last:border-b-0"
+                      className="py-1.5 border-b border-t-0 border-x-0 border-solid border-line last:border-b-0"
                     >
-                      <span className="block text-[12.5px] leading-[1.45] text-danger [overflow-wrap:anywhere]">
+                      <span className="block text-sm leading-[1.45] text-danger [overflow-wrap:anywhere]">
                         {error.message}
                       </span>
                       {kind && (
-                        <span className="block mt-px text-[11.5px] text-ink-3">{kind}</span>
+                        <span className="block mt-px text-sm text-ink-3">{kind}</span>
                       )}
                       {where && (
-                        <span className="block mt-px font-[family-name:var(--font-mono)] text-[11.5px] text-ink-3" title={error.file}>
+                        <span className="block mt-px font-[family-name:var(--font-mono)] text-sm text-ink-3" title={error.file}>
                           {where}
                         </span>
                       )}

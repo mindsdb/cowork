@@ -162,7 +162,7 @@ export function ToggleGroup({
             // Ink lives in classes, not the style below, so an unselected
             // option can darken a step on hover.
             className={cn(
-              'relative inline-flex items-center gap-[6px] text-ink-3 data-[pressed]:text-ink',
+              'relative inline-flex items-center gap-1.5 text-ink-3 data-[pressed]:text-ink',
               disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:text-ink-2',
             )}
             style={(state: { pressed: boolean }) => ({
