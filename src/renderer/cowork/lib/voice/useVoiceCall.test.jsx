@@ -467,6 +467,26 @@ describe('a voice call', () => {
     expect(onAsk).not.toHaveBeenCalled();
   });
 
+  it('"Stop." while a computer task runs stops the task, never the call; "stop listening" still hangs up (ENG-5770 overnight S5)', async () => {
+    track.stop.mockClear();
+    const onUtterance = vi.fn();
+    await started({ onAsk: vi.fn(async () => ''), context: () => '', keepListening: () => true, onUtterance });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Stop.' });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS + 10); });
+    expect(track.stop).not.toHaveBeenCalled();
+    // The words go to the computer task, which stops on them (computerTasks.heard).
+    expect(onUtterance).toHaveBeenCalledWith('Stop.');
+    act(() => {
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Stopped.' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Stop listening.' });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS + 10); });
+    expect(track.stop).toHaveBeenCalled();
+  });
+
   it('"don\'t stop the task" is a request, and the call goes on', async () => {
     track.stop.mockClear();
     const onAsk = vi.fn(async () => 'Okay, it keeps going.');

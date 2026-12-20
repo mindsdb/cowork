@@ -366,7 +366,15 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       clearTimeout(partialTimer);
       const said = String(soFar || '').trim();
       if (!said || said.length > MOVE_SAID_MAX) return;
-      partialTimer = setTimeout(() => { void quickSwitch(said); }, QUICK_SETTLE_MS);
+      partialTimer = setTimeout(() => {
+        // "Stop", as soon as it stops moving: the task ends before its next step, not after the pause that ends the line.
+        if (isActive(task) && saysStop(said)) {
+          task.stop('Stopped: you said stop.', { heard: true });
+          log?.({ intent: 'stop_task', local: true, quick: true });
+          return;
+        }
+        void quickSwitch(said);
+      }, QUICK_SETTLE_MS);
     },
     /** One final segment of what the person said: a switch said plainly goes up; the rest is routed only while a task runs. */
     heard(utterance) {

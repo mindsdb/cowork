@@ -237,6 +237,24 @@ describe('talking to it while it works (owner retest)', () => {
     expect(tasks.current()).toBe(t);
   });
 
+  it('"Stop" from the transcript as it comes stops the task before the line ends; the heard line and hand-back start nothing', async () => {
+    const { tasks, nextStep } = working(() => intentCall('answer_question'));
+    const first = await nextStep(1);
+    const t = tasks.current();
+    vi.useFakeTimers();
+    try {
+      tasks.partial('Stop');
+      await vi.advanceTimersByTimeAsync(QUICK_SETTLE_MS);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(t.get().status).toBe('stopped');
+    expect(first.req.signal?.aborted).toBe(true);
+    expect((await tasks.heard('Stop.')).tool).toBeNull();
+    expect(words(await tasks.operate({ goal: 'stop', app: '' }))).not.toMatch(/Started/);
+    expect(tasks.current()).toBe(t);
+  });
+
   it('a question mid-task leaves it running; the call answers it from the task state', async () => {
     const { tasks, nextStep } = working(() => intentCall('answer_question'));
     const first = await nextStep(1);

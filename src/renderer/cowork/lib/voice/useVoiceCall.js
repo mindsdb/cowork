@@ -47,7 +47,12 @@ import { startPreroll } from './preroll';
 import { P1, P2, P4, SAY_NOTHING, asksAgain, createSpeechArbiter } from './speechArbiter';
 import { createTranscriptLog } from './transcriptLog';
 import i18n from '../../../lib/i18n';
-import { isGoodbye, isStopListening } from './goodbye';
+import { isBareStop, isGoodbye as isGoodbyeSaid, isStopListening as isStopListeningSaid } from './goodbye';
+
+// A bare "stop" while a computer task runs (`running()`, keepListening) is the task's: computerTasks stops it, never the call (ENG-5770 overnight S5).
+const taskStop = (text, running) => Boolean(running?.()) && isBareStop(text);
+const isGoodbye = (text, running) => isGoodbyeSaid(text) && !taskStop(text, running);
+const isStopListening = (text, running) => isStopListeningSaid(text) && !taskStop(text, running);
 import { offersBilling } from '../billingLinks';
 import { forTheAvatar, withoutPhoneNumbers } from './forTheAvatar';
 import { host } from '../../../platform/host';
@@ -554,12 +559,12 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       return;
     }
     // "Stop listening" (ENG-5766): hang up now, with no goodbye.
-    if (asking.stopNow || (!asking.ending && isStopListening(request))) {
+    if (asking.stopNow || (!asking.ending && isStopListening(request, keepListeningRef.current))) {
       void goodbyeRef.current?.(asking, { now: true });
       return;
     }
     // The person is ending the call (ENG-4631): no need for the operator.
-    if (asking.goodbye || (!asking.ending && isGoodbye(request))) {
+    if (asking.goodbye || (!asking.ending && isGoodbye(request, keepListeningRef.current))) {
       reply('bye', GOODBYE_LINE, { priority: P1 });
       void goodbyeRef.current?.(asking);
       return;
@@ -682,7 +687,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         clearTimeout(stopTimer.current);
         stopTimer.current = setTimeout(() => {
           const current = call.current;
-          if (current && !heard.current.replied && isStopListening(heard.current.utterance)) {
+          if (current && !heard.current.replied && isStopListening(heard.current.utterance, keepListeningRef.current)) {
             void goodbyeRef.current?.(current, { now: true });
             return;
           }
@@ -706,7 +711,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         if (!heard.current.replied) {
           heard.current.replied = true;
           const said = heard.current.utterance;
-          if (isGoodbye(said)) void goodbyeRef.current?.(call.current, { now: isStopListening(said) });
+          if (isGoodbye(said, keepListeningRef.current)) void goodbyeRef.current?.(call.current, { now: isStopListening(said, keepListeningRef.current) });
         }
         setCaptions((c) => ({ ...c, agent: tail(c.last === 'agent' ? c.agent + delta : delta.trimStart()), last: 'agent' }));
         setAgentSpeaking(true);
