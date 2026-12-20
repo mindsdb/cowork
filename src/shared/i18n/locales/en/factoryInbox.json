@@ -667,6 +667,7 @@
       "fromLine": "Captured from {source}, line {line}, {day}",
       "chat": "Captured from {source}’s chat, {day}",
       "coordinator": "Added by {coordinator}, {day}",
+      "coordinatorFrom": "Added by {coordinator} from {source}, {day}",
       "aPage": "a Library page",
       "anAgent": "an agent"
     },

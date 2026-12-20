@@ -265,7 +265,16 @@ function TodoSource({ item, agents, onOpenPage, onOpenAgent }: {
   const { origin } = item;
   const page = useOriginPage(origin?.page_id ?? null);
   const day = dayLabel(item.created_at, now, i18n.language);
-  if (origin?.added_by === 'coordinator') return t('todoPage.source.coordinator', { coordinator: t('agents.coordinator'), day });
+  if (origin?.added_by === 'coordinator') {
+    /* "Added by Coordinator from ENG-5784, today", with the ticket the
+       coordinator gave as the to-do's source linked to it. */
+    const coordinator = t('agents.coordinator');
+    const source = item.sources[0];
+    return source
+      ? slotted(t('todoPage.source.coordinatorFrom', { coordinator, source: SOURCE_SLOT, day }),
+        <SafeCodeExternalLink value={source.url} className="factory-todo__link">{source.ref}</SafeCodeExternalLink>)
+      : t('todoPage.source.coordinator', { coordinator, day });
+  }
   if (origin?.page_id) {
     const line = origin.line;
     const name = page && onOpenPage

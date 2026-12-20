@@ -667,6 +667,7 @@
       "fromLine": "{source}의 {line}번째 줄에서 가져옴, {day}",
       "chat": "{source}의 채팅에서 가져옴, {day}",
       "coordinator": "{coordinator}가 추가함, {day}",
+      "coordinatorFrom": "{coordinator}가 {source}에서 추가함, {day}",
       "aPage": "라이브러리 페이지",
       "anAgent": "에이전트"
     },
