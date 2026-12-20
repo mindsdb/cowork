@@ -662,7 +662,10 @@ interface SentRowProps extends Pick<TrayCardBodyProps, 'onOpenThread'> {
    refused Reopen's alert without the coordinator. A Reopen that a
    Library folder over the writer's agent config folders, an extra folder
    or a skill stopped names it in the row's alert, as the agent's page
-   does, also once the send moves to Needs attention. */
+   does, also once the send moves to Needs attention. A send queued for a
+   coordinator that is gone (coordinatorGoneFor) never types: its state line
+   says so in place of the queue's, with the attention border, and points to
+   Remove, which gives its notes back to the tray. */
 function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTransfer, onReopen, onQueueAct, onOpenThread }: SentRowProps) {
   const { t } = useTranslation('factory');
   const { t: library } = useTranslation('factoryLibrary');
@@ -674,17 +677,20 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
   const refusal = typeof retryError === 'object' && 'refusal' in retryError ? namedRefusalWords(retryError.refusal, agent, t) : null;
   const namedLine = typeof retryError === 'object' && 'overlap' in retryError ? libraryFolderOverlapText(retryError.overlap, t)
     : refusal && <>{refusal.title && <span className="block font-semibold">{refusal.title}</span>} {refusal.body}</>;
-  const tone = returned ? 'text-warning-text' : STATE_TONE[shownState] ?? 'text-ink-2';
+  const gone = waits && reason === 'stopped' && tray.connected && tray.coordinatorGoneFor(send);
+  const tone = returned || gone ? 'text-warning-text' : STATE_TONE[shownState] ?? 'text-ink-2';
   const busy = tray.busy.has(send.send_id);
   return <li className="library-tray-sent" data-send-id={send.send_id}
     data-returned={returned ? tray.returnOf(send) ?? undefined : undefined}
-    data-attention={returned || (stalled && send.state === 'needs_attention') || send.state === 'proposed' ? '' : undefined}>
+    data-attention={returned || gone || (stalled && send.state === 'needs_attention') || send.state === 'proposed' ? '' : undefined}>
     <p className={ROW_HEAD}>
       <strong className="text-[13px] font-medium text-ink">{t('tray.sent.to', { agent })}</strong>
       <span>· {t('tray.sent.notes', { count: send.note_count })}</span>
       <time dateTime={send.created_at} title={dateTitle(send.created_at, currentLocale())} className="ml-auto shrink-0">{sentAge(t, send.created_at, now)}</time>
     </p>
-    <p className={`${STATE_LINE} ${tone}`} data-reason={why ? reason ?? undefined : undefined}>{state}</p>
+    <p className={`${STATE_LINE} ${tone}`} data-reason={why ? reason ?? undefined : undefined}>
+      {gone ? library('traySent.coordinatorGone', { agent }) : state}
+    </p>
     {off && <p className={`${STATE_LINE} text-ink-2`} data-reopen-off={off}>
       {library((alone ? 'traySent.reopenOffAlone.' : 'traySent.reopenOff.')
         + (off === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : off), { agent, holder })}

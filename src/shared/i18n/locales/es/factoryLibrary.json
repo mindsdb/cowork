@@ -368,6 +368,7 @@
     "needsAttention": "Requiere atención: {reason}",
     "needsAttentionPlain": "Requiere atención",
     "finishedUnanswered": "{agent} terminó sin responder",
+    "coordinatorGone": "{agent} terminó antes de recibir estas notas, así que este envío no puede llegarle. Quitar las devuelve a la bandeja para enviarlas de nuevo.",
     "attention": {
       "typed_not_sent": "escrito, no enviado",
       "queued_too_long": "en cola durante 10 minutos",

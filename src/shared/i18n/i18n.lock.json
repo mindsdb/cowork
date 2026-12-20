@@ -226915,6 +226915,40 @@
       "text": "d67dd42f6278"
     }
   },
+  "factoryLibrary:traySent.coordinatorGone": {
+    "de": {
+      "from": "c6c2b67dd36c",
+      "text": "8884785a0f84"
+    },
+    "es": {
+      "from": "c6c2b67dd36c",
+      "text": "89019dec9508"
+    },
+    "fr": {
+      "from": "c6c2b67dd36c",
+      "text": "5bbeef604a8c"
+    },
+    "it": {
+      "from": "c6c2b67dd36c",
+      "text": "52872d008d30"
+    },
+    "ja": {
+      "from": "c6c2b67dd36c",
+      "text": "785da6fa4711"
+    },
+    "ko": {
+      "from": "c6c2b67dd36c",
+      "text": "719cf75f203d"
+    },
+    "pt-BR": {
+      "from": "c6c2b67dd36c",
+      "text": "cceafd6ebb31"
+    },
+    "zh-CN": {
+      "from": "c6c2b67dd36c",
+      "text": "38e1b01b5905"
+    }
+  },
   "factoryLibrary:traySent.coordinatorNotStarted": {
     "de": {
       "from": "bc628ff82ce2",

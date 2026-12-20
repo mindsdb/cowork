@@ -481,6 +481,10 @@ export interface LibraryTray {
   /* Whether a click on the send's row resumes the send's own coordinator,
      which stopped or failed and whose process ended. */
   resumesCoordinatorOf: (send: TraySendRow) => boolean;
+  /* Whether the send's own coordinator is gone, so a queue that waits for it
+     never types the send: the read answered with another coordinator, or
+     none. */
+  coordinatorGoneFor: (send: TraySendRow) => boolean;
   /* A queued send's Start coordinator: resumes its coordinator, whose queue
      then types the send once the tab takes input. */
   startCoordinatorFor: (sendId: string) => Promise<void>;
@@ -954,6 +958,16 @@ export function useLibraryTray({
     return send.to === 'coordinator' && !coordinatorReplacing && step?.kind === 'resume' && step.session.session_id === send.session_id;
   }
 
+  /* The read's coordinator is another session, or none, as after a
+     coordinator that exited at its folder-trust prompt before it ever ran,
+     which the sidecar doesn't keep. Only a read that answered says so: a
+     failed one carries no lifecycle. */
+  function coordinatorGoneFor(send: TraySendRow): boolean {
+    const read = coordinatorOnStart.read;
+    return send.to === 'coordinator' && !coordinatorReplacing && read !== null && read.lifecycle !== undefined
+      && read.coordinator?.session_id !== send.session_id;
+  }
+
   async function startCoordinatorFor(sendId: string): Promise<void> {
     const forPage = pageId;
     const row = sends.rows?.find(send => send.send_id === sendId);
@@ -1314,7 +1328,7 @@ export function useLibraryTray({
     recipient,
     writerUnavailable: writerGone, writerHarness: notesList.data?.writer?.harness, coordinatorHarness: notesList.data?.coordinator?.harness,
     writer, coordinator, coordinatorOff, coordinatorReplacing, startingCoordinator: startingPages.has(pageId), startCoordinator,
-    resumesCoordinatorOf, startCoordinatorFor,
+    resumesCoordinatorOf, coordinatorGoneFor, startCoordinatorFor,
     to, intent: current.intent, summary: current.summary, oversize, previewFailed, retryPreview,
     setTo: value => configure({ to: value }),
     setIntent: value => configure({ intent: value }),

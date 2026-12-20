@@ -368,6 +368,7 @@
     "needsAttention": "Richiede attenzione: {reason}",
     "needsAttentionPlain": "Richiede attenzione",
     "finishedUnanswered": "{agent} ha finito senza rispondere",
+    "coordinatorGone": "{agent} ha terminato prima di ricevere queste note, quindi questo invio non arriverà. Rimuovi le riporta nel vassoio per inviarle di nuovo.",
     "attention": {
       "typed_not_sent": "digitato, non inviato",
       "queued_too_long": "in coda da 10 minuti",

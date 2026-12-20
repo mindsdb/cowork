@@ -368,6 +368,7 @@
     "needsAttention": "Braucht Aufmerksamkeit: {reason}",
     "needsAttentionPlain": "Braucht Aufmerksamkeit",
     "finishedUnanswered": "{agent} hat ohne Antwort aufgehört",
+    "coordinatorGone": "{agent} wurde beendet, bevor diese Notizen ankamen, daher kann diese Sendung nicht zugestellt werden. Entfernen legt sie zurück in die Ablage, damit Sie sie erneut senden können.",
     "attention": {
       "typed_not_sent": "eingegeben, nicht gesendet",
       "queued_too_long": "seit 10 Minuten in der Warteschlange",

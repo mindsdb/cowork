@@ -368,6 +368,7 @@
     "needsAttention": "Needs attention: {reason}",
     "needsAttentionPlain": "Needs attention",
     "finishedUnanswered": "{agent} finished without answering",
+    "coordinatorGone": "{agent} ended before it took these notes, so this send can’t reach it. Remove puts them back in the tray to send again.",
     "attention": {
       "typed_not_sent": "typed, not sent",
       "queued_too_long": "queued for 10 minutes",

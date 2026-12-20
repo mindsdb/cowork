@@ -368,6 +368,7 @@
     "needsAttention": "Demande votre attention : {reason}",
     "needsAttentionPlain": "Demande votre attention",
     "finishedUnanswered": "{agent} a terminé sans répondre",
+    "coordinatorGone": "{agent} a terminé avant de recevoir ces notes, donc cet envoi ne peut pas lui parvenir. Retirer les remet dans le panier pour les renvoyer.",
     "attention": {
       "typed_not_sent": "saisi, non envoyé",
       "queued_too_long": "en file d’attente depuis 10 minutes",

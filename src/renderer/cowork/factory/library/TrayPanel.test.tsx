@@ -5224,6 +5224,36 @@ describe('a send that stalled after it left the tray', () => {
       const again = await sentTab({ sends: [queued], coordinator: stopped });
       expect(within(rowOf(again.panel, 's1')).queryByRole('button', { name: 'Resume Coordinator' })).toBeNull();
     });
+
+    /* A coordinator that exited at its folder-trust prompt before it ever
+       ran leaves the sidecar no coordinator, so the queue never types the
+       send; nor does it for an earlier coordinator another one replaced. */
+    it.each([
+      ['no coordinator', null],
+      ['another coordinator', coordinatorSession({ session_id: 'coord-new' })],
+    ])('says the send can’t reach its coordinator when the read lists %s, and points to Remove', async (_label, listed) => {
+      coordinatorBring.read = { step: listed ? { kind: 'resume', session: listed } : { kind: 'start' }, coordinator: listed, lifecycle: null };
+      const { panel } = await sentTab({ sends: [queued], coordinator: null });
+      const row = rowOf(panel, 's1');
+      expect(within(row).getByText(
+        'Coordinator ended before it took these notes, so this send can’t reach it. Remove puts them back in the tray to send again.')).toBeVisible();
+      expect(within(row).queryByText('Queued: waits until Coordinator resumes')).toBeNull();
+      expect(within(row).queryByRole('button', { name: 'Resume Coordinator' })).toBeNull();
+      expect(within(row).getByRole('button', { name: 'Remove' })).toBeEnabled();
+      expect(row).toHaveAttribute('data-attention', '');
+    });
+
+    it('keeps the queue’s line while the read lists the send’s own coordinator, or when the read failed', async () => {
+      coordinatorBring.read = { step: { kind: 'resume', session: coordinatorSession() }, coordinator: coordinatorSession(), lifecycle: null };
+      const { panel, view } = await sentTab({ sends: [queued], coordinator: stopped });
+      expect(within(rowOf(panel, 's1')).getByText('Queued: waits until Coordinator resumes')).toBeVisible();
+      expect(rowOf(panel, 's1')).not.toHaveAttribute('data-attention');
+      view.unmount();
+      /* A failed read answers no coordinator and carries no lifecycle. */
+      coordinatorBring.read = { step: null, coordinator: null };
+      const again = await sentTab({ sends: [queued], coordinator: null });
+      expect(within(rowOf(again.panel, 's1')).getByText('Queued: waits until Coordinator resumes')).toBeVisible();
+    });
   });
 
   it('moves a stalled writer send only on the explicit coordinator action', async () => {

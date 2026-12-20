@@ -368,6 +368,7 @@
     "needsAttention": "확인 필요: {reason}",
     "needsAttentionPlain": "확인 필요",
     "finishedUnanswered": "{agent}이(가) 답하지 않고 끝났습니다",
+    "coordinatorGone": "{agent}이(가) 이 메모를 받기 전에 끝나서 이 전송은 전달되지 않습니다. 제거하면 메모가 트레이로 돌아와 다시 보낼 수 있습니다.",
     "attention": {
       "typed_not_sent": "입력됨, 전송 안 됨",
       "queued_too_long": "10분 동안 대기열에 있음",

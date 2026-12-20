@@ -368,6 +368,7 @@
     "needsAttention": "要対応: {reason}",
     "needsAttentionPlain": "要対応",
     "finishedUnanswered": "{agent} は回答せずに終了しました",
+    "coordinatorGone": "{agent} はこのメモを受け取る前に終了したため、この送信は届きません。削除するとメモがトレイに戻り、もう一度送れます。",
     "attention": {
       "typed_not_sent": "入力済み、未送信",
       "queued_too_long": "10 分間キューで待機しました",
