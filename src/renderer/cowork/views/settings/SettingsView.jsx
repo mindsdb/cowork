@@ -412,11 +412,9 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
     <div className="flex flex-col items-start gap-1.5">
       <div className="inline-flex items-start gap-2">
         <div className="flex flex-col items-start gap-1">
-          {/* globals.css `.field-input` sets width:100% and loads after the
-              Tailwind layer, so a w-[90px] utility loses the cascade — inline
-              width is the one reliable override here. */}
-          <input
-            className="field-input"
+          {/* Inline width: `.field-input` sets width:100%, and an inline style
+              is the override that doesn't depend on stylesheet order. */}
+          <Input
             style={{ width: 90 }}
             type="number"
             inputMode="decimal"
@@ -430,7 +428,7 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
               : isUnlimited
                 ? toDisplay(resolveBudgetRestore(preToggle, savedValue, spec))
                 : toDisplay(value ?? String(fallback))}
-            onChange={(e) => setSetting(settingKey, toNatural(e.target.value))}
+            onChange={(next) => setSetting(settingKey, toNatural(next))}
             onBlur={(e) => {
               if (value == null) return; // untouched — don't materialize the key
               // Emptying the field reverts to the factory default — clearing
@@ -2637,7 +2635,7 @@ export default function SettingsView({
         {!orgLocks.style && normalizeSkin(skin) === 'custom' && customTheme && (
           <>
             <Section title={t('appearance.accent.title')} subtitle={t('appearance.accent.subtitle')}>
-              <input
+              <input /* ds-ignore: native colour picker */
                 type="color"
                 value={customTheme.accent}
                 onChange={(e) => changeCustomTheme({ ...customTheme, accent: e.target.value })}
@@ -2648,7 +2646,7 @@ export default function SettingsView({
             </Section>
             <Section title={t('appearance.background.lightTitle')} subtitle={t('appearance.background.lightSubtitle')}>
               <div className="flex items-center gap-3">
-                <input
+                <input /* ds-ignore: native colour picker */
                   type="color"
                   value={customTheme.bgLight || stockBackground('light')}
                   onChange={(e) => changeCustomTheme({ ...customTheme, bgLight: e.target.value })}
@@ -2670,7 +2668,7 @@ export default function SettingsView({
             </Section>
             <Section title={t('appearance.background.darkTitle')} subtitle={t('appearance.background.darkSubtitle')}>
               <div className="flex items-center gap-3">
-                <input
+                <input /* ds-ignore: native colour picker */
                   type="color"
                   value={customTheme.bgDark || stockBackground('dark')}
                   onChange={(e) => changeCustomTheme({ ...customTheme, bgDark: e.target.value })}
@@ -2767,7 +2765,7 @@ export default function SettingsView({
         </Section>
         <Section title={t('appearance.sidebarTitleColor.title')} subtitle={t('appearance.sidebarTitleColor.subtitle')}>
           <div className="flex items-center gap-3">
-            <input
+            <input /* ds-ignore: native colour picker */
               type="color"
               value={settings.navTitleColor || '#e8e8ec'}
               onChange={(e) => autoSaveSetting('navTitleColor', e.target.value, { debounceMs: 400 })}
@@ -2811,7 +2809,7 @@ export default function SettingsView({
                 {t('appearance.sidebarLogo.remove')}
               </Button>
             )}
-            <input
+            <input /* ds-ignore: hidden native file picker */
               ref={logoInputRef}
               type="file"
               accept="image/png,image/jpeg,image/svg+xml,image/webp"
@@ -2843,7 +2841,7 @@ export default function SettingsView({
                   {Ico.trash(14)} {t('appearance.favicon.remove')}
                 </Button>
               )}
-              <input ref={faviconInputRef} type="file" accept={`${FAVICON_MIME_TYPES.join(',')},.ico`}
+              <input /* ds-ignore: hidden native file picker */ ref={faviconInputRef} type="file" accept={`${FAVICON_MIME_TYPES.join(',')},.ico`}
                 aria-label={t('appearance.favicon.fileAriaLabel')} className="hidden"
                 onChange={(e) => { handleFaviconUpload(e.target.files?.[0]); e.target.value = ''; }} />
               <AutoSaveTag settingKey="favicon" />

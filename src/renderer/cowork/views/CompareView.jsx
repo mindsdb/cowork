@@ -183,15 +183,16 @@ function CreditNotice({ notice, isBillingOwner, trigger }) {
   return (
     <Alert variant={NOTICE_VARIANT[notice.tone] || 'info'} title={notice.title} className="relative w-full pr-10">
       {closable && (
-        <button
-          type="button"
-          onClick={() => dismiss(key)}
-          aria-label={t('publish.dismiss')}
-          title={t('publish.dismiss')}
-          className="absolute top-1.5 right-1.5 inline-flex items-center justify-center w-7 h-7 rounded-md border-0 bg-transparent text-[color:inherit] opacity-70 cursor-pointer hover:opacity-100 hover:bg-[rgba(127,127,127,0.12)]"
-        >
-          <X size={14} strokeWidth={1.5} aria-hidden="true" />
-        </button>
+        <Tooltip content={t('publish.dismiss')}>
+          <button /* ds-ignore: close-× chrome */
+            type="button"
+            onClick={() => dismiss(key)}
+            aria-label={t('publish.dismiss')}
+            className="absolute top-1.5 right-1.5 inline-flex items-center justify-center w-7 h-7 rounded-md border-0 bg-transparent text-[color:inherit] opacity-70 cursor-pointer hover:opacity-100 hover:bg-[rgba(127,127,127,0.12)]"
+          >
+            <X size={14} strokeWidth={1.5} aria-hidden="true" />
+          </button>
+        </Tooltip>
       )}
       <div className="flex flex-col gap-2">
         <span>{notice.body}</span>
@@ -1217,7 +1218,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
             </div>
           ) : (
             <>
-              <textarea
+              <textarea /* ds-ignore: borderless composer textarea inside ComposerFrame */
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 rows={2}

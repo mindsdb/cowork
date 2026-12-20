@@ -5,6 +5,7 @@ import { fetchComputerStatus } from '../cowork/api';
 import { onVoiceZdrOff } from '../cowork/lib/voice/zdrVoice';
 import VoiceWaves from '../cowork/components/VoiceWaves';
 import Ico from '../cowork/components/Icons';
+import Tooltip from '../cowork/components/ui/Tooltip';
 import { CONFIRM_ARM_MS, ConfirmClock, INITIAL_TALK, talkInput } from '../../shared/computer-contract';
 import { INITIAL_WIDGET, SETTLING, widgetLine, widgetReducer } from './widgetState';
 import { planFlight, pointAt } from './flight';
@@ -405,7 +406,7 @@ export default function ComputerWidget() {
             <div className={`cw-pill${model.connecting ? ' is-opening' : ''}${inCall ? ' has-controls' : ''}`}>
               {model.typing ? (
                 <form className="cw-type" onSubmit={sendTyped}>
-                  <input
+                  <input /* ds-ignore: borderless field inside the pill; field styling would break it */
                     ref={inputRef}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
@@ -433,24 +434,27 @@ export default function ComputerWidget() {
               {inCall && (
                 <div className="cw-controls" role="group" aria-label={t('call.controls')}>
                   {taskRuns && (
-                    <button type="button" className="cw-ctl cw-ctl--task" onClick={() => computerControl.callControl('stop_task')} title={t('call.stopTask')}>
+                    <button type="button" className="cw-ctl cw-ctl--task" onClick={() => computerControl.callControl('stop_task')}>
                       {Ico.stop(12)}
                       <span>{t('call.stopTask')}</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className={`cw-ctl${micOn ? '' : ' is-off'}`}
-                    onClick={() => computerControl.callControl(micOn ? 'mic_off' : 'mic_on')}
-                    aria-pressed={!micOn}
-                    aria-label={micOn ? t('call.mute') : t('call.unmute')}
-                    title={micOn ? t('call.mute') : t('call.unmute')}
-                  >
-                    {micOn ? Ico.mic(14) : Ico.micOff(14)}
-                  </button>
-                  <button type="button" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')} title={t('call.end')}>
-                    {Ico.close(12)}
-                  </button>
+                  <Tooltip content={micOn ? t('call.mute') : t('call.unmute')}>
+                    <button
+                      type="button"
+                      className={`cw-ctl${micOn ? '' : ' is-off'}`}
+                      onClick={() => computerControl.callControl(micOn ? 'mic_off' : 'mic_on')}
+                      aria-pressed={!micOn}
+                      aria-label={micOn ? t('call.mute') : t('call.unmute')}
+                    >
+                      {micOn ? Ico.mic(14) : Ico.micOff(14)}
+                    </button>
+                  </Tooltip>
+                  <Tooltip content={t('call.end')}>
+                    <button type="button" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')}>
+                      {Ico.close(12)}
+                    </button>
+                  </Tooltip>
                 </div>
               )}
             </div>
@@ -461,6 +465,7 @@ export default function ComputerWidget() {
             className={`voice-orb cw-orb${model.phase === 'thinking' || model.phase === 'working' ? ' is-working' : ''}`}
             data-phase={model.connecting ? 'connecting' : model.phase}
             aria-label={model.typing ? t('orb.closeType') : t('orb.type')}
+            // A native hint: the orb is dragged and flies about, and a bubble would chase it.
             title={voiceOk ? t('orb.dragHintVoice') : t('orb.dragHint')}
             onClick={onOrbClick}
             onPointerDown={onOrbPointerDown}

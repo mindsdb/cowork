@@ -17,7 +17,7 @@ import { useEffect, useState } from 'react';
 import Ico from '../../components/Icons';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import { Switch } from '../../components/ui/Switch';
-import { Badge, Button, Checkbox, Combobox, Input, Textarea } from '../../components/ui';
+import { Badge, Button, Checkbox, Combobox, Input, Textarea, Tooltip } from '../../components/ui';
 import { Section, SettingsGroup } from './settingsLayout';
 import { fetchStyles, updateOrgAppearance } from '../../api';
 import { trackSettingsChanged } from '../../lib/analytics';
@@ -371,9 +371,11 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
           {!branding.iconUrl && !branding.logoUrl && !branding.logoDarkUrl && (
             <span className="text-sm text-ink-3">{t('branding.logo.noneSet')}</span>
           )}
-          <Button variant="subtle" className="whitespace-nowrap" onClick={() => openExternal(consoleLink)} title={t('branding.logo.opensInBrowser')}>
-            {t('branding.logo.editInConsole')} {Ico.arrowUpRight(12)}
-          </Button>
+          <Tooltip content={t('branding.logo.opensInBrowser')}>
+            <Button variant="subtle" className="whitespace-nowrap" onClick={() => openExternal(consoleLink)}>
+              {t('branding.logo.editInConsole')} {Ico.arrowUpRight(12)}
+            </Button>
+          </Tooltip>
         </div>
       </Section>
 
@@ -428,7 +430,7 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
       {!SKIN_LOCKED && custom && (
         <>
           <Section title={t('appearance.accent.title')} subtitle={t('branding.accent.subtitle')}>
-            <input
+            <input /* ds-ignore: native colour picker */
               type="color"
               value={draft.accent ?? DEFAULT_CUSTOM_THEME.accent}
               onChange={(e) => edit({ accent: e.target.value })}
@@ -439,7 +441,7 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
           </Section>
           <Section title={t('appearance.background.lightTitle')} subtitle={t('branding.background.lightSubtitle')}>
             <div className="flex items-center gap-3">
-              <input
+              <input /* ds-ignore: native colour picker */
                 type="color"
                 value={draft.backgroundLight ?? stockBackground('light')}
                 onChange={(e) => edit({ backgroundLight: e.target.value })}
@@ -461,7 +463,7 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
           </Section>
           <Section title={t('appearance.background.darkTitle')} subtitle={t('branding.background.darkSubtitle')}>
             <div className="flex items-center gap-3">
-              <input
+              <input /* ds-ignore: native colour picker */
                 type="color"
                 value={draft.backgroundDark ?? stockBackground('dark')}
                 onChange={(e) => edit({ backgroundDark: e.target.value })}

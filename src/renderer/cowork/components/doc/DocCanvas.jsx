@@ -495,7 +495,7 @@ export default function DocCanvas({
     <div className={`doc-page ${commentable ? 'doc-page--commenting' : ''}`} ref={root} onDragOver={onDragOver} onDrop={onDrop}
       onClickCapture={commentable ? commentOnClick : undefined}>
       {canImage && (
-        <input ref={picker} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden
+        <input /* ds-ignore: hidden file picker */ ref={picker} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden
           onChange={(e) => {
             const files = [...e.target.files];
             e.target.value = '';

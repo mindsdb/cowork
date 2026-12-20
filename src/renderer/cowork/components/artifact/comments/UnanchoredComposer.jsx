@@ -70,7 +70,7 @@ export function UnanchoredComposer({
       <AttachmentStrip attachments={attachments.images} onRemove={attachments.remove} className="artifact-image-strip" />
       {attachments.error && <div className="artifact-image-error" role="alert">{attachments.error}</div>}
       <div className="flex items-end gap-0.5 py-2 pl-2 pr-1">
-      <textarea
+      <textarea /* ds-ignore: auto-growing composer inside its own frame */
         ref={taRef}
         rows={1}
         value={text}

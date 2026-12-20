@@ -405,7 +405,7 @@ export default function NewProjectModal({ open, onClose, onCreated, from }) {
                 {t('newProjectModal.dropHint')}
               </div>
             </div>
-            <input
+            <input /* ds-ignore: hidden native file picker */
               ref={fileInputRef}
               type="file"
               multiple

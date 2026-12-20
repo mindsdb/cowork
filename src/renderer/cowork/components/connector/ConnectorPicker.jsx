@@ -23,7 +23,7 @@ import { Info } from 'lucide-react';
 import { Icon } from '../ui/Icon';
 import { Card } from '../ui/Card';
 import { Modal, ModalBody, ModalHeader, ModalToolbar } from '../ui/Modal';
-import { Alert, Badge, EmptyState, Select, Tooltip } from '../ui';
+import { Alert, Badge, EmptyState, Input, Select, Tooltip } from '../ui';
 import i18n, { useTranslation } from '../../../lib/i18n';
 import { publicAsset } from '../../../lib/publicAsset';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
@@ -444,29 +444,23 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
             the scrolling grid as one "narrow my results" cluster. */}
         <ModalToolbar style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, padding: '12px 16px' }}>
         <div className="flex items-center gap-2.5">
-          <label className="focus-within-ring flex-1 inline-flex items-center gap-2 py-2 px-3 rounded-card-row bg-surface-2 border border-solid border-line">
-            <span className="inline-flex text-ink-3 shrink-0">
-              {Ico.search(14)}
-            </span>
-            <input
-              ref={inputRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t('connectorPicker.searchPlaceholder')}
-              aria-label={t('connectorPicker.searchAriaLabel')}
-              spellCheck={false}
-              autoCapitalize="none"
-              autoCorrect="off"
-              // outline-none, not outline-0: `outline-0` just zeroes the
-              // width, and the UA focus ring uses outline-style:auto whose
-              // width the browser controls — so it kept painting a second,
-              // inner ring inside the wrapper's .focus-within-ring.
-              // 16px on a phone: iOS zooms the page into a smaller field.
-              className="flex-1 min-w-0 border-0 outline-none bg-transparent font-[family-name:var(--font-body)] text-base max-sm:text-[16px] text-ink"
-              enterKeyHint="search"
-            />
-          </label>
+          <Input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={setQuery}
+            placeholder={t('connectorPicker.searchPlaceholder')}
+            aria-label={t('connectorPicker.searchAriaLabel')}
+            spellCheck={false}
+            autoCapitalize="none"
+            autoCorrect="off"
+            leading={Ico.search(14)}
+            wrapperClassName="flex-1"
+            // 16px on a phone: iOS zooms the page into a smaller field.
+            // Important because .field-input loads after Tailwind.
+            className="max-sm:!text-[16px]"
+            enterKeyHint="search"
+          />
         </div>
         {/* One row on a phone too, scrolling sideways if it must, so the
             list starts higher. */}

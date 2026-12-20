@@ -790,7 +790,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
           {/* Hidden file input — driven by the visible "+" button so
               we get the OS file picker for free. `multiple` matches
               the upload API which accepts a list. */}
-          <input
+          <input /* ds-ignore: hidden native file picker */
             ref={fileInputRef}
             type="file"
             multiple
@@ -918,7 +918,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               </button>
             </Tooltip>
           </div>
-          <input
+          <input /* ds-ignore: hidden native file picker */
             ref={taskUploadInputRef}
             type="file"
             multiple

@@ -6,6 +6,7 @@ import Alert from '../components/ui/Alert';
 import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
 import Spinner from '../components/ui/Spinner';
+import Tooltip from '../components/ui/Tooltip';
 import { Textarea } from '../components/ui/Input';
 import { useFitTextarea } from '../components/chat/useFitTextarea';
 import type { ModelPickerMeta, ModelPickerSource } from '../lib/modelPickerOptions';
@@ -205,18 +206,19 @@ export function NewTaskPanel({
                 {Ico.settings(14)}
               </Button>
             ) : (
-              <Button
-                variant={standaloneFolderPath ? 'subtle' : 'tinted'}
-                size="sm"
-                className="code-standalone-folder-picker"
-                onClick={() => void chooseStandaloneFolder()}
-                disabled={busy}
-                title={standaloneFolderPath || undefined}
-                aria-label={standaloneFolderPath ? t('newTask.changeFolder', { name: standaloneFolderName }) : t('newTask.chooseFolder')}
-              >
-                <span className="code-standalone-folder-picker__icon" aria-hidden="true">{Ico.folder(14)}</span>
-                <span className="code-standalone-folder-picker__label">{standaloneFolderName || t('newTask.chooseFolder')}</span>
-              </Button>
+              <Tooltip content={standaloneFolderPath}>
+                <Button
+                  variant={standaloneFolderPath ? 'subtle' : 'tinted'}
+                  size="sm"
+                  className="code-standalone-folder-picker"
+                  onClick={() => void chooseStandaloneFolder()}
+                  disabled={busy}
+                  aria-label={standaloneFolderPath ? t('newTask.changeFolder', { name: standaloneFolderName }) : t('newTask.chooseFolder')}
+                >
+                  <span className="code-standalone-folder-picker__icon" aria-hidden="true">{Ico.folder(14)}</span>
+                  <span className="code-standalone-folder-picker__label">{standaloneFolderName || t('newTask.chooseFolder')}</span>
+                </Button>
+              </Tooltip>
             )}
             {selectedProject && (
               <div className="code-task-execution-controls">
@@ -382,7 +384,7 @@ export function NewTaskPanel({
           />
 
           <div className="code-start-composer__controls">
-            <input
+            <input /* ds-ignore: hidden native file picker */
               ref={fileInputRef}
               className="code-file-input"
               type="file"

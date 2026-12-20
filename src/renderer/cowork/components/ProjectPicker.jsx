@@ -9,7 +9,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
-import { Tooltip } from './ui';
+import { Input, Tooltip } from './ui';
 import NewProjectModal from './project/NewProjectModal';
 import { projectLabel, projectMatches, projectNamed } from '../lib/projectLabel';
 import { useTranslation } from '../../lib/i18n';
@@ -192,35 +192,33 @@ export default function ProjectPicker({
           {/* Search input — sticky header (first flex
               child of a non-scrolling container). */}
           <div className="pt-1 px-1.5 pb-1.5">
-            <div className="flex items-center gap-1.5 bg-surface-2 border border-solid border-line rounded-md py-1 px-2">
-              <span className="inline-flex text-ink-3">{Ico.folder(14)}</span>
-              <input
-                ref={projectSearchRef}
-                type="text"
-                value={projectSearch}
-                onChange={(e) => {
-                  setProjectSearch(e.target.value);
-                  setProjectMenuError('');
-                }}
-                placeholder={onCreateProject ? t('projectPicker.searchOrCreate') : t('projectPicker.searchProjects')}
-                disabled={projectMenuBusy}
-                spellCheck={false}
-                autoCapitalize="none"
-                autoCorrect="off"
-                onKeyDown={(e) => {
-                  e.stopPropagation();
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    submitProjectSearch();
-                  } else if (e.key === 'Escape') {
-                    e.preventDefault();
-                    if (_projectSearchTrimmed) setProjectSearch('');
-                    else setOpen(false);
-                  }
-                }}
-                className="flex-1 min-w-0 bg-transparent border-0 outline-none text-ink text-13"
-              />
-            </div>
+            <Input
+              size="sm"
+              leading={Ico.folder(14)}
+              ref={projectSearchRef}
+              type="text"
+              value={projectSearch}
+              onChange={(next) => {
+                setProjectSearch(next);
+                setProjectMenuError('');
+              }}
+              placeholder={onCreateProject ? t('projectPicker.searchOrCreate') : t('projectPicker.searchProjects')}
+              disabled={projectMenuBusy}
+              spellCheck={false}
+              autoCapitalize="none"
+              autoCorrect="off"
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  submitProjectSearch();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  if (_projectSearchTrimmed) setProjectSearch('');
+                  else setOpen(false);
+                }
+              }}
+            />
           </div>
 
           {/* Filtered project list — only scrollable region. */}

@@ -467,7 +467,7 @@ export function QuickEditBar({
       const target = e.target;
       if (!(target instanceof Element)) return;
       if (barRef.current?.contains(target)) return;
-      if (target.closest('[role="menu"], [role="listbox"], [role="option"], [role="tooltip"]')) return;
+      if (target.closest('[role="menu"], [role="listbox"], [role="option"], [role="tooltip"]')) return; // ds-ignore: a selector, not a menu
       fold();
     };
     const onWindowBlur = () => {
@@ -722,7 +722,7 @@ export function QuickEditBar({
         {/* One row on a wide screen; narrow, the text gets its own line and
             the model and Send go on the line under it (artifactWorkspace.css). */}
         <div className="artifact-quick-edit-inputrow flex items-end gap-0.5 py-2 pl-2 pr-1">
-          <textarea
+          <textarea /* ds-ignore: auto-growing composer inside its own frame */
             ref={taRef}
             rows={1}
             value={text}

@@ -146,7 +146,7 @@ describe('the voice call card: stop, activity and updates (ENG-5766)', () => {
     const c = call({ giveUpdate: vi.fn(() => true) });
     const { rerender } = render(<VoiceCallWindow call={c} activity={{ step: 'Opening booking.com', request: 'Book a hotel', count: 1 }} />);
     expect(screen.getByText('Now: Opening booking.com')).toBeInTheDocument();
-    await userEvent.click(screen.getByTitle('Tap for a spoken update'));
+    await userEvent.click(screen.getByRole('button', { name: /Now: Opening booking.com/ }));
     expect(c.giveUpdate).toHaveBeenCalled();
     rerender(<VoiceCallWindow call={c} activity={{ step: '', request: 'Book a hotel', count: 1 }} />);
     expect(screen.getByText('On it: Book a hotel')).toBeInTheDocument();

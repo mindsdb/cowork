@@ -1388,12 +1388,13 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
           <div className="flex min-w-0 items-baseline gap-2 font-body text-xs text-ink-3">
             {artifact.title && <span className="min-w-0 truncate font-medium">{artifact.title}</span>}
             {superseded && (
-              <button
-                type="button"
-                onClick={() => scrollToLiveInlineArtifact(inlineArtifactKey(artifact))}
-                title={t('chatView.artifactCard.goToLatestTooltip')}
-                className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
-              >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+              <Tooltip content={t('chatView.artifactCard.goToLatestTooltip')}>
+                <button
+                  type="button"
+                  onClick={() => scrollToLiveInlineArtifact(inlineArtifactKey(artifact))}
+                  className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
+                >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+              </Tooltip>
             )}
           </div>
         )}
@@ -1467,12 +1468,13 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
         >{artifact.title}</button>
         <span className="flex min-w-0 items-center gap-1.5 font-body text-xs text-ink-3">
           {superseded ? (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); scrollToLiveInlineArtifact(inlineArtifactKey(artifact)); }}
-              title={t('chatView.artifactCard.goToLatestTooltip')}
-              className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
-            >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+            <Tooltip content={t('chatView.artifactCard.goToLatestTooltip')}>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); scrollToLiveInlineArtifact(inlineArtifactKey(artifact)); }}
+                className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
+              >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+            </Tooltip>
           ) : (
             <span className="shrink-0">{artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact')}</span>
           )}
@@ -3888,7 +3890,7 @@ export default function ChatView({
               className="chat-route-title flex items-center gap-1 min-w-0 flex-1 max-sm:justify-end"
             >
               {titleEditing ? (
-                <input
+                <input /* ds-ignore: inline-rename field sized to the crumb */
                   ref={titleInputRef}
                   type="text"
                   defaultValue={task.title || ''}
@@ -5015,12 +5017,13 @@ export default function ChatView({
                         the Coding view's Steer: only while this task's turn is
                         running, and text only — files always wait. */}
                     {q.unconfirmed && onResendQueued ? (
-                      <button
-                        type="button"
-                        onClick={() => onResendQueued(q.id)}
-                        title={t('chatView.addon.unconfirmed')}
-                        className="py-0 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-sm cursor-pointer flex-shrink-0 hover:bg-surface-2 hover:text-ink"
-                      >{t('chatView.addon.sendAgain')}</button>
+                      <Tooltip content={t('chatView.addon.unconfirmed')}>
+                        <button
+                          type="button"
+                          onClick={() => onResendQueued(q.id)}
+                          className="py-0 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-sm cursor-pointer flex-shrink-0 hover:bg-surface-2 hover:text-ink"
+                        >{t('chatView.addon.sendAgain')}</button>
+                      </Tooltip>
                     ) : null}
                     {q.addonPending ? (
                       <span role="status" className="text-ink-3 text-sm px-1" aria-label={t('chatView.addon.addingToTask')}>…</span>

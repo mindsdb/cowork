@@ -70,7 +70,7 @@ export function useSelection(ids: readonly string[]): Selection {
     if (!active) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return; // ds-ignore: a selector that finds open overlays, not markup
       stop();
     };
     window.addEventListener('keydown', onKey);

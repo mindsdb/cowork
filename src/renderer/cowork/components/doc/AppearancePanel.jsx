@@ -52,7 +52,7 @@ function ColourField({ label, value, autoLabel, disabled, autoValue, onPreview, 
   return (
     <label className="doc-appearance__colour">
       <span className="doc-appearance__swatch" data-auto={value ? undefined : 'true'} style={value ? { background: value } : undefined}>
-        <input ref={ref} type="color" aria-label={label} defaultValue={value || '#000000'} disabled={disabled}
+        <input /* ds-ignore: native colour picker */ ref={ref} type="color" aria-label={label} defaultValue={value || '#000000'} disabled={disabled}
           // Auto opens the picker on the colour the page shows now.
           onFocus={(e) => { if (!value) e.currentTarget.value = autoValue(); }}
           onBlur={() => { onPreview(null); onDone(); }} />

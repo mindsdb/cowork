@@ -363,7 +363,7 @@ function UploadSkillModal({ open, onClose, onSaved, onError, canShare = false })
                 </span>
               </>
             )}
-            <input
+            <input /* ds-ignore: hidden native file picker */
               ref={inputRef}
               type="file"
               accept=".md,.skill,.zip"
@@ -822,7 +822,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
                   </Button>
                 ))}
                 {!hidesOwnerActions(selected) && canUseSharedResource(selected, 'canEdit') && (
-                  <Button variant="default" onClick={() => startEdit(selected)} aria-label={t('skills.editNamed', { name: selected.label })} title={t('skills.menu.edit')}>
+                  <Button variant="default" onClick={() => startEdit(selected)} aria-label={t('skills.editNamed', { name: selected.label })}>
                     {Ico.edit(14)}
                     {t('skills.menu.edit')}
                   </Button>

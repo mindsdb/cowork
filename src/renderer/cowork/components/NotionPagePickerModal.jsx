@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './ui/Modal';
-import { Alert, Button, Input, Spinner } from './ui';
+import { Alert, Button, Checkbox, Input, Spinner } from './ui';
 import Ico from './Icons';
 import { searchNotionPages } from '../api';
 import { useTranslation } from '../../lib/i18n';
@@ -70,10 +70,11 @@ export default function NotionPagePickerModal({ open, connections = NO_CONNECTIO
     };
   }, [open, query, connections]);
 
-  const toggle = (page) => setSelected((prev) => {
+  const setPicked = (page, picked) => setSelected((prev) => {
+    if (prev.has(pageKey(page)) === picked) return prev;
     const next = new Map(prev);
-    if (next.has(pageKey(page))) next.delete(pageKey(page));
-    else next.set(pageKey(page), page);
+    if (picked) next.set(pageKey(page), page);
+    else next.delete(pageKey(page));
     return next;
   });
 
@@ -99,7 +100,7 @@ export default function NotionPagePickerModal({ open, connections = NO_CONNECTIO
           trailing={loading ? <Spinner /> : null}
         />
         {error && <div className="mt-2.5"><Alert variant="danger">{error}</Alert></div>}
-        <div role="listbox" aria-multiselectable="true" className="flex flex-col gap-1 mt-3" style={{ minHeight: 120 }}>
+        <div className="flex flex-col gap-1 mt-3" style={{ minHeight: 120 }}>
           {!hasQuery && <p className="text-ink-3 text-13">{t('notionPicker.minQuery', { count: MIN_QUERY_LENGTH })}</p>}
           {hasQuery && !loading && !error && results.length === 0 && (
             <p className="text-ink-3 text-13">{t('notionPicker.noResults')}</p>
@@ -107,12 +108,8 @@ export default function NotionPagePickerModal({ open, connections = NO_CONNECTIO
           {results.map((page) => {
             const checked = selected.has(pageKey(page));
             return (
-              <button
+              <label
                 key={pageKey(page)}
-                type="button"
-                role="option"
-                aria-selected={checked}
-                onClick={() => toggle(page)}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 10,
                   padding: '8px 10px', borderRadius: 8,
@@ -122,14 +119,14 @@ export default function NotionPagePickerModal({ open, connections = NO_CONNECTIO
                   cursor: 'pointer', textAlign: 'left',
                 }}
               >
-                <input type="checkbox" checked={checked} readOnly tabIndex={-1} aria-hidden="true" />
+                <Checkbox size="sm" checked={checked} onCheckedChange={(picked) => setPicked(page, picked)} />
                 <span className="text-ink-3 inline-flex shrink-0">{Ico.notion(16)}</span>
                 <span className="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
                   {page.title}
                 </span>
                 {page.type === 'database' && <span className="text-ink-3 text-sm">{t('notionPicker.database')}</span>}
                 {showWorkspace && <span className="text-ink-3 text-sm shrink-0">{page.workspace}</span>}
-              </button>
+              </label>
             );
           })}
         </div>

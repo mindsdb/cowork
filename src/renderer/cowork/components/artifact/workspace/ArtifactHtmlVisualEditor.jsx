@@ -463,7 +463,7 @@ export function ArtifactHtmlVisualEditor({
             <span>{t('htmlEditor.htmlSource')}</span>
             <code>{source.path}</code>
           </div>
-          <textarea
+          <textarea /* ds-ignore: full-pane source editor */
             ref={textareaRef}
             className="artifact-source-textarea"
             aria-label={t('sourceEditor.editAriaLabel', { path: source.path })}

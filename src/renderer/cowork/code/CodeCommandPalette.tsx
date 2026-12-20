@@ -202,7 +202,7 @@ export function CodeCommandPalette({
     <div
       ref={paletteRef}
       className="code-command-palette"
-      role="listbox"
+      role="listbox" /* ds-ignore: composer autocomplete; the textarea keeps focus and drives the keys */
       aria-label={t('commandPalette.ariaLabel')}
       style={availableHeight ? { maxHeight: availableHeight } : undefined}
       onKeyDown={handleKeyDown}

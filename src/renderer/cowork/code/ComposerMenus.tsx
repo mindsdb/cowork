@@ -75,7 +75,7 @@ export function MentionMenu({
   const { t } = useTranslation('code');
   if (items.length === 0) return null;
   return (
-    <div className="code-slash-menu code-mention-menu" role="listbox" aria-label={t('mentionMenu.ariaLabel')}>
+    <div className="code-slash-menu code-mention-menu" role="listbox" /* ds-ignore: caret @ autocomplete; the textarea keeps focus and drives the keys */ aria-label={t('mentionMenu.ariaLabel')}>
       <div className="code-slash-menu__label section-label">{t('mentionMenu.label')}</div>
       {items.slice(0, 8).map((reference, index) => (
         <button

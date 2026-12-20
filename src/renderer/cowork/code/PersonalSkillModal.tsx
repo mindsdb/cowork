@@ -124,7 +124,7 @@ export function PersonalSkillModal({ skillId, onClose, onSaved }: {
                 <TabPanel value="write" className="pt-0">{fields}</TabPanel>
                 <TabPanel value="import" className="pt-0">
                   <div className="code-personal-skill__import">
-                    <input ref={fileInput} type="file" accept=".md,.skill" aria-label={t('personalSkill.import.fileAriaLabel')} hidden onChange={(event) => { void readFile(event.target.files?.[0]); event.target.value = ''; }} />
+                    <input /* ds-ignore: hidden native file picker */ ref={fileInput} type="file" accept=".md,.skill" aria-label={t('personalSkill.import.fileAriaLabel')} hidden onChange={(event) => { void readFile(event.target.files?.[0]); event.target.value = ''; }} />
                     <strong>{t('personalSkill.import.title')}</strong>
                     <p>{t('personalSkill.import.description')}</p>
                     <Button variant="tinted" onClick={() => fileInput.current?.click()}>{Ico.attach(14)} {upload ? t('personalSkill.import.chooseAnother') : t('personalSkill.import.choose')}</Button>

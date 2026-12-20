@@ -594,11 +594,6 @@ export default function Sidebar({
     return out;
   })();
 
-  // Strict hover state for the Recents heading row only. CSS
-  // `:hover` was bleeding (or appearing to bleed) onto the recents
-  // list below; pinning this to onMouseEnter/onMouseLeave on the
-  // heading div makes the hit area exactly the heading's bounding
-  // box and nothing else.
   // Render into the overflow container and let it scroll instead of
   // slicing the list to whatever fits the viewport (which left older
   // tasks unreachable). Capped at 100; View all, beside the heading, covers
