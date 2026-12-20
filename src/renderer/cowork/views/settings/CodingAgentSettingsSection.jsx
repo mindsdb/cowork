@@ -7,6 +7,8 @@ import { codingApi } from '../../code/api';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from '../../code/defaults';
 import { getTerminalShellPreference, setTerminalShellPreference } from '../../code/terminalPreferences';
 import { buildModelPickerOptions, withModelPickerFallback } from '../../lib/modelPickerOptions';
+import { withoutRouterModelEntries } from '../../lib/modelCatalog';
+import { trackSettingsChanged } from '../../lib/analytics';
 import { displayModelLabel, recommendedModelOptions } from '../../lib/settingsTransform';
 import { Section, SettingsGroup, SettingsSectionPanel } from './settingsLayout';
 import i18n, { useTranslation } from '../../../lib/i18n';
@@ -33,11 +35,14 @@ export default function CodingAgentSettingsSection({
   const engineId = settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE;
   const modelId = settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL;
   const modelOptions = useMemo(() => {
-    const sources = recommendedModelOptions(
+    // Code runs one fixed model, so no router model (MindsHub's `auto`).
+    const sources = withoutRouterModelEntries(recommendedModelOptions(
       settings.recommendedModels,
       'minds-cloud',
       settings.modelLabels,
-    ).map((option) => ({ id: option.id, name: option.label }));
+    ).map((option) => ({ id: option.id, name: option.label })), {
+      routerModels: settings.routerModels, modelProviders: settings.modelProviders,
+    });
     return buildModelPickerOptions(withModelPickerFallback(
       sources,
       modelId,
@@ -49,7 +54,7 @@ export default function CodingAgentSettingsSection({
       modelDisabledReasons: settings.modelDisabledReasons,
       modelCoveredByTier: settings.modelCoveredByTier,
     });
-  }, [modelId, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelFamilies, settings.modelLabels, settings.modelProviders, settings.recommendedModels]);
+  }, [modelId, settings.routerModels, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelFamilies, settings.modelLabels, settings.modelProviders, settings.recommendedModels]);
 
   // Both reads start over, shown as loading, each time the section turns on.
   const [seenReads, setSeenReads] = useState(reads);
@@ -117,7 +122,10 @@ export default function CodingAgentSettingsSection({
       >
         <Switch
           checked={enabled}
-          onCheckedChange={onEnabledChange}
+          onCheckedChange={(on) => {
+            onEnabledChange(on);
+            trackSettingsChanged('codingAgent', ['codeMode']);
+          }}
           aria-label={t('codingAgent.enableCodeMode')}
         />
       </Section>
@@ -174,6 +182,7 @@ export default function CodingAgentSettingsSection({
             onValueChange={(value) => {
               setShellPreference(value);
               setTerminalShellPreference(value);
+              if (value !== shellPreference) trackSettingsChanged('codingAgent', ['terminalShell']);
             }}
             options={shells.map((shell) => ({ value: shell.id, label: shell.label }))}
             disabled={shellLoading || shells.length === 0}

@@ -70,7 +70,18 @@ mac:
   # src/main/macos-minimum.invariant.test.ts.
   minimumSystemVersion: "13.0"
   extendInfo:
-    NSMicrophoneUsageDescription: MindsHub Cowork uses the microphone for voice dictation in the chat composer.
+    NSMicrophoneUsageDescription: MindsHub Cowork uses the microphone for voice dictation in the chat composer, and to hear you during a call when you talk to your Mac.
+    NSAppleEventsUsageDescription: MindsHub Cowork can open apps and links on your Mac when you ask it to.
+  # The "Talk to your Mac" helper (native/computer-helper), built universal by
+  # scripts/build-computer-helper.sh from the beforePack hook. It sits in
+  # Contents/Resources/computer-helper, and electron-builder signs it like
+  # every other Mach-O in the bundle: with the app's identity, the hardened
+  # runtime and entitlementsInherit. Screen Recording and Accessibility need
+  # no entitlement; macOS asks for them at run time and grants them to the
+  # app, which the helper runs as. mac-only: Windows and Linux ship no helper.
+  extraResources:
+    - from: build/computer-helper/CoworkComputerHelper
+      to: computer-helper/CoworkComputerHelper
 
 dmg:
   format: UDZO
@@ -181,6 +192,7 @@ extraResources:
   - from: build-config.json
     to: build-config.json
 
+beforePack: scripts/before-pack.js
 afterPack: scripts/after-pack.js
 afterSign: scripts/notarize.js
 

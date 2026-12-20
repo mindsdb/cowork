@@ -35,7 +35,7 @@ import { useFileDrop, FileDropOverlay } from '../../lib/useFileDrop';
 import { openAuthenticatedResource } from '../../lib/authenticatedResource';
 import { notUploadedSentence } from '../../lib/projectUploads';
 import { refusedUploadsSentence, splitRefusedUploads } from '../../lib/uploadFileTypes';
-import { canUseSharedResource } from '../../lib/sharedResourceAccess';
+import { canUseSharedResource, canWriteProjectFiles } from '../../lib/sharedResourceAccess';
 import { useOrgMode } from '../../../lib/orgMode';
 import { ChatFoldersSection } from './ChatFoldersSection';
 import { ChatFoldersOffer } from './ChatFoldersOffer';
@@ -694,6 +694,10 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
     && !hasConnections
     && !sessionRelevant;
 
+  // A viewer of a shared project reads its files and adds, changes or
+  // deletes none (ENG-5283); the server refuses each of those too.
+  const canWriteFiles = canWriteProjectFiles(project);
+
   // Drag OS files onto the context card to add them as PROJECT files.
   // Reuses the same upload + reload the "+ Add file" affordance uses.
   const handleProjectFilesDrop = async (files) => {
@@ -712,7 +716,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   };
   const { isDragging: projectFilesDragging, dropHandlers: projectFileDropHandlers } = useFileDrop({
     onFiles: handleProjectFilesDrop,
-    disabled: !project?.name || uploadBusy,
+    disabled: !project?.name || uploadBusy || !canWriteFiles,
   });
 
   if (blockGlobalEmpty) {
@@ -738,7 +742,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             <span className="section-label">
               {t('rail.context.projectFiles')}{totalProjectFiles > 1 ? ` · ${totalProjectFiles}` : ''}
             </span>
-            <OverflowMenu
+            {canWriteFiles && <OverflowMenu
               icon={Ico.plus(14)}
               label={t('rail.context.addToProject')}
               title={uploadBusy ? t('rail.context.uploading') : t('rail.context.addToProject')}
@@ -787,7 +791,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                   onClick: () => onAddSharePointFiles(project.name),
                 }] : []),
               ]}
-            />
+            />}
           </div>
           {/* Hidden file input — driven by the visible "+" button so
               we get the OS file picker for free. `multiple` matches
@@ -821,7 +825,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               {uploadError}
             </p>
           )}
-          {!hasAnyProjectFiles && !uploadBusy && (
+          {!hasAnyProjectFiles && !uploadBusy && canWriteFiles && (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -849,7 +853,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                   file={f}
                   onOpen={() => setOpenFile(f)}
                   onRequestDelete={(file) => setPendingDeleteFile(file)}
-                  deletable={f.path !== ANTON_PROJECT_INSTRUCTIONS_PATH || (
+                  deletable={f.path !== ANTON_PROJECT_INSTRUCTIONS_PATH ? canWriteFiles : (
                     host.isWeb
                     && !f.synthetic
                     && canUseSharedResource(f, 'canDelete')
@@ -1153,12 +1157,12 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         editable={openFile?.path === ANTON_PROJECT_INSTRUCTIONS_PATH
           ? canUseSharedResource(openFile, 'canEdit')
             && canUseSharedResource(project, 'canEditInstructions')
-          : true}
+          : canWriteFiles}
         deletable={openFile?.path === ANTON_PROJECT_INSTRUCTIONS_PATH
           ? host.isWeb
             && canUseSharedResource(openFile, 'canDelete')
             && canUseSharedResource(project, 'canEditInstructions')
-          : true}
+          : canWriteFiles}
         attributionResource={openFile?.path === ANTON_PROJECT_INSTRUCTIONS_PATH
           ? openFile
           : null}
@@ -1211,6 +1215,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
           setPendingDeleteFile(null);
           if (!target || !project?.name) return;
           const isInstructions = target.path === ANTON_PROJECT_INSTRUCTIONS_PATH;
+          if (!isInstructions && !canWriteFiles) return;
           if (isInstructions && !(
             canUseSharedResource(target, 'canDelete')
             && canUseSharedResource(project, 'canEditInstructions')

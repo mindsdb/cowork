@@ -1080,3 +1080,58 @@ describe('ContextCard — connection switches', () => {
     expect(screen.queryByRole('switch', { name: /for this chat/ })).not.toBeInTheDocument();
   });
 });
+
+// A viewer of a shared project reads its files and instructions and changes
+// none of them (ENG-5283): the server answers `canWriteFiles: false` and
+// `canEditInstructions: false`, and refuses each write too.
+describe('ContextCard — a viewer of a shared project', () => {
+  const VIEWER_CAPS = { canRun: false, canWriteFiles: false, canEditInstructions: false };
+  const FILES = [
+    { path: '.anton/anton.md', name: 'anton.md', capabilities: { canEdit: true, canDelete: true } },
+    { path: 'notes.md', name: 'notes.md', size: 10 },
+  ];
+
+  async function renderCard(capabilities, files = FILES) {
+    apiMock.listProjectFiles.mockResolvedValue({ files });
+    await act(async () => {
+      render(
+        <ContextCard
+          project={{ name: 'billing', path: '/projects/billing', capabilities }}
+          conversationId={null}
+        />,
+      );
+    });
+  }
+
+  it('offers no way to add files', async () => {
+    await renderCard(VIEWER_CAPS, []);
+    expect(screen.queryByRole('button', { name: 'Add files to this project' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Add files to give the agent context.')).not.toBeInTheDocument();
+  });
+
+  it('offers no delete on a project file, and opens it read only', async () => {
+    await renderCard(VIEWER_CAPS);
+    expect(await screen.findByText('notes.md')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete notes.md' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('notes.md'));
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeDisabled();
+  });
+
+  it('opens the instructions read only', async () => {
+    await renderCard(VIEWER_CAPS);
+    expect(screen.queryByRole('button', { name: 'Delete .anton/anton.md' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Instructions'));
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeDisabled();
+  });
+
+  it.each([
+    ['an editor', { canRun: true, canWriteFiles: true, canEditInstructions: true }],
+    ['an older server that sends no canWriteFiles', { canEditInstructions: true }],
+  ])('keeps adding and deleting files for %s', async (_name, capabilities) => {
+    await renderCard(capabilities);
+    expect(await screen.findByText('notes.md')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add files to this project' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete notes.md' })).toBeInTheDocument();
+  });
+});

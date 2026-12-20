@@ -4,6 +4,7 @@ import { artifactIdentity } from './artifactIdentity';
 import { browserStep, withBrowserStep } from './browserSession';
 import { BROWSER_ACTION_BADGE, BROWSER_TOOL, browserActionLabel, browserActionStep } from './browserSteps';
 import { parseFigureSources } from './figureSources';
+import { parseServedModels } from './servedModels';
 import { GENERATE_IMAGE_TOOL, generatedImagesFromEvent } from './generatedImage';
 import i18n from '../../lib/i18n';
 
@@ -167,6 +168,9 @@ export function initialStreamState() {
      *  offsets index `answerText`. Null when the turn sent none: an answer
      *  with no figure, or a server that predates the event. */
     figureSources: null,
+    /** Which model answered a reply on a router, off `response.served_models`
+     *  (lib/servedModels). Null when the turn sent none. */
+    servedModels: null,
     /** The answer the server saved, off `response.completed`: every round's
      *  text, narration before a tool call included, where `bodyText` keeps
      *  only what came after the last tool call plus any restored answer.
@@ -1010,6 +1014,12 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
   if (type === 'response.figure_sources') {
     const figureSources = parseFigureSources(event);
     return figureSources ? { ...state, figureSources } : state;
+  }
+
+  /* Which model answered, for a router reply's label (ENG-5543). */
+  if (type === 'response.served_models') {
+    const servedModels = parseServedModels(event);
+    return servedModels ? { ...state, servedModels } : state;
   }
 
   // ── thought.* sub-events live under response.in_progress ──────────

@@ -65,7 +65,8 @@
 // since the footer is plain content, not a selectable item (see
 // ui/Combobox.jsx's `footer` slot docs).
 //
-// Option shape: { value, label, disabled?, locked?, restricted?, zdr?, budgetReached?, title?, tag?, note?, maker?, provider?, pin? }.
+// Option shape: { value, label, disabled?, locked?, restricted?, zdr?, budgetReached?, title?, tag?, note?, maker?, provider?, pin?, description? }.
+//   - `description`: hover text and accessible description (Auto's "Picks the best model for each task").
 //   - `provider`: MindsHub's serving-vendor field (the ENG-1111 backend
 //     contract), which decides the section.
 //   - `maker`: explicit maker key, trusted over inference when present. It is

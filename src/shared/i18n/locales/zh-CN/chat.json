@@ -22,12 +22,19 @@
       "copyResponse": "复制回复",
       "agentFallback": "智能体",
       "submittedData": "已提交的数据",
-      "plan": "计划"
+      "deckCopyPptx": "为这份演示文稿制作一份可编辑的 PowerPoint 副本。",
+      "deckCopyGoogleSlides": "为这份演示文稿制作一份 Google 幻灯片副本。",
+      "plan": "计划",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} 将此回复交给了 {model}",
+      "servedModelAlso": "还使用了：{models}"
     },
     "incomplete": {
       "spendCeiling": "已在此任务的 token 上限处停止。回复“继续”即可从中断处接着进行。",
       "roundCap": "已在此任务的步骤上限处停止。回复“继续”即可从中断处接着进行。",
       "timeLimit": "已在此任务的时间上限处停止。回复“继续”即可从中断处接着进行。",
+      "taskRefused": "助手拒绝了此任务。",
+      "partialRefusal": "助手完成了部分任务，并拒绝了其余部分。",
       "questionUnanswered": "已提前停止：有问题未得到回答。",
       "contentFilter": "模型的安全过滤器拦截了这条回复的一部分。请尝试换一种方式表述请求。",
       "userStopped": "已停止。"
@@ -284,7 +291,15 @@
       "makePage": "做成一个页面",
       "schedule": "按计划运行",
       "scheduled": "已安排“{title}”",
-      "scheduledDone": "已安排 ✓"
+      "scheduledDone": "已安排 ✓",
+      "keepUpdated": "每周一更新",
+      "anotherTopic": "换个主题再做一份",
+      "forWhatISell": "为我卖的东西做一份",
+      "forMyProduct": "为我的产品写一份",
+      "withMyEmail": "用我的邮箱来做",
+      "saveDrafts": "在我的邮箱中保存为草稿",
+      "newLeads": "每个工作日添加新的",
+      "followUpsWeekdays": "每个工作日早上检查"
     }
   },
   "composer": {
@@ -347,7 +362,8 @@
       "noConnectors": "尚无连接器。请在 {link} 中添加。",
       "connectAppsAndData": "连接应用和数据",
       "enableConnector": "在此对话中启用 {name}",
-      "disableConnector": "在此对话中停用 {name}"
+      "disableConnector": "在此对话中停用 {name}",
+      "sharedWithYou": "与你共享"
     },
     "stop": "停止生成",
     "send": "发送",
@@ -368,6 +384,7 @@
   },
   "askUser": {
     "announcement": "智能体正在提问",
+    "needsAnswer": "需要你回复",
     "hintCustom": "…或在下方输入你自己的回答。",
     "hintSelectOnly": "请从上方选择一个选项，输入的回复不会被接受。点击“跳过”可输入其他内容。",
     "skip": "跳过",
@@ -600,6 +617,54 @@
           "placeholder": "在这里粘贴文档或附加文档，并说明演讲对象",
           "attachTitle": "附加你的文档",
           "attachHint": "Word、PDF 或文本，也可以粘贴到输入框"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "报告",
+      "chipLabel": "报告",
+      "placeholder": "你想要一份关于什么的报告？",
+      "summary": "可通过链接分享并保持更新的答案、报告和仪表板。",
+      "samples": {
+        "0": "一份会自动更新的报告",
+        "1": "找出销售额下降的原因",
+        "2": "追踪各部门的月度 KPI",
+        "3": "比较本月与上月的销售额",
+        "4": "制作带筛选器的营销仪表板"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "看一份会自动更新的报告"
+        },
+        "analyze": {
+          "heading": "看看你的数据能告诉你什么"
+        },
+        "dashboard": {
+          "heading": "看一个一分钟做好的仪表板"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "邮件",
+      "chipLabel": "邮件",
+      "placeholder": "你要写给谁，为什么？",
+      "summary": "营销活动、首封邮件和跟进邮件，准备好供你发送。",
+      "samples": {
+        "0": "寻找新的潜在客户并写第一封邮件",
+        "1": "用四封邮件写一次产品发布",
+        "2": "找出没人回复的邮件",
+        "3": "调研潜在客户并起草首次联系邮件",
+        "4": "整理一份排好序的潜在客户名单"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "看看为你找到的下一批客户"
+        },
+        "marketing": {
+          "heading": "看看为你写好的完整邮件营销活动"
+        },
+        "follow-ups": {
+          "heading": "看看哪些邮件需要跟进"
         }
       }
     },
@@ -878,7 +943,12 @@
     "needsCredits": "你需要为账户添加额度才能使用语音模式。",
     "needsCreditsMobile": "语音模式需要账户中有额度。",
     "addCredits": "添加额度",
-    "askAdmin": "请让你所在组织的管理员充值。"
+    "askAdmin": "请让你所在组织的管理员充值。",
+    "stop": "停止",
+    "stopListening": "停止聆听并结束通话",
+    "tapForUpdate": "点按即可语音了解进展",
+    "activityStep": "正在：{step}",
+    "activityRequest": "处理中：{request}"
   },
   "connectorDraft": {
     "notSaved": "连接器模板 · 未保存",

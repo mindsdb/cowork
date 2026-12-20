@@ -1373,6 +1373,7 @@
     },
     "inputAriaLabel": "Instruction de suivi",
     "whenBuilding": "Lors de la création :",
+    "pendingPermission": "Tour actuel : {current} · Prochain tour : {next}",
     "permissionsLocked": "Les autorisations pourront être modifiées une fois le tour en cours terminé",
     "stopAriaLabel": "Arrêter l’agent de code",
     "stop": "Arrêter",
@@ -1640,11 +1641,34 @@
     },
     "deny": "Refuser",
     "alwaysAllow": "Toujours autoriser",
-    "alwaysAllowTooltip": "Autoriser maintenant, ainsi que les commandes similaires pour le reste de cette tâche",
+    "alwaysAllowTooltip": "Autoriser maintenant, ainsi que les commandes indiquées ci-dessous pour le reste de cette tâche",
     "label": "Approbation requise",
     "kind": "Approbation",
     "allowOnce": "Autoriser une fois",
-    "fallbackQuestion": "L’agent a besoin de votre approbation"
+    "fallbackQuestion": "L’agent a besoin de votre approbation",
+    "alwaysAllowKeeps": "Pour le reste de cette tâche, « Toujours autoriser » autorise toute commande qui commence par :",
+    "confirm": "Cliquez à nouveau pour autoriser",
+    "warnings": {
+      "any_code": "L’agent pourra exécuter n’importe quel code, pas seulement cette commande.",
+      "editable_scripts": "Cela exécute des scripts que l’agent peut modifier, donc il peut exécuter n’importe quel code par ce biais."
+    },
+    "grant": {
+      "files": "Autoriser écrit ces fichiers :",
+      "change": {
+        "add": "Créer",
+        "update": "Modifier",
+        "delete": "Supprimer"
+      },
+      "writeRoot": "Codex demande aussi à écrire n’importe où dans ce dossier pour le reste de la tâche :",
+      "paths": "Autoriser donne à l’agent cet accès pour ce tour :",
+      "access": {
+        "read": "Lecture",
+        "write": "Écriture",
+        "deny": "Aucun accès"
+      },
+      "network": "Accès au réseau",
+      "other": "Il accorde aussi ceci, tel que Codex l’a envoyé :"
+    }
   },
   "promptReferences": {
     "desktopOnly": "Les pièces jointes de fichiers locaux sont disponibles dans l’application de bureau.",
@@ -1678,7 +1702,11 @@
       "noLocalCheckout": "{folder} n’a pas de copie locale sur cet ordinateur où travailler. Choisissez Worktree.",
       "inPlaceUnsupportedPlatform": "Le travail dans le dossier d’origine n’est pas encore disponible sur cette plateforme. Choisissez Worktree.",
       "inPlaceOtherComputer": "Les tâches sur un autre ordinateur s’exécutent dans un worktree isolé. Choisissez Worktree.",
-      "sharedRepository": "Deux dossiers du projet sont dans le même dépôt, ils ne peuvent donc pas tous les deux travailler directement dans le dossier. Choisissez Worktree."
-    }
+      "sharedRepository": "Deux dossiers du projet sont dans le même dépôt, ils ne peuvent donc pas tous les deux travailler directement dans le dossier. Choisissez Worktree.",
+      "gitUnavailable": "Les tâches de code sous Windows nécessitent Git. Installez Git pour Windows, puis vérifiez à nouveau. Si vous avez choisi un emplacement d’installation personnalisé, ajoutez Git au PATH et redémarrez l’app."
+    },
+    "installGitWindows": "Installer Git pour Windows",
+    "checkAgain": "Vérifier à nouveau",
+    "checkFailed": "Impossible de vérifier la disponibilité de Git. Réessayez."
   }
 }

@@ -1,0 +1,136 @@
+import { describe, expect, it, vi } from 'vitest';
+import { confirmAnswer, parseInputs, routeIntent } from './intent';
+import { createTaskState } from './taskState';
+
+const call = (name, args = {}, p = 0.95) => ({ tool_calls: [{ id: 'x', name, arguments: args, p }], model: 'jev', ms: 200 });
+const task = () => createTaskState({ text: 'start a Zoom call with Ana', inputs: { contact: 'Ana' }, app: 'zoom.us' });
+
+describe('parseInputs', () => {
+  it('reads name=value pairs', () => {
+    expect(parseInputs('contact=Bo Li; date = Friday ;bad; =x')).toEqual({ contact: 'Bo Li', date: 'Friday' });
+    expect(parseInputs('')).toEqual({});
+  });
+});
+
+describe('routeIntent', () => {
+  it('routes nothing without a running task', async () => {
+    const decide = vi.fn();
+    const t = task();
+    t.finish('done');
+    expect(await routeIntent({ utterance: 'stop', task: t }, { decide })).toEqual({ tool: null });
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it('sends the utterance, the few before it and the task, compact', async () => {
+    const decide = vi.fn(async () => call('answer_question'));
+    const t = task();
+    expect(await routeIntent({ utterance: 'how is it going?', recent: ['a', 'b', 'c', 'd', 'e'], task: t }, { decide })).toMatchObject({ tool: 'answer_question' });
+    const sent = decide.mock.calls[0][0];
+    const { state, purpose } = sent;
+    // The server holds the intent tools: none are sent.
+    expect(purpose).toBe('voice_intent');
+    expect(sent).not.toHaveProperty('tools');
+    expect(state.utterance).toBe('how is it going?');
+    expect(state.recent_utterances).toEqual(['b', 'c', 'd', 'e']);
+    expect(JSON.parse(state.task)).toMatchObject({ objective: 'start a Zoom call with Ana', status: 'running', inputs: ['contact'] });
+    expect(t.get().objective.version).toBe(1);
+  });
+
+  it('appends to the objective with no model', async () => {
+    const t = task();
+    await routeIntent({ utterance: 'with video off', task: t }, { decide: async () => call('append_to_objective', { text: 'with video off' }) });
+    expect(t.get().objective).toMatchObject({ text: 'start a Zoom call with Ana with video off', version: 2 });
+  });
+
+  it('rewrites the objective in parallel, and applies it when it comes back', async () => {
+    const t = task();
+    let finish;
+    const decide = vi.fn()
+      .mockResolvedValueOnce(call('update_objective'))
+      .mockReturnValueOnce(new Promise((r) => { finish = r; }));
+    const routed = await routeIntent({ utterance: 'actually call Bo instead', task: t }, { decide });
+    expect(routed.tool).toBe('update_objective');
+    // Not applied yet: the executor keeps going meanwhile.
+    expect(t.get().objective.version).toBe(1);
+    expect(decide.mock.calls[1][0]).toMatchObject({ threshold: 0, purpose: 'objective_rewrite', state: { objective: 'start a Zoom call with Ana', utterance: 'actually call Bo instead' } });
+    finish(call('set_objective', { text: 'start a Zoom call with Bo', inputs: 'contact=Bo' }));
+    await expect(routed.rewritten).resolves.toBe(true);
+    expect(t.get().objective).toMatchObject({ text: 'start a Zoom call with Bo', version: 2, inputs: { contact: 'Bo' } });
+  });
+
+  it.each(['yes', 'yeah', 'do it', 'go ahead', 'sure', 'call him', 'Yes, go ahead.', 'ok'])('%j answers the waiting question yes, with no call', async (utterance) => {
+    const t = task();
+    const waiting = t.waitForConfirm('Call Sam?');
+    const decide = vi.fn();
+    expect(await routeIntent({ utterance, task: t }, { decide })).toMatchObject({ tool: 'confirm' });
+    await expect(waiting).resolves.toBe(true);
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it.each(['no', 'wait', 'stop', 'cancel', "no, don't", 'yes, wait'])('%j answers it no', async (utterance) => {
+    const t = task();
+    const waiting = t.waitForConfirm('Call Sam?');
+    await routeIntent({ utterance, task: t }, { decide: vi.fn() });
+    await expect(waiting).resolves.toBe(false);
+    expect(t.get()).toMatchObject({ status: 'stopped', note: "Call Sam? It didn't go through: the person said no." });
+  });
+
+  it('anything else leaves the question waiting, even if the router calls confirm', async () => {
+    const t = task();
+    t.waitForConfirm('Call Sam?');
+    await routeIntent({ utterance: 'which Sam is that', task: t }, { decide: async () => call('confirm', { yes: true }) });
+    expect(t.get().status).toBe('waiting_confirm');
+    expect(confirmAnswer('what time is it')).toBeNull();
+    expect(confirmAnswer("don't call him")).toBe(false);
+  });
+
+  it.each(['yes', 'Yeah.', 'yes please', 'ok, go ahead', 'sure', 'do it', 'call him', "that's right", 'Yep, thanks!'])('%j alone is a yes', (said) => {
+    expect(confirmAnswer(said)).toBe(true);
+  });
+
+  it.each(['definitely not', 'no thanks', 'not now', 'absolutely not', 'yes, wait'])('%j is a no', (said) => {
+    expect(confirmAnswer(said)).toBe(false);
+  });
+
+  it.each(['I am not sure', 'Are you sure?', 'is that the right file?', 'yes?', 'sure, but which one', 'right after lunch', 'ok so what is it doing', 'yes I think so maybe'])(
+    '%j is no answer: the question waits',
+    (said) => { expect(confirmAnswer(said)).toBeNull(); },
+  );
+
+  it('stops, confirms and ends the call', async () => {
+    const t = task();
+    const waiting = t.waitForConfirm('click "Meet"');
+    await routeIntent({ utterance: 'yes go ahead', task: t }, { decide: async () => call('confirm', { yes: true }) });
+    await expect(waiting).resolves.toBe(true);
+    const endCall = vi.fn();
+    await routeIntent({ utterance: 'bye', task: t }, { decide: async () => call('end_call'), endCall });
+    expect(endCall).toHaveBeenCalled();
+    await routeIntent({ utterance: 'stop that', task: t }, { decide: async () => call('stop_task') });
+    expect(t.get().status).toBe('stopped');
+    // Said out loud: GPT-Live answers it, so the narrator doesn't too.
+    expect(t.get().heard).toBe(true);
+  });
+
+  it('leaves it to the operator when nothing cleared the threshold or the call failed', async () => {
+    const t = task();
+    expect(await routeIntent({ utterance: 'hmm', task: t }, { decide: async () => ({ tool_calls: [], fast_path: true }) })).toEqual({ tool: null });
+    expect(await routeIntent({ utterance: 'hmm', task: t }, { decide: async () => { throw new Error('409'); } })).toEqual({ tool: null });
+    expect(t.get()).toMatchObject({ status: 'running', objective: { version: 1 } });
+  });
+});
+
+describe('a stuck task asking where to go (ENG-5770)', () => {
+  it("takes the person's answer into the objective as said, with no model, and a give-up stops it", async () => {
+    const t = createTaskState({ text: 'start a meeting', app: 'zoom.us' });
+    const helped = t.waitForHelp("I can't find New Meeting. Where should I click?");
+    const decide = vi.fn();
+    expect(await routeIntent({ utterance: "it's the orange button", task: t }, { decide })).toMatchObject({ tool: 'append_to_objective' });
+    expect(decide).not.toHaveBeenCalled();
+    expect(await helped).toBe(true);
+    expect(t.get()).toMatchObject({ status: 'running', heard: true });
+    expect(t.get().objective.text).toBe("start a meeting (The person's help: it's the orange button)");
+    void t.waitForHelp('Where now?');
+    await routeIntent({ utterance: 'never mind', task: t }, { decide });
+    expect(t.get().status).toBe('stopped');
+  });
+});

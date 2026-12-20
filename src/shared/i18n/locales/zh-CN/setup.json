@@ -125,6 +125,15 @@
       "continueWithout": "不使用账户继续 →"
     }
   },
+  "startFailure": {
+    "title": "后端未启动",
+    "subtitle": "设置未保存",
+    "intro": "这台电脑上的后端未启动，因此无法保存设置。",
+    "log": "最近日志",
+    "start": "启动后端",
+    "starting": "正在启动…",
+    "back": "返回登录"
+  },
   "checklist": {
     "title": "了解 Cowork",
     "closeAriaLabel": "关闭清单",

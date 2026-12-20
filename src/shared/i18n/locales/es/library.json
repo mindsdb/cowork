@@ -30,13 +30,9 @@
   "share": {
     "shared": "Compartido",
     "share": "Compartir",
-    "whoCanUseSkill": "Quién puede usar esta habilidad",
     "changeFailed": "No se pudo cambiar quién puede usar esta habilidad.",
     "shareNamed": "Compartir {name}",
-    "dismiss": "Cerrar",
-    "audienceLocked": "Solo su propietario o un administrador puede cambiar quién puede usarla.",
-    "updating": "Actualizando…",
-    "update": "Actualizar"
+    "dismiss": "Cerrar"
   },
   "recipients": {
     "directoryFailed": {
@@ -428,7 +424,12 @@
     "working": "Procesando…",
     "tryAgain": "Reintentar",
     "removeTitle": "¿Quitar {name}?",
-    "removeMessage": "Se eliminan las credenciales guardadas y las conversaciones que usan esta conexión pierden el acceso. Puedes volver a agregarla más tarde."
+    "removeMessage": "Se eliminan las credenciales guardadas y las conversaciones que usan esta conexión pierden el acceso. Puedes volver a agregarla más tarde.",
+    "description": "Descripción",
+    "type": "Tipo",
+    "status": "Estado",
+    "access": "Quién puede usarla",
+    "sharedReadOnly": "Compartida contigo. Puedes usarla en chats y tareas, pero no puedes ver sus datos de conexión ni cambiarla."
   },
   "connectorPicker": {
     "category": {
@@ -786,5 +787,21 @@
       "failed": "No se pudo finalizar el inicio de sesión. Vuelve a conectar desde Cowork.",
       "close": "Cerrar ventana"
     }
+  },
+  "datasourceShare": {
+    "share": "Compartir",
+    "title": "Compartir {name}",
+    "whoCanUse": "Quién puede usar {name}",
+    "reviewTitle": "Revisa lo que verán",
+    "nameLabel": "Nombre",
+    "descriptionLabel": "Descripción",
+    "descriptionPlaceholder": "Qué contiene y para qué sirve",
+    "whatTheySee": "Verán el nombre, la descripción y el tipo de base de datos. No verán el host, el usuario ni la contraseña.",
+    "back": "Atrás",
+    "cancel": "Cancelar",
+    "next": "Siguiente",
+    "save": "Guardar",
+    "stopOnly": "Ya no puedes compartir conexiones, pero puedes dejar de compartir esta. Solo tú podrás usarla.",
+    "stopSharing": "Dejar de compartir"
   }
 }

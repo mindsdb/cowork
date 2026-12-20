@@ -22,7 +22,8 @@ import { Icon } from '../components/ui/Icon';
 import ArtifactRepairCard from '../components/ArtifactRepairCard';
 import { parseArtifactRepairPrompt } from '../lib/artifactRepairPrompt';
 import { inlineSubmitChatPrompt, parseQuickEditPrompt } from '../lib/quickEditPrompt';
-import { MESSAGE_CARD_SLOT, cardRevisionId, inlineArtifactKey, isSupersededInline, latestInlineArtifactByKey } from '../lib/inlineArtifactCards';
+import { deckCopyLineKey, parseDeckCopyPrompt } from '../lib/deckExport';
+import { MESSAGE_CARD_SLOT, cardRevisionId, inlineArtifactKey, isSupersededInline, latestInlineArtifactByKey, widgetSubmitNames } from '../lib/inlineArtifactCards';
 import { artifactShareState } from '../lib/orgSharing';
 import { planQuickEditCards } from '../lib/quickEditGroup';
 import { QuickEditGroupCard } from '../components/chat/QuickEditGroupCard';
@@ -76,7 +77,7 @@ import ProjectBrowsers from '../components/browser/ProjectBrowsers';
 import { browserInsteadRequest } from '../lib/connectorWebsites';
 import TopShortcuts from '../components/TopShortcuts';
 import VoiceOrb from '../components/VoiceOrb';
-import { isPersonsBrowserTurn, isPositionClickCard } from '../lib/browserApproval';
+import { isAutoApprovedCard, isPersonsBrowserTurn, isPositionClickCard } from '../lib/browserApproval';
 import { BROWSER_ACTION_BADGE, groupBrowserSteps } from '../lib/browserSteps';
 import { BROWSER_APPROVAL_BADGE, answeredBrowserStep } from '../lib/browserStepPrompt';
 import { BROWSER_HANDOVER_BADGE, finishedHandOverStep, isHandOverCard } from '../lib/browserHandOverPrompt';
@@ -123,8 +124,13 @@ import { useStickToBottom } from '../components/chat/useStickToBottom';
 import { useDockInset } from '../components/chat/useDockInset';
 import { ReportContentButton } from '../components/chat/ReportContentButton';
 import { TurnActions } from '../components/chat/TurnActions';
+import { ServedModelLabel } from '../components/chat/ServedModelLabel';
 import { NextSteps } from '../components/chat/NextSteps';
-import { nextStepsFor, offersNextSteps, scheduledPromptFor } from '../lib/nextSteps';
+import { getDraft } from '../lib/draftStore';
+import {
+  followUpsScheduleFor, followUpsScheduleState, hasEmailConnection, newLeadsScheduleFor, nextStepsFor, offersNextSteps, refreshRequestOf, refreshScheduleFor,
+  reportScheduleState, scheduledPromptFor,
+} from '../lib/nextSteps';
 import { shownStopReason } from '../lib/stopReasons';
 import { UserTurn } from '../components/chat/UserTurn';
 import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
@@ -363,7 +369,7 @@ function AddonRow({ step, agentLabel, onMoveToQueue }) {
 
 // The user's side of a Cowork turn: the shared UserTurn bubble, plus the
 // attachments and artifact-repair card only Cowork messages carry.
-function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, isLast, projectName, projectId, conversationId, turnId, streaming = false, deleting = false, addonLabel = null, onOpenArtifact = null }) {
+function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, isLast, projectName, projectId, conversationId, turnId, streaming = false, deleting = false, addonLabel = null, onOpenArtifact = null, widgetNames = null }) {
   // An "Address with agent" handoff is a machine prompt — ids, a base revision
   // and the raw thread JSON — so it renders as a card rather than as the wall of
   // identifiers it literally is. Null for every ordinary message.
@@ -371,8 +377,16 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
   // A message from the artifact viewer's chat bar (ENG-4227) ends in
   // "(About the artifact `<slug>`.)" for the agent; the turn shows the user's
   // words and names the artifact as a pill under them instead.
-  const aboutArtifact = parseQuickEditPrompt(rawContent);
+  // Export's PowerPoint or Google Slides request is written for the agent: the
+  // turn shows a short line and the deck as the same pill.
+  const deckCopy = parseDeckCopyPrompt(rawContent);
+  const aboutArtifact = deckCopy
+    ? { text: t(deckCopyLineKey(deckCopy.format)), slug: deckCopy.slug }
+    : parseQuickEditPrompt(rawContent);
   const content = aboutArtifact ? aboutArtifact.text : rawContent;
+  // A widget's Submit (a control in the conversation) shows its words alone:
+  // no artifact pill and no submitted data. The agent still got both.
+  const widgetSubmit = aboutArtifact?.json != null && !!widgetNames?.has(aboutArtifact.slug);
   const repair = parseArtifactRepairPrompt(content);
   const attachmentRows = attachments?.map((a) => {
     // Image attachments preview inline as a thumbnail (fetched as a
@@ -405,14 +419,14 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
       </div>
     );
   });
-  const artifactPill = aboutArtifact ? (
+  const artifactPill = aboutArtifact && !widgetSubmit ? (
     <div className="user-turn-artifact-ref">
       <ArtifactRefPill slug={aboutArtifact.slug} onOpen={onOpenArtifact} />
     </div>
   ) : null;
   // An inline artifact's Submit (ENG-4684) also carries the page's state as
   // JSON for the agent: folded under the pill, not shown as a wall of it.
-  const submittedState = aboutArtifact?.json != null ? (
+  const submittedState = aboutArtifact?.json != null && !widgetSubmit ? (
     <div className="user-turn-artifact-state" data-testid="user-turn-artifact-state">
       <Collapsible variant="compact" title={t('chatView.turn.submittedData')}>
         <pre className="m-0 max-h-60 overflow-auto rounded-md bg-surface-2 p-2 font-mono text-xs text-ink-2">{aboutArtifact.json}</pre>
@@ -431,7 +445,8 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
     <TurnActions
       text={content || ''}
       copyLabel={t('chatView.turn.copyMessage')}
-      onEdit={onEdit ? () => onEdit(content) : null}
+      // Export asks again; an edit would resend the short line without the request.
+      onEdit={onEdit && !deckCopy ? () => onEdit(content) : null}
       onDelete={onDelete}
       isLast={isLast}
       align="right"
@@ -467,6 +482,8 @@ const INCOMPLETE_REASON_KEYS = {
   spend_ceiling: 'chatView.incomplete.spendCeiling',
   round_cap: 'chatView.incomplete.roundCap',
   time_limit: 'chatView.incomplete.timeLimit',
+  task_refused: 'chatView.incomplete.taskRefused',
+  partial_refusal: 'chatView.incomplete.partialRefusal',
   question_unanswered: 'chatView.incomplete.questionUnanswered',
   content_filter: 'chatView.incomplete.contentFilter',
   user_stopped: 'chatView.incomplete.userStopped',
@@ -476,7 +493,7 @@ const INCOMPLETE_REASON_KEYS = {
 // No eyebrow header: while in flight the ThinkingBlock / WorkingIndicator
 // is the single indicator; once done, a hover-only footer (bottom-right)
 // names the agent that answered and when.
-function AnswerTurn({ state = 'done', time, children, showActions = true, copyText, onDelete, agentLabel, isLast, conversationId, messageId, deleting = false }) {
+function AnswerTurn({ state = 'done', time, children, showActions = true, copyText, onDelete, agentLabel, isLast, conversationId, messageId, deleting = false, served = null }) {
   const { t } = useTranslation('chat');
   return (
     <div
@@ -488,6 +505,8 @@ function AnswerTurn({ state = 'done', time, children, showActions = true, copyTe
       {children}
       {state !== 'thinking' && (
         <div className="answer-turn-footer flex items-center gap-2">
+          {/* Before the actions, which are invisible but still take space on older turns. */}
+          {served}
           {showActions && !deleting && (
             <TurnActions text={copyText || ''} copyLabel={t('chatView.turn.copyResponse')} onDelete={onDelete} isLast={isLast}>
               <ReportContentButton conversationId={conversationId} messageId={messageId} />
@@ -817,7 +836,8 @@ const followsBrowserRow = (step) => answeredBrowserStep(step) || finishedHandOve
 function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conversationLive, reopenable = false, reply = null, onAnswered, onAnswerAsMessage, onActivateStep, live = null, idPrefix = '', collapseOnMount = false, agentLabel = null, onMoveAddonToQueue = null, imageSource = null }) {
   // Only show the browser when I'm needed (Settings): a turn's browser steps
   // are one row, labelled by the latest (lib/browserSteps.js).
-  const { onlyWhenNeeded } = useBrowserPrefs();
+  const browserPrefs = useBrowserPrefs();
+  const { onlyWhenNeeded } = browserPrefs;
   const segments = useMemo(
     () => splitTurnSegments(onlyWhenNeeded ? groupBrowserSteps(steps, { follows: followsBrowserRow }) : steps, { startedAt, endedAt, conversationLive, reopenable, reply }),
     [steps, startedAt, endedAt, conversationLive, reopenable, reply, onlyWhenNeeded],
@@ -826,6 +846,9 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
   // The live segment sits right before a pending question, if there is one.
   const next = live ? segments[liveIdx + 1] : null;
   const pendingQuestion = next?.kind === 'question' && !next.step.data?.answer ? next.step : null;
+  // The turn is waiting on the person, so nothing says it is working: the
+  // block settles and the card asks. A card the app answers doesn't count.
+  const waiting = Boolean(pendingQuestion) && !isAutoApprovedCard(pendingQuestion.data, browserPrefs);
   // Any boundary — a question card or a tool's message — keeps the live
   // header up for the rest of the turn: without it the working indicator
   // vanishes while the segment below the boundary is still empty.
@@ -910,28 +933,25 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
       // with no steps of its own: before the split the AskUser step counted
       // as a step and kept this header — and the orb slot it carries — up to
       // the end of the turn. Without that the working indicator would vanish
-      // while a question waits after streamed text, or once the closing text
-      // starts streaming below the answered card.
+      // once the closing text starts streaming below the answered card.
       const show = seg.steps.length > 0
         || live.currentThought?.text
         || (live.isActive && !live.hasBodyText)
-        || pendingQuestion
         || (live.isActive && hasBoundary);
       if (!show) return;
       // The header stays the WORKING message — never the live thought text.
       // When collapsed, ThinkingBlock appends the model-wait status after it.
-      // While a question waits, it is the question's label, as before this
-      // split (the AskUser step was the last in-progress step).
       const active = [...seg.steps].reverse().find((s) => s.status === 'in_progress');
       out.push(
         <ThinkingBlock
           key={seg.key}
           steps={seg.steps}
           startedAt={seg.startedAt}
-          isActive={live.isActive}
+          endedAt={waiting ? pendingQuestion.startedAt : null}
+          isActive={live.isActive && !waiting}
           slotId={live.slotId}
           currentThought={live.currentThought}
-          currentLabel={pendingQuestion ? pendingQuestion.label : ((active && stepDisplayLabel(active)) || live.placeholderLabel || null)}
+          currentLabel={(active && stepDisplayLabel(active)) || live.placeholderLabel || null}
           onActivateStep={onActivateStep}
         />,
       );
@@ -1285,7 +1305,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
     : null;
   const secondaryAction = sharedLinkAction || downloadAction || openInAppAction;
   /*
-   * Share offers the viewer's own Share panel, so it follows the viewer's rule
+   * Share offers the viewer's own Share dialog, so it follows the viewer's rule
    * for showing it: a page or document the person may edit, and not a full-stack
    * live app without a page (those share through "Share with…"). Where nothing
    * says whether they may edit it yet (an artifact the list hasn't loaded), the
@@ -1347,6 +1367,46 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
       ? { ...primaryAction, disabled: primaryDisabled, tooltip: primaryDisabled ? undefined : primaryAction.tooltip }
       : null;
   const previewText = artifact.preview?.[0]?.heading || artifact.preview?.[0]?.text || displayPath;
+  /*
+   * A widget is a control in the conversation, not a deliverable: its live
+   * page alone, under a quiet title line when it has a title, with none of
+   * the card's file chrome (tile, type, path, Preview, Download). An earlier
+   * copy of it that a later card supersedes keeps only that line, pointing
+   * at the live one. Anywhere the page cannot show (deleted, or a deployment
+   * that can't render it) it keeps the ordinary card, which says why.
+   */
+  if (widget && (liveInline || superseded)) {
+    return (
+      <div
+        className="chat-widget flex min-w-0 flex-col gap-1.5"
+        role="group"
+        aria-label={artifact.title || undefined}
+        data-inline-artifact={liveInline ? inlineArtifactKey(artifact) || undefined : undefined}
+        data-testid={superseded ? 'widget-superseded' : 'widget'}
+      >
+        {(artifact.title || superseded) && (
+          <div className="flex min-w-0 items-baseline gap-2 font-body text-xs text-ink-3">
+            {artifact.title && <span className="min-w-0 truncate font-medium">{artifact.title}</span>}
+            {superseded && (
+              <button
+                type="button"
+                onClick={() => scrollToLiveInlineArtifact(inlineArtifactKey(artifact))}
+                title={t('chatView.artifactCard.goToLatestTooltip')}
+                className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
+              >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+            )}
+          </div>
+        )}
+        {liveInline && (
+          <ArtifactInlinePreview
+            artifact={artifact}
+            title={artifact.title || ''}
+            onSubmit={onInlineSubmit ? (submission) => onInlineSubmit(artifact, submission) : null}
+          />
+        )}
+      </div>
+    );
+  }
   /*
    * Whole-card click → preview. The inner buttons (the primary action,
    * Title) all stopPropagation so their own handlers run instead of
@@ -2767,6 +2827,9 @@ export default function ChatView({
   // in with the message a finished answer replied to; a save marks that
   // answer scheduled (lib/scheduledAnswers). Without it, no schedule step.
   onScheduleFromChat = null,
+  schedules = null,
+  // Starts connecting the person's email, for a next step that works in it.
+  onConnectEmail = null,
   // Pending composer redirects from App.jsx, keyed by conversation id:
   // {[taskId]: {text, attachments, bump}}. A question appeared while messages
   // were queued for that task, so their text and files are handed back to its
@@ -2950,7 +3013,8 @@ export default function ChatView({
   // A mid-task send holds its queue slot while the server decides (ENG-4194);
   // the running turn already shows it as "Sending…", so the chip appears only
   // if that turn ends first.
-  const shownQueue = queuedMessages.filter((q) => !(q.addonOffer && isStreaming));
+  // A request spoken on a voice call isn't shown as typed (ENG-5766): the call's card shows the work.
+  const shownQueue = queuedMessages.filter((q) => !(q.addonOffer && isStreaming) && q.origin !== 'voice');
   // Memoised so the transcript memos keyed on it hold between renders that
   // leave the messages alone.
   const visibleMessages = useMemo(() => task.messages.filter((m) => m.role !== '_streaming'), [task.messages]);
@@ -3367,7 +3431,7 @@ export default function ChatView({
       {phoneBrowserExpanded && (
         <div className={`phone-browser-strip${needsUser ? ' is-asking' : ''}`}>
           {callLive ? (
-            <VoiceOrb call={phoneCall} onClick={() => setBrowserMinimized(true)} />
+            <VoiceOrb call={phoneCall} onClick={() => { setBrowserMinimized(true); phoneCall.giveUpdate?.(); }} />
           ) : onStartVoiceCall ? (
             <button
               type="button"
@@ -3500,6 +3564,12 @@ export default function ChatView({
   // inline keeps the frame, earlier ones fold to a chip. Same order as skills.
   const latestInlineArtifact = useMemo(
     () => latestInlineArtifactByKey(streamingMsg ? [...visibleMessages, streamingMsg] : visibleMessages),
+    [visibleMessages, streamingMsg],
+  );
+  // The widgets in the conversation, so a turn one of them submitted shows
+  // only its words (CoworkUserTurn).
+  const widgetNames = useMemo(
+    () => widgetSubmitNames(streamingMsg ? [...visibleMessages, streamingMsg] : visibleMessages),
     [visibleMessages, streamingMsg],
   );
   // An inline page's Submit is a chat turn, sent the way a question card's
@@ -4013,6 +4083,9 @@ export default function ChatView({
               if (m.role === 'user') {
                 // An old quick-edit request: the card after it shows it.
                 if (quickEditPlan.hidden.has(i)) return null;
+                // Spoken on a voice call (`origin: 'voice'`, kept by the
+                // server): Anton got it, but it isn't shown as if typed (ENG-5766).
+                if (m.origin === 'voice') return null;
                 const orphan = isOrphanUser(i);
                 // A question the server never saw has no id; it is removed
                 // locally, by the row itself, once nothing is streaming.
@@ -4040,6 +4113,7 @@ export default function ChatView({
                     isLast={i === lastTurnIdx}
                     addonLabel={m._addon ? t(`chatView.addon.${addonRowLabel('saved').key}`, { agent: agentLabel || 'Anton' }) : null}
                     onOpenArtifact={handleArtifactOpen}
+                    widgetNames={widgetNames}
                     onEdit={pane ? null : (text) => {
                       // Pull the message text back into the composer
                       // for refine-and-resend. Each click bumps the
@@ -4673,6 +4747,7 @@ export default function ChatView({
                   deleting={deletingThisTurn}
                   agentLabel={harnessLabel(m.harness) || t('chatView.turn.agentFallback')}
                   isLast={i === lastTurnIdx}
+                  served={<ServedModelLabel servedModels={m.servedModels} modelLabels={modelLabels} />}
                 >
                   {/* Above the text: a question is asked, then answered, then
                       (at most) the turn's closing text streams — so every
@@ -4745,6 +4820,13 @@ export default function ChatView({
                     while (u >= 0 && visibleMessages[u].role !== 'user') u -= 1;
                     const userMessage = u >= 0 ? visibleMessages[u] : null;
                     const firstUserIdx = visibleMessages.findIndex((row) => row.role === 'user');
+                    const refreshRequest = refreshRequestOf(visibleMessages, m);
+                    const refresh = refreshScheduleFor({ refreshRequest, answer: m })
+                      ?? newLeadsScheduleFor({ userMessage, answer: m })
+                      ?? followUpsScheduleFor({ userMessage });
+                    const reportState = refresh?.slug
+                      ? reportScheduleState(schedules, refresh.slug)
+                      : refresh ? followUpsScheduleState(schedules) : null;
                     const { resultKind, steps } = nextStepsFor({
                       firstUserText: firstUserIdx >= 0 ? visibleMessages[firstUserIdx].content : '',
                       userMessage,
@@ -4752,18 +4834,33 @@ export default function ChatView({
                       // the first loaded message be the conversation's first.
                       isFirstTurn: !task.hasMoreMessages && u >= 0 && u === firstUserIdx,
                       answer: m,
-                    }, { canSchedule: !!onScheduleFromChat && !!scheduledPromptFor(userMessage) });
+                      refreshRequest,
+                    }, {
+                      // A paused schedule is resumed on its own page, not doubled.
+                      canSchedule: !!onScheduleFromChat && !!scheduledPromptFor(userMessage) && reportState !== 'paused',
+                      canEmail: !!onConnectEmail || hasEmailConnection(connectors),
+                    });
                     const answerKey = `${task.id}:${messageKey(m, i)}`;
+                    const scheduleKey = refresh?.slug ? `${task.id}:report:${refresh.slug}` : answerKey;
                     return (
                       <NextSteps
                         answerKey={answerKey}
+                        scheduleKey={scheduleKey}
+                        alreadyScheduled={reportState === 'active'}
                         resultKind={resultKind}
                         steps={steps}
                         onSend={onSend}
+                        emailConnected={hasEmailConnection(connectors)}
+                        onConnectEmail={onConnectEmail}
+                        onCompose={(text) => {
+                          // A second click finds it already there.
+                          if (getDraft(task.id).includes(text.trim())) return;
+                          setComposerPrefill((prev) => ({ text, bump: (prev?.bump || 0) + 1, append: true }));
+                        }}
                         onSchedule={() => onScheduleFromChat?.({
-                          prompt: scheduledPromptFor(userMessage),
+                          ...(refresh?.form ?? { prompt: scheduledPromptFor(userMessage) }),
                           projectId: task.projectId ?? null,
-                          answerKey,
+                          answerKey: scheduleKey,
                         })}
                       />
                     );

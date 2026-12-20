@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const hostMock = vi.hoisted(() => ({ host: { openExternal: vi.fn(), isMobileShell: false, onWindowVisibility: vi.fn(() => () => {}) }, getAccessToken: vi.fn(async () => null) }));
@@ -60,6 +60,15 @@ describe('UsageGaugeRail', () => {
   it('says the balance is paying when the picked model is outside the plan', () => {
     renderRail(plusRead(10, 10, 18.6), { model: 'opus', coveredByTier: 'pro' });
     expect(screen.getByRole('button', { name: /Paying from your balance · \$18\.60 left\. opus isn't in your Plus plan/ })).toBeInTheDocument();
+  });
+
+  it('a router pick on a paid model shows the balance while it pays, and the limits once it cannot', () => {
+    const router = { model: 'opus', coveredByTier: 'pro', viaRouter: true };
+    renderRail(plusRead(10, 10, 18.6), router);
+    expect(screen.getByRole('button', { name: /Paying from your balance · \$18\.60 left\. opus isn't in your Plus plan/ })).toBeInTheDocument();
+    cleanup();
+    renderRail(plusRead(10, 20, 0), router);
+    expect(screen.getByRole('button', { name: 'Usage: Weekly limit · 80% left' })).toBeInTheDocument();
   });
 
   it('names the plan limit, not an allowance, while the balance pays past a used-up limit', () => {

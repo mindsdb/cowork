@@ -1,11 +1,11 @@
 // View stats and viewer analytics of one published artifact, for its owner.
 //
-// Loads every time the Stats panel (or the Share panel) opens (`enabled`
+// Loads every time the Stats panel (or the Share dialog) opens (`enabled`
 // turns true) and never polls. Desktop addresses the artifact by path and org
 // mode by project and id, the same split usePublish makes. API functions are
 // called only from callbacks, never during render.
 //
-// The Stats panel and the Share panel each hold one of these. A settings
+// The Stats panel and the Share dialog each hold one of these. A settings
 // change saved in one is announced to the other (`trackingChanges`), so the
 // two never disagree about whether analytics is on.
 

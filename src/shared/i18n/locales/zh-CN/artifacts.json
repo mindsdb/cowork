@@ -123,7 +123,8 @@
       },
       "reportIssue": "报告问题…",
       "deleteTitle": "删除此评论串？",
-      "deleteMessage": "整个评论串将被永久删除。"
+      "deleteMessage": "整个评论串将被永久删除。",
+      "viewOnly": "你可以阅读这些评论，但不能添加。"
     },
     "card": {
       "anonymous": "匿名",
@@ -333,29 +334,10 @@
       "rollBackFailed": "回滚失败：{message}"
     },
     "access": {
-      "publicTitle": "公开",
-      "publicDesc": "互联网上任何拥有此 URL 的人",
-      "publicDescShared": "任何拥有此 URL 的人",
-      "passwordTitle": "密码保护",
-      "passwordDesc": "互联网上任何知道密码的人",
-      "passwordDescShared": "任何拥有此 URL 和密码的人",
-      "restrictedTitle": "受限",
-      "restrictedDesc": "尚不清楚谁能打开此链接",
-      "specificTitle": "特定人员",
-      "specificDesc": "仅限你列出的人",
-      "orgAlsoHasAccess": "组织成员也可以打开。",
-      "orgAlsoHasAccessHint": "如需停止，请选择“仅自己”“密码保护”或“公开”。",
-      "websiteTitle": "公开网站",
       "websiteDesc": "拥有独立网址，互联网上的任何人都能打开"
     },
-    "whoCanAccess": "谁可以访问你的应用",
-    "whoCanAccessDoc": "谁可以访问你的文档",
     "updatesAsYouEdit": "随编辑实时更新",
     "addPassword": "添加密码",
-    "hide": "隐藏",
-    "show": "显示",
-    "hidePassword": "隐藏密码",
-    "showPassword": "显示密码",
     "copied": "已复制",
     "copyUrl": "复制 URL",
     "notify": {
@@ -371,40 +353,24 @@
     "makeLive": "设为上线版本",
     "shared": "已分享",
     "share": "分享",
-    "sharingBusy": "正在分享",
-    "websiteUrl": "网站 URL",
-    "change": "更改",
-    "changePassword": "更改密码",
-    "versionHistoryCount": "版本历史（{count}）",
     "versionHistory": "版本历史",
     "dismiss": "关闭",
     "newPassword": "新密码",
     "versionsNote": "将某个版本设为上线版本会改变访问者在你的 URL 上看到的内容。工作区中的文件保持不变。",
     "stopSharing": "停止分享",
-    "loadingAccess": "正在加载当前访问权限…",
     "update": "更新",
     "load": {
       "sharingSettings": "分享设置",
       "currentAccess": "当前访问权限"
     },
-    "editList": "编辑列表",
     "sharedWith": {
-      "title": "分享对象",
       "hint": "查看分享对象",
       "triggerLabel": "已分享：查看分享对象",
-      "whoCanOpen": "谁可以打开",
-      "ownerOnlyTitle": "仅所有者",
-      "ownerOnlyDesc": "其他人无法打开分享链接",
       "listWithheld": "仅限分享给的团队和人员"
     },
-    "websiteAddress": "网站地址",
     "websiteEmailGateNotice": "公开网站不会要求访客提供邮箱，任何人都能打开。",
-    "whoShouldSee": "要给谁看？",
     "tryAgain": "重试",
-    "emailPeople": "{count, plural, other {通过电子邮件将链接发给这 # 人}}",
     "result": {
-      "shared": "已共享。",
-      "sharedEmailed": "{more, plural, =0 {已共享。{names}已收到包含链接的电子邮件。} other {已共享。{names}等另外#人已收到包含链接的电子邮件。}}",
       "sharedNotEmailed": "{more, plural, =0 {已共享，但发给{names}的电子邮件未能发出。请自行将链接发给对方。} other {已共享，但发给{names}等另外#人的电子邮件未能发出。请自行将链接发给对方。}}"
     },
     "copyWarning": {
@@ -580,7 +546,7 @@
     "deleteFailed": "删除失败：{message}",
     "title": "产物",
     "subtitle": "{agent} 生成的文档、仪表板和代码。要获取页面或文档的网页链接，请打开它并选择“分享”。",
-    "duplicated": "已复制到你的“General”项目。",
+    "duplicated": "已复制到“{name}”。",
     "search": "搜索产物",
     "emptyTitle": "暂无产物",
     "emptyBody": "{agent} 创建的文档、仪表板或代码输出会显示在这里。",
@@ -950,5 +916,71 @@
       "was": "原为：{text}",
       "emptyText": "（空）"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Google 幻灯片",
+    "aboutAMinute": "大约一分钟",
+    "waitForTask": "当前任务完成后可用",
+    "makingPptx": "正在制作 PowerPoint…",
+    "makingGoogleSlides": "正在制作 Google 幻灯片…",
+    "started": "正在此演示文稿的聊天中制作这些幻灯片的可编辑副本。大约一分钟。你可以关闭此处；副本会出现在聊天和 实时产物 中。",
+    "readyPptx": "PowerPoint 已就绪。打开时，你的电脑上没有的字体会被替换。",
+    "readyGoogleSlides": "你的演示文稿已作为 Google 幻灯片保存在 Google 云端硬盘中。",
+    "download": "下载",
+    "notSaved": "无法保存 PowerPoint。它在聊天和 实时产物 中。",
+    "failed": "无法制作副本。你的演示文稿没有改变。聊天中说明了出错原因。",
+    "tryAgain": "重试",
+    "inChat": "请在此演示文稿的聊天中查看副本。",
+    "printUnavailable": "演示文稿还不能打印。请稍后再试。",
+    "couldNotStart": "无法开始制作副本。请重试。",
+    "connectDrive": "连接 Google 云端硬盘，即可将此演示文稿以 Google 幻灯片的形式放入你的云端硬盘。Cowork 只能看到它创建的文件或你选择的文件。",
+    "connectDriveButton": "连接 Google 云端硬盘",
+    "pptxInstead": "改为获取 PowerPoint",
+    "driveConnected": "Google 云端硬盘已连接。再次选择 Google 幻灯片即可制作副本。",
+    "driveNotConnected": "未能连接 Google 云端硬盘。请重试，或改为获取 PowerPoint。",
+    "openGoogleSlides": "在 Google 幻灯片中打开",
+    "slidesNotMade": "未能制作 Google 幻灯片，因此这里提供 PowerPoint。原因见聊天。"
+  },
+  "shareDialog": {
+    "ariaLabel": "分享 {name}",
+    "peopleWithAccess": "有权访问的人",
+    "generalAccess": "常规访问权限",
+    "roleFor": "{name} 的角色",
+    "you": "{name}（你）",
+    "invited": "已邀请",
+    "copyLink": "复制链接",
+    "linkPeopleNote": "任何拿到链接的人都能打开。要逐个添加人员，请选择“受限”或“{org} 的所有人”。",
+    "linkSettings": "链接",
+    "requirePassword": "需要密码",
+    "publishAsWebsite": "发布为网站",
+    "orgSkillRoleHint": "所有人都可以使用。更改与所有人分享的技能，需要你的组织授予编辑其技能的权限。",
+    "roles": {
+      "owner": "所有者",
+      "viewer": "查看者",
+      "commenter": "评论者",
+      "editor": "编辑者",
+      "canUse": "可使用",
+      "canEdit": "可编辑"
+    },
+    "general": {
+      "restricted": "受限",
+      "org": "{org} 的所有人",
+      "orgGeneric": "你所在组织的所有人",
+      "link": "任何拿到链接的人",
+      "restrictedNeedsPeople": "请先添加人员：此部署不会发布只有你能打开的链接。",
+      "restrictedInfo": {
+        "artifact": "只有你和上方的人可以打开。",
+        "project": "只有你和上方的人可以打开此项目。",
+        "skill": "只有你和上方的人可以使用此技能。",
+        "datasource": "只有你和上方的人可以使用此连接。"
+      },
+      "linkInfo": "互联网上任何拿到链接的人都能查看，无需登录。",
+      "linkInfoShared": "任何拿到链接的人都能查看。"
+    },
+    "linkSettingsHint": "密码和其他链接设置",
+    "moreSettings": "更多设置",
+    "advancedSettings": "高级设置"
   }
 }

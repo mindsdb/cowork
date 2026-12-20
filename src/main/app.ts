@@ -1,10 +1,11 @@
 import { diagnostic } from '../shared/diagnostics';
+import { logIfSlow } from './slow-step';
 // MUST be first: sets the per-channel Electron app name (→ userData dir) before
 // any module that reads app.getPath('userData') at load time (e.g. token-store),
 // then starts the crash reporter so a native crash while the rest loads leaves
 // a minidump.
 import './app-identity';
-import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell } from 'electron';
+import { app, autoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, systemPreferences, Tray } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { httpRequest } from './http-request';
@@ -13,11 +14,17 @@ import { pathToFileURL } from 'node:url';
 import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-close';
 import { IPC } from '../shared/ipc-channels';
 import { checkInstallStatus, runInstaller } from './installer';
-import { ensureSidecarOnCurrentAccountRoot, sidecarIsOnCurrentStores, sidecarIsStartingOnCurrentStores, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles } from './server-process';
+import { ensureSidecarOnCurrentAccountRoot, sidecarIsOnCurrentStores, sidecarIsStartingOnCurrentStores, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, startFreshDataStore, upgradeDataStoreAndStart } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
+import { createAppCatalog, registerComputerActions } from './computer-actions';
+import { createAskBeforeStore } from './computer-ask-before';
+import { createComputerNav, registerComputerNav } from './computer-nav';
+import { execFile as execFileCb } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createBrowserTabs } from './browser-tabs';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
 import { awaitBootSettled } from './boot-gate';
 import { runBootAuth } from './boot-auth';
@@ -63,6 +70,7 @@ import {
 } from './sign-out';
 import { awaitSignOutSidecarFlush, startSignOutSidecarFlush } from './sign-out-restart';
 import { SERVER_START_CAP_MS } from '../shared/server-status';
+import { devRendererUrl } from './dev-renderer-url';
 import { BUILD_PREVIEW_API_ORIGIN, MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_AUTH_SERVICE_URL } from './minds-urls';
 import { createArtifactSharePermissionReader } from './artifact-share-permission';
 import {
@@ -119,6 +127,14 @@ import {
 import { installMainErrorDialog } from './main-error-dialog';
 import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
+import { ComputerHost } from './computer-host';
+import { helperBinaryPath } from './computer-helper';
+import { ComputerTray, TRAY_PX, type TrayIcon } from './computer-tray';
+import { ComputerWidgetWindow } from './computer-widget-window';
+import { COMPUTER_WIDGET_PAGE, computerControlArgument } from './main-window-preferences';
+// An unpackaged run on macOS: Settings says how to build a missing helper.
+const DEV_MAC = process.platform === 'darwin' && !app.isPackaged;
+import { spawn as spawnProcess } from 'child_process';
 import { markDownloaded } from './download-quarantine';
 import { secondLaunchHandler, whyLockRefused } from './single-instance';
 
@@ -175,6 +191,95 @@ const inAppBrowser = new InAppBrowserHost({
   userDataDir: () => app.getPath('userData'),
 });
 
+/* "Talk to your Mac" (computer-host.ts, ENG-5748): the Swift helper, the
+ * loopback bridge anton's computer tool calls, the floating widget and the
+ * menu-bar item. Everything starts only while the person's setting is on,
+ * which main reads from the server after each start and when Settings saves
+ * it. */
+let computerHelperFile: string | null | undefined;
+function computerHelperBinary(): string | null {
+  if (computerHelperFile === undefined) {
+    computerHelperFile = helperBinaryPath({
+      platform: process.platform,
+      packaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath(),
+    });
+  }
+  return computerHelperFile;
+}
+const computerWidget = new ComputerWidgetWindow({
+  create: (options) => new BrowserWindow(options),
+  webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_MAC)),
+  load: (win) => loadComputerWidget(win),
+  displayBounds: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
+  cursor: () => screen.getCursorScreenPoint(),
+  onFocus: (focused) => computerControl.widgetWindowFocus(focused),
+  onGone: () => computerControl.widgetGone(),
+});
+/* The menu-bar item's icon at TRAY_PX: the org's, else the stock bear as a template. */
+function computerTrayIcon(brand: string | null): TrayIcon {
+  const size = { width: TRAY_PX, height: TRAY_PX };
+  if (brand) {
+    const image = nativeImage.createFromDataURL(brand);
+    if (!image.isEmpty()) return { bitmap: image.resize({ ...size, quality: 'best' }).toBitmap(), template: false };
+  }
+  const bear = nativeImage.createFromPath(path.join(path.dirname(getIconPath()), 'tray', 'bearTemplate@2x.png'));
+  return { bitmap: bear.isEmpty() ? Buffer.alloc(TRAY_PX * TRAY_PX * 4) : bear.resize(size).toBitmap(), template: true };
+}
+const computerTray = new ComputerTray({
+  createTray: (image) => new Tray(image),
+  createImage: (bitmap, size) => nativeImage.createFromBitmap(bitmap, { width: size, height: size, scaleFactor: 2 }),
+  buildMenu: (template) => Menu.buildFromTemplate(template),
+  icon: computerTrayIcon,
+  menuBarDark: () => nativeTheme.shouldUseDarkColors,
+  onToggleWidget: () => computerControl.toggleWidget(),
+  onTurnOff: () => void computerControl.turnOffFeature(),
+  onListen: () => computerControl.toggleTalk(),
+  onType: () => computerControl.trayType(),
+  onStop: () => void computerControl.trayStop(),
+  onSettings: () => computerControl.openSettings(),
+});
+const computerControl: ComputerHost = new ComputerHost({
+  platform: process.platform,
+  helperBinary: computerHelperBinary,
+  spawn: (file, args) => spawnProcess(file, args, { stdio: ['pipe', 'pipe', 'pipe'] }),
+  ownerPids: () => [process.pid],
+  serverPort: runningServerPort,
+  authHeader,
+  fetch: (input, init) => fetch(input, init),
+  microphoneGranted: () => systemPreferences.getMediaAccessStatus('microphone') === 'granted',
+  askMicrophone: () => systemPreferences.askForMediaAccess('microphone'),
+  openExternal: (url) => shell.openExternal(url),
+  settingsFile: () => path.join(app.getPath('userData'), 'computer-control.json'),
+  widget: computerWidget,
+  tray: computerTray,
+  mainWindow: () => mainWindow,
+  registerShortcut: (accelerator, run) => {
+    try { return globalShortcut.register(accelerator, run); } catch { return false; }
+  },
+  unregisterShortcut: (accelerator) => globalShortcut.unregister(accelerator),
+  showSettings: () => {
+    focusMainWindow();
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.COMPUTER_OPEN_SETTINGS);
+  },
+  buildMenu: (template) => Menu.buildFromTemplate(template),
+});
+
+/* The widget's page sits beside the main window's index.html. An OTA cache
+   from before the widget has none, so the app-bundled one loads then. */
+function loadComputerWidget(win: BrowserWindow): void {
+  const source = mainRendererSource;
+  if (source.kind === 'dev-server') {
+    void win.loadURL(new URL(COMPUTER_WIDGET_PAGE, `${source.url}/`).href);
+    return;
+  }
+  const renderer = source.kind === 'bundled' ? resolveBundledRendererLoad() : resolveRendererLoad();
+  let page = path.join(path.dirname(renderer.path), COMPUTER_WIDGET_PAGE);
+  if (!fs.existsSync(page)) page = path.join(path.dirname(resolveBundledRendererLoad().path), COMPUTER_WIDGET_PAGE);
+  void win.loadURL(pathToFileURL(page).href);
+}
+
 /* Re-hand the MindsHub credential, then the in-app browser's address, to every
  * sidecar that comes up.
  *
@@ -193,6 +298,7 @@ const inAppBrowser = new InAppBrowserHost({
 setServerStartedHook(composeStartedHook(
   handOffMindsCredentialToStartedSidecar,
   () => inAppBrowser.serverStarted(),
+  () => computerControl.serverStarted(),
   async () => { void syncAppHeldMcpConnections(); },
 ));
 
@@ -498,7 +604,7 @@ function chooseMainRendererSource(): MainRendererSource {
       return { kind: 'dev-server', url: `http://localhost:${port}`, port };
     }
     if (process.env.VITE_DEV === '1') {
-      return { kind: 'dev-server', url: process.env.VITE_RENDERER_URL || 'http://localhost:5173', port: process.env.VITE_RENDERER_PORT || '5173' };
+      return { kind: 'dev-server', ...devRendererUrl(process.env) };
     }
   }
   if (devMode === 'full') {
@@ -594,7 +700,7 @@ function createWindow() {
     trafficLightPosition: process.platform === 'darwin' ? { x: 20, y: 24 } : undefined,
     backgroundColor: '#0a0a0f',
     show: false,
-    webPreferences: mainWindowWebPreferences(getServerPort()),
+    webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_MAC)),
   });
   // The in-app browser's tabs are children of this window; they close with it.
   inAppBrowser.attachWindow(mainWindow);
@@ -691,7 +797,7 @@ function createWindow() {
     Menu.buildFromTemplate(template).popup({ window: mainWindow! });
   });
 
-  registerRendererPermissions(mainWindow.webContents);
+  registerRendererPermissions(mainWindow.webContents, () => [computerWidget.contents]);
 
   // Open external links in the OS default browser instead of navigating Electron
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -930,6 +1036,13 @@ function setupIPC() {
   // renderer surfaces these in a help modal when the user wonders
   // why the backend is offline.
   ipcMain.handle('server:get-diagnostics', () => getServerDiagnostics());
+  /* After the server would not open its local data store. Each handler takes
+     no argument: startFreshDataStore and upgradeDataStoreAndStart read main's
+     own record of the last start and refuse when it does not allow them. */
+  ipcMain.handle(IPC.SERVER_DATA_STORE_START_FRESH, () => startFreshDataStore());
+  ipcMain.handle(IPC.SERVER_DATA_STORE_UPGRADE, () => upgradeDataStoreAndStart());
+  // The same quit as the menu's: before-quit drains the server first.
+  ipcMain.handle(IPC.APP_QUIT, () => { app.quit(); });
 
   // PKCE OAuth — opens a one-shot loopback server + the user's
   // default browser. Pure bridge: callers are responsible for any
@@ -1394,16 +1507,16 @@ function setupIPC() {
     // treats this handler as non-gating and refreshes regardless, and the
     // readiness check reconciles a reload rather than a live document.
     if (isServerRunning() || isServerStarting()) {
-      if (!(await ensureSidecarOnCurrentAccountRoot())) {
+      if (!(await logIfSlow('mindshub_finalize_slow_moving_the_sidecar_onto_this_account_root', () => ensureSidecarOnCurrentAccountRoot()))) {
         diagnostic("main.app", "ERROR", "mindshub_finalize_could_not_move_the_sidecar_onto_this_account_root", '[mindshub:finalize] could not move the sidecar onto this account root');
         return { ok: false, reason: 'Could not open this account\'s data. Restart Cowork and try again.' };
       }
     }
 
-    const selected = await selectEntitledOrg(token, {
+    const selected = await logIfSlow('mindshub_finalize_slow_selecting_an_organization', () => selectEntitledOrg(token, {
       preferOrgId: organizationId,
       chosenByUser: chosenByUser === true,
-    });
+    }));
     if (!selected.token) {
       diagnostic("main.app", "ERROR", "mindshub_finalize_could_not_select_an_organization", '[mindshub:finalize] could not select an organization:', selected.error);
       return { ok: false, reason: selected.error || 'Could not select a MindsHub organization.' };
@@ -1426,7 +1539,7 @@ function setupIPC() {
       diagnostic("main.app", "WARNING", "mindshub_finalize_sign_out_sidecar_restart_still_running_continuing", '[mindshub:finalize] sign-out sidecar restart still running; continuing');
     }
     try {
-      const { dataRootChanged } = await commitMindsSignIn();
+      const { dataRootChanged } = await logIfSlow('mindshub_finalize_slow_committing_the_sign_in', () => commitMindsSignIn());
       if (dataRootChanged) {
         // Reload from main, the same way sign-out does. A sign-in otherwise
         // ends by switching page in the SAME document, so React seeds the
@@ -1474,10 +1587,15 @@ function setupIPC() {
   // from org-branding; the renderer's CSP loads no remote images, so main
   // downloads them (auth host only, cached on disk) and returns data: URIs,
   // setting the app icon on the way. null puts the stock icon back.
-  ipcMain.handle(IPC.MINDSHUB_BRAND_IMAGES, (_e, urls: unknown) => loadDesktopBrandImages(
-    urls && typeof urls === 'object' ? urls as Record<string, unknown> : null,
-    { stockIconPath: getIconPath(), cacheRoot: path.join(coworkHome(), 'org-branding') },
-  ));
+  ipcMain.handle(IPC.MINDSHUB_BRAND_IMAGES, async (_e, urls: unknown) => {
+    const images = await loadDesktopBrandImages(
+      urls && typeof urls === 'object' ? urls as Record<string, unknown> : null,
+      { stockIconPath: getIconPath(), cacheRoot: path.join(coworkHome(), 'org-branding') },
+    );
+    // "Talk to your Mac" shows the same icon in its orb and menu-bar item; null is the stock bear.
+    if (images !== null || !urls) computerControl.setBrandIcon(images?.iconUrl ?? null);
+    return images;
+  });
 
   // Each org's switcher icon, the same way: URLs in, data: URIs out.
   ipcMain.handle(IPC.MINDSHUB_ORG_ICON_URIS, (_e, urls: unknown) => loadOrgIconDataUris(
@@ -1830,6 +1948,84 @@ function setupIPC() {
   registerUpdateHandlers(() => mainWindow);
   registerUpdateJournalHandlers();
   registerKeepAwakeHandlers();
+  // The voice call's open_app (ENG-5766).
+  const execFileAsync = promisify(execFileCb);
+  const runFile = async (file: string, args: string[], options?: { timeout?: number }) => {
+    const { stdout, stderr } = await execFileAsync(file, args, { ...options, encoding: 'utf8' });
+    return { stdout, stderr };
+  };
+  // Settings › Computer control › Ask before, kept here so a risky click is never allowed by what the window says.
+  const computerAskBefore = createAskBeforeStore(path.join(app.getPath('userData'), 'computer-ask-before.json'));
+  // The installed apps, read at start and every 10 minutes: open_app and the call's computer tasks pick from them.
+  const appCatalog = createAppCatalog({ platform: process.platform, home: app.getPath('home'), listDir: (dir) => fs.promises.readdir(dir), execFile: runFile });
+  if (process.platform === 'darwin') appCatalog.start();
+  registerComputerActions(ipcMain, () => mainWindow, () => ({
+    platform: process.platform,
+    home: app.getPath('home'),
+    listDir: (dir) => fs.promises.readdir(dir),
+    execFile: runFile,
+    catalog: appCatalog,
+    // "Open Cowork", "show me what you did": this window, never the helper or `open -a`.
+    showApp: () => focusMainWindow(),
+    appName: app.getName(),
+    // In a dev run the process is Electron: that name means this app too.
+    ownNames: [app.getName(), ...(app.isPackaged ? [] : ['Electron'])],
+  }));
+  // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
+  registerComputerNav(ipcMain, IPC.COMPUTER_NAV, () => mainWindow, createComputerNav({
+    platform: process.platform,
+    // The helper's observe and act, in process (computer-bridge.ts), while Computer control is on.
+    computer: () => computerControl.voiceAccess(),
+    openPrivacy: (pane) => computerControl.openPrivacy(pane),
+    downscale: async (source, size, quality) => {
+      const image = nativeImage.createFromBuffer(source);
+      const { width, height } = image.getSize();
+      if (!width || !height) throw new Error('empty capture');
+      const target = size(width, height);
+      const resized = target.width === width && target.height === height ? image : image.resize({ ...target, quality: 'good' });
+      return { base64: resized.toJPEG(quality).toString('base64'), ...target };
+    },
+    pane: () => inAppBrowser.shownPane(),
+    // Dev only: each step the executor takes, for evals/voice_agent's step set.
+    record: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
+      ? async (line) => {
+        const dir = String(process.env.COWORK_VOICE_RECORD_DIR);
+        await fs.promises.mkdir(dir, { recursive: true });
+        await fs.promises.appendFile(path.join(dir, 'steps.jsonl'), line, 'utf8');
+      }
+      : null,
+    appName: app.getName(),
+    apps: appCatalog,
+    // Dev only: each voice call start's timing, and each turn's screen (sent or why not).
+    recordDev: !app.isPackaged && process.env.COWORK_VOICE_RECORD_DIR
+      ? async (file, line) => {
+        const dir = String(process.env.COWORK_VOICE_RECORD_DIR);
+        await fs.promises.mkdir(dir, { recursive: true });
+        await fs.promises.appendFile(path.join(dir, file), line, 'utf8');
+      }
+      : null,
+    // The displays as the helper's window list measures them (CoreGraphics ids, global points).
+    displays: () => screen.getAllDisplays().map((d) => ({ id: d.id, ...d.bounds })),
+    // This app's main window, when it is the one in front: its title, and a picture of it for look_at_screen.
+    ownWindow: () => {
+      const win = mainWindow;
+      if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return null;
+      return {
+        title: win.getTitle(),
+        capture: async () => {
+          const image = await win.webContents.capturePage();
+          const { width, height } = image.getSize();
+          return width && height ? { jpeg: image.toJPEG(85), width, height } : null;
+        },
+      };
+    },
+    // A browser's tabs, listed and switched by its own scripting (osascript, never a shell).
+    tabs: process.platform === 'darwin' ? createBrowserTabs({ run: runFile, appName: app.getName() }) : null,
+    askBefore: () => computerAskBefore.get(),
+    saveAskBefore: (ask) => computerAskBefore.set(ask),
+    dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',
+    now: () => Date.now(),
+  }));
 }
 
 // One-time purge of the on-disk HTTP cache, gated by app version. Older builds
@@ -2062,6 +2258,7 @@ app.whenReady().then(async () => {
   ensureDefaultProject();
   setupIPC();
   inAppBrowser.registerIpc(ipcMain);
+  computerControl.registerIpc(ipcMain);
   try {
     await inAppBrowser.start();
   } catch (err) {
@@ -2418,6 +2615,8 @@ app.on('window-all-closed', async () => {
 app.on('before-quit', (event) => {
   appQuitting = true;
   if (_quitDrained) return;
+  // The widget, the tray and the helper go first; the helper also exits when main does.
+  void computerControl.stop();
   event.preventDefault();
   drainServerForQuit().finally(() => {
     app.quit();

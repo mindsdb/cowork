@@ -5,14 +5,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
-vi.mock('../../api', () => ({ startVoiceSession: vi.fn() }));
+vi.mock('../../api', () => ({ startVoiceSession: vi.fn(), voiceSessionHeaders: vi.fn(async () => ({ 'X-Hub': 'Bearer t' })) }));
 const allowSleep = vi.hoisted(() => vi.fn());
 const keepScreenAwake = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 
 import { startVoiceSession } from '../../api';
 import {
-  ABANDONED_CONNECT_MS, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, keepsScreenOn, useVoiceCall, voiceCallRunning, voiceStartFailure,
+  ABANDONED_CONNECT_MS, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor,
 } from './useVoiceCall';
 
 class FakeChannel {
@@ -40,6 +40,11 @@ class FakePeer {
   addEventListener() {}
   removeEventListener() {}
   addTrack(track) { this.tracks.push(track); }
+  // The audio sender the offer carries; the microphone's track joins it when it opens.
+  addTransceiver(_kind, { direction } = {}) {
+    this.direction = direction;
+    return { sender: { replaceTrack: async (t) => { this.tracks.push(t); } } };
+  }
   createDataChannel(label) { this.label = label; this.channel = new FakeChannel(); return this.channel; }
   async createOffer() { return { type: 'offer', sdp: 'offer-sdp' }; }
   async setLocalDescription(d) { this.localDescription = d; }
@@ -82,7 +87,10 @@ describe('a voice call', () => {
     const { result } = await started({ onAsk: vi.fn(), context: () => 'The user is in a task called "Q3 sales".' });
 
     expect(peer.label).toBe('oai-events');
-    expect(startVoiceSession).toHaveBeenCalledWith('offer-sdp', null);
+    // The session's headers come ready; the microphone opens beside it and joins the offer's audio sender.
+    expect(startVoiceSession).toHaveBeenCalledWith('offer-sdp', null, undefined, { 'X-Hub': 'Bearer t' });
+    expect(peer.direction).toBe('sendrecv');
+    expect(peer.tracks).toEqual([track]);
     expect(peer.remote).toEqual({ type: 'answer', sdp: 'answer-sdp' });
     expect(result.current.phase).toBe('starting');
 
@@ -106,7 +114,7 @@ describe('a voice call', () => {
   it('starts in the voice asked for, and a switch hangs up at once and starts again in the new one', async () => {
     const hook = renderHook(() => useVoiceCall({ onAsk: vi.fn(), context: () => '' }));
     await act(() => hook.result.current.start({ voice: 'willow' }));
-    expect(startVoiceSession).toHaveBeenLastCalledWith('offer-sdp', 'willow');
+    expect(startVoiceSession).toHaveBeenLastCalledWith('offer-sdp', 'willow', undefined, { 'X-Hub': 'Bearer t' });
     const first = peer;
     act(() => first.channel.emit({ type: 'session.started' }));
 
@@ -114,7 +122,7 @@ describe('a voice call', () => {
     expect(first.channel.sent.at(-1)).toEqual({ type: 'session.close' });
     expect(first.closed).toBe(true);
     expect(peer).not.toBe(first);
-    expect(startVoiceSession).toHaveBeenLastCalledWith('offer-sdp', 'cedar');
+    expect(startVoiceSession).toHaveBeenLastCalledWith('offer-sdp', 'cedar', undefined, { 'X-Hub': 'Bearer t' });
 
     act(() => peer.channel.emit({ type: 'session.started' }));
     expect(peer.channel.sent.at(-1).content).toMatch(/new voice/);
@@ -159,6 +167,7 @@ describe('a voice call', () => {
     const { result } = await started({ onAsk, context: () => '' });
     act(() => {
       peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi.' });
       peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Book a hotel ' });
       peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'in SF for Friday.' });
       peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_1', target: 'client' } });
@@ -167,7 +176,7 @@ describe('a voice call', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(800); });
     await waitFor(() => expect(peer.channel.sent.some((e) => e.delegation_id === 'item_1')).toBe(true));
 
-    expect(onAsk).toHaveBeenCalledWith('Book a hotel in SF for Friday.');
+    expect(onAsk).toHaveBeenCalledWith('Book a hotel in SF for Friday.', expect.objectContaining({ filler: expect.any(String), say: expect.any(Function) }));
     const result_ = peer.channel.sent.find((e) => e.delegation_id === 'item_1');
     expect(result_).toMatchObject({ type: 'session.commentary.append', content: 'Booked the Hilton. Their desk is [phone number].' });
     expect(result.current.working).toBe(false);
@@ -184,6 +193,8 @@ describe('a voice call', () => {
       peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_2', target: 'client' } });
     });
     await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    // GPT-Live says the first answer; the second waits for it to finish.
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Here is the summary.' }));
     act(() => {
       peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'And email it.' });
       peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_3', target: 'client' } });
@@ -219,6 +230,50 @@ describe('a voice call', () => {
     expect(peer.channel.sent.at(-1)).toEqual({ type: 'session.close' });
     expect(track.stop).toHaveBeenCalled();
     expect(result.current.micOn).toBe(false);
+  });
+
+  it('a microphone still opening when the person hangs up stops once it opens', async () => {
+    track.stop.mockClear();
+    let grant;
+    navigator.mediaDevices.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+    let answer;
+    startVoiceSession.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => useVoiceCall({ onAsk: vi.fn(), context: () => '' }));
+    let starting;
+    act(() => { starting = result.current.start(); });
+    await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+    await act(() => result.current.hangUp());
+    await act(async () => { grant({ getAudioTracks: () => [track], getTracks: () => [track] }); });
+    await vi.waitFor(() => expect(track.stop).toHaveBeenCalled());
+    await act(async () => { answer({ session: { id: 'live_1' }, transport: { type: 'webrtc', sdp: 'answer-sdp' } }); await starting; });
+  });
+
+  it('a session that fails stops the microphone, even one that opens after the failure', async () => {
+    track.stop.mockClear();
+    let grant;
+    navigator.mediaDevices.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+    startVoiceSession.mockRejectedValueOnce(Object.assign(new Error('no credits'), { status: 402 }));
+    const { result } = await started({ onAsk: vi.fn(), context: () => '' });
+    expect(result.current.phase).toBe('ended');
+    expect(track.stop).not.toHaveBeenCalled();
+    await act(async () => { grant({ getAudioTracks: () => [track], getTracks: () => [track] }); });
+    await vi.waitFor(() => expect(track.stop).toHaveBeenCalled());
+  });
+
+  it('says Listening only once the microphone has joined, even when the session starts first', async () => {
+    let grant;
+    navigator.mediaDevices.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+    const onTiming = vi.fn();
+    const { result } = renderHook(() => useVoiceCall({ onAsk: vi.fn(), context: () => '', onTiming }));
+    let starting;
+    act(() => { starting = result.current.start(); });
+    await vi.waitFor(() => expect(peer?.remote).toEqual({ type: 'answer', sdp: 'answer-sdp' }));
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    expect(result.current.phase).toBe('starting');
+    expect(onTiming).not.toHaveBeenCalled();
+    await act(async () => { grant({ getAudioTracks: () => [track], getTracks: () => [track] }); await starting; });
+    expect(result.current.phase).toBe('live');
+    expect(onTiming).toHaveBeenCalledTimes(1);
   });
 
   it('cut off (ZDR turned on): the microphone stops and the card ends on the reason, and the line closes once confirmed', async () => {
@@ -271,11 +326,12 @@ describe('a voice call', () => {
     hook = await started({ onAsk, context: () => '' });
     act(() => {
       peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi.' });
       // Not a plain goodbye (goodbye.js): the operator decides, and calls hang_up.
       peer.channel.emit({ type: 'session.input_transcript.delta', delta: "Let's wrap this call up for today." });
       peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_bye', target: 'client' } });
     });
-    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
     expect(track.stop).toHaveBeenCalled();
     expect(hook.result.current.micOn).toBe(false);
     expect(peer.channel.sent.at(-1)).toMatchObject({ type: 'session.commentary.append', content: 'Bye for now.' });
@@ -329,6 +385,97 @@ describe('a voice call', () => {
     expect(peer.channel.sent.at(-1)).toEqual({ type: 'session.close' });
   });
 
+  // ENG-5766: "stop listening" shuts the call off at once, with no goodbye.
+  it('hangs up at once on "stop listening" once the person pauses, with no goodbye', async () => {
+    track.stop.mockClear();
+    const onAsk = vi.fn();
+    const hook = await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Okay, stop ' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'listening.' });
+    });
+    expect(track.stop).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS + 10); });
+    expect(track.stop).toHaveBeenCalled();
+    expect(hook.result.current.micOn).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(FOLD_MS + 10); });
+    expect(peer.channel.sent.at(-1)).toEqual({ type: 'session.close' });
+    expect(peer.channel.sent.some((e) => /goodbye/i.test(e.content || ''))).toBe(false);
+    expect(onAsk).not.toHaveBeenCalled();
+  });
+
+  it('"don\'t stop the task" is a request, and the call goes on', async () => {
+    track.stop.mockClear();
+    const onAsk = vi.fn(async () => 'Okay, it keeps going.');
+    await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: "Don't stop the task." });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_go', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS + 800); });
+    expect(onAsk).toHaveBeenCalledWith("Don't stop the task.", expect.anything());
+    expect(track.stop).not.toHaveBeenCalled();
+  });
+
+  it('a tap gives a spoken update of the call\'s work, after what is playing, and never while the person speaks', async () => {
+    const update = vi.fn(() => 'Working on "Book a hotel": searching hotels in SF.');
+    const hook = await started({ onAsk: vi.fn(), context: () => '', update });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'On it.' }));
+    let given;
+    // Anton is speaking: the update waits for him to finish, never on top.
+    act(() => { given = hook.result.current.giveUpdate(); });
+    expect(given).toBe(true);
+    expect(peer.channel.sent.some((e) => /searching hotels/.test(e.content || ''))).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    expect(peer.channel.sent.at(-1)).toMatchObject({
+      type: 'session.instructions.append', content: expect.stringContaining('searching hotels in SF'),
+    });
+    // The person speaking: no update.
+    act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Wait' }));
+    act(() => { given = hook.result.current.giveUpdate(); });
+    expect(given).toBe(false);
+  });
+
+  it('hands each finished segment to onUtterance once, and tells the call from outside (ENG-5770)', async () => {
+    const onUtterance = vi.fn();
+    const hook = await started({ onAsk: vi.fn(), context: () => '', onUtterance });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi.' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Call Ana ' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'instead.' });
+    });
+    expect(hook.result.current.personSpeaking()).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS + 10); });
+    expect(onUtterance).toHaveBeenCalledWith('Call Ana instead.');
+    act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: ' With video.' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS + 10); });
+    expect(onUtterance).toHaveBeenLastCalledWith('With video.');
+    expect(onUtterance).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    expect(hook.result.current.personSpeaking()).toBe(false);
+    let told;
+    act(() => { told = hook.result.current.tell('Computer task state: ...'); });
+    expect(told).toBe(true);
+    // A silent state update (the default) is context: it starts no response.
+    expect(peer.channel.sent.at(-1)).toMatchObject({ type: 'session.thinking.append', content: 'Computer task state: ...' });
+    act(() => { told = hook.result.current.tell('Say: done.', { source: 'task-done', priority: 2 }); });
+    expect(told).toBe(true);
+    expect(peer.channel.sent.at(-1)).toMatchObject({ type: 'session.instructions.append', content: 'Say: done.' });
+  });
+
+  it('a tap with no work running says so', async () => {
+    const hook = await started({ onAsk: vi.fn(), context: () => '', update: () => '' });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi.' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    act(() => { hook.result.current.giveUpdate(); });
+    expect(peer.channel.sent.at(-1).content).toContain("isn't working on anything");
+  });
+
   it('a call hung up while Anton works leaves the next call free to go quiet and end', async () => {
     let answer;
     const onAsk = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
@@ -365,6 +512,14 @@ describe('a voice call', () => {
     expect(result.current.phase).toBe('ended');
     expect(result.current.notice).toBe("Voice calls aren't available on this deployment.");
     expect(voiceStartFailure(Object.assign(new Error('x'), { name: 'NotAllowedError' }))).toMatch(/Allow the microphone/);
+  });
+
+  it('a microphone refused while the session was made ends the call, says why, and closes the line', async () => {
+    navigator.mediaDevices.getUserMedia.mockRejectedValueOnce(Object.assign(new Error('denied'), { name: 'NotAllowedError' }));
+    const { result } = await started({ onAsk: vi.fn(), context: () => '' });
+    expect(result.current.phase).toBe('ended');
+    expect(result.current.notice).toMatch(/Allow the microphone/);
+    expect(peer.closed).toBe(true);
   });
 
   it('says credits are needed, in its own words, when MindsHub refuses for want of them (ENG-4923)', async () => {
@@ -514,7 +669,7 @@ describe('a quiet call', () => {
   it('calls back with the news as its opening line', async () => {
     const hook = renderHook(() => useVoiceCall({ onAsk: vi.fn(), context: () => '' }));
     await act(() => hook.result.current.callBack('Flights from $212 on Saturday.', 'vesper'));
-    expect(startVoiceSession).toHaveBeenCalledWith('offer-sdp', 'vesper');
+    expect(startVoiceSession).toHaveBeenCalledWith('offer-sdp', 'vesper', undefined, { 'X-Hub': 'Bearer t' });
     act(() => peer.channel.emit({ type: 'session.started' }));
     const greet = peer.channel.sent.find((e) => e.type === 'session.instructions.append');
     expect(greet.content).toMatch(/calling the user back/);
@@ -590,6 +745,10 @@ describe('news for the call', () => {
     expect(taken).toBe(true);
     expect(peer.channel.sent).toEqual([]);
     act(() => peer.channel.emit({ type: 'session.started' }));
+    // The greeting first; the news once it has been said, never on top of it.
+    expect(peer.channel.sent.at(-1).content).not.toMatch(/Flights from/);
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi, what can I do?' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
     expect(peer.channel.sent.at(-1).content).toMatch(/Flights from \$212\./);
   });
 
@@ -731,5 +890,162 @@ describe('whether a call holds the line', () => {
     expect(voiceCallRunning('live')).toBe(true);
     expect(voiceCallRunning('starting')).toBe(true);
     expect(voiceCallRunning('ending')).toBe(true);
+  });
+});
+
+describe('requestFor: one answer per request', () => {
+  it('takes what was heard since the last hand-back', () => {
+    expect(requestFor({ pending: ' open Zoom ', lastTurn: 'x', lastAt: 0 }, 1000)).toEqual({ request: 'open Zoom', repeat: false });
+  });
+  it('a hand-back with nothing new, right after the last request, is that request again: not run twice', () => {
+    expect(requestFor({ pending: '', lastTurn: 'open Zoom', lastAt: 1000 }, 1000 + REPEAT_MS - 1)).toEqual({ request: 'open Zoom', repeat: true });
+    expect(requestFor({ pending: '', lastTurn: 'open Zoom', lastAt: 1000 }, 1000 + REPEAT_MS)).toEqual({ request: 'open Zoom', repeat: false });
+    expect(requestFor({ pending: '', lastTurn: '', lastAt: 0 }, 5)).toEqual({ request: '', repeat: false });
+  });
+});
+
+describe("a call start's timing", () => {
+  it('times the ask to a live microphone, by stage', () => {
+    expect(callTiming({ invoked: 1000, start: 1004, mic: 1200, offer: 1020, session: 1700, live: 1900 })).toEqual({
+      total_ms: 900, handoff_ms: 4, mic_ms: 196, offer_ms: 16, session_ms: 680, connect_ms: 200, preroll_ms: null,
+    });
+    expect(callTiming({ invoked: 1, live: 2, preroll: 1200 }).preroll_ms).toBe(1200);
+    expect(callTiming({ invoked: 1000, start: 1000 }).total_ms).toBeNull();
+  });
+
+  it('reports it once, when the session starts', async () => {
+    const onTiming = vi.fn();
+    await started({ onAsk: vi.fn(), context: () => '', onTiming });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    expect(onTiming).toHaveBeenCalledTimes(1);
+    expect(onTiming.mock.calls[0][0]).toMatchObject({ total_ms: expect.any(Number), session_ms: expect.any(Number) });
+  });
+});
+
+describe('pre-roll: what is said while connecting is sent once live', () => {
+  it('sends the pre-roll track until it catches up, then the microphone itself, and stops it with the call', async () => {
+    const outTrack = { stop: vi.fn(), enabled: true };
+    let node = null;
+    const before = globalThis.AudioContext;
+    globalThis.AudioContext = class {
+      constructor() { this.state = 'running'; this.sampleRate = 1000; }
+      createAnalyser() { return { fftSize: 0, smoothingTimeConstant: 0 }; }
+      createMediaStreamSource() { return { connect: () => {}, disconnect: () => {} }; }
+      createScriptProcessor() { node = { connect: () => {}, disconnect: () => {}, onaudioprocess: null }; return node; }
+      createMediaStreamDestination() { return { stream: { getAudioTracks: () => [outTrack] } }; }
+      close() { return Promise.resolve(); }
+    };
+    try {
+      const onTiming = vi.fn();
+      const { result } = await started({ onAsk: vi.fn(), context: () => '', onTiming });
+      expect(peer.tracks).toEqual([outTrack]);
+      const input = new Float32Array(400).fill(0.25);
+      const tick = (samples) => node.onaudioprocess({ inputBuffer: { getChannelData: () => samples }, outputBuffer: { length: samples.length, getChannelData: () => new Float32Array(samples.length) } });
+      tick(input); // said while connecting
+      act(() => peer.channel.emit({ type: 'session.started' }));
+      expect(onTiming.mock.calls[0][0].preroll_ms).toBe(400);
+      tick(new Float32Array(400));
+      tick(new Float32Array(400));
+      await vi.waitFor(() => expect(peer.tracks).toEqual([outTrack, track]));
+      expect(outTrack.stop).toHaveBeenCalled();
+      await act(() => result.current.hangUp());
+    } finally {
+      globalThis.AudioContext = before;
+    }
+  });
+});
+
+describe('one speaker: everything said goes through the speech arbiter', () => {
+  async function live(options = {}) {
+    const onSpeechLog = vi.fn();
+    const hook = await started({ onAsk: vi.fn(), context: () => '', onSpeechLog, ...options });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi, what can I do?' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    return { ...hook, onSpeechLog };
+  }
+  const spoken = () => peer.channel.sent.filter((e) => e.type === 'session.instructions.append' || e.type === 'session.commentary.append');
+
+  it("the operator's line and its answer are said one after the other, never on top", async () => {
+    let say;
+    let finish;
+    const onAsk = vi.fn((_request, { say: s }) => { say = s; return new Promise((r) => { finish = r; }); });
+    await live({ onAsk });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Open Clock.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'd1', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    act(() => say('Let me open Clock.'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(spoken().at(-1)).toMatchObject({ delegation_id: 'd1', content: 'Let me open Clock.' });
+    await act(async () => { finish('Clock is open.'); });
+    // The answer waits while the line plays.
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Let me open Clock.' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(spoken().some((e) => e.content === 'Clock is open.')).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    expect(spoken().at(-1)).toMatchObject({ delegation_id: 'd1', content: 'Clock is open.' });
+  });
+
+  it("a task's change of track cuts in at the sentence end with a bridge; progress waits and gives way", async () => {
+    const { result, onSpeechLog } = await live();
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'The weather today is' }));
+    act(() => { result.current.tell((b) => `progress${b ? ` [${b}]` : ''}`, { source: 'task-progress', priority: 3, key: 'progress' }); });
+    act(() => { result.current.tell((b) => `failed${b ? ` [${b}]` : ''}`, { source: 'task-failed', priority: 1, bridge: 'update' }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(spoken().some((e) => /failed|progress/.test(e.content))).toBe(false);
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: ' sunny.' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(150); });
+    expect(spoken().at(-1).content).toBe('failed [Quick update:]');
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(spoken().some((e) => /progress/.test(e.content))).toBe(false);
+    expect(onSpeechLog).toHaveBeenCalledWith(expect.objectContaining({ event: 'speech_cut', by: 'task-failed' }));
+    expect(onSpeechLog).toHaveBeenCalledWith(expect.objectContaining({ event: 'speech_drop', source: 'task-progress', why: 'superseded' }));
+  });
+
+  it('the person speaking holds what waits, and the dev log names GPT-Live events the call does not use', async () => {
+    const { result, onSpeechLog } = await live();
+    act(() => peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Hold on' }));
+    act(() => { result.current.announce('Flights from $212.'); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(spoken().some((e) => /Flights/.test(e.content))).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    expect(spoken().at(-1).content).toMatch(/Flights from \$212/);
+    act(() => peer.channel.emit({ type: 'session.response.done' }));
+    act(() => peer.channel.emit({ type: 'session.response.done' }));
+    expect(onSpeechLog.mock.calls.filter(([e]) => e.event === 'event_type')).toEqual([[{ event: 'event_type', source: 'session.response.done' }]]);
+  });
+
+  it('skips the greeting when the person already spoke while it connected', async () => {
+    const outTrack = { stop: vi.fn(), enabled: true };
+    let node = null;
+    const before = globalThis.AudioContext;
+    globalThis.AudioContext = class {
+      constructor() { this.state = 'running'; this.sampleRate = 1000; }
+      createAnalyser() { return { fftSize: 0, smoothingTimeConstant: 0 }; }
+      createMediaStreamSource() { return { connect: () => {}, disconnect: () => {} }; }
+      createScriptProcessor() { node = { connect: () => {}, disconnect: () => {}, onaudioprocess: null }; return node; }
+      createMediaStreamDestination() { return { stream: { getAudioTracks: () => [outTrack] } }; }
+      close() { return Promise.resolve(); }
+    };
+    try {
+      await started({ onAsk: vi.fn(), context: () => '' });
+      const said = new Float32Array(400).fill(0.25);
+      node.onaudioprocess({ inputBuffer: { getChannelData: () => said }, outputBuffer: { length: 400, getChannelData: () => new Float32Array(400) } });
+      act(() => peer.channel.emit({ type: 'session.started' }));
+      expect(peer.channel.sent.filter((e) => e.type === 'session.instructions.append')).toEqual([]);
+    } finally {
+      globalThis.AudioContext = before;
+    }
+  });
+});
+
+describe('levelOf', () => {
+  it("reads an analyser's level, or null without one", () => {
+    expect(levelOf(null)).toBeNull();
+    expect(levelOf({ fftSize: 4, getByteTimeDomainData: (d) => d.fill(128) })).toBe(0);
+    expect(levelOf({ fftSize: 4, getByteTimeDomainData: (d) => d.fill(192) })).toBeCloseTo(0.5);
   });
 });

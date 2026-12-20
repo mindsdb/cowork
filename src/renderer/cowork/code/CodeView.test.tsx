@@ -836,7 +836,7 @@ describe('CodeView session-list reconciliation', () => {
       status: 'awaiting_approval' as const,
       pending_approval: {
         id: 'approval-1', kind: 'command', title: 'Run command', detail: 'npm test',
-        risk: 'May run a command', scope: 'This task only', allow_session: false,
+        risk: 'May run a command', scope: 'This task only', allow_session: false, session_rule: null, session_warning: null,
       },
     };
     mocks.approve.mockReturnValueOnce(pending.promise);
@@ -866,7 +866,7 @@ describe('CodeView session-list reconciliation', () => {
       status: 'awaiting_approval' as const,
       pending_approval: {
         id: 'approval-1', kind: 'command', title: 'Run command', detail: 'npm test',
-        risk: 'May run a command', scope: 'This task only', allow_session: false,
+        risk: 'May run a command', scope: 'This task only', allow_session: false, session_rule: null, session_warning: null,
       },
     };
     mocks.approve.mockReturnValueOnce(pending.promise);
@@ -919,7 +919,7 @@ describe('CodeView session-list reconciliation', () => {
       ...session('waiting'), status: 'awaiting_approval',
       queued_instructions: [{ id: 'queued-1', prompt: 'Also add a README', created_at: '2026-09-21T09:00:00Z' }],
       ...(kind === 'approval' ? { pending_approval: {
-        id: 'approval-1', kind: 'command', title: 'Run command', detail: 'npm test', risk: '', scope: '', allow_session: false,
+        id: 'approval-1', kind: 'command', title: 'Run command', detail: 'npm test', risk: '', scope: '', allow_session: false, session_rule: null, session_warning: null,
       } } : { pending_question: { id: 'q1', questions: [{ id: 'layout', header: 'Layout', question: 'Which layout?', isOther: true, isSecret: false }] } }),
     };
     mocks.answerQuestion.mockResolvedValue(awaiting);
@@ -949,7 +949,7 @@ describe('CodeView session-list reconciliation', () => {
       status: 'awaiting_approval' as const,
       pending_approval: {
         id: 'approval-1', kind: 'command', title: 'Run command', detail: 'npm install',
-        risk: 'May run a command', scope: 'This task only', allow_session: false,
+        risk: 'May run a command', scope: 'This task only', allow_session: false, session_rule: null, session_warning: null,
       },
       queued_instructions: [{ id: 'queued-1', prompt: 'Also add a README', created_at: '2026-08-21T09:01:00Z' }],
     };
@@ -979,7 +979,7 @@ describe('CodeView session-list reconciliation', () => {
       status: 'awaiting_approval' as const,
       pending_approval: {
         id: 'approval-1', kind: 'command', title: 'Run command', detail: 'npm install',
-        risk: 'May run a command', scope: 'This task only', allow_session: false,
+        risk: 'May run a command', scope: 'This task only', allow_session: false, session_rule: null, session_warning: null,
       },
       queued_instructions: [{ id: 'queued-1', prompt: 'Also add a README', created_at: '2026-08-21T09:01:00Z' }],
     };

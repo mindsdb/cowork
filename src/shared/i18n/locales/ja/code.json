@@ -1373,6 +1373,7 @@
     },
     "inputAriaLabel": "追加の指示",
     "whenBuilding": "ビルド時：",
+    "pendingPermission": "現在のターン：{current} · 次のターン：{next}",
     "permissionsLocked": "権限は現在のターンが終わってから変更できます",
     "stopAriaLabel": "コーディングエージェントを停止",
     "stop": "停止",
@@ -1640,11 +1641,34 @@
     },
     "deny": "拒否",
     "alwaysAllow": "常に許可",
-    "alwaysAllowTooltip": "今回を許可し、このタスクの間は同様のコマンドも許可します",
+    "alwaysAllowTooltip": "今回を許可し、このタスクの間は下に示すコマンドも許可します",
     "label": "承認が必要です",
     "kind": "承認",
     "allowOnce": "1回だけ許可",
-    "fallbackQuestion": "エージェントが承認を求めています"
+    "fallbackQuestion": "エージェントが承認を求めています",
+    "alwaysAllowKeeps": "このタスクの間、「常に許可」は次で始まるすべてのコマンドを許可します:",
+    "confirm": "もう一度クリックして許可",
+    "warnings": {
+      "any_code": "このコマンドに限らず、エージェントが任意のコードを実行できるようになります。",
+      "editable_scripts": "エージェントが編集できるスクリプトを実行するため、エージェントはそれを通じて任意のコードを実行できます。"
+    },
+    "grant": {
+      "files": "許可すると、次のファイルに書き込みます:",
+      "change": {
+        "add": "作成",
+        "update": "編集",
+        "delete": "削除"
+      },
+      "writeRoot": "Codex は、タスクの残りの間、このフォルダー内のどこにでも書き込むことも求めています:",
+      "paths": "許可すると、このターンの間、エージェントに次のアクセスを与えます:",
+      "access": {
+        "read": "読み取り",
+        "write": "書き込み",
+        "deny": "アクセスなし"
+      },
+      "network": "ネットワークアクセス",
+      "other": "Codex が送ったとおりの次の内容も許可されます:"
+    }
   },
   "promptReferences": {
     "desktopOnly": "ローカルファイルの添付はデスクトップアプリで利用できます。",
@@ -1678,7 +1702,11 @@
       "noLocalCheckout": "{folder}には、このコンピュータ上に作業できるチェックアウトがありません。ワークツリーを選択してください。",
       "inPlaceUnsupportedPlatform": "元のフォルダでの作業は、このプラットフォームではまだ利用できません。ワークツリーを選択してください。",
       "inPlaceOtherComputer": "別のコンピュータ上のタスクは、分離されたワークツリーで実行されます。ワークツリーを選択してください。",
-      "sharedRepository": "2つのプロジェクトフォルダが同じリポジトリにあるため、両方をフォルダ内で直接作業させることはできません。ワークツリーを選択してください。"
-    }
+      "sharedRepository": "2つのプロジェクトフォルダが同じリポジトリにあるため、両方をフォルダ内で直接作業させることはできません。ワークツリーを選択してください。",
+      "gitUnavailable": "Windowsでコードタスクを実行するにはGitが必要です。Git for Windowsをインストールしてから再確認してください。インストール先を変更した場合は、GitをPATHに追加してアプリを再起動してください。"
+    },
+    "installGitWindows": "Git for Windowsをインストール",
+    "checkAgain": "再確認",
+    "checkFailed": "Gitの確認ができませんでした。もう一度お試しください。"
   }
 }

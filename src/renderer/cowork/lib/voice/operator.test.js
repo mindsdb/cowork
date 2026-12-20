@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../api', () => ({ voiceOperate: vi.fn() }));
 
-import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, runOperator } from './operator';
+import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, runOperator, toolContent } from './operator';
 
 describe('the voice operator', () => {
   it('runs the calls in order, sends their results back and returns what to say', async () => {
@@ -37,6 +37,34 @@ describe('the voice operator', () => {
     expect(history.at(-1)).toEqual({ role: 'assistant', content: 'Made Sales and moved the task there.' });
   });
 
+  it('runs a decided turn (calls, no words) and lets the next round, the LLM, speak (ENG-5770)', async () => {
+    const operate = vi.fn()
+      .mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'jev_1', name: 'ask_anton', arguments: { request: 'Book it.', task_id: 'new' } }] })
+      .mockResolvedValueOnce({ content: 'On it.', route: 'llm', tool_calls: [] });
+    const actions = { ask_anton: vi.fn(async () => 'Started.') };
+    const said = await runOperator({ request: 'Book it.', history: [], snapshot: () => 'Home', actions, operate });
+    expect(actions.ask_anton).toHaveBeenCalledWith({ request: 'Book it.', task_id: 'new' }, { now: false, said: '' });
+    expect(operate).toHaveBeenCalledTimes(2);
+    expect(said).toBe('On it.');
+  });
+
+  it('a decided hang_up ends the call at once: no goodbye to wait for, nothing more to say', async () => {
+    const operate = vi.fn().mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'jev_1', name: 'hang_up', arguments: {} }] });
+    const hang_up = vi.fn(() => 'Hung up.');
+    const history = [];
+    const said = await runOperator({ request: "That's all, bye.", history, snapshot: () => 'Home', actions: { hang_up }, operate });
+    expect(hang_up).toHaveBeenCalledWith({}, { now: true, said: '' });
+    expect(operate).toHaveBeenCalledTimes(1);
+    expect(said).toBe('');
+    // The model's own hang_up still waits for its goodbye.
+    const llm = vi.fn()
+      .mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [{ id: 'c1', name: 'hang_up', arguments: {} }] })
+      .mockResolvedValueOnce({ content: 'Bye!', tool_calls: [] });
+    const waits = vi.fn(() => 'Hanging up once your answer is said.');
+    expect(await runOperator({ request: 'Bye.', history: [], snapshot: () => 'Home', actions: { hang_up: waits }, operate: llm })).toBe('Bye!');
+    expect(waits).toHaveBeenCalledWith({}, { now: false, said: '' });
+  });
+
   it('sends the widgets on screen beside the snapshot, read again every round', async () => {
     const operate = vi.fn()
       .mockResolvedValueOnce({ tool_calls: [{ id: 'w', name: 'set_widget_state', arguments: { key: 'k', state: { n: 1 } } }] })
@@ -49,7 +77,7 @@ describe('the voice operator', () => {
 
     expect(operate.mock.calls[0][2]).toEqual([expect.objectContaining({ key: 'k', state: { n: 0 } })]);
     expect(operate.mock.calls[1][2]).toEqual([expect.objectContaining({ key: 'k', state: { n: 1 } })]);
-    expect(actions.set_widget_state).toHaveBeenCalledWith({ key: 'k', state: { n: 1 } });
+    expect(actions.set_widget_state).toHaveBeenCalledWith({ key: 'k', state: { n: 1 } }, { now: false, said: '' });
   });
 
   it('cuts a request past the server limit to its end, what the person said last', async () => {
@@ -117,7 +145,7 @@ describe('the voice operator', () => {
     // ENG-4631: other work isn't held behind it.
     expect(busy).toContain('Work for a new task or another task starts at once, beside it.');
     expect(screen).toContain('the task (id t1) "Q3 sales" in project "Sales"');
-    expect(screen).toContain('Projects: "general", "Sales".');
+    expect(screen).toContain('Projects: "general" (your default), "Sales".');
     expect(screen).toContain('- id t1: "Q3 sales" in "Sales", running now');
 
     expect(describeSteps(tasks[0])).toBe('Running now. Its steps so far:\n- Opened the browser\n- Reading the report (running)\nIts answer so far: So far');
@@ -125,6 +153,30 @@ describe('the voice operator', () => {
   });
 });
 
+
+/* ENG-5823: the operator hears projects and tasks by the names people see,
+   which project is the person's default, and who can see each, never the
+   slugs that made "General" mean the org's. */
+describe('describeScreen in MindsHub mode', () => {
+  const access = (over = {}) => ({ mode: 'private', is_owner: true, org_allowed: false, allowed_team_ids: [], allowed_user_ids: [], ...over });
+  const projects = [
+    { name: 'general', display_label: 'General', access: access({ mode: 'org', org_allowed: true, is_owner: false }) },
+    { name: '_general-3f2a', display_label: 'My workspace', is_default: true, is_personal: true, access: access() },
+  ];
+  it('names projects and tasks by label, with the default and who can see them', () => {
+    const tasks = [{ id: 't1', title: 'Taxes', projectName: '_general-3f2a', messages: [] }];
+    const text = describeScreen({ route: 'projects', selectedProject: projects[1], projects, tasks });
+    expect(text).toContain('On screen: the project "My workspace".');
+    expect(text).toContain('Projects: "General" (everyone at the org), "My workspace" (your default, only you).');
+    expect(text).toContain('- id t1: "Taxes" in "My workspace"');
+    expect(text).not.toContain('_general-3f2a');
+  });
+
+  it('labels the projects of the tasks search_tasks finds', () => {
+    const found = findTasks({ query: 'taxes', tasks: [{ id: 't1', title: 'Taxes', projectName: '_general-3f2a' }], projects });
+    expect(found[0].project).toBe('My workspace');
+  });
+});
 
 describe('describeScreen with a long task title', () => {
   it('puts each task id early enough that the server cut of a line keeps it', () => {
@@ -215,5 +267,98 @@ describe('findTasks (ENG-4631)', () => {
     expect(describeFound('budget', [])).toContain('No task matches "budget"');
     expect(describeFound('pricing', findTasks({ query: 'pricing', tasks })))
       .toBe('Tasks matching "pricing", best first:\n- id t1: "Q3 pricing review" in "Sales", running now\n- id t3: "Pricing page copy" in "Marketing"');
+  });
+});
+
+describe('quick-routed turns and the computer task (ENG-5766, ENG-5770)', () => {
+  it("runs the quick router's calls like the model's: ask_anton in a new task, and hang_up", async () => {
+    const operate = vi.fn()
+      .mockResolvedValueOnce({ content: '', tool_calls: [{ id: 'jev_1', name: 'ask_anton', arguments: { request: 'Book a hotel.', task_id: 'new' } }] })
+      .mockResolvedValueOnce({ content: 'On it.', tool_calls: [] })
+      .mockResolvedValueOnce({ content: '', tool_calls: [{ id: 'jev_2', name: 'hang_up', arguments: {} }] })
+      .mockResolvedValueOnce({ content: 'Bye.', tool_calls: [] });
+    const actions = { ask_anton: vi.fn(async () => 'Sent to Anton in a new task.'), hang_up: vi.fn(() => 'Hanging up.') };
+    const history = [];
+    await runOperator({ request: 'Book a hotel.', history, snapshot: () => 'Home', actions, operate });
+    await runOperator({ request: 'Bye.', history, snapshot: () => 'Home', actions, operate });
+    expect(actions.ask_anton).toHaveBeenCalledWith({ request: 'Book a hotel.', task_id: 'new' }, expect.anything());
+    expect(actions.hang_up).toHaveBeenCalledWith({}, expect.anything());
+    expect(history.find((m) => m.role === 'tool' && m.tool_call_id === 'jev_1').content).toBe('Sent to Anton in a new task.');
+  });
+
+  it('sends the running computer task, read each round (ENG-5770)', async () => {
+    const operate = vi.fn(async () => ({ content: 'Going.', tool_calls: [] }));
+    await runOperator({
+      request: 'How is it going?', history: [], snapshot: () => 'Home', actions: {}, operate,
+      taskState: () => ({ objective: 'x', status: 'running' }),
+    });
+    await runOperator({ request: 'Hi.', history: [], snapshot: () => 'Home', actions: {}, operate, taskState: () => null });
+    expect(operate.mock.calls[0].slice(3)).toEqual([{ objective: 'x', status: 'running' }]);
+    expect(operate.mock.calls[1].slice(3)).toEqual([undefined]);
+  });
+});
+
+describe('noteComputerResult (ENG-5770)', () => {
+  it("puts a finished computer task in the call's history as operate_computer's exchange, for the server to remember", () => {
+    const history = [];
+    noteComputerResult(history, { objective: 'start a meeting', app: 'zoom.us', status: 'done', outcome: 'Done.', steps: 2 }, 'ct_1');
+    expect(history).toEqual([
+      { role: 'assistant', content: '', tool_calls: [{ id: 'ct_done_ct_1', type: 'function', function: { name: 'operate_computer', arguments: JSON.stringify({ goal: 'start a meeting', app: 'zoom.us' }) } }] },
+      { role: 'tool', tool_call_id: 'ct_done_ct_1', content: JSON.stringify({ finished: true, objective: 'start a meeting', app: 'zoom.us', status: 'done', outcome: 'Done.', steps: 2 }) },
+    ]);
+  });
+});
+
+describe('the screen and a look at it (ENG-5770)', () => {
+  it("sends the screen and Anton's work with each round, and a picture only to the round that asked", async () => {
+    const operate = vi.fn()
+      .mockResolvedValueOnce({ tool_calls: [{ id: 't1', name: 'look_at_screen', arguments: {} }] })
+      .mockResolvedValueOnce({ content: 'Notes, on a grocery list.', tool_calls: [] });
+    const history = [];
+    const extra = { screen: { app: 'Notes' }, work: null };
+    const said = await runOperator({
+      request: "what's on my screen?", history, snapshot: () => 'Home', context: async () => extra, operate,
+      actions: { look_at_screen: async () => ({ text: 'The frontmost window, in Notes.', image: 'data:image/jpeg;base64,QUJD' }) },
+    });
+    expect(said).toBe('Notes, on a grocery list.');
+    expect(operate.mock.calls[0][4]).toEqual(extra);
+    const tool = operate.mock.calls[1][0].find((m) => m.role === 'tool');
+    expect(tool.content).toEqual([{ type: 'text', text: 'The frontmost window, in Notes.' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,QUJD' } }]);
+    expect(JSON.stringify(history)).not.toContain('QUJD');
+    expect(history.find((m) => m.role === 'tool').content).toMatch(/The frontmost window, in Notes\./);
+  });
+
+  it("hands on the server's detail for a look's answer, and says its short part", async () => {
+    const onDetail = vi.fn();
+    const operate = vi.fn().mockResolvedValueOnce({ content: 'A sales chart, up in Q3.', detail: 'Q1 10, Q2 12, Q3 18.', tool_calls: [] });
+    expect(await runOperator({ request: 'what is this chart?', history: [], snapshot: () => '', operate, onDetail, actions: {} })).toBe('A sales chart, up in Q3.');
+    expect(onDetail).toHaveBeenCalledWith('Q1 10, Q2 12, Q3 18.');
+  });
+
+  it('a word result stays words', () => {
+    expect(toolContent('Opened Zoom.')).toBe('Opened Zoom.');
+    expect(toolContent(undefined)).toBe('Done.');
+  });
+});
+
+describe("one speaker for each line (#1419's decided lines)", () => {
+  it("says a decided turn's line before its calls run, and tells the action it was said", async () => {
+    const order = [];
+    const say = vi.fn((line) => order.push(`say:${line}`));
+    const operate = vi.fn()
+      .mockResolvedValueOnce({ route: 'decision', content: 'Let me open Clock.', tool_calls: [{ id: 'jev_1', name: 'operate_computer', arguments: { goal: 'set an alarm at 7am', app: 'Clock' } }] })
+      .mockResolvedValueOnce({ content: 'On it.', tool_calls: [] });
+    const operate_computer = vi.fn(async (_args, { said }) => { order.push(`run:${said}`); return 'Started on the computer in Clock.'; });
+    await runOperator({ request: 'set an alarm at 7am', history: [], snapshot: () => '', operate, say, actions: { operate_computer } });
+    expect(order).toEqual(['say:Let me open Clock.', 'run:Let me open Clock.']);
+  });
+
+  it("puts GPT-Live's own handing-over line in the history, before the request, which stays last", async () => {
+    const operate = vi.fn().mockResolvedValueOnce({ content: 'Done.', tool_calls: [] });
+    const history = [];
+    await runOperator({ request: 'open Notes', filler: 'One moment.', history, snapshot: () => '', operate, actions: {} });
+    const sent = operate.mock.calls[0][0];
+    expect(sent.slice(-2)).toEqual([{ role: 'assistant', content: 'One moment.' }, { role: 'user', content: 'open Notes' }]);
+    expect(history.map((m) => m.content)).toEqual(['One moment.', 'open Notes', 'Done.']);
   });
 });

@@ -123,7 +123,8 @@
       },
       "reportIssue": "Reporta un problema…",
       "deleteTitle": "¿Eliminar este hilo de comentarios?",
-      "deleteMessage": "Todo el hilo de comentarios se eliminará de forma permanente."
+      "deleteMessage": "Todo el hilo de comentarios se eliminará de forma permanente.",
+      "viewOnly": "Puedes leer estos comentarios, pero no agregar ninguno."
     },
     "card": {
       "anonymous": "Anónimo",
@@ -333,29 +334,10 @@
       "rollBackFailed": "No se pudo restaurar la versión: {message}"
     },
     "access": {
-      "publicTitle": "Público",
-      "publicDesc": "Cualquier persona en internet con la URL",
-      "publicDescShared": "Cualquier persona con la URL",
-      "passwordTitle": "Protegido con contraseña",
-      "passwordDesc": "Cualquier persona en internet con la contraseña",
-      "passwordDescShared": "Cualquier persona con la URL y la contraseña",
-      "restrictedTitle": "Restringido",
-      "restrictedDesc": "Aún no se sabe quién puede abrir el enlace",
-      "specificTitle": "Personas específicas",
-      "specificDesc": "Solo las personas que indiques",
-      "orgAlsoHasAccess": "La organización también puede abrirlo.",
-      "orgAlsoHasAccessHint": "Para evitarlo, elige Solo yo, Protegido con contraseña o Público.",
-      "websiteTitle": "Sitio web público",
       "websiteDesc": "Su propia dirección web, abierta a cualquier persona en internet"
     },
-    "whoCanAccess": "Quién puede acceder a tu app",
-    "whoCanAccessDoc": "Quién puede acceder a tu documento",
     "updatesAsYouEdit": "Se actualiza mientras editas",
     "addPassword": "Agrega una contraseña",
-    "hide": "Ocultar",
-    "show": "Mostrar",
-    "hidePassword": "Ocultar contraseña",
-    "showPassword": "Mostrar contraseña",
     "copied": "Copiado",
     "copyUrl": "Copiar URL",
     "notify": {
@@ -371,40 +353,24 @@
     "makeLive": "Publicar esta",
     "shared": "Compartido",
     "share": "Compartir",
-    "sharingBusy": "Compartiendo",
-    "websiteUrl": "URL del sitio",
-    "change": "Cambiar",
-    "changePassword": "Cambiar contraseña",
-    "versionHistoryCount": "Historial de versiones ({count})",
     "versionHistory": "Historial de versiones",
     "dismiss": "Descartar",
     "newPassword": "Nueva contraseña",
     "versionsNote": "Publicar una versión cambia lo que ven los visitantes en tu URL. Los archivos de tu espacio de trabajo no cambian.",
     "stopSharing": "Dejar de compartir",
-    "loadingAccess": "Cargando el acceso actual…",
     "update": "Actualizar",
     "load": {
       "sharingSettings": "la configuración de uso compartido",
       "currentAccess": "el acceso actual"
     },
-    "editList": "Editar lista",
     "sharedWith": {
-      "title": "Compartido con",
       "hint": "Ver con quién se comparte",
       "triggerLabel": "Compartido: ver con quién se comparte",
-      "whoCanOpen": "Quién puede abrirlo",
-      "ownerOnlyTitle": "Solo su propietario",
-      "ownerOnlyDesc": "Nadie más puede abrir el enlace compartido",
       "listWithheld": "Solo los equipos y las personas con quienes se comparte"
     },
-    "websiteAddress": "Dirección del sitio",
     "websiteEmailGateNotice": "Un sitio web público no pide el correo electrónico a los visitantes. Cualquiera puede abrirlo.",
-    "whoShouldSee": "¿Quién debería verlo?",
     "tryAgain": "Reintentar",
-    "emailPeople": "{count, plural, one {Enviar el enlace por correo a esta persona} other {Enviar el enlace por correo a estas # personas}}",
     "result": {
-      "shared": "Compartido.",
-      "sharedEmailed": "{more, plural, =0 {Compartido. {names} recibió un correo con el enlace.} one {Compartido. {names} y 1 persona más recibieron un correo con el enlace.} other {Compartido. {names} y # personas más recibieron un correo con el enlace.}}",
       "sharedNotEmailed": "{more, plural, =0 {Compartido, pero no se pudo enviar el correo a {names}. Envíales el enlace tú mismo.} one {Compartido, pero no se pudo enviar el correo a {names} y 1 persona más. Envíales el enlace tú mismo.} other {Compartido, pero no se pudo enviar el correo a {names} y # personas más. Envíales el enlace tú mismo.}}"
     },
     "copyWarning": {
@@ -580,7 +546,7 @@
     "deleteFailed": "No se pudo eliminar: {message}",
     "title": "Artefactos",
     "subtitle": "Documentos, paneles y código que produce {agent}. Para obtener un enlace web de una página o documento, ábrelo y elige Compartir.",
-    "duplicated": "Se duplicó en tu proyecto General.",
+    "duplicated": "Duplicado en {name}.",
     "search": "Buscar artefactos",
     "emptyTitle": "Aún no hay artefactos",
     "emptyBody": "Cuando {agent} cree documentos, paneles o resultados de código, aparecerán aquí.",
@@ -950,5 +916,71 @@
       "was": "Antes: {text}",
       "emptyText": "(vacío)"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Presentaciones de Google",
+    "aboutAMinute": "Alrededor de un minuto",
+    "waitForTask": "Disponible cuando termine la tarea actual",
+    "makingPptx": "Creando PowerPoint…",
+    "makingGoogleSlides": "Creando Presentaciones de Google…",
+    "started": "Creando una copia editable de estas diapositivas en el chat de esta presentación. Alrededor de un minuto. Puedes cerrar esto; llegará al chat y a Artefactos en vivo.",
+    "readyPptx": "PowerPoint listo. Las fuentes que tu equipo no tenga se sustituirán al abrirlo.",
+    "readyGoogleSlides": "Tu presentación está en Google Drive como Presentaciones de Google.",
+    "download": "Descargar",
+    "notSaved": "No se pudo guardar el PowerPoint. Está en el chat y en Artefactos en vivo.",
+    "failed": "No se pudo crear la copia. Tu presentación no ha cambiado. El chat explica qué falló.",
+    "tryAgain": "Reintentar",
+    "inChat": "Consulta el chat de esta presentación para ver la copia.",
+    "printUnavailable": "La presentación aún no está lista para imprimir. Inténtalo de nuevo en un momento.",
+    "couldNotStart": "No se pudo iniciar la copia. Inténtalo de nuevo.",
+    "connectDrive": "Conecta Google Drive para guardar esta presentación en tu Drive como Presentaciones de Google. Cowork solo ve los archivos que crea o que tú eliges.",
+    "connectDriveButton": "Conectar Google Drive",
+    "pptxInstead": "Obtener PowerPoint",
+    "driveConnected": "Google Drive está conectado. Vuelve a elegir Presentaciones de Google para crear la copia.",
+    "driveNotConnected": "No se conectó Google Drive. Inténtalo de nuevo u obtén el PowerPoint.",
+    "openGoogleSlides": "Abrir en Presentaciones de Google",
+    "slidesNotMade": "No se pudo crear en Presentaciones de Google, así que aquí tienes el PowerPoint. El chat explica por qué."
+  },
+  "shareDialog": {
+    "ariaLabel": "Compartir {name}",
+    "peopleWithAccess": "Personas con acceso",
+    "generalAccess": "Acceso general",
+    "roleFor": "Rol de {name}",
+    "you": "{name} (tú)",
+    "invited": "Invitado",
+    "copyLink": "Copiar enlace",
+    "linkPeopleNote": "Cualquier persona con el enlace puede abrirlo. Para agregar personas una por una, elige Restringido o Cualquier persona de {org}.",
+    "linkSettings": "Enlace",
+    "requirePassword": "Pedir una contraseña",
+    "publishAsWebsite": "Publicar como sitio web",
+    "orgSkillRoleHint": "Todos pueden usarla. Para cambiar una habilidad compartida con todos se necesita el permiso de tu organización para editar sus habilidades.",
+    "roles": {
+      "owner": "Propietario",
+      "viewer": "Lector",
+      "commenter": "Comentarista",
+      "editor": "Editor",
+      "canUse": "Puede usar",
+      "canEdit": "Puede editar"
+    },
+    "general": {
+      "restricted": "Restringido",
+      "org": "Cualquier persona de {org}",
+      "orgGeneric": "Cualquier persona de tu organización",
+      "link": "Cualquier persona con el enlace",
+      "restrictedNeedsPeople": "Primero agrega a alguien: esta implementación no publica un enlace que solo tú puedas abrir.",
+      "restrictedInfo": {
+        "artifact": "Solo tú y las personas de arriba pueden abrirlo.",
+        "project": "Solo tú y las personas de arriba pueden abrir este proyecto.",
+        "skill": "Solo tú y las personas de arriba pueden usar esta habilidad.",
+        "datasource": "Solo tú y las personas de arriba pueden usar esta conexión."
+      },
+      "linkInfo": "Cualquier persona en internet con el enlace puede verlo, sin iniciar sesión.",
+      "linkInfoShared": "Cualquier persona con el enlace puede verlo."
+    },
+    "linkSettingsHint": "Contraseña y otros ajustes del enlace",
+    "moreSettings": "Más ajustes",
+    "advancedSettings": "Ajustes avanzados"
   }
 }

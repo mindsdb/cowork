@@ -10,7 +10,7 @@
 // title, the body, and the ActionBar on the trailing edge (one filled primary,
 // one quiet secondary, the rest behind "…"). A settled card passes `footer`
 // (a status line) instead of `actions`. `kind={false}` drops the kind row where
-// the turn already names the card, as the "Question for you" step does.
+// the card names itself, or no longer asks for anything.
 
 import type { HTMLAttributes, ReactNode } from 'react';
 import { CircleAlert, MessageCircleQuestion } from 'lucide-react';
@@ -69,7 +69,7 @@ export default function ChatCardShell({
   return (
     <div className={cn('chat-card-shell flex flex-col gap-2 rounded-xl bg-surface-2 px-4 py-3.5', className)} {...rest}>
       {kind !== false && (
-        <div className="flex items-center gap-1.5 font-body text-xs font-medium text-ink-3">
+        <div className={cn('flex items-center gap-1.5 font-body text-xs font-medium', tone === 'question' ? 'text-accent-2' : 'text-ink-3')}>
           <Icon of={icon} size={14} />
           <span>{kind || label}</span>
         </div>

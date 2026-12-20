@@ -125,6 +125,15 @@
       "continueWithout": "Continue without an account →"
     }
   },
+  "startFailure": {
+    "title": "Backend didn't start",
+    "subtitle": "Settings not saved",
+    "intro": "Your settings couldn't be saved because the backend on this computer didn't start.",
+    "log": "Recent log",
+    "start": "Start backend",
+    "starting": "Starting…",
+    "back": "Back to sign in"
+  },
   "checklist": {
     "title": "Get to know Cowork",
     "closeAriaLabel": "Close checklist",

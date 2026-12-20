@@ -27,7 +27,8 @@ vi.mock('../platform/host', () => ({
   onMindsHubAuthChanged: () => () => {},
   mindshubBrandImages: (...a) => brandImages(...a),
 }));
-vi.mock('./lib/analytics', () => ({ resetDeviceIdentity: vi.fn() }));
+vi.mock('./lib/analytics', () => ({ trackViewOpened: vi.fn(), trackProjectCreated: vi.fn(), trackTaskOpened: vi.fn(), trackScheduleCreated: vi.fn(),
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn() }));
 vi.mock('./code/codeModeAccess', () => ({ useCodeModeAccess: () => ({ available: false, enabled: false, setEnabled: vi.fn() }) }));
 
 import SettingsView from './views/settings/SettingsView';

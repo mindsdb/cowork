@@ -471,6 +471,7 @@
       "bodyMobile": "在“设置”中连接你自己的提供商。"
     },
     "handoffHint": "编辑此提示词，准备好后再发送。",
+    "siteExampleHint": "此示例可以直接运行。点击发送即可，无需文件，也无需连接账户。",
     "signupWelcome": {
       "fromDesktop": "你的账户已准备就绪。直接在浏览器中开始，或打开 {product} 桌面应用并在那里登录。",
       "dismiss": "关闭"
@@ -542,15 +543,18 @@
     "tryIt": "试试这个示例",
     "startNote": "会把消息放进输入框。在你点击发送之前不会运行任何内容。",
     "tryItNote": "立即用示例数据作为新任务运行。",
+    "tryItPublicNote": "立即用公开数据作为新任务运行。",
     "ownFile": "使用我自己的文件",
     "makeSomethingNew": "创建新内容",
     "howToStart": "你想怎么开始？",
     "seeFinished": "看一个完成的示例",
+    "seeWorking": "看看实际效果",
     "fromPrompt": "或从提示词开始",
     "useCases": "用例",
     "backToUseCases": "返回用例",
     "useCaseStarts": "{count, plural, other {# 种开始方式}}",
-    "useCaseExamples": "{count, plural, other {# 个完成的示例}}"
+    "useCaseExamples": "{count, plural, other {# 个完成的示例}}",
+    "useCaseIdeas": "{count, plural, other {# 个可尝试的想法}}"
   },
   "usageGauge": {
     "window": {

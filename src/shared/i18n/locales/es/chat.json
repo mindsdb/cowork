@@ -22,12 +22,19 @@
       "copyResponse": "Copiar respuesta",
       "agentFallback": "Agente",
       "submittedData": "Datos enviados",
-      "plan": "Plan"
+      "deckCopyPptx": "Haz una copia editable en PowerPoint de esta presentación.",
+      "deckCopyGoogleSlides": "Haz una copia en Presentaciones de Google de esta presentación.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} envió esta respuesta a {model}",
+      "servedModelAlso": "También se usó: {models}"
     },
     "incomplete": {
       "spendCeiling": "Se detuvo en el límite de tokens de esta tarea. Responde «continúa» para retomarla donde se quedó.",
       "roundCap": "Se detuvo en el límite de pasos de esta tarea. Responde «continúa» para retomarla donde se quedó.",
       "timeLimit": "Se detuvo en el límite de tiempo de esta tarea. Responde «continúa» para retomarla donde se quedó.",
+      "taskRefused": "El asistente rechazó esta tarea.",
+      "partialRefusal": "El asistente completó parte de la tarea y rechazó el resto.",
       "questionUnanswered": "Se detuvo antes: una pregunta quedó sin respuesta.",
       "contentFilter": "El filtro de seguridad del modelo bloqueó parte de esta respuesta. Prueba a reformular la solicitud.",
       "userStopped": "Se detuvo."
@@ -284,7 +291,15 @@
       "makePage": "Convertirlo en una página",
       "schedule": "Ejecutar esto de forma programada",
       "scheduled": "Se programó «{title}»",
-      "scheduledDone": "Programado ✓"
+      "scheduledDone": "Programado ✓",
+      "keepUpdated": "Mantenerlo actualizado cada lunes",
+      "anotherTopic": "Hacer uno sobre otro tema",
+      "forWhatISell": "Haz esto para lo que vendo",
+      "forMyProduct": "Escribe una para mi producto",
+      "withMyEmail": "Haz esto con mi correo",
+      "saveDrafts": "Guarda estos como borradores en mi correo",
+      "newLeads": "Añade nuevos cada día laborable",
+      "followUpsWeekdays": "Revisarlo cada mañana de lunes a viernes"
     }
   },
   "composer": {
@@ -347,7 +362,8 @@
       "noConnectors": "Aún no hay conectores. Agrega uno en {link}.",
       "connectAppsAndData": "Conectar apps y datos",
       "enableConnector": "Activar {name} para este chat",
-      "disableConnector": "Desactivar {name} para este chat"
+      "disableConnector": "Desactivar {name} para este chat",
+      "sharedWithYou": "Compartido contigo"
     },
     "stop": "Detener generación",
     "send": "Enviar",
@@ -368,6 +384,7 @@
   },
   "askUser": {
     "announcement": "El agente te está haciendo una pregunta",
+    "needsAnswer": "Necesita tu respuesta",
     "hintCustom": "…o escribe tu propia respuesta abajo.",
     "hintSelectOnly": "Elige una opción de arriba; no se aceptará una respuesta escrita. Omite la pregunta para escribir otra cosa.",
     "skip": "Omitir",
@@ -600,6 +617,54 @@
           "placeholder": "Pega aquí tu documento o adjúntalo, y di para quién es la charla",
           "attachTitle": "Adjunta tu documento",
           "attachHint": "Word, PDF o texto, o pégalo en el cuadro"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "Informes",
+      "chipLabel": "Informes",
+      "placeholder": "¿Sobre qué quieres hacer un informe?",
+      "summary": "Respuestas, informes y paneles que puedes compartir con un enlace y mantener al día.",
+      "samples": {
+        "0": "Un informe que se actualiza solo",
+        "1": "Descubrir por qué cayeron las ventas",
+        "2": "Seguir KPI mensuales por departamento",
+        "3": "Comparar las ventas de este mes con las del mes pasado",
+        "4": "Crear un panel de marketing con filtros"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Mira un informe que se actualiza solo"
+        },
+        "analyze": {
+          "heading": "Mira lo que tus datos podrían decirte"
+        },
+        "dashboard": {
+          "heading": "Mira un panel creado en un minuto"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "Correo",
+      "chipLabel": "Correo",
+      "placeholder": "¿A quién le escribes y por qué?",
+      "summary": "Campañas, primeros correos y seguimientos, listos para que los envíes.",
+      "samples": {
+        "0": "Encuentra nuevos clientes potenciales y escribe el primer correo",
+        "1": "Escribe el lanzamiento de un producto en cuatro correos",
+        "2": "Encuentra los correos que nadie respondió",
+        "3": "Investigar un prospecto y redactar el primer contacto",
+        "4": "Crear una lista priorizada de clientes potenciales"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Mira cómo encuentra a tus próximos clientes"
+        },
+        "marketing": {
+          "heading": "Mira una campaña de correo completa escrita para ti"
+        },
+        "follow-ups": {
+          "heading": "Mira qué correos necesitan seguimiento"
         }
       }
     },
@@ -878,7 +943,12 @@
     "needsCredits": "Necesitas agregar créditos a tu cuenta para usar el modo de voz.",
     "needsCreditsMobile": "El modo de voz necesita créditos en tu cuenta.",
     "addCredits": "Agregar créditos",
-    "askAdmin": "Pide a un administrador de tu organización que agregue fondos."
+    "askAdmin": "Pide a un administrador de tu organización que agregue fondos.",
+    "stop": "Detener",
+    "stopListening": "Dejar de escuchar y terminar la llamada",
+    "tapForUpdate": "Toca para escuchar cómo va",
+    "activityStep": "Ahora: {step}",
+    "activityRequest": "En ello: {request}"
   },
   "connectorDraft": {
     "notSaved": "Plantilla de conector · sin guardar",

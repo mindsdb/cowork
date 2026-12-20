@@ -2249,6 +2249,17 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   flex-shrink: 0;
   background: var(--line);
 }
+/* The expanded sidebar's line between the scrolling task list and the docked
+   footer (ENG-5766): the rail divider's colour, the sidebar's width, with a
+   slight shadow cast up onto the list so the footer reads as sitting over it. */
+.sidebar-dock-divider {
+  height: 1px;
+  margin: 6px 10px 2px;
+  flex-shrink: 0;
+  background: var(--line);
+  box-shadow: 0 -4px 8px -2px rgba(15, 16, 17, 0.08);
+}
+body[data-theme="dark"] .sidebar-dock-divider { box-shadow: 0 -4px 10px -2px rgba(0, 0, 0, 0.45); }
 .sidebar-rail__update { position: relative; display: inline-flex; }
 /* The rail's top (ENG-4923): the logo, which turns into the expand control
    on hover or keyboard focus. The two cross-fade in place, the logo easing
@@ -4006,6 +4017,21 @@ body[data-theme="dark"] .phase-check-done {
 }
 .answer-turn:hover .turn-meta,
 .answer-turn:focus-within .turn-meta { opacity: 1; }
+/* "Auto → Claude Sonnet 5.5": which model a router sent the reply to (ENG-5543). Always shown. */
+.turn-served {
+  display: block;
+  /* Same as .turn-actions and .turn-meta, so the row shares one baseline. */
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  white-space: nowrap;
+  color: var(--ink-4);
+  cursor: default;
+}
 /* Answer body ink: 70% of the way from the --ink-2 body token to --ink, the
    near-black both Claude and Codex set their answers in. The old 30% mix
    read grey and loose next to them. color-mix against the tokens so dark

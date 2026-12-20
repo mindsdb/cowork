@@ -30,13 +30,9 @@
   "share": {
     "shared": "Shared",
     "share": "Share",
-    "whoCanUseSkill": "Who can use this skill",
     "changeFailed": "Couldn't change who can use this skill.",
     "shareNamed": "Share {name}",
-    "dismiss": "Dismiss",
-    "audienceLocked": "Only its owner or an admin can change who can use it.",
-    "updating": "Updating…",
-    "update": "Update"
+    "dismiss": "Dismiss"
   },
   "recipients": {
     "directoryFailed": {
@@ -428,7 +424,12 @@
     "working": "Working…",
     "tryAgain": "Try again",
     "removeTitle": "Remove {name}?",
-    "removeMessage": "The stored credentials are deleted and conversations that use this connection lose access. You can add it again later."
+    "removeMessage": "The stored credentials are deleted and conversations that use this connection lose access. You can add it again later.",
+    "description": "Description",
+    "type": "Type",
+    "status": "Status",
+    "access": "Who can use it",
+    "sharedReadOnly": "Shared with you. You can use it in chats and tasks, but you can't see its connection details or change it."
   },
   "connectorPicker": {
     "category": {
@@ -786,5 +787,21 @@
       "failed": "Couldn't finish the sign-in. Connect again from Cowork.",
       "close": "Close window"
     }
+  },
+  "datasourceShare": {
+    "share": "Share",
+    "title": "Share {name}",
+    "whoCanUse": "Who can use {name}",
+    "reviewTitle": "Check what they'll see",
+    "nameLabel": "Name",
+    "descriptionLabel": "Description",
+    "descriptionPlaceholder": "What's in it, and what it's for",
+    "whatTheySee": "They'll see the name, description and database type. They won't see the host, username or password.",
+    "back": "Back",
+    "cancel": "Cancel",
+    "next": "Next",
+    "save": "Save",
+    "stopOnly": "You can no longer share connections, but you can stop sharing this one. Only you will be able to use it.",
+    "stopSharing": "Stop sharing"
   }
 }

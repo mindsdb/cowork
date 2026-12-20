@@ -103,6 +103,8 @@ vi.mock('./components/artifact', () => ({
 vi.mock('../platform/host');
 
 vi.mock('./lib/analytics', () => ({
+  trackViewOpened: vi.fn(), trackProjectCreated: vi.fn(), trackTaskOpened: vi.fn(), trackScheduleCreated: vi.fn(),
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   trackDataSourceConnected: vi.fn(),
   trackArtifactBuilt: vi.fn(),
   trackAgentSessionStarted: vi.fn(),
@@ -112,6 +114,7 @@ vi.mock('./lib/analytics', () => ({
   trackFirstQuery: vi.fn(),
   classifyFirstResponse: vi.fn(() => ({})),
   fireFirstResponse: vi.fn(),
+  trackContinueShown: vi.fn(),
   trackTurnFailed: vi.fn(),
   trackAddonAdded: vi.fn(),
   trackAddonQueued: vi.fn(),
@@ -141,6 +144,7 @@ import {
   clearForm as clearDataVaultForm,
   getForm as getDataVaultForm,
 } from './components/datavault/formStore';
+import { FINISHED_SEEN_KEY } from './lib/finishedTasks';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { MINDSHUB_AIR_MODEL_ID } from './lib/modelCatalog';
 
@@ -773,6 +777,55 @@ describe('a superseded stream\'s late abort', () => {
     expect(spies.submitAnswer).toHaveBeenCalledWith('conv-a', 'ask:2', {
       text: 'this is the answer',
     });
+  });
+});
+
+describe('finished tasks on Home', () => {
+  const goHome = (user) => user.click(screen.getByRole('button', { name: /new task/i }));
+
+  it.each(['Home', 'chat'])('marks a new answer seen only in chat (viewing %s)', async (view) => {
+    const user = userEvent.setup();
+    await openTask(user);
+    const { opts } = await startFromHome(user, 'Budget', 'budget');
+    if (view === 'Home') await goHome(user);
+    await emit({ type: 'response.completed', response: { id: 'resp' } });
+    await act(async () => { opts.onDone('budget'); });
+    if (view === 'chat') {
+      await goHome(user);
+      expect(screen.queryByTestId('home-finished-task')).toBeNull();
+    } else {
+      expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Budget answer');
+    }
+  });
+
+  it('keeps the answer unread behind Settings', async () => {
+    const user = userEvent.setup();
+    await openTask(user);
+    const { opts } = await startFromHome(user, 'Plan', 'plan');
+    await user.click(screen.getByRole('button', { name: /^(Open )?Settings$/ }));
+    await screen.findByRole('dialog', { name: 'Settings' });
+    const seen = () => JSON.parse(localStorage.getItem(FINISHED_SEEN_KEY)).seen.plan;
+    const before = seen();
+    expect(before).toBeTruthy();
+    await act(async () => { opts.onDone('plan'); });
+    expect(seen()).toBe(before);
+  });
+
+  it.each(['first read', 'retry'])('lists an answer recovered after leaving (%s)', async (phase) => {
+    const user = userEvent.setup();
+    spies.fetchSessionResult.mockResolvedValueOnce({ status: 'ok', task: { id: 'conv-a', messages: [] } });
+    await send(user, await openTask(user), 'Budget');
+    const { opts } = await waitForStream();
+    const question = { role: 'user', id: 'q', content: 'Budget' };
+    if (phase === 'retry') spies.fetchSession.mockResolvedValueOnce({ messages: [question] });
+    let resolveRead;
+    spies.fetchSession.mockImplementationOnce(() => new Promise((resolve) => { resolveRead = resolve; }));
+    await act(async () => { opts.onError('Connection lost', { code: 'stream_error', user_message_id: 'q' }); });
+    await goHome(user);
+    if (phase === 'retry') await act(async () => { window.dispatchEvent(new Event('online')); });
+    await waitFor(() => expect(resolveRead).toBeDefined());
+    await act(async () => { resolveRead({ messages: [question, { role: 'assistant', content: 'Recovered', _turnComplete: true }] }); });
+    expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Recovered');
   });
 });
 
@@ -2706,6 +2759,20 @@ describe('attachment send that would strand at "Queued"', () => {
     expect(spies.streamMessage.mock.calls[0][0]).toBe('conv-np');
     // The staged file was consumed by the send, not left stranded.
     await waitFor(() => expect(screen.queryByText('shot.png')).toBeNull());
+  });
+
+  it('keeps the previous answer off Home if an upload fails before sending', async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    let fail;
+    uploadAttachments.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    await attach(user);
+    await send(user, composer, 'Read this');
+    await waitFor(() => expect(fail).toBeDefined());
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    await act(async () => { fail(new Error('Upload failed')); });
+    await screen.findByText(/upload failed/i);
+    expect(screen.queryByTestId('home-finished-task')).toBeNull();
   });
 
   it('surfaces a toast when the attachment upload fails, instead of failing silently', async () => {

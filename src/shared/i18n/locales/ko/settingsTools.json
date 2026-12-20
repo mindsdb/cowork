@@ -209,6 +209,7 @@
     "jev": "Jev",
     "modelLabel": "모델:",
     "subtitle": "에이전트에서 라우팅하고 동작을 결정하는 데 사용됩니다.",
+    "notSaved": "결정 모델을 저장하지 못했습니다({error}). 다시 시도하세요.",
     "showMore": "더 보기",
     "showLess": "간략히 보기"
   }

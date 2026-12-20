@@ -40,6 +40,7 @@ export const pauseSchedule = vi.fn(async () => ({}));
 export const resumeSchedule = vi.fn(async () => ({}));
 export const runScheduleNow = vi.fn(async () => ({}));
 export const renameConversation = vi.fn(async () => ({}));
+export const fetchConversationTitle = vi.fn(async () => '');
 export const deleteConversation = vi.fn(async () => ({}));
 export const deleteConversationTurn = vi.fn(async () => ({}));
 export const moveConversation = vi.fn(async () => ({}));
@@ -53,6 +54,8 @@ export const fetchArtifactsStrict = vi.fn(async () => []);
 export const fetchOlderMessages = vi.fn(async () => ({ messages: [] }));
 export const fetchComparisons = vi.fn(async () => ({ comparisons: [], hasMore: false }));
 export const listDatasourceConnections = vi.fn(async () => []);
+export const listSharedDatasourceConnections = vi.fn(async () => ({ sharedWithYou: [], sharing: null }));
+export const shareDatasourceConnection = vi.fn(async () => ({}));
 
 export const deleteArtifact = vi.fn(real.deleteArtifact);
 export const embedBrowser = vi.fn(real.embedBrowser);
