@@ -851,6 +851,13 @@ export function createComputerNav(deps: NavDeps) {
     const shown = await shownTab(front.app);
     return { app: front.app, window: front.title || '', ...(shown ? { tab: shown } : {}) };
   }
+  /* Where the person is, noted before an app opens over it (open_app, whoever asked):
+     "go back" after the operator's open_app knew nowhere (ENG-5770 overnight, S7). */
+  async function notePlace(): Promise<void> {
+    if (!deps.supported() || !deps.focus) return;
+    const computer = deps.computer();
+    if (computer) deps.focus.note(await placeNow(computer));
+  }
   async function shownTab(app: string): Promise<{ title: string; url: string } | null> {
     if (!deps.tabs || !deps.tabs.handles(app) || !deps.tabs.allowed(app)) return null;
     const answer = await Promise.race([deps.tabs.list(app), new Promise<null>((r) => { setTimeout(() => r(null), 600); })]).catch(() => null);
@@ -1001,7 +1008,7 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
-  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs };
+  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace };
 }
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */

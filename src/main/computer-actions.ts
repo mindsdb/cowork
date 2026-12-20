@@ -44,6 +44,8 @@ export interface ComputerDeps {
   ownNames?: string[];
   // The cached installed apps (createAppCatalog); without it, the OS lists them each time.
   catalog?: { list: () => Promise<InstalledApp[]> };
+  // Notes where the person is before an app opens over it, for "go back" (computer-nav's focus history).
+  beforeOpen?: () => unknown;
 }
 
 // What a person calls this app, besides its own names.
@@ -248,6 +250,9 @@ export async function openApp(name: unknown, deps: ComputerDeps): Promise<string
   if ('ambiguous' in match) {
     return `More than one app matches ${asked}: ${match.ambiguous.slice(0, 5).map((a) => a.name).join(', ')}. Ask the person which one.`;
   }
+  try {
+    await deps.beforeOpen?.();
+  } catch { /* "go back" only loses this place */ }
   try {
     await platform.launchApp(match.app);
   } catch {

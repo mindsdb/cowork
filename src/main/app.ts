@@ -2024,10 +2024,12 @@ function setupIPC() {
     appName: app.getName(),
     // In a dev run the process is Electron: that name means this app too.
     ownNames: [app.getName(), ...(app.isPackaged ? [] : ['Electron'])],
+    // "Go back" knows where the person was before any app opened.
+    beforeOpen: () => computerNav.notePlace(),
   });
   registerComputerActions(ipcMain, () => mainWindow, computerActionDeps);
   // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
-  registerComputerNav(ipcMain, IPC.COMPUTER_NAV, () => mainWindow, createComputerNav({
+  const computerNav = createComputerNav({
     supported: () => computerControl.supported(),
     // The helper's observe and act, in process (computer-bridge.ts), while Computer control is on.
     computer: () => computerControl.voiceAccess(),
@@ -2095,7 +2097,8 @@ function setupIPC() {
       return active.kind === 'signed-in' ? active.accountId : active.kind;
     },
     now: () => Date.now(),
-  }));
+  });
+  registerComputerNav(ipcMain, IPC.COMPUTER_NAV, () => mainWindow, computerNav);
 }
 
 // One-time purge of the on-disk HTTP cache, gated by app version. Older builds

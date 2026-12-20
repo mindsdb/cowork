@@ -603,6 +603,14 @@ describe('"the browser", the app in front, and what tasks did lately (ENG-5770 o
     expect(await nav.focusBack()).toEqual({ error: "I don't know where you were before." });
   });
 
+  it('notes the place before an app opens outside bring_to_front, so go back works after the operator\'s open_app (ENG-5770 overnight)', async () => {
+    const focus = createFocusHistory();
+    const { deps, ops } = navDeps({ apps: { list }, focus });
+    ops.windows.mockImplementation(async () => ({ frontmost: { app: 'Google Chrome', pid: 20, own: false }, pointer: null, windows: [win(20, 'Google Chrome', 'Docs', 0)] }));
+    await createComputerNav(deps).notePlace();
+    expect(focus.all()).toEqual([{ app: 'Google Chrome', window: 'Docs' }]);
+  });
+
   it('notes a place only on a switch, never on a read; tabs listed once; a running task takes the place without a switch', async () => {
     const focus = createFocusHistory();
     let front = 'Google Chrome';

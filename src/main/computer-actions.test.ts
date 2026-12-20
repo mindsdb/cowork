@@ -87,6 +87,16 @@ describe('openApp', () => {
     expect(d.execFile).toHaveBeenCalledWith('open', ['-a', '/Applications/zoom.us.app'], expect.any(Object));
   });
 
+  it('notes where the person is before an app opens over it, and still opens when that fails (go back, ENG-5770 overnight)', async () => {
+    const order: string[] = [];
+    const d = deps({ beforeOpen: async () => { order.push('noted'); }, execFile: vi.fn(async () => { order.push('opened'); return { stdout: '', stderr: '' }; }) });
+    await expect(openApp('Zoom', d)).resolves.toBe('Opened Zoom.');
+    // The last execFile is the open (the ones before it read the installed apps).
+    expect(order.slice(-2)).toEqual(['noted', 'opened']);
+    const failing = deps({ beforeOpen: () => { throw new Error('no helper'); } });
+    await expect(openApp('Zoom', failing)).resolves.toBe('Opened Zoom.');
+  });
+
   it('finds apps in ~/Applications and /System/Applications', async () => {
     const d = deps();
     await expect(openApp('linear', d)).resolves.toBe('Opened Linear.');
