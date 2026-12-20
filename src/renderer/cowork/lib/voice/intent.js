@@ -340,7 +340,7 @@ async function applyIntent(call, said, task, { decide, endCall, log, findApp, ba
         if (!set || !isActive(task)) return false;
         const text = String(set.arguments.text || args.text || '').trim();
         if (!text) return false;
-        task.setObjective({ text, inputs: parseInputs(set.arguments.inputs), heard: true });
+        task.setObjective({ text, inputs: parseInputs(set.arguments.inputs), heard: true, reread: true });
         // The new objective names another app ("Open the Terminal app."): the task moves there before its next step.
         await moveToApp(task, text, { findApp, log });
         return true;

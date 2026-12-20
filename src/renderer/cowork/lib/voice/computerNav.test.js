@@ -995,6 +995,32 @@ describe('look, then act (ENG-5770 owner retest)', () => {
     expect(record.mock.calls[0][0]).toMatchObject({ app: 'Google Chrome', objective: { inputs: ['name', 'email', 'company'] }, chosen: { name: 'type' } });
   });
 
+  it('reads again after the person rewrites the objective: "use the work email instead" types a value the first read had no reason to find (overnight S4)', async () => {
+    const { nav, openApp, typed } = desk();
+    const extract = vi.fn(async ({ goal }) => (/work email/.test(goal)
+      ? { found: { work_email: 'ada@work.example' }, missing: [], note: '' }
+      : { found: { personal_email: 'ada@example.com' }, missing: [], note: '' }));
+    const t = createTaskState({ text: 'fill the form in Chrome with the personal email from the terminal', app: 'Chrome', readFirst: { app: 'Terminal', what: '' } });
+    const steps = [step('type', { target: 'c2', input: 'personal_email' }), step('type', { target: 'c2', input: 'work_email' }), call('done')];
+    const decide = vi.fn(async ({ purpose }) => {
+      if (purpose !== 'voice_step') return none();
+      const next = steps.shift() ?? none();
+      // Said while the first step is decided: the router's rewrite (intent.js) lands.
+      if (steps.length === 2) t.setObjective({ text: 'fill the form in Chrome with the work email from the terminal', heard: true, reread: true });
+      return next;
+    });
+    const end = await runComputerTask(t, { nav, decide, openApp, resolveApp, extract, frames: false, wait: async () => {} });
+    expect(extract).toHaveBeenCalledTimes(2);
+    expect(extract.mock.calls[1][0].goal).toMatch(/work email/);
+    expect(typed[2]).toBe('ada@work.example');
+    expect(end.status).toBe('done');
+    // Two reads: the first, and the one after the rewrite.
+    const terminalReads = nav.mock.calls.filter(([op, a]) => op === 'observe' && a.app === 'com.apple.Terminal');
+    expect(terminalReads).toHaveLength(2);
+    // Only the first read clears a stop from before it.
+    expect(terminalReads.map(([, a]) => Boolean(a.fresh))).toEqual([true, false]);
+  });
+
   it("asks the person one short question for a value it didn't find, and types their answer", async () => {
     const { nav, openApp, typed } = desk({ pill: { approved: true, reason: 'approve', shown: true } });
     const extract = vi.fn(async () => ({ found: { name: 'Ada Lovelace' }, missing: ['email'], note: '' }));

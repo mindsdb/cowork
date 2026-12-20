@@ -104,7 +104,7 @@ export function createTaskState({ text, inputs = {}, app = '', readFirst = null,
       return update((s) => ({ steps: [...s.steps, { n: s.steps.length + 1, ...step }] }));
     },
     /** A new version of the objective (its words, inputs, or app): the executor takes it at its next step. */
-    setObjective({ text, inputs, app, append = false, heard = false }) {
+    setObjective({ text, inputs, app, append = false, heard = false, reread = false }) {
       const helped = state.status === 'waiting_help';
       const next = update((s) => ({
         heard,
@@ -114,6 +114,8 @@ export function createTaskState({ text, inputs = {}, app = '', readFirst = null,
           text: append ? `${s.objective.text} ${String(text || '').trim()}`.trim() : String(text || '').trim() || s.objective.text,
           inputs: inputs ? { ...s.objective.inputs, ...inputs } : s.objective.inputs,
           ...(app ? { app: String(app) } : {}),
+          // A rewrite the person asked for: a task that read its values first reads again (computerNav).
+          ...(reread ? { reread: s.objective.version + 1 } : {}),
           version: s.objective.version + 1,
         },
       }));

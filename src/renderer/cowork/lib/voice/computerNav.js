@@ -441,11 +441,12 @@ export async function runComputerTask(task, {
   /* Look, then act: reads `read_first.app` with no act, has /voice/extract
      find the values the goal needs (its inputs from then on), and asks the
      person for what it didn't find. Resolves true to go on to the act. */
-  async function readFirst({ app: from, what }) {
+  async function readFirst({ app: from, what }, { again = false } = {}) {
     const named = await targetOf(from);
     if (named.missing) { task.finish('failed', named.missing); return false; }
     task.update({ doing: { action: 'read_from', target: named.name } });
-    let read = await readApp({ app: named.target, text: true, fresh: true });
+    // The task's first read clears a stop from before it; a read again after a rewrite never does.
+    let read = await readApp({ app: named.target, text: true, ...(again ? {} : { fresh: true }) });
     if (halted()) return false;
     // Nothing to read: its window may be on another Space or full screen, which
     // Accessibility can't see from behind (owner retest: Terminal read as no
@@ -572,6 +573,8 @@ export async function runComputerTask(task, {
 
   const first = task.get().objective.read_first;
   if (first?.app && !(await readFirst(first))) return task.get();
+  // The objective version the values were read for: a rewrite after it ("use the work email instead") reads again.
+  let readFor = task.get().objective.version;
   // The app the last step worked in: a new one (the person moved the task, or the act after a read) is brought to the front.
   let workedIn = first?.app ? String(first.app) : null;
   // voice_step's `apps`: null until read for this task, and after a switch.
@@ -593,6 +596,15 @@ export async function runComputerTask(task, {
         task.update((s) => ({ objective: { ...s.objective, app: shown } }));
         workedIn = shown;
       }
+    }
+    // The person rewrote the objective: what it types may be a value the first read wasn't asked for (overnight S4).
+    if (first?.app && (task.get().objective.reread || 0) > readFor) {
+      readFor = task.get().objective.version;
+      log?.({ step: i + 1, reread: String(first.app) });
+      if (!(await readFirst(first, { again: true }))) return task.get();
+      // The act's app comes back to the front after the read, as after the first one.
+      workedIn = String(first.app);
+      stepApps = null;
     }
     const { objective } = task.get();
     const asked = objective.app || '';
