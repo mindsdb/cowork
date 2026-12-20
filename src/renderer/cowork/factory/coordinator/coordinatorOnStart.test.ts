@@ -122,6 +122,26 @@ describe('useCoordinatorOnStart', () => {
     const { result } = renderHook(() => useCoordinatorOnStart(PROJECT));
     await waitFor(() => expect(result.current.read).toMatchObject({ step: null, coordinator: null }));
   });
+
+  /* A coordinator's exit reaches the window before the sidecar records it,
+     so the caller's rest revision, from the sidecar's snapshot, reads again
+     once it has; the last answer stays until the new one comes. */
+  it('reads again when the rest revision changes, keeping the last answer meanwhile', async () => {
+    const running = { ...session, state: 'working' as const };
+    const coordinator = (row: FactoryCoordinatorSession) => ({ project_id: PROJECT, name: 'coord-alpha', coordinator: row, replies: [], started: [] });
+    vi.mocked(readCoordinator).mockResolvedValue(coordinator(running));
+    host.agents.mockResolvedValue([{ sessionId: session.session_id, running: true }]);
+    const { result, rerender } = renderHook(({ rest }) => useCoordinatorOnStart(PROJECT, rest), { initialProps: { rest: `${session.session_id}:false` } });
+    await waitFor(() => expect(result.current.read).toMatchObject({ step: null, coordinator: running }));
+    let answer!: (value: ReturnType<typeof coordinator>) => void;
+    vi.mocked(readCoordinator).mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    host.agents.mockResolvedValue([]);
+    rerender({ rest: `${session.session_id}:true` });
+    await waitFor(() => expect(readCoordinator).toHaveBeenCalledTimes(2));
+    expect(result.current.read).toMatchObject({ step: null, coordinator: running });
+    answer(coordinator(session));
+    await waitFor(() => expect(result.current.read).toMatchObject({ step: { kind: 'resume', session } }));
+  });
 });
 
 describe('sameCoordinatorStep', () => {

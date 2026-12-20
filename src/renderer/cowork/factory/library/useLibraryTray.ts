@@ -43,7 +43,7 @@ import { coordinatorOf } from '../agents/agentsModel';
 import { bringCoordinatorForSend, replaceHoldsSends, useCoordinatorOnStart, type SendBring } from '../coordinator/coordinatorOnStart';
 import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import { useStartCatalog } from '../start/startCatalog';
-import type { InboxSnapshot } from '../inbox/inboxModel';
+import { INACTIVE_SESSION_STATES, type InboxSnapshot } from '../inbox/inboxModel';
 import type { useAgentResume } from '../resume/AgentResume';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { ReaderTray } from './trayReader';
@@ -664,10 +664,15 @@ export function useLibraryTray({
      it. The read is the Start box's, in a shell that runs Claude Code tabs;
      elsewhere a project with no coordinator keeps Send off. A page the
      workspace keeps mounted while another shows reads nothing, and reads
-     again once it shows. */
+     again once it shows. It reads again, too, when the snapshot's
+     coordinator comes to rest or leaves it, so a coordinator that stops or
+     fails while the page shows brings the notice and the queued send's
+     Resume without a focus. */
   const catalog = useStartCatalog();
   const shown = useContext(WorkspaceViewShownContext);
-  const coordinatorOnStart = useCoordinatorOnStart(shown ? projectId : null);
+  const coordinatorRest = projectCoordinator
+    ? `${projectCoordinator.session_id}:${projectCoordinator.state !== null && INACTIVE_SESSION_STATES.has(projectCoordinator.state)}` : null;
+  const coordinatorOnStart = useCoordinatorOnStart(shown ? projectId : null, coordinatorRest);
   const coordinatorReplacing = replaceHoldsSends(coordinatorOnStart.read?.lifecycle);
   const coordinatorOff = !coordinatorReplacing && (coordinatorOnStart.read?.step ?? null) !== null;
   const startsCoordinator = to === 'coordinator' && coordinatorOff;

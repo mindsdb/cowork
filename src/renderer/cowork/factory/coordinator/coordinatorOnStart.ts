@@ -457,11 +457,13 @@ interface OnStartRead extends CoordinatorRead {
    project, again on `reload`, when the window takes focus, and when one of
    this app's agent tabs opens or relaunches, as the panel's start does. A
    tab's exit reaches the window before its receipt reaches the sidecar, so an
-   exit reads again only at the next focus or click (`confirm`). Only a shell
+   exit reads again at the next focus or click (`confirm`), or when the
+   caller's `restRevision` changes: a value from the sidecar's own snapshot,
+   which moves only once the sidecar recorded the exit. Only a shell
    that runs Claude Code tabs starts one, since the coordinator starts on
    Claude Code. A failed read reads as no coordinator:
    Start then starts Start work at once. */
-export function useCoordinatorOnStart(projectId: string | null): CoordinatorOnStart {
+export function useCoordinatorOnStart(projectId: string | null, restRevision?: string | null): CoordinatorOnStart {
   const [attempt, setAttempt] = useState(0);
   /* A read again that keeps the last answer until its own comes, as on focus. */
   const [refresh, setRefresh] = useState(0);
@@ -478,7 +480,7 @@ export function useCoordinatorOnStart(projectId: string | null): CoordinatorOnSt
       if (!signal.aborted) setRead({ key, ...answer });
     })();
     return () => controller.abort();
-  }, [projectId, hosted, key, refresh]);
+  }, [projectId, hosted, key, refresh, restRevision]);
 
   const reload = useCallback(() => setAttempt(value => value + 1), []);
   const confirm = useCallback(async (shown: CoordinatorStep | null, signal: AbortSignal): Promise<CoordinatorRead | null> => {

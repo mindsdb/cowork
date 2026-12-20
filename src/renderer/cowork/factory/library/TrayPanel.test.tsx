@@ -44,11 +44,14 @@ const coordinatorBring = vi.hoisted(() => ({
   reload: vi.fn(),
   /* The project each render asked the read for: null reads nothing. */
   projects: [] as (string | null)[],
+  /* The rest revision each render passed: a change reads again. */
+  rests: [] as (string | null | undefined)[],
 }));
 vi.mock('../coordinator/coordinatorOnStart', async importOriginal => ({
   ...await importOriginal<typeof import('../coordinator/coordinatorOnStart')>(),
-  useCoordinatorOnStart: (projectId: string | null) => {
+  useCoordinatorOnStart: (projectId: string | null, rest?: string | null) => {
     coordinatorBring.projects.push(projectId);
+    coordinatorBring.rests.push(rest);
     return { read: projectId === null ? null : coordinatorBring.read, reload: coordinatorBring.reload, confirm: vi.fn() };
   },
   bringCoordinatorForSend: coordinatorBring.bring,
@@ -520,6 +523,7 @@ function later<T = void>(): { promise: Promise<T>; settle: (value: T) => void } 
 beforeEach(() => {
   coordinatorBring.read = null;
   coordinatorBring.projects = [];
+  coordinatorBring.rests = [];
   coordinatorBring.bring.mockReset().mockResolvedValue('ready');
   requestResume.mockReset().mockResolvedValue(true);
   traySend.mockReset();
@@ -1531,6 +1535,22 @@ describe('the page’s writer', () => {
   describe('a send to a coordinator that isn’t running', () => {
     const WRITERLESS = { ...SUMMARY, writer_session_id: null, writer_flow_agent: null };
     const NOTICE = 'The Auth project’s coordinator isn’t running. Send starts it, and your notes go to it once it’s ready.';
+
+    /* The coordinator's exit reaches the window before the sidecar records
+       it; the snapshot moves once the sidecar has, and the read follows it. */
+    it('reads the coordinator again when the snapshot shows it come to rest, and not on its working turns', async () => {
+      const inbox = snapshot('working', 'full', 'claude_code', null, 'coordinator');
+      const coordinator = { ...inbox.sessions[0], session_id: 'coord-auth', name: 'coord-auth', work_item_id: null };
+      sidecar({ notes: [RUNS], writer: null });
+      const view = await show({ summary: WRITERLESS, inbox: { ...inbox, sessions: [coordinator] } });
+      expect(coordinatorBring.rests.at(-1)).toBe('coord-auth:false');
+      view.again({ inbox: { ...inbox, sessions: [{ ...coordinator, state: 'idle', group: GROUPS.idle }] } });
+      await settle();
+      expect(coordinatorBring.rests.at(-1)).toBe('coord-auth:false');
+      view.again({ inbox: { ...inbox, sessions: [{ ...coordinator, state: 'failed', group: GROUPS.failed }] } });
+      await settle();
+      expect(coordinatorBring.rests.at(-1)).toBe('coord-auth:true');
+    });
 
     it('says so under the head, and its primary Send starts the coordinator, then sends once', async () => {
       coordinatorBring.read = { step: { kind: 'start' }, coordinator: null };
