@@ -21,6 +21,7 @@ import {
 import type { PageSnapshot } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
 import { runningApps } from './computer-screen';
+import { createFocusHistory } from './computer-nav';
 import WINDOWS_SAMPLE from './__fixtures__/computer-contract/windows.json';
 import type { ComputerOps } from './computer-bridge';
 import { readFileSync } from 'fs';
@@ -577,6 +578,29 @@ describe('"the browser", the app in front, and what tasks did lately (ENG-5770 o
 
   it('reads the contract sample of windows (v1.7): running apps from other Spaces, in order', () => {
     expect(runningApps(WINDOWS_SAMPLE as never)).toEqual(['Terminal', 'Google Chrome', 'Slack', 'Notes']);
+  });
+
+  it('goes back to where the person was: the app before, then its tab; asked again, back again (focus history)', async () => {
+    const focus = createFocusHistory();
+    let front = 'Google Chrome';
+    const openApp = vi.fn(async (name: string) => { front = name; return `Opened ${name}.`; });
+    const tabs = { handles: (a: string) => a === 'Google Chrome', allowed: () => true,
+      list: vi.fn(async () => ({ tabs: [{ window: 1, tab: 1, title: 'Docs', url: 'https://docs.example', active: false }, { window: 1, tab: 2, title: 'GitHub', url: 'https://github.example', active: true }] })),
+      switchTo: vi.fn(async () => ({ ok: true as const })) };
+    const { deps, ops } = navDeps({ apps: { list }, openApp, focus, tabs });
+    ops.windows.mockImplementation(async () => ({ frontmost: { app: front, pid: 20, own: false }, pointer: null, windows: [win(20, front, 'w', 0)] }));
+    const nav = createComputerNav(deps);
+    // From Chrome (on GitHub) to Terminal: Chrome and its tab are remembered.
+    await nav.bringToFront('Terminal', { settleMs: 20, pollMs: 1 });
+    expect(focus.all()).toEqual([{ app: 'Google Chrome', window: 'w', tab: { title: 'GitHub', url: 'https://github.example' } }]);
+    // The person moved to Docs meanwhile, then asks to go back: Chrome comes up on GitHub again.
+    tabs.list.mockResolvedValueOnce({ tabs: [{ window: 1, tab: 1, title: 'Docs', url: 'https://docs.example', active: true }, { window: 1, tab: 2, title: 'GitHub', url: 'https://github.example', active: false }] });
+    expect(await nav.focusBack()).toMatchObject({ app: 'Google Chrome', tab: 'GitHub' });
+    expect(tabs.switchTo).toHaveBeenCalledWith('Google Chrome', 1, 2);
+    // Terminal was noted on the way: back again goes there.
+    expect(await nav.focusBack()).toMatchObject({ app: 'Terminal' });
+    focus.clear();
+    expect(await nav.focusBack()).toEqual({ error: "I don't know where you were before." });
   });
 
   it('lists apps running on other Spaces before the installed ones (the helper\'s running, v1.7)', async () => {

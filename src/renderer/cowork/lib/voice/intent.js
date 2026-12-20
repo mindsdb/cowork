@@ -210,7 +210,7 @@ export const isActive = (task) => !!task && !FINISHED.has(task.get().status);
  * the threshold). A rewrite is applied when it comes back, without holding
  * this up; `rewritten` resolves when it has.
  */
-export async function routeIntent({ utterance, recent = [], task }, { decide, endCall = null, log = null, findApp = null }) {
+export async function routeIntent({ utterance, recent = [], task }, { decide, endCall = null, log = null, findApp = null, apps = null, back = null }) {
   const said = String(utterance || '').trim();
   if (!said || !isActive(task)) return { tool: null };
   // "Go to the web browser", "no, not in Chrome, my terminal": the task moves to that app, and goes on
@@ -237,6 +237,13 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
       log?.({ intent: 'help_ignored', local: true });
       return { tool: null };
     }
+    // A change of goal, a stop or a move said while it waits is that, never help (ENG-5770 overnight: amendments
+    // joined the objective as "the person's help"). The router decides, unless a value was asked for.
+    if (!task.wants?.()) {
+      const verdict = await intentOf(said, recent, task, { decide, apps, log });
+      if (verdict && TAKES_OVER_HELP.has(verdict.name)) return applyIntent(verdict, said, task, { decide, endCall, log, findApp, back });
+      if (!isActive(task) || task.get().status !== 'waiting_help') return { tool: null };
+    }
     // The objective said again is no answer: it is never joined to itself.
     if (!task.answerHelp(help, { heard: true })) {
       log?.({ intent: 'help_ignored', local: true });
@@ -254,21 +261,37 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
       return { tool: 'confirm', p: 1, rewritten: null };
     }
   }
-  // As voice_tools.intent_state shapes it.
+  const call = await intentOf(said, recent, task, { decide, apps, log });
+  if (!call) return { tool: null };
+  return applyIntent(call, said, task, { decide, endCall, log, findApp, back });
+}
+
+// Verdicts that take over from help while a task waits on the person.
+const TAKES_OVER_HELP = new Set(['new_objective', 'update_objective', 'stop_task', 'switch_to', 'end_call']);
+
+/* The intent router's one verdict on an utterance (POST /decide, voice_intent): its call, or null. */
+async function intentOf(said, recent, task, { decide, apps, log }) {
+  const running = apps ? await Promise.resolve(apps()).catch(() => []) : [];
+  // As voice_tools.intent_state shapes it; `apps` (running, front first) offers switch_to (cowork-server #1449).
   const state = {
     utterance: said.slice(0, 500),
     recent_utterances: recent.slice(-RECENT_UTTERANCES).map((u) => String(u).slice(0, 500)),
     task: JSON.stringify(compactState(task.get())).slice(0, 8000),
+    ...(running?.length ? { apps: running.slice(0, 40) } : {}),
   };
   let answer;
   try {
     answer = await decide({ state, purpose: 'voice_intent' });
   } catch {
-    return { tool: null };
+    return null;
   }
   const call = answer?.tool_calls?.[0];
   log?.({ intent: call?.name || 'none', p: call?.p, ms: answer?.ms, model: answer?.model });
-  if (!call) return { tool: null };
+  return call || null;
+}
+
+/* What a verdict does to the task. Resolves {tool, p, rewritten}. */
+async function applyIntent(call, said, task, { decide, endCall, log, findApp, back }) {
   const args = call.arguments || {};
   let rewritten = null;
   switch (call.name) {
@@ -311,6 +334,18 @@ export async function routeIntent({ utterance, recent = [], task }, { decide, en
     case 'stop_task':
       task.stop(undefined, { heard: true });
       break;
+    case 'switch_to': {
+      // "Go back to what I had before" (back): main's focus history; else the app they named.
+      let name = '';
+      if (args.back === true || args.back === 'yes') name = String((await Promise.resolve(back?.()).catch(() => null))?.name || '');
+      else if (findApp && String(args.app || '').trim()) name = String((await Promise.resolve(findApp(BROWSER_WORDS.test(String(args.app).trim()) ? { browser: true } : { name: String(args.app).trim() })).catch(() => null))?.name || '');
+      if (!name || !isActive(task)) return { tool: null };
+      if (name.toLowerCase() !== String(task.get().objective.app || '').toLowerCase()) task.setObjective({ text: '', app: name, heard: true });
+      else task.update({ heard: true });
+      // Waiting on the person: a move is an answer, and it goes on there.
+      if (task.get().status === 'waiting_help') task.answerHelp?.(`Go on in ${name}.`, { heard: true });
+      break;
+    }
     case 'confirm':
       // Not a plain yes or no (confirmAnswer above): the question stays.
       break;

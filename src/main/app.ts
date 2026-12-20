@@ -21,7 +21,7 @@ import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journ
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { createAppCatalog, openApp as openComputerApp, registerComputerActions } from './computer-actions';
 import { createAskBeforeStore } from './computer-ask-before';
-import { createComputerNav, registerComputerNav } from './computer-nav';
+import { createComputerNav, createFocusHistory, registerComputerNav } from './computer-nav';
 import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -937,9 +937,12 @@ const SIGN_OUT_FLUSH_SIGN_IN_WAIT_MS = 30_000;
 // step by step.
 // What the voice call's computer tasks did lately, kept across calls in memory (ENG-5770); a sign-out forgets it.
 const computerResults = createResultStore();
+// Where the person was on screen, for "go back to what I had before" (ENG-5770); a sign-out forgets it too.
+const computerFocus = createFocusHistory();
 
 async function performMindsSignOut() {
   computerResults.clear();
+  computerFocus.clear();
   beginMindsCredentialSignOut();
   beginSignOutRouting();
   try {
@@ -2086,6 +2089,7 @@ function setupIPC() {
     defaultBrowser: () => { try { return app.getApplicationNameForProtocol('https://'); } catch { return ''; } },
     // A task finished on one call is known on the next, for the account signed in.
     results: computerResults,
+    focus: computerFocus,
     account: () => {
       const active = readActiveAccount(coworkHome());
       return active.kind === 'signed-in' ? active.accountId : active.kind;

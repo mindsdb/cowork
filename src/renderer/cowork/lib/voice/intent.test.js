@@ -125,7 +125,9 @@ describe('a stuck task asking where to go (ENG-5770)', () => {
     const helped = t.waitForHelp("I can't find New Meeting. Where should I click?");
     const decide = vi.fn();
     expect(await routeIntent({ utterance: "it's the orange button", task: t }, { decide })).toMatchObject({ tool: 'append_to_objective' });
-    expect(decide).not.toHaveBeenCalled();
+    // The router is asked first (a new goal or a stop would win); with no verdict it is help.
+    expect(decide).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'voice_intent' }));
+    decide.mockClear();
     expect(await helped).toBe(true);
     expect(t.get()).toMatchObject({ status: 'running', heard: true });
     expect(t.get().objective.text).toBe("start a meeting (The person's help: it's the orange button)");
@@ -204,7 +206,46 @@ describe("the person's help for a stuck task (owner retest)", () => {
     await routeIntent({ utterance: 'it is called mindshub daily stats', task: t }, { decide });
     expect(t.get().status).toBe('running');
     expect(t.get().objective.text).toBe("open the Daily Stats channel (The person's help: it is called mindshub daily stats)");
-    expect(decide).not.toHaveBeenCalled();
+    // Noise asks no model; the real words were weighed once.
+    expect(decide).toHaveBeenCalledTimes(1);
+  });
+
+  it('a new goal, a stop or a move said while it waits is that, never help (ENG-5770 overnight)', async () => {
+    const stuck = () => {
+      const t = createTaskState({ text: 'fill the contact form', app: 'Google Chrome' });
+      void t.waitForHelp('Can you point me to it?');
+      return t;
+    };
+    const t = stuck();
+    const decide = vi.fn()
+      .mockResolvedValueOnce(call('new_objective'))
+      .mockResolvedValueOnce(call('set_objective', { text: 'show the Chrome tabs' }));
+    const routed = await routeIntent({ utterance: 'actually forget that, show me my Chrome tabs', task: t }, { decide });
+    expect(routed.tool).toBe('new_objective');
+    await routed.rewritten;
+    expect(t.get().objective.text).toBe('show the Chrome tabs');
+    expect(t.get().objective.text).not.toMatch(/person's help/);
+    const t2 = stuck();
+    await routeIntent({ utterance: 'no wait, leave it for now', task: t2 }, { decide: vi.fn(async () => call('stop_task')) });
+    expect(t2.get().status).toBe('stopped');
+  });
+
+  it('switch_to: the apps go with the request; an app named moves the task, "back" takes the focus history (cowork-server #1449)', async () => {
+    const t = createTaskState({ text: 'fill the contact form', app: 'Google Chrome' });
+    const decide = vi.fn(async () => call('switch_to', { app: 'Terminal', back: false }));
+    const findApp = vi.fn(async (asked) => (asked.name === 'Terminal' ? { name: 'Terminal' } : null));
+    const apps = vi.fn(async () => ['Google Chrome', 'Terminal', 'Slack']);
+    expect(await routeIntent({ utterance: 'over to the terminal for a sec', task: t }, { decide, findApp, apps })).toMatchObject({ tool: 'switch_to' });
+    expect(decide.mock.calls[0][0].state.apps).toEqual(['Google Chrome', 'Terminal', 'Slack']);
+    expect(t.get().objective.app).toBe('Terminal');
+    const back = vi.fn(async () => ({ name: 'Slack' }));
+    await routeIntent({ utterance: 'go back to what I had before', task: t }, { decide: vi.fn(async () => call('switch_to', { app: 'Chrome', back: true })), findApp, apps, back });
+    expect(back).toHaveBeenCalled();
+    expect(t.get().objective.app).toBe('Slack');
+    // Without apps (an older main), nothing is sent for them.
+    const plain = vi.fn(async () => null);
+    await routeIntent({ utterance: 'over to the terminal for a sec', task: t }, { decide: plain, findApp });
+    expect(plain.mock.calls[0][0].state).not.toHaveProperty('apps');
   });
 });
 

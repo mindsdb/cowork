@@ -386,3 +386,21 @@ describe('read_first, whichever path chose the call (server #1449)', () => {
     decided.end();
   });
 });
+
+describe('go back to where the person was (ENG-5770 overnight)', () => {
+  it.each(['go back to what I had before', 'Take me back to where I was.', 'switch back to the previous app', 'go back to the window I had before'])('"%s" asks main for the last place, never this app', async (goal) => {
+    const nav = vi.fn(async (op) => (op === 'focus_back' ? { app: 'Google Chrome', window: 'GitHub', tab: 'GitHub' } : {}));
+    const showApp = vi.fn();
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), showApp });
+    expect(await tasks.operateNow({ goal })).toBe('Back in Google Chrome, on GitHub. Say only that, in a few words.');
+    expect(showApp).not.toHaveBeenCalled();
+  });
+
+  it('says so when there is nowhere to go back to; "go back" alone still means this app', async () => {
+    const nav = vi.fn(async () => ({ error: "I don't know where you were before." }));
+    const showApp = vi.fn(async () => 'Cowork is in front.');
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), showApp });
+    expect(await tasks.operateNow({ goal: 'go back to what I had before' })).toMatch(/^I don't know where they were before/);
+    expect(await tasks.operateNow({ goal: 'go back' })).toBe('Cowork is in front.');
+  });
+});

@@ -23,6 +23,8 @@ const OWN_APP = /^(?:the\s+|this\s+)?(?:mindshub\s+)?(?:cowork|mindshub|minds\s+
 export const isOwnApp = (app) => OWN_APP.test(String(app || '').trim().replace(/\.app$/i, ''));
 // A goal that is only to see this app: "open Cowork", "go back to the app", "show me what you did".
 const ABOUT_THIS_APP = /^(?:(?:open|show|switch\s+to|go\s+(?:back\s+)?to|bring\s+(?:up|back)|focus)\s+(?:me\s+)?(?:the\s+|this\s+)?(?:mindshub\s+)?(?:cowork|mindshub|anton|app)(?:\s+app)?|show\s+me(?:\s+what\s+you\s+(?:did|found|made))?|go\s+back(?:\s+to\s+the\s+app)?)[.!]?$/i;
+// Back to where the person was before: "go back to what I had before", "the previous app", "where I was".
+export const GO_BACK = /^(?:(?:ok(?:ay)?|now|and|please)[,\s]+)*(?:go|take\s+me|switch|get\s+me)\s+back\s+(?:to\s+)?(?:what\s+I\s+(?:had|was\s+(?:on|in|looking\s+at))(?:\s+(?:open\s+)?before)?|where\s+I\s+was|the\s+(?:previous|last|other)\s+(?:app|window|tab|one)|(?:the\s+)?(?:app|window)\s+(?:I\s+had\s+)?before)[.!]?$/i;
 // A goal whose point is another app on screen: when it is done, that app stays in front.
 const SHOWS_ANOTHER_APP = /^(?:open|show|start|join|call|go\s+to|switch\s+to|bring\s+up)\b/i;
 
@@ -186,6 +188,25 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     return name && same ? { name } : null;
   };
 
+  /* The running apps, front first (main's apps op, as voice_step has them):
+     voice_intent offers switch_to only with them. Read once a task, again after a move. */
+  let appsFor = null;
+  const runningApps = async () => {
+    const id = task?.get().id;
+    const app = task?.get().objective.app;
+    if (appsFor?.id === id && appsFor.app === app) return appsFor.apps;
+    const answer = await Promise.resolve(nav('apps', { running: true })).catch(() => null);
+    const apps = Array.isArray(answer?.apps) ? answer.apps.map(String).filter(Boolean).slice(0, 40) : [];
+    appsFor = { id, app, apps };
+    return apps;
+  };
+  /* "Go back to what I had before": main brings back the last place in its
+     focus history (app, then a browser's tab). The app's name, or null. */
+  const goBack = async () => {
+    const went = await Promise.resolve(nav('focus_back', {})).catch(() => null);
+    return went?.app ? { name: String(went.app), tab: went.tab || '' } : null;
+  };
+
   const release = () => {
     unsubscribe?.();
     narrator?.stop();
@@ -267,6 +288,10 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         return moveToApp(waiting, goal, { findApp, log }).then((moved) => (moved ? `Going on in ${moved.app}.` : answer()));
       }
       if (task && isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return 'Already going on with what they said; say nothing more.';
+      // "Go back to what I had before": the last place they were, by main's focus history; never this app.
+      if (GO_BACK.test(String(goal || '').trim())) {
+        return goBack().then((went) => (went ? `Back in ${went.name}${went.tab ? `, on ${went.tab}` : ''}. Say only that, in a few words.` : "I don't know where they were before; say so in a few words."));
+      }
       if (showApp && (isOwnApp(app) || ABOUT_THIS_APP.test(String(goal || '').trim()))) return Promise.resolve(showApp()).then((said) => String(said || 'Cowork is in front.'));
       // Look, then act: `read_first` {app, what}, an app to read for what it then types.
       return start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) });
@@ -286,7 +311,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       recent.push(said);
       if (recent.length > 8) recent.shift();
       if (!isActive(task)) return Promise.resolve({ tool: null });
-      const routed = routeIntent({ utterance: said, recent: before, task }, { decide, endCall, log, findApp });
+      const routed = routeIntent({ utterance: said, recent: before, task }, { decide, endCall, log, findApp, apps: runningApps, back: goBack });
       routings.push({ at: Date.now(), said, used: false, result: routed.catch(() => ({ tool: null })) });
       while (routings.length > 8) routings.shift();
       onRouted?.();

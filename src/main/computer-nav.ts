@@ -151,7 +151,43 @@ export interface NavDeps {
   /** What the call's computer tasks did lately, kept across calls (computer-results.ts), and whose they are. */
   results?: ResultStore | null;
   account?: () => string;
+  /** Where the person was, for "go back" (createFocusHistory): app memory only, a sign-out forgets it. */
+  focus?: FocusHistory | null;
 }
+
+/** A place the person was: the app, its front window's title, and a browser's shown tab. */
+export interface FocusPlace {
+  app: string;
+  window: string;
+  tab?: { title: string; url: string };
+}
+export const FOCUS_HISTORY_MAX = 10;
+
+/** The places the person was, newest last (ENG-5770 overnight: "go back to what I had before"). */
+export function createFocusHistory(most = FOCUS_HISTORY_MAX) {
+  let places: FocusPlace[] = [];
+  const same = (a: FocusPlace, b: FocusPlace) => a.app === b.app && a.window === b.window && (a.tab?.url || '') === (b.tab?.url || '');
+  return {
+    /** Where they are now: kept unless it is where they were last. */
+    note(place: FocusPlace | null): void {
+      if (!place?.app) return;
+      const top = places.at(-1);
+      if (top && same(top, place)) return;
+      places = [...places, place].slice(-most);
+    },
+    /** The last place that isn't `now`, taken off; null when there is none. */
+    back(now: FocusPlace | null): FocusPlace | null {
+      while (places.length) {
+        const place = places.pop() as FocusPlace;
+        if (!now || place.app !== now.app || (place.tab?.url || '') !== (now.tab?.url || '')) return place;
+      }
+      return null;
+    },
+    all: (): FocusPlace[] => places.map((p) => ({ ...p })),
+    clear(): void { places = []; },
+  };
+}
+export type FocusHistory = ReturnType<typeof createFocusHistory>;
 
 /** At most this many apps in voice_step's `apps` (running first). */
 export const STEP_APPS_MAX = 40;
@@ -683,6 +719,8 @@ export function createComputerNav(deps: NavDeps) {
       }
       const context = screenContext(app, elements.items.map(sendable));
       const tabs = await screenTabs(app);
+      // Where the person is, for "go back" (the front app they chose, its window and shown tab).
+      if (front && !front.own) deps.focus?.note({ app: front.app, window: front.title || '', ...(tabs?.active ? { tab: { title: tabs.active, url: '' } } : {}) });
       return { screen: { ...context, window_title: context.window_title || front?.title || '', ...around, ...(tabs ? { tabs } : {}) } };
     } catch {
       return front ? { screen: { app: front.app, window_title: front.title, focused: null, summary: [], ...around } } : { error: "I couldn't read the screen." };
@@ -799,6 +837,50 @@ export function createComputerNav(deps: NavDeps) {
     return 'error' in found ? { app: { name: pick, bundle: '' } } : found;
   }
 
+  /* Where the person is now, for the focus history: the front app that isn't
+     this one, its window's title, and a browser's shown tab when its tabs
+     were read this session (so reading asks for nothing). */
+  async function placeNow(computer: ComputerAccess): Promise<FocusPlace | null> {
+    const front = (await layoutOf(computer))?.layout.front;
+    if (!front || front.own || !front.app) return null;
+    const tabs = await screenTabs(front.app).catch(() => null);
+    const shown = tabs && deps.tabs ? await shownTab(front.app) : null;
+    return { app: front.app, window: front.title || '', ...(shown ? { tab: shown } : {}) };
+  }
+  async function shownTab(app: string): Promise<{ title: string; url: string } | null> {
+    if (!deps.tabs) return null;
+    const answer = await Promise.race([deps.tabs.list(app), new Promise<null>((r) => { setTimeout(() => r(null), 600); })]).catch(() => null);
+    const tab = answer && 'tabs' in answer ? answer.tabs.find((t) => t.window === 1 && t.active) : null;
+    return tab ? { title: tab.title, url: tab.url } : null;
+  }
+
+  /* "Go back to what I had before": the last place in the focus history that
+     isn't where the person is, brought back: its app to the front, then a
+     browser's tab by its address (or title). Where they are goes on the
+     history first (bringToFront notes it), so asking again goes back again. */
+  async function focusBack(): Promise<{ app: string; window: string; tab?: string } | { error: string; not_front?: true }> {
+    if (!deps.supported()) return notHere;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    if (!deps.focus) return { error: "I don't know where you were before." };
+    const now = await placeNow(computer);
+    const place = deps.focus.back(now);
+    if (!place) return { error: "I don't know where you were before." };
+    const went = await bringToFront(place.app);
+    if ('error' in went) return went;
+    let tab: string | undefined;
+    if (place.tab && deps.tabs?.handles(place.app) && deps.tabs.allowed(place.app)) {
+      const listed = await deps.tabs.list(place.app).catch(() => null);
+      const tabs = listed && 'tabs' in listed ? listed.tabs : [];
+      const found = tabs.find((t) => t.url === place.tab?.url) || tabs.find((t) => t.title === place.tab?.title);
+      if (found && !found.active) {
+        const switched = await deps.tabs.switchTo(place.app, found.window, found.tab).catch(() => null);
+        if (switched && 'ok' in switched) tab = found.title;
+      } else if (found) tab = found.title;
+    }
+    return { app: went.app.name, window: place.window, ...(tab ? { tab } : {}) };
+  }
+
   /* switch_app (ENG-5770 owner retest): `name` matched as open_app matches
      it, brought to the front (activated, else launched: `open -a` on a Mac
      also moves to its Space), then waited for until the window list has it
@@ -820,6 +902,8 @@ export function createComputerNav(deps: NavDeps) {
       return !!top && seen?.read.windows[0] === top && namesSameApp(found.app.name, top.app, found.app.bundle);
     };
     if (await inFront()) return found;
+    // Where they were, for "go back".
+    deps.focus?.note(await placeNow(computer));
     const said = deps.openApp ? await deps.openApp(found.app.name).catch(() => '') : '';
     if (!deps.openApp || /^I couldn't find|^More than one app|didn't open/.test(said)) return { error: said || `${found.app.name} didn't open.`, not_front: true };
     const until = deps.now() + settleMs;
@@ -910,7 +994,7 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
-  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, rememberResult, recentResults, devLog, tabs };
+  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs };
 }
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
@@ -961,6 +1045,7 @@ export function registerComputerNav(
     if (op === 'resolve_app') return nav.resolve(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
     if (op === 'resolve_browser') return nav.browser();
     if (op === 'front_app') return nav.front();
+    if (op === 'focus_back') return nav.focusBack();
     if (op === 'bring_to_front') return nav.bringToFront(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
     if (op === 'remember_result') return nav.rememberResult(given.result);
     if (op === 'recent_results') return nav.recentResults();
