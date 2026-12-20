@@ -206,18 +206,23 @@ export interface ComputerOps {
   stop(): Promise<Record<string, unknown>>;
   /** What the person can see (contract v1.4): the frontmost app, Cowork included, and the windows on screen. Voice only, never over HTTP. */
   windows(): Promise<Record<string, unknown>>;
+  /** To another desktop ({op: "switch", to}) or one window wherever it is ({op: "window", id, title}): contract v1.8, a Mac's helper only. Voice only. */
+  desktop(input: { op: 'switch'; to: number } | { op: 'window'; id: number; title: string }): Promise<Record<string, unknown>>;
   /** The geometry of the frames still mapped. */
   geometry: FrameGeometryRing;
 }
 
 // The window list is one CGWindowList call: quick, or the helper is stuck.
 const WINDOWS_TIMEOUT_MS = 3000;
+// A desktop switch: a Space at a time, each waited for (1.5 s at most), then the window raised.
+const DESKTOP_TIMEOUT_MS = 12_000;
 
 export function createComputerOps(deps: ComputerBridgeDeps): ComputerOps {
   const ring = new FrameGeometryRing();
   const state: BridgeState = { capture: undefined };
   return {
     windows: () => deps.helperRequest('windows', {}, WINDOWS_TIMEOUT_MS),
+    desktop: (input) => deps.helperRequest('desktop', { ...input }, DESKTOP_TIMEOUT_MS),
     geometry: ring,
     async healthz() {
       const [permissions, displays] = await Promise.all([deps.permissions(), deps.displays().catch(() => [])]);

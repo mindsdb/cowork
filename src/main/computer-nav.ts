@@ -35,7 +35,7 @@ import type { ComputerOps } from './computer-bridge';
 import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
 import { isBrowserApp, tabsSummary, type BrowserTabs } from './browser-tabs';
 import type { ResultStore } from './computer-results';
-import { lookTarget, ownWindowShows, runningApps, screenLayout, withOwnName, type DisplayBounds, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
+import { desktopLabel, desktopTarget, desktopsSummary, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
 export const MAX_LABEL_CHARS = 120;
@@ -155,11 +155,12 @@ export interface NavDeps {
   focus?: FocusHistory | null;
 }
 
-/** A place the person was: the app, its front window's title, and a browser's shown tab. */
+/** A place the person was: the app, its front window's title, a browser's shown tab, and the desktop (contract v1.8). */
 export interface FocusPlace {
   app: string;
   window: string;
   tab?: { title: string; url: string };
+  desktop?: number;
 }
 export const FOCUS_HISTORY_MAX = 10;
 
@@ -275,6 +276,8 @@ export interface ScreenContext {
   tabs?: { titles: string[]; active: string };
   /** The apps that run, wherever their windows are (another Space, full screen): names only, front first, at most 25. */
   running?: string[];
+  /** With more than one desktop: each, the current one marked, with its windows ("Terminal: build"). */
+  desktops?: { desktop: string; current: boolean; windows: { app: string; title: string }[] }[];
 }
 export const SCREEN_RUNNING_APPS = 25;
 export const SCREEN_SUMMARY_ITEMS = 20;
@@ -705,7 +708,9 @@ export function createComputerNav(deps: NavDeps) {
     const seen = await layoutOf(computer);
     // What runs, wherever it is ("what's open"): names only, this app never.
     const running = runningApps(seen?.raw).slice(0, SCREEN_RUNNING_APPS);
-    const around = seen ? { visible: seen.layout.visible, displays: seen.layout.displays, ...(running.length ? { running } : {}) } : {};
+    // Every desktop and what is on it ("Terminal is on Desktop 2"), with more than one.
+    const desktops = desktopsSummary(seen?.raw);
+    const around = seen ? { visible: seen.layout.visible, displays: seen.layout.displays, ...(running.length ? { running } : {}), ...(desktops.length ? { desktops } : {}) } : {};
     const front = seen?.layout.front ?? null;
     // This app is in front: it describes itself from its own state.
     if (front?.own) {
@@ -846,10 +851,12 @@ export function createComputerNav(deps: NavDeps) {
      this one, its window's title, and a browser's shown tab when its tabs
      may be read (so reading asks for nothing), listed once. */
   async function placeNow(computer: ComputerAccess): Promise<FocusPlace | null> {
-    const front = (await layoutOf(computer))?.layout.front;
+    const seen = await layoutOf(computer);
+    const front = seen?.layout.front;
     if (!front || front.own || !front.app) return null;
     const shown = await shownTab(front.app);
-    return { app: front.app, window: front.title || '', ...(shown ? { tab: shown } : {}) };
+    const desktop = seen?.raw.desktops?.current;
+    return { app: front.app, window: front.title || '', ...(shown ? { tab: shown } : {}), ...(typeof desktop === 'number' ? { desktop } : {}) };
   }
   /* Where the person is, noted before an app opens over it (open_app, whoever asked):
      "go back" after the operator's open_app knew nowhere (ENG-5770 overnight, S7). */
@@ -880,6 +887,8 @@ export function createComputerNav(deps: NavDeps) {
     const place = deps.focus.back(now);
     if (!place) return { error: "I don't know where you were before." };
     if (take) return { app: place.app, window: place.window, ...(place.tab ? { tab: place.tab.title } : {}) };
+    // On another desktop: back to it first (the app may have windows on this one too).
+    if (place.desktop && now?.desktop && place.desktop !== now.desktop) await moveDesktop(computer, { op: 'switch', to: place.desktop });
     const went = await bringToFront(place.app);
     if ('error' in went) return went;
     let tab: string | undefined;
@@ -899,7 +908,7 @@ export function createComputerNav(deps: NavDeps) {
      it, brought to the front (activated, else launched: `open -a` on a Mac
      also moves to its Space), then waited for until the window list has it
      in front. {app} once it is; {error, not_front} when it never came. */
-  async function bringToFront(name: string, { settleMs = FRONT_SETTLE_MS, pollMs = FRONT_POLL_MS } = {}): Promise<{ app: { name: string; bundle: string } } | { error: string; not_front?: true }> {
+  async function bringToFront(name: string, { settleMs = FRONT_SETTLE_MS, pollMs = FRONT_POLL_MS, words = '' } = {}): Promise<{ app: { name: string; bundle: string } } | { error: string; not_front?: true }> {
     if (!deps.supported()) return notHere;
     const computer = deps.computer();
     if (!computer) return { error: CONTROL_OFF };
@@ -907,6 +916,8 @@ export function createComputerNav(deps: NavDeps) {
     if ('error' in found) return found;
     if ('none' in found) return { error: `I couldn't find an app called ${name} on this computer.` };
     if ('ambiguous' in found) return { error: `More than one app matches ${name}: ${found.ambiguous.join(', ')}.` };
+    // The window the request means is on another desktop ("my terminal on the other desktop"): there, raised.
+    if (words && (await goToWindow(name, words)).went === true) return found;
     // In front: the helper's front app, or the topmost window on screen being the app's.
     const inFront = async () => {
       const seen = await layoutOf(computer);
@@ -926,6 +937,106 @@ export function createComputerNav(deps: NavDeps) {
       if (await inFront()) return found;
     }
     return { error: `${found.app.name} didn't come to the front.`, not_front: true };
+  }
+
+  /* The person's desktops (Mission Control Spaces, contract v1.8; ENG-5822
+     owner retest: "not capable of switching between desktops"). A Mac's
+     helper moves; a PC's has no desktop op yet (Windows' virtual desktops
+     can only be told apart, not switched to, by a documented call). */
+  async function moveDesktop(computer: ComputerAccess, input: Parameters<ComputerAccess['ops']['desktop']>[0]): Promise<Record<string, unknown>> {
+    try {
+      return await computer.ops.desktop(input);
+    } catch (error) {
+      return { ok: false, error: error instanceof ComputerError && error.code === 'bad_command' ? 'unsupported' : 'failed' };
+    }
+  }
+  const NO_DESKTOPS = "I can only move between desktops on a Mac.";
+  const windowsOn = (read: HelperWindows | undefined, number: number) => [...new Set((read?.everywhere ?? [])
+    .filter((w) => w.desktop === number && !w.own && w.app).map((w) => (w.title ? `${w.app}: ${w.title.slice(0, 80)}` : w.app)))].slice(0, 6);
+
+  /* To a desktop: "Desktop N" (`index`), the next or previous (`step`), or
+     "my other desktop"; `scan` goes through every desktop on this display,
+     reads what is in front on each, and comes back. Where the person was is
+     noted first, so "go back" returns across desktops. */
+  async function desktop(ask: DesktopAsk & { scan?: boolean }): Promise<Record<string, unknown>> {
+    if (!deps.supported()) return notHere;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    const seen = await layoutOf(computer);
+    const list = seen?.raw.desktops?.list ?? [];
+    if (!seen || !list.length) return { error: NO_DESKTOPS };
+    if (ask.scan) return scanDesktops(computer, seen.raw);
+    const target = desktopTarget(seen.raw, ask);
+    if (!target) return { error: list.length < 2 ? 'There is only one desktop.' : "There's no such desktop." };
+    deps.focus?.note(await placeNow(computer));
+    const went = await moveDesktop(computer, { op: 'switch', to: target.number });
+    const label = desktopLabel(target, seen.raw);
+    if (went.error === 'unsupported') return { error: NO_DESKTOPS };
+    if (went.ok !== true) return { error: `I couldn't switch to ${label}.` };
+    const after = await layoutOf(computer);
+    return { desktop: label, ms: went.ms, via: went.via, front: after?.layout.front?.app ?? '', windows: windowsOn(after?.raw, target.number) };
+  }
+
+  /* "Scan my desktops": each desktop on this display in turn (timed), its
+     windows and the first lines of the one in front (read only: no typing,
+     no clicking), then back to where the person was. */
+  async function scanDesktops(computer: ComputerAccess, read: HelperWindows): Promise<Record<string, unknown>> {
+    const list = read.desktops?.list ?? [];
+    const start = list.find((d) => d.number === read.desktops?.current);
+    if (!start) return { error: NO_DESKTOPS };
+    const out: Record<string, unknown>[] = [];
+    for (const d of list.filter((x) => x.display === start.display)) {
+      const began = deps.now();
+      if (d !== start) {
+        const went = await moveDesktop(computer, { op: 'switch', to: d.number });
+        if (went.error === 'unsupported') return { error: NO_DESKTOPS };
+        if (went.ok !== true) { out.push({ desktop: desktopLabel(d, read), reached: false }); continue; }
+      }
+      const here = await layoutOf(computer);
+      const front = here?.layout.front;
+      let lines: string[] = [];
+      if (front && !front.own && front.app && computer.permissions().accessibility) {
+        // A read only (keep_stop: a pending stop stays): what the window in front says, its last lines.
+        const answer = await computer.ops.observe({ frame: false, elements: true, text: true, keep_stop: true, target_app: front.app }).catch(() => null);
+        const elements = answer?.elements as { app?: string; bundle?: string; text?: { lines?: { text?: string }[] } } | null | undefined;
+        if (elements && namesSameApp(front.app, String(elements.app || ''), String(elements.bundle || ''))) {
+          lines = (elements.text?.lines ?? []).map((l) => String(l?.text || '').trim()).filter(Boolean).slice(-3).map((l) => l.slice(0, 120));
+        }
+      }
+      out.push({ desktop: desktopLabel(d, read), current: d === start, ms: deps.now() - began, front: front && !front.own ? `${front.app}${front.title ? `: ${front.title.slice(0, 80)}` : ''}` : '', windows: windowsOn(here?.raw ?? read, d.number), lines });
+    }
+    const began = deps.now();
+    const back = await moveDesktop(computer, { op: 'switch', to: start.number });
+    return { desktops: out, back: back.ok === true, back_ms: deps.now() - began };
+  }
+
+  /* The window of `name` a request means, when it is on another desktop
+     (pickWindow: its title's words, "my other desktop", "Desktop 2", where
+     the person was last): there, raised and in front. {went: false} when
+     the one meant is on this desktop (or minimised): the usual read or
+     bring-up goes on as before. */
+  async function goToWindow(name: string, words: string): Promise<Record<string, unknown>> {
+    if (!deps.supported()) return notHere;
+    const computer = deps.computer();
+    if (!computer) return { error: CONTROL_OFF };
+    const found = await resolve(name);
+    if ('error' in found) return found;
+    if (!('app' in found)) return { went: false };
+    const seen = await layoutOf(computer);
+    const current = seen?.raw.desktops?.current ?? null;
+    if (!seen || current === null) return { went: false };
+    const windows = (seen.raw.everywhere ?? []).filter((w) => namesSameApp(found.app.name, w.app, found.app.bundle));
+    const recent = deps.focus?.all().reverse().find((p) => namesSameApp(found.app.name, p.app, found.app.bundle))?.window ?? '';
+    const index = Number(/\bdesktop\s+(\d)\b/i.exec(words)?.[1] || 0);
+    const named = index ? desktopTarget(seen.raw, { index }) : null;
+    const target = pickWindow(windows, { words, recent, current, desktop: named?.number ?? null });
+    if (!target || target.desktop === null || target.desktop === current) return { went: false };
+    const there = (seen.raw.desktops?.list ?? []).find((d) => d.number === target.desktop) as HelperDesktop;
+    deps.focus?.note(await placeNow(computer));
+    const went = await moveDesktop(computer, { op: 'window', id: target.id, title: target.title });
+    if (went.error === 'unsupported') return { went: false };
+    if (went.ok !== true) return { error: `I couldn't bring up ${found.app.name} on ${desktopLabel(there, seen.raw)}.` };
+    return { went: true, app: found.app.name, window: target.title, desktop: desktopLabel(there, seen.raw), from: went.from, to: went.to, ms: went.ms, via: went.via };
   }
 
   /* The app in front, by name, and whether it is this one: for a task that
@@ -1008,7 +1119,7 @@ export function createComputerNav(deps: NavDeps) {
     }
   }
 
-  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace };
+  return { observe, actBody, confirm, confirmSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** IPC.COMPUTER_NAV: `op` observe | act_body | confirm | dismiss_confirm | record | screen | look_at_screen | apps | resolve_app, for the app's own main frame only. */
@@ -1060,7 +1171,13 @@ export function registerComputerNav(
     if (op === 'resolve_browser') return nav.browser();
     if (op === 'front_app') return nav.front();
     if (op === 'focus_back') return nav.focusBack({ take: given.take === true });
-    if (op === 'bring_to_front') return nav.bringToFront(typeof given.name === 'string' ? given.name.slice(0, 120) : '');
+    if (op === 'bring_to_front') return nav.bringToFront(typeof given.name === 'string' ? given.name.slice(0, 120) : '', { words: typeof given.words === 'string' ? given.words.slice(0, 500) : '' });
+    if (op === 'go_to_window') return nav.goToWindow(typeof given.name === 'string' ? given.name.slice(0, 120) : '', typeof given.words === 'string' ? given.words.slice(0, 500) : '');
+    if (op === 'desktop') {
+      const index = typeof given.index === 'number' && Number.isInteger(given.index) && given.index > 0 && given.index < 20 ? given.index : undefined;
+      const to = typeof given.to === 'number' && Number.isInteger(given.to) && given.to > 0 && given.to < 100 ? given.to : undefined;
+      return nav.desktop({ ...(index ? { index } : {}), ...(to ? { to } : {}), ...(given.step === 1 || given.step === -1 ? { step: given.step } : {}), other: given.other === true, scan: given.scan === true });
+    }
     if (op === 'remember_result') return nav.rememberResult(given.result);
     if (op === 'recent_results') return nav.recentResults();
     return { error: `There is no operation ${String(op)}.` };

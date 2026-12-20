@@ -36,6 +36,41 @@ export const isGoBack = (goal) => {
 // A goal whose point is another app on screen: when it is done, that app stays in front.
 const SHOWS_ANOTHER_APP = /^(?:open|show|start|join|call|go\s+to|switch\s+to|bring\s+up)\b/i;
 
+// Desktops (Mission Control Spaces; ENG-5822 owner retest): "go to my other desktop", "desktop 2", "scan my desktops".
+const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, first: 1, second: 2, third: 3, fourth: 4, fifth: 5 };
+const LEAD = String.raw`^(?:(?:ok(?:ay)?|now|and|please|can\s+you|could\s+you|hey)[,\s]+)*`;
+const SCAN_DESKTOPS = new RegExp(`${LEAD}(?:scan|check|look\\s+(?:at|through|across|over)|go\\s+through|search|show\\s+me|tell\\s+me\\s+what'?s\\s+on|what'?s\\s+on)\\s+(?:(?:all|every|each)\\s+(?:of\\s+)?)?(?:my|the)?\\s*(?:other\\s+)?(?:desktops|spaces)\\b[.!?]?$`, 'i');
+const TO_DESKTOP = new RegExp(`${LEAD}(?:go|switch|move|take\\s+me|jump|change|get\\s+me)\\s+(?:back\\s+)?(?:over\\s+)?to\\s+(?:my\\s+|the\\s+)?(?:(other|next|previous|left|right|first|second|third|fourth|fifth)\\s+)?(?:desktop|space)(?:\\s+(\\d|one|two|three|four|five|six|seven|eight|nine))?(?:\\s+please)?[.!]?$`, 'i');
+/**
+ * A request only about the person's desktops, as main's `desktop` takes it:
+ * {scan: true}, {index: N} ("Desktop N"), {step: 1 | -1}, {other: true}; null otherwise.
+ */
+export function desktopAsk(goal) {
+  const said = String(goal || '').trim();
+  if (SCAN_DESKTOPS.test(said)) return { scan: true };
+  const m = TO_DESKTOP.exec(said);
+  if (!m) return null;
+  const [, which = '', n = ''] = m;
+  const word = which.toLowerCase();
+  const index = Number(n) || NUMBER_WORDS[n.toLowerCase()] || NUMBER_WORDS[word] || 0;
+  if (index) return { index };
+  if (word === 'next' || word === 'right') return { step: 1 };
+  if (word === 'previous' || word === 'left') return { step: -1 };
+  return { other: true };
+}
+/** What GPT-Live says after main's `desktop` answer (a switch, or a scan of every desktop). */
+export function desktopLine(went) {
+  if (!went || went.error) return `${went?.error || "I couldn't switch desktops."} Say so in a few words.`;
+  if (Array.isArray(went.desktops)) {
+    const parts = went.desktops.map((d) => (d.reached === false
+      ? `${d.desktop}: couldn't get there`
+      : `${d.desktop}${d.current ? ' (where they are)' : ''}: ${(d.windows || []).join('; ') || 'nothing open'}${d.front ? `. In front: ${d.front}` : ''}${d.lines?.length ? `, showing "${d.lines.join(' / ')}"` : ''}`));
+    return `Their desktops, checked one by one${went.back ? ', and back where they were' : ''}: ${parts.join('. ')}. Tell them in a sentence or two what is on each.`;
+  }
+  return `On ${went.desktop} now${went.front ? `, ${went.front} in front` : ''}. Say only that, in a few words.`;
+}
+export const SCAN_LINE = 'Checking your other desktops.';
+
 /**
  * What a finished task did and saw, in a few sentences: its note, its last
  * step and where, and the window's title, from what it was to what it is
@@ -227,6 +262,15 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
      (ENG-5770 overnight: the operator reworded it, "Return to the previous app", and it became a task
      stuck in the app it should have left). The operator's hand-back that follows only says where. */
   let back = { at: 0, went: Promise.resolve(null) };
+  /* A request only about desktops, heard with no task: main moves now (or scans, after one short line);
+     the operator's hand-back that follows only says where, or what is on each. */
+  let desk = { at: 0, went: Promise.resolve(null) };
+  const toDesktop = (ask) => {
+    if (ask.scan) tell(`If the person isn't talking, say exactly this now, once, and nothing more: "${SCAN_LINE}"`, { source: 'desktop-scan', priority: 3, said: SCAN_LINE, event: `desktop-scan:${Date.now()}`, ack: true, stale: () => false });
+    desk = { at: Date.now(), went: Promise.resolve(nav('desktop', ask)).catch(() => null) };
+    log?.({ intent: 'desktop', local: true, scan: Boolean(ask.scan) });
+    return desk.went;
+  };
 
   /* The one way the call brings an app up for what the person said: a task going moves there
      (switchTask: its executor brings it up at its next step, dropping a decision for the app it
@@ -301,6 +345,13 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       .then(() => {
         const end = current.get();
         onFinished?.(taskResult(end), end.id);
+        // It went to another desktop to read: back where the person was, unless the point was to bring it up.
+        if (typeof end.came_from_desktop === 'number' && !SHOWS_ANOTHER_APP.test(end.objective.text)) {
+          return Promise.resolve(nav('desktop', { to: end.came_from_desktop })).catch(() => null).then(() => end);
+        }
+        return end;
+      })
+      .then((end) => {
         // The result is in this app's window: in front, unless the task was to show another app.
         if (task === current && !(end.status === 'done' && SHOWS_ANOTHER_APP.test(end.objective.text))) void showApp?.();
       });
@@ -350,6 +401,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // "Go back to what I had before": the last place they were, by main's focus history; never this app.
       if (!isActive(task) && Date.now() - back.at < HELP_ANSWER_MS) return back.went.then(backLine);
       if (isGoBack(goal)) return goBack().then(backLine);
+      if (!isActive(task) && Date.now() - desk.at < HELP_ANSWER_MS) return desk.went.then(desktopLine);
+      const ask = desktopAsk(goal);
+      if (ask && !isActive(task)) return toDesktop(ask).then(desktopLine);
       if (showApp && (isOwnApp(app) || ABOUT_THIS_APP.test(String(goal || '').trim()))) return Promise.resolve(showApp()).then((said) => String(said || 'Cowork is in front.'));
       // Look, then act: `read_first` {app, what}, an app to read for what it then types.
       return start({ goal, app, inputs, announced, readFirst: readFirstOf(readFirst) });
@@ -400,6 +454,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         log?.({ intent: 'go_back', local: true, task: false });
         return back.went.then(() => ({ tool: null }));
       }
+      const ask = !isActive(task) ? desktopAsk(said) : null;
+      if (ask) return toDesktop(ask).then(() => ({ tool: null }));
       // Once this line is heard, the same words said again later are a new request.
       const quickly = quickSwitch(said).finally(() => { quick = { said: '', moved: Promise.resolve(null) }; });
       if (!isActive(task)) return quickly.then(() => ({ tool: null }));

@@ -493,7 +493,7 @@ describe('runComputerTask', () => {
       t.confirm(true);
       expect((await running).status).toBe('done');
       // The same step, on the same table, at once: never re-read, so the yes still fits it.
-      const ops = nav.mock.calls.map(([op]) => op).filter((op) => op !== 'confirm' && op !== 'dismiss_confirm' && op !== 'record' && op !== 'apps');
+      const ops = nav.mock.calls.map(([op]) => op).filter((op) => op !== 'confirm' && op !== 'dismiss_confirm' && op !== 'record' && op !== 'apps' && op !== 'go_to_window');
       expect(ops.slice(0, 4)).toEqual(['observe', 'act_body', 'confirm_spoken', 'act_body']);
     });
 
@@ -1028,7 +1028,7 @@ describe('look, then act (ENG-5770 owner retest)', () => {
     const end = await runComputerTask(t, { nav, decide, openApp, resolveApp, extract, record, recent: () => ['look at the terminal', 'then help me fill a form in my browser with that'], askBefore: () => ({ delete: true, buy: true, send: true }), frames: false, wait: async () => {} });
 
     // Read: Terminal by its bundle, text only, nothing done there.
-    expect(nav.mock.calls[0]).toEqual(['observe', { app: 'com.apple.Terminal', text: true, fresh: true }]);
+    expect(nav.mock.calls.find((c) => c[0] === 'observe')).toEqual(['observe', { app: 'com.apple.Terminal', text: true, fresh: true }]);
     expect(extract).toHaveBeenCalledWith({
       goal: 'fill the contact form in Chrome with the info from the terminal (what to read in Terminal: the contact card)',
       read: { app: 'Terminal', lines: expect.arrayContaining(['name: Ada Lovelace', 'email: ada@example.com', 'company: Acme']) },
@@ -1037,7 +1037,7 @@ describe('look, then act (ENG-5770 owner retest)', () => {
     // The key the terminal showed never left masked.
     expect(JSON.stringify(extract.mock.calls)).not.toMatch(/sk-/);
     // Switch: Chrome to the front (and waited for), then read there; never back to Terminal, which stayed named in the objective.
-    expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Google Chrome' });
+    expect(nav).toHaveBeenCalledWith('bring_to_front', expect.objectContaining({ name: 'Google Chrome' }));
     expect(openApp).not.toHaveBeenCalled();
     expect(nav.mock.calls.filter(([op, a]) => op === 'observe' && a.app === 'com.apple.Terminal')).toHaveLength(1);
     // Fill: what it found, typed by name.
@@ -1130,7 +1130,7 @@ describe('look, then act (ENG-5770 owner retest)', () => {
     t.update((s) => ({ objective: { ...s.objective, inputs: { name: 'Ada Lovelace' } } }));
     const running = runComputerTask(t, { nav, decide, openApp, resolveApp, frames: false, maxSteps: 3, wait: async () => {} });
     await running;
-    expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Google Chrome' });
+    expect(nav).toHaveBeenCalledWith('bring_to_front', expect.objectContaining({ name: 'Google Chrome' }));
     // Chrome, just switched to, is read twice before the step (it settles: two reads alike).
     expect(nav.mock.calls.filter(([op]) => op === 'observe').map(([, a]) => a.app)).toEqual(['com.apple.Terminal', 'com.google.Chrome', 'com.google.Chrome', 'com.google.Chrome']);
     // A main from before bring_to_front: open_app, a moment, and on.
@@ -1187,7 +1187,7 @@ describe('look, then act (ENG-5770 owner retest)', () => {
     expect(states[0].apps).toEqual(['Terminal', 'Google Chrome', 'Notes']);
     expect(states[1].apps).toEqual(['Terminal', 'Google Chrome', 'Notes']);
     expect(nav.mock.calls.filter(([op]) => op === 'apps')).toEqual([['apps', { running: true }], ['apps', { running: true }]]);
-    expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Terminal' });
+    expect(nav).toHaveBeenCalledWith('bring_to_front', expect.objectContaining({ name: 'Terminal' }));
     expect(end.objective.app).toBe('Terminal');
     // Only voice_step carries them.
     expect(decide.mock.calls.filter(([a]) => a.purpose !== 'voice_step' && a.state?.apps)).toEqual([]);

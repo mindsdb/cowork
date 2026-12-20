@@ -1,0 +1,75 @@
+import CoreGraphics
+import Testing
+@testable import ComputerCore
+
+// CGSCopyManagedDisplaySpaces as two displays answer it: three desktops and a
+// full-screen app on the first, one desktop on the second.
+private let managed: [[String: Any]] = [
+    ["Display Identifier": "Main", "Current Space": ["id64": 3, "type": 0],
+     "Spaces": [["id64": 1, "type": 0], ["id64": 3, "type": 0], ["id64": 9, "type": 4], ["ManagedSpaceID": 12, "type": 0]]],
+    ["Display Identifier": "B", "Current Space": ["id64": 20], "Spaces": [["id64": 20, "type": 0], ["bad": true]]],
+]
+
+@Test func theSpaceMapNumbersEveryDesktopAcrossDisplays() {
+    let map = SpaceMap.parse(managed, active: 3)
+    #expect(map.desktops.map(\.id) == [1, 3, 9, 12, 20])
+    #expect(map.desktops.map(\.number) == [1, 2, 3, 4, 5])
+    // ctrl+N's "Desktop N" skips the full-screen app's Space; each display counts from 1.
+    #expect(map.desktops.map(\.index) == [1, 2, 0, 3, 1])
+    #expect(map.desktops.map(\.display) == [0, 0, 0, 0, 1])
+    #expect(map.desktop(id: 9)?.fullScreen == true)
+    #expect(map.desktops.filter(\.shown).map(\.id) == [3, 20])
+    #expect(map.current?.number == 2)
+}
+
+@Test func theCurrentDesktopFallsBackToTheShownOne() {
+    #expect(SpaceMap.parse(managed, active: 0).current?.id == 3)
+    #expect(SpaceMap.parse([], active: 5).current == nil)
+}
+
+@Test func ctrlArrowStepsStayOnOneDisplay() {
+    let map = SpaceMap.parse(managed, active: 3)
+    #expect(map.steps(from: 3, to: 12) == 2)
+    #expect(map.steps(from: 3, to: 1) == -1)
+    #expect(map.steps(from: 3, to: 20) == nil)
+    #expect(map.neighbour(1)?.id == 9)
+    #expect(map.neighbour(-1)?.id == 1)
+    #expect(SpaceMap.parse(managed, active: 12).neighbour(1) == nil)
+    // "My other desktop": the next one, else the one before.
+    #expect(map.other?.id == 9)
+    #expect(SpaceMap.parse(managed, active: 12).other?.id == 9)
+}
+
+@Test func aWindowsDesktopIsTheCurrentOneWhenItIsOnSeveral() {
+    let map = SpaceMap.parse(managed, active: 3)
+    #expect(map.desktop(of: [1, 3])?.id == 3)
+    #expect(map.desktop(of: [12])?.number == 4)
+    #expect(map.desktop(of: []) == nil)
+}
+
+@Test func everyWindowListsOffScreenOnesWithTheirNumber() {
+    let info: [[String: Any]] = [
+        ["kCGWindowLayer": 0, "kCGWindowNumber": 41, "kCGWindowOwnerPID": 662, "kCGWindowOwnerName": "Terminal",
+         "kCGWindowName": "build", "kCGWindowIsOnscreen": true, "kCGWindowBounds": ["X": 0.0, "Y": 25.0, "Width": 800.0, "Height": 600.0]],
+        ["kCGWindowLayer": 0, "kCGWindowNumber": 42, "kCGWindowOwnerPID": 662, "kCGWindowOwnerName": "Terminal",
+         "kCGWindowName": "server", "kCGWindowBounds": ["X": 0.0, "Y": 25.0, "Width": 800.0, "Height": 600.0]],
+        // The menu bar's layer, a tiny window, one with no number: left out.
+        ["kCGWindowLayer": 25, "kCGWindowNumber": 43, "kCGWindowOwnerPID": 1, "kCGWindowBounds": ["X": 0.0, "Y": 0.0, "Width": 900.0, "Height": 900.0]],
+        ["kCGWindowLayer": 0, "kCGWindowNumber": 44, "kCGWindowOwnerPID": 2, "kCGWindowBounds": ["X": 0.0, "Y": 0.0, "Width": 10.0, "Height": 900.0]],
+        ["kCGWindowLayer": 0, "kCGWindowOwnerPID": 3, "kCGWindowBounds": ["X": 0.0, "Y": 0.0, "Width": 900.0, "Height": 900.0]],
+    ]
+    let all = WindowStack.everyWindow(info)
+    #expect(all.map(\.id) == [41, 42])
+    #expect(all.map(\.onScreen) == [true, false])
+    #expect(all[1].title == "server" && all[1].app == "Terminal")
+}
+
+@Test func spaceShortcutsAreOnAsMacOSShipsThem() {
+    #expect(SpaceKeys.enabled(SpaceKeys.right, in: nil))
+    #expect(SpaceKeys.enabled(SpaceKeys.left, in: [:]))
+    #expect(SpaceKeys.enabled(SpaceKeys.left, in: ["79": ["enabled": false]]) == false)
+    #expect(SpaceKeys.desktop(2) == 119)
+    #expect(SpaceKeys.desktop(10) == nil)
+    #expect(SpaceKeys.enabled(119, in: nil) == false)
+    #expect(SpaceKeys.enabled(119, in: ["119": ["enabled": true]]))
+}

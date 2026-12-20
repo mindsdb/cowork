@@ -3,9 +3,21 @@
  "pointer": {"x": 640.0, "y": 410.0},
  "windows": [{"pid": 662, "app": "Terminal", "title": "", "own": false, "x": 0.0, "y": 25.0, "width": 1512.0, "height": 917.0}],
  "running": [
-  {"app": "Terminal", "bundle": "com.apple.Terminal", "pid": 662, "hidden": false},
-  {"app": "Google Chrome", "bundle": "com.google.Chrome", "pid": 710, "hidden": false},
-  {"app": "Slack", "bundle": "com.tinyspeck.slackmacgap", "pid": 812, "hidden": false},
-  {"app": "Notes", "bundle": "com.apple.Notes", "pid": 901, "hidden": true}
+  {"app": "Terminal", "bundle": "com.apple.Terminal", "pid": 662, "hidden": false, "on_screen": true, "desktops": [1, 2]},
+  {"app": "Google Chrome", "bundle": "com.google.Chrome", "pid": 710, "hidden": false, "on_screen": false, "desktops": [3]},
+  {"app": "Slack", "bundle": "com.tinyspeck.slackmacgap", "pid": 812, "hidden": false, "on_screen": false, "desktops": [2]},
+  {"app": "Notes", "bundle": "com.apple.Notes", "pid": 901, "hidden": true, "on_screen": false, "desktops": []}
+ ],
+ "desktops": {"current": 1, "list": [
+  {"number": 1, "display": 0, "index": 1, "full_screen": false, "shown": true},
+  {"number": 2, "display": 0, "index": 2, "full_screen": false, "shown": false},
+  {"number": 3, "display": 0, "index": 0, "full_screen": true, "shown": false}
+ ]},
+ "everywhere": [
+  {"id": 101, "pid": 662, "app": "Terminal", "title": "", "own": false, "on_screen": true, "desktop": 1, "x": 0.0, "y": 25.0, "width": 1512.0, "height": 917.0},
+  {"id": 102, "pid": 662, "app": "Terminal", "title": "build — zsh", "own": false, "on_screen": false, "desktop": 2, "x": 0.0, "y": 25.0, "width": 1200.0, "height": 800.0},
+  {"id": 103, "pid": 812, "app": "Slack", "title": "general", "own": false, "on_screen": false, "desktop": 2, "x": 0.0, "y": 25.0, "width": 1200.0, "height": 800.0},
+  {"id": 104, "pid": 710, "app": "Google Chrome", "title": "Docs", "own": false, "on_screen": false, "desktop": 3, "x": 0.0, "y": 0.0, "width": 1512.0, "height": 982.0},
+  {"id": 105, "pid": 901, "app": "Notes", "title": "Notes", "own": false, "on_screen": false, "desktop": null, "x": 0.0, "y": 25.0, "width": 900.0, "height": 700.0}
  ]
 }

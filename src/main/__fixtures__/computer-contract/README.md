@@ -229,6 +229,24 @@ Not a bridge route: Electron main asks its helper directly, to describe the pers
 - `running` (v1.7): every regular app that runs, wherever its windows are (another Space or virtual desktop, full screen, minimised, hidden), each once, the front one first, then those with a window in `windows`, then the rest. Never one of the helper's owner apps. On a Mac, the regular apps NSWorkspace lists and the owners of normal windows on any Space; on Windows, the apps with a top-level window of their own, cloaked or minimised included. `hidden` is always `false` on Windows. A helper before v1.7 leaves it out.
 - `windows`: the normal windows on screen, front to back, in global points: layer 0, not transparent, at least 50 pt each way. A minimised window, or one on another Space, isn't listed. `title` is empty without Screen Recording.
 - `pointer`: the mouse, in global points.
+- `desktops` (v1.8, a Mac): every desktop (Mission Control Space) on every display, from CGSCopyManagedDisplaySpaces and CGSGetActiveSpace (private calls looked up at run time, read only): `current` is the number of the one the person is on, and each of `list` has `number` (from 1 across displays: what `desktop` takes), `display` (from 0), `index` ("Desktop N" on its display, as ctrl+N switches to it; 0 for a full-screen app's Space), `full_screen` and `shown` (what its display shows now). `null` when the calls are missing; absent from a PC's helper and a helper before v1.8.
+- `everywhere` (v1.8, a Mac): every normal window of a regular app on any desktop, minimised ones included, front to back, at most 80, from CGWindowListCopyWindowInfo with kCGWindowListOptionAll: `id` (the window number), `on_screen`, and `desktop` (its desktop's number, from CGSCopySpacesForWindows; `null` when minimised or unknown). `title` is empty without Screen Recording.
+- `running[].on_screen` and `running[].desktops` (v1.8, a Mac): whether the app has a window on the current desktop, and the desktops its windows are on.
+
+### Helper request `desktop` (contract v1.8, a Mac only)
+
+Not a bridge route: Electron main asks its helper, for the voice call only. A PC's helper answers `bad_command`: Windows can tell whether a window is on the current virtual desktop (IVirtualDesktopManager) but has no documented call that switches to another.
+
+```json
+→ {"op": "switch", "to": 2}
+← {"ok": true, "from": 1, "to": 2, "via": "keys", "ms": 640}
+→ {"op": "window", "id": 102, "title": "build — zsh"}
+← {"ok": true, "raised": true, "from": 1, "to": 2, "via": "activate", "ms": 410}
+```
+
+- `switch`: to desktop `to` (a `desktops.list` number): ctrl+arrow a Space at a time (on as macOS ships; never when turned off in Keyboard Shortcuts), then ctrl+N when "Switch to Desktop N" is on. Each press waits for CGSGetActiveSpace to change (1.5 s at most), never a fixed sleep. `via`: `here`, `keys` or `desktop_key`; null when it didn't get there (`ok: false`). A desktop on another display isn't reached by the keys.
+- `window`: window `id` (an `everywhere` id) in front on whatever desktop it is: its app activated (macOS moves to a Space with its windows), else the keys to its desktop; then that window raised (AXRaise), found by its number, else by `title`, once Accessibility lists it. `via`: `here`, `activate`, `keys`, `desktop_key` or `none`.
+- Both run on the act queue, never in the middle of an act, and post only tagged events.
 
 ### Stop and pause, detected by the helper
 
@@ -327,7 +345,7 @@ A confirm goes to the bridge's `/confirm`, so the widget pill shows it. A "no" s
 - `observe-window.json`: a sample `/observe` response to `{"window": true, "elements": false}` (contract v1.1).
 - `observe-terminal.json`: a sample `/observe` response to `{"frame": false, "text": true}` on a terminal (contract v1.7): its output element and its last lines, one masked.
 - `observe-other-windows.json`: a sample `/observe` response to `{"frame": false}` on an app with other windows (contract v1.7): they are named in `other_windows`, never read.
-- `windows.json`: a sample answer to the helper request `windows` (contract v1.7): the one app on this Space, and the apps that run on others in `running`.
+- `windows.json`: a sample answer to the helper request `windows` (contract v1.8): the one app on this Space, the apps that run on others in `running`, three desktops (one a full-screen app's) and every window on them in `everywhere`.
 - `act-request.json` and `act-response.json`
 - `confirm-request.json` and `confirm-response.json`
 - `healthz.json`

@@ -980,3 +980,91 @@ describe('an app running as administrator, on Windows', () => {
     expect(deps.openPrivacy).toHaveBeenCalledWith('accessibility');
   });
 });
+
+describe('desktops: looking across and moving between them (contract v1.8, ENG-5822 owner retest)', () => {
+  const list = async () => [
+    { name: 'Terminal', path: '/System/Applications/Utilities/Terminal.app', bundle: 'com.apple.Terminal' },
+    { name: 'Slack', path: '/Applications/Slack.app', bundle: 'com.tinyspeck.slackmacgap' },
+  ];
+  // The helper, on desktop `at`: the sample's windows, those on it on screen.
+  function desktops(start = 1) {
+    let at = start;
+    const sample = WINDOWS_SAMPLE as unknown as { everywhere: { desktop: number | null; app: string; pid: number; title: string }[] };
+    const windows = vi.fn(async () => {
+      const here = sample.everywhere.filter((w) => w.desktop === at);
+      return {
+        ...WINDOWS_SAMPLE,
+        frontmost: here[0] ? { app: here[0].app, pid: here[0].pid, own: false } : null,
+        windows: here.map((w) => ({ pid: w.pid, app: w.app, title: w.title, own: false, x: 0, y: 25, width: 1200, height: 800 })),
+        desktops: { ...WINDOWS_SAMPLE.desktops, current: at },
+        everywhere: sample.everywhere.map((w) => ({ ...w, on_screen: w.desktop === at })),
+      };
+    });
+    const desktop = vi.fn(async (input: { op: string; to?: number; id?: number }) => {
+      const from = at;
+      at = input.op === 'switch' ? Number(input.to) : Number(sample.everywhere.find((w) => (w as { id?: number }).id === input.id)?.desktop);
+      return { ok: true, from, to: at, via: input.op === 'switch' ? 'keys' : 'activate', ms: 400 };
+    });
+    return { windows, desktop, at: () => at };
+  }
+  function setup(start = 1, extra: Partial<NavDeps> = {}) {
+    const focus = createFocusHistory();
+    const d = desktops(start);
+    const { deps, ops } = navDeps({ apps: { list }, focus, openApp: vi.fn(async () => 'Opened.'), ...extra });
+    ops.windows.mockImplementation(d.windows);
+    (ops as unknown as { desktop: unknown }).desktop = d.desktop;
+    ops.observe.mockImplementation(async (body: Record<string, unknown>) => ({ frame: { seq: 1 }, elements: { table_id: 't', app: body.target_app, items: [], text: { lines: [{ text: 'one' }, { text: 'two' }, { text: '' }, { text: 'three' }, { text: 'four' }] } } }) as never);
+    return { nav: createComputerNav(deps), focus, ...d, ops };
+  }
+
+  it('tells the operator what is on every desktop', async () => {
+    const { nav, ops } = setup();
+    ops.observe.mockResolvedValue({ elements: { app: 'Terminal', items: [] } } as never);
+    expect((await nav.screen()).screen?.desktops?.map((d) => d.desktop)).toEqual(['Desktop 1', 'Desktop 2', 'Google Chrome, full screen']);
+  });
+
+  it('"go to my other desktop": there, with what is on it, and the place before noted for "go back"', async () => {
+    const { nav, desktop, focus, at } = setup();
+    expect(await nav.desktop({ other: true })).toMatchObject({ desktop: 'Desktop 2', via: 'keys', front: 'Terminal', windows: ['Terminal: build — zsh', 'Slack: general'] });
+    expect(desktop).toHaveBeenCalledWith({ op: 'switch', to: 2 });
+    expect(focus.all()).toEqual([{ app: 'Terminal', window: '', desktop: 1 }]);
+    // "Go back" crosses back to desktop 1.
+    await nav.focusBack();
+    expect(desktop).toHaveBeenLastCalledWith({ op: 'switch', to: 1 });
+    expect(at()).toBe(1);
+    expect(await nav.desktop({ index: 7 })).toEqual({ error: "There's no such desktop." });
+  });
+
+  it('"scan my desktops": each one on this display, timed, its front window\'s last lines, then back', async () => {
+    const { nav, desktop, at } = setup();
+    const scan = await nav.desktop({ scan: true }) as { desktops: Record<string, unknown>[]; back: boolean };
+    expect(scan.desktops.map((d) => d.desktop)).toEqual(['Desktop 1', 'Desktop 2', 'Google Chrome, full screen']);
+    expect(scan.desktops[1]).toMatchObject({ current: false, front: 'Terminal: build — zsh', lines: ['two', 'three', 'four'] });
+    expect(typeof scan.desktops[1].ms).toBe('number');
+    expect(scan.back).toBe(true);
+    expect(desktop.mock.calls.map(([c]) => c)).toEqual([{ op: 'switch', to: 2 }, { op: 'switch', to: 3 }, { op: 'switch', to: 1 }]);
+    expect(at()).toBe(1);
+  });
+
+  it("reads Terminal on the other desktop, not this desktop's stray one; stays put when the one meant is here", async () => {
+    const { nav, desktop } = setup();
+    expect(await nav.goToWindow('Terminal', 'read my Terminal on the other desktop')).toMatchObject({ went: true, app: 'Terminal', window: 'build — zsh', desktop: 'Desktop 2', from: 1, to: 2 });
+    expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 102, title: 'build — zsh' });
+    const here = setup();
+    expect(await here.nav.goToWindow('Terminal', 'read the terminal')).toEqual({ went: false });
+    expect(here.desktop).not.toHaveBeenCalled();
+  });
+
+  it('bring_to_front with the words that name the window goes to its desktop', async () => {
+    const { nav, desktop } = setup();
+    expect(await nav.bringToFront('Slack', { words: 'bring up Slack general' })).toEqual({ app: { name: 'Slack', bundle: 'com.tinyspeck.slackmacgap' } });
+    expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 103, title: 'general' });
+  });
+
+  it("on a helper with no desktop op (a PC's), says so plainly and reads as before", async () => {
+    const { nav, ops } = setup();
+    (ops as unknown as { desktop: unknown }).desktop = vi.fn(async () => { throw new ComputerError('bad_command', 'unknown method desktop'); });
+    expect(await nav.desktop({ other: true })).toEqual({ error: 'I can only move between desktops on a Mac.' });
+    expect(await nav.goToWindow('Terminal', 'the terminal on desktop 2')).toEqual({ went: false });
+  });
+});

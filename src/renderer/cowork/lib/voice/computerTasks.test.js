@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HANDOVER_MS, QUICK_SETTLE_MS, createComputerTasks, isGoBack, isOwnApp, itemLines, outcomeOf, readFirstOf, taskResult } from './computerTasks';
+import { HANDOVER_MS, QUICK_SETTLE_MS, SCAN_LINE, createComputerTasks, desktopAsk, desktopLine, isGoBack, isOwnApp, itemLines, outcomeOf, readFirstOf, taskResult } from './computerTasks';
 
 // The helper's table as main observes it: one "Meet" button.
 const OBS = {
@@ -65,7 +65,7 @@ describe('createComputerTasks', () => {
     const t = tasks.current();
     await vi.waitFor(() => expect(t.get().status).toBe('failed'));
     expect(t.get().note).toBe('That only works in the desktop app on a Mac.');
-    expect(nav.mock.calls.map((c) => c[0])).toEqual(['observe']);
+    expect(nav.mock.calls.map((c) => c[0]).filter((op) => op !== 'go_to_window')).toEqual(['observe']);
     expect(decide).not.toHaveBeenCalled();
   });
 
@@ -511,7 +511,7 @@ describe('one reconciliation of what the person said (ENG-5770 overnight review)
     const backs = nav.mock.calls.filter(([op]) => op === 'focus_back');
     expect(backs).toEqual([['focus_back', { take: true }]]);
     // The step in flight was only deciding: its decision is dropped, and the task brings Slack up once, itself.
-    await vi.waitFor(() => expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Slack' }));
+    await vi.waitFor(() => expect(nav).toHaveBeenCalledWith('bring_to_front', expect.objectContaining({ name: 'Slack' })));
     expect(nav.mock.calls.filter(([op]) => op === 'bring_to_front')).toHaveLength(1);
     running.stop();
   });
@@ -565,7 +565,7 @@ describe('a switch while it decides (ENG-5770 overnight: a switch waited a media
     // Before the router's verdict: the task moved, the step's decision was dropped, Slack comes up.
     await vi.waitFor(() => expect(running.get().objective.app).toBe('Slack'));
     expect(steps[0].req.signal.aborted).toBe(true);
-    await vi.waitFor(() => expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Slack' }));
+    await vi.waitFor(() => expect(nav).toHaveBeenCalledWith('bring_to_front', expect.objectContaining({ name: 'Slack' })));
     // The verdict confirms it: the same app, no second move.
     verdict({ tool_calls: [{ id: 'i', name: 'switch_to', arguments: { app: 'Slack', back: false }, p: 0.95 }] });
     expect(await routed).toMatchObject({ tool: 'switch_to' });
@@ -654,5 +654,73 @@ describe('GPT-Live inputs (ENG-5822 owner retest: 400 bad_state)', () => {
     expect(step.state.inputs).toEqual(['terminal_session', 'log_file']);
     expect(step.state.inputs.every((n) => /^[A-Za-z0-9_-]{1,40}$/.test(n))).toBe(true);
     tasks.stop();
+  });
+});
+
+describe('desktops (ENG-5822 owner retest: "not capable of switching between desktops")', () => {
+  it('knows a request only about desktops, and nothing else', () => {
+    expect(desktopAsk('go to my other desktop')).toEqual({ other: true });
+    expect(desktopAsk('Switch to desktop 2.')).toEqual({ index: 2 });
+    expect(desktopAsk('take me to desktop two')).toEqual({ index: 2 });
+    expect(desktopAsk('go to the second desktop')).toEqual({ index: 2 });
+    expect(desktopAsk('next desktop please')).toBeNull();
+    expect(desktopAsk('move to the next space')).toEqual({ step: 1 });
+    expect(desktopAsk('okay, go back to the previous desktop')).toEqual({ step: -1 });
+    expect(desktopAsk('scan my desktops')).toEqual({ scan: true });
+    expect(desktopAsk('check all my other desktops')).toEqual({ scan: true });
+    expect(desktopAsk("what's on my desktops?")).toEqual({ scan: true });
+    // A task that happens to name a desktop is a task.
+    expect(desktopAsk('read my Terminal on the other desktop')).toBeNull();
+    expect(desktopAsk('go to the other desktop and read the terminal')).toBeNull();
+    expect(desktopAsk('open the desktop folder')).toBeNull();
+  });
+
+  it('says where it went, what is on each desktop after a scan, or why it could not', () => {
+    expect(desktopLine({ desktop: 'Desktop 2', front: 'Terminal' })).toBe('On Desktop 2 now, Terminal in front. Say only that, in a few words.');
+    expect(desktopLine({ error: 'There is only one desktop.' })).toMatch(/^There is only one desktop\. Say so/);
+    expect(desktopLine(null)).toMatch(/couldn't switch desktops/);
+    const scan = desktopLine({ back: true, desktops: [
+      { desktop: 'Desktop 1', current: true, windows: ['Google Chrome: Docs'], front: 'Google Chrome: Docs', lines: [] },
+      { desktop: 'Desktop 2', windows: ['Terminal: build'], front: 'Terminal: build', lines: ['ok', 'done'] },
+      { desktop: 'Desktop 3', reached: false },
+    ] });
+    expect(scan).toContain('Desktop 1 (where they are): Google Chrome: Docs');
+    expect(scan).toContain('showing "ok / done"');
+    expect(scan).toContain("Desktop 3: couldn't get there");
+    expect(scan).toContain('and back where they were');
+  });
+
+  it('a desktop request heard with no task moves at once; a scan says one short line first, and the hand-back says what it found', async () => {
+    const nav = vi.fn(async (op) => (op === 'desktop' ? { desktop: 'Desktop 2', front: 'Terminal' } : { error: 'no' }));
+    const tell = vi.fn(() => true);
+    const decide = vi.fn();
+    const tasks = createComputerTasks({ nav, decide, openApp: vi.fn(), tell, endCall: vi.fn() });
+    await tasks.heard('go to my other desktop');
+    expect(nav).toHaveBeenCalledWith('desktop', { other: true });
+    // The operator's operate_computer for the same words: no second move, no task.
+    expect(await tasks.operate({ goal: 'Switch to the other desktop.' })).toBe('On Desktop 2 now, Terminal in front. Say only that, in a few words.');
+    expect(nav.mock.calls.filter(([op]) => op === 'desktop')).toHaveLength(1);
+    expect(decide).not.toHaveBeenCalled();
+    const fresh = createComputerTasks({ nav, decide, openApp: vi.fn(), tell, endCall: vi.fn() });
+    await fresh.operate({ goal: 'scan my desktops' });
+    expect(nav).toHaveBeenLastCalledWith('desktop', { scan: true });
+    expect(tell.mock.calls.at(-1)[0]).toContain(SCAN_LINE);
+  });
+
+  it('a task that went to another desktop to read comes back after; one to bring it up stays', async () => {
+    const run = async (goal) => {
+      const nav = vi.fn(async (op) => {
+        if (op === 'go_to_window') return { went: true, from: 1, to: 2, ms: 300 };
+        if (op === 'observe') return { observation: OBS, window_title: 'Zoom', read_ms: 30 };
+        return { ok: true };
+      });
+      const tasks = createComputerTasks({ nav, decide: vi.fn().mockResolvedValue(call('done')), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn() });
+      tasks.operate({ goal, app: 'Terminal' });
+      await vi.waitFor(() => expect(tasks.state()).toBeNull());
+      await new Promise((r) => { setTimeout(r, 0); });
+      return nav.mock.calls.filter(([op]) => op === 'desktop').map(([, a]) => a);
+    };
+    expect(await run('read my Terminal on the other desktop')).toEqual([{ to: 1 }]);
+    expect(await run('bring up my Terminal from the other desktop')).toEqual([]);
   });
 });

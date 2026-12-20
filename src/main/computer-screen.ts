@@ -36,6 +36,33 @@ export interface HelperRunningApp {
   bundle?: string;
   pid: number;
   hidden?: boolean;
+  /** v1.8: it has a window on the current desktop. */
+  on_screen?: boolean;
+  /** v1.8: the desktops (HelperDesktop.number) its windows are on. */
+  desktops?: number[];
+}
+
+/** One desktop (a Mission Control Space) as the helper lists it (contract v1.8). */
+export interface HelperDesktop {
+  /** From 1 across every display: what `desktop` {op: "switch", to} takes. */
+  number: number;
+  display: number;
+  /** "Desktop N" on its display, as Mission Control names it; 0 for a full-screen app's Space. */
+  index: number;
+  full_screen: boolean;
+  shown: boolean;
+}
+
+/** Any normal window, on any desktop or minimised (contract v1.8 `everywhere`). */
+export interface HelperAnyWindow {
+  id: number;
+  pid: number;
+  app: string;
+  title: string;
+  own: boolean;
+  on_screen: boolean;
+  /** Its desktop's number; null when minimised or unknown. */
+  desktop: number | null;
 }
 
 export interface HelperWindows {
@@ -44,6 +71,89 @@ export interface HelperWindows {
   windows: HelperWindow[];
   /** v1.7: every regular app that runs, front first, then those on screen, then the rest (other Spaces, full screen). A helper before it: absent. */
   running?: HelperRunningApp[];
+  /** v1.8: the desktops and the one the person is on; null without them (a PC, or no Space calls). */
+  desktops?: { current: number | null; list: HelperDesktop[] } | null;
+  /** v1.8: every normal window of every app, on any desktop, front to back. */
+  everywhere?: HelperAnyWindow[];
+}
+
+/**
+ * How the person names a desktop: "Desktop 2" as Mission Control does (on
+ * one display), "on display 2" with more than one, and a full-screen app's
+ * Space by its app ("Terminal, full screen").
+ */
+export function desktopLabel(desktop: HelperDesktop, read: HelperWindows): string {
+  const list = read.desktops?.list ?? [];
+  const displays = new Set(list.map((d) => d.display)).size;
+  const on = displays > 1 ? ` on display ${desktop.display + 1}` : '';
+  if (!desktop.full_screen && desktop.index > 0) return `Desktop ${desktop.index}${on}`;
+  const app = (read.everywhere ?? []).find((w) => w.desktop === desktop.number && !w.own)?.app;
+  return `${app || 'An app'}, full screen${on}`;
+}
+
+export const MAX_DESKTOP_WINDOWS = 6;
+
+/** Each desktop with its windows (app and title), the current one marked; [] with one desktop or none. */
+export function desktopsSummary(read: HelperWindows | null | undefined): { desktop: string; current: boolean; windows: { app: string; title: string }[] }[] {
+  const list = read?.desktops?.list ?? [];
+  if (!read || list.length < 2) return [];
+  return list.map((d) => {
+    const seen = new Set<string>();
+    const windows = (read.everywhere ?? []).filter((w) => w.desktop === d.number && !w.own && w.app)
+      .map((w) => ({ app: w.app, title: w.title.slice(0, 120) }))
+      .filter((w) => !seen.has(`${w.app}\n${w.title}`) && seen.add(`${w.app}\n${w.title}`))
+      .slice(0, MAX_DESKTOP_WINDOWS);
+    return { desktop: desktopLabel(d, read), current: d.number === read.desktops?.current, windows };
+  });
+}
+
+/** A desktop asked for: "Desktop N" on the current display, the next or previous one, "my other desktop", or one by its `number` (`to`: the way back). */
+export interface DesktopAsk { index?: number; step?: 1 | -1; other?: boolean; to?: number }
+
+/** The desktop an ask means, from the current one; null when there is none such (or it is the current one). */
+export function desktopTarget(read: HelperWindows | null | undefined, ask: DesktopAsk): HelperDesktop | null {
+  const list = read?.desktops?.list ?? [];
+  const here = list.find((d) => d.number === read?.desktops?.current);
+  if (!here) return null;
+  const line = list.filter((d) => d.display === here.display);
+  const at = line.indexOf(here);
+  let target: HelperDesktop | undefined;
+  if (ask.to) target = list.find((d) => d.number === ask.to);
+  else if (ask.index) target = line.find((d) => !d.full_screen && d.index === ask.index);
+  else if (ask.step) target = line[at + ask.step];
+  else if (ask.other) target = line.length === 2 ? line[1 - at] : line[at + 1] ?? line[at - 1];
+  return target && target !== here ? target : null;
+}
+
+// Words that say nothing about which window: the request's verbs and fillers.
+const NOT_TITLE_WORDS = new Set(['the', 'my', 'a', 'an', 'to', 'in', 'on', 'of', 'and', 'or', 'me', 'it', 'is', 'what', 'which', 'that', 'this',
+  'read', 'look', 'check', 'tell', 'show', 'open', 'go', 'switch', 'bring', 'up', 'window', 'app', 'desktop', 'desktops', 'space', 'screen',
+  'other', 'another', 'there', 'where', 'we', 'were', 'was', 'working', 'work', 'say', 'says', 'from', 'with', 'for', 'at', 'last', 'see']);
+const OTHER_DESKTOP = /\b(?:other|another|second|next|previous|different)\s+(?:desktop|space|screen)\b|\bdesktop\s+(?:\d|one|two|three|four|five)\b/i;
+
+/**
+ * The window of an app a request means, on any desktop (ENG-5822 owner
+ * retest: Terminal read the stray window on this desktop, not theirs on
+ * another): the title sharing the most words with the request, then one on
+ * another desktop when it says so ("my other desktop", "desktop 2"), then
+ * where the person was last (`recent`, a title), then the app's front one.
+ * Null when the app has no window anywhere.
+ */
+export function pickWindow(windows: HelperAnyWindow[], { words = '', recent = '', current = null as number | null, desktop = null as number | null } = {}): HelperAnyWindow | null {
+  const mine = windows.filter((w) => !w.own);
+  if (!mine.length) return null;
+  const said = new Set(String(words).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !NOT_TITLE_WORDS.has(w)));
+  const elsewhere = OTHER_DESKTOP.test(words);
+  const score = (w: HelperAnyWindow) => {
+    const title = String(w.title).toLowerCase().split(/[^\p{L}\p{N}]+/u);
+    let points = title.filter((t) => said.has(t)).length * 3;
+    if (desktop !== null && w.desktop === desktop) points += 6;
+    else if (elsewhere && w.desktop !== null && w.desktop !== current) points += 4;
+    if (recent && w.title === recent) points += 2;
+    if (w.desktop === null) points -= 1;
+    return points;
+  };
+  return mine.map((w, i) => ({ w, i, s: score(w) })).sort((a, b) => b.s - a.s || a.i - b.i)[0].w;
 }
 
 /** The names of the apps that run, this app never: the front one, those with a window on screen, then the rest. */

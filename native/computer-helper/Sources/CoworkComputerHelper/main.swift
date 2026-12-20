@@ -174,6 +174,18 @@ final class Helper: @unchecked Sendable {
             // screen (never for acting): the frontmost app, Cowork included,
             // and the normal windows on screen, front to back.
             DispatchQueue.global(qos: .userInitiated).async { Out.respond(id, self.windows()) }
+        case "desktop":
+            // Contract v1.8: to another desktop ({op: "switch", to}) or to one
+            // window wherever it is ({op: "window", id, title}). On the act
+            // queue: never in the middle of an act.
+            actQueue.async {
+                let poster = self.executor.poster
+                switch params["op"] as? String {
+                case "switch": Out.respond(id, Desktops.switchTo(number: params["to"] as? Int ?? 0, poster: poster))
+                case "window": Out.respond(id, Desktops.goToWindow(params["id"] as? Int ?? 0, title: params["title"] as? String ?? "", poster: poster))
+                default: Out.fail(id, "bad_command", "desktop op is switch or window")
+                }
+            }
         case "observe":
             observeQueue.async { self.observe(id, params) }
         case "act":
@@ -188,13 +200,21 @@ final class Helper: @unchecked Sendable {
         let front = Apps.frontmost
         let pointer = CGEvent(source: nil)?.location
         let shown = WindowStack.appWindows(info)
+        let (desktops, everywhere) = Desktops.describe(owners: ownerPids)
+        let onScreen = Set(shown.map(\.pid))
         return [
             "frontmost": front.map { ["app": $0.localizedName ?? "", "bundle": $0.bundleIdentifier ?? "", "pid": $0.processIdentifier, "own": ownerPids.contains($0.processIdentifier)] }.orNull,
             "pointer": pointer.map { ["x": Double($0.x), "y": Double($0.y)] }.orNull,
             // v1.7: every regular app that runs, wherever its windows are (another Space, full screen).
             "running": Apps.running(front: front, onScreen: shown.map(\.pid), excluding: ownerPids).map { a in
-                ["app": a.localizedName ?? "", "bundle": a.bundleIdentifier ?? "", "pid": a.processIdentifier, "hidden": a.isHidden] as [String: Any]
+                // v1.8: whether it has a window on this desktop, and the desktops its windows are on.
+                ["app": a.localizedName ?? "", "bundle": a.bundleIdentifier ?? "", "pid": a.processIdentifier, "hidden": a.isHidden,
+                 "on_screen": onScreen.contains(a.processIdentifier),
+                 "desktops": Array(Set(everywhere.filter { ($0["pid"] as? pid_t) == a.processIdentifier }.compactMap { $0["desktop"] as? Int })).sorted()] as [String: Any]
             },
+            // v1.8: every desktop (null without them), and every window on any of them.
+            "desktops": desktops ?? NSNull(),
+            "everywhere": everywhere,
             "windows": shown.map { w in
                 ["pid": w.pid, "app": w.app, "title": w.title, "own": ownerPids.contains(w.pid),
                  "x": Double(w.bounds.minX), "y": Double(w.bounds.minY), "width": Double(w.bounds.width), "height": Double(w.bounds.height)] as [String: Any]

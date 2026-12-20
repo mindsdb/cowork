@@ -470,7 +470,7 @@ export async function runComputerTask(task, {
   /* switch_app and a moved task: main brings the app to the front and waits
      until it is (bring_to_front); a main from before it, open_app and a moment. */
   const toFront = async (name) => {
-    const went = await Promise.resolve(nav('bring_to_front', { name })).catch((err) => ({ error: err?.message || 'no answer' }));
+    const went = await Promise.resolve(nav('bring_to_front', { name, words: task.get().objective.text })).catch((err) => ({ error: err?.message || 'no answer' }));
     if (went?.error && /no operation/i.test(went.error)) {
       if (!openApp) return { error: went.error };
       await Promise.resolve(openApp(name)).catch(() => '');
@@ -480,6 +480,18 @@ export async function runComputerTask(task, {
     return went || { error: 'no answer' };
   };
   const halted = () => task.signal.aborted || FINISHED.has(task.get().status);
+  /* The app's window the objective means, when it is on another desktop
+     (ENG-5822 owner retest: Terminal read the stray window on this desktop,
+     theirs was on another): main goes there (go_to_window). The desktop it
+     came from is kept on the task, for the way back (computerTasks). True
+     once it moved. */
+  const toItsDesktop = async (name) => {
+    const went = await Promise.resolve(nav('go_to_window', { name, words: task.get().objective.text })).catch(() => null);
+    if (!went?.went) return false;
+    if (typeof went.from === 'number' && task.get().came_from_desktop == null) task.update({ came_from_desktop: went.from });
+    log?.({ desktop: 'moved', ms: went.ms ?? null, via: went.via ?? null });
+    return true;
+  };
 
   /* Look, then act: reads `read_first.app` with no act, has /voice/extract
      find the values the goal needs (its inputs from then on), and asks the
@@ -488,8 +500,11 @@ export async function runComputerTask(task, {
     const named = await targetOf(from);
     if (named.missing) { task.finish('failed', named.missing); return false; }
     task.update({ doing: { action: 'read_from', target: named.name } });
+    // Its window on another desktop: there first.
+    const moved = !again && sourceOf(named.target) === 'app' && await toItsDesktop(named.name);
+    if (halted()) return false;
     // The task's first read clears a stop from before it; a read again after a rewrite never does.
-    let read = await readApp({ app: named.target, text: true, ...(again ? {} : { fresh: true }) });
+    let read = await readApp({ app: named.target, text: true, ...(again ? {} : { fresh: true }) }, { switched: moved });
     if (halted()) return false;
     // Nothing to read: its window may be on another Space or full screen, which
     // Accessibility can't see from behind (owner retest: Terminal read as no
@@ -687,6 +702,9 @@ export async function runComputerTask(task, {
     // `text`: what the windows say, for a task that reads (and for the decision's done).
     // After a read first, that read was the task's first: a stop since then stands.
     const reading = { app, text: true, ...(i === 0 && !first?.app ? { fresh: true } : {}) };
+    // The first read of the app: its window on another desktop, there first.
+    if (i === 0 && !first?.app && app && sourceOf(app) === 'app' && await toItsDesktop(named.name)) switched = true;
+    if (halted()) return task.get();
     let read = await readApp(reading, { switched });
     switched = false;
     // Not running: launch it, say so once, and wait for its window (never "isn't open").
