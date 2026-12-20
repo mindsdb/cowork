@@ -21,7 +21,7 @@ import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journ
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { createAppCatalog, openApp as openComputerApp, registerComputerActions } from './computer-actions';
 import { createAskBeforeStore } from './computer-ask-before';
-import { createComputerNav, createFocusHistory, registerComputerNav } from './computer-nav';
+import { callLogPath, createComputerNav, createFocusHistory, registerComputerNav } from './computer-nav';
 import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -2067,8 +2067,10 @@ function setupIPC() {
     callLog: !app.isPackaged
       ? async (file, line) => {
         const dir = path.join(coworkHome(), 'memory', 'voice_calls');
+        const target = callLogPath(dir, file);
+        if (!target) return;
         await fs.promises.mkdir(dir, { recursive: true });
-        await fs.promises.appendFile(path.join(dir, path.basename(file)), line, 'utf8');
+        await fs.promises.appendFile(target, line, 'utf8');
       }
       : null,
     // Dev only (voice test harness): the words said and heard, to voice-text.jsonl, when asked for as well.

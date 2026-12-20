@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  callLogPath,
   CONFIRM_COUNTDOWN_S,
   CONTROL_OFF,
   createComputerNav,
@@ -1121,6 +1122,15 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     await nav.devLog('text', { event: 'call_start' });
     callLog.mockRejectedValue(new Error('disk full'));
     expect(await nav.devLog('text', { event: 'heard', text: 'hi' })).toEqual({ ok: true });
+  });
+
+  it("a call log's file stays in its folder, its name only letters, digits, - and _", () => {
+    const dir = path.resolve('/home/u/.cowork/memory/voice_calls');
+    expect(callLogPath(dir, '2026-12-20T15-04-05-000Z.jsonl')).toBe(path.join(dir, '2026-12-20T15-04-05-000Z.jsonl'));
+    expect(callLogPath(dir, '../../.ssh/authorized_keys')).toBe(path.join(dir, 'sshauthorized_keys.jsonl'));
+    expect(callLogPath(dir, '/etc/passwd')).toBe(path.join(dir, 'etcpasswd.jsonl'));
+    expect(callLogPath(dir, '..')).toBeNull();
+    expect(callLogPath(dir, '')).toBeNull();
   });
 
   it("on a helper with no desktop op (a PC's), says so plainly and reads as before", async () => {

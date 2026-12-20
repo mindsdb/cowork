@@ -28,6 +28,7 @@
 // - COWORK_VOICE_RECORD_DIR (unpackaged runs only): each step the executor
 //   takes is appended to steps.jsonl there, for evals/voice_agent.
 
+import * as path from 'path';
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
 import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isRiskyControl, type AskBefore } from '../shared/voice-risky-actions';
@@ -349,11 +350,23 @@ export function callLogRow(value: unknown, now: number): Record<string, unknown>
   return row;
 }
 
-// A window title's words a request could name it by (3 letters or more), regex-safe.
-const plainTitleWords = (title: string): string[] => (title.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).slice(0, 12);
+// The words (3 letters or more) of a window title, or of what was said, to compare as words.
+const plainTitleWords = (text: string): string[] => (String(text).toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).slice(0, 80);
 
 /** The file a call's log goes to: its start time, safe as a file name. */
 export const callLogFile = (now: number): string => `${new Date(now).toISOString().replace(/[:.]/g, '-')}.jsonl`;
+
+/**
+ * Where a call's log is written: `file` reduced to [A-Za-z0-9_-] plus
+ * ".jsonl", resolved under `dir`, or null when it would land anywhere else.
+ */
+export function callLogPath(dir: string, file: string): string | null {
+  const stem = String(file || '').replace(/\.jsonl$/i, '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80);
+  if (!stem) return null;
+  const root = path.resolve(dir);
+  const full = path.resolve(root, `${stem}.jsonl`);
+  return path.dirname(full) === root ? full : null;
+}
 export const DEV_TEXT_FIELDS = 24;
 
 /** A dev text row (the voice test harness): `event` and flat fields (strings cut to DEV_TEXT_MAX, finite numbers, flags, null), stamped `at`; null without an event. */
@@ -1081,7 +1094,8 @@ export function createComputerNav(deps: NavDeps) {
       || (shown && namesSameApp(found.app.name, shown.app, '') && windows.some((w) => w.id === shown?.id && w.desktop === current));
     const target = pickWindow(windows, { words, recent, current, desktop: named?.number ?? null });
     // …and a bring-up of the app in front changes nothing, unless the words name another window.
-    const saysWindow = !!target && plainTitleWords(target.title).some((w) => new RegExp(`\\b${w}\\b`, 'i').test(words));
+    const said = new Set(plainTitleWords(words));
+    const saysWindow = !!target && plainTitleWords(target.title).some((w) => said.has(w));
     if (looking && !index && !saysWindow && !/\b(?:other|another|next|previous)\s+desktop\b/i.test(words)) return { went: false, looking: true };
     // A read goes only to another desktop's window. A bring-up (`raise`) also raises one on this
     // desktop that isn't the topmost window: the app's other window, or the app behind another.
