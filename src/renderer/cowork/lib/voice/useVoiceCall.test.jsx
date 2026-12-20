@@ -239,6 +239,18 @@ describe('a voice call', () => {
     expect(chrome.content).toBe('Chrome is in front.');
   });
 
+  it('an empty answer (a computer task started) is silent, never "Anton finished without a written answer" (live harness)', async () => {
+    const onAsk = vi.fn().mockResolvedValueOnce('');
+    await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Fill the form.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_e', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    await waitFor(() => expect(peer.channel.sent.find((e) => e.delegation_id === 'item_e')).toBeTruthy());
+    expect(peer.channel.sent.find((e) => e.delegation_id === 'item_e').content).toBe('Say nothing.');
+  });
+
   it('a repeated delegation of the same words overtakes nothing: the real answer is still said (review)', async () => {
     let first;
     const onAsk = vi.fn().mockImplementationOnce(() => new Promise((r) => { first = r; }));

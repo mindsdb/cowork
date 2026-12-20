@@ -24,7 +24,15 @@ export const isOwnApp = (app) => OWN_APP.test(String(app || '').trim().replace(/
 // A goal that is only to see this app: "open Cowork", "go back to the app", "show me what you did".
 const ABOUT_THIS_APP = /^(?:(?:open|show|switch\s+to|go\s+(?:back\s+)?to|bring\s+(?:up|back)|focus)\s+(?:me\s+)?(?:the\s+|this\s+)?(?:mindshub\s+)?(?:cowork|mindshub|anton|app)(?:\s+app)?|show\s+me(?:\s+what\s+you\s+(?:did|found|made))?|go\s+back(?:\s+to\s+the\s+app)?)[.!]?$/i;
 // Back to where the person was before: "go back to what I had before", "the previous app", "where I was".
-export const GO_BACK = /^(?:(?:ok(?:ay)?|now|and|please)[,\s]+)*(?:go|take\s+me|switch|get\s+me)\s+back\s+(?:to\s+)?(?:what\s+I\s+(?:had|was\s+(?:on|in|looking\s+at))(?:\s+(?:open\s+)?before)?|where\s+I\s+was|the\s+(?:previous|last|other)\s+(?:app|window|tab|one)|(?:the\s+)?(?:app|window)\s+(?:I\s+had\s+)?before)[.!]?$/i;
+const GO_BACK_LINE = /^(?:(?:ok(?:ay)?|now|and|please)[,\s]+)*(?:go|take\s+me|switch|get\s+me)\s+back\s+(?:to\s+)?(?:what\s+I\s+(?:had|was\s+(?:on|in|looking\s+at))(?:\s+(?:open\s+)?before)?|where\s+I\s+was|the\s+(?:previous|last|other)\s+(?:app|window|tab|one)|(?:the\s+)?(?:app|window)\s+(?:I\s+had\s+)?before)[.!]?$/i;
+// Or as the operator words it: "Go back to the previous page or view you had open before."
+const GO_BACK_START = /^(?:(?:ok(?:ay)?|now|and|please)[,\s]+)*(?:go|take\s+me|switch|get\s+me|return)\s+back\b/i;
+const GO_BACK_WHERE = /\b(?:previous|last|other)\s+(?:app|application|window|one)\b|\b(?:had|was|were)\b.*\b(?:before|earlier)\b|\bwhere\s+(?:I|you)\s+(?:was|were)\b/i;
+/** Whether a goal is to go back to where the person was before (main's focus history), never this app. */
+export const isGoBack = (goal) => {
+  const said = String(goal || '').trim();
+  return GO_BACK_LINE.test(said) || (GO_BACK_START.test(said) && GO_BACK_WHERE.test(said));
+};
 // A goal whose point is another app on screen: when it is done, that app stays in front.
 const SHOWS_ANOTHER_APP = /^(?:open|show|start|join|call|go\s+to|switch\s+to|bring\s+up)\b/i;
 
@@ -292,7 +300,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // Just helped on a stuck question: the hand-back of the same answer is no new request.
       if (task && isActive(task) && Date.now() - helpedAt < HELP_ANSWER_MS) return narrated('Already going on with what they said.');
       // "Go back to what I had before": the last place they were, by main's focus history; never this app.
-      if (GO_BACK.test(String(goal || '').trim())) {
+      if (isGoBack(goal)) {
         return goBack().then((went) => (went ? `Back in ${went.name}${went.tab ? `, on ${went.tab}` : ''}. Say only that, in a few words.` : "I don't know where they were before; say so in a few words."));
       }
       if (showApp && (isOwnApp(app) || ABOUT_THIS_APP.test(String(goal || '').trim()))) return Promise.resolve(showApp()).then((said) => String(said || 'Cowork is in front.'));

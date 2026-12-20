@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HANDOVER_MS, createComputerTasks, isOwnApp, itemLines, outcomeOf, readFirstOf, taskResult } from './computerTasks';
+import { HANDOVER_MS, createComputerTasks, isGoBack, isOwnApp, itemLines, outcomeOf, readFirstOf, taskResult } from './computerTasks';
 
 // The helper's table as main observes it: one "Meet" button.
 const OBS = {
@@ -525,4 +525,16 @@ describe('a switch while it decides (ENG-5770 overnight: a switch waited a media
     expect(nav.mock.calls.filter(([op]) => op === 'bring_to_front')).toHaveLength(1);
     running.stop();
   });
+});
+
+describe('"go back", as the person or the operator words it (live harness)', () => {
+  it.each([
+    'go back to what I had before',
+    'Go back to the previous page or view you had open before.',
+    'Take me back to where I was.',
+    'switch back to the previous app',
+    'Return back to the window I had open earlier.',
+  ])('%s', (goal) => expect(isGoBack(goal)).toBe(true));
+
+  it.each(['go back', 'go back to the app', 'Go back to the inbox.', 'go back one page in Chrome'])('not "%s"', (goal) => expect(isGoBack(goal)).toBe(false));
 });

@@ -577,7 +577,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     };
     let content;
     try {
-      content = forTheAvatar(await onAskRef.current(request, { filler, say }), { maxChars: MAX_SPOKEN_CHARS });
+      // An empty answer is nothing to say (a computer task started: its narrator speaks), never "no written answer".
+      const answer = await onAskRef.current(request, { filler, say });
+      content = String(answer ?? '').trim() ? forTheAvatar(answer, { maxChars: MAX_SPOKEN_CHARS }) : '';
     } catch (err) {
       content = `Anton couldn't finish it: ${withoutPhoneNumbers(err?.message || 'something went wrong').slice(0, 300)}`;
     } finally {
