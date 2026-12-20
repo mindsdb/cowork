@@ -10,9 +10,8 @@ import Button from '../../components/ui/Button';
 import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
 import { GROUP_TONES } from '../agents/AgentRow';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
-import { agentTitle, trustWaitFolder } from '../agents/agentsLabels';
-import { terminalPromptText } from '../agents/terminalPromptText';
-import { answersTrustWait } from '../projects/ClaudeTrustWait';
+import { agentTitle } from '../agents/agentsLabels';
+import { terminalPromptText, trustWaitAnswer } from '../agents/terminalPromptText';
 import { planRestartingLine } from './agentPage';
 import { agentStep, workItemAgents, writesCode } from '../../../../shared/factory-worktree';
 import { shownStep, stepsFor } from '../agentSteps';
@@ -96,8 +95,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const historyCount = history.status === 'ready' ? String(history.answers.length) + (history.more ? '+' : '') : null;
   const mindsHubAccess = useMindsHubAccess(row?.project_id).get(sessionId);
   /* The folder the agent's Chat offers Answer for (HostedAgentChat). */
-  const waitFolder = trustWaitFolder(row ?? null);
-  const trustWait = row && answersTrustWait(waitFolder) ? { projectId: row.project_id, folder: waitFolder } : null;
+  const waitFolder = trustWaitAnswer(row ?? null);
+  const trustWait = row && waitFolder ? { projectId: row.project_id, folder: waitFolder } : null;
   const accepted = receipt?.sessionId === sessionId ? receipt : null;
   const fromReceipt = accepted?.harness === 'codex_engine' || accepted?.harness === 'anton' ? null : accepted;
   const [requested, setRequested] = useState({ section, navigation });

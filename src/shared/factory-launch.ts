@@ -441,6 +441,11 @@ export const RESUME_FAILURES = [
   /* Start again on a running trust step whose Codex doesn't trust Cowork's
      hooks, lists none of them, or couldn't say. */
   'hooks_untrusted', 'hooks_not_listed', 'hooks_unread',
+  /* Start again on a Claude Code tab that waited on Claude Code's
+     folder-trust prompt, whose relaunch was unavailable after desktop main
+     had stopped the tab: the agent no longer waits there, so a Retry finds
+     nothing to start again. */
+  'unavailable_after_stop',
 ] as const;
 export type ResumeFailure = (typeof RESUME_FAILURES)[number];
 
@@ -827,19 +832,27 @@ export type ExtraFolderCheck =
      root, so Claude Code would trust the whole repository, more than the
      person added.
    - no_checkout_root: its repository has no checkout root, as a bare one.
+   - foreign_git_dir: git names a repository the folder is neither the main
+     checkout of nor a linked worktree git registered for, as when its
+     `.git` file points at another repository's.
    - not_allowed: the home folder, whose trust Claude Code never records, a
      filesystem root, or a path that isn't absolute or holds NUL.
    - missing: the folder isn't there. */
-export const CLAUDE_TRUST_ROOT_REFUSALS = ['git_unknown', 'inside_repository', 'no_checkout_root', 'not_allowed', 'missing'] as const;
+export const CLAUDE_TRUST_ROOT_REFUSALS = [
+  'git_unknown', 'inside_repository', 'no_checkout_root', 'foreign_git_dir', 'not_allowed', 'missing',
+] as const;
 export type ClaudeTrustRootRefusal = typeof CLAUDE_TRUST_ROOT_REFUSALS[number];
 
 /* Desktop main's answer for one folder: whether Claude Code, as the login
    shell's environment configures it, already trusts the folder, or why no
-   trust can be recorded for it. A folder inside a repository names, as
-   `inside`, the checkout's folder it sits inside, as git names it. */
+   trust can be recorded for it. A trusted or not trusted folder names, as
+   `root`, the root Cowork would record trust for, only when that root
+   differs from the folder, as a linked worktree's main checkout. A folder
+   inside a repository names, as `inside`, the checkout's folder it sits
+   inside, as git names it. */
 export type ClaudeTrustReading =
-  | { readonly kind: 'trusted' }
-  | { readonly kind: 'not_trusted' }
+  | { readonly kind: 'trusted'; readonly root?: string }
+  | { readonly kind: 'not_trusted'; readonly root?: string }
   | { readonly kind: 'no_root'; readonly refused: Exclude<ClaudeTrustRootRefusal, 'inside_repository'> }
   | { readonly kind: 'no_root'; readonly refused: 'inside_repository'; readonly inside: string };
 

@@ -110,19 +110,22 @@ describe("a work item's session window", () => {
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-active', 'false');
   });
 
-  it("names the folder a Claude Code agent waits to trust in its Chat, and offers Answer only for one the Project's question answers", () => {
+  it("names the folder a Claude Code agent waits to trust in its Chat, and offers Answer only while the Project's question answers one", () => {
     const folder = {
       kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
     } as const;
-    const waiting = (answerable: boolean): InboxAgent => ({
+    const waiting = (answerable: boolean, answerable_any: boolean): InboxAgent => ({
       ...build, state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust',
-      line_args: { ...build.line_args, trust_folder: { ...folder, answerable }, more_folders: 2 },
+      line_args: { ...build.line_args, trust_folder: { ...folder, answerable }, more_folders: 2, answerable_any },
     });
-    const view = render(session({ agent: waiting(true), view: 'chat' }));
+    const view = render(session({ agent: waiting(true, true), view: 'chat' }));
     const chat = screen.getByTestId('hosted-chat');
     expect(within(chat).getByText('Waiting to trust mindsdb/anton and 2 more folders')).toBeVisible();
     expect(chat).toHaveAttribute('data-trust-wait', `${build.project_id}:res_anton`);
-    view.rerender(session({ agent: waiting(false), view: 'chat' }));
+    /* The question answers a later folder, though not the first. */
+    view.rerender(session({ agent: waiting(false, true), view: 'chat' }));
+    expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', `${build.project_id}:res_anton`);
+    view.rerender(session({ agent: waiting(false, false), view: 'chat' }));
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', 'null');
   });
 

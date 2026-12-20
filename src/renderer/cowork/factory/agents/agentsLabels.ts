@@ -269,9 +269,10 @@ export function trustWaitFolder(row: PromptRow | null): ClaudeTrustWaitFolder | 
 /* A trust wait's line, with TEXT_SLOT where the folder goes: "Waiting to
    trust mindsdb/anton", or "… and 2 more folders". A folder the Project's
    trust question can't answer reads as its path (`path`), since its name is
-   only the path's last part, and one inside a repository adds the
-   repository the sidecar names (ClaudeTrustWaitFolder.inside): "Waiting to
-   trust ~/code/cowork/docs, inside mindsdb/cowork". */
+   only the path's last part, and one inside a repository adds the name the
+   sidecar gives that repository (ClaudeTrustWaitFolder.inside_name), never
+   its checkout's path (`inside`): "Waiting to trust ~/code/cowork/docs,
+   inside mindsdb/cowork". */
 export interface TrustWaitLine {
   readonly words: string;
   readonly folder: string;
@@ -284,11 +285,11 @@ export function trustWaitLine(t: Translate, row: PromptRow | null): TrustWaitLin
   const folder = trustWaitFolder(row);
   if (row === null || folder === null) return null;
   const more = row.line_args.more_folders;
-  const keys = folder.inside === undefined
+  const keys = folder.inside_name === undefined
     ? { one: 'line.waitingToTrust', more: 'line.waitingToTrustMore' }
     : { one: 'line.waitingToTrustInside', more: 'line.waitingToTrustInsideMore' };
   return {
-    words: t(more > 0 ? keys.more : keys.one, { folder: TEXT_SLOT, count: more, repository: folder.inside }),
+    words: t(more > 0 ? keys.more : keys.one, { folder: TEXT_SLOT, count: more, repository: folder.inside_name }),
     folder: folder.answerable ? folder.name : displayFolder(folder.folder, host.homeDir),
     path: !folder.answerable,
   };

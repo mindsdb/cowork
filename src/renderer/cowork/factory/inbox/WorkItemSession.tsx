@@ -36,9 +36,8 @@ import { homeDir } from '../../../platform/host';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { agentTitle, pickLine, trustWaitFolder } from '../agents/agentsLabels';
-import { terminalPromptText } from '../agents/terminalPromptText';
-import { answersTrustWait } from '../projects/ClaudeTrustWait';
+import { agentTitle, pickLine } from '../agents/agentsLabels';
+import { terminalPromptText, trustWaitAnswer } from '../agents/terminalPromptText';
 import { AgentTerminal } from '../agent/AgentTerminal';
 import { AntonAgentChat } from '../agent/AntonAgentChat';
 import { agentFolderLine, openFactoryAgentTerminal, planRestartingLine } from '../agent/agentPage';
@@ -171,8 +170,8 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
   const engine: EngineAgentInfo | null = agent.harness === 'codex_engine'
     ? { harness: 'codex_engine', sessionId, workItemId: agent.work_item_id, name: agent.name, flowAgent: agent.flow_agent } : null;
   /* The folder the agent's Chat offers Answer for (HostedAgentChat). */
-  const waitFolder = trustWaitFolder(agent);
-  const trustWait = answersTrustWait(waitFolder) ? { projectId: agent.project_id, folder: waitFolder } : null;
+  const waitFolder = trustWaitAnswer(agent);
+  const trustWait = waitFolder ? { projectId: agent.project_id, folder: waitFolder } : null;
   let chat: JSX.Element;
   if (serviceDeleted) {
     chat = <EngineAgentRecordsDeleted />;

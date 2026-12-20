@@ -19,7 +19,9 @@ const today = (at: string) => `today, ${clock(at)}`;
    with the reset the sidecar sends in line_args.until. */
 const atLimit = (until: string | null, fields: Partial<InboxAgent> = {}) => agent('w1', '00000001-0000-4000-8000-000000000001', {
   state: 'limit_reached', line_code: 'limit_reached', state_since: minutesAgo(20), last_signal_at: minutesAgo(20),
-  line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until, cause: null, trust_folder: null, more_folders: 0 }, ...fields,
+  line_args: {
+    exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until, cause: null, trust_folder: null, more_folders: 0, answerable_any: false,
+  }, ...fields,
 });
 const RESET_TONIGHT = '2026-12-04T23:30:00Z';
 
@@ -462,7 +464,9 @@ describe('recordsLine', () => {
   it('says the records were deleted and what stays, under the line that says how the agent ended', () => {
     const failed = agent('f1', '00000001-0000-4000-8000-000000000001', {
       group: 'stopped', state: 'failed', line_code: 'failed_exit', records_deleted: true,
-      line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null, trust_folder: null, more_folders: 0 },
+      line_args: {
+        exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null, trust_folder: null, more_folders: 0, answerable_any: false,
+      },
     });
     expect(stateLine(t, inbox, failed, NOW, 'en')).toBe('Failed: it exited with code 1');
     expect(recordsLine(t, failed)).toBe('Records deleted · its findings and PRs stay');
@@ -496,7 +500,9 @@ describe("the lines of Stop's wrap-up", () => {
   const stopped = (fields: Partial<InboxAgent>) => agent('s1', '00000001-0000-4000-8000-000000000001', { group: 'stopped', state: 'stopped', state_since: stoppedAt, ...fields });
   const wrapUp = (cause: InboxAgent['line_args']['cause']) => stopped({
     line_code: 'stop_wrap_up_unfinished',
-    line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause, trust_folder: null, more_folders: 0 },
+    line_args: {
+      exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause, trust_folder: null, more_folders: 0, answerable_any: false,
+    },
   });
   const line = (row: InboxAgent) => stateLine(t, inbox, row, NOW, 'en');
 
@@ -671,7 +677,9 @@ describe('a Claude Code agent waiting on its folder-trust prompt', () => {
   const waiting = (fields: Partial<InboxAgent> = {}, trust_folder: ClaudeTrustWaitFolder | null = ANTON, more_folders = 0) => agent(
     'n1', '00000001-0000-4000-8000-000000000001', {
       group: 'needs_you', state: 'waiting_on_trust', line_code: 'waiting_on_trust', action_code: 'open_terminal', ...fields,
-      line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null, trust_folder, more_folders },
+      line_args: {
+        exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null, trust_folder, more_folders, answerable_any: false,
+      },
     });
   const line = (row: InboxAgent) => [stateLine(t, inbox, row, NOW, 'en'), terminalPromptLine(t, row)];
 
@@ -689,11 +697,13 @@ describe('a Claude Code agent waiting on its folder-trust prompt', () => {
     expect(line(waiting({}, DOCS))).toEqual(Array(2).fill('Waiting to trust /Users/me/code/cowork/docs'));
   });
 
-  it('names the repository a folder sits inside, as the sidecar names it', () => {
-    const docs = { ...DOCS, inside: 'mindsdb/cowork' };
+  it('names the repository a folder sits inside by the name the sidecar gives it, never by its checkout path', () => {
+    const docs = { ...DOCS, inside: '/Users/me/code/cowork', inside_name: 'mindsdb/cowork' };
     expect(line(waiting({}, docs))).toEqual(Array(2).fill('Waiting to trust /Users/me/code/cowork/docs, inside mindsdb/cowork'));
     expect(terminalPromptLine(t, waiting({}, docs, 2)))
       .toBe('Waiting to trust /Users/me/code/cowork/docs, inside mindsdb/cowork, and 2 more folders');
+    /* A copy with the checkout's path and no name, as the spawn receipt's, names no repository. */
+    expect(terminalPromptLine(t, waiting({}, { ...DOCS, inside: '/Users/me/code/cowork' }))).toBe('Waiting to trust /Users/me/code/cowork/docs');
   });
 
   it("keeps today's line for a Claude Code row whose spawn named no folder, and for a Codex row", () => {

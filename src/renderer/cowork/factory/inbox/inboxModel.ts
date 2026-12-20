@@ -130,6 +130,10 @@ export interface LineArgs {
      folder, and for a folder kind this build doesn't know. */
   trust_folder: ClaudeTrustWaitFolder | null;
   more_folders: number;
+  /* With trust_folder: whether the Project's trust question answers any
+     folder the process asks to trust, the first or a later one, so the row
+     offers Answer. false when the sidecar leaves it out. */
+  answerable_any: boolean;
 }
 
 /* An agent as the snapshot's `sessions` part carries it (SessionRow). The
@@ -633,16 +637,17 @@ export function optionalTexts(value: unknown): string[] | null {
   return value === undefined || value === null ? null : texts(value);
 }
 
-function trustWaitFolder(value: unknown): ClaudeTrustWaitFolder | null {
+function parseTrustWaitFolder(value: unknown): ClaudeTrustWaitFolder | null {
   if (value === undefined || value === null) return null;
   const folder = record(value);
   const kind = known(CLAUDE_TRUST_TARGET_KINDS, text(folder.kind));
   if (kind === null) return null;
   const inside = optionalText(folder.inside);
+  const insideName = optionalText(folder.inside_name);
   return {
     kind, target: text(folder.target), name: text(folder.name), folder: text(folder.folder),
     library: boolean(folder.library), working: boolean(folder.working), answerable: boolean(folder.answerable),
-    ...(inside === null ? {} : { inside }),
+    ...(inside === null ? {} : { inside }), ...(insideName === null ? {} : { inside_name: insideName }),
   };
 }
 
@@ -655,8 +660,9 @@ function lineArgs(value: unknown): LineArgs {
     reason: optionalText(args.reason),
     until: optionalStamp(args.until),
     cause: known(WRAP_UP_CAUSES, optionalText(args.cause)),
-    trust_folder: trustWaitFolder(args.trust_folder),
+    trust_folder: parseTrustWaitFolder(args.trust_folder),
     more_folders: args.more_folders === undefined || args.more_folders === null ? 0 : count(args.more_folders),
+    answerable_any: args.answerable_any === undefined || args.answerable_any === null ? false : boolean(args.answerable_any),
   };
 }
 
@@ -744,7 +750,7 @@ function newLineParams(value: unknown): InboxNewLineParams {
   const other = flowAgent(row.other_agent);
   if (named) params.agent = named;
   if (other) params.other_agent = other;
-  for (const key of ['target', 'repo', 'summary', 'part'] as const) {
+  for (const key of ['target', 'repo', 'summary', 'part', 'folder', 'inside'] as const) {
     const words = optionalText(row[key]);
     if (words !== null) params[key] = words;
   }

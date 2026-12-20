@@ -2161,30 +2161,34 @@
     "question": {
       "title": "Considerare attendibili queste cartelle per Claude Code?",
       "lead": "Gli agenti Claude Code di Factory lavorano nei repository e nelle cartelle aggiuntive di {project}. Claude Code chiede, in ogni nuova sessione, prima di lavorare in una cartella che non hai considerato attendibile. Rispondi una volta qui.",
-      "waitLead": "{agent} attende che Claude Code consideri attendibili queste cartelle. Salva le risposte e Cowork riavvia {agent} nel suo Terminale: con le cartelle che consideri attendibili e senza le altre.",
+      "waitLead": "{agent} attende che Claude Code consideri attendibili queste cartelle. Salva le risposte e Cowork riavvia {agent} nel suo Terminale. {agent} si avvia senza ogni cartella che non consideri attendibile, tranne la cartella in cui lavora.",
       "allows": "Considerarla attendibile permette a Claude Code, in quella cartella, di:",
       "allowsFiles": "leggere, modificare ed eseguire i suoi file;",
       "allowsSettings": "caricare le sue impostazioni {settings}, i suoi hook e le sue skill. Un hook esegue il proprio codice all’avvio di una sessione.",
-      "holds": "La tua risposta vale per il tuo Claude Code su questo Mac, in ogni sessione, non solo in quelle di Factory.",
+      "holds": "Cowork salva la tua risposta nel file di configurazione di Claude Code usato dagli agenti di Factory. Con il tuo accesso, è il file del tuo Claude Code su questo computer, quindi la risposta vale in ogni sessione lì, non solo in quelle di Factory.",
       "repositories": "Repository",
       "folders": "Cartelle aggiuntive",
       "dontTrust": "Non attendibile",
       "trust": "Attendibile",
-      "alreadyTrusted": "Claude Code la considera già attendibile",
+      "alreadyTrusted": "Il tuo Claude Code la considera già attendibile",
       "perSession": "Chiede a ogni sessione",
-      "footer": "Cowork salva l’attendibilità nelle impostazioni di Claude Code all’avvio del prossimo agente Claude Code. Cambia una risposta in seguito dalla scheda Repository o dalla riga Cartelle aggiuntive.",
+      "workingFolder": "Claude Code chiede sempre della cartella in cui lavora {agent}.",
+      "trustsRoot": "Rende attendibile il repository in {root}.",
+      "footer": "Cowork salva l’attendibilità nel file di configurazione di Claude Code all’avvio del prossimo agente Claude Code, e lì resta. Per rendere attendibile una cartella che hai rifiutato, usa Attendibile nella scheda Repository o nella riga Cartelle aggiuntive.",
       "later": "Non ora",
       "trustAll": "Tutte attendibili",
       "save": "Salva risposte",
       "saveAndStart": "Salva e riavvia {agent}",
       "changed": "Una cartella di questo elenco non fa più parte del progetto, quindi Cowork ha riletto l’elenco. Controlla le risposte, poi salvale.",
       "saveFailed": "Impossibile salvare le risposte. Riprova.",
-      "readFailed": "Impossibile leggere le cartelle di questo progetto. Chiudi, poi fai di nuovo clic su Rispondi."
+      "readFailed": "Impossibile leggere le cartelle di questo progetto. Chiudi, poi fai di nuovo clic su Rispondi.",
+      "noLongerWaits": "{agent} non attende più questa richiesta. Le tue risposte valgono dal suo prossimo avvio."
     },
-    "insideLong": "Dentro {repository}. Claude Code considera attendibile un repository intero o niente, quindi chiede di questa cartella a ogni sessione.",
-    "insideLongUnnamed": "Dentro un repository. Claude Code considera attendibile un repository intero o niente, quindi chiede di questa cartella a ogni sessione.",
-    "insideShort": "Dentro {repository}, quindi Claude Code ne chiede a ogni sessione.",
-    "insideShortUnnamed": "Dentro un repository, quindi Claude Code ne chiede a ogni sessione.",
+    "insideLong": "Dentro {repository}. Claude Code considera attendibile un repository intero o niente, quindi chiede di questa cartella finché {repository} non è attendibile.",
+    "insideLongUnnamed": "Dentro un repository. Claude Code considera attendibile un repository intero o niente, quindi chiede di questa cartella finché quel repository non è attendibile.",
+    "insideShort": "Dentro {repository}, quindi Claude Code ne chiede finché {repository} non è attendibile.",
+    "insideShortUnnamed": "Dentro un repository, quindi Claude Code ne chiede finché quel repository non è attendibile.",
+    "accessFailed": "Solo la finestra di Cowork in cui hai effettuato l’accesso può leggere e salvare queste risposte. Riprova da lì.",
     "row": {
       "notTrusted": "Non attendibile per Claude Code",
       "notTrustedFolder": "Non attendibile per Claude Code. Gli agenti Claude Code partono senza questa cartella.",
@@ -2193,7 +2197,8 @@
       "trustFailed": "Impossibile salvare. Riprova.",
       "asksEachSession": "Claude Code chiede a ogni sessione",
       "answer": "Rispondi",
-      "answerLabel": "Rispondi se Claude Code può lavorare in {name}"
+      "answerLabel": "Rispondi se Claude Code può lavorare in {name}",
+      "answerLabelAgent": "Rispondi se Claude Code può lavorare nelle cartelle che {agent} attende"
     }
   }
 }

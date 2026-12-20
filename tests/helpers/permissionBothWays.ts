@@ -336,6 +336,15 @@ const BUILD_BRANCH = { workItemId: '00000012-0000-4000-8000-000000000012', flowA
    the settings reader desktop main wires in (launch-wiring.ts). */
 export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permissionMode: string | null, version: string): Promise<Launched> {
   const hosts: StartedHost[] = [];
+  /* No answer reaches these launches, so none reads or records Claude Code
+     folder trust. The launcher catches a failed read of a folder's root and
+     at most logs it, so a throw alone would pass unseen: each call also goes
+     into trustCalls, and the cell throws when the list isn't empty. */
+  const trustCalls: string[] = [];
+  const noTrust = (call: string): never => {
+    trustCalls.push(call);
+    throw new Error('no folder trust in this run');
+  };
   let uuid = 0;
   const ok = async () => ({ ok: true as const });
   const answer = (sessionId: string) => ({
@@ -345,7 +354,7 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
     extra_folders: [], library_folders: [], read_folders: [], claude_trust: { trusted_resources: [], declined_resources: [], trusted_folders: [], declined_folders: [] },
   }) as GoCheckAnswer;
   const client = {
-    servesMarker: async () => false,
+    servesMarker: async () => 'not_served' as const,
     goCheck: async ({ session_id }: { session_id: string }) => ({
       ok: true as const, answer: answer(session_id), target: { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'g' },
     }),
@@ -373,11 +382,11 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
     }),
     releaseWorktrees: async () => ({ skipped: null, removed: ['wt_1'], error: null }),
     mainCheckoutRoot: (folder) => layout.mainCheckoutRoot(folder),
-    /* No answer reaches these launches, so nothing may record Claude Code
-       folder trust: a call fails the launch. */
+    /* None may be called here (trustCalls above). */
     claudeTrust: {
-      gitRoots: async () => { throw new Error('no folder trust in this run'); },
-      record: async () => { throw new Error('no folder trust in this run'); },
+      gitRoots: async (folder) => noTrust(`gitRoots ${folder}`),
+      realpath: async (path) => noTrust(`realpath ${path}`),
+      record: async (configFile) => noTrust(`record ${configFile}`),
     },
     readPermissionKeys: ({ workingFolder, mainCheckoutRoot, env }) => readClaudePermissionKeys({
       ...claudeConfigLocations(env, '/nonexistent-home'), workingFolder, mainCheckoutRoot, managedDir: layout.managed,
@@ -420,6 +429,7 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
       branchApproval: { decision: 'start', opened_seq: 7, start_line: 'Build.', pick: { harness: 'claude_code', model: null, effort: null, ultracode: false }, memory_level: null },
     })
     : await launcher.launch('ask_1');
+  if (trustCalls.length > 0) throw new Error(`the ${agent} launch read or recorded Claude Code folder trust: ${trustCalls.join('; ')}`);
   if (!result.ok) return { kind: 'refused', reason: result.refusal.code === 'launch_failed' ? result.refusal.reason : result.refusal.code };
   if (result.agent.harness === 'codex_engine' || result.agent.harness === 'anton') throw new Error('expected a Claude Code agent');
   const args = hosts[0].started[0].args;
@@ -707,6 +717,18 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
 
   const hosts: StartedHost[] = [];
   const spawned: { cwd: string; tools: string | undefined }[] = [];
+  /* No answer reaches these launches, so none reads or records Claude Code
+     folder trust. The launcher catches a failed read of a folder's root and
+     at most logs it, so a throw alone would pass unseen: each call also goes
+     into trustCalls, and the cell throws when the list isn't empty. */
+  const trustCalls: string[] = [];
+  const noTrust = (call: string): never => {
+    trustCalls.push(call);
+    throw new Error('no folder trust in this run');
+  };
+  const checkNoTrustCalls = () => {
+    if (trustCalls.length > 0) throw new Error(`the ${cell.start} start read or recorded Claude Code folder trust: ${trustCalls.join('; ')}`);
+  };
   let uuid = 0;
   const ok = async () => ({ ok: true as const });
   const workItemId = cell.agent === 'coordinator' ? null : '00000012-0000-4000-8000-000000000012';
@@ -728,7 +750,7 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
     };
   };
   const client = {
-    servesMarker: async () => false,
+    servesMarker: async () => 'not_served' as const,
     goCheck: async ({ session_id }: { session_id: string }) => ({
       ok: true as const, answer: answer(session_id), target: { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'g' },
     }),
@@ -764,11 +786,11 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
     folderExists: async () => true,
     realpath: (path: string) => realpath(path),
     mainCheckoutRoot: (folder: string) => mainCheckoutRoot(folder),
-    /* No answer reaches these launches, so nothing may record Claude Code
-       folder trust: a call fails the launch. */
+    /* None may be called here (trustCalls above). */
     claudeTrust: {
-      gitRoots: async () => { throw new Error('no folder trust in this run'); },
-      record: async () => { throw new Error('no folder trust in this run'); },
+      gitRoots: async (folder: string) => noTrust(`gitRoots ${folder}`),
+      realpath: async (path: string) => noTrust(`realpath ${path}`),
+      record: async (configFile: string) => noTrust(`record ${configFile}`),
     },
     readPermissionKeys: ({ workingFolder, mainCheckoutRoot: checkout, env: tabEnv }: { workingFolder: string; mainCheckoutRoot: string | null; env: Readonly<Record<string, string>> }) =>
       readClaudePermissionKeys({ ...claudeConfigLocations(tabEnv, home), workingFolder, mainCheckoutRoot: checkout, managedDir: managed }),
@@ -819,6 +841,7 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
     let started: string | null = null;
     if (cell.start === 'first') {
       const result: LaunchResult = await firstLaunch(launcher);
+      checkNoTrustCalls();
       if (!result.ok) return outcome(result.refusal.code === 'launch_failed' ? result.refusal.reason : result.refusal.code);
     } else {
       if (gives === 'refuses') return outcome('never: the sidecar refused the first start');
@@ -835,6 +858,7 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
         launcher = createFactoryLauncher(deps);
       }
       const result = await launcher.relaunch(sessionId, { intent: cell.start === 'resume' ? 'resume' : 'restore', announce: false, seq: 41 });
+      checkNoTrustCalls();
       if (!result.ok) return outcome(`${started ? `${started}; ` : ''}relaunch: ${result.reason}`);
     }
     const host = hosts.at(-1);

@@ -82,10 +82,10 @@ vi.mock('../../../platform/host', async actual => ({
     },
   },
 }));
-/* Answer's gate stands in as the folder's own answerable flag: a desktop
-   window off Windows (ClaudeTrustWait.test.tsx tests the rest). */
-vi.mock('../projects/ClaudeTrustWait', () => ({
-  answersTrustWait: (folder: { answerable: boolean } | null) => folder?.answerable === true,
+/* Answer shows only where Cowork records Claude Code's trust: Cowork's
+   desktop app, off Windows. */
+vi.mock('../projects/useClaudeTrust', async actual => ({
+  ...await actual<typeof import('../projects/useClaudeTrust')>(), recordsClaudeTrust: () => true,
 }));
 vi.mock('./AntonAgentChat', () => ({
   AntonAgentChat: ({ sessionId, name, ended, stopped, projectedQuestionIds }: { sessionId: string; name: string; ended: boolean; stopped: boolean; projectedQuestionIds: string[] }) =>
@@ -1292,24 +1292,30 @@ describe("a hosted Claude Code agent's page", () => {
     expect(await screen.findByTestId('terminal')).toBeVisible();
   });
 
-  it("names the folder a Claude Code agent waits to trust to its Chat, with Answer's folder where the Project's question answers it", () => {
+  it("names the folder a Claude Code agent waits to trust to its Chat, with Answer's folder while the Project's question answers one", () => {
     const folder = {
       kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
     } as const;
-    const waiting = (trust_folder: ClaudeTrustWaitFolder) => ({
+    const waiting = (trust_folder: ClaudeTrustWaitFolder, answerable_any = trust_folder.answerable) => ({
       ...agentRow, state: 'waiting_on_trust' as const, group: 'needs_you' as const, line_code: 'waiting_on_trust' as const, watch_level: 'agent_list',
-      line_args: { ...agentRow.line_args, trust_folder, more_folders: 2 },
+      line_args: { ...agentRow.line_args, trust_folder, more_folders: 2, answerable_any },
     });
-    const view = render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [waiting(folder)] }))} receipt={AGENT} />);
+    const showing = (row: ReturnType<typeof waiting>) =>
+      <FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} receipt={AGENT} />;
+    const view = render(showing(waiting(folder)));
     const chat = screen.getByTestId('hosted-chat');
     expect(within(chat).getByText('Waiting to trust mindsdb/anton and 2 more folders')).toBeVisible();
     expect(chat).toHaveAttribute('data-trust-wait', `${agentRow.project_id}:res_anton`);
-    view.rerender(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [waiting({ ...folder, answerable: false })] }))}
-      receipt={AGENT} />);
+    view.rerender(showing(waiting({ ...folder, answerable: false })));
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', 'null');
+    /* The question answers a later folder, though not the first. */
+    view.rerender(showing(waiting({ ...folder, answerable: false }, true)));
+    expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', `${agentRow.project_id}:res_anton`);
     /* A folder inside a repository reads as its path, in code type, and names the repository. */
     view.rerender(<FactoryAgentTab {...props} receipt={AGENT} inbox={inboxWith(snapshot({ work_items: [item], sessions: [
-      waiting({ ...folder, kind: 'extra_folder', folder: '/Users/me/code/cowork/docs', answerable: false, inside: 'mindsdb/cowork' }),
+      waiting({
+        ...folder, kind: 'extra_folder', folder: '/Users/me/code/cowork/docs', answerable: false, inside: '/Users/me/code/cowork', inside_name: 'mindsdb/cowork',
+      }),
     ] }))} />);
     const path = within(screen.getByTestId('hosted-chat')).getByText('/Users/me/code/cowork/docs');
     expect(path.tagName).toBe('CODE');

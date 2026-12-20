@@ -1,6 +1,6 @@
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -8,8 +8,9 @@ import {
 } from '../../shared/factory-contract';
 import type { ClaudeTrustReading } from '../../shared/factory-launch';
 import {
-  claudeAddDirs, diskTrustWrites, parseClaudeTrust, readClaudeTrustFolders, recordClaudeTrust, trustedFolders, trustRoot, trustWaitFolders,
-  trustWaitOrder, TRUST_LOCK_WAIT_MS, type GitRoots, type TrustRootDeps, type TrustWaitInput, type TrustWriteDeps,
+  claudeAddDirs, claudeTrustReadings, diskTrustWrites, findTrustRoots, parseClaudeTrust, readClaudeTrustFolders, recordClaudeTrust, trustedFolders,
+  trustedRoots, trustRoot, trustWaitFolders, trustWaitOrder, TRUST_LOCK_WAIT_MS, type GitRoots, type TrustRootDeps, type TrustWaitInput,
+  type TrustWriteDeps,
 } from './claude-trust';
 import type { PreparedWorktree } from './worktrees';
 
@@ -24,14 +25,15 @@ describe('parseClaudeTrust', () => {
     expect(parseClaudeTrust({ trusted_resources: ['repo-a'] })).toEqual(trust({ trusted_resources: ['repo-a'] }));
   });
 
-  it('takes each list as sent', () => {
-    const sent = { trusted_resources: ['a'], declined_resources: ['b'], trusted_folders: ['/x'], declined_folders: ['/y'] };
+  it('takes each list as sent, and leaves out declined_checkouts when it comes empty', () => {
+    const sent = { trusted_resources: ['a'], declined_resources: ['b'], trusted_folders: ['/x'], declined_folders: ['/y'], declined_checkouts: ['/code/b'] };
     expect(parseClaudeTrust(sent)).toEqual(sent);
+    expect(parseClaudeTrust({ ...sent, declined_checkouts: [] })).not.toHaveProperty('declined_checkouts');
   });
 
   it('refuses a field out of shape, a relative or NUL folder, and an empty resource id', () => {
     for (const bad of [null, [], 'x', { trusted_folders: ['x'] }, { declined_folders: ['/a\0b'] }, { trusted_resources: [''] },
-      { declined_resources: [1] }, { trusted_folders: '/x' }]) {
+      { declined_resources: [1] }, { trusted_folders: '/x' }, { declined_checkouts: ['b'] }, { declined_checkouts: '/b' }]) {
       expect(parseClaudeTrust(bad)).toBeNull();
     }
   });
@@ -61,6 +63,15 @@ describe('trustedFolders', () => {
   });
 });
 
+/* What git answers for a main checkout's folder, and for a linked worktree
+   git registered, whose record names the worktree's .git back. */
+const mainCheckout = (root: string, topLevel = root): GitRoots => (
+  { kind: 'repository', topLevel, commonDir: `${root}/.git`, gitDir: `${root}/.git`, backLink: null }
+);
+const linkedWorktree = (worktreePath: string, root: string, topLevel = worktreePath): GitRoots => ({
+  kind: 'repository', topLevel, commonDir: `${root}/.git`, gitDir: `${root}/.git/worktrees/${basename(worktreePath)}`, backLink: `${worktreePath}/.git`,
+});
+
 describe('trustRoot', () => {
   const deps = (roots: Record<string, GitRoots | null>, links: Record<string, string> = {}): TrustRootDeps => ({
     gitRoots: vi.fn(async (folder: string) => (folder in roots ? roots[folder] : { kind: 'not_repository' as const })),
@@ -69,42 +80,96 @@ describe('trustRoot', () => {
   });
 
   it("keys a main checkout's root and each of its linked worktrees on the main checkout's root", async () => {
-    const roots = {
-      '/Users/me/src/repo': { kind: 'repository', topLevel: '/Users/me/src/repo', commonDir: '/Users/me/src/repo/.git' },
-      '/Users/me/.cowork/worktrees/wt_1': { kind: 'repository', topLevel: '/Users/me/.cowork/worktrees/wt_1', commonDir: '/Users/me/src/repo/.git' },
-    } as const;
-    for (const folder of Object.keys(roots)) expect(await trustRoot(folder, deps(roots))).toEqual({ root: '/Users/me/src/repo', repository: true });
+    expect(await trustRoot('/Users/me/src/repo', deps({ '/Users/me/src/repo': mainCheckout('/Users/me/src/repo') })))
+      .toEqual({ root: '/Users/me/src/repo', repository: true, linkedWorktree: false });
+    const worktreeRoots = { '/Users/me/.cowork/worktrees/wt_1': linkedWorktree('/Users/me/.cowork/worktrees/wt_1', '/Users/me/src/repo') };
+    expect(await trustRoot('/Users/me/.cowork/worktrees/wt_1', deps(worktreeRoots)))
+      .toEqual({ root: '/Users/me/src/repo', repository: true, linkedWorktree: true });
   });
 
   it('keys a folder in no repository on its realpath', async () => {
-    expect(await trustRoot('/Users/me/notes', deps({}, { '/Users/me/notes': '/Volumes/data/notes' }))).toEqual({ root: '/Volumes/data/notes', repository: false });
+    expect(await trustRoot('/Users/me/notes', deps({}, { '/Users/me/notes': '/Volumes/data/notes' })))
+      .toEqual({ root: '/Volumes/data/notes', repository: false, linkedWorktree: false });
   });
 
   it('keys a checkout reached through a link by realpath', async () => {
-    const roots = { '/Users/me/link': { kind: 'repository', topLevel: '/Volumes/src/repo', commonDir: '/Volumes/src/repo/.git' } } as const;
-    expect(await trustRoot('/Users/me/link', deps(roots, { '/Users/me/link': '/Volumes/src/repo' }))).toEqual({ root: '/Volumes/src/repo', repository: true });
+    const roots = { '/Users/me/link': mainCheckout('/Volumes/src/repo') };
+    expect(await trustRoot('/Users/me/link', deps(roots, { '/Users/me/link': '/Volumes/src/repo' })))
+      .toEqual({ root: '/Volumes/src/repo', repository: true, linkedWorktree: false });
+  });
+
+  /* The realpath answers the disk's own spelling, as the native one does on
+     a case-insensitive disk, so a folder spelled in another case still reads
+     as the checkout's root and keys on the disk's spelling. */
+  it("reads a checkout's root spelled in another case as that root, keyed on the disk's spelling", async () => {
+    const roots = { '/Users/me/src/myrepo': mainCheckout('/Users/me/src/MyRepo') };
+    expect(await trustRoot('/Users/me/src/myrepo', deps(roots, { '/Users/me/src/myrepo': '/Users/me/src/MyRepo' })))
+      .toEqual({ root: '/Users/me/src/MyRepo', repository: true, linkedWorktree: false });
   });
 
   it('refuses a folder inside a repository that is not a checkout root, since Claude Code would trust the whole repository', async () => {
-    const roots = { '/Users/me/src/repo/docs': { kind: 'repository', topLevel: '/Users/me/src/repo', commonDir: '/Users/me/src/repo/.git' } } as const;
+    const roots = { '/Users/me/src/repo/docs': mainCheckout('/Users/me/src/repo') };
     expect(await trustRoot('/Users/me/src/repo/docs', deps(roots))).toEqual({
       refused: 'inside_repository', inside: '/Users/me/src/repo', repositoryRoot: '/Users/me/src/repo',
     });
-    const bare = { '/Users/me/src/repo.git/hooks': { kind: 'repository', topLevel: '/Users/me/src/repo.git', commonDir: '/Users/me/src/repo.git' } } as const;
+    const inWorktree = { '/Users/me/wt/docs': linkedWorktree('/Users/me/wt', '/Users/me/src/repo') };
+    expect(await trustRoot('/Users/me/wt/docs', deps(inWorktree))).toEqual({
+      refused: 'inside_repository', inside: '/Users/me/wt', repositoryRoot: '/Users/me/src/repo',
+    });
+    const bare = { '/Users/me/src/repo.git/hooks': {
+      kind: 'repository', topLevel: '/Users/me/src/repo.git', commonDir: '/Users/me/src/repo.git', gitDir: '/Users/me/src/repo.git', backLink: null,
+    } } as const;
     expect(await trustRoot('/Users/me/src/repo.git/hooks', deps(bare))).toEqual({
       refused: 'inside_repository', inside: '/Users/me/src/repo.git', repositoryRoot: null,
     });
   });
 
   it('refuses a bare repository, which has no checkout root', async () => {
-    const roots = { '/Users/me/src/repo.git': { kind: 'repository', topLevel: '/Users/me/src/repo.git', commonDir: '/Users/me/src/repo.git' } } as const;
+    const roots = { '/Users/me/src/repo.git': {
+      kind: 'repository', topLevel: '/Users/me/src/repo.git', commonDir: '/Users/me/src/repo.git', gitDir: '/Users/me/src/repo.git', backLink: null,
+    } } as const;
     expect(await trustRoot('/Users/me/src/repo.git', deps(roots))).toEqual({ refused: 'no_checkout_root' });
+  });
+
+  /* Claude Code keys a submodule's checkout and a --separate-git-dir
+     repository on their own work tree, never on the git folder's parent. */
+  it('keys a checkout whose own git folder sits apart from it, as a submodule or a separate git folder, on its own root', async () => {
+    const roots = {
+      '/Users/me/src/app/vendor/lib': {
+        kind: 'repository', topLevel: '/Users/me/src/app/vendor/lib', commonDir: '/Users/me/src/app/.git/modules/lib',
+        gitDir: '/Users/me/src/app/.git/modules/lib', backLink: null,
+      },
+      '/Users/me/src/work': { kind: 'repository', topLevel: '/Users/me/src/work', commonDir: '/Users/me/git/work', gitDir: '/Users/me/git/work', backLink: null },
+      '/Users/me/src/work-wt': {
+        kind: 'repository', topLevel: '/Users/me/src/work-wt', commonDir: '/Users/me/git/work', gitDir: '/Users/me/git/work/worktrees/work-wt',
+        backLink: '/Users/me/src/work-wt/.git',
+      },
+    } as const;
+    expect(await trustRoot('/Users/me/src/app/vendor/lib', deps(roots))).toEqual({ root: '/Users/me/src/app/vendor/lib', repository: true, linkedWorktree: false });
+    expect(await trustRoot('/Users/me/src/work', deps(roots))).toEqual({ root: '/Users/me/src/work', repository: true, linkedWorktree: false });
+    /* A linked worktree of such a repository has no main checkout git can name. */
+    expect(await trustRoot('/Users/me/src/work-wt', deps(roots))).toEqual({ refused: 'no_checkout_root' });
+  });
+
+  /* A .git file can name any repository's git folder, as a downloaded
+     archive's can. Only git's own ties count: the checkout is the shared
+     git folder's parent, or a linked worktree whose record names it back. */
+  it("refuses a folder whose .git file points at another repository's git folder, or at a worktree record that doesn't name it", async () => {
+    const victim = '/Users/me/src/secret';
+    const forged = { kind: 'repository', topLevel: '/Users/me/Downloads/x', commonDir: `${victim}/.git`, gitDir: `${victim}/.git`, backLink: null } as const;
+    expect(await trustRoot('/Users/me/Downloads/x', deps({ '/Users/me/Downloads/x': forged }))).toEqual({ refused: 'foreign_git_dir' });
+    expect(await trustRoot('/Users/me/Downloads/x/docs', deps({ '/Users/me/Downloads/x/docs': forged }))).toEqual({ refused: 'foreign_git_dir' });
+    const borrowed = { ...linkedWorktree('/Users/me/wt/feature', victim), topLevel: '/Users/me/Downloads/x' };
+    expect(await trustRoot('/Users/me/Downloads/x', deps({ '/Users/me/Downloads/x': borrowed }))).toEqual({ refused: 'foreign_git_dir' });
+    const unrecorded = { ...linkedWorktree('/Users/me/Downloads/x', victim), backLink: null };
+    expect(await trustRoot('/Users/me/Downloads/x', deps({ '/Users/me/Downloads/x': unrecorded }))).toEqual({ refused: 'foreign_git_dir' });
+    const outside = { ...linkedWorktree('/Users/me/Downloads/x', victim), gitDir: '/Users/me/elsewhere/worktrees/x' };
+    expect(await trustRoot('/Users/me/Downloads/x', deps({ '/Users/me/Downloads/x': outside }))).toEqual({ refused: 'foreign_git_dir' });
   });
 
   it("refuses the home folder, a home folder's repository, the filesystem root, and a relative or NUL path", async () => {
     expect(await trustRoot('/Users/me', deps({}))).toEqual({ refused: 'not_allowed' });
-    const homeRepo = { '/Users/me': { kind: 'repository', topLevel: '/Users/me', commonDir: '/Users/me/.git' } } as const;
-    expect(await trustRoot('/Users/me', deps(homeRepo))).toEqual({ refused: 'not_allowed' });
+    expect(await trustRoot('/Users/me', deps({ '/Users/me': mainCheckout('/Users/me') }))).toEqual({ refused: 'not_allowed' });
     expect(await trustRoot('/', deps({}))).toEqual({ refused: 'not_allowed' });
     expect(await trustRoot('/Users/me/link-home', deps({}, { '/Users/me/link-home': '/Users/me' }))).toEqual({ refused: 'not_allowed' });
     for (const folder of ['notes', '/Users/me/a\0b']) expect(await trustRoot(folder, deps({}))).toEqual({ refused: 'not_allowed' });
@@ -122,6 +187,71 @@ describe('trustRoot', () => {
     });
     for (const code of ['ENOENT', 'ENOTDIR']) expect(await trustRoot('/Users/me/gone', failing(code))).toEqual({ refused: 'missing' });
     await expect(trustRoot('/Users/me/gone', failing('EIO'))).rejects.toThrow('EIO');
+  });
+});
+
+describe('findTrustRoots', () => {
+  it('reads each folder once however often it is named, all at once, and keeps a failed read as that folder alone', async () => {
+    let running = 0;
+    let most = 0;
+    const gitRoots = vi.fn(async (folder: string): Promise<GitRoots | null> => {
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running -= 1;
+      if (folder === '/Users/me/broken') throw new Error('EIO');
+      return { kind: 'not_repository' };
+    });
+    const found = await findTrustRoots(['/Users/me/a', '/Users/me/b', '/Users/me/a', '/Users/me/broken'], {
+      gitRoots, realpath: async (path) => path, home: '/Users/me',
+    });
+    expect(gitRoots).toHaveBeenCalledTimes(3);
+    expect(most).toBe(3);
+    expect(found.get('/Users/me/a')).toEqual({ root: '/Users/me/a', repository: false, linkedWorktree: false });
+    expect(found.get('/Users/me/b')).toEqual({ root: '/Users/me/b', repository: false, linkedWorktree: false });
+    expect(found.get('/Users/me/broken')).toEqual({ unreadable: new Error('EIO') });
+  });
+});
+
+describe('trustedRoots', () => {
+  const REPO = '/Users/me/src/repo';
+  const roots: Record<string, GitRoots> = {
+    '/w/declined': linkedWorktree('/w/declined', REPO),
+    '/Users/me/wt/feature': linkedWorktree('/Users/me/wt/feature', REPO),
+    '/w/other': linkedWorktree('/w/other', '/Users/me/src/other'),
+    '/Users/me/src/repo/docs': mainCheckout(REPO),
+  };
+  const deps: TrustRootDeps = {
+    gitRoots: async (folder) => roots[folder] ?? { kind: 'not_repository' },
+    realpath: async (path) => path,
+    home: '/Users/me',
+  };
+
+  it('records each root once, in order, and refuses a folder with no root with its reason', async () => {
+    const folders = ['/w/other', '/Users/me/notes', '/w/other', '/Users/me/src/repo/docs', '/Users/me'];
+    const found = await findTrustRoots(folders, deps);
+    expect(trustedRoots(folders, [], found)).toEqual({
+      roots: ['/Users/me/src/other', '/Users/me/notes'],
+      refused: [{ refused: 'inside_repository' }, { refused: 'not_allowed' }],
+    });
+  });
+
+  it("refuses a trusted linked worktree whose main checkout is a declined repository's, and writes the rest", async () => {
+    const folders = ['/Users/me/wt/feature', '/w/other'];
+    const found = await findTrustRoots([...folders, '/w/declined'], deps);
+    expect(trustedRoots(folders, ['/w/declined'], found)).toEqual({
+      roots: ['/Users/me/src/other'], refused: [{ refused: 'worktree_of_declined_repository' }],
+    });
+    /* A declined repository named by a folder inside its checkout keys on the same main checkout. */
+    const inside = await findTrustRoots([...folders, '/Users/me/src/repo/docs'], deps);
+    expect(trustedRoots(folders, ['/Users/me/src/repo/docs'], inside).roots).toEqual(['/Users/me/src/other']);
+    expect(trustedRoots(folders, [], found).roots).toEqual([REPO, '/Users/me/src/other']);
+  });
+
+  it("refuses a folder whose read failed, with the read's error", async () => {
+    const error = new Error('EIO');
+    const found = new Map([['/Users/me/notes', { unreadable: error }]]);
+    expect(trustedRoots(['/Users/me/notes'], [], found)).toEqual({ roots: [], refused: [{ refused: 'unreadable', error }] });
   });
 });
 
@@ -210,6 +340,17 @@ describe('recordClaudeTrust', () => {
     expect((await stat(`${file}.lock`)).isDirectory()).toBe(true);
   });
 
+  it("answers lock_failed at once when the lock can't be made for another reason, as a read-only config folder", async () => {
+    const text = await plant();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const lock = vi.fn(async () => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); });
+    const sleep = vi.fn(async () => {});
+    expect(await recordClaudeTrust(file, [ROOT], fast({ lock, sleep }))).toEqual({ kind: 'skipped', reason: 'lock_failed' });
+    expect(lock).toHaveBeenCalledOnce();
+    expect(sleep).not.toHaveBeenCalled();
+    expect(await readFile(file, 'utf8')).toBe(text);
+  });
+
   it('writes once the lock is let go within the wait, and lets go of its own lock', async () => {
     await plant();
     await mkdir(`${file}.lock`);
@@ -262,6 +403,33 @@ describe('recordClaudeTrust', () => {
     expect(await readdir(dir)).toEqual([]);
   });
 
+  /* Cowork's own config folder, which only its tabs use, has no file before
+     its first Claude Code start, so that start would find no trust. */
+  it('makes a missing file holding only the trust, mode 0600, under the lock, when asked to', async () => {
+    const lock = vi.fn(diskTrustWrites.lock);
+    expect(await recordClaudeTrust(file, [ROOT, '/Users/me/notes', ROOT], fast({ lock }), { createMissing: true }))
+      .toEqual({ kind: 'recorded', roots: [ROOT, '/Users/me/notes'] });
+    expect(lock).toHaveBeenCalledExactlyOnceWith(`${file}.lock`);
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ projects: {
+      [ROOT]: { hasTrustDialogAccepted: true }, '/Users/me/notes': { hasTrustDialogAccepted: true },
+    } });
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect(await readdir(dir)).toEqual(['.claude.json']);
+  });
+
+  it('never replaces a file another writer made while it waited, and merges into one made before the lock', async () => {
+    const link = async () => { throw Object.assign(new Error('EEXIST'), { code: 'EEXIST' }); };
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await recordClaudeTrust(file, [ROOT], fast({ link }), { createMissing: true })).toEqual({ kind: 'skipped', reason: 'write_failed' });
+    expect(await readdir(dir)).toEqual([]);
+    const lock = async (path: string) => {
+      await writeFile(file, JSON.stringify({ hasCompletedOnboarding: true }, null, 2), { mode: 0o600 });
+      await diskTrustWrites.lock(path);
+    };
+    expect(await recordClaudeTrust(file, [ROOT], fast({ lock }), { createMissing: true })).toEqual({ kind: 'recorded', roots: [ROOT] });
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ hasCompletedOnboarding: true, projects: { [ROOT]: { hasTrustDialogAccepted: true } } });
+  });
+
   it('writes nothing through a link, nor over a file that is no JSON object or whose entry is no object', async () => {
     const target = join(dir, 'real.json');
     await writeFile(target, JSON.stringify(plantedConfig(), null, 2));
@@ -311,16 +479,14 @@ describe('readClaudeTrustFolders', () => {
     const file = join(dir, '.claude.json');
     await writeFile(file, JSON.stringify({ projects: { '/Users/me/src/repo': { hasTrustDialogAccepted: true }, '/Users/me/notes': {} } }));
     const deps: TrustRootDeps = {
-      gitRoots: async (folder) => (folder === '/Users/me/wt'
-        ? { kind: 'repository', topLevel: '/Users/me/wt', commonDir: '/Users/me/src/repo/.git' }
-        : { kind: 'not_repository' }),
+      gitRoots: async (folder) => (folder === '/Users/me/wt' ? linkedWorktree('/Users/me/wt', '/Users/me/src/repo') : { kind: 'not_repository' }),
       realpath: async (path) => path,
       home: '/Users/me',
     };
     expect(await readClaudeTrustFolders(['/Users/me/wt', '/Users/me/notes', '/Users/me'], file, deps)).toEqual([
-      { kind: 'trusted' }, { kind: 'not_trusted' }, { kind: 'no_root', refused: 'not_allowed' },
+      { kind: 'trusted', root: '/Users/me/src/repo' }, { kind: 'not_trusted' }, { kind: 'no_root', refused: 'not_allowed' },
     ]);
-    expect(await readClaudeTrustFolders(['/Users/me/wt'], join(dir, 'none.json'), deps)).toEqual([{ kind: 'not_trusted' }]);
+    expect(await readClaudeTrustFolders(['/Users/me/wt'], join(dir, 'none.json'), deps)).toEqual([{ kind: 'not_trusted', root: '/Users/me/src/repo' }]);
     /* As Claude Code 2.1.352 reads trust: a trusted folder above a folder in
        no repository covers it, but not a repository under it, which Claude
        Code still asks about; an untrusted entry above, or a trusted sibling,
@@ -330,7 +496,7 @@ describe('readClaudeTrustFolders', () => {
       '/Users/me/notes-old': { hasTrustDialogAccepted: true },
     } }));
     expect(await readClaudeTrustFolders(['/Users/me/wt', '/Users/me/src/plain', '/Users/me/other/x', '/Users/me/notes'], file, deps))
-      .toEqual([{ kind: 'not_trusted' }, { kind: 'trusted' }, { kind: 'not_trusted' }, { kind: 'not_trusted' }]);
+      .toEqual([{ kind: 'not_trusted', root: '/Users/me/src/repo' }, { kind: 'trusted' }, { kind: 'not_trusted' }, { kind: 'not_trusted' }]);
     await writeFile(file, '{not json');
     expect(await readClaudeTrustFolders(['/Users/me/wt'], file, deps)).toBeNull();
   });
@@ -339,7 +505,7 @@ describe('readClaudeTrustFolders', () => {
     const file = join(dir, '.claude.json');
     await writeFile(file, JSON.stringify({ projects: {} }));
     const deps: TrustRootDeps = {
-      gitRoots: async () => ({ kind: 'repository', topLevel: '/Users/me/code/cowork', commonDir: '/Users/me/code/cowork/.git' }),
+      gitRoots: async () => mainCheckout('/Users/me/code/cowork'),
       realpath: async (path) => path,
       home: '/Users/me',
     };
@@ -352,11 +518,54 @@ describe('readClaudeTrustFolders', () => {
     const file = join(dir, '.claude.json');
     await writeFile(file, JSON.stringify({ projects: { '/Users/me/code/cowork': { hasTrustDialogAccepted: true } } }));
     const deps: TrustRootDeps = {
-      gitRoots: async () => ({ kind: 'repository', topLevel: '/Users/me/wt/cowork', commonDir: '/Users/me/code/cowork/.git' }),
+      gitRoots: async () => linkedWorktree('/Users/me/wt/cowork', '/Users/me/code/cowork'),
       realpath: async (path) => path,
       home: '/Users/me',
     };
     expect(await readClaudeTrustFolders(['/Users/me/wt/cowork/docs'], file, deps)).toEqual([{ kind: 'trusted' }]);
+  });
+
+  /* The question shows the main checkout a linked worktree's Trust records,
+     since that is the repository its trust covers. A folder outside any
+     repository is the folder its trust covers, whatever links it is reached
+     through. */
+  it("names a repository's checkout as the root only where it is another path than the folder read", async () => {
+    const file = join(dir, '.claude.json');
+    await writeFile(file, JSON.stringify({ projects: {} }));
+    const links: Record<string, string> = { '/Users/me/link': '/Users/me/src/app', '/Users/me/notes-link': '/Volumes/data/notes' };
+    const deps: TrustRootDeps = {
+      gitRoots: async (folder) => {
+        if (folder === '/Users/me/wt/feature') return linkedWorktree(folder, '/Users/me/src/app');
+        return folder === '/Users/me/notes-link' ? { kind: 'not_repository' } : mainCheckout('/Users/me/src/app');
+      },
+      realpath: async (path) => links[path] ?? path,
+      home: '/Users/me',
+    };
+    expect(await readClaudeTrustFolders(['/Users/me/wt/feature', '/Users/me/src/app', '/Users/me/link', '/Users/me/notes-link'], file, deps)).toEqual([
+      { kind: 'not_trusted', root: '/Users/me/src/app' }, { kind: 'not_trusted' }, { kind: 'not_trusted', root: '/Users/me/src/app' }, { kind: 'not_trusted' },
+    ]);
+  });
+
+  it("reads a forged .git file's folder as one with no root, never as the repository it names", async () => {
+    const file = join(dir, '.claude.json');
+    await writeFile(file, JSON.stringify({ projects: { '/Users/me/src/secret': { hasTrustDialogAccepted: true } } }));
+    const forged = { kind: 'repository', topLevel: '/Users/me/x', commonDir: '/Users/me/src/secret/.git', gitDir: '/Users/me/src/secret/.git', backLink: null } as const;
+    const deps: TrustRootDeps = { gitRoots: async () => forged, realpath: async (path) => path, home: '/Users/me' };
+    expect(await readClaudeTrustFolders(['/Users/me/x', '/Users/me/x/docs'], file, deps)).toEqual([
+      { kind: 'no_root', refused: 'foreign_git_dir' }, { kind: 'no_root', refused: 'foreign_git_dir' },
+    ]);
+  });
+
+  it("reads from roots found once, and throws the first folder's read error", async () => {
+    const file = join(dir, '.claude.json');
+    await writeFile(file, JSON.stringify({ projects: { '/Users/me/notes': { hasTrustDialogAccepted: true } } }));
+    const error = new Error('EIO');
+    const found = new Map([
+      ['/Users/me/notes', { root: '/Users/me/notes', repository: false, linkedWorktree: false }],
+      ['/Users/me/broken', { unreadable: error }],
+    ]);
+    expect(await claudeTrustReadings(['/Users/me/notes', '/Users/me/notes'], found, file)).toEqual([{ kind: 'trusted' }, { kind: 'trusted' }]);
+    await expect(claudeTrustReadings(['/Users/me/notes', '/Users/me/broken'], found, file)).rejects.toBe(error);
   });
 });
 
@@ -393,9 +602,18 @@ describe('trustWaitFolders', () => {
     ]);
   });
 
-  it('names a working folder the person declined as one the Project answers: Claude Code asks for it in the tab', () => {
-    const [working] = trustWaitFolders({ ...launch, platform: 'darwin', readings: [NOT_TRUSTED, TRUSTED, TRUSTED, TRUSTED, TRUSTED] }) ?? [];
-    expect(working).toEqual({ kind: 'repository', target: 'res_1', name: 'app', folder: '/w/app', library: false, working: true, answerable: true });
+  /* A declined folder the launch still passes is the working one: Claude
+     Code asks for it in the tab, and a Save from the question would start
+     the agent again into the same prompt. */
+  it('names a folder the person declined as one only the tab answers, and answers the same folders without that answer', () => {
+    const declined = trust({ declined_resources: ['res_1'], declined_folders: ['/Users/me/notes'] });
+    const readings = [NOT_TRUSTED, NOT_TRUSTED, TRUSTED, NOT_TRUSTED, TRUSTED];
+    const named = trustWaitFolders({ ...launch, platform: 'darwin', readings, trust: declined });
+    expect(named?.[0]).toEqual({ kind: 'repository', target: 'res_1', name: 'app', folder: '/w/app', library: false, working: true, answerable: false });
+    expect(named?.map((entry) => [entry.folder, entry.answerable])).toEqual([['/w/app', false], ['/w/api', true], ['/Users/me/notes', false]]);
+    expect(trustWaitFolders({ ...launch, platform: 'darwin', readings })?.map((entry) => entry.answerable)).toEqual([true, true, true]);
+    const trustedOnly = trust({ trusted_resources: ['res_1'], trusted_folders: ['/Users/me/notes'] });
+    expect(trustWaitFolders({ ...launch, platform: 'darwin', readings, trust: trustedOnly })?.map((entry) => entry.answerable)).toEqual([true, true, true]);
   });
 
   it('names a folder inside a repository, or any folder with no root, as one only the tab answers', () => {
@@ -423,6 +641,16 @@ describe('trustWaitFolders', () => {
     const long = '/' + 'a'.repeat(CLAUDE_TRUST_TARGET_MAX_CHARS);
     expect(trustWaitFolders({ ...own, platform: 'darwin', worktrees: [{ path: long, resourceId: null }], readings: [NOT_TRUSTED] })).toBeNull();
     expect(trustWaitFolders({ ...own, platform: 'darwin', worktrees: [{ path: long, resourceId: 'res_9' }], readings: [NOT_TRUSTED] })).toHaveLength(1);
+  });
+
+  it('names a Library folder as long as a target may be by its path, and sends no list for an extra folder past that', () => {
+    const library = '/' + 'L'.repeat(CLAUDE_TRUST_TARGET_MAX_CHARS - 1);
+    const withLibrary = { ...launch, extraFolders: [library], libraryFolders: [library] };
+    expect(trustWaitFolders({ ...withLibrary, platform: 'linux', readings: [TRUSTED, TRUSTED, TRUSTED, NOT_TRUSTED] })).toEqual([
+      { kind: 'extra_folder', target: library, name: library.slice(1), folder: library, library: true, working: false, answerable: true },
+    ]);
+    const past = `${library}x`;
+    expect(trustWaitFolders({ ...launch, extraFolders: [past], platform: 'linux', readings: [TRUSTED, TRUSTED, TRUSTED, NOT_TRUSTED] })).toBeNull();
   });
 
   it('names at most CLAUDE_TRUST_WAIT_FOLDERS_MAX folders, the first ones', () => {

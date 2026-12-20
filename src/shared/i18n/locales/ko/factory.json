@@ -2161,30 +2161,34 @@
     "question": {
       "title": "Claude Code에서 이 폴더들을 신뢰하시겠습니까?",
       "lead": "Factory의 Claude Code 에이전트는 {project}의 저장소와 추가 폴더에서 작업합니다. Claude Code는 신뢰하지 않은 폴더에서 작업하기 전에 새 세션마다 묻습니다. 여기서 한 번만 답하세요.",
-      "waitLead": "{agent}이(가) Claude Code가 이 폴더들을 신뢰하기를 기다리고 있습니다. 답을 저장하면 Cowork가 터미널에서 {agent}을(를) 다시 시작합니다. 신뢰한 폴더는 포함하고 신뢰하지 않은 폴더는 제외합니다.",
+      "waitLead": "{agent}이(가) Claude Code가 이 폴더들을 신뢰하기를 기다리고 있습니다. 답을 저장하면 Cowork가 터미널에서 {agent}을(를) 다시 시작합니다. {agent}은(는) 작업하는 폴더를 제외하고, 신뢰하지 않은 폴더 없이 시작합니다.",
       "allows": "신뢰하면 Claude Code가 해당 폴더에서 다음을 할 수 있습니다.",
       "allowsFiles": "파일을 읽고, 편집하고, 실행합니다.",
       "allowsSettings": "{settings} 설정, 후크, 스킬을 불러옵니다. 후크는 세션이 시작될 때 자체 코드를 실행합니다.",
-      "holds": "이 답은 Factory뿐 아니라 이 Mac에 있는 사용자 본인의 Claude Code의 모든 세션에 적용됩니다.",
+      "holds": "Cowork는 Factory 에이전트가 사용하는 Claude Code 설정 파일에 답을 기록합니다. 본인 계정으로 로그인한 경우 이 컴퓨터에 있는 본인의 Claude Code 파일이므로, Factory뿐 아니라 그곳의 모든 세션에 답이 적용됩니다.",
       "repositories": "저장소",
       "folders": "추가 폴더",
       "dontTrust": "신뢰 안 함",
       "trust": "신뢰",
-      "alreadyTrusted": "Claude Code가 이미 신뢰합니다",
+      "alreadyTrusted": "본인의 Claude Code가 이미 신뢰합니다",
       "perSession": "세션마다 묻습니다",
-      "footer": "다음 Claude Code 에이전트가 시작될 때 Cowork가 Claude Code 설정에 신뢰를 기록합니다. 답은 나중에 저장소 카드나 추가 폴더 행에서 바꿀 수 있습니다.",
+      "workingFolder": "Claude Code는 {agent}이(가) 작업하는 폴더에 대해 항상 묻습니다.",
+      "trustsRoot": "{root}에 있는 저장소를 신뢰합니다.",
+      "footer": "다음 Claude Code 에이전트가 시작될 때 Cowork가 Claude Code 설정 파일에 신뢰를 기록하며, 그 기록은 그대로 남습니다. 신뢰하지 않은 폴더를 신뢰하려면 저장소 카드나 추가 폴더 행의 신뢰를 사용하세요.",
       "later": "나중에",
       "trustAll": "모두 신뢰",
       "save": "답 저장",
       "saveAndStart": "저장하고 {agent} 다시 시작",
       "changed": "이 목록의 폴더가 더 이상 프로젝트에 없어서 Cowork가 목록을 다시 읽었습니다. 답을 확인한 뒤 저장하세요.",
       "saveFailed": "답을 저장하지 못했습니다. 다시 시도하세요.",
-      "readFailed": "이 프로젝트의 폴더를 읽지 못했습니다. 닫은 다음 답하기를 다시 누르세요."
+      "readFailed": "이 프로젝트의 폴더를 읽지 못했습니다. 닫은 다음 답하기를 다시 누르세요.",
+      "noLongerWaits": "{agent}은(는) 더 이상 이 확인을 기다리지 않습니다. 답은 다음 시작부터 적용됩니다."
     },
-    "insideLong": "{repository} 안에 있습니다. Claude Code는 저장소 전체를 신뢰하거나 아예 신뢰하지 않으므로, 이 폴더는 세션마다 묻습니다.",
-    "insideLongUnnamed": "저장소 안에 있습니다. Claude Code는 저장소 전체를 신뢰하거나 아예 신뢰하지 않으므로, 이 폴더는 세션마다 묻습니다.",
-    "insideShort": "{repository} 안에 있어서 Claude Code가 세션마다 묻습니다.",
-    "insideShortUnnamed": "저장소 안에 있어서 Claude Code가 세션마다 묻습니다.",
+    "insideLong": "{repository} 안에 있습니다. Claude Code는 저장소 전체를 신뢰하거나 아예 신뢰하지 않으므로, {repository}을(를) 신뢰할 때까지 이 폴더에 대해 묻습니다.",
+    "insideLongUnnamed": "저장소 안에 있습니다. Claude Code는 저장소 전체를 신뢰하거나 아예 신뢰하지 않으므로, 그 저장소를 신뢰할 때까지 이 폴더에 대해 묻습니다.",
+    "insideShort": "{repository} 안에 있어서 {repository}을(를) 신뢰할 때까지 Claude Code가 묻습니다.",
+    "insideShortUnnamed": "저장소 안에 있어서 그 저장소를 신뢰할 때까지 Claude Code가 묻습니다.",
+    "accessFailed": "로그인한 Cowork 창에서만 이 답을 읽고 저장할 수 있습니다. 그 창에서 다시 시도하세요.",
     "row": {
       "notTrusted": "Claude Code에서 신뢰하지 않음",
       "notTrustedFolder": "Claude Code에서 신뢰하지 않음. Claude Code 에이전트는 이 폴더 없이 시작합니다.",
@@ -2193,7 +2197,8 @@
       "trustFailed": "저장하지 못했습니다. 다시 시도하세요.",
       "asksEachSession": "Claude Code가 세션마다 묻습니다",
       "answer": "답하기",
-      "answerLabel": "Claude Code가 {name}에서 작업해도 되는지 답하기"
+      "answerLabel": "Claude Code가 {name}에서 작업해도 되는지 답하기",
+      "answerLabelAgent": "{agent}이(가) 기다리는 폴더에서 Claude Code가 작업해도 되는지 답하기"
     }
   }
 }

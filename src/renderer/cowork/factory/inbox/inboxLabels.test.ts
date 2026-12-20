@@ -1,4 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../platform/host', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../platform/host')>();
+  return { ...actual, host: { ...actual.host, homeDir: '/Users/me' } };
+});
+
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import {
   calendarDate, closedLabel, dateTitle, dayLabel, dayTitle, dueDayLabel, newLineText, progressLabel, remindedWhen, stateLabel, stepLabel, type Translate,
@@ -198,6 +204,16 @@ describe('newLineText', () => {
     [{ code: 'trust_pending', params: { agent: 'build', target: 'mindsdb/anton', count: 2 } }, 'Build waits to trust mindsdb/anton and 2 more folders'],
     [{ code: 'trust_pending', params: { agent: 'build', target: 'mindsdb/anton', count: 1 } }, 'Build waits to trust mindsdb/anton and 1 more folder'],
     [{ code: 'trust_pending', params: { target: 'mindsdb/anton' } }, 'An agent waits to trust mindsdb/anton'],
+    /* A folder the Project's question can't answer reads as its path, and
+       one inside a repository names it, as the agent's row does. */
+    [{ code: 'trust_pending', params: { agent: 'build', target: 'notes', folder: '/Users/me/notes' } }, 'Build waits to trust ~/notes'],
+    [{ code: 'trust_pending', params: { agent: 'build', target: 'notes', folder: '/Users/me/notes', count: 1 } },
+      'Build waits to trust ~/notes and 1 more folder'],
+    [{ code: 'trust_pending', params: { agent: 'build', target: 'docs', folder: '/Users/me/code/cowork/docs', inside: 'mindsdb/cowork' } },
+      'Build waits to trust ~/code/cowork/docs, inside mindsdb/cowork'],
+    [{ code: 'trust_pending', params: { agent: 'build', target: 'docs', folder: '/Users/me/code/cowork/docs', inside: 'mindsdb/cowork', count: 2 } },
+      'Build waits to trust ~/code/cowork/docs, inside mindsdb/cowork, and 2 more folders'],
+    [{ code: 'trust_pending', params: { folder: '/opt/shared/docs', inside: 'shared' } }, 'An agent waits to trust /opt/shared/docs, inside shared'],
     [{ code: 'ask.reaches_people', params: { agent: 'answer' } }, 'Answer asks to reach other people'],
     [{ code: 'ask.draft_pr', params: { agent: 'build', target: 'jdoe/ENG-123-login-flake', repo: 'mindsdb/cowork' } },
       'Build asks to push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork'],

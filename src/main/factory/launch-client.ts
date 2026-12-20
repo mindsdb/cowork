@@ -1,4 +1,5 @@
 import { isAbsolute, posix, win32 } from 'node:path';
+import { diagnostic } from '../../shared/diagnostics';
 import {
   CLAUDE_TRUST_WAIT_MARKER,
   CODEX_CONVERSATION_ID_PATTERN,
@@ -7,7 +8,7 @@ import {
   ERROR_CODE_HEADER,
   ERROR_FOLDER_HEADER,
   FACTORY_SESSION_SKILL_FILES_PATH,
-  EXTRA_FOLDERS_MAX,
+  LAUNCH_EXTRA_FOLDERS_MAX,
   READ_FOLDERS_MAX,
   FLOW_AGENTS,
   GO_CHECK_PATH,
@@ -59,6 +60,7 @@ import {
   type RestorableTab,
   type SessionCloseEnd,
   type SessionEndRequest,
+  type WorktreeResource,
 } from '../../shared/factory-contract';
 import {
   WORKTREE_AUTHORITY_PATH, WORKTREE_PREVIEW_PATH, WORKTREE_REACQUIRE_PATH, WORKTREE_RECORDS_DELETED, WORKTREE_UNREACHABLE, parseHeld, validAuthority,
@@ -236,9 +238,9 @@ export interface LaunchClient {
      user's recorded go (HOSTED_TAB_REOPEN_PATH). It reads as the relaunch. */
   reopen(sessionId: string, body: TrayReopenRequest, launchSeq: number): Promise<ReopenResult>;
   /* Whether the proven sidecar lists `marker` among the Factory API markers
-     it speaks (GET FACTORY_API_VERSION_PATH), read once per sidecar run.
-     False when no proven sidecar answered with a readable list. */
-  servesMarker(marker: string): Promise<boolean>;
+     it speaks (GET FACTORY_API_VERSION_PATH), read once per sidecar run:
+     `unread` when no proven sidecar answered with a readable list. */
+  servesMarker(marker: string): Promise<MarkerRead>;
   /* The session's launch and state as the sidecar's projection holds them
      now (SESSION_RESUME_SIGNAL_PATH), or null when no proven sidecar
      answered with a readable signal. */
@@ -248,6 +250,13 @@ export interface LaunchClient {
 /* The route that answers the sidecar's Factory API markers
    (FACTORY_VERSION_PATH in src/renderer/cowork/factory/factoryVersion.js). */
 export const FACTORY_API_VERSION_PATH = '/api/v1/factory/version';
+
+/* Whether the sidecar serves a Factory API marker: it lists the marker
+   (`served`), lists others but not it (`not_served`), or no list could be
+   read (`unread`), as when no proven sidecar answered or the read failed. */
+export type MarkerRead = 'served' | 'not_served' | 'unread';
+
+const LOGGER = 'main.factory.launch';
 
 const GO_CHECK_TIMEOUT_MS = GO_CHECK_TIMEOUT_SECONDS * 1000;
 const CALL_TIMEOUT_MS = 10_000;
@@ -304,12 +313,13 @@ function unusableAnswer(body: unknown): Extract<WriteUnansweredReason, 'version_
 
 /* The Project's extra folders on a go check's or a relaunch's answer. A
    sidecar that predates the field sends none, which reads as no folders. A
-   present value is a list of at most EXTRA_FOLDERS_MAX absolute, NUL-free
-   paths, or null, which refuses the whole answer, since each becomes an
+   present value is a list of at most LAUNCH_EXTRA_FOLDERS_MAX absolute,
+   NUL-free paths, the Project's saved extra folders and its own Library
+   folder, or null, which refuses the whole answer, since each becomes an
    --add-dir. */
 function parseExtraFolders(value: unknown): string[] | null {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > EXTRA_FOLDERS_MAX || !value.every(isAbsolutePath)) return null;
+  if (!Array.isArray(value) || value.length > LAUNCH_EXTRA_FOLDERS_MAX || !value.every(isAbsolutePath)) return null;
   return [...value];
 }
 
@@ -545,21 +555,39 @@ function startLineText(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== '' && !value.includes('\0');
 }
 
+/* A Claude Code relaunch's worktree_resources: each folder's absolute,
+   NUL-free path and its repository's resource id. A sidecar that predates
+   the field, or has no folder to name, sends none, which reads as absent.
+   null refuses the whole answer. */
+function parseWorktreeResources(value: unknown): WorktreeResource[] | undefined | null {
+  if (value == null) return undefined;
+  if (!Array.isArray(value)) return null;
+  const resources: WorktreeResource[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry) || !isAbsolutePath(entry.path) || typeof entry.resource_id !== 'string' || entry.resource_id === '') return null;
+    resources.push({ path: entry.path, resource_id: entry.resource_id });
+  }
+  return resources;
+}
+
 /* The relaunch's yes, only when every field has the contract's type and it
    names the session the request named. The folders are absolute, the
    conversation id is its harness's form and the name holds no NUL, since
    they become the CLI's arguments. The agent and its work item pair as the
    go check's answer pairs them. Each harness's answer takes its own efforts
    and leaves the other harness's fields empty. A Claude Code answer
-   carries a start line only with an empty conversation, and a Codex answer
-   at most one of a trust step and a start line, and a pick hint only when it
-   opens Codex's picker. A Codex answer's plan_approved, which lets the
-   resume take the agent's after-approval setting, holds only for an
-   ask-first agent that writes code and resumes its conversation by id,
-   with no trust step and no start line; a Claude Code answer never carries
-   it. A Codex field that a sidecar from before it leaves out, or sends as
-   null, reads as empty: false for trust_step, ask_first and plan_approved,
-   and null for the others. */
+   carries a start line only with an empty conversation, its line for an
+   agent without Cowork's skills only beside that start line, and the
+   resource id of each of its folders that is a worktree. A Codex answer
+   carries at most one of a trust step and a start line, and a pick hint
+   only when it opens Codex's picker. A Codex answer's plan_approved, which
+   lets the resume take the agent's after-approval setting, holds only for
+   an ask-first agent that writes code and resumes its conversation by id,
+   with no trust step and no start line. A Claude Code answer's holds only
+   for an agent that writes code and whose go asked first in the Inbox or
+   picked auto mode. A Codex field that a sidecar from before it leaves
+   out, or sends as null, reads as empty: false for trust_step, ask_first
+   and plan_approved, and null for the others. */
 export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchAnswer | null {
   if (!isRecord(body)) return null;
   const b = body;
@@ -612,8 +640,13 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
     if (trustStep || pickHint !== null) return null;
     /* Start again's start line starts a fresh session, so it comes only
-       with an empty conversation. */
+       with an empty conversation, and the line for an agent without
+       Cowork's skills only beside it. */
     if (startLine !== null && (!startLineText(startLine) || !b.conversation_empty)) return null;
+    const withoutPlugin = b.start_line_without_plugin ?? null;
+    if (withoutPlugin !== null && (startLine === null || !startLineText(withoutPlugin))) return null;
+    const worktreeResources = parseWorktreeResources(b.worktree_resources);
+    if (worktreeResources === null) return null;
     /* The sidecar sends an approved plan only for a writer whose go asked
        first in the Inbox, or for a Build part whose go picked auto mode
        (part_takes_worktree_rules in cowork-server's
@@ -626,7 +659,9 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
       ...(typeof b.project_id === 'string' && { project_id: b.project_id }), harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
       resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
       permission_mode: b.permission_mode, ...(heldPlanGo && { held_plan_go: heldPlanGo }),
-      start_line: startLine, trust_step: false, ask_first: askFirst, plan_approved: planApproved, pick_hint: null,
+      start_line: startLine, ...(withoutPlugin !== null && { start_line_without_plugin: withoutPlugin }),
+      ...(worktreeResources !== undefined && { worktree_resources: worktreeResources }),
+      trust_step: false, ask_first: askFirst, plan_approved: planApproved, pick_hint: null,
     };
   }
   if (b.harness !== 'codex_tab' || !conversationIdOrNull(b.harness, b.harness_session_id)) return null;
@@ -842,17 +877,29 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
     return Array.isArray(markers) && markers.every((marker) => typeof marker === 'string') ? markers : null;
   }
 
-  async function servesMarker(marker: string): Promise<boolean> {
+  async function servesMarker(marker: string): Promise<MarkerRead> {
     const target = deps.sidecar();
-    if (!target) return false;
+    if (!target) return 'unread';
     let read = servedMarkers.get(target.generation);
     if (!read) {
       read = readMarkers();
       servedMarkers.set(target.generation, read);
     }
     const markers = await read;
-    if (markers === null && servedMarkers.get(target.generation) === read) servedMarkers.delete(target.generation);
-    return markers !== null && markers.includes(marker);
+    if (markers === null) {
+      if (servedMarkers.get(target.generation) === read) {
+        servedMarkers.delete(target.generation);
+        diagnostic(LOGGER, 'WARNING', 'factory_api_markers_unread');
+      }
+      return 'unread';
+    }
+    return markers.includes(marker) ? 'served' : 'not_served';
+  }
+
+  /* servesMarker, asked once more after a read that failed. */
+  async function servesMarkerRetried(marker: string): Promise<MarkerRead> {
+    const served = await servesMarker(marker);
+    return served === 'unread' ? servesMarker(marker) : served;
   }
 
   /* The sidecar's answer, or null when there is no proven sidecar or the
@@ -1026,8 +1073,11 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       const headers = launchHeaders(seq);
       if (project_skills_off === true) headers[PROJECT_SKILLS_OFF_HEADER] = '1';
       if (knownExit) headers[KNOWN_EXIT_HEADER] = JSON.stringify(knownExit);
-      /* A sidecar without the marker refuses a field it doesn't know. */
-      const body = trust_folders !== undefined && await servesMarker(CLAUDE_TRUST_WAIT_MARKER) ? { ...rest, trust_folders } : rest;
+      /* A sidecar without the marker refuses a field it doesn't know. While
+         its markers stay unread, the field stays off, as for such a
+         sidecar. */
+      const served = trust_folders !== undefined && await servesMarkerRetried(CLAUDE_TRUST_WAIT_MARKER) === 'served';
+      const body = served ? { ...rest, trust_folders } : rest;
       const response = await send('PUT', sessionPath(HOSTED_TAB_PATH, sessionId), body, headers);
       if (!response) return { ok: false, status: null, launchEnded: false };
       if (response.ok) {

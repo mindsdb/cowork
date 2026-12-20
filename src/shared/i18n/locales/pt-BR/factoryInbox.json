@@ -800,6 +800,8 @@
     "trust_pending": "Responda à solicitação de confiança no terminal de {agent}",
     "trustPendingFolder": "{agent} aguarda para confiar em {target}",
     "trustPendingFolders": "{count, plural, one {{agent} aguarda para confiar em {target} e mais # pasta} other {{agent} aguarda para confiar em {target} e mais # pastas}}",
+    "trustPendingFolderInside": "{agent} aguarda para confiar em {target}, dentro de {inside}",
+    "trustPendingFoldersInside": "{count, plural, one {{agent} aguarda para confiar em {target}, dentro de {inside}, e mais # pasta} other {{agent} aguarda para confiar em {target}, dentro de {inside}, e mais # pastas}}",
     "setup_pending": "Conclua a configuração do Claude Code no terminal de {agent}",
     "waiting": "{agent} está esperando por você",
     "report": {

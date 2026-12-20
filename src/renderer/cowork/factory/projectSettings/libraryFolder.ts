@@ -1,12 +1,15 @@
 import { authFetch } from '../../api';
+import { host } from '../../../platform/host';
 import {
   FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
   isOneOf, LIBRARY_FOLDER_CLASH_KINDS, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, LIBRARY_FOLDER_RUN_KINDS,
-  LIBRARY_FOLDER_RUN_PHASES, LIBRARY_PAGE_ID_PATTERN, LIBRARY_SKIP_REASONS, PROJECT_PAGE_KINDS, type LibraryFolderRefused,
+  LIBRARY_FOLDER_RUN_PHASES, LIBRARY_PAGE_ID_PATTERN, LIBRARY_SKIP_REASONS, PROJECT_PAGE_KINDS, type LibraryFolderClashRefused, type LibraryFolderRefused,
   type LibraryFolderRun, type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderPlan,
   type ProjectLibraryFolderPlanRequest, type ProjectLibraryFolderSave, type ProjectPageFile, type ProjectPageFileOffer,
   type ProjectPageHandOver, type SkippedFile,
 } from '../../../../shared/factory-contract';
+import type { Translate } from '../../../../shared/i18n/translate';
+import { displayFolder } from '../../terminal/userTerminalLabels';
 import { factoryRouteUrl } from '../factoryRead';
 import { count, MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 
@@ -317,4 +320,57 @@ const PAGE_ID_IN_PATH = new RegExp(LIBRARY_PAGE_ID_PATTERN.source.replace(/^\^|\
    `pg_…`. */
 export function shortPagePath(path: string): string {
   return path.replace(PAGE_ID_IN_PATH, 'pg_…');
+}
+
+/* An overlap refusal's line, which names the folder the pick overlaps, whose
+   folder it is, and what the person can change to save a folder. */
+function clashText({ t, refusal }: { t: Translate; refusal: LibraryFolderClashRefused }): string {
+  const vars = { folder: displayFolder(refusal.folder, host.homeDir), project: refusal.project_name };
+  if (refusal.error === 'library_folder_in_use') return t('projectSettings.libraryFolder.refusals.inUse', vars);
+  if (refusal.this_project) {
+    switch (refusal.folder_kind) {
+      case 'listed': return t('projectSettings.libraryFolder.refusals.clash.thisListed', vars);
+      case 'repository': return t('projectSettings.libraryFolder.refusals.clash.thisRepository', vars);
+    }
+  }
+  switch (refusal.folder_kind) {
+    case 'location': return t('projectSettings.libraryFolder.refusals.clash.otherLocation', vars);
+    case 'listed': return t('projectSettings.libraryFolder.refusals.clash.otherListed', vars);
+    case 'repository': return t('projectSettings.libraryFolder.refusals.clash.otherRepository', vars);
+    case 'extra': return t('projectSettings.libraryFolder.refusals.clash.otherExtra', vars);
+  }
+}
+
+/* A refused Save's line under the Library folder row. The contract's test
+   reads each overlap refusal the sidecar sends through it. */
+export function refusalText({ t, refusal }: { t: Translate; refusal: LibraryFolderRefused }): string {
+  switch (refusal.error) {
+    case 'library_folder_not_found': return t('projectSettings.libraryFolder.refusals.notFound');
+    case 'library_folder_link': return t('projectSettings.libraryFolder.refusals.link');
+    case 'library_folder_data_folder': return t('projectSettings.libraryFolder.refusals.dataFolder');
+    case 'library_folder_worktrees_folder': return t('projectSettings.libraryFolder.refusals.worktreesFolder');
+    case 'library_folder_memory_folder': return t('projectSettings.libraryFolder.refusals.memoryFolder');
+    case 'library_folder_agent_config': return t('projectSettings.libraryFolder.refusals.agentConfig');
+    case 'library_folder_project_folder':
+    case 'library_folder_in_use':
+      return clashText({ t, refusal });
+    case 'library_folder_too_large': return t('projectSettings.libraryFolder.refusals.tooLarge', { limit: refusal.limit });
+    case 'library_folder_file_exists':
+      return t('projectSettings.libraryFolder.refusals.fileExists', { path: shortPagePath(refusal.path) });
+    case 'library_folder_already_set': return t('projectSettings.libraryFolder.refusals.alreadySet');
+    case 'library_folder_unreadable': return t('projectSettings.libraryFolder.refusals.unreadable');
+    case 'library_folder_unwritable': return t('projectSettings.libraryFolder.refusals.unwritable');
+    case 'library_folder_too_many_entries':
+      return t('projectSettings.libraryFolder.refusals.tooManyEntries', { limit: refusal.limit });
+    case 'library_folder_page_file_unkept':
+      return t('projectSettings.libraryFolder.refusals.pageFileUnkept', { path: shortPagePath(refusal.path) });
+    case 'library_folder_images_read_only': return t('projectSettings.libraryFolder.refusals.imagesReadOnly');
+    case 'library_folder_images_link': return t('projectSettings.libraryFolder.refusals.imagesLink');
+    case 'library_folder_images_not_a_folder': return t('projectSettings.libraryFolder.refusals.imagesNotAFolder');
+    case 'library_folder_image_exists':
+      return t('projectSettings.libraryFolder.refusals.imageExists', { path: refusal.path });
+    case 'library_folder_images_unreadable': return t('projectSettings.libraryFolder.refusals.imagesUnreadable');
+    case 'library_folder_project_pages_changed':
+      return t('projectSettings.libraryFolder.refusals.projectPagesChanged', { path: refusal.path });
+  }
 }

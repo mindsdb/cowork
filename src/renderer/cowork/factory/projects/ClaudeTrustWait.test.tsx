@@ -23,7 +23,7 @@ vi.mock('../../../platform/host', async (importOriginal) => ({
 import { FACTORY_PROJECT_CLAUDE_TRUST_PATH, type ClaudeTrustAnswer, type ClaudeTrustWaitFolder } from '../../../../shared/factory-contract';
 import { FACTORY_API_BASELINE_MARKER, fetchFactoryVersion } from '../factoryVersion';
 import { resetFactoryVersionStoreForTests } from '../useFactoryVersion';
-import { answersTrustWait, ClaudeTrustWaitQuestion } from './ClaudeTrustWait';
+import { ClaudeTrustWaitQuestion } from './ClaudeTrustWait';
 
 const TRUST_URL = 'http://sidecar.test' + FACTORY_PROJECT_CLAUDE_TRUST_PATH.replace('{project_id}', 'p1');
 const TITLE = 'Trust these folders for Claude Code?';
@@ -70,22 +70,6 @@ beforeEach(() => {
   sidecar();
 });
 afterEach(() => vi.restoreAllMocks());
-
-describe('answersTrustWait', () => {
-  it("offers Answer for a folder the Project's question answers, in a window whose answers reach Claude Code", () => {
-    expect(answersTrustWait(ANTON)).toBe(true);
-    expect(answersTrustWait({ ...ANTON, answerable: false })).toBe(false);
-    expect(answersTrustWait(null)).toBe(false);
-  });
-
-  it('offers none on Windows, where desktop main records no lasting trust, nor in a web window', () => {
-    platform.id = 'win32';
-    expect(answersTrustWait(ANTON)).toBe(false);
-    platform.id = 'darwin';
-    platform.electron = false;
-    expect(answersTrustWait(ANTON)).toBe(false);
-  });
-});
 
 describe('ClaudeTrustWaitQuestion', () => {
   function show() {
@@ -147,5 +131,27 @@ describe('ClaudeTrustWaitQuestion', () => {
     const dialog = await screen.findByRole('dialog', { name: TITLE });
     expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t read this project’s folders.');
     expect(within(dialog).getByRole('button', { name: SAVE })).toBeDisabled();
+  });
+
+  it.each<[string, Awaited<ReturnType<typeof fetchFactoryVersion>>]>([
+    ['could not be read', { kind: 'failed' }],
+    ['names no trust route', { kind: 'version', version: '0123456789ab', markers: [FACTORY_API_BASELINE_MARKER], branch: null, commit: null }],
+  ])("says the folders couldn't be read when the sidecar's version %s, so Answer never draws nothing", async (_case, version) => {
+    vi.mocked(fetchFactoryVersion).mockResolvedValue(version);
+    show();
+    const dialog = await screen.findByRole('dialog', { name: TITLE });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t read this project’s folders.');
+    expect(within(dialog).getByRole('button', { name: SAVE })).toBeDisabled();
+    expect(sent).toEqual([]);
+  });
+
+  it('offers only Trust on the folder the agent works in', async () => {
+    vi.mocked(globalThis.fetch).mockImplementation(async () => Response.json({ project_id: 'p1', targets: [ANTON], answers: [] }));
+    show();
+    const dialog = await screen.findByRole('dialog', { name: TITLE });
+    const working = within(dialog).getByRole('group', { name: 'mindsdb/anton' });
+    expect(within(working).getByRole('button', { name: 'Trust' })).toBeVisible();
+    expect(within(working).queryByRole('button', { name: 'Don’t trust' })).toBeNull();
+    expect(within(dialog).getByText('Claude Code always asks about the folder Build works in.')).toBeVisible();
   });
 });

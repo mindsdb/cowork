@@ -122,6 +122,16 @@ describe('factoryLaunchHost', () => {
     await expect(host.resumeAgent?.('s1')).resolves.toEqual({ ok: false, reason: 'unavailable' });
   });
 
+  it("offers Claude Code's trust read only where the shell has its own, so a shell that writes no trust asks nothing", () => {
+    const members = { launch: vi.fn(), stopNow: vi.fn(), stopAllNow: vi.fn(), stop: vi.fn(), stopAll: vi.fn(), heldSetup: vi.fn(), readMemory: vi.fn(), readPermission: vi.fn(), previewWorktree: vi.fn(), worktreeAuthority: vi.fn(), reacquireWorktree: vi.fn(), checkBranch: vi.fn(), supportsHostedClaude: () => true };
+    expect(factoryLaunchHost(members as unknown as FactoryLaunchBridge).readClaudeTrust).toBeUndefined();
+    expect(factoryLaunchHost({ launch: vi.fn() } as unknown as FactoryLaunchBridge).readClaudeTrust).toBeUndefined();
+    expect(factoryLaunchHost(undefined).readClaudeTrust).toBeUndefined();
+    const readClaudeTrust = vi.fn();
+    expect(factoryLaunchHost({ ...members, readClaudeTrust } as unknown as FactoryLaunchBridge).readClaudeTrust).toBe(readClaudeTrust);
+    expect(factoryLaunchHost({ launch: vi.fn(), readClaudeTrust } as unknown as FactoryLaunchBridge).readClaudeTrust).toBe(readClaudeTrust);
+  });
+
   it('leaves the restore members absent on a shell whose launcher predates them, so the window calls them with ?.', () => {
     const bridge = { launch: vi.fn(), stopNow: vi.fn(), stopAllNow: vi.fn(), stop: vi.fn(), stopAll: vi.fn(), heldSetup: vi.fn(), readMemory: vi.fn(), readPermission: vi.fn(), previewWorktree: vi.fn(), worktreeAuthority: vi.fn(), reacquireWorktree: vi.fn(), checkBranch: vi.fn(), supportsHostedClaude: () => true } as unknown as FactoryLaunchBridge;
     const host = factoryLaunchHost(bridge);

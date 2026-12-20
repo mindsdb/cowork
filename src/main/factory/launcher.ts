@@ -6,7 +6,7 @@ import { diagnostic } from '../../shared/diagnostics';
 import {
   COWORK_SESSION_FOLDER_ENV, isWorktreesFolderUnavailable,
   AUTO_DECLINED, CLAUDE_EFFORT_LEVELS, CLAUDE_TRUST_WAIT_MARKER, CODEX_START_LINE_SHELL, proposesFirstAgent, type FlowAgent, type ServiceHarness,
-  type ClaudeTrustWaitFolder,
+  type ClaudeTrust, type ClaudeTrustWaitFolder,
   type GoCheckAnswer,
   type HostedHarness,
   type HostedTabSpawned,
@@ -52,8 +52,8 @@ import { TERMINAL_ENV, withWorktreePorts } from './launch-env';
 import { relaunchNoReason, sidecarTakesConfigDir, type CallResult, type GoCheckNo, type LaunchClient, type ReopenResult, type TokenHashes } from './launch-client';
 import { parseTraySendAnswer } from './tray-send';
 import {
-  claudeAddDirs, readClaudeTrustFolders, trustedFolders, trustRoot, trustWaitFolders, trustWaitOrder,
-  type GitRoots, type LaunchWorktree, type TrustWaitInput, type TrustWrite,
+  claudeAddDirs, claudeTrustReadings, findTrustRoots, trustedFolders, trustedRoots, trustWaitFolders, trustWaitOrder,
+  type FoundRoot, type GitRoots, type LaunchWorktree, type TrustedRoots, type TrustWaitInput, type TrustWrite,
 } from './claude-trust';
 import { ARGS_REFUSAL_REASONS, buildClaudeArgs, claudeBypassAvailable, type ClaudeArgsInput, type UltracodeCarrier } from './launch-args';
 import {
@@ -366,6 +366,10 @@ export interface FactoryLauncherDeps {
      read after the write opens, the disk's when absent. */
   readonly claudeTrust: {
     readonly gitRoots: (folder: string, env: Readonly<Record<string, string>>) => Promise<GitRoots | null>;
+    /* The realpath trust roots compare and key by (TrustRootDeps.realpath):
+       the native one, which answers the disk's own spelling, as Claude Code
+       keys a folder. */
+    readonly realpath: (path: string) => Promise<string>;
     readonly record: (configFile: string, roots: readonly string[]) => Promise<TrustWrite>;
     readonly files?: ConfigFiles;
     /* The platform `record` writes on, process.platform when absent. */
@@ -630,9 +634,9 @@ export interface FactoryLauncher {
      newest launch its agent row names (SessionRow.launch_seq) and the intent
      that row needs (StartAgainRow), and the sidecar refuses that intent on a
      launch that doesn't take it. A Claude Code tab's Start again, while its
-     agent waits on Claude Code's folder-trust prompt, stops it the same way
-     and starts it again (startClaudeAgain); with no tab, `row` serves Codex
-     alone. */
+     agent waits on Claude Code's folder-trust prompt, stops it, keeping its
+     worktrees, and starts it again (startClaudeAgain); with no tab, `row`
+     serves Codex alone. */
   startAgain(sessionId: string, row?: StartAgainRow): Promise<ResumeResult>;
   /* Resumes an agent on its own conversation, in its newest launch
      (StoppedLaunch), whether or not this run holds a tab of it. A tab of this
@@ -805,14 +809,13 @@ interface HostedTab {
   /* What a Codex trust step's Start or Resume relaunches with: `start_again`
      (Start) for a trust step that still owes the go's start line, `resume`
      (Resume) for one a relaunch opened in place of `codex resume` because
-     Codex didn't trust Cowork's hooks. On a Claude Code tab, what its Start
-     again relaunches with while it waits on Claude Code's folder-trust
-     prompt: `start_again` after a go or a Start again, whose start line
-     never ran, and `resume` after any other relaunch. */
+     Codex didn't trust Cowork's hooks. Unset on a Claude Code tab, whose
+     Start again asks the sidecar for `start_again` and resumes when the
+     sidecar says the launch owes no start line (startClaudeAgain). */
   afterTrust?: StartAgainIntent;
   /* The Project's resource of each of a Claude Code tab's worktrees, by
-     path, which a relaunch of the agent reads for Claude Code folder trust,
-     since its answer names its folders by path alone. */
+     path, which a relaunch of the agent reads for Claude Code folder trust
+     when its answer names no resource, as an older sidecar's does. */
   readonly resources?: ReadonlyMap<string, string>;
   row: HostedTabSpawned;
   /* Where `claude` reads its editor mode, or null for a Codex tab, which
@@ -847,7 +850,10 @@ interface HostedTab {
 /* Why a tab's process ends. `alone`: it exited, or its host went, without
    Cowork asking. `asked`: End agent, a quit, or a launch the sidecar ended.
    `kept`: a sign-out or an account or organization switch, which stops it as
-   a quit does while Cowork keeps running. */
+   a quit does while Cowork keeps running. `relaunch`: a stop for a relaunch
+   of the same session, as a plan's restart or a Claude Code tab's Start
+   again, whose receipt says quitting and which waits for the CLI's exit
+   before the relaunch starts; the worktrees stay. */
 type EndCause = 'alone' | 'asked' | 'kept' | 'relaunch';
 
 /* What a launch and a relaunch hand the shared spawn half. */
@@ -874,7 +880,7 @@ interface TabSpawn {
   /* Hands the caller the forked host, so a failure before the tab exists
      stops it. */
   readonly forked: (host: PtyHost) => void;
-  /* HostedTab.afterTrust. */
+  /* HostedTab.afterTrust, which only a Codex tab sets. */
   readonly afterTrust?: StartAgainIntent;
   /* HostedTab.resources. */
   readonly resources?: ReadonlyMap<string, string>;
@@ -912,10 +918,11 @@ interface SessionFilesRequest {
   /* The answer's ask_first. */
   readonly askFirst: boolean;
   /* The worktrees whose edits the user's plan approval allows: the writer's
-     working folder when a worktree route made it, and its other worktrees,
-     once the answer's plan_approved says the user approved its plan. Empty
-     otherwise, and always for a Project's own folder, which is the user's
-     checkout. */
+     working folder when a worktree route made it, and the other worktrees
+     its tab gets with --add-dir, never one of a repository the person
+     declined for Claude Code, once the answer's plan_approved says the user
+     approved its plan. Empty otherwise, and always for a Project's own
+     folder, which is the user's checkout. */
   readonly approvedWorktrees: readonly string[];
   /* agentFolders() when mayRunInAutoMode(), else NO_AGENT_FOLDERS.
      launchEditRules() in session-settings.ts gives these folders the asks
@@ -1612,27 +1619,38 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     }
   }
 
-  /* Records Claude Code's lasting trust for each folder the person trusted,
-     in the config file the tab's own environment names (`env`, whose
-     CLAUDE_CONFIG_DIR a hosted or own-profile tab moves), so its claude
-     starts with no "Adding a new directory" prompt for them. A folder with no
-     root Claude Code keys trust on, or a write that can't happen, is logged
-     and leaves the tab to ask for that folder as it does today. */
-  async function recordTrust(sessionId: string, folders: readonly string[], env: Readonly<Record<string, string>>): Promise<void> {
-    if (folders.length === 0) return;
-    const { home, globalConfigFile } = claudeConfigLocations(env, homedir());
-    const roots: string[] = [];
-    for (const folder of folders) {
-      const found = await trustRoot(folder, { gitRoots: (each) => deps.claudeTrust.gitRoots(each, env), realpath: deps.realpath, home })
-        .catch((error: unknown) => {
-          diagnostic(LOGGER, 'WARNING', 'factory_claude_trust_root_unreadable', error, { session_id: sessionId });
-          return null;
-        });
-      if (found === null) continue;
-      if ('root' in found) roots.push(found.root);
-      else diagnostic(LOGGER, 'INFO', `factory_claude_trust_refused_${found.refused}`, { session_id: sessionId });
+  /* The trust roots a launch needs (findTrustRoots), read once each and all
+     at once with the tab's own environment: each folder it passes, in Claude
+     Code's order, when the sidecar takes the wait list (`waits`), else each
+     folder the person trusted (`trusted`); and, when any folder is trusted,
+     the checkouts of the repositories the person declined
+     (claude_trust.declined_checkouts), whose roots no trusted linked
+     worktree may trust. */
+  function launchTrustRoots(
+    input: TrustWaitInput, trusted: readonly string[], declinedRepositories: readonly string[], waits: boolean,
+    env: Readonly<Record<string, string>>,
+  ): Promise<ReadonlyMap<string, FoundRoot>> {
+    const folders = waits ? trustWaitOrder(input) : trusted;
+    return findTrustRoots([...folders, ...(trusted.length > 0 ? declinedRepositories : [])], {
+      gitRoots: (folder) => deps.claudeTrust.gitRoots(folder, env), realpath: deps.claudeTrust.realpath, home: claudeConfigLocations(env, homedir()).home,
+    });
+  }
+
+  /* Records Claude Code's lasting trust for the roots of the folders the
+     person trusted (trustedRoots), in the config file the tab's own
+     environment names (`env`, whose CLAUDE_CONFIG_DIR a hosted or
+     own-profile tab moves), so its claude starts with no "Adding a new
+     directory" prompt for them. A folder with no root Claude Code keys trust
+     on, or a write that can't happen, is logged and leaves the tab to ask for
+     that folder as it does today. */
+  async function recordTrust(sessionId: string, planned: TrustedRoots, env: Readonly<Record<string, string>>): Promise<void> {
+    for (const { refused, error } of planned.refused) {
+      if (refused === 'unreadable') diagnostic(LOGGER, 'WARNING', 'factory_claude_trust_root_unreadable', error, { session_id: sessionId });
+      else diagnostic(LOGGER, 'INFO', `factory_claude_trust_refused_${refused}`, { session_id: sessionId });
     }
+    const { roots } = planned;
     if (roots.length === 0) return;
+    const { globalConfigFile } = claudeConfigLocations(env, homedir());
     const written = await deps.claudeTrust.record(globalConfigFile, roots);
     if (written.kind === 'skipped') {
       diagnostic(LOGGER, 'WARNING', `factory_claude_trust_skipped_${written.reason}`, { session_id: sessionId, count: roots.length });
@@ -1644,17 +1662,23 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   }
 
   /* The folders this launch's Claude Code process will ask to trust
-     (trustWaitFolders), read after recordTrust in the config file the tab's
-     own environment names. Undefined when the sidecar doesn't serve
-     CLAUDE_TRUST_WAIT_MARKER, and when the read fails, which is logged: the
-     spawn then sends no list rather than a wrong one. */
-  async function trustWait(sessionId: string, input: TrustWaitInput, env: Readonly<Record<string, string>>): Promise<ClaudeTrustWaitFolder[] | undefined> {
-    if (!await deps.client.servesMarker(CLAUDE_TRUST_WAIT_MARKER)) return undefined;
-    const { home, globalConfigFile } = claudeConfigLocations(env, homedir());
+     (trustWaitFolders), from the launch's trust roots (`found`), read after
+     recordTrust in the config file the tab's own environment names.
+     `trust` is the launch answer's claude_trust, so a folder the person
+     declined is one the Project's question doesn't answer. Undefined when
+     the sidecar doesn't serve CLAUDE_TRUST_WAIT_MARKER (`waits` false), and
+     when the read fails, which is logged: the spawn then sends no list
+     rather than a wrong one. While the sidecar's markers can't be read, the
+     list is made anyway, and the spawn's write reads them again before it
+     sends it (putHostedTab in launch-client.ts). */
+  async function trustWait(
+    sessionId: string, input: TrustWaitInput & { readonly trust: ClaudeTrust }, found: ReadonlyMap<string, FoundRoot>, waits: boolean,
+    env: Readonly<Record<string, string>>,
+  ): Promise<ClaudeTrustWaitFolder[] | undefined> {
+    if (!waits) return undefined;
+    const { globalConfigFile } = claudeConfigLocations(env, homedir());
     try {
-      const readings = await readClaudeTrustFolders(trustWaitOrder(input), globalConfigFile, {
-        gitRoots: (folder) => deps.claudeTrust.gitRoots(folder, env), realpath: deps.realpath, home, files: deps.claudeTrust.files,
-      });
+      const readings = await claudeTrustReadings(trustWaitOrder(input), found, globalConfigFile, deps.claudeTrust.files);
       const waiting = readings && trustWaitFolders({ ...input, readings, platform: deps.claudeTrust.platform ?? process.platform });
       if (waiting) return waiting;
       diagnostic(LOGGER, 'WARNING', 'factory_claude_trust_wait_unread', { session_id: sessionId });
@@ -2631,11 +2655,14 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         await checkExtraFolders(sessionId, kept.extraFolders);
         const extraFolders = await extraFoldersBeside(kept.extraFolders, [working.path, ...claudeDirs]);
         assertActive();
-        await recordTrust(sessionId, trustedFolders({ worktrees: [working, ...kept.others], extraFolders, trust: answer.claude_trust }), tabEnv);
+        const trustInput = { worktrees: [working, ...kept.others] as const, extraFolders, libraryFolders: answer.library_folders, trust: answer.claude_trust };
+        const trusted = trustedFolders(trustInput);
+        const declined = answer.claude_trust.declined_checkouts ?? [];
+        const waits = await deps.client.servesMarker(CLAUDE_TRUST_WAIT_MARKER) !== 'not_served';
+        const found = await launchTrustRoots(trustInput, trusted, declined, waits, tabEnv);
+        await recordTrust(sessionId, trustedRoots(trusted, declined, found), tabEnv);
         assertActive();
-        const trustFolders = await trustWait(sessionId, {
-          worktrees: [working, ...kept.others], extraFolders, libraryFolders: answer.library_folders,
-        }, tabEnv);
+        const trustFolders = await trustWait(sessionId, trustInput, found, waits, tabEnv);
         assertActive();
         const projectSkillsOff = pluginDisabled || coworkTools === 'none';
         const startLine = projectSkillsOff ? answer.start_line_without_plugin ?? answer.start_line : answer.start_line;
@@ -2651,7 +2678,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           readFolders: answer.read_folders,
           pluginSkills,
           askFirst: answer.ask_first === true,
-          approvedWorktrees: answer.plan_approved === true ? writerWorktrees(working.path, working.worktreeId, extraDirs) : [],
+          /* The plan approval allows edits only in the worktrees the tab
+             gets: a declined repository's worktree, which stays on disk, gets
+             no allow rule. Auto mode's asks still name every worktree. */
+          approvedWorktrees: answer.plan_approved === true ? writerWorktrees(working.path, working.worktreeId, claudeDirs) : [],
           autoModeFolders: mayRunInAutoMode(permissionMode, answer.permission_mode)
             ? agentFolders(working.path, working.worktreeId, extraDirs) : NO_AGENT_FOLDERS,
         });
@@ -2662,7 +2692,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const spawned = await spawnTab({
           scope, askId, openedSeq, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
           cliPath: launch.cliPath, args: args.args, env: withSessionFolder(tabEnv, folder), visible: true, announce: true,
-          assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings }, afterTrust: 'start_again',
+          assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
           resources: new Map(prepared.answer.worktrees.flatMap((entry) => (entry.resourceId === null ? [] : [[entry.path, entry.resourceId] as const]))),
           forked: (host) => { pendingHost = host; }, readFolders: answer.read_folders,
           info: {
@@ -3405,18 +3435,26 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         ? await hostedEnvironment(registration, answer.project_id, answer.cwd, withPorts.env, epoch, telemetryChoice)
         : profile ? withClaudeConfigDir(withPorts.env, profile, homedir()) : withPorts.env;
       const settingsEnv = answer.launch_mode === 'mindshub' ? { ...env, CLAUDE_CONFIG_DIR: tabEnv.CLAUDE_CONFIG_DIR } : profileEnv;
-      /* The answer names the worktrees by path. Their resources are the ones
-         this run's tab of the agent knew and the ones the restore route put
-         back; a worktree with neither gets no trust written. */
-      const resources = new Map(currentTab(sessionId)?.resources);
-      for (const entry of folders.restored?.answer.worktrees ?? []) {
+      /* The answer names each worktree's resource, so a restore with no tab
+         of the agent, as after Cowork restarted, knows them too. An older
+         sidecar's answer names none: the resources are then the ones this
+         run's tab of the agent knew and the ones the restore route put back,
+         and a worktree with neither gets no trust written. */
+      const named = answer.worktree_resources;
+      const resources = new Map(named ? named.map((entry) => [entry.path, entry.resource_id] as const) : currentTab(sessionId)?.resources);
+      for (const entry of named ? [] : folders.restored?.answer.worktrees ?? []) {
         if (entry.resourceId !== null) resources.set(entry.path, entry.resourceId);
       }
       const worktreeAt = (path: string): LaunchWorktree => ({ path, resourceId: resources.get(path) ?? null });
       const worktrees: TrustWaitInput['worktrees'] = [worktreeAt(answer.cwd), ...answer.extra_dirs.map(worktreeAt)];
-      await recordTrust(sessionId, trustedFolders({ worktrees, extraFolders, trust: answer.claude_trust }), tabEnv);
+      const trustInput = { worktrees, extraFolders, libraryFolders: answer.library_folders, trust: answer.claude_trust };
+      const trusted = trustedFolders(trustInput);
+      const declined = answer.claude_trust.declined_checkouts ?? [];
+      const waits = await deps.client.servesMarker(CLAUDE_TRUST_WAIT_MARKER) !== 'not_served';
+      const found = await launchTrustRoots(trustInput, trusted, declined, waits, tabEnv);
+      await recordTrust(sessionId, trustedRoots(trusted, declined, found), tabEnv);
       assertActive();
-      const trustFolders = await trustWait(sessionId, { worktrees, extraFolders, libraryFolders: answer.library_folders }, tabEnv);
+      const trustFolders = await trustWait(sessionId, trustInput, found, waits, tabEnv);
       assertActive();
       // Only the first personal process after an explicit switch receives the source project.
       // The server repeats it until that process has a registered row, including on a retry.
@@ -3442,8 +3480,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const projectSkillsOff = pluginDisabled || coworkTools === 'none';
       /* A reopen's prompt is the send's message, which the sidecar answered
          with its stored parts. Start again's is the go's start line, on the
-         fresh session its empty conversation starts. */
-      const prompt = reopen ? reopenPrompt(reopenSend, reopen.sendId, 'claude_code') : answer.start_line ?? undefined;
+         fresh session its empty conversation starts: its line for an agent
+         without Cowork's skills when this process runs without them, as the
+         go picks it. */
+      const startLine = projectSkillsOff ? answer.start_line_without_plugin ?? answer.start_line : answer.start_line;
+      const prompt = reopen ? reopenPrompt(reopenSend, reopen.sendId, 'claude_code') : startLine ?? undefined;
       if (prompt === null) throw new LaunchStepFailed('spawn_failed');
       const built = buildRelaunchArgs({
         answer, extraFolders, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid(), coworkTools, pluginDisabled,
@@ -3458,7 +3499,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         readFolders: answer.read_folders,
         pluginSkills,
         askFirst: answer.ask_first,
-        approvedWorktrees: answer.plan_approved && (intent === 'restore' || intent === 'resume')
+        /* Start again relaunches the same launch, so the approval that gave
+           its go edit rules gives them again. A reopen is a new start. */
+        approvedWorktrees: answer.plan_approved && (intent === 'restore' || intent === 'resume' || intent === 'start_again')
           ? writerWorktrees(answer.cwd, answer.worktree, answer.extra_dirs) : [],
         autoModeFolders: mayRunInAutoMode(permissionMode, answer.permission_pick)
           ? agentFolders(answer.cwd, answer.worktree, answer.extra_dirs) : NO_AGENT_FOLDERS,
@@ -3477,7 +3520,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         args: built.args,
         env: withSessionFolder(tabEnv, folder), visible: answer.tab_open,
         announce: options.announce, assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
-        afterTrust: intent === 'start_again' ? 'start_again' : 'resume', resources,
+        resources,
         forked: (host) => { pendingHost = host; }, readFolders: answer.read_folders,
         info: {
           sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
@@ -3543,21 +3586,35 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   /* Start again on a Claude Code tab whose agent waits on Claude Code's
      folder-trust prompt, once the person answered the Project's trust
-     question: the tab stops as a quit stops it, and a relaunch writes the
-     new trust and starts the agent again (HostedTab.afterTrust). The
-     agent's state is read from the sidecar at the call, never taken from
-     the window, so a Start again never stops an agent that got past the
-     prompt: one that no longer waits, or waits on another launch, answers
-     not_found, and a read that got no answer answers unavailable. */
+     question: the tab stops as a relaunch's stop does (EndCause
+     `relaunch`): its receipt says quitting, Cowork waits for claude's exit,
+     and its row and worktrees stay. Then a relaunch writes the new trust and
+     starts the agent again. The agent's state is read from the sidecar at the call, never
+     taken from the window, so a Start again never stops an agent that got
+     past the prompt: one that no longer waits, or waits on another launch,
+     answers not_found, and a read that got no answer answers unavailable. A
+     relaunch or a start under way answers running, before anything is read
+     or stopped. Once the tab stopped, an unavailable relaunch answers
+     unavailable_after_stop: the agent no longer waits there, so a Retry
+     would find nothing to start again. */
   async function startClaudeAgain(scope: string, tab: HostedTab): Promise<ResumeResult> {
     const { sessionId } = tab.info;
+    if (relaunches.has(sessionId) || preparing.has(sessionId)) return { ok: false, reason: 'running' };
     const signal = await deps.client.resumeSignal(sessionId);
     if (signal === null) return { ok: false, reason: 'unavailable' };
     if (signal.launch_seq !== tab.launchSeq || signal.state !== 'waiting_on_trust') return { ok: false, reason: 'not_found' };
-    /* A quit or another store since the read stops nothing. relaunch()
-       refuses a stop, and a tab of the agent that runs, on its own. */
+    /* A quit or another store since the read stops nothing, and neither
+       does a relaunch or a start that began meanwhile. */
     if (deps.quitting() || deps.currentScope() !== scope) return { ok: false, reason: 'unavailable' };
-    await ended(tab, null, 'kept');
+    if (currentTab(sessionId) !== tab || relaunches.has(sessionId) || preparing.has(sessionId)) return { ok: false, reason: 'running' };
+    /* The stop hangs claude up and waits for its exit, as a relaunch's stop
+       does, so the config save Claude Code makes as it exits lands before
+       the relaunch writes the new trust into the same file. Its receipt
+       says quitting, and the worktrees stay. No plan's restart rides on it,
+       so a restart line the tab showed goes, as at any other stop. */
+    markPlanRestart(tab, null);
+    await ended(tab, null, 'relaunch');
+    if (deps.quitting() || deps.currentScope() !== scope) return { ok: false, reason: 'unavailable_after_stop' };
     /* The sidecar decides whether the agent still owes its go's start line:
        a go, or a Start again, that no process carried past the prompt owes
        it, through any restore or Resume since. It refuses start_again on a
@@ -3565,8 +3622,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
        resumes its own conversation instead. */
     const options = { harness: 'claude_code', announce: true, seq: tab.launchSeq } as const;
     const started = await relaunch(sessionId, { ...options, intent: 'start_again' });
-    if (started.ok || started.reason !== 'not_startable_again') return started;
-    return relaunch(sessionId, { ...options, intent: 'resume' });
+    const result = started.ok || started.reason !== 'not_startable_again' ? started : await relaunch(sessionId, { ...options, intent: 'resume' });
+    return !result.ok && result.reason === 'unavailable' ? { ok: false, reason: 'unavailable_after_stop' } : result;
   }
 
   async function relaunch(sessionId: string, options: RelaunchOptions): Promise<ResumeResult> {

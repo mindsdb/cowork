@@ -12,7 +12,7 @@
  * sends through desktop main's send queue. A prompt in the Terminal that opens
  * no ask, such as Claude Code's folder trust question, shows as the Agents
  * row's own line above the history, with the same link, and with Answer
- * first where the Project's trust question answers the folder.
+ * first where the Project's trust question answers a folder it waits on.
  *
  * Once the history loads, the Prompts rail (ChatOutline.tsx) sits to the
  * right of the transcript and its composer, with an entry per prompt.
@@ -40,6 +40,7 @@ import Button from '../../components/ui/Button';
 import type { StepIcon } from '../../code/activitySummary';
 import { Step, StepHead } from '../../code/EventTimeline';
 import '../../code/code.css';
+import { trustAnswerLabel } from '../agents/terminalPromptText';
 import { clockTime, dateTitle, dayLabel, stepWords } from '../inbox/inboxLabels';
 import type { WatchCause } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
@@ -66,9 +67,10 @@ export interface HostedAgentChatProps {
      Terminal that opens no ask (terminalPromptText), such as Claude Code's
      folder trust question; null otherwise. */
   terminalPrompt: ReactNode;
-  /* The folder a Claude Code agent waits to trust, with its Project, while
-     the Project's trust question answers it (answersTrustWait): the notice
-     then offers Answer before Open Terminal. null otherwise. */
+  /* The first folder a Claude Code agent waits to trust, with its Project,
+     while the Project's trust question answers a folder it waits on
+     (trustWaitAnswer): the notice then offers Answer before Open Terminal.
+     null otherwise. */
   trustWait: { readonly projectId: string; readonly folder: ClaudeTrustWaitFolder } | null;
   /* The row's records_deleted; null before the row loads. */
   recordsDeleted: boolean | null;
@@ -344,7 +346,7 @@ export function HostedAgentChat({
         {terminalPrompt !== null && <p role="status" className="factory-hosted-chat__degraded">
           <span className="text-warning-text">{terminalPrompt}</span>{' '}
           {trustWait && <><button type="button" className="factory-chat__open-terminal factory-chat__answer" onClick={() => setAnswering(trustWait.projectId)}
-            aria-label={t('claudeTrust.row.answerLabel', { name: trustWait.folder.name })}>{t('claudeTrust.row.answer')}</button>{' '}</>}
+            aria-label={trustAnswerLabel(t, trustWait.folder, agentName)}>{t('claudeTrust.row.answer')}</button>{' '}</>}
           <OpenTerminal onOpenTerminal={onOpenTerminal} />
         </p>}
         {degraded && <p role="status" className="factory-hosted-chat__degraded">{degraded}</p>}

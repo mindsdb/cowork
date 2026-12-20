@@ -1,8 +1,8 @@
-import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
   CODEX_HOME_MAX_CHARS, ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, ERROR_FOLDER_HEADER, ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER,
-  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, NO_CLAUDE_TRUST, RELAUNCH_REFUSALS, type TrayReopenRequest, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
+  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, LAUNCH_EXTRA_FOLDERS_MAX, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, NO_CLAUDE_TRUST, RELAUNCH_REFUSALS, type TrayReopenRequest, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
   type RestorableTab,
 } from '../../shared/factory-contract';
 import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
@@ -427,7 +427,7 @@ describe('parseGoCheckAnswer', () => {
     ['extra folder with a NUL', { extra_folders: ['/Users/me/no\u0000tes'] }],
     ['extra folder type', { extra_folders: [7] }],
     ['extra folders', { extra_folders: null }],
-    ['extra folder count', { extra_folders: Array.from({ length: 17 }, (_, i) => `/Users/me/f${i}`) }],
+    ['extra folder count', { extra_folders: Array.from({ length: 18 }, (_, i) => `/Users/me/f${i}`) }],
     ['Library folder', { library_folders: ['relative/notes'] }],
     ['Library folder with a NUL', { library_folders: ['/Users/me/no\u0000tes'] }],
     ['Library folder type', { library_folders: [7] }],
@@ -483,6 +483,15 @@ describe('parseGoCheckAnswer', () => {
     const older: Record<string, unknown> = { ...yes() };
     delete older.extra_folders;
     expect(parseGoCheckAnswer(older, SESSION)).toEqual(yes({ extra_folders: [] }));
+  });
+
+  /* A Project with the 16 extra folders it may save, and its own Library
+     folder while Shared context is on. */
+  it("takes a Project's saved extra folders and its Library folder, one more than a Project may save", () => {
+    const folders = Array.from({ length: 17 }, (_, i) => `/Users/me/f${i}`);
+    expect(LAUNCH_EXTRA_FOLDERS_MAX).toBe(folders.length);
+    expect(parseGoCheckAnswer(yes({ extra_folders: folders }), SESSION)?.extra_folders).toEqual(folders);
+    expect(parseRelaunchAnswer(relaunched({ extra_folders: folders }), SESSION)?.extra_folders).toEqual(folders);
   });
 
   it("takes the Project's Claude Code folder trust, reads an answer without it as none, and refuses one out of shape", () => {
@@ -815,6 +824,7 @@ describe('the other launch calls', () => {
       ? json(status, { factory_api_version: 'abcdef012345', factory_api_markers: markers })
       : new Response(null, { status: 204 })));
     const putBody = (fetch: ReturnType<typeof sidecar>) => JSON.parse(String(fetch.mock.calls.find(([, init]) => init?.method === 'PUT')![1]!.body));
+    afterEach(() => { vi.restoreAllMocks(); });
 
     it('sends trust_folders to a sidecar that serves the marker', async () => {
       const fetch = sidecar(['claude-folder-trust', 'claude-trust-wait']);
@@ -831,7 +841,30 @@ describe('the other launch calls', () => {
       ['refuses the read', sidecar(['claude-trust-wait'], 500)],
       ['lists something that is no marker list', sidecar([7, 'claude-trust-wait'])],
     ])('leaves trust_folders off for a sidecar that %s', async (_case, fetch) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
       expect(await client(fetch).putHostedTab(SESSION, { ...spawn, trust_folders: trustFolders }, 41)).toEqual({ ok: true });
+      expect(putBody(fetch)).toEqual(spawn);
+    });
+
+    it('reads the markers once more when the first read fails, and sends trust_folders once the sidecar serves the marker', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      let reads = 0;
+      const fetch = vi.fn<typeof globalThis.fetch>(async (url) => {
+        if (String(url) !== VERSION) return new Response(null, { status: 204 });
+        reads += 1;
+        return reads === 1 ? json(503, {}) : json(200, { factory_api_markers: ['claude-trust-wait'] });
+      });
+      expect(await client(fetch).putHostedTab(SESSION, { ...spawn, trust_folders: trustFolders }, 41)).toEqual({ ok: true });
+      expect(reads).toBe(2);
+      expect(putBody(fetch)).toEqual({ ...spawn, trust_folders: trustFolders });
+      expect(warn.mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual(expect.objectContaining({ event: 'factory_api_markers_unread' }));
+    });
+
+    it('reads the markers at most twice for a spawn while the sidecar answers no readable list', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const fetch = sidecar(['claude-trust-wait'], 503);
+      expect(await client(fetch).putHostedTab(SESSION, { ...spawn, trust_folders: trustFolders }, 41)).toEqual({ ok: true });
+      expect(fetch.mock.calls.filter(([url]) => String(url) === VERSION)).toHaveLength(2);
       expect(putBody(fetch)).toEqual(spawn);
     });
 
@@ -842,19 +875,20 @@ describe('the other launch calls', () => {
     });
 
     it("reads a sidecar run's markers once, again after a read that failed, and again for a new run", async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
       let target = TARGET;
       let fail = true;
       const fetch = vi.fn<typeof globalThis.fetch>(async () => (fail ? json(503, {}) : json(200, { factory_api_markers: ['claude-trust-wait'] })));
       const c = client(fetch, () => target);
-      expect(await c.servesMarker('claude-trust-wait')).toBe(false);
+      expect(await c.servesMarker('claude-trust-wait')).toBe('unread');
       fail = false;
-      expect(await c.servesMarker('claude-trust-wait')).toBe(true);
-      expect(await c.servesMarker('claude-folder-trust')).toBe(false);
+      expect(await c.servesMarker('claude-trust-wait')).toBe('served');
+      expect(await c.servesMarker('claude-folder-trust')).toBe('not_served');
       expect(fetch).toHaveBeenCalledTimes(2);
       target = { ...TARGET, generation: 'secret-2' };
-      expect(await c.servesMarker('claude-trust-wait')).toBe(true);
+      expect(await c.servesMarker('claude-trust-wait')).toBe('served');
       expect(fetch).toHaveBeenCalledTimes(3);
-      expect(await client(fetch, () => null).servesMarker('claude-trust-wait')).toBe(false);
+      expect(await client(fetch, () => null).servesMarker('claude-trust-wait')).toBe('unread');
     });
   });
 
@@ -1307,7 +1341,7 @@ describe('parseRelaunchAnswer', () => {
     ['extra folder', { extra_folders: ['relative/notes'] }],
     ['extra folder with a NUL', { extra_folders: ['/Users/me/no\u0000tes'] }],
     ['extra folders', { extra_folders: 'not-a-list' }],
-    ['extra folder count', { extra_folders: Array.from({ length: 17 }, (_, i) => `/Users/me/f${i}`) }],
+    ['extra folder count', { extra_folders: Array.from({ length: 18 }, (_, i) => `/Users/me/f${i}`) }],
     ['Library folder', { library_folders: ['~/notes'] }],
     ['Library folder with a NUL', { library_folders: ['/Users/me/no\u0000tes'] }],
     ['Library folders', { library_folders: 'not-a-list' }],
@@ -1437,6 +1471,27 @@ describe('a Codex tab’s answers', () => {
     expect(parseRelaunchAnswer(fresh, SESSION)).toEqual(fresh);
     expect(parseRelaunchAnswer({ ...fresh, conversation_empty: false }, SESSION)).toBeNull();
     for (const line of ['', '  ', 'a\0b', 7]) expect(parseRelaunchAnswer({ ...fresh, start_line: line }, SESSION)).toBeNull();
+  });
+
+  it("takes the start line for an agent without Cowork's skills only beside the start line", () => {
+    const fresh = relaunched({ conversation_empty: true, start_line: 'Load your Factory skills, then start work item 12.' });
+    const both = { ...fresh, start_line_without_plugin: 'Start work item 12.' };
+    expect(parseRelaunchAnswer(both, SESSION)).toEqual(both);
+    expect(parseRelaunchAnswer({ ...fresh, start_line_without_plugin: null }, SESSION)).toEqual(fresh);
+    expect(parseRelaunchAnswer({ ...relaunched(), start_line_without_plugin: 'Start work item 12.' }, SESSION)).toBeNull();
+    for (const line of ['', '  ', 'a\0b', 7]) expect(parseRelaunchAnswer({ ...both, start_line_without_plugin: line }, SESSION)).toBeNull();
+  });
+
+  it("takes the resource of each relaunch folder that is a repository's worktree, and reads an answer without them as none", () => {
+    const answer = relaunched();
+    const named = relaunched({ worktree_resources: [{ path: answer.cwd, resource_id: 'res_1' }, { path: answer.extra_dirs[0], resource_id: 'res_2' }] });
+    expect(parseRelaunchAnswer(named, SESSION)).toEqual(named);
+    expect(parseRelaunchAnswer({ ...answer, worktree_resources: null }, SESSION)).toEqual(answer);
+    expect(parseRelaunchAnswer(answer, SESSION)).not.toHaveProperty('worktree_resources');
+    for (const resources of [
+      'res_1', [{ path: 'wt/relative', resource_id: 'res_1' }], [{ path: answer.cwd, resource_id: '' }], [{ path: answer.cwd }],
+      [{ path: `${answer.cwd}\0`, resource_id: 'res_1' }], [{ path: answer.cwd, resource_id: 7 }], [null],
+    ]) expect(parseRelaunchAnswer({ ...answer, worktree_resources: resources }, SESSION)).toBeNull();
   });
 
   it('takes a Claude relaunch’s ask-first selection, and a writer’s plan approval under it', () => {

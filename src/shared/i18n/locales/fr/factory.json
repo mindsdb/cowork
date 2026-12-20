@@ -2161,30 +2161,34 @@
     "question": {
       "title": "Faire confiance à ces dossiers pour Claude Code ?",
       "lead": "Les agents Claude Code de Factory travaillent dans les dépôts et les dossiers supplémentaires de {project}. Claude Code demande, à chaque nouvelle session, avant de travailler dans un dossier auquel vous n’avez pas fait confiance. Répondez plutôt une fois ici.",
-      "waitLead": "{agent} attend que Claude Code fasse confiance à ces dossiers. Enregistrez vos réponses, et Cowork relance {agent} dans son Terminal : avec les dossiers auxquels vous faites confiance, et sans les autres.",
+      "waitLead": "{agent} attend que Claude Code fasse confiance à ces dossiers. Enregistrez vos réponses, et Cowork relance {agent} dans son Terminal. {agent} démarre sans chaque dossier auquel vous ne faites pas confiance, sauf le dossier où il travaille.",
       "allows": "La confiance permet à Claude Code, dans ce dossier, de :",
       "allowsFiles": "lire, modifier et exécuter ses fichiers ;",
       "allowsSettings": "charger ses réglages {settings}, ses hooks et ses skills. Un hook exécute son propre code au démarrage d’une session.",
-      "holds": "Votre réponse vaut pour votre propre Claude Code sur ce Mac, dans chaque session, pas seulement celles de Factory.",
+      "holds": "Cowork enregistre votre réponse dans le fichier de configuration de Claude Code qu’utilisent les agents de Factory. Avec votre propre connexion, c’est le fichier de votre propre Claude Code sur cet ordinateur, donc la réponse vaut dans chaque session, pas seulement celles de Factory.",
       "repositories": "Dépôts",
       "folders": "Dossiers supplémentaires",
       "dontTrust": "Ne pas faire confiance",
       "trust": "Faire confiance",
-      "alreadyTrusted": "Claude Code lui fait déjà confiance",
+      "alreadyTrusted": "Votre propre Claude Code lui fait déjà confiance",
       "perSession": "Demande à chaque session",
-      "footer": "Cowork enregistre la confiance dans les réglages de Claude Code au démarrage du prochain agent Claude Code. Changez une réponse plus tard depuis la carte Dépôts ou la ligne Dossiers supplémentaires.",
+      "workingFolder": "Claude Code demande toujours pour le dossier où travaille {agent}.",
+      "trustsRoot": "Fait confiance au dépôt situé à {root}.",
+      "footer": "Cowork enregistre la confiance dans le fichier de configuration de Claude Code au démarrage du prochain agent Claude Code, et elle y reste. Pour faire confiance à un dossier que vous avez refusé, utilisez Faire confiance sur la carte Dépôts ou la ligne Dossiers supplémentaires.",
       "later": "Pas maintenant",
       "trustAll": "Faire confiance à tous",
       "save": "Enregistrer les réponses",
       "saveAndStart": "Enregistrer et relancer {agent}",
       "changed": "Un dossier de cette liste ne fait plus partie du projet, donc Cowork a relu la liste. Vérifiez vos réponses, puis enregistrez-les.",
       "saveFailed": "Impossible d’enregistrer vos réponses. Réessayez.",
-      "readFailed": "Impossible de lire les dossiers de ce projet. Fermez cette fenêtre, puis cliquez à nouveau sur Répondre."
+      "readFailed": "Impossible de lire les dossiers de ce projet. Fermez cette fenêtre, puis cliquez à nouveau sur Répondre.",
+      "noLongerWaits": "{agent} n’attend plus sur cette demande. Vos réponses s’appliquent à partir de son prochain démarrage."
     },
-    "insideLong": "Dans {repository}. Claude Code fait confiance à un dépôt entier ou à rien, donc il demande pour ce dossier à chaque session.",
-    "insideLongUnnamed": "Dans un dépôt. Claude Code fait confiance à un dépôt entier ou à rien, donc il demande pour ce dossier à chaque session.",
-    "insideShort": "Dans {repository}, donc Claude Code demande pour ce dossier à chaque session.",
-    "insideShortUnnamed": "Dans un dépôt, donc Claude Code demande pour ce dossier à chaque session.",
+    "insideLong": "Dans {repository}. Claude Code fait confiance à un dépôt entier ou à rien, donc il demande pour ce dossier jusqu’à ce que vous fassiez confiance à {repository}.",
+    "insideLongUnnamed": "Dans un dépôt. Claude Code fait confiance à un dépôt entier ou à rien, donc il demande pour ce dossier jusqu’à ce que vous fassiez confiance à ce dépôt.",
+    "insideShort": "Dans {repository}, donc Claude Code demande pour ce dossier jusqu’à ce que vous fassiez confiance à {repository}.",
+    "insideShortUnnamed": "Dans un dépôt, donc Claude Code demande pour ce dossier jusqu’à ce que vous fassiez confiance à ce dépôt.",
+    "accessFailed": "Seule la fenêtre Cowork où vous êtes connecté peut lire et enregistrer ces réponses. Réessayez depuis celle-ci.",
     "row": {
       "notTrusted": "Pas de confiance pour Claude Code",
       "notTrustedFolder": "Pas de confiance pour Claude Code. Les agents Claude Code démarrent sans ce dossier.",
@@ -2193,7 +2197,8 @@
       "trustFailed": "Échec de l’enregistrement. Réessayez.",
       "asksEachSession": "Claude Code demande à chaque session",
       "answer": "Répondre",
-      "answerLabel": "Répondre si Claude Code peut travailler dans {name}"
+      "answerLabel": "Répondre si Claude Code peut travailler dans {name}",
+      "answerLabelAgent": "Répondre si Claude Code peut travailler dans les dossiers qu'attend {agent}"
     }
   }
 }

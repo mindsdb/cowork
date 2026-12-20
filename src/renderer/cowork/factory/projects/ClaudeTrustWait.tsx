@@ -1,19 +1,13 @@
-import type { ClaudeTrustWaitFolder } from '../../../../shared/factory-contract';
 import type { ResumeResult } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
+import { SkillRefusal } from '../launch/LaunchChecks';
 import { ClaudeTrustQuestion } from './ClaudeTrustQuestion';
-import { recordsClaudeTrust, useClaudeTrust } from './useClaudeTrust';
+import { useClaudeTrust } from './useClaudeTrust';
 
-/* A shell without Start again starts nothing, and a later try can't change that. */
+/* A shell without Start again starts nothing, and a later try can't change
+   that. Every shell that reads Claude Code's trust has it, so recordsClaudeTrust
+   keeps Answer from any shell that would answer this. */
 const NO_START_AGAIN: ResumeResult = { ok: false, reason: 'not_found' };
-
-/* Whether an agent that waits to trust `folder` (trustWaitFolder) offers
-   Answer: the Project's trust question answers the folder, and this window's
-   answers reach Claude Code (recordsClaudeTrust). Open Terminal answers
-   every other folder. */
-export function answersTrustWait(folder: ClaudeTrustWaitFolder | null): folder is ClaudeTrustWaitFolder {
-  return folder !== null && folder.answerable && recordsClaudeTrust();
-}
 
 /*
  * Answer's question, for a Claude Code agent that waits on Claude Code's
@@ -25,7 +19,8 @@ export function answersTrustWait(folder: ClaudeTrustWaitFolder | null): folder i
  * Desktop main reads the agent's row again at that call and starts nothing
  * once the agent got past the prompt. Nothing starts without the Save. The
  * dialog shows once the Project's folders are read, or with why they
- * couldn't be.
+ * couldn't be, as when the sidecar's version couldn't be read: Close, then
+ * Answer, reads it again.
  */
 export function ClaudeTrustWaitQuestion({ projectId, sessionId, agentName, onClose }: {
   projectId: string;
@@ -35,9 +30,13 @@ export function ClaudeTrustWaitQuestion({ projectId, sessionId, agentName, onClo
 }) {
   const trust = useClaudeTrust(projectId, { active: true, sessionId });
   const { load } = trust;
-  if (load.kind !== 'ready' && load.kind !== 'failed') return null;
+  if (load.kind === 'loading') return null;
   return <ClaudeTrustQuestion
-    wait={{ agent: agentName, startAgain: () => factoryLaunch.startAgain?.(sessionId) ?? Promise.resolve(NO_START_AGAIN) }}
-    rows={load.kind === 'ready' ? load.rows : []} readFailure={load.kind === 'failed' ? load.failure : null}
+    wait={{
+      agent: agentName, startAgain: () => factoryLaunch.startAgain?.(sessionId) ?? Promise.resolve(NO_START_AGAIN),
+      skillRefusal: (dependency) => <SkillRefusal {...dependency} agent={agentName} />,
+    }}
+    rows={load.kind === 'ready' ? load.rows : []}
+    readFailure={load.kind === 'failed' ? load.failure : load.kind === 'off' ? 'failed' : null}
     onSave={trust.save} onStale={trust.reread} onClose={onClose} />;
 }

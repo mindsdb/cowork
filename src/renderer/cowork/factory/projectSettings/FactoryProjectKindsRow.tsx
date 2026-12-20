@@ -53,7 +53,7 @@ export function FactoryProjectKindsRow({
       </div>
       <FactoryProjectMemoryFolderRow projectId={projectId} disabled={disabled} />
       <WorktreesFolderSetting projectId={projectId} disabled={disabled} />
-      <FactoryProjectExtraFoldersRow key={projectId} projectId={projectId} disabled={disabled} pendingSaveRef={pendingExtraFoldersRef} />
+      <FactoryProjectExtraFoldersRow key={projectId} projectId={projectId} projectName={projectName} disabled={disabled} pendingSaveRef={pendingExtraFoldersRef} />
       <FactoryProjectLibraryFolderRow key={`${projectId}:library-folder`} projectId={projectId} projectName={projectName} disabled={disabled}
         pendingRef={pendingLibraryFolderRef} onOverlapRefused={onLibraryFolderOverlap} />
       <FactoryProjectSharedContextRow key={`${projectId}:shared-context`} projectId={projectId} disabled={disabled}

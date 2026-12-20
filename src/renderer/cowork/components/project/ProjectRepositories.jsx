@@ -8,7 +8,7 @@ import { rereadFactoryVersion, useFactoryVersion } from '../../factory/useFactor
 import { ProjectConnections } from '../../factory/projects/ProjectConnections';
 import { ClaudeTrustLine } from '../../factory/projects/ClaudeTrustLine';
 import { ClaudeTrustQuestion } from '../../factory/projects/ClaudeTrustQuestion';
-import { claudeTrustQuestionDue, dismissClaudeTrustQuestion, targetKey } from '../../factory/projects/claudeTrust';
+import { claudeTrustQuestionDue, dismissClaudeTrustQuestion, targetKey, trustAnswer } from '../../factory/projects/claudeTrust';
 import { useClaudeTrust, useClaudeTrustDismissals } from '../../factory/projects/useClaudeTrust';
 import { FactoryProjectKindsRow } from '../../factory/projectSettings/FactoryProjectKindsRow';
 import { useLibraryFolderOverlap } from '../../factory/projectSettings/FactoryProjectLibraryFolderRow';
@@ -95,6 +95,8 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
     setAnswering(false);
   };
   const trustRowOf = (resource) => trustRows?.find((row) => targetKey(row.target) === targetKey({ kind: 'repository', target: resource.id }));
+  /* Each repository's name, where focus goes once its line's Trust lands and the line goes. */
+  const repositoryNames = useRef(new Map());
 
   useEffect(() => {
     if (!editing) return;
@@ -205,12 +207,16 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
             const trustRow = trustRowOf(resource);
             return <li key={resource.id} className="min-w-0 text-sm text-ink-2">
               <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="break-all font-medium">{resource.name}</span>
+                <span className="break-all font-medium outline-none" tabIndex={-1} ref={(node) => {
+                  if (node) repositoryNames.current.set(resource.id, node);
+                  else repositoryNames.current.delete(resource.id);
+                }}>{resource.name}</span>
                 {resource.default_branch && <code className="text-xs text-ink-3">{resource.default_branch}</code>}
               </div>
               {location !== resource.name && <code className="block break-all text-xs text-ink-3">{location}</code>}
               {trustRow && <ClaudeTrustLine row={trustRow} rows={trustRows} place="card"
-                onTrust={(row) => trust.save([{ kind: row.target.kind, target: row.target.target, trusted: true }])}
+                onTrust={(row) => trust.save([trustAnswer(row)])}
+                onTrusted={() => repositoryNames.current.get(resource.id)?.focus()}
                 onAnswer={() => setAnswering(true)} />}
             </li>;
           })}
@@ -271,8 +277,10 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
           <Button variant="primary" onClick={save} disabled={saving || cloning || settingsConflict || missingBranch.length > 0 || overlapRefused}>{t('projectSettings.save')}</Button>
         </ModalFooter>
       </Modal>}
-      {questionShown && <ClaudeTrustQuestion projectName={project.name} rows={trustRows} onSave={trust.save} onStale={trust.reread} onClose={closeQuestion} />}
     </RailCard>
+    {/* Beside the card, so the question opens while the card is collapsed. */}
+    {questionShown && <ClaudeTrustQuestion projectName={project.name} rows={trustRows} opensItself={!answering}
+      onSave={trust.save} onStale={trust.reread} onClose={closeQuestion} />}
     {(probeFailed || (supportsConnections && resources)) && (
       <RailCard title={tFactory('connections.title')} defaultOpen keepMounted>
         {probeFailed && <div className="grid gap-2">

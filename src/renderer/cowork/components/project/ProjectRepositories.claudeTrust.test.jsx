@@ -50,6 +50,7 @@ let resources;
 let answers;
 let folders;
 let sent;
+let failTrustReads;
 
 /* The sidecar's trust and extra-folders routes, keeping the answers each PUT saves. */
 function sidecar() {
@@ -60,6 +61,7 @@ function sidecar() {
     sent.push({ method, url, body });
     if (url === FOLDERS_URL && method === 'GET') return Response.json({ project_id: 'p1', folders });
     if (url !== TRUST_URL) throw new Error(`Unexpected ${method} ${url}`);
+    if (method === 'GET' && failTrustReads) return new Response('down', { status: 503 });
     if (method === 'PUT') {
       const replaced = new Set(body.answers.map((answer) => `${answer.kind}:${answer.target}`));
       answers = [...answers.filter((answer) => !replaced.has(`${answer.kind}:${answer.target}`)), ...body.answers];
@@ -91,6 +93,7 @@ beforeEach(() => {
   answers = [];
   folders = [];
   sent = [];
+  failTrustReads = false;
   codingApi.project.mockReset().mockImplementation(async () => ({ id: 'p1', resources }));
   readClaudeTrust.mockReset().mockImplementation(async (paths) => paths.map(() => ({ kind: 'not_trusted' })));
   sidecar();
@@ -133,8 +136,71 @@ describe("the Repositories card's Claude Code trust", { timeout: 20_000 }, () =>
     await user.click(within(item).getByRole('button', { name: 'Trust api for Claude Code' }));
     expect(trustSaves()).toEqual([[{ kind: 'repository', target: 'api-1', trusted: true }]]);
     await waitFor(() => expect(within(item).queryByText('Not trusted for Claude Code')).toBeNull());
-    /* The row keeps its element; only the line inside it went. */
+    /* The row keeps its element; only the line inside it went, and focus went to the name above it. */
     expect(cardItem('api')).toBe(item);
+    expect(within(item).getByText('api', { selector: 'span.font-medium' })).toHaveFocus();
+  });
+
+  it("asks about repositories this computer's Claude Code already trusts, with Trust picked, and one Save records each", async () => {
+    const user = userEvent.setup();
+    readClaudeTrust.mockImplementation(async (paths) => paths.map(() => ({ kind: 'trusted' })));
+    showCard();
+    const dialog = await screen.findByRole('dialog', { name: TITLE });
+    for (const name of ['api', 'web']) {
+      expect(within(within(dialog).getByRole('group', { name })).getByRole('button', { name: 'Trust' })).toHaveAttribute('aria-pressed', 'true');
+    }
+    await user.click(within(dialog).getByRole('button', { name: 'Save answers' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull());
+    expect(trustSaves()).toEqual([[
+      { kind: 'repository', target: 'api-1', trusted: true }, { kind: 'repository', target: 'web-1', trusted: true },
+    ]]);
+  });
+
+  it("keeps the lines and an open question's picks when a read again fails", async () => {
+    const user = userEvent.setup();
+    resources = [...resources, repository('auth', '/Users/me/code/auth')];
+    answers = [{ kind: 'repository', target: 'api-1', trusted: true }, { kind: 'repository', target: 'web-1', trusted: false }];
+    showCard();
+    const dialog = await screen.findByRole('dialog', { name: TITLE });
+    expect(within(cardItem('web')).getByText('Not trusted for Claude Code')).toBeVisible();
+    await user.click(within(within(dialog).getByRole('group', { name: 'auth' })).getByRole('button', { name: 'Trust' }));
+
+    failTrustReads = true;
+    const reads = trustReads();
+    changeProjects();
+    await waitFor(() => expect(trustReads()).toBe(reads + 1));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(within(cardItem('web')).getByText('Not trusted for Claude Code')).toBeVisible();
+    expect(screen.getByRole('dialog', { name: TITLE })).toBe(dialog);
+    expect(within(within(dialog).getByRole('group', { name: 'auth' })).getByRole('button', { name: 'Trust' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('opens the question for a repository added while the card is collapsed', async () => {
+    const user = userEvent.setup();
+    answers = [{ kind: 'repository', target: 'api-1', trusted: true }, { kind: 'repository', target: 'web-1', trusted: true }];
+    showCard();
+    await screen.findByText('api', { selector: 'span.font-medium' });
+    await waitFor(() => expect(trustReads()).toBe(1));
+    await user.click(screen.getByRole('button', { name: 'Repositories' }));
+    expect(screen.queryByText('api', { selector: 'span.font-medium' })).toBeNull();
+    resources = [...resources, repository('auth', '/Users/me/code/auth')];
+    changeProjects();
+    const dialog = await screen.findByRole('dialog', { name: TITLE });
+    expect(within(dialog).getByRole('group', { name: 'auth' })).toBeVisible();
+  });
+
+  it('starts focus on the lead when the question opens by itself, so a key meant for a field presses nothing', async () => {
+    const user = userEvent.setup();
+    render(<textarea aria-label="Composer" />);
+    const composer = screen.getByRole('textbox', { name: 'Composer' });
+    composer.focus();
+    showCard();
+    const dialog = await screen.findByRole('dialog', { name: TITLE });
+    await waitFor(() => expect(within(dialog).getByText(/work in alpha’s repositories and extra folders/)).toHaveFocus());
+    await user.keyboard(' ');
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('dialog', { name: TITLE })).toBe(dialog);
+    expect(trustSaves()).toEqual([]);
   });
 
   it("offers Answer on a repository still asked each session, which opens the question again", async () => {
@@ -178,9 +244,42 @@ describe("the Repositories card's Claude Code trust", { timeout: 20_000 }, () =>
     const row = screen.getByRole('group', { name: 'Extra folders', hidden: true });
     const dialog = await screen.findByRole('dialog', { name: TITLE });
     expect(within(row).queryByText(/Not trusted for Claude Code/)).toBeNull();
-    await user.click(within(within(dialog).getByRole('group', { name: 'notes' })).getByRole('button', { name: 'Don’t trust' }));
+    await user.click(within(within(dialog).getByRole('group', { name: '~/notes' })).getByRole('button', { name: 'Don’t trust' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save answers' }));
     await waitFor(() => expect(within(row).getByText('Not trusted for Claude Code. Claude Code agents start without it.')).toBeVisible());
+  });
+
+  it("offers Answer on an extra folder still asked each session after Not now, which opens the question again", async () => {
+    const user = userEvent.setup();
+    folders = [NOTES];
+    answers = [{ kind: 'repository', target: 'api-1', trusted: true }, { kind: 'repository', target: 'web-1', trusted: true }];
+    showCard();
+    render(<FactoryProjectExtraFoldersRow projectId="p1" projectName="alpha" />);
+    const first = await screen.findByRole('dialog', { name: TITLE });
+    await user.click(within(first).getByRole('button', { name: 'Not now' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull());
+
+    const row = screen.getByRole('group', { name: 'Extra folders' });
+    expect(within(row).getByText('Claude Code asks each session')).toBeVisible();
+    await user.click(within(row).getByRole('button', { name: 'Answer whether Claude Code may work in ~/notes' }));
+    const dialog = await screen.findByRole('dialog', { name: TITLE });
+    await user.click(within(within(dialog).getByRole('group', { name: '~/notes' })).getByRole('button', { name: 'Trust' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save answers' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull());
+    expect(trustSaves()).toEqual([[{ kind: 'extra_folder', target: NOTES, trusted: true }]]);
+    await waitFor(() => expect(within(row).queryByText('Claude Code asks each session')).toBeNull());
+  });
+
+  it("moves focus to a declined extra folder's name once its line's Trust lands", async () => {
+    const user = userEvent.setup();
+    folders = [NOTES];
+    answers = [{ kind: 'extra_folder', target: NOTES, trusted: false }];
+    render(<FactoryProjectExtraFoldersRow projectId="p1" />);
+    const row = screen.getByRole('group', { name: 'Extra folders' });
+    await user.click(await within(row).findByRole('button', { name: 'Trust ~/notes for Claude Code' }));
+    expect(trustSaves()).toEqual([[{ kind: 'extra_folder', target: NOTES, trusted: true }]]);
+    await waitFor(() => expect(within(row).queryByText(/Not trusted for Claude Code/)).toBeNull());
+    expect(within(row).getByText('notes', { selector: 'strong' })).toHaveFocus();
   });
 
   it("keeps focus on a folder's Remove while its trust line comes and goes", async () => {

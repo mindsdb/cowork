@@ -11,7 +11,7 @@ import {
 import type { ClaudeTrustReading } from '../../../../shared/factory-launch';
 import {
   CLAUDE_TRUST_CHANGED_EVENT, claudeTrustDismissals, claudeTrustQuestionDue, claudeTrustRows, ClaudeTrustError,
-  dismissClaudeTrustQuestion, parseClaudeTrustAnswers, readClaudeTrustAnswers, repositoryHolding,
+  dismissClaudeTrustQuestion, insideRepositoryName, parseClaudeTrustAnswers, readClaudeTrustAnswers,
   resetClaudeTrustDismissalsForTests, saveClaudeTrustAnswers, type ClaudeTrustFailure,
 } from './claudeTrust';
 
@@ -77,8 +77,14 @@ describe('the trust route client', () => {
     ['a kind the contract does not name', listed([{ kind: 'worktree' as never, target: 'api-1', trusted: true }])],
     ['a library flag that is not a boolean', { project_id: 'alpha', targets: [{ ...API, library: 'no' }], answers: [] }],
     ['an answer with no trusted flag', { project_id: 'alpha', targets: [], answers: [{ kind: 'repository', target: 'api-1' }] }],
+    ['a working flag that is not a boolean', { project_id: 'alpha', targets: [{ ...API, working: 'yes' }], answers: [] }],
   ])('refuses a body with %s', (_case, body) => {
     expect(() => parseClaudeTrustAnswers(body)).toThrow();
+  });
+
+  it("keeps the working flag an agent's read sends on the folder it works in", () => {
+    const body = { project_id: 'alpha', targets: [{ ...API, working: true }, WEB], answers: [] };
+    expect(parseClaudeTrustAnswers(body).targets).toEqual([{ ...API, working: true }, WEB]);
   });
 
   it.each<[string, () => Response, ClaudeTrustFailure]>([
@@ -141,9 +147,27 @@ describe('claudeTrustRows', () => {
     expect(rows.map((row) => row.state.kind)).toEqual(['ask', 'ask', 'trusted']);
   });
 
-  it('marks a folder with no lasting trust as asked each session, with the reason', () => {
-    const rows = claudeTrustRows(listed([], [API, DOCS]), [{ kind: 'not_trusted' }, { kind: 'no_root', refused: 'inside_repository', inside: '/Users/me/code/app' }]);
-    expect(rows[1].state).toEqual({ kind: 'per_session', refused: 'inside_repository' });
+  it('marks a folder with no lasting trust as asked each session, with the reason and the checkout it sits inside', () => {
+    const rows = claudeTrustRows(listed([], [API, DOCS, NOTES]), [
+      { kind: 'not_trusted' },
+      { kind: 'no_root', refused: 'inside_repository', inside: '/Users/me/code/app' },
+      { kind: 'no_root', refused: 'missing' },
+    ]);
+    expect(rows[1].state).toEqual({ kind: 'per_session', refused: 'inside_repository', inside: '/Users/me/code/app' });
+    expect(rows[2].state).toEqual({ kind: 'per_session', refused: 'missing', inside: null });
+  });
+
+  it("asks about a folder whose checkout desktop main couldn't tell, since a Trust may still record", () => {
+    const rows = claudeTrustRows(listed([], [NOTES]), [{ kind: 'no_root', refused: 'git_unknown' }]);
+    expect(rows[0].state).toEqual({ kind: 'ask' });
+    expect(claudeTrustQuestionDue(claudeTrustDismissals(), 'alpha', rows)).toBe(true);
+  });
+
+  it('carries the repository a Trust records when Claude Code reads one', () => {
+    const rows = claudeTrustRows(listed([], [API, NOTES]), [
+      { kind: 'trusted', root: '/Users/me/code/api' }, { kind: 'not_trusted', root: '/Users/me/code/main' },
+    ]);
+    expect(rows.map((row) => row.root)).toEqual(['/Users/me/code/api', '/Users/me/code/main']);
   });
 
   it('matches an answer on its kind as well as its target', () => {
@@ -153,17 +177,22 @@ describe('claudeTrustRows', () => {
   });
 });
 
-describe('repositoryHolding', () => {
+describe('insideRepositoryName', () => {
   const rows = claudeTrustRows(listed([], [API, WEB, DOCS]), null);
 
-  it("names the project's repository whose folder holds the folder", () => {
-    expect(repositoryHolding('/Users/me/code/api/docs', rows)).toBe('api');
+  it("names the project's repository whose folder is the checkout desktop main read", () => {
+    expect(insideRepositoryName('/Users/me/code/api', rows)).toBe('api');
+    expect(insideRepositoryName('/Users/me/code/api/', rows)).toBe('api');
   });
 
-  it('names none for a sibling that only shares the start of the name, or the folder itself', () => {
-    expect(repositoryHolding('/Users/me/code/api-docs', rows)).toBeNull();
-    expect(repositoryHolding('/Users/me/code/api', rows)).toBeNull();
-    expect(repositoryHolding('/Users/me/elsewhere/docs', rows)).toBeNull();
+  it("names any other checkout by its folder's last part, as a submodule inside a repository", () => {
+    expect(insideRepositoryName('/Users/me/code/api/vendor/lib', rows)).toBe('lib');
+    expect(insideRepositoryName('/Volumes/disk/repo/', rows)).toBe('repo');
+  });
+
+  it('names none when desktop main read no checkout', () => {
+    expect(insideRepositoryName(null, rows)).toBeNull();
+    expect(insideRepositoryName('/', rows)).toBeNull();
   });
 });
 
@@ -173,6 +202,19 @@ describe('when the question opens by itself', () => {
   it('opens while a folder has no answer, and not once every folder has one', () => {
     expect(claudeTrustQuestionDue(claudeTrustDismissals(), 'alpha', rows([API]))).toBe(true);
     expect(claudeTrustQuestionDue(claudeTrustDismissals(), 'alpha', rows([API], [{ kind: 'repository', target: 'api-1', trusted: false }]))).toBe(false);
+  });
+
+  it("opens for a folder the Claude Code config already trusts with no saved answer, since a tab's own config may not", () => {
+    const trusted = claudeTrustRows(listed([], [API]), [{ kind: 'trusted' }]);
+    expect(trusted[0].state).toEqual({ kind: 'claude_trusts' });
+    expect(claudeTrustQuestionDue(claudeTrustDismissals(), 'alpha', trusted)).toBe(true);
+    dismissClaudeTrustQuestion('alpha', trusted);
+    expect(claudeTrustQuestionDue(claudeTrustDismissals(), 'alpha', trusted)).toBe(false);
+  });
+
+  it('stays closed for a folder Claude Code asks about in each session', () => {
+    const perSession = claudeTrustRows(listed([], [DOCS]), [{ kind: 'no_root', refused: 'missing' }]);
+    expect(claudeTrustQuestionDue(claudeTrustDismissals(), 'alpha', perSession)).toBe(false);
   });
 
   it('stays closed after Not now until a folder that was not listed then turns up', () => {

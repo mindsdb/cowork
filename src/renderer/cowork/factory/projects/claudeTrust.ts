@@ -12,9 +12,6 @@ import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
    rather than trusted. Desktop main adds the window proof and the signed-in
    assertion that a save needs. */
 
-/* The sidecar marker that says it serves the route. */
-export const CLAUDE_TRUST_MARKER = 'claude-folder-trust';
-
 /* Sent on the window after a save, with the Project's id as detail, so every
    reader of the Project's answers reads them again. */
 export const CLAUDE_TRUST_CHANGED_EVENT = 'anton:claude-trust-changed';
@@ -39,10 +36,13 @@ function kindOf(value: unknown): ClaudeTrustTargetKind {
 
 function parseTarget(value: unknown): ClaudeTrustTarget {
   const fields = record(value);
-  return {
+  const target: ClaudeTrustTarget = {
     kind: kindOf(fields.kind), target: text(fields.target), name: text(fields.name),
     folder: text(fields.folder), library: flag(fields.library),
   };
+  /* Only the read with an agent's session sends `working`, and only on that
+     agent's working folder. */
+  return fields.working === undefined ? target : { ...target, working: flag(fields.working) };
 }
 
 function parseAnswer(value: unknown): ClaudeTrustAnswer {
@@ -134,56 +134,81 @@ export function claudeTrustFailure(error: unknown): ClaudeTrustFailure {
    - declined: the person answered Don't trust, so Claude Code agents start
      without the folder.
    - trusted: the person answered Trust.
-   - claude_trusts: no answer, and Claude Code already trusts the folder, so
-     nothing needs asking.
+   - claude_trusts: no answer, and the Claude Code config desktop main reads
+     already trusts the folder. The question still asks, with Trust picked,
+     since a tab with its own config, as a MindsHub one, may not trust it.
    - per_session: no lasting trust can be recorded for the folder
-     (`refused`), so Claude Code asks about it in each session.
+     (`refused`), so Claude Code asks about it in each session; for a folder
+     inside a repository, until that repository is trusted. `inside` is the
+     checkout's folder, as git names it, of a folder inside a repository,
+     and null for every other refusal.
    - ask: no answer yet. */
 export type ClaudeTrustState =
   | { readonly kind: 'declined' }
   | { readonly kind: 'trusted' }
   | { readonly kind: 'claude_trusts' }
-  | { readonly kind: 'per_session'; readonly refused: ClaudeTrustRootRefusal }
+  | { readonly kind: 'per_session'; readonly refused: ClaudeTrustRootRefusal; readonly inside: string | null }
   | { readonly kind: 'ask' };
 
+/* `root`, when desktop main read one, is the folder Cowork records trust
+   for in place of the target's own, as a linked worktree's main checkout. */
 export interface ClaudeTrustRow {
   readonly target: ClaudeTrustTarget;
   readonly state: ClaudeTrustState;
+  readonly root?: string;
+}
+
+/* The answer a row's Trust saves: Claude Code may work in its folder. */
+export function trustAnswer(row: ClaudeTrustRow): ClaudeTrustAnswer {
+  return { kind: row.target.kind, target: row.target.target, trusted: true };
 }
 
 export function targetKey(target: Pick<ClaudeTrustTarget, 'kind' | 'target'>): string {
   return `${target.kind}\u0000${target.target}`;
 }
 
+/* Whether the question asks for the folder's answer: it has none, and a
+   lasting trust can be recorded for it. */
+export function asksForAnswer(row: ClaudeTrustRow): boolean {
+  return row.state.kind === 'ask' || row.state.kind === 'claude_trusts';
+}
+
 /* Each listed folder with what its row says. An answer outweighs desktop
    main's reading, and a folder with no reading (`readings` null, as from a
-   shell without the read, or a config file it couldn't read) is asked
-   about. */
+   config file desktop main couldn't read) is asked about. So is a folder
+   git couldn't read in time, since a Trust takes effect once git answers at
+   the spawn. */
 export function claudeTrustRows(
   answers: ClaudeTrustAnswers, readings: readonly ClaudeTrustReading[] | null,
 ): ClaudeTrustRow[] {
   const answered = new Map(answers.answers.map((answer) => [targetKey(answer), answer.trusted]));
   return answers.targets.map((target, index): ClaudeTrustRow => {
-    const trusted = answered.get(targetKey(target));
-    if (trusted !== undefined) return { target, state: { kind: trusted ? 'trusted' : 'declined' } };
     const reading = readings?.[index];
-    if (reading?.kind === 'trusted') return { target, state: { kind: 'claude_trusts' } };
-    if (reading?.kind === 'no_root') return { target, state: { kind: 'per_session', refused: reading.refused } };
-    return { target, state: { kind: 'ask' } };
+    const root = reading?.kind === 'trusted' || reading?.kind === 'not_trusted' ? reading.root : undefined;
+    const row = (state: ClaudeTrustState): ClaudeTrustRow => (root === undefined ? { target, state } : { target, state, root });
+    const trusted = answered.get(targetKey(target));
+    if (trusted !== undefined) return row({ kind: trusted ? 'trusted' : 'declined' });
+    if (reading?.kind === 'trusted') return row({ kind: 'claude_trusts' });
+    if (reading?.kind === 'no_root' && reading.refused !== 'git_unknown') {
+      return row({ kind: 'per_session', refused: reading.refused, inside: reading.refused === 'inside_repository' ? reading.inside : null });
+    }
+    return row({ kind: 'ask' });
   });
 }
 
-function insideFolder(folder: string, parent: string): boolean {
-  const base = parent.replace(/[\\/]+$/, '');
-  return folder.length > base.length && folder.startsWith(base) && (folder[base.length] === '/' || folder[base.length] === '\\');
+function withoutTrailingSeparators(folder: string): string {
+  return folder.replace(/[\\/]+$/, '');
 }
 
-/* The name of the Project's repository whose folder holds `folder`, for the
-   line under a folder inside a repository, or null when none of the
-   Project's own does. It only names the repository. */
-export function repositoryHolding(folder: string, rows: readonly ClaudeTrustRow[]): string | null {
-  const holder = rows.find((row) => row.target.kind === 'repository' && insideFolder(folder, row.target.folder));
-  return holder ? holder.target.name : null;
+/* The name of the repository a folder sits inside, from the checkout's
+   folder desktop main read (`inside`): the Project's repository whose
+   folder that is, or else the folder's last part. Null when there is
+   neither. */
+export function insideRepositoryName(inside: string | null, rows: readonly ClaudeTrustRow[]): string | null {
+  if (inside === null) return null;
+  const checkout = withoutTrailingSeparators(inside);
+  const holder = rows.find((row) => row.target.kind === 'repository' && withoutTrailingSeparators(row.target.folder) === checkout);
+  return holder ? holder.target.name : checkout.split(/[\\/]/).pop() || null;
 }
 
 /* The folders the person dismissed the question with, by Project, so it
@@ -196,7 +221,7 @@ let dismissals: ClaudeTrustDismissals = new Map();
 const dismissalListeners = new Set<() => void>();
 
 export function dismissClaudeTrustQuestion(projectId: string, rows: readonly ClaudeTrustRow[]): void {
-  const asked = rows.filter((row) => row.state.kind === 'ask').map((row) => targetKey(row.target));
+  const asked = rows.filter(asksForAnswer).map((row) => targetKey(row.target));
   dismissals = new Map(dismissals).set(projectId, new Set(asked));
   dismissalListeners.forEach((listener) => listener());
 }
@@ -210,13 +235,14 @@ export function claudeTrustDismissals(): ClaudeTrustDismissals {
   return dismissals;
 }
 
-/* Whether the question opens by itself: a folder has no answer, and the
-   person hasn't dismissed the question while that folder was listed. */
+/* Whether the question opens by itself: a folder it asks about has no
+   answer, and the person hasn't dismissed the question while that folder
+   was listed. */
 export function claudeTrustQuestionDue(
   seen: ClaudeTrustDismissals, projectId: string, rows: readonly ClaudeTrustRow[],
 ): boolean {
   const dismissed = seen.get(projectId);
-  return rows.some((row) => row.state.kind === 'ask' && !dismissed?.has(targetKey(row.target)));
+  return rows.some((row) => asksForAnswer(row) && !dismissed?.has(targetKey(row.target)));
 }
 
 export function resetClaudeTrustDismissalsForTests(): void {
