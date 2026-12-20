@@ -135,8 +135,9 @@ const PLAIN_NO = /^(?:no|nope|nah|no thanks|no thank you|stop|cancel|never ?mind
 /** Whether what was said is a plain no to the question: it ends the wait. */
 export const saysNo = (utterance) => PLAIN_NO.test(String(utterance || '').replace(NON_SPEECH, ' ').replace(/[,]/g, ' ').replace(/\s+/g, ' ').trim());
 
-// A question back, or not knowing: for the operator to answer, never help for the task.
-const NOT_HELP = /\?|\b(?:i\s+don'?t\s+know|no\s+idea|not\s+sure|i'?m\s+not\s+sure|dunno)\b/i;
+// A question back, or not knowing: for the operator to answer, never help for the task. The transcript
+// often drops the "?", so a line that opens with a question word is one too ("What's in the Finder sidebar").
+const NOT_HELP = /\?|^\W*(?:what|what's|whats|which|who|why|when|how(?!\s+about\b))\b|\b(?:i\s+don'?t\s+know|no\s+idea|not\s+sure|i'?m\s+not\s+sure|dunno)\b/i;
 /** Whether what was said asks something or says they don't know: the operator's to answer. */
 export const forOperator = (utterance) => NOT_HELP.test(String(utterance || ''));
 

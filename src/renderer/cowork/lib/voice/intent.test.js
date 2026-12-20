@@ -168,13 +168,17 @@ describe("the person's help for a stuck task (owner retest)", () => {
     const t = createTaskState({ text: 'open the Daily Stats channel', app: 'Slack' });
     t.setSeen(['mindshub_daily_stats']);
     void t.waitForHelp("I can't get to it. Can you point me to it?");
-    for (const said of ['Which channel do you mean?', "I don't know", 'not sure, is it the daily stats one']) {
+    // The transcript often drops the "?": a line that opens with a question word asks too (ENG-5770 overnight S9).
+    for (const said of ['Which channel do you mean?', "I don't know", 'not sure, is it the daily stats one', "What's in the Finder sidebar", 'what sections does System Settings have']) {
       expect(helpAnswer(said, { names: t.seen() })).toBe('');
       expect(await routeIntent({ utterance: said, task: t }, { decide: vi.fn() })).toEqual({ tool: null, operator: true });
     }
     expect(t.get()).toMatchObject({ status: 'waiting_help', objective: { text: 'open the Daily Stats channel' } });
     await routeIntent({ utterance: 'hold on', task: t }, { decide: vi.fn() });
     expect(t.get().status).toBe('waiting_help');
+    // Help that opens otherwise is still help: "how about…" and an answer naming where.
+    expect(helpAnswer('how about the daily stats one', { names: t.seen() })).toBe('how about the daily stats one');
+    expect(helpAnswer("it's under Channels, the daily stats one", { names: t.seen() })).not.toBe('');
   });
 
   it('a plain no ends the wait: the task stops, nothing is appended', async () => {
