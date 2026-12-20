@@ -371,6 +371,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   const lastSaid = useRef('');
   // Anton's line so far, since the person last spoke.
   const agentLine = useRef('');
+  // How many delegations this call has had: the latest one's answer is the one said.
+  const delegations = useRef(0);
   // A call-back before its first word: the card says it is analyzing, and the
   // microphone stays off until Anton speaks.
   const [analyzing, setAnalyzing] = useState(false);
@@ -479,6 +481,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   // (hung up, or moved to another voice) drops it.
   const handleDelegation = useCallback(async (delegationId) => {
     const asking = call.current;
+    // Which delegation this is: a later one (the person said something else since) makes this one's answer old news.
+    delegations.current += 1;
+    const mine = delegations.current;
     await new Promise((r) => { setTimeout(r, TRANSCRIPT_SETTLE_MS); });
     if (call.current !== asking) return;
     const { request, repeat } = requestFor(heard.current, Date.now());
@@ -528,7 +533,10 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     }
     if (call.current !== asking) return;
     // Nothing to say (a computer task started: its narrator says how it goes): GPT-Live says nothing more either.
-    if (!String(content || '').trim()) reply('result', 'Nothing more to say about that now; say nothing.', { silent: true });
+    // Overtaken (ENG-5770 overnight: "Slack… no, Chrome… back to Terminal" said all three results): the
+    // person asked something since, so this one's answer is old news, unless it asks them something.
+    const overtaken = delegations.current !== mine && !/\?\s*$/.test(String(content || '').trim());
+    if (!String(content || '').trim() || overtaken) reply('result', 'Nothing more to say about that now; say nothing.', { silent: true });
     else reply('result', content, { said: content });
     // The person asked to hang up (hangUpAfterAnswer): the goodbye, then the card's X.
     if (asking.hangUpAfter && !asking.goodbye) {

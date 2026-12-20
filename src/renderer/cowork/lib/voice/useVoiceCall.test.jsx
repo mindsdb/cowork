@@ -215,6 +215,30 @@ describe('a voice call', () => {
     expect(failed.content).toBe("Anton couldn't finish it: The task was stopped.");
   });
 
+  it("says nothing of an answer the person overtook (\"Slack… no, Chrome\"): only the latest is said (ENG-5770 overnight)", async () => {
+    let first;
+    const onAsk = vi.fn()
+      .mockImplementationOnce(() => new Promise((r) => { first = r; }))
+      .mockResolvedValueOnce('Chrome is in front.');
+    await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Go to Slack.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_s', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'No, Chrome.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_c', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    await act(async () => { first('Slack is open.'); await vi.advanceTimersByTimeAsync(5000); });
+    await waitFor(() => expect(peer.channel.sent.filter((e) => e.type === 'session.commentary.append')).toHaveLength(2));
+    const slack = peer.channel.sent.find((e) => e.delegation_id === 'item_s');
+    const chrome = peer.channel.sent.find((e) => e.delegation_id === 'item_c');
+    expect(slack.content).toMatch(/say nothing/);
+    expect(chrome.content).toBe('Chrome is in front.');
+  });
+
   it('hangs up with session.close and closes quietly once the session confirms', async () => {
     const { result } = await started({ onAsk: vi.fn(), context: () => '' });
     act(() => peer.channel.emit({ type: 'session.started' }));
