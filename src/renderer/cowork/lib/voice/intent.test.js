@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { appAsked, appsAsked, confirmAnswer, helpAnswer, moveToApp, parseInputs, routeIntent, saysNo } from './intent';
+import { appAsked, appsAsked, confirmAnswer, helpAnswer, moveToApp, parseInputs, routeIntent, saysNo, saysStop } from './intent';
 import { createTaskState } from './taskState';
 
 const call = (name, args = {}, p = 0.95) => ({ tool_calls: [{ id: 'x', name, arguments: args, p }], model: 'jev', ms: 200 });
@@ -162,6 +162,17 @@ describe("the person's help for a stuck task (owner retest)", () => {
   it('only a plain no ends the wait: "wait", "hold on", "not yet" keep the question waiting', () => {
     for (const said of ['No.', 'nope', 'Nah', 'no thanks', 'stop', 'Cancel!', 'never mind', 'nevermind']) expect(saysNo(said)).toBe(true);
     for (const said of ['wait', 'hold on', 'hang on', 'not yet', 'No, but', 'no, try the other one', '']) expect(saysNo(said)).toBe(false);
+  });
+
+  it('a plain stop is the whole last sentence, in any language, never a goal that starts with "stop"', () => {
+    for (const said of ['Stop.', 'stop', 'No, stop it.', 'Okay, cancel that', 'never mind', 'Fill the form. Stop!', 'wait, stop now', 'Para.', 'arrête', 'Hör auf', 'やめて', '그만', '停止', 'Enough.']) expect(saysStop(said)).toBe(true);
+    for (const said of ['stop the timer', "don't stop", 'Stop. Then open Slack', 'cancel my meeting', 'that is not enough', '', 'Go to Slack.']) expect(saysStop(said)).toBe(false);
+  });
+
+  it('"my Chrome tabs", "the Slack window": the app they mean', () => {
+    expect(appsAsked('Actually, no. Show me my Chrome tabs')).toEqual([{ name: 'Chrome' }]);
+    expect(appsAsked('go to the Slack window')).toEqual([{ name: 'Slack' }]);
+    expect(appsAsked('go to the tab')).toEqual([]);
   });
 
   it('a question back or "I don\'t know" is not help: the operator answers it and the question keeps waiting', async () => {

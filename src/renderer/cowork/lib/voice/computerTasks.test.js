@@ -221,6 +221,22 @@ describe('talking to it while it works (owner retest)', () => {
     await vi.waitFor(() => expect(running.get().status).toBe('done'));
   });
 
+  it('"Stop" ends the task at once, router or not, and drops the decision in flight (ENG-5770 overnight S5)', async () => {
+    // The router would keep it going: the local stop never asks it.
+    const { tasks, decide, nextStep } = working(() => intentCall('answer_question'));
+    const first = await nextStep(1);
+    const t = tasks.current();
+    const routing = decide.mock.calls.filter(([req]) => req.purpose === 'voice_intent').length;
+    // Run together with what came before it, as the transcript does.
+    expect((await tasks.heard('and fill in the company too. No, stop.')).tool).toBe('stop_task');
+    expect(t.get().status).toBe('stopped');
+    expect(first.req.signal?.aborted).toBe(true);
+    expect(decide.mock.calls.filter(([req]) => req.purpose === 'voice_intent').length).toBe(routing);
+    // GPT-Live hands "stop" to the operator after it: already done, and nothing starts again.
+    expect(words(await tasks.operate({ goal: 'stop', app: '' }))).not.toMatch(/Started/);
+    expect(tasks.current()).toBe(t);
+  });
+
   it('a question mid-task leaves it running; the call answers it from the task state', async () => {
     const { tasks, nextStep } = working(() => intentCall('answer_question'));
     const first = await nextStep(1);
@@ -567,6 +583,24 @@ describe('a switch said plainly with no task going (ENG-5770 overnight: idle swi
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('"Actually, no. Show me my Chrome tabs" brings Chrome up even when GPT-Live hands nothing over (overnight S2)', async () => {
+    const { nav, tasks } = make();
+    await tasks.heard('Open Finder.');
+    await tasks.heard('Actually, no. Show me my Chrome tabs');
+    expect(fronts(nav)).toEqual(['Finder', 'Chrome']);
+  });
+
+  it('the last app said wins: an older request\'s open_app for another app is told it moved on', async () => {
+    const { tasks } = make();
+    const asked = Date.now();
+    expect(tasks.movedSince(asked, 'Google Chrome')).toBe('');
+    await tasks.heard('Actually, back to Terminal.');
+    expect(tasks.movedSince(asked, 'Google Chrome')).toBe('Terminal');
+    expect(tasks.movedSince(asked, 'Terminal')).toBe('');
+    // A round that began after the move is the newer word.
+    expect(tasks.movedSince(Date.now() + 1, 'Google Chrome')).toBe('');
   });
 
   it('only one app named plainly: never two, a long line, this app, or a place inside an app', async () => {

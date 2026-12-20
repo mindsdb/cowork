@@ -892,6 +892,8 @@ function AppCore() {
   // The agent's name, for the widget's legend and the stuck ladder's lines.
   const agentLabelRef = useRef(agentLabel);
   agentLabelRef.current = agentLabel;
+  // When the latest operator round began: open_app keeps to what the person said after it.
+  const askedAtRef = useRef(0);
   const voiceCall = useVoiceCall({
     onAsk: (request, spoken) => {
       if (import.meta.env?.DEV) sendDevText(host.computerNav, 'delegation', { request });
@@ -6004,7 +6006,12 @@ function AppCore() {
     },
     // The person's own computer (ENG-5766): offered only to the desktop app on
     // a Mac (host.computerCapabilities), and run in Electron main.
-    open_app: ({ name }) => host.runComputerAction('open_app', { name: String(name || '') }),
+    // Not when the person has since named another app plainly (computerTasks.movedSince): their last word wins.
+    open_app: ({ name }) => {
+      const since = computerTasksRef.current?.movedSince?.(askedAtRef.current, String(name || '')) || '';
+      if (since) return `Not opened: the person has since asked for ${since}, which is in front now.`;
+      return host.runComputerAction('open_app', { name: String(name || '') });
+    },
     // "Open Cowork", "show me what you did": this app's own window to the front (main).
     show_cowork: () => host.runComputerAction('show_cowork', {}),
     // A window as a picture for the operator (Computer control on): by
@@ -6043,6 +6050,7 @@ function AppCore() {
     },
   };
   operateFromCallRef.current = (request, { filler = '', say = null } = {}) => {
+    askedAtRef.current = Date.now();
     let serverDetail = '';
     return runOperator({
     request,

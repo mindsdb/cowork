@@ -14,7 +14,7 @@
 
 import { compactState, createTaskState } from './taskState';
 import { runComputerTask } from './computerNav';
-import { MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isActive, routeIntent, saysNo, spokenValue, switchTask } from './intent';
+import { MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isActive, routeIntent, saysNo, saysStop, spokenValue, switchTask } from './intent';
 import { createNarrator } from './narrator';
 
 // What a person calls this app (main's computer-actions.ts isOwnApp knows the running app's own names too).
@@ -238,6 +238,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
      took a median 3.8 s). The routing, or null. Each line once: from the transcript as it comes
      (partial) or when it ends (heard). */
   let quick = { said: '', moved: Promise.resolve(null) };
+  // The last app a line said plainly brought up, and when: a later word wins over an older request's open_app.
+  let lastMove = { at: 0, app: '' };
   const moveFor = async (said) => {
     if (said.length > MOVE_SAID_MAX) return null;
     if (isActive(task) && (task.wants?.() || task.get().status === 'waiting_confirm')) return null;
@@ -247,6 +249,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     const name = String(found?.name || '').trim();
     if (!name || isOwnApp(name) || plainWords(name) === plainWords(isActive(task) ? task.get().objective.app : '')) return null;
     if (!switchTo(name)) return null;
+    lastMove = { at: Date.now(), app: name };
     log?.({ intent: 'move_app', local: true, quick: true, task: isActive(task) });
     return { tool: 'update_objective', p: 1, rewritten: null, app: name };
   };
@@ -321,6 +324,11 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     },
     /** operate, with nothing the router is deciding. */
     operateNow({ goal, app, inputs, announced = '', read_first: readFirst = null }) {
+      // "Stop" handed over as a goal is never a task to start: the running one stops (heard stopped it already, mostly).
+      if (saysStop(goal)) {
+        if (isActive(task)) task.stop('Stopped: you said stop.', { heard: true });
+        return narrated(TAKEN_LINES.stop_task);
+      }
       if (task?.get().status === 'waiting_confirm') return narrated("That waits for the person's own yes or no, said out loud or on the pill.");
       // Stuck and asking where to go: this is the answer, and the task goes on.
       if (task?.get().status === 'waiting_help' && String(goal || '').trim()) {
@@ -368,6 +376,17 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const before = recent.slice();
       recent.push(said);
       if (recent.length > 8) recent.shift();
+      // "Stop" ends a running task here and now, whatever it is doing and whatever GPT-Live or the router make
+      // of it: its decision in flight is dropped with it (computerNav). The delegation that follows finds it routed.
+      if (isActive(task) && saysStop(said)) {
+        task.stop('Stopped: you said stop.', { heard: true });
+        log?.({ intent: 'stop_task', local: true });
+        const stopped = Promise.resolve({ tool: 'stop_task', p: 1, rewritten: null });
+        routings.push({ at: Date.now(), said, used: false, result: stopped });
+        while (routings.length > 8) routings.shift();
+        onRouted?.();
+        return stopped;
+      }
       // Once this line is heard, the same words said again later are a new request.
       const quickly = quickSwitch(said).finally(() => { quick = { said: '', moved: Promise.resolve(null) }; });
       if (!isActive(task)) return quickly.then(() => ({ tool: null }));
@@ -382,6 +401,12 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     },
     /** The running task, compact, for the operator's request (task_state), or null. */
     state: () => (isActive(task) ? compactState(task.get()) : null),
+    /** The app a line said plainly brought up at or after `since` (ms), when it is not `name`; '' otherwise.
+        "Slack… no, Chrome… back to Terminal": the operator's open_app for the older words must not undo the last. */
+    movedSince(since, name) {
+      if (!lastMove.app || lastMove.at < since) return '';
+      return plainWords(lastMove.app) === plainWords(name) ? '' : lastMove.app;
+    },
     current: () => task,
     /** The person's stop (the menu bar, a takeover, the widget's Stop): the task ends, the call goes on. */
     stop(note = 'Stopped by the person.') {
