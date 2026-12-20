@@ -161,7 +161,7 @@ function Case({ id, label, children }) {
     /* Anchored per case with a fixed id, so a screenshot run can crop to one
        state however the labels are reworded. */
     <section id={id} style={{ marginBottom: 20 }}>
-      <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--text-faint)', margin: '0 0 6px' }}>
+      <p style={{ font: '12px/1.4 var(--font-body, system-ui)', color: 'var(--ink-4)', margin: '0 0 6px' }}>
         {label}
       </p>
       <div style={{ width: 760, maxWidth: '100%' }}>{children}</div>

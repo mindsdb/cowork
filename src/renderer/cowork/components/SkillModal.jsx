@@ -53,7 +53,7 @@ export const skillFieldStyle = {
   padding: 8,
   fontSize: 13,
   outline: 'none',
-  background: 'var(--surface-0)',
+  background: 'var(--surface)',
   color: 'var(--ink)',
   fontFamily: 'var(--font-body)',
   resize: 'vertical',

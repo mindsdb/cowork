@@ -38,7 +38,7 @@ const SEARCH_SETTLE_MS = 1000;
 
 // The same pill tabs as the own-work panel on Home, wrapping rather than
 // scrolling sideways.
-const pillTab = 'mb-0 rounded-full border border-solid border-line-2 px-3 py-1 [font-family:inherit] text-sm font-medium text-[var(--frost-700)] hover:text-[var(--text-strong)] aria-[selected=true]:border-[var(--text-strong)] aria-[selected=true]:bg-[var(--text-strong)] aria-[selected=true]:text-[var(--surface-0)]';
+const pillTab = 'mb-0 rounded-full border border-solid border-line-2 px-3 py-1 [font-family:inherit] text-sm font-medium text-[var(--ink-2)] hover:text-[var(--ink)] aria-[selected=true]:border-[var(--ink)] aria-[selected=true]:bg-[var(--ink)] aria-[selected=true]:text-[var(--surface)]';
 
 function Meta({ entry }) {
   const { t } = useTranslation('shell');

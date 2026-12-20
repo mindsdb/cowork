@@ -115,7 +115,7 @@
 .artifact-mode-rail { flex: 0 0 44px; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2) 0; border-left: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 94%, var(--surface-2)); }
 .artifact-mode-rail-item { position: relative; display: inline-flex; }
 .artifact-mode-rail-tab { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-8); color: var(--ink-3); background: transparent; cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
-.artifact-mode-rail-tab:hover { background: var(--ghost-hover); color: var(--text-strong); }
+.artifact-mode-rail-tab:hover { background: var(--ghost-hover); color: var(--ink); }
 .artifact-mode-rail-tab[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 13%, var(--surface)); color: var(--accent); }
 .artifact-mode-rail-tab[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--accent) 19%, var(--surface)); }
 .artifact-mode-rail-tab:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
@@ -406,7 +406,7 @@
    thread scrolls, in the right margin the messages leave it. */
 .artifact-quick-edit-thread-head { position: sticky; top: 0; z-index: 1; height: 0; display: flex; justify-content: flex-end; }
 .artifact-quick-edit-hide { margin-right: -6px; border-radius: var(--r-pill); background: var(--surface-2); box-shadow: 0 0 0 1px var(--line); color: var(--ink-2); cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
-.artifact-quick-edit-hide:hover { background: var(--ghost-hover, var(--surface-2)); color: var(--text-strong, var(--ink)); }
+.artifact-quick-edit-hide:hover { background: var(--ghost-hover, var(--surface-2)); color: var(--ink, var(--ink)); }
 .artifact-quick-edit-hide:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 /* A message enters once: fade and a 5px rise, ~200ms ease-out. */
 @keyframes artifact-quick-edit-msg-in {
@@ -428,7 +428,7 @@
    ghost button at reply size, quiet until hovered. */
 .artifact-quick-edit-actions { display: flex; align-items: center; gap: var(--space-0-5); margin-left: -6px; }
 .artifact-quick-edit-action { display: inline-flex; align-items: center; gap: var(--space-1); height: 22px; padding: 0 var(--space-1-5); border: 0; border-radius: var(--r-8); background: transparent; color: var(--ink-3); font: 500 var(--text-xs)/1 var(--font-body); white-space: nowrap; cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
-.artifact-quick-edit-action:hover:not(:disabled) { background: var(--ghost-hover); color: var(--text-strong); }
+.artifact-quick-edit-action:hover:not(:disabled) { background: var(--ghost-hover); color: var(--ink); }
 .artifact-quick-edit-action:active:not(:disabled) { background: var(--ghost-press); }
 .artifact-quick-edit-action:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 .artifact-quick-edit-action:disabled { cursor: default; opacity: .7; }
@@ -506,7 +506,7 @@
 .artifact-address-pill-tail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .artifact-address-pill-tail > bdi { direction: ltr; unicode-bidi: isolate; }
 .artifact-address-pill-action { flex-shrink: 0; display: inline-grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink-3); cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
-.artifact-address-pill-action:hover { background: var(--ghost-hover); color: var(--text-strong); }
+.artifact-address-pill-action:hover { background: var(--ghost-hover); color: var(--ink); }
 .artifact-address-pill-action:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 
 /* Comments warnings fade in, hold, and fade out over the time the hook keeps

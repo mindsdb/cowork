@@ -4681,7 +4681,7 @@ export default function ChatView({
                       {m.requestId && (
                         <div
                           className="mt-1 text-xs flex items-center gap-2 flex-wrap"
-                          style={{ color: 'var(--text-muted)' }}
+                          style={{ color: 'var(--ink-3)' }}
                         >
                           <span>{t('chatView.errors.reference', { id: m.requestId })}</span>
                           <CopyDiagnosticsButton

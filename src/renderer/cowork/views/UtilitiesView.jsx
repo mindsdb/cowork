@@ -337,7 +337,7 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
                   <div className="text-base font-[650] text-ink">
                     {labelCategory(selected.category)}
                   </div>
-                  <div className="text-sm text-[var(--frost-600)]">
+                  <div className="text-sm text-[var(--ink-3)]">
                     {memoryScopeLabel(selected, projects)}
                   </div>
                   <SharedResourceAttribution resource={displayed || selected} className="mt-1" />
@@ -358,7 +358,7 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
                   <div className="text-base font-[650] text-ink">
                     {labelCategory(displayed.category)}
                   </div>
-                  <div className="text-sm text-[var(--frost-600)]">
+                  <div className="text-sm text-[var(--ink-3)]">
                     {memoryScopeLabel(displayed, projects)}
                   </div>
                   <SharedResourceAttribution resource={displayed} className="mt-1" />
@@ -515,7 +515,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
           <span className="text-[var(--primary-700)] inline-flex">{Ico.upload(14)}</span>
           <div className="flex-1 min-w-0">
             <div className="text-base font-[650] text-strong">{artifact.title}</div>
-            <div className="text-sm text-[var(--frost-600)] whitespace-nowrap overflow-hidden text-ellipsis">{artifact.path}</div>
+            <div className="text-sm text-[var(--ink-3)] whitespace-nowrap overflow-hidden text-ellipsis">{artifact.path}</div>
             {artifact.publishedUrl && <div className="text-sm text-[var(--sage-700)] mt-1 select-text">{artifact.publishedUrl}</div>}
           </div>
           {artifact.publishedUrl && <Button variant="subtle" onClick={() => copyUrl(artifact)}>{t('publish.copyUrl')}</Button>}
@@ -527,7 +527,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
         <div className="mt-5">
           <div className="text-13 font-[650] text-strong mb-2">{t('publish.history')}</div>
           {(data.history || []).slice(0, 10).map((item) => (
-            <div key={`${item.artifact}-${item.publishedAt}`} className="py-2 border-t border-x-0 border-b-0 border-solid border-[var(--border-0)] text-sm">
+            <div key={`${item.artifact}-${item.publishedAt}`} className="py-2 border-t border-x-0 border-b-0 border-solid border-[var(--line)] text-sm">
               <strong>{item.artifactName}</strong>
               {item.url && <span className="ml-2 text-[var(--sage-700)] select-text">{item.url}</span>}
             </div>
@@ -543,11 +543,11 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
 // keeps the text readable in both light and dark themes (the bug
 // before this change was relying on the browser default text color,
 // which rendered black-on-dark in dark mode).
-const memoryEditorClass = 'w-full min-h-[520px] border border-solid border-[var(--border-01)] rounded-[7px] p-3 font-mono text-sm leading-[1.55] outline-none bg-[var(--surface-0)] text-ink resize-y select-text';
+const memoryEditorClass = 'w-full min-h-[520px] border border-solid border-[var(--border-01)] rounded-[7px] p-3 font-mono text-sm leading-[1.55] outline-none bg-[var(--surface)] text-ink resize-y select-text';
 
 // Container for the MarkdownContent renderer in view mode. Keeps the
 // minHeight matched to the editor textarea so flipping between read
 // and edit doesn't shift the layout. Body styling (font, line-height,
 // colours) is left to MarkdownContent itself so headings, lists, and
 // code fences render with the same chat-column rhythm.
-const memoryViewerClass = 'min-h-[520px] px-3.5 py-3 border border-solid border-[var(--border-01)] rounded-[7px] bg-[var(--surface-0)] select-text overflow-y-auto';
+const memoryViewerClass = 'min-h-[520px] px-3.5 py-3 border border-solid border-[var(--border-01)] rounded-[7px] bg-[var(--surface)] select-text overflow-y-auto';

@@ -564,7 +564,7 @@ export function WorkingFolderLive({
                   <div
                     role="separator"
                     aria-label={t('rail.artifacts.otherInProject')}
-                    className="h-px bg-[var(--border-0)] my-1 mx-1"
+                    className="h-px bg-[var(--line)] my-1 mx-1"
                   />
                 )}
                 <div

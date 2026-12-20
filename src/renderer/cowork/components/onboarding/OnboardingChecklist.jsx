@@ -79,12 +79,12 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples, onOpe
       <span className="flex-1 text-13 font-[650] text-strong">
         {t('checklist.title')}
       </span>
-      <span className="text-sm font-medium text-[var(--frost-600)] tabular-nums">
+      <span className="text-sm font-medium text-[var(--ink-3)] tabular-nums">
         {completedCount}/{total}
       </span>
       <span
         aria-hidden
-        className="inline-flex shrink-0 self-center text-[var(--frost-600)] [transition:transform_var(--dur-layout)_ease]"
+        className="inline-flex shrink-0 self-center text-[var(--ink-3)] [transition:transform_var(--dur-layout)_ease]"
         style={{ transform: collapsed ? 'rotate(0deg)' : 'rotate(180deg)' }}
       >
         {Ico.chevDown(14)}
@@ -97,7 +97,7 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples, onOpe
   const closeBtn = (
     <button
       type="button"
-      className="onboarding-collapse-toggle inline-flex shrink-0 self-center border-0 cursor-pointer rounded-[var(--r-sm)] p-1 text-[var(--frost-600)]"
+      className="onboarding-collapse-toggle inline-flex shrink-0 self-center border-0 cursor-pointer rounded-[var(--r-sm)] p-1 text-[var(--ink-3)]"
       aria-label={t('checklist.closeAriaLabel')}
       title={t('checklist.close')}
       onClick={dismiss}

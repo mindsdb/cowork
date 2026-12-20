@@ -93,19 +93,8 @@ export default {
         // emphasis-text alias, resolves to var(--ink) in both themes.
         'surface-glass':'var(--surface-glass)',
         'sage-500':     'var(--sage-500)',
-        strong:         'var(--text-strong)',
+        strong:         'var(--ink)',
 
-        // Aliases for mdb-ai's class names so a verbatim port works.
-        // mdb-ai uses text-text-primary, bg-surface-01, border-border-02.
-        // Map these to our nearest tokens.
-        'text-primary': 'var(--ink)',
-        'text-secondary':'var(--ink-2)',
-        'text-faint':   'var(--ink-4)',
-        'surface-01':   'var(--surface)',
-        'surface-01-hover': 'var(--surface-2)',
-        'surface-02':   'var(--surface-2)',
-        'border-01':    'var(--line)',
-        'border-02':    'var(--line-2)',
       },
       fontFamily: {
         body:    ['var(--font-body)'],
@@ -125,11 +114,8 @@ export default {
         'xl':   'var(--text-xl)',
         '2xl':  'var(--text-2xl)',
         '3xl':  'var(--text-3xl)',
-        // mdb-ai uses text-detail, text-body, text-small. Map them onto our
-        // scale so the ports don't look out of place.
-        detail: ['var(--text-xs)',   { lineHeight: 'var(--leading-snug)' }],
+        // The markdown stack ported from mdb-ai uses text-body.
         body:   ['var(--text-base)', { lineHeight: 'var(--leading-normal)' }],
-        small:  ['var(--text-sm)',   { lineHeight: 'var(--leading-snug)' }],
       },
       spacing: {
         '0.5': 'var(--space-0-5)',

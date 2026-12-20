@@ -18,7 +18,7 @@ export default function OwnWorkPanel({ onPickJob, onAttachFiles, waitingForMater
   return (
     <div className="mt-4 w-full max-w-[var(--composer-max-width,640px)] [animation:fadein-up_var(--dur-layout)_var(--ease-out)_both]">
       {waitingForMaterial && (
-        <p role="status" className="m-0 mb-3 text-sm text-[var(--frost-700)]">
+        <p role="status" className="m-0 mb-3 text-sm text-[var(--ink-2)]">
           {t('ownWork.needsMaterial')}
         </p>
       )}
@@ -27,7 +27,7 @@ export default function OwnWorkPanel({ onPickJob, onAttachFiles, waitingForMater
           <span aria-hidden className="inline-flex">{Ico.attach(16)}</span>
           {t('ownWork.attach')}
         </Button>
-        <span className="text-13 text-[var(--frost-600)]">
+        <span className="text-13 text-[var(--ink-3)]">
           {t('ownWork.orPaste')}
         </span>
         <input
@@ -42,7 +42,7 @@ export default function OwnWorkPanel({ onPickJob, onAttachFiles, waitingForMater
         />
       </div>
 
-      <div className="mt-8 mx-0.5 mb-2 text-13 font-medium text-[var(--frost-600)]">
+      <div className="mt-8 mx-0.5 mb-2 text-13 font-medium text-[var(--ink-3)]">
         {t('ownWork.jobsHeading')}
       </div>
       <Tabs value={group.id} onValueChange={(v) => setGroupId(v)}>
@@ -51,7 +51,7 @@ export default function OwnWorkPanel({ onPickJob, onAttachFiles, waitingForMater
             <Tab
               key={g.id}
               value={g.id}
-              className="mb-0 rounded-full border border-solid border-line-2 px-3 py-1 [font-family:inherit] text-sm font-medium text-[var(--frost-700)] hover:text-[var(--text-strong)] aria-[selected=true]:border-[var(--text-strong)] aria-[selected=true]:bg-[var(--text-strong)] aria-[selected=true]:text-[var(--surface-0)]"
+              className="mb-0 rounded-full border border-solid border-line-2 px-3 py-1 [font-family:inherit] text-sm font-medium text-[var(--ink-2)] hover:text-[var(--ink)] aria-[selected=true]:border-[var(--ink)] aria-[selected=true]:bg-[var(--ink)] aria-[selected=true]:text-[var(--surface)]"
             >
               {t(`ownWork.groups.${g.id}`)}
             </Tab>
@@ -63,11 +63,11 @@ export default function OwnWorkPanel({ onPickJob, onAttachFiles, waitingForMater
               <button
                 key={j.label}
                 type="button"
-                className="group flex w-full cursor-pointer items-center gap-3 border-0 border-b border-solid border-line bg-transparent px-1 py-[13px] text-left [font-family:inherit] text-base text-[var(--frost-700)] last:border-b-0 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-strong)]"
+                className="group flex w-full cursor-pointer items-center gap-3 border-0 border-b border-solid border-line bg-transparent px-1 py-[13px] text-left [font-family:inherit] text-base text-[var(--ink-2)] last:border-b-0 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)]"
                 onClick={() => onPickJob?.(j.prompt)}
               >
                 <span className="min-w-0 flex-1">{t(`ownWork.jobs.${g.id}.${i}`)}</span>
-                <span aria-hidden className="inline-flex shrink-0 text-[var(--frost-500)] opacity-70">{Ico.arrowUpLeft(14)}</span>
+                <span aria-hidden className="inline-flex shrink-0 text-[var(--ink-4)] opacity-70">{Ico.arrowUpLeft(14)}</span>
               </button>
             ))}
           </TabPanel>

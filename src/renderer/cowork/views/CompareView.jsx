@@ -1226,7 +1226,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
                 }}
-                className="block w-full border-0 outline-0 resize-none bg-transparent font-[family-name:var(--font-sans)] text-[length:var(--text-md)] leading-normal text-strong px-5 pt-3.5 pb-1 min-h-[56px] placeholder:text-[color:var(--frost-500)]"
+                className="block w-full border-0 outline-0 resize-none bg-transparent font-[family-name:var(--font-sans)] text-[length:var(--text-md)] leading-normal text-strong px-5 pt-3.5 pb-1 min-h-[56px] placeholder:text-[color:var(--ink-4)]"
               />
               <div className="composer-toolbar">
                 <span className="text-xs text-ink-4 px-2 truncate">

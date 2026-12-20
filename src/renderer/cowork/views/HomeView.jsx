@@ -262,9 +262,9 @@ function HomeTaskRow({ marker, title, line, onClick, testId }) {
       {marker}
       <div className="flex-1 min-w-0">
         <div className="text-base font-medium text-strong">{title}</div>
-        <div className="text-sm text-[var(--frost-600)] mt-0.5 truncate">{line}</div>
+        <div className="text-sm text-[var(--ink-3)] mt-0.5 truncate">{line}</div>
       </div>
-      <span className="inline-flex text-[var(--frost-500)] mt-1">{Ico.chevRight(14)}</span>
+      <span className="inline-flex text-[var(--ink-4)] mt-1">{Ico.chevRight(14)}</span>
     </button>
   );
 }
@@ -298,7 +298,7 @@ function ActiveList({ tasks, finished = [], onSelect, onClear }) {
   return (
     <div className="w-full max-w-[640px] mt-9">
       <div className="flex items-center mb-2 py-0 px-1">
-        <div className="text-sm font-semibold text-[var(--frost-700)] tracking-[0.02em]">{t('home.active')}</div>
+        <div className="text-sm font-semibold text-[var(--ink-2)] tracking-[0.02em]">{t('home.active')}</div>
         <div className="flex-1" />
         <Button variant="subtle" onClick={onClear}>{t('home.clearActive')}</Button>
       </div>
@@ -1266,7 +1266,7 @@ export default function HomeView({
               <span className="w-9 h-9 rounded-[9px] inline-flex items-center justify-center bg-[var(--primary-50)] text-[var(--primary-700)] shrink-0">{Ico.key(20)}</span>
               <div className="home-connect-card__body">
                 <div className="text-base font-[650] text-strong">{PLATFORM_UI ? t('home.connectProvider.title') : t('home.connectProvider.operatorTitle')}</div>
-                <div className="text-sm text-[var(--frost-700)] mt-[3px]">{PLATFORM_UI
+                <div className="text-sm text-[var(--ink-2)] mt-[3px]">{PLATFORM_UI
                   ? t(billingCopyKey('home.connectProvider.body'))
                   : t('home.connectProvider.operatorBody')}</div>
               </div>

@@ -9,7 +9,7 @@ function Checkbox({ done }) {
       aria-hidden
       className="shrink-0 mt-[1px] w-4 h-4 rounded-[5px] grid place-items-center text-white border border-solid [transition:background_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease]"
       style={{
-        borderColor: done ? 'var(--accent)' : 'var(--border-02, var(--line-2))',
+        borderColor: done ? 'var(--accent)' : 'var(--line-2, var(--line-2))',
         background: done ? 'var(--accent)' : 'transparent',
       }}
     >
@@ -38,9 +38,9 @@ export default function OnboardingItem({ step, done, onStart }) {
       <Checkbox done={done} />
       <span className="flex-1 min-w-0">
         <span
-          className="block text-13 font-[550] leading-[1.35] [text-decoration-color:var(--frost-500)]"
+          className="block text-13 font-[550] leading-[1.35] [text-decoration-color:var(--ink-4)]"
           style={{
-            color: done ? 'var(--frost-500)' : 'var(--text-strong)',
+            color: done ? 'var(--ink-4)' : 'var(--ink)',
             textDecoration: done ? 'line-through' : 'none',
           }}
         >
@@ -50,7 +50,7 @@ export default function OnboardingItem({ step, done, onStart }) {
             open/closed without hard-coding a pixel value. */}
         <span className="onboarding-step-desc">
           <span className="overflow-hidden min-h-0">
-            <span className="block text-sm leading-snug text-[var(--frost-600)] mt-0.5">
+            <span className="block text-sm leading-snug text-[var(--ink-3)] mt-0.5">
               {description}
             </span>
           </span>
