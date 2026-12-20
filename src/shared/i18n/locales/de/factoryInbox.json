@@ -24,6 +24,11 @@
     "changed": "Die Prüfergebnisse haben sich geändert. Prüfen Sie sie erneut.",
     "failure": "Das Arbeitselement konnte nicht aktualisiert werden. Prüfen Sie seinen aktuellen Status und versuchen Sie es erneut.",
     "todoFailure": "Das To-do konnte nicht aktualisiert werden. Prüfen Sie seinen aktuellen Status und versuchen Sie es erneut.",
+    "alreadyDone": "Es ist bereits erledigt.",
+    "alreadyDropped": "Es ist bereits verworfen.",
+    "undoExpired": "Rückgängig machen ist nicht mehr möglich.",
+    "stale": "Das Arbeitselement hat sich geändert, während Cowork Ihre Änderung gespeichert hat. Versuchen Sie es erneut.",
+    "todoStale": "Das To-do hat sich geändert, während Cowork Ihre Änderung gespeichert hat. Versuchen Sie es erneut.",
     "stopFailed": "{name} konnte nicht gestoppt werden. Öffnen Sie den Agenten und versuchen Sie es erneut.",
     "closedRunning": "{count, plural, one {Geschlossen, # Agent läuft noch} other {Geschlossen, # Agenten laufen noch}}",
     "droppedRunning": "{count, plural, one {Verworfen, # Agent läuft noch} other {Verworfen, # Agenten laufen noch}}",
@@ -607,7 +612,7 @@
       "pick": "In den Projekteinstellungen eine auswählen"
     },
     "mode": {
-      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird, und nur mit MindsHub. Mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel wartet es weiterhin auf Sie. Automatisch startet den nächsten Agenten nur, wenn der Vorschlag und die Zeile der Arbeitsart beide einen Agententyp auf MindsHub vorsehen. Ist die Zeile nicht verfügbar, gilt die Standardauswahl. Für Agenten auf MindsHub kann Automatisch weiterhin Pläne genehmigen, Arbeit abnehmen und Fragen mit einer vorgeschlagenen Option beantworten."
+      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird, und nur mit MindsHub. Mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel wartet weiterhin auf Sie, was im Posteingang ankommt. Unabhängig von der Anmeldung läuft jeder Claude-Code-Agent, der ab jetzt startet, im Auto-Modus von Claude Code, der die Anfragen entscheidet, die er kann. Linear, GitHub und Push warten weiterhin auf Sie. Automatisch startet den nächsten Agenten nur, wenn der Vorschlag und die Zeile der Arbeitsart beide einen Agententyp auf MindsHub vorsehen. Ist die Zeile nicht verfügbar, gilt die Standardauswahl. Für Agenten auf MindsHub kann Automatisch weiterhin Pläne genehmigen, Arbeit abnehmen und Fragen mit einer vorgeschlagenen Option beantworten."
     },
     "startCard": {
       "kind": "Art",

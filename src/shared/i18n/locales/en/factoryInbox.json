@@ -24,6 +24,11 @@
     "changed": "The checks changed. Review them again.",
     "failure": "Could not update the work item. Check its current state and try again.",
     "todoFailure": "Could not update the to-do. Check its current state and try again.",
+    "alreadyDone": "It is already done.",
+    "alreadyDropped": "It is already dropped.",
+    "undoExpired": "Undo is no longer available.",
+    "stale": "The work item changed while Cowork was saving your change. Try again.",
+    "todoStale": "The to-do changed while Cowork was saving your change. Try again.",
     "stopFailed": "Could not stop {name}. Open the agent to try again.",
     "closedRunning": "{count, plural, one {Closed, # agent still running} other {Closed, # agents still running}}",
     "droppedRunning": "{count, plural, one {Dropped, # agent still running} other {Dropped, # agents still running}}",
@@ -607,7 +612,7 @@
       "pick": "Pick one in Project settings"
     },
     "mode": {
-      "autoNote": "Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, it still waits on you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
+      "autoNote": "Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still waits on you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still wait on you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
     },
     "startCard": {
       "kind": "Kind",

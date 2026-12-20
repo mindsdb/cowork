@@ -24,6 +24,11 @@
     "changed": "Los resultados de las comprobaciones han cambiado. Revísalos de nuevo.",
     "failure": "No se pudo actualizar el elemento de trabajo. Comprueba su estado actual y vuelve a intentarlo.",
     "todoFailure": "No se pudo actualizar el pendiente. Comprueba su estado actual y vuelve a intentarlo.",
+    "alreadyDone": "Ya está hecho.",
+    "alreadyDropped": "Ya está descartado.",
+    "undoExpired": "Ya no se puede deshacer.",
+    "stale": "El elemento de trabajo cambió mientras Cowork guardaba tu cambio. Vuelve a intentarlo.",
+    "todoStale": "El pendiente cambió mientras Cowork guardaba tu cambio. Vuelve a intentarlo.",
     "stopFailed": "No se pudo detener a {name}. Abre el agente para volver a intentarlo.",
     "closedRunning": "{count, plural, one {Cerrado, # agente sigue en ejecución} other {Cerrado, # agentes siguen en ejecución}}",
     "droppedRunning": "{count, plural, one {Descartado, # agente sigue en ejecución} other {Descartado, # agentes siguen en ejecución}}",
@@ -607,7 +612,7 @@
       "pick": "Elige una en Configuración del proyecto"
     },
     "mode": {
-      "autoNote": "Automático solo responde lo que se abra a partir de ahora, y solo en MindsHub. Con tu propio inicio de sesión o tu propia clave, sigue esperándote. Automático solo inicia el siguiente agente si tanto la propuesta como la fila del tipo de trabajo eligen un entorno de MindsHub. Si esa fila no está disponible, se usa el entorno predeterminado. Automático puede seguir aprobando planes, dando el visto bueno al trabajo y respondiendo preguntas con una opción sugerida para los agentes que usan MindsHub."
+      "autoNote": "Automático solo responde lo que se abra a partir de ahora, y solo en MindsHub. Con tu propio inicio de sesión o tu propia clave, lo que llega a la bandeja de entrada sigue esperándote. Con cualquier inicio de sesión, cada agente de Claude Code que se inicie a partir de ahora funciona en el modo auto de Claude Code, que decide las solicitudes que puede. Linear, GitHub y push siguen esperándote. Automático solo inicia el siguiente agente si tanto la propuesta como la fila del tipo de trabajo eligen un entorno de MindsHub. Si esa fila no está disponible, se usa el entorno predeterminado. Automático puede seguir aprobando planes, dando el visto bueno al trabajo y respondiendo preguntas con una opción sugerida para los agentes que usan MindsHub."
     },
     "startCard": {
       "kind": "Tipo",

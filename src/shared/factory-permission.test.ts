@@ -2,11 +2,9 @@ import { parse as parseToml } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
 import { FLOW_AGENTS } from './factory-contract';
 import {
-  claudeConfigCommandCopy,
   claudeDefaultMode,
-  claudeAllowCopy,
-  claudeModeCopy,
-  claudeRecommendation,
+  claudeLacksAutoMode,
+  claudeStartsInAutoMode,
   classifyPermission,
   codexConfigCopy,
   codexManagedSandbox,
@@ -15,26 +13,19 @@ import {
   codexSandboxUnderManaged,
   effectiveClaudeMode,
   permissionCopies,
-  permissionRecommendation,
   readingSkipsAsks,
+  settingsStopStart,
   type ClaudeModeContext,
   type ClaudePermissionReading,
   type CodexPermissionReading,
   type PermissionAgent,
-  type PermissionCopy,
-  type PermissionReading,
 } from './factory-permission';
 
-const SETTINGS_FILE = '/Users/tester/.claude/settings.json';
 const CONFIG_FILE = '/Users/tester/.codex/config.toml';
 const RULES_FILE = '/Users/tester/.codex/rules/default.rules';
-const GIT_RULES = ['Bash(git add:*)', 'Bash(git commit:*)', 'Bash(git checkout -b:*)', 'Bash(git merge:*)'];
 
 function claude(fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading {
-  return {
-    harness: 'claude_code', defaultMode: null, source: 'builtin', refusedBypassFallback: false, notApplied: null, unreadable: null,
-    sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: SETTINGS_FILE, configDirFromEnv: false, ...fields,
-  };
+  return { harness: 'claude_code', unreadable: null, autoModeDisabled: false, configDirFromEnv: false, ...fields };
 }
 
 function codex(fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading {
@@ -160,53 +151,56 @@ describe('effectiveClaudeMode', () => {
   });
 });
 
-describe('classifyPermission', () => {
-  describe('Claude Code', () => {
-    it.each([
-      ['bypassPermissions', { kind: 'skips_asks' }],
-      ['dontAsk', { kind: 'dont_ask' }],
-      ['auto', { kind: 'auto' }],
-      ['acceptEdits', { kind: 'mode', mode: 'acceptEdits' }],
-      ['plan', { kind: 'mode', mode: 'plan' }],
-      ['default', { kind: 'mode', mode: 'default' }],
-    ] as const)('classifies %s', (mode, setting) => {
-      expect(classifyPermission(claude({ defaultMode: mode, source: 'user' })))
-        .toEqual({ harness: 'claude_code', setting, notApplied: null, unreadable: null, outranksUserFile: null });
-    });
-
-    it('reads no mode as the built-in default, and a built-in default with auto off as default', () => {
-      expect(classifyPermission(claude()).setting).toEqual({ kind: 'builtin' });
-      expect(classifyPermission(claude({ defaultMode: 'default' })).setting).toEqual({ kind: 'mode', mode: 'default' });
-    });
-
-    it('reads an unreadable file as unknown, names it beside a warning, and never hides a warning from a file it read', () => {
-      const unreadable = { scope: 'project', problem: 'not_json' } as const;
-      expect(classifyPermission(claude({ unreadable }))).toMatchObject({ setting: { kind: 'unknown' }, unreadable });
-      expect(classifyPermission(claude({ unreadable, defaultMode: 'acceptEdits', source: 'user' })).setting).toEqual({ kind: 'unknown' });
-      expect(classifyPermission(claude({ unreadable, defaultMode: 'auto', source: 'user' })).setting).toEqual({ kind: 'unknown' });
-      expect(classifyPermission(claude({ unreadable, defaultMode: 'bypassPermissions', source: 'user' })))
-        .toMatchObject({ setting: { kind: 'skips_asks' }, unreadable });
-      expect(classifyPermission(claude({ unreadable, defaultMode: 'dontAsk', source: 'user' }))).toMatchObject({ setting: { kind: 'dont_ask' }, unreadable });
-    });
-
-    it('carries the default Claude Code does not apply beside the mode it does', () => {
-      const notApplied = { mode: 'auto', scope: 'project' } as const;
-      expect(classifyPermission(claude({ notApplied }))).toMatchObject({ harness: 'claude_code', setting: { kind: 'builtin' }, notApplied });
-      expect(classifyPermission(claude({ notApplied, defaultMode: 'bypassPermissions', source: 'user' })))
-        .toMatchObject({ harness: 'claude_code', setting: { kind: 'skips_asks' }, notApplied });
-    });
-
-    it('names a repository file whose own mode outranks the user file, but not a refused bypassPermissions’s default', () => {
-      expect(classifyPermission(claude({ defaultMode: 'dontAsk', source: 'local' })).outranksUserFile).toBe('local');
-      expect(classifyPermission(claude({ defaultMode: 'acceptEdits', source: 'project' })).outranksUserFile).toBe('project');
-      expect(classifyPermission(claude({ defaultMode: 'acceptEdits', source: 'user' })).outranksUserFile).toBeNull();
-      expect(classifyPermission(claude({ defaultMode: null, source: 'builtin' })).outranksUserFile).toBeNull();
-      expect(classifyPermission(claude({
-        defaultMode: 'default', source: 'project', refusedBypassFallback: true, notApplied: { mode: 'bypassPermissions', scope: 'project' },
-      })).outranksUserFile).toBeNull();
-    });
+/* Claude Code's permission-modes docs: auto mode runs on Opus 4.6 or later,
+   Sonnet 4.6 or later, Haiku 5.5 or later, and any Fable model. */
+describe('claudeLacksAutoMode', () => {
+  it.each([
+    'claude-opus-4-5', 'claude-opus-4-1', 'claude-opus-4', 'claude-opus-4-1-20250805', 'claude-sonnet-4-5', 'claude-sonnet-4.5',
+    'claude-sonnet-4-5-20250929', 'claude-sonnet-4-20250514', 'claude-haiku-4-5', 'claude-haiku-4-5-20251001', 'claude-haiku-5', 'claude-haiku-5-4',
+  ])('reads %s as lacking auto mode', (model) => {
+    expect(claudeLacksAutoMode(model)).toBe(true);
   });
 
+  it.each([
+    'claude-opus-4-6', 'claude-opus-4-8', 'claude-opus-4-7[1m]', 'claude-opus-5-5', 'claude-opus-6', 'claude-sonnet-4-6', 'claude-sonnet-4-6-20260101',
+    'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-haiku-6', 'claude-fable-5-2', 'claude-fable-1',
+  ])('reads %s as running auto mode', (model) => {
+    expect(claudeLacksAutoMode(model)).toBe(false);
+  });
+
+  it.each(['claude-3-7-sonnet-20250219', 'claude-3-5-haiku-20241022', 'claude-3-opus-20240229', 'claude-3-5-sonnet'])(
+    'reads the older id %s, version first, as lacking auto mode', (model) => {
+      expect(claudeLacksAutoMode(model)).toBe(true);
+    },
+  );
+
+  it.each([null, undefined, '', 'sonnet', 'opus', 'haiku', 'fable', 'best', 'default', 'opus[1m]', 'us.anthropic.claude-sonnet-4-6-v1:0',
+    'us.anthropic.claude-haiku-4-5-20251001-v1:0', 'claude-haiku-4-5@20251001', 'gpt-sol-6-1', 'claude-other-4-5'])(
+    'counts %j, which names no version it reads, as running auto mode', (model) => {
+      expect(claudeLacksAutoMode(model)).toBe(false);
+    },
+  );
+});
+
+describe('claudeStartsInAutoMode', () => {
+  it('starts an agent in auto mode only in Auto, on a model that runs it, with auto mode left on', () => {
+    expect(claudeStartsInAutoMode('auto', 'claude-opus-4-6', claude())).toBe(true);
+    expect(claudeStartsInAutoMode('auto', null, claude())).toBe(true);
+    expect(claudeStartsInAutoMode('manual', 'claude-opus-4-6', claude())).toBe(false);
+    expect(claudeStartsInAutoMode('auto', 'claude-opus-4-5', claude())).toBe(false);
+    expect(claudeStartsInAutoMode('auto', 'claude-opus-4-6', claude({ autoModeDisabled: true }))).toBe(false);
+  });
+});
+
+describe('settingsStopStart', () => {
+  it('stops a Claude Code Start on a settings file it couldn’t read, and never a Codex Start', () => {
+    expect(settingsStopStart(claude({ unreadable: { scope: 'project', problem: 'not_json' } }))).toBe(true);
+    expect(settingsStopStart(claude())).toBe(false);
+    expect(settingsStopStart(codex({ unknown: 'unreadable' }))).toBe(false);
+  });
+});
+
+describe('classifyPermission', () => {
   describe('Codex', () => {
     it.each([
       ['untrusted', { approvalPolicy: 'untrusted' }, 'setting', true],
@@ -249,25 +243,8 @@ describe('classifyPermission', () => {
 });
 
 describe('the recommendation', () => {
-  it('names a recommendation for every flow agent and for Build’s parts', () => {
-    for (const agent of AGENTS) {
-      expect(claudeRecommendation(agent).harness).toBe('claude_code');
-      expect(codexRecommendation(agent, codex())?.harness).toBe('codex_tab');
-    }
-  });
-
-  it.each([
-    ['start_work', 'plan', 'default'],
-    ['answer', 'plan', 'default'],
-    ['pr_review', 'default', null],
-    ['coordinator', 'default', null],
-    ['build', 'plan', 'default'],
-    ['debug', 'plan', 'default'],
-    ['review', 'plan', 'default'],
-    ['build_part', 'acceptEdits', null],
-  ] as const)('starts Claude Code’s %s in %s, then %s after the go on its plan', (agent, start, afterPlanGo) => {
-    expect(claudeRecommendation(agent)).toEqual({ harness: 'claude_code', start, afterPlanGo });
-    expect(permissionRecommendation(agent, claude())).toEqual({ harness: 'claude_code', start, afterPlanGo });
+  it('names a Codex recommendation for every flow agent and for Build’s parts', () => {
+    for (const agent of AGENTS) expect(codexRecommendation(agent, codex())?.harness).toBe('codex_tab');
   });
 
   it('starts every Codex agent read-only on on-request, Build’s parts in workspace-write, and moves Build, Debug and Review at the go', () => {
@@ -278,7 +255,6 @@ describe('the recommendation', () => {
         ? { harness: 'codex_tab', start: workspace, afterPlanGo: null }
         : { harness: 'codex_tab', start: readOnly, afterPlanGo: PLAN_GO_AGENTS.includes(agent) ? workspace : null };
       expect(codexRecommendation(agent, codex())).toEqual(expected);
-      expect(permissionRecommendation(agent, codex())).toEqual(expected);
     }
   });
 
@@ -435,105 +411,6 @@ describe('the managed file and Ask in the Inbox’s sandbox', () => {
 });
 
 describe('Copy setting', () => {
-  /* A user's settings file as a person writes it, with its own mode and
-     rules. */
-  const OWN_FILE = [
-    '{',
-    '  "model": "opus",',
-    '  "permissions": {',
-    '    "defaultMode": "dontAsk",',
-    '    "allow": [',
-    '      "Read",',
-    '      "Bash(npm test:*)"',
-    '    ],',
-    '    "deny": [',
-    '      "Read(./.env)"',
-    '    ]',
-    '  }',
-    '}',
-  ].join('\n');
-
-  /* The edit each copy's text asks for, done literally on the file's text:
-     the mode copy in place of the "defaultMode" value, rules at the start of
-     the "allow" list, and a list as the "allow" value, added as the first
-     member where the file has none. */
-  function applyCopy(file: string, copy: PermissionCopy): string {
-    const edited = (() => {
-      switch (copy.kind) {
-        case 'claude_mode': return file.replace(/("defaultMode": )"[^"]*"/, (_match, key: string) => `${key}${copy.text}`);
-        case 'claude_allow_rules': return file.replace('"allow": [', `"allow": [\n${copy.text}`);
-        case 'claude_allow_list': return file.includes('"allow": []')
-          ? file.replace('"allow": []', `"allow": ${copy.text}`)
-          : file.replace('"permissions": {', `"permissions": {\n"allow": ${copy.text},`);
-        default: throw new Error(`no file edit for ${copy.kind}`);
-      }
-    })();
-    expect(edited).not.toBe(file);
-    return edited;
-  }
-
-  it('copies each agent’s starting mode as the "defaultMode" value, for the user’s settings file', () => {
-    for (const agent of AGENTS) {
-      const copy = claudeModeCopy(agent, claude({ settingsFile: '/cfg/settings.json', configDirFromEnv: true }));
-      expect(copy).toEqual({ kind: 'claude_mode', text: JSON.stringify(claudeRecommendation(agent).start), file: '/cfg/settings.json' });
-    }
-  });
-
-  it('copies the Git rules for the agents that commit, as rules to put before the user’s own or as the whole list, and none for the others', () => {
-    for (const agent of AGENTS) {
-      const rules = claudeAllowCopy(agent, claude({ userAllowRules: true }));
-      const list = claudeAllowCopy(agent, claude({ userAllowRules: false }));
-      if (!GIT_AGENTS.includes(agent)) {
-        expect([rules, list]).toEqual([null, null]);
-        continue;
-      }
-      expect(rules).toMatchObject({ kind: 'claude_allow_rules', file: SETTINGS_FILE });
-      expect(JSON.parse(`[${rules?.text}"own"]`)).toEqual([...GIT_RULES, 'own']);
-      expect(list).toMatchObject({ kind: 'claude_allow_list', file: SETTINGS_FILE });
-      expect(JSON.parse(list?.text ?? '')).toEqual(GIT_RULES);
-    }
-  });
-
-  it('keeps the user’s own allow and deny rules and sets the new mode when each copy is applied as its text says', () => {
-    const reading = claude({ defaultMode: 'dontAsk', source: 'user', userAllowRules: true, claudeVersion: '2.1.310' });
-    const copies = permissionCopies('build', reading);
-    expect(copies.map((copy) => copy.kind)).toEqual(['claude_mode', 'claude_allow_rules']);
-    const edited = copies.reduce(applyCopy, OWN_FILE);
-    expect(JSON.parse(edited)).toEqual({
-      model: 'opus',
-      permissions: { defaultMode: 'plan', allow: [...GIT_RULES, 'Read', 'Bash(npm test:*)'], deny: ['Read(./.env)'] },
-    });
-  });
-
-  it('gives the whole allow list to a file with no allow rules, and the file still parses with its deny rules', () => {
-    const reading = claude({ defaultMode: 'bypassPermissions', source: 'user', userAllowRules: false, claudeVersion: '2.1.310' });
-    const withoutAllow = '{\n  "permissions": {\n    "defaultMode": "bypassPermissions",\n    "deny": ["Read(./.env)"]\n  }\n}';
-    const emptyAllow = '{\n  "permissions": {\n    "defaultMode": "bypassPermissions",\n    "allow": [],\n    "deny": ["Read(./.env)"]\n  }\n}';
-    for (const file of [withoutAllow, emptyAllow]) {
-      const copies = permissionCopies('debug', reading);
-      expect(copies.map((copy) => copy.kind)).toEqual(['claude_mode', 'claude_allow_list']);
-      expect(JSON.parse(copies.reduce(applyCopy, file))).toEqual({
-        permissions: { defaultMode: 'plan', allow: GIT_RULES, deny: ['Read(./.env)'] },
-      });
-    }
-    expect(JSON.parse(permissionCopies('answer', reading).reduce(applyCopy, withoutAllow))).toEqual({
-      permissions: { defaultMode: 'plan', deny: ['Read(./.env)'] },
-    });
-  });
-
-  it('offers Claude Code’s /config command first on a version checked to write the user’s settings file, and never on an older or unread one', () => {
-    for (const agent of AGENTS) {
-      const copy = claudeConfigCommandCopy(agent, claude({ settingsFile: '/cfg/settings.json', configDirFromEnv: true }));
-      expect(copy).toEqual({ kind: 'claude_command', text: `/config permissionMode=${claudeRecommendation(agent).start}`, file: '/cfg/settings.json' });
-    }
-    expect(claudeConfigCommandCopy('build', claude({ claudeVersion: '2.1.336' }))?.text).toBe('/config permissionMode=plan');
-    expect(claudeConfigCommandCopy('build', claude({ claudeVersion: '2.1.335' }))).toBeNull();
-    expect(claudeConfigCommandCopy('build', claude({ claudeVersion: null }))).toBeNull();
-    expect(permissionCopies('build', claude()).map((copy) => [copy.kind, copy.file]))
-      .toEqual([['claude_command', SETTINGS_FILE], ['claude_mode', SETTINGS_FILE], ['claude_allow_list', SETTINGS_FILE]]);
-    expect(permissionCopies('build', claude({ claudeVersion: '2.1.310' })).map((copy) => copy.kind)).toEqual(['claude_mode', 'claude_allow_list']);
-  });
-
   it('copies the Codex config lines for the top of a file that sets none of the keys', () => {
     const copy = codexConfigCopy('build', codex());
     expect(copy).toMatchObject({ kind: 'codex_top', file: CONFIG_FILE });
@@ -597,10 +474,7 @@ describe('Copy setting', () => {
 
   it('never names git push, a mode that skips the asks, or a dangerous flag, whatever the user set', () => {
     const forbidden = ['git push', 'bypassPermissions', 'danger-full-access', 'never', '--dangerously-'];
-    const readings: PermissionReading[] = [
-      claude(),
-      claude({ defaultMode: 'bypassPermissions', source: 'user' }),
-      claude({ unreadable: { scope: 'user', problem: 'not_json' }, notApplied: { mode: 'bypassPermissions', scope: 'project' } }),
+    const readings: CodexPermissionReading[] = [
       codex(),
       codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access' }),
       codex({ approvalPolicy: 'never', defaultPermissions: ':danger-full-access' }),
@@ -617,6 +491,6 @@ describe('Copy setting', () => {
         }
       }
     }
-    expect(scanned).toBe(AGENTS.length * 3 * 2 + GIT_AGENTS.length * 3 + AGENTS.length * 5 + GIT_AGENTS.length * 5);
+    expect(scanned).toBe(AGENTS.length * 5 + GIT_AGENTS.length * 5);
   });
 });

@@ -32,7 +32,7 @@
  * fails after its confirm closed shows its failure above the groups, with
  * Try again, or with Dismiss when the sidecar couldn't find the agent.
  */
-import { useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Check, ListTodo, SlidersHorizontal, Square, SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
@@ -49,12 +49,12 @@ import type { FactoryAsk } from '../asks/types';
 import { useAnswerHistory } from '../asks/useAnswerHistory';
 import { useFollowPart } from '../asks/useFactoryAsks';
 import {
-  AGENT_HARNESSES, buildEntries, isAgentHarness, namesDroppedItem, type InboxAgent, type InboxEntry, type SessionCost,
+  AGENT_HARNESSES, isAgentHarness, namesDroppedItem, type InboxAgent, type InboxEntry, type SessionCost,
 } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import { ProgressLine, showsProgress } from '../inbox/ProgressLine';
 import { staleLine } from '../inbox/InboxLoadState';
-import type { InboxLoad } from '../inbox/useFactoryInbox';
+import { movedEntries, type InboxLoad, type PendingMoveView } from '../inbox/useFactoryInbox';
 import { useNow } from '../inbox/useNow';
 import { GroupBar, PillsRow, standingDot, standingWordsKey, useGroupFolds, ViewPill, type GroupBarProps } from '../parts';
 import { FilterBar } from '../parts/FilterBar';
@@ -63,7 +63,6 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { sharedTitles } from '../library/pages';
 import { StaleBar } from '../StaleBar';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
-import { WorkspaceViewShownContext } from '../workspace/workspaceViewContext';
 import { useMindsHubAccess } from '../agent/MindsHubAccess';
 import { agentArtifacts, useProjectArtifacts } from './agentArtifacts';
 import { AgentRow, AttemptRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot } from './AgentRow';
@@ -88,6 +87,10 @@ export interface FactoryAgentsViewProps {
   harnessFilter?: WorkspaceRoute['harnessFilter'];
   /* The window's snapshot read, shared with the Inbox. */
   load: InboxLoad;
+  /* The window's moves and Stops from a Close, Drop, Reopen or Undo the
+     snapshot doesn't carry yet, so each work item's bar shows where it stands
+     from the click, as the Inbox's lists do. */
+  pendingMoves: PendingMoveView;
   /* The window's store, the key useFactoryInbox reads under: the saved view
      is read again when it changes. */
   storeKey: string;
@@ -296,7 +299,7 @@ function AttemptRows({ workItemId, attempts, stepTitle, listId, openAsks, costs,
 }
 
 export function FactoryAgentsView({
-  load, storeKey, serverOnline, onOpenAgent, onOpenPage, onOpenArtifact, onOpenWorkItem, onOpenCoordinator, canOpenCoordinator, projectName,
+  load, pendingMoves, storeKey, serverOnline, onOpenAgent, onOpenPage, onOpenArtifact, onOpenWorkItem, onOpenCoordinator, canOpenCoordinator, projectName,
   revealAgent, harnessFilter, models,
 }: FactoryAgentsViewProps) {
   const { t, i18n } = useTranslation('factoryAgents');
@@ -306,8 +309,7 @@ export function FactoryAgentsView({
   const prefs = useAgentsPreferences(storeKey, serverOnline);
   const mindsHubAccess = useMindsHubAccess(storeKey);
   /* The list names each agent's work item, a dropped one too. */
-  const shown = useContext(WorkspaceViewShownContext);
-  useFollowPart(load.followPart, 'dropped', shown && namesDroppedItem(load.snapshot, load.snapshot?.sessions ?? []));
+  useFollowPart(load.followPart, 'dropped', namesDroppedItem(load.snapshot, load.snapshot?.sessions ?? []));
   const { work_item_id: workItem, harness, show_cost: showCost } = prefs.picks;
   /* With Show cost on, each settled request reads the snapshot again, so the
      costs rise as the agents work. */
@@ -361,7 +363,7 @@ export function FactoryAgentsView({
   const rows = offlineSnapshot ? sessions.map(disconnectedWatch) : sessions;
   const list = agentsList(rows, { work_item_id: workItem, harness }, reveal?.id);
   const counts = viewCounts(list);
-  const entries: InboxEntry[] = useMemo(() => (snapshot ? buildEntries(snapshot, now) : []), [snapshot, now]);
+  const entries: InboxEntry[] = useMemo(() => (snapshot ? movedEntries(snapshot, pendingMoves, now) : []), [snapshot, pendingMoves, now]);
   const titles = workItemTitles(snapshot);
   const costs = costsBySession(snapshot?.session_costs ?? []);
   const asks = openAsksBySession(snapshot?.open_asks ?? []);

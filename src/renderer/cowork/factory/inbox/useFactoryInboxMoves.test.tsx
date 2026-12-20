@@ -20,8 +20,11 @@ class Stream extends EventTarget {
 const A = workItemUuid(1);
 const C = workItemUuid(3);
 const D = workItemUuid(4);
-const DONE: PendingMove = { state: 'done', closed_reason: 'done' };
-const DROPPED: PendingMove = { state: 'dropped', closed_reason: 'dropped' };
+/* The click's time, which a move gives its work item as updated_at. */
+const CLICK = '2026-12-14T15:00:00.000Z';
+const DONE: PendingMove = { state: 'done', closed_reason: 'done', dropped_from: null, updated_at: CLICK };
+const DROPPED: PendingMove = { state: 'dropped', closed_reason: 'dropped', dropped_from: 'in_progress', updated_at: CLICK };
+const REOPENED: PendingMove = { state: 'in_progress', closed_reason: null, dropped_from: null, updated_at: CLICK };
 let snapshot: InboxSnapshot;
 let inbox: FactoryInbox | undefined;
 
@@ -58,6 +61,9 @@ it('shows a move at once in the side bar, every list and the work item’s page,
   act(() => inbox!.moveItems(moves));
   expect(standings(C)).toEqual(['done', 'done']);
   expect(entryIn(inbox!.latest, C).item.closed_reason).toBe('done');
+  /* The Done row shows the click's day, not the day of the item's last edit. */
+  expect(snapshot.work_items.find(item => item.id === C)!.updated_at).not.toBe(CLICK);
+  expect(entryIn(inbox!.latest, C).item.updated_at).toBe(CLICK);
   expect(sideBarGroups(inbox!.entries).idle.map(entry => entry.item.id)).not.toContain(C);
   act(() => inbox!.clearMoves(moves));
   expect(standings(C)).toEqual(['idle', 'idle']);
@@ -152,4 +158,82 @@ it('drops an agent’s Stop by name', async () => {
   expect(standings(B)).toEqual(['done', 'done']);
   act(() => inbox!.clearMoves(new Map(), [stopKey('b1', 7)]));
   expect(standings(B)).toEqual(['in_progress', 'in_progress']);
+});
+
+/* B's agent with launch 7 and `fields`, as the snapshot reads it. */
+const withB1 = (fields: Partial<InboxSnapshot['sessions'][number]>) =>
+  ({ ...snapshot, sessions: snapshot.sessions.map(row => (row.session_id === 'b1' ? { ...row, ...fields } : row)) });
+
+it('lays a Stop over a held list too, and drops for good a Stop whose wrap-up left the launch running', async () => {
+  const B = workItemUuid(2);
+  snapshot = withB1({ launch_seq: 7 });
+  render(<Probe />);
+  await wait(0);
+  act(() => inbox!.holdHandlers('work-items').onPointerEnter());
+  act(() => inbox!.moveItems(new Map([[B, DONE]]), [stopKey('b1', 7)]));
+  expect(standings(B)).toEqual(['done', 'done']);
+  /* The wrap-up waits for the user's unsent text in the agent's terminal, so the launch still runs. */
+  snapshot = withB1({ line_code: 'stop_wrap_up_waits_draft' });
+  act(() => inbox!.load.retry());
+  await wait(0);
+  expect(standings(B)).toEqual(['in_progress', 'in_progress']);
+  expect(inbox!.pendingMoves.stopping.size).toBe(0);
+  /* A later line doesn't bring the Stop back. */
+  snapshot = withB1({ line_code: 'stopping_wrap_up' });
+  act(() => inbox!.load.retry());
+  await wait(0);
+  expect(standings(B)).toEqual(['in_progress', 'in_progress']);
+});
+
+it.each(['stop_wrap_up_unfinished', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_waits_outside',
+  'stop_wrap_up_typed_not_sent'] as const)('keeps a closed item under In progress when its Stop’s line reads %s', async line_code => {
+  const B = workItemUuid(2);
+  snapshot = withB1({ launch_seq: 7 });
+  render(<Probe />);
+  await wait(0);
+  act(() => inbox!.moveItems(new Map([[B, DONE]]), [stopKey('b1', 7)]));
+  expect(standings(B)).toEqual(['done', 'done']);
+  snapshot = withB1({ line_code });
+  act(() => inbox!.load.retry());
+  await wait(0);
+  expect(standings(B)).toEqual(['in_progress', 'in_progress']);
+});
+
+it('drops a Stop once its work item opens again, so a later Close that keeps the agent running leaves the item under In progress', async () => {
+  const B = workItemUuid(2);
+  snapshot = withB1({ launch_seq: 7 });
+  render(<Probe />);
+  await wait(0);
+  const close = new Map([[B, DONE]]);
+  act(() => inbox!.moveItems(close, [stopKey('b1', 7)]));
+  expect(standings(B)).toEqual(['done', 'done']);
+  /* A Reopen's move takes the Close's place, and the Stop holds while the move shows. */
+  const reopen = new Map([[B, REOPENED]]);
+  act(() => {
+    inbox!.clearMoves(close);
+    inbox!.moveItems(reopen);
+  });
+  expect(inbox!.pendingMoves.stopping.size).toBe(1);
+  /* The snapshot shows the item open, and the Reopen's move ends there. */
+  act(() => inbox!.clearMoves(reopen));
+  expect(inbox!.pendingMoves.stopping.size).toBe(0);
+  act(() => inbox!.moveItems(new Map([[B, DONE]])));
+  expect(standings(B)).toEqual(['in_progress', 'in_progress']);
+});
+
+it('keeps a Stop through a Reopen that fails, so the closed item stays out of In progress while its agent wraps up', async () => {
+  const B = workItemUuid(2);
+  snapshot = withB1({ launch_seq: 7 });
+  snapshot = { ...snapshot, work_items: snapshot.work_items.map(item => (item.id === B ? { ...item, state: 'done', closed_reason: 'done' } : item)) };
+  render(<Probe />);
+  await wait(0);
+  act(() => inbox!.moveItems(new Map(), [stopKey('b1', 7)]));
+  expect(standings(B)).toEqual(['done', 'done']);
+  const reopen = new Map([[B, REOPENED]]);
+  act(() => inbox!.moveItems(reopen));
+  expect(standings(B)).toEqual(['in_progress', 'in_progress']);
+  /* The Reopen fails, and its move ends. */
+  act(() => inbox!.clearMoves(reopen));
+  expect(inbox!.pendingMoves.stopping.size).toBe(1);
+  expect(standings(B)).toEqual(['done', 'done']);
 });

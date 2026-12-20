@@ -5,7 +5,7 @@ import { FactoryAgentsView } from '../../src/renderer/cowork/factory/agents/Fact
 import { FactoryInboxMain } from '../../src/renderer/cowork/factory/inbox/FactoryInbox';
 import { agent, ask, snapshot, workItem, workItemUuid } from '../../src/renderer/cowork/factory/inbox/inboxFixtures';
 import { buildEntries } from '../../src/renderer/cowork/factory/inbox/inboxModel';
-import type { FactoryInbox } from '../../src/renderer/cowork/factory/inbox/useFactoryInbox';
+import type { FactoryInbox, PendingMoveView } from '../../src/renderer/cowork/factory/inbox/useFactoryInbox';
 import { WorkItemActionsProvider } from '../../src/renderer/cowork/factory/keys/workItemActions';
 import { FactoryProjectsPane } from '../../src/renderer/cowork/factory/projects/FactoryProjectsPane';
 
@@ -30,6 +30,8 @@ const STATE = snapshot({
   ],
 });
 const LOAD = { snapshot: STATE, loading: false, failed: false, stale: false, live: true, syncedAt: null, retry: nothing };
+/* No Close, Drop, Reopen or Undo waits on the snapshot. */
+const NO_PENDING: PendingMoveView = { moves: new Map(), stopping: new Set() };
 
 /* The project's coordinator in Stopping, whose Stop could not ask it for its
    note because of a dialog in its terminal: the longest line a stop shows,
@@ -71,7 +73,7 @@ export function WorkItemTitle() {
 
 /* `coordinator=stopping` adds the project's coordinator in Stopping. */
 export function Agents() {
-  return <FactoryAgentsView load={(params.get('coordinator') === 'stopping' ? COORDINATOR_LOAD : LOAD) as never}
+  return <FactoryAgentsView load={(params.get('coordinator') === 'stopping' ? COORDINATOR_LOAD : LOAD) as never} pendingMoves={NO_PENDING}
     storeKey="fixture" serverOnline={false} models={undefined}
     onOpenAgent={nothing} onOpenPage={nothing} onOpenArtifact={nothing} onOpenWorkItem={nothing} />;
 }

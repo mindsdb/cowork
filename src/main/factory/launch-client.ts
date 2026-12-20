@@ -390,8 +390,10 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (b.ask_first !== undefined && typeof b.ask_first !== 'boolean') return null;
   if (b.plan_approved !== undefined && typeof b.plan_approved !== 'boolean') return null;
   /* The sidecar approves a part's edits only for a Claude Code Build part
-     that asks first in the Inbox. */
-  if (b.plan_approved === true && (b.ask_first !== true || b.flow_agent !== 'build' || harness !== 'claude_code')) return null;
+     that asks first in the Inbox or starts in auto mode (_part_plan_approved
+     in cowork-server's cowork/factory/launches.py). */
+  const approvesPart = (b.ask_first === true || b.permission_mode === 'auto') && b.flow_agent === 'build' && harness === 'claude_code';
+  if (b.plan_approved === true && !approvesPart) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
   if (b.start_line_without_plugin != null && typeof b.start_line_without_plugin !== 'string') return null;
@@ -585,8 +587,11 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (!harnessOffers(effort) || !harnessOffers(resumeEffort)) return null;
     if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
     if (startLine !== null || trustStep || pickHint !== null) return null;
-    /* The sidecar sends an approved plan only for a writer whose go asked first in the Inbox. */
-    if (planApproved && (!askFirst || !writesCode(b.flow_agent))) return null;
+    /* The sidecar sends an approved plan only for a writer whose go asked
+       first in the Inbox, or for a Build part whose go picked auto mode
+       (part_takes_worktree_rules in cowork-server's
+       cowork/factory/launches.py). */
+    if (planApproved && (!(askFirst || b.permission_pick === 'auto') || !writesCode(b.flow_agent))) return null;
     const heldPlanGo = parseHeldPlanGo(b.held_plan_go);
     return {
       ...fields, harness: 'claude_code', ...(b.launch_mode != null && { launch_mode: launchMode }),

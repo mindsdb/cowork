@@ -192,9 +192,9 @@ interface StartedCoordinator {
 type StartCoordinator = (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
   shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
 
-/* The chat on its own, with an asks store of its own, outside a window's
-   workspace. In the workspace, the coordinator's page draws CoordinatorChat
-   on the window's store (CoordinatorPage). */
+/* The chat with an asks store of its own, which only tests and the visual
+   fixtures mount. The window keeps one store, and the coordinator's page
+   draws CoordinatorChat on it (CoordinatorPage). */
 export function CoordinatorPanel(props: CoordinatorPanelProps) {
   const view = useCoordinator(props.storeKey, props.projectId);
   const store = useFactoryAsks(props.storeKey);

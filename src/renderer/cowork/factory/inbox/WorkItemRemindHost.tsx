@@ -64,7 +64,7 @@ interface RemindCommands extends ReminderActions {
   pick: (chosen: Picker, until: string) => void;
 }
 
-type RemindInbox = Pick<FactoryInbox, 'latest' | 'applyUpdates' | 'markAsksSeen'> & { load: Pick<InboxLoad, 'retry'> };
+type RemindInbox = Pick<FactoryInbox, 'latest' | 'applyUpdates' | 'markAsksSeen'> & { load: Pick<InboxLoad, 'retry' | 'snapshot'> };
 
 export function WorkItemRemindHost({ inbox }: { inbox: RemindInbox }) {
   const { t } = useTranslation('factoryInbox');
@@ -135,11 +135,14 @@ export function WorkItemRemindHost({ inbox }: { inbox: RemindInbox }) {
 
   /* The menu puts focus back on the row it opened from, and a list that has
      keyboard focus holds what it showed before the write. Advance that hold
-     once the snapshot holds each write, or a later change to its work item. */
+     once the snapshot holds each write, or a later change to its work item.
+     The check reads the snapshot's own rows: a Close's move, which the
+     entries lay over the snapshot (withMoves), gives its work item the
+     click's time before the snapshot holds the reminder. */
   useEffect(() => {
     if (!waitingFor.current.size) return;
     let advanced = false;
-    for (const { item } of inbox.latest) {
+    for (const item of inbox.load.snapshot?.work_items ?? []) {
       const written = waitingFor.current.get(item.id);
       if (written === undefined || Date.parse(item.updated_at) < Date.parse(written)) continue;
       waitingFor.current.delete(item.id);

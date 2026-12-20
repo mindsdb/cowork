@@ -53,6 +53,25 @@ it('keeps a shown work item the snapshot left out with the dropped ones', () => 
   expect(toasts.add).not.toHaveBeenCalledWith(expect.objectContaining({ description: 'workspace.gone:1' }));
 });
 
+/* The pane waits on the lean read, and the read that holds the dropped
+   items settles it: a work item that read lacks is gone. */
+it('drops a work item the lean read left out once a read with the dropped items lacks it too', async () => {
+  type Props = { leftOut: readonly FactoryStateInclude[]; count: number | null };
+  const { result, rerender } = renderHook(({ leftOut, count }: Props) => {
+    const panes = useWorkspacePanes('account');
+    const inbox = { load: { snapshot: { work_items: [] as { id: string }[], left_out: leftOut }, stale: false, failed: false, loading: false } } as FactoryInbox;
+    const restore = useRestoredPanes('account', panes, inbox, count, true, true);
+    return { panes, restore };
+  }, { initialProps: { leftOut: ['dropped'], count: null } as Props });
+  act(() => result.current.panes.replaceLayout(open(open(initialWorkspace(), { kind: 'agents' }), item)));
+  rerender({ leftOut: ['dropped'], count: 1 });
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'agents', 'workItem:12']);
+  expect(toasts.add).not.toHaveBeenCalled();
+  rerender({ leftOut: [], count: 1 });
+  await waitFor(() => expect(result.current.panes.route?.kind).toBe('agents'));
+  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ title: 'workspace.restored:1', description: 'workspace.gone:1' });
+});
+
 it('keeps a surviving agent the pane shows, with its work item a step back', () => {
   const { result } = boot(open(open(initialWorkspace(), item), agent), false);
   const shown = result.current.panes.route!;

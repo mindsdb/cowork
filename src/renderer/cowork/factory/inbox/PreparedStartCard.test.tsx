@@ -47,8 +47,8 @@ import { checksTab, openDetails } from '../asks/askRowsTesting';
 import { forgetSpawnChecks } from '../start/spawnChecks';
 import { askCoordinator } from '../coordinator/askCoordinator';
 import { readStartPrefill } from '../start/startRequest';
+import { noteModePick } from '../start/useStartPrefill';
 import { resetFactoryVersionStoreForTests } from '../useFactoryVersion';
-import { resetRememberedAskFirstForTests } from '../start/rememberedAskFirst';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
 import { patchWorkItem, WorkItemPatchError, type WorkItemRepository } from '../workItems';
 import { ask } from './inboxFixtures';
@@ -218,6 +218,21 @@ describe('Start work’s card on a prepared work item', () => {
     expect(card().querySelector('.factory-ask__auto-tag')).toBeNull();
   });
 
+  /* A pick sent from a Start box changes the mode the project's next work
+     item starts in, which this card doesn't show, so its picks and its
+     Start stay as they are, with no read. */
+  it('keeps its picks and its Start after a Start box of the project sends a Mode pick', async () => {
+    show('small_fix', null);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    const reads = vi.mocked(readStartPrefill).mock.calls.length;
+    act(() => noteModePick('p1'));
+    expect(startButton()).toBeEnabled();
+    expect(model()).toHaveTextContent(/^Sonnet 5\.5$/);
+    await act(async () => {});
+    expect(startButton()).toBeEnabled();
+    expect(readStartPrefill).toHaveBeenCalledTimes(reads);
+  });
+
   it('marks only the model when the suggestion names only a model', async () => {
     show('small_fix', suggestion({ work_kind: null, model: 'claude-opus-5-5', depth: null }));
     await waitFor(() => expect(model()).toHaveTextContent(/^Opus 5\.5Suggested$/));
@@ -235,7 +250,7 @@ describe('Start work’s card on a prepared work item', () => {
     await userEvent.click(startButton());
     await waitFor(() => expect(answer).toHaveBeenCalledOnce());
     expect(answer).toHaveBeenCalledWith('start-1', { decision: 'start', opened_seq: 12, memory_level: null,
-      pick: { model: 'claude-sonnet-5-5', effort: 'xhigh', ultracode: false, ask_first: true } }, checked);
+      pick: { model: 'claude-sonnet-5-5', effort: 'xhigh', ultracode: false } }, checked);
     /* The skill preview and the launch checks it read are those of the kind the card shows. */
     expect(previewKinds).toContain('debug');
     expect(fetchProject).toHaveBeenCalledWith('p1');
@@ -259,66 +274,53 @@ describe('Start work’s card on a prepared work item', () => {
     await userEvent.click(startButton());
     await waitFor(() => expect(answer).toHaveBeenCalledOnce());
     expect(answer).toHaveBeenCalledWith('start-1', { decision: 'start', opened_seq: 12, memory_level: null,
-      pick: { model: suggested, effort: sent, ultracode: false, ask_first: true } }, checked);
+      pick: { model: suggested, effort: sent, ultracode: false } }, checked);
   });
 
   describe('the user’s own permission setting', () => {
     const reading = (fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading => ({
-      harness: 'claude_code', defaultMode: 'default', source: 'user', refusedBypassFallback: false, notApplied: null, unreadable: null,
-      sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: '/Users/dev/.claude/settings.json',
-      configDirFromEnv: false, ...fields,
+      harness: 'claude_code', unreadable: null, autoModeDisabled: false, configDirFromEnv: false, ...fields,
     });
     const permissionLine = () => card().querySelector('[data-factory-permission]');
-    const askInInbox = () => within(card()).getByRole('button', { name: 'Ask in the Inbox for this agent' });
 
-    it('draws nothing while the setting neither warns nor stops Start, and asks first as the Start box does', async () => {
+    const page = (mode?: WorkItemMode) => <WorkItemStartAsks asks={[firstStart('small_fix')]} answer={answer} storeKey="store-a"
+      workItemId={WORK_ITEM} projectId="p1" models={MODELS} workItemMode={mode}
+      workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: 'small_fix', suggestion: null }} live />;
+    const MANUAL_LINE = 'Plan starts in Claude Code’s default mode, so its permission asks come to the Inbox.';
+    const AUTO_LINE = 'Plan starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.';
+
+    /* The go starts a Claude Code agent with the --permission-mode its work
+       item's Mode sets, which outranks the user's own files, so the card
+       names the Mode's line, as every Claude Code card does, offers no pick,
+       and sends no ask_first. */
+    it("names the work item's Mode for a Claude Code agent, offers no pick, and sends no ask_first", async () => {
       host.readPermission.mockResolvedValue(reading());
-      show('small_fix', null);
+      const view = render(page('manual'));
+      await waitFor(() => expect(permissionLine()).toHaveTextContent(MANUAL_LINE));
+      expect(within(permissionLine() as HTMLElement).queryByRole('button')).toBeNull();
+      view.rerender(page('auto'));
+      expect(permissionLine()).toHaveTextContent(AUTO_LINE);
+      expect(within(permissionLine() as HTMLElement).queryByRole('button')).toBeNull();
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(startButton());
+      await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+      expect(answer.mock.calls[0][1].pick).not.toHaveProperty('ask_first');
+    });
+
+    it('names no Mode while the card does not know it', async () => {
+      host.readPermission.mockResolvedValue(reading());
+      render(page());
       await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
       await waitFor(() => expect(startButton()).toBeEnabled());
       await act(async () => { await Promise.resolve(); });
       expect(permissionLine()).toBeNull();
       expect(card().querySelector('.factory-wi-prepared__notes')).toBeEmptyDOMElement();
-      await userEvent.click(startButton());
-      await waitFor(() => expect(answer).toHaveBeenCalledOnce());
-      expect(answer.mock.calls[0][1].pick).toEqual(expect.objectContaining({ ask_first: true }));
-    });
-
-    it('draws nothing and starts on the user’s own setting once the user turned Ask in the Inbox off on an earlier card', async () => {
-      resetRememberedAskFirstForTests();
-      const answers = vi.mocked(authFetch).getMockImplementation()!;
-      vi.mocked(authFetch).mockImplementation(async (input, init) => (new URL(String(input)).pathname.endsWith('/factory/claude-ask-first')
-        ? Response.json({ on: false }) : answers(input, init)));
-      host.readPermission.mockResolvedValue(reading());
-      show('small_fix', null);
-      await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
-      await waitFor(() => expect(startButton()).toBeEnabled());
-      await act(async () => { await Promise.resolve(); });
-      expect(permissionLine()).toBeNull();
-      await userEvent.click(startButton());
-      await waitFor(() => expect(answer).toHaveBeenCalledOnce());
-      expect(answer.mock.calls[0][1].pick).not.toHaveProperty('ask_first');
-      resetRememberedAskFirstForTests();
-    });
-
-    it('shows the warning that the Inbox gets no asks, leaves Start on, and sends the ask-first pick the user sets on it', async () => {
-      host.readPermission.mockResolvedValue(reading({ defaultMode: 'bypassPermissions' }));
-      show('small_fix', null);
-      expect(await within(card()).findByText(/^This agent runs without Claude Code’s asks, so the Inbox gets none from it/)).toBeVisible();
-      expect(permissionLine()).toHaveTextContent('Permissions: bypassPermissions, from your Claude Code settings.');
-      expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
-      await waitFor(() => expect(startButton()).toBeEnabled());
-      await userEvent.click(askInInbox());
-      expect(askInInbox()).toHaveAttribute('aria-pressed', 'false');
-      await userEvent.click(startButton());
-      await waitFor(() => expect(answer).toHaveBeenCalledOnce());
-      expect(answer.mock.calls[0][1].pick).not.toHaveProperty('ask_first');
     });
 
     it('keeps Start off while a settings file reads as unknown, and turns it on once the file reads again', async () => {
-      host.readPermission.mockResolvedValue(reading({ defaultMode: null, source: 'builtin', unreadable: { scope: 'user', problem: 'not_json' } }));
+      host.readPermission.mockResolvedValue(reading({ unreadable: { scope: 'user', problem: 'not_json' } }));
       show('small_fix', null);
-      expect(await within(card()).findByText(/^Permissions: unknown, since/)).toBeVisible();
+      await waitFor(() => expect(permissionLine()).toHaveTextContent('Cowork couldn’t use ~/.claude/settings.json, so the agent can’t start until you fix it.'));
       await waitFor(() => expect(effort()).toHaveTextContent(/^Medium$/));
       expect(startButton()).toBeDisabled();
       await userEvent.click(startButton());
@@ -434,7 +436,7 @@ describe('Start work’s card on a prepared work item', () => {
     view.rerender(<WorkItemStartAsks asks={[reopened]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
       workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: 'small_fix', suggestion: suggestion() }} live />);
     await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('start-1', { decision: 'start', opened_seq: 13, memory_level: null,
-      pick: { model: 'claude-sonnet-5-5', effort: 'low', ultracode: false, ask_first: true } }, checked));
+      pick: { model: 'claude-sonnet-5-5', effort: 'low', ultracode: false } }, checked));
     /* The reopened ask is still the card, never a row beside it. */
     expect(card()).toBeVisible();
     expect(screen.queryByRole('group', { name: /Start work on the work item/ })).toBeNull();
@@ -466,7 +468,7 @@ describe('Start work’s card on a prepared work item', () => {
       expect(screen.queryByRole('group', { name: /Start work on the work item/ })).toBeNull();
       view.rerender(page([firstStart('small_fix', { opened_seq: 13, launch_failure_reason: 'work_kind_changed' })], 'small_fix'));
       await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('start-1', { decision: 'start', opened_seq: 13, memory_level: null,
-        pick: { model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, ask_first: true } }, checked));
+        pick: { model: 'claude-sonnet-5-5', effort: 'high', ultracode: false } }, checked));
       expect(card()).toBe(shown);
     });
 
@@ -625,7 +627,7 @@ describe('Start work’s card on a prepared work item', () => {
       storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
       workItem={{ id: WORK_ITEM, project_id: 'p1', repositories: REPOSITORIES, work_kind: null, suggestion: null }} live />);
     await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('start-1', { decision: 'start', opened_seq: 13, memory_level: null,
-      pick: { model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, ask_first: true } }, checked));
+      pick: { model: 'claude-sonnet-5-5', effort: 'high', ultracode: false } }, checked));
   });
 
   /* A Codex tab's spawn reads the config of the folder Codex starts in, after
@@ -676,7 +678,7 @@ describe('Start work’s card on a prepared work item', () => {
     await waitFor(() => expect(startButton()).toBeEnabled());
     await user.click(startButton());
     await waitFor(() => expect(answer).toHaveBeenCalledOnce());
-    expect(answer.mock.calls[0][1].pick).toEqual({ model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false, ask_first: true, ...sent });
+    expect(answer.mock.calls[0][1].pick).toEqual({ model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false, ...sent });
   });
 
   it('says so when the kind change fails, turns Start on again, and leaves nothing waiting once the page closes', async () => {

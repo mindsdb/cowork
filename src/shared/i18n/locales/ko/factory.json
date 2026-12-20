@@ -19,7 +19,7 @@
     "for": "대상",
     "allProjects": "내 모든 프로젝트",
     "editSkills": "스킬에서 편집",
-    "intro": "각 작업 유형은 하나의 스킬입니다. 각 행에서 시작 상자와 같은 메뉴로 ‘기획’에 사용할 설정과 새 작업 항목의 시작 모드를 선택합니다.",
+    "intro": "각 작업 유형은 하나의 스킬입니다. 각 행에서 시작 상자와 같은 메뉴로 ‘기획’에 사용할 설정과 새 작업 항목의 시작 모드를 선택합니다. 단, 프로젝트의 시작 상자에서 선택한 모드가 유지되어 있으면 그 모드가 우선합니다.",
     "projectPriority": "이 프로젝트에 설정한 행이 모든 프로젝트에 적용되는 내 행보다 우선합니다.",
     "enginePriority": "이 행이 프로젝트의 코드 모드 기본값보다 우선합니다.",
     "kind": "유형",
@@ -273,7 +273,8 @@
       "updatePageNotFound": "이 페이지는 더 이상 라이브러리에 없습니다. 페이지 없이 시작하려면 페이지 주소를 삭제하세요.",
       "updatePageNotInText": "페이지 주소가 더 이상 텍스트에 없어 에이전트가 페이지 없이 시작됩니다. 주소를 다시 넣은 다음 시작을 클릭하세요.",
       "notADraftTodo": "이 할 일은 이미 시작되었거나 닫혔습니다.",
-      "todoGone": "이 할 일은 더 이상 없습니다."
+      "todoGone": "이 할 일은 더 이상 없습니다.",
+      "modeChanged": "이 상자에 표시된 뒤 프로젝트의 모드가 바뀌어 아무것도 시작하지 않았습니다. 모드를 확인한 후 시작을 클릭하세요."
     },
     "prFixRefusals": {
       "pr_link_missing": "내 PR 수정을 사용하려면 내 PR의 링크를 붙여 넣으세요.",
@@ -309,9 +310,10 @@
     "mode": {
       "menu": "이 작업 항목의 모드",
       "pill": "모드: {mode}",
+      "foot": "선택한 모드는 이 프로젝트에 계속 적용됩니다.",
       "notes": {
         "manual": "요청마다 내 응답을 기다립니다.",
-        "auto": "MindsHub의 에이전트가 보낸 요청 중 답할 수 있는 것에 답합니다. 다른 사람에게 전달되는 것은 내 응답을 기다립니다."
+        "auto": "Claude Code의 auto 모드가 결정할 수 있는 요청을 결정합니다. Linear, GitHub, push는 계속 내 응답을 기다립니다."
       }
     }
   },
@@ -1379,6 +1381,7 @@
       "branch_missing": "Cowork가 이번 시작 전에 작업 항목의 브랜치를 만들지 않았습니다",
       "port_name_reserved": "프로젝트 포트 이름이 에이전트에 필요한 변수를 대체하게 됩니다",
       "permission_changed": "이 카드가 표시된 뒤 코드 프로젝트의 권한 모드가 바뀌었습니다",
+      "work_item_mode_changed": "이 카드가 표시된 뒤 작업 항목의 모드가 바뀌었습니다",
       "own_login_changed": "실행 환경이 현재 MindsHub 외부에 있습니다. 시작을 클릭해 실행하세요",
       "sideload_unconfirmed": "스킬과 Cowork의 도구 없이 시작될 예정이었지만 이번 시작에서 그 이유가 표시되지 않았습니다. 경고를 보려면 시작을 클릭하세요",
       "extra_folder_unavailable": "프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없습니다"
@@ -1943,18 +1946,7 @@
     }
   },
   "permission": {
-    "claudeLine": "권한: {mode}, Claude Code 설정 기준.",
-    "claudeLineUntilGo": "권한: 계획을 승인할 때까지 {mode}, Claude Code 설정 기준.",
-    "claudeBuiltin": "권한: Claude Code 기본 제공 기본값(v2.1.283 이상에서는 auto 모드).",
-    "claudeFallbackMode": "권한: {mode}. Claude Code 설정 파일 중 Claude Code가 적용하는 모드를 설정한 파일이 없습니다.",
-    "claudeUnknownNotJson": "권한: 알 수 없음. {file}이(가) 유효한 JSON이 아닙니다. Claude Code는 이 파일을 건너뛰므로, 수정할 때까지 에이전트를 시작할 수 없습니다.",
-    "claudeUnknownBadShape": "권한: 알 수 없음. Claude Code의 설정 검사에서 {file}을(를) 거부합니다. Claude Code는 이 파일을 건너뛰므로, 수정할 때까지 에이전트를 시작할 수 없습니다.",
-    "claudeUnknownUnreadable": "권한: 알 수 없음. Cowork가 {file}을(를) 읽지 못했습니다. Cowork가 읽을 수 있을 때까지 에이전트를 시작할 수 없습니다.",
     "claudeUnreadableRow": "Cowork가 {file}을(를) 사용하지 못했으므로, 수정할 때까지 에이전트를 시작할 수 없습니다.",
-    "claudeFolderUnknown": "폴더 설정: 알 수 없음. {agent}이(가) 어느 폴더에서 시작할지 Cowork가 알 수 없습니다.",
-    "claudeSharedUnread": "폴더 설정: 알 수 없음. {agent}이(가) 시작할 브랜치의 {file}을(를) Cowork가 읽지 못했습니다.",
-    "notApplied": "이 폴더의 {file}은(는) {mode}을(를) 설정하지만 Claude Code에서 적용되지 않습니다.",
-    "outranksUserFile": "이 폴더의 {file}은(는) {mode}을(를) 설정하며, 이 설정이 {userFile}보다 우선합니다.",
     "codexLine": "권한: {setting}, Codex 설정 기준.",
     "codexDefaults": "권한: Codex 기본값. Codex 설정에 권한 키가 설정되어 있지 않습니다.",
     "codexUnknown": "권한: 알 수 없음. Cowork가 {file}을(를) 읽지 못했습니다.",
@@ -1970,9 +1962,6 @@
     "engineReadOnly": "권한: {mode}. {agent}은(는) 코드를 변경하지 않습니다.",
     "recommended": "{agent} 권장: {setting}.",
     "recommendedUntilGo": "{agent} 권장: {setting}, 계획을 승인하면 {after}.",
-    "autoNote": "Claude Code의 auto 권한 모드에서는 분류기가 사용자에게 묻는 대신 결정하므로, 받은 편지함에 이 에이전트의 권한 요청이 거의 또는 전혀 표시되지 않습니다.",
-    "dontAsk": "Claude Code가 dontAsk 모드이므로 요청이 필요한 작업은 모두 거부합니다. 받은 편지함은 {agent}의 권한 요청을 받지 않습니다.",
-    "claudeSkipsAsks": "이 에이전트는 Claude Code의 요청 없이 실행되므로 받은 편지함은 이 에이전트의 요청을 받지 않습니다. 단, Linear 및 GitHub 도구와 {push}는 계속 먼저 묻습니다.",
     "codexSkipsAsks": "이 에이전트는 Codex의 요청 없이 실행되므로 받은 편지함은 이 에이전트의 요청을 받지 않습니다. 단, Linear 및 GitHub 도구와 {push}는 계속 먼저 묻습니다.",
     "codexSkipsAsksRefuses": "이 에이전트는 Codex의 요청 없이 실행되므로 받은 편지함은 이 에이전트의 요청을 받지 않습니다. Codex는 Linear 및 GitHub 도구, {push}, {gh}의 쓰기를 거부합니다.",
     "codexSkipsAsksUnclear": "이 에이전트는 Codex의 요청 없이 실행되므로 받은 편지함은 이 에이전트의 요청을 받지 않습니다.",
@@ -1986,21 +1975,15 @@
     "untrustedSystem": "Codex는 더 이상 {file}에서 설정한 {setting}을(를) 지원하지 않으므로 이 설정으로는 시작되지 않습니다. 그 파일보다 우선하는 {userFile}에서 {key}을(를) 설정하세요.",
     "untrustedManaged": "Codex는 더 이상 {file}에서 설정한 {setting}을(를) 지원하지 않으므로 이 설정으로는 시작되지 않습니다. 그 파일은 관리자만 변경할 수 있습니다.",
     "askInInbox": "이 에이전트는 받은 편지함에서 묻기",
-    "askInInboxClaude": "{agent}은(는) Claude Code의 default 모드로 시작하므로 권한 요청이 받은편지함으로 옵니다. 끌 때까지 새 Claude Code 에이전트도 이렇게 시작하며, Claude Code 설정은 그대로 유지됩니다.",
-    "askOffClaude": "{agent}은(는) Claude Code 설정의 {mode} 모드로 시작합니다. “이 에이전트는 받은 편지함에서 묻기”를 다시 켤 때까지 새 Claude Code 에이전트도 이렇게 시작합니다.",
-    "askOffClaudeBuiltin": "{agent}은(는) Claude Code의 기본 제공 기본값(v2.1.283 이상에서는 auto 모드)으로 시작합니다. “이 에이전트는 받은 편지함에서 묻기”를 다시 켤 때까지 새 Claude Code 에이전트도 이렇게 시작합니다.",
-    "askSaveFailed": "Cowork가 이 선택을 새 에이전트용으로 저장하지 못했습니다. {agent}은(는) 이 카드에 표시된 대로 시작합니다.",
+    "askInInboxClaude": "{agent}은(는) Claude Code의 default 모드로 시작하므로 권한 요청이 받은편지함으로 옵니다.",
+    "autoModeClaude": "{agent}은(는) Claude Code의 auto 모드로 시작하며, 이 모드가 결정할 수 있는 요청을 결정합니다. Linear, GitHub, push는 계속 받은편지함에서 묻습니다.",
     "askInInboxCodex": "이 에이전트에 한해 {agent}을(를) 먼저 묻는 권한으로 실행합니다. Codex 설정은 그대로 유지됩니다.",
     "askInInboxEngine": "이 에이전트에 한해 {agent}을(를) ‘{mode}’(으)로 실행합니다. 코드 프로젝트의 모드는 그대로 유지됩니다.",
     "copySetting": "설정 복사",
     "copyFailed": "설정을 복사하지 못했습니다. 위의 줄을 선택해 직접 복사하세요.",
-    "pasteMode": "{file}의 {permissions} 객체에서 {defaultMode}를 이 값으로 설정하세요. 기존 값이 있으면 바꿉니다.",
-    "pasteAllowRules": "{file}의 {permissions} 객체에 있는 {allow} 목록 맨 앞, 기존 규칙보다 앞에 이 항목을 추가하세요.",
-    "pasteAllowList": "{file}의 {permissions} 객체에서 {allow}를 이 목록으로 설정하세요.",
     "pasteConfig": "이 내용을 {file} 맨 위에 붙여 넣으면 모든 에이전트의 기본값이 됩니다.",
     "pasteConfigReplace": "{file}의 {keys}을(를) 이 줄로 바꾸세요.",
-    "pasteRules": "이 내용을 {file}에 붙여 넣으면 Codex가 이 Git 명령 전에 더 이상 묻지 않습니다.",
-    "runConfig": "Claude Code에서 이것을 실행해 기본 모드만 설정하세요."
+    "pasteRules": "이 내용을 {file}에 붙여 넣으면 Codex가 이 Git 명령 전에 더 이상 묻지 않습니다."
   },
   "coordinatorPage": {
     "views": "코디네이터 보기",

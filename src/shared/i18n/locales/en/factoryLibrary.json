@@ -20,6 +20,11 @@
   "groups": {
     "openWorkItem": "Open the work item {title}"
   },
+  "folders": {
+    "label": "{name}, {count, plural, one {# page} other {# pages}}",
+    "unreadLabel": "{name}, {count, plural, one {# unread page} other {# unread pages}}",
+    "loadingMore": "Loading more pages…"
+  },
   "unread": "Unread",
   "markUnread": "Mark unread",
   "actions": {

@@ -1,15 +1,20 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
-  createStartWorkItem, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused, startRefusal, startRequestBody, StartRequestError,
-  StartSignInRequired,
+  createStartWorkItem, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused, StartModeChanged, startRefusal, startRequestBody,
+  StartRequestError, StartSignInRequired,
 } from './startRequest';
+import { sharedTranslator } from '../../../lib/i18n';
 import type { FactoryStartRequest } from '../../../../shared/factory-contract';
 import { subscribeStartedRows } from './startedRows';
+import { diagnostic } from '../../../../shared/diagnostics';
 import { snapshot as inboxSnapshot, workItem } from '../inbox/inboxFixtures';
 import { parseInboxSnapshot } from '../inbox/inboxModel';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
+vi.mock('../../../../shared/diagnostics', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../../shared/diagnostics')>(), diagnostic: vi.fn(),
+}));
 const request: FactoryStartRequest = {
   request_id: '54743143-a731-49f5-85fa-3fa0f8483dc7', project_id: 'c276af9a-b700-44ec-b9c0-3070c9c72646',
   text: 'Investigate $(id) https://github.com/mindsdb/cowork/issues/45', work_kind: 'debug',
@@ -89,8 +94,9 @@ it('posts the unmodified text and picks exactly once to Cowork’s own sidecar, 
 });
 
 /* The answer's new row goes to the window's stores before the next read of
-   the state, and an answer with no row, or one the window can't read, still
-   gives the receipt, since the work item exists either way. */
+   the state, and an answer with no row, a null row from a sidecar that
+   couldn't read it, or one the window can't read, still gives the receipt,
+   since the work item exists either way. Only the unreadable row is logged. */
 it("hands the answer's started rows to the window's stores and keeps them out of the receipt", async () => {
   const taken = vi.fn();
   const stop = subscribeStartedRows(taken);
@@ -100,8 +106,12 @@ it("hands the answer's started rows to the window's stores and keeps them out of
   expect(taken).toHaveBeenCalledExactlyOnceWith({ epoch: 7, as_of_seq: 15, work_items: inboxSnapshotRows(started.work_items), open_asks: [] });
   vi.mocked(authFetch).mockResolvedValue(Response.json(receipt, { status: 201 }));
   await expect(createStartWorkItem(request, signal, 'Alpha')).resolves.toEqual(receipt);
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ ...receipt, started: null }, { status: 201 }));
+  await expect(createStartWorkItem(request, signal, 'Alpha')).resolves.toEqual(receipt);
+  expect(diagnostic).not.toHaveBeenCalledWith(expect.anything(), 'WARNING', 'factory_start_rows_unread', expect.anything());
   vi.mocked(authFetch).mockResolvedValue(Response.json({ ...receipt, started: { ...started, epoch: 'seven' } }, { status: 201 }));
   await expect(createStartWorkItem(request, signal, 'Alpha')).resolves.toEqual(receipt);
+  expect(diagnostic).toHaveBeenCalledWith(expect.anything(), 'WARNING', 'factory_start_rows_unread', expect.anything());
   expect(taken).toHaveBeenCalledTimes(1);
   stop();
 });
@@ -190,6 +200,25 @@ it('reads a 409 no_coordinator as a definite refusal that made nothing', async (
   expect(startRefusal(500, JSON.stringify({ reason: 'no_coordinator' }))).toBeNull();
   vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'no_coordinator' }, { status: 500 }));
   const other = await createStartWorkItem({ ...request, coordinator_prepares: true }, signal, 'Alpha').catch(cause => cause);
+  expect(other).not.toBeInstanceOf(StartCreateRefused);
+});
+
+/* The sidecar refuses a Start whose shown mode isn't the mode its work item
+   would start in, and makes nothing, so the refusal is definite. Another
+   status with the same reason stays an ambiguous failure. */
+it('reads a 409 mode_changed as a definite refusal that made nothing', async () => {
+  const body = { reason: 'mode_changed', mode: 'auto' };
+  vi.mocked(authFetch).mockResolvedValue(Response.json(body, { status: 409 }));
+  const error = await createStartWorkItem({ ...request, shown_mode: 'manual' }, signal, 'Alpha').catch(cause => cause);
+  expect(error).toBeInstanceOf(StartModeChanged);
+  expect(error).toBeInstanceOf(StartCreateRefused);
+  expect(error.refusal).toBeNull();
+  expect(error.message).toBe(sharedTranslator('factory')('startBox.errors.modeChanged'));
+  expect(error.message).toBe('The project’s Mode changed after this box showed it, so nothing started. Check the Mode, then click Start.');
+  expect(startRefusal(409, JSON.stringify(body))).toBe('mode_changed');
+  expect(startRefusal(500, JSON.stringify(body))).toBeNull();
+  vi.mocked(authFetch).mockResolvedValue(Response.json(body, { status: 500 }));
+  const other = await createStartWorkItem({ ...request, shown_mode: 'manual' }, signal, 'Alpha').catch(cause => cause);
   expect(other).not.toBeInstanceOf(StartCreateRefused);
 });
 

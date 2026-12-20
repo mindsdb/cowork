@@ -20,6 +20,11 @@
   "groups": {
     "openWorkItem": "Ouvrir l’élément de travail {title}"
   },
+  "folders": {
+    "label": "{name}, {count, plural, one {# page} other {# pages}}",
+    "unreadLabel": "{name}, {count, plural, one {# page non lue} other {# pages non lues}}",
+    "loadingMore": "Chargement d’autres pages…"
+  },
   "unread": "Non lue",
   "markUnread": "Marquer comme non lue",
   "actions": {

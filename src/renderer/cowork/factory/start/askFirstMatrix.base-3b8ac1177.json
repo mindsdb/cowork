@@ -1,0 +1,594 @@
+{
+  "commit": "3b8ac1177",
+  "tree": "desk-base-3b8ac1177",
+  "cells": {
+    "card/claude_code/builtin/none": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/builtin/click": {
+      "shown": "pressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/default/none": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/default/click": {
+      "shown": "pressed",
+      "detail": false,
+      "sent": false,
+      "starts": "default"
+    },
+    "card/claude_code/acceptEdits/none": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/acceptEdits/click": {
+      "shown": "pressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/plan/none": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/plan/click": {
+      "shown": "pressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/auto/none": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/auto/click": {
+      "shown": "pressed",
+      "detail": false,
+      "sent": false,
+      "starts": "auto"
+    },
+    "card/claude_code/dontAsk/none": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/dontAsk/click": {
+      "shown": "pressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/bypassPermissions/none": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/bypassPermissions/click": {
+      "shown": "pressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/builtin/none/remembered_off": {
+      "shown": "unpressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/builtin/click/remembered_off": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/default/none/remembered_off": {
+      "shown": "unpressed",
+      "detail": false,
+      "sent": false,
+      "starts": "default"
+    },
+    "card/claude_code/default/click/remembered_off": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/acceptEdits/none/remembered_off": {
+      "shown": "unpressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/acceptEdits/click/remembered_off": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/plan/none/remembered_off": {
+      "shown": "unpressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/plan/click/remembered_off": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/auto/none/remembered_off": {
+      "shown": "unpressed",
+      "detail": false,
+      "sent": false,
+      "starts": "auto"
+    },
+    "card/claude_code/auto/click/remembered_off": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/dontAsk/none/remembered_off": {
+      "shown": "unpressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/dontAsk/click/remembered_off": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/bypassPermissions/none/remembered_off": {
+      "shown": "unpressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/bypassPermissions/click/remembered_off": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/unreadable_none/none/remembered_off": {
+      "shown": "none",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/unreadable_none/none": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    },
+    "card/codex_tab/asks/none": {
+      "shown": "none",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/codex_tab/skips/none": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": false,
+      "starts": null
+    },
+    "card/codex_tab/skips/click": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": null
+    },
+    "card/codex_engine/supervised/none": {
+      "shown": "none",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/codex_engine/full_access/none": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": false,
+      "starts": null
+    },
+    "card/codex_engine/full_access/click": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": null
+    },
+    "card/anton/none/none": {
+      "shown": "none",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/builtin/none/auto": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/builtin/click/auto": {
+      "shown": "pressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/default/none/auto": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/default/click/auto": {
+      "shown": "pressed",
+      "detail": false,
+      "sent": false,
+      "starts": "default"
+    },
+    "card/claude_code/acceptEdits/none/auto": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/acceptEdits/click/auto": {
+      "shown": "pressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/plan/none/auto": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/plan/click/auto": {
+      "shown": "pressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/auto/none/auto": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/auto/click/auto": {
+      "shown": "pressed",
+      "detail": false,
+      "sent": false,
+      "starts": "auto"
+    },
+    "card/claude_code/dontAsk/none/auto": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/dontAsk/click/auto": {
+      "shown": "pressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/bypassPermissions/none/auto": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/bypassPermissions/click/auto": {
+      "shown": "pressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/builtin/none/remembered_off/auto": {
+      "shown": "unpressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/builtin/click/remembered_off/auto": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/default/none/remembered_off/auto": {
+      "shown": "unpressed",
+      "detail": false,
+      "sent": false,
+      "starts": "default"
+    },
+    "card/claude_code/default/click/remembered_off/auto": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/acceptEdits/none/remembered_off/auto": {
+      "shown": "unpressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/acceptEdits/click/remembered_off/auto": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/plan/none/remembered_off/auto": {
+      "shown": "unpressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/plan/click/remembered_off/auto": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/auto/none/remembered_off/auto": {
+      "shown": "unpressed",
+      "detail": false,
+      "sent": false,
+      "starts": "auto"
+    },
+    "card/claude_code/auto/click/remembered_off/auto": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/dontAsk/none/remembered_off/auto": {
+      "shown": "unpressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/dontAsk/click/remembered_off/auto": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/bypassPermissions/none/remembered_off/auto": {
+      "shown": "unpressed",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/bypassPermissions/click/remembered_off/auto": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/unreadable_none/none/remembered_off/auto": {
+      "shown": "none",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/unreadable_none/none/auto": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    },
+    "card/codex_tab/asks/none/auto": {
+      "shown": "none",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/codex_tab/skips/none/auto": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": false,
+      "starts": null
+    },
+    "card/codex_tab/skips/click/auto": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": null
+    },
+    "card/codex_engine/supervised/none/auto": {
+      "shown": "none",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/codex_engine/full_access/none/auto": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": false,
+      "starts": null
+    },
+    "card/codex_engine/full_access/click/auto": {
+      "shown": "unpressed",
+      "detail": true,
+      "sent": true,
+      "starts": null
+    },
+    "card/anton/none/none/auto": {
+      "shown": "none",
+      "detail": false,
+      "sent": false,
+      "starts": null
+    },
+    "card/claude_code/builtin/none/manual/claude-opus-4-6": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/builtin/none/manual/claude-sonnet-4-5": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/auto_off/none/manual": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/auto_off/none/manual/claude-opus-4-6": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/auto_off/none/manual/claude-sonnet-4-5": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/builtin/none/auto/claude-opus-4-6": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/builtin/none/auto/claude-sonnet-4-5": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/auto_off/none/auto": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/auto_off/none/auto/claude-opus-4-6": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/auto_off/none/auto/claude-sonnet-4-5": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "card/claude_code/builtin/none/no_mode": {
+      "shown": "pressed",
+      "detail": true,
+      "sent": true,
+      "starts": "default"
+    },
+    "prepared/claude_code/builtin/none/manual": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    },
+    "prepared/claude_code/builtin/none/manual/claude-opus-4-6": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    },
+    "prepared/claude_code/builtin/none/manual/claude-sonnet-4-5": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    },
+    "prepared/claude_code/auto_off/none/manual": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    },
+    "prepared/claude_code/auto_off/none/manual/claude-opus-4-6": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    },
+    "prepared/claude_code/auto_off/none/manual/claude-sonnet-4-5": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    },
+    "prepared/claude_code/builtin/none/auto": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    },
+    "prepared/claude_code/builtin/none/auto/claude-opus-4-6": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    },
+    "prepared/claude_code/builtin/none/auto/claude-sonnet-4-5": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    },
+    "prepared/claude_code/auto_off/none/auto": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    },
+    "prepared/claude_code/auto_off/none/auto/claude-opus-4-6": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    },
+    "prepared/claude_code/auto_off/none/auto/claude-sonnet-4-5": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    },
+    "prepared/claude_code/builtin/none/no_mode": {
+      "shown": "none",
+      "detail": false,
+      "sent": true,
+      "starts": null
+    }
+  }
+}

@@ -120,9 +120,9 @@ function sidecar(fields: Partial<Sidecar> = {}): Sidecar {
     const move = path.match(/^\/factory\/work-items\/[^/]+\/(done|drop)$/);
     if (move) {
       const check: CloseCheck = {
-        kind: 'transition', closed: move[1] === 'done', dropped: move[1] === 'drop', needs_confirm: false, results: [todoItem()],
+        kind: 'transition', closed: move[1] === 'done', dropped: move[1] === 'drop', needs_confirm: false, results: [{ ...todoItem(), dropped_from: null }],
         open_asks: [], running_agents: [], uncommitted_files: [], unpushed_branches: [], unavailable: [],
-        confirmation_token: null, undo_token: 'group-1',
+        confirmation_token: null, undo_token: 'group-1', undo_until: new Date(Date.now() + 15_000).toISOString(),
       };
       return json(check);
     }
@@ -521,6 +521,18 @@ describe("a to-do's page", () => {
     view.rerender(<Page state={snapshot({ work_items: [], as_of_seq: 41 })} />);
     expect(screen.getByText('This to-do isn’t in the Inbox.')).toBeVisible();
     expect(screen.queryByText('Loading the Inbox…')).toBeNull();
+  });
+
+  /* A newer read that left the dropped items out can't say the to-do is gone,
+     so the page waits for the read with them, which says so. */
+  it('waits on a newer read that left the dropped items out, and says the to-do is missing once one with them lacks it', () => {
+    sidecar();
+    const view = render(<Page state={snapshot({ work_items: [] })} />);
+    view.rerender(<Page state={{ ...snapshot({ work_items: [], as_of_seq: 41 }), left_out: ['dropped'] }} />);
+    expect(screen.getByText('Loading the Inbox…')).toBeVisible();
+    expect(screen.queryByText('This to-do isn’t in the Inbox.')).toBeNull();
+    view.rerender(<Page state={snapshot({ work_items: [], as_of_seq: 42 })} />);
+    expect(screen.getByText('This to-do isn’t in the Inbox.')).toBeVisible();
   });
 
   it('keeps the to-do it last loaded under the Reconnecting line while the connection is lost', async () => {

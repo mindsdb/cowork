@@ -25,12 +25,6 @@ vi.mock('../../../platform/host', async importActual => ({
   factoryLaunch: host,
 }));
 vi.mock('../../../../shared/diagnostics', () => ({ diagnostic: vi.fn() }));
-/* The user's remembered "Ask in the Inbox" for Claude Code (rememberedAskFirst). */
-const askFirst = vi.hoisted(() => vi.fn<() => Promise<boolean | null>>());
-vi.mock('../start/rememberedAskFirst', async importActual => ({
-  ...await importActual<typeof import('../start/rememberedAskFirst')>(),
-  readRememberedAskFirst: askFirst,
-}));
 /* The Project the card's repository check reads (HostedStartComposer). */
 const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../code/api', async importActual => ({
@@ -71,7 +65,6 @@ beforeEach(() => {
   host.readMemory.mockResolvedValue({ level: 'normal', swap: '0.00M' });
   skills.served.mockResolvedValue(false);
   skills.preview.mockResolvedValue(CLEAR_SKILLS);
-  askFirst.mockResolvedValue(null);
 });
 afterEach(() => { vi.resetAllMocks(); forgetSpawnChecks(); vi.useRealTimers(); });
 
@@ -98,9 +91,7 @@ const preview = (holder: string | null, busy = false): WorktreeCall<WorktreePrev
 
 /* The user's own Claude Code settings, with the user file reading as unknown. */
 const UNKNOWN_SETTINGS: ClaudePermissionReading = {
-  harness: 'claude_code', defaultMode: null, source: 'builtin', refusedBypassFallback: false, notApplied: null,
-  unreadable: { scope: 'user', problem: 'not_json' }, sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337',
-  settingsFile: '/Users/dev/.claude/settings.json', configDirFromEnv: false,
+  harness: 'claude_code', unreadable: { scope: 'user', problem: 'not_json' }, autoModeDisabled: false, configDirFromEnv: false,
 };
 
 const sent = (answer: ReturnType<typeof vi.fn>) => answer.mock.calls.map(([askId, body, shownChecks, branch, worktree]) =>
@@ -548,20 +539,15 @@ describe("a Send back's redo, through the same sender", () => {
   });
   const MINDSHUB_PICK = { model: 'claude-sonnet-5-5', effort: 'high', ultracode: true, launch_mode: 'mindshub' };
 
-  it.each([
-    ['unread, which reads as on', null, { ...MINDSHUB_PICK, ask_first: true }],
-    ['on', true, { ...MINDSHUB_PICK, ask_first: true }],
-    ['off', false, MINDSHUB_PICK],
-  ] as const)("starts it on the picks it opened on, asking in the Inbox as the remembered setting says when that is %s", async (_setting, on, pick) => {
-    askFirst.mockResolvedValue(on);
+  it("starts it on the picks it opened on, with no ask_first, since the work item's Mode sets a Claude Code agent's permission mode", async () => {
     previewWorktree.mockResolvedValue(preview(null));
     const answer = vi.fn<AnswerPath>(async () => undefined);
     renderHook(() => useAutoAnswers([redo('starts')], answer, true));
     await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
-    expect(answer.mock.calls[0][1]).toEqual({ decision: 'start', opened_seq: 12, memory_level: 'normal', by_send_back: true, pick });
+    expect(answer.mock.calls[0][1]).toEqual({ decision: 'start', opened_seq: 12, memory_level: 'normal', by_send_back: true, pick: MINDSHUB_PICK });
   });
 
-  it("asks nothing in the Inbox on a harness whose card doesn't by default, and reads no setting for it", async () => {
+  it("asks nothing in the Inbox on a harness whose card doesn't by default", async () => {
     const engine = redo('starts', { proposal: { ...proposal, flow_agent: 'review', work_kind: 'pr_review', harness: 'codex_engine', launch_mode: null,
       model: 'gpt-6-astra', effort: 'medium', ultracode: false }, permission: { engine_mode: 'workspace', skips_asks: false } });
     previewWorktree.mockResolvedValue(preview(null));
@@ -572,7 +558,6 @@ describe("a Send back's redo, through the same sender", () => {
     expect(body.by_send_back).toBe(true);
     expect(body.by_auto).toBeUndefined();
     expect(body.pick).not.toHaveProperty('ask_first');
-    expect(askFirst).not.toHaveBeenCalled();
   });
 
   it("sends a redo's Start only while the sidecar marks it `starts` and it is open, and Auto's own answer where the ask has one", () => {
