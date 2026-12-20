@@ -793,6 +793,10 @@ describe('"bring up my X": it comes up and stays, on every path', () => {
     expect(nav).toHaveBeenCalledWith('bring_to_front', { name: 'Terminal' });
     expect(openApp).not.toHaveBeenCalled();
     expect(tasks.movedSince(0, 'Slack')).toBe('Terminal');
+    // "My browser": the one they use.
+    expect(await tasks.openApp('my browser')).toMatch(/^Terminal's up/);
+    expect(nav).toHaveBeenCalledWith('resolve_browser', {});
+    expect(nav).toHaveBeenLastCalledWith('bring_to_front', { name: 'Google Chrome' });
     const off = make({ front: { error: 'Computer control is off.' } });
     expect(await off.tasks.openApp('Terminal')).toBe('Opened.');
     expect(off.openApp).toHaveBeenCalledWith('Terminal');

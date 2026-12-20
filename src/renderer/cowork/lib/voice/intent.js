@@ -144,7 +144,7 @@ export const forOperator = (utterance) => NOT_HELP.test(String(utterance || ''))
 // "Go to the web browser", "switch to Chrome", "now in Slack", "open the browser instead":
 // the person moves the task to another app (ENG-5770 owner retest).
 const GO_TO_APP = /^(?:(?:no|ok(?:ay)?|now|actually|and|then|so|please)[,\s]+)*(?:(?:go|switch|move|head|jump|come|get)\s+(?:over\s+|back\s+)*(?:to|into)|(?:back\s+)?to|open(?:\s+up)?|bring\s+up|use|try|(?:do\s+it\s+)?(?:in|on))\s+(?:the\s+|my\s+)?(.+?)(?:\s+(?:app|application|window))?(?:\s+(?:instead|now|please|then))*[.!]*$/i;
-const BROWSER_WORDS = /^(?:web\s+|internet\s+)?browser$|^(?:the\s+)?(?:web|internet)$/i;
+export const BROWSER_WORDS = /^(?:web\s+|internet\s+)?browser$|^(?:the\s+)?(?:web|internet)$/i;
 // Places inside an app, never an app to go to ("go to settings" in Chrome is its settings).
 const IN_APP_PLACES = new Set(['settings', 'preferences', 'home', 'search', 'help', 'top', 'bottom', 'start', 'end', 'next', 'previous', 'back', 'tab', 'page', 'form', 'field', 'menu', 'sidebar', 'inbox', 'folder', 'file', 'channel', 'chat', 'message', 'email', 'link', 'button']);
 

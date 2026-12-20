@@ -14,7 +14,7 @@
 
 import { compactState, createTaskState } from './taskState';
 import { runComputerTask } from './computerNav';
-import { MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isActive, routeIntent, saysNo, saysStop, spokenValue, switchTask } from './intent';
+import { BROWSER_WORDS, MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isActive, routeIntent, saysNo, saysStop, spokenValue, switchTask } from './intent';
 import { createNarrator } from './narrator';
 
 // What a person calls this app (main's computer-actions.ts isOwnApp knows the running app's own names too).
@@ -524,8 +524,10 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         last, on whatever desktop) and it stays; open_app only where main can't (control off, an
         older main). With a task going, open_app as before. The tool's answer. */
     async openApp(name) {
-      const asked = String(name || '').trim();
+      let asked = String(name || '').trim();
       if (!asked || isActive(task)) return openApp?.(asked);
+      // "My browser": the one they use (main's resolve_browser), not an app called "browser".
+      if (BROWSER_WORDS.test(asked.replace(/^(?:my|the)\s+/i, ''))) asked = String((await findApp({ browser: true }))?.name || asked);
       const started = Date.now();
       const went = await Promise.resolve(nav('bring_to_front', { name: asked })).catch((err) => ({ error: err?.message || 'no answer' }));
       log?.({ intent: 'bring_up', app: asked, ok: Boolean(went?.app), error: went?.error || null, ms: Date.now() - started, via: 'open_app' });
