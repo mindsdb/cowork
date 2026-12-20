@@ -92,7 +92,7 @@ describe("a next agent's proposal", () => {
     expect(screen.queryByRole('note')).toBeNull();
     await userEvent.click(start());
     await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask12', {
-      decision: 'start', opened_seq: 37, pick: { model: null, effort: null, ultracode: false, ask_first: true }, memory_level: 'normal',
+      decision: 'start', opened_seq: 37, pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
     }, { checkContext: { projectId: 'demo', flowAgent: 'pr_review' } }, undefined));
   });
 
@@ -330,8 +330,8 @@ describe("a next agent's proposal", () => {
   /* The Start box's own row: a held go launches again only while its first
      start is still the opening and the picks the card shows. A coordinator's
      card, with no first start, launches as recorded (the test above). The
-     go records the pick the card sent, ask_first included, since a Claude
-     Code card asks first by default. */
+     go records the ask_first its work item's Mode sets, which a Claude Code
+     card never sends and the comparison leaves out (samePick). */
   it.each([
     ['a later opening', { opened_seq: 38 }, false],
     ['other picks', { pick: { model: 'opus', effort: 'high', ultracode: false } }, false],
@@ -455,7 +455,7 @@ describe("a next agent's proposal", () => {
       expect(proposalCard.getByRole('button', { name: 'Not now' })).toBeEnabled();
       await userEvent.click(proposalCard.getByRole('button', { name: /^Start$/ }));
       await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask-handoff', {
-        decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false, ask_first: true }, memory_level: 'normal',
+        decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
         start_line: 'Fix the flaky login test.', coordinator_proposal: { ask_id: 'ask12', opened_seq: 37 },
       }, shown, undefined));
     });
@@ -475,7 +475,7 @@ describe("a next agent's proposal", () => {
         { ask_id: 'ask-handoff', opened_seq: 41, work_item_id: '00000012-0000-4000-8000-000000000012', flow_agent: 'review', part_label: 'api' });
       await userEvent.click(proposalCard.getByRole('button', { name: /^Start$/ }));
       await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask-handoff', {
-        decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false, ask_first: true }, memory_level: 'normal',
+        decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
         start_line: 'Fix the flaky login test.', coordinator_proposal: { ask_id: 'ask12', opened_seq: 37 },
       }, shown, undefined, { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'review', expectedHolder: null, partLabel: 'api' }));
     });
@@ -586,15 +586,16 @@ describe("a next agent's proposal", () => {
    and a file that reads as unknown keeps its Start off. */
 describe("a first agent's card with a settings file Cowork can't use", () => {
   const reading = {
-    harness: 'claude_code', defaultMode: null, source: 'builtin', refusedBypassFallback: false, notApplied: null,
-    unreadable: { scope: 'user', problem: 'not_json' }, sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337',
-    settingsFile: '/Users/dev/.claude/settings.json', configDirFromEnv: false,
+    harness: 'claude_code', unreadable: { scope: 'user', problem: 'not_json' }, autoModeDisabled: false, configDirFromEnv: false,
   } as const;
+  /* The row that keeps Start off, whose file name is inline code. */
+  const unknownRow = () => screen.findByText((_, node) => node?.tagName === 'SPAN' && node.classList.contains('factory-permission__text')
+    && node.textContent === 'Cowork couldn’t use ~/.claude/settings.json, so the agent can’t start until you fix it.');
 
   it('keeps Start off, and a click and ⌘↵ send no answer and launch nothing', async () => {
     host.readPermission.mockResolvedValue(reading);
     render(cards(proposed('start_work')));
-    expect(await screen.findByText(/^Permissions: unknown, since/)).toBeVisible();
+    expect(await unknownRow()).toBeVisible();
     await waitFor(() => expect(host.preflight).toHaveBeenCalled());
     expect(start()).toBeDisabled();
     await userEvent.click(start());
@@ -606,7 +607,7 @@ describe("a first agent's card with a settings file Cowork can't use", () => {
   it('turns Start on once the file reads again', async () => {
     host.readPermission.mockResolvedValue(reading);
     render(cards(proposed('start_work')));
-    expect(await screen.findByText(/^Permissions: unknown, since/)).toBeVisible();
+    expect(await unknownRow()).toBeVisible();
     host.readPermission.mockResolvedValue({ ...reading, unreadable: null });
     act(() => { window.dispatchEvent(new Event('focus')); });
     await waitFor(() => expect(start()).toBeEnabled());
@@ -811,6 +812,18 @@ describe("a hand-off's suggested picks on the card", () => {
     await userEvent.keyboard('{Enter}');
     expect(openProjectKinds).toHaveBeenCalledExactlyOnceWith(null, 'feature');
     expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  /* A MindsHub card reopened because its work item's Mode changed since the
+     click says why, though a MindsHub card's permission_changed says nothing. */
+  it('says why a MindsHub Claude Code card reopened after its work item’s Mode changed', () => {
+    const reopened = (reason: FactoryAsk['launch_failure_reason']): FactoryAsk => ({ ...handoff(), launch_failure_reason: reason,
+      proposal: { ...proposal, ...handoff().proposal as ClaudeAskProposal, launch_mode: 'mindshub' } });
+    const view = render(cards(reopened('work_item_mode_changed')));
+    expect(screen.getByText(/the work item’s Mode changed after this card showed it/)).toBeVisible();
+    view.unmount();
+    render(cards(reopened('permission_changed')));
+    expect(screen.queryByText(/permission mode changed|Mode changed/)).toBeNull();
   });
 
   it('shows the kind action on a reopened Anton start, and keeps a changed suggestion separate', async () => {

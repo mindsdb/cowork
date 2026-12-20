@@ -124,9 +124,20 @@ describe('Factory ask cards', () => {
   });
 
   it('says the Code Project’s permission mode changed on an engine go the sidecar reopened', () => {
-    render(list([{ ...base, kind: 'next_agent', launch_failure_reason: 'permission_changed' }]));
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      "didn't start: the Code Project's permission mode changed after this card showed it.");
+    render(list([{ ...base, grant: null, kind: 'next_agent', launch_failure_reason: 'permission_changed',
+      handoff: { kind: 'ended', flow_agent: 'build', report_written: false },
+      proposal: { flow_agent: 'review', harness: 'codex_engine', launch_mode: null, model: null, effort: null, ultracode: false,
+        start_line: '', proposed_by_session_id: null, proposed_by_name: null } }]));
+    const failure = screen.getAllByRole('alert').find(alert => alert.textContent?.includes("didn't start:"));
+    expect(failure).toHaveTextContent("didn't start: the Code Project's permission mode changed after this card showed it.");
+  });
+
+  /* The sidecar reopens a Claude Code go whose work item's Mode changed
+     since the click, so the next click starts in the Mode the card shows. */
+  it('says the work item’s Mode changed on a Claude Code go the sidecar reopened', () => {
+    render(list([{ ...base, kind: 'next_agent', launch_failure_reason: 'work_item_mode_changed' }]));
+    expect(screen.getByRole('alert')).toHaveTextContent("didn't start: the work item’s Mode changed after this card showed it.");
+    expect(screen.queryByText(/Code Project/)).toBeNull();
   });
 
   /* Auto recorded the go, and before it launched, its harness came to run on

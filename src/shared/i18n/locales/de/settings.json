@@ -602,7 +602,7 @@
       },
       "mode": {
         "label": "Modus für neue Arbeitselemente",
-        "description": "Manuell wartet bei jeder Anfrage auf Sie. Automatisch startet jeden nächsten Agenten mit seiner vorgeschlagenen Auswahl, genehmigt die Pläne von Build, Debug und Review, zeichnet deren Arbeit ab und beantwortet eine Frage mit der Option, die ihr Agent vorschlägt. Es wartet auf Sie beim Entwurf von „Planung“, bei dem, was andere Personen erreicht, bei einer Anfrage, die seine Regeln nicht abdecken, und bei einem Fehler. Automatisch funktioniert nur mit MindsHub: Es startet keinen Agenten mit Ihrer eigenen Claude- oder ChatGPT-Anmeldung und beantwortet nichts, was ein solcher Agent fragt."
+        "description": "Manuell wartet bei jeder Anfrage auf Sie. Automatisch startet jeden nächsten Agenten mit seiner vorgeschlagenen Auswahl, genehmigt die Pläne von Build, Debug und Review, zeichnet deren Arbeit ab und beantwortet eine Frage mit der Option, die ihr Agent vorschlägt. Es wartet auf Sie beim Entwurf von „Planung“, bei dem, was andere Personen erreicht, bei einer Anfrage, die seine Regeln nicht abdecken, und bei einem Fehler. Automatisch startet und antwortet nur mit MindsHub: Es startet keinen Agenten mit Ihrer eigenen Claude- oder ChatGPT-Anmeldung und beantwortet nichts, was ein solcher Agent fragt. Unabhängig von der Anmeldung startet jeder Claude-Code-Agent eines Arbeitselements auf Automatisch im Auto-Modus von Claude Code, der die Anfragen entscheidet, die er kann. Linear, GitHub und Push warten weiterhin auf Sie."
       },
       "readFailed": "Die Arbeitseinstellungen konnten nicht gelesen werden.",
       "retry": "Erneut versuchen",

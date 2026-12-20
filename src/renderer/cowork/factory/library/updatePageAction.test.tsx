@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
+import { folderLevelAnswer, leftForFolderTree } from './folderTreeFixtures';
 import { ToastProvider } from '../../components/ui/Toast';
 import { onPageUpdateRequest, type PageUpdateTarget } from '../start/pageUpdateStart';
 import { FactoryLibrary } from './FactoryLibrary';
@@ -37,7 +38,9 @@ function sidecar(pages: PageSummary[]) {
     const { pathname } = new URL(url);
     if (pathname.endsWith('/state')) return json({ epoch: 5, as_of_seq: 7 });
     if (pathname.endsWith('/preferences')) return json(defaultPreferences);
-    if (pathname.endsWith('/pages')) return json({ pages });
+    const level = folderLevelAnswer(pages, url);
+    if (level) return level;
+    if (pathname.endsWith('/pages')) return json({ pages: pages.filter(row => !leftForFolderTree(row, new URL(url).searchParams)) });
     const [, id, mark] = pathname.match(/\/pages\/([^/]+)(?:\/(read|unread))?$/) ?? [];
     if (mark && options.method === 'POST') return new Response(null, { status: 204 });
     const page = pages.find(row => row.page_id === id);

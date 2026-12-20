@@ -24,6 +24,11 @@
     "changed": "Os resultados das verificações mudaram. Confira-os novamente.",
     "failure": "Não foi possível atualizar o item de trabalho. Verifique o estado atual e tente novamente.",
     "todoFailure": "Não foi possível atualizar o afazer. Verifique o estado atual e tente novamente.",
+    "alreadyDone": "Já está concluído.",
+    "alreadyDropped": "Já está descartado.",
+    "undoExpired": "Não é mais possível desfazer.",
+    "stale": "O item de trabalho mudou enquanto o Cowork salvava sua alteração. Tente novamente.",
+    "todoStale": "O afazer mudou enquanto o Cowork salvava sua alteração. Tente novamente.",
     "stopFailed": "Não foi possível parar {name}. Abra o agente para tentar novamente.",
     "closedRunning": "{count, plural, one {Fechado, # agente ainda em execução} other {Fechado, # agentes ainda em execução}}",
     "droppedRunning": "{count, plural, one {Descartado, # agente ainda em execução} other {Descartado, # agentes ainda em execução}}",
@@ -607,7 +612,7 @@
       "pick": "Escolha uma nas Configurações do projeto"
     },
     "mode": {
-      "autoNote": "O Automático responde apenas ao que abrir daqui em diante, e só no MindsHub. Com seu próprio login ou sua própria chave, ele ainda espera por você. Ele só inicia o próximo agente se tanto a proposta quanto a linha do tipo de trabalho indicarem um ambiente do MindsHub. Se a linha estiver indisponível, vale a configuração padrão. Para agentes em execução no MindsHub, o modo automático ainda pode aprovar planos, dar o aval ao trabalho e responder a perguntas com uma opção sugerida."
+      "autoNote": "O Automático responde apenas ao que abrir daqui em diante, e só no MindsHub. Com seu próprio login ou sua própria chave, o que chega à caixa de entrada ainda espera por você. Com qualquer login, cada agente do Claude Code que iniciar daqui em diante roda no modo auto do Claude Code, que decide as solicitações que pode. Linear, GitHub e push ainda aguardam você. O Automático só inicia o próximo agente se tanto a proposta quanto a linha do tipo de trabalho indicarem um ambiente do MindsHub. Se a linha estiver indisponível, vale a configuração padrão. Para agentes em execução no MindsHub, o modo automático ainda pode aprovar planos, dar o aval ao trabalho e responder a perguntas com uma opção sugerida."
     },
     "startCard": {
       "kind": "Tipo",

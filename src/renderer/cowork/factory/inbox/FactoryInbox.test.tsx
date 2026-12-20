@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch, submitAnswer } from '../../api';
-import { resetRememberedAskFirstForTests } from '../start/rememberedAskFirst';
 import { ToastProvider } from '../../components/ui/Toast';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -78,11 +77,9 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  /* Unmount before the mocks reset: a component still mounted can start a read,
-     such as the remembered Ask first setting, and a reset authFetch answers it
-     with undefined. */
+  /* Unmount before the mocks reset: a component still mounted can start a
+     read, and a reset authFetch answers it with undefined. */
   cleanup();
-  resetRememberedAskFirstForTests();
   vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
 });
 
@@ -557,7 +554,7 @@ describe('the side bar', () => {
       if (url.endsWith(`/factory/work-items/${workItemUuid(1)}/done`) && init?.method === 'POST') {
         return json({ kind: 'transition', closed: false, dropped: false, needs_confirm: true, results: [],
           open_asks: [{ work_item_id: workItemUuid(1), ask_id: 'signoff', summary: 'Review the parser change.' }], running_agents: [],
-          uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'confirm-1', undo_token: null });
+          uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'confirm-1', undo_token: null, undo_until: null });
       }
       return original(url, init);
     });

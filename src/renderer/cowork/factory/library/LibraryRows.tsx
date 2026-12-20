@@ -1,8 +1,7 @@
 import {
-  useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement, type Ref,
+  memo, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement, type Ref,
 } from 'react';
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
-import type { PageSummary } from './pages';
 
 /* Up to this many rows in the whole Library list, each group draws every row.
    Above it, each group draws its rows in view and OVERSCAN rows past each
@@ -16,13 +15,15 @@ export const ESTIMATED_ROW_PX = 40;
    gives `.factory-library-row--two` a 56px minimum height. */
 export const ESTIMATED_TWO_LINE_ROW_PX = 56;
 
-/* What a row spreads onto its element: the id of the page it shows, its
-   place among the group's rows, and in a windowed list the index and ref
-   that measure it. A windowed list holds only the rows it draws, so the set
-   size and position tell assistive tech where a row stands in the whole
-   group. A full list says the same, so both read alike. */
+/* What a row spreads onto its element: its key among the group's rows, the
+   id of the page it shows when it shows one, its place among the group's
+   rows, and in a windowed list the index and ref that measure it. A windowed
+   list holds only the rows it draws, so the set size and position tell
+   assistive tech where a row stands in the whole group. A full list says the
+   same, so both read alike. */
 export interface RowProps {
-  'data-page-id': string;
+  'data-row-key': string;
+  'data-page-id'?: string;
   'aria-setsize': number;
   'aria-posinset': number;
   'data-index'?: number;
@@ -37,16 +38,22 @@ export interface LibraryRowsHandle {
   reveal: (pageId: string, then: (row: HTMLElement | null) => void) => boolean;
 }
 
-interface LibraryRowsProps extends Omit<ComponentProps<'div'>, 'children' | 'ref'> {
-  pages: readonly PageSummary[];
+interface LibraryRowsProps<T> extends Omit<ComponentProps<'div'>, 'children' | 'ref'> {
+  items: readonly T[];
+  /* Each row's key, unique in the group. A page's row is keyed by the page's
+     id, so a reveal finds it. */
+  keyOf: (item: T) => string;
+  /* The id of the page a row shows, or null for a row that shows none, such
+     as a folder's. */
+  pageIdOf: (item: T) => string | null;
   /* Draws only the rows in view, as the whole list holds more than
      DRAW_EVERY_ROW_UP_TO rows. */
   windowed: boolean;
-  renderRow: (page: PageSummary, row: RowProps) => ReactElement;
+  renderRow: (item: T, row: RowProps) => ReactElement;
   /* A row's height before the list measures it, such as
      ESTIMATED_TWO_LINE_ROW_PX for a row with a second line. A close guess
      keeps the list's height, and so the scroll bar, steady while rows draw. */
-  estimateRowPx: (page: PageSummary) => number;
+  estimateRowPx: (item: T) => number;
   /* The element that scrolls the list. The parent holds it as state, not a
      ref: a parent's ref attaches after this list's first layout effects, so
      only a render can hand the virtualizer an element that mounts with it. */
@@ -54,13 +61,33 @@ interface LibraryRowsProps extends Omit<ComponentProps<'div'>, 'children' | 'ref
   ref?: Ref<LibraryRowsHandle>;
 }
 
+/* One drawn row. A render of the list's own, as a scroll brings, passes the
+   same renderRow, so a row whose item and place didn't change keeps what it
+   drew, and only the rows the scroll brings into reach draw. A render of the
+   list's screen passes a new renderRow, which draws every row again, since
+   any of the screen's state may change a row. */
+interface DrawnRowProps<T> {
+  item: T;
+  row: RowProps;
+  render: (item: T, row: RowProps) => ReactElement;
+}
+function DrawnRowOf<T>({ item, row, render }: DrawnRowProps<T>) {
+  return render(item, row);
+}
+function sameRow(before: RowProps, after: RowProps): boolean {
+  const keys = Object.keys(before) as (keyof RowProps)[];
+  return keys.length === Object.keys(after).length && keys.every(key => before[key] === after[key]);
+}
+const DrawnRow = memo(DrawnRowOf, (before, after) =>
+  before.item === after.item && before.render === after.render && sameRow(before.row, after.row)) as typeof DrawnRowOf;
+
 interface Reveal {
-  pageId: string;
+  key: string;
   then: (row: HTMLElement | null) => void;
 }
 
-function rowIn(box: HTMLElement | null, pageId: string): HTMLElement | null {
-  return box?.querySelector<HTMLElement>(`[data-page-id="${CSS.escape(pageId)}"]`) ?? null;
+function rowIn(box: HTMLElement | null, key: string): HTMLElement | null {
+  return box?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(key)}"]`) ?? null;
 }
 
 /* The rows the list draws wherever it scrolls, in index order, each once:
@@ -105,7 +132,7 @@ function Gap({ height }: { height: number }) {
    the row on each side of it, stay drawn while it scrolls away, and while the
    list grows into windowing, so focus isn't lost with it, until focus moves
    to another part of the scroll element. */
-export function LibraryRows({ pages, windowed, renderRow, estimateRowPx, scroller, ref, ...list }: LibraryRowsProps) {
+export function LibraryRows<T>({ items, keyOf, pageIdOf, windowed, renderRow, estimateRowPx, scroller, ref, ...list }: LibraryRowsProps<T>) {
   const box = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   /* Where the list starts in the scroll element's content, under the
@@ -113,19 +140,24 @@ export function LibraryRows({ pages, windowed, renderRow, estimateRowPx, scrolle
   const [scrollMargin, setScrollMargin] = useState(0);
   /* Whether the group lies near enough to the view to draw the rows in view. */
   const [inReach, setInReach] = useState(true);
-  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const [revealing, setRevealing] = useState<Reveal | null>(null);
-  const indexOf = useMemo(() => new Map(pages.map((page, index) => [page.page_id, index])), [pages]);
-  const kept = keptRows(pages.length, focusedId === null ? undefined : indexOf.get(focusedId),
-    revealing ? indexOf.get(revealing.pageId) : undefined);
-  const getItemKey = useCallback((index: number) => pages[index].page_id, [pages]);
-  const estimateSize = useCallback((index: number) => estimateRowPx(pages[index]), [pages, estimateRowPx]);
+  const indexOf = useMemo(() => new Map(items.map((item, index) => [keyOf(item), index])), [items, keyOf]);
+  /* The key of each page's row, by the page's id. */
+  const pageKeys = useMemo(() => new Map(items.flatMap(item => {
+    const pageId = pageIdOf(item);
+    return pageId === null ? [] : [[pageId, keyOf(item)] as const];
+  })), [items, keyOf, pageIdOf]);
+  const kept = keptRows(items.length, focusedKey === null ? undefined : indexOf.get(focusedKey),
+    revealing ? indexOf.get(revealing.key) : undefined);
+  const getItemKey = useCallback((index: number) => keyOf(items[index]), [items, keyOf]);
+  const estimateSize = useCallback((index: number) => estimateRowPx(items[index]), [items, estimateRowPx]);
   /* The compiler skips this component, as the virtualizer needs: the instance
      keeps state that memoized reads of it would hide. Rows read nothing from it
      but their measuring ref. */
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer<HTMLElement, HTMLElement>({
-    count: pages.length,
+    count: items.length,
     enabled: windowed,
     getScrollElement: () => scroller,
     /* The virtualizer scrolls its element to this offset when it takes it,
@@ -153,11 +185,11 @@ export function LibraryRows({ pages, windowed, renderRow, estimateRowPx, scrolle
      that appears above the list renders the list too. */
   useLayoutEffect(() => {
     const element = listRef.current;
-    if (!windowed || !scroller || !element || !pages.length) return;
+    if (!windowed || !scroller || !element || !items.length) return;
     const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop + scroller.scrollTop;
     const margin = Math.round(top);
     if (margin !== scrollMargin) setScrollMargin(margin);
-  }, [windowed, scroller, pages.length, scrollMargin, drawn]);
+  }, [windowed, scroller, items.length, scrollMargin, drawn]);
   /* The virtualizer keeps a group that lies wholly above the view at its own
      end, so without this the group would draw its last screenful of rows, and
      a group below the view its first rows. It renders again only when its
@@ -175,16 +207,17 @@ export function LibraryRows({ pages, windowed, renderRow, estimateRowPx, scrolle
 
   useImperativeHandle(ref, () => ({
     reveal(pageId, then) {
-      if (!indexOf.has(pageId)) return false;
-      const row = rowIn(box.current, pageId);
+      const key = pageKeys.get(pageId);
+      if (key === undefined) return false;
+      const row = rowIn(box.current, key);
       if (row) then(row);
-      else setRevealing({ pageId, then });
+      else setRevealing({ key, then });
       return true;
     },
-  }), [indexOf]);
+  }), [pageKeys]);
   useLayoutEffect(() => {
     if (!revealing) return;
-    const row = rowIn(box.current, revealing.pageId);
+    const row = rowIn(box.current, revealing.key);
     /* A list whose scroll element had no size when it rendered draws its
        first rows one render later, once the virtualizer measures the element
        in a layout effect. A reveal asked before that render waits for it. */
@@ -193,21 +226,26 @@ export function LibraryRows({ pages, windowed, renderRow, estimateRowPx, scrolle
     revealing.then(row);
   }, [revealing, drawn, virtualizer]);
 
+  /* The props a row spreads: its key, its page's id when it shows a page,
+     and its place among the group's rows. */
+  const rowProps = (item: T, index: number): RowProps => {
+    const pageId = pageIdOf(item);
+    return {
+      'data-row-key': keyOf(item), ...pageId !== null && { 'data-page-id': pageId },
+      'aria-setsize': items.length, 'aria-posinset': index + 1,
+    };
+  };
   let rows: ReactElement[];
   if (!windowed) {
-    rows = pages.map((page, index) => renderRow(page, {
-      'data-page-id': page.page_id, 'aria-setsize': pages.length, 'aria-posinset': index + 1,
-    }));
+    rows = items.map((item, index) => <DrawnRow key={keyOf(item)} item={item} row={rowProps(item, index)} render={renderRow} />);
   } else {
     rows = [];
     let end = scrollMargin;
     for (const item of drawn) {
       if (item.start > end) rows.push(<Gap key={'gap:' + item.key} height={item.start - end} />);
-      const page = pages[item.index];
-      rows.push(renderRow(page, {
-        'data-page-id': page.page_id, 'aria-setsize': pages.length, 'aria-posinset': item.index + 1,
-        'data-index': item.index, ref: virtualizer.measureElement,
-      }));
+      const shown = items[item.index];
+      rows.push(<DrawnRow key={item.key as string} item={shown} render={renderRow}
+        row={{ ...rowProps(shown, item.index), 'data-index': item.index, ref: virtualizer.measureElement }} />);
       end = item.end;
     }
     const listEnd = scrollMargin + virtualizer.getTotalSize();
@@ -219,11 +257,11 @@ export function LibraryRows({ pages, windowed, renderRow, estimateRowPx, scrolle
      go. Focus that leaves for a menu or a dialog the row opened, which draw
      outside the scroll element, keeps it, so focus can come back to it. */
   return <div ref={box} onFocus={event => {
-    const id = event.target.closest<HTMLElement>('[data-page-id]')?.dataset.pageId;
-    if (id && id !== focusedId) setFocusedId(id);
+    const key = event.target.closest<HTMLElement>('[data-row-key]')?.dataset.rowKey;
+    if (key && key !== focusedKey) setFocusedKey(key);
   }} onBlur={event => {
     const next = event.relatedTarget;
-    if (focusedId !== null && next instanceof Node && scroller?.contains(next) && !box.current?.contains(next)) setFocusedId(null);
+    if (focusedKey !== null && next instanceof Node && scroller?.contains(next) && !box.current?.contains(next)) setFocusedKey(null);
   }}>
     <div ref={listRef} role="list" {...list}>{rows}</div>
   </div>;

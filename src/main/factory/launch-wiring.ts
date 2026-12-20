@@ -68,7 +68,6 @@ import {
 } from '../server-process';
 import { createFactoryBranch, parseBranchTarget } from './branch';
 import { ChatDraftStore, dropStoreChatDrafts } from './chat-drafts';
-import { findClaudeOnPath, readClaudeVersion } from './claude-cli';
 import { readCodexCheckoutTrust, readCodexLaunchConfig } from './codex-config';
 import { writeCodexRules } from './codex-rules';
 import { readCodexHookTrust } from './codex-hook-trust';
@@ -159,53 +158,6 @@ export function mainCheckoutRoot(workingFolder: string, env: Readonly<Record<str
   });
 }
 
-/* The tab's Claude Code version, for the ask's reading: the last Claude Code
-   preflight's (launch-checks.ts), else one read on the tab environment's
-   PATH, kept until the next Claude Code preflight. A window focus re-reads
-   the ask, so it never waits on `claude --version` more than once. */
-export interface ClaudeVersionCache {
-  remember(version: string | null): void;
-  get(env: Readonly<Record<string, string>>): Promise<string | null>;
-}
-
-export function createClaudeVersionCache(read: (env: Readonly<Record<string, string>>) => Promise<string | null>): ClaudeVersionCache {
-  let known: { readonly version: string | null } | null = null;
-  let pending: Promise<string | null> | null = null;
-  return {
-    remember(version) {
-      known = { version };
-      pending = null;
-    },
-    get(env) {
-      if (known) return Promise.resolve(known.version);
-      pending ??= read(env).catch(() => null).then((version) => {
-        known ??= { version };
-        return known.version;
-      });
-      return pending;
-    },
-  };
-}
-
-/* Keeps a preflight's version as Claude Code's only when the preflight read
-   `claude`: a Codex preflight's harnessVersion is the Codex CLI's, which the
-   ask's reading would take for Claude Code's. */
-export function rememberPreflight(
-  cache: Pick<ClaudeVersionCache, 'remember'>, harness: HostedHarness, result: LaunchPreflight,
-): LaunchPreflight {
-  if (harness === 'claude_code') cache.remember(result.harnessVersion);
-  return result;
-}
-
-async function readTabClaudeVersion(env: Readonly<Record<string, string>>): Promise<string | null> {
-  const claudePath = findClaudeOnPath(env);
-  if (!claudePath) return null;
-  const read = await readClaudeVersion(claudePath, env);
-  return read.ok ? read.version : null;
-}
-
-const claudeVersions = createClaudeVersionCache(readTabClaudeVersion);
-
 /* The next-agent ask's read of the user's own permission setting, from the
    settings files and the tab environment a launch reads
    (permission-reading.ts), or null where hosted agents don't run. The answer
@@ -228,10 +180,7 @@ async function askPermissionSources(hosted: boolean) {
       return null;
     }
   }
-  return {
-    env, homeDir: homedir(), managedDir: managedSettingsDir(), mainCheckoutRoot, readGitBlob,
-    claudeVersion: (tabEnv: Readonly<Record<string, string>>) => claudeVersions.get(tabEnv),
-  };
+  return { env, homeDir: homedir(), managedDir: managedSettingsDir(), mainCheckoutRoot, readGitBlob };
 }
 
 /* The answer a pty host gives a terminal tab's close check. */
@@ -491,7 +440,7 @@ function preflight(
       if (app.isPackaged && !factoryRunEnabled()) return;
       reinstallHookShim(home, app.isPackaged ? PACKAGED_HOOK_SWITCH : undefined);
     },
-  }, harness, context, shellRead).then((result) => rememberPreflight(claudeVersions, harness, result));
+  }, harness, context, shellRead);
 }
 
 /* The launcher's events, sent to the main window while its document belongs

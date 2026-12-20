@@ -398,10 +398,15 @@ export function canMoveWorkItem(item: Pick<WorkItem, 'state' | 'item_type'>, act
   return item.item_type === 'work_item' && (item.state === 'in_progress' || (action === 'drop' && item.state === 'draft'));
 }
 
+/* The states of a work item or to-do that is still open, which a Drop
+   keeps as dropped_from for its Reopen to give back. */
+export const OPEN_WORK_ITEM_STATES = ['draft', 'in_progress'] as const satisfies readonly NonNullable<WorkItem['dropped_from']>[];
+export type OpenWorkItemState = (typeof OPEN_WORK_ITEM_STATES)[number];
+
 /* A work item or to-do that is still open: a Draft or in progress, not
    done, dropped or combined. */
-export function isOpenWorkItem(item: Pick<WorkItem, 'state'>): boolean {
-  return item.state === 'draft' || item.state === 'in_progress';
+export function isOpenWorkItem<T extends Pick<WorkItem, 'state'>>(item: T): item is T & { state: OpenWorkItemState } {
+  return isOneOf(OPEN_WORK_ITEM_STATES, item.state);
 }
 
 /* Remind me later takes an open work item or to-do. A done, dropped or
@@ -427,9 +432,42 @@ export function runningAgents(entry: Pick<InboxEntry, 'item' | 'agents'>): Inbox
     (agent.work_item_id === null || agent.work_item_id === entry.item.id) && agent.state !== null && !INACTIVE_SESSION_STATES.has(agent.state));
 }
 
-export function retainedAgents(entry: Pick<InboxEntry, 'item' | 'agents'>): InboxAgent[] {
+function retainedAgents(entry: Pick<InboxEntry, 'item' | 'agents'>): InboxAgent[] {
   if (entry.item.state !== 'done' && entry.item.state !== 'dropped') return [];
   return runningAgents(entry);
+}
+
+/* The lines an agent's row reads while the wrap-up its Stop asked for has
+   not ended the launch: the wrap-up waits on an ask, a usage limit, the
+   user's unsent text or a wait outside its turn, it was typed but never
+   sent, or it ended before the note. The launch still runs. */
+const STOP_NOT_TAKEN: ReadonlySet<LineCode> = new Set([
+  'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_waits_draft', 'stop_wrap_up_waits_outside',
+  'stop_wrap_up_typed_not_sent', 'stop_wrap_up_unfinished',
+]);
+
+/* The Stops in `stopping` (stopKey) that still keep their launch from
+   holding a closed work item under In progress, read from `snapshot`, the
+   store's own rows. A Stop no longer holds once its launch's row reads a
+   line that says the wrap-up didn't end it (STOP_NOT_TAKEN), or once its
+   work item is open again with no move of the window's over it (`moving`,
+   by work item id). A move that shows the item open, as a Reopen's or an
+   Undo's does from the click, keeps the Stop until the snapshot carries
+   it: when the request fails, the item goes back to its closed state, and
+   the Stop still keeps it out of In progress. Returns `stopping` itself
+   when every Stop holds. */
+export function heldStops(snapshot: InboxSnapshot, stopping: ReadonlySet<string>, moving: ReadonlyMap<string, unknown>): ReadonlySet<string> {
+  if (!stopping.size) return stopping;
+  const gone = new Set(snapshot.sessions.flatMap(agent => {
+    const key = stopKey(agent.session_id, agent.launch_seq);
+    if (!stopping.has(key)) return [];
+    const notTaken = agent.line_code !== null && STOP_NOT_TAKEN.has(agent.line_code);
+    /* The launch runs on a work item that is open again (runningAgents names it there). */
+    const reopened = snapshot.work_items.some(item => isOpenWorkItem(item) && !moving.has(item.id) &&
+      runningAgents({ item, agents: [agent] }).length > 0);
+    return notTaken || reopened ? [key] : [];
+  }));
+  return gone.size ? new Set([...stopping].filter(key => !gone.has(key))) : stopping;
 }
 
 /* The Start again a stopped Codex tab's row offers when desktop main holds
@@ -498,7 +536,7 @@ function workItem(value: unknown): InboxWorkItem {
     optionalText(row[key]);
   }
   if (row.pending_close != null) oneOf(['merge', 'cleanup'], row.pending_close);
-  if (row.dropped_from != null) oneOf(['draft', 'in_progress'], row.dropped_from);
+  if (row.dropped_from != null) oneOf(OPEN_WORK_ITEM_STATES, row.dropped_from);
   texts(row.session_ids);
   texts(row.combined_from);
   for (const source of list(row.sources)) stringFields(record(source), ['ref', 'url']);

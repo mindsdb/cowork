@@ -110,7 +110,7 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
         projectName={projectName} storeKey={storeKey} onOpenMemories={onOpenMemories} onBack={back}
         visible={visible && keysActive} connected={serverOnline && !load.stale && !load.failed} />;
     case 'agents':
-      return <FactoryAgentsView load={scopeLoad(load, projectScope)} storeKey={storeKey} serverOnline={serverOnline} projectName={projectName} onOpenAgent={onAgent}
+      return <FactoryAgentsView load={scopeLoad(load, projectScope)} pendingMoves={inbox.pendingMoves} storeKey={storeKey} serverOnline={serverOnline} projectName={projectName} onOpenAgent={onAgent}
         onOpenPage={onPage} onOpenArtifact={onOpenArtifact} onOpenWorkItem={onItem} models={models} onOpenCoordinator={onCoordinator} canOpenCoordinator={canOpenCoordinator} revealAgent={context.active && keysActive ? route.revealAgent : undefined}
         harnessFilter={route.harnessFilter} />;
     case 'coordinator':

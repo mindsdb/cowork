@@ -1,8 +1,11 @@
 /*
- * The next-agent ask's permission line: the user's own permission setting for
- * the agent's harness, the setting Cowork recommends for the agent, and the
- * lines Copy setting puts on the clipboard to make that recommendation the
- * user's default. Desktop main reads the setting at each call
+ * The next-agent ask's permission line. A Claude Code agent's line names the
+ * mode its work item's Mode starts it in (claudeStartsInAutoMode), and a
+ * settings file Claude Code would skip keeps its Start off
+ * (settingsStopStart). A Codex agent's line shows the user's own setting,
+ * the setting Cowork recommends for the agent, and the lines Copy setting
+ * puts on the clipboard to make that recommendation the user's default.
+ * Desktop main reads the files at each call
  * (src/main/factory/permission-reading.ts), and the window maps
  * classifyPermission()'s answer to text. Cowork never writes the user's
  * files, and nothing here reads or writes one.
@@ -13,7 +16,7 @@
 
 import { stringify as stringifyToml } from 'smol-toml';
 import { isOlderVersion } from './factory-cli';
-import { PERMISSION_MODE_FLAGS, type FlowAgent, type PermissionModeFlag } from './factory-contract';
+import { isOneOf, PERMISSION_MODE_FLAGS, type FlowAgent, type PermissionModeFlag, type WorkItemMode } from './factory-contract';
 
 export const PERMISSION_HARNESSES = ['claude_code', 'codex_tab'] as const;
 export type PermissionHarness = (typeof PERMISSION_HARNESSES)[number];
@@ -26,8 +29,8 @@ export type PermissionHarness = (typeof PERMISSION_HARNESSES)[number];
    worktree is made at, as the sidecar names it on the ask: main then reads
    the shared .claude/settings.json at that ref in the checkout's repository,
    since that is the file the worktree will hold, and a ref it can't read
-   there leaves that file unread (`sharedSettingsUnread`). null or absent
-   where the agent works in the folder as it is. */
+   there leaves that file unread, which stops nothing. null or absent where
+   the agent works in the folder as it is. */
 export interface PermissionReadRequest {
   readonly harness: PermissionHarness;
   /** Together, these select the Cowork-owned Claude config for this Project. */
@@ -87,7 +90,7 @@ export interface ClaudeModeNotApplied {
    The launch reads the same files, or the worktree's copy of the shared
    file at the base ref, and stops on each of them, so Start fails until the
    file is fixed. Git's failure to read the shared file at the base ref is
-   none of these: the reading says it apart (`sharedSettingsUnread`). */
+   none of these, since the launch reads the worktree's own copy. */
 export type ClaudeSettingsProblem = 'not_json' | 'bad_shape' | 'unreadable';
 
 export interface ClaudeUnreadableSettings {
@@ -96,42 +99,23 @@ export interface ClaudeUnreadableSettings {
   readonly problem: ClaudeSettingsProblem;
 }
 
+/* What a Claude Code agent's line and its Start read from the settings
+   files. The go's --permission-mode, which the work item's Mode sets,
+   outranks the defaultMode of the user's own files, so the reading holds no
+   mode. */
 export interface ClaudePermissionReading {
   readonly harness: 'claude_code';
-  /* The mode Claude Code starts in, or null for its built-in auto mode. With
-     no file that sets a mode it applies, this is `default` when a settings
-     file sets disableAutoMode to "disable" or when Claude Code is older than
-     CLAUDE_CODE_AUTO_BUILTIN_VERSION, as the built-in mode is then default. */
-  readonly defaultMode: ClaudePermissionMode | null;
-  /* The file the mode comes from, or 'builtin' when none of the user's files
-     sets one that Claude Code applies. */
-  readonly source: ClaudeOwnScope | 'builtin';
-  /* True when no file sets a mode Claude Code applies, but a local or project
-     bypassPermissions that it refuses makes it start in `default`. `source`
-     then names that file, which doesn't set `default` itself. */
-  readonly refusedBypassFallback: boolean;
-  /* The highest-precedence auto or bypassPermissions default in a local or
-     project file, which Claude Code skips; null when there is none. */
-  readonly notApplied: ClaudeModeNotApplied | null;
   /* The highest-precedence own file that is there but reads as unknown, and
-     why; null when all three read. */
+     why; null when all three read. A shared .claude/settings.json at the
+     base ref that Git can't read is none of them: the launcher reads the
+     worktree's own copy, so Start goes on. */
   readonly unreadable: ClaudeUnreadableSettings | null;
-  /* True when the shared .claude/settings.json at the base ref went unread:
-     the ref isn't a Git ref name or names no commit, or git failed or timed
-     out. The mode then leaves that file out, so the folder's settings are
-     unknown. The launcher reads the worktree's own copy, so Start goes on. */
-  readonly sharedSettingsUnread: boolean;
-  /* Whether the user's settings file has rules in its "allow" list, or may
-     have them, as when it couldn't be read. Copy setting then gives its Git
-     rules to add to that list, and otherwise the whole list. */
-  readonly userAllowRules: boolean;
-  /* Claude Code's version on the tab's PATH, such as "2.1.337", or null when
-     it couldn't be read. */
-  readonly claudeVersion: string | null;
-  /* The user's settings file, which Copy setting names:
-     $CLAUDE_CONFIG_DIR/settings.json when the login shell sets
-     CLAUDE_CONFIG_DIR, else ~/.claude/settings.json. Absolute. */
-  readonly settingsFile: string;
+  /* Whether any settings file, managed settings included, sets
+     disableAutoMode to "disable", so an agent the go starts with
+     --permission-mode auto starts in `default` (claudeStartsInAutoMode). */
+  readonly autoModeDisabled: boolean;
+  /* Whether the login shell sets CLAUDE_CONFIG_DIR, so the user's settings
+     file is $CLAUDE_CONFIG_DIR/settings.json, not ~/.claude/settings.json. */
   readonly configDirFromEnv: boolean;
 }
 
@@ -197,6 +181,58 @@ export interface ScopedDefaultMode<S extends ClaudeSettingsScope = ClaudeSetting
   readonly defaultMode: ClaudePermissionMode | null;
 }
 
+/* A full Claude model id names its family and then its version, as in
+   claude-opus-5-5. It may end in an 8-digit date, as in
+   claude-sonnet-4-5-20250929, or a context window, as in
+   claude-opus-5-5[1m]. Mirrors _MODEL_VERSION in cowork-server's
+   cowork/factory/contract.py. */
+const CLAUDE_MODEL_VERSION = /^claude-(?<family>opus|sonnet|haiku|fable)-(?<major>[0-9]+)(?<rest>(?:[-.][0-9]+)*)(?:\[[a-z0-9]+\])?$/;
+/* An older full Claude model id names its version and then its family, as
+   in claude-3-7-sonnet-20250219. Mirrors _OLDER_MODEL_VERSION in
+   cowork-server's cowork/factory/contract.py. */
+const CLAUDE_OLDER_MODEL_VERSION = /^claude-(?<major>[0-9]+)(?<rest>(?:-[0-9]+)?)-(?<family>opus|sonnet|haiku|fable)(?:-[0-9]{8})?$/;
+/* How many digits the date at the end of a dated model id has. A number of
+   that length after the major version is the date, not a minor version. */
+const MODEL_DATE_DIGITS = 8;
+
+/* The Claude families a full model id names. */
+const CLAUDE_MODEL_FAMILIES = ['opus', 'sonnet', 'haiku', 'fable'] as const;
+
+/* The oldest version of each Claude family that Claude Code runs auto mode
+   on, as (major, minor): Opus 4.6, Sonnet 4.6 and Haiku 5.5, and every
+   Fable model (code.claude.com/docs/en/permission-modes). Mirrors
+   CLAUDE_AUTO_MODE_MINIMUM in cowork-server's cowork/factory/contract.py. */
+export const CLAUDE_AUTO_MODE_MINIMUM = {
+  opus: [4, 6], sonnet: [4, 6], haiku: [5, 5], fable: [0, 0],
+} as const satisfies Record<(typeof CLAUDE_MODEL_FAMILIES)[number], readonly [major: number, minor: number]>;
+
+/* Whether a launch on `model` can't run auto mode: a full id older than its
+   family's minimum (CLAUDE_AUTO_MODE_MINIMUM), such as claude-opus-4-5 or
+   claude-3-7-sonnet-20250219. The minor version is the first number after
+   the major one, and 0 when there is none or that number is the id's date.
+   No model, an alias such as `sonnet`, and an id neither form reads, such
+   as a provider's own id, count as running it: the first two get Claude
+   Code's current model. Mirrors lacks_auto_mode in cowork-server's
+   cowork/factory/contract.py. */
+export function claudeLacksAutoMode(model: string | null | undefined): boolean {
+  const groups = (CLAUDE_MODEL_VERSION.exec(model ?? '') ?? CLAUDE_OLDER_MODEL_VERSION.exec(model ?? ''))?.groups;
+  if (groups === undefined || !isOneOf(CLAUDE_MODEL_FAMILIES, groups.family)) return false;
+  /* The rest starts with its separator, so the first item of the split is empty. */
+  const numbers = groups.rest.split(/[-.]/).slice(1);
+  const minor = numbers.length > 0 && numbers[0].length !== MODEL_DATE_DIGITS ? Number(numbers[0]) : 0;
+  const [minimumMajor, minimumMinor] = CLAUDE_AUTO_MODE_MINIMUM[groups.family];
+  const major = Number(groups.major);
+  return major < minimumMajor || (major === minimumMajor && minor < minimumMinor);
+}
+
+/* Whether a Claude Code agent of a work item in `mode` starts in auto mode.
+   The go passes --permission-mode auto for Auto on a model that runs it
+   (first_start.claude_permission in cowork-server), and a settings file that
+   turns auto mode off starts the agent in `default`, as Manual starts it. */
+export function claudeStartsInAutoMode(mode: WorkItemMode, model: string | null | undefined, reading: ClaudePermissionReading): boolean {
+  return mode === 'auto' && !claudeLacksAutoMode(model) && !reading.autoModeDisabled;
+}
+
 /* What decides the mode besides the files' own defaultMode values. */
 export interface ClaudeModeContext {
   /* Claude Code's version, or null when it couldn't be read. */
@@ -231,8 +267,8 @@ function refusedFromRepository(mode: ClaudePermissionMode, version: string | nul
    With disableAutoMode set to "disable" in any file, an applied auto and the
    built-in mode are `default`. Files of one scope come in their own order,
    the first winning: the root's local file before the starting folder's.
-   The ask passes the user's own three scopes; the launcher passes managed
-   settings too, so the agent's shown mode follows the same rule. */
+   The launcher passes every scope, managed settings included, for the mode
+   an agent it starts with no --permission-mode shows. */
 export function effectiveClaudeMode<S extends ClaudeSettingsScope>(
   files: readonly ScopedDefaultMode<S>[],
   context: ClaudeModeContext,
@@ -279,36 +315,6 @@ const GIT_COMMANDS: readonly (readonly string[])[] = [
   ['git', 'checkout', '-b'],
   ['git', 'merge'],
 ];
-
-export type ClaudeRecommendedMode = 'plan' | 'default' | 'acceptEdits';
-
-export interface ClaudeRecommendation {
-  readonly harness: 'claude_code';
-  readonly start: ClaudeRecommendedMode;
-  /* The mode the user's go on the agent's plan moves it to, or null for an
-     agent that keeps its starting mode. An agent that writes no code goes on
-     in `default`. A writer goes on in `acceptEdits` only when it started
-     there with "Ask in the Inbox for this agent" off, and in `default` from
-     any other mode, auto and dontAsk included (go_mode in cowork-server's
-     cowork/factory/claude_permission_asks.py). The recommended start is
-     plan, so the go leaves the agent in `default` either way. */
-  readonly afterPlanGo: ClaudeRecommendedMode | null;
-}
-
-const CLAUDE_RECOMMENDATIONS = {
-  start_work: { start: 'plan', afterPlanGo: 'default' },
-  answer: { start: 'plan', afterPlanGo: 'default' },
-  pr_review: { start: 'default', afterPlanGo: null },
-  coordinator: { start: 'default', afterPlanGo: null },
-  build: { start: 'plan', afterPlanGo: 'default' },
-  debug: { start: 'plan', afterPlanGo: 'default' },
-  review: { start: 'plan', afterPlanGo: 'default' },
-  build_part: { start: 'acceptEdits', afterPlanGo: null },
-} as const satisfies Record<PermissionAgent, Omit<ClaudeRecommendation, 'harness'>>;
-
-export function claudeRecommendation(agent: PermissionAgent): ClaudeRecommendation {
-  return { harness: 'claude_code', ...CLAUDE_RECOMMENDATIONS[agent] };
-}
 
 export type CodexSandboxMode = 'read-only' | 'workspace-write';
 /* default_permissions' built-in profiles for those sandboxes. */
@@ -430,35 +436,14 @@ export function codexManagedSandbox(setting: CodexSetting, reading: CodexPermiss
   return codexSandboxUnderManaged(sandboxMode, setting.sandboxMode) === setting.sandboxMode ? null : { kind: 'read_only', sandboxMode };
 }
 
-export type PermissionRecommendation = ClaudeRecommendation | CodexRecommendation;
-
-export function permissionRecommendation(agent: PermissionAgent, reading: ClaudePermissionReading): ClaudeRecommendation;
-export function permissionRecommendation(agent: PermissionAgent, reading: CodexPermissionReading): CodexRecommendation | null;
-export function permissionRecommendation(agent: PermissionAgent, reading: PermissionReading): PermissionRecommendation | null;
-export function permissionRecommendation(agent: PermissionAgent, reading: PermissionReading): PermissionRecommendation | null {
-  return reading.harness === 'claude_code' ? claudeRecommendation(agent) : codexRecommendation(agent, reading);
-}
-
 /* The config.toml keys a Codex copy sets. */
 export type CodexConfigKey = 'approval_policy' | 'sandbox_mode' | 'default_permissions';
 
-/* What Copy setting puts on the clipboard, the absolute path of the file it
-   sets, and how the user applies it. Each kind has its own text in the
-   window, which says what to change, so a paste done as the text says keeps
-   the file valid JSON and keeps the user's own rules. */
+/* What Copy setting puts on the clipboard for a Codex agent, the absolute
+   path of the file it sets, and how the user applies it. Each kind has its
+   own text in the window, which says what to change. A Claude Code agent's
+   card offers no copy, since its work item's Mode sets its mode. */
 export type PermissionCopy =
-  /* A Claude Code command that writes permissions.defaultMode into `file`
-     itself: run it in Claude Code. */
-  | { readonly kind: 'claude_command'; readonly text: string; readonly file: string }
-  /* A JSON string, the mode: set "defaultMode" in the "permissions" object
-     of `file` to it, in place of any value there. */
-  | { readonly kind: 'claude_mode'; readonly text: string; readonly file: string }
-  /* Allow rules as JSON strings, each followed by a comma: add them at the
-     start of the "allow" list in that object, before the user's own rules. */
-  | { readonly kind: 'claude_allow_rules'; readonly text: string; readonly file: string }
-  /* A JSON list of allow rules, for a file whose "allow" list holds none:
-     set "allow" in that object to it. */
-  | { readonly kind: 'claude_allow_list'; readonly text: string; readonly file: string }
   /* config.toml lines for a file that sets none of their keys: paste them at
      the top, above any table. */
   | { readonly kind: 'codex_top'; readonly text: string; readonly file: string }
@@ -467,48 +452,6 @@ export type PermissionCopy =
   | { readonly kind: 'codex_replace'; readonly text: string; readonly file: string; readonly keys: readonly CodexConfigKey[] }
   /* rules/default.rules lines: add them to the file. */
   | { readonly kind: 'codex_rules'; readonly text: string; readonly file: string };
-
-/* The /config key that sets Claude Code's default permission mode. In
-   Claude Code 2.1.336's and 2.1.337's bundles, /config's permissionMode
-   setting writes {permissions: {defaultMode}} to the userSettings source
-   (the user's settings.json in the config folder) through
-   updateSettingsForSource, and its options are default, plan, acceptEdits,
-   auto and dontAsk. */
-export const CLAUDE_CONFIG_MODE_KEY = 'permissionMode';
-/* The oldest Claude Code whose bundle was checked for that. An older or
-   unread version gets no command copy. */
-export const CLAUDE_CODE_CONFIG_MODE_VERSION = '2.1.336';
-
-function claudeAllowRule(command: readonly string[]): string {
-  return `Bash(${command.join(' ')}:*)`;
-}
-
-/* The agent's starting recommendation as the value of "defaultMode" in the
-   "permissions" object of the user's settings file. */
-export function claudeModeCopy(agent: PermissionAgent, reading: ClaudePermissionReading): PermissionCopy {
-  return { kind: 'claude_mode', text: JSON.stringify(claudeRecommendation(agent).start), file: reading.settingsFile };
-}
-
-/* The Git commands allowed for an agent that commits, for the "allow" list
-   of that "permissions" object: rules to put at the start of the user's own
-   list, or the whole list where the file has no rules there. null for any
-   other agent. */
-export function claudeAllowCopy(agent: PermissionAgent, reading: ClaudePermissionReading): PermissionCopy | null {
-  if (!writesGit(agent)) return null;
-  const rules = GIT_COMMANDS.map(claudeAllowRule);
-  if (reading.userAllowRules) {
-    return { kind: 'claude_allow_rules', text: rules.map((rule) => `${JSON.stringify(rule)},`).join('\n'), file: reading.settingsFile };
-  }
-  return { kind: 'claude_allow_list', text: JSON.stringify(rules, null, 2), file: reading.settingsFile };
-}
-
-/* The one-line Claude Code command that sets only the agent's starting
-   recommendation as the default mode, in the same settings.json, or null
-   when the reading's Claude Code isn't known to take it. */
-export function claudeConfigCommandCopy(agent: PermissionAgent, reading: ClaudePermissionReading): PermissionCopy | null {
-  if (reading.claudeVersion === null || isOlderVersion(reading.claudeVersion, CLAUDE_CODE_CONFIG_MODE_VERSION)) return null;
-  return { kind: 'claude_command', text: `/config ${CLAUDE_CONFIG_MODE_KEY}=${claudeRecommendation(agent).start}`, file: reading.settingsFile };
-}
 
 /* The config.toml lines for the agent's starting recommendation, or null
    when the ask shows none: in place of the top-level keys the user's file
@@ -541,38 +484,12 @@ function present(copy: PermissionCopy | null): copy is PermissionCopy {
   return copy !== null;
 }
 
-/* Every copy the ask offers for the agent, in the order it shows them: for
-   Claude Code the /config command first where the version takes it, then
-   the mode and the Git rules for the settings file; for Codex the
+/* Every copy a Codex agent's ask offers, in the order it shows them: the
    config.toml lines, then the rules, and none on a config.toml it couldn't
    read. */
-export function permissionCopies(agent: PermissionAgent, reading: PermissionReading): readonly PermissionCopy[] {
-  if (reading.harness === 'claude_code') {
-    return [claudeConfigCommandCopy(agent, reading), claudeModeCopy(agent, reading), claudeAllowCopy(agent, reading)].filter(present);
-  }
+export function permissionCopies(agent: PermissionAgent, reading: CodexPermissionReading): readonly PermissionCopy[] {
   return [codexConfigCopy(agent, reading), codexRulesCopy(agent, reading)].filter(present);
 }
-
-/* What the line says about the user's Claude Code setting. A warning is
-   never hidden: bypassPermissions and dontAsk from a file that was read come
-   before unknown. */
-export type ClaudeSettingKind =
-  /* bypassPermissions: the warning that the agent runs without Claude Code's asks. */
-  | { readonly kind: 'skips_asks' }
-  /* dontAsk: the warning that Claude Code denies whatever would ask. */
-  | { readonly kind: 'dont_ask' }
-  /* One of the user's files reads as unknown; the classification's
-     `unreadable` names which and why. */
-  | { readonly kind: 'unknown' }
-  /* auto: a note, not a warning. A classifier decides instead of asking. */
-  | { readonly kind: 'auto' }
-  /* No file sets a mode Claude Code applies, and its built-in mode is auto:
-     the built-in text, with the auto note beside it. */
-  | { readonly kind: 'builtin' }
-  /* Any other mode, shown as set, `default` included when it comes from
-     disableAutoMode, an older Claude Code's built-in mode or a refused
-     bypassPermissions. */
-  | { readonly kind: 'mode'; readonly mode: ClaudePermissionMode };
 
 /* What the line says about the user's Codex setting. */
 export type CodexSettingKind =
@@ -598,39 +515,13 @@ export type CodexSettingKind =
   /* Anything else, shown as set. */
   | { readonly kind: 'setting' };
 
-export interface ClaudePermissionClassification {
-  readonly harness: 'claude_code';
-  readonly setting: ClaudeSettingKind;
-  /* The default Claude Code doesn't apply, which can sit beside any mode. */
-  readonly notApplied: ClaudeModeNotApplied | null;
-  /* The own file that reads as unknown, also beside a warning: Start stops
-     until it is fixed. */
-  readonly unreadable: ClaudeUnreadableSettings | null;
-  /* The repository file whose own defaultMode applies over the user's file,
-     so a paste into the user's file doesn't change this repository's mode;
-     null when the mode comes from the user's file, the built-in default or
-     a refused bypassPermissions. */
-  readonly outranksUserFile: 'local' | 'project' | null;
-}
-
+/* The Codex line's verdict. */
 export interface CodexPermissionClassification {
   readonly harness: 'codex_tab';
   readonly setting: CodexSettingKind;
   /* approval_policy = "untrusted", which Codex no longer supports: the
      notice shows beside any warning, and the ask recommends nothing. */
   readonly retiredPolicy: boolean;
-}
-
-/* The line's verdict, one shape per harness. */
-export type PermissionClassification = ClaudePermissionClassification | CodexPermissionClassification;
-
-function claudeSettingKind(reading: ClaudePermissionReading): ClaudeSettingKind {
-  if (reading.defaultMode === 'bypassPermissions') return { kind: 'skips_asks' };
-  if (reading.defaultMode === 'dontAsk') return { kind: 'dont_ask' };
-  if (reading.unreadable !== null) return { kind: 'unknown' };
-  if (reading.defaultMode === null) return { kind: 'builtin' };
-  if (reading.defaultMode === 'auto') return { kind: 'auto' };
-  return { kind: 'mode', mode: reading.defaultMode };
 }
 
 function codexSettingKind(reading: CodexPermissionReading): CodexSettingKind {
@@ -646,30 +537,20 @@ function codexSettingKind(reading: CodexPermissionReading): CodexSettingKind {
   return { kind: 'setting' };
 }
 
-export function classifyPermission(reading: ClaudePermissionReading): ClaudePermissionClassification;
-export function classifyPermission(reading: CodexPermissionReading): CodexPermissionClassification;
-export function classifyPermission(reading: PermissionReading): PermissionClassification;
-export function classifyPermission(reading: PermissionReading): PermissionClassification {
-  if (reading.harness === 'codex_tab') {
-    return { harness: 'codex_tab', setting: codexSettingKind(reading), retiredPolicy: retiredApprovalPolicy(reading) };
-  }
-  const outranks = (reading.source === 'local' || reading.source === 'project') && !reading.refusedBypassFallback ? reading.source : null;
-  return {
-    harness: 'claude_code',
-    setting: claudeSettingKind(reading),
-    notApplied: reading.notApplied,
-    unreadable: reading.unreadable,
-    outranksUserFile: outranks,
-  };
+/* A Codex agent's line. A Claude Code agent's line names the mode its work
+   item's Mode starts it in (claudeStartsInAutoMode), whatever the user's own
+   files set. */
+export function classifyPermission(reading: CodexPermissionReading): CodexPermissionClassification {
+  return { harness: 'codex_tab', setting: codexSettingKind(reading), retiredPolicy: retiredApprovalPolicy(reading) };
 }
 
 const SKIPS_ASKS_KINDS: ReadonlySet<string> = new Set([
-  'skips_asks', 'dont_ask', 'skips_asks_full_access', 'skips_asks_unclear', 'skips_asks_refuses',
-] satisfies (ClaudeSettingKind | CodexSettingKind)['kind'][]);
+  'skips_asks', 'skips_asks_full_access', 'skips_asks_unclear', 'skips_asks_refuses',
+] satisfies CodexSettingKind['kind'][]);
 
-/* Whether the Inbox gets no permission asks from an agent under this setting:
-   the line's warnings. */
-export function readingSkipsAsks(reading: PermissionReading): boolean {
+/* Whether the Inbox gets no permission asks from a Codex agent under this
+   setting: the line's warnings. */
+export function readingSkipsAsks(reading: CodexPermissionReading): boolean {
   return SKIPS_ASKS_KINDS.has(classifyPermission(reading).setting.kind);
 }
 

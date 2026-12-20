@@ -6,6 +6,7 @@ import { authFetch, listProjectFiles, uploadProjectFiles } from '../../api';
 import { ToastProvider } from '../../components/ui/Toast';
 import { AddToLibrary } from './AddToLibrary';
 import { FactoryLibrary } from './FactoryLibrary';
+import { folderLevelAnswer } from './folderTreeFixtures';
 import type { CreateSourcePageBody } from './sourcePages';
 
 vi.mock('../../api', async importOriginal => ({
@@ -57,7 +58,7 @@ function server(workItems?: unknown[]): Server {
       return json(state.createBody, state.createStatus);
     }
     if (pathname.endsWith('/factory/library/pages')) return json({ pages: [] });
-    return json({}, 404);
+    return folderLevelAnswer([], url) ?? json({}, 404);
   });
   return state;
 }

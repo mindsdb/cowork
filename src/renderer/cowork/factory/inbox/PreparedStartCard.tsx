@@ -16,12 +16,16 @@
  * agent's skill preview, for the kind the card shows. Under the picks, the
  * card shows each blocker as the next-agent card does (HostedStartNotes),
  * and Start stays off while one blocks; a warning turns Start into Start
- * anyway. The user's own permission setting shows there, as the next-agent
- * card words it (PermissionLine), only while it warns that the Inbox gets no
- * asks from the agent or names a settings file that keeps Start off; a
- * "Claude · MindsHub" pick also says when Auto can't start it. With nothing
- * to warn of, the card sends "Ask in the Inbox for this agent" as the Start
- * box does: on for Claude Code, off for Codex. The go goes through the
+ * anyway. The permission line shows there too, as the next-agent card words
+ * it (PermissionLine). A Claude Code agent's line names the mode its work
+ * item's Mode starts it in, while the card knows the Mode. A Codex agent's
+ * line shows only while it warns that the Inbox gets no asks from the agent,
+ * with "Ask in the Inbox for this agent" beside the warning. Either line
+ * names a settings file that keeps Start off. A "Claude · MindsHub" pick
+ * also says when Auto can't start it. A Claude Code pick carries no
+ * ask_first, since the sidecar sets the agent's permission mode from the
+ * work item's Mode at the go, and a Codex pick carries it only while its
+ * line shows and the user turned it on. The go goes through the
  * Inbox's answer, the next-agent Start every card uses, with the checks it
  * showed. A kind other than the work item's, or no kind where the work item
  * holds one, is set first, which reopens the ask on that kind or with none,
@@ -57,7 +61,6 @@ import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import {
   needsAutoClick, PermissionLine, permissionPick, permissionTarget, permissionWarns, useAskFirst, usePermissionView,
 } from '../start/PermissionLine';
-import { useRememberedAskFirst } from '../start/rememberedAskFirst';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { DEFAULT_START_PICK, startEffortLevels, StartPicks, SuggestedTag, useOpeningPick, type StartCatalog } from '../start/StartPicks';
 import type { ShownChecks } from '../start/useHostedPreflight';
@@ -146,7 +149,8 @@ interface HeldGo {
 export function PreparedStartCard({ ask, item, workItemMode, live, revealed = false, onAwaitReopen, onAnswer, onOutcome, models, modelMeta }: StartCatalog & {
   ask: FactoryAsk;
   item: Pick<InboxWorkItem, 'id' | 'project_id' | 'work_kind' | 'suggestion' | 'repositories'>;
-  /* The work item's mode: in Auto, the head ends with the Auto line. */
+  /* The work item's mode: in Auto, the head ends with the Auto line, and a
+     Claude Code agent's permission line names it. */
   workItemMode?: WorkItemMode;
   /* The Inbox's stream runs, so an answer can go. */
   live: boolean;
@@ -179,7 +183,7 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
   const agent = writer('writers.' + flowAgent);
   const claude = factoryLaunch.supportsHostedClaude();
   const engine = factoryLaunch.supportsEngine?.() === true;
-  const row = useStartPrefill(item.project_id, kind, own.rowHarness ?? (engine ? undefined : 'claude_code'), engine && !claude).opening;
+  const row = useStartPrefill(item.project_id, kind, own.rowHarness ?? (engine ? undefined : 'claude_code'), { serviceOnly: engine && !claude }).opening;
   const levelsFor = (pick: FactoryStartPick) => startEffortLevels(pick, modelMeta);
   /* A recommended row shows as this card's menus offer it, as in the Start box. */
   const rowPick: FactoryStartPick | null = useOpeningPick(row ? {
@@ -200,21 +204,23 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
         ? menuPick({ ...pick, launch_mode: userPick.launch_mode }) : userPick;
     }
   }
-  /* The user's own permission setting for the picked harness, which the
-     card shows only while it warns or stops Start. */
+  /* The permission line for the picked harness: a Claude Code agent's names
+     the mode the work item's Mode starts it in, while the card knows the
+     Mode, and a Codex agent's shows only while it warns. Either shows while
+     a settings file stops Start. */
   const harness = pick?.harness ?? 'claude_code';
   const { askFirst, keepAskFirst, forgetAskFirst } = useAskFirst(harness);
   const { view: permission } = usePermissionView(pick && permissionTarget(ask, harness, pick.launch_mode, item.project_id), ask.agent_folder);
   /* A settings file the reading names as unknown stops the launch after the
      branch and worktree exist, so Start stays off until it reads again. */
   const settingsStop = permission?.kind === 'reading' && settingsStopStart(permission.reading);
-  const permissionShown = permission !== null && (permissionWarns(permission) || settingsStop);
+  const namesMode = permission?.kind === 'reading' && permission.reading.harness === 'claude_code' && workItemMode !== undefined;
+  const permissionShown = permission !== null && (permissionWarns(permission) || settingsStop || namesMode);
   const autoClick = pick !== null && needsAutoClick(pick, ask);
   /* "Ask in the Inbox for this agent" goes as the user set it only while
-     its line shows; otherwise it goes as the Start box sends it, on the
-     remembered choice for Claude Code. */
-  const remembered = useRememberedAskFirst().on ?? true;
-  const goPick = pick && permissionPick(pick, permissionShown ? askFirst : harness === 'claude_code' && remembered, ask.permission);
+     its line shows. A Claude Code agent's line offers none: its work item's
+     Mode sets its permission mode at the go. */
+  const goPick = pick && permissionPick(pick, permissionShown && askFirst, ask.permission);
   const repositories = useStartCardRepositories({ item, ask, agent, onAwaitReopen });
   /* The checks every next-agent Start reads, for the picks and kind the
      card shows. Until the kind's row answers, the card shows no picks and
@@ -361,7 +367,8 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
       {repositories.error && <p role="alert">{repositories.error}</p>}
       {autoClick && <p role="note">{factory('launch.refusals.go_auto_skips_asks')}</p>}
       {permission && permissionShown && <PermissionLine key={permission.kind === 'engine' ? 'engine' : permission.reading.harness} view={permission}
-        flowAgent={flowAgent} agent={agent} askFirst={askFirst} onAskFirst={keepAskFirst} disabled={start.busy} />}
+        flowAgent={flowAgent} agent={agent} workItemMode={workItemMode} model={goPick?.model} askFirst={askFirst} onAskFirst={keepAskFirst}
+        disabled={start.busy} />}
       <HostedStartNotes start={start} agent={agent} />
     </div>
   </section>;

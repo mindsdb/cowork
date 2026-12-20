@@ -31,10 +31,11 @@
  * The sender starts a Send back's redo the same way: the next-agent ask a
  * Send back opened, while the sidecar marks it `starts` (handoff.sent_back),
  * on the picks the sent-back attempt ran on. The person's Send back is the
- * go, so that Start is marked `by_send_back`, not `by_auto`, and asks in the
- * Inbox as a card's Start would (readRememberedAskFirst). The sidecar
- * refuses it with 409 `go_changed` once it no longer holds, and the redo then
- * waits on the person's Start, as Auto's does.
+ * go, so that Start is marked `by_send_back`, not `by_auto`. Its pick carries
+ * no ask_first: a Claude Code agent starts in the permission mode its work
+ * item's Mode sets at the go, and a Codex agent asks first only on a card's
+ * click. The sidecar refuses it with 409 `go_changed` once it no longer
+ * holds, and the redo then waits on the person's Start, as Auto's does.
  *
  * It starts a sign-off's next agent the same way, when the person signed off
  * by the button named for the next stage, which records the start it asks
@@ -42,10 +43,10 @@
  * agent the button named, on the pick the person chose in the stage's picks
  * pill, or the ask's own pick when they chose none. The person's click is
  * the go, as on a card's Start, so that Start carries neither `by_auto` nor
- * `by_send_back`, and asks in the Inbox as a card's Start would
- * (readRememberedAskFirst). It gets one try: an Auto answer on the same ask
- * goes instead, and a check or hold that needs the person, or a refusal,
- * leaves the card open for the person's own Start.
+ * `by_send_back`, and its pick carries no ask_first, as a Send back's does.
+ * It gets one try: an Auto answer on the same ask goes instead, and a check
+ * or hold that needs the person, or a refusal, leaves the card open for the
+ * person's own Start.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makesBranch, type BranchTarget } from '../../../../shared/factory-branch';
@@ -58,7 +59,6 @@ import { launchGate, type LaunchGate } from '../launch/LaunchChecks';
 import { skillPreviewGate } from '../skills/DependencyChecks';
 import { readSkillPreview, skillDependenciesServed } from '../skills/skillDependencies';
 import { menuPick, proposalPick } from '../start/firstStart';
-import { readRememberedAskFirst } from '../start/rememberedAskFirst';
 import { codexTrustCheckouts, readRepositoryCheck } from '../start/HostedStartComposer';
 import { keepSpawnChecks } from '../start/spawnChecks';
 import { shellRunsLaunchMode, startHold, type StartHold } from '../start/startGate';
@@ -200,16 +200,16 @@ async function memoryLevel(): Promise<MemoryLevel | null> {
    click's submit refuses too, `busy` while the writer's folder is busy, and
    `unsendable` for the rest. A writer's folder follows the preview the card's
    Start reads. A Send back's redo and a sign-off's click are the person's
-   go (`go`), so their Start asks in the Inbox as a card's Start would: by
-   the remembered setting on Claude Code, which an unread setting reads as
-   on. A sign-off's click that chose a pick in the stage's picks pill starts
-   on that pick, and every read and hold below reads it in place of the
-   proposal's. */
+   go (`go`). Their pick carries no ask_first: a Claude Code agent's work
+   item Mode sets its permission mode at the go, and a Codex card asks first
+   only on a click. A sign-off's click that chose a pick in the stage's picks
+   pill starts on that pick, and every read and hold below reads it in place
+   of the proposal's. */
 async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall | NoCall> {
   const proposal = ask.proposal;
   if (!proposal || !hasOpeningSequence(ask.opened_seq)) return 'unsendable';
-  /* The menus' picks alone: the ask-first and engine mode a Start sends
-     come from the reads below, never from the pill. */
+  /* The menus' picks alone: a Start sends no ask_first, and the engine mode
+     it sends comes from the ask's permission line, never from the pill. */
   const chosen = go.by === 'sign_off' && go.pick ? menuPick(go.pick) : proposalPick(proposal);
   const engine = chosen.harness === 'codex_engine';
   if (engine && !ask.permission) return 'unsendable';
@@ -268,8 +268,7 @@ async function startCall(ask: FactoryAsk, go: StartGo): Promise<AutoAnswerCall |
     diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_gate', { hold, go: go.by });
     return HOLD_OUTCOMES[hold];
   }
-  const askFirst = go.by !== 'auto' && hosted === 'claude_code' && (await readRememberedAskFirst() ?? true);
-  const body: LaunchAnswer = { decision: 'start', opened_seq: ask.opened_seq, pick: askFirst ? { ...pick, ask_first: true } : pick,
+  const body: LaunchAnswer = { decision: 'start', opened_seq: ask.opened_seq, pick,
     memory_level: await memoryLevel(), ...GO_MARKS[go.by] };
   /* No check is left to start past, so the Start acknowledges none. */
   const shownChecks = shownStartChecks(context, chosen.launch_mode, []);

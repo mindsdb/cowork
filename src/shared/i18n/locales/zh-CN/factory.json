@@ -246,7 +246,8 @@
       "updatePageNotFound": "此页面已不在资料库中。删除页面地址即可在没有该页面的情况下开始。",
       "updatePageNotInText": "页面地址已不在文本中，智能体将在没有该页面的情况下开始。请把地址加回去，然后点击“开始”。",
       "notADraftTodo": "此待办事项已开始或已关闭。",
-      "todoGone": "此待办事项已不存在。"
+      "todoGone": "此待办事项已不存在。",
+      "modeChanged": "此框显示项目的模式后，该模式已更改，因此未启动任何内容。请检查模式，然后点击“开始”。"
     },
     "prFixRefusals": {
       "pr_link_missing": "粘贴你的 PR 链接，即可使用“修复我的 PR”。",
@@ -284,9 +285,10 @@
     "mode": {
       "menu": "此工作项的模式",
       "pill": "模式：{mode}",
+      "foot": "你的选择会保留用于此项目。",
       "notes": {
         "manual": "每个请求都会等你处理。",
-        "auto": "为 MindsHub 上的智能体回答它能回答的请求。会影响他人的内容会等你处理。"
+        "auto": "Claude Code 的 auto 模式会决定它能决定的请求。Linear、GitHub 和 push 仍会等你处理。"
       }
     }
   },
@@ -1354,6 +1356,7 @@
       "branch_missing": "Cowork 在这次启动前没有创建工作项的分支",
       "port_name_reserved": "项目的端口名称会替换代理所需的变量",
       "permission_changed": "此卡片显示后，代码项目的权限模式已更改",
+      "work_item_mode_changed": "此卡片显示后，工作项的模式已更改",
       "own_login_changed": "其运行环境现在位于 MindsHub 之外。点击“启动”即可运行",
       "sideload_unconfirmed": "它会在没有技能和 Cowork 工具的情况下启动，而这次启动没有显示原因。请点击“启动”以查看警告",
       "extra_folder_unavailable": "项目的某个额外文件夹缺失、已移动或无法读取"
@@ -1920,7 +1923,7 @@
     "for": "适用于",
     "allProjects": "你的所有项目",
     "editSkills": "在“技能”中编辑",
-    "intro": "每种工作类型都对应一项技能。你可以在对应行使用与启动框相同的菜单，设置“规划”的选项，以及新工作项的初始模式。",
+    "intro": "每种工作类型都对应一项技能。你可以在对应行使用与启动框相同的菜单，设置“规划”的选项，以及新工作项的初始模式。但如果项目的启动框保留了模式选择，则以该选择为准。",
     "projectPriority": "此项目的设置优先于你为所有项目设置的同类型选项。",
     "enginePriority": "此处的设置优先于项目的代码模式默认设置。",
     "kind": "类型",
@@ -1979,18 +1982,7 @@
     }
   },
   "permission": {
-    "claudeLine": "权限：{mode}，来自你的 Claude Code 设置。",
-    "claudeLineUntilGo": "权限：在你批准计划之前为 {mode}，来自你的 Claude Code 设置。",
-    "claudeBuiltin": "权限：Claude Code 的内置默认值（v2.1.283 或更高版本为 auto 模式）。",
-    "claudeFallbackMode": "权限：{mode}，因为你的 Claude Code 设置文件都没有设置 Claude Code 会应用的模式。",
-    "claudeUnknownNotJson": "权限：未知，因为 {file} 不是有效的 JSON。Claude Code 会跳过该文件，因此在你修复它之前，智能体无法启动。",
-    "claudeUnknownBadShape": "权限：未知，因为 Claude Code 的设置检查拒绝了 {file}。Claude Code 会跳过该文件，因此在你修复它之前，智能体无法启动。",
-    "claudeUnknownUnreadable": "权限：未知，因为 Cowork 无法读取 {file}。在 Cowork 能读取它之前，智能体无法启动。",
     "claudeUnreadableRow": "Cowork 无法使用 {file}，因此在你修复它之前，智能体无法启动。",
-    "claudeFolderUnknown": "文件夹设置：未知，因为 Cowork 无法确定 {agent} 将在哪个文件夹中启动。",
-    "claudeSharedUnread": "文件夹设置：未知，因为 Cowork 无法读取 {agent} 将从中启动的分支上的 {file}。",
-    "notApplied": "此文件夹的 {file} 设置了 {mode}，但 Claude Code 不会应用它。",
-    "outranksUserFile": "此文件夹的 {file} 设置了 {mode}，其优先级高于 {userFile}。",
     "codexLine": "权限：{setting}，来自你的 Codex 设置。",
     "codexDefaults": "权限：Codex 的默认值，因为你的 Codex 设置未设置任何权限键。",
     "codexUnknown": "权限：未知，因为 Cowork 无法读取 {file}。",
@@ -2006,9 +1998,6 @@
     "engineReadOnly": "权限：{mode}，因为 {agent} 不修改代码。",
     "recommended": "{agent} 的推荐设置：{setting}。",
     "recommendedUntilGo": "{agent} 的推荐设置：{setting}，你批准计划后为 {after}。",
-    "autoNote": "在 Claude Code 的 auto 权限模式下，由分类器代替你做决定，因此收件箱中几乎不会显示此智能体的权限请求。",
-    "dontAsk": "你的 Claude Code 处于 dontAsk 模式，因此会拒绝所有需要请求的操作。收件箱不会收到 {agent} 的权限请求。",
-    "claudeSkipsAsks": "此智能体在没有 Claude Code 请求的情况下运行，因此收件箱不会收到它的请求，但它的 Linear 和 GitHub 工具以及 {push} 仍会先请求。",
     "codexSkipsAsks": "此智能体在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求，但它的 Linear 和 GitHub 工具以及 {push} 仍会先请求。",
     "codexSkipsAsksRefuses": "此智能体在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求。Codex 会拒绝它的 Linear 和 GitHub 工具、{push} 以及 {gh} 的写入。",
     "codexSkipsAsksUnclear": "此智能体在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求。",
@@ -2022,21 +2011,15 @@
     "untrustedSystem": "Codex 不再支持 {file} 设置的 {setting}，有它时无法启动。请在 {userFile} 中设置 {key}，它的优先级高于该文件。",
     "untrustedManaged": "Codex 不再支持 {file} 设置的 {setting}，有它时无法启动。只有管理员可以更改该文件。",
     "askInInbox": "在收件箱中为此智能体请求",
-    "askInInboxClaude": "{agent} 以 Claude Code 的 default 模式启动，因此其权限请求会进入收件箱。在你关闭此项之前，新的 Claude Code 智能体都会这样启动，你的 Claude Code 设置保持不变。",
-    "askOffClaude": "{agent} 以你的 Claude Code 设置中的 {mode} 模式启动。在你重新打开“在收件箱中为此智能体请求”之前，新的 Claude Code 智能体都会这样启动。",
-    "askOffClaudeBuiltin": "{agent} 以 Claude Code 的内置默认值启动，v2.1.283 及更高版本为 auto 模式。在你重新打开“在收件箱中为此智能体请求”之前，新的 Claude Code 智能体都会这样启动。",
-    "askSaveFailed": "Cowork 无法为新智能体保存此选择。{agent} 仍按此卡片所示启动。",
+    "askInInboxClaude": "{agent} 以 Claude Code 的 default 模式启动，因此其权限请求会进入收件箱。",
+    "autoModeClaude": "{agent} 以 Claude Code 的 auto 模式启动，由该模式决定它能决定的请求。Linear、GitHub 和 push 仍会在收件箱中请求。",
     "askInInboxCodex": "这会让 {agent} 以先请求的权限运行，仅限此智能体。你的 Codex 设置保持不变。",
     "askInInboxEngine": "这会让 {agent} 以“{mode}”运行，仅限此智能体。代码项目的模式保持不变。",
     "copySetting": "复制设置",
     "copyFailed": "无法复制设置。请选中上方的行并自行复制。",
-    "pasteMode": "在 {file} 的 {permissions} 对象中，将 {defaultMode} 设为此值，替换那里原有的值。",
-    "pasteAllowRules": "将这些条目添加到 {file} 的 {permissions} 对象中 {allow} 列表的开头，放在你自己的规则之前。",
-    "pasteAllowList": "在 {file} 的 {permissions} 对象中，将 {allow} 设为此列表。",
     "pasteConfig": "将此内容粘贴到 {file} 的开头，使其成为所有智能体的默认设置。",
     "pasteConfigReplace": "将 {file} 中的 {keys} 替换为这些行。",
-    "pasteRules": "将此内容粘贴到 {file}，Codex 将不再在这些 Git 命令前请求。",
-    "runConfig": "在 Claude Code 中运行此命令，只设置默认模式。"
+    "pasteRules": "将此内容粘贴到 {file}，Codex 将不再在这些 Git 命令前请求。"
   },
   "coordinatorPage": {
     "views": "协调者视图",

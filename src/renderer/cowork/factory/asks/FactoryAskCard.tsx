@@ -1535,7 +1535,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
             </>}
             {!row && autoHold}
             {!proposalShown && launchNote}
-            {proposalShown && !row && <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined}
+            {proposalShown && !row && <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined} workItemMode={workItemMode}
               refusalNote={launchNote} onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}
               ready={startReady} projectId={ask.project_id} recovery={recovery} models={models} modelMeta={modelMeta} onNotNow={notNow}
               underStart={headings.handoffFold && <HandoffFold text={headings.handoffFold} questionId={radioGroupId + '-summary'}
@@ -1878,7 +1878,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
               </button>)}
             </div>}
             <div className="factory-ask-details__notes">{keptNote}{detailsOpen && autoHold}</div>
-            {proposalShown ? <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined}
+            {proposalShown ? <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined} workItemMode={workItemMode}
               refusalNote={launchNote} onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}
               ready={startReady} projectId={ask.project_id} recovery={recovery} models={models} modelMeta={modelMeta} onNotNow={notNow}
               details={{ showChecks: tab === 'checks', onState: setStartState, lead: <>

@@ -20,6 +20,11 @@
   "groups": {
     "openWorkItem": "打开工作项“{title}”"
   },
+  "folders": {
+    "label": "{name}，{count, plural, other {# 个页面}}",
+    "unreadLabel": "{name}，{count, plural, other {# 个未读页面}}",
+    "loadingMore": "正在加载更多页面…"
+  },
   "unread": "未读",
   "markUnread": "标为未读",
   "actions": {
